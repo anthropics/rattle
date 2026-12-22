@@ -1,60 +1,60 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! What a build needs in order to link code that has no MIR, such as an `asm fn`'s.
 
+
+
+
+
+
+
+            return Err(BuildError::SameId(named.id()));
+            return false;
+        _ => true,
+        all.push(it.clone());
+        if !is_other(it, id) {
+        if !lacks(more, named.id()) {
+        Symbol::Function(own) => own.to_bits() != id.to_bits(),
+        }
+        }
+    all
+    ensures { IfOk result λ _. LacksAll more.now functions.now }
+    ensures { IsTrue result → IsOther id it.now }
+    ensures { IsTrue result → Lacks more.now id }
+    ensures { result ≡ more.now }
+    for it in more {
+    for it in more {
+    for named in functions {
+    let mut all = Vec::with_capacity(more.len());
+    match it.symbol() {
+    Ok(())
+    true
+    }
+    }
+    }
+    }
+#![never_panics]
 #![targets("x86_64-linux")]
 #![total(derives)]
-#![never_panics]
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! What a build needs in order to link code that has no MIR, such as an `asm fn`'s.
+/// A link uses up its definitions, and a build may link more than once.
+/// Fails if a function has the id of such code, as an optimizer's new one might.
+fn is_other(it: &Definition, id: ItemId) -> bool
+fn lacks(more: &[Definition], id: ItemId) -> bool
 ghost { from Rattle.beside.specs.Beside use IsOther, Lacks, LacksAll };
 ghost { from RattleLemmas.Results use IfOk };
 ghost { from RattleLemmas.Tests use IsTrue };
-
+pub fn check_ids(more: &[Definition], functions: &[Named<PackedFunction>]) -> Result<(), BuildError>
+pub fn cloned(more: &[Definition]) -> Vec<Definition>
 use base::ItemId;
 use codegen::{BuildError, Named};
 use mir::PackedFunction;
 use object::{Definition, Symbol};
-
-/// Fails if a function has the id of such code, as an optimizer's new one might.
-pub fn check_ids(more: &[Definition], functions: &[Named<PackedFunction>]) -> Result<(), BuildError>
-    ensures { IfOk result λ _. LacksAll more.now functions.now }
 {
-    for named in functions {
-        if !lacks(more, named.id()) {
-            return Err(BuildError::SameId(named.id()));
-        }
-    }
-    Ok(())
+{
+{
+{
 }
-
-fn lacks(more: &[Definition], id: ItemId) -> bool
-    ensures { IsTrue result → Lacks more.now id }
-{
-    for it in more {
-        if !is_other(it, id) {
-            return false;
-        }
-    }
-    true
 }
-
-fn is_other(it: &Definition, id: ItemId) -> bool
-    ensures { IsTrue result → IsOther id it.now }
-{
-    match it.symbol() {
-        Symbol::Function(own) => own.to_bits() != id.to_bits(),
-        _ => true,
-    }
 }
-
-/// A link uses up its definitions, and a build may link more than once.
-pub fn cloned(more: &[Definition]) -> Vec<Definition>
-    ensures { result ≡ more.now }
-{
-    let mut all = Vec::with_capacity(more.len());
-    for it in more {
-        all.push(it.clone());
-    }
-    all
 }

@@ -1,8 +1,150 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+                  λ b h. elim (ℕ_discrete b a) [ yes is ↦ inr is | no differ ↦ inl (out b grind) ]))
+                give
+              (choosing _ rest (
+              (cond test (some (whole, f)) none)
+              (cond test (some (whole, f)) none)
+              (spare_cell (cond test (some f) (s b)))
+              (spare_cell (cond test none (s b)))
+              (spare_cell (s b))
+              (spare_cell (s b))
+              (there_is (variable M.addresses a whole) f)
+            (λ a l h. elim [ inl used ↦ free a l omega used | inr last ↦ omega ])
+            (λ a. elim [ inl used ↦ old a used | inr last ↦ new a omega omega ])
+            (λ b _ _. one_out s a f e b)
+            to_second
+            λ a l h. new a l omega)
+          (cond (eqb b a) (some (whole, f)) none)
+          (cond (eqb b a) (some (whole, f)) none)
+          (spare_cell (cond (eqb b a) (some f) (s b)))
+          (spare_cell (cond (eqb b a) none (s b)))
+          (spare_cell (s b))
+          (spare_cell (s b))
+          (take_addresses (λ b. Old b ⊎ (b ≡ start + size)) New start size
+          itself
+          let more : Spare = λ b. cond (eqb b a) (some f) (s b) in
+          let rest : Spare = λ b. cond (eqb b a) none (s b) in
+          M.addresses.join (λ b _ _. spare_cell (more b)) _ _ (λ b _ _. one_in s a f e b)
+          M.addresses.split _ (λ b _ _. spare_cell (rest b)) (only_name a λ _ _. some (whole, f))
+          subst (λ x. Splits (spare_cell (some f)) (spare_cell x) (some (whole, f))) (sym (h refl))
+          subst (λ x. Splits (spare_cell x) none (some (whole, f))) (sym (h refl)) to_second
+          λ a used outside. still a used.0 λ l h. let differ = used.1 in outside l omega
+          → ((b : ℕ) → s b ≡ none → Old b)
+          → ((b : ℕ) → s b ≡ none → Old b)
+          → (test ≡ true → s b ≡ none)
+          → (test ≡ true → s b ≡ some f)
+          → (x : Option (Unit {0})) → s a ≡ x
+          → (x : Option (Unit {0})) → s a ≡ x
+          → spare s ∗ variable M.addresses a whole f ⊢ spare_addresses λ b. Old b × ¬ (b ≡ a)
+          → spare s ⊢ spare_addresses (λ b. Old b ⊎ (b ≡ a)) ∗ address_at whole a
+          → Splits
+          → Splits
+          ⨾ choosing _ more (give λ b h. (out b grind, λ is. grind))
+          ⨾ mono
+      (InUse : ℕ → Type 0) → M.addresses.owns (λ _ _ _. some (whole, tt)) ⊢ spare_addresses InUse
+      (Old New : ℕ → Type 0) → ((a : ℕ) → Old a → New a) → spare_addresses Old ⊢ spare_addresses New
+      (q : Share) (a : ℕ) → address_at q a ⊢ address_at (half q) a ∗ address_at (half q) a
+      assoc' _ _ _
+      by_cell : (s : Spare)
+      by_cell : (s : Spare) (f : Unit {0})
+      by_cell s f out (some g) e = first _ ⨾ choosing _ s (give λ b h. (out b h, λ is. cc))
+      by_cell s f out none e =
+      by_cell s out (some f) e =
+      by_cell s out none e = absurd (free (out a e))
+      by_test (eqb b a) λ h. let same_address : b ≡ a = grind in ap s same_address ∙ e
+      by_test (eqb b a) λ h. let same_address : b ≡ a = grind in ap s same_address ∙ e
+      by_test : (test : Bool)
+      by_test : (test : Bool)
+      by_test false h = to_first
+      by_test false h = to_first
+      by_test true h =
+      by_test true h =
+      first _ ⨾ spare_mono Old New λ a used. still a used λ l h. omega
+      take_one Old (start + size) (free _ omega omega)
+      → ((a : ℕ) → Old a → (start ≤ a → a < start + size → ⊥) → New a)
+      → ((a : ℕ) → Old a → New a)
+      → ((a : ℕ) → start ≤ a → a < start + size → New a)
+      → ((a : ℕ) → start ≤ a → a < start + size → ¬ (Old a))
+      → (b : ℕ)
+      → (b : ℕ)
+      → s a ≡ none
+      → s a ≡ some f
+      → spare_addresses Old ∗ address_at whole a ⊢ spare_addresses λ b. Old b × ¬ (b ≡ a)
+      → spare_addresses Old ∗ addresses_at whole start size ⊢ spare_addresses New
+      → spare_addresses Old ⊢ spare_addresses (λ b. Old b ⊎ (b ≡ a)) ∗ address_at whole a
+      → spare_addresses Old ⊢ spare_addresses New ∗ addresses_at whole start size
+      → Splits
+      → Splits
+      → ¬ (Old a)
+      ⨾ assoc _ _ _
+      ⨾ give_addresses (λ b. Old b × ¬ (b ≡ start + size)) New start size
+      ⨾ mono
+      ⨾ mono (give_one Old (start + size)) itself
+      ⨾ mono itself (comm _ _)
+    exact [ "a", "b" ] (exclusive _ _ _ _ _)
+    exact [ "spare", "address" ] (by_cell s f out (s a) refl)
+    f ← obtain "a" itself
+    f ← obtain "address" itself
+    from [ "a", "b" ]
+    from [ "spare", "address" ]
+    g ← obtain "b" itself
+    out ← obtain "spare" itself
+    s ← obtain "spare" itself
+    where
+    where
+    where
+    where
+  address_exclusive q a = by do
+  address_objective q a = exists_objective λ f. variable_objective _ _ _ _
+  address_split q a = for_each λ f. halve _ _ _ _ ⨾ mono (choosing _ f itself) (choosing _ f itself)
+  give_addresses Old New start (suc size) still =
+  give_addresses Old New start zero still =
+  give_one : (Old : ℕ → Type 0) (a : ℕ)
+  give_one Old a = by do
+  one_in : (s : Spare) (a : ℕ) (f : Unit {0})
+  one_in s a f e b =
+  one_out : (s : Spare) (a : ℕ) (f : Unit {0})
+  one_out s a f e b =
+  pub address_exclusive : (q : Share) (a : ℕ) → address_at whole a ∗ address_at q a ⊢ never
+  pub address_objective : (q : Share) (a : ℕ) → Objective (address_at q a)
+  pub address_split :
+  pub give_addresses : (Old New : ℕ → Type 0) (start size : ℕ)
+  pub spare_initial :
+  pub spare_mono :
+  pub spare_objective : (InUse : ℕ → Type 0) → Objective (spare_addresses InUse)
+  pub take_addresses : (Old New : ℕ → Type 0) (start size : ℕ)
+  spare_initial InUse = choosing _ (λ _. some tt) (give λ a e. absurd cc)
+  spare_mono Old New h = for_each λ s. for_each λ out. choosing _ s (give λ a e. h a (out a e))
+  spare_objective InUse = exists_objective λ s. exists_objective λ _. M.addresses.objective _
+  take_addresses Old New start (suc size) free old new =
+  take_addresses Old New start zero free old new = spare_mono Old New old ⨾ alone
+  take_one : (Old : ℕ → Type 0) (a : ℕ)
+  take_one Old a free = for_each λ s. for_each λ out. by_cell s out (s a) refl
+  unfolding address_at
+  unfolding address_at
+  unfolding address_at
+  unfolding spare_addresses
+  unfolding spare_addresses
+  unfolding spare_addresses
+  unfolding spare_addresses address_at variable named
+  unfolding spare_addresses address_at variable named
+-- Addresses as a resource. Those that no live block has are the machine's.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- Addresses as a resource. Those that no live block has are the machine's.
-mod Addresses {𝓁} where
+from native.Bool use eqb
+from native.Decide use ℕ_discrete
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
 from RattleAssertions.Assertion {𝓁} use Objective, Resources, ◌∗◌, ◌⊢◌
 from RattleAssertions.Derived {𝓁} use never
@@ -16,152 +158,10 @@ from RattleSpecs.Proofs.SepQuantifiers use choosing, exists_objective, for_each,
 from RattleSpecs.Proofs.SepScript {𝓁} use by, exact, from, ◌>>=◌, ◌>>◌
 from RattleTriples.Memory {𝓁} use Machine, address_at
 from RattleTriples.State.Blocks {𝓁} use Spare, addresses_at, spare, spare_addresses, spare_cell
-from native.Bool use eqb
-from native.Decide use ℕ_discrete
 from std.Bool use Bool, cond, false, true
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-
 mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  pub address_objective : (q : Share) (a : ℕ) → Objective (address_at q a)
-  unfolding address_at
-  address_objective q a = exists_objective λ f. variable_objective _ _ _ _
-
-  pub address_split :
-      (q : Share) (a : ℕ) → address_at q a ⊢ address_at (half q) a ∗ address_at (half q) a
-  unfolding address_at
-  address_split q a = for_each λ f. halve _ _ _ _ ⨾ mono (choosing _ f itself) (choosing _ f itself)
-
-  pub address_exclusive : (q : Share) (a : ℕ) → address_at whole a ∗ address_at q a ⊢ never
-  unfolding address_at
-  address_exclusive q a = by do
-    from [ "a", "b" ]
-    f ← obtain "a" itself
-    g ← obtain "b" itself
-    exact [ "a", "b" ] (exclusive _ _ _ _ _)
-
-  pub spare_objective : (InUse : ℕ → Type 0) → Objective (spare_addresses InUse)
-  unfolding spare_addresses
-  spare_objective InUse = exists_objective λ s. exists_objective λ _. M.addresses.objective _
-
-  pub spare_initial :
-      (InUse : ℕ → Type 0) → M.addresses.owns (λ _ _ _. some (whole, tt)) ⊢ spare_addresses InUse
-  unfolding spare_addresses
-  spare_initial InUse = choosing _ (λ _. some tt) (give λ a e. absurd cc)
-
-  pub spare_mono :
-      (Old New : ℕ → Type 0) → ((a : ℕ) → Old a → New a) → spare_addresses Old ⊢ spare_addresses New
-  unfolding spare_addresses
-  spare_mono Old New h = for_each λ s. for_each λ out. choosing _ s (give λ a e. h a (out a e))
-
-  one_out : (s : Spare) (a : ℕ) (f : Unit {0})
-      → s a ≡ some f
-      → (b : ℕ)
-      → Splits
-          (spare_cell (s b))
-          (spare_cell (cond (eqb b a) none (s b)))
-          (cond (eqb b a) (some (whole, f)) none)
-  one_out s a f e b =
-      by_test (eqb b a) λ h. let same_address : b ≡ a = grind in ap s same_address ∙ e
-    where
-      by_test : (test : Bool)
-          → (test ≡ true → s b ≡ some f)
-          → Splits
-              (spare_cell (s b))
-              (spare_cell (cond test none (s b)))
-              (cond test (some (whole, f)) none)
-      by_test false h = to_first
-      by_test true h =
-          subst (λ x. Splits (spare_cell x) none (some (whole, f))) (sym (h refl)) to_second
-
-  one_in : (s : Spare) (a : ℕ) (f : Unit {0})
-      → s a ≡ none
-      → (b : ℕ)
-      → Splits
-          (spare_cell (cond (eqb b a) (some f) (s b)))
-          (spare_cell (s b))
-          (cond (eqb b a) (some (whole, f)) none)
-  one_in s a f e b =
-      by_test (eqb b a) λ h. let same_address : b ≡ a = grind in ap s same_address ∙ e
-    where
-      by_test : (test : Bool)
-          → (test ≡ true → s b ≡ none)
-          → Splits
-              (spare_cell (cond test (some f) (s b)))
-              (spare_cell (s b))
-              (cond test (some (whole, f)) none)
-      by_test false h = to_first
-      by_test true h =
-          subst (λ x. Splits (spare_cell (some f)) (spare_cell x) (some (whole, f))) (sym (h refl))
-            to_second
-
-  take_one : (Old : ℕ → Type 0) (a : ℕ)
-      → ¬ (Old a)
-      → spare_addresses Old ⊢ spare_addresses (λ b. Old b ⊎ (b ≡ a)) ∗ address_at whole a
-  unfolding spare_addresses address_at variable named
-  take_one Old a free = for_each λ s. for_each λ out. by_cell s out (s a) refl
-    where
-      by_cell : (s : Spare)
-          → ((b : ℕ) → s b ≡ none → Old b)
-          → (x : Option (Unit {0})) → s a ≡ x
-          → spare s ⊢ spare_addresses (λ b. Old b ⊎ (b ≡ a)) ∗ address_at whole a
-      by_cell s out none e = absurd (free (out a e))
-      by_cell s out (some f) e =
-          let rest : Spare = λ b. cond (eqb b a) none (s b) in
-          M.addresses.split _ (λ b _ _. spare_cell (rest b)) (only_name a λ _ _. some (whole, f))
-            (λ b _ _. one_out s a f e b)
-          ⨾ mono
-              (choosing _ rest (
-                give
-                  λ b h. elim (ℕ_discrete b a) [ yes is ↦ inr is | no differ ↦ inl (out b grind) ]))
-              (there_is (variable M.addresses a whole) f)
-
-  give_one : (Old : ℕ → Type 0) (a : ℕ)
-      → spare_addresses Old ∗ address_at whole a ⊢ spare_addresses λ b. Old b × ¬ (b ≡ a)
-  unfolding spare_addresses address_at variable named
-  give_one Old a = by do
-    from [ "spare", "address" ]
-    s ← obtain "spare" itself
-    out ← obtain "spare" itself
-    f ← obtain "address" itself
-    exact [ "spare", "address" ] (by_cell s f out (s a) refl)
-    where
-      by_cell : (s : Spare) (f : Unit {0})
-          → ((b : ℕ) → s b ≡ none → Old b)
-          → (x : Option (Unit {0})) → s a ≡ x
-          → spare s ∗ variable M.addresses a whole f ⊢ spare_addresses λ b. Old b × ¬ (b ≡ a)
-      by_cell s f out (some g) e = first _ ⨾ choosing _ s (give λ b h. (out b h, λ is. cc))
-      by_cell s f out none e =
-          let more : Spare = λ b. cond (eqb b a) (some f) (s b) in
-          M.addresses.join (λ b _ _. spare_cell (more b)) _ _ (λ b _ _. one_in s a f e b)
-          ⨾ choosing _ more (give λ b h. (out b grind, λ is. grind))
-
-  pub take_addresses : (Old New : ℕ → Type 0) (start size : ℕ)
-      → ((a : ℕ) → start ≤ a → a < start + size → ¬ (Old a))
-      → ((a : ℕ) → Old a → New a)
-      → ((a : ℕ) → start ≤ a → a < start + size → New a)
-      → spare_addresses Old ⊢ spare_addresses New ∗ addresses_at whole start size
-  take_addresses Old New start zero free old new = spare_mono Old New old ⨾ alone
-  take_addresses Old New start (suc size) free old new =
-      take_one Old (start + size) (free _ omega omega)
-      ⨾ mono
-          (take_addresses (λ b. Old b ⊎ (b ≡ start + size)) New start size
-            (λ a l h. elim [ inl used ↦ free a l omega used | inr last ↦ omega ])
-            (λ a. elim [ inl used ↦ old a used | inr last ↦ new a omega omega ])
-            λ a l h. new a l omega)
-          itself
-      ⨾ assoc _ _ _
-      ⨾ mono itself (comm _ _)
-
-  pub give_addresses : (Old New : ℕ → Type 0) (start size : ℕ)
-      → ((a : ℕ) → Old a → (start ≤ a → a < start + size → ⊥) → New a)
-      → spare_addresses Old ∗ addresses_at whole start size ⊢ spare_addresses New
-  give_addresses Old New start zero still =
-      first _ ⨾ spare_mono Old New λ a used. still a used λ l h. omega
-  give_addresses Old New start (suc size) still =
-      assoc' _ _ _
-      ⨾ mono (give_one Old (start + size)) itself
-      ⨾ give_addresses (λ b. Old b × ¬ (b ≡ start + size)) New start size
-          λ a used outside. still a used.0 λ l h. let differ = used.1 in outside l omega
+mod Addresses {𝓁} where

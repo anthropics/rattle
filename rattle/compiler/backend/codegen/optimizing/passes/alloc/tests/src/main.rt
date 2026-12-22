@@ -1,161 +1,161 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                count += !is_same(dst, src) as usize;
+            &[],
+            base: 0,
+            choices,
+            count += names_slot(self.after.insts[k as usize]) as usize;
+            Fold::None => false,
+            Fold::Read { loc } | Fold::Written { loc } => is_slot(loc),
+            if let Inst::Move { dst, src } = self.after.insts[k as usize] {
+            in_line: false,
+            params: Run { first: 0, len: 2 },
+            results: Run { first: 2, len: 1 },
+            self.after,
+            self.before,
+            self.scratch,
+            self.sigs,
+            self.spare,
+            spared: 1 << x64::R14.n | 1 << x64::R15.n,
+            splits: true,
+            step: ids::Atomic::None,
+            }
+        "a value that one way leaves unset is allocated",
+        ("a call for a tag of 1 is not rare", 1, false, 1, 3),
+        ("and one beside a way that works", 1, false, 3, 2),
+        ("and so is one after a call", 1, true, 1, 2),
+        ("one for another tag is", 2, false, 1, 2),
+        );
+        _ => false,
+        after: zeroed(),
+        b.allocates(),
+        before: zeroed(),
+        check_alloc::holds::<X64>(self.before, self.after, self.sigs, None, self.equations)
+        count
+        count
+        equations: zeroed(),
+        expect(claim, b.allocates() && b.after.blocks[2].depth == depth);
+        for k in insts.first..insts.first + insts.len {
+        for k in insts.first..insts.first + insts.len {
+        Inst::Move { dst, src } => is_slot(dst) || is_slot(src),
+        Inst::Op { op } => match X64::fold(op) {
+        let choices = Choices {
+        let insts = self.after.blocks[block as usize].insts;
+        let insts = self.after.blocks[block as usize].insts;
+        let mut count = 0;
+        let mut count = 0;
+        let outcome = allocate::<X64>(
+        matches!(outcome, Outcome::Ok)
+        scratch: zeroed(),
+        shapes::call_for_tag(b.before, tag, calls_first, work);
+        sigs.of[k] = Signature {
+        sigs: signatures(),
+        spare: zeroed(),
+        }
+        }
+        },
+        };
+        };
+    (unsafe { fresh_pages::zeroed(size_of::<T>()) }).expect("room for a table")
+    );
+    /// How many lines of the block read or write a spill slot.
+    ] {
+    after: &'static mut Func,
+    assert!(holds, "{}", claim);
+    before: &'static mut Func,
+    equations: &'static mut Tables,
+    expect(
+    expect("a call in one arm is allocated", b.allocates());
+    expect("a loop with many arms is allocated", b.allocates());
+    expect("a slow way with two doors is allocated", b.allocates());
+    expect("an arm that calls and loops is allocated", b.allocates());
+    expect("it is not rare", b.after.blocks[1].depth == 1);
+    expect("its arguments stay where they came", b.moves(0) == 0);
+    expect("its head spills nothing", b.spills(shapes::HEAD) == 0);
+    expect("only it spills", before == 0);
+    expect("the check accepts it", b.passes_check());
+    fn allocates(&mut self) -> bool {
+    fn moves(&self, block: u32) -> usize {
+    fn passes_check(&mut self) -> bool {
+    fn spills(&self, block: u32) -> usize {
+    for (claim, tag, calls_first, work, depth) in [
+    for k in 0..2 {
+    let before: usize = (0..shapes::SLOW).map(|block| b.spills(block)).sum();
+    let mut b = Bench {
+    let sigs: &mut Signatures = zeroed();
+    match inst {
+    matches!((dst, src), (Loc::Gpr { reg: a }, Loc::Gpr { reg: b }) if a.n == b.n)
+    matches!(loc, Loc::Gpr { reg } if reg.n >= FIRST_VIRTUAL)
+    println!("ok: {}", claim);
+    scratch: &'static mut Scratch,
+    shapes::call_in_one_arm(b.before);
+    shapes::call_then_loop(b.before);
+    shapes::many_arms(b.before);
+    shapes::set_on_one_way(b.before);
+    shapes::slow_way(b.before);
+    sigs
+    sigs.ats[0] = At::Gpr { n: 7 };
+    sigs.ats[1] = At::Gpr { n: 6 };
+    sigs.ats[2] = At::Gpr { n: 0 };
+    sigs.nats = 3;
+    sigs: &'static Signatures,
+    spare: &'static mut Func,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What has to stay in a register, where some value can't.
-
+/// Both functions take rdi and rsi, and return in rax.
+fn expect(claim: &str, holds: bool) {
+fn is_same(dst: Loc, src: Loc) -> bool {
+fn is_slot(loc: Loc) -> bool {
+fn main() {
+fn names_slot(inst: Inst) -> bool {
+fn signatures() -> &'static Signatures {
+fn zeroed<T: Drop + 'static>() -> &'static mut T {
+impl Bench {
 mod shapes;
 mod write;
-
-use register_alloc::{Choices, Scratch, allocate};
+struct Bench {
 use equation_func::Tables;
 use ids::{At, Run, Signature, Signatures};
 use low_func::target::{Fold, Machine};
 use refusal::Outcome;
+use register_alloc::{Choices, Scratch, allocate};
 use wide_low::Loc;
 use wide_x64_low::{FIRST_VIRTUAL, Func, Inst};
 use x64_machine::X64;
-
-#[derive(Drop)]
-struct Bench {
-    sigs: &'static Signatures,
-    before: &'static mut Func,
-    spare: &'static mut Func,
-    after: &'static mut Func,
-    scratch: &'static mut Scratch,
-    equations: &'static mut Tables,
 }
-
-impl Bench {
-    fn allocates(&mut self) -> bool {
-        let choices = Choices {
-            splits: true,
-            spared: 1 << x64::R14.n | 1 << x64::R15.n,
-            base: 0,
-        };
-        let outcome = allocate::<X64>(
-            self.before,
-            self.sigs,
-            choices,
-            &[],
-            self.spare,
-            self.after,
-            self.scratch,
-        );
-        matches!(outcome, Outcome::Ok)
-    }
-
-    fn passes_check(&mut self) -> bool {
-        check_alloc::holds::<X64>(self.before, self.after, self.sigs, None, self.equations)
-    }
-
-    fn moves(&self, block: u32) -> usize {
-        let insts = self.after.blocks[block as usize].insts;
-        let mut count = 0;
-        for k in insts.first..insts.first + insts.len {
-            if let Inst::Move { dst, src } = self.after.insts[k as usize] {
-                count += !is_same(dst, src) as usize;
-            }
-        }
-        count
-    }
-
-    /// How many lines of the block read or write a spill slot.
-    fn spills(&self, block: u32) -> usize {
-        let insts = self.after.blocks[block as usize].insts;
-        let mut count = 0;
-        for k in insts.first..insts.first + insts.len {
-            count += names_slot(self.after.insts[k as usize]) as usize;
-        }
-        count
-    }
 }
-
-fn is_same(dst: Loc, src: Loc) -> bool {
-    matches!((dst, src), (Loc::Gpr { reg: a }, Loc::Gpr { reg: b }) if a.n == b.n)
 }
-
-fn is_slot(loc: Loc) -> bool {
-    matches!(loc, Loc::Gpr { reg } if reg.n >= FIRST_VIRTUAL)
 }
-
-fn names_slot(inst: Inst) -> bool {
-    match inst {
-        Inst::Move { dst, src } => is_slot(dst) || is_slot(src),
-        Inst::Op { op } => match X64::fold(op) {
-            Fold::Read { loc } | Fold::Written { loc } => is_slot(loc),
-            Fold::None => false,
-        },
-        _ => false,
-    }
 }
-
-fn main() {
-    let mut b = Bench {
-        sigs: signatures(),
-        before: zeroed(),
-        spare: zeroed(),
-        after: zeroed(),
-        scratch: zeroed(),
-        equations: zeroed(),
-    };
-    shapes::many_arms(b.before);
-    expect("a loop with many arms is allocated", b.allocates());
-    expect("its head spills nothing", b.spills(shapes::HEAD) == 0);
-
-    shapes::call_in_one_arm(b.before);
-    expect("a call in one arm is allocated", b.allocates());
-    expect("its arguments stay where they came", b.moves(0) == 0);
-
-    shapes::slow_way(b.before);
-    expect("a slow way with two doors is allocated", b.allocates());
-    let before: usize = (0..shapes::SLOW).map(|block| b.spills(block)).sum();
-    expect("only it spills", before == 0);
-
-    shapes::call_then_loop(b.before);
-    expect("an arm that calls and loops is allocated", b.allocates());
-    expect("it is not rare", b.after.blocks[1].depth == 1);
-
-    for (claim, tag, calls_first, work, depth) in [
-        ("a call for a tag of 1 is not rare", 1, false, 1, 3),
-        ("one for another tag is", 2, false, 1, 2),
-        ("and so is one after a call", 1, true, 1, 2),
-        ("and one beside a way that works", 1, false, 3, 2),
-    ] {
-        shapes::call_for_tag(b.before, tag, calls_first, work);
-        expect(claim, b.allocates() && b.after.blocks[2].depth == depth);
-    }
-
-    shapes::set_on_one_way(b.before);
-    expect(
-        "a value that one way leaves unset is allocated",
-        b.allocates(),
-    );
-    expect("the check accepts it", b.passes_check());
 }
-
-/// Both functions take rdi and rsi, and return in rax.
-fn signatures() -> &'static Signatures {
-    let sigs: &mut Signatures = zeroed();
-    for k in 0..2 {
-        sigs.of[k] = Signature {
-            params: Run { first: 0, len: 2 },
-            results: Run { first: 2, len: 1 },
-            in_line: false,
-            step: ids::Atomic::None,
-        };
-    }
-    sigs.nats = 3;
-    sigs.ats[0] = At::Gpr { n: 7 };
-    sigs.ats[1] = At::Gpr { n: 6 };
-    sigs.ats[2] = At::Gpr { n: 0 };
-    sigs
 }
-
-fn zeroed<T: Drop + 'static>() -> &'static mut T {
-    (unsafe { fresh_pages::zeroed(size_of::<T>()) }).expect("room for a table")
 }
-
-fn expect(claim: &str, holds: bool) {
-    assert!(holds, "{}", claim);
-    println!("ok: {}", claim);
 }

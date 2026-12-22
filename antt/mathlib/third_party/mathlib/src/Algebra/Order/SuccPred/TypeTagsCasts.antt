@@ -1,52 +1,52 @@
--- Copyright (c) 2024 Yakov Pechersky. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yakov Pechersky
--- Modified by Anthropic, 2026-12-13
---
--- Casts for `mathlib.Algebra.Order.SuccPred.TypeTags`.
 
-from mathlib.Algebra.Group.TypeTags.Basic use
+
+
+
+
+      {α : Type ℓ} ⦃oα : Preorder α⦄ (x : PredOrder α) → PredOrder (Additive α)
+      {α : Type ℓ} ⦃oα : Preorder α⦄ (x : PredOrder α) → PredOrder (Multiplicative α)
+      {α : Type ℓ} ⦃oα : Preorder α⦄ (x : SuccOrder α) → SuccOrder (Additive α)
+      {α : Type ℓ} ⦃oα : Preorder α⦄ (x : SuccOrder α) → SuccOrder (Multiplicative α)
     Additive, Additive-unwrap-cast, Additive-wrap-cast, Multiplicative, Multiplicative-unwrap-cast,
+    le_pred_of_lt' = unfold Additive in x.le_pred_of_lt';
+    le_pred_of_lt' = unfold Multiplicative in x.le_pred_of_lt';
+    le_succ' = unfold Additive in x.le_succ';
+    le_succ' = unfold Multiplicative in x.le_succ';
+    max_of_succ_le' = unfold Additive in x.max_of_succ_le';
+    max_of_succ_le' = unfold Multiplicative in x.max_of_succ_le';
+    min_of_le_pred' = unfold Additive in x.min_of_le_pred';
+    min_of_le_pred' = unfold Multiplicative in x.min_of_le_pred';
     Multiplicative-wrap-cast
+    pred = λ a. ⇑ (x.pred (⇓ a));
+    pred = λ a. ⇑ (x.pred (⇓ a));
+    pred_le' = unfold Additive in x.pred_le';
+    pred_le' = unfold Multiplicative in x.pred_le';
+    succ = λ a. ⇑ (x.succ (⇓ a));
+    succ = λ a. ⇑ (x.succ (⇓ a));
+    succ_le_of_lt' = unfold Additive in x.succ_le_of_lt';
+    succ_le_of_lt' = unfold Multiplicative in x.succ_le_of_lt';
+  abbrev pub via_additive {ℓ} :
+  abbrev pub via_additive {ℓ} :
+  abbrev pub via_multiplicative {ℓ} :
+  abbrev pub via_multiplicative {ℓ} :
+  via_additive x = record {
+  via_additive x = record {
+  via_multiplicative x = record {
+  via_multiplicative x = record {
+  }
+  }
+  }
+  }
+--
+-- Authors: Yakov Pechersky
+-- Casts for `mathlib.Algebra.Order.SuccPred.TypeTags`.
+-- Copyright (c) 2024 Yakov Pechersky. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Algebra.Group.TypeTags.Basic use
 from mathlib.Algebra.Order.Monoid.Unbundled.TypeTags use Additive-preorder, Multiplicative-preorder
 from mathlib.Base.Notation use ⇑, ⇓
 from mathlib.Order.Defs.PartialOrder use Preorder, Preorder-to_le, Preorder-to_lt
 from mathlib.Order.SuccPred.Basic use PredOrder, SuccOrder
-
-pub mod SuccOrder where
-  abbrev pub via_multiplicative {ℓ} :
-      {α : Type ℓ} ⦃oα : Preorder α⦄ (x : SuccOrder α) → SuccOrder (Multiplicative α)
-  via_multiplicative x = record {
-    succ = λ a. ⇑ (x.succ (⇓ a));
-    le_succ' = unfold Multiplicative in x.le_succ';
-    max_of_succ_le' = unfold Multiplicative in x.max_of_succ_le';
-    succ_le_of_lt' = unfold Multiplicative in x.succ_le_of_lt';
-  }
-
-  abbrev pub via_additive {ℓ} :
-      {α : Type ℓ} ⦃oα : Preorder α⦄ (x : SuccOrder α) → SuccOrder (Additive α)
-  via_additive x = record {
-    succ = λ a. ⇑ (x.succ (⇓ a));
-    le_succ' = unfold Additive in x.le_succ';
-    max_of_succ_le' = unfold Additive in x.max_of_succ_le';
-    succ_le_of_lt' = unfold Additive in x.succ_le_of_lt';
-  }
-
 pub mod PredOrder where
-  abbrev pub via_multiplicative {ℓ} :
-      {α : Type ℓ} ⦃oα : Preorder α⦄ (x : PredOrder α) → PredOrder (Multiplicative α)
-  via_multiplicative x = record {
-    pred = λ a. ⇑ (x.pred (⇓ a));
-    pred_le' = unfold Multiplicative in x.pred_le';
-    min_of_le_pred' = unfold Multiplicative in x.min_of_le_pred';
-    le_pred_of_lt' = unfold Multiplicative in x.le_pred_of_lt';
-  }
-
-  abbrev pub via_additive {ℓ} :
-      {α : Type ℓ} ⦃oα : Preorder α⦄ (x : PredOrder α) → PredOrder (Additive α)
-  via_additive x = record {
-    pred = λ a. ⇑ (x.pred (⇓ a));
-    pred_le' = unfold Additive in x.pred_le';
-    min_of_le_pred' = unfold Additive in x.min_of_le_pred';
-    le_pred_of_lt' = unfold Additive in x.le_pred_of_lt';
-  }
+pub mod SuccOrder where

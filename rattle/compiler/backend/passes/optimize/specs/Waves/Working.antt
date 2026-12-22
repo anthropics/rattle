@@ -1,8 +1,71 @@
+
+
+
+
+
+
+
+
+
+
+
+
+                first []
+              × Derives Offers c.declarations first new)
+            → (first : Function) × CopiesAt host.program host.instances old callee.generic_args
+            → IsInstance c term callee
+        AreOffered Offers source instances
+        × ((callee : Callee)
+        → Derived source instances callee new
+        → Derived source instances callee old
+      (id : FunctionId) (f : WrittenFunction) → Offers id f → functions id ≡ some (function_of f)
+      Fits c after
+      → AreInstances host called
+      → Derived source instances (origin (instances id) id) f
+      → Fits c before
+      → functions id ≡ some f
+      → IsClosed c
+      → let source = with_declarations program declarations in
+    (draft.parameter_count ≤ length draft.locals)
+    (f : Function) × IsDraft f draft (body_of body)
+    (first : Function) → IsDerived Offers c first old.0 old.1 → IsDerived Offers c first new.0 new.1
+    (host : Host)
+    : Type 0 where
+    Offering
+    × Derives Offers c.declarations first f
+    × IsScoped (length draft.locals) (body_of body)
+    × IsTame 0 (body_of body)
+    × IsTypedDraft draft (body_of body)
+    × Starts c.declarations f [] c.environment
+    → (before after : Known) (old : Function) (term : ℕ) (new : Function) (calls : List (ℕ × ℕ))
+    → let c = context_in host in
+    → Type 0
+  pub are_derived : (id : FunctionId) (f : Function)
+  pub body : own ≡ f.body
+  pub derives : (program : Program) (instances : Instances) (callee : Callee)
+  pub functions : Functions
+  pub has_offers :
+  pub locals : map ty_of draft.locals ≡ local_types f
+  pub parameters : length f.parameters ≡ draft.parameter_count
+  pub result : ty_of draft.result ≡ f.result
+-- `new` is `old` at the instance's generic arguments, optimized.
 -- Copyright 2026 Anthropic PBC
+-- In any program with these declarations, `new` stands for whatever `old` does.
+-- Some more passes have run.
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The draft has its parameters and its terms, and the passes can walk the body.
+-- The drafts share their terms, and so their context.
+-- The functions that may be inlined.
 -- What a worker promises, in terms of the theory's `Derived`.
-
+abbrev pub Advances : Offering → (old new : Draft × Packed) → Type 0
+abbrev pub IsDerived : Offering → Context → (first : Function) → Draft → Packed → Type 0
+abbrev pub IsReady : Draft → Packed → Type 0
+abbrev pub nothing : Offering
+abbrev pub Offering : Type 1
+abbrev pub Optimizes :
+abbrev pub with_declarations : Program → Declarations → Program
+Advances Offers old new = Learns old.0.terms new.0.terms λ c.
+from native.List use length
 from Prim.Native.Nat use ℕ, ◌≤◌
 from Rattle.mir.specs.Bodies use Body as Packed, body_of
 from Rattle.mir.specs.Items use function_of
@@ -22,78 +85,15 @@ from RattleLanguage.Value use Callee
 from RattleMirOptimizer.Copying use CopiesAt, Host, Instances, Starts
 from RattleMirOptimizer.Inlined use Functions, origin
 from RattleMirOptimizer.Optimized use Derived
-from native.List use length
 from std.List use List, [], map
 from std.Option use some
 from std.Path use ◌≡◌
-
--- The functions that may be inlined.
-abbrev pub Offering : Type 1
-Offering = FunctionId → WrittenFunction → Type 0
-
-abbrev pub nothing : Offering
-nothing _ _ = ⊥
-
-abbrev pub with_declarations : Program → Declarations → Program
-with_declarations program declarations = record program { declarations = declarations }
-
-pub record AreOffered (Offers : Offering) (source : Program) (instances : Instances) : Type 0 where
-  pub functions : Functions
-  pub has_offers :
-      (id : FunctionId) (f : WrittenFunction) → Offers id f → functions id ≡ some (function_of f)
-  pub are_derived : (id : FunctionId) (f : Function)
-      → functions id ≡ some f
-      → Derived source instances (origin (instances id) id) f
-
--- In any program with these declarations, `new` stands for whatever `old` does.
-pub record Derives (Offers : Offering) (declarations : Declarations) (old new : Function)
-    : Type 0 where
-  pub derives : (program : Program) (instances : Instances) (callee : Callee)
-      → let source = with_declarations program declarations in
-        AreOffered Offers source instances
-        → Derived source instances callee old
-        → Derived source instances callee new
-
--- `new` is `old` at the instance's generic arguments, optimized.
-abbrev pub Optimizes :
-    Offering
-    → (before after : Known) (old : Function) (term : ℕ) (new : Function) (calls : List (ℕ × ℕ))
-    → Type 0
-Optimizes Offers before after old term new called =
-    (host : Host)
-    → let c = context_in host in
-      Fits c after
-      → IsClosed c
-      → AreInstances host called
-      → Fits c before
-        × ((callee : Callee)
-            → IsInstance c term callee
-            → (first : Function) × CopiesAt host.program host.instances old callee.generic_args
-                first []
-              × Derives Offers c.declarations first new)
-
-pub record IsDraft (f : Function) (draft : Draft) (own : Body) : Type 0 where
-  pub locals : map ty_of draft.locals ≡ local_types f
-  pub parameters : length f.parameters ≡ draft.parameter_count
-  pub result : ty_of draft.result ≡ f.result
-  pub body : own ≡ f.body
-
--- The draft has its parameters and its terms, and the passes can walk the body.
-abbrev pub IsReady : Draft → Packed → Type 0
-IsReady draft body =
-    (draft.parameter_count ≤ length draft.locals)
-    × IsScoped (length draft.locals) (body_of body)
-    × IsTame 0 (body_of body)
-    × IsTypedDraft draft (body_of body)
-
--- The drafts share their terms, and so their context.
-abbrev pub IsDerived : Offering → Context → (first : Function) → Draft → Packed → Type 0
 IsDerived Offers c first draft body =
-    (f : Function) × IsDraft f draft (body_of body)
-    × Derives Offers c.declarations first f
-    × Starts c.declarations f [] c.environment
-
--- Some more passes have run.
-abbrev pub Advances : Offering → (old new : Draft × Packed) → Type 0
-Advances Offers old new = Learns old.0.terms new.0.terms λ c.
-    (first : Function) → IsDerived Offers c first old.0 old.1 → IsDerived Offers c first new.0 new.1
+IsReady draft body =
+nothing _ _ = ⊥
+Offering = FunctionId → WrittenFunction → Type 0
+Optimizes Offers before after old term new called =
+pub record AreOffered (Offers : Offering) (source : Program) (instances : Instances) : Type 0 where
+pub record Derives (Offers : Offering) (declarations : Declarations) (old new : Function)
+pub record IsDraft (f : Function) (draft : Draft) (own : Body) : Type 0 where
+with_declarations program declarations = record program { declarations = declarations }

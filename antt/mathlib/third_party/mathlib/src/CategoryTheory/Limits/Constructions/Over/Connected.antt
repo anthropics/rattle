@@ -1,44 +1,516 @@
--- Copyright (c) 2018 Johan Commelin. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin, Reid Barton, Bhavik Mehta
--- Modified by Anthropic, 2026-12-13
---
--- # Connected limits in the over category
---
--- We show that the projection `CostructuredArrow K B ⥤ 𝒞` creates and preserves
--- connected limits, without assuming that `C` has any limits.
--- In particular, `CostructuredArrow K B` has any connected limit which `C` has.
---
--- From this we deduce the corresponding results for the over category.
 
-use mathlib.Basic.Nonempty.Classical
-from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_right_adjoint_of_is_equivalence
-from mathlib.CategoryTheory.Adjunction.Limits use
-    Functor-creates_limits_of_is_equivalence, Functor-preserves_limits_of_shape
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Comma.Basic.CommaMorphism
-from mathlib.CategoryTheory.Comma.Over.Basic use Over, Over-category, Overᶜ, Under-category, Underᶜ
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          (structured_arrow_op_equivalence K B)⦄⦄⦄⦄;
+                          Category.assoc {obj = D}, CommaMorphism.w {R = Functor.from_punit 𝒟 B},
+                          Category.comp-id {obj = D})
+                        (cone_post-map_w F i f))
+                        (cone_post-map_w F i g))))));
+                        (h ≫ (⇓ c.π).app j) ((⇓ r.π).app j) unfold CategoryStruct-comp in fac j);
+                        (structured_arrow_op_equivalence K B).functor
+                        K $₁ (⇓ c.π).app (Classical.arbitrary J)
+                        refl)) in
+                        refl));
+                        ≫ (F.obj (Classical.arbitrary J)).hom))).obj
+                        ⦃equH = Equivalence.is_equivalence_functor
+                      (hom_mk_left {X = F.obj i} {U = mk ((⇓ X.π).app i)} {V = mk ((⇓ Y.π).app i)} _
+                      (hom_mk_left {X = F.obj i} {U = mk ((⇓ Y.π).app i)} {V = mk ((⇓ Z.π).app i)} _
+                      CommaMorphism.ext (Category.id-comp ((⇓ c.π).app Y) ∙ sym (Cone.w c f))
+                      Injective.unfold (Functor.map-Injective {X = r.pt} {Y = K'.obj j} P)
+                      mk (
+                      rw (← fac (Classical.arbitrary J ⦃h = _⦄), Functor.map-comp K,
+                      ≫ Functor.whisker_right c.π K
+                      ≫ nat_trans_in_costructured_arrow F)
+                      ⦃i = Functor.creates_limits_of_is_equivalence
+                    ((Functor.const_comp 𝒥 c.pt K).inv
+                    ((⇓ c.π).app j),
+                    ap ⇑ (
+                    Category.comp-id (F.obj X).hom));
+                    in_eq (
+                    IsLimit.uniq hc r h λ j.
+                    j (Classical.arbitrary J)
+                    j)
+                    ≐ hom (F.obj X) ≫ (Functor.const 𝒥 𝒟).obj B $₁ f}
+                    ⦃i = CreatesLimitsOfSize-CreatesLimitsOfShape
+                  ((Functor.const 𝒥 (CostructuredArrowᶜ K B)).obj (
+                  (CostructuredArrow.proj (Functor.op K) (B ᵒᵖ₀))
+                  (in_eq (CostructuredArrow.CreatesConnected.map_cone-raise_cone {F = K} c));
+                  (in_eq (CreatesConnected.map_cone-raise_cone {F = K'} c));
+                  ap (Functor-map P) (
+                  ap (Hom.left {X = F.obj i}) (Cone.category-comp-hom _ _)
+                  ap (Hom.left {X = F.obj i}) (Cone.category-id-hom _)
+                  in_all₃ λ X Y f. in_eq (
+                  IsLimit.fac {ℓ₁, ℓ₂, ℓ₃ ⊔ ℓ₆, ℓ₄} hc (CreatesConnected.raise_cone {B = B} s) j)
+                  let h = hom_mk {f = r.pt} {f' = c.pt} m (
+                  simp (CommaMorphism.w (⇓ (F $₁ f)), Category.comp-id (F.obj X).hom,
+                  unfold CategoryStruct-comp CategoryStruct-id in
+                  Y}
+                  ← Functor.map-comp P (hc.lift (CreatesConnected.raise_cone {B = B} s))
+                  → (F ⋙ proj K B ⋙ K) $₁ f ≫ (F.obj Y).hom
+                  ∙ ap₂ ◌≫◌
+                  ∙ comp_left {X = F.obj i} _ _ _ _ _
+                  ∙ id_left {X = F.obj i} (mk ((⇓ X.π).app i))))));
+                  ⦃clKF = CreatesLimitsOfShape-CreatesLimit
+                ((⇓ c.π).app Y.left)
+                (cone_post-map_w F i (f ≫ g))
+                (unfold law in in_eq (simp (Cone.w c Y.hom)))
+                Classical.arbitrary J
+                comp_creates_limit (structured_arrow_op_equivalence K B).functor
+                eq_to_iso (Coneᶜ (K ⋙ CostructuredArrow.proj (𝟭 𝒞) B))
+                eq_to_iso (Coneᶜ (K' ⋙ proj K B))
+                in_refl;
+                let instance iconJ = CategoryTheory.IsConnected-is_nonempty ⦃𝒥 = 𝒥⦄ in
+                let r = CreatesConnected.raise_cone {B = B} s in
+                sym (Category.id-comp _)
+                {P = (X Y : J) (f : X ⟶⟨ 𝒥 ⟩ Y)
+                {U = ((Functor.const (Overᶜ 𝒥 i) (Overᶜ 𝒞 (F.obj i))).obj (mk ((⇓ c.π).app i))).obj
+                {V = (post {X = i} F).obj Y}
+                λ X _ f. in_eq (
+                ∙ Category.id-comp _
+                ∙ nat_trans_from_IsConnected
+                ⦃equF = Equivalence.is_equivalence_functor (structured_arrow_op_equivalence K B)⦄⦄⦄⦄
+              (IsLimit.hom_ext t λ _. simp (IsLimit.fac _ (Functor.map_cone (proj K B) s), ← K')));
+              (K $₁ (⇓ c.π).app (Classical.arbitrary J) ≫ (F.obj (Classical.arbitrary J)).hom)
+              (w ((⇓ s.π).app _))));
+              app = λ j. hom_mk ((⇓ c.π).app j) (raise_cone-w j);
+              enc
+              hom_mk_left _ (cone_post-map_w F i (𝟙⟨ Coneᶜ F ⟩ X))
+              hom_mk_left {X = F.obj i} {U = mk ((⇓ X.π).app i)} {V = mk ((⇓ Z.π).app i)} _
+              in_eq
+              K $₁ (⇓ c.π).app j ≫ (F.obj j).hom
+              naturality' =
+              rw (Functor.map_cone-π-app P c j,
+              unfold CategoryStruct-comp in
+              ∙ Cone.category-comp-hom (⇓ f) (⇓ g)
+              ∙ Cone.category-id-hom X
+              ∙ sym (
+              ∙ sym (
+              ≐ hom (
+              ⦃raF = Functor.is_right_adjoint_of_is_equivalence
+            (CostructuredArrow.proj (Functor.op K) (B ᵒᵖ₀))
+            (j : J) → (⇓ nat_trans_in_costructured_arrow).app j ≡ hom (F.obj j)
+            (j : J) → (⇓ raise_cone.π).app j ≡ hom_mk ((⇓ c.π).app j) (raise_cone-w j)
+            a : J
+            a =
+            CreatesLimit = λ _.
+            F ⋙ proj K B ⋙ K ⟹ (Functor.const 𝒥 𝒟).obj B
+            hom_ext m _
+            in_all λ _. in_eq (OverMorphism-ext {X = F.obj i} (simp (comp_left, ConeMorphism.w)));
+            in_eq
+            let instance iconJ = CategoryTheory.IsConnected-is_nonempty ⦃𝒥 = 𝒥⦄ in
+            let instance iconJ = conJ.is_nonempty in
+            lifted_cone = CostructuredArrow.CreatesConnected.raise_cone c;
+            lifted_cone = CreatesConnected.raise_cone c;
+            out = record {
+            OverMorphism-ext (
+            OverMorphism-ext (
+            raise_cone.pt ≡ mk
+            rw (← Functor.map-comp_assoc, IsLimit.fac t (Functor.map_cone (proj K B) s))
+            unfold law in
+            valid_lift =
+            valid_lift =
+            };
+            → let instance iconJ = conJ.is_nonempty in
+            ≫ hom_mk {X = F.obj i}
+            ≫ post {X = i} F $₁ f
+            ⦃plosJF = Functor.preserves_limits_of_shape _
+          (in_all λ F. enc ⦃d = HasLimit.encodes⦄ (HasLimit.of_created F (proj K B))))
+          (in_eq (OverMorphism-ext {X = F.obj i} (simp (Cone.w c (Hom.left {X = i} f)))))
+          app = λ j. hom (F.obj j);
+          ConeMorphism.ext _ _ (
+          ConeMorphism.ext _ _ (
+          fac' = λ s j.
+          in_eq (
+          lift = λ s. P $₁ hc.lift (CreatesConnected.raise_cone {B = B} s);
+          makes_limit = CostructuredArrow.CreatesConnected.is_limit_raise_cone t;
+          makes_limit = CreatesConnected.is_limit_raise_cone t;
+          naturality' =
+          pt = mk {Y = ((Functor.const 𝒥 𝒞).obj c.pt).obj a} (K $₁ (⇓ c.π).app a ≫ (F.obj a).hom);
+          to_liftable_cone = record {
+          to_liftable_cone = record {
+          unfold CategoryStruct-comp in
+          unfold CategoryStruct-comp in
+          uniq' = λ s m fac.
+          where
+          {F : 𝒥 ⥤ CostructuredArrowᶜ K B} (c : Cone (F ⋙ proj K B)) where
+          };
+          };
+          };
+          }⦄
+          λ s _. in_eq (simp (hom-eq_iff, IsLimit.fac _ (Functor.map_cone (proj K B) s)));
+          λ s m K'. in_eq (
+          π = record {
+          ≐ hom_mk {X = F.obj i} ((⇓ c.π).app X.left) (unfold law in in_eq (simp (Cone.w c X.hom)))
+          ≡ hom_mk ((⇓ c.π).app X.left) unfold law in in_eq (simp Cone.w)
+          ⦃closJF = record {
+          ⦃plosJF = comp_preserves_limits_of_shape (structured_arrow_op_equivalence K B).functor
+        (F : 𝒥 ⥤ 𝒞) (i : J) (c : Cone F) (X Y : Over 𝒥 i) (f : X ⟶⟨ Overᶜ 𝒥 i ⟩ Y)
+        (⟦ Equiv.symm (Functor.Initial.is_limit_whisker_equiv (forget 𝒥 i) c) ⟧ hc)
+        -- (Implementation) Given a cone in the base category, raise it to a cone in
+        -- (Implementation) Given a diagram in `CostructuredArrow K B`, produce a natural
+        -- `CostructuredArrow K B`. Note this is where the connected assumption is used.
+        -- transformation from the diagram legs to the specific object.
+        abbrev pub raise_cone : Cone F
+        app = λ X. hom_mk ((⇓ c.π).app X.left) (in_eq (simp Cone.w));
+        CostructuredArrow.preserves_limits_of_shape_proj
+        creates_colimits_of_shape_of_op 𝒥 (proj B K)
+        creates_limit_of_reflects_iso λ c t. record {
+        creates_limit_of_reflects_iso λ c t. record {
+        CreatesColimitsOfShape.of_defaults λ _. CreatesColimitsOfShape-CreatesColimit
+        HasColimitsOfShape.mk (dec (in_all λ F. enc (HasColimit.of_created F (proj B K))))
+        HasColimitsOfShape.mk λ F. HasColimit.of_created F (forget 𝒞 B)
+        HasLimitsOfShape.mk λ F. HasLimit.of_created F (forget 𝒞 B)
+        hom = hom_mk (⇓ f).hom (cone_post-map_w F i f);
+        let P = proj K B in
+        map_cone-raise_cone = refl
+        nat_trans_in_costructured_arrow = ⇑ (record {
+        nat_trans_in_costructured_arrow-app j = refl
+        naturality' = enc (cone_post-naturality F i c);
+        PreservesColimitsOfShape.of_op J (proj B K)
+        PreservesLimitsOfShape.mk λ K'. PreservesLimit.mk λ c hc. Nonempty.intro (record {
+        pub map_cone-raise_cone : Functor.map_cone (proj K B) raise_cone ≡ c
+        pub nat_trans_in_costructured_arrow-app :
+        pub raise_cone-pt :
+        pub raise_cone-w : (j : J)
+        pub raise_cone-π-app :
+        raise_cone = record {
+        raise_cone-pt = refl
+        raise_cone-w j =
+        raise_cone-π-app j = refl
+        simp (Category.id-comp ⦃i = Overᶜ 𝒞 (F.obj i)⦄ {X = _})
+        StructuredArrow.preserves_colimits_of_shape_proj
+        unfold law in
+        unfold law in
+        unfoldable pub nat_trans_in_costructured_arrow :
+        unfolding nat_trans_in_costructured_arrow
+        unfolding nat_trans_in_costructured_arrow Functor.const_comp
+        w' =
+        {B : C} → CreatesColimitsOfShape 𝒥 (forget 𝒞 B)
+        {B : C} → PreservesColimitsOfShape 𝒥 (forget 𝒞 B)
+        {c : Cone (F ⋙ proj K B)} (t : IsLimit c)
+        {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
+        {K : 𝒞 ⥤ 𝒟} {B : D} → CreatesColimitsOfShape 𝒥 (proj B K)
+        {K : 𝒞 ⥤ 𝒟} {B : D} → CreatesLimitsOfShape 𝒥 (proj K B)
+        {K : 𝒞 ⥤ 𝒟} {B : D} → PreservesColimitsOfShape 𝒥 (proj B K)
+        {K : 𝒞 ⥤ 𝒟} {B : D} → PreservesLimitsOfShape 𝒥 (proj K B)
+        }
+        }
+        }
+        })
+        })
+        λ X Y Z f g. in_eq (
+        λ X. in_eq (
+        → (Functor.const (Overᶜ 𝒥 i) (Overᶜ 𝒞 (F.obj i))).obj (mk ((⇓ c.π).app i)) $₁ f
+        → (⇓ ((cone_post F i).obj c).π).app X
+        → (⇓ (cone_post F i $₁ f)).hom ≡ hom_mk (⇓ f).hom (cone_post-map_w F i f)
+        → (⇓ f).hom ≫ (mk ((⇓ Y.π).app i)).hom ≐ hom (mk ((⇓ X.π).app i))
+        → HasColimitsOfShape 𝒥 (StructuredArrowᶜ B K)
+        → HasLimitsOfShape 𝒥 (CostructuredArrowᶜ K B)
+        → HasLimitsOfShape 𝒥 (Overᶜ 𝒞 B)
+        → IsLimit (raise_cone {F = F} c)
+        ≅ᶠ Cone.whiskering 𝒞 (forget 𝒥 i)
+        ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
+        ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {B : C} → CreatesLimitsOfShape 𝒥 (forget 𝒞 B)
+        ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {B : C} → PreservesLimitsOfShape 𝒥 (forget 𝒞 B)
+        ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {K : 𝒞 ⥤ 𝒟} {B : D} {F : 𝒥 ⥤ CostructuredArrowᶜ K B}
+        ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ {B : C}
+        ⦃cosJC : HasColimitsOfShape 𝒥 𝒞⦄ {B : C} → HasColimitsOfShape 𝒥 (Underᶜ 𝒞 B)
+        ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ {K : 𝒞 ⥤ 𝒟} {B : D}
+        ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄
+        ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ where
+      (hc : IsLimit c)
+      creates_limits_of_is_equivalence, preserves_limits_of_shape
+      fac' =
+      hom, hom-eq_iff, hom_ext, hom_mk, mk, proj, w
+      is_limit_of_reflects (forget 𝒞 (F.obj i))
+      let instance ii = IsCofiltered.is_connected (Over 𝒥 i) ⦃𝒞 = Overᶜ 𝒥 i⦄ in
+      lift = λ s. hom_mk (t.lift (Functor.map_cone (proj K B) s)) (
+      mod _ {K : 𝒞 ⥤ 𝒟} {B : D} (F : 𝒥 ⥤ CostructuredArrowᶜ K B) where
+      mod _ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {K : 𝒞 ⥤ 𝒟} {B : D}
+      out = record {
+      OverMorphism-ext, comp_left, forget, hom, hom_mk, hom_mk_left, id_left, mk, post
+      pt = mk ((⇓ c.π).app i);
+      uniq' =
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+      });
+      };
+      π = ⇑ (record {
+      → cone_post F i ⋙ Cone.functoriality (post F) (forget 𝒞 (F.obj i))
+      → Coneᶜ F ⥤ Coneᶜ (post {X = i} F)
+      → IsLimit ((cone_post F i).obj c)
+      ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
+      ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
+      ⦃pcKF = comp_preserves_colimit (StructuredArrow.proj B K) K⦄
+      ⦃plKF = comp_preserves_limit (CostructuredArrow.proj K B) K⦄
+      ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) (i : J)
+      ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) (i : J)
+      ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) (i : J) (X : Cone F) where
+      ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) (i : J) where
+      ⦃𝒞 : Category {μ, ν} C⦄ where
+      ⦃𝒞 : Category {μ, ν} C⦄ ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄ {F : 𝒥 ⥤ 𝒞} {c : Cone F} (i : J)
+      ⦃𝒞 : Category {μ, ν} C⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ where
+      ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ where
+      ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ where
+    -- (Implementation) Show that the raised cone is a limit.
+    -- The forgetful functor from `CostructuredArrow K B` preserves any connected limit.
+    -- The forgetful functor from `StructuredArrow K B` preserves any connected colimit.
+    -- The forgetful functor from the over category creates any connected limit.
+    -- The forgetful functor from the over category preserves any connected limit.
+    -- The forgetful functor from the under category creates any connected colimit.
+    -- The forgetful functor from the under category preserves any connected colimit.
+    -- The over category has any connected limit which the original category has.
+    -- The over category has any connected limit which the original category has.
+    -- The projection from `CostructuredArrow K B` to `C` creates any connected limit.
+    -- The projection from `StructuredArrow K B` to `C` creates any connected colimit.
+    -- The under category has any connected colimit which the original category has.
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-id, Comma-coded, Cone, Cone-category, Cone-coded, Coneᶜ, Discrete-coded,
+    CategoryTheory-IsConnected-to_is_preconnected, is_connected_op, nat_trans_from_IsConnected
+    Coded, El-encodes, ap, ap₂, dec, enc, in_all, in_all₃, in_eq, in_refl, law, refl, sym,
+    comp_preserves_limits_of_shape, discrete_category, has_colimit_of_has_colimits_of_shape,
+    cone_post-map-hom f = refl
+    cone_post-map_w F i f = in_eq (simp ConeMorphism.w)
+    cone_post-naturality F i c _ _ f =
+    cone_post-obj-pt c = refl
+    cone_post-obj-π-app c X = refl
+    cone_post_iso-hom-app-hom = refl
+    cone_post_iso-inv-app-hom = refl
     CostructuredArrow-category, CostructuredArrow-proj_faithful,
     CostructuredArrow-proj_reflects_isomorphisms, CostructuredArrowᶜ, StructuredArrow-category,
+    creates_colimits_of_shape_forget_of_is_connected =
+    creates_colimits_of_shape_forget_of_is_connected as Under-creates_colimits_of_shape_forget_of_is_connected,
+    creates_colimits_of_shape_proj as StructuredArrow-creates_colimits_of_shape_proj,
+    creates_colimits_of_shape_proj {K} {B} =
+    creates_limit_of_reflects_iso, preserves_colimit_of_creates_colimit_and_has_colimit,
+    creates_limits_of_shape_forget_of_is_connected as Over-creates_limits_of_shape_forget_of_is_connected,
+    creates_limits_of_shape_forget_of_is_connected {B} = CreatesLimitsOfShape.of_defaults λ K.
+    creates_limits_of_shape_proj as CostructuredArrow-creates_limits_of_shape_proj,
+    creates_limits_of_shape_proj {K} {B} = CreatesLimitsOfShape.of_defaults λ K'.
+    CreatesColimit-to_reflects_colimit, CreatesColimitsOfShape,
+    CreatesColimitsOfShape-CreatesColimit, CreatesLimit-to_reflects_limit, CreatesLimitsOfShape,
+    CreatesLimitsOfShape-CreatesLimit, CreatesLimitsOfSize-CreatesLimitsOfShape, comp_creates_limit,
+    Functor-category, Functor-coded, Functor-map, HasColimit-encodes, HasColimitsOfShape,
+    Functor-creates_limits_of_is_equivalence, Functor-preserves_limits_of_shape
+    has_colimits_of_shape as StructuredArrow-has_colimits_of_shape
+    has_colimits_of_shape {K} {B} =
+    has_colimits_of_shape_of_is_connected as Under-has_colimits_of_shape_of_is_connected
+    has_colimits_of_shape_of_is_connected {B} =
+    has_limit_of_has_limits_of_shape, is_limit_of_reflects, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌,
+    has_limits_of_shape_of_is_connected as CostructuredArrow-has_limits_of_shape_of_is_connected
+    has_limits_of_shape_of_is_connected as Over-has_limits_of_shape_of_is_connected
+    has_limits_of_shape_of_is_connected {B} =
+    has_limits_of_shape_of_is_connected {K} {B} = HasLimitsOfShape.mk (dec
+    HasLimit-encodes, HasLimitsOfShape, IsLimit, IsLimit-coded, PreservesColimitsOfShape,
+    instance abbrev pub creates_colimits_of_shape_forget_of_is_connected :
+    instance abbrev pub creates_colimits_of_shape_proj :
+    instance abbrev pub creates_limits_of_shape_forget_of_is_connected :
+    instance abbrev pub creates_limits_of_shape_proj :
+    instance pub has_colimits_of_shape : ⦃cosJC : HasColimitsOfShape 𝒥 𝒞⦄ {K : 𝒞 ⥤ 𝒟} {B : D}
+    instance pub has_colimits_of_shape_of_is_connected :
+    instance pub has_limits_of_shape_of_is_connected :
+    instance pub has_limits_of_shape_of_is_connected :
+    instance pub preserves_colimits_of_shape_forget_of_is_connected :
+    instance pub preserves_colimits_of_shape_proj :
+    instance pub preserves_limits_of_shape_forget_of_is_connected :
+    instance pub preserves_limits_of_shape_proj :
+    is_limit_raise_cone {K} {B} t = record {
+    map = λ _ _ f. record {
+    map_comp' =
+    map_id' =
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃}
+    obj = λ c. record {
+    Over.cone_post_iso-inv-app-hom, Over.cone_post_iso-hom-app-hom)
+    preserves_colimits_of_shape_forget_of_is_connected =
+    preserves_colimits_of_shape_forget_of_is_connected as Under-preserves_colimits_of_shape_forget_of_is_connected,
+    preserves_colimits_of_shape_proj as StructuredArrow-preserves_colimits_of_shape_proj,
+    preserves_colimits_of_shape_proj {K} {B} =
+    preserves_limit_of_creates_limit_and_has_limit
+    preserves_limits_of_shape_forget_of_is_connected =
+    preserves_limits_of_shape_forget_of_is_connected as Over-preserves_limits_of_shape_forget_of_is_connected,
+    preserves_limits_of_shape_proj as CostructuredArrow-preserves_limits_of_shape_proj,
+    preserves_limits_of_shape_proj {K} {B} =
+    PreservesColimit.of_reflects_of_preserves (StructuredArrow.to_under B K) (Under.forget 𝒟 B)
+    PreservesColimitsOfShape-preserves_colimit, PreservesLimitsOfShape,
+    PreservesLimit.of_reflects_of_preserves (CostructuredArrow.to_over K B) (Over.forget 𝒟 B)
+    PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    pub cone_post-map-hom : {X Y : Cone F} (f : X ⟶⟨ Coneᶜ F ⟩ Y)
+    pub cone_post-map_w : (F : 𝒥 ⥤ 𝒞) (i : J) {X Y : Cone F} (f : X ⟶⟨ Coneᶜ F ⟩ Y)
+    pub cone_post-naturality :
+    pub cone_post-obj-pt : (c : Cone F) → ((cone_post F i).obj c).pt ≡ mk ((⇓ c.π).app i)
+    pub cone_post-obj-π-app : (c : Cone F) (X : Over 𝒥 i)
+    pub cone_post_iso-hom-app-hom : (⇓ ((⇓ (cone_post_iso F i).hom).app X)).hom ≡ 𝟙⟨ 𝒞 ⟩ X.pt
+    pub cone_post_iso-inv-app-hom : (⇓ ((⇓ (cone_post_iso F i).inv).app X)).hom ≡ 𝟙⟨ 𝒞 ⟩ X.pt
+    pub from mathlib.CategoryTheory.Comma.Over.Basic.Over.Hom use left
+    pub from mathlib.CategoryTheory.Limits.Final.Functor.Initial use is_limit_whisker_equiv
+    Quiver-Hom-wrap-cast, comp_preserves_colimit, comp_preserves_limit,
     StructuredArrowᶜ, structured_arrow_op_equivalence
+    unfoldable pub is_limit_raise_cone {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+    unfolding CategoryStruct-comp
+    unfolding CategoryStruct-id cone_post_iso
+    unfolding CategoryStruct-id cone_post_iso
+    {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
+    {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
+    }
+    };
+    };
+    Π_encodes, ⇑, ⇓, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+    → PreservesColimitsOfShape 𝒥 (StructuredArrow.to_under B K)
+    → PreservesLimitsOfShape 𝒥 (CostructuredArrow.to_over K B)
+    ◌⥤◌, 𝟙⟨◌⟩
+    ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ ⦃cosJC : HasColimitsOfShape 𝒥 𝒞⦄ {K : 𝒞 ⥤ 𝒟} {B : D}
+    ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ {K : 𝒞 ⥤ 𝒟} {B : D}
+    ⦃pcosJK : PreservesColimitsOfShape 𝒥 K⦄
+    ⦃plosJK : PreservesLimitsOfShape 𝒥 K⦄
+    ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄
+    ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄
+  -- `cone_post` is compatible with the forgetful functors on over categories.
+  -- preserves limit cones
+  -- The functor taking a cone over `F` to a cone over `Over.post F : Over i ⥤ Over (F.obj i)`
+  -- The functor taking a cone over `F` to a cone over `Over.post F : Over i ⥤ Over (F.obj i)`.
+  -- This takes limit cones to limit cones when `J` is cofiltered. See `Over.is_limit_cone_post`
+  abbrev pub cone_post {ℓ κ μ ν} :
+  cone_post F i = record {
+  cone_post_iso F i = Iso.refl _ _
+  is_limit_cone_post ⦃𝒥⦄ ⦃𝒞⦄ {F} {c} i hc =
+  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃}
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use is_right_adjoint_of_is_equivalence
+  pub from mathlib.CategoryTheory.Adjunction.Limits.Functor use
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.CostructuredArrow use to_over
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.Over use
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.StructuredArrow use to_under
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.Under use forget
+  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
+  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow use proj
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc
+  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use map-Injective
+  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cone, map_cone-π-app
+  pub from mathlib.CategoryTheory.Limits.Creates.CreatesColimitsOfShape use of_defaults
+  pub from mathlib.CategoryTheory.Limits.Creates.CreatesLimitsOfShape use of_defaults
+  pub from mathlib.CategoryTheory.Limits.Creates.HasLimit use of_created
+  pub from mathlib.CategoryTheory.Limits.HasLimits.HasLimit use encodes
+  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape use mk
+  pub from mathlib.CategoryTheory.Limits.Preserves.Opposites.PreservesColimitsOfShape use of_op
+  pub from mathlib.CategoryTheory.Opposites.Functor use op
+  pub from mathlib.CategoryTheory.PUnit.Functor use from_punit
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_right
+  pub mod CreatesConnected where
+  pub mod Hom where
+  pub mod Initial where
+  unfoldable pub cone_post_iso {ℓ κ μ ν} :
+  unfoldable pub from mathlib.CategoryTheory.Functor.Const.Functor use const_comp
+  unfoldable pub is_limit_cone_post {ℓ κ μ ν} :
+  }
+--
+--
+--
+-- # Connected limits in the over category
+-- Authors: Johan Commelin, Reid Barton, Bhavik Mehta
+-- connected limits, without assuming that `C` has any limits.
+-- Copyright (c) 2018 Johan Commelin. All rights reserved.
+-- From this we deduce the corresponding results for the over category.
+-- In particular, `CostructuredArrow K B` has any connected limit which `C` has.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We show that the projection `CostructuredArrow K B ⥤ 𝒞` creates and preserves
+-- ── rulesets
+from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_right_adjoint_of_is_equivalence
+from mathlib.CategoryTheory.Adjunction.Limits use
+from mathlib.CategoryTheory.Comma.Over.Basic use Over, Over-category, Overᶜ, Under-category, Underᶜ
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
 from mathlib.CategoryTheory.EqToHom use eq_to_iso
-use mathlib.CategoryTheory.Equivalence.Equivalence
 from mathlib.CategoryTheory.Filtered.Basic use IsCofilteredOrEmpty
-use mathlib.CategoryTheory.Filtered.Connected.IsCofiltered
 from mathlib.CategoryTheory.Filtered.Final use IsCofiltered-over, Over-initial_forget
 from mathlib.CategoryTheory.IsConnected use
-    CategoryTheory-IsConnected-to_is_preconnected, is_connected_op, nat_trans_from_IsConnected
+from mathlib.CategoryTheory.Limits.Creates use
+from mathlib.CategoryTheory.Limits.Preserves.Creates.Opposites use creates_colimits_of_shape_of_op
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Opposite-coded, PUnit-coded, ◌ᵒᵖ₀
+from mathlib.Prelude.Category use
+instance pub preserves_colimits_of_shape_to_under {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+instance pub preserves_limits_of_shape_to_over {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+mod CreatesColimitsOfShape where
+mod CreatesLimitsOfShape where
+mod Functor where
+mod HasLimit where
+mod Nonempty where
+mod PreservesColimitsOfShape where
+preserves_colimits_of_shape_to_under ⦃𝒟⦄ {K} {B} = PreservesColimitsOfShape.mk λ F.
+preserves_limits_of_shape_to_over ⦃𝒟⦄ {K} {B} = PreservesLimitsOfShape.mk λ F.
+pub from CostructuredArrow use
+pub from Over use
+pub from StructuredArrow use
+pub from Under use
+pub mod CostructuredArrow where
+pub mod CostructuredArrow where
+pub mod Over where
+pub mod Over where
+pub mod StructuredArrow where
+pub mod StructuredArrow where
+pub mod Under where
+pub mod Under where
+pub ruleset simps = (CostructuredArrow.CreatesConnected.nat_trans_in_costructured_arrow-app,
+use mathlib.Basic.Nonempty.Classical
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Comma.Basic.CommaMorphism
+use mathlib.CategoryTheory.Equivalence.Equivalence
+use mathlib.CategoryTheory.Filtered.Connected.IsCofiltered
 use mathlib.CategoryTheory.IsConnected.CategoryTheory
 use mathlib.CategoryTheory.Iso.Iso
 use mathlib.CategoryTheory.Limits.Cones.Cone
 use mathlib.CategoryTheory.Limits.Cones.ConeMorphism
-from mathlib.CategoryTheory.Limits.Creates use
-    CreatesColimit-to_reflects_colimit, CreatesColimitsOfShape,
-    CreatesColimitsOfShape-CreatesColimit, CreatesLimit-to_reflects_limit, CreatesLimitsOfShape,
-    CreatesLimitsOfShape-CreatesLimit, CreatesLimitsOfSize-CreatesLimitsOfShape, comp_creates_limit,
-    creates_limit_of_reflects_iso, preserves_colimit_of_creates_colimit_and_has_colimit,
-    preserves_limit_of_creates_limit_and_has_limit
 use mathlib.CategoryTheory.Limits.Creates.HasColimit
 use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfShape
 use mathlib.CategoryTheory.Limits.HasLimits.HasLimitsOfShape
@@ -46,477 +518,5 @@ use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
 use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimit
 use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimit
 use mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesLimitsOfShape
-from mathlib.CategoryTheory.Limits.Preserves.Creates.Opposites use creates_colimits_of_shape_of_op
 use mathlib.Core.Data.Function.Injective
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, ap₂, dec, enc, in_all, in_all₃, in_eq, in_refl, law, refl, sym,
-    Π_encodes, ⇑, ⇓, ≡_encodes, ◌∙◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Equiv-equiv_like-coe, Opposite-coded, PUnit-coded, ◌ᵒᵖ₀
-from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, Comma-coded, Cone, Cone-category, Cone-coded, Coneᶜ, Discrete-coded,
-    Functor-category, Functor-coded, Functor-map, HasColimit-encodes, HasColimitsOfShape,
-    HasLimit-encodes, HasLimitsOfShape, IsLimit, IsLimit-coded, PreservesColimitsOfShape,
-    PreservesColimitsOfShape-preserves_colimit, PreservesLimitsOfShape,
-    PreservesLimitsOfShape-preserves_limit, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, comp_preserves_colimit, comp_preserves_limit,
-    comp_preserves_limits_of_shape, discrete_category, has_colimit_of_has_colimits_of_shape,
-    has_limit_of_has_limits_of_shape, is_limit_of_reflects, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌,
-    ◌⥤◌, 𝟙⟨◌⟩
-pub mod CostructuredArrow where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.CostructuredArrow use to_over
-  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow use
-      hom, hom-eq_iff, hom_ext, hom_mk, mk, proj, w
-mod CreatesColimitsOfShape where
-  pub from mathlib.CategoryTheory.Limits.Creates.CreatesColimitsOfShape use of_defaults
-mod CreatesLimitsOfShape where
-  pub from mathlib.CategoryTheory.Limits.Creates.CreatesLimitsOfShape use of_defaults
-
-mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use is_right_adjoint_of_is_equivalence
-  pub from mathlib.CategoryTheory.Adjunction.Limits.Functor use
-      creates_limits_of_is_equivalence, preserves_limits_of_shape
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-comp_assoc
-  pub from mathlib.CategoryTheory.Functor.Const.Functor use const
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use map-Injective
-  pub from mathlib.CategoryTheory.Limits.Cones.Functor use map_cone, map_cone-π-app
-  pub from mathlib.CategoryTheory.Opposites.Functor use op
-  pub from mathlib.CategoryTheory.PUnit.Functor use from_punit
-  pub from mathlib.CategoryTheory.Whiskering.Functor use whisker_right
-  unfoldable pub from mathlib.CategoryTheory.Functor.Const.Functor use const_comp
-
-  pub mod Initial where
-    pub from mathlib.CategoryTheory.Limits.Final.Functor.Initial use is_limit_whisker_equiv
-
-mod HasLimit where
-  pub from mathlib.CategoryTheory.Limits.Creates.HasLimit use of_created
-  pub from mathlib.CategoryTheory.Limits.HasLimits.HasLimit use encodes
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-pub mod Over where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.Over use
-      OverMorphism-ext, comp_left, forget, hom, hom_mk, hom_mk_left, id_left, mk, post
-
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.Over.Basic.Over.Hom use left
-
-mod PreservesColimitsOfShape where
-  pub from mathlib.CategoryTheory.Limits.Preserves.Basic.PreservesColimitsOfShape use mk
-  pub from mathlib.CategoryTheory.Limits.Preserves.Opposites.PreservesColimitsOfShape use of_op
-
-pub mod StructuredArrow where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.StructuredArrow use to_under
-  pub from mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow use proj
-
-pub mod Under where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.Under use forget
-
-pub mod CostructuredArrow where
-  pub mod CreatesConnected where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃}
-        ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ where
-      mod _ {K : 𝒞 ⥤ 𝒟} {B : D} (F : 𝒥 ⥤ CostructuredArrowᶜ K B) where
-        -- (Implementation) Given a diagram in `CostructuredArrow K B`, produce a natural
-        -- transformation from the diagram legs to the specific object.
-        unfoldable pub nat_trans_in_costructured_arrow :
-            F ⋙ proj K B ⋙ K ⟹ (Functor.const 𝒥 𝒟).obj B
-        nat_trans_in_costructured_arrow = ⇑ (record {
-          app = λ j. hom (F.obj j);
-          naturality' =
-              enc
-                {P = (X Y : J) (f : X ⟶⟨ 𝒥 ⟩ Y)
-                  → (F ⋙ proj K B ⋙ K) $₁ f ≫ (F.obj Y).hom
-                    ≐ hom (F.obj X) ≫ (Functor.const 𝒥 𝒟).obj B $₁ f}
-                λ X _ f. in_eq (
-                  simp (CommaMorphism.w (⇓ (F $₁ f)), Category.comp-id (F.obj X).hom,
-                    Category.comp-id (F.obj X).hom));
-        })
-
-        pub nat_trans_in_costructured_arrow-app :
-            (j : J) → (⇓ nat_trans_in_costructured_arrow).app j ≡ hom (F.obj j)
-        unfolding nat_trans_in_costructured_arrow
-        nat_trans_in_costructured_arrow-app j = refl
-
-      mod _ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {K : 𝒞 ⥤ 𝒟} {B : D}
-          {F : 𝒥 ⥤ CostructuredArrowᶜ K B} (c : Cone (F ⋙ proj K B)) where
-        pub raise_cone-w : (j : J)
-            → let instance iconJ = conJ.is_nonempty in
-              K $₁ (⇓ c.π).app j ≫ (F.obj j).hom
-              ≐ hom (
-                  ((Functor.const 𝒥 (CostructuredArrowᶜ K B)).obj (
-                      mk (
-                        K $₁ (⇓ c.π).app (Classical.arbitrary J)
-                        ≫ (F.obj (Classical.arbitrary J)).hom))).obj
-                    j)
-        unfolding nat_trans_in_costructured_arrow Functor.const_comp
-        raise_cone-w j =
-            let instance iconJ = CategoryTheory.IsConnected-is_nonempty ⦃𝒥 = 𝒥⦄ in
-            in_eq
-              unfold CategoryStruct-comp in
-                sym (Category.id-comp _)
-                ∙ nat_trans_from_IsConnected
-                    ((Functor.const_comp 𝒥 c.pt K).inv
-                      ≫ Functor.whisker_right c.π K
-                      ≫ nat_trans_in_costructured_arrow F)
-                    j (Classical.arbitrary J)
-                ∙ Category.id-comp _
-
-        -- (Implementation) Given a cone in the base category, raise it to a cone in
-        -- `CostructuredArrow K B`. Note this is where the connected assumption is used.
-        abbrev pub raise_cone : Cone F
-        raise_cone = record {
-          pt = mk {Y = ((Functor.const 𝒥 𝒞).obj c.pt).obj a} (K $₁ (⇓ c.π).app a ≫ (F.obj a).hom);
-          π = record {
-            out = record {
-              app = λ j. hom_mk ((⇓ c.π).app j) (raise_cone-w j);
-              naturality' =
-                  unfold CategoryStruct-comp CategoryStruct-id in
-                  in_all₃ λ X Y f. in_eq (
-                    ap ⇑ (
-                      CommaMorphism.ext (Category.id-comp ((⇓ c.π).app Y) ∙ sym (Cone.w c f))
-                        refl));
-            };
-          };
-        }
-          where
-            a : J
-            a =
-                let instance iconJ = CategoryTheory.IsConnected-is_nonempty ⦃𝒥 = 𝒥⦄ in
-                Classical.arbitrary J
-
-        pub raise_cone-π-app :
-            (j : J) → (⇓ raise_cone.π).app j ≡ hom_mk ((⇓ c.π).app j) (raise_cone-w j)
-        raise_cone-π-app j = refl
-
-        pub raise_cone-pt :
-            let instance iconJ = conJ.is_nonempty in
-            raise_cone.pt ≡ mk
-              (K $₁ (⇓ c.π).app (Classical.arbitrary J) ≫ (F.obj (Classical.arbitrary J)).hom)
-        raise_cone-pt = refl
-
-        pub map_cone-raise_cone : Functor.map_cone (proj K B) raise_cone ≡ c
-        map_cone-raise_cone = refl
-
-    -- (Implementation) Show that the raised cone is a limit.
-    unfoldable pub is_limit_raise_cone {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
-        ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄
-        ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {K : 𝒞 ⥤ 𝒟} {B : D} {F : 𝒥 ⥤ CostructuredArrowᶜ K B}
-        {c : Cone (F ⋙ proj K B)} (t : IsLimit c)
-        → IsLimit (raise_cone {F = F} c)
-    is_limit_raise_cone {K} {B} t = record {
-      lift = λ s. hom_mk (t.lift (Functor.map_cone (proj K B) s)) (
-          in_eq (
-            rw (← Functor.map-comp_assoc, IsLimit.fac t (Functor.map_cone (proj K B) s))
-              (w ((⇓ s.π).app _))));
-      fac' =
-          unfold CategoryStruct-comp in
-          λ s _. in_eq (simp (hom-eq_iff, IsLimit.fac _ (Functor.map_cone (proj K B) s)));
-      uniq' =
-          unfold CategoryStruct-comp in
-          λ s m K'. in_eq (
-            hom_ext m _
-              (IsLimit.hom_ext t λ _. simp (IsLimit.fac _ (Functor.map_cone (proj K B) s), ← K')));
-    }
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃}
-      ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ where
-    -- The projection from `CostructuredArrow K B` to `C` creates any connected limit.
-    instance abbrev pub creates_limits_of_shape_proj :
-        {K : 𝒞 ⥤ 𝒟} {B : D} → CreatesLimitsOfShape 𝒥 (proj K B)
-    creates_limits_of_shape_proj {K} {B} = CreatesLimitsOfShape.of_defaults λ K'.
-        creates_limit_of_reflects_iso λ c t. record {
-          to_liftable_cone = record {
-            lifted_cone = CreatesConnected.raise_cone c;
-            valid_lift =
-                eq_to_iso (Coneᶜ (K' ⋙ proj K B))
-                  (in_eq (CreatesConnected.map_cone-raise_cone {F = K'} c));
-          };
-          makes_limit = CreatesConnected.is_limit_raise_cone t;
-        }
-
-    -- The forgetful functor from `CostructuredArrow K B` preserves any connected limit.
-    instance pub preserves_limits_of_shape_proj :
-        {K : 𝒞 ⥤ 𝒟} {B : D} → PreservesLimitsOfShape 𝒥 (proj K B)
-    preserves_limits_of_shape_proj {K} {B} =
-        let P = proj K B in
-        PreservesLimitsOfShape.mk λ K'. PreservesLimit.mk λ c hc. Nonempty.intro (record {
-          lift = λ s. P $₁ hc.lift (CreatesConnected.raise_cone {B = B} s);
-          fac' = λ s j.
-              rw (Functor.map_cone-π-app P c j,
-                  ← Functor.map-comp P (hc.lift (CreatesConnected.raise_cone {B = B} s))
-                    ((⇓ c.π).app j),
-                  IsLimit.fac {ℓ₁, ℓ₂, ℓ₃ ⊔ ℓ₆, ℓ₄} hc (CreatesConnected.raise_cone {B = B} s) j)
-                in_refl;
-          uniq' = λ s m fac.
-              in_eq
-                let r = CreatesConnected.raise_cone {B = B} s in
-                  let h = hom_mk {f = r.pt} {f' = c.pt} m (
-                    in_eq (
-                      rw (← fac (Classical.arbitrary J ⦃h = _⦄), Functor.map-comp K,
-                          Category.assoc {obj = D}, CommaMorphism.w {R = Functor.from_punit 𝒟 B},
-                          Category.comp-id {obj = D})
-                        refl)) in
-                  ap (Functor-map P) (
-                    IsLimit.uniq hc r h λ j.
-                      Injective.unfold (Functor.map-Injective {X = r.pt} {Y = K'.obj j} P)
-                        (h ≫ (⇓ c.π).app j) ((⇓ r.π).app j) unfold CategoryStruct-comp in fac j);
-        })
-
-    -- The over category has any connected limit which the original category has.
-    instance pub has_limits_of_shape_of_is_connected :
-        ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ {K : 𝒞 ⥤ 𝒟} {B : D}
-        → HasLimitsOfShape 𝒥 (CostructuredArrowᶜ K B)
-    has_limits_of_shape_of_is_connected {K} {B} = HasLimitsOfShape.mk (dec
-          (in_all λ F. enc ⦃d = HasLimit.encodes⦄ (HasLimit.of_created F (proj K B))))
-
-pub from CostructuredArrow use
-    creates_limits_of_shape_proj as CostructuredArrow-creates_limits_of_shape_proj,
-    preserves_limits_of_shape_proj as CostructuredArrow-preserves_limits_of_shape_proj,
-    has_limits_of_shape_of_is_connected as CostructuredArrow-has_limits_of_shape_of_is_connected
-
-pub mod StructuredArrow where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃}
-      ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ where
-    -- The projection from `StructuredArrow K B` to `C` creates any connected colimit.
-    instance abbrev pub creates_colimits_of_shape_proj :
-        {K : 𝒞 ⥤ 𝒟} {B : D} → CreatesColimitsOfShape 𝒥 (proj B K)
-    creates_colimits_of_shape_proj {K} {B} =
-        creates_colimits_of_shape_of_op 𝒥 (proj B K)
-          ⦃closJF = record {
-            CreatesLimit = λ _.
-                comp_creates_limit (structured_arrow_op_equivalence K B).functor
-                  (CostructuredArrow.proj (Functor.op K) (B ᵒᵖ₀))
-                  ⦃clKF = CreatesLimitsOfShape-CreatesLimit
-                    ⦃i = CreatesLimitsOfSize-CreatesLimitsOfShape
-                      ⦃i = Functor.creates_limits_of_is_equivalence
-                        (structured_arrow_op_equivalence K B).functor
-                        ⦃equH = Equivalence.is_equivalence_functor
-                          (structured_arrow_op_equivalence K B)⦄⦄⦄⦄;
-          }⦄
-
-    -- The forgetful functor from `StructuredArrow K B` preserves any connected colimit.
-    instance pub preserves_colimits_of_shape_proj :
-        {K : 𝒞 ⥤ 𝒟} {B : D} → PreservesColimitsOfShape 𝒥 (proj B K)
-    preserves_colimits_of_shape_proj {K} {B} =
-        PreservesColimitsOfShape.of_op J (proj B K)
-          ⦃plosJF = comp_preserves_limits_of_shape (structured_arrow_op_equivalence K B).functor
-            (CostructuredArrow.proj (Functor.op K) (B ᵒᵖ₀))
-            ⦃plosJF = Functor.preserves_limits_of_shape _
-              ⦃raF = Functor.is_right_adjoint_of_is_equivalence
-                ⦃equF = Equivalence.is_equivalence_functor (structured_arrow_op_equivalence K B)⦄⦄⦄⦄
-
-    instance pub has_colimits_of_shape : ⦃cosJC : HasColimitsOfShape 𝒥 𝒞⦄ {K : 𝒞 ⥤ 𝒟} {B : D}
-        → HasColimitsOfShape 𝒥 (StructuredArrowᶜ B K)
-    has_colimits_of_shape {K} {B} =
-        HasColimitsOfShape.mk (dec (in_all λ F. enc (HasColimit.of_created F (proj B K))))
-
-pub from StructuredArrow use
-    creates_colimits_of_shape_proj as StructuredArrow-creates_colimits_of_shape_proj,
-    preserves_colimits_of_shape_proj as StructuredArrow-preserves_colimits_of_shape_proj,
-    has_colimits_of_shape as StructuredArrow-has_colimits_of_shape
-
-pub mod Over where
-  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ where
-    -- The forgetful functor from the over category creates any connected limit.
-    instance abbrev pub creates_limits_of_shape_forget_of_is_connected :
-        ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {B : C} → CreatesLimitsOfShape 𝒥 (forget 𝒞 B)
-    creates_limits_of_shape_forget_of_is_connected {B} = CreatesLimitsOfShape.of_defaults λ K.
-        creates_limit_of_reflects_iso λ c t. record {
-          to_liftable_cone = record {
-            lifted_cone = CostructuredArrow.CreatesConnected.raise_cone c;
-            valid_lift =
-                eq_to_iso (Coneᶜ (K ⋙ CostructuredArrow.proj (𝟭 𝒞) B))
-                  (in_eq (CostructuredArrow.CreatesConnected.map_cone-raise_cone {F = K} c));
-          };
-          makes_limit = CostructuredArrow.CreatesConnected.is_limit_raise_cone t;
-        }
-
-    -- The forgetful functor from the over category preserves any connected limit.
-    instance pub preserves_limits_of_shape_forget_of_is_connected :
-        ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ {B : C} → PreservesLimitsOfShape 𝒥 (forget 𝒞 B)
-    preserves_limits_of_shape_forget_of_is_connected =
-        CostructuredArrow.preserves_limits_of_shape_proj
-
-    -- The over category has any connected limit which the original category has.
-    instance pub has_limits_of_shape_of_is_connected :
-        ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ {B : C}
-        → HasLimitsOfShape 𝒥 (Overᶜ 𝒞 B)
-    has_limits_of_shape_of_is_connected {B} =
-        HasLimitsOfShape.mk λ F. HasLimit.of_created F (forget 𝒞 B)
-
-    pub cone_post-naturality :
-        (F : 𝒥 ⥤ 𝒞) (i : J) (c : Cone F) (X Y : Over 𝒥 i) (f : X ⟶⟨ Overᶜ 𝒥 i ⟩ Y)
-        → (Functor.const (Overᶜ 𝒥 i) (Overᶜ 𝒞 (F.obj i))).obj (mk ((⇓ c.π).app i)) $₁ f
-            ≫ hom_mk {X = F.obj i}
-                {U = ((Functor.const (Overᶜ 𝒥 i) (Overᶜ 𝒞 (F.obj i))).obj (mk ((⇓ c.π).app i))).obj
-                  Y}
-                {V = (post {X = i} F).obj Y}
-                ((⇓ c.π).app Y.left)
-                (unfold law in in_eq (simp (Cone.w c Y.hom)))
-          ≐ hom_mk {X = F.obj i} ((⇓ c.π).app X.left) (unfold law in in_eq (simp (Cone.w c X.hom)))
-            ≫ post {X = i} F $₁ f
-    unfolding CategoryStruct-comp
-    cone_post-naturality F i c _ _ f =
-        simp (Category.id-comp ⦃i = Overᶜ 𝒞 (F.obj i)⦄ {X = _})
-          (in_eq (OverMorphism-ext {X = F.obj i} (simp (Cone.w c (Hom.left {X = i} f)))))
-
-    pub cone_post-map_w : (F : 𝒥 ⥤ 𝒞) (i : J) {X Y : Cone F} (f : X ⟶⟨ Coneᶜ F ⟩ Y)
-        → (⇓ f).hom ≫ (mk ((⇓ Y.π).app i)).hom ≐ hom (mk ((⇓ X.π).app i))
-    cone_post-map_w F i f = in_eq (simp ConeMorphism.w)
-
-  -- The functor taking a cone over `F` to a cone over `Over.post F : Over i ⥤ Over (F.obj i)`.
-  -- This takes limit cones to limit cones when `J` is cofiltered. See `Over.is_limit_cone_post`
-  abbrev pub cone_post {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) (i : J)
-      → Coneᶜ F ⥤ Coneᶜ (post {X = i} F)
-  cone_post F i = record {
-    obj = λ c. record {
-      pt = mk ((⇓ c.π).app i);
-      π = ⇑ (record {
-        app = λ X. hom_mk ((⇓ c.π).app X.left) (in_eq (simp Cone.w));
-        naturality' = enc (cone_post-naturality F i c);
-      });
-    };
-    map = λ _ _ f. record {
-      out = record {
-        hom = hom_mk (⇓ f).hom (cone_post-map_w F i f);
-        w' =
-            unfold law in
-            in_all λ _. in_eq (OverMorphism-ext {X = F.obj i} (simp (comp_left, ConeMorphism.w)));
-      };
-    };
-    map_id' =
-        unfold law in
-        λ X. in_eq (
-          ConeMorphism.ext _ _ (
-            OverMorphism-ext (
-              hom_mk_left _ (cone_post-map_w F i (𝟙⟨ Coneᶜ F ⟩ X))
-              ∙ Cone.category-id-hom X
-              ∙ sym (
-                  ap (Hom.left {X = F.obj i}) (Cone.category-id-hom _)
-                  ∙ id_left {X = F.obj i} (mk ((⇓ X.π).app i))))));
-    map_comp' =
-        unfold law in
-        λ X Y Z f g. in_eq (
-          ConeMorphism.ext _ _ (
-            OverMorphism-ext (
-              hom_mk_left {X = F.obj i} {U = mk ((⇓ X.π).app i)} {V = mk ((⇓ Z.π).app i)} _
-                (cone_post-map_w F i (f ≫ g))
-              ∙ Cone.category-comp-hom (⇓ f) (⇓ g)
-              ∙ sym (
-                  ap (Hom.left {X = F.obj i}) (Cone.category-comp-hom _ _)
-                  ∙ comp_left {X = F.obj i} _ _ _ _ _
-                  ∙ ap₂ ◌≫◌
-                      (hom_mk_left {X = F.obj i} {U = mk ((⇓ X.π).app i)} {V = mk ((⇓ Y.π).app i)} _
-                        (cone_post-map_w F i f))
-                      (hom_mk_left {X = F.obj i} {U = mk ((⇓ Y.π).app i)} {V = mk ((⇓ Z.π).app i)} _
-                        (cone_post-map_w F i g))))));
-  }
-
-  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) (i : J) where
-    pub cone_post-obj-π-app : (c : Cone F) (X : Over 𝒥 i)
-        → (⇓ ((cone_post F i).obj c).π).app X
-          ≡ hom_mk ((⇓ c.π).app X.left) unfold law in in_eq (simp Cone.w)
-    cone_post-obj-π-app c X = refl
-
-    pub cone_post-obj-pt : (c : Cone F) → ((cone_post F i).obj c).pt ≡ mk ((⇓ c.π).app i)
-    cone_post-obj-pt c = refl
-
-    pub cone_post-map-hom : {X Y : Cone F} (f : X ⟶⟨ Coneᶜ F ⟩ Y)
-        → (⇓ (cone_post F i $₁ f)).hom ≡ hom_mk (⇓ f).hom (cone_post-map_w F i f)
-    cone_post-map-hom f = refl
-
-  -- `cone_post` is compatible with the forgetful functors on over categories.
-  unfoldable pub cone_post_iso {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) (i : J)
-      → cone_post F i ⋙ Cone.functoriality (post F) (forget 𝒞 (F.obj i))
-        ≅ᶠ Cone.whiskering 𝒞 (forget 𝒥 i)
-  cone_post_iso F i = Iso.refl _ _
-
-  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ (F : 𝒥 ⥤ 𝒞) (i : J) (X : Cone F) where
-    pub cone_post_iso-inv-app-hom : (⇓ ((⇓ (cone_post_iso F i).inv).app X)).hom ≡ 𝟙⟨ 𝒞 ⟩ X.pt
-    unfolding CategoryStruct-id cone_post_iso
-    cone_post_iso-inv-app-hom = refl
-
-    pub cone_post_iso-hom-app-hom : (⇓ ((⇓ (cone_post_iso F i).hom).app X)).hom ≡ 𝟙⟨ 𝒞 ⟩ X.pt
-    unfolding CategoryStruct-id cone_post_iso
-    cone_post_iso-hom-app-hom = refl
-
-  -- The functor taking a cone over `F` to a cone over `Over.post F : Over i ⥤ Over (F.obj i)`
-  -- preserves limit cones
-  unfoldable pub is_limit_cone_post {ℓ κ μ ν} :
-      {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ ⦃coeJ : IsCofilteredOrEmpty 𝒥⦄ {F : 𝒥 ⥤ 𝒞} {c : Cone F} (i : J)
-      (hc : IsLimit c)
-      → IsLimit ((cone_post F i).obj c)
-  is_limit_cone_post ⦃𝒥⦄ ⦃𝒞⦄ {F} {c} i hc =
-      let instance ii = IsCofiltered.is_connected (Over 𝒥 i) ⦃𝒞 = Overᶜ 𝒥 i⦄ in
-      is_limit_of_reflects (forget 𝒞 (F.obj i))
-        (⟦ Equiv.symm (Functor.Initial.is_limit_whisker_equiv (forget 𝒥 i) c) ⟧ hc)
-
-pub from Over use
-    creates_limits_of_shape_forget_of_is_connected as Over-creates_limits_of_shape_forget_of_is_connected,
-    preserves_limits_of_shape_forget_of_is_connected as Over-preserves_limits_of_shape_forget_of_is_connected,
-    has_limits_of_shape_of_is_connected as Over-has_limits_of_shape_of_is_connected
-
-instance pub preserves_limits_of_shape_to_over {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄
-    ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ ⦃losJC : HasLimitsOfShape 𝒥 𝒞⦄ {K : 𝒞 ⥤ 𝒟} {B : D}
-    ⦃plosJK : PreservesLimitsOfShape 𝒥 K⦄
-    → PreservesLimitsOfShape 𝒥 (CostructuredArrow.to_over K B)
-preserves_limits_of_shape_to_over ⦃𝒟⦄ {K} {B} = PreservesLimitsOfShape.mk λ F.
-    PreservesLimit.of_reflects_of_preserves (CostructuredArrow.to_over K B) (Over.forget 𝒟 B)
-      ⦃plKF = comp_preserves_limit (CostructuredArrow.proj K B) K⦄
-
-pub mod Under where
-  mod _ {ℓ κ μ ν} {J : Type ℓ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ, κ} J⦄ {C : Type μ} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {μ, ν} C⦄ ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ where
-    -- The forgetful functor from the under category creates any connected colimit.
-    instance abbrev pub creates_colimits_of_shape_forget_of_is_connected :
-        {B : C} → CreatesColimitsOfShape 𝒥 (forget 𝒞 B)
-    creates_colimits_of_shape_forget_of_is_connected =
-        CreatesColimitsOfShape.of_defaults λ _. CreatesColimitsOfShape-CreatesColimit
-
-    -- The forgetful functor from the under category preserves any connected colimit.
-    instance pub preserves_colimits_of_shape_forget_of_is_connected :
-        {B : C} → PreservesColimitsOfShape 𝒥 (forget 𝒞 B)
-    preserves_colimits_of_shape_forget_of_is_connected =
-        StructuredArrow.preserves_colimits_of_shape_proj
-
-    -- The under category has any connected colimit which the original category has.
-    instance pub has_colimits_of_shape_of_is_connected :
-        ⦃cosJC : HasColimitsOfShape 𝒥 𝒞⦄ {B : C} → HasColimitsOfShape 𝒥 (Underᶜ 𝒞 B)
-    has_colimits_of_shape_of_is_connected {B} =
-        HasColimitsOfShape.mk λ F. HasColimit.of_created F (forget 𝒞 B)
-
-pub from Under use
-    creates_colimits_of_shape_forget_of_is_connected as Under-creates_colimits_of_shape_forget_of_is_connected,
-    preserves_colimits_of_shape_forget_of_is_connected as Under-preserves_colimits_of_shape_forget_of_is_connected,
-    has_colimits_of_shape_of_is_connected as Under-has_colimits_of_shape_of_is_connected
-
-instance pub preserves_colimits_of_shape_to_under {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-    {J : Type ℓ₁} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₁, ℓ₂} J⦄ {C : Type ℓ₃} ⦃cC : Coded C⦄
-    ⦃𝒞 : Category {ℓ₃, ℓ₄} C⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄
-    ⦃conJ : CategoryTheory.IsConnected 𝒥⦄ ⦃cosJC : HasColimitsOfShape 𝒥 𝒞⦄ {K : 𝒞 ⥤ 𝒟} {B : D}
-    ⦃pcosJK : PreservesColimitsOfShape 𝒥 K⦄
-    → PreservesColimitsOfShape 𝒥 (StructuredArrow.to_under B K)
-preserves_colimits_of_shape_to_under ⦃𝒟⦄ {K} {B} = PreservesColimitsOfShape.mk λ F.
-    PreservesColimit.of_reflects_of_preserves (StructuredArrow.to_under B K) (Under.forget 𝒟 B)
-      ⦃pcKF = comp_preserves_colimit (StructuredArrow.proj B K) K⦄
-
--- ── rulesets
-pub ruleset simps = (CostructuredArrow.CreatesConnected.nat_trans_in_costructured_arrow-app,
-    Over.cone_post_iso-inv-app-hom, Over.cone_post_iso-hom-app-hom)

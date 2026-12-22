@@ -1,24 +1,139 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Expands `macro_rules!` and `cfg`. This crate is proved safe. It has no spec but
-//! `SavedToken`'s format, and is tested on programs.
-//!
-//! A macro takes tokens and writes tokens (see [`syntax::Token`]):
-//!
-//! - A name that a macro wrote has a *mark*. Two variables or labels are the same only if their marks are.
-//! - A `$crate` is a `crate` that knows which crate it means.
-//! - A fragment such as `$x:expr` has brackets, so that it stays one token tree.
-//!
-//! Only calls are replaced. The source around them stays text, since it may have antt in it.
-//!
-//! These can decide which rule matches: a fragment ends where the parser's grammar ends it, a derive
-//! sees no `#[derive]` or ghost field, and a variable named by a keyword has no mark.
 
+
+
+
+
+
+
+
+
+
+                "`concat!` takes strings, characters, numbers and booleans, as literals",
+                "`include_str!` needs a UTF-8 file inside the folder of the crate's root, and can't get its path from a macro",
+                "a `$name` in antt text has to be a number with no sign or suffix, `true`, `false`, or a path like `specs::Order::less`",
+                "a format's named arguments come last, and each name once",
+                "not supported yet: `line!`, `column!`, `file!` or `include_str!` in a body, from a macro that is renamed or that a macro names",
+                "not supported yet: a body's own macro, in an item that also calls a macro that a macro defines",
+                "not supported yet: a test or a `cfg` in a rule that writes a contract",
+                "not supported yet: an item in a body, from a macro of a module in that body or one whose call a macro puts together",
+                "this macro can't write a contract here; docs/MACROS.md says where one can",
+            .checked_sub(steps)
+            .ok_or(Error::Reached(Limit::MacroSteps))?;
+            .steps
+            Error::AmbiguousMatch => "a rule of the macro matches in more than one way",
+            Error::CannotConcatenate =>
+            Error::ErasedBesideContract =>
+            Error::FormatIsNoLiteral => "a format has to be a string literal, such as `\"{}\"`",
+            Error::ItemInBody =>
+            Error::LocalAndWaiting =>
+            Error::MalformedAttribute => "something follows the end of this attribute",
+            Error::MalformedCondition => "this condition is malformed",
+            Error::MalformedFormat => "this format string is malformed",
+            Error::MalformedRules => "these rules are malformed, or have an unsupported fragment",
+            Error::MismatchedRepetition => "the macro's variables don't repeat as its body needs",
+            Error::MisplacedCondition => "a `cfg` can't leave this out",
+            Error::MisplacedFormatArgument =>
+            Error::MisplacedTest => "`#[test]` goes before a function of a module",
+            Error::MissingFormatArgument => "this format string has a hole with no argument",
+            Error::NeedsSource =>
+            Error::NoConstant =>
+            Error::NoRuleMatches => "no rule of the macro matches these arguments",
+            Error::NotIncluded =>
+            Error::NoVariable => "the build gives no variable of this name, as with `--env`",
+            Error::OtherCondition => "outside a `.rs` file, the only condition is `cfg(test)`",
+            Error::Reached(limit) => limit.message(),
+            Error::Requested => "this expands to a `compile_error!`",
+            Error::Syntax(_) => "this macro's arguments or its expansion have a syntax error",
+            Error::TakesContract => "a contract can't be passed to a macro",
+            Error::TooLarge => "this macro's expansion is larger than a file may be",
+            Error::UnbalancedBrackets => "a macro's brackets have to match",
+            Error::UnknownMacro => "no macro with this name is in scope",
+            Error::UnsupportedInput => "a macro can't handle these tokens yet",
+            Error::UnusedFormatArgument => "this format string doesn't use one of its arguments",
+            Error::WritesContract =>
+            return Err(Error::Reached(Limit::MacroSteps));
+        if steps > self.steps {
+        match self {
+        Ok(())
+        Ok(())
+        self.steps = self
+        spans.push(antt_text::span_at(it.start, it.text.len())?);
+        }
+        }
+    /// Fails early, for steps that will be spent later.
+    /// Going on could misread the tokens.
+    /// In a fragment of the arguments, or in the expansion.
+    /// It is larger than a file may be.
+    AmbiguousMatch,
+    CannotConcatenate,
+    ErasedBesideContract,
+    fn check(&self, steps: usize) -> Result<(), Error> {
+    fn spend(&mut self, steps: usize) -> Result<(), Error> {
+    for it in &texts {
+    FormatIsNoLiteral,
+    ItemInBody,
+    let (list, texts) = antt_text::read_around_antt(input)?;
+    let mut spans = Vec::new();
+    LocalAndWaiting,
+    MalformedAttribute,
+    MalformedCondition,
+    MalformedFormat,
+    MalformedRules,
+    MismatchedRepetition,
+    MisplacedCondition,
+    MisplacedFormatArgument,
+    MisplacedTest,
+    MissingFormatArgument,
+    NeedsSource,
+    NoConstant,
+    NoRuleMatches,
+    NotIncluded,
+    NoVariable,
+    Ok(spans)
+    OtherCondition,
+    pub fn message(self) -> &'static str {
+    Reached(Limit),
+    Requested,
+    rules::one_group(list)?;
+    steps: usize,
+    Syntax(syntax::Error),
+    TakesContract,
+    TooLarge,
+    UnbalancedBrackets,
+    UnknownMacro,
+    UnsupportedInput,
+    UnusedFormatArgument,
+    WritesContract,
+    }
+    }
+    }
+    }
+#![never_panics]
 #![targets("x86_64-linux")]
 #![total(derives)]
-#![never_panics]
-
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//!
+//!
+//!
+//!
+//! - A `$crate` is a `crate` that knows which crate it means.
+//! - A fragment such as `$x:expr` has brackets, so that it stays one token tree.
+//! - A name that a macro wrote has a *mark*. Two variables or labels are the same only if their marks are.
+//! `SavedToken`'s format, and is tested on programs.
+//! A macro takes tokens and writes tokens (see [`syntax::Token`]):
+//! Expands `macro_rules!` and `cfg`. This crate is proved safe. It has no spec but
+//! Only calls are replaced. The source around them stays text, since it may have antt in it.
+//! sees no `#[derive]` or ghost field, and a variable named by a keyword has no mark.
+//! These can decide which rule matches: a fragment ends where the parser's grammar ends it, a derive
+/// Takes a macro's rules with their brackets, and gives the span of each antt text in them. It refuses a
+/// The steps that one item's calls have left.
+/// token that the lexer would split wrongly.
+impl Error {
+impl Fuel {
 mod antt_text;
 mod arguments;
 mod bindings;
@@ -40,137 +155,22 @@ mod token;
 mod trace;
 mod transcribe;
 mod writers;
-
+pub enum Error {
+pub fn check_rule_tokens(input: syntax::Input<'_>) -> Result<Vec<base::Span>, Error> {
 pub use conditions::{Conditions, Configuration, TestBelow, Tests};
 pub use contracts::{Binding, Constant};
 pub use derive::{Projection, projections_in};
 pub use erase::{ErasedFile, erase_in_file};
-use limits::Limit;
 pub use rs_text::{find_forbidden_in_rs, rs_tokens};
 pub use rules::Macro;
 pub use saved::SavedMacro;
 pub use splice::{Expander, Macros, Origins, Question, Scope, names_in};
 pub use trace::{Home, Traced};
 pub use writers::{Writers, taken_out};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Error {
-    UnknownMacro,
-    MalformedRules,
-    UnbalancedBrackets,
-    /// Going on could misread the tokens.
-    UnsupportedInput,
-    NoRuleMatches,
-    AmbiguousMatch,
-    MismatchedRepetition,
-    /// In a fragment of the arguments, or in the expansion.
-    Syntax(syntax::Error),
-    WritesContract,
-    TakesContract,
-    NoConstant,
-    ItemInBody,
-    /// It is larger than a file may be.
-    TooLarge,
-    Reached(Limit),
-    LocalAndWaiting,
-    NeedsSource,
-    NotIncluded,
-    NoVariable,
-    Requested,
-    CannotConcatenate,
-    FormatIsNoLiteral,
-    MalformedFormat,
-    MisplacedFormatArgument,
-    MissingFormatArgument,
-    UnusedFormatArgument,
-    OtherCondition,
-    MalformedCondition,
-    MalformedAttribute,
-    MisplacedCondition,
-    MisplacedTest,
-    ErasedBesideContract,
-}
-
-impl Error {
-    pub fn message(self) -> &'static str {
-        match self {
-            Error::UnknownMacro => "no macro with this name is in scope",
-            Error::MalformedRules => "these rules are malformed, or have an unsupported fragment",
-            Error::UnbalancedBrackets => "a macro's brackets have to match",
-            Error::UnsupportedInput => "a macro can't handle these tokens yet",
-            Error::NoRuleMatches => "no rule of the macro matches these arguments",
-            Error::AmbiguousMatch => "a rule of the macro matches in more than one way",
-            Error::MismatchedRepetition => "the macro's variables don't repeat as its body needs",
-            Error::Syntax(_) => "this macro's arguments or its expansion have a syntax error",
-            Error::WritesContract =>
-                "this macro can't write a contract here; docs/MACROS.md says where one can",
-            Error::NoConstant =>
-                "a `$name` in antt text has to be a number with no sign or suffix, `true`, `false`, or a path like `specs::Order::less`",
-            Error::TakesContract => "a contract can't be passed to a macro",
-            Error::ItemInBody =>
-                "not supported yet: an item in a body, from a macro of a module in that body or one whose call a macro puts together",
-            Error::TooLarge => "this macro's expansion is larger than a file may be",
-            Error::Reached(limit) => limit.message(),
-            Error::LocalAndWaiting =>
-                "not supported yet: a body's own macro, in an item that also calls a macro that a macro defines",
-            Error::NeedsSource =>
-                "not supported yet: `line!`, `column!`, `file!` or `include_str!` in a body, from a macro that is renamed or that a macro names",
-            Error::NotIncluded =>
-                "`include_str!` needs a UTF-8 file inside the folder of the crate's root, and can't get its path from a macro",
-            Error::NoVariable => "the build gives no variable of this name, as with `--env`",
-            Error::Requested => "this expands to a `compile_error!`",
-            Error::CannotConcatenate =>
-                "`concat!` takes strings, characters, numbers and booleans, as literals",
-            Error::FormatIsNoLiteral => "a format has to be a string literal, such as `\"{}\"`",
-            Error::MalformedFormat => "this format string is malformed",
-            Error::MisplacedFormatArgument =>
-                "a format's named arguments come last, and each name once",
-            Error::MissingFormatArgument => "this format string has a hole with no argument",
-            Error::UnusedFormatArgument => "this format string doesn't use one of its arguments",
-            Error::OtherCondition => "outside a `.rs` file, the only condition is `cfg(test)`",
-            Error::MalformedCondition => "this condition is malformed",
-            Error::MalformedAttribute => "something follows the end of this attribute",
-            Error::MisplacedCondition => "a `cfg` can't leave this out",
-            Error::MisplacedTest => "`#[test]` goes before a function of a module",
-            Error::ErasedBesideContract =>
-                "not supported yet: a test or a `cfg` in a rule that writes a contract",
-        }
-    }
-}
-
-/// Takes a macro's rules with their brackets, and gives the span of each antt text in them. It refuses a
-/// token that the lexer would split wrongly.
-pub fn check_rule_tokens(input: syntax::Input<'_>) -> Result<Vec<base::Span>, Error> {
-    let (list, texts) = antt_text::read_around_antt(input)?;
-    rules::one_group(list)?;
-
-    let mut spans = Vec::new();
-    for it in &texts {
-        spans.push(antt_text::span_at(it.start, it.text.len())?);
-    }
-    Ok(spans)
-}
-
-/// The steps that one item's calls have left.
-#[derive(Drop)]
 pub(crate) struct Fuel {
-    steps: usize,
+use limits::Limit;
 }
-
-impl Fuel {
-    fn spend(&mut self, steps: usize) -> Result<(), Error> {
-        self.steps = self
-            .steps
-            .checked_sub(steps)
-            .ok_or(Error::Reached(Limit::MacroSteps))?;
-        Ok(())
-    }
-
-    /// Fails early, for steps that will be spent later.
-    fn check(&self, steps: usize) -> Result<(), Error> {
-        if steps > self.steps {
-            return Err(Error::Reached(Limit::MacroSteps));
-        }
-        Ok(())
-    }
+}
+}
+}
 }

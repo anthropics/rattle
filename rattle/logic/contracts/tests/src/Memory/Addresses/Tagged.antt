@@ -1,9 +1,143 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                itself
+              (clears_tag address g.bit even is_bit) (omega only (in_space, is_bit))
+              (omega only (in_space, is_bit)) (omega only in_space) (omega only (in_space, is_bit)))
+              (omega only (in_space, is_bit)) (omega only in_space))
+              invoking _ _ (declares self store_tag_declared) g [ "x" ] "x" refl ⊑_static tt _
+            usize_bits bit_and (address + g.bit) 1 g.bit (reads_tag address g.bit even is_bit)
+            usize_bits bit_xor (address + g.bit) g.bit address
+          (omega only (in_space, is_bit)) (omega only (in_space, is_bit)))
+          (sets_tag address g.bit (has_room_for_tag aligns g).0 is_bit) (omega only in_space)
+          (subst (λ (l : Layout). g.pointer.address % l.align ≡ 0) e g.is_place.aligned) in
+          _ ←
+          assigning refl
+          e ← obtain "result" itself
+          g.is_place.in_space)
+          is_place ← learn [ "x" ] (room_place _ _)
+          leaving [] refl (give refl)
+          let g : Tagging = record { pointer = x; bit = 1; is_place = is_place; is_bit = omega }
+          let instance calm : t.owes ≡ [] = clear
+          loading _ _ "x" refl itself
+          releasing "x" "block" refl (mono (points_room _ _ _) itself)
+          returning refl
+          rewriting 1 refl e
+          tagged ← invoking _ _ (declares self tag_declared) g [] "result" refl ⊑_static tt _ itself
+          x ← reserving "x" "block" refl
+        assigning refl
+        assigning refl
+        computing refl (
+        computing refl (
+        computing refl (in_range_if {t = u32} {n = pos g.bit} (grind_qf only is_bit))
+        leaving [ "pre" ] refl itself
+        let address = g.pointer.address
+        let even = (has_room_for_tag aligns g).0
+        let in_space = (has_room_for_tag aligns g).1
+        let is_bit = g.is_bit
+        refl
+        returning refl
+        storing "pre" refl itself
+        subst (λ (l : Layout). g.pointer.address + l.size < address_space D.target) e
+        subst (λ n. g.pointer.address % n ≡ 0) four
+        TaggedDeclares (plainly 0) (row_of (returning_only (int_type u8) (int u8 (pos 1))))
+        usize_bits bit_or address g.bit (address + g.bit)
+        λ _ τ t _ clear. do
+      (omega only aligned,
+      [ (0, tagged_main), (1, tag_pointer), (2, store_tag) ]
+      AlignsU32
+      implementing store_tag [] store_tag_contract nothing_known refl refl λ g τ t _ _. do
+      implementing tagged_main [] (returning_only (int_type u8) (int u8 (pos 1))) nothing_known refl
+      let aligned : g.pointer.address % 4 ≡ 0 =
+      let e = layout_is (int_type u32) (int_layout D.target u32) refl in
+      let four : min 4 D.target.int_max_align ≡ 4 = grind only aligns in
+      → (g : Tagging) → (g.pointer.address % 2 ≡ 0) × g.pointer.address + 4 < address_space D.target
+    arguments = λ g. [ ptr (offset_by g.pointer g.bit) ];
+    arguments = λ g. [ ptr g.pointer, a_usize g.bit ];
+    assigning refl
+    assigning refl
+    computing refl (
+    crate (record no_exports { specs = one_triple_each TaggedDeclares })
+    during = λ _. [];
+    during = λ _. [];
+    fold = λ _. never_aborting;
+    fold = λ _. never_aborting;
+    Ghost = Tagging;
+    Ghost = Tagging;
+    leaving [] refl (give refl)
+    let address = g.pointer.address
+    let in_space = (has_room_for_tag aligns g).1
+    let is_bit = g.is_bit
+    parameters = [ raw_pointer_type ];
+    parameters = [ raw_pointer_type, usize_type ];
+    post = λ g _. fpoints (int_type u32) whole g.pointer (int u32 (pos g.bit));
+    post = λ g result. ftruth (result ≡ ptr (offset_by g.pointer g.bit));
+    pre = λ _. ftrue;
+    pre = λ g. fatom (has_room (int_type u32) g.pointer);
+    pub bit : ℕ
+    pub is_bit : bit < 2
+    pub is_place : IsPlace (int_type u32) pointer
+    pub pointer : Pointer
+    result = raw_pointer_type;
+    result = unit_type;
+    returning refl
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    store_tag_declared : TaggedDeclares (plainly 2) (row_of store_tag_contract)
+    Suits = λ _ _. Unit {0};
+    Suits = λ _ _. Unit {0};
+    tag_declared : TaggedDeclares (plainly 1) (row_of tag_contract)
+    tagged_declared :
+  abbrev pub AlignsU32 : Type 0
+  abbrev pub store_tag_contract : Contract
+  abbrev pub tag_contract : Contract
+  AlignsU32 = 4 ≤ D.target.int_max_align
+  arguments = λ _. [];
+  during = λ _. [];
+  fold = λ _. never_aborting;
+  Ghost = Unit {0};
+  has_room_for_tag :
+  has_room_for_tag aligns g =
+  main_meets : Implements tagged_main [] (row_of (returning_only (int_type u8) (int u8 (pos 1))))
+  main_meets =
+  parameters = [];
+  post = λ _ result. ftruth (value ≡ result);
+  pre = λ _. ftrue;
+  pub data TaggedDeclares : Callee → Row → Type (𝓁 + 1) where
+  pub record Tagging : Type 0 where
+  pub tagged_proved : Proved tagged_crate
+  result = c;
+  store_tag_contract = record {
+  store_tag_meets : Implements store_tag [] (row_of store_tag_contract)
+  store_tag_meets =
+  Suits = λ _ t. t.owes ≡ [];
+  tag_contract = record {
+  tag_meets : Implements tag_pointer [] (row_of tag_contract)
+  tag_meets = implementing tag_pointer [] tag_contract nothing_known refl refl λ g τ t _ _. do
+  tagged_proved _ _ store_tag_declared = store_tag_meets
+  tagged_proved _ _ tag_declared = tag_meets
+  tagged_proved _ _ tagged_declared = main_meets
+  }
+  }
+-- a `u32`.
+-- A pointer with a tag in its lowest bit, wherever the machine puts it, on a target that aligns
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A pointer with a tag in its lowest bit, wherever the machine puts it, on a target that aligns
--- a `u32`.
-mod Tagged {𝓁} where
+abbrev pub never_aborting : Fold
+abbrev pub plainly : ℕ → Callee
+abbrev pub returning_only : Concrete → Value → Contract
+abbrev pub tagged_crate : Crate
 from Prim.Native.Nat use bit_and, bit_or, bit_xor, min, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
 from RattleAssertions.Assertion {𝓁} use Resources
 from RattleAssertions.Shares use whole
@@ -23,7 +157,6 @@ from RattleOwnership.Formula {𝓁} use Row, fatom, fpoints, ftrue
 from RattleOwnership.Formula.Binders use ftruth
 from RattleOwnership.Proofs.Lifetime use ⊑_static
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Values use IsPlace, a_usize, int_type, raw_pointer_type, unit_type
 from RattleSep.Obtaining use learn
 from RattleSep.Places.Laws {𝓁} use points_room, room_place
@@ -44,144 +177,11 @@ from RattleTriples.Locations use offset_by
 from std.Bool use false
 from std.List use [], ◌∷◌
 from std.Path use refl, subst, ◌≡◌
-
-abbrev pub plainly : ℕ → Callee
-plainly id = record { id = id; generic_args = [] }
-
-abbrev pub never_aborting : Fold
-never_aborting = record partial_fold { may_abort = false }
-
-abbrev pub returning_only : Concrete → Value → Contract
-returning_only c value = record {
-  parameters = [];
-  result = c;
-  Ghost = Unit {0};
-  arguments = λ _. [];
-  fold = λ _. never_aborting;
-  during = λ _. [];
-  Suits = λ _ t. t.owes ≡ [];
-  pre = λ _. ftrue;
-  post = λ _ result. ftruth (value ≡ result);
-}
-
 mod _ ⦃D : Declarations⦄ where
-  pub record Tagging : Type 0 where
-    pub pointer : Pointer
-    pub bit : ℕ
-    pub is_place : IsPlace (int_type u32) pointer
-    pub is_bit : bit < 2
-
-  abbrev pub tag_contract : Contract
-  tag_contract = record {
-    parameters = [ raw_pointer_type, usize_type ];
-    result = raw_pointer_type;
-    Ghost = Tagging;
-    arguments = λ g. [ ptr g.pointer, a_usize g.bit ];
-    fold = λ _. never_aborting;
-    during = λ _. [];
-    Suits = λ _ _. Unit {0};
-    pre = λ _. ftrue;
-    post = λ g result. ftruth (result ≡ ptr (offset_by g.pointer g.bit));
-  }
-
-  abbrev pub store_tag_contract : Contract
-  store_tag_contract = record {
-    parameters = [ raw_pointer_type ];
-    result = unit_type;
-    Ghost = Tagging;
-    arguments = λ g. [ ptr (offset_by g.pointer g.bit) ];
-    fold = λ _. never_aborting;
-    during = λ _. [];
-    Suits = λ _ _. Unit {0};
-    pre = λ g. fatom (has_room (int_type u32) g.pointer);
-    post = λ g _. fpoints (int_type u32) whole g.pointer (int u32 (pos g.bit));
-  }
-
-  pub data TaggedDeclares : Callee → Row → Type (𝓁 + 1) where
-    tagged_declared :
-        TaggedDeclares (plainly 0) (row_of (returning_only (int_type u8) (int u8 (pos 1))))
-    tag_declared : TaggedDeclares (plainly 1) (row_of tag_contract)
-    store_tag_declared : TaggedDeclares (plainly 2) (row_of store_tag_contract)
-
-  abbrev pub AlignsU32 : Type 0
-  AlignsU32 = 4 ≤ D.target.int_max_align
-
-  has_room_for_tag :
-      AlignsU32
-      → (g : Tagging) → (g.pointer.address % 2 ≡ 0) × g.pointer.address + 4 < address_space D.target
-  has_room_for_tag aligns g =
-      let e = layout_is (int_type u32) (int_layout D.target u32) refl in
-      let four : min 4 D.target.int_max_align ≡ 4 = grind only aligns in
-      let aligned : g.pointer.address % 4 ≡ 0 =
-        subst (λ n. g.pointer.address % n ≡ 0) four
-          (subst (λ (l : Layout). g.pointer.address % l.align ≡ 0) e g.is_place.aligned) in
-      (omega only aligned,
-        subst (λ (l : Layout). g.pointer.address + l.size < address_space D.target) e
-          g.is_place.in_space)
-
-abbrev pub tagged_crate : Crate
-tagged_crate =
-    crate (record no_exports { specs = one_triple_each TaggedDeclares })
-      [ (0, tagged_main), (1, tag_pointer), (2, store_tag) ]
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (aligns : AlignsU32) (self : Sees tagged_crate.exports) where
-  tag_meets : Implements tag_pointer [] (row_of tag_contract)
-  tag_meets = implementing tag_pointer [] tag_contract nothing_known refl refl λ g τ t _ _. do
-    let address = g.pointer.address
-    let is_bit = g.is_bit
-    let in_space = (has_room_for_tag aligns g).1
-    assigning refl
-    computing refl (
-        usize_bits bit_or address g.bit (address + g.bit)
-          (sets_tag address g.bit (has_room_for_tag aligns g).0 is_bit) (omega only in_space)
-          (omega only (in_space, is_bit)) (omega only (in_space, is_bit)))
-    assigning refl
-    returning refl
-    leaving [] refl (give refl)
-
-  store_tag_meets : Implements store_tag [] (row_of store_tag_contract)
-  store_tag_meets =
-      implementing store_tag [] store_tag_contract nothing_known refl refl λ g τ t _ _. do
-        let address = g.pointer.address
-        let is_bit = g.is_bit
-        let even = (has_room_for_tag aligns g).0
-        let in_space = (has_room_for_tag aligns g).1
-        assigning refl
-        computing refl (
-            usize_bits bit_and (address + g.bit) 1 g.bit (reads_tag address g.bit even is_bit)
-              (omega only (in_space, is_bit)) (omega only in_space) (omega only (in_space, is_bit)))
-        computing refl (
-            usize_bits bit_xor (address + g.bit) g.bit address
-              (clears_tag address g.bit even is_bit) (omega only (in_space, is_bit))
-              (omega only (in_space, is_bit)) (omega only in_space))
-        assigning refl
-        computing refl (in_range_if {t = u32} {n = pos g.bit} (grind_qf only is_bit))
-        storing "pre" refl itself
-        returning refl
-        leaving [ "pre" ] refl itself
-
-  main_meets : Implements tagged_main [] (row_of (returning_only (int_type u8) (int u8 (pos 1))))
-  main_meets =
-      implementing tagged_main [] (returning_only (int_type u8) (int u8 (pos 1))) nothing_known refl
-        refl
-        λ _ τ t _ clear. do
-          let instance calm : t.owes ≡ [] = clear
-          x ← reserving "x" "block" refl
-          is_place ← learn [ "x" ] (room_place _ _)
-          let g : Tagging = record { pointer = x; bit = 1; is_place = is_place; is_bit = omega }
-          tagged ← invoking _ _ (declares self tag_declared) g [] "result" refl ⊑_static tt _ itself
-          e ← obtain "result" itself
-          rewriting 1 refl e
-          _ ←
-              invoking _ _ (declares self store_tag_declared) g [ "x" ] "x" refl ⊑_static tt _
-                itself
-          loading _ _ "x" refl itself
-          releasing "x" "block" refl (mono (points_room _ _ _) itself)
-          assigning refl
-          returning refl
-          leaving [] refl (give refl)
-
-  pub tagged_proved : Proved tagged_crate
-  tagged_proved _ _ tagged_declared = main_meets
-  tagged_proved _ _ tag_declared = tag_meets
-  tagged_proved _ _ store_tag_declared = store_tag_meets
+mod Tagged {𝓁} where
+never_aborting = record partial_fold { may_abort = false }
+plainly id = record { id = id; generic_args = [] }
+returning_only c value = record {
+tagged_crate =
+}

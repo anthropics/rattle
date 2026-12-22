@@ -1,13 +1,13 @@
--- expect: accept
+
+
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Module NamesOwn: declares `own` itself, and has Names under a qualifier besides. When Names gains a row `own`, this module's `own` still
+-- expect: accept
 -- means its own declaration.
-from incr.Names use ℕ, suc
-use incr.Names
-
+-- Module NamesOwn: declares `own` itself, and has Names under a qualifier besides. When Names gains a row `own`, this module's `own` still
+-- SPDX-License-Identifier: Apache-2.0
 abbrev own : ℕ
-own = suc Names.kept
-
 abbrev usesOwn : ℕ
+from incr.Names use ℕ, suc
+own = suc Names.kept
+use incr.Names
 usesOwn = suc own

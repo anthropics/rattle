@@ -1,53 +1,53 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Reads `a`, `b` and `c`, and writes a root of `a x² + b x + c`. Each is an `f64`'s eight bytes, lowest first.
 
-#![never_panics]
 
-mod bytes;
 
-use bytes::{read_number, write_number};
 
-#[total]
-fn is_in_range(a: f64, b: f64, c: f64) -> bool
-    ensures { result ≡ specs.is_in_range a b c }
-{
-    let huge = 3.273390607896142e150; // 2 to the 500th.
+
+
+
+
+        let calls = specs.all_calls io.log in
+        return 3;
+        return Some(1);
+        return Some(2);
+        specs.Solves [] calls result ⊎ ((result ≡ 3) × specs.IsStopped calls)
     (a.abs() <= huge) & (b.abs() <= huge) & (c.abs() <= huge) & (a != 0.0)
-}
-
-/// Gives the exit status, unless the input ends early or a system call fails.
-fn solve() -> Option<u8>
+    always io { specs.Own (specs.IsSolving []) io.log }
     always io { specs.Own (specs.IsSolving io.old) io.log }
+    ensures io {
     ensures io { specs.UnlessStopped result io.new (specs.Solves io.old io.new) }
-{
+    ensures { result ≡ specs.is_in_range a b c }
+    if !is_in_range(a, b, c) {
+    let (a, b, c) = (f64::from_bits(a), f64::from_bits(b), f64::from_bits(c));
     let a = read_number(8)?;
     let b = read_number(8)?;
     let c = read_number(8)?;
-
-    let (a, b, c) = (f64::from_bits(a), f64::from_bits(b), f64::from_bits(c));
-    if !is_in_range(a, b, c) {
-        return Some(2);
-    }
-    let Some(x) = roots::root(a, b, c) else {
-        return Some(1);
-    };
-
-    write_number(x.to_bits(), 8)?;
-    Some(0)
-}
-
-#[never_panics]
-fn main() -> u8
-    always io { specs.Own (specs.IsSolving []) io.log }
-    ensures io {
-        let calls = specs.all_calls io.log in
-        specs.Solves [] calls result ⊎ ((result ≡ 3) × specs.IsStopped calls)
-    }
-{
+    let huge = 3.273390607896142e150; // 2 to the 500th.
     let Some(status) = solve() else {
-        return 3;
-    };
+    let Some(x) = roots::root(a, b, c) else {
+    Some(0)
     status
+    write_number(x.to_bits(), 8)?;
+    }
+    }
+    };
+    };
+#![never_panics]
+#[never_panics]
+#[total]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Reads `a`, `b` and `c`, and writes a root of `a x² + b x + c`. Each is an `f64`'s eight bytes, lowest first.
+/// Gives the exit status, unless the input ends early or a system call fails.
+fn is_in_range(a: f64, b: f64, c: f64) -> bool
+fn main() -> u8
+fn solve() -> Option<u8>
+mod bytes;
+use bytes::{read_number, write_number};
+{
+{
+{
+}
+}
 }

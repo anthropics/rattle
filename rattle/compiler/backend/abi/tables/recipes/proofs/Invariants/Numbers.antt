@@ -1,36 +1,36 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Numbers {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌^◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.contracts {𝓁} use bytes-Writer-read-Hidden
-from Rattle.mir.specs.Items use integer_of
-use Rattle.recipes.crate.given {𝓁} as goal
-from Rattle.recipes.specs.Numbers use AreWordsBelow
-from native.List use length
-from std.List use map, ◌++◌
-from std.Path use ◌≡◌
 
-abbrev pub numbers-log2 : goal.numbers-log2-given {0}
-numbers-log2 = record {
-  loop-exponent = λ now.
-      loops.Ranged now.exponent-initial
+
+
         (λ at. now.exponent-initial ≤ now.exponent-end → at ≤ now.exponent-end) now.exponent
+        now.index λ index-at. AreWordsBelow (map integer_of now.numbers) index-at now.words;
         λ exponent-at. now.power ≡ 2 ^ exponent-at;
-}
-
-abbrev pub numbers-unpack :
+      loops.Ranged now.exponent-initial
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
     ⦃hidden-0 : bytes-Writer-read-Hidden⦄ (generics : _) → goal.numbers-unpack-given {0} generics
-numbers-unpack generics = record {
+  loop-exponent = λ now.
+  loop-index = λ now.
   loop-item = λ now. now.all ++ now.item-iterator ≡ now.item-iterator-initial;
   loop-item-measure = λ now. length now.item-iterator;
-}
-
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub numbers-log2 : goal.numbers-log2-given {0}
+abbrev pub numbers-unpack :
 abbrev pub numbers-words_of : goal.numbers-words_of-given {0}
+from native.List use length
+from Prim.Native.Nat use ◌-◌, ◌^◌, ◌≤◌
+from Rattle.mir.contracts {𝓁} use bytes-Writer-read-Hidden
+from Rattle.mir.specs.Items use integer_of
+from Rattle.recipes.specs.Numbers use AreWordsBelow
+from RattleGenerated.Prelude use ThisTarget
+from std.List use map, ◌++◌
+from std.Path use ◌≡◌
+mod Numbers {𝓁} ⦃this_target : ThisTarget⦄ where
+numbers-log2 = record {
+numbers-unpack generics = record {
 numbers-words_of = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. AreWordsBelow (map integer_of now.numbers) index-at now.words;
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.recipes.crate.given {𝓁} as goal
+}
+}
 }

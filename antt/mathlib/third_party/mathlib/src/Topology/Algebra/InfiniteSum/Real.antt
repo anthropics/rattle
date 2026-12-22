@@ -1,223 +1,223 @@
--- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel, Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
---
--- # Infinite sum in the reals
---
--- This file provides lemmas about Cauchy sequences in terms of infinite sums and infinite sums
--- valued in the reals.
 
-from mathlib.Base.Real use Real
-from mathlib.Basic.ExistsUnique use ∃!
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.NnReal.Defs use NnReal-can_lift, NnReal-coded, ℝ≥0, ↑ℝ◌
-from mathlib.Basic.Real.Basic use Real-add_comm_group, ℝ
-use mathlib.Core.Core.Sigma
-from mathlib.Instances.Parts.Topology use
-    basics, complete_lattices, finsets, metric_spaces, naturals, order_topologies, ordered_rings,
-    real_line, sets
-from mathlib.Order.Defs.Prop use Pi-has_le
-use mathlib.Order.Filter.AtTopBot.Basic.Eventually
-use mathlib.Order.Filter.AtTopBot.Basic.Filter
-from mathlib.Prelude.Algebra use
-    AddMonoid-to_add_zero_class, Pi-has_zero, add_right_Injective,
-    is_left_cancel_add_of_add_left_reflect_le, zero-add, ∑∈
-from mathlib.Prelude.Base use
-    Coded, dec, enc, in_all, in_ex, obtain, suc, suppose_not, via, via_iff, ℕ, ∀ᵖ, ∃, 𝟘, -◌, ↥◌,
-    ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
-from mathlib.Prelude.Basic use
-    BddAboveᵖ, ConditionallyCompletePartialOrderSup-to_partial_order, Equiv-equiv_like-coe, Finset,
-    Set, Sigma, le_rfl, le_trans, lt_irrefl, lt_of_lt_of_le, nonempty_of_inhabited, upper_bounds
-from mathlib.Prelude.Topology use
-    CauchySeq, PseudoMetricSpace, Real-is_uniform_add_group, Tendsto, Tendstoᵖ, at_top, dist,
-    dist_nonneg, edist-le-coeᵖ, le_of_Tendsto, nndist, 𝓝◌
-use mathlib.Tactic.Lift.CanLift
-use mathlib.Tactic.Lift.Pi
-from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵖ, Summableᵘ, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
-from mathlib.Topology.MetricSpace.Pseudo.Basic use dist-le-Ico-sum_of_dist-le
-from mathlib.Topology.Order.MonotoneConvergence use LinearOrder-sup_convergence_class
-use std.Logic.Iff
-pub mod CauchySeq where
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.CauchySeq use of_edist-le_of_Summable
-mod Equiv where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv use Summable-iff
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use Sigma-Equiv-Prod
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  pub from mathlib.Algebra.BigOperators.Intervals.Finset use sum-Ico-eq-sum-range
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum_mono_set_of_nonneg
-  pub from mathlib.Data.Finset.Range.Finset use range
-mod NnReal where
-  pub from mathlib.Basic.NnReal.Basic.NnReal use coe-sum
-  pub from mathlib.Basic.NnReal.Defs.NnReal use can_lift
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.NnReal use
-      Summable-sigma, not-Summable_iff_Tendsto-Nat-at_top
-  pub from mathlib.Topology.Instances.NnReal.Lemmas.NnReal use
-      Summable-coe, Summable-coeᵖ, Tendsto-coe-at_top, coe-tsum
-  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use to_real
-mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
-  unfoldable pub from mathlib.Data.Set.Lattice.Disjoint.Set use sigma_equiv
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-pub mod Summable where
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use fold
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.Summable use of_nonneg_of_le
-  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use comp-Injective
-  pub from mathlib.Topology.Algebra.InfiniteSum.Order.Summable use
-      sum-le-tsum, tsum-le_of_sum-le, tsum-le_of_sum-range-le, tsum-lt-tsum
-mod Tendsto where
-  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Tendsto use dist
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Order.MonotoneConvergence.Tendsto use at_top-ci_sup
 
-pub mod CauchySeq where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {f : ℕ → α} where
-    -- If the distance between consecutive points of a sequence is estimated by a summable series,
-    -- then the original sequence is a Cauchy sequence.
-    pub of_dist-le_of_Summable :
-        (d : ℕ → ℝ) (hf : (n : ℕ) → dist (f n) (f (suc n)) ≤ d n) (hd : Summableᵘ d) → CauchySeq f
-    unfolding NnReal.to_real ◌≤ᵖ◌ dist nndist
-    of_dist-le_of_Summable d hf hd =
-        obtain
-          (CanLift.prf
-            ⦃i = Pi.can_lift ℕ (λ _. ℝ) (λ _. ℝ≥0) (λ _ x. ↑ℝ x) (λ _ r. 𝟘 ≤ᵖ r)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      n))))) ∣₁))
+                    add_right_Injective ⦃lcaG = is_left_cancel_add_of_add_left_reflect_le⦄
+                  (Summable.comp-Injective hd (
+                  (λ x _. le_trans (dist_nonneg {x = f (n + x)}) (hf (n + x)))
+                Summable.sum-le-tsum (Finset.range (m - n))
+              (simp (← NnReal.Summable-coeᵖ, NnReal.coe-tsum)))
+              (simp NnReal.Summable-coe at k)
+              let h' : ∃ λ (u : Finset ι). Finset.sum u f ≡ a = dec hx in
+              obtain h' λ u e. rw (← e) (h u)))) ∣₁)
+              rw Finset.sum-Ico-eq-sum-range (
               ⦃clα = λ _. NnReal.can_lift⦄⦄
             d (in_all λ n. le_trans {α = Real} (dist_nonneg {x = f n}) (hf n)))
-          λ d h.
+            in_all λ a. in_all λ hx.
             let g : (n : ℕ) → dist (f n) (f (suc n)) ≤ ↑ℝ (d n) = rw (← h) at hf in
             let k = rw (← h) at hd in
             of_edist-le_of_Summable d (via g (simp (← edist-le-coeᵖ)))
-              (simp NnReal.Summable-coe at k)
-
-    pub of_Summable-dist : (h : Summableᵘ λ (n : ℕ). dist (f n) (f (suc n))) → CauchySeq f
-    of_Summable-dist h = search (of_dist-le_of_Summable, le_rfl)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {f : ℕ → α} where
-  pub dist-le-tsum_of_dist-le_of_Tendsto :
-      (d : ℕ → ℝ) (hf : (n : ℕ) → dist (f n) (f (suc n)) ≤ d n) (hd : Summableᵘ d) {a : α}
-      (ha : Tendsto f at_top (𝓝 a)) (n : ℕ)
-      → dist (f n) a ≤ ∑' λ (m : ℕ). d (n + m)
-  dist-le-tsum_of_dist-le_of_Tendsto d hf hd ha n =
-      le_of_Tendsto (Tendsto.dist Tendsto.const-nhds ha) (
-        Eventually.at_top.1 (
-          ∣ (n,
-            λ m hnm. le_trans (dist-le-Ico-sum_of_dist-le {f = f} hnm λ k _ _. hf k) (
-              rw Finset.sum-Ico-eq-sum-range (
-                Summable.sum-le-tsum (Finset.range (m - n))
-                  (λ x _. le_trans (dist_nonneg {x = f (n + x)}) (hf (n + x)))
-                  (Summable.comp-Injective hd (
-                    add_right_Injective ⦃lcaG = is_left_cancel_add_of_add_left_reflect_le⦄
-                      n))))) ∣₁))
-
-  pub dist-le-tsum_of_dist-le_of_Tendsto₀ :
-      {a : α} (d : ℕ → ℝ) (hf : (n : ℕ) → dist (f n) (f (suc n)) ≤ d n) (hd : Summableᵘ d)
-      (ha : Tendsto f at_top (𝓝 a))
-      → dist (f 0) a ≤ ∑' d
-  dist-le-tsum_of_dist-le_of_Tendsto₀ d hf hd ha =
-      simp (zero-add {M = ℕ}) at (dist-le-tsum_of_dist-le_of_Tendsto d hf hd ha 0)
-
-  pub dist-le-tsum-dist_of_Tendsto :
-      {a : α} (h : Summableᵘ λ (n : ℕ). dist (f n) (f (suc n))) (ha : Tendsto f at_top (𝓝 a))
-      (n : ℕ)
-      → dist (f n) a ≤ ∑' λ (m : ℕ). dist (f (n + m)) (f (suc (n + m)))
-  dist-le-tsum-dist_of_Tendsto h ha n =
-      dist-le-tsum_of_dist-le_of_Tendsto (λ k. dist (f k) (f (suc k))) (λ _. le_rfl) h ha n
-
-  pub dist-le-tsum-dist_of_Tendsto₀ :
-      {a : α} (h : Summableᵘ λ (n : ℕ). dist (f n) (f (suc n))) (ha : Tendsto f at_top (𝓝 a))
-      → dist (f 0) a ≤ ∑' λ (n : ℕ). dist (f n) (f (suc n))
-  dist-le-tsum-dist_of_Tendsto₀ h ha =
-      simp (zero-add {M = ℕ}) at (dist-le-tsum-dist_of_Tendsto h ha 0)
-
-pub not-Summable_iff_Tendsto-Nat-at_top_of_nonneg : {f : ℕ → ℝ} (hf : (n : ℕ) → 𝟘 ≤ f n)
-    → ¬ Summableᵘ f ↔ Tendsto (λ (n : ℕ). ∑∈ (Finset.range n) f) at_top at_top
-not-Summable_iff_Tendsto-Nat-at_top_of_nonneg {f} hf =
-    obtain
-      (CanLift.prf ⦃i = Pi.can_lift ℕ (λ _. ℝ) (λ _. ℝ≥0) (λ _. ↑ℝ◌) λ _ r. 𝟘 ≤ᵖ r⦄ f (in_all hf))
-      λ _ h. rw (← h) (
-        simp (NnReal.Summable-coe, ← NnReal.coe-sum, NnReal.Tendsto-coe-at_top)
-          NnReal.not-Summable_iff_Tendsto-Nat-at_top)
-
-pub mod Summable where
-  pub iff_not-Tendsto-Nat-at_top_of_nonneg : {f : ℕ → ℝ} (hf : (n : ℕ) → 𝟘 ≤ f n)
-      → Summableᵘ f ↔ ¬ Tendsto (λ (n : ℕ). ∑∈ (Finset.range n) f) at_top at_top
-  iff_not-Tendsto-Nat-at_top_of_nonneg hf =
-      let N = not-Summable_iff_Tendsto-Nat-at_top_of_nonneg hf in
-      (λ s t. N.1 t s, λ nt. suppose_not λ ns. nt (N.0 ns))
-
-  pub sigma_of_nonneg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ {f : Sigma β → ℝ}
-      (hf : (x : Sigma β) → 𝟘 ≤ f x)
-      → Summableᵘ f
-        ↔ ((x : α) → Summableᵘ λ (y : β x). f (Sigma.mk x y))
-          × Summableᵘ λ (x : α). ∑' λ (y : β x). f (Sigma.mk x y)
-  sigma_of_nonneg {β} {f} hf =
-      obtain
-        (CanLift.prf ⦃i = Pi.can_lift (Sigma β) (λ _. ℝ) (λ _. ℝ≥0) (λ _ x. ↑ℝ x) λ _ r. 𝟘 ≤ᵖ r⦄ f
-          (enc hf))
-        λ f h.
-          rw (← h) (
             via_iff (NnReal.Summable-sigma {f = f})
-              (simp (← NnReal.Summable-coeᵖ, NnReal.coe-tsum)))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub partition : {f : β → ℝ} (hf : 𝟘 ≤ f) {s : α → Set β} (hs : (i : β) → ∃! λ (j : α). i ∈ᵖ s j)
-        → Summableᵘ f
-          ↔ ((j : α) → Summableᵘ λ (i : ↥ (s j)). f i.0)
             × Summableᵘ λ (j : α). ∑' λ (i : ↥ (s j)). f i.0
-    unfolding DFunLike.coe Set.sigma_equiv ◌≤ᵖ◌
-    partition hf {s} hs =
-        Iff.trans (Iff.symm (Equiv.Summable-iff (Set.sigma_equiv s hs)))
+            λ m hnm. le_trans (dist-le-Ico-sum_of_dist-le {f = f} hnm λ k _ _. hf k) (
+            ⦃i = Pi.can_lift ℕ (λ _. ℝ) (λ _. ℝ≥0) (λ _ x. ↑ℝ x) (λ _ r. 𝟘 ≤ᵖ r)
+          (CanLift.prf
+          (enc hf))
           (sigma_of_nonneg λ x. hf ⬝ _)
-
-    pub prod_of_nonneg : {f : α × β → ℝ} (hf : 𝟘 ≤ f)
-        → Summableᵘ f
-          ↔ ((x : α) → Summableᵘ λ (y : β). f (x, y)) × Summableᵘ λ (x : α). ∑' λ (y : β). f (x, y)
-    unfolding DFunLike.coe Equiv.Sigma-Equiv-Prod ◌≤ᵖ◌
-    prod_of_nonneg hf =
-        Iff.trans (Iff.symm (Equiv.Summable-iff (Equiv.Sigma-Equiv-Prod α β)))
           (sigma_of_nonneg λ x. hf ⬝ _)
-
-  pub of_sum-le {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {f : ι → ℝ} {c : ℝ} (hf : 𝟘 ≤ f) (h : (u : Finset ι) → ∑∈ u f ≤ c)
-      → Summableᵘ f
-  unfolding BddAboveᵖ HasSumᵖ Set Set.Nonemptyᵖ Set.range SummationFilter.unconditional Tendstoᵖ
-      upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-  of_sum-le {ι} {f} {c} hf h = fold (
-      ∣ (_,
-        Tendsto.at_top-ci_sup (Finset.sum_mono_set_of_nonneg λ x. hf ⬝ x) (
           in_ex c (
-            in_all λ a. in_all λ hx.
-              let h' : ∃ λ (u : Finset ι). Finset.sum u f ≡ a = dec hx in
-              obtain h' λ u e. rw (← e) (h u)))) ∣₁)
-
-  pub of_sum-range-le :
-      {f : ℕ → ℝ} {c : ℝ} (hf : (n : ℕ) → 𝟘 ≤ f n) (h : (n : ℕ) → ∑∈ (Finset.range n) f ≤ c)
-      → Summableᵘ f
-  of_sum-range-le {c} hf h = (iff_not-Tendsto-Nat-at_top_of_nonneg hf).1 λ H.
-      obtain (Filter.exists_lt_of_Tendsto-at_top H 0 c)
+          NnReal.not-Summable_iff_Tendsto-Nat-at_top)
+          rw (← h) (
+          × Summableᵘ λ (x : α). ∑' λ (y : β x). f (Sigma.mk x y)
+          λ d h.
+          ↔ ((j : α) → Summableᵘ λ (i : ↥ (s j)). f i.0)
+          ↔ ((x : α) → Summableᵘ λ (y : β). f (x, y)) × Summableᵘ λ (x : α). ∑' λ (y : β). f (x, y)
+          ∣ (n,
+        (CanLift.prf ⦃i = Pi.can_lift (Sigma β) (λ _. ℝ) (λ _. ℝ≥0) (λ _ x. ↑ℝ x) λ _ r. 𝟘 ≤ᵖ r⦄ f
+        (d : ℕ → ℝ) (hf : (n : ℕ) → dist (f n) (f (suc n)) ≤ d n) (hd : Summableᵘ d) → CauchySeq f
+        Eventually.at_top.1 (
+        Iff.trans (Iff.symm (Equiv.Summable-iff (Equiv.Sigma-Equiv-Prod α β)))
+        Iff.trans (Iff.symm (Equiv.Summable-iff (Set.sigma_equiv s hs)))
+        obtain
+        simp (NnReal.Summable-coe, ← NnReal.coe-sum, NnReal.Tendsto-coe-at_top)
+        Tendsto.at_top-ci_sup (Finset.sum_mono_set_of_nonneg λ x. hf ⬝ x) (
+        λ f h.
         λ n hn. lt_irrefl c (lt_of_lt_of_le hn.1 (h n))
-
-pub mod Real where
-  pub tsum-le_of_sum-le {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {f : ι → ℝ} {c : ℝ} (hf : 𝟘 ≤ f) (h : (u : Finset ι) → ∑∈ u f ≤ c)
-      → ∑' f ≤ c
-  tsum-le_of_sum-le hf h = Summable.tsum-le_of_sum-le (Summable.of_sum-le hf h) h
-
-  pub tsum-le_of_sum-range-le :
+        → Summableᵘ f
+        → Summableᵘ f
+        ↔ ((x : α) → Summableᵘ λ (y : β x). f (Sigma.mk x y))
+      (CanLift.prf ⦃i = Pi.can_lift ℕ (λ _. ℝ) (λ _. ℝ≥0) (λ _. ↑ℝ◌) λ _ r. 𝟘 ≤ᵖ r⦄ f (in_all hf))
+      (d : ℕ → ℝ) (hf : (n : ℕ) → dist (f n) (f (suc n)) ≤ d n) (hd : Summableᵘ d) {a : α}
+      (ha : Tendsto f at_top (𝓝 a))
+      (ha : Tendsto f at_top (𝓝 a)) (n : ℕ)
+      (hf : (x : Sigma β) → 𝟘 ≤ f x)
+      (hg : Summableᵘ g)
+      (n : ℕ)
+      (λ s t. N.1 t s, λ nt. suppose_not λ ns. nt (N.0 ns))
+      dist-le-tsum_of_dist-le_of_Tendsto (λ k. dist (f k) (f (suc k))) (λ _. le_rfl) h ha n
+      le_of_Tendsto (Tendsto.dist Tendsto.const-nhds ha) (
+      let N = not-Summable_iff_Tendsto-Nat-at_top_of_nonneg hf in
+      obtain
+      obtain (Filter.exists_lt_of_Tendsto-at_top H 0 c)
+      simp (zero-add {M = ℕ}) at (dist-le-tsum-dist_of_Tendsto h ha 0)
+      simp (zero-add {M = ℕ}) at (dist-le-tsum_of_dist-le_of_Tendsto d hf hd ha 0)
+      sum-le-tsum, tsum-le_of_sum-le, tsum-le_of_sum-range-le, tsum-lt-tsum
+      Summable-coe, Summable-coeᵖ, Tendsto-coe-at_top, coe-tsum
+      Summable-sigma, not-Summable_iff_Tendsto-Nat-at_top
+      upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+      {a : α} (d : ℕ → ℝ) (hf : (n : ℕ) → dist (f n) (f (suc n)) ≤ d n) (hd : Summableᵘ d)
+      {a : α} (h : Summableᵘ λ (n : ℕ). dist (f n) (f (suc n))) (ha : Tendsto f at_top (𝓝 a))
+      {a : α} (h : Summableᵘ λ (n : ℕ). dist (f n) (f (suc n))) (ha : Tendsto f at_top (𝓝 a))
       {f : ℕ → ℝ} {c : ℝ} (hf : (n : ℕ) → 𝟘 ≤ f n) (h : (n : ℕ) → ∑∈ (Finset.range n) f ≤ c)
+      {f : ℕ → ℝ} {c : ℝ} (hf : (n : ℕ) → 𝟘 ≤ f n) (h : (n : ℕ) → ∑∈ (Finset.range n) f ≤ c)
+      {i : ℕ} {f g : ℕ → ℝ} (h0 : (b : ℕ) → 𝟘 ≤ f b) (h : (b : ℕ) → f b ≤ g b) (hi : f i < g i)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : α → Type κ} ⦃cβ : (a : α) → Coded (β a)⦄ {f : Sigma β → ℝ}
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {f : ι → ℝ} {c : ℝ} (hf : 𝟘 ≤ f) (h : (u : Finset ι) → ∑∈ u f ≤ c)
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {f : ι → ℝ} {c : ℝ} (hf : 𝟘 ≤ f) (h : (u : Finset ι) → ∑∈ u f ≤ c)
+      λ _ h. rw (← h) (
+      → dist (f 0) a ≤ ∑' d
+      → dist (f 0) a ≤ ∑' λ (n : ℕ). dist (f n) (f (suc n))
+      → dist (f n) a ≤ ∑' λ (m : ℕ). d (n + m)
+      → dist (f n) a ≤ ∑' λ (m : ℕ). dist (f (n + m)) (f (suc (n + m)))
+      → Summableᵘ f
+      → Summableᵘ f
+      → Summableᵘ f
+      → Summableᵘ f ↔ ¬ Tendsto (λ (n : ℕ). ∑∈ (Finset.range n) f) at_top at_top
+      → ∑' f < ∑' g
       → ∑' f ≤ c
-  tsum-le_of_sum-range-le hf h = Summable.tsum-le_of_sum-range-le (Summable.of_sum-range-le hf h) h
-
-pub mod Summable where
+      → ∑' f ≤ c
+      ∣ (_,
+    -- If the distance between consecutive points of a sequence is estimated by a summable series,
+    -- then the original sequence is a Cauchy sequence.
+    AddMonoid-to_add_zero_class, Pi-has_zero, add_right_Injective,
+    basics, complete_lattices, finsets, metric_spaces, naturals, order_topologies, ordered_rings,
+    BddAboveᵖ, ConditionallyCompletePartialOrderSup-to_partial_order, Equiv-equiv_like-coe, Finset,
+    CauchySeq, PseudoMetricSpace, Real-is_uniform_add_group, Tendsto, Tendstoᵖ, at_top, dist,
+    Coded, dec, enc, in_all, in_ex, obtain, suc, suppose_not, via, via_iff, ℕ, ∀ᵖ, ∃, 𝟘, -◌, ↥◌,
+    dist_nonneg, edist-le-coeᵖ, le_of_Tendsto, nndist, 𝓝◌
+    is_left_cancel_add_of_add_left_reflect_le, zero-add, ∑∈
+    obtain
+    of_dist-le_of_Summable d hf hd =
+    of_Summable-dist h = search (of_dist-le_of_Summable, le_rfl)
+    partition hf {s} hs =
+    prod_of_nonneg hf =
+    pub of_dist-le_of_Summable :
+    pub of_Summable-dist : (h : Summableᵘ λ (n : ℕ). dist (f n) (f (suc n))) → CauchySeq f
+    pub partition : {f : β → ℝ} (hf : 𝟘 ≤ f) {s : α → Set β} (hs : (i : β) → ∃! λ (j : α). i ∈ᵖ s j)
+    pub prod_of_nonneg : {f : α × β → ℝ} (hf : 𝟘 ≤ f)
+    real_line, sets
+    Set, Sigma, le_rfl, le_trans, lt_irrefl, lt_of_lt_of_le, nonempty_of_inhabited, upper_bounds
+    unfolding DFunLike.coe Equiv.Sigma-Equiv-Prod ◌≤ᵖ◌
+    unfolding DFunLike.coe Set.sigma_equiv ◌≤ᵖ◌
+    unfolding NnReal.to_real ◌≤ᵖ◌ dist nndist
+    → ¬ Summableᵘ f ↔ Tendsto (λ (n : ℕ). ∑∈ (Finset.range n) f) at_top at_top
+    ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∈ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌
   -- If a sequence `f` with non-negative terms is dominated by a sequence `g` with summable
   -- series and at least one term of `f` is strictly smaller than the corresponding term in `g`,
   -- then the series of `f` is strictly smaller than the series of `g`.
+  dist-le-tsum-dist_of_Tendsto h ha n =
+  dist-le-tsum-dist_of_Tendsto₀ h ha =
+  dist-le-tsum_of_dist-le_of_Tendsto d hf hd ha n =
+  dist-le-tsum_of_dist-le_of_Tendsto₀ d hf hd ha =
+  iff_not-Tendsto-Nat-at_top_of_nonneg hf =
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {f : ℕ → α} where
+  of_sum-le {ι} {f} {c} hf h = fold (
+  of_sum-range-le {c} hf h = (iff_not-Tendsto-Nat-at_top_of_nonneg hf).1 λ H.
+  pub dist-le-tsum-dist_of_Tendsto :
+  pub dist-le-tsum-dist_of_Tendsto₀ :
+  pub dist-le-tsum_of_dist-le_of_Tendsto :
+  pub dist-le-tsum_of_dist-le_of_Tendsto₀ :
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  pub from mathlib.Algebra.BigOperators.Intervals.Finset use sum-Ico-eq-sum-range
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum_mono_set_of_nonneg
+  pub from mathlib.Basic.NnReal.Basic.NnReal use coe-sum
+  pub from mathlib.Basic.NnReal.Defs.NnReal use can_lift
+  pub from mathlib.Data.Finset.Range.Finset use range
+  pub from mathlib.Topology.Algebra.InfiniteSum.Basic.Equiv use Summable-iff
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use fold
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.CauchySeq use of_edist-le_of_Summable
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.NnReal use
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.Summable use of_nonneg_of_le
+  pub from mathlib.Topology.Algebra.InfiniteSum.Group.Summable use comp-Injective
+  pub from mathlib.Topology.Algebra.InfiniteSum.Order.Summable use
+  pub from mathlib.Topology.Instances.NnReal.Lemmas.NnReal use
+  pub from mathlib.Topology.MetricSpace.Pseudo.Constructions.Tendsto use dist
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.Order.MonotoneConvergence.Tendsto use at_top-ci_sup
+  pub iff_not-Tendsto-Nat-at_top_of_nonneg : {f : ℕ → ℝ} (hf : (n : ℕ) → 𝟘 ≤ f n)
+  pub of_sum-le {ℓ} :
+  pub of_sum-range-le :
+  pub sigma_of_nonneg {ℓ κ} :
+  pub tsum-le_of_sum-le {ℓ} :
+  pub tsum-le_of_sum-range-le :
   pub tsum-lt-tsum_of_nonneg :
-      {i : ℕ} {f g : ℕ → ℝ} (h0 : (b : ℕ) → 𝟘 ≤ f b) (h : (b : ℕ) → f b ≤ g b) (hi : f i < g i)
-      (hg : Summableᵘ g)
-      → ∑' f < ∑' g
-  unfolding ∀ᵖ ◌≤ᵖ◌
+  sigma_of_nonneg {β} {f} hf =
+  tsum-le_of_sum-le hf h = Summable.tsum-le_of_sum-le (Summable.of_sum-le hf h) h
+  tsum-le_of_sum-range-le hf h = Summable.tsum-le_of_sum-range-le (Summable.of_sum-range-le hf h) h
   tsum-lt-tsum_of_nonneg h0 h hi hg = tsum-lt-tsum (in_all h) hi (of_nonneg_of_le h0 h hg) hg
+  unfoldable pub from mathlib.Basic.NnReal.Defs.NnReal use to_real
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ
+  unfoldable pub from mathlib.Data.Set.Lattice.Disjoint.Set use sigma_equiv
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use Sigma-Equiv-Prod
+  unfolding BddAboveᵖ HasSumᵖ Set Set.Nonemptyᵖ Set.range SummationFilter.unconditional Tendstoᵖ
+  unfolding ∀ᵖ ◌≤ᵖ◌
+--
+--
+-- # Infinite sum in the reals
+-- Authors: Sébastien Gouëzel, Yury Kudryashov
+-- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file provides lemmas about Cauchy sequences in terms of infinite sums and infinite sums
+-- valued in the reals.
+from mathlib.Base.Real use Real
+from mathlib.Basic.ExistsUnique use ∃!
+from mathlib.Basic.NnReal.Defs use NnReal-can_lift, NnReal-coded, ℝ≥0, ↑ℝ◌
+from mathlib.Basic.Real.Basic use Real-add_comm_group, ℝ
+from mathlib.Instances.Parts.Topology use
+from mathlib.Order.Defs.Prop use Pi-has_le
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.InfiniteSum.Defs use HasSumᵖ, Summableᵘ, ∑'◌
+from mathlib.Topology.MetricSpace.Pseudo.Basic use dist-le-Ico-sum_of_dist-le
+from mathlib.Topology.Order.MonotoneConvergence use LinearOrder-sup_convergence_class
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃metα : PseudoMetricSpace α⦄ {f : ℕ → α} where
+mod Equiv where
+mod Finset where
+mod NnReal where
+mod Set where
+mod Tendsto where
+not-Summable_iff_Tendsto-Nat-at_top_of_nonneg {f} hf =
+pub mod CauchySeq where
+pub mod CauchySeq where
+pub mod Real where
+pub mod Summable where
+pub mod Summable where
+pub mod Summable where
+pub not-Summable_iff_Tendsto-Nat-at_top_of_nonneg : {f : ℕ → ℝ} (hf : (n : ℕ) → 𝟘 ≤ f n)
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Core.Sigma
+use mathlib.Order.Filter.AtTopBot.Basic.Eventually
+use mathlib.Order.Filter.AtTopBot.Basic.Filter
+use mathlib.Tactic.Lift.CanLift
+use mathlib.Tactic.Lift.Pi
+use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
+use std.Logic.Iff

@@ -1,33 +1,33 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "errors_test", "program_test")
 
-program_test(
+
+
+        "//library/core",
+        "//library/core",
+        "//library/std",
+        "//library/std",
+    ],
+    ],
+    deps = [
+    deps = [
+    deps = ["//library/std"],
+    expected = "must_stay.stderr",
+    expected = "twice.stderr",
     name = "borrowed",
+    name = "must_stay_test",
+    name = "twice_test",
     optimize_too = True,
     output = "expected.txt",
-    deps = ["//library/std"],
-)
-
-errors_test(
-    name = "must_stay_test",
+    size = "small",
     size = "small",
     src = "must_stay.rt",
-    expected = "must_stay.stderr",
-    deps = [
-        "//library/core",
-        "//library/std",
-    ],
-)
-
-errors_test(
-    name = "twice_test",
-    size = "small",
     src = "twice.rt",
-    expected = "twice.stderr",
-    deps = [
-        "//library/core",
-        "//library/std",
-    ],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+errors_test(
+errors_test(
+load("//tests:defs.bzl", "errors_test", "program_test")
+program_test(

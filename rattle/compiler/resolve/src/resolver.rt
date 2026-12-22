@@ -1,15 +1,575 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    .definitions
+                    .read_options(sources[index].file(), dependencies);
+                &self.definitions,
+                *id,
+                *trait_id,
+                error
+                error,
+                Error::Unavailable
+                file: 0,
+                header,
+                let outcome = self
+                return false;
+                return self.report(sources[index].at(index), outcome);
+                self.definitions.index_members();
+                self.definitions.read_libraries(&sources[index]);
+                self.report(*file, Err((*span, error)));
+                source: None,
+                span: Span::new(0, 0),
+                | Error::TypeTooLarge
+            &self.definitions,
+            &self.locations,
+            ) {
+            // This reads the whole crate, which one file's update doesn't repay.
+            asked: &KeyFilter::none(),
+            chosen.push(entry);
+            chosen.push(entry);
+            definitions,
+            error: if matches!(error, Error::Awaits(_)) {
+            Error::Reached(Limit::SearchDepth | Limit::NestedSolvers | Limit::NestedScreenings)
+            errors: Vec::new(),
+            file: file.index,
+            file: it.file.index,
+            id: it.id,
+            if !self.locations.iter().any(|it| it.id == *id) {
+            if let Err(error) = checks::check_negative_impl(
+            if self.rounds.is_some() {
+            if sources[index].module() == self.definitions.names().root() {
+            IfErr outcome (λ _. length self.old.errors < length self.new.errors)
+            impls: None,
+            it.error,
+            item: it.item,
+            kept.push(*it);
+            late_errors: Vec::new(),
+            let error = self.definitions.why_it_collides(id);
+            let mut errors = check_items(pool, &self.definitions, &self.locations);
+            let mut errors = interfaces::check_interfaces(&self.definitions, &self.locations);
+            let place = place_of(self.locations.as_slice(), id);
+            let place = place_of(self.locations.as_slice(), id);
+            loaded: None,
+            locations: Vec::new(),
+            negative_impls: Vec::new(),
+            None => Diagnostic {
+            origin: it.origin,
+            own_type_and_trait(definitions, item),
+            return self.report_at(None, Error::DamagedInterface);
+            return self.resolve_collected(pool, tree);
+            return Some((location.file, location.item.span()));
+            return true;
+            return;
+            return;
+            return;
+            return;
+            return;
+            rounds,
+            self.bound_derives(pool);
+            self.check_interfaces(pool);
+            self.definitions.depends_on_reach = true;
+            self.definitions.places = positions_of(&self.locations);
+            self.errors = wrongly_opened(self.definitions.items(), globs);
+            self.errors.append(&mut self.late_errors);
+            self.errors.push(Diagnostic::new(file, span, error));
+            self.errors.push(error);
+            self.finish_headers(pool, declared);
+            self.late_errors.append(&mut errors);
+            self.late_errors.append(&mut errors);
+            self.read_forms(&marked);
+            self.report_at(place, error);
+            self.report_at(place, Error::DefinedTwice);
+            Some((_, _, Some(LangItem::DerefMove)))
+            Some((file, span)) => Diagnostic::new(file, span, error),
+            source: it.file.source,
+            source: Some(file.source),
+            span,
+            unread: Vec::new(),
+            withheld: HashSet::new(),
+            }
+            }
+            }
+            }
+            } else {
+            },
+            },
+        ) && !kept.contains(it)
+        );
+        );
+        ..
+        .definitions
+        .names_mut()
+        .set_std_preludes(is_unconfined);
+        // Any other error may follow from it.
+        // Few are named or have attributes, and reading each one's syntax is slow on one thread.
+        // Members and derived items are usually the most.
+        // The compiler may leave out calls of such a type's `deref` and `deref_mut`.
+        // These are the dependencies' items, or in an update also the other files'.
+        all.push(Location {
+        Bounded::new(),
+        computed,
+        copies.push(items.find(entry.path.id()).cloned());
+        definitions,
+        definitions,
+        definitions.header_reads = KeyFilter::for_items(written_count(sources));
+        definitions.index.record_in(start.asked);
+        dependencies,
+        Diagnostic {
+        Diagnostic::at(None, Error::Internal)
+        ensures closed { IsTrue result → IsClosed self.new.definitions.items }
+        ensures errors {
+        ensures errors { length self.old.errors < length self.new.errors }
+        ensures keeps { KeepsItems self.old self.new }
+        ensures keeps { KeepsItems self.old self.new }
+        ensures located { IsLocated self.new }
+        ensures traits { IsTrue result → HasTraits self.new.definitions.items }
+        ensures { IsLocated self.new }
+        ensures { IsLocated self.new }
+        ensures { IsLocated self.new }
+        ensures { IsLocated self.new }
+        ensures { IsLocated self.new }
+        ensures { IsLocated self.new }
+        ensures { KeepsItems self.old self.new }
+        ensures { KeepsItems self.old self.new }
+        ensures { KeepsItems self.old self.new }
+        ensures { KeepsItems self.old self.new }
+        ensures { KeepsItems self.old self.new }
+        ensures { KeepsItems self.old self.new }
+        ensures { KeepsItems self.old self.new }
+        errors,
+        errors.retain(|it| it.error == Error::IdCollision);
+        expansions,
+        false
+        first_definitions(start.loaded, krate, dependencies, sources, shards, limits);
+        for (file, span, id, trait_id, header) in &all {
+        for (id, _) in self.withheld.iter() {
+        for index in 0..sources.len() {
+        globs
+        if !self.definitions.has_traits(pool) {
+        if !self.errors.is_empty() {
+        if !self.errors.is_empty() {
+        if !self.errors.is_empty() {
+        if !self.errors.is_empty() {
+        if !self.errors.is_empty() || !self.close(pool) {
+        if interfaces::any_in_doubt(pool, &self.definitions, &self.locations) {
+        if is_complete {
+        if kind == Kind::Trait && twins::has_derived_impls(entry) == is_derivable {
+        if kind == wanted {
+        if let Err((span, error)) = outcome {
+        if let Some(error) = self.definitions.collision_behind(&self.errors, tree) {
+        if let Some(id) = checks::second_definition(self.definitions.items()) {
+        if let Some(id) = self.definitions.colliding_item() {
+        if location.id == id {
+        if matches!(
+        if self.definitions.names().needs_order() {
+        if self.errors.is_empty() && self.close(pool) {
+        if self.errors.is_empty() && self.close(pool) {
+        if self.errors.is_empty() {
+        if self.errors.is_empty() {
+        if self.errors.is_empty() {
+        impls,
+        impls,
+        keep_give_ups(&self.errors, &mut self.late_errors);
+        krate,
+        let (declared, imports) = (tree.declared(), tree.imports());
+        let all = std::mem::replace(&mut self.negative_impls, Vec::new());
+        let bound = self.definitions.names().added().len();
+        let Err((id, error)) = close_items(&mut self.definitions, pool) else {
+        let expected = declared.len().saturating_mul(3);
+        let globs = self.resolve_imports(pool, &imports);
+        let it = &places[index];
+        let marked = marked_among(pool, &declared);
+        let place = place_of(self.locations.as_slice(), id);
+        limits,
+        locations,
+        locations: locations_of(&locations),
+        match place {
+        mut errors,
+        pool,
+        positions.insert(it.id, Position::new(it.file, it.item.span()));
+        requires given { IsLocated self.old }
+        requires given { IsLocated self.old }
+        requires traits { HasTraits self.old.definitions.items }
+        requires traits { HasTraits self.old.definitions.items }
+        requires { IsLocated self.old }
+        requires { IsLocated self.old }
+        requires { IsLocated self.old }
+        Resolver {
+        resolver.report_at(None, error);
+        return Err((written.span(), Error::OnlyInLibrary));
+        rounds,
+        self.bind_impl_names(&marked);
+        self.definitions.index_named_traits(pool, globs);
+        self.definitions.items_mut().reserve(expected);
+        self.definitions.outer_variables = variables::outer_variables(
+        self.definitions.show_markers();
+        self.definitions.show_markers();
+        self.derive_future_drops(pool);
+        self.derive_methods(pool);
+        self.derive_twins(pool, declared);
+        self.errors = checks::check_aliases(&self.definitions, declared);
+        self.errors.extend_from_slice(errors);
+        self.errors.push(Diagnostic::at(place, error));
+        self.errors.retain(|it| it.error == Error::Internal);
+        self.import_impls(&imports, bound);
+        self.locations = Vec::with_capacity(expected);
+        self.locations.clear();
+        self.report_at(place, error);
+        self.resolve_functions(pool, declared);
+        self.resolve_headers(pool, declared);
+        self.resolve_outlines(pool, declared);
+        self.resolve_types(pool, declared);
+        self.try_headers(pool, &declared);
+        Setup {
+        sources,
+        true
+        unread,
+        unread,
+        Vec::new()
+        {
+        || crate::attributes::find(written.attributes(), "default_in_dyn").is_some()
+        || crate::attributes::find(written.attributes(), "never_zero").is_some()
+        || matches!(
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        });
+        },
+        };
+    )
+    // A header that is edited later can't have a stand-in, since nothing would compute it.
+    /// An index into the sources.
+    /// Another try may mend any but an internal one.
+    /// Each negative impl's file and span, with its type and its trait.
+    /// Each step runs only if those before it found no error, so that one mistake is reported once.
+    /// If the definitions will be updated, it takes each key that is asked of an index of impls.
+    /// One for each of the crate's own items.
+    /// That source's module or expansion, unless the error is about the whole crate.
+    /// That source's module or expansion.
+    /// The same item, with its file.
+    /// There is one unless there are errors.
+    /// These are numbered as if they followed the sources.
+    /// These are reported only if there is no other.
+    /// Whether each `impl !Trait` is for a type that was resolved with it.
+    /// With no place, it goes at the top of the first file.
+    all
+    AreDefined, HaveItems, IsLocated, KeepsIds, KeepsItems, has_outline
+    bounded: Bounded,
+    chosen
+    chosen
+    computed: Option<HashMap<Head, u64>>,
+    computed: Option<HashMap<Head, u64>>,
+    copies
+    declared: &[(Kind, &'d Declared<'s>)],
+    definitions.bounded = bounded;
+    definitions.close(pool)
+    dependencies: &[Interface],
+    dependencies: &[Interface],
+    dependencies: &[Interface],
+    ensures closed { OnOk result (IsClosed definitions.new.items) }
+    ensures extends { KeepsSorts definitions.old.items definitions.new.items }
+    ensures traits { OnOk result (HasTraits definitions.new.items) }
+    ensures { (items : _) → AreDefined items declared.now → HaveItems items result }
+    ensures { (items : _) → AreDefined items declared.now → HaveItems items result }
+    ensures { All (λ cut. cut.end ≤ len) result }
+    ensures { All (λ it. HasItem result.definitions.items it.id) result.locations }
+    ensures { All (λ it. HasItem result.definitions.items it.id) result.locations }
+    ensures { All (λ it. HasItem result.definitions.items it.id) result.locations }
+    ensures { KeepsIds places.now result }
+    errors.sort_by_key(|it| (it.file, it.span.start()));
+    fn check_interfaces(&mut self, pool: &Pool)
+    fn check_negative_impls(&mut self)
+    fn check_resolved(&mut self, pool: &Pool, globs: &[Glob])
+    fn close(&mut self, pool: &Pool) -> bool
+    fn finish_headers(&mut self, pool: &Pool, declared: &[(Kind, &Declared<'s>)])
+    fn index_traits(&mut self, pool: &Pool, globs: &[Glob])
+    fn look_for_collision(&mut self, tree: &Tree<'s>)
+    fn new(definitions: Definitions, rounds: Option<&'s [Rounds]>) -> Self {
+    fn note_places(&mut self)
+    fn read_options(&mut self, sources: &[Source<'s>], dependencies: &[Interface]) {
+    fn resolve_collected(&mut self, pool: &Pool, tree: &Tree<'s>) -> Vec<Glob>
+    fn resolve_headers(&mut self, pool: &Pool, declared: &[(Kind, &Declared<'s>)])
+    fn resolve_if(&mut self, is_complete: bool, pool: &Pool, tree: &Tree<'s>) -> Vec<Glob>
+    fn try_headers(&mut self, pool: &Pool, declared: &[(Kind, &Declared<'s>)])
+    fn withholds_only_here(&self) -> bool {
+    for &(kind, entry) in declared {
+    for &(kind, entry) in declared {
+    for &entry in entries {
+    for error in unloaded {
+    for index in 0..places.len() {
+    for it in errors {
+    for it in places {
+    for location in locations {
+    Form, Forms, Shape, check_form_on, declares_form, refuse_form, refuse_forms,
+    if crate::definitions::paths::has_collision(&errors) {
+    if is_special && !definitions.is_library() {
+    if start.asked.records() {
+    impls: Option<Impls>,
+    is_derivable: bool,
+    krate: &str,
+    krate: &str,
+    krate: &str,
+    late_errors: Vec<Diagnostic>,
+    let (mut definitions, others) =
+    let expanded = resolver.expand_sites(pool, sources, &mut tree);
+    let expansions = resolver.check_expanded(expanded);
+    let globs = resolver.resolve_if(expanded.is_complete(), pool, &tree);
+    let is_special = item.lang().is_some()
+    let is_unconfined = resolver.definitions.is_unconfined();
+    let limits = EffortConfig::default();
+    let mut all = Vec::with_capacity(places.len());
+    let mut chosen = Vec::new();
+    let mut chosen = Vec::new();
+    let mut copies = Vec::with_capacity(entries.len());
+    let mut positions = HashMap::new();
+    let mut resolver = Resolver::new(definitions, Some(rounds));
+    let mut tree = resolver.collect(pool, sources, FullName::root(krate));
+    let Resolver {
+    let shards = shard_count(pool, sources);
+    let unloaded = definitions.load(dependencies, others);
+    limits: EffortConfig,
+    limits: EffortConfig,
+    locations: Vec<Place<'s>>,
+    negative_impls: Vec<(FileId, Span, ItemId, ItemId, types::Item)>,
+    None
+    Ok(())
+    parallel::cuts(len, parallel::task_size(pool, len, HEADERS_PER_TASK))
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    positions
+    pub asked: &'a KeyFilter,
+    pub definitions: Definitions,
+    pub error: Error,
+    pub errors: Vec<Diagnostic>,
+    pub expansions: Vec<Expansion>,
+    pub file: usize,
+    pub file: usize,
+    pub id: ItemId,
+    pub impls: Option<Impls>,
+    pub item: syntax::Item<'s>,
+    pub loaded: Option<&'a Loaded>,
+    pub locations: Vec<Location<'s>>,
+    pub origin: syntax::ItemIn<'s>,
+    pub source: ItemId,
+    pub source: Option<ItemId>,
+    pub span: Span,
+    pub unread: Vec<Unread>,
+    pub(crate) definitions: Definitions,
+    pub(crate) errors: Vec<Diagnostic>,
+    pub(crate) file: FileId,
+    pub(crate) fn at(place: Option<(FileId, Span)>, error: Error) -> Self {
+    pub(crate) fn forget_errors(&mut self)
+    pub(crate) fn internal() -> Self {
+    pub(crate) fn new(file: FileId, span: Span, error: Error) -> Self {
+    pub(crate) fn report(&mut self, file: FileId, outcome: Outcome<()>)
+    pub(crate) fn report_all(&mut self, errors: &[Diagnostic])
+    pub(crate) fn report_at(&mut self, place: Option<(FileId, Span)>, error: Error)
+    pub(crate) id: ItemId,
+    pub(crate) item: syntax::Item<'s>,
+    pub(crate) module: ItemId,
+    pub(crate) origin: syntax::ItemIn<'s>,
+    pub(crate) rounds: Option<&'s [Rounds]>,
+    pub(crate) unread: Vec<Unread>,
+    requires { IsTrue (has_outline wanted) }
+    resolve_from(
+    resolve_round(pool, krate, sources, dependencies, None, &[], limits)
+    Resolved {
+    resolver
+    resolver.check_resolved(pool, &globs);
+    resolver.definitions.find_writers(sources);
+    resolver.definitions.read_extensions(sources);
+    resolver.definitions.set_computed(computed);
+    resolver.definitions.set_computed(None);
+    resolver.definitions.uncertain_macros = UncertainMacros::of(sources);
+    resolver.index_traits(pool, &globs);
+    resolver.look_for_collision(&tree);
+    resolver.note_places();
+    resolver.read_options(sources, dependencies);
+    rounds: &'s [Rounds],
+    rounds: &'s [Rounds],
+    sources: &[Source<'s>],
+    sources: &[Source<'s>],
+    sources: &[Source<'s>],
+    start: Setup<'_>,
+    tree.free(pool);
+    withheld: inferred::Withheld,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } = resolver;
+  from Rattle.resolve.specs.Presence use
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Drop)]
+#[derive(Drop)]
+) -> Resolved<'s>
+) -> Resolved<'s>
+) -> Resolved<'s>
+) -> Vec<&'d Declared<'s>>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The steps of resolving a crate, in order.
-
+/// [`Definitions::bounded`] has grown, the crate has to resolve again with that.
+/// A later try doesn't mend these, since with a higher limit this try's result might have been used.
+/// Another crate's item has none.
+/// For a crate whose headers call no macro and compute no value, with the default limits.
+/// If there are errors, some items are missing or incomplete, and no later pass should run.
+/// or else a `Head::Uncomputed`. Each of `rounds`, which are for macros, has to be new.
+/// The same, with its module.
+/// The same. It is quicker if the dependencies start with those that are loaded. If the result's
+/// Where an item is written. For one that nobody wrote, this is its type, impl or `async fn`.
+/// With `computed`, a header may have a const argument that isn't a literal. It gets the value from there,
+fn check_allowed(definitions: &Definitions, item: &Item, written: syntax::Item<'_>) -> Outcome<()> {
+fn close_items(definitions: &mut Definitions, pool: &Pool) -> Result<(), (ItemId, Error)>
+fn copies_of(items: &Items, entries: &[&Declared<'_>]) -> Vec<Option<Item>> {
+fn in_cuts(pool: &Pool, len: usize) -> Vec<Cut>
+fn keep_give_ups(errors: &[Diagnostic], kept: &mut Vec<Diagnostic>) {
+fn locations_of<'s>(places: &[Place<'s>]) -> Vec<Location<'s>>
+fn of_kind<'d, 's>(declared: &[(Kind, &'d Declared<'s>)], wanted: Kind) -> Vec<&'d Declared<'s>>
+fn positions_of(places: &[Place<'_>]) -> HashMap<ItemId, Position> {
+fn traits_where<'d, 's>(
+ghost {
+ghost { from Rattle.resolve.specs.Terms use HasItem };
+ghost { from Rattle.types.specs.Closure.Closed use HasTraits, IsClosed };
+ghost { from Rattle.types.specs.Layout.Changes use KeepsSorts };
+ghost { from RattleLemmas.Quantifiers use All };
+ghost { from RattleLemmas.Results use IfErr, OnOk };
+ghost { from RattleLemmas.Tests use IsTrue };
+impl Diagnostic {
+impl<'s> Resolver<'s> {
 mod bounded;
 mod checks;
 mod derived;
 mod file;
 mod forms;
 mod impl_names;
-pub(crate) mod interfaces;
 mod loaded;
 mod markers;
 mod outlines;
@@ -19,38 +579,36 @@ mod stages;
 mod storing;
 mod twins;
 mod variables;
+pub fn resolve_crate<'s>(
+pub fn resolve_from<'s>(
+pub fn resolve_round<'s>(
+pub struct Diagnostic {
+pub struct Location<'s> {
+pub struct Resolved<'s> {
+pub struct Setup<'a> {
+pub use bounded::Bounded;
+pub use loaded::Loaded;
+pub(crate) fn place_of(locations: &[Place<'_>], id: ItemId) -> Option<(FileId, Span)> {
+pub(crate) mod interfaces;
 pub(crate) mod waiting;
-
-ghost {
-  from Rattle.resolve.specs.Presence use
-    AreDefined, HaveItems, IsLocated, KeepsIds, KeepsItems, has_outline
-};
-ghost { from Rattle.resolve.specs.Terms use HasItem };
-ghost { from Rattle.types.specs.Layout.Changes use KeepsSorts };
-ghost { from Rattle.types.specs.Closure.Closed use HasTraits, IsClosed };
-ghost { from RattleLemmas.Quantifiers use All };
-ghost { from RattleLemmas.Results use IfErr, OnOk };
-ghost { from RattleLemmas.Tests use IsTrue };
-
+pub(crate) struct Place<'s> {
+pub(crate) struct Resolver<'s> {
+pub(crate) use file::resolve_file;
+pub(crate) use forms::{
+pub(crate) use impl_names::{ImplNames, written_name};
+pub(crate) use loaded::Inherited;
+pub(crate) use variables::OuterVariable;
+use base::{ItemId, KeyFilter, Span};
+use checks::{check_items, wrongly_opened};
 use crate::collect::{Declared, FileId, Kind, Source, Tree, Unread};
 use crate::error::Outcome;
 use crate::macros::uncertain::UncertainMacros;
 use crate::macros::{Expansion, Rounds};
-use crate::names::Position;
 use crate::names::imports::Glob;
+use crate::names::Position;
 use crate::{Definitions, Error, Interface, inferred};
-use base::{ItemId, KeyFilter, Span};
-pub use bounded::Bounded;
-use checks::{check_items, wrongly_opened};
-pub(crate) use file::resolve_file;
-pub(crate) use forms::{
-    Form, Forms, Shape, check_form_on, declares_form, refuse_form, refuse_forms,
-};
 use impl_names::marked_among;
-pub(crate) use impl_names::{ImplNames, written_name};
 use limits::{EffortConfig, HEADERS_PER_TASK, Limit};
-pub(crate) use loaded::Inherited;
-pub use loaded::Loaded;
 use loaded::{first_definitions, shard_count, written_count};
 use parallel::Cut;
 use pool::Pool;
@@ -58,592 +616,34 @@ use stages::own_type_and_trait;
 use std::collections::{HashMap, HashSet};
 use traits::Impls;
 use types::{FullName, Head, Item, Items, LangItem};
-pub(crate) use variables::OuterVariable;
-
-/// If there are errors, some items are missing or incomplete, and no later pass should run.
-#[derive(Drop)]
-pub struct Resolved<'s> {
-    pub definitions: Definitions,
-    /// One for each of the crate's own items.
-    pub locations: Vec<Location<'s>>,
-    /// These are numbered as if they followed the sources.
-    pub expansions: Vec<Expansion>,
-    pub errors: Vec<Diagnostic>,
-    pub unread: Vec<Unread>,
-    /// There is one unless there are errors.
-    pub impls: Option<Impls>,
-}
-
-/// Where an item is written. For one that nobody wrote, this is its type, impl or `async fn`.
-#[derive(Clone, Copy)]
-pub struct Location<'s> {
-    pub id: ItemId,
-    /// An index into the sources.
-    pub file: usize,
-    /// That source's module or expansion.
-    pub source: ItemId,
-    pub item: syntax::Item<'s>,
-    /// The same item, with its file.
-    pub origin: syntax::ItemIn<'s>,
-}
-
-/// The same, with its module.
-#[derive(Clone, Copy)]
-pub(crate) struct Place<'s> {
-    pub(crate) id: ItemId,
-    pub(crate) module: ItemId,
-    pub(crate) file: FileId,
-    pub(crate) item: syntax::Item<'s>,
-    pub(crate) origin: syntax::ItemIn<'s>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Diagnostic {
-    pub file: usize,
-    /// That source's module or expansion, unless the error is about the whole crate.
-    pub source: Option<ItemId>,
-    pub span: Span,
-    pub error: Error,
-}
-
-impl Diagnostic {
-    pub(crate) fn new(file: FileId, span: Span, error: Error) -> Self {
-        Diagnostic {
-            file: file.index,
-            source: Some(file.source),
-            span,
-            error: if matches!(error, Error::Awaits(_)) {
-                Error::Unavailable
-            } else {
-                error
-            },
-        }
-    }
-
-    /// With no place, it goes at the top of the first file.
-    pub(crate) fn at(place: Option<(FileId, Span)>, error: Error) -> Self {
-        match place {
-            Some((file, span)) => Diagnostic::new(file, span, error),
-            None => Diagnostic {
-                file: 0,
-                source: None,
-                span: Span::new(0, 0),
-                error,
-            },
-        }
-    }
-
-    pub(crate) fn internal() -> Self {
-        Diagnostic::at(None, Error::Internal)
-    }
-}
-
-/// For a crate whose headers call no macro and compute no value, with the default limits.
-pub fn resolve_crate<'s>(
-    pool: &Pool,
-    krate: &str,
-    sources: &[Source<'s>],
-    dependencies: &[Interface],
-) -> Resolved<'s>
-    ensures { All (λ it. HasItem result.definitions.items it.id) result.locations }
 {
-    let limits = EffortConfig::default();
-    resolve_round(pool, krate, sources, dependencies, None, &[], limits)
-}
-
-/// With `computed`, a header may have a const argument that isn't a literal. It gets the value from there,
-/// or else a `Head::Uncomputed`. Each of `rounds`, which are for macros, has to be new.
-pub fn resolve_round<'s>(
-    pool: &Pool,
-    krate: &str,
-    sources: &[Source<'s>],
-    dependencies: &[Interface],
-    computed: Option<HashMap<Head, u64>>,
-    rounds: &'s [Rounds],
-    limits: EffortConfig,
-) -> Resolved<'s>
-    ensures { All (λ it. HasItem result.definitions.items it.id) result.locations }
 {
-    resolve_from(
-        Setup {
-            loaded: None,
-            asked: &KeyFilter::none(),
-        },
-        pool,
-        krate,
-        sources,
-        dependencies,
-        computed,
-        Bounded::new(),
-        rounds,
-        limits,
-    )
-}
-
-#[derive(Clone, Copy)]
-pub struct Setup<'a> {
-    pub loaded: Option<&'a Loaded>,
-    /// If the definitions will be updated, it takes each key that is asked of an index of impls.
-    pub asked: &'a KeyFilter,
-}
-
-/// The same. It is quicker if the dependencies start with those that are loaded. If the result's
-/// [`Definitions::bounded`] has grown, the crate has to resolve again with that.
-pub fn resolve_from<'s>(
-    start: Setup<'_>,
-    pool: &Pool,
-    krate: &str,
-    sources: &[Source<'s>],
-    dependencies: &[Interface],
-    computed: Option<HashMap<Head, u64>>,
-    bounded: Bounded,
-    rounds: &'s [Rounds],
-    limits: EffortConfig,
-) -> Resolved<'s>
-    ensures { All (λ it. HasItem result.definitions.items it.id) result.locations }
 {
-    let shards = shard_count(pool, sources);
-    let (mut definitions, others) =
-        first_definitions(start.loaded, krate, dependencies, sources, shards, limits);
-    if start.asked.records() {
-        definitions.header_reads = KeyFilter::for_items(written_count(sources));
-        definitions.index.record_in(start.asked);
-    }
-    let unloaded = definitions.load(dependencies, others);
-    definitions.bounded = bounded;
-    let mut resolver = Resolver::new(definitions, Some(rounds));
-    resolver.definitions.set_computed(computed);
-    resolver.read_options(sources, dependencies);
-    for error in unloaded {
-        resolver.report_at(None, error);
-    }
-
-    resolver.definitions.find_writers(sources);
-    resolver.definitions.uncertain_macros = UncertainMacros::of(sources);
-    let mut tree = resolver.collect(pool, sources, FullName::root(krate));
-    resolver.definitions.read_extensions(sources);
-    let is_unconfined = resolver.definitions.is_unconfined();
-    resolver
-        .definitions
-        .names_mut()
-        .set_std_preludes(is_unconfined);
-
-    let expanded = resolver.expand_sites(pool, sources, &mut tree);
-    let globs = resolver.resolve_if(expanded.is_complete(), pool, &tree);
-    let expansions = resolver.check_expanded(expanded);
-    resolver.look_for_collision(&tree);
-    tree.free(pool);
-    resolver.note_places();
-    resolver.index_traits(pool, &globs);
-
-    resolver.check_resolved(pool, &globs);
-
-    // A header that is edited later can't have a stand-in, since nothing would compute it.
-    resolver.definitions.set_computed(None);
-
-    let Resolver {
-        definitions,
-        locations,
-        mut errors,
-        unread,
-        impls,
-        ..
-    } = resolver;
-    if crate::definitions::paths::has_collision(&errors) {
-        // Any other error may follow from it.
-        errors.retain(|it| it.error == Error::IdCollision);
-    }
-    errors.sort_by_key(|it| (it.file, it.span.start()));
-    Resolved {
-        definitions,
-        locations: locations_of(&locations),
-        expansions,
-        errors,
-        unread,
-        impls,
-    }
-}
-
-fn locations_of<'s>(places: &[Place<'s>]) -> Vec<Location<'s>>
-    ensures { KeepsIds places.now result }
 {
-    let mut all = Vec::with_capacity(places.len());
-    for index in 0..places.len() {
-        let it = &places[index];
-        all.push(Location {
-            id: it.id,
-            file: it.file.index,
-            source: it.file.source,
-            item: it.item,
-            origin: it.origin,
-        });
-    }
-    all
-}
-
-fn positions_of(places: &[Place<'_>]) -> HashMap<ItemId, Position> {
-    let mut positions = HashMap::new();
-    for it in places {
-        positions.insert(it.id, Position::new(it.file, it.item.span()));
-    }
-    positions
-}
-
-/// Another crate's item has none.
-pub(crate) fn place_of(locations: &[Place<'_>], id: ItemId) -> Option<(FileId, Span)> {
-    for location in locations {
-        if location.id == id {
-            return Some((location.file, location.item.span()));
-        }
-    }
-    None
-}
-
-#[derive(Drop)]
-pub(crate) struct Resolver<'s> {
-    pub(crate) definitions: Definitions,
-    pub(crate) rounds: Option<&'s [Rounds]>,
-    withheld: inferred::Withheld,
-    /// Each negative impl's file and span, with its type and its trait.
-    negative_impls: Vec<(FileId, Span, ItemId, ItemId, types::Item)>,
-    impls: Option<Impls>,
-    locations: Vec<Place<'s>>,
-    /// These are reported only if there is no other.
-    late_errors: Vec<Diagnostic>,
-    pub(crate) errors: Vec<Diagnostic>,
-    pub(crate) unread: Vec<Unread>,
-}
-
-impl<'s> Resolver<'s> {
-    fn new(definitions: Definitions, rounds: Option<&'s [Rounds]>) -> Self {
-        Resolver {
-            definitions,
-            rounds,
-            impls: None,
-            withheld: HashSet::new(),
-            negative_impls: Vec::new(),
-            locations: Vec::new(),
-            late_errors: Vec::new(),
-            unread: Vec::new(),
-            errors: Vec::new(),
-        }
-    }
-
-    fn read_options(&mut self, sources: &[Source<'s>], dependencies: &[Interface]) {
-        for index in 0..sources.len() {
-            if sources[index].module() == self.definitions.names().root() {
-                self.definitions.read_libraries(&sources[index]);
-                let outcome = self
-                    .definitions
-                    .read_options(sources[index].file(), dependencies);
-                return self.report(sources[index].at(index), outcome);
-            }
-        }
-    }
-
-    fn note_places(&mut self)
-        ensures { KeepsItems self.old self.new }
-    {
-        if self.definitions.names().needs_order() {
-            self.definitions.places = positions_of(&self.locations);
-        }
-        self.definitions.outer_variables = variables::outer_variables(
-            &self.definitions,
-            &self.locations,
-        );
-    }
-
-    /// Each step runs only if those before it found no error, so that one mistake is reported once.
-    fn resolve_collected(&mut self, pool: &Pool, tree: &Tree<'s>) -> Vec<Glob>
-        ensures { IsLocated self.new }
-    {
-        let (declared, imports) = (tree.declared(), tree.imports());
-        // Few are named or have attributes, and reading each one's syntax is slow on one thread.
-        let marked = marked_among(pool, &declared);
-        self.bind_impl_names(&marked);
-        let bound = self.definitions.names().added().len();
-        let globs = self.resolve_imports(pool, &imports);
-        self.import_impls(&imports, bound);
-        if self.errors.is_empty() {
-            self.read_forms(&marked);
-        }
-
-        // Members and derived items are usually the most.
-        let expected = declared.len().saturating_mul(3);
-        self.definitions.items_mut().reserve(expected);
-        self.locations = Vec::with_capacity(expected);
-
-        self.try_headers(pool, &declared);
-        self.definitions.show_markers();
-        globs
-    }
-
-    fn try_headers(&mut self, pool: &Pool, declared: &[(Kind, &Declared<'s>)])
-        requires { IsLocated self.old }
-        ensures { IsLocated self.new }
-    {
-        if !self.errors.is_empty() {
-            return;
-        }
-        // These are the dependencies' items, or in an update also the other files'.
-        if !self.definitions.has_traits(pool) {
-            return self.report_at(None, Error::DamagedInterface);
-        }
-        self.resolve_headers(pool, declared);
-    }
-
-    fn resolve_headers(&mut self, pool: &Pool, declared: &[(Kind, &Declared<'s>)])
-        requires given { IsLocated self.old }
-        requires traits { HasTraits self.old.definitions.items }
-        ensures { IsLocated self.new }
-    {
-        self.resolve_outlines(pool, declared);
-        if !self.errors.is_empty() {
-            return;
-        }
-        self.derive_twins(pool, declared);
-        self.resolve_types(pool, declared);
-        if !self.errors.is_empty() {
-            return;
-        }
-
-        self.definitions.show_markers();
-        self.errors = checks::check_aliases(&self.definitions, declared);
-        if !self.errors.is_empty() {
-            return;
-        }
-
-        self.resolve_functions(pool, declared);
-        if self.errors.is_empty() {
-            self.finish_headers(pool, declared);
-        }
-    }
-
-    fn finish_headers(&mut self, pool: &Pool, declared: &[(Kind, &Declared<'s>)])
-        requires given { IsLocated self.old }
-        requires traits { HasTraits self.old.definitions.items }
-        ensures { IsLocated self.new }
-    {
-        self.derive_methods(pool);
-        if !self.errors.is_empty() || !self.close(pool) {
-            return;
-        }
-        self.derive_future_drops(pool);
-        if self.errors.is_empty() && self.close(pool) {
-            // This reads the whole crate, which one file's update doesn't repay.
-            if self.rounds.is_some() {
-                self.definitions.index_members();
-            }
-            let mut errors = check_items(pool, &self.definitions, &self.locations);
-            self.late_errors.append(&mut errors);
-            self.check_interfaces(pool);
-            self.bound_derives(pool);
-        }
-    }
-
-    fn check_interfaces(&mut self, pool: &Pool)
-        ensures { KeepsItems self.old self.new }
-    {
-        if interfaces::any_in_doubt(pool, &self.definitions, &self.locations) {
-            self.definitions.depends_on_reach = true;
-            let mut errors = interfaces::check_interfaces(&self.definitions, &self.locations);
-            self.late_errors.append(&mut errors);
-        }
-    }
-
-    fn resolve_if(&mut self, is_complete: bool, pool: &Pool, tree: &Tree<'s>) -> Vec<Glob>
-        ensures { IsLocated self.new }
-    {
-        if is_complete {
-            return self.resolve_collected(pool, tree);
-        }
-        self.locations.clear();
-        Vec::new()
-    }
-
-    fn look_for_collision(&mut self, tree: &Tree<'s>)
-        ensures { KeepsItems self.old self.new }
-    {
-        if let Some(error) = self.definitions.collision_behind(&self.errors, tree) {
-            self.errors.push(error);
-        }
-    }
-
-    fn index_traits(&mut self, pool: &Pool, globs: &[Glob])
-        ensures { KeepsItems self.old self.new }
-    {
-        self.definitions.index_named_traits(pool, globs);
-    }
-
-    fn check_resolved(&mut self, pool: &Pool, globs: &[Glob])
-        requires { IsLocated self.old }
-        ensures { IsLocated self.new }
-    {
-        if let Some(id) = self.definitions.colliding_item() {
-            let place = place_of(self.locations.as_slice(), id);
-            let error = self.definitions.why_it_collides(id);
-            self.report_at(place, error);
-        }
-        if let Some(id) = checks::second_definition(self.definitions.items()) {
-            let place = place_of(self.locations.as_slice(), id);
-            self.report_at(place, Error::DefinedTwice);
-        }
-        if self.errors.is_empty() {
-            self.errors = wrongly_opened(self.definitions.items(), globs);
-        }
-        if self.errors.is_empty() && self.close(pool) {
-            self.errors.append(&mut self.late_errors);
-        }
-    }
-
-    /// Whether each `impl !Trait` is for a type that was resolved with it.
-    fn withholds_only_here(&self) -> bool {
-        for (id, _) in self.withheld.iter() {
-            if !self.locations.iter().any(|it| it.id == *id) {
-                return false;
-            }
-        }
-        true
-    }
-
-    fn close(&mut self, pool: &Pool) -> bool
-        requires { IsLocated self.old }
-        ensures closed { IsTrue result → IsClosed self.new.definitions.items }
-        ensures located { IsLocated self.new }
-        ensures traits { IsTrue result → HasTraits self.new.definitions.items }
-    {
-        let Err((id, error)) = close_items(&mut self.definitions, pool) else {
-            return true;
-        };
-        let place = place_of(self.locations.as_slice(), id);
-        self.report_at(place, error);
-        false
-    }
-
-    pub(crate) fn report(&mut self, file: FileId, outcome: Outcome<()>)
-        ensures keeps { KeepsItems self.old self.new }
-        ensures errors {
-            IfErr outcome (λ _. length self.old.errors < length self.new.errors)
-        }
-    {
-        if let Err((span, error)) = outcome {
-            self.errors.push(Diagnostic::new(file, span, error));
-        }
-    }
-
-    pub(crate) fn report_at(&mut self, place: Option<(FileId, Span)>, error: Error)
-        ensures keeps { KeepsItems self.old self.new }
-        ensures errors { length self.old.errors < length self.new.errors }
-    {
-        self.errors.push(Diagnostic::at(place, error));
-    }
-
-    pub(crate) fn report_all(&mut self, errors: &[Diagnostic])
-        ensures { KeepsItems self.old self.new }
-    {
-        self.errors.extend_from_slice(errors);
-    }
-
-    fn check_negative_impls(&mut self)
-        ensures { KeepsItems self.old self.new }
-    {
-        let all = std::mem::replace(&mut self.negative_impls, Vec::new());
-        for (file, span, id, trait_id, header) in &all {
-            if let Err(error) = checks::check_negative_impl(
-                &self.definitions,
-                *id,
-                *trait_id,
-                header,
-            ) {
-                self.report(*file, Err((*span, error)));
-            }
-        }
-    }
-
-    /// Another try may mend any but an internal one.
-    pub(crate) fn forget_errors(&mut self)
-        ensures { KeepsItems self.old self.new }
-    {
-        keep_give_ups(&self.errors, &mut self.late_errors);
-        self.errors.retain(|it| it.error == Error::Internal);
-    }
-}
-
-fn copies_of(items: &Items, entries: &[&Declared<'_>]) -> Vec<Option<Item>> {
-    let mut copies = Vec::with_capacity(entries.len());
-    for &entry in entries {
-        copies.push(items.find(entry.path.id()).cloned());
-    }
-    copies
-}
-
-fn check_allowed(definitions: &Definitions, item: &Item, written: syntax::Item<'_>) -> Outcome<()> {
-    let is_special = item.lang().is_some()
-        || crate::attributes::find(written.attributes(), "default_in_dyn").is_some()
-        || crate::attributes::find(written.attributes(), "never_zero").is_some()
-        // The compiler may leave out calls of such a type's `deref` and `deref_mut`.
-        || matches!(
-            own_type_and_trait(definitions, item),
-            Some((_, _, Some(LangItem::DerefMove)))
-        );
-    if is_special && !definitions.is_library() {
-        return Err((written.span(), Error::OnlyInLibrary));
-    }
-    Ok(())
-}
-
-fn close_items(definitions: &mut Definitions, pool: &Pool) -> Result<(), (ItemId, Error)>
-    ensures closed { OnOk result (IsClosed definitions.new.items) }
-    ensures extends { KeepsSorts definitions.old.items definitions.new.items }
-    ensures traits { OnOk result (HasTraits definitions.new.items) }
 {
-    definitions.close(pool)
-}
-
-fn in_cuts(pool: &Pool, len: usize) -> Vec<Cut>
-    ensures { All (λ cut. cut.end ≤ len) result }
 {
-    parallel::cuts(len, parallel::task_size(pool, len, HEADERS_PER_TASK))
-}
-
-fn of_kind<'d, 's>(declared: &[(Kind, &'d Declared<'s>)], wanted: Kind) -> Vec<&'d Declared<'s>>
-    requires { IsTrue (has_outline wanted) }
-    ensures { (items : _) → AreDefined items declared.now → HaveItems items result }
 {
-    let mut chosen = Vec::new();
-    for &(kind, entry) in declared {
-        if kind == wanted {
-            chosen.push(entry);
-        }
-    }
-    chosen
-}
-
-fn traits_where<'d, 's>(
-    declared: &[(Kind, &'d Declared<'s>)],
-    is_derivable: bool,
-) -> Vec<&'d Declared<'s>>
-    ensures { (items : _) → AreDefined items declared.now → HaveItems items result }
 {
-    let mut chosen = Vec::new();
-    for &(kind, entry) in declared {
-        if kind == Kind::Trait && twins::has_derived_impls(entry) == is_derivable {
-            chosen.push(entry);
-        }
-    }
-    chosen
 }
-
-/// A later try doesn't mend these, since with a higher limit this try's result might have been used.
-fn keep_give_ups(errors: &[Diagnostic], kept: &mut Vec<Diagnostic>) {
-    for it in errors {
-        if matches!(
-            it.error,
-            Error::Reached(Limit::SearchDepth | Limit::NestedSolvers | Limit::NestedScreenings)
-                | Error::TypeTooLarge
-        ) && !kept.contains(it)
-        {
-            kept.push(*it);
-        }
-    }
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};

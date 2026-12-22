@@ -1,26 +1,26 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//= returns 8
 
-macro_rules! counters {
-    ($($name:ident: $integer:ty, $limit:literal)*) => {$(
+
+
+                (λ count' {unused}. result ≡ count' + 1) count {tt}
+                -- It doesn't wrap.
+            count + 1
+            ensures {
+            requires { count < $limit }
+            }
         #[total]
         fn $name(count: $integer) -> $integer
-            requires { count < $limit }
-            ensures {
-                -- It doesn't wrap.
-                (λ count' {unused}. result ≡ count' + 1) count {tt}
-            }
         {
-            count + 1
         }
+    ($($name:ident: $integer:ty, $limit:literal)*) => {$(
     )*};
-}
-
-counters! {
-    next_small: u8, 255
     next_large: u16, 65535
-}
-
+    next_small: u8, 255
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//= returns 8
+counters! {
 fn main() -> u8 { next_small(2) + next_large(4) as u8 }
+macro_rules! counters {
+}
+}

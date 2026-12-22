@@ -1,85 +1,85 @@
+
+
+
+
+
+
+
+
+
+
+                slot: at as u32,
+                val,
+            self.full = true;
+            self.index[at] = self.len as u32;
+            self.index[self.rows[k].slot as usize] = ROWS as u32;
+            self.len += 1;
+            self.rows[self.index[at] as usize].val
+            self.rows[self.index[at] as usize].val = val;
+            self.rows[self.len] = Row {
+            Val::Entry { loc }
+            };
+        ensures { Cleared self.old self.new }
+        ensures { result ≡ has_row self.now slot }
+        ensures { result ≡ value_at self.now loc }
+        ensures { SetValue self.old self.new loc val }
+        for k in 0..self.len {
+        if self.has_row(at) {
+        if self.has_row(at) {
+        let at = slot(loc);
+        let at = slot(loc);
+        let row = self.index[slot] as usize;
+        requires { Slotted self.now × (number_of loc < slots) }
+        requires { Slotted self.now × (slot < slots) }
+        requires { Slotted self.old }
+        requires { Slotted self.old × (number_of loc < slots) }
+        row < self.len && self.rows[row].slot as usize == slot
+        self.full = false;
+        self.len = 0;
+        }
+        }
+        }
+        } else if self.len < ROWS {
+        } else {
+        } else {
+    /// answers from `index` alone.
+    /// Leaves no row in use. Also points each slot that was used past the rows, so that `has_row`
+    Cleared, SetValue, Slotted, has_row, number_of, slots, value_at
+    pub fn clear(&mut self)
+    pub fn get(&self, loc: Loc) -> Val
+    pub fn has_row(&self, slot: usize) -> bool
+    pub fn set(&mut self, loc: Loc, val: Val)
+    pub full: bool,
+    pub index: [u32; SLOTS],
+    pub len: usize,
+    pub rows: [Row; ROWS],
+    pub slot: u32,
+    pub val: Val,
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+  from Rattle.equation_func.specs.Views use
+#[derive(Clone, Copy)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What each location of one function holds, at a point of a block, by name.
-
+/// A location has the row that `index` gives for its slot, where that row is in use and names the
+/// slot. A location with no row holds what it held at the start.
+const ROWS: usize = wide_low::INSTS;
 ghost {
-  from Rattle.equation_func.specs.Views use
-    Cleared, SetValue, Slotted, has_row, number_of, slots, value_at
-};
-
+impl Values {
+pub struct Row {
+pub struct Values {
 use crate::locs::{SLOTS, slot};
 use equation::Val;
 use wide_low::Loc;
-
-#[derive(Clone, Copy)]
-pub struct Row {
-    pub slot: u32,
-    pub val: Val,
 }
-
-const ROWS: usize = wide_low::INSTS;
-
-/// A location has the row that `index` gives for its slot, where that row is in use and names the
-/// slot. A location with no row holds what it held at the start.
-#[derive(Drop)]
-pub struct Values {
-    pub index: [u32; SLOTS],
-    pub rows: [Row; ROWS],
-    pub len: usize,
-    pub full: bool,
 }
-
-impl Values {
-    /// Leaves no row in use. Also points each slot that was used past the rows, so that `has_row`
-    /// answers from `index` alone.
-    pub fn clear(&mut self)
-        requires { Slotted self.old }
-        ensures { Cleared self.old self.new }
-    {
-        for k in 0..self.len {
-            self.index[self.rows[k].slot as usize] = ROWS as u32;
-        }
-        self.len = 0;
-        self.full = false;
-    }
-
-    pub fn has_row(&self, slot: usize) -> bool
-        requires { Slotted self.now × (slot < slots) }
-        ensures { result ≡ has_row self.now slot }
-    {
-        let row = self.index[slot] as usize;
-        row < self.len && self.rows[row].slot as usize == slot
-    }
-
-    pub fn get(&self, loc: Loc) -> Val
-        requires { Slotted self.now × (number_of loc < slots) }
-        ensures { result ≡ value_at self.now loc }
-    {
-        let at = slot(loc);
-        if self.has_row(at) {
-            self.rows[self.index[at] as usize].val
-        } else {
-            Val::Entry { loc }
-        }
-    }
-
-    pub fn set(&mut self, loc: Loc, val: Val)
-        requires { Slotted self.old × (number_of loc < slots) }
-        ensures { SetValue self.old self.new loc val }
-    {
-        let at = slot(loc);
-        if self.has_row(at) {
-            self.rows[self.index[at] as usize].val = val;
-        } else if self.len < ROWS {
-            self.rows[self.len] = Row {
-                slot: at as u32,
-                val,
-            };
-            self.index[at] = self.len as u32;
-            self.len += 1;
-        } else {
-            self.full = true;
-        }
-    }
 }
+};

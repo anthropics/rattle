@@ -1,19 +1,23 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `QuaternionAlgebra`.
 
-pub from mathlib.Algebra.Quaternion use QuaternionAlgebra
-pub from mathlib.Algebra.Quaternion.QuaternionAlgebra use
+
+      coded, comp_hom-map-smul, ext, ext_iff, i-comp_hom, i-mul-i, i-mul-j, i-mul-k, i_self,
+      comp_hom, lift, lift_hom, self
+      inhabited, j-comp_hom, j-mul-i, j-mul-j, j-mul-k, j_self, k-comp_hom, k-mul-i, k-mul-j,
+      k-mul-k, k_self, lift-add, lift-mul, lift-one, lift-smul, lift-zero, lift_hom_apply,
+      range-lift_hom
+    add, add_equiv_prod, add_equiv_tuple, basis_one_ijk, «coe», computes, equiv_prod, equiv_tuple,
     add_comm_group, add_comm_group_with_one, algebra, algebra_map-Injective, algebra_map-eq, coded,
-    coe-Commute, coe-Injective, coe-add, coe-add_equiv_prod, coe-add_equiv_tuple, coe-algebra_map,
+    Basis, hom_ext, hom_ext_iff, lift_apply, lift_symm_apply
     coe-basis_one_ijk-repr, coe-int_cast, coe-linear_equiv_tuple, coe-linear_equiv_tuple_symm,
+    coe-Commute, coe-Injective, coe-add, coe-add_equiv_prod, coe-add_equiv_tuple, coe-algebra_map,
     coe-mul, coe-mul-eq-smul, coe-nat_cast, coe-neg, coe-of_nat, coe-one, coe-pow, coe-smul,
     coe-star_ae, coe-sub, coe-zero, coe_commutes, coe_inj, coe_symm_add_equiv_prod,
     coe_symm_add_equiv_tuple, comm, distrib_mul_action, eq-re_iff_mem-range-coe, eq-re_of_eq-coe,
     equiv_prod_apply, equiv_tuple_apply, equiv_tuple_symm_apply, ext, ext_iff, finite,
     finrank-eq-four, free, has_add, has_module, has_mul, has_neg, has_one, has_smul, has_star,
     has_sub, has_zero, im-add, im-coe, im-int_cast, im-nat_cast, im-neg, im-of_nat, im-one, im-smul,
+    im, im_iₗ, im_jₗ, im_kₗ, linear_equiv_tuple, mul, neg, reₗ, star_ae, sub, swap_equiv
     im-star, im-sub, im-zero, im_i-add, im_i-coe, im_i-equiv_prod_symm_apply, im_i-im,
     im_i-int_cast, im_i-mul, im_i-nat_cast, im_i-neg, im_i-of_nat, im_i-one, im_i-smul, im_i-star,
     im_i-sub, im_i-swap_equiv_apply, im_i-swap_equiv_symm_apply, im_i-zero, im_idem, im_iₗ_apply,
@@ -24,30 +28,6 @@ pub from mathlib.Algebra.Quaternion.QuaternionAlgebra use
     im_k-of_nat, im_k-one, im_k-smul, im_k-star, im_k-sub, im_k-swap_equiv_apply,
     im_k-swap_equiv_symm_apply, im_k-zero, im_kₗ_apply, inhabited, is_scalar_tower, is_star_normal,
     is_torsion_free, mk, mk-add-mk, mk-eta, mk-mul-mk, mk-sub-mk, mul-coe-eq-smul, mul-star-eq-coe,
-    mul_action, neg-mk, nontrivial, rank-eq-four, re-add, re-add-im, re-coe,
-    re-equiv_prod_symm_apply, re-im, re-int_cast, re-mul, re-nat_cast, re-neg, re-of_nat, re-one,
-    re-smul, re-star, re-sub, re-swap_equiv_apply, re-swap_equiv_symm_apply, re-zero, reₗ_apply,
-    ring, ring-mul_assoc, self_add-star, self_add-star', smul-coe, smul-mk, smul_comm_class,
-    star-add_self, star-add_self', star-coe, star-eq-neg, star-eq-two-re-sub, star-eq_self, star-im,
-    star-mk, star-mul-eq-coe, star-smul, star-smul', star_ring, sub-im_self, sub-re_self,
-    subsingleton
-unfoldable pub from mathlib.Algebra.Quaternion.QuaternionAlgebra use
-    add, add_equiv_prod, add_equiv_tuple, basis_one_ijk, «coe», computes, equiv_prod, equiv_tuple,
-    im, im_iₗ, im_jₗ, im_kₗ, linear_equiv_tuple, mul, neg, reₗ, star_ae, sub, swap_equiv
-pub from mathlib.Algebra.QuaternionBasis.QuaternionAlgebra use
-    Basis, hom_ext, hom_ext_iff, lift_apply, lift_symm_apply
-unfoldable pub from mathlib.Algebra.QuaternionBasis.QuaternionAlgebra use lift
-pub mod Basis where
-  pub from mathlib.Algebra.QuaternionBasis.QuaternionAlgebra.Basis use
-      coded, comp_hom-map-smul, ext, ext_iff, i-comp_hom, i-mul-i, i-mul-j, i-mul-k, i_self,
-      inhabited, j-comp_hom, j-mul-i, j-mul-j, j-mul-k, j_self, k-comp_hom, k-mul-i, k-mul-j,
-      k-mul-k, k_self, lift-add, lift-mul, lift-one, lift-smul, lift-zero, lift_hom_apply,
-      range-lift_hom
-  unfoldable pub from mathlib.Algebra.QuaternionBasis.QuaternionAlgebra.Basis use
-      comp_hom, lift, lift_hom, self
-
--- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Quaternion.QuaternionAlgebra.coe-add,
     mathlib.Algebra.Quaternion.QuaternionAlgebra.coe-add_equiv_prod,
     mathlib.Algebra.Quaternion.QuaternionAlgebra.coe-add_equiv_tuple,
     mathlib.Algebra.Quaternion.QuaternionAlgebra.coe-algebra_map,
@@ -131,3 +111,23 @@ pub ruleset simps = (mathlib.Algebra.Quaternion.QuaternionAlgebra.coe-add,
     mathlib.Algebra.QuaternionBasis.QuaternionAlgebra.Basis.range-lift_hom,
     mathlib.Algebra.QuaternionBasis.QuaternionAlgebra.lift_apply,
     mathlib.Algebra.QuaternionBasis.QuaternionAlgebra.lift_symm_apply)
+    mul_action, neg-mk, nontrivial, rank-eq-four, re-add, re-add-im, re-coe,
+    re-equiv_prod_symm_apply, re-im, re-int_cast, re-mul, re-nat_cast, re-neg, re-of_nat, re-one,
+    re-smul, re-star, re-sub, re-swap_equiv_apply, re-swap_equiv_symm_apply, re-zero, reₗ_apply,
+    ring, ring-mul_assoc, self_add-star, self_add-star', smul-coe, smul-mk, smul_comm_class,
+    star-add_self, star-add_self', star-coe, star-eq-neg, star-eq-two-re-sub, star-eq_self, star-im,
+    star-mk, star-mul-eq-coe, star-smul, star-smul', star_ring, sub-im_self, sub-re_self,
+    subsingleton
+  pub from mathlib.Algebra.QuaternionBasis.QuaternionAlgebra.Basis use
+  unfoldable pub from mathlib.Algebra.QuaternionBasis.QuaternionAlgebra.Basis use
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `QuaternionAlgebra`.
+-- ── rulesets
+pub from mathlib.Algebra.Quaternion use QuaternionAlgebra
+pub from mathlib.Algebra.Quaternion.QuaternionAlgebra use
+pub from mathlib.Algebra.QuaternionBasis.QuaternionAlgebra use
+pub mod Basis where
+pub ruleset simps = (mathlib.Algebra.Quaternion.QuaternionAlgebra.coe-add,
+unfoldable pub from mathlib.Algebra.Quaternion.QuaternionAlgebra use
+unfoldable pub from mathlib.Algebra.QuaternionBasis.QuaternionAlgebra use lift

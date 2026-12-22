@@ -1,185 +1,185 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            && !(is_shared && self.has_call_opened)
+            && !matches!(self.tied_before, Some(next) if next >= first)
+            && !self.is_in_doubt
+            && self.oldest_assumed >= first.index()
+            && self.reuse != Reuse::Nothing
+            // An equal part of the same witness would have shared it.
+            call: None,
+            differs: false,
+            has_call_opened: false,
+            has_call_reused: false,
+            is_in_doubt: false,
+            let origins = self.origins_of(ty);
+            None => 0,
+            oldest_assumed: u32::MAX,
+            origins: Vec::new(),
+            outermost: Id::new(0),
+            return false;
+            return false;
+            return false;
+            reuse: Reuse::Nothing,
+            saved: 0,
+            self.differs |= known >= first;
+            self.has_call_opened = true;
+            self.is_in_doubt |= known >= first;
+            self.is_in_doubt |= origins == 0;
+            self.is_in_doubt |= self.call.is_some() && self.has_call_reused;
+            self.origins.resize(index + 1, 0);
+            self.saved = self.saved.saturating_add(origins);
+            Some(origins) => *origins,
+            tied_before: None,
+            types: Vec::new(),
+        added.saturating_add(self.saved)
+        id < self.outermost
+        if !is_large && (known >= first || self.reuse == Reuse::Large) {
+        if count > 0 && matches!(holder, Holder::Placeholder) {
+        if self.call.is_some() && self.has_call_reused {
+        if self.origins.len() <= index {
+        Kept {
+        let index = ty.index() as usize;
+        let is_large = origins > MAX_UNSHARED_ORIGINS;
+        let Some(first) = self.call else {
+        match self.origins.get(ty.index() as usize) {
+        self.call = None;
+        self.call = None;
+        self.call = Some(first);
+        self.call.is_some()
+        self.differs = false;
+        self.differs = true;
+        self.has_call_opened = false;
+        self.has_call_reused = false;
+        self.has_call_reused = true;
+        self.is_in_doubt = false;
+        self.oldest_assumed = self.oldest_assumed.min(origin.index());
+        self.oldest_assumed = u32::MAX;
+        self.origins.clear();
+        self.origins[index] = origins;
+        self.outermost = first;
+        self.reuse = Reuse::Nothing;
+        self.saved = 0;
+        self.saved = 0;
+        self.saved = self.saved.saturating_add(origins);
+        self.tied_before = None;
+        self.tied_before = Some(next);
+        self.types.clear();
+        true
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if self.has_call_opened || self.is_in_doubt || may_read_promises {
+        };
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    /// `for<..>`, one that equal parts share isn't kept, since the call can't reuse it.
+    /// A closure often has to be walked again, to find the bounds that it passes on.
+    /// After reuse, origins may be the same only here, so another walk may have to read this again.
+    /// At least as many origins as a witness takes, which added these.
+    /// By type, how many origins it took to find what is kept.
+    /// Each with its first origin.
+    /// It is 0 for evidence that isn't kept for later calls.
+    /// placeholder, and at least as many origins as reusing has saved.
+    /// Since it began: the oldest inferred origin that was assumed to outlive a
+    /// The first evidence that was found for the call that is being related, if one is.
+    /// The first evidence that was found for the outermost witness.
+    /// The next origin when a lifetime was last tied to the step's other types.
+    /// The rules for placeholders look at the step's flows one by one.
+    /// what reads a promise.
+    /// Whether reading a witness, from this origin on, would go the same way in a later call. Under a
+    /// Whether the flows differ from those of a walk that keeps nothing, and whether that may matter.
+    /// Whether to reuse evidence that took this many origins to find. Finding it again mustn't be
+    All,
+    call: Option<EvidenceId>,
+    has_call_opened: bool,
+    has_call_reused: bool,
+    Large,
+    Nothing,
+    oldest_assumed: u32,
+    origins: Vec<u32>,
+    outermost: EvidenceId,
+    pub differs: bool,
+    pub fn clear(&mut self) {
+    pub fn enter_call(&mut self, first: EvidenceId) {
+    pub fn enter_outermost(&mut self, first: EvidenceId) {
+    pub fn is_from_before(&self, id: EvidenceId) -> bool {
+    pub fn leave_call(&mut self) {
+    pub fn may_keep(&self, first: OriginId, is_shared: bool) -> bool {
+    pub fn new() -> Self {
+    pub fn note_assumed(&mut self, origin: OriginId) {
+    pub fn note_binder(&mut self, count: u32, holder: Holder) {
+    pub fn note_recent(&mut self, ty: Ty) {
+    pub fn note_tied(&mut self, next: OriginId) {
+    pub fn origins_of(&self, ty: Ty) -> u32 {
+    pub fn reuses(&mut self, known: EvidenceId, origins: u32, may_read_promises: bool) -> bool {
+    pub fn set_origins(&mut self, ty: Ty, origins: u32) {
+    pub fn with_saved(&self, added: u32) -> u32 {
+    pub is_in_doubt: bool,
+    pub reuse: Reuse,
+    pub types: Vec<(Ty, OriginId)>,
+    saved: u32,
+    tied_before: Option<OriginId>,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! Along a chain of calls, as of an iterator's adapters, each witness has those of the earlier calls inside.
-//! So a call may reuse the evidence that an earlier one found, with its origins.
 //!
-//! Two uses then have one origin where each had its own, which only adds paths. So a body that passes would
+//! Along a chain of calls, as of an iterator's adapters, each witness has those of the earlier calls inside.
 //! have passed anyway, unless a rule looked at single flows. Any other body is walked again, keeping nothing.
-
+//! So a call may reuse the evidence that an earlier one found, with its origins.
+//! Two uses then have one origin where each had its own, which only adds paths. So a body that passes would
+impl Kept {
+pub enum Reuse {
+pub struct Kept {
+use base::Id;
 use crate::ids::{EvidenceId, OriginId};
 use crate::origins::Holder;
-use base::Id;
 use limits::MAX_UNSHARED_ORIGINS;
 use types::Ty;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Reuse {
-    Nothing,
-    /// A closure often has to be walked again, to find the bounds that it passes on.
-    Large,
-    All,
 }
-
-#[derive(Drop)]
-pub struct Kept {
-    /// Each with its first origin.
-    pub types: Vec<(Ty, OriginId)>,
-    /// By type, how many origins it took to find what is kept.
-    origins: Vec<u32>,
-    pub reuse: Reuse,
-    /// Whether the flows differ from those of a walk that keeps nothing, and whether that may matter.
-    pub differs: bool,
-    pub is_in_doubt: bool,
-
-    /// The first evidence that was found for the call that is being related, if one is.
-    call: Option<EvidenceId>,
-    has_call_reused: bool,
-    has_call_opened: bool,
-
-    /// The next origin when a lifetime was last tied to the step's other types.
-    tied_before: Option<OriginId>,
-    /// The first evidence that was found for the outermost witness.
-    outermost: EvidenceId,
-    /// Since it began: the oldest inferred origin that was assumed to outlive a
-    /// placeholder, and at least as many origins as reusing has saved.
-    oldest_assumed: u32,
-    saved: u32,
 }
-
-impl Kept {
-    pub fn new() -> Self {
-        Kept {
-            types: Vec::new(),
-            origins: Vec::new(),
-            reuse: Reuse::Nothing,
-            differs: false,
-            is_in_doubt: false,
-            call: None,
-            has_call_reused: false,
-            has_call_opened: false,
-            tied_before: None,
-            outermost: Id::new(0),
-            oldest_assumed: u32::MAX,
-            saved: 0,
-        }
-    }
-
-    pub fn clear(&mut self) {
-        self.types.clear();
-        self.origins.clear();
-        self.reuse = Reuse::Nothing;
-        self.differs = false;
-        self.is_in_doubt = false;
-        self.call = None;
-        self.tied_before = None;
-        self.saved = 0;
-    }
-
-    #[inline]
-    pub fn enter_call(&mut self, first: EvidenceId) {
-        self.call = Some(first);
-        self.has_call_reused = false;
-        self.has_call_opened = false;
-    }
-
-    #[inline]
-    pub fn leave_call(&mut self) {
-        self.call = None;
-    }
-
-    #[inline]
-    pub fn enter_outermost(&mut self, first: EvidenceId) {
-        self.outermost = first;
-        self.oldest_assumed = u32::MAX;
-        self.saved = 0;
-    }
-
-    #[inline]
-    pub fn is_from_before(&self, id: EvidenceId) -> bool {
-        id < self.outermost
-    }
-
-    /// It is 0 for evidence that isn't kept for later calls.
-    #[inline]
-    pub fn origins_of(&self, ty: Ty) -> u32 {
-        match self.origins.get(ty.index() as usize) {
-            Some(origins) => *origins,
-            None => 0,
-        }
-    }
-
-    #[inline]
-    pub fn set_origins(&mut self, ty: Ty, origins: u32) {
-        let index = ty.index() as usize;
-        if self.origins.len() <= index {
-            self.origins.resize(index + 1, 0);
-        }
-        self.origins[index] = origins;
-    }
-
-    /// Whether to reuse evidence that took this many origins to find. Finding it again mustn't be
-    /// what reads a promise.
-    pub fn reuses(&mut self, known: EvidenceId, origins: u32, may_read_promises: bool) -> bool {
-        let Some(first) = self.call else {
-            return false;
-        };
-        let is_large = origins > MAX_UNSHARED_ORIGINS;
-        if !is_large && (known >= first || self.reuse == Reuse::Large) {
-            return false;
-        } else if self.has_call_opened || self.is_in_doubt || may_read_promises {
-            // An equal part of the same witness would have shared it.
-            self.differs |= known >= first;
-            self.is_in_doubt |= known >= first;
-            return false;
-        }
-        self.differs = true;
-        self.has_call_reused = true;
-        self.saved = self.saved.saturating_add(origins);
-        true
-    }
-
-    /// After reuse, origins may be the same only here, so another walk may have to read this again.
-    #[inline]
-    pub fn note_recent(&mut self, ty: Ty) {
-        if self.call.is_some() && self.has_call_reused {
-            let origins = self.origins_of(ty);
-            self.saved = self.saved.saturating_add(origins);
-            self.is_in_doubt |= origins == 0;
-        }
-    }
-
-    /// At least as many origins as a witness takes, which added these.
-    #[inline]
-    pub fn with_saved(&self, added: u32) -> u32 {
-        added.saturating_add(self.saved)
-    }
-
-    /// Whether reading a witness, from this origin on, would go the same way in a later call. Under a
-    /// `for<..>`, one that equal parts share isn't kept, since the call can't reuse it.
-    pub fn may_keep(&self, first: OriginId, is_shared: bool) -> bool {
-        self.call.is_some()
-            && self.reuse != Reuse::Nothing
-            && !self.is_in_doubt
-            && !(is_shared && self.has_call_opened)
-            && self.oldest_assumed >= first.index()
-            && !matches!(self.tied_before, Some(next) if next >= first)
-    }
-
-    /// The rules for placeholders look at the step's flows one by one.
-    #[inline]
-    pub fn note_binder(&mut self, count: u32, holder: Holder) {
-        if count > 0 && matches!(holder, Holder::Placeholder) {
-            self.is_in_doubt |= self.call.is_some() && self.has_call_reused;
-            self.has_call_opened = true;
-        }
-    }
-
-    pub fn note_assumed(&mut self, origin: OriginId) {
-        self.oldest_assumed = self.oldest_assumed.min(origin.index());
-    }
-
-    pub fn note_tied(&mut self, next: OriginId) {
-        self.tied_before = Some(next);
-    }
 }

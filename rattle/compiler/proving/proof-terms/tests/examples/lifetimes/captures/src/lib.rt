@@ -1,46 +1,46 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+    exchange();
+    later()
+    let copy = pointer;
+    let later = move || keep(name);
+    let mut exchange = || swap(left, right);
+    let mut store = || mem::replace(slot, Some(name));
+    let shorten = |it: &'b u8| -> &'a u8 { it };
+    mem::replace(left, right.take())
+    scope(move |it| defer(it, task))
+    shorten(name)
+    store();
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Closures that need their lifetimes to be the same, or to be `'static`.
-
-use core::mem;
-
-fn keep(name: &'static u8) {}
-
-fn forever(name: &'static u8) {
-    let later = move || keep(name);
-    later()
-}
-
-fn swap<T>(left: &mut Option<T>, right: &mut Option<T>) -> Option<T> {
-    mem::replace(left, right.take())
-}
-
 fn alike<'a>(left: &mut Option<&'a u8>, right: &mut Option<&'a u8>) {
-    let mut exchange = || swap(left, right);
-    exchange();
-}
-
-fn nested<'a, 'b>(slot: &mut Option<&'a &'b u8>, name: &'a &'b u8) {
-    let mut store = || mem::replace(slot, Some(name));
-    store();
-}
-
 fn annotated<'a, 'b: 'a>(name: &'b u8) -> &'a u8 {
-    let shorten = |it: &'b u8| -> &'a u8 { it };
-    shorten(name)
-}
-
-struct Scope<'a>(&'a mut &'a u8);
-
-fn scope<'a, Body: FnOnce(&Scope<'a>) + Drop>(body: Body) {}
-
-fn defer<'a, Task: Drop + 'a>(scope: &Scope<'a>, task: Task) {}
-
-fn only_its_type_has<'a, Task: Drop + 'a>(task: Task) {
-    scope(move |it| defer(it, task))
-}
-
 fn copied_pointer<'a>(pointer: fn(&'a u8)) {
-    let copy = pointer;
+fn defer<'a, Task: Drop + 'a>(scope: &Scope<'a>, task: Task) {}
+fn forever(name: &'static u8) {
+fn keep(name: &'static u8) {}
+fn nested<'a, 'b>(slot: &mut Option<&'a &'b u8>, name: &'a &'b u8) {
+fn only_its_type_has<'a, Task: Drop + 'a>(task: Task) {
+fn scope<'a, Body: FnOnce(&Scope<'a>) + Drop>(body: Body) {}
+fn swap<T>(left: &mut Option<T>, right: &mut Option<T>) -> Option<T> {
+struct Scope<'a>(&'a mut &'a u8);
+use core::mem;
+}
+}
+}
+}
+}
+}
 }

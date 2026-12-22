@@ -1,128 +1,128 @@
--- Copyright (c) 2024 PFR contributors. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: PFR contributors
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+                  EqOn.mono interior-subset (EqOn.symm EqOn.indicator))) ∣₁)))
+                  EqOn.mono interior-subset (EqOn.symm EqOn.mul_indicator))) ∣₁)))
+                ∣ (interior s, (mem-interior_iff_mem-nhds.0 (rw interior-interior h),
+                ∣ (interior s, (mem-interior_iff_mem-nhds.0 (rw interior-interior h),
+              (continuous_at hf (mem-interior_iff_mem-nhds.0 (rw interior-interior h)))
+              (continuous_at hf (mem-interior_iff_mem-nhds.0 (rw interior-interior h)))
+              (EventuallyEq.iff_exists_mem.1 (
+              (EventuallyEq.iff_exists_mem.1 (
+              (∣ (s ᶜ, (mem-interior_iff_mem-nhds.0 h, EqOn.symm EqOn.indicator')) ∣₁))
+              (∣ (s ᶜ, (mem-interior_iff_mem-nhds.0 h, EqOn.symm EqOn.mul_indicator')) ∣₁))
+            (rw compl-frontier-eq-union-interior at ((Set.mem-compl_iff (frontier s) x).1 hx)))
+            (rw compl-frontier-eq-union-interior at ((Set.mem-compl_iff (frontier s) x).1 hx)))
+            absurd ((Set.mem-empty_iff_false a).0 (rw (IsClopen.iff_frontier-eq-empty.0 hs) at ha)))
+            absurd ((Set.mem-empty_iff_false a).0 (rw (IsClopen.iff_frontier-eq-empty.0 hs) at ha)))
+            ContinuousAt.congr
+            ContinuousAt.congr
+            EventuallyEq.iff_exists_mem.1
+            EventuallyEq.iff_exists_mem.1
+          ((Set.mem-union x (interior s) (interior (s ᶜ))).0
+          ((Set.mem-union x (interior s) (interior (s ᶜ))).0
+          (λ a ha.
+          (λ a ha.
+          (λ h.
+          (λ h.
+          hf
+          hf
+          λ h. ContinuousAt.congr ContinuousAt.const (
+          λ h. ContinuousAt.congr ContinuousAt.const (
+        (hf : Continuous f)
+        (hf : Continuous f)
+        (hx : x ∉ frontier s)
+        (hx : x ∉ frontier s)
+        Continuous.indicator
+        Continuous.mul_indicator
+        or_elim
+        or_elim
+        → Continuous (Set.indicator s f)
+        → Continuous (Set.indicator s f)
+        → Continuous (Set.mul_indicator s f)
+        → Continuous (Set.mul_indicator s f)
+        → ContinuousAt (Set.indicator s f) x
+        → ContinuousAt (Set.mul_indicator s f) x
+        ⦃oneβ : One β⦄ {f : α → β} {s : Set α} (hf : ContinuousOn f (interior s)) {x : α}
+        ⦃oneβ : One β⦄ {f : α → β} {s : Set α} (hs : (a : α) → a ∈ frontier s → f a ≡ 𝟙)
+        ⦃oneβ : One β⦄ {f : α → β} {s : Set α} (hs : IsClopen s) (hf : Continuous f)
+        ⦃zeroβ : Zero β⦄ {f : α → β} {s : Set α} (hf : ContinuousOn f (interior s)) {x : α}
+        ⦃zeroβ : Zero β⦄ {f : α → β} {s : Set α} (hs : (a : α) → a ∈ frontier s → f a ≡ 𝟘)
+        ⦃zeroβ : Zero β⦄ {f : α → β} {s : Set α} (hs : IsClopen s) (hf : Continuous f)
+      (hf : ContinuousOn f (closure s))
+      (hf : ContinuousOn f (closure s))
+      continuous-piecewise ⦃ds = Classical.dec_pred λ (x : α). x ∈ᵖ s⦄ hs hf ContinuousOn.const
+      continuous-piecewise ⦃ds = Classical.dec_pred λ (x : α). x ∈ᵖ s⦄ hs hf ContinuousOn.const
+      indicator, indicator', mul_indicator, mul_indicator'
+      → Continuous (Set.indicator s f)
+      → Continuous (Set.mul_indicator s f)
+      ⦃oneβ : One β⦄ {f : α → β} {s : Set α} (hs : (a : α) → a ∈ frontier s → f a ≡ 𝟙)
+      ⦃tβ : TopologicalSpace β⦄ where
+      ⦃tβ : TopologicalSpace β⦄ where
+      ⦃tβ : TopologicalSpace β⦄ where
+      ⦃zeroβ : Zero β⦄ {f : α → β} {s : Set α} (hs : (a : α) → a ∈ frontier s → f a ≡ 𝟘)
+    compl-frontier-eq-union-interior, frontier, interior, interior-interior, interior-subset,
+    Continuous, ContinuousAt, ContinuousOn, IsClopen, TopologicalSpace, closure,
+    Continuous-indicator hs hf =
+    Continuous-mul_indicator hs hf =
+    ContinuousAt-indicator {s} hf {x} hx =
+    ContinuousAt-mul_indicator {s} hf {x} hx =
+    indicator hs hf = piecewise ⦃ds = _⦄ hs hf const
+    mem-interior_iff_mem-nhds
+    mul_indicator {s} hs hf = piecewise ⦃ds = Classical.dec_pred λ (x : α). x ∈ᵖ s⦄ hs hf const
+    pub Continuous-indicator :
+    pub Continuous-mul_indicator :
+    pub ContinuousAt-indicator :
+    pub ContinuousAt-mul_indicator :
+    pub indicator :
+    pub mul_indicator :
+    unfolding Set.indicator Set.piecewise
+    unfolding Set.mul_indicator Set.piecewise
+    ⦃tβ : TopologicalSpace β⦄ where
+  continuous-indicator {s} hs hf =
+  continuous-mul_indicator {s} hs hf =
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
+  pub continuous-indicator :
+  pub continuous-mul_indicator :
+  pub from mathlib.Algebra.Notation.Indicator.EqOn use
+  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false, mem-union
+  pub from mathlib.Data.Set.Function.EqOn use mono, symm
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
+  pub from mathlib.Topology.Clopen.IsClopen use iff_frontier-eq-empty
+  pub from mathlib.Topology.Continuous.Continuous use const
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use const, continuous_at
+  pub from mathlib.Topology.Piecewise.Continuous use piecewise
+  unfoldable pub from mathlib.Algebra.Notation.Indicator.Set use indicator, mul_indicator
+  unfoldable pub from mathlib.Logic.Function.Basic.Set use piecewise
+  unfolding Set.indicator Set.piecewise
+  unfolding Set.mul_indicator Set.piecewise
 --
 -- # Continuity of indicator functions
-
-use mathlib.Basic.Logic.Basic.Classical
-use mathlib.Order.Filter.Basic.EventuallyEq
+-- Authors: PFR contributors
+-- Copyright (c) 2024 PFR contributors. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 from mathlib.Prelude.Base use Coded, El-mere, One, Zero, or_elim, 𝟘, 𝟙, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌≡◌
 from mathlib.Prelude.Basic use Set, Set-has_compl, Set-has_membership, ◌ᶜ
 from mathlib.Prelude.Topology use
-    Continuous, ContinuousAt, ContinuousOn, IsClopen, TopologicalSpace, closure,
-    compl-frontier-eq-union-interior, frontier, interior, interior-interior, interior-subset,
-    mem-interior_iff_mem-nhds
-use mathlib.Topology.Continuous.ContinuousAt
 from mathlib.Topology.Piecewise use continuous-piecewise
-pub mod Continuous where
-  pub from mathlib.Topology.Continuous.Continuous use const
-  pub from mathlib.Topology.Piecewise.Continuous use piecewise
-pub mod ContinuousOn where
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use const, continuous_at
-mod EqOn where
-  pub from mathlib.Algebra.Notation.Indicator.EqOn use
-      indicator, indicator', mul_indicator, mul_indicator'
-  pub from mathlib.Data.Set.Function.EqOn use mono, symm
-pub mod IsClopen where
-  pub from mathlib.Topology.Clopen.IsClopen use iff_frontier-eq-empty
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-empty_iff_false, mem-union
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff
-  unfoldable pub from mathlib.Algebra.Notation.Indicator.Set use indicator, mul_indicator
-  unfoldable pub from mathlib.Logic.Function.Basic.Set use piecewise
-
 mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-    ⦃tβ : TopologicalSpace β⦄ where
-  pub continuous-indicator :
-      ⦃zeroβ : Zero β⦄ {f : α → β} {s : Set α} (hs : (a : α) → a ∈ frontier s → f a ≡ 𝟘)
-      (hf : ContinuousOn f (closure s))
-      → Continuous (Set.indicator s f)
-  unfolding Set.indicator Set.piecewise
-  continuous-indicator {s} hs hf =
-      continuous-piecewise ⦃ds = Classical.dec_pred λ (x : α). x ∈ᵖ s⦄ hs hf ContinuousOn.const
-
-  pub continuous-mul_indicator :
-      ⦃oneβ : One β⦄ {f : α → β} {s : Set α} (hs : (a : α) → a ∈ frontier s → f a ≡ 𝟙)
-      (hf : ContinuousOn f (closure s))
-      → Continuous (Set.mul_indicator s f)
-  unfolding Set.mul_indicator Set.piecewise
-  continuous-mul_indicator {s} hs hf =
-      continuous-piecewise ⦃ds = Classical.dec_pred λ (x : α). x ∈ᵖ s⦄ hs hf ContinuousOn.const
-
+mod EqOn where
+mod Set where
 pub mod Continuous where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ where
-    pub mul_indicator :
-        ⦃oneβ : One β⦄ {f : α → β} {s : Set α} (hs : (a : α) → a ∈ frontier s → f a ≡ 𝟙)
-        (hf : Continuous f)
-        → Continuous (Set.mul_indicator s f)
-    unfolding Set.mul_indicator Set.piecewise
-    mul_indicator {s} hs hf = piecewise ⦃ds = Classical.dec_pred λ (x : α). x ∈ᵖ s⦄ hs hf const
-
-    pub indicator :
-        ⦃zeroβ : Zero β⦄ {f : α → β} {s : Set α} (hs : (a : α) → a ∈ frontier s → f a ≡ 𝟘)
-        (hf : Continuous f)
-        → Continuous (Set.indicator s f)
-    unfolding Set.indicator Set.piecewise
-    indicator hs hf = piecewise ⦃ds = _⦄ hs hf const
-
+pub mod Continuous where
 pub mod ContinuousOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ where
-    pub ContinuousAt-mul_indicator :
-        ⦃oneβ : One β⦄ {f : α → β} {s : Set α} (hf : ContinuousOn f (interior s)) {x : α}
-        (hx : x ∉ frontier s)
-        → ContinuousAt (Set.mul_indicator s f) x
-    ContinuousAt-mul_indicator {s} hf {x} hx =
-        or_elim
-          ((Set.mem-union x (interior s) (interior (s ᶜ))).0
-            (rw compl-frontier-eq-union-interior at ((Set.mem-compl_iff (frontier s) x).1 hx)))
-          (λ h.
-            ContinuousAt.congr
-              (continuous_at hf (mem-interior_iff_mem-nhds.0 (rw interior-interior h)))
-              (EventuallyEq.iff_exists_mem.1 (
-                ∣ (interior s, (mem-interior_iff_mem-nhds.0 (rw interior-interior h),
-                  EqOn.mono interior-subset (EqOn.symm EqOn.mul_indicator))) ∣₁)))
-          λ h. ContinuousAt.congr ContinuousAt.const (
-            EventuallyEq.iff_exists_mem.1
-              (∣ (s ᶜ, (mem-interior_iff_mem-nhds.0 h, EqOn.symm EqOn.mul_indicator')) ∣₁))
-
-    pub ContinuousAt-indicator :
-        ⦃zeroβ : Zero β⦄ {f : α → β} {s : Set α} (hf : ContinuousOn f (interior s)) {x : α}
-        (hx : x ∉ frontier s)
-        → ContinuousAt (Set.indicator s f) x
-    ContinuousAt-indicator {s} hf {x} hx =
-        or_elim
-          ((Set.mem-union x (interior s) (interior (s ᶜ))).0
-            (rw compl-frontier-eq-union-interior at ((Set.mem-compl_iff (frontier s) x).1 hx)))
-          (λ h.
-            ContinuousAt.congr
-              (continuous_at hf (mem-interior_iff_mem-nhds.0 (rw interior-interior h)))
-              (EventuallyEq.iff_exists_mem.1 (
-                ∣ (interior s, (mem-interior_iff_mem-nhds.0 (rw interior-interior h),
-                  EqOn.mono interior-subset (EqOn.symm EqOn.indicator))) ∣₁)))
-          λ h. ContinuousAt.congr ContinuousAt.const (
-            EventuallyEq.iff_exists_mem.1
-              (∣ (s ᶜ, (mem-interior_iff_mem-nhds.0 h, EqOn.symm EqOn.indicator')) ∣₁))
-
+pub mod ContinuousOn where
 pub mod IsClopen where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃tα : TopologicalSpace α⦄
-      ⦃tβ : TopologicalSpace β⦄ where
-    pub Continuous-mul_indicator :
-        ⦃oneβ : One β⦄ {f : α → β} {s : Set α} (hs : IsClopen s) (hf : Continuous f)
-        → Continuous (Set.mul_indicator s f)
-    Continuous-mul_indicator hs hf =
-        Continuous.mul_indicator
-          (λ a ha.
-            absurd ((Set.mem-empty_iff_false a).0 (rw (IsClopen.iff_frontier-eq-empty.0 hs) at ha)))
-          hf
-
-    pub Continuous-indicator :
-        ⦃zeroβ : Zero β⦄ {f : α → β} {s : Set α} (hs : IsClopen s) (hf : Continuous f)
-        → Continuous (Set.indicator s f)
-    Continuous-indicator hs hf =
-        Continuous.indicator
-          (λ a ha.
-            absurd ((Set.mem-empty_iff_false a).0 (rw (IsClopen.iff_frontier-eq-empty.0 hs) at ha)))
-          hf
+pub mod IsClopen where
+use mathlib.Basic.Logic.Basic.Classical
+use mathlib.Order.Filter.Basic.EventuallyEq
+use mathlib.Topology.Continuous.ContinuousAt

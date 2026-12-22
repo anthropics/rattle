@@ -1,7 +1,34 @@
+
+            (Address-plus bounds (Size.bytes (Size16To32-size size))))
+          (← readMem (Size16To32-size size)
+          x)
+        (Bits.slt
+        boundRange
+    low ← readMem (Size16To32-size size) bounds
+    pure low
+    raiseIf
+    whenQuirk Quirk.lowerBoundFirst (raiseIf (Bits.slt x low) boundRange)
+  bound, callFar, int, int1, int3, into, iret, jmpFar, retFar, syscall, sysenter,
+  let lower = do
+  let upper = do
+  raiseIf (Bits.slt x (← inTurn Choice.partOrderFree lower upper).0) boundRange
+  x ← readGpr (Size16To32-size size) index
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Mirrors the Lean file of the same name.
 -- Far transfers, software interrupts and system calls.
+-- Mirrors the Lean file of the same name.
+-- SPDX-License-Identifier: Apache-2.0
+run (bound size index bounds) = do
+run (callFar size target) = FarPointer-follow (farCall (Size16Up-size size)) target
+run (int vector) = execInt (Interrupt.software SoftwareKind.interrupt vector)
+run (iret size) = execIret (Size16Up-size size)
+run (jmpFar _ target) = FarPointer-follow farJump target
+run (retFar size popBytes) = farReturn (Size16Up-size size) popBytes
+run int1 = softwareInterrupt Interrupt-int1
+run int3 = softwareInterrupt Interrupt-int3
+run into = do when (← regs).flags.of (softwareInterrupt Interrupt-into)
+run syscall = execSyscall
+run sysenter = execSysenter
+unfoldable pub run : FarInstr → Sem Unit
 use X86.Base.Bits
 use X86.Base.Size
 use X86.Base.Size.{Size16To32-size, Size16Up-size}
@@ -14,35 +41,8 @@ use X86.Insn.System.FarTransfer.{farCall, farJump, farReturn}
 use X86.Insn.System.KernelEntry.{execInt, execIret, execSyscall, execSysenter, softwareInterrupt}
 use X86.Sem.Order.{inTurn}
 use X86.Sem.Sem.{Sem, pure, raiseIf, regs, when, whenQuirk, ◌>>=◌, ◌>>◌}
-use X86.State.Interrupt.{Interrupt, SoftwareKind}
 use X86.State.Interrupt.Exception.{boundRange}
-use X86.Syntax.General.{FarInstr}
+use X86.State.Interrupt.{Interrupt, SoftwareKind}
 use X86.Syntax.General.FarInstr.{
-  bound, callFar, int, int1, int3, into, iret, jmpFar, retFar, syscall, sysenter,
+use X86.Syntax.General.{FarInstr}
 }
-
-unfoldable pub run : FarInstr → Sem Unit
-run (jmpFar _ target) = FarPointer-follow farJump target
-run (callFar size target) = FarPointer-follow (farCall (Size16Up-size size)) target
-run (retFar size popBytes) = farReturn (Size16Up-size size) popBytes
-run (int vector) = execInt (Interrupt.software SoftwareKind.interrupt vector)
-run int3 = softwareInterrupt Interrupt-int3
-run int1 = softwareInterrupt Interrupt-int1
-run into = do when (← regs).flags.of (softwareInterrupt Interrupt-into)
-run (bound size index bounds) = do
-  x ← readGpr (Size16To32-size size) index
-  let lower = do
-    low ← readMem (Size16To32-size size) bounds
-    whenQuirk Quirk.lowerBoundFirst (raiseIf (Bits.slt x low) boundRange)
-    pure low
-  let upper = do
-    raiseIf
-        (Bits.slt
-          (← readMem (Size16To32-size size)
-            (Address-plus bounds (Size.bytes (Size16To32-size size))))
-          x)
-        boundRange
-  raiseIf (Bits.slt x (← inTurn Choice.partOrderFree lower upper).0) boundRange
-run (iret size) = execIret (Size16Up-size size)
-run syscall = execSyscall
-run sysenter = execSysenter

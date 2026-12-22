@@ -1,24 +1,15 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
-from std.List use List, [], ◌∷◌
 
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", allocations),
   ("checker::annotations::Share::impl-Clone::clone", no_more),
   ("checker::calls::OpenCall::impl-Clone::clone", no_more),
   ("checker::calls::Site::impl-Clone::clone", no_more),
+  ("checker::closures::destructors::Lender::impl-Clone::clone", no_more),
   ("checker::closures::Enclosing::impl-Clone::clone", no_more),
   ("checker::closures::Expectation::impl-Clone::clone", no_more),
-  ("checker::closures::OpenClosure::impl-Clone::clone", no_more),
-  ("checker::closures::destructors::Lender::impl-Clone::clone", no_more),
   ("checker::closures::futures::OpenFuture::impl-Clone::clone", no_more),
+  ("checker::closures::OpenClosure::impl-Clone::clone", no_more),
   ("checker::constants::Purpose::impl-Clone::clone", no_more),
   ("checker::constants::Purpose::impl-PartialEq::eq", no_more),
   ("checker::constants::Source::impl-Clone::clone", no_more),
@@ -49,8 +40,6 @@ allowances = [
   ("checker::operators::Operation::impl-Clone::clone", no_more),
   ("checker::operators::Operation::impl-PartialEq::eq", no_more),
   ("checker::patterns::Alternatives::impl-Clone::clone", no_more),
-  ("checker::patterns::Subject::impl-Clone::clone", no_more),
-  ("checker::patterns::Test::impl-Clone::clone", no_more),
   ("checker::patterns::bindings::Binder::impl-Clone::clone", no_more),
   ("checker::patterns::fields", no_more),
   ("checker::patterns::fields::impl-Checker-src", allocations),
@@ -58,6 +47,8 @@ allowances = [
   ("checker::patterns::slices::Elements::impl-Clone::clone", no_more),
   ("checker::patterns::steps::Step::impl-Clone::clone", no_more),
   ("checker::patterns::steps::Waiting::impl-Clone::clone", no_more),
+  ("checker::patterns::Subject::impl-Clone::clone", no_more),
+  ("checker::patterns::Test::impl-Clone::clone", no_more),
   ("checker::sizes::Measure::impl-Clone::clone", no_more),
   ("checker::slices::Operand::impl-Clone::clone", no_more),
   ("checker::slices::Unsized::impl-Clone::clone", no_more),
@@ -66,14 +57,14 @@ allowances = [
   ("checker::steps::impl-Checker-src", allocations),
   ("checker::steps::impl-Next-src", allocations),
   ("checker::structs::Braced::impl-Clone::clone", no_more),
-  ("checker::structs::ElementTypes::impl-Clone::clone", no_more),
   ("checker::structs::Elements::impl-Clone::clone", no_more),
+  ("checker::structs::ElementTypes::impl-Clone::clone", no_more),
   ("checker::structs::OpenVariant::impl-Clone::clone", no_more),
   ("context::CommonTypes::impl-Clone::clone", no_more),
   ("context::Computing::impl-Clone::clone", no_more),
   ("context::Computing::impl-PartialEq::eq", no_more),
-  ("context::Kept::impl-Drop::drop", fallible_allocations),
   ("context::goals::Goals::impl-Drop::drop", fallible_allocations),
+  ("context::Kept::impl-Drop::drop", fallible_allocations),
   ("context::walk", no_more),
   ("context::walk::impl-Context", allocations),
   ("context::walk::impl-Frame::new", allocations),
@@ -90,13 +81,14 @@ allowances = [
   ("node::impl-Arm", allocations),
   ("node::impl-BinaryOp", allocations),
   ("node::impl-Closure", allocations),
-  ("node::impl-ExprKind::is_place", allocations),
-  ("node::impl-Label", allocations),
-  ("node::impl-Opening::has", allocations),
   ("node::impl-crate-fmt-Debug-for-BinaryOp::fmt", allocations),
   ("node::impl-crate-fmt-Debug-for-Origin::fmt", allocations),
   ("node::impl-crate-fmt-Debug-for-UnaryOp::fmt", allocations),
+  ("node::impl-ExprKind::is_place", allocations),
+  ("node::impl-Label", allocations),
+  ("node::impl-Opening::has", allocations),
   ("sleepers::Role::impl-Clone::clone", no_more),
+  ("tree::closed::ClosedTree::impl-Drop::drop", fallible_allocations),
   ("tree::Declaration::impl-Clone::clone", no_more),
   ("tree::Expr::impl-Clone::clone", no_more),
   ("tree::Expr::impl-PartialEq::eq", no_more),
@@ -106,7 +98,15 @@ allowances = [
   ("tree::Run::impl-Clone::clone", no_more),
   ("tree::Variable::impl-Clone::clone", no_more),
   ("tree::Variable::impl-PartialEq::eq", no_more),
-  ("tree::closed::ClosedTree::impl-Drop::drop", fallible_allocations),
   ("tried::Stuck::impl-Clone::clone", no_more),
   ("tried::Tried::impl-Drop::drop", fallible_allocations),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

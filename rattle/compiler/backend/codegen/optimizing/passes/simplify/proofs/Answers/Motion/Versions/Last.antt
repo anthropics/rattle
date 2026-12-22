@@ -1,102 +1,102 @@
+
+
+
+
+
+              grind (usual, elements)),
+              grind (usual, elements)),
+            refl))
+            refl))
+          (first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          (first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+          (record { id = 0 }) known.element-blocks-list.is) in
+          (record { id = 0 }) known.element-blocks-list.is) in
+          known.element-blocks-list-2.value (record { id = 0 }) known.element-blocks-list-2.is) in
+          known.element-blocks-list-2.value (record { id = 0 }) known.element-blocks-list-2.is) in
+          known.element-ways.is) in
+          known.element-ways.is) in
+          way.element-names.is) in
+          way.element-names.is) in
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+        bridge.element_is known.args.blocks.now.list 0 known.element-blocks-list.value
+        bridge.element_is known.args.blocks.now.list 0 known.element-blocks-list.value
+        bridge.element_is known.args.blocks.now.list known.loop-k.k
+        bridge.element_is known.args.blocks.now.list known.loop-k.k
+        bridge.element_is known.borrow-name_set.new 0 known.element-ways.value (record { id = 0 })
+        bridge.element_is known.borrow-name_set.new 0 known.element-ways.value (record { id = 0 })
+        bridge.element_is known.borrow-name_set.new 0 way.element-names.value (record { id = 0 })
+        bridge.element_is known.borrow-name_set.new 0 way.element-names.value (record { id = 0 })
+        grind (usual, elements));
+        grind (usual, elements));
+        simp (same_0, same_1, same_2, same_3, way.value-field-0-is, way.value-field-1-is)
+        simp (same_0, same_1, same_2, same_3, way.value-field-0-is, way.value-field-1-is)
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+      bridge.but known.element-blocks-list.value (
+      bridge.but known.element-blocks-list.value (
+      first_of
+      first_of
+      let k-holds = k-loop.holds in
+      let k-holds = k-loop.holds in
+      let k-holds = k-loop.holds in
+      let k-holds = k-loop.holds in
+      let k-loop = known.loop-k.invariant in
+      let k-loop = known.loop-k.invariant in
+      let k-loop = known.loop-k.invariant in
+      let k-loop = known.loop-k.invariant in
+      let k-starts = k-loop.starts in
+      let k-starts = k-loop.starts in
+      let k-starts = k-loop.starts in
+      let k-starts = k-loop.starts in
+      let k-stays = k-loop.stays in
+      let k-stays = k-loop.stays in
+      let k-stays = k-loop.stays in
+      let k-stays = k-loop.stays in
+      let same_0 = sym (
+      let same_0 = sym (
+      let same_1 = sym (
+      let same_1 = sym (
+      let same_2 = sym (
+      let same_2 = sym (
+      let same_3 = sym (
+      let same_3 = sym (
+    first_of
+    goal.motion-versions-last-write-copy_block-requires-goal
+    goal.motion-versions-last-write-lead_on-requires-goal
+    goal.motion-versions-last-write-name_set-requires-goal
+    holds = first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+    holds = first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+    starts = omega;
+    starts = omega;
+    stays = grind_qf;
+    stays = grind_qf;
+  | inl way ↦
+  | inl way ↦
+  | inl way ↦ record {
+  | inr way ↦
+  | inr way ↦
+  | inr way ↦ record {
+  }
+  }
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Last {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+]
+]
+]
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.simplify.crate.needs {𝓁} as goal
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl, sym
-
-pub motion-versions-last-write-name_set-requires :
-    goal.motion-versions-last-write-name_set-requires-goal
-motion-versions-last-write-name_set-requires known =
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
-pub motion-versions-last-write-loop-k-init : goal.motion-versions-last-write-loop-k-init-goal
-motion-versions-last-write-loop-k-init known = elim known.if-is_last.branch [
-  | inl way ↦ record {
-    starts = omega;
-    stays = grind_qf;
-    holds = first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-        grind (usual, elements));
-  }
-  | inr way ↦ record {
-    starts = omega;
-    stays = grind_qf;
-    holds = first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-        grind (usual, elements));
-  }
-]
-
-pub motion-versions-last-write-copy_block-requires :
-    goal.motion-versions-last-write-copy_block-requires-goal
+mod Last {𝓁} ⦃this_target : ThisTarget⦄ where
 motion-versions-last-write-copy_block-requires known = elim known.if-is_last.branch [
-  | inl way ↦
-      let k-loop = known.loop-k.invariant in
-      let k-holds = k-loop.holds in
-      let k-starts = k-loop.starts in
-      let k-stays = k-loop.stays in
-      let same_0 = sym (
-        bridge.element_is known.args.blocks.now.list 0 known.element-blocks-list.value
-          (record { id = 0 }) known.element-blocks-list.is) in
-      let same_1 = sym (
-        bridge.element_is known.borrow-name_set.new 0 known.element-ways.value (record { id = 0 })
-          known.element-ways.is) in
-      let same_2 = sym (
-        bridge.element_is known.args.blocks.now.list known.loop-k.k
-          known.element-blocks-list-2.value (record { id = 0 }) known.element-blocks-list-2.is) in
-      let same_3 = sym (
-        bridge.element_is known.borrow-name_set.new 0 way.element-names.value (record { id = 0 })
-          way.element-names.is) in
-      bridge.but known.element-blocks-list.value (
-        simp (same_0, same_1, same_2, same_3, way.value-field-0-is, way.value-field-1-is)
-          (first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-              grind (usual, elements)),
-            refl))
-  | inr way ↦
-      let k-loop = known.loop-k.invariant in
-      let k-holds = k-loop.holds in
-      let k-starts = k-loop.starts in
-      let k-stays = k-loop.stays in
-      let same_0 = sym (
-        bridge.element_is known.args.blocks.now.list 0 known.element-blocks-list.value
-          (record { id = 0 }) known.element-blocks-list.is) in
-      let same_1 = sym (
-        bridge.element_is known.borrow-name_set.new 0 known.element-ways.value (record { id = 0 })
-          known.element-ways.is) in
-      let same_2 = sym (
-        bridge.element_is known.args.blocks.now.list known.loop-k.k
-          known.element-blocks-list-2.value (record { id = 0 }) known.element-blocks-list-2.is) in
-      let same_3 = sym (
-        bridge.element_is known.borrow-name_set.new 0 way.element-names.value (record { id = 0 })
-          way.element-names.is) in
-      bridge.but known.element-blocks-list.value (
-        simp (same_0, same_1, same_2, same_3, way.value-field-0-is, way.value-field-1-is)
-          (first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-              grind (usual, elements)),
-            refl))
-]
-
-pub motion-versions-last-write-lead_on-requires :
-    goal.motion-versions-last-write-lead_on-requires-goal
 motion-versions-last-write-lead_on-requires known = elim known.if-is_last.branch [
-  | inl way ↦
-      let k-loop = known.loop-k.invariant in
-      let k-holds = k-loop.holds in
-      let k-starts = k-loop.starts in
-      let k-stays = k-loop.stays in
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr way ↦
-      let k-loop = known.loop-k.invariant in
-      let k-holds = k-loop.holds in
-      let k-starts = k-loop.starts in
-      let k-stays = k-loop.stays in
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-]
+motion-versions-last-write-loop-k-init known = elim known.if-is_last.branch [
+motion-versions-last-write-name_set-requires known =
+pub motion-versions-last-write-copy_block-requires :
+pub motion-versions-last-write-lead_on-requires :
+pub motion-versions-last-write-loop-k-init : goal.motion-versions-last-write-loop-k-init-goal
+pub motion-versions-last-write-name_set-requires :
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.simplify.crate.needs {𝓁} as goal

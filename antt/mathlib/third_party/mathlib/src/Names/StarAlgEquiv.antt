@@ -1,46 +1,13 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `StarAlgEquiv`.
 
-pub from mathlib.Algebra.Star.NonUnitalSubalgebra.StarAlgEquiv use
-    of_injective'_apply, of_left_inverse'_apply, of_left_inverse'_symm_apply
-unfoldable pub from mathlib.Algebra.Star.NonUnitalSubalgebra.StarAlgEquiv use
-    of_injective', of_left_inverse'
-pub from mathlib.Algebra.Star.StarAlgHom use StarAlgEquiv
-pub from mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv use
-    LeftInverse-symm, RightInverse-symm, apply_symm_apply, arrow_congr'-comp, arrow_congr'_apply,
+
     arrow_congr'_refl, arrow_congr'_trans, arrow_congr-comp, arrow_congr_apply, arrow_congr_refl,
+    arrow_congr, arrow_congr', of_alg_equiv, of_bijective, of_class, of_non_unital_star_alg_hom,
     arrow_congr_trans, aut, aut-inv, aut-mul, aut-one, coded, coe-mk, coe-of_bijective, coe-pow,
     coe-to_alg_equiv, coe_refl, coe_symm_to_alg_equiv, coe_trans, eq_symm_apply, equiv_like, ext,
-    ext_iff, fun_like, inhabited, inv_fun-eq_symm, map-smul', mk, mk-coe, mul_apply,
-    non_unital_alg_equiv_class, of_alg_equiv-to_alg_equiv, of_alg_equiv_apply, of_alg_equiv_symm,
-    of_bijective_apply, of_non_unital_star_alg_hom_apply, of_non_unital_star_alg_hom_symm_apply,
-    of_star_alg_hom_apply, of_star_alg_hom_symm_apply, one_apply, refl_symm, star_ring_equiv_class,
-    symm_Bijective, symm_apply_apply, symm_apply_eq, symm_arrow_congr, symm_arrow_congr', symm_mk,
-    symm_of_non_unital_star_alg_hom, symm_of_star_alg_hom, symm_symm, symm_trans_apply,
-    to_alg_equiv-Injective, to_alg_equiv-of_alg_equiv, to_alg_equiv_refl, to_alg_equiv_symm,
-    to_alg_equiv_trans, to_non_unital_star_alg_hom-comp,
-    to_non_unital_star_alg_hom-of_non_unital_star_alg_hom,
-    to_non_unital_star_alg_hom-to_star_alg_hom, to_non_unital_star_alg_hom_apply,
-    to_non_unital_star_alg_hom_refl, to_non_unital_star_alg_hom_symm_of_non_unital_star_alg_hom,
-    to_ring_equiv-eq-of_class, to_star_alg_hom-comp, to_star_alg_hom-of_star_alg_hom,
-    to_star_alg_hom_apply, to_star_alg_hom_refl, to_star_alg_hom_symm_of_star_alg_hom,
-    to_star_ring_equiv-eq-of_class, to_star_ring_equiv_symm, trans_apply
-unfoldable pub from mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv use
-    arrow_congr, arrow_congr', of_alg_equiv, of_bijective, of_class, of_non_unital_star_alg_hom,
-    of_star_alg_hom, refl, symm, to_alg_equiv, to_non_unital_star_alg_hom, to_star_alg_hom, trans
-pub from mathlib.Algebra.Star.Subalgebra.StarAlgEquiv use
-    of_injective_apply, of_injective_symm_apply, restrict_scalars-Injective, restrict_scalars_apply,
-    restrict_scalars_symm_apply, to_non_unital_star_alg_hom-restrict_scalars,
-    to_star_alg_hom-restrict_scalars
-unfoldable pub from mathlib.Algebra.Star.Subalgebra.StarAlgEquiv use of_injective, restrict_scalars
-pub from mathlib.Analysis.CStarAlgebra.Spectrum.StarAlgEquiv use isometry, nnnorm-map, norm-map
-pub from mathlib.Analysis.Normed.Operator.ContinuousAlgEquiv.StarAlgEquiv use
     eq-linear_isometry_equiv_conj_star_alg_equiv
-
--- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Star.NonUnitalSubalgebra.StarAlgEquiv.of_injective'_apply,
+    ext_iff, fun_like, inhabited, inv_fun-eq_symm, map-smul', mk, mk-coe, mul_apply,
+    LeftInverse-symm, RightInverse-symm, apply_symm_apply, arrow_congr'-comp, arrow_congr'_apply,
     mathlib.Algebra.Star.NonUnitalSubalgebra.StarAlgEquiv.of_left_inverse'_apply,
     mathlib.Algebra.Star.NonUnitalSubalgebra.StarAlgEquiv.of_left_inverse'_symm_apply,
     mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv.apply_symm_apply,
@@ -70,8 +37,8 @@ pub ruleset simps = (mathlib.Algebra.Star.NonUnitalSubalgebra.StarAlgEquiv.of_in
     mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv.one_apply,
     mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv.refl_symm,
     mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv.symm_apply_apply,
-    mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv.symm_arrow_congr,
     mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv.symm_arrow_congr',
+    mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv.symm_arrow_congr,
     mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv.symm_mk,
     mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv.symm_symm,
     mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv.symm_trans_apply,
@@ -98,3 +65,36 @@ pub ruleset simps = (mathlib.Algebra.Star.NonUnitalSubalgebra.StarAlgEquiv.of_in
     mathlib.Algebra.Star.Subalgebra.StarAlgEquiv.restrict_scalars_symm_apply,
     mathlib.Algebra.Star.Subalgebra.StarAlgEquiv.to_non_unital_star_alg_hom-restrict_scalars,
     mathlib.Algebra.Star.Subalgebra.StarAlgEquiv.to_star_alg_hom-restrict_scalars)
+    non_unital_alg_equiv_class, of_alg_equiv-to_alg_equiv, of_alg_equiv_apply, of_alg_equiv_symm,
+    of_bijective_apply, of_non_unital_star_alg_hom_apply, of_non_unital_star_alg_hom_symm_apply,
+    of_injective', of_left_inverse'
+    of_injective'_apply, of_left_inverse'_apply, of_left_inverse'_symm_apply
+    of_injective_apply, of_injective_symm_apply, restrict_scalars-Injective, restrict_scalars_apply,
+    of_star_alg_hom, refl, symm, to_alg_equiv, to_non_unital_star_alg_hom, to_star_alg_hom, trans
+    of_star_alg_hom_apply, of_star_alg_hom_symm_apply, one_apply, refl_symm, star_ring_equiv_class,
+    restrict_scalars_symm_apply, to_non_unital_star_alg_hom-restrict_scalars,
+    symm_Bijective, symm_apply_apply, symm_apply_eq, symm_arrow_congr, symm_arrow_congr', symm_mk,
+    symm_of_non_unital_star_alg_hom, symm_of_star_alg_hom, symm_symm, symm_trans_apply,
+    to_alg_equiv-Injective, to_alg_equiv-of_alg_equiv, to_alg_equiv_refl, to_alg_equiv_symm,
+    to_alg_equiv_trans, to_non_unital_star_alg_hom-comp,
+    to_non_unital_star_alg_hom-of_non_unital_star_alg_hom,
+    to_non_unital_star_alg_hom-to_star_alg_hom, to_non_unital_star_alg_hom_apply,
+    to_non_unital_star_alg_hom_refl, to_non_unital_star_alg_hom_symm_of_non_unital_star_alg_hom,
+    to_ring_equiv-eq-of_class, to_star_alg_hom-comp, to_star_alg_hom-of_star_alg_hom,
+    to_star_alg_hom-restrict_scalars
+    to_star_alg_hom_apply, to_star_alg_hom_refl, to_star_alg_hom_symm_of_star_alg_hom,
+    to_star_ring_equiv-eq-of_class, to_star_ring_equiv_symm, trans_apply
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `StarAlgEquiv`.
+-- ── rulesets
+pub from mathlib.Algebra.Star.NonUnitalSubalgebra.StarAlgEquiv use
+pub from mathlib.Algebra.Star.StarAlgHom use StarAlgEquiv
+pub from mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv use
+pub from mathlib.Algebra.Star.Subalgebra.StarAlgEquiv use
+pub from mathlib.Analysis.CStarAlgebra.Spectrum.StarAlgEquiv use isometry, nnnorm-map, norm-map
+pub from mathlib.Analysis.Normed.Operator.ContinuousAlgEquiv.StarAlgEquiv use
+pub ruleset simps = (mathlib.Algebra.Star.NonUnitalSubalgebra.StarAlgEquiv.of_injective'_apply,
+unfoldable pub from mathlib.Algebra.Star.NonUnitalSubalgebra.StarAlgEquiv use
+unfoldable pub from mathlib.Algebra.Star.StarAlgHom.StarAlgEquiv use
+unfoldable pub from mathlib.Algebra.Star.Subalgebra.StarAlgEquiv use of_injective, restrict_scalars

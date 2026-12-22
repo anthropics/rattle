@@ -1,46 +1,491 @@
--- Copyright (c) 2023 Rémy Degenne. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
--- Modified by Anthropic, 2026-12-13
---
--- # With Density
---
--- For an s-finite kernel `κ : Kernel α β` and a function `f : α → β → ℝ≥0∞` which is finite
--- everywhere, we define `Kernel.with_density κ f` as the kernel
--- `λ a. Measure.with_density (κ a) (f a)`. This is an s-finite kernel.
---
--- ## Main definitions
---
--- * `Kernel.with_density κ f`, for f : α → β → ℝ≥0∞: kernel
---   `λ a. Measure.with_density (κ a) (f a)`. It is defined if `κ` is s-finite. If `f` is finite
---   everywhere, then this is also an s-finite kernel. The class of s-finite kernels is the smallest
---   class of kernels that contains finite kernels and which is stable by `Kernel.with_density`.
---   Integral: `∫⁻∂ (Kernel.with_density κ f a) (λ b. g b) ≡ ∫⁻∂ (κ a) λ b. f a b * g b`
---
--- ## Main statements
---
--- * `Kernel.lintegral-with_density`:
---   `∫⁻∂ (Kernel.with_density κ f a) (λ b. g b) ≡ ∫⁻∂ (κ a) λ b. f a b * g b`
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                    (Nat.cast_nonneg {α = ℝ} n)).1
+                                  (Nat.le_of_ceil-le hn)))))) ∣₁))
+                                (EnnReal.le-of_real_iff_to_real-le (hf_ne_top a b)
+                              rw (EnnReal.of_real-nat_cast n) at (
+                            (sym (EnnReal.of_real-nat_cast (n + 1) ∙ ce n)),
+                          le_of_le_of_eq (le_trans tsub-le_self (min-le_right _ _))
+                          λ n hn. in_eq (sym (min-eq_left (
+                        (measure-le-bound κ a Set.univ) ⟩)))))))
+                        (unfold EnnReal.of_real in EnnReal.coe-ne-top)
+                        λ a b.
+                        ∣ (⌈ EnnReal.to_real (f a b) ⌉₊,
+                      ((B * ⟦ κ ⟧ᵏ a Set.univ) ≤∎⟨ mul-le-mul' {b = B} (le_refl B)
+                      (Eventually.at_top.1 (
+                      (Measurable.inf-const hf (ℕ↑ n)))
+                      Kernel.IsFiniteKernel.with_density_of_bounded κ
+                      min-le_iff.1 (or_inr (self_le-add_right _ _)))))
+                      Tendsto.const-nhds))))
+                    (SummationFilter.unconditional ℕ)
+                    (λ n.
+                    (∫⁻∈∂ Set.univ (⟦ κ ⟧ a) λ _. B)
+                    le-inf_iff.1 (min-le_iff.1 (or_inl (Std.le_refl _)),
+                    Measurable.fun-sub (Measurable.inf-const hf (ℕ↑ n + 𝟙))
+                    refl)) ∣₁)))
+                    Tendsto.congr'
+                    ≡≤⟨ rw (Measure.restrict-univ, lintegral-const) ⟩
+                  add-tsub_cancel_of_le {b = min (f a b) (ℕ↑ n + 𝟙)} (
+                  sym (Tendsto.liminf-eq (
+                  with_density-tsum κ λ n.
+                  ∣ (λ n. Kernel.with_density κ λ a b. min (f a b) (ℕ↑ n + 𝟙) - min (f a b) (ℕ↑ n),
+                  ≡ _ =
+                  ◌≤⟨◌⟩◌ {c = B * bound κ} _ (lintegral_mono (in_all (hf_B a))) (
+                (ap (min (f a b)) (sym (ce n)))
+                (h : Root.IsSFiniteKernel k)
+                (Kernel.IsFiniteKernel.is_sfinite_kernel ⦃h = is_finite_kernel_zero α β⦄)
+                (mathlib.Probability.Kernel.Defs.IsSFiniteKernel.intro (
+                (Measurable.of_uncurry_left hg))
+                (Measure.AbsolutelyContinuous.zero _)
+                (simp (hs a b) (
+                (λ n. ⟦ ⟦ with_density κ (f n) ⟧ a ⟧ s)
+                EnnReal.tsum-eq-liminf-sum_nat in
+                in_all λ a. rw (with_density_apply' _ hf) (
+                measurable'' = with_density-measurable' κ f h;
+                to_fun = λ a. Measure.with_density (⟦ κ ⟧ a) (f a);
+                with_density_apply κ hg a, with_density_apply κ hm a)
+                λ n. ∫⁻∈∂ s (⟦ κ ⟧ a) (f n a)
+                → Kernel.with_density k ⦃sfkκ = h⦄ f ≡ sum λ i. Kernel.with_density (seq κ i) f)
+                ≡ min (f a b) (ℕ↑ n)
+              (ap sum (fun_ext λ i. with_density_of_not-Measurable (κ i) ⦃sfkκ = _⦄ hf) ∙ sum-zero))
+              (Kernel-sum-seq κ) (λ _. with_density-Kernel-sum _ s f) sfkκ)
+              (mathlib.MeasureTheory.Measure.WithDensity.with_density-add_right _
+              (Measurable.prod_mk Measurable.const Measurable.id')),
+              (Pi.summable.1 λ _. EnnReal.summable))
+              (λ k.
+              add_apply ⦃a = fun_like {α = α} {β = β}⦄ _, with_density-add-measure))
+              in_and (EnnReal.mul-lt-top (Ne.lt-top hB_top) (bound-lt-top κ)) (
+              let e : tsum_along (λ i. min (f a b) (ℕ↑ i + 𝟙) - min (f a b) (ℕ↑ i))
+              measurable'' = with_density-measurable' κ f h;
+              rw (Finset.sum-range-succ _ n, hs a b n,
+              rw (hf_eq,
+              rw (Pi.tsum_apply (Pi.summable.1 hsa), Pi.tsum_apply (hsa a), e)
+              rw (with_density_of_not-Measurable κ hf)
+              rw (with_density_of_not-Measurable κ hf, zero_apply)
+              to_fun = λ a. Measure.with_density (⟦ κ ⟧ a) (f a);
+              {e = λ _. 𝟘})
+              {t = λ h. record {
+              }}
+              λ a. Eventually.mono (hfg a) λ x hx. in_eq (tsub-add_cancel_iff_le.1 hx))
+              → Summableᵘ {α = β → ℝ≥0∞} {β = ℕ} λ n b. min (f a b) (ℕ↑ n + 𝟙) - min (f a b) (ℕ↑ n)
+              → ∑∈ (Finset.range n) (λ i. min (f a b) (ℕ↑ i + 𝟙) - min (f a b) (ℕ↑ i))
+            (dite-eq_left {h = Classical.dec _} hf
+            (integral-with_density-eq-integral-smul (Measurable.of_uncurry_left hg) f)
+            (is_sfinite_kernel_sum ⦃hκs = λ n. with_density_of_IsFiniteKernel (seq κ n) hf_ne_top⦄)
+            (lintegral-with_density-eq-lintegral-mul _ (Measurable.of_uncurry_left hf) hg)
+            (Measurable.fun-comp hf' (Measurable.prod_mk Measurable.const Measurable.id'))
+            (Measurable.fun-comp hg (Measurable.prod_mk Measurable.const Measurable.id')))
+            (Root.with_density_congr_ae (hfg a))
+            (subst
+            (λ hf.
+            (λ hf. ext λ _. Measure.ext λ _ _. simp (with_density_apply _ hf,
+            (λ hf. rw (with_density_apply κ hf a) (Root.with_density-AbsolutelyContinuous _ _))
+            fun_ext λ p. refl in
+            in_ex (B * bound κ) (
+            mathlib.MeasureTheory.Measure.WithDensity.with_density-one
+            mathlib.MeasureTheory.Measure.WithDensity.with_density-zero
+            measurable'' = with_density-measurable' κ f hf;
+            Measurable.fun-comp {f = λ b. (a, b)} (hf n)
+            Pi.tsum_apply {α = α × β} {ι = ι} {X = λ _. ℝ≥0∞} {L = _}
+            rw (add_apply (with_density κ f) (with_density κ g) a, with_density_apply κ hf a,
+            simp (Root.with_density_apply _ hs) (Measurable.set_lintegral-Kernel-prod_right hf hs)
+            subst Measurable (sym e) (Measurable.add hf hg) in
+            sym
+            to_fun = λ a. Measure.with_density (⟦ κ ⟧ a) (f a);
+            with_density-sum (λ n. ⟦ κ n ⟧ a) (f a)
+            with_density_apply κ hf' a)
+            with_density_congr_ae κ (Measurable.add (Measurable.sub hf hg) hg) hf
+            {e = λ _. 𝟘}
+            {t = λ h. record {
+            }}
+            λ hf.
+            λ hf.
+            λ hf. simp (with_density_of_not-Measurable _ hf) (rw (zero-add {M = Kernel α β} 𝟘))
+            → ◌≡◌ {A = ι → ℝ≥0∞}
+            ∙ ap Measure.sum (fun_ext λ n. sym (with_density_apply (κ n) ⦃sfkκ = _⦄ hf a))))
+            ≡ with_density κ f + with_density η f
+          (f : α → β → ℝ≥0∞)
+          (hf : Measurable (Function.uncurry f)) (a : α)
+          (hf : Measurable (Function.uncurry f)) (a : α) (s : Set β)
+          (hf : Measurable (Function.uncurry f)) (a : α) {g : β → ℝ≥0∞} (hg : Measurable g)
+          (hf : Measurable (Function.uncurry f)) (hg : Measurable (Function.uncurry g))
+          (hf : ¬ Measurable (Function.uncurry f))
+          (hf_ne_top : (a : α) (b : β) → f a b ≢ ∞)
+          (hf_ne_top : (a : α) (b : β) → f a b ≢ ∞)
+          (hfg : (a : α) → f a =ᵐ⟨ ⟦ κ ⟧ a ⟩ g a)
+          (hg : Measurable (Function.uncurry g))
+          (hg : Measurable (Function.uncurry g))
+          (hg : Measurable (Function.uncurry g)) (hfg : (a : α) → g a ≤ᵐ⟨ ⟦ κ ⟧ a ⟩ f a)
+          (mathlib.MeasureTheory.Measure.WithDensity.with_density-mul (⟦ κ ⟧ a)
+          (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ {f g : α → β → ℝ≥0∞}
+          (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ → with_density κ (λ _ _. 𝟘) ≡ 𝟘
+          (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ → with_density κ (λ _ _. 𝟙) ≡ κ
+          (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ → with_density κ 𝟘 ≡ 𝟘
+          (κ η : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ ⦃sfkη : Root.IsSFiniteKernel η⦄
+          (λ hf. ext λ a. rw (with_density_apply (sum κ) ⦃sfkκ = _⦄ hf a) (
+          (λ hf. record {
+          (λ hf. Root.IsFiniteKernel.mk (
+          ap {A = Kernel α β} (λ k. ⟦ k ⟧ a)
+          by_em (Measurable (Function.uncurry f))
+          by_em (Measurable (Function.uncurry f))
+          by_em (Measurable (Function.uncurry f))
+          ce : (n : ℕ) → ℕ↑ {R = ℝ≥0∞} (n + 1) ≡ ℕ↑ n + 𝟙
+          ce n = Nat.cast-add n 1 ∙ ap (ℕ↑ n +◌) Nat.cast-one
+          dite-eq_right {h = Classical.dec _} (λ h. hf h)
+          ext λ a.
+          hf_eq : f ≡ ∑' λ n a b. min (f a b) (ℕ↑ n + 𝟙) - min (f a b) (ℕ↑ n)
+          hf_eq = fun_ext λ a. fun_ext λ b.
+          hs : (a : α) (b : β) (n : ℕ)
+          hs a b (suc n) =
+          hs a b zero = sym (rw (CharP.cast-eq-zero ℝ≥0∞ 0) (inf_of_le_right zero-le))
+          hsa : (a : α)
+          hsa a = Pi.summable.1 λ _. EnnReal.summable
+          let e : Function.uncurry (f + g) ≡ Function.uncurry f + Function.uncurry g =
+          let hm : Measurable (Function.uncurry (f + g)) =
+          List.range-loop Multiset.foldr Multiset.map Multiset.range Multiset.sum
+          Measurable.aemeasurable (
+          rw
+          rw (with_density_apply κ (Measurable.coe-NnReal-EnnReal hg) a)
+          rw (with_density_apply κ hf a)
+          rw (with_density_apply κ hf a, Root.with_density_apply' (f a) s)
+          rw (with_density_apply κ hf a, with_density_apply κ hg a)
+          rw (with_density_apply κ Measurable.const a)
+          rw (with_density_apply κ Measurable.const a, zero_apply)
+          rw (← with_density-add_right (Measurable.sub hf hg) hg) (
+          s : (i : ℕ) → Root.IsSFiniteKernel (seq κ i)
+          s i = IsFiniteKernel.is_sfinite_kernel
+          {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+          {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃fkκ : Root.IsFiniteKernel κ⦄
+          {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄
+          {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄
+          {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄
+          {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄
+          {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄
+          {f g : α → β → ℝ≥0∞} (hf : Measurable (Function.uncurry f))
+          {f g : α → β → ℝ≥0∞} (hf : Measurable (Function.uncurry f))
+          {κ : Kernel α β} {f : β → E} ⦃sfkκ : Root.IsSFiniteKernel κ⦄ {a : α} {g : α → β → ℝ≥0}
+          {κ : Kernel α β} ⦃sfkκ : Root.IsSFiniteKernel κ⦄ (f : α → β → ℝ≥0∞) (a : α)
+          })
+          λ _ hs.
+          λ _. 𝟘
+          λ hf. rw (with_density_of_not-Measurable (sum κ) ⦃sfkκ = _⦄ hf) (
+          λ hf. rw (with_density_of_not-Measurable _ hf) (is_finite_kernel_zero α β)
+          → Root.IsSFiniteKernel (Kernel.with_density κ f)
+          → Root.IsSFiniteKernel (Kernel.with_density κ f)
+          → with_density (κ + η) ⦃sfkκ = Kernel.IsSFiniteKernel.add κ η⦄ f
+          → with_density κ (f + g) ≡ with_density κ f + with_density κ g
+          → with_density κ (λ a x. f a x - g a x) + with_density κ g ≡ with_density κ f
+          → with_density κ f ≡ with_density κ g
+          → with_density κ f ≡ 𝟘
+          → ∫⁻∂ (⟦ with_density κ f ⟧ a) g ≡ ∫⁻∂ (⟦ κ ⟧ a) λ b. f a b * g b
+          → ∫∂ (⟦ with_density κ (λ a b. ↑ℝ≥0∞ (g a b)) ⟧ a) f ≡ ∫∂ (⟦ κ ⟧ a) λ b. g a b • f b
+          → ⟦ with_density κ f ⟧ a ≡ Measure.with_density (⟦ κ ⟧ a) (f a)
+          → ⟦ with_density κ f ⟧ a ≪ ⟦ κ ⟧ a
+          → ⟦ with_density κ f ⟧ᵏ a s ≡ ∫⁻∈∂ s (⟦ κ ⟧ a) (f a)
+          ≡ with_density (with_density κ λ a x. ↑ℝ≥0∞ (f a x)) g
+        (f : α → β → ℝ≥0∞)
+        (hf : (i : ι) → Measurable (Function.uncurry (f i)))
+        (hf : Measurable (Function.uncurry f)) (hg : Measurable (Function.uncurry g))
+        (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ (f : α → β → ℝ≥0)
+        by_em (Measurable (Function.uncurry f))
+        by_em (Measurable (Function.uncurry f))
+        diteᶜ (Measurableᵖ (Function.uncurry f))
+        e : (a : α) → ◌≡◌ {A = β → ℝ≥0∞} ((∑' f) a) λ b. ∑' λ (n : ι). f n a b
+        e a = fun_ext λ b. rw (Pi.tsum_apply {x = a} (Pi.summable.1 sa), Pi.tsum_apply (sa a))
+        e2 : (a : α) (s : Set β)
+        e2 a s = fun_ext λ n. with_density_apply' _ (hf n) a s
+        e2 a s)
+        hf' : Measurable (Function.uncurry λ a x. ↑ℝ≥0∞ (f a x))
+        hf' = Measurable.coe-NnReal-EnnReal hf
+        Kernel.IsSFiniteKernel.with_density κ λ _ _. EnnReal.coe-ne-top
+        let instance imα = mα in
+        let instance imβ = mβ in
+        lintegral-tsum {μ = Measure.restrict (⟦ κ ⟧ a) s} {f = λ n. f n a} λ n.
+        m : Measurable (Function.uncurry (∑' f))
+        m = rw u (Measurable.tsum' hf)
+        Measure.Measurable-of_Measurable-coe (λ a. Measure.with_density (⟦ κ ⟧ a) (f a))
+        rw (with_density_apply κ (Measurable.fun-mul hf' hg) a, with_density_apply _ hg a,
+        sa : (a : α) → Summableᵘ λ (n : ι). f n a
+        sa _ = Pi.summable.1 λ _. EnnReal.summable
+        u : Function.uncurry (∑' f) ≡ ∑' λ (n : ι). Function.uncurry (f n)
+        u = fun_ext λ p. rw (Pi.tsum_apply (Pi.summable.1 sa), Pi.tsum_apply {x = p.1} (sa p.0),
+        where
+        where
+        with_density_apply' {f = ∑' f} κ m a s, e a,
+        zero
+        {B : ℝ≥0∞} (hB_top : B ≢ ∞) (hf_B : (a : α) (b : β) → f a b ≤ B)
+        {mα : MeasurableSpace α} {mβ : MeasurableSpace β} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+        {ι : Type ℓ₃} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
+        {ι : Type ℓ₃} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
+        {κ : Kernel α β} ⦃sfkκ : Root.IsSFiniteKernel κ⦄ {f : α → β → ℝ≥0} {g : α → β → ℝ≥0∞}
+        → Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄
+        → let instance ihκ = hκ in with_density (sum κ) f ≡ sum λ (i : ι). with_density (κ i) f
+        → Measurable λ (a : α). Measure.with_density (⟦ κ ⟧ a) (f a)
+        → Root.IsFiniteKernel (with_density κ f)
+        → Root.IsSFiniteKernel (with_density κ λ a b. ↑ℝ≥0∞ (f a b))
+        → with_density κ (λ a x. ↑ℝ≥0∞ (f a x) * g a x)
+        → with_density κ (∑' f) ≡ sum λ (n : ι). with_density κ (f n)
+        ⦃cntι : Countable ι⦄ (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ {f : ι → α → β → ℝ≥0∞}
+        ⦃cntι : Countable ι⦄ (κ : ι → Kernel α β) (hκ : (i : ι) → Root.IsSFiniteKernel (κ i))
+        ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ (κ : Kernel α β)
+        ⦃mβ : MeasurableSpace β⦄ where
+        ⦃mβ : MeasurableSpace β⦄ {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃fkκ : Root.IsFiniteKernel κ⦄
+        ⦃sfkκ : Root.IsSFiniteKernel κ⦄ (f : α → β → ℝ≥0∞)
+        ⦃sfkκ : Root.IsSFiniteKernel κ⦄ (f : α → β → ℝ≥0∞) (hf : Measurable (Function.uncurry f))
+        ⦃sfkκ : Root.IsSFiniteKernel κ⦄ where
+      -- `Kernel.with_density κ f` is s-finite.
+      -- Auxiliary lemma for `Kernel.IsSFiniteKernel.with_density`.
+      -- For an s-finite kernel `κ` and a function `f : α → β → ℝ≥0∞` which is everywhere finite,
+      -- If a kernel `κ` is finite, then `Kernel.with_density κ f` is s-finite.
+      integral-with_density {κ} {f} {a} hg =
+      Kernel-sum-seq, bound, bound-lt-top, ext, fun_like, is_sfinite_kernel_sum, measure-le-bound,
+      lintegral-with_density κ hf a hg =
+      of_uncurry_left, prod_mk
+      pub integral-with_density {ℓ₃} :
+      pub lintegral-with_density :
+      pub with_density :
+      pub with_density-AbsolutelyContinuous :
+      pub with_density-add_left :
+      pub with_density-add_right :
+      pub with_density-one : (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ → with_density κ 𝟙 ≡ κ
+      pub with_density-one' :
+      pub with_density-sub-add_cancel :
+      pub with_density-zero :
+      pub with_density-zero' :
+      pub with_density_apply :
+      pub with_density_apply' :
+      pub with_density_congr_ae :
+      pub with_density_of_IsFiniteKernel :
+      pub with_density_of_not-Measurable :
+      seq, sum-zero, sum_apply'
+      set_lintegral-Kernel-prod_right
+      unfolding DFunLike.coe with_density
+      unfolding EventuallyEqᵖ EventuallyLeᵖ Function.uncurry
+      unfolding EventuallyEqᵖ Finset.range Finset.sum Function.uncurry List.foldr List.range
+      unfolding Function.uncurry
+      unfolding Function.uncurry
+      unfolding Function.uncurry
+      unfolding Function.uncurry
+      unfolding with_density
+      where
+      where
+      with_density {f} κ ⦃sfkκ⦄ hf_ne_top =
+      with_density-AbsolutelyContinuous {κ} f a =
+      with_density-AbsolutelyContinuous, with_density_apply, with_density_apply',
+      with_density-add_left κ η f =
+      with_density-add_right {f} {g} hf hg =
+      with_density-one κ = ext λ a.
+      with_density-one' κ = with_density-one _
+      with_density-sub-add_cancel hf hg hfg =
+      with_density-zero κ = ext λ a.
+      with_density-zero' κ = with_density-zero _
+      with_density_apply {f} κ hf a =
+      with_density_apply' {f} κ hf a s =
+      with_density_congr_ae
+      with_density_congr_ae κ hf hg hfg = ext λ a.
+      with_density_of_IsFiniteKernel {f} κ hf_ne_top =
+      with_density_of_not-Measurable {f} κ hf =
+      ⦃mβ : MeasurableSpace β⦄ where
+    -- `with_density κ f` is finite.
+    -- `∫⁻∂ (with_density κ f a) (λ b. g b) ≡ ∫⁻∂ (κ a) λ b. f a b * g b`.
+    -- and with image 0 otherwise. If `Function.uncurry f` is measurable, it satisfies
+    -- For an s-finite kernel `κ` and a function `f : α → β → ℝ≥0`, `with_density κ f` is
+    -- If a kernel `κ` is finite and a function `f : α → β → ℝ≥0∞` is bounded, then
+    -- Kernel with image `Measure.with_density (κ a) (f a)` if `Function.uncurry f` is measurable,
+    -- s-finite.
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
+    AddMonoidWithOne-to_nat_cast, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    CanonicallyOrderedAdd-to_exists_add_of_le, CommSemiring-to_comm_monoid,
+    Coded, ap, by_em, fun_ext, in_all, in_and, in_eq, in_ex, le_of_le_of_eq, min, or_inl, or_inr,
+    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_distrib_smul,
+    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    ConditionallyCompleteLattice-to_lattice,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order, Countable,
+    ContinuousAdd-measurable_mul₂, EnnReal-borel_space, EnnReal-measurable_space, Measurable,
+    distrib_of_semiring, is_bot_zero_class, mul-le-mul', self_le-add_right, zero-add, zero-le, ℕ↑,
+    DistribSMul-to_smul_zero_class, FloorRing-to_floor_semiring,
+    EnnReal-add_comm_monoid, EnnReal-comm_semiring, EnnReal-has_min, NormedAddCommGroup,
+    EnnReal-measurable_mul₂, EnnReal-measurable_sub₂
+    EventuallyEqᵖ, EventuallyLeᵖ, Filter-at_top_ne_bot, MetrizableSpace-to_pseudo_metrizable_space,
+    inf_of_le_right, le-inf_iff, le_refl, le_trans, min-eq_left, min-le_iff, min-le_right,
+    instance pub is_sfinite_kernel_with_density :
+    integral-with_density-eq-integral-smul
+    is_sfinite_kernel_with_density κ f =
+    IsFiniteKernel, IsSFiniteKernel, IsSFiniteKernel-sfinite, Kernel,
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedMonoid-to_mul_left_mono,
+    IsOrderedMonoid-to_mul_right_mono, IsStrictOrderedRing-to_is_ordered_ring,
+    Kernel-fun_like-coe, Kernel-has_add, Kernel-is_add_apply, Kernel-is_finite_kernel_seq,
+    Kernel-is_sfinite_kernel_sum, Kernel-is_zero_apply, is_finite_kernel_zero, ⟦◌⟧ᵏ
+    Kernel-IsFiniteKernel-is_sfinite_kernel, Kernel-add_comm_monoid, Kernel-coded, Kernel-fun_like,
+    Kernel.with_density-zero')
+    Lattice-to_semilattice_inf, Le-le-refl, LinearOrder-to_partial_order, PartialOrder-to_preorder,
+    LinearOrder-topological_lattice, TopologicalLattice-to_continuous_inf
+    lintegral-with_density-eq-lintegral-mul, with_density-AbsolutelyContinuous,
+    MeasurableSpace, Measurableᵖ, Measure-coded, Measure-fun_like, Measure-fun_like-coe,
+    Measure-outer_measure_class, NnReal-measurable_space, ◌=ᵐ⟨◌⟩◌, ◌≤ᵐ⟨◌⟩◌
+    mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+    mod _ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ where
+    mod _ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β}
+    Module-to_distrib_mul_action, NonAssocSemiring-to_add_comm_monoid_with_one, Pi-add_comm_monoid,
+    nonempty_of_inhabited, ◌≤⟨◌⟩◌
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedSpace, NormedSpace-to_module, Real-has_nat_cast, Real-normed_field, ℝ, ℝ≥0, ℝ≥0∞, ∞,
+    OrderTopology-to_order_closed_topology, Pi-t2_space, Pi-topological_space
+    Pi-has_one, SMulZeroClass-to_smul, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    Preorder-to_le, SemilatticeInf-to_partial_order, Set, dite-eq_left, dite-eq_right, diteᶜ,
+    pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use
+    pub from mathlib.Probability.Kernel.Defs.IsFiniteKernel use mk
+    pub from mathlib.Probability.Kernel.Defs.Kernel.IsFiniteKernel use is_sfinite_kernel
+    pub from mathlib.Probability.Kernel.Defs.Kernel.IsSFiniteKernel use add
+    pub with_density-Kernel-sum {ℓ₃} :
+    pub with_density-measurable' :
+    pub with_density-mul :
+    pub with_density-tsum {ℓ₃} :
+    pub with_density_of_bounded {ℓ₁ ℓ₂} :
+    refl, subst, suc, sym, zero, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌∙◌, ◌≡≤⟨◌⟩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤∎⟨◌⟩,
+    SummationFilter-is_countably_generated_unconditional, SummationFilter-ne_bot_unconditional
+    unfoldable pub with_density :
+    unfolding DFunLike.coe sum
+    unfolding Function.uncurry
+    unfolding Function.uncurry
+    unfolding ◌≤ᵖ◌
+    with_density {mα} {mβ} κ f =
+    with_density-add-measure, with_density-add_right, with_density-mul, with_density-one,
+    with_density-Kernel-sum κ hκ f =
+    with_density-measurable' κ f hf =
+    with_density-mul {κ} {f} hf hg = ext λ a.
+    with_density-sum, with_density-zero, with_density_apply, with_density_apply',
+    with_density-tsum {ι} κ {f} hf = ext λ a. Measure.ext λ s hs. rw (sum_apply' _ _ hs,
+    with_density_congr_ae
+    with_density_of_bounded {α} {β} {f} κ {B} hB_top hf_B =
+    ↑ℝ≥0∞◌
+    ∑∈, ⌈◌⌉₊
+    ◌≤◌, ⟦◌⟧
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-range-succ
+  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use le_of_ceil-le
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-ne-top, of_real-nat_cast, to_real
+  pub from mathlib.Basic.EnnReal.Operations.EnnReal use mul-lt-top
+  pub from mathlib.Basic.EnnReal.Real.EnnReal use le-of_real_iff_to_real-le
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use coe-NnReal-EnnReal
+  pub from mathlib.MeasureTheory.Constructions.Polish.Basic.Measurable use tsum'
+  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use add, fun-mul, fun-sub, sub
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const, fun-comp, id'
+  pub from mathlib.MeasureTheory.Measure.GiryMonad.Measure use Measurable-of_Measurable-coe
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use ext
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict, restrict-univ
+  pub from mathlib.MeasureTheory.Measure.Sum.Measure use sum
+  pub from mathlib.MeasureTheory.Measure.WithDensity use
+  pub from mathlib.MeasureTheory.Measure.WithDensity.Measure use with_density
+  pub from mathlib.MeasureTheory.Order.Lattice.Measurable use inf-const
+  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
+  pub from mathlib.Order.Filter.Basic.Eventually use mono
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use congr'
+  pub from mathlib.Probability.Kernel.Defs use IsSFiniteKernel, IsFiniteKernel
+  pub from mathlib.Probability.Kernel.Defs.Kernel use
+  pub from mathlib.Probability.Kernel.MeasurableLIntegral.Measurable use
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use summable, tsum-eq-liminf-sum_nat
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.Order.LiminfLimsup.Tendsto use liminf-eq
+  pub mod AbsolutelyContinuous where
+  pub mod IsFiniteKernel where
+  pub mod IsFiniteKernel where
+  pub mod IsFiniteKernel where
+  pub mod IsSFiniteKernel where
+  pub mod IsSFiniteKernel where
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real
+  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
+  unfoldable pub from mathlib.Probability.Kernel.Defs.Kernel use sum
+--
+--
+--
+--
+--
+--
+--   `λ a. Measure.with_density (κ a) (f a)`. It is defined if `κ` is s-finite. If `f` is finite
+--   `∫⁻∂ (Kernel.with_density κ f a) (λ b. g b) ≡ ∫⁻∂ (κ a) λ b. f a b * g b`
+--   class of kernels that contains finite kernels and which is stable by `Kernel.with_density`.
+--   everywhere, then this is also an s-finite kernel. The class of s-finite kernels is the smallest
+--   Integral: `∫⁻∂ (Kernel.with_density κ f a) (λ b. g b) ≡ ∫⁻∂ (κ a) λ b. f a b * g b`
+-- # With Density
+-- ## Main definitions
+-- ## Main statements
+-- * `Kernel.lintegral-with_density`:
+-- * `Kernel.with_density κ f`, for f : α → β → ℝ≥0∞: kernel
+-- `λ a. Measure.with_density (κ a) (f a)`. This is an s-finite kernel.
+-- Authors: Rémy Degenne
+-- Copyright (c) 2023 Rémy Degenne. All rights reserved.
+-- everywhere, we define `Kernel.with_density κ f` as the kernel
+-- For an s-finite kernel `κ : Kernel α β` and a function `f : α → β → ℝ≥0∞` which is finite
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
 from mathlib.Algebra.CharP.Defs use CharP-of_char_zero
-use mathlib.Algebra.CharP.Defs.CharP
 from mathlib.Algebra.Group.IsApply use add_apply, zero_apply
 from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
 from mathlib.Algebra.Order.Sub.Basic use tsub-add_cancel_iff_le, tsub-le_self
 from mathlib.Algebra.Order.Sub.Unbundled.Basic use add-tsub_cancel_of_le
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Classical
-use mathlib.Core.Data.Function.Function
-use mathlib.Core.Data.List.Basic.List
-use mathlib.Core.Data.Order.Lemmas.Std
-use mathlib.Data.Set.Defs.Set
 from mathlib.Instances.Parts.Topology use basics, extended_real_line, naturals, real_field
 from mathlib.MeasureTheory.Constructions.BorelSpace.Order use ContinuousInf-measurable_inf
 from mathlib.MeasureTheory.Constructions.BorelSpace.Real use
-    EnnReal-measurable_mul₂, EnnReal-measurable_sub₂
 from mathlib.MeasureTheory.Integral.Bochner.Basic use ∫∂
 from mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap use
-    integral-with_density-eq-integral-smul
 from mathlib.MeasureTheory.Integral.Lebesgue.Add use lintegral-tsum
 from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral-const, lintegral_mono, ∫⁻∂, ∫⁻∈∂
 from mathlib.MeasureTheory.MeasurableSpace.Constructions use Prod-measurable_space
@@ -48,484 +493,39 @@ from mathlib.MeasureTheory.Measure.AbsolutelyContinuous use ◌≪◌
 from mathlib.MeasureTheory.Measure.GiryMonad use Measure-measurable_space
 from mathlib.MeasureTheory.Measure.Module use Measure-has_add, Measure-has_zero
 from mathlib.MeasureTheory.Measure.WithDensity use
-    lintegral-with_density-eq-lintegral-mul, with_density-AbsolutelyContinuous,
-    with_density-add-measure, with_density-add_right, with_density-mul, with_density-one,
-    with_density-sum, with_density-zero, with_density_apply, with_density_apply',
-    with_density_congr_ae
-use mathlib.Order.BoundedOrder.Basic.Ne
 from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_add_monoid,
-    AddMonoidWithOne-to_nat_cast, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
-    CanonicallyOrderedAdd-to_exists_add_of_le, CommSemiring-to_comm_monoid,
-    CommSemiring-to_semiring, Distrib-to_mul, DistribMulAction-to_distrib_smul,
-    DistribSMul-to_smul_zero_class, FloorRing-to_floor_semiring,
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedMonoid-to_mul_left_mono,
-    IsOrderedMonoid-to_mul_right_mono, IsStrictOrderedRing-to_is_ordered_ring,
-    Module-to_distrib_mul_action, NonAssocSemiring-to_add_comm_monoid_with_one, Pi-add_comm_monoid,
-    Pi-has_one, SMulZeroClass-to_smul, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    distrib_of_semiring, is_bot_zero_class, mul-le-mul', self_le-add_right, zero-add, zero-le, ℕ↑,
-    ∑∈, ⌈◌⌉₊
 from mathlib.Prelude.Analysis use
-    EnnReal-add_comm_monoid, EnnReal-comm_semiring, EnnReal-has_min, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedSpace, NormedSpace-to_module, Real-has_nat_cast, Real-normed_field, ℝ, ℝ≥0, ℝ≥0∞, ∞,
-    ↑ℝ≥0∞◌
 from mathlib.Prelude.Base use
-    Coded, ap, by_em, fun_ext, in_all, in_and, in_eq, in_ex, le_of_le_of_eq, min, or_inl, or_inr,
-    refl, subst, suc, sym, zero, ℕ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌∙◌, ◌≡≤⟨◌⟩◌, ◌≡◌, ◌≤ᵖ◌, ◌≤∎⟨◌⟩,
-    ◌≤◌, ⟦◌⟧
 from mathlib.Prelude.Basic use
-    CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
-    ConditionallyCompleteLattice-to_lattice,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order, Countable,
-    Lattice-to_semilattice_inf, Le-le-refl, LinearOrder-to_partial_order, PartialOrder-to_preorder,
-    Preorder-to_le, SemilatticeInf-to_partial_order, Set, dite-eq_left, dite-eq_right, diteᶜ,
-    inf_of_le_right, le-inf_iff, le_refl, le_trans, min-eq_left, min-le_iff, min-le_right,
-    nonempty_of_inhabited, ◌≤⟨◌⟩◌
 from mathlib.Prelude.Measure use
-    ContinuousAdd-measurable_mul₂, EnnReal-borel_space, EnnReal-measurable_space, Measurable,
-    MeasurableSpace, Measurableᵖ, Measure-coded, Measure-fun_like, Measure-fun_like-coe,
-    Measure-outer_measure_class, NnReal-measurable_space, ◌=ᵐ⟨◌⟩◌, ◌≤ᵐ⟨◌⟩◌
 from mathlib.Prelude.Topology use
-    EventuallyEqᵖ, EventuallyLeᵖ, Filter-at_top_ne_bot, MetrizableSpace-to_pseudo_metrizable_space,
-    OrderTopology-to_order_closed_topology, Pi-t2_space, Pi-topological_space
 from mathlib.Probability.Kernel.Defs use
-    IsFiniteKernel, IsSFiniteKernel, IsSFiniteKernel-sfinite, Kernel,
-    Kernel-IsFiniteKernel-is_sfinite_kernel, Kernel-add_comm_monoid, Kernel-coded, Kernel-fun_like,
-    Kernel-fun_like-coe, Kernel-has_add, Kernel-is_add_apply, Kernel-is_finite_kernel_seq,
-    Kernel-is_sfinite_kernel_sum, Kernel-is_zero_apply, is_finite_kernel_zero, ⟦◌⟧ᵏ
+from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ, tsum_along, ∑'◌
+from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
+from mathlib.Topology.Order.Lattice use
+from std.Logic use ◌≢◌
+mod EnnReal where
+mod Eventually where
+mod Finset where
+mod Measurable where
+mod Measure where
+mod Multiset where
+mod Nat where
+mod Root where
+mod Tendsto where
+pub from Kernel use is_sfinite_kernel_with_density as Kernel-is_sfinite_kernel_with_density
+pub mod Kernel where
+pub mod Kernel where
+pub ruleset simps = (Kernel.with_density-one, Kernel.with_density-one', Kernel.with_density-zero,
+use mathlib.Algebra.CharP.Defs.CharP
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Logic.Basic.Classical
+use mathlib.Core.Data.Function.Function
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Data.Set.Defs.Set
+use mathlib.Order.BoundedOrder.Basic.Ne
 use mathlib.Probability.Kernel.Defs.IsFiniteKernel
 use mathlib.Probability.Kernel.Defs.IsSFiniteKernel
 use mathlib.Topology.Algebra.InfiniteSum.Constructions.Pi
-from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ, tsum_along, ∑'◌
-from mathlib.Topology.Algebra.InfiniteSum.SummationFilter use
-    SummationFilter-is_countably_generated_unconditional, SummationFilter-ne_bot_unconditional
 use mathlib.Topology.Algebra.InfiniteSum.SummationFilter.SummationFilter
-from mathlib.Topology.Order.Lattice use
-    LinearOrder-topological_lattice, TopologicalLattice-to_continuous_inf
-from std.Logic use ◌≢◌
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use coe-ne-top, of_real-nat_cast, to_real
-  pub from mathlib.Basic.EnnReal.Operations.EnnReal use mul-lt-top
-  pub from mathlib.Basic.EnnReal.Real.EnnReal use le-of_real_iff_to_real-le
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.EnnReal use summable, tsum-eq-liminf-sum_nat
-  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real
-mod Eventually where
-  pub from mathlib.Order.Filter.AtTopBot.Basic.Eventually use at_top
-  pub from mathlib.Order.Filter.Basic.Eventually use mono
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-range-succ
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
-
-pub mod Kernel where
-  pub from mathlib.Probability.Kernel.Defs.Kernel use
-      Kernel-sum-seq, bound, bound-lt-top, ext, fun_like, is_sfinite_kernel_sum, measure-le-bound,
-      seq, sum-zero, sum_apply'
-  unfoldable pub from mathlib.Probability.Kernel.Defs.Kernel use sum
-
-  pub mod IsFiniteKernel where
-    pub from mathlib.Probability.Kernel.Defs.Kernel.IsFiniteKernel use is_sfinite_kernel
-
-  pub mod IsSFiniteKernel where
-    pub from mathlib.Probability.Kernel.Defs.Kernel.IsSFiniteKernel use add
-
-mod Measurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use coe-NnReal-EnnReal
-  pub from mathlib.MeasureTheory.Constructions.Polish.Basic.Measurable use tsum'
-  pub from mathlib.MeasureTheory.Group.Arithmetic.Measurable use add, fun-mul, fun-sub, sub
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use
-      of_uncurry_left, prod_mk
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use const, fun-comp, id'
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
-  pub from mathlib.MeasureTheory.Order.Lattice.Measurable use inf-const
-  pub from mathlib.Probability.Kernel.MeasurableLIntegral.Measurable use
-      set_lintegral-Kernel-prod_right
-
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.GiryMonad.Measure use Measurable-of_Measurable-coe
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use ext
-  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict, restrict-univ
-  pub from mathlib.MeasureTheory.Measure.Sum.Measure use sum
-  pub from mathlib.MeasureTheory.Measure.WithDensity.Measure use with_density
-
-  pub mod AbsolutelyContinuous where
-    pub from mathlib.MeasureTheory.Measure.AbsolutelyContinuous.Measure.AbsolutelyContinuous use
-        zero
-
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
-
-mod Nat where
-  pub from mathlib.Algebra.Order.Floor.Semiring.Nat use le_of_ceil-le
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-add, cast-one
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use cast_nonneg
-
-mod Tendsto where
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use congr'
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Order.LiminfLimsup.Tendsto use liminf-eq
-
-mod Root where
-  pub from mathlib.Probability.Kernel.Defs use IsSFiniteKernel, IsFiniteKernel
-  pub from mathlib.MeasureTheory.Measure.WithDensity use
-      with_density-AbsolutelyContinuous, with_density_apply, with_density_apply',
-      with_density_congr_ae
-
-  pub mod IsFiniteKernel where
-    pub from mathlib.Probability.Kernel.Defs.IsFiniteKernel use mk
-
-pub mod Kernel where
-  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ where
-    pub with_density-measurable' :
-        ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ (κ : Kernel α β)
-        ⦃sfkκ : Root.IsSFiniteKernel κ⦄ (f : α → β → ℝ≥0∞) (hf : Measurable (Function.uncurry f))
-        → Measurable λ (a : α). Measure.with_density (⟦ κ ⟧ a) (f a)
-    with_density-measurable' κ f hf =
-        Measure.Measurable-of_Measurable-coe (λ a. Measure.with_density (⟦ κ ⟧ a) (f a))
-          λ _ hs.
-            simp (Root.with_density_apply _ hs) (Measurable.set_lintegral-Kernel-prod_right hf hs)
-
-    -- Kernel with image `Measure.with_density (κ a) (f a)` if `Function.uncurry f` is measurable,
-    -- and with image 0 otherwise. If `Function.uncurry f` is measurable, it satisfies
-    -- `∫⁻∂ (with_density κ f a) (λ b. g b) ≡ ∫⁻∂ (κ a) λ b. f a b * g b`.
-    unfoldable pub with_density :
-        {mα : MeasurableSpace α} {mβ : MeasurableSpace β} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
-        ⦃sfkκ : Root.IsSFiniteKernel κ⦄ (f : α → β → ℝ≥0∞)
-        → Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄
-    with_density {mα} {mβ} κ f =
-        let instance imα = mα in
-        let instance imβ = mβ in
-        diteᶜ (Measurableᵖ (Function.uncurry f))
-          (λ hf. record {
-            to_fun = λ a. Measure.with_density (⟦ κ ⟧ a) (f a);
-            measurable'' = with_density-measurable' κ f hf;
-          })
-          λ _. 𝟘
-
-    mod _ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ where
-      pub with_density_of_not-Measurable :
-          {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄
-          (hf : ¬ Measurable (Function.uncurry f))
-          → with_density κ f ≡ 𝟘
-      unfolding with_density
-      with_density_of_not-Measurable {f} κ hf =
-          dite-eq_right {h = Classical.dec _} (λ h. hf h)
-            {t = λ h. record {
-              to_fun = λ a. Measure.with_density (⟦ κ ⟧ a) (f a);
-              measurable'' = with_density-measurable' κ f h;
-            }}
-            {e = λ _. 𝟘}
-
-      pub with_density_apply :
-          {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄
-          (hf : Measurable (Function.uncurry f)) (a : α)
-          → ⟦ with_density κ f ⟧ a ≡ Measure.with_density (⟦ κ ⟧ a) (f a)
-      unfolding DFunLike.coe with_density
-      with_density_apply {f} κ hf a =
-          ap {A = Kernel α β} (λ k. ⟦ k ⟧ a)
-            (dite-eq_left {h = Classical.dec _} hf
-              {t = λ h. record {
-                to_fun = λ a. Measure.with_density (⟦ κ ⟧ a) (f a);
-                measurable'' = with_density-measurable' κ f h;
-              }}
-              {e = λ _. 𝟘})
-
-      pub with_density_apply' :
-          {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄
-          (hf : Measurable (Function.uncurry f)) (a : α) (s : Set β)
-          → ⟦ with_density κ f ⟧ᵏ a s ≡ ∫⁻∈∂ s (⟦ κ ⟧ a) (f a)
-      with_density_apply' {f} κ hf a s =
-          rw (with_density_apply κ hf a, Root.with_density_apply' (f a) s)
-
-      pub with_density_congr_ae :
-          (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ {f g : α → β → ℝ≥0∞}
-          (hf : Measurable (Function.uncurry f)) (hg : Measurable (Function.uncurry g))
-          (hfg : (a : α) → f a =ᵐ⟨ ⟦ κ ⟧ a ⟩ g a)
-          → with_density κ f ≡ with_density κ g
-      with_density_congr_ae κ hf hg hfg = ext λ a.
-          rw (with_density_apply κ hf a, with_density_apply κ hg a)
-            (Root.with_density_congr_ae (hfg a))
-
-      pub with_density-AbsolutelyContinuous :
-          {κ : Kernel α β} ⦃sfkκ : Root.IsSFiniteKernel κ⦄ (f : α → β → ℝ≥0∞) (a : α)
-          → ⟦ with_density κ f ⟧ a ≪ ⟦ κ ⟧ a
-      with_density-AbsolutelyContinuous {κ} f a =
-          by_em (Measurable (Function.uncurry f))
-            (λ hf. rw (with_density_apply κ hf a) (Root.with_density-AbsolutelyContinuous _ _))
-            λ hf.
-              rw (with_density_of_not-Measurable κ hf, zero_apply)
-                (Measure.AbsolutelyContinuous.zero _)
-
-      pub with_density-one : (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ → with_density κ 𝟙 ≡ κ
-      unfolding Function.uncurry
-      with_density-one κ = ext λ a.
-          rw (with_density_apply κ Measurable.const a)
-            mathlib.MeasureTheory.Measure.WithDensity.with_density-one
-
-      pub with_density-one' :
-          (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ → with_density κ (λ _ _. 𝟙) ≡ κ
-      with_density-one' κ = with_density-one _
-
-      pub with_density-zero :
-          (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ → with_density κ 𝟘 ≡ 𝟘
-      unfolding Function.uncurry
-      with_density-zero κ = ext λ a.
-          rw (with_density_apply κ Measurable.const a, zero_apply)
-            mathlib.MeasureTheory.Measure.WithDensity.with_density-zero
-
-      pub with_density-zero' :
-          (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ → with_density κ (λ _ _. 𝟘) ≡ 𝟘
-      with_density-zero' κ = with_density-zero _
-
-      pub lintegral-with_density :
-          {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄
-          (hf : Measurable (Function.uncurry f)) (a : α) {g : β → ℝ≥0∞} (hg : Measurable g)
-          → ∫⁻∂ (⟦ with_density κ f ⟧ a) g ≡ ∫⁻∂ (⟦ κ ⟧ a) λ b. f a b * g b
-      lintegral-with_density κ hf a hg =
-          rw (with_density_apply κ hf a)
-            (lintegral-with_density-eq-lintegral-mul _ (Measurable.of_uncurry_left hf) hg)
-
-      pub integral-with_density {ℓ₃} :
-          {E : Type ℓ₃} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-          {κ : Kernel α β} {f : β → E} ⦃sfkκ : Root.IsSFiniteKernel κ⦄ {a : α} {g : α → β → ℝ≥0}
-          (hg : Measurable (Function.uncurry g))
-          → ∫∂ (⟦ with_density κ (λ a b. ↑ℝ≥0∞ (g a b)) ⟧ a) f ≡ ∫∂ (⟦ κ ⟧ a) λ b. g a b • f b
-      unfolding Function.uncurry
-      integral-with_density {κ} {f} {a} hg =
-          rw (with_density_apply κ (Measurable.coe-NnReal-EnnReal hg) a)
-            (integral-with_density-eq-integral-smul (Measurable.of_uncurry_left hg) f)
-
-      pub with_density-add_left :
-          (κ η : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ ⦃sfkη : Root.IsSFiniteKernel η⦄
-          (f : α → β → ℝ≥0∞)
-          → with_density (κ + η) ⦃sfkκ = Kernel.IsSFiniteKernel.add κ η⦄ f
-            ≡ with_density κ f + with_density η f
-      with_density-add_left κ η f =
-          by_em (Measurable (Function.uncurry f))
-            (λ hf. ext λ _. Measure.ext λ _ _. simp (with_density_apply _ hf,
-              add_apply ⦃a = fun_like {α = α} {β = β}⦄ _, with_density-add-measure))
-            λ hf. simp (with_density_of_not-Measurable _ hf) (rw (zero-add {M = Kernel α β} 𝟘))
-
-    pub with_density-Kernel-sum {ℓ₃} :
-        {ι : Type ℓ₃} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
-        ⦃cntι : Countable ι⦄ (κ : ι → Kernel α β) (hκ : (i : ι) → Root.IsSFiniteKernel (κ i))
-        (f : α → β → ℝ≥0∞)
-        → let instance ihκ = hκ in with_density (sum κ) f ≡ sum λ (i : ι). with_density (κ i) f
-    unfolding DFunLike.coe sum
-    with_density-Kernel-sum κ hκ f =
-        by_em (Measurable (Function.uncurry f))
-          (λ hf. ext λ a. rw (with_density_apply (sum κ) ⦃sfkκ = _⦄ hf a) (
-            with_density-sum (λ n. ⟦ κ n ⟧ a) (f a)
-            ∙ ap Measure.sum (fun_ext λ n. sym (with_density_apply (κ n) ⦃sfkκ = _⦄ hf a))))
-          λ hf. rw (with_density_of_not-Measurable (sum κ) ⦃sfkκ = _⦄ hf) (
-            sym
-              (ap sum (fun_ext λ i. with_density_of_not-Measurable (κ i) ⦃sfkκ = _⦄ hf) ∙ sum-zero))
-
-    mod _ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ {κ : Kernel α β}
-        ⦃sfkκ : Root.IsSFiniteKernel κ⦄ where
-      pub with_density-add_right :
-          {f g : α → β → ℝ≥0∞} (hf : Measurable (Function.uncurry f))
-          (hg : Measurable (Function.uncurry g))
-          → with_density κ (f + g) ≡ with_density κ f + with_density κ g
-      unfolding Function.uncurry
-      with_density-add_right {f} {g} hf hg =
-          let e : Function.uncurry (f + g) ≡ Function.uncurry f + Function.uncurry g =
-            fun_ext λ p. refl in
-          let hm : Measurable (Function.uncurry (f + g)) =
-            subst Measurable (sym e) (Measurable.add hf hg) in
-          ext λ a.
-            rw (add_apply (with_density κ f) (with_density κ g) a, with_density_apply κ hf a,
-                with_density_apply κ hg a, with_density_apply κ hm a)
-              (mathlib.MeasureTheory.Measure.WithDensity.with_density-add_right _
-                (Measurable.of_uncurry_left hg))
-
-      pub with_density-sub-add_cancel :
-          {f g : α → β → ℝ≥0∞} (hf : Measurable (Function.uncurry f))
-          (hg : Measurable (Function.uncurry g)) (hfg : (a : α) → g a ≤ᵐ⟨ ⟦ κ ⟧ a ⟩ f a)
-          → with_density κ (λ a x. f a x - g a x) + with_density κ g ≡ with_density κ f
-      unfolding EventuallyEqᵖ EventuallyLeᵖ Function.uncurry
-      with_density-sub-add_cancel hf hg hfg =
-          rw (← with_density-add_right (Measurable.sub hf hg) hg) (
-            with_density_congr_ae κ (Measurable.add (Measurable.sub hf hg) hg) hf
-              λ a. Eventually.mono (hfg a) λ x hx. in_eq (tsub-add_cancel_iff_le.1 hx))
-
-    pub with_density-tsum {ℓ₃} :
-        {ι : Type ℓ₃} ⦃cι : Coded ι⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
-        ⦃cntι : Countable ι⦄ (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ {f : ι → α → β → ℝ≥0∞}
-        (hf : (i : ι) → Measurable (Function.uncurry (f i)))
-        → with_density κ (∑' f) ≡ sum λ (n : ι). with_density κ (f n)
-    unfolding Function.uncurry
-    with_density-tsum {ι} κ {f} hf = ext λ a. Measure.ext λ s hs. rw (sum_apply' _ _ hs,
-        with_density_apply' {f = ∑' f} κ m a s, e a,
-        lintegral-tsum {μ = Measure.restrict (⟦ κ ⟧ a) s} {f = λ n. f n a} λ n.
-          Measurable.aemeasurable (
-            Measurable.fun-comp {f = λ b. (a, b)} (hf n)
-              (Measurable.prod_mk Measurable.const Measurable.id')),
-        e2 a s)
-      where
-        sa : (a : α) → Summableᵘ λ (n : ι). f n a
-        sa _ = Pi.summable.1 λ _. EnnReal.summable
-
-        e : (a : α) → ◌≡◌ {A = β → ℝ≥0∞} ((∑' f) a) λ b. ∑' λ (n : ι). f n a b
-        e a = fun_ext λ b. rw (Pi.tsum_apply {x = a} (Pi.summable.1 sa), Pi.tsum_apply (sa a))
-
-        e2 : (a : α) (s : Set β)
-            → ◌≡◌ {A = ι → ℝ≥0∞}
-                (λ n. ⟦ ⟦ with_density κ (f n) ⟧ a ⟧ s)
-                λ n. ∫⁻∈∂ s (⟦ κ ⟧ a) (f n a)
-        e2 a s = fun_ext λ n. with_density_apply' _ (hf n) a s
-
-        u : Function.uncurry (∑' f) ≡ ∑' λ (n : ι). Function.uncurry (f n)
-        u = fun_ext λ p. rw (Pi.tsum_apply (Pi.summable.1 sa), Pi.tsum_apply {x = p.1} (sa p.0),
-            Pi.tsum_apply {α = α × β} {ι = ι} {X = λ _. ℝ≥0∞} {L = _}
-              (Pi.summable.1 λ _. EnnReal.summable))
-
-        m : Measurable (Function.uncurry (∑' f))
-        m = rw u (Measurable.tsum' hf)
-
-  pub mod IsFiniteKernel where
-    -- If a kernel `κ` is finite and a function `f : α → β → ℝ≥0∞` is bounded, then
-    -- `with_density κ f` is finite.
-    pub with_density_of_bounded {ℓ₁ ℓ₂} :
-        {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
-        ⦃mβ : MeasurableSpace β⦄ {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃fkκ : Root.IsFiniteKernel κ⦄
-        {B : ℝ≥0∞} (hB_top : B ≢ ∞) (hf_B : (a : α) (b : β) → f a b ≤ B)
-        → Root.IsFiniteKernel (with_density κ f)
-    unfolding ◌≤ᵖ◌
-    with_density_of_bounded {α} {β} {f} κ {B} hB_top hf_B =
-        by_em (Measurable (Function.uncurry f))
-          (λ hf. Root.IsFiniteKernel.mk (
-            in_ex (B * bound κ) (
-              in_and (EnnReal.mul-lt-top (Ne.lt-top hB_top) (bound-lt-top κ)) (
-                in_all λ a. rw (with_density_apply' _ hf) (
-                  ◌≤⟨◌⟩◌ {c = B * bound κ} _ (lintegral_mono (in_all (hf_B a))) (
-                    (∫⁻∈∂ Set.univ (⟦ κ ⟧ a) λ _. B)
-                    ≡≤⟨ rw (Measure.restrict-univ, lintegral-const) ⟩
-                      ((B * ⟦ κ ⟧ᵏ a Set.univ) ≤∎⟨ mul-le-mul' {b = B} (le_refl B)
-                        (measure-le-bound κ a Set.univ) ⟩)))))))
-          λ hf. rw (with_density_of_not-Measurable _ hf) (is_finite_kernel_zero α β)
-
-  pub mod IsSFiniteKernel where
-    mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
-        ⦃mβ : MeasurableSpace β⦄ where
-      -- Auxiliary lemma for `Kernel.IsSFiniteKernel.with_density`.
-      -- If a kernel `κ` is finite, then `Kernel.with_density κ f` is s-finite.
-      pub with_density_of_IsFiniteKernel :
-          {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃fkκ : Root.IsFiniteKernel κ⦄
-          (hf_ne_top : (a : α) (b : β) → f a b ≢ ∞)
-          → Root.IsSFiniteKernel (Kernel.with_density κ f)
-      unfolding EventuallyEqᵖ Finset.range Finset.sum Function.uncurry List.foldr List.range
-          List.range-loop Multiset.foldr Multiset.map Multiset.range Multiset.sum
-      with_density_of_IsFiniteKernel {f} κ hf_ne_top =
-          by_em (Measurable (Function.uncurry f))
-            (λ hf.
-              rw (hf_eq,
-                  with_density-tsum κ λ n.
-                    Measurable.fun-sub (Measurable.inf-const hf (ℕ↑ n + 𝟙))
-                      (Measurable.inf-const hf (ℕ↑ n)))
-                (mathlib.Probability.Kernel.Defs.IsSFiniteKernel.intro (
-                  ∣ (λ n. Kernel.with_density κ λ a b. min (f a b) (ℕ↑ n + 𝟙) - min (f a b) (ℕ↑ n),
-                    (λ n.
-                      Kernel.IsFiniteKernel.with_density_of_bounded κ
-                        (unfold EnnReal.of_real in EnnReal.coe-ne-top)
-                        λ a b.
-                          le_of_le_of_eq (le_trans tsub-le_self (min-le_right _ _))
-                            (sym (EnnReal.of_real-nat_cast (n + 1) ∙ ce n)),
-                    refl)) ∣₁)))
-            λ hf.
-              rw (with_density_of_not-Measurable κ hf)
-                (Kernel.IsFiniteKernel.is_sfinite_kernel ⦃h = is_finite_kernel_zero α β⦄)
-        where
-          ce : (n : ℕ) → ℕ↑ {R = ℝ≥0∞} (n + 1) ≡ ℕ↑ n + 𝟙
-          ce n = Nat.cast-add n 1 ∙ ap (ℕ↑ n +◌) Nat.cast-one
-
-          hs : (a : α) (b : β) (n : ℕ)
-              → ∑∈ (Finset.range n) (λ i. min (f a b) (ℕ↑ i + 𝟙) - min (f a b) (ℕ↑ i))
-                ≡ min (f a b) (ℕ↑ n)
-          hs a b zero = sym (rw (CharP.cast-eq-zero ℝ≥0∞ 0) (inf_of_le_right zero-le))
-          hs a b (suc n) =
-              rw (Finset.sum-range-succ _ n, hs a b n,
-                  add-tsub_cancel_of_le {b = min (f a b) (ℕ↑ n + 𝟙)} (
-                    le-inf_iff.1 (min-le_iff.1 (or_inl (Std.le_refl _)),
-                      min-le_iff.1 (or_inr (self_le-add_right _ _)))))
-                (ap (min (f a b)) (sym (ce n)))
-
-          hsa : (a : α)
-              → Summableᵘ {α = β → ℝ≥0∞} {β = ℕ} λ n b. min (f a b) (ℕ↑ n + 𝟙) - min (f a b) (ℕ↑ n)
-          hsa a = Pi.summable.1 λ _. EnnReal.summable
-
-          hf_eq : f ≡ ∑' λ n a b. min (f a b) (ℕ↑ n + 𝟙) - min (f a b) (ℕ↑ n)
-          hf_eq = fun_ext λ a. fun_ext λ b.
-              let e : tsum_along (λ i. min (f a b) (ℕ↑ i + 𝟙) - min (f a b) (ℕ↑ i))
-                    (SummationFilter.unconditional ℕ)
-                  ≡ _ =
-                EnnReal.tsum-eq-liminf-sum_nat in
-              rw (Pi.tsum_apply (Pi.summable.1 hsa), Pi.tsum_apply (hsa a), e)
-                (simp (hs a b) (
-                  sym (Tendsto.liminf-eq (
-                    Tendsto.congr'
-                      (Eventually.at_top.1 (
-                        ∣ (⌈ EnnReal.to_real (f a b) ⌉₊,
-                          λ n hn. in_eq (sym (min-eq_left (
-                              rw (EnnReal.of_real-nat_cast n) at (
-                                (EnnReal.le-of_real_iff_to_real-le (hf_ne_top a b)
-                                    (Nat.cast_nonneg {α = ℝ} n)).1
-                                  (Nat.le_of_ceil-le hn)))))) ∣₁))
-                      Tendsto.const-nhds))))
-
-      -- For an s-finite kernel `κ` and a function `f : α → β → ℝ≥0∞` which is everywhere finite,
-      -- `Kernel.with_density κ f` is s-finite.
-      pub with_density :
-          {f : α → β → ℝ≥0∞} (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄
-          (hf_ne_top : (a : α) (b : β) → f a b ≢ ∞)
-          → Root.IsSFiniteKernel (Kernel.with_density κ f)
-      with_density {f} κ ⦃sfkκ⦄ hf_ne_top =
-          rw
-            (subst
-              (λ k.
-                (h : Root.IsSFiniteKernel k)
-                → Kernel.with_density k ⦃sfkκ = h⦄ f ≡ sum λ i. Kernel.with_density (seq κ i) f)
-              (Kernel-sum-seq κ) (λ _. with_density-Kernel-sum _ s f) sfkκ)
-            (is_sfinite_kernel_sum ⦃hκs = λ n. with_density_of_IsFiniteKernel (seq κ n) hf_ne_top⦄)
-        where
-          s : (i : ℕ) → Root.IsSFiniteKernel (seq κ i)
-          s i = IsFiniteKernel.is_sfinite_kernel
-
-  mod _ {ℓ₁ ℓ₂} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ ⦃mα : MeasurableSpace α⦄
-      ⦃mβ : MeasurableSpace β⦄ where
-    -- For an s-finite kernel `κ` and a function `f : α → β → ℝ≥0`, `with_density κ f` is
-    -- s-finite.
-    instance pub is_sfinite_kernel_with_density :
-        (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ (f : α → β → ℝ≥0)
-        → Root.IsSFiniteKernel (with_density κ λ a b. ↑ℝ≥0∞ (f a b))
-    is_sfinite_kernel_with_density κ f =
-        Kernel.IsSFiniteKernel.with_density κ λ _ _. EnnReal.coe-ne-top
-
-    pub with_density-mul :
-        {κ : Kernel α β} ⦃sfkκ : Root.IsSFiniteKernel κ⦄ {f : α → β → ℝ≥0} {g : α → β → ℝ≥0∞}
-        (hf : Measurable (Function.uncurry f)) (hg : Measurable (Function.uncurry g))
-        → with_density κ (λ a x. ↑ℝ≥0∞ (f a x) * g a x)
-          ≡ with_density (with_density κ λ a x. ↑ℝ≥0∞ (f a x)) g
-    unfolding Function.uncurry
-    with_density-mul {κ} {f} hf hg = ext λ a.
-        rw (with_density_apply κ (Measurable.fun-mul hf' hg) a, with_density_apply _ hg a,
-            with_density_apply κ hf' a)
-          (mathlib.MeasureTheory.Measure.WithDensity.with_density-mul (⟦ κ ⟧ a)
-            (Measurable.fun-comp hf' (Measurable.prod_mk Measurable.const Measurable.id'))
-            (Measurable.fun-comp hg (Measurable.prod_mk Measurable.const Measurable.id')))
-      where
-        hf' : Measurable (Function.uncurry λ a x. ↑ℝ≥0∞ (f a x))
-        hf' = Measurable.coe-NnReal-EnnReal hf
-
-pub from Kernel use is_sfinite_kernel_with_density as Kernel-is_sfinite_kernel_with_density
-
--- ── rulesets
-pub ruleset simps = (Kernel.with_density-one, Kernel.with_density-one', Kernel.with_density-zero,
-    Kernel.with_density-zero')

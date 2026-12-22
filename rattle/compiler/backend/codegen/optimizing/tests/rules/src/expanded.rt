@@ -1,45 +1,45 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The rules of `expand`.
 
-use crate::Rule;
-use crate::code::Block;
-use x64::Op;
 
-pub const RULES: [Rule; 6] = [
-    (
-        "stays_long",
-        "small numbers take a way of their own",
-        |it| it.blocks_that(Block::branches) == 1,
-    ),
-    (
+
+        "a number is divided in one way",
+        "divided_number",
         "filled",
-        "the fill has no loop",
-        |it| it.ops_in_loops(|_| true) == 0,
-    ),
-    (
         "is_remainder",
+        "is_selected",
+        "no address is selected",
+        "small numbers take a way of their own",
+        "stays_long",
+        "takes_address",
+        "the arms go by the tests themselves",
+        "the fill has no loop",
         "the loop gets no second copy",
         |it| it.blocks_that(Block::branches) <= 2,
-    ),
-    (
-        "is_selected",
-        "the arms go by the tests themselves",
-        |it| it.ops(selects) == 0,
-    ),
-    (
-        "takes_address",
-        "no address is selected",
-        |it| it.ops(selects) == 0,
-    ),
-    (
-        "divided_number",
-        "a number is divided in one way",
         |it| it.blocks_that(Block::branches) == 0,
+        |it| it.blocks_that(Block::branches) == 1,
+        |it| it.ops(selects) == 0,
+        |it| it.ops(selects) == 0,
+        |it| it.ops_in_loops(|_| true) == 0,
+    (
+    (
+    (
+    (
+    (
+    (
     ),
-];
-
-fn selects(op: Op) -> bool {
+    ),
+    ),
+    ),
+    ),
+    ),
     matches!(op, Op::Cmov { .. })
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The rules of `expand`.
+];
+fn selects(op: Op) -> bool {
+pub const RULES: [Rule; 6] = [
+use crate::code::Block;
+use crate::Rule;
+use x64::Op;
 }

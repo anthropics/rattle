@@ -1,9 +1,37 @@
+
+
+
+
+
+
+
+
+
+
+      λ this all operation. SomeOne (λ one. a.drop-allows this one operation) all
+      λ this it. a.drop-allows this it.0 ∪ b.drop-allows this it.1
+    dropping (λ this it. a.drop-total_if this it.0 × b.drop-total_if this it.1)
+    dropping (λ this it. b.drop-total_if this (view it)) λ this it. b.drop-allows this (view it)
+    dropping (λ this. Each (a.drop-total_if this))
+    {A : Type 0} (total_if : ThisCall → A → Type 𝓁) (allows : ThisCall → A → Effects) → Dropping A
+  pub drop-allows : ThisCall → A → Effects
+  pub drop-total_if : ThisCall → A → Type 𝓁
+-- A clause of the `Drop` that the language gives references.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A clause of the `Drop` that the language gives references.
-
-mod Drops {𝓁} where
+abbrev pub dropping :
+abbrev pub dropping_as : {A B : Type 0} → (A → B) → Dropping B → Dropping A
+abbrev pub dropping_both : {A B : Type 0} → Dropping A → Dropping B → Dropping (A × B)
+abbrev pub dropping_each : {A : Type 0} → Dropping A → Dropping (List A)
+abbrev pub dropping_nothing : (A : Type 0) → Dropping A
+abbrev pub EndsAsItIs {κ} : {A : Type 0} → MutValue A → Type κ
+abbrev pub SomeOne : {A : Type 0} → (A → Type 𝓁) → List A → Type 𝓁
+dropping total_if allows = record { drop-total_if = total_if; drop-allows = allows }
+dropping_as view b =
+dropping_both a b =
+dropping_each a =
+dropping_nothing _ = dropping (λ _ _. Unit) λ _ _. no_effects
+EndsAsItIs it = Lift {0, κ} (it.new ≡ it.old)
 from RattleDescriptions.Calls use ThisCall
 from RattleDescriptions.Mode {𝓁} use Effects, no_effects, ◌∪◌
 from RattleGenerated.Logic.Shown use Each
@@ -11,35 +39,7 @@ from RattleOwnership.References use MutValue
 from std.List use List, [], ◌∷◌
 from std.Logic use Lift, ◌⊎◌
 from std.Path use ◌≡◌
-
-abbrev pub EndsAsItIs {κ} : {A : Type 0} → MutValue A → Type κ
-EndsAsItIs it = Lift {0, κ} (it.new ≡ it.old)
-
+mod Drops {𝓁} where
 pub record Dropping (A : Type 0) : Type (𝓁 + 1) where
-  pub drop-total_if : ThisCall → A → Type 𝓁
-  pub drop-allows : ThisCall → A → Effects
-
-abbrev pub dropping :
-    {A : Type 0} (total_if : ThisCall → A → Type 𝓁) (allows : ThisCall → A → Effects) → Dropping A
-dropping total_if allows = record { drop-total_if = total_if; drop-allows = allows }
-
-abbrev pub dropping_nothing : (A : Type 0) → Dropping A
-dropping_nothing _ = dropping (λ _ _. Unit) λ _ _. no_effects
-
-abbrev pub dropping_both : {A B : Type 0} → Dropping A → Dropping B → Dropping (A × B)
-dropping_both a b =
-    dropping (λ this it. a.drop-total_if this it.0 × b.drop-total_if this it.1)
-      λ this it. a.drop-allows this it.0 ∪ b.drop-allows this it.1
-
-abbrev pub dropping_as : {A B : Type 0} → (A → B) → Dropping B → Dropping A
-dropping_as view b =
-    dropping (λ this it. b.drop-total_if this (view it)) λ this it. b.drop-allows this (view it)
-
-abbrev pub SomeOne : {A : Type 0} → (A → Type 𝓁) → List A → Type 𝓁
 SomeOne _ [] = Lift {0, 𝓁} ⊥
 SomeOne Holds (first ∷ rest) = Holds first ⊎ SomeOne Holds rest
-
-abbrev pub dropping_each : {A : Type 0} → Dropping A → Dropping (List A)
-dropping_each a =
-    dropping (λ this. Each (a.drop-total_if this))
-      λ this all operation. SomeOne (λ one. a.drop-allows this one operation) all

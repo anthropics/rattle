@@ -1,234 +1,234 @@
--- Copyright (c) 2020 Johan Commelin. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin
--- Modified by Anthropic, 2026-12-13
---
--- # Teichmüller lifts
---
--- This file defines `WittVector.teichmuller`, a monoid hom `R →* WittVector p R`, which embeds `r :
--- R` as the `0`-th component of a Witt vector whose other coefficients are `0`.
---
--- ## Main declarations
---
--- - `WittVector.teichmuller`: the Teichmuller map.
--- - `WittVector.map-teichmuller`: `WittVector.teichmuller` is a natural transformation.
--- - `WittVector.ghost_component-teichmuller`:
---   the `n`-th ghost component of `WittVector.teichmuller p r` is `r ^ p ^ n`.
---
--- ## References
---
--- * [Hazewinkel, *Witt Vectors*][Haze09]
---
--- * [Commelin and Lewis, *Formalizing the Ring of Witt Vectors*][CL21]
 
-from mathlib.Algebra.Arithmetic.Rat use ℚ
-from mathlib.Algebra.CharP.Invertible use invertible_of_pos
-from mathlib.Algebra.MonoidAlgebra.Defs use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                  (map-teichmuller_fun p c b ∙ ap (teichmuller_fun p) hb));
+                  {F = WittVector p (MvPolynomial R ℚ) →+* (ℕ → MvPolynomial R ℚ)} ghost_map _ _))
+                map-mul {M = WittVector p (MvPolynomial R ℚ)}
+              ap (teichmuller_fun p) (ap₂ ◌*◌ (sym ha) (sym hb) ∙ sym (map-mul c a b))
+              unfold DFunLike.coe in Int.cast-Injective
+              | suc n ↦ rw (one-coeff-eq_of_pos _ _ _ (Nat.succ-pos n))
+              | zero ↦ rw one-coeff-zero
+              λ e. Nat.Prime.ne-zero (Fact.out {p = Nat.Primeᵖ p}) (Nat.pow-eq-zero.0 e).0,
+              ∙ ap (λ z. ⟦ map {p = p} c ⟧ z) (teichmuller-mul_aux₂ p a b)
+              ∙ ap₂ ◌*◌ (map-teichmuller_fun p c a ∙ ap (teichmuller_fun p) ha)
+              ∙ map-mul (map c) (teichmuller_fun p a) (teichmuller_fun p b)
+              ∙ sym (map-teichmuller_fun p c (a * b))
+              ≡ (teichmuller_fun p (⟦ f ⟧ r)).coeff n
+            ]));
+            in_eq (ext (elim [
+            mul-zero {M₀ = R}))
+            MvPolynomial.map-Injective (Int.cast_ring_hom ℚ)
+            obtain (Surjective.unfold (MvPolynomial.counit-Surjective R) y) λ b hb. in_eq (
+            unfold teichmuller_fun in
+            zero-pow {M₀ = R}
+            λ r. let w : WittVector p R = ⟦ teichmuller p {R = R} ⟧ r in ∣ (w, refl) ∣₁
+            → (⟦ map {p = p} f ⟧ (teichmuller_fun p r)).coeff n
+            ∙ sym (
+            ⦃invp = MvPolynomial.invertible_coe_nat R ℚ p ⦃invp = invertible_of_pos p⦄⦄ ⬝₀)
+          (fun_ext (λ n. t (x * y) n ∙ mul-pow x y (p ^ n) ∙ sym (ap₂ ◌*◌ (t x n) (t y n)))
+          (ghost_map-Bijective-of_Invertible p (MvPolynomial R ℚ)
+          (λ b _ hb. rw (ite-eq_right λ e. hb (out_eq e),
+          _ _
+          let c = MvPolynomial.counit R in
+          obtain (Surjective.unfold (MvPolynomial.counit-Surjective R) x) λ a ha.
+          Surjective.fold
+          λ z. absurd (z (Finset.mem-range.1 (Nat.succ-pos n))),
+          → ⟦ ghost_component {R = R} {p = p} n ⟧ (⟦ teichmuller p {R = R} ⟧ r) ≡ r ^ p ^ n
+        (f : R →+* S) (r : R)
+        (f : R →+* S) (r : R)
+        aeval-witt_polynomial p ℤ ((teichmuller_fun p r).coeff) n,
+        f : MvPolynomial R ℤ →+* MvPolynomial R ℚ
+        f = MvPolynomial.map {σ = R} (Int.cast_ring_hom ℚ)
+        Finset.sum-eq-single 0
+        g (suc n) = RingHom.map-zero f
+        g (suc n) = rw (zero-coeff p R (suc n)) refl
+        g : (n : ℕ)
+        g : (n : ℕ) → (⟦ teichmuller ⟧ 𝟘).coeff n ≡ (𝟘 {α = WittVector p R}).coeff n
+        g zero = refl
+        g zero = rw (zero-coeff p R zero) refl
+        hf : Injective ⟦ f ⟧
+        hf =
+        Injective.unfold
+        let t = ghost_component-teichmuller_fun p in
+        map-teichmuller_fun p f (x * y)
+        map_one'' =
+        pow-zero, one-mul {M = R}, ite-eq_left in_refl)
+        to_fun = teichmuller_fun p;
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄
+        {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄
+        → teichmuller_fun p (x * y) ≡ teichmuller_fun p x * teichmuller_fun p y
+        → teichmuller_fun p (x * y) ≡ teichmuller_fun p x * teichmuller_fun p y
+        → ⟦ ghost_component {R = R} {p = p} n ⟧ (teichmuller_fun p r) ≡ r ^ p ^ n
+        → ⟦ map {p = p} f ⟧ (teichmuller_fun p r) ≡ teichmuller_fun p (⟦ f ⟧ r)
+        → ⟦ map {p = p} f ⟧ (⟦ teichmuller p {R = R} ⟧ r) ≡ ⟦ teichmuller p {R = S} ⟧ (⟦ f ⟧ r)
+        ∙ ap (teichmuller_fun p) (map-mul f x y)
+        ∙ sym (ap₂ ◌*◌ (map-teichmuller_fun p f x) (map-teichmuller_fun p f y))
+        ∙ sym (map-mul (map f) _ _))
+        ∙ teichmuller-mul_aux₁ (⟦ f ⟧ x) (⟦ f ⟧ y)
+      (p : ℕ) {R : Type ℓ} ⦃rR : CommRing R⦄ (r : R) → WittVector p R
+      -- showing that the latter is surjective.
+      -- The `n`-th ghost component of `teichmuller p r` is `r ^ p ^ n`.
+      -- The Teichmüller lift is set-theoretically right inverse to the constant coefficient map,
+      constant_coeff, ghost_component, map, map_fun
+      constant_coeff-Surjective =
+      ext, one-coeff-eq_of_pos, one-coeff-zero, zero-coeff
+      ghost_component-teichmuller r n = ghost_component-teichmuller_fun p r n
+      ghost_component_apply, ghost_map, ghost_map-Bijective-of_Invertible, map-Injective
+      map_mul'' = λ x y.
+      pub constant_coeff-Surjective : Surjective ⟦ constant_coeff {R = R} {p = p} ⟧
+      pub ghost_component-teichmuller : (r : R) (n : ℕ)
+      to_one_hom = record {
+      unfolding DFunLike.coe teichmuller teichmuller_fun
+      unfolding DFunLike.coe teichmuller teichmuller_fun constant_coeff
+      where
+      where
+      where
+      };
+    --
+    --
+    --    because then the ghost map is in fact an isomorphism.
+    -- ## `WittVector.teichmuller` is a monoid homomorphism
+    -- 1. We first prove it for rings `R` where `p` is invertible,
+    -- 2. After that, we derive the result for `MvPolynomial R ℤ`,
+    -- 3. and from that we can prove the result for arbitrary `R`.
+    -- `teichmuller` is a natural transformation.
+    -- But in general the ghost map is not injective.
+    -- On ghost components, it is clear that `teichmuller_fun` is a monoid homomorphism.
+    -- satisfy the ring axioms.
+    -- The `0`-th coefficient of `teichmuller p r` is `r`, and all others are `0`.
+    -- The Teichmüller lift of an element of `R` to `WittVector p R`.
+    -- This is a monoid homomorphism.
+    -- We follow the same strategy as for proving that the ring operations on `WittVector p R`
     AddMonoidAlgebra-coded, AddMonoidAlgebra-comm_ring, AddMonoidAlgebra-non_assoc_semiring
-from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
-from mathlib.Algebra.MvPolynomial.Invertible use MvPolynomial-invertible_coe_nat
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Algebra.Ring.Pi use Pi-non_assoc_semiring
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Logic.Basic.Fact
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Data.Int.Cast.Lemmas.Int
-from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt'
-from mathlib.Instances.Parts.Data use
     basics, fields, finsupps, linear_ordered_monoids, naturals, rationals, ring_homs
-from mathlib.Prelude.Algebra use
+    Bijectiveᵖ, Fact, Injective, Surjective, ite-eq_left, ite-eq_right, if◌then◌else◌
+    Coded, ap, ap₂, fun_ext, in_eq, in_refl, obtain, out_eq, refl, suc, sym, zero, ℕ, ℤ, 𝟘, ◌*◌,
     CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
     DivisionRing-to_ring, Finsupp-add_zero_class, Int-comm_ring, Int-comm_semiring,
+    ghost_component-teichmuller_fun : ⦃rR : CommRing R⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄ (r : R) (n : ℕ)
+    ghost_component-teichmuller_fun r n = rw (ghost_component_apply {R = R} n (teichmuller_fun p r),
+    map-mul, mul-pow, mul-zero, one-mul, pow-zero, zero-pow, ◌→*◌, ◌→+*◌
+    map-teichmuller f r = map-teichmuller_fun p f r
+    map-teichmuller_fun f r = ext g
+    mod _ ⦃rR : CommRing R⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
     MonoidHom-fun_like-coe, MulOne-to_mul, MulOne-to_one, NeZero-of_gt',
     NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_non_unital_non_assoc_semiring,
     Pi-has_mul, Ring-to_int_algebra, Semiring-to_add_comm_monoid, Semiring-to_monoid_with_zero,
-    map-mul, mul-pow, mul-zero, one-mul, pow-zero, zero-pow, ◌→*◌, ◌→+*◌
-from mathlib.Prelude.Base use
-    Coded, ap, ap₂, fun_ext, in_eq, in_refl, obtain, out_eq, refl, suc, sym, zero, ℕ, ℤ, 𝟘, ◌*◌,
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero
+    pub map-teichmuller {κ} :
+    pub map-teichmuller_fun {κ} :
+    pub teichmuller-coeff-pos : (r : R) (n : ℕ) → 0 < n → (⟦ teichmuller ⟧ r).coeff n ≡ 𝟘
+    pub teichmuller-coeff-zero : (r : R) → (⟦ teichmuller ⟧ r).coeff 0 ≡ r
+    pub teichmuller-mul_aux₂ : (x y : MvPolynomial R ℤ)
+    pub teichmuller-zero : ⟦ teichmuller ⟧ 𝟘 ≡ 𝟘
+    teichmuller = record {
+    teichmuller-coeff-pos r (suc n) h = refl
+    teichmuller-coeff-pos r zero h = let c : ⊥ = omega nat_arith in absurd c
+    teichmuller-coeff-zero r = refl
+    teichmuller-mul_aux₁ : (x y : MvPolynomial R ℚ)
+    teichmuller-mul_aux₁ x y =
+    teichmuller-mul_aux₂ x y = Injective.unfold (map-Injective f hf) _ _ (
+    teichmuller-zero = ext g
+    unfoldable pub teichmuller : R →* WittVector p R
+    unfolding Bijectiveᵖ DFunLike.coe Pi.eval_monoid_hom Pi.eval_ring_hom ghost_component
+    unfolding DFunLike.coe teichmuller teichmuller_fun
+    unfolding DFunLike.coe teichmuller teichmuller_fun
+    unfolding DFunLike.coe teichmuller teichmuller_fun
+    unfolding DFunLike.coe teichmuller teichmuller_fun
+    unfolding DFunLike.coe teichmuller_fun map map_fun mk
+    unfolding Nat.pow Nat.sub teichmuller_fun
+    WittVector.teichmuller-coeff-pos, WittVector.ghost_component-teichmuller)
+    }
     ◌<◌, ◌^◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝₀, ⟦◌⟧
+  -- The `0`-th coefficient of `teichmuller_fun p r` is `r`, and all others are `0`.
+  -- The underlying function of the monoid hom `WittVector.teichmuller`.
+  mod _ {ℓ} (p : ℕ) {R : Type ℓ} ⦃cR : Coded R⦄ where
+  mod _ {ℓ} (p : ℕ) {R : Type ℓ} ⦃cR : Coded R⦄ where
+  mod _ {ℓ} (p : ℕ) {R : Type ℓ} ⦃cR : Coded R⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
+  mod _ {ℓ} (p : ℕ) {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use pow-eq-zero
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-single
+  pub from mathlib.Algebra.MvPolynomial.Counit.MvPolynomial use counit, counit-Surjective
+  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use map, map-Injective
+  pub from mathlib.Algebra.MvPolynomial.Invertible.MvPolynomial use invertible_coe_nat
+  pub from mathlib.Data.Finset.Range.Finset use mem-range
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
+  pub from mathlib.RingTheory.WittVector.Basic.WittVector use
+  pub from mathlib.RingTheory.WittVector.Defs.WittVector use
+  pub mod Prime where
+  teichmuller_fun p r = record { coeff = λ n. if n ≡ᵖ 0 then r else 𝟘 }
+  unfoldable pub from mathlib.Algebra.Group.Pi.Lemmas.Pi use eval_monoid_hom
+  unfoldable pub from mathlib.Algebra.Ring.Pi.Pi use eval_ring_hom
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, sub
+  unfoldable pub from mathlib.RingTheory.WittVector.Basic.WittVector use
+  unfoldable pub from mathlib.RingTheory.WittVector.Defs.WittVector use mk
+  unfoldable pub teichmuller_fun {ℓ} :
+--
+--
+--
+--
+--
+--
+--
+--   the `n`-th ghost component of `WittVector.teichmuller p r` is `r ^ p ^ n`.
+-- # Teichmüller lifts
+-- ## Main declarations
+-- ## References
+-- * [Commelin and Lewis, *Formalizing the Ring of Witt Vectors*][CL21]
+-- * [Hazewinkel, *Witt Vectors*][Haze09]
+-- - `WittVector.ghost_component-teichmuller`:
+-- - `WittVector.map-teichmuller`: `WittVector.teichmuller` is a natural transformation.
+-- - `WittVector.teichmuller`: the Teichmuller map.
+-- Authors: Johan Commelin
+-- Copyright (c) 2020 Johan Commelin. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- R` as the `0`-th component of a Witt vector whose other coefficients are `0`.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file defines `WittVector.teichmuller`, a monoid hom `R →* WittVector p R`, which embeds `r :
+-- ── rulesets
+from mathlib.Algebra.Arithmetic.Rat use ℚ
+from mathlib.Algebra.CharP.Invertible use invertible_of_pos
+from mathlib.Algebra.MonoidAlgebra.Defs use
+from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial
+from mathlib.Algebra.MvPolynomial.Invertible use MvPolynomial-invertible_coe_nat
+from mathlib.Algebra.Ring.Pi use Pi-non_assoc_semiring
+from mathlib.Data.Nat.Prime.Defs use Nat-Prime-one_lt'
+from mathlib.Instances.Parts.Data use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
 from mathlib.Prelude.Basic use
-    Bijectiveᵖ, Fact, Injective, Surjective, ite-eq_left, ite-eq_right, if◌then◌else◌
 from mathlib.RingTheory.WittVector.Basic use WittVector-comm_ring
 from mathlib.RingTheory.WittVector.Defs use WittVector, WittVector-coded
 from mathlib.RingTheory.WittVector.WittPolynomial use aeval-witt_polynomial
 from mathlib.Solve.Omega use nat_arith
 mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-eq-single
-  pub from mathlib.Data.Finset.Range.Finset use mem-range
 mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.Counit.MvPolynomial use counit, counit-Surjective
-  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use map, map-Injective
-  pub from mathlib.Algebra.MvPolynomial.Invertible.MvPolynomial use invertible_coe_nat
-
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use pow-eq-zero
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use succ-pos
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Primeᵖ
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, sub
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero
-
 mod Pi where
-  unfoldable pub from mathlib.Algebra.Group.Pi.Lemmas.Pi use eval_monoid_hom
-  unfoldable pub from mathlib.Algebra.Ring.Pi.Pi use eval_ring_hom
-
 pub mod WittVector where
-  pub from mathlib.RingTheory.WittVector.Basic.WittVector use
-      ghost_component_apply, ghost_map, ghost_map-Bijective-of_Invertible, map-Injective
-  pub from mathlib.RingTheory.WittVector.Defs.WittVector use
-      ext, one-coeff-eq_of_pos, one-coeff-zero, zero-coeff
-  unfoldable pub from mathlib.RingTheory.WittVector.Basic.WittVector use
-      constant_coeff, ghost_component, map, map_fun
-  unfoldable pub from mathlib.RingTheory.WittVector.Defs.WittVector use mk
-
 pub mod WittVector where
-  -- The underlying function of the monoid hom `WittVector.teichmuller`.
-  -- The `0`-th coefficient of `teichmuller_fun p r` is `r`, and all others are `0`.
-  unfoldable pub teichmuller_fun {ℓ} :
-      (p : ℕ) {R : Type ℓ} ⦃rR : CommRing R⦄ (r : R) → WittVector p R
-  teichmuller_fun p r = record { coeff = λ n. if n ≡ᵖ 0 then r else 𝟘 }
-
-  mod _ {ℓ} (p : ℕ) {R : Type ℓ} ⦃cR : Coded R⦄ where
-    -- ## `WittVector.teichmuller` is a monoid homomorphism
-    --
-    -- On ghost components, it is clear that `teichmuller_fun` is a monoid homomorphism.
-    -- But in general the ghost map is not injective.
-    -- We follow the same strategy as for proving that the ring operations on `WittVector p R`
-    -- satisfy the ring axioms.
-    --
-    -- 1. We first prove it for rings `R` where `p` is invertible,
-    --    because then the ghost map is in fact an isomorphism.
-    -- 2. After that, we derive the result for `MvPolynomial R ℤ`,
-    -- 3. and from that we can prove the result for arbitrary `R`.
-
-    ghost_component-teichmuller_fun : ⦃rR : CommRing R⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄ (r : R) (n : ℕ)
-        → ⟦ ghost_component {R = R} {p = p} n ⟧ (teichmuller_fun p r) ≡ r ^ p ^ n
-    unfolding Nat.pow Nat.sub teichmuller_fun
-    ghost_component-teichmuller_fun r n = rw (ghost_component_apply {R = R} n (teichmuller_fun p r),
-        aeval-witt_polynomial p ℤ ((teichmuller_fun p r).coeff) n,
-        Finset.sum-eq-single 0
-          (λ b _ hb. rw (ite-eq_right λ e. hb (out_eq e),
-            zero-pow {M₀ = R}
-              λ e. Nat.Prime.ne-zero (Fact.out {p = Nat.Primeᵖ p}) (Nat.pow-eq-zero.0 e).0,
-            mul-zero {M₀ = R}))
-          λ z. absurd (z (Finset.mem-range.1 (Nat.succ-pos n))),
-        pow-zero, one-mul {M = R}, ite-eq_left in_refl)
-
-    pub map-teichmuller_fun {κ} :
-        {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        (f : R →+* S) (r : R)
-        → ⟦ map {p = p} f ⟧ (teichmuller_fun p r) ≡ teichmuller_fun p (⟦ f ⟧ r)
-    unfolding DFunLike.coe teichmuller_fun map map_fun mk
-    map-teichmuller_fun f r = ext g
-      where
-        g : (n : ℕ)
-            → (⟦ map {p = p} f ⟧ (teichmuller_fun p r)).coeff n
-              ≡ (teichmuller_fun p (⟦ f ⟧ r)).coeff n
-        g zero = refl
-        g (suc n) = RingHom.map-zero f
-
-  mod _ {ℓ} (p : ℕ) {R : Type ℓ} ⦃cR : Coded R⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    teichmuller-mul_aux₁ : (x y : MvPolynomial R ℚ)
-        → teichmuller_fun p (x * y) ≡ teichmuller_fun p x * teichmuller_fun p y
-    unfolding Bijectiveᵖ DFunLike.coe Pi.eval_monoid_hom Pi.eval_ring_hom ghost_component
-    teichmuller-mul_aux₁ x y =
-        let t = ghost_component-teichmuller_fun p in
-        Injective.unfold
-          (ghost_map-Bijective-of_Invertible p (MvPolynomial R ℚ)
-            ⦃invp = MvPolynomial.invertible_coe_nat R ℚ p ⦃invp = invertible_of_pos p⦄⦄ ⬝₀)
-          _ _
-          (fun_ext (λ n. t (x * y) n ∙ mul-pow x y (p ^ n) ∙ sym (ap₂ ◌*◌ (t x n) (t y n)))
-            ∙ sym (
-                map-mul {M = WittVector p (MvPolynomial R ℚ)}
-                  {F = WittVector p (MvPolynomial R ℚ) →+* (ℕ → MvPolynomial R ℚ)} ghost_map _ _))
-
-    pub teichmuller-mul_aux₂ : (x y : MvPolynomial R ℤ)
-        → teichmuller_fun p (x * y) ≡ teichmuller_fun p x * teichmuller_fun p y
-    teichmuller-mul_aux₂ x y = Injective.unfold (map-Injective f hf) _ _ (
-        map-teichmuller_fun p f (x * y)
-        ∙ ap (teichmuller_fun p) (map-mul f x y)
-        ∙ teichmuller-mul_aux₁ (⟦ f ⟧ x) (⟦ f ⟧ y)
-        ∙ sym (ap₂ ◌*◌ (map-teichmuller_fun p f x) (map-teichmuller_fun p f y))
-        ∙ sym (map-mul (map f) _ _))
-      where
-        f : MvPolynomial R ℤ →+* MvPolynomial R ℚ
-        f = MvPolynomial.map {σ = R} (Int.cast_ring_hom ℚ)
-
-        hf : Injective ⟦ f ⟧
-        hf =
-            MvPolynomial.map-Injective (Int.cast_ring_hom ℚ)
-              unfold DFunLike.coe in Int.cast-Injective
-
-  mod _ {ℓ} (p : ℕ) {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-    -- The Teichmüller lift of an element of `R` to `WittVector p R`.
-    -- The `0`-th coefficient of `teichmuller p r` is `r`, and all others are `0`.
-    -- This is a monoid homomorphism.
-    unfoldable pub teichmuller : R →* WittVector p R
-    teichmuller = record {
-      to_one_hom = record {
-        to_fun = teichmuller_fun p;
-        map_one'' =
-            unfold teichmuller_fun in
-            in_eq (ext (elim [
-              | zero ↦ rw one-coeff-zero
-              | suc n ↦ rw (one-coeff-eq_of_pos _ _ _ (Nat.succ-pos n))
-            ]));
-      };
-      map_mul'' = λ x y.
-          let c = MvPolynomial.counit R in
-          obtain (Surjective.unfold (MvPolynomial.counit-Surjective R) x) λ a ha.
-            obtain (Surjective.unfold (MvPolynomial.counit-Surjective R) y) λ b hb. in_eq (
-              ap (teichmuller_fun p) (ap₂ ◌*◌ (sym ha) (sym hb) ∙ sym (map-mul c a b))
-              ∙ sym (map-teichmuller_fun p c (a * b))
-              ∙ ap (λ z. ⟦ map {p = p} c ⟧ z) (teichmuller-mul_aux₂ p a b)
-              ∙ map-mul (map c) (teichmuller_fun p a) (teichmuller_fun p b)
-              ∙ ap₂ ◌*◌ (map-teichmuller_fun p c a ∙ ap (teichmuller_fun p) ha)
-                  (map-teichmuller_fun p c b ∙ ap (teichmuller_fun p) hb));
-    }
-
-    pub teichmuller-coeff-zero : (r : R) → (⟦ teichmuller ⟧ r).coeff 0 ≡ r
-    unfolding DFunLike.coe teichmuller teichmuller_fun
-    teichmuller-coeff-zero r = refl
-
-    pub teichmuller-coeff-pos : (r : R) (n : ℕ) → 0 < n → (⟦ teichmuller ⟧ r).coeff n ≡ 𝟘
-    unfolding DFunLike.coe teichmuller teichmuller_fun
-    teichmuller-coeff-pos r zero h = let c : ⊥ = omega nat_arith in absurd c
-    teichmuller-coeff-pos r (suc n) h = refl
-
-    pub teichmuller-zero : ⟦ teichmuller ⟧ 𝟘 ≡ 𝟘
-    unfolding DFunLike.coe teichmuller teichmuller_fun
-    teichmuller-zero = ext g
-      where
-        g : (n : ℕ) → (⟦ teichmuller ⟧ 𝟘).coeff n ≡ (𝟘 {α = WittVector p R}).coeff n
-        g zero = rw (zero-coeff p R zero) refl
-        g (suc n) = rw (zero-coeff p R (suc n)) refl
-
-  mod _ {ℓ} (p : ℕ) {R : Type ℓ} ⦃cR : Coded R⦄ where
-    -- `teichmuller` is a natural transformation.
-    pub map-teichmuller {κ} :
-        {S : Type κ} ⦃cS : Coded S⦄ ⦃rR : CommRing R⦄ ⦃rS : CommRing S⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄
-        (f : R →+* S) (r : R)
-        → ⟦ map {p = p} f ⟧ (⟦ teichmuller p {R = R} ⟧ r) ≡ ⟦ teichmuller p {R = S} ⟧ (⟦ f ⟧ r)
-    unfolding DFunLike.coe teichmuller teichmuller_fun
-    map-teichmuller f r = map-teichmuller_fun p f r
-
-    mod _ ⦃rR : CommRing R⦄ ⦃hp : Fact (Nat.Primeᵖ p)⦄ where
-      -- The `n`-th ghost component of `teichmuller p r` is `r ^ p ^ n`.
-      pub ghost_component-teichmuller : (r : R) (n : ℕ)
-          → ⟦ ghost_component {R = R} {p = p} n ⟧ (⟦ teichmuller p {R = R} ⟧ r) ≡ r ^ p ^ n
-      unfolding DFunLike.coe teichmuller teichmuller_fun
-      ghost_component-teichmuller r n = ghost_component-teichmuller_fun p r n
-
-      -- The Teichmüller lift is set-theoretically right inverse to the constant coefficient map,
-      -- showing that the latter is surjective.
-      pub constant_coeff-Surjective : Surjective ⟦ constant_coeff {R = R} {p = p} ⟧
-      unfolding DFunLike.coe teichmuller teichmuller_fun constant_coeff
-      constant_coeff-Surjective =
-          Surjective.fold
-            λ r. let w : WittVector p R = ⟦ teichmuller p {R = R} ⟧ r in ∣ (w, refl) ∣₁
-
--- ── rulesets
 pub ruleset simps = (WittVector.teichmuller-zero, WittVector.map-teichmuller,
-    WittVector.teichmuller-coeff-pos, WittVector.ghost_component-teichmuller)
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Data.Int.Cast.Lemmas.Int

@@ -1,51 +1,183 @@
+
+
+
+
+
+
+
+
+
+
+
+
+              (VmxGuest-deliverVirtual (record g { deepWait = none }) stopped)
+            (record { kind = int1; vector = vector; errorCode = none; exceptionClass = benign }))
+          (injected
+          else otherwise
+          next
+          then VmxGuest-throughApic g VmxGuest-Operation.other
+        else do Vme-deliver vector; clearResumeFlag
+        errorCode = none;
+        exceptionClass = benign;
+        kind = InjectedKind.nmi;
+        persist λ r. record r { interruptShadow = InterruptShadow.none }
+        then Delivery.enter (software interrupt vector)
+        UserDelivery.process (if Vmcs-inState g.vmcs halted then some Stop.halted else none)
+        UserDelivery.process stopped
+        vector = VectorOf-nmi;
+        Virt-deliverSoftware
+        VmxGuest-persistGuest (← VmxGuest-changingApic next (VmxGuest-endNotification next))
+      (Exception.debug (if g.stepTrap then DebugCause.singleStep else DebugCause.memory))
+      (maybe (exitFor VmxExit.busLock))
+      (maybe (interruptFor VmxExit.nmiWindow))
+      [ VirtualApic.eoi, VirtualApic.eoi + 4 ]
+      do Virt-vmExit (vmx (← VmxGuest-timeoutExit g (Virt-ExitContext-start active)))
+      else do
+      else do VmxGuest-persistGuest next; Delivery.run e
+      else injected (record {
+      if blocks
+      if due
+      let due = VmxGuest-takesInterruptWindow g (← regs)
+      Sem.forM (VmxGuest-finishWrite g) (List.ofOption g.apicWrite)
+      then Delivery.run (Interrupt.external vector)
+      then do
+      then Interrupt.nmi (0 # 16)
+      VmxGuest-exitIfDue g
+      }))
+    (g : VmxGuest) (stopped : Option Stop) (otherwise : Sem Unit) → Sem Unit
+    errorCode = EventWord-errorCode event;
+    exceptionClass = exceptionClass;
+    if ! (← Vme-takes vector)
+    if g.injecting then VmxGuest-throughApic g VmxGuest-Operation.other (VmxGuest-inject g) else do
+    kind = exception;
+    nestedException = EventWord-nestedException event;
+    vector = EventWord-vector event;
+    | EventKind.external ↦ VmxGuest-injectExternal g vector
+    | EventKind.nmi ↦ VmxGuest-injectNmi g
+    | hardwareException ↦ VmxGuest-injectException event
+    | other ↦ Virt-deliverSoftware (software systemCall vector) next
+    | privilegedException ↦
+    | reserved ↦ stuck Unmodelled.system
+    | softwareException ↦ Virt-deliverSoftware (software trap vector) next
+    | softwareInterrupt ↦ VmxGuest-injectInt vector next
+    «data» = Vmcs.get g.vmcs injectedData;
+  ]
+  counts ← showsIf injectedControlFaultCounts (vector == 21)
+  DebugCause, Exception, ExceptionClass-ofVector, InjectedKind, Interrupt, Regs-notifiedBy,
+  debugTrapsInexact, injectedControlFaultCounts, injectedNmiBlocks, notificationHidesRequest,
+  Delivery.afterHiddenExit
+  Delivery.run (
+  Delivery.run (injected (record {
+  elim (EventWord-kind event) [
+  ended ← VmxGuest-endService g
+  EventWord, EventWord-errorCode, EventWord-kind, EventWord-nestedException, EventWord-vector,
+  exceptionClass ← VmxGuest-injectedClass (Bits.toNat (EventWord-vector event))
+  hardwareException, other, privilegedException, reserved, softwareException, softwareInterrupt,
+  hidden ← anyBoolIf (vector == 20 && CpuModel-has (← cpu) Feature.hypervisor)
+  if ! Regs-notifiedBy (← regs) (Interrupt.external vector)
+  if Regs-notifiedBy (← regs) e
+  let blocks = virtual || (← showsIf injectedNmiBlocks (! (virtual || (← regs).cr4.fred)))
+  let e = Interrupt.external (VmxGuest-rvi g)
+  let event = Vmcs-injected g.vmcs
+  let exitFor : Nat → Sem Unit = λ code. Virt-vmExit (vmx (VmxExit.plain code))
+  let extra : InjectedData = record {
+  let interruptFor : Nat → Sem Unit = λ code. do Delivery.afterHiddenExit; exitFor code
+  let next = record g { apicWrite = none }
+  let next = Size32Up-wrap (Regs-addressWidth r) (r.rip + Vmcs.get g.vmcs injectedLength)
+  let used = vector <ᵇ 20 || (vector == 20 && VmxSupport.hasField (← cpu).vmx eptpIndex)
+  let vector = EventWord-vector event
+  let virtual = Vmcs-has g.vmcs VmxControl.virtualNmis
+  modifyRegs λ r. record r { rip = next; interruptShadow = InterruptShadow.none }
+  modifyRegs λ s. record s { rip = next; interruptShadow = InterruptShadow.none }
+  Nat, Option, [], addBits, addNat, eqNat, false, none, some, !◌, if◌then◌else◌, ◌#◌, ◌&&◌, ◌+◌,
+  next ← VmxGuest-changingApic g (VmxGuest-takeRequested g)
+  notifyHost (GuestNotice.delivering (software interrupt vector) next)
+  pure (if (← shows notificationHidesRequest) then ended else VmxGuest-evaluate ended)
+  pure (if used || counts || hidden then ExceptionClass-ofVector vector else benign)
+  r ← regs
+  r ← regs
+  raiseIf (VmxGuest-trapDue g r)
+  Sem, anyBoolIf, cpu, maySkip, maybe, modifyRegs, notifyHost, persist, pure, raiseIf, regs, shows,
+  Sem.forM (λ x. maySkip (VirtualApic.write (VmxGuest-apic g) x (0 # 32)))
+  Sem.forM (λ x. Virt-vmExit (vmx x)) (List.ofOption g.trapExit)
+  showsIf, stuck, when, ◌>>=◌, ◌>>◌,
+  Virt-ExitContext-start, Virt-persistVirt, Virt-resume, Virt-vmExit,
+  Virt-persistVirt λ v. record v { injected = some extra }
+  Virt-resume active
+  VmxGuest-awaitsNmiWindow, VmxGuest-nmiWindowOpen, VmxGuest-takesInterruptWindow, VmxGuest-trapDue,
+  VmxGuest-changingApic, VmxGuest-emulateWrite, VmxGuest-endService, VmxGuest-evaluate,
+  VmxGuest-mayDropNoted (record g { injecting = false })
+  VmxGuest-persistGuest (record g { injecting = false })
+  VmxGuest-rvi, VmxGuest-takeRequested,
+  VmxGuest-setGuest (← VmxGuest-changingApic next (VmxGuest-emulateWrite next offset))
+  watchingAccesses debugTrapsInexact (Delivery.enter e)
+  watchingAccesses debugTrapsInexact do
+  when (! g.delaysExits && r.interruptShadow == InterruptShadow.sti && VmxGuest-awaitsNmiWindow g r)
+  when (g.lockExit && Option.any (λ x. x.code == VmxExit.tprThreshold) g.trapExit)
+  when (Option.isSome g.deepWait) do VmxGuest-persistGuest (← VmxGuest-awoken g)
+  when (VmxGuest-nmiWindowOpen g r) (interruptFor VmxExit.nmiWindow)
+  when (VmxGuest-takesInterruptWindow g r && ! g.recognized) (interruptFor VmxExit.interruptWindow)
+  when (← VmxGuest-expired g) (interruptFor VmxExit.preemption)
+  when (← VmxGuest-timesOut g.timeout)
+  when g.lockExit (exitFor VmxExit.busLock)
+  when g.mtfExit (exitFor VmxExit.monitorTrap)
+  }
+  }))
+  ◌==◌, ◌||◌, ◌∷◌,
+-- A notification of user interrupts is ended at once. SDM 3C 32.2.2 and 32.2.3.
+-- An event that stands for an instruction returns to `next`.
+-- Beyond SDM 3C 32.2.3, EOI and the word above it may be cleared, and the next request is
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- hypervisor may hide. Vector 21 may be contributory.
+-- IOPL is not checked.
 -- Mirrors the Lean file of the same name.
+-- Most urgent first. The exits for a bus lock and for the TPR threshold are not ranked.
+-- SPDX-License-Identifier: Apache-2.0
+-- usually seen at once.
+-- Vectors above 20 are benign, and so is 20 where #VE does not exist (SDM 3C 29.6.1.1), which a
 -- What a guest is owed between instructions. SDM 3C 28.2, 28.5, 29.6 and 29.7.
+unfoldable pub Virt-deliverSoftware : (e : Interrupt) (next : Bits 64) → Sem Unit
+unfoldable pub VmxGuest-boundary :
+unfoldable pub VmxGuest-deliverVirtual : (g : VmxGuest) (stopped : Option Stop) → Sem Unit
+unfoldable pub VmxGuest-endNotification : (g : VmxGuest) → Sem VmxGuest
+unfoldable pub VmxGuest-exitIfDue : (g : VmxGuest) → Sem Unit
+unfoldable pub VmxGuest-finishWrite : (g : VmxGuest) (offset : Nat) → Sem Unit
+unfoldable pub VmxGuest-inject : (g : VmxGuest) → Sem Unit
+unfoldable pub VmxGuest-injectedClass : (vector : Nat) → Sem ExceptionClass
+unfoldable pub VmxGuest-injectException : (event : EventWord) → Sem Unit
+unfoldable pub VmxGuest-injectExternal : (g : VmxGuest) (vector : Bits 8) → Sem Unit
+unfoldable pub VmxGuest-injectInt : (vector : Bits 8) (next : Bits 64) → Sem Unit
+unfoldable pub VmxGuest-injectNmi : (g : VmxGuest) → Sem Unit
 use X86.Base.Address.{Size32Up-wrap}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
 use X86.Base.Prelude.{compareNat, ◌<ᵇ◌}
 use X86.Config.Choice.Choice.{
-  debugTrapsInexact, injectedControlFaultCounts, injectedNmiBlocks, notificationHidesRequest,
-}
 use X86.Config.Config.{CpuModel-has}
 use X86.Config.Feature
 use X86.Delivery.Delivery
-use X86.Delivery.EventKind.{EventKind, VectorOf-nmi}
 use X86.Delivery.EventKind.EventKind.{
-  hardwareException, other, privilegedException, reserved, softwareException, softwareInterrupt,
-}
+use X86.Delivery.EventKind.{EventKind, VectorOf-nmi}
 use X86.Delivery.UserDelivery
 use X86.Init.{
-  Nat, Option, [], addBits, addNat, eqNat, false, none, some, !◌, if◌then◌else◌, ◌#◌, ◌&&◌, ◌+◌,
-  ◌==◌, ◌||◌, ◌∷◌,
-}
 use X86.Insn.System.Virtual8086.{Vme-deliver, Vme-takes}
 use X86.Machine.Guest.GuestNotice.{GuestNotice}
 use X86.Machine.Guest.VmxRoute.{
-  VmxGuest-awaitsNmiWindow, VmxGuest-nmiWindowOpen, VmxGuest-takesInterruptWindow, VmxGuest-trapDue,
-}
 use X86.Machine.Prog.{Stop, Unmodelled}
 use X86.Msr.VmxSupport
 use X86.Sem.Breakpoint.{watchingAccesses}
 use X86.Sem.Progress.{clearResumeFlag}
 use X86.Sem.Sem
 use X86.Sem.Sem.{
-  Sem, anyBoolIf, cpu, maySkip, maybe, modifyRegs, notifyHost, persist, pure, raiseIf, regs, shows,
-  showsIf, stuck, when, ◌>>=◌, ◌>>◌,
-}
-use X86.State.Interrupt.{
-  DebugCause, Exception, ExceptionClass-ofVector, InjectedKind, Interrupt, Regs-notifiedBy,
-}
 use X86.State.Interrupt.InjectedKind.{exception, int1}
 use X86.State.Interrupt.Interrupt.{injected, software}
 use X86.State.Interrupt.SoftwareKind.{interrupt, systemCall, trap}
+use X86.State.Interrupt.{
 use X86.State.Mode.{Regs-addressWidth}
-use X86.State.Regs.{ExceptionClass, InterruptShadow, eqInterruptShadow}
 use X86.State.Regs.ExceptionClass.{benign}
-use X86.State.Virt.{InjectedData}
+use X86.State.Regs.{ExceptionClass, InterruptShadow, eqInterruptShadow}
 use X86.State.Virt.VmExit.{vmx}
+use X86.State.Virt.{InjectedData}
 use X86.State.Vmcs
 use X86.State.Vmcs.{eptpIndex, injectedData, injectedLength}
 use X86.State.VmxControl
@@ -54,164 +186,32 @@ use X86.State.VmxExit
 use X86.State.VmxState.{VmxGuest}
 use X86.Std.List
 use X86.Std.Option
-use X86.Virt.Common.{
-  EventWord, EventWord-errorCode, EventWord-kind, EventWord-nestedException, EventWord-vector,
-  Virt-ExitContext-start, Virt-persistVirt, Virt-resume, Virt-vmExit,
-}
 use X86.Virt.Common.ActivityState.{active, halted}
+use X86.Virt.Common.{
 use X86.Virt.VirtualApic
 use X86.Virt.Vmx.Apic.{
-  VmxGuest-changingApic, VmxGuest-emulateWrite, VmxGuest-endService, VmxGuest-evaluate,
-  VmxGuest-rvi, VmxGuest-takeRequested,
-}
 use X86.Virt.Vmx.ApicAccess.{VmxGuest-Operation, VmxGuest-throughApic}
 use X86.Virt.Vmx.Event.{VmxGuest-mayDropNoted, VmxGuest-timeoutExit}
 use X86.Virt.Vmx.Exit.{VmxGuest-apic}
 use X86.Virt.Vmx.Format.{Vmcs-inState, Vmcs-injected, VmxGuest-persistGuest, VmxGuest-setGuest}
 use X86.Virt.Vmx.Timer.{VmxGuest-awoken, VmxGuest-expired, VmxGuest-timesOut}
-
--- An event that stands for an instruction returns to `next`.
-unfoldable pub Virt-deliverSoftware : (e : Interrupt) (next : Bits 64) → Sem Unit
 Virt-deliverSoftware e next = do
-  modifyRegs λ r. record r { rip = next; interruptShadow = InterruptShadow.none }
-  watchingAccesses debugTrapsInexact (Delivery.enter e)
-
--- Vectors above 20 are benign, and so is 20 where #VE does not exist (SDM 3C 29.6.1.1), which a
--- hypervisor may hide. Vector 21 may be contributory.
-unfoldable pub VmxGuest-injectedClass : (vector : Nat) → Sem ExceptionClass
-VmxGuest-injectedClass vector = do
-  let used = vector <ᵇ 20 || (vector == 20 && VmxSupport.hasField (← cpu).vmx eptpIndex)
-  counts ← showsIf injectedControlFaultCounts (vector == 21)
-  hidden ← anyBoolIf (vector == 20 && CpuModel-has (← cpu) Feature.hypervisor)
-  pure (if used || counts || hidden then ExceptionClass-ofVector vector else benign)
-
-unfoldable pub VmxGuest-injectException : (event : EventWord) → Sem Unit
-VmxGuest-injectException event = do
-  exceptionClass ← VmxGuest-injectedClass (Bits.toNat (EventWord-vector event))
-  Delivery.run (injected (record {
-    kind = exception;
-    vector = EventWord-vector event;
-    errorCode = EventWord-errorCode event;
-    exceptionClass = exceptionClass;
-  }))
-
-unfoldable pub VmxGuest-injectExternal : (g : VmxGuest) (vector : Bits 8) → Sem Unit
-VmxGuest-injectExternal g vector = do
-  if ! Regs-notifiedBy (← regs) (Interrupt.external vector)
-      then Delivery.run (Interrupt.external vector)
-      else do
-        persist λ r. record r { interruptShadow = InterruptShadow.none }
-        UserDelivery.process (if Vmcs-inState g.vmcs halted then some Stop.halted else none)
-
-unfoldable pub VmxGuest-injectNmi : (g : VmxGuest) → Sem Unit
-VmxGuest-injectNmi g = do
-  let virtual = Vmcs-has g.vmcs VmxControl.virtualNmis
-  let blocks = virtual || (← showsIf injectedNmiBlocks (! (virtual || (← regs).cr4.fred)))
-  Delivery.run (
-      if blocks
-      then Interrupt.nmi (0 # 16)
-      else injected (record {
-        kind = InjectedKind.nmi;
-        vector = VectorOf-nmi;
-        errorCode = none;
-        exceptionClass = benign;
-      }))
-
--- IOPL is not checked.
-unfoldable pub VmxGuest-injectInt : (vector : Bits 8) (next : Bits 64) → Sem Unit
-VmxGuest-injectInt vector next = do
-  notifyHost (GuestNotice.delivering (software interrupt vector) next)
-  modifyRegs λ s. record s { rip = next; interruptShadow = InterruptShadow.none }
-  watchingAccesses debugTrapsInexact do
-    if ! (← Vme-takes vector)
-        then Delivery.enter (software interrupt vector)
-        else do Vme-deliver vector; clearResumeFlag
-
-unfoldable pub VmxGuest-inject : (g : VmxGuest) → Sem Unit
-VmxGuest-inject g = do
-  let event = Vmcs-injected g.vmcs
-  let vector = EventWord-vector event
-  r ← regs
-  let next = Size32Up-wrap (Regs-addressWidth r) (r.rip + Vmcs.get g.vmcs injectedLength)
-  let extra : InjectedData = record {
-    «data» = Vmcs.get g.vmcs injectedData;
-    nestedException = EventWord-nestedException event;
-  }
-  VmxGuest-persistGuest (record g { injecting = false })
-  VmxGuest-mayDropNoted (record g { injecting = false })
-  Virt-persistVirt λ v. record v { injected = some extra }
-  elim (EventWord-kind event) [
-    | EventKind.external ↦ VmxGuest-injectExternal g vector
-    | reserved ↦ stuck Unmodelled.system
-    | EventKind.nmi ↦ VmxGuest-injectNmi g
-    | hardwareException ↦ VmxGuest-injectException event
-    | softwareInterrupt ↦ VmxGuest-injectInt vector next
-    | privilegedException ↦
-        Virt-deliverSoftware
-          (injected
-            (record { kind = int1; vector = vector; errorCode = none; exceptionClass = benign }))
-          next
-    | softwareException ↦ Virt-deliverSoftware (software trap vector) next
-    | other ↦ Virt-deliverSoftware (software systemCall vector) next
-  ]
-
--- Most urgent first. The exits for a bus lock and for the TPR threshold are not ranked.
-unfoldable pub VmxGuest-exitIfDue : (g : VmxGuest) → Sem Unit
-VmxGuest-exitIfDue g = do
-  r ← regs
-  let exitFor : Nat → Sem Unit = λ code. Virt-vmExit (vmx (VmxExit.plain code))
-  let interruptFor : Nat → Sem Unit = λ code. do Delivery.afterHiddenExit; exitFor code
-  when (Option.isSome g.deepWait) do VmxGuest-persistGuest (← VmxGuest-awoken g)
-  when (g.lockExit && Option.any (λ x. x.code == VmxExit.tprThreshold) g.trapExit)
-      (maybe (exitFor VmxExit.busLock))
-  Sem.forM (λ x. Virt-vmExit (vmx x)) (List.ofOption g.trapExit)
-  when g.lockExit (exitFor VmxExit.busLock)
-  when g.mtfExit (exitFor VmxExit.monitorTrap)
-  raiseIf (VmxGuest-trapDue g r)
-      (Exception.debug (if g.stepTrap then DebugCause.singleStep else DebugCause.memory))
-  when (← VmxGuest-timesOut g.timeout)
-      do Virt-vmExit (vmx (← VmxGuest-timeoutExit g (Virt-ExitContext-start active)))
-  when (← VmxGuest-expired g) (interruptFor VmxExit.preemption)
-  when (VmxGuest-nmiWindowOpen g r) (interruptFor VmxExit.nmiWindow)
-  when (! g.delaysExits && r.interruptShadow == InterruptShadow.sti && VmxGuest-awaitsNmiWindow g r)
-      (maybe (interruptFor VmxExit.nmiWindow))
-  when (VmxGuest-takesInterruptWindow g r && ! g.recognized) (interruptFor VmxExit.interruptWindow)
-
--- Beyond SDM 3C 32.2.3, EOI and the word above it may be cleared, and the next request is
--- usually seen at once.
-unfoldable pub VmxGuest-endNotification : (g : VmxGuest) → Sem VmxGuest
-VmxGuest-endNotification g = do
-  Sem.forM (λ x. maySkip (VirtualApic.write (VmxGuest-apic g) x (0 # 32)))
-      [ VirtualApic.eoi, VirtualApic.eoi + 4 ]
-  ended ← VmxGuest-endService g
-  pure (if (← shows notificationHidesRequest) then ended else VmxGuest-evaluate ended)
-
--- A notification of user interrupts is ended at once. SDM 3C 32.2.2 and 32.2.3.
-unfoldable pub VmxGuest-deliverVirtual : (g : VmxGuest) (stopped : Option Stop) → Sem Unit
-VmxGuest-deliverVirtual g stopped = do
-  let e = Interrupt.external (VmxGuest-rvi g)
-  Delivery.afterHiddenExit
-  next ← VmxGuest-changingApic g (VmxGuest-takeRequested g)
-  if Regs-notifiedBy (← regs) e
-      then do
-        VmxGuest-persistGuest (← VmxGuest-changingApic next (VmxGuest-endNotification next))
-        UserDelivery.process stopped
-      else do VmxGuest-persistGuest next; Delivery.run e
-
-unfoldable pub VmxGuest-finishWrite : (g : VmxGuest) (offset : Nat) → Sem Unit
-VmxGuest-finishWrite g offset = do
-  let next = record g { apicWrite = none }
-  VmxGuest-setGuest (← VmxGuest-changingApic next (VmxGuest-emulateWrite next offset))
-  Virt-resume active
-
-unfoldable pub VmxGuest-boundary :
-    (g : VmxGuest) (stopped : Option Stop) (otherwise : Sem Unit) → Sem Unit
 VmxGuest-boundary g stopped otherwise =
-    if g.injecting then VmxGuest-throughApic g VmxGuest-Operation.other (VmxGuest-inject g) else do
-      let due = VmxGuest-takesInterruptWindow g (← regs)
-      Sem.forM (VmxGuest-finishWrite g) (List.ofOption g.apicWrite)
-      VmxGuest-exitIfDue g
-      if due
-          then VmxGuest-throughApic g VmxGuest-Operation.other
-              (VmxGuest-deliverVirtual (record g { deepWait = none }) stopped)
-          else otherwise
+VmxGuest-deliverVirtual g stopped = do
+VmxGuest-endNotification g = do
+VmxGuest-exitIfDue g = do
+VmxGuest-finishWrite g offset = do
+VmxGuest-inject g = do
+VmxGuest-injectedClass vector = do
+VmxGuest-injectException event = do
+VmxGuest-injectExternal g vector = do
+VmxGuest-injectInt vector next = do
+VmxGuest-injectNmi g = do
+}
+}
+}
+}
+}
+}
+}
+}

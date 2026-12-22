@@ -1,105 +1,105 @@
--- Copyright (c) 2019 Kenny Lau. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kenny Lau
--- Modified by Anthropic, 2026-12-13
---
--- # `PUnit` is a commutative group
---
--- This file collects facts about algebraic structures on the one-element type, e.g. that it is a
--- commutative ring.
 
-from mathlib.Algebra.Group.Defs use AddCommGroup, CommGroup
-use mathlib.Algebra.Group.Defs.AddCommGroup
-use mathlib.Algebra.Group.Defs.CommGroup
-from mathlib.Prelude.Base use
-    Add, Div, El, Eqᵖ, Inv, Mul, Neg, One, PUnit, Sub, Zero, in_refl, refl, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
-    ◌/◌, ◌⁻¹, ◌≐◌, ◌≡◌
-pub mod PUnit where
-  pub from mathlib.Core.Prelude.PUnit use unit
 
-pub mod PUnit where
-  pub add_comm_group-add_assoc {ℓ} :
-      PUnit {ℓ} → PUnit {ℓ} → PUnit {ℓ} → El (Eqᵖ (PUnit {ℓ}) unit unit)
-  add_comm_group-add_assoc x y z = in_refl
 
-  pub add_comm_group-zero-add {ℓ} : PUnit {ℓ} → El (Eqᵖ (PUnit {ℓ}) unit unit)
-  add_comm_group-zero-add x = in_refl
 
-  pub add_comm_group-add_comm {ℓ} : PUnit {ℓ} → PUnit {ℓ} → El (Eqᵖ (PUnit {ℓ}) unit unit)
-  add_comm_group-add_comm x y = in_refl
 
-  instance abbrev pub add_comm_group {ℓ} : AddCommGroup (PUnit {ℓ})
-  add_comm_group =
-      AddCommGroup.of_defaults ⦃zeroG = record { zero = unit }⦄
-        ⦃addG = record { add = λ _ _. unit }⦄ add_comm_group-add_assoc add_comm_group-zero-add
-        add_comm_group-zero-add ⦃negG = record { neg = λ _. unit }⦄ add_comm_group-zero-add
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         add_comm_group-add_comm
-
-  pub comm_group-inv-mul_cancel {ℓ} : PUnit {ℓ} → unit {ℓ} ≐ unit
-  comm_group-inv-mul_cancel _ = in_refl
-
-  pub comm_group-mul_assoc {ℓ} : PUnit {ℓ} → PUnit {ℓ} → PUnit {ℓ} → unit {ℓ} ≐ unit
-  comm_group-mul_assoc _ _ _ = in_refl
-
-  pub comm_group-mul_comm {ℓ} : PUnit {ℓ} → PUnit {ℓ} → unit {ℓ} ≐ unit
-  comm_group-mul_comm _ _ = in_refl
-
-  instance abbrev pub comm_group {ℓ} : CommGroup (PUnit {ℓ})
-  comm_group =
-      CommGroup.of_defaults ⦃oneG = record { one = unit }⦄ ⦃mulG = record { mul = λ _ _. unit }⦄
+        add_comm_group-zero-add ⦃negG = record { neg = λ _. unit }⦄ add_comm_group-zero-add
         comm_group-mul_assoc comm_group-inv-mul_cancel comm_group-inv-mul_cancel
+        ⦃addG = record { add = λ _ _. unit }⦄ add_comm_group-add_assoc add_comm_group-zero-add
         ⦃invG = record { inv = λ _. unit }⦄ comm_group-inv-mul_cancel comm_group-mul_comm
-
-  instance abbrev pub has_zero {ℓ} : Zero (PUnit {ℓ})
-  has_zero = record { zero = record {} }
-
-  instance abbrev pub has_one {ℓ} : One (PUnit {ℓ})
-  has_one = record { one = record {} }
-
-  instance abbrev pub has_mul {ℓ} : Mul (PUnit {ℓ})
-  has_mul = record { mul = λ _ _. record {} }
-
-  instance abbrev pub has_add {ℓ} : Add (PUnit {ℓ})
-  has_add = record { add = λ _ _. record {} }
-
-  instance abbrev pub has_div {ℓ} : Div (PUnit {ℓ})
-  has_div = record { div = λ _ _. record {} }
-
-  instance abbrev pub has_sub {ℓ} : Sub (PUnit {ℓ})
-  has_sub = record { sub = λ _ _. record {} }
-
-  instance abbrev pub has_inv {ℓ} : Inv (PUnit {ℓ})
-  has_inv = record { inv = λ _. record {} }
-
-  instance abbrev pub has_neg {ℓ} : Neg (PUnit {ℓ})
-  has_neg = record { neg = λ _. record {} }
-
-  pub one-eq {ℓ} : 𝟙 {α = PUnit {ℓ}} ≡ unit
-  one-eq = refl
-
-  pub zero-eq {ℓ} : 𝟘 {α = PUnit {ℓ}} ≡ unit
-  zero-eq = refl
-
-  pub mul-eq {ℓ} : (x y : PUnit {ℓ}) → x * y ≡ unit
-  mul-eq x y = refl
-
-  pub add-eq {ℓ} : (x y : PUnit {ℓ}) → x + y ≡ unit
-  add-eq x y = refl
-
-  pub div-eq {ℓ} : (x y : PUnit {ℓ}) → x / y ≡ unit
-  div-eq x y = refl
-
-  pub sub-eq {ℓ} : (x y : PUnit {ℓ}) → x - y ≡ unit
-  sub-eq x y = refl
-
-  pub neg-eq {ℓ} : (x : PUnit {ℓ}) → - x ≡ unit
-  neg-eq x = refl
-
-  pub inv-eq {ℓ} : (x : PUnit {ℓ}) → x ⁻¹ ≡ unit
-  inv-eq x = refl
-
-pub from PUnit use
+      AddCommGroup.of_defaults ⦃zeroG = record { zero = unit }⦄
+      CommGroup.of_defaults ⦃oneG = record { one = unit }⦄ ⦃mulG = record { mul = λ _ _. unit }⦄
+      PUnit {ℓ} → PUnit {ℓ} → PUnit {ℓ} → El (Eqᵖ (PUnit {ℓ}) unit unit)
+    Add, Div, El, Eqᵖ, Inv, Mul, Neg, One, PUnit, Sub, Zero, in_refl, refl, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
     add_comm_group as PUnit-add_comm_group, comm_group as PUnit-comm_group,
-    has_zero as PUnit-has_zero, has_one as PUnit-has_one, has_mul as PUnit-has_mul,
     has_add as PUnit-has_add, has_div as PUnit-has_div, has_sub as PUnit-has_sub,
     has_inv as PUnit-has_inv, has_neg as PUnit-has_neg
+    has_zero as PUnit-has_zero, has_one as PUnit-has_one, has_mul as PUnit-has_mul,
+    ◌/◌, ◌⁻¹, ◌≐◌, ◌≡◌
+  add-eq x y = refl
+  add_comm_group =
+  add_comm_group-add_assoc x y z = in_refl
+  add_comm_group-add_comm x y = in_refl
+  add_comm_group-zero-add x = in_refl
+  comm_group =
+  comm_group-inv-mul_cancel _ = in_refl
+  comm_group-mul_assoc _ _ _ = in_refl
+  comm_group-mul_comm _ _ = in_refl
+  div-eq x y = refl
+  has_add = record { add = λ _ _. record {} }
+  has_div = record { div = λ _ _. record {} }
+  has_inv = record { inv = λ _. record {} }
+  has_mul = record { mul = λ _ _. record {} }
+  has_neg = record { neg = λ _. record {} }
+  has_one = record { one = record {} }
+  has_sub = record { sub = λ _ _. record {} }
+  has_zero = record { zero = record {} }
+  instance abbrev pub add_comm_group {ℓ} : AddCommGroup (PUnit {ℓ})
+  instance abbrev pub comm_group {ℓ} : CommGroup (PUnit {ℓ})
+  instance abbrev pub has_add {ℓ} : Add (PUnit {ℓ})
+  instance abbrev pub has_div {ℓ} : Div (PUnit {ℓ})
+  instance abbrev pub has_inv {ℓ} : Inv (PUnit {ℓ})
+  instance abbrev pub has_mul {ℓ} : Mul (PUnit {ℓ})
+  instance abbrev pub has_neg {ℓ} : Neg (PUnit {ℓ})
+  instance abbrev pub has_one {ℓ} : One (PUnit {ℓ})
+  instance abbrev pub has_sub {ℓ} : Sub (PUnit {ℓ})
+  instance abbrev pub has_zero {ℓ} : Zero (PUnit {ℓ})
+  inv-eq x = refl
+  mul-eq x y = refl
+  neg-eq x = refl
+  one-eq = refl
+  pub add-eq {ℓ} : (x y : PUnit {ℓ}) → x + y ≡ unit
+  pub add_comm_group-add_assoc {ℓ} :
+  pub add_comm_group-add_comm {ℓ} : PUnit {ℓ} → PUnit {ℓ} → El (Eqᵖ (PUnit {ℓ}) unit unit)
+  pub add_comm_group-zero-add {ℓ} : PUnit {ℓ} → El (Eqᵖ (PUnit {ℓ}) unit unit)
+  pub comm_group-inv-mul_cancel {ℓ} : PUnit {ℓ} → unit {ℓ} ≐ unit
+  pub comm_group-mul_assoc {ℓ} : PUnit {ℓ} → PUnit {ℓ} → PUnit {ℓ} → unit {ℓ} ≐ unit
+  pub comm_group-mul_comm {ℓ} : PUnit {ℓ} → PUnit {ℓ} → unit {ℓ} ≐ unit
+  pub div-eq {ℓ} : (x y : PUnit {ℓ}) → x / y ≡ unit
+  pub from mathlib.Core.Prelude.PUnit use unit
+  pub inv-eq {ℓ} : (x : PUnit {ℓ}) → x ⁻¹ ≡ unit
+  pub mul-eq {ℓ} : (x y : PUnit {ℓ}) → x * y ≡ unit
+  pub neg-eq {ℓ} : (x : PUnit {ℓ}) → - x ≡ unit
+  pub one-eq {ℓ} : 𝟙 {α = PUnit {ℓ}} ≡ unit
+  pub sub-eq {ℓ} : (x y : PUnit {ℓ}) → x - y ≡ unit
+  pub zero-eq {ℓ} : 𝟘 {α = PUnit {ℓ}} ≡ unit
+  sub-eq x y = refl
+  zero-eq = refl
+--
+--
+-- # `PUnit` is a commutative group
+-- Authors: Kenny Lau
+-- commutative ring.
+-- Copyright (c) 2019 Kenny Lau. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file collects facts about algebraic structures on the one-element type, e.g. that it is a
+from mathlib.Algebra.Group.Defs use AddCommGroup, CommGroup
+from mathlib.Prelude.Base use
+pub from PUnit use
+pub mod PUnit where
+pub mod PUnit where
+use mathlib.Algebra.Group.Defs.AddCommGroup
+use mathlib.Algebra.Group.Defs.CommGroup

@@ -1,50 +1,50 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Gather {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.Rules.Flagging use Reads
-from Rattle.simplify.specs.Walk.Lookup use Emits
-from std.List use [], ◌∷◌
-from std.Path use ◌≡◌
 
-abbrev pub walk-bytes-masks-gather-before_last : goal.walk-bytes-masks-gather-before_last-given {0}
-walk-bytes-masks-gather-before_last = record {
-  loop-after = λ now.
-      loops.Ranged now.after-initial (λ at. now.after-initial ≤ now.after-end → at ≤ now.after-end)
+
+
+
+
         now.after λ after-at. Unit;
-}
-
-abbrev pub walk-bytes-masks-gather-impl-Side-lies_from :
-    goal.walk-bytes-masks-gather-impl-Side-lies_from-given {0}
-walk-bytes-masks-gather-impl-Side-lies_from = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
         λ k-at. (i : ℕ) → i < k-at → Reads now.w.now now.start i;
-}
-
-abbrev pub walk-bytes-masks-gather-impl-Side-numbers :
-    goal.walk-bytes-masks-gather-impl-Side-numbers-given {0}
-walk-bytes-masks-gather-impl-Side-numbers = record {
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
         λ k-at. Unit;
-}
-
-abbrev pub walk-bytes-masks-gather-mask : goal.walk-bytes-masks-gather-mask-given {0}
-walk-bytes-masks-gather-mask = record {
-  loop-after = λ now. Emits now.args.w.old now.w.old [ now.args.mask ] [ now.all ];
-  loop-after-measure = λ now. now.after;
-}
-
-abbrev pub walk-bytes-masks-gather-outcomes : goal.walk-bytes-masks-gather-outcomes-given {0}
-walk-bytes-masks-gather-outcomes = record {
-  loop-first = λ now.
       Emits now.args.w.old now.w.old [ now.args.of.mask ] [ now.all ]
+      loops.Ranged now.after-initial (λ at. now.after-initial ≤ now.after-end → at ≤ now.after-end)
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
       × (now.first % 16 ≡ 0)
       × (now.first ≤ 64);
+    goal.walk-bytes-masks-gather-impl-Side-lies_from-given {0}
+    goal.walk-bytes-masks-gather-impl-Side-numbers-given {0}
+  loop-after = λ now.
+  loop-after = λ now. Emits now.args.w.old now.w.old [ now.args.mask ] [ now.all ];
+  loop-after-measure = λ now. now.after;
+  loop-first = λ now.
   loop-first-measure = λ now. 64 - now.first;
+  loop-k = λ now.
+  loop-k = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub walk-bytes-masks-gather-before_last : goal.walk-bytes-masks-gather-before_last-given {0}
+abbrev pub walk-bytes-masks-gather-impl-Side-lies_from :
+abbrev pub walk-bytes-masks-gather-impl-Side-numbers :
+abbrev pub walk-bytes-masks-gather-mask : goal.walk-bytes-masks-gather-mask-given {0}
+abbrev pub walk-bytes-masks-gather-outcomes : goal.walk-bytes-masks-gather-outcomes-given {0}
+from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.simplify.specs.Rules.Flagging use Reads
+from Rattle.simplify.specs.Walk.Lookup use Emits
+from RattleGenerated.Prelude use ThisTarget
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌
+mod Gather {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.simplify.crate.given {𝓁} as goal
+walk-bytes-masks-gather-before_last = record {
+walk-bytes-masks-gather-impl-Side-lies_from = record {
+walk-bytes-masks-gather-impl-Side-numbers = record {
+walk-bytes-masks-gather-mask = record {
+walk-bytes-masks-gather-outcomes = record {
+}
+}
+}
+}
 }

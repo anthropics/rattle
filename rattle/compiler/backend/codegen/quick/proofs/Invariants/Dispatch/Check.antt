@@ -1,56 +1,56 @@
+
+
+
+
+
+
+              now.index;
+          (index : ℕ) → index < index-at → LeadsToStop now.plan.now now.chain now.stops.now index;
+          AreStops now.b.now now.plan.now now.stops.old
+          exit (search_of now.plan.now now.chain) now.number
+          × ((position : ℕ) → position < position-at → IsRight now.b.now now.plan.now position);
+          ≡ exit_from (search_of now.plan.now now.chain) now.number (now.chain.len - step-at)
+        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
+        now.index
+        now.index λ index-at. AreFormed now.plan.now now.chain index-at;
+        now.step
+        λ index-at.
+        λ position-at.
+        λ step-at.
+      AreStops now.b.now now.plan.now now.stops.old
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.position-initial
+      loops.Ranged now.step-initial (λ at. now.step-initial ≤ now.step-end → at ≤ now.step-end)
+      × IsOnPath (search_of now.plan.now now.chain) (program_of now.b.now) now.position;
+  loop-index = λ now.
+  loop-index = λ now.
+  loop-position = λ now.
+  loop-position = λ now.
+  loop-step = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Check {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub dispatch-check-are_formed : goal.dispatch-check-are_formed-given {0}
+abbrev pub dispatch-check-exit : goal.dispatch-check-exit-given {0}
+abbrev pub dispatch-check-find_stops : goal.dispatch-check-find_stops-given {0}
+abbrev pub dispatch-check-lead_to_stops : goal.dispatch-check-lead_to_stops-given {0}
+abbrev pub dispatch-check-may_insert : goal.dispatch-check-may_insert-given {0}
+dispatch-check-are_formed = record {
+dispatch-check-exit = record {
+dispatch-check-find_stops = record {
+dispatch-check-lead_to_stops = record {
+dispatch-check-may_insert = record {
 from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.flat.crate.given {𝓁} as goal
 from Rattle.flat.specs.Dispatching use AreFormed, AreStops, IsRight, LeadsToStop, search_of
 from Rattle.flat.specs.Passes.Inserting use IsOnPath, exit, exit_from
 from Rattle.flat.specs.View use program_of
-use Rattle.goal_lemmas.specs.Loops as loops
+from RattleGenerated.Prelude use ThisTarget
 from std.Path use ◌≡◌
-
-abbrev pub dispatch-check-are_formed : goal.dispatch-check-are_formed-given {0}
-dispatch-check-are_formed = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. AreFormed now.plan.now now.chain index-at;
+mod Check {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.flat.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops
 }
-
-abbrev pub dispatch-check-exit : goal.dispatch-check-exit-given {0}
-dispatch-check-exit = record {
-  loop-step = λ now.
-      loops.Ranged now.step-initial (λ at. now.step-initial ≤ now.step-end → at ≤ now.step-end)
-        now.step
-        λ step-at.
-          exit (search_of now.plan.now now.chain) now.number
-          ≡ exit_from (search_of now.plan.now now.chain) now.number (now.chain.len - step-at)
-              now.index;
 }
-
-abbrev pub dispatch-check-find_stops : goal.dispatch-check-find_stops-given {0}
-dispatch-check-find_stops = record {
-  loop-position = λ now.
-      AreStops now.b.now now.plan.now now.stops.old
-      × IsOnPath (search_of now.plan.now now.chain) (program_of now.b.now) now.position;
 }
-
-abbrev pub dispatch-check-lead_to_stops : goal.dispatch-check-lead_to_stops-given {0}
-dispatch-check-lead_to_stops = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          (index : ℕ) → index < index-at → LeadsToStop now.plan.now now.chain now.stops.now index;
 }
-
-abbrev pub dispatch-check-may_insert : goal.dispatch-check-may_insert-given {0}
-dispatch-check-may_insert = record {
-  loop-position = λ now.
-      loops.Ranged now.position-initial
-        (λ at. now.position-initial ≤ now.position-end → at ≤ now.position-end) now.position
-        λ position-at.
-          AreStops now.b.now now.plan.now now.stops.old
-          × ((position : ℕ) → position < position-at → IsRight now.b.now now.plan.now position);
 }

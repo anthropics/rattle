@@ -1,48 +1,48 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Lanes {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mir.specs.Meaning use operand_of, rvalue_of, ty_of
-from Rattle.mir_optimizer.crate.given {𝓁} use
+
+
+
+          counted : (length now.lanes ≡ index-at) × (index-at ≤ now.args.count);
+          counted : (length now.lanes ≡ lane-at) × (lane-at ≤ now.args.count);
+          each : AreIndices (ty_of now.args.lane) now.lanes;
+          each : FoldsInLanes (seen now.args.known.now) (rvalue_of now.args.rvalue.now) now.lanes;
+        now.index
+        now.lane
+        };
+        };
+        λ index-at. record {
+        λ lane-at. record {
+        ≡ map operand_of now.args.operands)
+      (done : List Operand) × ((done ++ map operand_of now.operands)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.lane-initial (λ at. now.lane-initial ≤ now.lane-end → at ≤ now.lane-end)
+      × EachBy IsNumber done now.numbers;
     passes-propagate-lanes-counted-given, passes-propagate-lanes-folded-given,
     passes-propagate-lanes-numbers_of-given
+  loop-index = λ now.
+  loop-lane = λ now.
+  operands = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub passes-propagate-lanes-counted : passes-propagate-lanes-counted-given {0}
+abbrev pub passes-propagate-lanes-folded : passes-propagate-lanes-folded-given {0}
+abbrev pub passes-propagate-lanes-numbers_of : passes-propagate-lanes-numbers_of-given {0}
+from native.List use length
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.mir.specs.Meaning use operand_of, rvalue_of, ty_of
+from Rattle.mir_optimizer.crate.given {𝓁} use
 from Rattle.mir_optimizer.specs.Propagating.Knowledge use AreIndices, FoldsInLanes, seen
+from RattleGenerated.Prelude use ThisTarget
 from RattleLanguage.Syntax use Operand
 from RattleMirOptimizer.Operands use EachBy
 from RattleMirOptimizer.Propagate use IsNumber
-from native.List use length
 from std.List use List, map, ◌++◌
 from std.Path use ◌≡◌
-
-abbrev pub passes-propagate-lanes-counted : passes-propagate-lanes-counted-given {0}
+mod Lanes {𝓁} ⦃this_target : ThisTarget⦄ where
 passes-propagate-lanes-counted = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. record {
-          counted : (length now.lanes ≡ index-at) × (index-at ≤ now.args.count);
-          each : AreIndices (ty_of now.args.lane) now.lanes;
-        };
-}
-
-abbrev pub passes-propagate-lanes-folded : passes-propagate-lanes-folded-given {0}
 passes-propagate-lanes-folded = record {
-  loop-lane = λ now.
-      loops.Ranged now.lane-initial (λ at. now.lane-initial ≤ now.lane-end → at ≤ now.lane-end)
-        now.lane
-        λ lane-at. record {
-          counted : (length now.lanes ≡ lane-at) × (lane-at ≤ now.args.count);
-          each : FoldsInLanes (seen now.args.known.now) (rvalue_of now.args.rvalue.now) now.lanes;
-        };
-}
-
-abbrev pub passes-propagate-lanes-numbers_of : passes-propagate-lanes-numbers_of-given {0}
 passes-propagate-lanes-numbers_of = record {
-  operands = λ now.
-      (done : List Operand) × ((done ++ map operand_of now.operands)
-        ≡ map operand_of now.args.operands)
-      × EachBy IsNumber done now.numbers;
+use Rattle.goal_lemmas.specs.Loops as loops
+}
+}
 }

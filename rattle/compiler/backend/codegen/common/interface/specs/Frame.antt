@@ -1,8 +1,111 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        (can_read permission ≡ true → readable address ≡ true)
+        × (can_write permission ≡ true → writable address ≡ true)
+      && ltb address top
+      && not (in_range (range frame.base scene.area) address)
+      (address : ℕ)
+      (address : ℕ)
+      (address : ℕ) → from ≤ address → is_spill address ≡ true → after address ≡ before address
+      (address : ℕ) → is_spill address ≡ true → readable address && writable address ≡ true
+      (address : ℕ) → start ≤ address → address < start + size → is_spill address ≡ false
+      in_range scene.host.setting.stack address
+      → (4096 ≤ address) × (address + 4096 < 2 ^ 47)
+      → (in_range setting.stack address ≡ false) × (address < 2 ^ 47)
+      → in_range scene.host.setting.stack address && ltb address top ≡ true
+      → in_range setting.stack address ≡ true
+      → is_some (setting.image.bytes address) ≡ true
+      → let permission = perm_of (memory_of space held λ _. 0) address in
+      → readable address && writable address ≡ true
+    (address : ℕ)
+    fixed = λ address. not (in_range (range frame.base scene.area) address);
+    floats = scene.floats;
+    heap = λ _. false;
+    pub is_aligned : 0 < scene.area → frame.base % 16 ≡ 0
+    pub is_inside : (scene.host.setting.stack.start ≤ frame.base) × (frame.base + scene.area < top)
+    rom = λ address. is_some (scene.host.setting.image.bytes address);
+    symbol = address_of scene.names scene.linked scene.constants;
+    → (4096 ≤ address) × (address + 4096 < 2 ^ 47)
+    → readable address || writable address ≡ true
+  -- An instruction may access what Mid holds.
+  -- The code may overwrite the stack below this.
+  -- The processor has Mid's bytes.
+  -- The rest of the frame, which neither MIR nor Mid sees.
+  abbrev pub AvoidsSpills : Held → Type 0
+  abbrev pub caller_space : Space
+  abbrev pub GrantsFrame : (readable writable : ℕ → Bool) → Type 0
+  abbrev pub GrantsSpills : (readable writable : ℕ → Bool) → Type 0
+  abbrev pub HasNoSpill : (start size : ℕ) → Type 0
+  abbrev pub is_spill : (address : ℕ) → Bool
+  abbrev pub IsWithin : Held → (readable writable : ℕ → Bool) → Type 0
+  abbrev pub KeepsSpills : (from : ℕ) (before after : Bytes) → Type 0
+  abbrev pub Shows : Bytes → CpuOf scene → Type 0
+  abbrev pub space : Space
+  abbrev pub top : ℕ
+  AvoidsSpills held = (address : ℕ) → is_spill address ≡ true → held address ≡ unmapped
+  caller_space = record {
+  GrantsFrame readable writable =
+  GrantsSpills readable writable =
+  HasNoSpill start size =
+  is_spill address =
+  IsWithin held readable writable =
+  KeepsSpills from before after =
+  pub area : ℕ
+  pub base : ℕ  -- of Mid's area
+  pub constants : ℕ
+  pub entry : ℕ  -- the first instruction of the code for Mid's function
+  pub floats : Floats  -- the processor's choices
+  pub has_bytes : (address : ℕ) → bytes address < 256
+  pub has_image : (address n : ℕ) → setting.image.bytes address ≡ some n → bytes address ≡ n
+  pub host : Host linked
+  pub image_is_apart : (address : ℕ)
+  pub linked : Linked
+  pub names : Names
+  pub record IsPlaced : Type 0 where
+  pub stack_is_mapped : (address : ℕ)
+  pub start : CpuOf scene  -- at the first instruction
+  Shows bytes cpu = (address : ℕ) → is_spill address ≡ false → cpu.bytes address ≡ bytes address
+  space = (grant (memory_of caller_space (λ _. unmapped) λ _. 0) frame.base scene.area λ _. 0).space
+  top = (core scene frame.start).register Rsp + 8 + 8 * stack_words scene.names.parameters
+  }
+-- A function's code in one thread of an executable.
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- One call's part of the stack, and the memory that Mid sees.
-
+-- SPDX-License-Identifier: Apache-2.0
+-- The part of `IsWellFormed` that doesn't mention MIR.
+-- What the code compares its stack with.
+abbrev pub AreMapped : (readable writable : ℕ → Bool) → Type 0
+abbrev pub core : (scene : Scene) → CpuOf scene → Core
+abbrev pub CpuOf : Scene → Type 0
+abbrev pub frame_at : (scene : Scene) → CpuOf scene → (base : ℕ) → Frame scene
+abbrev pub limit_of : Setting → ℕ
+abbrev pub processor_of : Scene → Processor
+AreMapped readable writable =
+core scene = core_of scene.host.chip
+CpuOf scene = Cpu scene.host.chip.Registers
+frame_at _ start base = record { start = start; base = base }
+from native.Bool use ltb
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.assembler.specs.Follows use core_of
 from Rattle.assembler.specs.Loaded use Linked
@@ -18,115 +121,12 @@ from RattleFunction.Processor use Cpu, Processor, Setting
 from RattleLanguage.Bytes use in_range, range
 from RattleLanguage.Options use is_some
 from RattleLemmas.Memory use can_read, can_write, unmapped
-from native.Bool use ltb
 from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
 from std.Option use some
 from std.Path use ◌≡◌
-
--- A function's code in one thread of an executable.
-pub record Scene : Type 1 where
-  pub linked : Linked
-  pub host : Host linked
-  pub names : Names
-  pub floats : Floats  -- the processor's choices
-  pub entry : ℕ  -- the first instruction of the code for Mid's function
-  pub constants : ℕ
-  pub area : ℕ
-
-abbrev pub processor_of : Scene → Processor
-processor_of scene = the_processor (runner_of scene.host)
-
-abbrev pub CpuOf : Scene → Type 0
-CpuOf scene = Cpu scene.host.chip.Registers
-
-abbrev pub core : (scene : Scene) → CpuOf scene → Core
-core scene = core_of scene.host.chip
-
--- What the code compares its stack with.
-abbrev pub limit_of : Setting → ℕ
 limit_of setting = setting.stack.start + reserved_stack setting.program
-
-pub record Frame (scene : Scene) : Type 0 where
-  pub start : CpuOf scene  -- at the first instruction
-  pub base : ℕ  -- of Mid's area
-
-abbrev pub frame_at : (scene : Scene) → CpuOf scene → (base : ℕ) → Frame scene
-frame_at _ start base = record { start = start; base = base }
-
 mod _ {scene : Scene} (frame : Frame scene) where
-  -- The code may overwrite the stack below this.
-  abbrev pub top : ℕ
-  top = (core scene frame.start).register Rsp + 8 + 8 * stack_words scene.names.parameters
-
-  -- The rest of the frame, which neither MIR nor Mid sees.
-  abbrev pub is_spill : (address : ℕ) → Bool
-  is_spill address =
-      in_range scene.host.setting.stack address
-      && ltb address top
-      && not (in_range (range frame.base scene.area) address)
-
-  pub record IsPlaced : Type 0 where
-    pub is_aligned : 0 < scene.area → frame.base % 16 ≡ 0
-    pub is_inside : (scene.host.setting.stack.start ≤ frame.base) × (frame.base + scene.area < top)
-
-  abbrev pub caller_space : Space
-  caller_space = record {
-    fixed = λ address. not (in_range (range frame.base scene.area) address);
-    heap = λ _. false;
-    floats = scene.floats;
-    symbol = address_of scene.names scene.linked scene.constants;
-    rom = λ address. is_some (scene.host.setting.image.bytes address);
-  }
-
-  abbrev pub space : Space
-  space = (grant (memory_of caller_space (λ _. unmapped) λ _. 0) frame.base scene.area λ _. 0).space
-
-  -- The processor has Mid's bytes.
-  abbrev pub Shows : Bytes → CpuOf scene → Type 0
-  Shows bytes cpu = (address : ℕ) → is_spill address ≡ false → cpu.bytes address ≡ bytes address
-
-  abbrev pub KeepsSpills : (from : ℕ) (before after : Bytes) → Type 0
-  KeepsSpills from before after =
-      (address : ℕ) → from ≤ address → is_spill address ≡ true → after address ≡ before address
-
-  abbrev pub AvoidsSpills : Held → Type 0
-  AvoidsSpills held = (address : ℕ) → is_spill address ≡ true → held address ≡ unmapped
-
-  abbrev pub HasNoSpill : (start size : ℕ) → Type 0
-  HasNoSpill start size =
-      (address : ℕ) → start ≤ address → address < start + size → is_spill address ≡ false
-
-  -- An instruction may access what Mid holds.
-  abbrev pub IsWithin : Held → (readable writable : ℕ → Bool) → Type 0
-  IsWithin held readable writable =
-      (address : ℕ)
-      → let permission = perm_of (memory_of space held λ _. 0) address in
-        (can_read permission ≡ true → readable address ≡ true)
-        × (can_write permission ≡ true → writable address ≡ true)
-
-  abbrev pub GrantsSpills : (readable writable : ℕ → Bool) → Type 0
-  GrantsSpills readable writable =
-      (address : ℕ) → is_spill address ≡ true → readable address && writable address ≡ true
-
-  abbrev pub GrantsFrame : (readable writable : ℕ → Bool) → Type 0
-  GrantsFrame readable writable =
-      (address : ℕ)
-      → in_range scene.host.setting.stack address && ltb address top ≡ true
-      → readable address && writable address ≡ true
-
-abbrev pub AreMapped : (readable writable : ℕ → Bool) → Type 0
-AreMapped readable writable =
-    (address : ℕ)
-    → readable address || writable address ≡ true
-    → (4096 ≤ address) × (address + 4096 < 2 ^ 47)
-
--- The part of `IsWellFormed` that doesn't mention MIR.
+processor_of scene = the_processor (runner_of scene.host)
+pub record Frame (scene : Scene) : Type 0 where
 pub record IsSane (setting : Setting) (bytes : Bytes) : Type 0 where
-  pub has_bytes : (address : ℕ) → bytes address < 256
-  pub has_image : (address n : ℕ) → setting.image.bytes address ≡ some n → bytes address ≡ n
-  pub image_is_apart : (address : ℕ)
-      → is_some (setting.image.bytes address) ≡ true
-      → (in_range setting.stack address ≡ false) × (address < 2 ^ 47)
-  pub stack_is_mapped : (address : ℕ)
-      → in_range setting.stack address ≡ true
-      → (4096 ≤ address) × (address + 4096 < 2 ^ 47)
+pub record Scene : Type 1 where

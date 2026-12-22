@@ -1,8 +1,208 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        pending.enter(lines_of_ways(x, &ways, depth));
+                    "  -- no longer known: "
+                    ", "
+                    (rest, last_shared) = (later, Some(first.0));
+                    if !ways.is_empty() {
+                    let (start, ways) = self.start_of(printed, ty);
+                    text.push_str(&format!("{} : {start}", x.text(name.name)));
+                    }
+                [first, later @ ..] if first.0 == earlier.0 && first.1 == earlier.1 => {
+                _ => break,
+                fact_count = fact_count.saturating_add(1);
+                format!("{{ {} : {}; .. }}", x.text(it.binder.name), self.text(it.value))
+                format!("{{{} }}", self.parts_text(printed, &parts)),
+                Line::Entry(name, ty) => {
+                Line::Words(words) => text.push_str(&words),
+                text.push_str("  ");
+                text.push_str(&format!(" : {}", self.fact_text(ty)));
+                text.push_str(&format!(" : {}", self.text(ty)));
+                text.push_str(&self.entry_text(printed, *entry));
+                text.push_str(&x.text(entry.binder.name));
+                text.push_str(if text.is_empty() {
+                Vec::new(),
+                }
+                }
+                } else {
+                });
+            );
+            _ => self.text(fact),
+            entries: Vec::new(),
+            facts: HashSet::new(),
+            for _ in 0..depth.min(MAX_PRINTED_DEPTH) {
+            format!("inr ({pattern})")
+            format!("inr {pattern}")
+            format!("{{{} {BRANCH} :", self.parts_text(printed, &parts)),
+            if !before.contains(entry) && !self.asked.parts.of(*entry).is_empty() {
+            if !now.contains(entry) {
+            if !self.asked.parts.is_of_a_type(ty) || (fact_count == 1 && is_range(x, ty)) {
+            if self.asked.parts.is_of_a_type(ty) {
+            let (depth, line) = next;
+            let words = format!("-- as in the way before, through {}", x.text(last.name));
+            lines.push((inside, Line::Entry(name, ty)));
+            lines.push((inside, Line::Words(words)));
+            match line {
+            match rest {
+            return (
+            return (self.text(ty), Vec::new());
+            Some(it) if x.first_field(it.rest).is_some() => {
+            text.push(';');
+            text.push('\n');
+            text.push('\n');
+            text.push_str(&format!(" {}", x.text(name.name)));
+            ways,
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            } else if printed.facts.insert(name.name.number()) {
+        (
+        )
+        .is_some()
+        .or(x.split(fact, "InRange"))
+        above = way;
+        fields.push((it.binder, it.value));
+        for &(_, ty) in parts {
+        for &(name, ty) in parts {
+        for &(name, ty) in rest {
+        for earlier in above {
+        for entry in &before {
+        for entry in now {
+        if !text.is_empty() {
+        if let Some(last) = last_shared {
+        let (mut rest, mut last_shared) = (way.as_slice(), None);
+        let (x, mut text) = (self.exprs, String::new());
+        let (x, mut text) = (self.exprs, String::new());
+        let (x, mut text, mut fact_count) = (self.exprs, String::new(), 0usize);
+        let before = std::mem::replace(&mut printed.entries, now.to_vec());
+        let first = Line::Entry(entry.binder, self.asked.parts.ty(x, entry));
+        let mut pending = Pending::of((1usize, first));
+        let own = pattern(position, position.saturating_add(1) == ways.len());
+        let Some(mut parts) = fields_of(self.exprs, ty) else {
+        let Some(ways) = ways_of(self.exprs, &parts) else {
+        let x = self.exprs;
+        lines.push((depth, Line::Words(format!("| {own}"))));
+        match x.first_field(fact) {
+        next = x.first_field(it.rest);
+        parts.pop();
+        pattern = if pattern.contains(" ") {
+        Printed {
+        return format!("{pattern}, inside {position} of `inr`");
+        return None;
+        return None;
+        sum = later;
+        text
+        text
+        text
+        ways.push(fields_of(x, way)?);
+        while let Some(next) = pending.next() {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        };
+        };
+        };
+    /// A type's fact is only named if one of that name is above, unless it is a lone number's range.
+    /// An entry's type up to its ways, and those. Only a join has any.
+    /// An enum's has a field for each variant, and the first shows their form.
+    /// The names of the entries that a goal has lost since the last one, and then those that it has gained.
+    /// The names of the types' facts, by their numbers.
+    /// What its last goal knows.
+    /// With its type.
+    entries: Vec<Entry<'a>>,
+    Entry(Binder<'a>, Expr<'a>),
+    facts: HashSet<u32>,
+    fn entry_text(&self, printed: &mut Printed<'a>, entry: Entry<'a>) -> String {
+    fn fact_text(&self, fact: Expr<'a>) -> String {
+    fn parts_text(&self, printed: &mut Printed<'a>, parts: &Fields<'a>) -> String {
+    fn start_of(&self, printed: &mut Printed<'a>, ty: Expr<'a>) -> (String, Vec<Fields<'a>>) {
+    for (position, way) in ways.iter().enumerate() {
+    for _ in 0..position {
+    if name.name != x.word(BRANCH) {
+    if position > MAX_PRINTED_DEPTH {
+    let (mut lines, inside) = (Vec::new(), depth.saturating_add(1));
+    let (name, mut sum) = *parts.last()?;
+    let mut above: &[(Binder<'a>, Expr<'a>)] = &[];
+    let mut fields = Vec::new();
+    let mut pattern = String::from(if is_last { "way" } else { "inl way" });
+    let mut ways = Vec::new();
+    let Node::Record(Braces::Telescope, mut next) = x.node(ty) else {
+    lines
+    lines.push((depth, Line::Words(String::from("}"))));
+    pattern
+    pub(crate) fn changes_text(&self, printed: &mut Printed<'a>, now: &[Entry<'a>]) -> String {
+    pub(crate) fn new() -> Self {
+    Some(fields)
+    Some(ways)
+    ways.push(fields_of(x, sum)?);
+    while let Some((way, later)) = x.split(sum, "Either") {
+    while let Some(it) = next {
+    Words(String),
+    x.split(fact, "NaturalLess")
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+#[derive(Drop)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What a goal knows, as text. Each way into a join gets lines of its own, and nothing long is said twice.
-
+/// Each line has its depth.
+/// There are none unless it is a record's type.
+/// There are none unless these are a join's parts.
+/// What an answer's `elim` has for the way at this position.
+/// What one function's text has so far.
+enum Line<'a> {
+fn fields_of<'a>(x: &'a Exprs, ty: Expr<'a>) -> Option<Fields<'a>> {
+fn is_range<'a>(x: &'a Exprs, fact: Expr<'a>) -> bool {
+fn lines_of_ways<'a>(x: &'a Exprs, ways: &[Fields<'a>], depth: usize) -> Vec<(usize, Line<'a>)> {
+fn pattern(position: usize, is_last: bool) -> String {
+fn ways_of<'a>(x: &'a Exprs, parts: &Fields<'a>) -> Option<Vec<Fields<'a>>> {
+impl Printed<'_> {
+impl<'a> Builder<'a> {
+pub(crate) struct Printed<'a> {
+type Fields<'a> = Vec<(Binder<'a>, Expr<'a>)>;
 use crate::builder::Builder;
 use crate::certificate::known::Entry;
 use crate::flow::ways::BRANCH;
@@ -10,212 +210,12 @@ use crate::terms::expr::{Binder, Braces, Expr, Exprs, Node};
 use crate::walks::Pending;
 use limits::MAX_PRINTED_DEPTH;
 use std::collections::HashSet;
-
-/// What one function's text has so far.
-#[derive(Drop)]
-pub(crate) struct Printed<'a> {
-    /// What its last goal knows.
-    entries: Vec<Entry<'a>>,
-    /// The names of the types' facts, by their numbers.
-    facts: HashSet<u32>,
 }
-
-impl Printed<'_> {
-    pub(crate) fn new() -> Self {
-        Printed {
-            entries: Vec::new(),
-            facts: HashSet::new(),
-        }
-    }
 }
-
-type Fields<'a> = Vec<(Binder<'a>, Expr<'a>)>;
-
-#[derive(Drop)]
-enum Line<'a> {
-    Words(String),
-    /// With its type.
-    Entry(Binder<'a>, Expr<'a>),
 }
-
-/// There are none unless it is a record's type.
-fn fields_of<'a>(x: &'a Exprs, ty: Expr<'a>) -> Option<Fields<'a>> {
-    let Node::Record(Braces::Telescope, mut next) = x.node(ty) else {
-        return None;
-    };
-    let mut fields = Vec::new();
-    while let Some(it) = next {
-        fields.push((it.binder, it.value));
-        next = x.first_field(it.rest);
-    }
-    Some(fields)
 }
-
-/// There are none unless these are a join's parts.
-fn ways_of<'a>(x: &'a Exprs, parts: &Fields<'a>) -> Option<Vec<Fields<'a>>> {
-    let (name, mut sum) = *parts.last()?;
-    if name.name != x.word(BRANCH) {
-        return None;
-    }
-    let mut ways = Vec::new();
-    while let Some((way, later)) = x.split(sum, "Either") {
-        ways.push(fields_of(x, way)?);
-        sum = later;
-    }
-    ways.push(fields_of(x, sum)?);
-    Some(ways)
 }
-
-/// What an answer's `elim` has for the way at this position.
-fn pattern(position: usize, is_last: bool) -> String {
-    let mut pattern = String::from(if is_last { "way" } else { "inl way" });
-    if position > MAX_PRINTED_DEPTH {
-        return format!("{pattern}, inside {position} of `inr`");
-    }
-    for _ in 0..position {
-        pattern = if pattern.contains(" ") {
-            format!("inr ({pattern})")
-        } else {
-            format!("inr {pattern}")
-        };
-    }
-    pattern
 }
-
-/// Each line has its depth.
-fn lines_of_ways<'a>(x: &'a Exprs, ways: &[Fields<'a>], depth: usize) -> Vec<(usize, Line<'a>)> {
-    let (mut lines, inside) = (Vec::new(), depth.saturating_add(1));
-    let mut above: &[(Binder<'a>, Expr<'a>)] = &[];
-    for (position, way) in ways.iter().enumerate() {
-        let own = pattern(position, position.saturating_add(1) == ways.len());
-        lines.push((depth, Line::Words(format!("| {own}"))));
-
-        let (mut rest, mut last_shared) = (way.as_slice(), None);
-        for earlier in above {
-            match rest {
-                [first, later @ ..] if first.0 == earlier.0 && first.1 == earlier.1 => {
-                    (rest, last_shared) = (later, Some(first.0));
-                }
-                _ => break,
-            }
-        }
-        if let Some(last) = last_shared {
-            let words = format!("-- as in the way before, through {}", x.text(last.name));
-            lines.push((inside, Line::Words(words)));
-        }
-        for &(name, ty) in rest {
-            lines.push((inside, Line::Entry(name, ty)));
-        }
-        above = way;
-    }
-    lines.push((depth, Line::Words(String::from("}"))));
-    lines
 }
-
-impl<'a> Builder<'a> {
-    /// The names of the entries that a goal has lost since the last one, and then those that it has gained.
-    pub(crate) fn changes_text(&self, printed: &mut Printed<'a>, now: &[Entry<'a>]) -> String {
-        let (x, mut text) = (self.exprs, String::new());
-        let before = std::mem::replace(&mut printed.entries, now.to_vec());
-        for entry in &before {
-            if !now.contains(entry) {
-                text.push_str(if text.is_empty() {
-                    "  -- no longer known: "
-                } else {
-                    ", "
-                });
-                text.push_str(&x.text(entry.binder.name));
-            }
-        }
-        if !text.is_empty() {
-            text.push('\n');
-        }
-
-        for entry in now {
-            if !before.contains(entry) && !self.asked.parts.of(*entry).is_empty() {
-                text.push_str(&self.entry_text(printed, *entry));
-            }
-        }
-        text
-    }
-
-    fn entry_text(&self, printed: &mut Printed<'a>, entry: Entry<'a>) -> String {
-        let (x, mut text) = (self.exprs, String::new());
-        let first = Line::Entry(entry.binder, self.asked.parts.ty(x, entry));
-        let mut pending = Pending::of((1usize, first));
-        while let Some(next) = pending.next() {
-            let (depth, line) = next;
-            for _ in 0..depth.min(MAX_PRINTED_DEPTH) {
-                text.push_str("  ");
-            }
-            match line {
-                Line::Words(words) => text.push_str(&words),
-                Line::Entry(name, ty) => {
-                    let (start, ways) = self.start_of(printed, ty);
-                    text.push_str(&format!("{} : {start}", x.text(name.name)));
-                    if !ways.is_empty() {
-                        pending.enter(lines_of_ways(x, &ways, depth));
-                    }
-                }
-            }
-            text.push('\n');
-        }
-        text
-    }
-
-    /// An entry's type up to its ways, and those. Only a join has any.
-    fn start_of(&self, printed: &mut Printed<'a>, ty: Expr<'a>) -> (String, Vec<Fields<'a>>) {
-        let Some(mut parts) = fields_of(self.exprs, ty) else {
-            return (self.text(ty), Vec::new());
-        };
-        let Some(ways) = ways_of(self.exprs, &parts) else {
-            return (
-                format!("{{{} }}", self.parts_text(printed, &parts)),
-                Vec::new(),
-            );
-        };
-        parts.pop();
-        (
-            format!("{{{} {BRANCH} :", self.parts_text(printed, &parts)),
-            ways,
-        )
-    }
-
-    /// A type's fact is only named if one of that name is above, unless it is a lone number's range.
-    fn parts_text(&self, printed: &mut Printed<'a>, parts: &Fields<'a>) -> String {
-        let (x, mut text, mut fact_count) = (self.exprs, String::new(), 0usize);
-        for &(_, ty) in parts {
-            if self.asked.parts.is_of_a_type(ty) {
-                fact_count = fact_count.saturating_add(1);
-            }
-        }
-
-        for &(name, ty) in parts {
-            text.push_str(&format!(" {}", x.text(name.name)));
-            if !self.asked.parts.is_of_a_type(ty) || (fact_count == 1 && is_range(x, ty)) {
-                text.push_str(&format!(" : {}", self.text(ty)));
-            } else if printed.facts.insert(name.name.number()) {
-                text.push_str(&format!(" : {}", self.fact_text(ty)));
-            }
-            text.push(';');
-        }
-        text
-    }
-
-    /// An enum's has a field for each variant, and the first shows their form.
-    fn fact_text(&self, fact: Expr<'a>) -> String {
-        let x = self.exprs;
-        match x.first_field(fact) {
-            Some(it) if x.first_field(it.rest).is_some() => {
-                format!("{{ {} : {}; .. }}", x.text(it.binder.name), self.text(it.value))
-            }
-            _ => self.text(fact),
-        }
-    }
 }
-
-fn is_range<'a>(x: &'a Exprs, fact: Expr<'a>) -> bool {
-    x.split(fact, "NaturalLess")
-        .or(x.split(fact, "InRange"))
-        .is_some()
 }

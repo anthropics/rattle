@@ -1,207 +1,207 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            return false;
+          (Mir.call local (Mir.function id []) (map operand_of operands))
+          (Mir.call local (Mir.function id []) (map operand_of operands))
+          ++ words_for pass.now.layouts.now (types_of pass.now) [ operand ]
+        && !callees::is_first(&pass.out, Target::Symbol(Symbol::Function(id)))
+        && !matches!(pass.layouts.fields(given), Some(shape) if shape.variant_count() == 0)
+        &mut registers,
+        add_word(pass, words, operand);
+        AnswersIf result pass.old pass.new local
+        if !pair::has_slot(pass, operand) {
+        IsSet_ pass.now
+        IsSet_ pass.now
+        IsSet_ pass.old
+        IsSet_ pass.old
+        list.push(second);
+        LowersIf result pass.old pass.new
+        pair.high,
+        pair.low,
+        pair::second_register(pass, local),
+        Reg { id: local },
+        return false;
+        return false;
+        return false;
+        return;
+        words,
+        words.new ≡ words.old
+        words_in(pass.layouts, pass.local_type(local)),
+        words_in(pass.layouts, pass.type_of(operand)),
+        }
+        × AreSized pass.now operands
+        × AreSized pass.old operands
+        × AreSized pass.old operands
+        × HasWords pass.now.out words.old
+        × HasWords pass.now.out words.old
+        × IsSized pass.now operand
+        × Knows pass.now (greatest named_by operands)
+        × Knows pass.now (named_by operand)
+        × Knows pass.old (greatest named_by operands)
+        × Knows pass.old (greatest named_by operands)
+        × Knows pass.old (suc local)
+        × Knows pass.old (suc local)
+    );
+    );
+    add_some(
+    add_some(
+    add_word(pass, &mut words, operand);
+    ensures adds {
+    ensures exists { HasRegisters pass.now.out result }
+    ensures exists { HasWords pass.now.out words.new }
+    ensures exists { HasWords pass.now.out words.new }
+    ensures exists { Stays pass.old pass.new }
+    ensures exists { Stays pass.old pass.new }
+    ensures exists { Stays pass.old pass.new }
+    ensures loans { pass.new.loans ≡ pass.old.loans }
+    ensures short { IsShort (word_for operand) }
+    ensures value {
+    ensures value {
+    ensures value { AddsWords pass.now words.old words.new operands result }
+    ensures value { LowersIf result pass.old pass.new (Mir.return (operand_of operand)) }
+    ensures value { result ≡ registers_for pass.now.layouts.now (types_of pass.now) local }
+    ensures { list.new ≡ list.old ++ take total [ first, second ] }
+    ensures { result ≡ true → pass.now.out.depth ≡ 0 }
+    HasRegisters, HasWords, IsSet as IsSet_, Knows, Stays, greatest, named_by
+    id: ItemId,
+    id: ItemId,
+    if !has_slot || !have_slots {
+    if !has_slot || !have_slots || pass.result_address.is_some() || returned.is_empty() {
+    if pass.result_address.is_some() || !pair::has_slot(pass, operand) {
+    if total == 0 {
+    if total > 1 {
+    l >= 1,
+    l >= 1,
+    l >= 1,
+    let has_slot = is_slot(pass.layouts, ty);
+    let has_slot = is_slot(pass.layouts, ty);
+    let have_slots = add_words(pass, &mut words, operands);
+    let have_slots = add_words(pass, &mut words, operands);
+    let leaves = may_leave(pass, id, ty);
+    let leaves = may_leave(pass, id, ty);
+    let mut registers = Vec::new();
+    let mut words = Vec::new();
+    let mut words = Vec::new();
+    let mut words = Vec::new();
+    let pair = pair::pair(pass, operand);
+    let returned = registers(pass, local);
+    let returned = registers(pass, local);
+    let ty = pass.local_type(local);
+    let ty = pass.local_type(local);
+    let values = pass.out.list_words(&words);
+    let values = pass.out.list_words(&words::words_of(&returned));
+    list.push(first);
+    local: Local,
+    local: Local,
+    logic l
+    logic l
+    logic l
+    operands: List<'_, Operand>,
+    operands: List<'_, Operand>,
+    pair::normalize(&mut pass.out, Reg { id: local }, ty);
+    pass.out.depth == 0
+    pass.out.end(Term::Return { values });
+    pass.out.end(Term::Return { values });
+    pass: &mut Lowering<'_>,
+    pass: &mut Lowering<'_>,
+    registers
+    requires {
+    requires {
+    requires {
+    requires {
+    requires { IsSet_ pass.now × Knows pass.now (suc local) }
+    requires { IsSet_ pass.old × Knows pass.old (named_by operand) × IsSized pass.old operand }
+    true
+    true
+    true
+    true
+    while let Some(operand) = operands.next() {
+    words::call_function(&mut pass.out, id, &words, &returned, leaves);
+    words::call_function(&mut pass.out, id, &words, &returned, leaves);
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.to_mid.specs.Internal.Existing use
+  from Rattle.to_mid.specs.Internal.Statements use registers_for, types_of, word_for, words_for
+) -> bool
+) -> bool
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Calls and returns of values that are in their own general registers.
-
+/// Adds the operands' words, and returns whether each takes a general register or none.
+/// itself keeps the first row, and calls that don't return keep one row for all.
+/// Makes such a call and returns its words as they come, since the bytes above a value are free.
+/// Nothing has a part of the area here, so the callee may have all of it. A call of the function
+/// Returns whether it could.
+/// Returns whether the call is such a one.
+/// Returns whether the value is such a one, and goes back in registers.
+fn add_some<T: Copy>(list: &mut Vec<T>, total: u64, first: T, second: T)
+fn add_word(pass: &Lowering<'_>, words: &mut Vec<Word>, operand: Operand)
+fn add_words(pass: &Lowering<'_>, words: &mut Vec<Word>, mut operands: List<'_, Operand>) -> bool
+fn may_leave(pass: &Lowering<'_>, id: ItemId, given: Ty) -> bool
+fn registers(pass: &Lowering<'_>, local: Local) -> Vec<Reg>
+ghost {
+ghost {
 ghost { from Prim.Native.Nat use suc };
 ghost { from Rattle.mir.specs.Meaning use operand_of };
 ghost { from Rattle.to_mid.specs.Internal.Calls.Plain use AddsWords, AnswersIf, LowersIf };
-ghost {
-  from Rattle.to_mid.specs.Internal.Existing use
-    HasRegisters, HasWords, IsSet as IsSet_, Knows, Stays, greatest, named_by
-};
 ghost { from Rattle.to_mid.specs.Internal.Shaped use AreSized, IsSized };
-ghost {
-  from Rattle.to_mid.specs.Internal.Statements use registers_for, types_of, word_for, words_for
-};
 ghost { from Rattle.to_mid.specs.Internal.Words.Pairs use IsShort };
-ghost { use RattleLanguage.Syntax as Mir };
 ghost { from std.List use map };
-
+ghost { use RattleLanguage.Syntax as Mir };
+pub(crate) fn answer<level l>(
+pub(crate) fn call<level l>(
+pub(crate) fn return_value<level l>(pass: &mut Lowering<'_>, operand: Operand) -> bool
+use base::ItemId;
 use crate::builder::Word;
 use crate::call::{callees, words};
 use crate::function::Lowering;
-use crate::pair;
 use crate::pair::{is_slot, words_in};
-use base::ItemId;
+use crate::pair;
 use mid::{Reg, Term};
 use mir::{List, Local, Operand, Ty};
 use o3_graph::Target;
 use object::Symbol;
-
-fn add_some<T: Copy>(list: &mut Vec<T>, total: u64, first: T, second: T)
-    ensures { list.new ≡ list.old ++ take total [ first, second ] }
-{
-    if total == 0 {
-        return;
-    }
-    list.push(first);
-    if total > 1 {
-        list.push(second);
-    }
-}
-
-fn add_word(pass: &Lowering<'_>, words: &mut Vec<Word>, operand: Operand)
-    requires {
-        IsSet_ pass.now
-        × HasWords pass.now.out words.old
-        × Knows pass.now (named_by operand)
-        × IsSized pass.now operand
-    }
-    ensures adds {
-        words.new ≡ words.old
-          ++ words_for pass.now.layouts.now (types_of pass.now) [ operand ]
-    }
-    ensures short { IsShort (word_for operand) }
-    ensures exists { HasWords pass.now.out words.new }
-{
-    let pair = pair::pair(pass, operand);
-    add_some(
-        words,
-        words_in(pass.layouts, pass.type_of(operand)),
-        pair.low,
-        pair.high,
-    );
-}
-
-/// Adds the operands' words, and returns whether each takes a general register or none.
-fn add_words(pass: &Lowering<'_>, words: &mut Vec<Word>, mut operands: List<'_, Operand>) -> bool
-    requires {
-        IsSet_ pass.now
-        × HasWords pass.now.out words.old
-        × Knows pass.now (greatest named_by operands)
-        × AreSized pass.now operands
-    }
-    ensures value { AddsWords pass.now words.old words.new operands result }
-    ensures exists { HasWords pass.now.out words.new }
-{
-    while let Some(operand) = operands.next() {
-        if !pair::has_slot(pass, operand) {
-            return false;
-        }
-        add_word(pass, words, operand);
-    }
-    true
-}
-
-fn registers(pass: &Lowering<'_>, local: Local) -> Vec<Reg>
-    requires { IsSet_ pass.now × Knows pass.now (suc local) }
-    ensures value { result ≡ registers_for pass.now.layouts.now (types_of pass.now) local }
-    ensures exists { HasRegisters pass.now.out result }
-{
-    let mut registers = Vec::new();
-    add_some(
-        &mut registers,
-        words_in(pass.layouts, pass.local_type(local)),
-        Reg { id: local },
-        pair::second_register(pass, local),
-    );
-    registers
-}
-
-/// Nothing has a part of the area here, so the callee may have all of it. A call of the function
-/// itself keeps the first row, and calls that don't return keep one row for all.
-fn may_leave(pass: &Lowering<'_>, id: ItemId, given: Ty) -> bool
-    ensures { result ≡ true → pass.now.out.depth ≡ 0 }
-{
-    pass.out.depth == 0
-        && !matches!(pass.layouts.fields(given), Some(shape) if shape.variant_count() == 0)
-        && !callees::is_first(&pass.out, Target::Symbol(Symbol::Function(id)))
-}
-
-/// Returns whether the call is such a one.
-pub(crate) fn call<level l>(
-    pass: &mut Lowering<'_>,
-    local: Local,
-    id: ItemId,
-    operands: List<'_, Operand>,
-) -> bool
 where
-    l >= 1,
-    logic l
-    requires {
-        IsSet_ pass.old
-        × Knows pass.old (suc local)
-        × Knows pass.old (greatest named_by operands)
-        × AreSized pass.old operands
-    }
-    ensures value {
-        LowersIf result pass.old pass.new
-          (Mir.call local (Mir.function id []) (map operand_of operands))
-    }
-    ensures exists { Stays pass.old pass.new }
-{
-    let ty = pass.local_type(local);
-    let mut words = Vec::new();
-    let has_slot = is_slot(pass.layouts, ty);
-    let have_slots = add_words(pass, &mut words, operands);
-    if !has_slot || !have_slots {
-        return false;
-    }
-
-    let returned = registers(pass, local);
-    let leaves = may_leave(pass, id, ty);
-    words::call_function(&mut pass.out, id, &words, &returned, leaves);
-    pair::normalize(&mut pass.out, Reg { id: local }, ty);
-    true
-}
-
-/// Makes such a call and returns its words as they come, since the bytes above a value are free.
-/// Returns whether it could.
-pub(crate) fn answer<level l>(
-    pass: &mut Lowering<'_>,
-    local: Local,
-    id: ItemId,
-    operands: List<'_, Operand>,
-) -> bool
 where
-    l >= 1,
-    logic l
-    requires {
-        IsSet_ pass.old
-        × Knows pass.old (suc local)
-        × Knows pass.old (greatest named_by operands)
-        × AreSized pass.old operands
-    }
-    ensures value {
-        AnswersIf result pass.old pass.new local
-          (Mir.call local (Mir.function id []) (map operand_of operands))
-    }
-    ensures loans { pass.new.loans ≡ pass.old.loans }
-    ensures exists { Stays pass.old pass.new }
-{
-    let ty = pass.local_type(local);
-    let mut words = Vec::new();
-    let has_slot = is_slot(pass.layouts, ty);
-    let have_slots = add_words(pass, &mut words, operands);
-    let returned = registers(pass, local);
-    if !has_slot || !have_slots || pass.result_address.is_some() || returned.is_empty() {
-        return false;
-    }
-
-    let leaves = may_leave(pass, id, ty);
-    words::call_function(&mut pass.out, id, &words, &returned, leaves);
-    let values = pass.out.list_words(&words::words_of(&returned));
-    pass.out.end(Term::Return { values });
-    true
-}
-
-/// Returns whether the value is such a one, and goes back in registers.
-pub(crate) fn return_value<level l>(pass: &mut Lowering<'_>, operand: Operand) -> bool
 where
-    l >= 1,
-    logic l
-    requires { IsSet_ pass.old × Knows pass.old (named_by operand) × IsSized pass.old operand }
-    ensures value { LowersIf result pass.old pass.new (Mir.return (operand_of operand)) }
-    ensures exists { Stays pass.old pass.new }
 {
-    if pass.result_address.is_some() || !pair::has_slot(pass, operand) {
-        return false;
-    }
-
-    let mut words = Vec::new();
-    add_word(pass, &mut words, operand);
-    let values = pass.out.list_words(&words);
-    pass.out.end(Term::Return { values });
-    true
+{
+{
+{
+{
+{
+{
+{
 }
+}
+}
+}
+}
+}
+}
+}
+};
+};

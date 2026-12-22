@@ -1,24 +1,12 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `CompleteSublattice`.
 
-pub from mathlib.Order.CompleteLattice.SetLike.CompleteSublattice use
-    ext, ext_iff, mem-i_inf, mem-i_sup, mem-inf, mem-s_inf, mem-s_sup, mem-subtype, mem-sup,
-    mem-top, not_mem-bot
-pub from mathlib.Order.CompleteSublattice use CompleteSublattice
-pub from mathlib.Order.CompleteSublattice.CompleteSublattice use
+
     Codisjoint-iff, Disjoint-iff, IsCompl-iff, IsComplemented-iff, bot-mem, coded, coe-bot,
     coe-copy, coe-i_inf, coe-i_sup, coe-s_inf, coe-s_inf', coe-s_sup, coe-s_sup', coe-subtype,
     coe-top, comap-carrier, complete_lattice, copy-eq, has_bot, has_max_subtype_mem,
-    has_min_subtype_mem, has_top, has_top_sublattice, inf_set, map-carrier, mem-comap, mem-map,
-    mk'-carrier, partial_order, s_inf_closed, s_inf_closed', s_sup_closed, s_sup_closed', set_like,
-    subtype-Injective, subtype_apply, sup_set, top-mem
-unfoldable pub from mathlib.Order.CompleteSublattice.CompleteSublattice use
     comap, copy, map, mk', subtype
-
--- ── rulesets
-pub ruleset simps = (mathlib.Order.CompleteLattice.SetLike.CompleteSublattice.mem-i_inf,
+    ext, ext_iff, mem-i_inf, mem-i_sup, mem-inf, mem-s_inf, mem-s_sup, mem-subtype, mem-sup,
+    has_min_subtype_mem, has_top, has_top_sublattice, inf_set, map-carrier, mem-comap, mem-map,
     mathlib.Order.CompleteLattice.SetLike.CompleteSublattice.mem-i_sup,
     mathlib.Order.CompleteLattice.SetLike.CompleteSublattice.mem-inf,
     mathlib.Order.CompleteLattice.SetLike.CompleteSublattice.mem-s_inf,
@@ -36,3 +24,15 @@ pub ruleset simps = (mathlib.Order.CompleteLattice.SetLike.CompleteSublattice.me
     mathlib.Order.CompleteSublattice.CompleteSublattice.map-carrier,
     mathlib.Order.CompleteSublattice.CompleteSublattice.mem-comap,
     mathlib.Order.CompleteSublattice.CompleteSublattice.mem-map)
+    mem-top, not_mem-bot
+    mk'-carrier, partial_order, s_inf_closed, s_inf_closed', s_sup_closed, s_sup_closed', set_like,
+    subtype-Injective, subtype_apply, sup_set, top-mem
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `CompleteSublattice`.
+-- ── rulesets
+pub from mathlib.Order.CompleteLattice.SetLike.CompleteSublattice use
+pub from mathlib.Order.CompleteSublattice use CompleteSublattice
+pub from mathlib.Order.CompleteSublattice.CompleteSublattice use
+pub ruleset simps = (mathlib.Order.CompleteLattice.SetLike.CompleteSublattice.mem-i_inf,
+unfoldable pub from mathlib.Order.CompleteSublattice.CompleteSublattice use

@@ -1,14 +1,14 @@
--- expect: reject [NotStructural] up
--- message: the call `up (suc (suc n))` is not structural: at no argument is what it passes a proper part of that argument's own pattern
+
+  suc : ℕ → ℕ
+  zero : ℕ
+-- A structural call's argument is a proper part of the clause's pattern at the argument on which the function recurs (docs/surface-syntax.md §2.3;
 -- code: match-not-structural up
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A structural call's argument is a proper part of the clause's pattern at the argument on which the function recurs (docs/surface-syntax.md §2.3;
+-- expect: reject [NotStructural] up
 -- matches §11.2): `up (suc (suc n))` goes the other way.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
+-- message: the call `up (suc (suc n))` is not structural: at no argument is what it passes a proper part of that argument's own pattern
+-- SPDX-License-Identifier: Apache-2.0
 abbrev up : ℕ → ℕ
-up zero = zero
+data ℕ : Type 0 where
 up (suc n) = up (suc (suc n))
+up zero = zero

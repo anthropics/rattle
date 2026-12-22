@@ -1,25 +1,25 @@
--- Copyright (c) 2026 Thomas Browning. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Thomas Browning
--- Modified by Anthropic, 2026-12-13
---
--- Casts for `mathlib.Analysis.Normed.Unbundled.IsPowMulUnique`.
 
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
-from mathlib.Analysis.Normed.Field.Basic use
+
+    (x : ↥ (Subsemiring.of_class {R = α₂} (α₁ ⦅ a ⦆).to_subsemiring) →+* α₂)
+    Algebra, DivisionRing-to_ring, Field, NonAssocRing-to_non_assoc_semiring,
     NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedField-to_field
-use mathlib.Basic.SetLike.Basic.SetLike
+    Ring-to_non_assoc_ring, Semifield-to_comm_semiring, ◌→+*◌
+    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃fα₁ : NontriviallyNormedField α₁⦄
+    → ↥ (α₁ ⦅ a ⦆).to_subsemiring →+* α₂
+    ⦃fα₂ : Field α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ {a : α₂}
+--
+-- Authors: Thomas Browning
+-- Casts for `mathlib.Analysis.Normed.Unbundled.IsPowMulUnique`.
+-- Copyright (c) 2026 Thomas Browning. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+algebra_copy_field-cast_ring_hom x = x
+from mathlib.Analysis.Normed.Field.Basic use
 from mathlib.FieldTheory.IntermediateField.Adjoin.Defs use ◌⦅◌⦆
 from mathlib.Instances.Parts.Data use fields, subrings
 from mathlib.Prelude.Algebra use
-    Algebra, DivisionRing-to_ring, Field, NonAssocRing-to_non_assoc_semiring,
-    Ring-to_non_assoc_ring, Semifield-to_comm_semiring, ◌→+*◌
 from mathlib.Prelude.Base use Coded, ↥◌
-
 unfoldable abbrev pub algebra_copy_field-cast_ring_hom {ℓ κ} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : Type κ} ⦃cα₂ : Coded α₂⦄ ⦃fα₁ : NontriviallyNormedField α₁⦄
-    ⦃fα₂ : Field α₂⦄ ⦃algα₁α₂ : Algebra α₁ α₂⦄ {a : α₂}
-    (x : ↥ (Subsemiring.of_class {R = α₂} (α₁ ⦅ a ⦆).to_subsemiring) →+* α₂)
-    → ↥ (α₁ ⦅ a ⦆).to_subsemiring →+* α₂
 unfolding SetLike.coe Subsemiring.of_class
-algebra_copy_field-cast_ring_hom x = x
+use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+use mathlib.Basic.SetLike.Basic.SetLike

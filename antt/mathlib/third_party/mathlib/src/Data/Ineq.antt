@@ -1,78 +1,78 @@
--- Copyright (c) 2020 Robert Y. Lewis. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Robert Y. Lewis
--- Modified by Anthropic, 2026-12-13
---
--- # `Ineq` datatype
---
--- This file contains a type `Ineq` (whose constructors are `Ineq.eq`, `Ineq.le`, `Ineq.lt`), and
--- operations involving it.
 
-from mathlib.Base.Codes.Inductive use ind_nil, ind_tag, tags_apart
-from mathlib.Core.Prelude use DecidableEq, Inhabited, String
-use mathlib.Core.Prelude.Char
-use mathlib.Core.Prelude.String
-from mathlib.Prelude.Base use Coded, Ordering, Prf, V⁰, ◌≡◌
-from std.List use [], ◌∷◌
-mod DecidableEq where
-  pub from mathlib.Core.Prelude.DecidableEq use of_discrete
-mod Ordering where
-  pub from mathlib.Base.Std.Types.Ordering use eq, gt, lt
 
--- ### Inequalities
 
--- The three-element type `Ineq` is used to represent the strength of a comparison between
--- terms.
-pub data Ineq : Type 0 where
-  eq : Ineq
-  le : Ineq
-  lt : Ineq
 
-pub mod Ineq where
+
+
+
+
+
+
+
+
+    coded as Ineq-coded, inhabited as Ineq-inhabited, decidable_eq as Ineq-decidable_eq
+    | Ineq.eq ↦ elim b [ Ineq.eq ↦ Ineq.eq | Ineq.le ↦ Ineq.le | Ineq.lt ↦ Ineq.lt ]
+    | Ineq.eq ↦ elim b [ Ineq.eq ↦ Ordering.eq | _ ↦ Ordering.lt ]
+    | Ineq.eq ↦ String.of_list (Char.of_nat 61 ∷ [])
+    | Ineq.le ↦ elim b [ Ineq.eq ↦ Ordering.gt | Ineq.le ↦ Ordering.eq | Ineq.lt ↦ Ordering.lt ]
+    | Ineq.le ↦ elim b [ Ineq.lt ↦ Ineq.lt | _ ↦ Ineq.le ]
+    | Ineq.le ↦ String.of_list (Char.of_nat 8804 ∷ [])
+    | Ineq.lt ↦ elim b [ Ineq.lt ↦ Ordering.eq | _ ↦ Ordering.gt ]
+    | Ineq.lt ↦ Ineq.lt
+    | Ineq.lt ↦ String.of_list (Char.of_nat 60 ∷ [])
+  -- `Ineq` is ordered eq < le < lt.
+  -- `max R1 R2` computes the strength of the sum of two inequalities. If t1 R1 0 and t2 R2 0,
+  -- Prints an `Ineq` as the corresponding infix symbol.
+  -- then (t1 + t2) (max R1 R2) 0.
+  ]
+  ]
+  ]
   abbrev pub code : Ineq → V⁰ {0}
+  abbrev pub code_inj : (x y : Ineq) → Prf (code x ≡ code y) → Id {0} Ineq x y
+  cmp a b = elim a [
   code Ineq.eq = ind_tag 0 ind_nil
   code Ineq.le = ind_tag 1 ind_nil
   code Ineq.lt = ind_tag 2 ind_nil
-
-  abbrev pub code_inj : (x y : Ineq) → Prf (code x ≡ code y) → Id {0} Ineq x y
+  code_inj _ _ p = tags_apart p tt
   code_inj Ineq.eq Ineq.eq _ = Id.refl
   code_inj Ineq.le Ineq.le _ = Id.refl
   code_inj Ineq.lt Ineq.lt _ = Id.refl
-  code_inj _ _ p = tags_apart p tt
-
-  instance abbrev pub coded : Coded Ineq
   coded = record { code = code; inj = code_inj }
-
-  instance abbrev pub inhabited : Inhabited Ineq
-  inhabited = record { default = Ineq.eq }
-
-  instance abbrev pub decidable_eq : DecidableEq Ineq
   decidable_eq = DecidableEq.of_discrete hlevel
-
-  -- `max R1 R2` computes the strength of the sum of two inequalities. If t1 R1 0 and t2 R2 0,
-  -- then (t1 + t2) (max R1 R2) 0.
-  unfoldable pub max : Ineq → Ineq → Ineq
+  eq : Ineq
+  inhabited = record { default = Ineq.eq }
+  instance abbrev pub coded : Coded Ineq
+  instance abbrev pub decidable_eq : DecidableEq Ineq
+  instance abbrev pub inhabited : Inhabited Ineq
+  le : Ineq
+  lt : Ineq
   max a b = elim a [
-    | Ineq.eq ↦ elim b [ Ineq.eq ↦ Ineq.eq | Ineq.le ↦ Ineq.le | Ineq.lt ↦ Ineq.lt ]
-    | Ineq.le ↦ elim b [ Ineq.lt ↦ Ineq.lt | _ ↦ Ineq.le ]
-    | Ineq.lt ↦ Ineq.lt
-  ]
-
-  -- `Ineq` is ordered eq < le < lt.
-  unfoldable pub cmp : Ineq → Ineq → Ordering
-  cmp a b = elim a [
-    | Ineq.eq ↦ elim b [ Ineq.eq ↦ Ordering.eq | _ ↦ Ordering.lt ]
-    | Ineq.le ↦ elim b [ Ineq.eq ↦ Ordering.gt | Ineq.le ↦ Ordering.eq | Ineq.lt ↦ Ordering.lt ]
-    | Ineq.lt ↦ elim b [ Ineq.lt ↦ Ordering.eq | _ ↦ Ordering.gt ]
-  ]
-
-  -- Prints an `Ineq` as the corresponding infix symbol.
-  unfoldable pub to_string : Ineq → String
+  pub from mathlib.Base.Std.Types.Ordering use eq, gt, lt
+  pub from mathlib.Core.Prelude.DecidableEq use of_discrete
   to_string a = elim a [
-    | Ineq.eq ↦ String.of_list (Char.of_nat 61 ∷ [])
-    | Ineq.le ↦ String.of_list (Char.of_nat 8804 ∷ [])
-    | Ineq.lt ↦ String.of_list (Char.of_nat 60 ∷ [])
-  ]
-
+  unfoldable pub cmp : Ineq → Ineq → Ordering
+  unfoldable pub max : Ineq → Ineq → Ineq
+  unfoldable pub to_string : Ineq → String
+--
+--
+-- # `Ineq` datatype
+-- ### Inequalities
+-- Authors: Robert Y. Lewis
+-- Copyright (c) 2020 Robert Y. Lewis. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- operations involving it.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- terms.
+-- The three-element type `Ineq` is used to represent the strength of a comparison between
+-- This file contains a type `Ineq` (whose constructors are `Ineq.eq`, `Ineq.le`, `Ineq.lt`), and
+from mathlib.Base.Codes.Inductive use ind_nil, ind_tag, tags_apart
+from mathlib.Core.Prelude use DecidableEq, Inhabited, String
+from mathlib.Prelude.Base use Coded, Ordering, Prf, V⁰, ◌≡◌
+from std.List use [], ◌∷◌
+mod DecidableEq where
+mod Ordering where
+pub data Ineq : Type 0 where
 pub from Ineq use
-    coded as Ineq-coded, inhabited as Ineq-inhabited, decidable_eq as Ineq-decidable_eq
+pub mod Ineq where
+use mathlib.Core.Prelude.Char
+use mathlib.Core.Prelude.String

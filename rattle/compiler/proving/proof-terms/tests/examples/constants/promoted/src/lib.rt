@@ -1,53 +1,53 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Goals see a promoted value as a literal.
 
-#![total]
 
-#[derive(Clone, Copy)]
-pub struct Point {
+
+
+
+
+
+
+
+
+    &(-1, (u128::MAX, i128::MIN, 1), 'é', true, (), 9)
+    &(Some(Meters(0.5)), ["é", ""], b"x", [])
+    &[1, 2, 3]
+    &Point { x: 3, y: -4 }
+    *it
+    const { core::time::Duration::from_secs(1) }.as_secs()
+    ensures { length result.now ≡ 3 }
+    ensures { result ≡ 1 }
+    ensures { result ≡ 8 }
+    ensures { result ≡ it.now }
+    ensures { result.now.x ≡ 3 }
+    get(&7) + 1
     x: u8,
     y: isize,
-}
-
+#![total]
 #[derive(Clone, Copy)]
-pub struct Meters(f64);
-
+#[derive(Clone, Copy)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Goals see a promoted value as a literal.
 fn get(it: &'static u8) -> u8
-    ensures { result ≡ it.now }
-{
-    *it
-}
-
-pub fn eight() -> u8
-    ensures { result ≡ 8 }
-{
-    get(&7) + 1
-}
-
-pub fn three() -> &'static [u8]
-    ensures { length result.now ≡ 3 }
-{
-    &[1, 2, 3]
-}
-
-pub fn point() -> &'static Point
-    ensures { result.now.x ≡ 3 }
-{
-    &Point { x: 3, y: -4 }
-}
-
 pub fn data() -> &'static (Option<Meters>, [&'static str; 2], &'static [u8], [u8; 0]) {
-    &(Some(Meters(0.5)), ["é", ""], b"x", [])
-}
-
+pub fn eight() -> u8
+pub fn point() -> &'static Point
 pub fn scalars() -> &'static (i8, (u128, i128, i128), char, bool, (), usize) {
-    &(-1, (u128::MAX, i128::MIN, 1), 'é', true, (), 9)
-}
-
 pub fn second() -> u64
-    ensures { result ≡ 1 }
+pub fn three() -> &'static [u8]
+pub struct Meters(f64);
+pub struct Point {
 {
-    const { core::time::Duration::from_secs(1) }.as_secs()
+{
+{
+{
+{
+}
+}
+}
+}
+}
+}
+}
 }

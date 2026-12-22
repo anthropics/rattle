@@ -1,435 +1,435 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    as_general size (general own r) λ it. put it from
+    as_source bits128 from λ it. W.wide (N.vpbroadcast size to it)
+    as_vector length from λ x. at_length length (make to x n)
+    general, if_same, mask, memory, refused, three, to_mask, vector
+    if_same (bits own) (cond (eqb (bits size) 64) 64 32) (W.vpbroadcast_general size to r)
+    if_same index 1 (as_vector bits256 to λ x. between bits256 bits128 (N.vinsert x) low high)
+    Place, Three, Two, as_address, as_general, as_source, as_vector, as_word, at_length, between,
+--
+-- ## Integers
+-- ## Moves and logic
+-- ## Moving lanes
+-- `vpermq` with a constant.
+-- Between registers only.
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- Instructions on vectors of any length that has them.
-
+-- of the lanes that a proof sees.
+-- SPDX-License-Identifier: Apache-2.0
+-- These two take only the upper half.
+-- We encode these in their forms for floats. The last letter of `vpandb` and its like is the size
+abbrev across : Size → (ℕ → Register → Instruction) → (Register → ℕ → Instruction) → Two → Two
+abbrev broadcast : Size → Two
+abbrev by_constant : ((to from n : ℕ) → Instruction) → Place → Place → ℕ → Instruction
+abbrev comparing : Order → (Size → N.Three) → Size → Three
+abbrev first_lane : Size → (ℕ → Address → Instruction) → (Address → ℕ → Instruction) → Two
+abbrev pub vextracti128 : Place → Place → ℕ → Instruction
+abbrev pub vinserti128 : Place → Place → Place → ℕ → Instruction
+abbrev pub vmovaps : Two
+abbrev pub vmovd : Two
+abbrev pub vmovdqa : Two
+abbrev pub vmovdqa32 : Two
+abbrev pub vmovdqa64 : Two
+abbrev pub vmovdqu : Two
+abbrev pub vmovdqu16 : Two
+abbrev pub vmovdqu32 : Two
+abbrev pub vmovdqu64 : Two
+abbrev pub vmovdqu8 : Two
+abbrev pub vmovmskpd : Two
+abbrev pub vmovmskps : Two
+abbrev pub vmovq : Two
+abbrev pub vmovsd : Two
+abbrev pub vmovss : Two
+abbrev pub vmovups : Two
+abbrev pub vpackssdw : Three
+abbrev pub vpacksswb : Three
+abbrev pub vpackusdw : Three
+abbrev pub vpackuswb : Three
+abbrev pub vpaddb : Three
+abbrev pub vpaddd : Three
+abbrev pub vpaddq : Three
+abbrev pub vpaddusb : Three
+abbrev pub vpaddusw : Three
+abbrev pub vpaddw : Three
+abbrev pub vpalignr : Place → Place → Place → ℕ → Instruction
+abbrev pub vpandb : Three
+abbrev pub vpandd : Three
+abbrev pub vpandnb : Three
+abbrev pub vpandnd : Three
+abbrev pub vpandnq : Three
+abbrev pub vpandnw : Three
+abbrev pub vpandq : Three
+abbrev pub vpandw : Three
+abbrev pub vpbroadcastb : Two
+abbrev pub vpbroadcastd : Two
+abbrev pub vpbroadcastq : Two
+abbrev pub vpbroadcastw : Two
+abbrev pub vpcmpeqb : Three
+abbrev pub vpcmpeqd : Three
+abbrev pub vpcmpeqq : Three
+abbrev pub vpcmpeqw : Three
+abbrev pub vpcmpgtb : Three
+abbrev pub vpcmpgtd : Three
+abbrev pub vpcmpgtq : Three
+abbrev pub vpcmpgtw : Three
+abbrev pub vpermd : Three
+abbrev pub vpermq_imm : Place → Place → ℕ → Instruction
+abbrev pub vpmaddubsw : Three
+abbrev pub vpmaddwd : Three
+abbrev pub vpmaxsb : Three
+abbrev pub vpmaxsd : Three
+abbrev pub vpmaxsq : Three
+abbrev pub vpmaxsw : Three
+abbrev pub vpmaxub : Three
+abbrev pub vpmaxud : Three
+abbrev pub vpmaxuq : Three
+abbrev pub vpmaxuw : Three
+abbrev pub vpminsb : Three
+abbrev pub vpminsd : Three
+abbrev pub vpminsq : Three
+abbrev pub vpminsw : Three
+abbrev pub vpminub : Three
+abbrev pub vpminud : Three
+abbrev pub vpminuq : Three
+abbrev pub vpminuw : Three
+abbrev pub vpmovmskb : Two
+abbrev pub vpmovsxbw : Two
+abbrev pub vpmovsxdq : Two
+abbrev pub vpmovsxwd : Two
+abbrev pub vpmovzxbw : Two
+abbrev pub vpmovzxdq : Two
+abbrev pub vpmovzxwd : Two
+abbrev pub vpmulhuw : Three
+abbrev pub vpmulld : Three
+abbrev pub vpmullq : Three
+abbrev pub vpmullw : Three
+abbrev pub vpmuludq : Three
+abbrev pub vporb : Three
+abbrev pub vpord : Three
+abbrev pub vporq : Three
+abbrev pub vporw : Three
+abbrev pub vpsadbw : Three
+abbrev pub vpshufb : Three
+abbrev pub vpshufd : Place → Place → ℕ → Instruction
+abbrev pub vpslld : Place → Place → ℕ → Instruction
+abbrev pub vpsllq : Place → Place → ℕ → Instruction
+abbrev pub vpsllvd : Three
+abbrev pub vpsllvq : Three
+abbrev pub vpsllw : Place → Place → ℕ → Instruction
+abbrev pub vpsrad : Place → Place → ℕ → Instruction
+abbrev pub vpsraq : Place → Place → ℕ → Instruction
+abbrev pub vpsravd : Three
+abbrev pub vpsravq : Three
+abbrev pub vpsraw : Place → Place → ℕ → Instruction
+abbrev pub vpsrld : Place → Place → ℕ → Instruction
+abbrev pub vpsrlq : Place → Place → ℕ → Instruction
+abbrev pub vpsrlvd : Three
+abbrev pub vpsrlvq : Three
+abbrev pub vpsrlw : Place → Place → ℕ → Instruction
+abbrev pub vpsubb : Three
+abbrev pub vpsubd : Three
+abbrev pub vpsubq : Three
+abbrev pub vpsubusb : Three
+abbrev pub vpsubusw : Three
+abbrev pub vpsubw : Three
+abbrev pub vpunpckhbw : Three
+abbrev pub vpunpckhdq : Three
+abbrev pub vpunpckhqdq : Three
+abbrev pub vpunpckhwd : Three
+abbrev pub vpunpcklbw : Three
+abbrev pub vpunpckldq : Three
+abbrev pub vpunpcklqdq : Three
+abbrev pub vpunpcklwd : Three
+abbrev pub vpxorb : Three
+abbrev pub vpxord : Three
+abbrev pub vpxorq : Three
+abbrev pub vpxorw : Three
+abbrev signs : Size → Two
+abbrev widening : (ℕ → Source → Instruction) → Two
+across _ _ _ otherwise to from = otherwise to from
+across size _ put _ (general own r) (vector bits128 from) =
+across size get _ _ (vector bits128 to) (general own r) = as_general size (general own r) (get to)
+broadcast size (vector bits512 to) (general own r) =
+broadcast size (vector bits512 to) from =
+broadcast size to from = as_vector bits256 to λ x. as_source bits128 from (N.vpbroadcast size x)
+by_constant _ _ _ _ = refused
+by_constant make (vector length to) from n =
+comparing _ make size to = three (make size) to
+comparing o _ size (mask to) = to_mask (W.vpcmp o size) (mask to)
+first_lane size _ put to from = as_address size to λ a. as_vector bits128 from (put a)
+first_lane size get _ (vector bits128 to) from = as_address size from (get to)
+from native.Bool use eqb
 from Prim.Native.Nat use ℕ
 from RattleAssembly.Machine use Instruction
 from RattleAssembly.Mnemonics.Places use
-    Place, Three, Two, as_address, as_general, as_source, as_vector, as_word, at_length, between,
-    general, if_same, mask, memory, refused, three, to_mask, vector
-use RattleAssembly.Notation as N
-pub from RattleAssembly.Notation use vzeroupper
 from RattleAssembly.Operands use Address
 from RattleAssembly.State use Register, Size, bits, size16, size32, size64, size8
 from RattleAssembly.Vector use Source, bits128, bits256, bits512
 from RattleAssembly.Wide use Order
-use RattleAssembly.WideNotation as W
-from native.Bool use eqb
 from std.Bool use cond
 from std.Option use none
-
-abbrev by_constant : ((to from n : ℕ) → Instruction) → Place → Place → ℕ → Instruction
-by_constant make (vector length to) from n =
-    as_vector length from λ x. at_length length (make to x n)
-by_constant _ _ _ _ = refused
-
-abbrev comparing : Order → (Size → N.Three) → Size → Three
-comparing o _ size (mask to) = to_mask (W.vpcmp o size) (mask to)
-comparing _ make size to = three (make size) to
-
-abbrev widening : (ℕ → Source → Instruction) → Two
-widening make (vector bits256 to) from = as_source bits128 from (make to)
-widening make (vector bits512 to) from = as_source bits256 from λ it. W.wide (make to it)
-widening _ _ _ = refused
-
-abbrev broadcast : Size → Two
-broadcast size (vector bits512 to) (general own r) =
-    if_same (bits own) (cond (eqb (bits size) 64) 64 32) (W.vpbroadcast_general size to r)
-broadcast size (vector bits512 to) from =
-    as_source bits128 from λ it. W.wide (N.vpbroadcast size to it)
-broadcast size to from = as_vector bits256 to λ x. as_source bits128 from (N.vpbroadcast size x)
-
-abbrev signs : Size → Two
-signs size to (vector length from) = as_word to λ _ r. at_length length (N.vpmovmsk size r from)
+pub from RattleAssembly.Notation use vzeroupper
 signs _ _ _ = refused
-
-abbrev first_lane : Size → (ℕ → Address → Instruction) → (Address → ℕ → Instruction) → Two
-first_lane size get _ (vector bits128 to) from = as_address size from (get to)
-first_lane size _ put to from = as_address size to λ a. as_vector bits128 from (put a)
-
-abbrev across : Size → (ℕ → Register → Instruction) → (Register → ℕ → Instruction) → Two → Two
-across size get _ _ (vector bits128 to) (general own r) = as_general size (general own r) (get to)
-across size _ put _ (general own r) (vector bits128 from) =
-    as_general size (general own r) λ it. put it from
-across _ _ _ otherwise to from = otherwise to from
-
--- ## Moves and logic
---
--- We encode these in their forms for floats. The last letter of `vpandb` and its like is the size
--- of the lanes that a proof sees.
-
-abbrev pub vmovups : Two
+signs size to (vector length from) = as_word to λ _ r. at_length length (N.vpmovmsk size r from)
+use RattleAssembly.Notation as N
+use RattleAssembly.WideNotation as W
+vextracti128 to from index = if_same index 1 (between bits128 bits256 N.vextract to from)
+vinserti128 to low high index =
+vmovaps (vector length to) (vector other from) = vmovups (vector length to) (vector other from)
+vmovaps _ _ = refused
+vmovd = across size32 N.vmovd N.vmovd_out vmovss
+vmovdqa = vmovaps
+vmovdqa32 = vmovaps
+vmovdqa64 = vmovaps
+vmovdqu = vmovups
+vmovdqu16 = vmovups
+vmovdqu32 = vmovups
+vmovdqu64 = vmovups
+vmovdqu8 = vmovups
+vmovmskpd = signs size64
+vmovmskps = signs size32
+vmovq = across size64 N.vmovq N.vmovq_out vmovsd
+vmovsd = first_lane size64 N.vmovsd N.vstoresd
+vmovss = first_lane size32 N.vmovss N.vstoress
 vmovups (memory none a) (vector length from) = at_length length (N.vstore a from)
 vmovups (vector length to) from = as_source length from λ it. at_length length (N.vmov to it)
 vmovups _ _ = refused
-
--- Between registers only.
-abbrev pub vmovaps : Two
-vmovaps (vector length to) (vector other from) = vmovups (vector length to) (vector other from)
-vmovaps _ _ = refused
-
-abbrev pub vmovdqu : Two
-vmovdqu = vmovups
-
-abbrev pub vmovdqu8 : Two
-vmovdqu8 = vmovups
-
-abbrev pub vmovdqu16 : Two
-vmovdqu16 = vmovups
-
-abbrev pub vmovdqu32 : Two
-vmovdqu32 = vmovups
-
-abbrev pub vmovdqu64 : Two
-vmovdqu64 = vmovups
-
-abbrev pub vmovdqa : Two
-vmovdqa = vmovaps
-
-abbrev pub vmovdqa32 : Two
-vmovdqa32 = vmovaps
-
-abbrev pub vmovdqa64 : Two
-vmovdqa64 = vmovaps
-
-abbrev pub vmovss : Two
-vmovss = first_lane size32 N.vmovss N.vstoress
-
-abbrev pub vmovsd : Two
-vmovsd = first_lane size64 N.vmovsd N.vstoresd
-
-abbrev pub vmovd : Two
-vmovd = across size32 N.vmovd N.vmovd_out vmovss
-
-abbrev pub vmovq : Two
-vmovq = across size64 N.vmovq N.vmovq_out vmovsd
-
-abbrev pub vpandb : Three
-vpandb = three (N.vand size8)
-
-abbrev pub vpandw : Three
-vpandw = three (N.vand size16)
-
-abbrev pub vpandd : Three
-vpandd = three (N.vand size32)
-
-abbrev pub vpandq : Three
-vpandq = three (N.vand size64)
-
-abbrev pub vpandnb : Three
-vpandnb = three (N.vandn size8)
-
-abbrev pub vpandnw : Three
-vpandnw = three (N.vandn size16)
-
-abbrev pub vpandnd : Three
-vpandnd = three (N.vandn size32)
-
-abbrev pub vpandnq : Three
-vpandnq = three (N.vandn size64)
-
-abbrev pub vporb : Three
-vporb = three (N.vor size8)
-
-abbrev pub vporw : Three
-vporw = three (N.vor size16)
-
-abbrev pub vpord : Three
-vpord = three (N.vor size32)
-
-abbrev pub vporq : Three
-vporq = three (N.vor size64)
-
-abbrev pub vpxorb : Three
-vpxorb = three (N.vxor size8)
-
-abbrev pub vpxorw : Three
-vpxorw = three (N.vxor size16)
-
-abbrev pub vpxord : Three
-vpxord = three (N.vxor size32)
-
-abbrev pub vpxorq : Three
-vpxorq = three (N.vxor size64)
-
--- ## Integers
-
-abbrev pub vpaddb : Three
+vpackssdw = three (N.vpackss size16)
+vpacksswb = three (N.vpackss size8)
+vpackusdw = three (N.vpackus size16)
+vpackuswb = three (N.vpackus size8)
 vpaddb = three (N.vpadd size8)
-
-abbrev pub vpaddw : Three
-vpaddw = three (N.vpadd size16)
-
-abbrev pub vpaddd : Three
 vpaddd = three (N.vpadd size32)
-
-abbrev pub vpaddq : Three
 vpaddq = three (N.vpadd size64)
-
-abbrev pub vpsubb : Three
-vpsubb = three (N.vpsub size8)
-
-abbrev pub vpsubw : Three
-vpsubw = three (N.vpsub size16)
-
-abbrev pub vpsubd : Three
-vpsubd = three (N.vpsub size32)
-
-abbrev pub vpsubq : Three
-vpsubq = three (N.vpsub size64)
-
-abbrev pub vpmullw : Three
-vpmullw = three (N.vpmull size16)
-
-abbrev pub vpmulld : Three
-vpmulld = three (N.vpmull size32)
-
-abbrev pub vpmullq : Three
-vpmullq = three (N.vpmull size64)
-
-abbrev pub vpaddusb : Three
 vpaddusb = three (N.vpaddus size8)
-
-abbrev pub vpaddusw : Three
 vpaddusw = three (N.vpaddus size16)
-
-abbrev pub vpsubusb : Three
-vpsubusb = three (N.vpsubus size8)
-
-abbrev pub vpsubusw : Three
-vpsubusw = three (N.vpsubus size16)
-
-abbrev pub vpminub : Three
-vpminub = three (N.vpminu size8)
-
-abbrev pub vpminuw : Three
-vpminuw = three (N.vpminu size16)
-
-abbrev pub vpminud : Three
-vpminud = three (N.vpminu size32)
-
-abbrev pub vpminuq : Three
-vpminuq = three (N.vpminu size64)
-
-abbrev pub vpminsb : Three
-vpminsb = three (N.vpmins size8)
-
-abbrev pub vpminsw : Three
-vpminsw = three (N.vpmins size16)
-
-abbrev pub vpminsd : Three
-vpminsd = three (N.vpmins size32)
-
-abbrev pub vpminsq : Three
-vpminsq = three (N.vpmins size64)
-
-abbrev pub vpmaxub : Three
-vpmaxub = three (N.vpmaxu size8)
-
-abbrev pub vpmaxuw : Three
-vpmaxuw = three (N.vpmaxu size16)
-
-abbrev pub vpmaxud : Three
-vpmaxud = three (N.vpmaxu size32)
-
-abbrev pub vpmaxuq : Three
-vpmaxuq = three (N.vpmaxu size64)
-
-abbrev pub vpmaxsb : Three
-vpmaxsb = three (N.vpmaxs size8)
-
-abbrev pub vpmaxsw : Three
-vpmaxsw = three (N.vpmaxs size16)
-
-abbrev pub vpmaxsd : Three
-vpmaxsd = three (N.vpmaxs size32)
-
-abbrev pub vpmaxsq : Three
-vpmaxsq = three (N.vpmaxs size64)
-
-abbrev pub vpsllvd : Three
-vpsllvd = three (N.vpsllv size32)
-
-abbrev pub vpsllvq : Three
-vpsllvq = three (N.vpsllv size64)
-
-abbrev pub vpsrlvd : Three
-vpsrlvd = three (N.vpsrlv size32)
-
-abbrev pub vpsrlvq : Three
-vpsrlvq = three (N.vpsrlv size64)
-
-abbrev pub vpsravd : Three
-vpsravd = three (N.vpsrav size32)
-
-abbrev pub vpsravq : Three
-vpsravq = three (N.vpsrav size64)
-
-abbrev pub vpmuludq : Three
-vpmuludq = three N.vpmuludq
-
-abbrev pub vpmulhuw : Three
-vpmulhuw = three N.vpmulhuw
-
-abbrev pub vpsadbw : Three
-vpsadbw = three N.vpsadbw
-
-abbrev pub vpmaddwd : Three
-vpmaddwd = three N.vpmaddwd
-
-abbrev pub vpmaddubsw : Three
-vpmaddubsw = three N.vpmaddubsw
-
-abbrev pub vpsllw : Place → Place → ℕ → Instruction
-vpsllw = by_constant (N.vpsll size16)
-
-abbrev pub vpslld : Place → Place → ℕ → Instruction
-vpslld = by_constant (N.vpsll size32)
-
-abbrev pub vpsllq : Place → Place → ℕ → Instruction
-vpsllq = by_constant (N.vpsll size64)
-
-abbrev pub vpsrlw : Place → Place → ℕ → Instruction
-vpsrlw = by_constant (N.vpsrl size16)
-
-abbrev pub vpsrld : Place → Place → ℕ → Instruction
-vpsrld = by_constant (N.vpsrl size32)
-
-abbrev pub vpsrlq : Place → Place → ℕ → Instruction
-vpsrlq = by_constant (N.vpsrl size64)
-
-abbrev pub vpsraw : Place → Place → ℕ → Instruction
-vpsraw = by_constant (N.vpsra size16)
-
-abbrev pub vpsrad : Place → Place → ℕ → Instruction
-vpsrad = by_constant (N.vpsra size32)
-
-abbrev pub vpsraq : Place → Place → ℕ → Instruction
-vpsraq = by_constant (N.vpsra size64)
-
-abbrev pub vpcmpeqb : Three
-vpcmpeqb = comparing W.same N.vpcmpeq size8
-
-abbrev pub vpcmpeqw : Three
-vpcmpeqw = comparing W.same N.vpcmpeq size16
-
-abbrev pub vpcmpeqd : Three
-vpcmpeqd = comparing W.same N.vpcmpeq size32
-
-abbrev pub vpcmpeqq : Three
-vpcmpeqq = comparing W.same N.vpcmpeq size64
-
-abbrev pub vpcmpgtb : Three
-vpcmpgtb = comparing W.after N.vpcmpgt size8
-
-abbrev pub vpcmpgtw : Three
-vpcmpgtw = comparing W.after N.vpcmpgt size16
-
-abbrev pub vpcmpgtd : Three
-vpcmpgtd = comparing W.after N.vpcmpgt size32
-
-abbrev pub vpcmpgtq : Three
-vpcmpgtq = comparing W.after N.vpcmpgt size64
-
-abbrev pub vpmovmskb : Two
-vpmovmskb = signs size8
-
-abbrev pub vmovmskps : Two
-vmovmskps = signs size32
-
-abbrev pub vmovmskpd : Two
-vmovmskpd = signs size64
-
--- ## Moving lanes
-
-abbrev pub vpshufb : Three
-vpshufb = three N.vpshufb
-
-abbrev pub vpshufd : Place → Place → ℕ → Instruction
-vpshufd = by_constant N.vpshufd
-
-abbrev pub vpalignr : Place → Place → Place → ℕ → Instruction
+vpaddw = three (N.vpadd size16)
 vpalignr to a b skip = three (N.vpalignr skip) to a b
-
-abbrev pub vpermd : Three
+vpandb = three (N.vand size8)
+vpandd = three (N.vand size32)
+vpandnb = three (N.vandn size8)
+vpandnd = three (N.vandn size32)
+vpandnq = three (N.vandn size64)
+vpandnw = three (N.vandn size16)
+vpandq = three (N.vand size64)
+vpandw = three (N.vand size16)
+vpbroadcastb = broadcast size8
+vpbroadcastd = broadcast size32
+vpbroadcastq = broadcast size64
+vpbroadcastw = broadcast size16
+vpcmpeqb = comparing W.same N.vpcmpeq size8
+vpcmpeqd = comparing W.same N.vpcmpeq size32
+vpcmpeqq = comparing W.same N.vpcmpeq size64
+vpcmpeqw = comparing W.same N.vpcmpeq size16
+vpcmpgtb = comparing W.after N.vpcmpgt size8
+vpcmpgtd = comparing W.after N.vpcmpgt size32
+vpcmpgtq = comparing W.after N.vpcmpgt size64
+vpcmpgtw = comparing W.after N.vpcmpgt size16
 vpermd (vector bits128 _) = λ _ _. refused
 vpermd to = three N.vpermd to
-
--- `vpermq` with a constant.
-abbrev pub vpermq_imm : Place → Place → ℕ → Instruction
 vpermq_imm to from order = between bits256 bits256 (λ x y. N.vpermq x y order) to from
-
--- These two take only the upper half.
-abbrev pub vextracti128 : Place → Place → ℕ → Instruction
-vextracti128 to from index = if_same index 1 (between bits128 bits256 N.vextract to from)
-
-abbrev pub vinserti128 : Place → Place → Place → ℕ → Instruction
-vinserti128 to low high index =
-    if_same index 1 (as_vector bits256 to λ x. between bits256 bits128 (N.vinsert x) low high)
-
-abbrev pub vpunpcklbw : Three
-vpunpcklbw = three (N.vpunpckl size8)
-
-abbrev pub vpunpcklwd : Three
-vpunpcklwd = three (N.vpunpckl size16)
-
-abbrev pub vpunpckldq : Three
-vpunpckldq = three (N.vpunpckl size32)
-
-abbrev pub vpunpcklqdq : Three
-vpunpcklqdq = three (N.vpunpckl size64)
-
-abbrev pub vpunpckhbw : Three
-vpunpckhbw = three (N.vpunpckh size8)
-
-abbrev pub vpunpckhwd : Three
-vpunpckhwd = three (N.vpunpckh size16)
-
-abbrev pub vpunpckhdq : Three
-vpunpckhdq = three (N.vpunpckh size32)
-
-abbrev pub vpunpckhqdq : Three
-vpunpckhqdq = three (N.vpunpckh size64)
-
-abbrev pub vpackuswb : Three
-vpackuswb = three (N.vpackus size8)
-
-abbrev pub vpackusdw : Three
-vpackusdw = three (N.vpackus size16)
-
-abbrev pub vpacksswb : Three
-vpacksswb = three (N.vpackss size8)
-
-abbrev pub vpackssdw : Three
-vpackssdw = three (N.vpackss size16)
-
-abbrev pub vpmovzxbw : Two
-vpmovzxbw = widening (N.vpmovzx size8)
-
-abbrev pub vpmovzxwd : Two
-vpmovzxwd = widening (N.vpmovzx size16)
-
-abbrev pub vpmovzxdq : Two
-vpmovzxdq = widening (N.vpmovzx size32)
-
-abbrev pub vpmovsxbw : Two
+vpmaddubsw = three N.vpmaddubsw
+vpmaddwd = three N.vpmaddwd
+vpmaxsb = three (N.vpmaxs size8)
+vpmaxsd = three (N.vpmaxs size32)
+vpmaxsq = three (N.vpmaxs size64)
+vpmaxsw = three (N.vpmaxs size16)
+vpmaxub = three (N.vpmaxu size8)
+vpmaxud = three (N.vpmaxu size32)
+vpmaxuq = three (N.vpmaxu size64)
+vpmaxuw = three (N.vpmaxu size16)
+vpminsb = three (N.vpmins size8)
+vpminsd = three (N.vpmins size32)
+vpminsq = three (N.vpmins size64)
+vpminsw = three (N.vpmins size16)
+vpminub = three (N.vpminu size8)
+vpminud = three (N.vpminu size32)
+vpminuq = three (N.vpminu size64)
+vpminuw = three (N.vpminu size16)
+vpmovmskb = signs size8
 vpmovsxbw = widening (N.vpmovsx size8)
-
-abbrev pub vpmovsxwd : Two
-vpmovsxwd = widening (N.vpmovsx size16)
-
-abbrev pub vpmovsxdq : Two
 vpmovsxdq = widening (N.vpmovsx size32)
-
-abbrev pub vpbroadcastb : Two
-vpbroadcastb = broadcast size8
-
-abbrev pub vpbroadcastw : Two
-vpbroadcastw = broadcast size16
-
-abbrev pub vpbroadcastd : Two
-vpbroadcastd = broadcast size32
-
-abbrev pub vpbroadcastq : Two
-vpbroadcastq = broadcast size64
+vpmovsxwd = widening (N.vpmovsx size16)
+vpmovzxbw = widening (N.vpmovzx size8)
+vpmovzxdq = widening (N.vpmovzx size32)
+vpmovzxwd = widening (N.vpmovzx size16)
+vpmulhuw = three N.vpmulhuw
+vpmulld = three (N.vpmull size32)
+vpmullq = three (N.vpmull size64)
+vpmullw = three (N.vpmull size16)
+vpmuludq = three N.vpmuludq
+vporb = three (N.vor size8)
+vpord = three (N.vor size32)
+vporq = three (N.vor size64)
+vporw = three (N.vor size16)
+vpsadbw = three N.vpsadbw
+vpshufb = three N.vpshufb
+vpshufd = by_constant N.vpshufd
+vpslld = by_constant (N.vpsll size32)
+vpsllq = by_constant (N.vpsll size64)
+vpsllvd = three (N.vpsllv size32)
+vpsllvq = three (N.vpsllv size64)
+vpsllw = by_constant (N.vpsll size16)
+vpsrad = by_constant (N.vpsra size32)
+vpsraq = by_constant (N.vpsra size64)
+vpsravd = three (N.vpsrav size32)
+vpsravq = three (N.vpsrav size64)
+vpsraw = by_constant (N.vpsra size16)
+vpsrld = by_constant (N.vpsrl size32)
+vpsrlq = by_constant (N.vpsrl size64)
+vpsrlvd = three (N.vpsrlv size32)
+vpsrlvq = three (N.vpsrlv size64)
+vpsrlw = by_constant (N.vpsrl size16)
+vpsubb = three (N.vpsub size8)
+vpsubd = three (N.vpsub size32)
+vpsubq = three (N.vpsub size64)
+vpsubusb = three (N.vpsubus size8)
+vpsubusw = three (N.vpsubus size16)
+vpsubw = three (N.vpsub size16)
+vpunpckhbw = three (N.vpunpckh size8)
+vpunpckhdq = three (N.vpunpckh size32)
+vpunpckhqdq = three (N.vpunpckh size64)
+vpunpckhwd = three (N.vpunpckh size16)
+vpunpcklbw = three (N.vpunpckl size8)
+vpunpckldq = three (N.vpunpckl size32)
+vpunpcklqdq = three (N.vpunpckl size64)
+vpunpcklwd = three (N.vpunpckl size16)
+vpxorb = three (N.vxor size8)
+vpxord = three (N.vxor size32)
+vpxorq = three (N.vxor size64)
+vpxorw = three (N.vxor size16)
+widening _ _ _ = refused
+widening make (vector bits256 to) from = as_source bits128 from (make to)
+widening make (vector bits512 to) from = as_source bits256 from λ it. W.wide (make to it)

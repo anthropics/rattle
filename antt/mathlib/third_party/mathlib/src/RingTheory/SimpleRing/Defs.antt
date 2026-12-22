@@ -1,16 +1,40 @@
--- Copyright (c) 2024 Jujian Zhang. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jujian Zhang
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+      (simple : IsSimpleOrder (TwoSidedIdeal R))
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ → Enc (IsSimpleRing R)
+      → IsSimpleRing R
+      → IsSimpleRing R ↔ IsSimpleOrder (TwoSidedIdeal R)
+    : Type ℓ where
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ ⦃i : IsSimpleRing R⦄
+    → IsSimpleOrder (TwoSidedIdeal R)
+  encodes = by_prf λ x _ _. x
+  iff R = grind
+  instance abbrev pub encodes {ℓ} :
+  mk simple = record { simple = simple }
+  pub iff {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄
+  pub mk {ℓ} :
+  pub simple : IsSimpleOrder (TwoSidedIdeal R)
+--
+--
+--
 --
 -- # Simple rings
---
--- A ring `R` is **simple** if it has only two two-sided ideals, namely `⊥ₒ` and `⊤`.
---
 -- ## Main definitions
---
 -- - `IsSimpleRing`: a predicate expressing that a ring is simple.
-
+-- A ring `R` is **simple** if it has only two two-sided ideals, namely `⊥ₒ` and `⊤`.
+-- A ring `R` is **simple** if it has only two two-sided ideals, namely `⊥ₒ` and `⊤`.
+-- Authors: Jujian Zhang
+-- Copyright (c) 2024 Jujian Zhang. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+abbrev pub IsSimpleRingᵖ {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ → Ω
 from mathlib.Algebra.Ring.Defs use NonUnitalNonAssocRing
 from mathlib.Order.Atoms use IsSimpleOrder
 from mathlib.Order.CompleteLattice.Defs use CompleteLattice-to_bounded_order
@@ -18,34 +42,10 @@ from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_l
 from mathlib.Prelude.Base use Coded, Enc, by_prf, Ω, ◌↔◌, ⟪◌⟫
 from mathlib.RingTheory.TwoSidedIdeal.Basic use TwoSidedIdeal, TwoSidedIdeal-partial_order
 from mathlib.RingTheory.TwoSidedIdeal.Lattice use TwoSidedIdeal-complete_lattice
-
--- A ring `R` is **simple** if it has only two two-sided ideals, namely `⊥ₒ` and `⊤`.
-pub record IsSimpleRing {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄
-    : Type ℓ where
-  pub simple : IsSimpleOrder (TwoSidedIdeal R)
-
-abbrev pub IsSimpleRingᵖ {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ → Ω
-IsSimpleRingᵖ R = ⟪ IsSimpleRing R ⟫
-
-pub mod IsSimpleRing where
-  instance abbrev pub encodes {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ → Enc (IsSimpleRing R)
-  encodes = by_prf λ x _ _. x
-
-  pub mk {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄
-      (simple : IsSimpleOrder (TwoSidedIdeal R))
-      → IsSimpleRing R
-  mk simple = record { simple = simple }
-
-pub from IsSimpleRing use encodes as IsSimpleRing-encodes
-
 instance pub IsSimpleRing-simple {ℓ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄ ⦃i : IsSimpleRing R⦄
-    → IsSimpleOrder (TwoSidedIdeal R)
 IsSimpleRing-simple ⦃i⦄ = i.simple
-
+IsSimpleRingᵖ R = ⟪ IsSimpleRing R ⟫
+pub from IsSimpleRing use encodes as IsSimpleRing-encodes
 pub mod IsSimpleRing where
-  pub iff {ℓ} : (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄
-      → IsSimpleRing R ↔ IsSimpleOrder (TwoSidedIdeal R)
-  iff R = grind
+pub mod IsSimpleRing where
+pub record IsSimpleRing {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : NonUnitalNonAssocRing R⦄

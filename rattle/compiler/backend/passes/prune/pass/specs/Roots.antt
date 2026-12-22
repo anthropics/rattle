@@ -1,8 +1,24 @@
+
+
+
+
+      → IsReachedFrom limits old main others id
+      → IsReachedFrom limits old main others id
+      → keeps id ≡ true
+      → keeps id ≡ true
+    (others : List ℕ) (id : ℕ) : Type 0 where
+    : Type 0 where
+  pub all_reached : (limits : CompilationConfig) (id : ℕ)
+  pub distinct : HaveDistinctIds old
+  pub first : ℕ
+  pub is_filtered : new ≡ map (pruned_crate keeps) old
+  pub is_first : IsIn first (main ∷ others)
+  pub keeps : ℕ → Bool
+  pub only_reached : (limits : CompilationConfig) (id : ℕ)
+  pub reaches : Reaches (program_of limits (map code_of crates)) first id
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- Pruning from other functions as well as `main`.
-
+-- SPDX-License-Identifier: Apache-2.0
 from Prim.Native.Nat use ℕ
 from Rattle.codegen.specs.Crate use Crate
 from Rattle.codegen.specs.Program use code_of, program_of
@@ -13,21 +29,5 @@ from RattleTables.Table use IsIn
 from std.Bool use Bool, true
 from std.List use List, map, ◌∷◌
 from std.Path use ◌≡◌
-
 pub record IsReachedFrom (limits : CompilationConfig) (crates : List Crate) (main : ℕ)
-    (others : List ℕ) (id : ℕ) : Type 0 where
-  pub first : ℕ
-  pub is_first : IsIn first (main ∷ others)
-  pub reaches : Reaches (program_of limits (map code_of crates)) first id
-
 pub record PrunesFrom (old : List Crate) (main : ℕ) (others : List ℕ) (new : List Crate)
-    : Type 0 where
-  pub distinct : HaveDistinctIds old
-  pub keeps : ℕ → Bool
-  pub all_reached : (limits : CompilationConfig) (id : ℕ)
-      → IsReachedFrom limits old main others id
-      → keeps id ≡ true
-  pub only_reached : (limits : CompilationConfig) (id : ℕ)
-      → keeps id ≡ true
-      → IsReachedFrom limits old main others id
-  pub is_filtered : new ≡ map (pruned_crate keeps) old

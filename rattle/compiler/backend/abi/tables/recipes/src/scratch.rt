@@ -1,46 +1,46 @@
+
+
+
+
+
+                data: Data::new(),
+                operands: Vec::new(),
+                plan: Plan::new(),
+                roots: Vec::new(),
+                slots: Vec::new(),
+                values: Vec::new(),
+                work: Work::new(),
+            graph: Graph::new(),
+            planning: Planning {
+            sections: Sections::new(),
+            },
+        Scratch {
+        }
+    pub fn new() -> Scratch {
+    pub(crate) data: Data,
+    pub(crate) graph: Graph,
+    pub(crate) operands: Vec<Operand>,
+    pub(crate) plan: Plan,
+    pub(crate) planning: Planning,
+    pub(crate) roots: Vec<Value>,
+    pub(crate) sections: Sections,
+    pub(crate) slots: Vec<Operand>,
+    pub(crate) values: Vec<Value>,
+    pub(crate) work: Work,
+    }
+#[derive(Drop)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Buffers that are reused from one recipe to the next. Each is emptied where its use begins.
-
+/// For one list of steps.
+impl Scratch {
+pub struct Scratch {
+pub(crate) struct Planning {
 use crate::data::{Data, Operand};
 use crate::graph::{Graph, Value};
 use crate::plan::{Plan, Work};
 use crate::sections::Sections;
-
-#[derive(Drop)]
-pub struct Scratch {
-    pub(crate) graph: Graph,
-    pub(crate) sections: Sections,
-    pub(crate) planning: Planning,
 }
-
-/// For one list of steps.
-#[derive(Drop)]
-pub(crate) struct Planning {
-    pub(crate) plan: Plan,
-    pub(crate) work: Work,
-    pub(crate) values: Vec<Value>,
-    pub(crate) roots: Vec<Value>,
-    pub(crate) slots: Vec<Operand>,
-    pub(crate) operands: Vec<Operand>,
-    pub(crate) data: Data,
 }
-
-impl Scratch {
-    pub fn new() -> Scratch {
-        Scratch {
-            graph: Graph::new(),
-            sections: Sections::new(),
-            planning: Planning {
-                plan: Plan::new(),
-                work: Work::new(),
-                values: Vec::new(),
-                roots: Vec::new(),
-                slots: Vec::new(),
-                operands: Vec::new(),
-                data: Data::new(),
-            },
-        }
-    }
 }

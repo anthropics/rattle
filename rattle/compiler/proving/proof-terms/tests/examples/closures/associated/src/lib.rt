@@ -1,42 +1,42 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A closure may write a captured value of an associated type.
 
-fn twice<F: FnMut() + Unconditional + Drop>(mut f: F) {
-    f();
-    f();
-}
 
-pub fn cleared<A: Iterator>(mut slot: Option<A::Item>)
-where
-    A::Item: Drop,
-{
-    twice(|| slot = None);
-}
 
-pub fn both_cleared<'a, A: Iterator + 'a>(
-    first: &'a mut Option<A::Item>,
-    second: &mut Option<A::Item>,
-)
-where
-    A::Item: Drop,
-{
-    twice(|| {
+
+            taken.push(item);
         *first = None;
         *second = None;
+        if let Some(item) = items.next() {
+        }
+    A::Item: Drop,
+    A::Item: Drop,
+    A::Item: Drop,
+    f();
+    f();
+    first: &'a mut Option<A::Item>,
+    let mut taken = Vec::new();
+    second: &mut Option<A::Item>,
+    taken
+    twice(|| slot = None);
+    twice(|| {
+    twice(|| {
     });
-}
-
+    });
+)
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A closure may write a captured value of an associated type.
+fn twice<F: FnMut() + Unconditional + Drop>(mut f: F) {
+pub fn both_cleared<'a, A: Iterator + 'a>(
+pub fn cleared<A: Iterator>(mut slot: Option<A::Item>)
 pub fn first_two<A: Iterator + Drop>(mut items: A) -> Vec<A::Item>
 where
-    A::Item: Drop,
+where
+where
 {
-    let mut taken = Vec::new();
-    twice(|| {
-        if let Some(item) = items.next() {
-            taken.push(item);
-        }
-    });
-    taken
+{
+{
+}
+}
+}
 }

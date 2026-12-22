@@ -1,10 +1,63 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+      (item c id (filled a holes free))
+      (keeps_variance a declared free v)
+    cond (eqb (declared_in c id a) hole_id) (holes (hole_position a))
+    cond (eqb (declared_in c id a) hole_id) (may_occur (declared (hole_position a)) v)
+    eqb (declared_in c id a) hole_id || keeps_variance a (λ i. regrown (declared i)) free covariant
+    every λ κ. filled (f [ free ]) (one_more holes free (region κ)) (suc free)
+    keeps_variance (f [ free ]) (one_more declared free unvarying) (suc free) v
+    keeps_variance a declared free v && keeps_variance b declared free v
+    lifetime_fits declared unvarying α && lifetime_fits declared unvarying β
+    Name, a_model, args, bound, contra, datum, declared_in, elastic, every, fixed, item, region,
+    region_of
+-- A `for<'a>` takes the next free position.
 -- A type's fields as a pattern, which is a name with a hole for each parameter. Whether the pattern
+-- Copyright 2026 Anthropic PBC
+-- Each covariant parameter lies only under elastic types.
+-- How a parameter changes when its type's covariant lifetimes grow back.
 -- keeps the declared variances is then a computation.
-
-mod Variance {𝓁} where
+-- No type has this id. A lifetime's hole is the one atom that is its position.
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub filled : (pattern : Name) → (ℕ → Name) → (free : ℕ) → Name
+abbrev pub filled_lifetime : (ℕ → Name) → Lifetime → Lifetime
+abbrev pub flipped : Variance → Variance
+abbrev pub hole_id : ℕ
+abbrev pub hole_position : (arguments : Name) → ℕ
+abbrev pub keeps_variance : (pattern : Name) → (ℕ → Variance) → (free : ℕ) → Variance → Bool
+abbrev pub lifetime_fits : (ℕ → Variance) → Variance → Lifetime → Bool
+abbrev pub may_occur : (declared position : Variance) → Bool
+abbrev pub one_more {ℓ} : {A : Type ℓ} → (ℕ → A) → (position : ℕ) → A → ℕ → A
+abbrev pub regrown : Variance → Variance
+abbrev pub stretches : (pattern : Name) → (ℕ → Variance) → (free : ℕ) → Bool
+abbrev pub type_hole : Concrete → (position : ℕ) → Name
+filled (args a b) holes free = args (filled a holes free) (filled b holes free)
+filled (bound α β) holes _ = bound (filled_lifetime holes α) (filled_lifetime holes β)
+filled (contra a) holes free = contra (filled a holes free)
+filled (elastic c id a) holes free = elastic c id (filled a holes free)
+filled (every f) holes free =
+filled (fixed a) holes free = fixed (filled a holes free)
+filled (item c id a) holes free =
+filled (region κ) holes _ = region (filled_lifetime holes κ)
+filled other _ _ = other
+filled_lifetime _ [] = []
+filled_lifetime holes (position ∷ _) = region_of (holes position)
+flipped contravariant = covariant
+flipped covariant = contravariant
+flipped unvarying = unvarying
+from native.Bool use eqb
 from Prim.Native.Nat use suc, ℕ
 from RattleDescriptions.Heads use Variance, contravariant, covariant, unvarying
 from RattleLanguage.Types use Concrete
@@ -12,85 +65,32 @@ from RattleOwnership.Builtin {𝓁} use datum_model
 from RattleOwnership.Lifetime use Lifetime
 from RattleOwnership.Model use number, number_of
 from RattleOwnership.Name {𝓁} use
-    Name, a_model, args, bound, contra, datum, declared_in, elastic, every, fixed, item, region,
-    region_of
-from native.Bool use eqb
 from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use [], ◌∷◌
-
-abbrev pub flipped : Variance → Variance
-flipped covariant = contravariant
-flipped contravariant = covariant
-flipped unvarying = unvarying
-
-abbrev pub may_occur : (declared position : Variance) → Bool
-may_occur unvarying _ = true
-may_occur covariant covariant = true
-may_occur contravariant contravariant = true
-may_occur _ _ = false
-
--- No type has this id. A lifetime's hole is the one atom that is its position.
-abbrev pub hole_id : ℕ
 hole_id = 9
-
-abbrev pub type_hole : Concrete → (position : ℕ) → Name
-type_hole c position = item c hole_id (datum (a_model (number position)))
-
-abbrev pub hole_position : (arguments : Name) → ℕ
 hole_position a = number_of (datum_model a)
-
-abbrev pub one_more {ℓ} : {A : Type ℓ} → (ℕ → A) → (position : ℕ) → A → ℕ → A
-one_more those position x i = cond (eqb i position) x (those i)
-
-abbrev pub filled_lifetime : (ℕ → Name) → Lifetime → Lifetime
-filled_lifetime _ [] = []
-filled_lifetime holes (position ∷ _) = region_of (holes position)
-
--- A `for<'a>` takes the next free position.
-abbrev pub filled : (pattern : Name) → (ℕ → Name) → (free : ℕ) → Name
-filled (item c id a) holes free =
-    cond (eqb (declared_in c id a) hole_id) (holes (hole_position a))
-      (item c id (filled a holes free))
-filled (elastic c id a) holes free = elastic c id (filled a holes free)
-filled (args a b) holes free = args (filled a holes free) (filled b holes free)
-filled (region κ) holes _ = region (filled_lifetime holes κ)
-filled (fixed a) holes free = fixed (filled a holes free)
-filled (contra a) holes free = contra (filled a holes free)
-filled (bound α β) holes _ = bound (filled_lifetime holes α) (filled_lifetime holes β)
-filled (every f) holes free =
-    every λ κ. filled (f [ free ]) (one_more holes free (region κ)) (suc free)
-filled other _ _ = other
-
-abbrev pub lifetime_fits : (ℕ → Variance) → Variance → Lifetime → Bool
+keeps_variance (args a b) declared free v =
+keeps_variance (bound α β) declared _ _ =
+keeps_variance (contra a) declared free v = keeps_variance a declared free (flipped v)
+keeps_variance (elastic _ _ a) declared free v = keeps_variance a declared free v
+keeps_variance (every f) declared free v =
+keeps_variance (fixed a) declared free _ = keeps_variance a declared free unvarying
+keeps_variance (item c id a) declared free v =
+keeps_variance (region κ) declared _ v = lifetime_fits declared v κ
+keeps_variance _ _ _ _ = true
 lifetime_fits _ _ [] = true
 lifetime_fits declared v (position ∷ _) = may_occur (declared position) v
-
-abbrev pub keeps_variance : (pattern : Name) → (ℕ → Variance) → (free : ℕ) → Variance → Bool
-keeps_variance (item c id a) declared free v =
-    cond (eqb (declared_in c id a) hole_id) (may_occur (declared (hole_position a)) v)
-      (keeps_variance a declared free v)
-keeps_variance (elastic _ _ a) declared free v = keeps_variance a declared free v
-keeps_variance (args a b) declared free v =
-    keeps_variance a declared free v && keeps_variance b declared free v
-keeps_variance (region κ) declared _ v = lifetime_fits declared v κ
-keeps_variance (fixed a) declared free _ = keeps_variance a declared free unvarying
-keeps_variance (contra a) declared free v = keeps_variance a declared free (flipped v)
-keeps_variance (bound α β) declared _ _ =
-    lifetime_fits declared unvarying α && lifetime_fits declared unvarying β
-keeps_variance (every f) declared free v =
-    keeps_variance (f [ free ]) (one_more declared free unvarying) (suc free) v
-keeps_variance _ _ _ _ = true
-
--- How a parameter changes when its type's covariant lifetimes grow back.
-abbrev pub regrown : Variance → Variance
-regrown covariant = contravariant
+may_occur _ _ = false
+may_occur contravariant contravariant = true
+may_occur covariant covariant = true
+may_occur unvarying _ = true
+mod Variance {𝓁} where
+one_more those position x i = cond (eqb i position) x (those i)
 regrown _ = unvarying
-
--- Each covariant parameter lies only under elastic types.
-abbrev pub stretches : (pattern : Name) → (ℕ → Variance) → (free : ℕ) → Bool
-stretches (elastic _ _ a) declared free = stretches a declared free
+regrown covariant = contravariant
 stretches (args a b) declared free = stretches a declared free && stretches b declared free
-stretches (region _) _ _ = true
+stretches (elastic _ _ a) declared free = stretches a declared free
 stretches (item c id a) declared free =
-    eqb (declared_in c id a) hole_id || keeps_variance a (λ i. regrown (declared i)) free covariant
+stretches (region _) _ _ = true
 stretches other declared free = keeps_variance other (λ i. regrown (declared i)) free covariant
+type_hole c position = item c hole_id (datum (a_model (number position)))

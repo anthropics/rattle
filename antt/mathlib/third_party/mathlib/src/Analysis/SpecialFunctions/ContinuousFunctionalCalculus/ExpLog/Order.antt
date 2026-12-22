@@ -1,290 +1,290 @@
--- Copyright (c) 2025 Frédéric Dupuis. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Frédéric Dupuis
--- Modified by Anthropic, 2026-12-13
---
--- # Order properties of the operator logarithm
---
--- This file shows that the logarithm is operator monotone and concave, i.e. that `Cfc.log` is
--- monotone and concave on the strictly positive elements of a unital C⋆-algebra.
---
--- ## Main declarations
---
--- * `Cfc.log-MonotoneOn`: the logarithm is operator monotone
--- * `Cfc.ConcaveOn-log`: the logarithm is operator concave
 
-from mathlib.Algebra.Algebra.Spectrum.Basic use spectrum
-from mathlib.Algebra.Algebra.StrictPositivity use IsStrictlyPositive, IsStrictlyPositiveᵖ
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Order.Module.Defs use smul-le-smul_of_nonneg_left
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
-from mathlib.Algebra.Order.Star.Basic use StarOrderedRing, is_ordered_module
-use mathlib.Algebra.Order.Star.Basic.IsSelfAdjoint
-use mathlib.Algebra.Order.Star.Basic.StarOrderedRing
-from mathlib.Algebra.Order.Star.Real use Real-star_ordered_ring
-from mathlib.Algebra.Star.SelfAdjoint use IsSelfAdjointᵖ
-from mathlib.Analysis.CStarAlgebra.Classes use
-    CStarAlgebra, CStarAlgebra-to_complete_space, CStarAlgebra-to_non_unital_cstar_algebra,
-    CStarAlgebra-to_normed_algebra, CStarAlgebra-to_normed_ring, CStarAlgebra-to_star_module,
-    CStarAlgebra-to_star_ring, NonUnitalCStarAlgebra-to_non_unital_normed_ring,
-    NonUnitalCStarAlgebra-to_normed_space
-from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Basic use
-    CStarAlgebra-nonneg_spectrum_class', IsStarNormal-isometric_continuous_functional_calculus
-from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Instances use
-    IsSelfAdjoint-continuous_functional_calculus
-from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Isometric use
-    IsometricContinuousFunctionalCalculus-to_continuous_functional_calculus
-from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Order use
-    CStarAlgebra-order_closed_topology
-from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital use
-    cfc, cfc-const-one, cfc-smul, cfc-sub
-from mathlib.Analysis.Complex.Basic use
-    Complex-continuous_star, Complex-normed_field, NormedAlgebra-complex_to_real,
-    NormedSpace-complex_to_real
-from mathlib.Analysis.Convex.Basic use Convex
-use mathlib.Analysis.Convex.Basic.Convex
-from mathlib.Analysis.Convex.Function use ConcaveOn
-use mathlib.Analysis.Convex.Function.ConcaveOn
-use mathlib.Analysis.Convex.Function.ConvexOn
-from mathlib.Analysis.Normed.Algebra.Spectrum use spectrum-is_compact
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_is_topological_ring
-from mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Basic use Cfc-has_pow_real
-use mathlib.Analysis.SpecialFunctions.Log.RpowTendsto.Real
-from mathlib.Base.Real use Real-coded
-from mathlib.Base.Steps use in_all₂
-from mathlib.Basic.Real.Star use Real-star_ring
-use mathlib.Core.Data.Zero.Zero
-from mathlib.Data.ENat.Defs use ENat-coded
-from mathlib.Instances.Parts.Analysis use
-    algebras, fields, lattices, normed_spaces, ordered_modules, ordered_rings, real_numbers, sets,
-    star_rings
-from mathlib.LinearAlgebra.Complex.Module use StarModule-complex_to_real
-use mathlib.Order.Filter.Basic.Eventually
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          ⦃oamα = StarOrderedRing.to_is_ordered_add_monoid⦄⦄
+                        (ConcaveOn-rpow (Set.mem-Icc.1 (le_of_lt (hp ⬝₀), le_of_lt (hp ⬝₁)))) hsub
+                        (rpow-le-rpow (Set.mem-Icc.1 (le_of_lt (hp ⬝₀), le_of_lt (hp ⬝₁))) hab) 𝟙)
+                        hconv)
+                        ⦃armα = IsOrderedAddMonoid.to_add_right_mono
+                      (ConcaveOn.subset
+                      (ConvexOn.const 𝟙 hconv)))
+                      (le_of_lt (inv-pos_of_pos (hp ⬝₀))))
+                      (sub-le-sub_right
+                    ConcaveOn.sub ⦃oamβ = StarOrderedRing.to_is_ordered_add_monoid⦄
+                    smul-le-smul_of_nonneg_left
+                  (ConcaveOn.smul (le_of_lt (inv-pos_of_pos (hp ⬝₀))) (
+                  (EqOn.symm cfc-rpow-sub-one-EqOn))))
+                  (EqOn.symm cfc-rpow-sub-one-EqOn))))
+                  (IsStrictlyPositive.smul hb (rw Set.mem-of_pred-eq at hy)))))
+                  (MonotoneOn.fold λ a ha b hb hab.
+                (a ∈ᵖ set_of λ (b : A). IsStrictlyPositiveᵖ b)
+                (cfc IsSelfAdjointᵖ (λ (x : ℝ). p ⁻¹ * (x ^ p - 𝟙)) a)
+                (cfc-const-one ℝ a (IsSelfAdjoint.of_nonneg (IsStrictlyPositive.nonneg hs))))
+                (fun_ext λ p. sym (ite-eq_left_of_eq-true {dc = d} (q p) 𝟘 e))
+                (fun_ext λ p. sym (ite-eq_right_of_eq-false (q p) 𝟘 e))
+                (Tendsto-cfc-rpow-sub-one-log ha)))
+                (Tendsto.const-nhds_iff.1 refl))
+                (zero-lt-one ⦃h = NeZero.char_zero_one⦄))
+                (zero-lt-one ⦃h = NeZero.char_zero_one⦄))
+                ConcaveOn.congr
+                IsStrictlyPositive.nonneg
+                MonotoneOn.congr
+                ⦃citα = closed_iic_topology ⦃t = OrderTopology.to_order_closed_topology⦄⦄)).0
+                ⦃dc = Set.decidable_set_of a IsStrictlyPositiveᵖ ⦃dpa = classical⦄⦄
+                𝟘)
+              (Filter.HasBasis.mem_of_mem (nhds_gt-basis 𝟘)
+              (Filter.HasBasis.mem_of_mem (nhds_gt-basis 𝟘)
+              (Filter.univ-mem' {f = 𝓝> 𝟘} λ p. in_all λ hp.
+              (Filter.univ-mem' {f = 𝓝> 𝟘} λ p. in_all λ hp.
+              (subst (λ f. Tendsto f (𝓝> 𝟘) (𝓝 log a))
+              (subst (λ f. Tendsto f (𝓝> 𝟘) (𝓝 𝟘))
+              (sym (ite-eq_left_of_eq-true {dc = d} (log a) 𝟘 e))
+              (sym (ite-eq_right_of_eq-false (log a) 𝟘 e))
+              if◌then◌else◌
+              IsOpen.ioi
+              or_inl (IsStrictlyPositive.smul ha (rw Set.mem-of_pred-eq at hx),
+              λ x hx. ne_of_gt (IsStrictlyPositive.spectrum-pos ha hx)) in
+            (Filter.mp_mem {f = 𝓝> 𝟘}
+            (in_all₂ λ x hx. Set.mem-Ioi.1 (IsStrictlyPositive.spectrum-pos ha hx)) in
+            (set_of λ b. IsStrictlyPositiveᵖ b)
+            (spectrum-is_compact a))
+            (λ (a : A).
+            (λ (p : ℝ). cfc IsSelfAdjointᵖ (λ (x : ℝ). p ⁻¹ * (x ^ p - 𝟙)) a)
+            (λ a. p ⁻¹ • (a ^ p - 𝟙))
+            (𝓝 (log a))
+            (𝓝> 𝟘)
+            cfc-sub _ _ a hc ContinuousOn.const
+            ContDiffOn.rpow-const_of_ne ContDiffOn.id
+            else 𝟘)
+            Filter.mp_mem {f = 𝓝> 𝟘}
+            if a ∈ᵖ set_of (λ (b : A). IsStrictlyPositiveᵖ b)
+            if a ∈ᵖ set_of (λ (b : A). IsStrictlyPositiveᵖ b) then log a else 𝟘)
+            in_all₂ λ x hx. Set.mem-Ici.1 (IsStrictlyPositive.nonneg (rw Set.mem-of_pred-eq at hx)))
+            IsStrictlyPositive.add (
+            let e : c ≡ ⊤ᵖ = propext (λ _. in_true, λ _. ha) in
+            let e : c ≡ ⊥ᵖ = propext (λ h. absurd (n h), λ f. absurd (out_false f)) in
+            let instance ia = classical {p = IsStrictlyPositiveᵖ a} in
+            let instance ia = classical {p = IsStrictlyPositiveᵖ a} in
+            Real.TendstoLocallyUniformlyOn-rpow-sub-one-log (spectrum ℝ a) hs
+            subst (λ g. Tendsto (λ p. ite c ⦃h = d⦄ (q p) 𝟘) (𝓝> 𝟘) (𝓝 g))
+            subst (λ g. Tendsto (λ p. ite c ⦃h = d⦄ (q p) 𝟘) (𝓝> 𝟘) (𝓝 g))
+            Tendsto-ite-cfc-rpow-sub-one-ite-log
+            then cfc IsSelfAdjointᵖ (λ (x : ℝ). p ⁻¹ * (x ^ p - 𝟙)) a
+            λ p. ContinuousOn.const-mul (ContinuousOn.fun-sub (hc p) ContinuousOn.const) (p ⁻¹))
+            λ x hx. ne_of_gt (IsStrictlyPositive.spectrum-pos hs hx)) in
+            ∙ ap₂ ◌-◌ (sym (rpow-eq-cfc_real (IsStrictlyPositive.nonneg hs)))
+          ((TendstoLocallyUniformlyOn.iff_forall_IsCompact (
+          (EqOn.fold λ a ha. ite-eq_left ha {e = Zero.to_of_nat0.of_nat})
+          (EqOn.fold λ a ha. ite-eq_left ha {e = Zero.to_of_nat0.of_nat})
+          (Eventually.of_forall
+          (IsClosed.mem_of_Tendsto IsClosed.monotone_on Tendsto-ite-cfc-rpow-sub-one-ite-log (
+          (IsClosed.mem_of_Tendsto IsClosed.set_of_pred-ConcaveOn
+          (λ (p : ℝ) a.
+          (λ ha.
+          (𝓝 λ a.
+          (𝓝> 𝟘)
+          ContDiffOn.ContinuousOn-zero (
+          ContDiffOn.rpow-const_of_ne ContDiffOn.id
+          rw Set.subset_def
+          λ n.
+        by_em (IsStrictlyPositive a)
+        ConcaveOn.congr
+        hconv : Convex ℝ (set_of λ (a : A). IsStrictlyPositiveᵖ a)
+        hconv = Convex.iff_forall_pos.1 λ x hx y hy a b ha hb hab. rw Set.mem-of_pred-eq (
+        hsub : set_of (λ (a : A). IsStrictlyPositiveᵖ a) ⊆ Set.Ici 𝟘
+        hsub = rw Set.subset_def (
+        ite-eq_left ha {e = 𝟘}
+        let c : Ω = a ∈ᵖ set_of λ (b : A). IsStrictlyPositiveᵖ b in
+        let d : Decidable (IsStrictlyPositiveᵖ a) = classical in
+        let hc : (p : ℝ) → ContinuousOn (λ (x : ℝ). x ^ p) (spectrum ℝ a) = λ p.
+        let hc : ContinuousOn (λ (x : ℝ). x ^ p) (spectrum ℝ a) = ContDiffOn.ContinuousOn-zero (
+        let hs : IsStrictlyPositive a = rw Set.mem-of_pred-eq at ha in
+        let hs : spectrum ℝ a ⊆ Set.Ioi 𝟘 =
+        let q : ℝ → A = λ p. cfc IsSelfAdjointᵖ (λ (x : ℝ). p ⁻¹ * (x ^ p - 𝟙)) a in
+        MonotoneOn.congr
+        MonotoneOn.unfold log-MonotoneOn a ha b (IsStrictlyPositive.of_le ha hab) hab
+        Tendsto {β = A → A}
+        Tendsto.cfc-fun
+        → EqOn
+        → Tendsto
+        ∙ ap (p ⁻¹ •◌) (
+        ∙ cfc-smul (p ⁻¹) _ a (ContinuousOn.fun-sub hc ContinuousOn.const)
+      add, of_le
+      ConcaveOn-rpow, rpow-le-rpow
+      log
+      nonneg, smul, spectrum-pos
+      rpow-eq-cfc_real
+      where
+      ⦃sorA : StarOrderedRing A⦄ where
+    -- `log` is operator concave.
+    -- `log` is operator monotone.
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
     AddGroupWithOne-to_add_group, AddMonoidWithOne-to_add_monoid, AddZero-to_zero, Algebra-id,
     Algebra-to_smul, CommRing-to_comm_semiring, MulZeroClass-to_mul,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group,
-    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_mul_zero_class,
-    Pi-is_scalar_tower, Ring-to_non_assoc_ring, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
-    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, inv-pos_of_pos,
-    sub-le-sub_right, zero-lt-one
-from mathlib.Prelude.Analysis use
+    algebras, fields, lattices, normed_spaces, ordered_modules, ordered_rings, real_numbers, sets,
+    cfc, cfc-const-one, cfc-smul, cfc-sub
+    cfc-rpow-sub-one-EqOn : {p : ℝ}
+    cfc-rpow-sub-one-EqOn {p} = EqOn.fold λ a ha.
+    Coded, El-mere, ap, ap₂, by_em, fun_ext, in_all, in_true, or_inl, out_false, propext, refl,
     Complex-coded, NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    Complex-continuous_star, Complex-normed_field, NormedAlgebra-complex_to_real,
+    ConcaveOn-log =
+    ContinuousOn, Eventuallyᵖ, Pi-topological_space, Tendsto, closed_iic_topology,
+    CStarAlgebra, CStarAlgebra-to_complete_space, CStarAlgebra-to_non_unital_cstar_algebra,
+    CStarAlgebra-nonneg_spectrum_class', IsStarNormal-isometric_continuous_functional_calculus
+    CStarAlgebra-order_closed_topology
+    CStarAlgebra-to_normed_algebra, CStarAlgebra-to_normed_ring, CStarAlgebra-to_star_module,
+    CStarAlgebra-to_star_ring, NonUnitalCStarAlgebra-to_non_unital_normed_ring,
+    Decidable, EqOn, MonotoneOn, PartialOrder, SemilatticeInf-to_partial_order, Set,
+    IsometricContinuousFunctionalCalculus-to_continuous_functional_calculus
+    IsSelfAdjoint-continuous_functional_calculus
+    ite-eq_right_of_eq-false, le_of_lt, ne_of_gt, set_of, if◌then◌else◌, ◌⊆◌
+    log-le-log {a} {b} hab ha =
+    log-MonotoneOn =
+    NonAssocRing-to_non_unital_non_assoc_ring, NonUnitalNonAssocRing-to_add_comm_group,
+    NonUnitalCStarAlgebra-to_normed_space
+    NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_mul_zero_class,
     NonUnitalSeminormedRing-to_pseudo_metric_space,
     NonUnitalSeminormedRing-to_seminormed_add_comm_group, NormedAlgebra-to_algebra,
     NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_metric_space,
     NormedRing-to_metric_space, NormedRing-to_ring, NormedRing-to_seminormed_ring,
+    NormedSpace-complex_to_real
+    Pi-is_scalar_tower, Ring-to_non_assoc_ring, SMulZeroClass-to_smul, Semifield-to_comm_semiring,
+    pub ConcaveOn-log : ConcaveOn ℝ (set_of λ (a : A). IsStrictlyPositiveᵖ a) log
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_of_mem
+    pub log-le-log : {a b : A} (hab : a ≤ b) (ha : IsStrictlyPositive a) → log a ≤ log b
+    pub log-MonotoneOn : MonotoneOn (log {A = A}) (set_of λ a. IsStrictlyPositiveᵖ a)
+    pub Tendsto-cfc-rpow-sub-one-log : {a : A} (ha : IsStrictlyPositive a)
+    pub Tendsto-ite-cfc-rpow-sub-one-ite-log :
     Real-comm_semiring, Real-densely_normed_field, Real-field, Real-normed_add_comm_group,
     Real-normed_field, ℝ
-from mathlib.Prelude.Base use
-    Coded, El-mere, ap, ap₂, by_em, fun_ext, in_all, in_true, or_inl, out_false, propext, refl,
-    subst, sym, Π_coded, Ω, ℚ_coded, ⊤ᵖ, ⊥ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤◌,
-    ◌⬝₀, ◌⬝₁
-from mathlib.Prelude.Basic use
-    Decidable, EqOn, MonotoneOn, PartialOrder, SemilatticeInf-to_partial_order, Set,
-    Set-decidable_set_of, classical, ite, ite-eq_left, ite-eq_left_of_eq-true,
-    ite-eq_right_of_eq-false, le_of_lt, ne_of_gt, set_of, if◌then◌else◌, ◌⊆◌
-from mathlib.Prelude.Topology use
-    ContinuousOn, Eventuallyᵖ, Pi-topological_space, Tendsto, closed_iic_topology,
+    Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, inv-pos_of_pos,
     separately_continuous_mul_of_continuous_mul, 𝓝>◌, 𝓝◌
-from mathlib.Topology.Algebra.Star.Real use Real-continuous_star
-from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
-use mathlib.Topology.Order.Basic.OrderTopology
-from mathlib.Topology.Order.DenselyOrdered use nhds_gt_ne_bot
-from mathlib.Topology.Order.LeftRightNhds use nhds_gt-basis
-use mathlib.Topology.Order.OrderClosed.IsOpen
-use mathlib.Topology.UniformSpace.LocallyUniformConvergence.TendstoLocallyUniformlyOn
-pub mod Cfc where
-  pub from mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Basic.Cfc use
-      rpow-eq-cfc_real
-  pub from mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Order.Cfc use
-      ConcaveOn-rpow, rpow-le-rpow
-  unfoldable pub from mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.ExpLog.Basic.Cfc use
-      log
-mod ContDiffOn where
+    Set-decidable_set_of, classical, ite, ite-eq_left, ite-eq_left_of_eq-true,
+    star_rings
+    sub-le-sub_right, zero-lt-one
+    subst, sym, Π_coded, Ω, ℚ_coded, ⊤ᵖ, ⊥ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌-◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∙◌, ◌≡◌, ◌≤◌,
+    Tendsto-cfc-rpow-sub-one-log {a} ha =
+    Tendsto-ite-cfc-rpow-sub-one-ite-log = Tendsto.pi-nhds.1 λ a.
+    unfolding Eventuallyᵖ Set Set.Ioo ◌∈ᵖ◌
+    unfolding Eventuallyᵖ Set Set.Ioo ◌∈ᵖ◌
+    unfolding log
+    unfolding Set ◌∈ᵖ◌
+    unfolding Set ◌∈ᵖ◌
+    ◌⬝₀, ◌⬝₁
+  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : CStarAlgebra A⦄ ⦃oA : PartialOrder A⦄
+  pub from mathlib.Algebra.Algebra.StrictPositivity.IsStrictlyPositive use
   pub from mathlib.Analysis.Calculus.ContDiff.Basic.ContDiffOn use id
   pub from mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn use ContinuousOn-zero
+  pub from mathlib.Analysis.Convex.FunctionTopology.IsClosed use set_of_pred-ConcaveOn
+  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Continuity.Tendsto use cfc-fun
+  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Order.IsStrictlyPositive use
+  pub from mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Basic.Cfc use
+  pub from mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Order.Cfc use
   pub from mathlib.Analysis.SpecialFunctions.Pow.Deriv.ContDiffOn use rpow-const_of_ne
-mod ContinuousOn where
+  pub from mathlib.Data.Set.Basic.Set use decidable_set_of, subset_def
+  pub from mathlib.Data.Set.Function.EqOn use symm
+  pub from mathlib.Data.Set.Monotone.MonotoneOn use congr
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
+  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Ioi, mem-Icc, mem-Ici, mem-Ioi
+  pub from mathlib.Order.Monotone.Defs.MonotoneOn use fold, «unfold»
   pub from mathlib.Topology.Algebra.Group.Defs.ContinuousOn use fun-sub
   pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousOn use const-mul
+  pub from mathlib.Topology.Constructions.Tendsto use pi-nhds
   pub from mathlib.Topology.ContinuousOn.ContinuousOn use const
-mod EqOn where
-  pub from mathlib.Data.Set.Function.EqOn use symm
-  pub from mathlib.Data.Set.Operations.EqOn use fold
-
-mod Filter where
-  pub from mathlib.Order.Filter.Defs.Filter use mp_mem, univ-mem'
-
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use mem_of_mem
-
-mod IsClosed where
-  pub from mathlib.Analysis.Convex.FunctionTopology.IsClosed use set_of_pred-ConcaveOn
   pub from mathlib.Topology.Neighborhoods.IsClosed use mem_of_Tendsto
   pub from mathlib.Topology.Order.OrderClosed.IsClosed use monotone_on
-
-mod IsStrictlyPositive where
-  pub from mathlib.Algebra.Algebra.StrictPositivity.IsStrictlyPositive use
-      nonneg, smul, spectrum-pos
-  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Order.IsStrictlyPositive use
-      add, of_le
-
-mod MonotoneOn where
-  pub from mathlib.Data.Set.Monotone.MonotoneOn use congr
-  pub from mathlib.Order.Monotone.Defs.MonotoneOn use fold, «unfold»
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use decidable_set_of, subset_def
-  pub from mathlib.Data.Set.Operations.Set use mem-of_pred-eq
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ici, Ioi, mem-Icc, mem-Ici, mem-Ioi
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioo
-
-mod Tendsto where
-  pub from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Continuity.Tendsto use cfc-fun
-  pub from mathlib.Topology.Constructions.Tendsto use pi-nhds
   pub from mathlib.Topology.Separation.Basic.Tendsto use const-nhds_iff
-
-pub mod Cfc where
-  mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃algA : CStarAlgebra A⦄ ⦃oA : PartialOrder A⦄
-      ⦃sorA : StarOrderedRing A⦄ where
-    pub Tendsto-cfc-rpow-sub-one-log : {a : A} (ha : IsStrictlyPositive a)
-        → Tendsto
-            (λ (p : ℝ). cfc IsSelfAdjointᵖ (λ (x : ℝ). p ⁻¹ * (x ^ p - 𝟙)) a)
-            (𝓝> 𝟘)
-            (𝓝 (log a))
-    unfolding log
-    Tendsto-cfc-rpow-sub-one-log {a} ha =
-        let hc : (p : ℝ) → ContinuousOn (λ (x : ℝ). x ^ p) (spectrum ℝ a) = λ p.
-          ContDiffOn.ContinuousOn-zero (
-            ContDiffOn.rpow-const_of_ne ContDiffOn.id
-              λ x hx. ne_of_gt (IsStrictlyPositive.spectrum-pos ha hx)) in
-        let hs : spectrum ℝ a ⊆ Set.Ioi 𝟘 =
-          rw Set.subset_def
-            (in_all₂ λ x hx. Set.mem-Ioi.1 (IsStrictlyPositive.spectrum-pos ha hx)) in
-        Tendsto.cfc-fun
-          ((TendstoLocallyUniformlyOn.iff_forall_IsCompact (
-              IsOpen.ioi
-                ⦃citα = closed_iic_topology ⦃t = OrderTopology.to_order_closed_topology⦄⦄)).0
-            Real.TendstoLocallyUniformlyOn-rpow-sub-one-log (spectrum ℝ a) hs
-            (spectrum-is_compact a))
-          (Eventually.of_forall
-            λ p. ContinuousOn.const-mul (ContinuousOn.fun-sub (hc p) ContinuousOn.const) (p ⁻¹))
-
-    pub Tendsto-ite-cfc-rpow-sub-one-ite-log :
-        Tendsto {β = A → A}
-          (λ (p : ℝ) a.
-            let instance ia = classical {p = IsStrictlyPositiveᵖ a} in
-            if a ∈ᵖ set_of (λ (b : A). IsStrictlyPositiveᵖ b)
-            then cfc IsSelfAdjointᵖ (λ (x : ℝ). p ⁻¹ * (x ^ p - 𝟙)) a
-            else 𝟘)
-          (𝓝> 𝟘)
-          (𝓝 λ a.
-            let instance ia = classical {p = IsStrictlyPositiveᵖ a} in
-            if a ∈ᵖ set_of (λ (b : A). IsStrictlyPositiveᵖ b) then log a else 𝟘)
-    unfolding Set ◌∈ᵖ◌
-    Tendsto-ite-cfc-rpow-sub-one-ite-log = Tendsto.pi-nhds.1 λ a.
-        let d : Decidable (IsStrictlyPositiveᵖ a) = classical in
-        let c : Ω = a ∈ᵖ set_of λ (b : A). IsStrictlyPositiveᵖ b in
-        let q : ℝ → A = λ p. cfc IsSelfAdjointᵖ (λ (x : ℝ). p ⁻¹ * (x ^ p - 𝟙)) a in
-        by_em (IsStrictlyPositive a)
-          (λ ha.
-            let e : c ≡ ⊤ᵖ = propext (λ _. in_true, λ _. ha) in
-            subst (λ g. Tendsto (λ p. ite c ⦃h = d⦄ (q p) 𝟘) (𝓝> 𝟘) (𝓝 g))
-              (sym (ite-eq_left_of_eq-true {dc = d} (log a) 𝟘 e))
-              (subst (λ f. Tendsto f (𝓝> 𝟘) (𝓝 log a))
-                (fun_ext λ p. sym (ite-eq_left_of_eq-true {dc = d} (q p) 𝟘 e))
-                (Tendsto-cfc-rpow-sub-one-log ha)))
-          λ n.
-            let e : c ≡ ⊥ᵖ = propext (λ h. absurd (n h), λ f. absurd (out_false f)) in
-            subst (λ g. Tendsto (λ p. ite c ⦃h = d⦄ (q p) 𝟘) (𝓝> 𝟘) (𝓝 g))
-              (sym (ite-eq_right_of_eq-false (log a) 𝟘 e))
-              (subst (λ f. Tendsto f (𝓝> 𝟘) (𝓝 𝟘))
-                (fun_ext λ p. sym (ite-eq_right_of_eq-false (q p) 𝟘 e))
-                (Tendsto.const-nhds_iff.1 refl))
-
-    cfc-rpow-sub-one-EqOn : {p : ℝ}
-        → EqOn
-            (λ (a : A).
-              if◌then◌else◌
-                (a ∈ᵖ set_of λ (b : A). IsStrictlyPositiveᵖ b)
-                ⦃dc = Set.decidable_set_of a IsStrictlyPositiveᵖ ⦃dpa = classical⦄⦄
-                (cfc IsSelfAdjointᵖ (λ (x : ℝ). p ⁻¹ * (x ^ p - 𝟙)) a)
-                𝟘)
-            (λ a. p ⁻¹ • (a ^ p - 𝟙))
-            (set_of λ b. IsStrictlyPositiveᵖ b)
-    cfc-rpow-sub-one-EqOn {p} = EqOn.fold λ a ha.
-        let hs : IsStrictlyPositive a = rw Set.mem-of_pred-eq at ha in
-        let hc : ContinuousOn (λ (x : ℝ). x ^ p) (spectrum ℝ a) = ContDiffOn.ContinuousOn-zero (
-          ContDiffOn.rpow-const_of_ne ContDiffOn.id
-            λ x hx. ne_of_gt (IsStrictlyPositive.spectrum-pos hs hx)) in
-        ite-eq_left ha {e = 𝟘}
-        ∙ cfc-smul (p ⁻¹) _ a (ContinuousOn.fun-sub hc ContinuousOn.const)
-        ∙ ap (p ⁻¹ •◌) (
-            cfc-sub _ _ a hc ContinuousOn.const
-            ∙ ap₂ ◌-◌ (sym (rpow-eq-cfc_real (IsStrictlyPositive.nonneg hs)))
-                (cfc-const-one ℝ a (IsSelfAdjoint.of_nonneg (IsStrictlyPositive.nonneg hs))))
-
-    -- `log` is operator monotone.
-    pub log-MonotoneOn : MonotoneOn (log {A = A}) (set_of λ a. IsStrictlyPositiveᵖ a)
-    unfolding Eventuallyᵖ Set Set.Ioo ◌∈ᵖ◌
-    log-MonotoneOn =
-        MonotoneOn.congr
-          (IsClosed.mem_of_Tendsto IsClosed.monotone_on Tendsto-ite-cfc-rpow-sub-one-ite-log (
-            Filter.mp_mem {f = 𝓝> 𝟘}
-              (Filter.HasBasis.mem_of_mem (nhds_gt-basis 𝟘)
-                (zero-lt-one ⦃h = NeZero.char_zero_one⦄))
-              (Filter.univ-mem' {f = 𝓝> 𝟘} λ p. in_all λ hp.
-                MonotoneOn.congr
-                  (MonotoneOn.fold λ a ha b hb hab.
-                    smul-le-smul_of_nonneg_left
-                      (sub-le-sub_right
-                        ⦃armα = IsOrderedAddMonoid.to_add_right_mono
-                          ⦃oamα = StarOrderedRing.to_is_ordered_add_monoid⦄⦄
-                        (rpow-le-rpow (Set.mem-Icc.1 (le_of_lt (hp ⬝₀), le_of_lt (hp ⬝₁))) hab) 𝟙)
-                      (le_of_lt (inv-pos_of_pos (hp ⬝₀))))
-                  (EqOn.symm cfc-rpow-sub-one-EqOn))))
-          (EqOn.fold λ a ha. ite-eq_left ha {e = Zero.to_of_nat0.of_nat})
-
-    pub log-le-log : {a b : A} (hab : a ≤ b) (ha : IsStrictlyPositive a) → log a ≤ log b
-    unfolding Set ◌∈ᵖ◌
-    log-le-log {a} {b} hab ha =
-        MonotoneOn.unfold log-MonotoneOn a ha b (IsStrictlyPositive.of_le ha hab) hab
-
-    -- `log` is operator concave.
-    pub ConcaveOn-log : ConcaveOn ℝ (set_of λ (a : A). IsStrictlyPositiveᵖ a) log
-    unfolding Eventuallyᵖ Set Set.Ioo ◌∈ᵖ◌
-    ConcaveOn-log =
-        ConcaveOn.congr
-          (IsClosed.mem_of_Tendsto IsClosed.set_of_pred-ConcaveOn
-            Tendsto-ite-cfc-rpow-sub-one-ite-log
-            (Filter.mp_mem {f = 𝓝> 𝟘}
-              (Filter.HasBasis.mem_of_mem (nhds_gt-basis 𝟘)
-                (zero-lt-one ⦃h = NeZero.char_zero_one⦄))
-              (Filter.univ-mem' {f = 𝓝> 𝟘} λ p. in_all λ hp.
-                ConcaveOn.congr
-                  (ConcaveOn.smul (le_of_lt (inv-pos_of_pos (hp ⬝₀))) (
-                    ConcaveOn.sub ⦃oamβ = StarOrderedRing.to_is_ordered_add_monoid⦄
-                      (ConcaveOn.subset
-                        (ConcaveOn-rpow (Set.mem-Icc.1 (le_of_lt (hp ⬝₀), le_of_lt (hp ⬝₁)))) hsub
-                        hconv)
-                      (ConvexOn.const 𝟙 hconv)))
-                  (EqOn.symm cfc-rpow-sub-one-EqOn))))
-          (EqOn.fold λ a ha. ite-eq_left ha {e = Zero.to_of_nat0.of_nat})
-      where
-        hconv : Convex ℝ (set_of λ (a : A). IsStrictlyPositiveᵖ a)
-        hconv = Convex.iff_forall_pos.1 λ x hx y hy a b ha hb hab. rw Set.mem-of_pred-eq (
-            IsStrictlyPositive.add (
-              or_inl (IsStrictlyPositive.smul ha (rw Set.mem-of_pred-eq at hx),
-                IsStrictlyPositive.nonneg
-                  (IsStrictlyPositive.smul hb (rw Set.mem-of_pred-eq at hy)))))
-
-        hsub : set_of (λ (a : A). IsStrictlyPositiveᵖ a) ⊆ Set.Ici 𝟘
-        hsub = rw Set.subset_def (
-            in_all₂ λ x hx. Set.mem-Ici.1 (IsStrictlyPositive.nonneg (rw Set.mem-of_pred-eq at hx)))
-
+  pub mod HasBasis where
+  unfoldable pub from mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.ExpLog.Basic.Cfc use
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioo
+--
+--
+--
+--
+-- # Order properties of the operator logarithm
+-- ## Main declarations
+-- * `Cfc.ConcaveOn-log`: the logarithm is operator concave
+-- * `Cfc.log-MonotoneOn`: the logarithm is operator monotone
+-- Authors: Frédéric Dupuis
+-- Copyright (c) 2025 Frédéric Dupuis. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- monotone and concave on the strictly positive elements of a unital C⋆-algebra.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file shows that the logarithm is operator monotone and concave, i.e. that `Cfc.log` is
 -- ── rulesets
+from mathlib.Algebra.Algebra.Spectrum.Basic use spectrum
+from mathlib.Algebra.Algebra.StrictPositivity use IsStrictlyPositive, IsStrictlyPositiveᵖ
+from mathlib.Algebra.Order.Module.Defs use smul-le-smul_of_nonneg_left
+from mathlib.Algebra.Order.Star.Basic use StarOrderedRing, is_ordered_module
+from mathlib.Algebra.Order.Star.Real use Real-star_ordered_ring
+from mathlib.Algebra.Star.SelfAdjoint use IsSelfAdjointᵖ
+from mathlib.Analysis.Complex.Basic use
+from mathlib.Analysis.Convex.Basic use Convex
+from mathlib.Analysis.Convex.Function use ConcaveOn
+from mathlib.Analysis.CStarAlgebra.Classes use
+from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Basic use
+from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Instances use
+from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Isometric use
+from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Order use
+from mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.Unital use
+from mathlib.Analysis.Normed.Algebra.Spectrum use spectrum-is_compact
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_is_topological_ring
+from mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.Rpow.Basic use Cfc-has_pow_real
+from mathlib.Base.Real use Real-coded
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.Real.Star use Real-star_ring
+from mathlib.Data.ENat.Defs use ENat-coded
+from mathlib.Instances.Parts.Analysis use
+from mathlib.LinearAlgebra.Complex.Module use StarModule-complex_to_real
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.Star.Real use Real-continuous_star
+from mathlib.Topology.MetricSpace.Defs use MetricSpace-to_pseudo_metric_space
+from mathlib.Topology.Order.DenselyOrdered use nhds_gt_ne_bot
+from mathlib.Topology.Order.LeftRightNhds use nhds_gt-basis
+mod ContDiffOn where
+mod ContinuousOn where
+mod EqOn where
+mod Filter where
+mod IsClosed where
+mod IsStrictlyPositive where
+mod MonotoneOn where
+mod Set where
+mod Tendsto where
+pub mod Cfc where
+pub mod Cfc where
 pub ruleset gcongr = (Cfc.log-le-log)
-
 pub ruleset grw_rules = (Cfc.log-le-log)
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedAddMonoid
+use mathlib.Algebra.Order.Star.Basic.IsSelfAdjoint
+use mathlib.Algebra.Order.Star.Basic.StarOrderedRing
+use mathlib.Analysis.Convex.Basic.Convex
+use mathlib.Analysis.Convex.Function.ConcaveOn
+use mathlib.Analysis.Convex.Function.ConvexOn
+use mathlib.Analysis.SpecialFunctions.Log.RpowTendsto.Real
+use mathlib.Core.Data.Zero.Zero
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Topology.Order.Basic.OrderTopology
+use mathlib.Topology.Order.OrderClosed.IsOpen
+use mathlib.Topology.UniformSpace.LocallyUniformConvergence.TendstoLocallyUniformlyOn

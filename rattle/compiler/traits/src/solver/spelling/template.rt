@@ -1,281 +1,281 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A type's name, with a hole for each argument.
-//!
-//! Two types have one id just if their templates and arguments are equal, and so are their MIR types.
-//! MIR merges many types, and has one for every `dyn`, so a template has to leave nothing else out.
 
-ghost { from Rattle.types.specs.Ranges use HasAll };
-ghost { from Rattle.types.specs.Table use Has };
-ghost { from RattleLemmas.Options use IfSome };
 
-use base::{ItemId, SmallVec};
-use types::proved::Inference;
-use types::{Access, FloatTy, Head, IntTy, ItemKind, Items, Parameter, Part, Scalar, Ty};
 
-/// `core` reads this byte as a hole for a type or an unsigned number.
-const HOLE: &str = "\x01";
 
-/// A const argument is only bits, so its hole tells `core` how to print it.
-fn hole_for(ty: Scalar) -> &'static str {
-    match ty {
-        Scalar::Bool => "\x02",
-        Scalar::Char => "\x03",
-        Scalar::Int(IntTy::I8) => "\x04",
-        Scalar::Int(IntTy::I16) => "\x05",
-        Scalar::Int(IntTy::I32) => "\x06",
-        Scalar::Int(IntTy::I64 | IntTy::Isize) => "\x07",
-        _ => HOLE,
-    }
-}
 
-#[derive(Drop)]
-pub(super) struct Template {
-    pub(super) text: String,
-    /// For each hole, whether it takes a const argument.
-    pub(super) takes_number: Vec<bool>,
-}
 
-impl Template {
-    pub(super) fn new() -> Self {
-        Template {
-            text: String::new(),
-            takes_number: Vec::new(),
-        }
-    }
 
-    fn add(&mut self, text: &str) {
-        self.text.push_str(text);
-    }
 
-    /// For a const argument of this type, or with `None` for a type.
-    fn add_hole(&mut self, constant: Option<Scalar>) {
-        self.add(match constant {
-            Some(ty) => hole_for(ty),
-            None => HOLE,
-        });
-        self.takes_number.push(constant.is_some());
-    }
 
-    /// `first` is how many holes came before this list of arguments.
-    fn start_argument(&mut self, first: usize) {
-        self.add(if self.takes_number.len() == first {
-            "<"
-        } else {
+
+
+
+
+
+
+
+
+
+
+
+
+                Parameter::Const(_) => out.add_hole(Some(generics.const_type(position))),
+                Parameter::Type(_) => out.add_hole(None),
+                Parameter::Witness(_) => return None,
             ", "
-        });
-    }
-
-    fn end_arguments(&mut self, first: usize) {
-        if self.takes_number.len() != first {
-            self.add(">");
-        }
-    }
-}
-
-/// Gives what fills the holes, or `None` if the type has no template.
-pub(super) fn write(
-    items: &Items,
-    inference: &Inference,
-    ty: Ty,
-    out: &mut Template,
-) -> Option<SmallVec<Ty>>
-    requires { Has inference.now.table ty }
-    ensures { IfSome result (HasAll inference.now.table) }
-{
-    let (head, children) = (inference.head(ty), inference.children(ty));
-    let mut arguments = SmallVec::new();
-    match head {
-        Head::Named(id) => write_named(items, inference, id, children, out, &mut arguments)?,
-        Head::Dyn => write_dyn(items, inference, children, out, &mut arguments)?,
-        _ => {
-            write_built_in(head, children.len(), out)?;
+            "<"
+            // A `dyn`'s bound has no `Self`.
             arguments = SmallVec::from_slice(children);
-        }
-    }
-    Some(arguments)
-}
-
-/// Each child gets a hole. A function pointer can bind lifetimes, which a witness doesn't keep.
-fn write_built_in(head: Head, child_count: usize, out: &mut Template) -> Option<()> {
-    let (before, between, after) = match head {
-        Head::Scalar(scalar) => (scalar_name(scalar), "", ""),
+            arguments.push(child);
+            arguments.push(children[index]);
+            arguments.push(write_binding(item.kind(), inference, child, out)?);
+            let (generics, position) = (item.generics(), index.checked_add(1)?);
+            let is_const = matches!(parameter, Parameter::Const(_));
+            match generics.parameters().get(position)? {
+            None => HOLE,
+            out.add(" + ");
+            out.add(between);
+            out.add_hole(is_const.then_some(item.generics().const_type(index)));
+            out.start_argument(first);
+            return None;
+            self.add(">");
+            Some(ty) => hole_for(ty),
+            takes_number: Vec::new(),
+            text: String::new(),
+            write_built_in(head, children.len(), out)?;
+            }
+        ..
+        _ => HOLE,
+        _ => return None,
+        _ => {
+        binds: 0,
+        Head::Array => ("[", "; ", "]"),
+        Head::Dyn => write_dyn(items, inference, children, out, &mut arguments)?,
+        Head::MaybeUninit => ("core::mem::MaybeUninit<", "", ">"),
+        Head::Named(id) => write_named(items, inference, id, children, out, &mut arguments)?,
         Head::Never => ("!", "", ""),
-        Head::Reference(Access::Shared) => ("&", "", ""),
-        Head::Reference(Access::Unique) => ("&mut ", "", ""),
-        Head::Reference(Access::Pinned) => ("&pin mut ", "", ""),
         Head::Pointer { is_mutable: false } => ("*const ", "", ""),
         Head::Pointer { is_mutable: true } => ("*mut ", "", ""),
-        Head::Array => ("[", "; ", "]"),
-        Head::MaybeUninit => ("core::mem::MaybeUninit<", "", ">"),
-        Head::Tuple if child_count == 1 => ("(", "", ",)"),
+        Head::Reference(Access::Pinned) => ("&pin mut ", "", ""),
+        Head::Reference(Access::Shared) => ("&", "", ""),
+        Head::Reference(Access::Unique) => ("&mut ", "", ""),
+        Head::Scalar(scalar) => (scalar_name(scalar), "", ""),
         Head::Tuple => ("(", ", ", ")"),
-        _ => return None,
-    };
-
-    out.add(before);
-    for index in 0..child_count {
-        if index > 0 {
-            out.add(between);
-        }
-        let is_length = index > 0 && matches!(head, Head::Array);
-        out.add_hole(is_length.then_some(Scalar::Int(IntTy::Usize)));
-    }
-    out.add(after);
-    Some(())
-}
-
-/// MIR's type keeps the witnesses.
-fn write_named(
-    items: &Items,
-    inference: &Inference,
-    id: ItemId,
-    children: &[Ty],
-    out: &mut Template,
-    arguments: &mut SmallVec<Ty>,
-) -> Option<()>
-    requires children { HasAll inference.now.table children.now }
-    requires arguments { HasAll inference.now.table arguments.old }
-    ensures { HasAll inference.now.table arguments.new }
-{
-    let (item, first) = (items.find(id)?, out.takes_number.len());
-    out.add(item.path().as_str());
-    for index in 0..children.len() {
-        let parameter = item.generics().parameters().get(index)?;
+        Head::Tuple if child_count == 1 => ("(", "", ",)"),
         if !matches!(parameter, Parameter::Witness(_)) {
-            out.start_argument(first);
-            let is_const = matches!(parameter, Parameter::Const(_));
-            out.add_hole(is_const.then_some(item.generics().const_type(index)));
-            arguments.push(children[index]);
-        }
-    }
-    out.end_arguments(first);
-    Some(())
-}
-
-/// It lists the supertraits and the markers too, in the order that lays out its table.
-///
-/// With a trait listed twice it has none, since `S<T> + S<u8>` is listed once where `T` is written as `u8`.
-fn write_dyn(
-    items: &Items,
-    inference: &Inference,
-    bounds: &[Ty],
-    out: &mut Template,
-    arguments: &mut SmallVec<Ty>,
-) -> Option<()>
-    requires bounds { HasAll inference.now.table bounds.now }
-    requires arguments { HasAll inference.now.table arguments.old }
-    ensures { HasAll inference.now.table arguments.new }
-{
-    let mut listed = Vec::new();
-    out.add("dyn ");
-    for index in 0..bounds.len() {
-        let head = inference.head(bounds[index]);
-        if listed.contains(&head) {
-            return None;
-        }
-        listed.push(head);
-
         if index > 0 {
-            out.add(" + ");
-        }
-        write_bound(items, inference, bounds[index], out, arguments)?;
-    }
-    Some(())
-}
-
-/// One that binds lifetimes has none, or `Fn(&u8)` would be taken for `Fn(&'static u8)`.
-fn write_bound(
-    items: &Items,
-    inference: &Inference,
-    bound: Ty,
-    out: &mut Template,
-    arguments: &mut SmallVec<Ty>,
-) -> Option<()>
-    requires bound { Has inference.now.table bound }
-    requires arguments { HasAll inference.now.table arguments.old }
-    ensures { HasAll inference.now.table arguments.new }
-{
-    let Head::Bound {
-        trait_id,
-        binds: 0,
-        ..
-    } = inference.head(bound)
-    else {
-        return None;
-    };
-    let (item, children) = (items.find(trait_id)?, inference.children(bound));
-    let first = out.takes_number.len();
-
-    out.add(item.path().as_str());
-    for index in 0..children.len() {
-        out.start_argument(first);
-        let child = children[index];
+        if index > 0 {
+        if listed.contains(&head) {
         if matches!(inference.head(child), Head::Binding(_)) {
-            arguments.push(write_binding(item.kind(), inference, child, out)?);
-        } else {
-            // A `dyn`'s bound has no `Self`.
-            let (generics, position) = (item.generics(), index.checked_add(1)?);
-            match generics.parameters().get(position)? {
-                Parameter::Type(_) => out.add_hole(None),
-                Parameter::Const(_) => out.add_hole(Some(generics.const_type(position))),
-                Parameter::Witness(_) => return None,
-            }
-            arguments.push(child);
-        }
-    }
-    out.end_arguments(first);
-    Some(())
-}
-
-/// Gives its value. A generic associated type's binding has no template.
-fn write_binding(
-    of: &ItemKind,
-    inference: &Inference,
-    binding: Ty,
-    out: &mut Template,
-) -> Option<Ty>
-    requires { Has inference.now.table binding }
-    ensures { IfSome result (Has inference.now.table) }
-{
-    let (ItemKind::Trait(declared), Head::Binding(index), &[value]) = (
-        of,
-        inference.head(binding),
+        if self.takes_number.len() != first {
         inference.children(binding),
-    ) else {
+        inference.head(binding),
+        let child = children[index];
+        let head = inference.head(bounds[index]);
+        let is_length = index > 0 && matches!(head, Head::Array);
+        let parameter = item.generics().parameters().get(index)?;
+        listed.push(head);
+        of,
+        out.add_hole(is_length.then_some(Scalar::Int(IntTy::Usize)));
+        out.start_argument(first);
         return None;
-    };
-    let Part::Type(name) = declared.parts().get(index as usize)? else {
         return None;
-    };
-
-    out.add(name.as_str());
-    out.add(" = ");
-    out.add_hole(None);
-    Some(value)
-}
-
-fn scalar_name(scalar: Scalar) -> &'static str {
-    match scalar {
-        Scalar::Unit => "()",
+        return None;
+        Scalar::Bool => "\x02",
         Scalar::Bool => "bool",
+        Scalar::Char => "\x03",
         Scalar::Char => "char",
-        Scalar::Int(IntTy::U8) => "u8",
+        Scalar::Float(FloatTy::Binary32) => "f32",
+        Scalar::Float(FloatTy::Binary64) => "f64",
+        Scalar::Int(IntTy::I128) => "i128",
+        Scalar::Int(IntTy::I16) => "\x05",
+        Scalar::Int(IntTy::I16) => "i16",
+        Scalar::Int(IntTy::I32) => "\x06",
+        Scalar::Int(IntTy::I32) => "i32",
+        Scalar::Int(IntTy::I64 | IntTy::Isize) => "\x07",
+        Scalar::Int(IntTy::I64) => "i64",
+        Scalar::Int(IntTy::I8) => "\x04",
+        Scalar::Int(IntTy::I8) => "i8",
+        Scalar::Int(IntTy::Isize) => "isize",
+        Scalar::Int(IntTy::U128) => "u128",
         Scalar::Int(IntTy::U16) => "u16",
         Scalar::Int(IntTy::U32) => "u32",
         Scalar::Int(IntTy::U64) => "u64",
-        Scalar::Int(IntTy::U128) => "u128",
+        Scalar::Int(IntTy::U8) => "u8",
         Scalar::Int(IntTy::Usize) => "usize",
-        Scalar::Int(IntTy::I8) => "i8",
-        Scalar::Int(IntTy::I16) => "i16",
-        Scalar::Int(IntTy::I32) => "i32",
-        Scalar::Int(IntTy::I64) => "i64",
-        Scalar::Int(IntTy::I128) => "i128",
-        Scalar::Int(IntTy::Isize) => "isize",
-        Scalar::Float(FloatTy::Binary32) => "f32",
-        Scalar::Float(FloatTy::Binary64) => "f64",
         Scalar::MaybeNan(FloatTy::Binary32) => "MaybeNan<f32>",
         Scalar::MaybeNan(FloatTy::Binary64) => "MaybeNan<f64>",
+        Scalar::Unit => "()",
+        self.add(if self.takes_number.len() == first {
+        self.add(match constant {
+        self.takes_number.push(constant.is_some());
+        self.text.push_str(text);
+        Template {
+        trait_id,
+        write_bound(items, inference, bounds[index], out, arguments)?;
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        } else {
+        });
+        });
+    ) else {
+    /// `first` is how many holes came before this list of arguments.
+    /// For a const argument of this type, or with `None` for a type.
+    /// For each hole, whether it takes a const argument.
+    arguments: &mut SmallVec<Ty>,
+    arguments: &mut SmallVec<Ty>,
+    arguments: &mut SmallVec<Ty>,
+    binding: Ty,
+    bound: Ty,
+    bounds: &[Ty],
+    children: &[Ty],
+    else {
+    ensures { HasAll inference.now.table arguments.new }
+    ensures { HasAll inference.now.table arguments.new }
+    ensures { HasAll inference.now.table arguments.new }
+    ensures { IfSome result (Has inference.now.table) }
+    ensures { IfSome result (HasAll inference.now.table) }
+    fn add(&mut self, text: &str) {
+    fn add_hole(&mut self, constant: Option<Scalar>) {
+    fn end_arguments(&mut self, first: usize) {
+    fn start_argument(&mut self, first: usize) {
+    for index in 0..bounds.len() {
+    for index in 0..child_count {
+    for index in 0..children.len() {
+    for index in 0..children.len() {
+    id: ItemId,
+    inference: &Inference,
+    inference: &Inference,
+    inference: &Inference,
+    inference: &Inference,
+    inference: &Inference,
+    items: &Items,
+    items: &Items,
+    items: &Items,
+    items: &Items,
+    let (before, between, after) = match head {
+    let (head, children) = (inference.head(ty), inference.children(ty));
+    let (item, children) = (items.find(trait_id)?, inference.children(bound));
+    let (item, first) = (items.find(id)?, out.takes_number.len());
+    let (ItemKind::Trait(declared), Head::Binding(index), &[value]) = (
+    let first = out.takes_number.len();
+    let Head::Bound {
+    let mut arguments = SmallVec::new();
+    let mut listed = Vec::new();
+    let Part::Type(name) = declared.parts().get(index as usize)? else {
+    match head {
+    match scalar {
+    match ty {
+    of: &ItemKind,
+    out.add(" = ");
+    out.add("dyn ");
+    out.add(after);
+    out.add(before);
+    out.add(item.path().as_str());
+    out.add(item.path().as_str());
+    out.add(name.as_str());
+    out.add_hole(None);
+    out.end_arguments(first);
+    out.end_arguments(first);
+    out: &mut Template,
+    out: &mut Template,
+    out: &mut Template,
+    out: &mut Template,
+    out: &mut Template,
+    pub(super) fn new() -> Self {
+    pub(super) takes_number: Vec<bool>,
+    pub(super) text: String,
+    requires arguments { HasAll inference.now.table arguments.old }
+    requires arguments { HasAll inference.now.table arguments.old }
+    requires arguments { HasAll inference.now.table arguments.old }
+    requires bound { Has inference.now.table bound }
+    requires bounds { HasAll inference.now.table bounds.now }
+    requires children { HasAll inference.now.table children.now }
+    requires { Has inference.now.table binding }
+    requires { Has inference.now.table ty }
+    Some(())
+    Some(())
+    Some(())
+    Some(())
+    Some(arguments)
+    Some(value)
+    ty: Ty,
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } = inference.head(bound)
+    };
+    };
+    };
+    };
+#[derive(Drop)]
+) -> Option<()>
+) -> Option<()>
+) -> Option<()>
+) -> Option<SmallVec<Ty>>
+) -> Option<Ty>
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//!
+//! A type's name, with a hole for each argument.
+//! MIR merges many types, and has one for every `dyn`, so a template has to leave nothing else out.
+//! Two types have one id just if their templates and arguments are equal, and so are their MIR types.
+///
+/// `core` reads this byte as a hole for a type or an unsigned number.
+/// A const argument is only bits, so its hole tells `core` how to print it.
+/// Each child gets a hole. A function pointer can bind lifetimes, which a witness doesn't keep.
+/// Gives its value. A generic associated type's binding has no template.
+/// Gives what fills the holes, or `None` if the type has no template.
+/// It lists the supertraits and the markers too, in the order that lays out its table.
+/// MIR's type keeps the witnesses.
+/// One that binds lifetimes has none, or `Fn(&u8)` would be taken for `Fn(&'static u8)`.
+/// With a trait listed twice it has none, since `S<T> + S<u8>` is listed once where `T` is written as `u8`.
+const HOLE: &str = "\x01";
+fn hole_for(ty: Scalar) -> &'static str {
+fn scalar_name(scalar: Scalar) -> &'static str {
+fn write_binding(
+fn write_bound(
+fn write_built_in(head: Head, child_count: usize, out: &mut Template) -> Option<()> {
+fn write_dyn(
+fn write_named(
+ghost { from Rattle.types.specs.Ranges use HasAll };
+ghost { from Rattle.types.specs.Table use Has };
+ghost { from RattleLemmas.Options use IfSome };
+impl Template {
+pub(super) fn write(
+pub(super) struct Template {
+use base::{ItemId, SmallVec};
+use types::proved::Inference;
+use types::{Access, FloatTy, Head, IntTy, ItemKind, Items, Parameter, Part, Scalar, Ty};
+{
+{
+{
+{
+{
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

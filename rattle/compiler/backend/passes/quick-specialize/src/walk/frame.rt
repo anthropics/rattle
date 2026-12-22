@@ -1,123 +1,123 @@
+
+
+
+
+
+
+
+
+
+
+        _ => term,
+        b.variable(ty);
+        code: code.instructions.start,
+        environment,
+        inlines,
+        is_outermost: false,
+        len: code.instructions.len,
+        let open = b.store.lists.item(index);
+        let ty = closed(b, g, w, &frame, open);
+        own
+        returns,
+        Some(_) if term >= SCALAR_COUNT => w.known.item(term),
+        values: w.value_count,
+        variables: b.variables.len(),
+        w.values.later(frame.values, own)
+    AreUnit, CanCloseTerm, CanOpenFrame, HasSlot, StaysIntact
+    b.out.item(position).ty
+    b: &Builder<'_>,
+    b: &mut Builder<'_>,
+    code: &Code,
+    ensures filled { AreUnit w.new result.values code.now.instructions.len }
+    ensures intact { StaysIntact b.old b.new }
+    ensures len { result.len ≡ code.now.instructions.len }
+    ensures opens { Opens g.now b.old b.new w.old w.new code.now environment returns result }
+    ensures { ClosesTerm g.now frame.now b.now b.now w.now term result }
+    ensures { IsRead store.now.instructions (frame.now.code + position) result }
+    ensures { result ≡ (row (state_of b.now).out position).ty }
+    ensures { result ≡ value_at w.now frame.now own }
+    ensures { w.new ≡ record w.old { values = set w.old.values (frame.now.values + own) value } }
+    environment: Option<Environment>,
+    for index in code.variables.start..code.variables.end() {
+    frame
+    frame: &Frame,
+    g: &Graph<'_>,
+    g: &Graph<'_>,
+    if own < CONSTANT {
+    inlines: bool,
+    l >= 1,
+    l >= 1,
+    let frame = Frame {
+    logic l
+    logic l
+    match frame.environment {
+    requires { CanCloseTerm g.now frame.now b.now w.now term }
+    requires { CanOpenFrame g.now b.old w.old code.now environment returns × NamesWhatExists b.old }
+    requires { frame.now.code + position < length store.now.instructions }
+    requires { HasSlot w.old frame.now own }
+    requires { own < 2 ^ 31 → HasSlot w.now frame.now own }
+    requires { position < length b.now.out }
+    returns: Returns,
+    store.instructions.later(frame.code, position)
+    term: TermId,
+    w.value_count += code.instructions.len;
+    w.values.grow(w.value_count, UNIT_VALUE);
+    w.values.put(w.values.after(frame.values, own), value);
+    w.values.truncate(w.value_count);
+    w: &mut Walker,
+    w: &Walker,
+    }
+    }
+    }
+    } else {
+    };
+  from Rattle.specializer.specs.Internal.Walking use
+#[inline(always)]
+#[inline(always)]
+#[inline(always)]
+#[inline(always)]
+#[inline(always)]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+) -> Frame
+) -> TermId
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What a frame's positions and terms stand for.
-
+/// The `ty` of an instruction that has been written.
+ghost {
+ghost { from native.List use set };
 ghost { from Rattle.specializer.specs.Internal.Building use NamesWhatExists, state_of };
 ghost { from Rattle.specializer.specs.Internal.Copying use ClosesTerm, Opens, value_at };
 ghost { from Rattle.specializer.specs.Internal.Lists use IsRead };
-ghost {
-  from Rattle.specializer.specs.Internal.Walking use
-    AreUnit, CanCloseTerm, CanOpenFrame, HasSlot, StaysIntact
-};
 ghost { from Rattle.specializer_rules.specs.Open use row };
-ghost { from native.List use set };
-
-use super::{Frame, Returns, Walker};
+pub(super) fn bind(w: &mut Walker, frame: &Frame, own: u32, value: Value)
+pub(super) fn closed<level l>(
+pub(super) fn fetch(store: &Store<'_>, frame: &Frame, position: u32) -> Instruction
+pub(super) fn new_frame<level l>(
+pub(super) fn type_at(b: &Builder<'_>, position: u32) -> u32
+pub(super) fn value_in(w: &Walker, frame: &Frame, own: Value) -> Value
 use crate::builder::Builder;
 use crate::code::{CONSTANT, Code, Instruction, Store, UNIT_VALUE, Value};
 use crate::graph::Graph;
 use crate::terms::{Environment, SCALAR_COUNT, TermId};
-
-#[never_panics]
-pub(super) fn new_frame<level l>(
-    b: &mut Builder<'_>,
-    g: &Graph<'_>,
-    w: &mut Walker,
-    code: &Code,
-    environment: Option<Environment>,
-    returns: Returns,
-    inlines: bool,
-) -> Frame
+use super::{Frame, Returns, Walker};
 where
-    l >= 1,
-    logic l
-    requires { CanOpenFrame g.now b.old w.old code.now environment returns × NamesWhatExists b.old }
-    ensures opens { Opens g.now b.old b.new w.old w.new code.now environment returns result }
-    ensures intact { StaysIntact b.old b.new }
-    ensures filled { AreUnit w.new result.values code.now.instructions.len }
-    ensures len { result.len ≡ code.now.instructions.len }
-{
-    let frame = Frame {
-        code: code.instructions.start,
-        values: w.value_count,
-        variables: b.variables.len(),
-        len: code.instructions.len,
-        environment,
-        returns,
-        inlines,
-        is_outermost: false,
-    };
-    w.values.truncate(w.value_count);
-    w.value_count += code.instructions.len;
-    w.values.grow(w.value_count, UNIT_VALUE);
-
-    for index in code.variables.start..code.variables.end() {
-        let open = b.store.lists.item(index);
-        let ty = closed(b, g, w, &frame, open);
-        b.variable(ty);
-    }
-    frame
-}
-
-#[inline(always)]
-#[never_panics]
-pub(super) fn fetch(store: &Store<'_>, frame: &Frame, position: u32) -> Instruction
-    requires { frame.now.code + position < length store.now.instructions }
-    ensures { IsRead store.now.instructions (frame.now.code + position) result }
-{
-    store.instructions.later(frame.code, position)
-}
-
-/// The `ty` of an instruction that has been written.
-#[inline(always)]
-#[never_panics]
-pub(super) fn type_at(b: &Builder<'_>, position: u32) -> u32
-    requires { position < length b.now.out }
-    ensures { result ≡ (row (state_of b.now).out position).ty }
-{
-    b.out.item(position).ty
-}
-
-#[inline(always)]
-#[never_panics]
-pub(super) fn value_in(w: &Walker, frame: &Frame, own: Value) -> Value
-    requires { own < 2 ^ 31 → HasSlot w.now frame.now own }
-    ensures { result ≡ value_at w.now frame.now own }
-{
-    if own < CONSTANT {
-        w.values.later(frame.values, own)
-    } else {
-        own
-    }
-}
-
-#[inline(always)]
-#[never_panics]
-pub(super) fn bind(w: &mut Walker, frame: &Frame, own: u32, value: Value)
-    requires { HasSlot w.old frame.now own }
-    ensures { w.new ≡ record w.old { values = set w.old.values (frame.now.values + own) value } }
-{
-    w.values.put(w.values.after(frame.values, own), value);
-}
-
-#[inline(always)]
-#[never_panics]
-pub(super) fn closed<level l>(
-    b: &Builder<'_>,
-    g: &Graph<'_>,
-    w: &Walker,
-    frame: &Frame,
-    term: TermId,
-) -> TermId
 where
-    l >= 1,
-    logic l
-    requires { CanCloseTerm g.now frame.now b.now w.now term }
-    ensures { ClosesTerm g.now frame.now b.now b.now w.now term result }
 {
-    match frame.environment {
-        Some(_) if term >= SCALAR_COUNT => w.known.item(term),
-        _ => term,
-    }
+{
+{
+{
+{
+{
 }
+}
+}
+}
+}
+}
+};

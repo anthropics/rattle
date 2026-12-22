@@ -1,85 +1,653 @@
--- Copyright (c) 2021 Anne Baanen. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Anne Baanen, Ashvni Narayanan
--- Modified by Anthropic, 2026-12-13
---
--- # Valuations on F(t)
---
--- This file defines the valuation at infinity on the field of rational functions F(t).
---
--- ## Main definitions
---
--- - `RatFunc.infty_valuation` : The place at infinity on F(t) is the nonarchimedean valuation on
---   F(t) with uniformizer 1/t.
--- - `RatFunc.CompletionAtInfty` : The completion F((t⁻¹)) of F(t) with respect to the
---   valuation at infinity.
---
--- ## References
--- * [D. Marcus, *Number Fields*][marcus1977number]
--- * [J.W.S. Cassels, A. Fröhlich, *Algebraic Number Theory*][cassels1967algebraic]
--- * [P. Samuel, *Algebraic Theory of Numbers*][samuel1967]
---
--- ## Tags
--- function field, ring of integers
 
-use mathlib.Algebra.Algebra.Basic.FaithfulSMul
-use mathlib.Algebra.Algebra.Defs.AlgebraLaws
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
-use mathlib.Algebra.Field.Defs.NnRat
-use mathlib.Algebra.Field.Defs.Rat
-use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
-use mathlib.Algebra.Group.Semigroup.Semigroup
-from mathlib.Algebra.Group.TypeTags.Basic use
-    Multiplicative, Multiplicative-coded, Multiplicative-mul
-use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
-from mathlib.Algebra.Group.WithOne.Defs use WithZero-coded, WithZero-has_zero, ◌ᵐ⁰
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-use mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero, map-zpow₀
-from mathlib.Algebra.GroupWithZero.WithZero use
-    WithZero-group_with_zero, WithZero-mul_zero_class, WithZero-one
-from mathlib.Algebra.Order.GroupWithZero.Range use
-    MonoidWithZeroHom-ValueGroup₀-linear_ordered_comm_group_with_zero
-from mathlib.Algebra.Order.Monoid.Unbundled.TypeTags use
-    Multiplicative-linear_order, Multiplicative-preorder
-from mathlib.Algebra.Order.Monoid.Units use Units-preorder
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Base.Codes use ℕ_coded
-from mathlib.Base.Notation use Unwrap, Wrap
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Rel.SetRel
-use mathlib.Core.Core.True
-use mathlib.Core.Data.Function.Function
-from mathlib.Core.Data.Zero use npow_rec
-from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-preorder
-use mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne
-use mathlib.Data.Nat.Cast.Defs.Nat
-use mathlib.Data.Option.NAry.Option
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-use mathlib.Data.Set.Defs.Set
-use mathlib.FieldTheory.RatFunc as Up
-from mathlib.FieldTheory.RatFunc.Basic use
-    RatFunc-algebra, RatFunc-field, RatFunc-has_div, RatFunc-inhabited,
-    RatFunc-is_fraction_ring_polynomial, RatFunc-nontrivial
-from mathlib.FieldTheory.RatFunc.Defs use RatFunc-coded, ◌⟮X⟯
-use mathlib.Order.Filter.Defs.Filter
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                              (UniformSpace.Completion.IsDenseInducing-coe {α = F ⟮X⟯})
+                              (UniformSpace.Completion.IsDenseInducing-coe {α = F ⟮X⟯}))
+                            (IsDenseInducing.prod_map
+                            (UniformSpace.Completion.coe' {α = F ⟮X⟯} ∘ Function.uncurry ◌*◌))
+                            {i = Prod.map UniformSpace.Completion.coe' UniformSpace.Completion.coe'}
+                          (IsDenseInducing.extend {α = F ⟮X⟯ × F ⟮X⟯}
+                          (unwrap a) (unwrap a'));
+                          (valued-cast_valuation {a = dF} Valued.extension_valuation) ⟧
+                          (λ a. le_trans (WithZero.exp-le-exp.1 a) le-sup_left)
+                          (⇑ a'));
+                          (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a''. ⇓ a (wrap a''))
+                          λ b. le_trans (WithZero.exp-le-exp.1 b) le-sup_right))
+                        (algebra_map (F ⟮X⟯) (F ⟮X⟯))) ⟧
+                        (or_elim (le-max_iff.0 (int_degree-add-le hy h))
+                        (⇑ a')))
+                        (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a''. ⇓ a (wrap a''))
+                        Function.curry
+                        Valued.extension_valuation).to_monoid_with_zero_hom) ˣ).
+                        x
+                        {s = inseparable_setoid (CauchyFilter (F ⟮X⟯))}).is_open_inter';
+                        {s = inseparable_setoid (CauchyFilter (F ⟮X⟯))}).is_open_s_union';
+                        {s = inseparable_setoid (CauchyFilter (F ⟮X⟯))}).is_open_univ';
+                        ⇓
+                        ⦃uagα = (infty_valued F).to_is_uniform_add_group⦄)
+                      (algebra_map (F ⟮X⟯) (F ⟮X⟯))) ⟧
+                      (eq_self (𝟘 {α = UniformSpace.Completion (F ⟮X⟯)})),
+                      (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
+                      (Quotient.topological_space
+                      (Quotient.topological_space
+                      (Quotient.topological_space
+                      (UniformSpace.Completion.coe_ring_hom
+                      (UniformSpace.Completion.hat_inv 𝟘)));
+                      (valued-cast_valuation {a = dF}
+                      (𝓤 (CauchyFilter (F ⟮X⟯))));
+                      <ᵖ γ.val)
+                      add = λ a a'. wrap (UniformSpace.Completion.map₂ ◌+◌ (unwrap a) (unwrap a'));
+                      int_degree-mul hx hy)
+                      ite-eq_right λ e. hx (out_eq e), ite-eq_right λ e. hy (out_eq e),
+                      let instance idF'' = dF in
+                      let instance idF'' = dF in
+                      let instance idF'' = dF in
+                      RingHom.comp UniformSpace.Completion.coe_ring_hom
+                      rw (ite-eq_right λ e. hx (out_eq e), ite-eq_right λ e. hy (out_eq e))
+                      unfold CompletionAtInfty Set UniformSpace.Completion in
+                      unfold CompletionAtInfty Set UniformSpace.Completion in
+                      unfold Set Set.univ in
+                      {b = 𝟘 {α = UniformSpace.Completion (F ⟮X⟯)} ≡ᵖ 𝟘} {c = ⊤ᵖ} {s = classical}
+                      {x = 𝟘} {y = UniformSpace.Completion.hat_inv 𝟘}
+                      ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))} λ a'.
+                      ⇓
+                      ⟦ Valuation.restrict
+                      ⦃fsmRA = IsFractionRing.faithful_smul_fraction_ring (F [X]) (F ⟮X⟯)⦄⦄⦄).0
+                      ⦃uagα = (infty_valued F).to_is_uniform_add_group⦄)
+                    (algebra_map (F ⟮X⟯) (F ⟮X⟯))) ⟧
+                    (algebra_map (F ⟮X⟯) (F ⟮X⟯))) ⟧
+                    (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
+                    (UniformSpace.Completion.coe_ring_hom
+                    (UniformSpace.Completion.coe_ring_hom ⦃uagα = _⦄)
+                    (UniformSpace.Completion.wrap a')))
+                    (λ hx. rw (hx, zero-add y, ite-eq_right λ e. hy (out_eq e)) le-sup_right)
+                    (𝓤 (CauchyFilter (F ⟮X⟯)))))
+                    add_assoc' = unfold CompletionAtInfty in idF₆.add_assoc';
+                    add_zero' = unfold CompletionAtInfty in idF₆.add_zero';
+                    Filter.map
+                    ite-true {inst = True.decidable} (𝟘 {α = UniformSpace.Completion (F ⟮X⟯)})
+                    le-sup_left)
+                    mul = λ a a'. wrap (
+                    nsmul_succ' = unfold CompletionAtInfty in idF₆.nsmul_succ';
+                    nsmul_zero' = unfold CompletionAtInfty in idF₆.nsmul_zero';
+                    Quotient.topological_space.is_open_inter')
+                    Quotient.topological_space.is_open_s_union') ⟭
+                    r
+                    RingHom.comp
+                    set_of (λ x.
+                    to_add = record {
+                    to_nsmul = record { nsmul = λ n x. wrap (n • unwrap x) };
+                    to_zero = record { zero = wrap (UniformSpace.Completion.coe' 𝟘) };
+                    unfold Multiplicative in refl
+                    zero_add' = unfold CompletionAtInfty in idF₆.zero_add';
+                    };
+                    λ a. ⇓ (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a. ⇓ t (wrap a)) (⇑ a)))
+                    λ hx.
+                    ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))} λ a'.
+                    ⊆ᵖ s)
+                    ⦃tfRA = FaithfulSMul.to_is_torsion_free (F [X]) (F ⟮X⟯)
+                    ⦃uagK = (infty_valued F).to_is_uniform_add_group⦄ x_ne));
+                  (ite-cond_congr {α = UniformSpace.Completion (F ⟮X⟯)}
+                  (unfold CompletionAtInfty Set UniformSpace.Completion in
+                  (unfold CompletionAtInfty Set UniformSpace.Completion in
+                  (unfold Set Set.univ in Quotient.topological_space.is_open_univ')
+                  (λ a. TopologicalSpace.IsOpenᵖ (
+                  add_comm' = unfold CompletionAtInfty in idF₆.add_comm';
+                  by_em (x ≡ 𝟘)
+                  Filter.map
+                  is_open_inter' =
+                  is_open_s_union' =
+                  is_open_univ' =
+                  IsOpen = λ a. TopologicalSpace.IsOpenᵖ (
+                  mul-zero {M₀ = ℤ ᵐ⁰} ⦃i = l''⦄ _))
+                  mul_assoc' = unfold CompletionAtInfty in idF₆.mul_assoc';
+                  mul_one' = unfold CompletionAtInfty in idF₆.mul_one';
+                  npow_succ' = unfold CompletionAtInfty in idF₆.npow_succ';
+                  npow_zero' = unfold CompletionAtInfty in idF₆.npow_zero';
+                  one_mul' = unfold CompletionAtInfty in idF₆.one_mul';
+                  r
+                  RingHom.comp
+                  RingHom.comp ⦃sγ = _⦄
+                  rw (hy, add-zero x, ite-eq_right λ e. h (rw (hy, add-zero) (out_eq e)))
+                  rw (ite-eq_right λ e. or_elim (mul-eq-zero.0 (out_eq e)) hx hy,
+                  Set.Unwrapᵖ (Set.wrap λ a''. Set.Unwrapᵖ a (wrap a''))
+                  to_add_monoid = record {
+                  to_mul = record {
+                  to_npow = record { npow = λ a a'. wrap (npow_rec_auto a (unwrap a')) };
+                  to_one = record { one = wrap (UniformSpace.Completion.coe' 𝟙) };
+                  unfold Int.cast_def Int.computes CompletionAtInfty in λ _. in_refl;
+                  UniformSpace.Completion.mul-hat_inv_cancel ⦃ctfK = Valued.completable {Γ₀ = ℤ ᵐ⁰}⦄
+                  };
+                  };
+                  λ (γ : (MonoidWithZeroHom.ValueGroup₀
+                  λ a. ⇓ (Set.univ {α = CompletionAtInfty F}) (wrap a))
+                  ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))}
+                  ⇓ (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a''. ⇓ a (wrap a'')) (⇑ a'));
+                  ∷ [],
+                  ∷ x
+                  ⦃fsmRA = Module.IsTorsionFree.to_faithful_smul
+                  ⦃uagR = (infty_valued F).to_is_uniform_add_group⦄⦄
+                  ⦃uagα = (infty_valued F).to_is_uniform_add_group⦄)
+                (algebra_map (F ⟮X⟯) (F ⟮X⟯)));
+                (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
+                (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
+                (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
+                (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
+                (UniformSpace.Completion.coe_ring_hom
+                (λ hy.
+                (λ hy. rw (hy, mul-zero x, ite-eq_left (in_refl {A = F ⟮X⟯} {a = 𝟘}),
+                (⇑ a))
+                (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))}
+                (𝓤 (CauchyFilter (F ⟮X⟯))))
+                (𝓤 (CauchyFilter (F ⟮X⟯)))))
+                (𝓤 (CauchyFilter (F ⟮X⟯)))))
+                (𝓤 (CauchyFilter (F ⟮X⟯)))))
+                (𝓤 (CauchyFilter (F ⟮X⟯)))))
+                [], 𝐄.mul (𝐄.var 0) (𝐄.var 1), 𝐄.mul (𝐄.var 1) (𝐄.var 0), refl, refl)
+                comp' = valued-comp F;
+                e),
+                left_distrib' = unfold CompletionAtInfty in idF₆.left_distrib';
+                mul_zero' = unfold CompletionAtInfty in idF₆.mul_zero';
+                nat_cast_succ' = unfold CompletionAtInfty in idF₅.nat_cast_succ';
+                nat_cast_zero' = unfold CompletionAtInfty in idF₅.nat_cast_zero';
+                nhds_eq_comap_uniformity' = valued-nhds-eq-comap-uniformity F;
+                Quotient.topological_space.is_open_inter';
+                Quotient.topological_space.is_open_s_union';
+                r
+                r
+                r)
+                right_distrib' = unfold CompletionAtInfty in idF₆.right_distrib';
+                Set.wrap λ a'.
+                simp
+                simp (ite-eq_right λ x. x_ne (dec x),
+                sub = λ a a'. wrap (UniformSpace.Completion.map₂ ◌-◌ (unwrap a) (unwrap a'));
+                symm' = valued-symm F;
+                to_add_comm_monoid = record {
+                to_monoid = record {
+                to_nat_cast = record { nat_cast = λ a. wrap (Nat.unary_cast a) };
+                to_topological_space = record {
+                unfold CompletionAtInfty Set UniformSpace.Completion in
+                unfold CompletionAtInfty Set UniformSpace.Completion in
+                uniformity = valued-cast (
+                valued-cast (
+                wrap (ifᶜ unwrap x ≡ᵖ 𝟘 then 𝟘 else UniformSpace.Completion.hat_inv (unwrap x));
+                zero_mul' = unfold CompletionAtInfty in idF₆.zero_mul';
+                };
+                };
+                };
+                λ a. ⇓ (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a. ⇓ (⋃₀ s) (wrap a)) (⇑ a))
+                λ a. ⇓ (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a. ⇓ s (wrap a)) (⇑ a))
+                λ a. ⇓ (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a. ⇓ t (wrap a)) (⇑ a))
+                λ hy.
+                λ hy.
+                ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))} λ a'.
+                ⇓ (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a. ⇓ (s ∩ t) (wrap a)) (⇑ a))
+                ∃ᵖ
+                ⦃uagA = (infty_valued F).to_is_uniform_add_group⦄ (F ⟮X⟯)
+                ⦃uccsmRA = Ring.uniform_continuous_const_smul (F ⟮X⟯)
+                𝟘
+              (CompletionAtInfty F)
+              (FaithfulSMul.algebra_map-eq-zero_iff (F [X]) (F ⟮X⟯)
+              (UniformSpace.Completion.map-smul-eq-mul-coe (F ⟮X⟯)
+              (valued-IsOpen-univ F) (valued-IsOpen-inter F) (valued-IsOpen-s_union F)⦄
+              (λ a. (Quotient.topological_space).IsOpen (
+              (⟦ algebra-cast {a = dF} (
+              * x
+              * x
+              * ⟦ algebra-cast (
+              by_em (y ≡ 𝟘)
+              by_em (y ≡ 𝟘)
+              Filter.map
+              Filter.map
+              Filter.map
+              Filter.map
+              Filter.map (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
+              in_eq (
+              int_cast_neg_succ' =
+              int_cast_of_nat' = unfold Int.cast_def Int.computes CompletionAtInfty in λ _. in_refl;
+              let instance c = Valued.completable {K = F ⟮X⟯} {Γ₀ = ℤ ᵐ⁰} in
+              neg_add_cancel' = unfold CompletionAtInfty in idF₆.neg_add_cancel';
+              RingHom.comp ⦃sγ = _⦄
+              sub_eq_add_neg' = unfold CompletionAtInfty in idF₆.sub_eq_add_neg';
+              to_int_cast = record { int_cast = λ a. wrap (Int.cast_def a) };
+              to_neg = record { neg = λ a. wrap (UniformSpace.Completion.map -◌ (unwrap a)) };
+              to_semiring = record {
+              to_sub = record {
+              to_zsmul = record { zsmul = λ n x. wrap (n • unwrap x) };
+              tt)
+              unfold CompletionAtInfty in
+              unfold CompletionAtInfty in
+              unfold Int.cast_def CompletionAtInfty npow_rec in
+              UniformSpace.Completion.nontrivial (F ⟮X⟯);
+              x
+              x)
+              zsmul_neg'' = unfold CompletionAtInfty in idF₆.zsmul_neg'';
+              zsmul_succ'' = unfold CompletionAtInfty in idF₆.zsmul_succ'';
+              zsmul_zero'' = unfold CompletionAtInfty in idF₆.zsmul_zero'';
+              };
+              };
+              }⦄
+              λ _ x_ne. in_eq (
+              → t ∈ s
+              → TopologicalSpace-IsOpen (
+              ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))}
+              ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))}
+              ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))}
+              ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))} λ a.
+              ⇓
+              ⦃uα = record {
+            (Prod.swap {α = CompletionAtInfty F} {β = CompletionAtInfty F})
+            (SeparationQuotient (CauchyFilter (α ⟮X⟯)) × SeparationQuotient (CauchyFilter (α ⟮X⟯))))
+            (valued-cast (
+            (valued-cast (
+            (valued-cast (
+            (valued-cast {a = dF} (
+            (valued-symm F) (valued-comp F) (valued-nhds-eq-comap-uniformity F)⦄
+            (x : let instance ifF = fF in let instance ia = a in UniformSpace.Completion (F ⟮X⟯))
+            (λ s. SetRel.comp s s)
+            by_ring
+            congr_fun
+            int_degree-Polynomial {K = F} {p = p})
+            inv = λ x.
+            is_open_inter' =
+            is_open_s_union' =
+            is_open_univ' = unfold Set Set.univ in Quotient.topological_space.is_open_univ';
+            IsOpen = λ a. TopologicalSpace.IsOpenᵖ (
+            IsUniformAddGroup
+            let instance idF' = (infty_valued F).to_uniform_space in
+            mul_comm' = unfold CompletionAtInfty in idF₆.mul_comm';
+            to_ring = record {
+            UniformSpace.Completion.ring ⦃uagα = (infty_valued F).to_is_uniform_add_group⦄ in
+            UniformSpace.Completion.ring ⦃uagα = (infty_valued α).to_is_uniform_add_group⦄ in
+            WithZero.mul_zero_class {α = Multiplicative ℤ} ⦃mulα = Multiplicative.mul {α = ℤ}⦄ in
+            {s = inseparable_setoid (CauchyFilter (F ⟮X⟯))}).is_open_inter'
+            {s = inseparable_setoid (CauchyFilter (F ⟮X⟯))}).is_open_s_union'
+            };
+            λ h. rw (ite-eq_right λ e. h (out_eq e)) (
+            λ hx.
+            → CompletionAtInfty F ⦃fF = fF⦄ ⦃dF = a⦄
+            → let instance ifF = fF in let instance ia = a in UniformSpace.Completion (F ⟮X⟯)
+            ↔ El (
+            ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))} λ a.
+            ≐ Filter.comap (（◌，◌） x) (
+            ≐ x
+            ≐ ⟦ algebra-cast {a = dF} (
+            ⦃i = Valued.is_topological_division_ring {Γ₀ = ℤ ᵐ⁰}⦄
+            ⦃to_topological_space = TopologicalSpace.mk
+            ⦃uagR = (infty_valued F).to_is_uniform_add_group⦄ in
+            ⦃uagα = (infty_valued F ⦃dF = dF⦄).to_is_uniform_add_group⦄
+            ⦃uagα = (infty_valued F).to_is_uniform_add_group⦄) in
+            ⦃uagα = Valued-to_is_uniform_add_group {Γ₀ = ℤ ᵐ⁰}⦄ in
+            ⦃uα = Valued-to_uniform_space {Γ₀ = ℤ ᵐ⁰}⦄
+            ⦃uα = Valued-to_uniform_space {Γ₀ = ℤ ᵐ⁰}⦄
+          (infty_valuation F ⦃dF = dF⦄)
+          (infty_valuation_of_nonzero λ e. hp (
+          (Quotient.topological_space
+          (Quotient.topological_space
+          (Quotient.topological_space {s = inseparable_setoid (CauchyFilter (F ⟮X⟯))}).is_open_univ'
+          (r : F ⟮X⟯) (x : CompletionAtInfty F)
+          (r : F ⟮X⟯) (x : CompletionAtInfty F)
+          (s : Set (Set (CompletionAtInfty F)))
+          (s t : Set (CompletionAtInfty F))
+          (valued-cast_valuation Valued.extension_valuation) (valued-is_topological-Valuation F)
+          algebra_map = algebra-cast (
+          by_em (x + y ≡ 𝟘) (λ h. rw (ite-eq_left {c = x + y ≡ᵖ 𝟘} (in_eq h)) zero-le)
+          by_em (x ≡ 𝟘) (λ hx. rw (hx, zero-mul y, ite-eq_left (in_refl {A = F ⟮X⟯} {a = 𝟘})))
+          div_eq_mul_inv' = unfold DivInvMonoid.div' CompletionAtInfty in λ _ _. in_refl;
+          Filter
+          Filter.lift'
+          in_all λ t. in_all (SeparationQuotient.uniform_space-comp t)
+          inv_zero' =
+          IsTopologicalDivisionRing-to_is_topological_ring
+          ite-eq_right {h = dF 𝟙 𝟘} (λ x. one-ne-zero {α = F ⟮X⟯} ⦃h = NeZero.one⦄ (dec x))
+          laws = AlgebraLaws.of (algebra-commutes' F) (algebra-smul_def' F);
+          let instance i = algebra-cast-is_topological_ring α in
+          let instance i = algebra-commutes'-is_topological_ring in
+          let instance i = algebra-commutes'-is_topological_ring in
+          let instance idF = (infty_valued F).to_is_uniform_add_group in
+          let instance idF = (infty_valued F).to_uniform_space in
+          let instance idF = (infty_valued F).to_uniform_space in
+          let instance idF = (infty_valued F).to_uniform_space in
+          let instance idF = (infty_valued F).to_uniform_space in
+          let instance idF = (infty_valued F).to_uniform_space in
+          let instance idF = (infty_valued F).to_uniform_space in
+          let instance idF = (infty_valued F).to_uniform_space in
+          let instance idF = (infty_valued F).to_uniform_space in
+          let instance idF = algebra-commutes'-is_topological_ring in
+          let instance idF = Valued-to_uniform_space {R = F ⟮X⟯} {Γ₀ = ℤ ᵐ⁰} in
+          let instance idF' = algebra-commutes'-is_topological_ring in
+          let instance j =
+          let instance j =
+          let instance j = (infty_valued α).to_is_uniform_add_group in
+          let instance k = valued-cast_valuation-is_topological_ring α in
+          let l'' =
+          map_zero'' = in_eq (InftyValuation.map-zero' F);
+          mul_inv_cancel' =
+          nnqsmul = λ x a. wrap (NnRat.cast_rec x * unwrap a);
+          nnqsmul_def' = unfold CompletionAtInfty in λ _ _. in_refl;
+          nnrat_cast_def' = unfold NnRat.cast_rec CompletionAtInfty in λ _. in_refl;
+          qsmul = λ x a. wrap (Rat.cast_rec x * unwrap a);
+          qsmul_def' = unfold CompletionAtInfty in λ _ _. in_refl;
+          rat_cast_def' = unfold Rat.cast_rec CompletionAtInfty in λ _. in_refl;
+          Tendsto
+          to_comm_ring = record {
+          to_div = record { div = λ a a'. wrap (DivInvMonoid.div' (unwrap a) (unwrap a')) };
+          to_fun = infty_valuation_def F;
+          to_inv = record {
+          to_nn_rat_cast = record { nnrat_cast = λ a. wrap (NnRat.cast_rec a) };
+          to_nontrivial' =
+          to_rat_cast = record { rat_cast = λ a. wrap (Rat.cast_rec a) };
+          to_smul = record { smul = λ c a. wrap (UniformSpace.Completion.map (c •◌) (unwrap a)) };
+          to_zpow = record { zpow = λ a a'. wrap (zpow_rec npow_rec a (unwrap a')) };
+          TopologicalSpace-IsOpen (
+          UniformSpace.Completion.add_monoid ⦃uagα = (infty_valued F).to_is_uniform_add_group⦄ in
+          UniformSpace.Completion.comm_ring (F ⟮X⟯)
+          UniformSpace.Completion.is_uniform_add_group ⦃uα = _⦄
+          UniformSpace.Completion.ring {α = F ⟮X⟯}
+          UniformSpace.Completion.ring-mul_assoc
+          UniformSpace.Completion.uniform_space-nhds-eq-comap-uniformity (F ⟮X⟯)
+          UniformSpace.Completion.uniform_space-symm (F ⟮X⟯)
+          Valuation (UniformSpace.Completion (α ⟮X⟯)) (ℤ ᵐ⁰))
+          Valued.valued_completion-is_topological-Valuation {Γ₀ = ℤ ᵐ⁰}
+          zpow_neg'' = unfold Int.computes CompletionAtInfty zpow_rec in λ _ _. in_refl;
+          zpow_succ'' = unfold Int.computes CompletionAtInfty npow_rec zpow_rec in λ _ _. in_refl;
+          zpow_zero'' = unfold Int.computes CompletionAtInfty npow_rec zpow_rec in λ _. in_refl;
+          {dF : DecidableEq (◌⟮X⟯ F ⦃rK = _⦄)} → Coded (CompletionAtInfty F ⦃fF = fF⦄ ⦃dF = dF⦄)
+          } ⟭
+          };
+          };
+          α ⟮X⟯ →+* UniformSpace.Completion (α ⟮X⟯))
+          λ r x. in_eq (
+          λ r x. in_eq (
+          → ((t : Set (CompletionAtInfty F))
+          → infty_valuation_def F (x * y) ≡ infty_valuation_def F x * infty_valuation_def F y
+          → infty_valuation_def F (x + y) ≤ infty_valuation_def F x ⊔ infty_valuation_def F y
+          → let instance idF = dF in
+          → s ∈ 𝓝⟬ TopologicalSpace.mk {X = CompletionAtInfty F}
+          → TopologicalSpace-IsOpen (
+          → TopologicalSpace-IsOpen (
+          → TopologicalSpace-IsOpen (
+          → TopologicalSpace-IsOpen (
+          → wrap (UniformSpace.Completion.map (r •◌) (unwrap x))
+          → ⟦ algebra-cast (
+          → 𝓝⟬ record {
+          ∙ simp int_degree-one
+          ≡ WithZero.exp (↑ℤ (Polynomial.nat_degree p))
+          ≤ valued-cast (
+          ⦃dF : DecidableEq (F ⟮X⟯)⦄ (s : Set (CompletionAtInfty F))
+          ⦃i = Valued.is_topological_division_ring {Γ₀ = ℤ ᵐ⁰}⦄
+          ⦃i = Valued.is_topological_division_ring {Γ₀ = ℤ ᵐ⁰}⦄
+          ⦃to_is_uniform_add_group = valued-to_is_uniform_add_group F⦄
+          ⦃to_uniform_space = UniformSpace.mk
+        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {dF : DecidableEq (F ⟮X⟯)}
+        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {dF : DecidableEq (F ⟮X⟯)}
+        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {dF : DecidableEq (F ⟮X⟯)}
+        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {dF : DecidableEq (F ⟮X⟯)}
+        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ → UniformSpace (F ⟮X⟯)
+        (x : let instance ia = a in
+        (x : let instance ia = a in
+        (x : let instance ia = a in
+        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃a : DecidableEq (α ⟮X⟯)⦄
+        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃a : DecidableEq (α ⟮X⟯)⦄
+        add_comm_group, add_monoid, is_uniform_add_group
+        ap (λ x. ⟦ infty_valuation ⟧ x) (one-div X ∙ sym (zpow-neg-one X))
+        coe_ring_hom
+        comm_ring, map-smul-eq-mul-coe, ring, ring-mul_assoc
+        hat_inv, mul-hat_inv_cancel, nontrivial
+        IsDenseInducing-coe, coded, coe', map, map₂, uniform_space-nhds-eq-comap-uniformity,
+        IsTopologicalDivisionRing-to_is_topological_ring
+        IsTopologicalDivisionRing-to_is_topological_ring
+        ite-eq_right (λ e. hx (out_eq e)) {t = 𝟘 ⦃i = WithZero.has_zero⦄}
+        let e = map-zpow₀ {G₀' = ℤ ᵐ⁰} infty_valuation (X {K = F}) m in
+        let instance d = dF in
+        let instance d = dF in
+        let instance idF = dF in
+        let instance idF = Valued.is_topological_division_ring {K = F ⟮X⟯} {Γ₀ = ℤ ᵐ⁰} in
+        let instance idF' =
+        let instance idF'' = Valued.is_topological_division_ring {K = F ⟮X⟯} {Γ₀ = ℤ ᵐ⁰} in
+        let instance idF₃ = Semigroup.mk (
+        let instance idF₄ =
+        let instance idF₅ = AddMonoidWithOne.unary {R = UniformSpace.Completion (F ⟮X⟯)} in
+        let instance idF₆ =
+        let instance idF₇ = Div.mk (DivInvMonoid.div' {G = UniformSpace.Completion (F ⟮X⟯)}) in
+        let instance u = (infty_valued F).to_uniform_space in
+        map_mul'' = recode (InftyValuation.map-mul' F);
+        map_one'' = in_eq (InftyValuation.map-one' F);
+        record {
+        record {
+        rw
+        rw (infty_valuation_of_nonzero λ e. hk ((map-eq-zero (C {K = F})).0 e), int_degree-C) refl
+        simp (e, Up.Valuation.RatFunc.infty_valuation-X, mul-one {M = ℤ} _)
+        to_zero_hom = record {
+        unfoldable abbrev pub unwrap : (x : CompletionAtInfty F ⦃fF = fF⦄ ⦃dF = a⦄)
+        unfoldable abbrev pub wrap :
+        unfolding CompletionAtInfty
+        unfolding CompletionAtInfty
+        uniform_space-symm, wrap
+        unwrap x = x
+        Valued.mk
+        wrap x = x
+        {x : F ⟮X⟯} (hx : x ≢ 𝟘) → infty_valuation_def F x ≡ WithZero.exp (int_degree x)
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ {a : DecidableEq (α ⟮X⟯)}
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ {a : DecidableEq (α ⟮X⟯)}
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ {a : DecidableEq (α ⟮X⟯)}
+        }
+        }
+        };
+        λ e. one-ne-zero (WithZero.exp-eq-one.0 (sym (infty_valuation-X F ⦃dF = _⦄) ∙ e)))) ∣₁)
+        → Algebra (F ⟮X⟯) (CompletionAtInfty F ⦃dF = dF⦄)
+        → Field (CompletionAtInfty F ⦃dF = dF⦄)
+        → Filter (CompletionAtInfty α ⦃dF = a⦄ × CompletionAtInfty α ⦃dF = a⦄)
+        → infty_valuation_def F (⟦ algebra_map (F [X]) (F ⟮X⟯) ⟧ p)
+        → Inhabited (CompletionAtInfty F ⦃dF = dF⦄)
+        → IsTopologicalRing (α ⟮X⟯)
+        → IsTopologicalRing (α ⟮X⟯) ⦃tR = (infty_valued α).to_topological_space⦄
+        → let instance ia = a in α ⟮X⟯ →+* CompletionAtInfty α
+        → Valuation (CompletionAtInfty α ⦃dF = a⦄) (ℤ ᵐ⁰)
+        → Valued (CompletionAtInfty F ⦃dF = dF⦄) (ℤ ᵐ⁰)
+        ∙ infty_valuation-X-zpow (-# 1)
+        ≡ ⟦ Valued.extension_valuation {K = F ⟮X⟯} {Γ₀ = ℤ ᵐ⁰} ⟧ (CompletionAtInfty.unwrap x)
+      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {dF : DecidableEq (F ⟮X⟯)}
+      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {dF : DecidableEq (F ⟮X⟯)}
+      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄
+      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ (r : F ⟮X⟯) → ℤ ᵐ⁰
+      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ {x : F ⟮X⟯}
+      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ → Type ℓ
+      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ → Valued (F ⟮X⟯) (ℤ ᵐ⁰)
+      algebra as CompletionAtInfty-algebra, inhabited as CompletionAtInfty-inhabited,
+      algebra-commutes' =
+      algebra-commutes'-is_topological_ring =
+      algebra-smul_def' =
+      coded = UniformSpace.Completion.coded
+      coded as CompletionAtInfty-coded, field as CompletionAtInfty-field,
+      completable, extension_valuation, is_topological_division_ring,
+      exp-eq-one, exp-ne-zero, mul_zero_class
+      exp-le-exp, linear_ordered_comm_group_with_zero
+      instance abbrev pub unwrap-cast : Unwrap (CompletionAtInfty F)
+      instance abbrev pub wrap-cast : Wrap (CompletionAtInfty F)
+      instance unfoldable abbrev pub coded :
+      int_degree, int_degree-C, int_degree-Polynomial, int_degree-X, int_degree-add-le,
+      int_degree-mul, int_degree-one
+      map-add-le-max' x y =
+      map-mul' x y =
+      map-one' =
+      map-zero' = ite-eq_left (in_refl {a = 𝟘}) {e = WithZero.exp (int_degree 𝟘)}
+      map_add_le_max'' = InftyValuation.map-add-le-max' F;
+      mod _ {a : DecidableEq (◌⟮X⟯ F ⦃rK = fF.to_comm_ring⦄)} where
+      pub algebra-commutes' :
+      pub algebra-commutes'-is_topological_ring : IsTopologicalRing (F ⟮X⟯)
+      pub algebra-smul_def' :
+      pub map-add-le-max' : (x y : F ⟮X⟯)
+      pub map-mul' : (x y : F ⟮X⟯)
+      pub map-one' : infty_valuation_def F 𝟙 ≡ 𝟙
+      pub map-zero' : infty_valuation_def F 𝟘 ≡ 𝟘
+      pub valued-comp :
+      pub valued-is_topological-Valuation :
+      pub valued-IsOpen-inter :
+      pub valued-IsOpen-s_union :
+      pub valued-IsOpen-univ :
+      pub valued-nhds-eq-comap-uniformity : (x : CompletionAtInfty F)
+      pub valued-symm :
+      pub valued-to_is_uniform_add_group : {dF : DecidableEq (F ⟮X⟯)}
+      to_monoid_with_zero_hom = record {
+      unfolding CompletionAtInfty
+      unfolding CompletionAtInfty
+      unfolding CompletionAtInfty Set
+      unfolding CompletionAtInfty Set UniformSpace.Completion
+      unfolding CompletionAtInfty Set UniformSpace.Completion
+      unfolding CompletionAtInfty Set UniformSpace.Completion
+      unfolding CompletionAtInfty Set UniformSpace.Completion
+      unfolding CompletionAtInfty UniformSpace.Completion
+      unfolding CompletionAtInfty UniformSpace.Completion ◌≤ᵖ◌
+      unfolding DFunLike.coe CompletionAtInfty UniformSpace.Completion.coe_ring_hom
+      unfolding DFunLike.coe Option.map₂ infty_valuation_def WithZero.coe WithZero.exp
+      unfolding infty_valuation_def
+      unfolding infty_valuation_def
+      unfolding infty_valuation_def WithZero.exp
+      unfolding Set Set.univ
+      unwrap-cast = record { Inner = UniformSpace.Completion (F ⟮X⟯); fn = unwrap }
+      Valuation.IsTrivialOn.intro {A = F} ⦃cA = cF⦄ ⦃algAB = _⦄ λ a. infty_valuation-C F ⦃dF = _⦄
+      valued as CompletionAtInfty-valued
+      valued-comp =
+      valued-is_topological-Valuation =
+      valued-IsOpen-inter =
+      valued-IsOpen-s_union =
+      valued-IsOpen-univ =
+      valued-nhds-eq-comap-uniformity =
+      valued-symm =
+      valued-to_is_uniform_add_group {dF} =
+      valued_completion-is_topological-Valuation
+      wrap-cast = record { Inner = UniformSpace.Completion (F ⟮X⟯); fn = wrap }
+      {x : CompletionAtInfty F}
+      };
+      → Valuation.IsNontrivial (infty_valuation F ⦃dF = dF⦄)
+      → Valuation.IsTrivialOn F ⦃algAB = algebra F F ⦃algRK = Polynomial.algebra_of_algebra⦄⦄
+      → v⟨ ℤ ᵐ⁰ ⟩ x
+      → v⟨ ℤ ᵐ⁰ ⟩ x ≡ infty_valuation_def F x
+      ∣ (X, (rw (infty_valuation-X F ⦃dF = _⦄) WithZero.exp-ne-zero,
+    (RatFunc.infty_valuation-X, RatFunc.infty_valuation_of_nonzero, RatFunc.infty_valuation-C)
+    -#◌, ↑ℤ◌, ◌[X], ◌ˣ, ◌→+*◌
+    -- The uniform space structure on `F ⟮X⟯` coming from the valuation at infinity.
+    -- The valuation at infinity on F(t).
+    -- The valuation at infinity on k(t) extends to a valuation on `CompletionAtInfty`.
+    -- This instance is in no set of instances: bring it in by name.
     AddCancelMonoid-to_is_cancel_add, AddCommGroup-to_add_group, AddCommMonoid-to_add_monoid,
     AddGroup-to_add_cancel_monoid, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
     AddGroupWithOne-to_add_group, AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class,
     AddMonoid-to_nsmul, AddMonoid-to_zero, AddMonoidWithOne-to_nat_cast, AddMonoidWithOne-to_one,
+    AddMonoid-uniform_continuous_const_smul_nat, Ring-uniform_continuous_const_smul,
     AddSemigroup-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra, Algebra-id,
+    algebra F {dF} =
+    algebra-cast {α} ⦃cα⦄ ⦃fα⦄ {a} x = x
+    algebra-cast-is_topological_ring α =
     Algebra-to_smul, CommGroupWithZero-to_group_with_zero, CommMonoidWithZero-to_monoid_with_zero,
+    CauchyFilter, CauchyFilter-coded, CauchyFilter-uniform_space, UniformSpace-Completion-coded,
+    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, ap, by_em, congr_fun, dec, eq_self,
     CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
     CommSemiring-to_semiring, Distrib-to_mul, DivInvMonoid-to_zpow, DivisionRing-to_div_inv_monoid,
+    CompletableTopField-to_t0_space, UniformSpace-Completion-has_inv,
+    DecidableEq, DistribLattice-to_lattice, Inhabited, Lattice-to_semilattice_inf,
+    distrib_lattice_of_linear_order, ite-cond_congr, ite-eq_left, ite-eq_right, ite-true,
+    distrib_of_semiring, is_domain_of_semifield, mul-eq-zero, mul-one, mul-zero, npow_rec_auto,
     DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
+    field as RatFunc-CompletionAtInfty-field, algebra as RatFunc-CompletionAtInfty-algebra,
+    field F {dF} =
     Field-to_division_ring, Field-to_semifield, GroupWithZero-to_monoid_with_zero, Int-has_add,
+    Filter, Filter-coded, Filter-has_membership, Filter-partial_order, IsTopologicalRing,
+    in_all, in_eq, in_refl, or_elim, out_eq, recode, refl, sym, ×_encodes, Π_encodes, Σ_coded, ℤ,
+    infty_valuation = record {
+    infty_valuation-C hk =
+    infty_valuation-polynomial {p} hp =
+    infty_valuation-X = rw (infty_valuation_of_nonzero X-ne-zero, int_degree-X) refl
+    infty_valuation-X-inv =
+    infty_valuation-X-zpow m =
+    infty_valuation_apply = refl
+    infty_valuation_of_nonzero hx =
+    inhabited as RatFunc-CompletionAtInfty-inhabited, valued as RatFunc-CompletionAtInfty-valued
+    inhabited F {dF} = let instance idF = dF in record { default = wrap default }
+    instance abbrev pub algebra {ℓ} :
+    instance abbrev pub field {ℓ} :
+    instance abbrev pub inhabited {ℓ} :
+    instance abbrev pub uniform_space {ℓ} :
+    instance abbrev pub valued {ℓ} :
     Int-has_nat_cast, Int-has_neg, Int-ring, IsDomain-to_is_cancel_mul_zero,
+    is_nontrivial_with_zero as RatFunc-is_nontrivial_with_zero,
+    is_trivial_on_with_zero as RatFunc-is_trivial_on_with_zero, infty_valued as RatFunc-infty_valued
     IsDomain-to_no_zero_divisors, LinearOrderedCommGroupWithZero-to_comm_group_with_zero,
+    IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring-to_continuous_mul,
+    IsUniformAddGroup, IsUniformAddGroup-is_topological_add_group
+    Lattice-to_semilattice_sup, LinearOrder-to_partial_order, PartialOrder-to_preorder,
+    le-max_iff, le-sup_left, le-sup_right, le_trans, set_of, ifᶜ◌then◌else◌, if◌then◌else◌, ⋃₀◌,
     LinearOrderedCommGroupWithZero-to_linear_ordered_comm_monoid_with_zero,
     LinearOrderedCommMonoidWithZero-to_comm_monoid_with_zero,
     LinearOrderedCommMonoidWithZero-to_linear_order, Module-IsTorsionFree-to_faithful_smul,
+    mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
+    mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ where
+    mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ where
+    mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ where
+    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ {fF : Field F} where
+    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ where
     Monoid-to_mul, Monoid-to_one, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MonoidWithZeroHom-ValueGroup₀-linear_ordered_comm_group_with_zero
+    Multiplicative, Multiplicative-coded, Multiplicative-mul
+    Multiplicative-linear_order, Multiplicative-preorder
     MulZeroClass-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
     MulZeroOneClass-to_mul_zero_class, NSMul-to_smul, Nat-has_add, Nat-mul_zero_class,
     Nat-ne_zero_succ, NegZeroClass-to_neg, NegZeroClass-to_zero,
@@ -88,799 +656,231 @@ from mathlib.Prelude.Algebra use
     NonUnitalNonAssocCommSemiring-to_comm_magma,
     NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
     NonUnitalSemiring-to_semigroup_with_zero, Polynomial-coded, Polynomial-comm_ring,
+    one-div, one-ne-zero, smul_with_zero_nat, zero-add, zero-le, zero-mul, zpow-neg-one, zpow_rec,
     Polynomial-comm_semiring, Polynomial-is_cancel_mul_zero, Polynomial-nontrivial,
+    Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order, SemilatticeSup-to_max,
+    Prod-topological_space, Quotient-topological_space, SeparationQuotient, Tendsto,
+    pub algebra-cast-is_topological_ring {ℓ} :
+    pub from mathlib.Algebra.Algebra.Basic.Module.IsTorsionFree use to_faithful_smul
+    pub from mathlib.Topology.Algebra.GroupCompletion.UniformSpace.Completion use
+    pub from mathlib.Topology.Algebra.UniformField.UniformSpace.Completion use
+    pub from mathlib.Topology.Algebra.UniformRing.UniformSpace.Completion use
+    pub from mathlib.Topology.UniformSpace.Completion.UniformSpace.Completion use
+    pub infty_valuation-C : {k : F} (hk : k ≢ 𝟘) → ⟦ infty_valuation ⟧ (⟦ C {K = F} ⟧ k) ≡ 𝟙
+    pub infty_valuation-polynomial : {p : F [X]} (hp : p ≢ 𝟘)
+    pub infty_valuation-X : ⟦ infty_valuation ⟧ X ≡ WithZero.exp 𝟙
+    pub infty_valuation-X-inv : ⟦ infty_valuation ⟧ (𝟙 / X) ≡ WithZero.exp (-# 1)
+    pub infty_valuation-X-zpow : (m : ℤ) → ⟦ infty_valuation ⟧ (X ^ m) ≡ WithZero.exp m
+    pub infty_valuation_apply : {x : F ⟮X⟯} → ⟦ infty_valuation ⟧ x ≡ infty_valuation_def F x
+    pub infty_valuation_of_nonzero :
+    pub valued-cast_valuation-is_topological_ring {ℓ} :
+    RatFunc-algebra, RatFunc-field, RatFunc-has_div, RatFunc-inhabited,
+    RatFunc-is_fraction_ring_polynomial, RatFunc-nontrivial
     Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_int_cast, Ring-to_non_assoc_ring,
     Ring-to_semiring, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
     RingHomClass-to_monoid_with_zero_hom_class, Semifield-to_comm_semiring,
     Semifield-to_division_semiring, SemigroupWithZero-to_semigroup, Semiring-to_add_comm_monoid,
+    SemilatticeSup-to_partial_order, Set, Set-Unwrap-cast, Set-has_inter, Set-has_le,
     Semiring-to_monoid, Semiring-to_monoid_with_zero, Semiring-to_nat_cast,
     Semiring-to_non_assoc_semiring, Semiring-to_non_unital_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
-    Subgroup-set_like, SubtractionMonoid-to_sub_neg_zero_monoid, Units-coded, Units-group,
-    WithZero-is_bot_zero_class, WithZero-linear_ordered_comm_group_with_zero, WithZero-preorder,
-    WithZero-semilattice_sup, ZPow-to_pow, ZSMul-to_smul, add-zero, algebra_map,
-    distrib_of_semiring, is_domain_of_semifield, mul-eq-zero, mul-one, mul-zero, npow_rec_auto,
-    one-div, one-ne-zero, smul_with_zero_nat, zero-add, zero-le, zero-mul, zpow-neg-one, zpow_rec,
-    -#◌, ↑ℤ◌, ◌[X], ◌ˣ, ◌→+*◌
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, ap, by_em, congr_fun, dec, eq_self,
-    in_all, in_eq, in_refl, or_elim, out_eq, recode, refl, sym, ×_encodes, Π_encodes, Σ_coded, ℤ,
-    ℤ_coded, →_encodes, ⇑, ⇓, ∃_encodes, ∃ᵖ, ≡_encodes, ≡_mere, ⊤ᵖ, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
-    ◌/◌, ◌<ᵖ◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, DistribLattice-to_lattice, Inhabited, Lattice-to_semilattice_inf,
-    Lattice-to_semilattice_sup, LinearOrder-to_partial_order, PartialOrder-to_preorder,
-    Preorder-to_le, Preorder-to_lt, SemilatticeInf-to_partial_order, SemilatticeSup-to_max,
-    SemilatticeSup-to_partial_order, Set, Set-Unwrap-cast, Set-has_inter, Set-has_le,
-    Set-has_membership, Set-wrap-cast, Subtype-preorder, True-decidable, classical, default,
-    distrib_lattice_of_linear_order, ite-cond_congr, ite-eq_left, ite-eq_right, ite-true,
-    le-max_iff, le-sup_left, le-sup_right, le_trans, set_of, ifᶜ◌then◌else◌, if◌then◌else◌, ⋃₀◌,
-    ◌∘◌, ◌⊆ᵖ◌, （◌，◌）
-from mathlib.Prelude.Topology use
-    Filter, Filter-coded, Filter-has_membership, Filter-partial_order, IsTopologicalRing,
-    IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring-to_continuous_mul,
-    Prod-topological_space, Quotient-topological_space, SeparationQuotient, Tendsto,
-    TopologicalSpace-IsOpen, UniformSpace, UniformSpace-to_topological_space, inseparable_setoid,
     separately_continuous_mul_of_continuous_mul, 𝓝⟬◌⟭, 𝓤◌
-from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
-from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
-from mathlib.RingTheory.Localization.FractionRing use IsFractionRing-faithful_smul_fraction_ring
-use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
-from mathlib.RingTheory.Valuation.Basic use
+    Set-has_membership, Set-wrap-cast, Subtype-preorder, True-decidable, classical, default,
+    Subgroup-set_like, SubtractionMonoid-to_sub_neg_zero_monoid, Units-coded, Units-group,
+    SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
+    TopologicalSpace-IsOpen, UniformSpace, UniformSpace-to_topological_space, inseparable_setoid,
+    unfoldable abbrev pub algebra-cast {ℓ} :
+    unfoldable abbrev pub valued-cast {ℓ} :
+    unfoldable abbrev pub valued-cast_valuation {ℓ} :
+    unfoldable pub from mathlib.Topology.Algebra.UniformRing.UniformSpace.Completion use
+    unfoldable pub infty_valuation : Valuation (F ⟮X⟯) (ℤ ᵐ⁰)
+    unfolding CompletionAtInfty UniformSpace.Completion
+    unfolding CompletionAtInfty unwrap wrap
+    unfolding CompletionAtInfty unwrap wrap
+    unfolding DFunLike.coe infty_valuation
+    unfolding DFunLike.coe infty_valuation
+    unfolding DFunLike.coe infty_valuation WithZero.exp
+    unfolding DFunLike.coe Multiplicative WithZero.coe WithZero.exp
+    unfolding infty_valuation_def
+    uniform_space as RatFunc-CompletionAtInfty-uniform_space,
+    uniform_space F = (infty_valued F).to_uniform_space
+    UniformSpace-Completion-add_comm_group, UniformSpace-Completion-add_monoid,
+    UniformSpace-Completion-comm_ring, UniformSpace-Completion-mul, UniformSpace-Completion-one,
+    UniformSpace-Completion-has_smul
+    UniformSpace-Completion-inhabited, UniformSpace-Completion-t0_space,
+    UniformSpace-Completion-is_uniform_add_group
+    UniformSpace-Completion-nontrivial
+    UniformSpace-Completion-ring, UniformSpace-Completion-topological_ring
+    UniformSpace-Completion-uniform_space, UniformSpace-Completion-wrap-cast
+    unwrap-cast as RatFunc-CompletionAtInfty-unwrap-cast
     Valuation, Valuation-coded, Valuation-fun_like, Valuation-fun_like-coe,
     Valuation-valuation_class, ValuationClass-to_monoid_with_zero_hom_class
-use mathlib.RingTheory.Valuation.Basic.Valuation
+    valued F {dF} =
+    Valued, Valued-to_is_uniform_add_group, Valued-to_uniform_space, v⟨◌⟩
+    valued-cast x = x
+    valued-cast_valuation {α} ⦃cα⦄ ⦃fα⦄ {a} x = x
+    valued-cast_valuation-is_topological_ring α =
+    WithZero-group_with_zero, WithZero-mul_zero_class, WithZero-one
+    WithZero-is_bot_zero_class, WithZero-linear_ordered_comm_group_with_zero, WithZero-preorder,
+    WithZero-semilattice_sup, ZPow-to_pow, ZSMul-to_smul, add-zero, algebra_map,
+    wrap-cast as RatFunc-CompletionAtInfty-wrap-cast,
+    }
+    ℤ_coded, →_encodes, ⇑, ⇓, ∃_encodes, ∃ᵖ, ≡_encodes, ≡_mere, ⊤ᵖ, ⊥_mere, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
+    ◌/◌, ◌<ᵖ◌, ◌^◌, ◌•◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊔◌, ⟦◌⟧
+    ◌∘◌, ◌⊆ᵖ◌, （◌，◌）
+  -- exp(deg(f) - deg(g)).
+  -- Explicitly, if f/g ∈ F(t) is a nonzero quotient of polynomials, its valuation at infinity is
+  -- The completion F((t⁻¹)) of F(t) with respect to the valuation at infinity.
+  -- The valuation at infinity is the nonarchimedean valuation on F(t) with uniformizer 1/t.
+  -- The valued field F(t) with the valuation at infinity.
+  CompletionAtInfty F = UniformSpace.Completion (F ⟮X⟯)
+  from CompletionAtInfty use
+  from CompletionAtInfty use uniform_space as CompletionAtInfty-uniform_space
+  infty_valuation_def F r = if r ≡ᵖ 𝟘 then 𝟘 else WithZero.exp (int_degree r)
+  infty_valued F = Valued.mk' (infty_valuation F)
+  infty_valued-def F = refl
+  instance abbrev pub infty_valued {ℓ} :
+  instance pub is_nontrivial_with_zero {ℓ} :
+  instance pub is_trivial_on_with_zero {ℓ} :
+  is_nontrivial_with_zero F {dF} = Valuation.IsNontrivial.intro (
+  is_trivial_on_with_zero F ⦃cF⦄ =
+  mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ where
+  pub from mathlib.Algebra.Group.WithOne.Defs.WithZero use has_zero
+  pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use
+  pub from mathlib.Algebra.Order.GroupWithZero.Canonical.WithZero use
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use algebra_of_algebra
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
+  pub from mathlib.Base.Notation.Classes.Div use mk
+  pub from mathlib.Core.Core.Prod use map
+  pub from mathlib.Core.Data.Prod.Prod use swap
+  pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use X, X-ne-zero
+  pub from mathlib.FieldTheory.RatFunc.Basic.RatFunc use algebra
+  pub from mathlib.FieldTheory.RatFunc.Degree.RatFunc use
+  pub from mathlib.Topology.Algebra.Valued.ValuationTopology.Valued use mk, mk'
+  pub from mathlib.Topology.Algebra.Valued.ValuedField.Valued use
+  pub from mathlib.Topology.Inseparable.SeparationQuotient use mk
+  pub from mathlib.Topology.UniformSpace.Defs.UniformSpace use mk
+  pub from mathlib.Topology.UniformSpace.Separation.SeparationQuotient use uniform_space-comp
+  pub infty_valued-def {ℓ} :
+  pub mod Completion where
+  pub mod CompletionAtInfty where
+  pub mod CompletionAtInfty where
+  pub mod InftyValuation where
+  pub mod IsTorsionFree where
+  pub valued_completion_at_infty-def {ℓ} :
+  unfoldable pub CompletionAtInfty {ℓ} :
+  unfoldable pub from mathlib.Algebra.Group.WithOne.Defs.WithZero use «coe»
+  unfoldable pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use exp
+  unfoldable pub from mathlib.Base.Int.Int use computes
+  unfoldable pub from mathlib.Data.Int.Cast.Defs.Int use cast_def
+  unfoldable pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use C
+  unfoldable pub from mathlib.Topology.UniformSpace.Completion.UniformSpace use Completion
+  unfoldable pub infty_valuation_def {ℓ} :
+  unfolding C
+  unfolding CompletionAtInfty
+  unfolding DFunLike.coe infty_valuation
+  valued_completion_at_infty-def F = refl
+--
+--
+--
+--
+--
+--
+--   F(t) with uniformizer 1/t.
+--   valuation at infinity.
+-- # Valuations on F(t)
+-- ## Main definitions
+-- ## References
+-- ## Tags
+-- ### The place at infinity on F(t)
+-- * [D. Marcus, *Number Fields*][marcus1977number]
+-- * [J.W.S. Cassels, A. Fröhlich, *Algebraic Number Theory*][cassels1967algebraic]
+-- * [P. Samuel, *Algebraic Theory of Numbers*][samuel1967]
+-- - `RatFunc.CompletionAtInfty` : The completion F((t⁻¹)) of F(t) with respect to the
+-- - `RatFunc.infty_valuation` : The place at infinity on F(t) is the nonarchimedean valuation on
+-- Authors: Anne Baanen, Ashvni Narayanan
+-- Copyright (c) 2021 Anne Baanen. All rights reserved.
+-- function field, ring of integers
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file defines the valuation at infinity on the field of rational functions F(t).
+-- ── rulesets
+from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero
+from mathlib.Algebra.Group.TypeTags.Basic use
+from mathlib.Algebra.Group.WithOne.Defs use WithZero-coded, WithZero-has_zero, ◌ᵐ⁰
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero, map-zpow₀
+from mathlib.Algebra.GroupWithZero.WithZero use
+from mathlib.Algebra.Order.GroupWithZero.Range use
+from mathlib.Algebra.Order.Monoid.Unbundled.TypeTags use
+from mathlib.Algebra.Order.Monoid.Units use Units-preorder
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.Base.Notation use Unwrap, Wrap
+from mathlib.Core.Data.Zero use npow_rec
+from mathlib.Data.Int.Order.Basic use Int-linear_order, Int-preorder
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+from mathlib.FieldTheory.RatFunc.Basic use
+from mathlib.FieldTheory.RatFunc.Defs use RatFunc-coded, ◌⟮X⟯
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+from mathlib.RingTheory.Localization.FractionRing use IsFractionRing-faithful_smul_fraction_ring
+from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
+from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
+from mathlib.RingTheory.Valuation.Basic use
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Ring use by_ring
 from mathlib.SolverAdapter.Syntax use 𝐄
 from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
 from mathlib.Topology.Algebra.Group.Pointwise use IsTopologicalAddGroup-regular_space
 from mathlib.Topology.Algebra.GroupCompletion use
-    UniformSpace-Completion-add_comm_group, UniformSpace-Completion-add_monoid,
-    UniformSpace-Completion-is_uniform_add_group
 from mathlib.Topology.Algebra.IsUniformGroup.Defs use
-    IsUniformAddGroup, IsUniformAddGroup-is_topological_add_group
 from mathlib.Topology.Algebra.UniformField use
-    CompletableTopField-to_t0_space, UniformSpace-Completion-has_inv,
-    UniformSpace-Completion-nontrivial
 from mathlib.Topology.Algebra.UniformMulAction use
-    AddMonoid-uniform_continuous_const_smul_nat, Ring-uniform_continuous_const_smul,
-    UniformSpace-Completion-has_smul
-use mathlib.Topology.Algebra.UniformMulAction.Ring
 from mathlib.Topology.Algebra.UniformRing use
-    UniformSpace-Completion-comm_ring, UniformSpace-Completion-mul, UniformSpace-Completion-one,
-    UniformSpace-Completion-ring, UniformSpace-Completion-topological_ring
 from mathlib.Topology.Algebra.Valued.ValuationTopology use
-    Valued, Valued-to_is_uniform_add_group, Valued-to_uniform_space, v⟨◌⟩
-use mathlib.Topology.Constructions.Quotient
-use mathlib.Topology.Defs.Basic.TopologicalSpace
-use mathlib.Topology.DenseEmbedding.IsDenseInducing
 from mathlib.Topology.Separation.Regular use T25Space-t2_space, T3Space-t25_space
 from mathlib.Topology.UniformSpace.Completion use
-    CauchyFilter, CauchyFilter-coded, CauchyFilter-uniform_space, UniformSpace-Completion-coded,
-    UniformSpace-Completion-inhabited, UniformSpace-Completion-t0_space,
-    UniformSpace-Completion-uniform_space, UniformSpace-Completion-wrap-cast
 from std.List use [], ◌∷◌
 from std.Logic use ◌≢◌
 mod Div where
-  pub from mathlib.Base.Notation.Classes.Div use mk
 mod Int where
-  unfoldable pub from mathlib.Base.Int.Int use computes
-  unfoldable pub from mathlib.Data.Int.Cast.Defs.Int use cast_def
-
 mod Module where
-  pub mod IsTorsionFree where
-    pub from mathlib.Algebra.Algebra.Basic.Module.IsTorsionFree use to_faithful_smul
-
 mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use algebra_of_algebra
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use nat_degree
-
 mod Prod where
-  pub from mathlib.Core.Core.Prod use map
-  pub from mathlib.Core.Data.Prod.Prod use swap
-
-pub mod RatFunc where
-  pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use X, X-ne-zero
-  pub from mathlib.FieldTheory.RatFunc.Basic.RatFunc use algebra
-  pub from mathlib.FieldTheory.RatFunc.Degree.RatFunc use
-      int_degree, int_degree-C, int_degree-Polynomial, int_degree-X, int_degree-add-le,
-      int_degree-mul, int_degree-one
-  unfoldable pub from mathlib.FieldTheory.RatFunc.AsPolynomial.RatFunc use C
-
 mod SeparationQuotient where
-  pub from mathlib.Topology.Inseparable.SeparationQuotient use mk
-  pub from mathlib.Topology.UniformSpace.Separation.SeparationQuotient use uniform_space-comp
-
 mod UniformSpace where
-  pub from mathlib.Topology.UniformSpace.Defs.UniformSpace use mk
-  unfoldable pub from mathlib.Topology.UniformSpace.Completion.UniformSpace use Completion
-
-  pub mod Completion where
-    pub from mathlib.Topology.Algebra.GroupCompletion.UniformSpace.Completion use
-        add_comm_group, add_monoid, is_uniform_add_group
-    pub from mathlib.Topology.Algebra.UniformField.UniformSpace.Completion use
-        hat_inv, mul-hat_inv_cancel, nontrivial
-    pub from mathlib.Topology.Algebra.UniformRing.UniformSpace.Completion use
-        comm_ring, map-smul-eq-mul-coe, ring, ring-mul_assoc
-    pub from mathlib.Topology.UniformSpace.Completion.UniformSpace.Completion use
-        IsDenseInducing-coe, coded, coe', map, map₂, uniform_space-nhds-eq-comap-uniformity,
-        uniform_space-symm, wrap
-    unfoldable pub from mathlib.Topology.Algebra.UniformRing.UniformSpace.Completion use
-        coe_ring_hom
-
 mod Valued where
-  pub from mathlib.Topology.Algebra.Valued.ValuationTopology.Valued use mk, mk'
-  pub from mathlib.Topology.Algebra.Valued.ValuedField.Valued use
-      completable, extension_valuation, is_topological_division_ring,
-      valued_completion-is_topological-Valuation
-
 mod WithZero where
-  pub from mathlib.Algebra.Group.WithOne.Defs.WithZero use has_zero
-  pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use
-      exp-eq-one, exp-ne-zero, mul_zero_class
-  pub from mathlib.Algebra.Order.GroupWithZero.Canonical.WithZero use
-      exp-le-exp, linear_ordered_comm_group_with_zero
-  unfoldable pub from mathlib.Algebra.Group.WithOne.Defs.WithZero use «coe»
-  unfoldable pub from mathlib.Algebra.GroupWithZero.WithZero.WithZero use exp
-
--- ### The place at infinity on F(t)
-
-pub mod RatFunc where
-  -- The valuation at infinity is the nonarchimedean valuation on F(t) with uniformizer 1/t.
-  -- Explicitly, if f/g ∈ F(t) is a nonzero quotient of polynomials, its valuation at infinity is
-  -- exp(deg(f) - deg(g)).
-  unfoldable pub infty_valuation_def {ℓ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ (r : F ⟮X⟯) → ℤ ᵐ⁰
-  infty_valuation_def F r = if r ≡ᵖ 𝟘 then 𝟘 else WithZero.exp (int_degree r)
-
-  pub mod InftyValuation where
-    mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ where
-      pub map-zero' : infty_valuation_def F 𝟘 ≡ 𝟘
-      unfolding infty_valuation_def
-      map-zero' = ite-eq_left (in_refl {a = 𝟘}) {e = WithZero.exp (int_degree 𝟘)}
-
-      pub map-one' : infty_valuation_def F 𝟙 ≡ 𝟙
-      unfolding infty_valuation_def WithZero.exp
-      map-one' =
-          ite-eq_right {h = dF 𝟙 𝟘} (λ x. one-ne-zero {α = F ⟮X⟯} ⦃h = NeZero.one⦄ (dec x))
-          ∙ simp int_degree-one
-
-      pub map-mul' : (x y : F ⟮X⟯)
-          → infty_valuation_def F (x * y) ≡ infty_valuation_def F x * infty_valuation_def F y
-      unfolding DFunLike.coe Option.map₂ infty_valuation_def WithZero.coe WithZero.exp
-      map-mul' x y =
-          let l'' =
-            WithZero.mul_zero_class {α = Multiplicative ℤ} ⦃mulα = Multiplicative.mul {α = ℤ}⦄ in
-          by_em (x ≡ 𝟘) (λ hx. rw (hx, zero-mul y, ite-eq_left (in_refl {A = F ⟮X⟯} {a = 𝟘})))
-            λ hx.
-              by_em (y ≡ 𝟘)
-                (λ hy. rw (hy, mul-zero x, ite-eq_left (in_refl {A = F ⟮X⟯} {a = 𝟘}),
-                  mul-zero {M₀ = ℤ ᵐ⁰} ⦃i = l''⦄ _))
-                λ hy.
-                  rw (ite-eq_right λ e. or_elim (mul-eq-zero.0 (out_eq e)) hx hy,
-                      ite-eq_right λ e. hx (out_eq e), ite-eq_right λ e. hy (out_eq e),
-                      int_degree-mul hx hy)
-                    unfold Multiplicative in refl
-
-      pub map-add-le-max' : (x y : F ⟮X⟯)
-          → infty_valuation_def F (x + y) ≤ infty_valuation_def F x ⊔ infty_valuation_def F y
-      unfolding infty_valuation_def
-      map-add-le-max' x y =
-          by_em (x + y ≡ 𝟘) (λ h. rw (ite-eq_left {c = x + y ≡ᵖ 𝟘} (in_eq h)) zero-le)
-            λ h. rw (ite-eq_right λ e. h (out_eq e)) (
-              by_em (y ≡ 𝟘)
-                (λ hy.
-                  rw (hy, add-zero x, ite-eq_right λ e. h (rw (hy, add-zero) (out_eq e)))
-                    le-sup_left)
-                λ hy.
-                  by_em (x ≡ 𝟘)
-                    (λ hx. rw (hx, zero-add y, ite-eq_right λ e. hy (out_eq e)) le-sup_right)
-                    λ hx.
-                      rw (ite-eq_right λ e. hx (out_eq e), ite-eq_right λ e. hy (out_eq e))
-                        (or_elim (le-max_iff.0 (int_degree-add-le hy h))
-                          (λ a. le_trans (WithZero.exp-le-exp.1 a) le-sup_left)
-                          λ b. le_trans (WithZero.exp-le-exp.1 b) le-sup_right))
-
-  mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ where
-    pub infty_valuation_of_nonzero :
-        {x : F ⟮X⟯} (hx : x ≢ 𝟘) → infty_valuation_def F x ≡ WithZero.exp (int_degree x)
-    unfolding infty_valuation_def
-    infty_valuation_of_nonzero hx =
-        ite-eq_right (λ e. hx (out_eq e)) {t = 𝟘 ⦃i = WithZero.has_zero⦄}
-
-    -- The valuation at infinity on F(t).
-    unfoldable pub infty_valuation : Valuation (F ⟮X⟯) (ℤ ᵐ⁰)
-    infty_valuation = record {
-      to_monoid_with_zero_hom = record {
-        to_zero_hom = record {
-          to_fun = infty_valuation_def F;
-          map_zero'' = in_eq (InftyValuation.map-zero' F);
-        };
-        map_one'' = in_eq (InftyValuation.map-one' F);
-        map_mul'' = recode (InftyValuation.map-mul' F);
-      };
-      map_add_le_max'' = InftyValuation.map-add-le-max' F;
-    }
-
-    pub infty_valuation_apply : {x : F ⟮X⟯} → ⟦ infty_valuation ⟧ x ≡ infty_valuation_def F x
-    unfolding DFunLike.coe infty_valuation
-    infty_valuation_apply = refl
-
-    pub infty_valuation-C : {k : F} (hk : k ≢ 𝟘) → ⟦ infty_valuation ⟧ (⟦ C {K = F} ⟧ k) ≡ 𝟙
-    unfolding DFunLike.coe infty_valuation WithZero.exp
-    infty_valuation-C hk =
-        rw (infty_valuation_of_nonzero λ e. hk ((map-eq-zero (C {K = F})).0 e), int_degree-C) refl
-
-    pub infty_valuation-X : ⟦ infty_valuation ⟧ X ≡ WithZero.exp 𝟙
-    unfolding DFunLike.coe infty_valuation
-    infty_valuation-X = rw (infty_valuation_of_nonzero X-ne-zero, int_degree-X) refl
-
-    pub infty_valuation-X-zpow : (m : ℤ) → ⟦ infty_valuation ⟧ (X ^ m) ≡ WithZero.exp m
-    unfolding DFunLike.coe Multiplicative WithZero.coe WithZero.exp
-    infty_valuation-X-zpow m =
-        let e = map-zpow₀ {G₀' = ℤ ᵐ⁰} infty_valuation (X {K = F}) m in
-        simp (e, Up.Valuation.RatFunc.infty_valuation-X, mul-one {M = ℤ} _)
-
-    pub infty_valuation-X-inv : ⟦ infty_valuation ⟧ (𝟙 / X) ≡ WithZero.exp (-# 1)
-    infty_valuation-X-inv =
-        ap (λ x. ⟦ infty_valuation ⟧ x) (one-div X ∙ sym (zpow-neg-one X))
-        ∙ infty_valuation-X-zpow (-# 1)
-
-    pub infty_valuation-polynomial : {p : F [X]} (hp : p ≢ 𝟘)
-        → infty_valuation_def F (⟦ algebra_map (F [X]) (F ⟮X⟯) ⟧ p)
-          ≡ WithZero.exp (↑ℤ (Polynomial.nat_degree p))
-    infty_valuation-polynomial {p} hp =
-        rw
-          (infty_valuation_of_nonzero λ e. hp (
-              (FaithfulSMul.algebra_map-eq-zero_iff (F [X]) (F ⟮X⟯)
-                  ⦃fsmRA = Module.IsTorsionFree.to_faithful_smul
-                    ⦃tfRA = FaithfulSMul.to_is_torsion_free (F [X]) (F ⟮X⟯)
-                      ⦃fsmRA = IsFractionRing.faithful_smul_fraction_ring (F [X]) (F ⟮X⟯)⦄⦄⦄).0
-                e),
-            int_degree-Polynomial {K = F} {p = p})
-
-  instance pub is_nontrivial_with_zero {ℓ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {dF : DecidableEq (F ⟮X⟯)}
-      → Valuation.IsNontrivial (infty_valuation F ⦃dF = dF⦄)
-  is_nontrivial_with_zero F {dF} = Valuation.IsNontrivial.intro (
-      ∣ (X, (rw (infty_valuation-X F ⦃dF = _⦄) WithZero.exp-ne-zero,
-        λ e. one-ne-zero (WithZero.exp-eq-one.0 (sym (infty_valuation-X F ⦃dF = _⦄) ∙ e)))) ∣₁)
-
-  instance pub is_trivial_on_with_zero {ℓ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {dF : DecidableEq (F ⟮X⟯)}
-      → Valuation.IsTrivialOn F ⦃algAB = algebra F F ⦃algRK = Polynomial.algebra_of_algebra⦄⦄
-          (infty_valuation F ⦃dF = dF⦄)
-  unfolding C
-  is_trivial_on_with_zero F ⦃cF⦄ =
-      Valuation.IsTrivialOn.intro {A = F} ⦃cA = cF⦄ ⦃algAB = _⦄ λ a. infty_valuation-C F ⦃dF = _⦄
-
-  -- The valued field F(t) with the valuation at infinity.
-  instance abbrev pub infty_valued {ℓ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ → Valued (F ⟮X⟯) (ℤ ᵐ⁰)
-  infty_valued F = Valued.mk' (infty_valuation F)
-
-  pub infty_valued-def {ℓ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ {x : F ⟮X⟯}
-      → v⟨ ℤ ᵐ⁰ ⟩ x ≡ infty_valuation_def F x
-  unfolding DFunLike.coe infty_valuation
-  infty_valued-def F = refl
-
-  pub mod CompletionAtInfty where
-    -- The uniform space structure on `F ⟮X⟯` coming from the valuation at infinity.
-    -- This instance is in no set of instances: bring it in by name.
-    instance abbrev pub uniform_space {ℓ} :
-        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ → UniformSpace (F ⟮X⟯)
-    uniform_space F = (infty_valued F).to_uniform_space
-
-  from CompletionAtInfty use uniform_space as CompletionAtInfty-uniform_space
-
-  -- The completion F((t⁻¹)) of F(t) with respect to the valuation at infinity.
-  unfoldable pub CompletionAtInfty {ℓ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ → Type ℓ
-  CompletionAtInfty F = UniformSpace.Completion (F ⟮X⟯)
-
-  pub mod CompletionAtInfty where
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ {fF : Field F} where
-      instance unfoldable abbrev pub coded :
-          {dF : DecidableEq (◌⟮X⟯ F ⦃rK = _⦄)} → Coded (CompletionAtInfty F ⦃fF = fF⦄ ⦃dF = dF⦄)
-      unfolding CompletionAtInfty
-      coded = UniformSpace.Completion.coded
-
-      mod _ {a : DecidableEq (◌⟮X⟯ F ⦃rK = fF.to_comm_ring⦄)} where
-        unfoldable abbrev pub wrap :
-            (x : let instance ifF = fF in let instance ia = a in UniformSpace.Completion (F ⟮X⟯))
-            → CompletionAtInfty F ⦃fF = fF⦄ ⦃dF = a⦄
-        unfolding CompletionAtInfty
-        wrap x = x
-
-        unfoldable abbrev pub unwrap : (x : CompletionAtInfty F ⦃fF = fF⦄ ⦃dF = a⦄)
-            → let instance ifF = fF in let instance ia = a in UniformSpace.Completion (F ⟮X⟯)
-        unfolding CompletionAtInfty
-        unwrap x = x
-
-    mod _ {ℓ} {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ where
-      instance abbrev pub wrap-cast : Wrap (CompletionAtInfty F)
-      wrap-cast = record { Inner = UniformSpace.Completion (F ⟮X⟯); fn = wrap }
-
-      instance abbrev pub unwrap-cast : Unwrap (CompletionAtInfty F)
-      unwrap-cast = record { Inner = UniformSpace.Completion (F ⟮X⟯); fn = unwrap }
-
-    instance abbrev pub field {ℓ} :
-        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {dF : DecidableEq (F ⟮X⟯)}
-        → Field (CompletionAtInfty F ⦃dF = dF⦄)
-    field F {dF} =
-        let instance idF = dF in
-        let instance idF'' = Valued.is_topological_division_ring {K = F ⟮X⟯} {Γ₀ = ℤ ᵐ⁰} in
-        let instance idF₃ = Semigroup.mk (
-          UniformSpace.Completion.ring-mul_assoc
-            ⦃uagα = (infty_valued F).to_is_uniform_add_group⦄) in
-        let instance idF₄ =
-          UniformSpace.Completion.add_monoid ⦃uagα = (infty_valued F).to_is_uniform_add_group⦄ in
-        let instance idF₅ = AddMonoidWithOne.unary {R = UniformSpace.Completion (F ⟮X⟯)} in
-        let instance idF₆ =
-          UniformSpace.Completion.comm_ring (F ⟮X⟯)
-            ⦃uagR = (infty_valued F).to_is_uniform_add_group⦄ in
-        let instance idF₇ = Div.mk (DivInvMonoid.div' {G = UniformSpace.Completion (F ⟮X⟯)}) in
-        record {
-          to_comm_ring = record {
-            to_ring = record {
-              to_semiring = record {
-                to_add_comm_monoid = record {
-                  to_add_monoid = record {
-                    to_zero = record { zero = wrap (UniformSpace.Completion.coe' 𝟘) };
-                    to_add = record {
-                      add = λ a a'. wrap (UniformSpace.Completion.map₂ ◌+◌ (unwrap a) (unwrap a'));
-                    };
-                    add_assoc' = unfold CompletionAtInfty in idF₆.add_assoc';
-                    zero_add' = unfold CompletionAtInfty in idF₆.zero_add';
-                    add_zero' = unfold CompletionAtInfty in idF₆.add_zero';
-                    to_nsmul = record { nsmul = λ n x. wrap (n • unwrap x) };
-                    nsmul_zero' = unfold CompletionAtInfty in idF₆.nsmul_zero';
-                    nsmul_succ' = unfold CompletionAtInfty in idF₆.nsmul_succ';
-                  };
-                  add_comm' = unfold CompletionAtInfty in idF₆.add_comm';
-                };
-                to_monoid = record {
-                  to_one = record { one = wrap (UniformSpace.Completion.coe' 𝟙) };
-                  to_mul = record {
-                    mul = λ a a'. wrap (
-                        Function.curry
-                          (IsDenseInducing.extend {α = F ⟮X⟯ × F ⟮X⟯}
-                            {i = Prod.map UniformSpace.Completion.coe' UniformSpace.Completion.coe'}
-                            (IsDenseInducing.prod_map
-                              (UniformSpace.Completion.IsDenseInducing-coe {α = F ⟮X⟯})
-                              (UniformSpace.Completion.IsDenseInducing-coe {α = F ⟮X⟯}))
-                            (UniformSpace.Completion.coe' {α = F ⟮X⟯} ∘ Function.uncurry ◌*◌))
-                          (unwrap a) (unwrap a'));
-                  };
-                  mul_assoc' = unfold CompletionAtInfty in idF₆.mul_assoc';
-                  one_mul' = unfold CompletionAtInfty in idF₆.one_mul';
-                  mul_one' = unfold CompletionAtInfty in idF₆.mul_one';
-                  to_npow = record { npow = λ a a'. wrap (npow_rec_auto a (unwrap a')) };
-                  npow_zero' = unfold CompletionAtInfty in idF₆.npow_zero';
-                  npow_succ' = unfold CompletionAtInfty in idF₆.npow_succ';
-                };
-                zero_mul' = unfold CompletionAtInfty in idF₆.zero_mul';
-                mul_zero' = unfold CompletionAtInfty in idF₆.mul_zero';
-                left_distrib' = unfold CompletionAtInfty in idF₆.left_distrib';
-                right_distrib' = unfold CompletionAtInfty in idF₆.right_distrib';
-                to_nat_cast = record { nat_cast = λ a. wrap (Nat.unary_cast a) };
-                nat_cast_zero' = unfold CompletionAtInfty in idF₅.nat_cast_zero';
-                nat_cast_succ' = unfold CompletionAtInfty in idF₅.nat_cast_succ';
-              };
-              to_neg = record { neg = λ a. wrap (UniformSpace.Completion.map -◌ (unwrap a)) };
-              to_sub = record {
-                sub = λ a a'. wrap (UniformSpace.Completion.map₂ ◌-◌ (unwrap a) (unwrap a'));
-              };
-              to_zsmul = record { zsmul = λ n x. wrap (n • unwrap x) };
-              sub_eq_add_neg' = unfold CompletionAtInfty in idF₆.sub_eq_add_neg';
-              zsmul_zero'' = unfold CompletionAtInfty in idF₆.zsmul_zero'';
-              zsmul_succ'' = unfold CompletionAtInfty in idF₆.zsmul_succ'';
-              zsmul_neg'' = unfold CompletionAtInfty in idF₆.zsmul_neg'';
-              neg_add_cancel' = unfold CompletionAtInfty in idF₆.neg_add_cancel';
-              to_int_cast = record { int_cast = λ a. wrap (Int.cast_def a) };
-              int_cast_of_nat' = unfold Int.cast_def Int.computes CompletionAtInfty in λ _. in_refl;
-              int_cast_neg_succ' =
-                  unfold Int.cast_def Int.computes CompletionAtInfty in λ _. in_refl;
-            };
-            mul_comm' = unfold CompletionAtInfty in idF₆.mul_comm';
-          };
-          to_inv = record {
-            inv = λ x.
-                wrap (ifᶜ unwrap x ≡ᵖ 𝟘 then 𝟘 else UniformSpace.Completion.hat_inv (unwrap x));
-          };
-          to_div = record { div = λ a a'. wrap (DivInvMonoid.div' (unwrap a) (unwrap a')) };
-          to_zpow = record { zpow = λ a a'. wrap (zpow_rec npow_rec a (unwrap a')) };
-          div_eq_mul_inv' = unfold DivInvMonoid.div' CompletionAtInfty in λ _ _. in_refl;
-          zpow_zero'' = unfold Int.computes CompletionAtInfty npow_rec zpow_rec in λ _. in_refl;
-          zpow_succ'' = unfold Int.computes CompletionAtInfty npow_rec zpow_rec in λ _ _. in_refl;
-          zpow_neg'' = unfold Int.computes CompletionAtInfty zpow_rec in λ _ _. in_refl;
-          to_nontrivial' =
-              unfold CompletionAtInfty in
-              let instance c = Valued.completable {K = F ⟮X⟯} {Γ₀ = ℤ ᵐ⁰} in
-              UniformSpace.Completion.nontrivial (F ⟮X⟯);
-          to_nn_rat_cast = record { nnrat_cast = λ a. wrap (NnRat.cast_rec a) };
-          to_rat_cast = record { rat_cast = λ a. wrap (Rat.cast_rec a) };
-          mul_inv_cancel' =
-              unfold Int.cast_def CompletionAtInfty npow_rec in
-              λ _ x_ne. in_eq (
-                simp (ite-eq_right λ x. x_ne (dec x),
-                  UniformSpace.Completion.mul-hat_inv_cancel ⦃ctfK = Valued.completable {Γ₀ = ℤ ᵐ⁰}⦄
-                    ⦃uagK = (infty_valued F).to_is_uniform_add_group⦄ x_ne));
-          inv_zero' =
-              unfold CompletionAtInfty in
-              in_eq (
-                simp
-                  (ite-cond_congr {α = UniformSpace.Completion (F ⟮X⟯)}
-                      {b = 𝟘 {α = UniformSpace.Completion (F ⟮X⟯)} ≡ᵖ 𝟘} {c = ⊤ᵖ} {s = classical}
-                      {x = 𝟘} {y = UniformSpace.Completion.hat_inv 𝟘}
-                      (eq_self (𝟘 {α = UniformSpace.Completion (F ⟮X⟯)})),
-                    ite-true {inst = True.decidable} (𝟘 {α = UniformSpace.Completion (F ⟮X⟯)})
-                      (UniformSpace.Completion.hat_inv 𝟘)));
-          nnrat_cast_def' = unfold NnRat.cast_rec CompletionAtInfty in λ _. in_refl;
-          nnqsmul = λ x a. wrap (NnRat.cast_rec x * unwrap a);
-          nnqsmul_def' = unfold CompletionAtInfty in λ _ _. in_refl;
-          rat_cast_def' = unfold Rat.cast_rec CompletionAtInfty in λ _. in_refl;
-          qsmul = λ x a. wrap (Rat.cast_rec x * unwrap a);
-          qsmul_def' = unfold CompletionAtInfty in λ _ _. in_refl;
-        }
-
-    pub algebra-cast-is_topological_ring {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃a : DecidableEq (α ⟮X⟯)⦄
-        → IsTopologicalRing (α ⟮X⟯)
-    algebra-cast-is_topological_ring α =
-        IsTopologicalDivisionRing-to_is_topological_ring
-          ⦃i = Valued.is_topological_division_ring {Γ₀ = ℤ ᵐ⁰}⦄
-
-    unfoldable abbrev pub algebra-cast {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ {a : DecidableEq (α ⟮X⟯)}
-        (x : let instance ia = a in
-          let instance i = algebra-cast-is_topological_ring α in
-          let instance j =
-            UniformSpace.Completion.ring ⦃uagα = (infty_valued α).to_is_uniform_add_group⦄ in
-          α ⟮X⟯ →+* UniformSpace.Completion (α ⟮X⟯))
-        → let instance ia = a in α ⟮X⟯ →+* CompletionAtInfty α
-    unfolding CompletionAtInfty unwrap wrap
-    algebra-cast {α} ⦃cα⦄ ⦃fα⦄ {a} x = x
-
-    mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ where
-      pub algebra-commutes'-is_topological_ring : IsTopologicalRing (F ⟮X⟯)
-      algebra-commutes'-is_topological_ring =
-          IsTopologicalDivisionRing-to_is_topological_ring
-            ⦃i = Valued.is_topological_division_ring {Γ₀ = ℤ ᵐ⁰}⦄
-
-      pub algebra-commutes' :
-          let instance i = algebra-commutes'-is_topological_ring in
-          let instance j =
-            UniformSpace.Completion.ring ⦃uagα = (infty_valued F).to_is_uniform_add_group⦄ in
-          (r : F ⟮X⟯) (x : CompletionAtInfty F)
-          → ⟦ algebra-cast (
-                  RingHom.comp
-                    (UniformSpace.Completion.coe_ring_hom ⦃uagα = _⦄)
-                    (algebra_map (F ⟮X⟯) (F ⟮X⟯))) ⟧
-                r
-              * x
-            ≐ x
-              * ⟦ algebra-cast (
-                    RingHom.comp
-                      (UniformSpace.Completion.coe_ring_hom
-                        ⦃uagα = (infty_valued F).to_is_uniform_add_group⦄)
-                      (algebra_map (F ⟮X⟯) (F ⟮X⟯))) ⟧
-                  r
-      unfolding CompletionAtInfty
-      algebra-commutes' =
-          let instance idF = (infty_valued F).to_is_uniform_add_group in
-          let instance idF' = algebra-commutes'-is_topological_ring in
-          λ r x. in_eq (
-            by_ring
-              (⟦ algebra-cast {a = dF} (
-                      RingHom.comp UniformSpace.Completion.coe_ring_hom
-                        (algebra_map (F ⟮X⟯) (F ⟮X⟯))) ⟧
-                    r
-                  ∷ x
-                  ∷ [],
-                [], 𝐄.mul (𝐄.var 0) (𝐄.var 1), 𝐄.mul (𝐄.var 1) (𝐄.var 0), refl, refl)
-              tt)
-
-      pub algebra-smul_def' :
-          let instance i = algebra-commutes'-is_topological_ring in
-          (r : F ⟮X⟯) (x : CompletionAtInfty F)
-          → wrap (UniformSpace.Completion.map (r •◌) (unwrap x))
-            ≐ ⟦ algebra-cast {a = dF} (
-                  RingHom.comp ⦃sγ = _⦄
-                    (UniformSpace.Completion.coe_ring_hom
-                      ⦃uagα = (infty_valued F).to_is_uniform_add_group⦄)
-                    (algebra_map (F ⟮X⟯) (F ⟮X⟯))) ⟧
-                r
-              * x
-      unfolding DFunLike.coe CompletionAtInfty UniformSpace.Completion.coe_ring_hom
-      algebra-smul_def' =
-          let instance idF = algebra-commutes'-is_topological_ring in
-          λ r x. in_eq (
-            congr_fun
-              (UniformSpace.Completion.map-smul-eq-mul-coe (F ⟮X⟯)
-                ⦃uagA = (infty_valued F).to_is_uniform_add_group⦄ (F ⟮X⟯)
-                ⦃uccsmRA = Ring.uniform_continuous_const_smul (F ⟮X⟯)
-                  ⦃uagR = (infty_valued F).to_is_uniform_add_group⦄⦄
-                r)
-              x)
-
-    instance abbrev pub algebra {ℓ} :
-        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {dF : DecidableEq (F ⟮X⟯)}
-        → Algebra (F ⟮X⟯) (CompletionAtInfty F ⦃dF = dF⦄)
-    algebra F {dF} =
-        let instance d = dF in
-        let instance idF = Valued.is_topological_division_ring {K = F ⟮X⟯} {Γ₀ = ℤ ᵐ⁰} in
-        let instance idF' =
-          UniformSpace.Completion.ring {α = F ⟮X⟯}
-            ⦃uagα = Valued-to_is_uniform_add_group {Γ₀ = ℤ ᵐ⁰}⦄ in
-        record {
-          to_smul = record { smul = λ c a. wrap (UniformSpace.Completion.map (c •◌) (unwrap a)) };
-          algebra_map = algebra-cast (
-              RingHom.comp ⦃sγ = _⦄
-                (UniformSpace.Completion.coe_ring_hom
-                  ⦃uagα = (infty_valued F).to_is_uniform_add_group⦄)
-                (algebra_map (F ⟮X⟯) (F ⟮X⟯)));
-          laws = AlgebraLaws.of (algebra-commutes' F) (algebra-smul_def' F);
-        }
-
-    instance abbrev pub inhabited {ℓ} :
-        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {dF : DecidableEq (F ⟮X⟯)}
-        → Inhabited (CompletionAtInfty F ⦃dF = dF⦄)
-    inhabited F {dF} = let instance idF = dF in record { default = wrap default }
-
-    unfoldable abbrev pub valued-cast {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ {a : DecidableEq (α ⟮X⟯)}
-        (x : let instance ia = a in
-          Filter
-            (SeparationQuotient (CauchyFilter (α ⟮X⟯)) × SeparationQuotient (CauchyFilter (α ⟮X⟯))))
-        → Filter (CompletionAtInfty α ⦃dF = a⦄ × CompletionAtInfty α ⦃dF = a⦄)
-    unfolding CompletionAtInfty UniformSpace.Completion
-    valued-cast x = x
-
-    mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄ where
-      pub valued-IsOpen-univ :
-          let instance idF = (infty_valued F).to_uniform_space in
-          TopologicalSpace-IsOpen (
-            ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))} λ a.
-              ⇓
-                (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))}
-                  λ a. ⇓ (Set.univ {α = CompletionAtInfty F}) (wrap a))
-                (⇑ a))
-      unfolding Set Set.univ
-      valued-IsOpen-univ =
-          let instance idF = (infty_valued F).to_uniform_space in
-          (Quotient.topological_space {s = inseparable_setoid (CauchyFilter (F ⟮X⟯))}).is_open_univ'
-
-      pub valued-IsOpen-inter :
-          let instance idF = (infty_valued F).to_uniform_space in
-          (s t : Set (CompletionAtInfty F))
-          → TopologicalSpace-IsOpen (
-              ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))}
-                λ a. ⇓ (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a. ⇓ s (wrap a)) (⇑ a))
-          → TopologicalSpace-IsOpen (
-              ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))}
-                λ a. ⇓ (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a. ⇓ t (wrap a)) (⇑ a))
-          → TopologicalSpace-IsOpen (
-              ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))} λ a.
-                ⇓ (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a. ⇓ (s ∩ t) (wrap a)) (⇑ a))
-      unfolding CompletionAtInfty Set UniformSpace.Completion
-      valued-IsOpen-inter =
-          let instance idF = (infty_valued F).to_uniform_space in
-          (Quotient.topological_space
-            {s = inseparable_setoid (CauchyFilter (F ⟮X⟯))}).is_open_inter'
-
-      pub valued-IsOpen-s_union :
-          let instance idF = (infty_valued F).to_uniform_space in
-          (s : Set (Set (CompletionAtInfty F)))
-          → ((t : Set (CompletionAtInfty F))
-              → t ∈ s
-              → TopologicalSpace-IsOpen (
-                  ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))}
-                    λ a. ⇓ (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a. ⇓ t (wrap a)) (⇑ a)))
-          → TopologicalSpace-IsOpen (
-              ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))}
-                λ a. ⇓ (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a. ⇓ (⋃₀ s) (wrap a)) (⇑ a))
-      unfolding CompletionAtInfty Set UniformSpace.Completion
-      valued-IsOpen-s_union =
-          let instance idF = (infty_valued F).to_uniform_space in
-          (Quotient.topological_space
-            {s = inseparable_setoid (CauchyFilter (F ⟮X⟯))}).is_open_s_union'
-
-      pub valued-symm :
-          let instance idF = (infty_valued F).to_uniform_space in
-          Tendsto
-            (Prod.swap {α = CompletionAtInfty F} {β = CompletionAtInfty F})
-            (valued-cast (
-              Filter.map
-                (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
-                (𝓤 (CauchyFilter (F ⟮X⟯)))))
-            (valued-cast (
-              Filter.map
-                (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
-                (𝓤 (CauchyFilter (F ⟮X⟯)))))
-      unfolding CompletionAtInfty UniformSpace.Completion
-      valued-symm =
-          UniformSpace.Completion.uniform_space-symm (F ⟮X⟯)
-            ⦃uα = Valued-to_uniform_space {Γ₀ = ℤ ᵐ⁰}⦄
-
-      pub valued-comp :
-          let instance idF = (infty_valued F).to_uniform_space in
-          Filter.lift'
-            (valued-cast {a = dF} (
-              Filter.map
-                (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
-                (𝓤 (CauchyFilter (F ⟮X⟯)))))
-            (λ s. SetRel.comp s s)
-          ≤ valued-cast (
-              Filter.map
-                (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
-                (𝓤 (CauchyFilter (F ⟮X⟯))))
-      unfolding CompletionAtInfty UniformSpace.Completion ◌≤ᵖ◌
-      valued-comp =
-          let instance idF = Valued-to_uniform_space {R = F ⟮X⟯} {Γ₀ = ℤ ᵐ⁰} in
-          in_all λ t. in_all (SeparationQuotient.uniform_space-comp t)
-
-      pub valued-nhds-eq-comap-uniformity : (x : CompletionAtInfty F)
-          → 𝓝⟬ record {
-            IsOpen = λ a. TopologicalSpace.IsOpenᵖ (
-                ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))} λ a'.
-                  ⇓ (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a''. ⇓ a (wrap a'')) (⇑ a'));
-            is_open_univ' = unfold Set Set.univ in Quotient.topological_space.is_open_univ';
-            is_open_inter' =
-                unfold CompletionAtInfty Set UniformSpace.Completion in
-                Quotient.topological_space.is_open_inter';
-            is_open_s_union' =
-                unfold CompletionAtInfty Set UniformSpace.Completion in
-                Quotient.topological_space.is_open_s_union';
-          } ⟭
-              x
-            ≐ Filter.comap (（◌，◌） x) (
-                valued-cast (
-                  Filter.map
-                    (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
-                    (𝓤 (CauchyFilter (F ⟮X⟯)))))
-      unfolding CompletionAtInfty Set UniformSpace.Completion
-      valued-nhds-eq-comap-uniformity =
-          UniformSpace.Completion.uniform_space-nhds-eq-comap-uniformity (F ⟮X⟯)
-            ⦃uα = Valued-to_uniform_space {Γ₀ = ℤ ᵐ⁰}⦄
-
-    pub valued-cast_valuation-is_topological_ring {ℓ} :
-        (α : Type ℓ) ⦃cα : Coded α⦄ ⦃fα : Field α⦄ ⦃a : DecidableEq (α ⟮X⟯)⦄
-        → IsTopologicalRing (α ⟮X⟯) ⦃tR = (infty_valued α).to_topological_space⦄
-    valued-cast_valuation-is_topological_ring α =
-        IsTopologicalDivisionRing-to_is_topological_ring
-          ⦃i = Valued.is_topological_division_ring {Γ₀ = ℤ ᵐ⁰}⦄
-
-    unfoldable abbrev pub valued-cast_valuation {ℓ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃fα : Field α⦄ {a : DecidableEq (α ⟮X⟯)}
-        (x : let instance ia = a in
-          let instance j = (infty_valued α).to_is_uniform_add_group in
-          let instance k = valued-cast_valuation-is_topological_ring α in
-          Valuation (UniformSpace.Completion (α ⟮X⟯)) (ℤ ᵐ⁰))
-        → Valuation (CompletionAtInfty α ⦃dF = a⦄) (ℤ ᵐ⁰)
-    unfolding CompletionAtInfty unwrap wrap
-    valued-cast_valuation {α} ⦃cα⦄ ⦃fα⦄ {a} x = x
-
-    mod _ {ℓ} (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ where
-      pub valued-is_topological-Valuation :
-          ⦃dF : DecidableEq (F ⟮X⟯)⦄ (s : Set (CompletionAtInfty F))
-          → s ∈ 𝓝⟬ TopologicalSpace.mk {X = CompletionAtInfty F}
-                  (λ a. TopologicalSpace.IsOpenᵖ (
-                    ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))} λ a'.
-                      ⇓
-                        (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a''. ⇓ a (wrap a''))
-                        (⇑ a')))
-                  (unfold Set Set.univ in Quotient.topological_space.is_open_univ')
-                  (unfold CompletionAtInfty Set UniformSpace.Completion in
-                    Quotient.topological_space.is_open_inter')
-                  (unfold CompletionAtInfty Set UniformSpace.Completion in
-                    Quotient.topological_space.is_open_s_union') ⟭
-                𝟘
-            ↔ El (
-                ∃ᵖ
-                  λ (γ : (MonoidWithZeroHom.ValueGroup₀
-                      (valued-cast_valuation {a = dF}
-                        Valued.extension_valuation).to_monoid_with_zero_hom) ˣ).
-                    set_of (λ x.
-                      ⟦ Valuation.restrict
-                          (valued-cast_valuation {a = dF} Valued.extension_valuation) ⟧
-                        x
-                      <ᵖ γ.val)
-                    ⊆ᵖ s)
-      unfolding CompletionAtInfty Set
-      valued-is_topological-Valuation =
-          Valued.valued_completion-is_topological-Valuation {Γ₀ = ℤ ᵐ⁰}
-
-      pub valued-to_is_uniform_add_group : {dF : DecidableEq (F ⟮X⟯)}
-          → let instance idF = dF in
-            let instance idF' = (infty_valued F).to_uniform_space in
-            IsUniformAddGroup
-              (CompletionAtInfty F)
-              ⦃uα = record {
-                to_topological_space = record {
-                  IsOpen = λ a. TopologicalSpace.IsOpenᵖ (
-                      ⇑ {F = Set (SeparationQuotient (CauchyFilter (F ⟮X⟯)))} λ a'.
-                        ⇓
-                          (⇑ {F = Set (UniformSpace.Completion (F ⟮X⟯))} λ a''. ⇓ a (wrap a''))
-                          (⇑ a'));
-                  is_open_univ' =
-                      unfold Set Set.univ in
-                      let instance idF'' = dF in
-                      (Quotient.topological_space
-                        {s = inseparable_setoid (CauchyFilter (F ⟮X⟯))}).is_open_univ';
-                  is_open_inter' =
-                      unfold CompletionAtInfty Set UniformSpace.Completion in
-                      let instance idF'' = dF in
-                      (Quotient.topological_space
-                        {s = inseparable_setoid (CauchyFilter (F ⟮X⟯))}).is_open_inter';
-                  is_open_s_union' =
-                      unfold CompletionAtInfty Set UniformSpace.Completion in
-                      let instance idF'' = dF in
-                      (Quotient.topological_space
-                        {s = inseparable_setoid (CauchyFilter (F ⟮X⟯))}).is_open_s_union';
-                };
-                uniformity = valued-cast (
-                    Filter.map
-                      (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
-                      (𝓤 (CauchyFilter (F ⟮X⟯))));
-                symm' = valued-symm F;
-                comp' = valued-comp F;
-                nhds_eq_comap_uniformity' = valued-nhds-eq-comap-uniformity F;
-              }⦄
-      unfolding CompletionAtInfty Set UniformSpace.Completion
-      valued-to_is_uniform_add_group {dF} =
-          UniformSpace.Completion.is_uniform_add_group ⦃uα = _⦄
-            ⦃uagα = (infty_valued F ⦃dF = dF⦄).to_is_uniform_add_group⦄
-
-    -- The valuation at infinity on k(t) extends to a valuation on `CompletionAtInfty`.
-    instance abbrev pub valued {ℓ} :
-        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {dF : DecidableEq (F ⟮X⟯)}
-        → Valued (CompletionAtInfty F ⦃dF = dF⦄) (ℤ ᵐ⁰)
-    valued F {dF} =
-        let instance d = dF in
-        let instance u = (infty_valued F).to_uniform_space in
-        Valued.mk
-          ⦃to_uniform_space = UniformSpace.mk
-            ⦃to_topological_space = TopologicalSpace.mk
-              (λ a. (Quotient.topological_space).IsOpen (
-                Set.wrap λ a'.
-                  Set.Unwrapᵖ (Set.wrap λ a''. Set.Unwrapᵖ a (wrap a''))
-                    (UniformSpace.Completion.wrap a')))
-              (valued-IsOpen-univ F) (valued-IsOpen-inter F) (valued-IsOpen-s_union F)⦄
-            (valued-cast (
-              Filter.map (Prod.map SeparationQuotient.mk SeparationQuotient.mk)
-                (𝓤 (CauchyFilter (F ⟮X⟯)))))
-            (valued-symm F) (valued-comp F) (valued-nhds-eq-comap-uniformity F)⦄
-          ⦃to_is_uniform_add_group = valued-to_is_uniform_add_group F⦄
-          (valued-cast_valuation Valued.extension_valuation) (valued-is_topological-Valuation F)
-
-  from CompletionAtInfty use
-      coded as CompletionAtInfty-coded, field as CompletionAtInfty-field,
-      algebra as CompletionAtInfty-algebra, inhabited as CompletionAtInfty-inhabited,
-      valued as CompletionAtInfty-valued
-
-  pub valued_completion_at_infty-def {ℓ} :
-      (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ ⦃dF : DecidableEq (F ⟮X⟯)⦄
-      {x : CompletionAtInfty F}
-      → v⟨ ℤ ᵐ⁰ ⟩ x
-        ≡ ⟦ Valued.extension_valuation {K = F ⟮X⟯} {Γ₀ = ℤ ᵐ⁰} ⟧ (CompletionAtInfty.unwrap x)
-  unfolding CompletionAtInfty
-  valued_completion_at_infty-def F = refl
-
-pub from RatFunc.CompletionAtInfty use
-    wrap-cast as RatFunc-CompletionAtInfty-wrap-cast,
-    unwrap-cast as RatFunc-CompletionAtInfty-unwrap-cast
 pub from RatFunc use
-    is_nontrivial_with_zero as RatFunc-is_nontrivial_with_zero,
-    is_trivial_on_with_zero as RatFunc-is_trivial_on_with_zero, infty_valued as RatFunc-infty_valued
 pub from RatFunc.CompletionAtInfty use
-    uniform_space as RatFunc-CompletionAtInfty-uniform_space,
-    field as RatFunc-CompletionAtInfty-field, algebra as RatFunc-CompletionAtInfty-algebra,
-    inhabited as RatFunc-CompletionAtInfty-inhabited, valued as RatFunc-CompletionAtInfty-valued
-unfoldable pub from RatFunc.CompletionAtInfty use coded as RatFunc-CompletionAtInfty-coded
-
--- ── rulesets
+pub from RatFunc.CompletionAtInfty use
+pub mod RatFunc where
+pub mod RatFunc where
 pub ruleset simps =
-    (RatFunc.infty_valuation-X, RatFunc.infty_valuation_of_nonzero, RatFunc.infty_valuation-C)
+unfoldable pub from RatFunc.CompletionAtInfty use coded as RatFunc-CompletionAtInfty-coded
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+use mathlib.Algebra.Algebra.Defs.AlgebraLaws
+use mathlib.Algebra.Field.Defs.NnRat
+use mathlib.Algebra.Field.Defs.Rat
+use mathlib.Algebra.Group.DivInvMonoid.DivInvMonoid
+use mathlib.Algebra.Group.Semigroup.Semigroup
+use mathlib.Algebra.Group.TypeTags.Basic.Multiplicative
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.GroupWithZero.Range.MonoidWithZeroHom
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Rel.SetRel
+use mathlib.Core.Core.True
+use mathlib.Core.Data.Function.Function
+use mathlib.Data.Nat.Cast.Defs.AddMonoidWithOne
+use mathlib.Data.Nat.Cast.Defs.Nat
+use mathlib.Data.Option.NAry.Option
+use mathlib.Data.Set.Defs.Set
+use mathlib.FieldTheory.RatFunc as Up
+use mathlib.Order.Filter.Defs.Filter
+use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
+use mathlib.RingTheory.Valuation.Basic.Valuation
+use mathlib.Topology.Algebra.UniformMulAction.Ring
+use mathlib.Topology.Constructions.Quotient
+use mathlib.Topology.Defs.Basic.TopologicalSpace
+use mathlib.Topology.DenseEmbedding.IsDenseInducing

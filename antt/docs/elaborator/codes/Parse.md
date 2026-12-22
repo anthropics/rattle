@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `Parse`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/parse.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `antt-text-never-ends` | `AnttTextNeverEnds` | A stretch of antt text inside a plug-in's syntax goes on to the end of the file. The error's place is where it begins. | `until: EndingToken` |
 | `arrow-after-a-do-block` | `ArrowAfterADoBlock` | A `→` stands after a `do` block that ends a sequence. | none |
 | `atomic-expression-wanted-here` | `AtomicExpressionWantedHere` | What stands where a keyword's form wants an atomic argument is a projection, a `×`, a Σ binder or a brace group. | none |
@@ -116,3 +114,5 @@ Declared in `crates/antt-elab/src/matter/parse.rs`. What the columns are: `READM
 | `where-block-with-no-declaration` | `WhereBlockWithNoDeclaration` | A clause's `where` has no declaration after it. The error's place is the `where`. | none |
 | `word-of-a-syntax-with-no-opener` | `WordOfASyntaxWithNoOpener` | The word of an imported syntax stands with no opener after it on its line. | `syntax: Box<ImportedSyntax>` |
 | `written-name-cannot-name-syntax` | `WrittenNameCannotNameSyntax` | What stands after the marker `syntax` on a `use` line has not the shape of a name of syntax. (Of a line that a host gives as data the scope checker finds the same: `scope::Finding::CannotNameSyntax`.) | `local: Quoted` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

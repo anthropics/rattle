@@ -1,33 +1,33 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod ImplReaderTested {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Readers.Mir.Homes use reads_scalar
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from std.Path use refl
 
-pub from_mir-impl-Reader-tested-operand-value-requires :
-    goal.from_mir-impl-Reader-tested-operand-value-requires-goal
-from_mir-impl-Reader-tested-operand-value-requires known = grind_qf
 
-pub from_mir-impl-Reader-tested-tested-requires :
-    goal.from_mir-impl-Reader-tested-tested-requires-goal
-from_mir-impl-Reader-tested-tested-requires known = grind_qf
 
-pub from_mir-impl-Reader-tested-returns-clause-reads :
-    goal.from_mir-impl-Reader-tested-returns-clause-reads-goal
-from_mir-impl-Reader-tested-returns-clause-reads known = bridge.but known.args.self.new (
-    simp known.end-self
-      (reads_scalar _ _ _ _ _ _
-          ((simp known.end-self at
+
             (bridge.beside known.args.self.new known.operand-value.ensures.reads)).0)
+          ((simp known.end-self at
           known.tested.ensures.meaning,
         refl))
-
-pub from_mir-impl-Reader-tested-returns-clause-exists :
+      (reads_scalar _ _ _ _ _ _
+    goal.from_mir-impl-Reader-tested-operand-value-requires-goal
     goal.from_mir-impl-Reader-tested-returns-clause-exists-goal
-from_mir-impl-Reader-tested-returns-clause-exists known = rw known.end-self (
+    goal.from_mir-impl-Reader-tested-returns-clause-reads-goal
+    goal.from_mir-impl-Reader-tested-tested-requires-goal
     grind_qf only (known.requires, known.operand-value.ensures.exists, known.tested.ensures.exists))
+    simp known.end-self
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ◌-◌
+from Rattle.flat.specs.Lemmas.Readers.Mir.Homes use reads_scalar
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use refl
+from_mir-impl-Reader-tested-operand-value-requires known = grind_qf
+from_mir-impl-Reader-tested-returns-clause-exists known = rw known.end-self (
+from_mir-impl-Reader-tested-returns-clause-reads known = bridge.but known.args.self.new (
+from_mir-impl-Reader-tested-tested-requires known = grind_qf
+mod ImplReaderTested {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+pub from_mir-impl-Reader-tested-operand-value-requires :
+pub from_mir-impl-Reader-tested-returns-clause-exists :
+pub from_mir-impl-Reader-tested-returns-clause-reads :
+pub from_mir-impl-Reader-tested-tested-requires :
+use Rattle.flat.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge

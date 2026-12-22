@@ -1,12 +1,10 @@
+
+
+
 # The findings of `crates/antt-elab/src/elab/forms/rw.rs`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 What the code of `rw.rs` finds, of a call of `rw` or of `rw⁻¹`. `tactic`: which of the two it was, by the name that `Prim` exports it under.
 What the columns are: `README.md`.
-
-| Code | Variant | Kind, class | What was found | Fields |
-|---|---|---|---|---|
 | `rw-argument-is-not-settled` | `ArgumentIsNotSettled` | `RewriteUndetermined`, `EntryUnusable` | Neither what is rewritten nor the list settles an argument that the equation leaves open. The error's place is the equation. | `what: Box<NotSettled>` |
 | `rw-cases-are-too-large` | `CasesAreTooLarge` | `TacticRefused`, `BoundMet` | The cases of a stuck eliminator, with the occurrences in them abstracted, come to more than so many nodes. The error's place is the call. | `nodes: u64` |
 | `rw-equation-has-an-unknown-type` | `EquationHasAnUnknownType` | `RewriteUndetermined`, `NotDeterminedYet` | The type of the equation, once its arguments are given, is an open unknown. The error's place is the equation. | `tactic: NamedItem`; `its_type: Box<Undetermined>` |
@@ -24,3 +22,5 @@ What the columns are: `README.md`.
 | `rw-path-is-not-determined` | `PathIsNotDetermined` | `RewriteUndetermined`, `NotDeterminedYet` | The type of the equation's path, or the endpoint that is to be replaced, is not determined yet. The elaborator's own refusal says which unknown is open. The error's place is the equation. | `tactic: NamedItem`; `rewrites: Rewritten`; `part: OfThePath`; `refusal: HeldMessage` |
 | `rw-side-to-find-is-a-bare-variable` | `SideToFindIsABareVariable` | `RewriteUndetermined`, `EntryUnusable` | The side of the equation that is to be found is a bare variable, one of the arguments that the equation leaves open, which every part fits. The error's place is the equation. (`simp` finds the like of an entry of its list: `simp-side-to-find-is-a-bare-variable`.) | `tactic: NamedItem`; `rewrites: Rewritten` |
 | `rw-what-it-rewrites-is-not-determined` | `WhatItRewritesIsNotDetermined` | `RewriteUndetermined`, `NotDeterminedYet` | What the call is to rewrite is not determined yet. The elaborator's own refusal says which unknown is open. The error's place is the call. `an_end_is_open`: It looks like a path type one of whose ends is an unknown, as a step of a chain `p ∙ q` does. The refusal says so only of the goal. | `tactic: NamedItem`; `rewrites: Rewritten`; `an_end_is_open: bool`; `refusal: HeldMessage` |
+| Code | Variant | Kind, class | What was found | Fields |
+|---|---|---|---|---|

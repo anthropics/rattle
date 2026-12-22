@@ -1,8 +1,74 @@
+
+
+
+
+
+
+
+
+
+
+
+
+                locks joins executor own (mailbox_is_sync ⦃R = R⦄ ⦃S = S⦄ rules),
+              sending_proved ⦃R = R⦄ ⦃S = S⦄ ⦃builtins = runtime.builtins⦄ ⦃library = library⦄ slots
+            (base.library & sees.0 & base.locks & base.joins & base.executor & sees.1.0 & no_more)
+            λ R S runtime rules _ library slots locks joins executor own.
+          (apart_following all_rules rules (λ _. Unit {0}) tt
+          (record only_send { for_send = some [ (send, [ unmarking ]) ] }) []
+          tt)),
+          λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape) ]
+          λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
+          λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
+        declares sees.1.0 (sends_declared to_the_end))
+        earned 1106 (λ D a. record no_type { owned = fpin_box ⦃D = D⦄ (unmarked a) })
+        earned 1108 (λ _. waiting_meaning) always []
+        earned bump_type (λ D. bump_meaning ⦃D = D⦄) only_send bump_uses bump_earns,
+      ((slots_link base.host partial_covers base.allocator,
+      (with_futures chip crates (sends_id to_the_end) (outcome to_the_end))
+    (to_the_end : Bool) (chip : Chip) → IsAdequate (with_heap (sending to_the_end chip))
+    ++ [ earned yield_now_type (λ _. yield_now_meaning) always []
+    alike_by all_rules rules (fmay_take κ key γ mailbox) (search by_shape depth 40)
+    fmay_take, fpin_box, outcome, sending_crate, sending_proved, sends_declared, sends_id,
+    futures_proof chip crates (sends_id to_the_end) (outcome to_the_end) impls rules λ base sees.
+    Gives (sending true little64) handing_over 2 × Gives (sending false little64) handing_over 0
+    HasARun (λ chip. with_heap (sending true chip)) × HasARun λ chip. with_heap (sending false chip)
+    let handing_over : Schedule = repeat 30 (0, 0) ++ repeat 20 (1, 0) in
+    mutex_impls
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    waiting_meaning
+    with_own_impls (executor_impls ++ impls)
+    with_own_impls, Earned, apart_following, earned, rules_with
+    → (κ : Lifetime) (key γ : ℕ) (mailbox : Pointer) → Alike S.mark (fmay_take κ key γ mailbox)
+    → Followed (executor_impls ++ impls)
+    → FollowsEach S.mark all_rules
+    → ProofOver (sending to_the_end chip)
+  checks = (refl, refl, refl);
+  checks = (refl, refl, refl);
+  has_impls = ((refl, refl), (refl, refl), (refl, refl), tt);
+  has_impls = ((refl, refl), (refl, refl), (refl, refl), tt);
+  loads = (λ _. refl, λ _. refl, λ _. refl);
+  loads = (λ _. refl, λ _. refl, λ _. refl);
+  proof = proof false;
+  proof = proof true;
+-- `out` ends as 2 if the other thread finishes the future, and as 0 if it cancels it.
+-- A partial contract allows a program that always aborts, so each also has a run that returns. `main` runs
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The future is `Send`, though it borrows from itself.
 -- The program, linked. Its theorem mentions only the machine.
-mod Whole {𝓁} where
+-- until it is waiting, and then the other thread runs.
+abbrev all_rules : Rules
+abbrev bump_uses : Rules
+abbrev crates : List Crate
+abbrev impls : List Earned
+abbrev pub sending : (to_the_end : Bool) → Chip → Executable
+all_rules = rules_with (heap_impls ++ executor_impls ++ impls)
+both_run :
+both_run = (refl, refl)
+bump_earns _ _ _ = (hlevel by_shape, hlevel by_shape, hlevel by_shape)
+bump_uses = (yield_now_type, always) ∷ rules_with []
+crates = [ slot_crate plain_heap false, sending_crate ]
 from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
 from RattleContracts.Crate {𝓁} use Crate, declares
@@ -18,14 +84,11 @@ from RattleContractsTests.Async.Library.Slots {𝓁} use slot_crate, slots_link
 from RattleContractsTests.Async.Library.YieldNow {𝓁} use yield_now_meaning
 from RattleContractsTests.Async.Linking {𝓁} use Followed, Gives, ProofOver, on_every_chip
 from RattleContractsTests.Async.Sending.App {𝓁} use
-    fmay_take, fpin_box, outcome, sending_crate, sending_proved, sends_declared, sends_id,
-    waiting_meaning
 from RattleContractsTests.Memory.Heap.Closing {𝓁} use with_heap
 from RattleContractsTests.Memory.Heap.Interface {𝓁} use plain_heap
 from RattleContractsTests.Memory.Heap.IsSync {𝓁} use heap_impls
 from RattleContractsTests.Support.Harness {𝓁} use HasARun
 from RattleContractsTests.Support.Impls {𝓁} use
-    with_own_impls, Earned, apart_following, earned, rules_with
 from RattleContractsTests.Support.Targets use Chip, little64
 from RattleContractsTests.Types.SendAndSync.CellImpls {𝓁} use mutex_impls, only_send
 from RattleCoroutines.Frames {𝓁} use fframe
@@ -37,7 +100,6 @@ from RattleOwnership.Lifetime use Lifetime
 from RattleOwnership.Marking {𝓁} use IsEarned, Rules, send, unmarking
 from RattleOwnership.Name {𝓁} use unmarked
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Shift {𝓁} use Alike
 from RattleOwnership.Stored.Meaning {𝓁} use no_type
 from RattleSpecs.Contract {𝓁} use the_logic
@@ -48,81 +110,19 @@ from std.Bool use Bool, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use some
 from std.Path use refl
-
-abbrev crates : List Crate
-crates = [ slot_crate plain_heap false, sending_crate ]
-
-abbrev bump_uses : Rules
-bump_uses = (yield_now_type, always) ∷ rules_with []
-
--- The future is `Send`, though it borrows from itself.
-pub bump_earns : (D : Declarations) → IsEarned bump_uses (bump_meaning ⦃D = D⦄) only_send
-unfolding fframe
-bump_earns _ _ _ = (hlevel by_shape, hlevel by_shape, hlevel by_shape)
-
-abbrev impls : List Earned
 impls =
-    mutex_impls
-    ++ [ earned yield_now_type (λ _. yield_now_meaning) always []
-          λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
-        earned bump_type (λ D. bump_meaning ⦃D = D⦄) only_send bump_uses bump_earns,
-        earned 1106 (λ D a. record no_type { owned = fpin_box ⦃D = D⦄ (unmarked a) })
-          (record only_send { for_send = some [ (send, [ unmarking ]) ] }) []
-          λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape),
-        earned 1108 (λ _. waiting_meaning) always []
-          λ _ _ _. (hlevel by_shape, hlevel by_shape, hlevel by_shape) ]
-
-abbrev pub sending : (to_the_end : Bool) → Chip → Executable
-sending to_the_end chip =
-    with_own_impls (executor_impls ++ impls)
-      (with_futures chip crates (sends_id to_the_end) (outcome to_the_end))
-
-abbrev all_rules : Rules
-all_rules = rules_with (heap_impls ++ executor_impls ++ impls)
-
 mailbox_is_sync : ⦃R : Resources⦄ ⦃S : Setting⦄
-    → FollowsEach S.mark all_rules
-    → (κ : Lifetime) (key γ : ℕ) (mailbox : Pointer) → Alike S.mark (fmay_take κ key γ mailbox)
 mailbox_is_sync rules κ key γ mailbox =
-    alike_by all_rules rules (fmay_take κ key γ mailbox) (search by_shape depth 40)
-
+mod Whole {𝓁} where
 proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (to_the_end : Bool) (chip : Chip)
-    → Followed (executor_impls ++ impls)
-    → ProofOver (sending to_the_end chip)
 proof to_the_end chip rules =
-    futures_proof chip crates (sends_id to_the_end) (outcome to_the_end) impls rules λ base sees.
-      ((slots_link base.host partial_covers base.allocator,
-          (apart_following all_rules rules (λ _. Unit {0}) tt
-            (base.library & sees.0 & base.locks & base.joins & base.executor & sees.1.0 & no_more)
-            λ R S runtime rules _ library slots locks joins executor own.
-              sending_proved ⦃R = R⦄ ⦃S = S⦄ ⦃builtins = runtime.builtins⦄ ⦃library = library⦄ slots
-                locks joins executor own (mailbox_is_sync ⦃R = R⦄ ⦃S = S⦄ rules),
-          tt)),
-        declares sees.1.0 (sends_declared to_the_end))
-
--- `out` ends as 2 if the other thread finishes the future, and as 0 if it cancels it.
+pub bump_earns : (D : Declarations) → IsEarned bump_uses (bump_meaning ⦃D = D⦄) only_send
 pub sent_future :
-    (to_the_end : Bool) (chip : Chip) → IsAdequate (with_heap (sending to_the_end chip))
-sent_future true = on_every_chip (executor_impls ++ impls) (sending true) (record {
-  checks = (refl, refl, refl);
-  loads = (λ _. refl, λ _. refl, λ _. refl);
-  has_impls = ((refl, refl), (refl, refl), (refl, refl), tt);
-  proof = proof true;
-})
-sent_future false = on_every_chip (executor_impls ++ impls) (sending false) (record {
-  checks = (refl, refl, refl);
-  loads = (λ _. refl, λ _. refl, λ _. refl);
-  has_impls = ((refl, refl), (refl, refl), (refl, refl), tt);
-  proof = proof false;
-})
-
--- A partial contract allows a program that always aborts, so each also has a run that returns. `main` runs
--- until it is waiting, and then the other thread runs.
-both_run :
-    let handing_over : Schedule = repeat 30 (0, 0) ++ repeat 20 (1, 0) in
-    Gives (sending true little64) handing_over 2 × Gives (sending false little64) handing_over 0
-both_run = (refl, refl)
-
 runs_on_each_target :
-    HasARun (λ chip. with_heap (sending true chip)) × HasARun λ chip. with_heap (sending false chip)
 runs_on_each_target = (refl, refl)
+sending to_the_end chip =
+sent_future false = on_every_chip (executor_impls ++ impls) (sending false) (record {
+sent_future true = on_every_chip (executor_impls ++ impls) (sending true) (record {
+unfolding fframe
+})
+})

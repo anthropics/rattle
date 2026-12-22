@@ -1,13 +1,13 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-# No proof is generated for a call of a `dyn`'s generic method.
-program_test(
-    name = "handed",
+    deps = ["//library/std"],
     interpret = False,
+    name = "handed",
     optimize_too = True,
     proved = False,
-    deps = ["//library/std"],
+# Copyright 2026 Anthropic PBC
+# No proof is generated for a call of a `dyn`'s generic method.
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//tests:defs.bzl", "program_test")
+program_test(

@@ -1,15 +1,31 @@
--- Copyright (c) 2021 Stuart Presnell. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Stuart Presnell
--- Modified by Anthropic, 2026-12-13
+
+
+
+        λ H. let k = List.forall_mem-cons.0 H in mul-pos.1 (k.0, (List-prod-pos).1 k.1))
+      (λ _ x hx. absurd (List.not-mem-nil hx), λ _. zero-lt-one ⦃h = NeZero.one⦄)
+      (λ h. let ab = mul-pos.0 h in List.forall_mem-cons.1 (ab.0, (List-prod-pos).0 ab.1),
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : CommSemiring α⦄ ⦃oα : PartialOrder α⦄
+      → 𝟘 < List.prod l ↔ ((x : α) → x ∈ l → 𝟘 < x)
+      ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {l : List α}
+  -- A variant of `List.prod-pos` for `CanonicallyOrderedAdd`.
+  List-prod-pos {l = []} =
+  List-prod-pos {l = x ∷ xs} =
+  pub from mathlib.Algebra.Order.Ring.Canonical.CanonicallyOrderedAdd use mul-pos
+  pub from mathlib.Core.Data.List.Lemmas.List use forall_mem-cons, not-mem-nil
+  pub List-prod-pos {ℓ} :
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod
+  unfolding List.foldr List.prod
+--
 --
 -- # Big operators on a list in ordered rings
---
--- This file contains the results concerning the interaction of list big operators with ordered
+-- Authors: Stuart Presnell
+-- Copyright (c) 2021 Stuart Presnell. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- rings.
-
+-- This file contains the results concerning the interaction of list big operators with ordered
+-- ── rulesets
 from mathlib.Algebra.GroupWithZero.Defs use NoZeroDivisors
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
 from mathlib.Algebra.Order.IsBotOne use zero_le_one_class_of_is_bot_zero_class
 from mathlib.Algebra.Order.Monoid.Canonical.Defs use CanonicallyOrderedAdd, is_bot_zero_class
 from mathlib.Algebra.Order.ZeroLeOne use zero-lt-one
@@ -21,24 +37,8 @@ from mathlib.Instances.Parts.Algebra use orders, semirings
 from mathlib.Order.Defs.PartialOrder use PartialOrder
 from mathlib.Prelude.Base use Coded, El-mere, List, 𝟘, ◌<◌, ◌↔◌, ◌∈◌
 from std.List use [], ◌∷◌
-pub mod CanonicallyOrderedAdd where
-  pub from mathlib.Algebra.Order.Ring.Canonical.CanonicallyOrderedAdd use mul-pos
 mod List where
-  pub from mathlib.Core.Data.List.Lemmas.List use forall_mem-cons, not-mem-nil
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use foldr, prod
-
 pub mod CanonicallyOrderedAdd where
-  -- A variant of `List.prod-pos` for `CanonicallyOrderedAdd`.
-  pub List-prod-pos {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃sα : CommSemiring α⦄ ⦃oα : PartialOrder α⦄
-      ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {l : List α}
-      → 𝟘 < List.prod l ↔ ((x : α) → x ∈ l → 𝟘 < x)
-  unfolding List.foldr List.prod
-  List-prod-pos {l = []} =
-      (λ _ x hx. absurd (List.not-mem-nil hx), λ _. zero-lt-one ⦃h = NeZero.one⦄)
-  List-prod-pos {l = x ∷ xs} =
-      (λ h. let ab = mul-pos.0 h in List.forall_mem-cons.1 (ab.0, (List-prod-pos).0 ab.1),
-        λ H. let k = List.forall_mem-cons.0 H in mul-pos.1 (k.0, (List-prod-pos).1 k.1))
-
--- ── rulesets
+pub mod CanonicallyOrderedAdd where
 pub ruleset simps = (CanonicallyOrderedAdd.List-prod-pos)
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero

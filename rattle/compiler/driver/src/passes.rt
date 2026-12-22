@@ -1,30 +1,566 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    Err(failure) => next_promotion(scratch, item, &failure),
+                    Ok(_) => None,
+                &mut scratch.inference,
+                &mut scratch.inference,
+                &mut scratch.inference,
+                &scope.impls,
+                &solver,
+                &solver,
+                arguments.add(needed, demands::run(scope, scratch, tested, loaded, task))?;
+                errors.as_slice(),
+                errors.as_slice(),
+                errors.as_slice(),
+                has_number = true;
+                id,
+                id,
+                id,
+                items,
+                items,
+                items,
+                let (mut marks, mut listing) = (tested.marks(), Listing::new());
+                let id = member.id;
+                let task = Task::Number(member.file().clone(), needed.number);
+                match check_borrows(scratch, tested, &mut marks, &mut listing, id, elaborated) {
+                source,
+                source,
+                source,
+                }
+            &mut scratch.inference,
+            &mut scratch.inference,
+            &openings,
+            &scope.impls,
+            &scope.impls,
+            ));
+            ));
+            ));
+            *arguments = Arguments::of(found);
+            *arguments = Arguments::of(found);
+            .borrowck
+            .has_required_clauses(tested, item.id())
+            .map_err(|error| refused(item.id(), error))?
+            .set_openings(std::mem::replace(&mut openings, Vec::new()));
+            .typeck
+            buffers, items, solver, inference, id, tree, function, source,
+            continue;
+            continue;
+            continue;
+            Err(failure) => next_promotion(scratch, item, failure),
+            error,
+            false,
+            id,
+            id, error,
+            item.id(),
+            item.id(),
+            items,
+            items,
+            matches!(it.implementation(), types::Implementation::Written),
+            member.written.item(),
+            member.written.item(),
+            Ok(None) => None,
+            Ok(Some(elaborated)) => {
+            openings = more;
+            Origin::Coroutine(_) | Origin::Opaque(_)
+            Progress::Checked(it) => return Ok((it.map(Box::into_inner), has_number)),
+            Progress::Needs(needed) => {
+            return Code::Derived;
+            return Err(elaboration_failure(
+            return Err(failures::type_failure(
+            return Err(failures::type_failure(
+            return Err(solver_failure(items, id, traits::Error::Internal));
+            return Ok(Progress::Needs(needed));
+            return typed;
+            scope.definitions.items().known_impl(id).origin(),
+            scratch.promoting = outer;
+            Text::Function(function, function.body()),
+            Text::Value(value?),
+            Trust::Hidden
+            Trust::Nothing
+            }
+            }
+        && !borrowck::copies_fields(tested, &extended).map_err(|error| refused(item.id(), error))?
+        && !borrowck::witnesses_fit_self(tested, &holder).map_err(|error| refused(
+        && !scratch
+        && (it.origin() == Origin::Written || !it.witnesses().is_empty())
+        && let Err((at, error)) = traits::check_item(
+        && let Some(&constant) = scratch.awaited.get(&id)
+        && let Some((at, error)) = scratch.borrowck.check_impl(tested, item.id()).first()
+        &mut scratch.elaborate,
+        &mut scratch.inference,
+        &mut scratch.inference,
+        &scope.impls,
+        )
+        )
+        ) else {
+        ))?
+        ))?;
+        ),
+        ),
+        ),
+        ),
+        ),
+        *reads = scratch.typeck.take_reads();
+        // Checking again would lose it.
+        // Nothing would test what a number assumed.
+        _ => false,
+        _ => None,
+        _ => None,
+        CanSolve items solver.now.inner scratch.old.inference.inner
+        check_declaration(scope, scratch, tested, item)?;
+        check_promised_lifetimes(tested, id, text, &elaborated).map_err(|error| refused(
+        choose_lifetimes(scratch, tested, &mut elaborated).map_err(|error| refused(id, error))?;
+        Code::Derived => return Ok(Progress::Checked(Some(derive(scope, scratch, id)?))),
+        Code::None => return Ok(Progress::Checked(None)),
+        Code::Written(text) => text,
+        Context::function_with_openings(body, id, &mut scratch.lower, out),
+        elaborate::elaborate(
+        elaborate::elaborate_number(buffers, items, solver, inference, id, tree, source)
+        end = opening.end;
+        Err(errors) => Err(derive_failure(items, &scope.impls, id, errors.as_slice())),
+        Err(errors) => {
+        id,
+        if !errors.is_empty() {
+        if failures::has_internal(errors.as_slice()) {
+        if found.iter().any(|it| it.1.is_none()) {
+        if let Some(more) = scratch.typeck.more_openings() {
+        if let Some(needed) = arguments.needed(file)? {
+        if opening.end <= end {
+        inference.clear();
+        item.id(),
+        ItemKind::Const(_) if matches!(item.constant(), Some((_, Initializer::Required))) => None,
+        ItemKind::Const(_) | ItemKind::Static(_) | ItemKind::ThreadLocal(_) => body_of(
+        ItemKind::Function(it) => body_of(
+        ItemKind::Function(it) if !it.has_body() => None,
+        ItemKind::Function(it) if is_of_future(scope, it.owner()) => None,
+        ItemKind::Function(it) if matches!(it.implementation(), Implementation::Derived) => {
+        items,
+        let (function, errors) = checked?;
+        let (tree, printed) = (scratch.typeck.tree(), &mut scratch.printed);
+        let all = of_operations(scope, own, tree, records_reads, printed);
+        let checked = check_text(scope, scratch, &solver, file, id, text, numbers, reads);
+        let found = scratch.typeck.take_numbers();
+        let items = scope.now.definitions.items in
+        let next = match &typed {
+        let numbers = arguments.take();
+        let solved = Solved::take(scope, scratch, source, id, text, solver, function);
+        let Some(mut solver) = body_solver(
+        let Some(promoting) = next else {
+        let typed = typed_bodies(known, scratch, tested, loaded, member, &mut None);
+        loaded,
+        lower_declaration(scratch, tested, item, None, out)?;
+        match check_item(known, scratch, tested, member, &mut arguments, reads)? {
+        None => Code::None,
+        Ok(bodies) => Box::new(bodies),
+        Ok(bodies) => Ok(Box::new(bodies)),
+        out.failures.push(Failure::at_item(id, error));
+        Owner::Impl(id) => matches!(
+        Progress::Checked(elaborated) => Ok(Progress::Checked(Some(elaborated))),
+        Progress::Needs(needed) => Ok(Progress::Needs(needed)),
+        refuse_flaw(&scratch.inference, id)?;
+        refuse_if_waiting(scope, scratch, id, is_number, reads)?;
+        return Err(Failure::at_item(id, ILL_FORMED));
+        return Err(Failure::at_item(id, UNCOMPUTED));
+        return Err(Failure::at_item(item.id(), ILL_FORMED));
+        return Err(refused(*at, *error));
+        return Err(refused(item.id(), borrowck::Error::MissingClause));
+        return Err(refused(item.id(), borrowck::Error::NotGeneralEnough));
+        return Err(refused(item.id(), borrowck::Error::NotGeneralEnough));
+        return Err(solver_failure(items, at, error));
+        return Ok(());
+        return Ok(());
+        return Ok(None);
+        return Ok(Progress::Checked(solved));
+        reveal_bodies(scope, member.id, &mut elaborated, &mut None)?;
+        scope,
+        scope, scratch, tested, file, own, id, text, arguments, reads,
+        scratch
+        scratch,
+        scratch.elaborate.set_locations(all);
+        scratch.evaluation_reads.push(constant);
+        scratch.promoting = Some((member.id, promoting));
+        scratch.typeck.tree(),
+        solver = solver.opening(inference, opening.object, opening.start)?;
+        solver.set_trust(if matches!(text, Text::Number(..)) {
+        Some(text) => Code::Written(text),
+        syntax::ItemKind::Const { value, .. } | syntax::ItemKind::Static { value, .. } => Some(
+        syntax::ItemKind::Function(function) if is_written || function.body().is_some() => Some(
+        Task::Item(member.clone(), out),
+        tested,
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        });
+        };
+        };
+        };
+        × IsFinished items scratch.old.inference.inner scratch.old.typeck.tree function
+        × IsItem items id
+    'checks: loop {
+    )
+    )
+    );
+    );
+    )? {
+    /// Of a constant, a static or a thread local.
+    /// Only a `drop` may have no body.
+    arguments: &mut Arguments,
+    arguments: &mut Arguments,
+    arguments: &mut Arguments,
+    check_header(scope, scratch, known.item())?;
+    demands::run(
+    derive_failure, elaboration_failure, lowering, next_promotion, refuse_flaw, refused, solved,
+    elaborated: &'a Elaborated,
+    ensures inference { scratch.new.inference ≡ scratch.old.inference }
+    ensures typeck { scratch.new.typeck ≡ scratch.old.typeck }
+    ensures { IfSome result (λ it. CanSolve items.now it.inner inference.new.inner) }
+    file: &'a ParsedFile,
+    file: &'a ParsedFile,
+    file: &Arc<ParsedFile>,
+    for opening in openings {
+    Function(syntax::Function<'a>, Option<syntax::BodyText<'a>>),
+    function: typeck::Closure,
+    id: ItemId,
+    id: ItemId,
+    id: ItemId,
+    id: ItemId,
+    id: ItemId,
+    if !is_number
+    if !matches!(&progress, Ok(Progress::Checked(_))) {
+    if elaborated.hides(scope.definitions.items()) {
+    if hides_result {
+    if item.is_hidden() {
+    if item.is_linked() {
+    if let Err(error) = built_ins(tested, &mut out.lowered) {
+    if let ItemKind::Impl(it) = item.kind()
+    if let ItemKind::ThreadLocal(_) = item.kind() {
+    if let ItemKind::Trait(_) = item.kind()
+    if let ItemKind::Trait(_) | ItemKind::Impl(_) | ItemKind::ThreadLocal(_) = item.kind()
+    if let Some(extended) = solved(items, item.id(), found)?
+    if let Some(holder) = solved(items, item.id(), found)?
+    if let Some(own) = member {
+    if openings.is_empty() {
+    impls: &'a traits::Impls,
+    inference.clear();
+    inference: &mut Inference,
+    item: &Item,
+    item: &Item,
+    item: &Item,
+    items: &'a Items,
+    known: Known<'_>,
+    known: Known<'_>,
+    known: Known<'_>,
+    let (buffers, inference, tree) = (
+    let (buffers, span) = (&mut scratch.elaborate, Span::new(0, 0));
+    let (item, tested) = (known.item(), &mut Tested::new(scope.definitions.items()));
+    let (items, inference) = (scope.definitions.items(), &mut scratch.inference);
+    let (items, source) = (scope.definitions.items(), file.file().input());
+    let (mut arguments, mut has_number) = (Arguments::new(), false);
+    let (mut marks, mut listing) = (tested.marks(), Listing::new());
+    let (scope, file, id) = (known.scope(), member.file(), known.item().id());
+    let (scope, item) = (known.scope(), known.item());
+    let admitted = check_borrows(scratch, tested, &mut marks, &mut listing, id, &elaborated)?;
+    let admitted = check_borrows(scratch, tested, marks, listing, item.id(), elaborated)?;
+    let elaborated = derive(known.scope(), scratch, known.item().id())?;
+    let found = traits::with_field_witnesses(
+    let found = traits::with_sync_witness(items, &scope.impls, item);
+    let has_value = !matches!(text, Text::Function(..));
+    let hides_result = tree.hidden().is_some();
+    let ids = made_up::ids_in_body(items, id, &elaborated, has_value);
+    let is_number = matches!(text, Text::Number(..));
+    let is_number = matches!(text, Text::Number(..));
+    let items = scope.definitions.items();
+    let items = scope.definitions.items();
+    let items = scope.definitions.items();
+    let known = Known::find(scope, id)?;
+    let known = Known::find(scope, member.id)?;
+    let loaded = &mut Loaded::new(scope);
+    let mut elaborated = match outcome {
+    let mut end = 0;
+    let mut marks = tested.marks();
+    let mut openings = Vec::new();
+    let mut solver = Solver::new(items, impls, inference, id)?;
+    let outcome = elaborate::derive(buffers, items, &solver, inference, id, span);
+    let outcome = if is_number {
+    let outcome = lower_in_order(declared, orders, &mut scratch.lower, out);
+    let outer = scratch.promoting.clone();
+    let own = Some(member);
+    let progress = check_body(scope, scratch, file, id, text, arguments, reads);
+    let scope = known.scope();
+    let solver = Solver::of_known(items, &scope.impls, inference, id);
+    let Some(&(_, known::Body::Function(body))) = admitted.bodies.first() else {
+    let Some(declared) = admit_item(tested, &mut marks, item.id()) else {
+    let Some(mut elaborated) = checked_bodies(scope, scratch, member)? else {
+    let task = Task::Number(file.clone(), number);
+    let text = match code_of(known, member) {
+    let written = match item.kind() {
+    listing: &'a mut Listing,
+    loaded: &mut Loaded,
+    loaded: &mut Loaded,
+    loaded: &mut Loaded,
+    loaded: &mut Loaded,
+    loop {
+    loop {
+    lowering(
+    lowering(item.id(), lower_held(declared, &mut scratch.lower, out))?;
+    lowering(item.id(), outcome)
+    made_up::claim(items, id, ids, reads, &mut scratch.claims)?;
+    marks: &'a mut Marks,
+    match check_whole(
+    match item.kind() {
+    match outcome {
+    match owner {
+    match written {
+    member: &Member,
+    member: &Member,
+    member: &Member,
+    member: &Member,
+    member: &Member,
+    member: &Member,
+    member: Option<&Member>,
+    Number(Number),
+    number.value(demands::run(scope, scratch, tested, loaded, task))
+    number: Number,
+    Ok(())
+    Ok(admitted)
+    Ok(elaborated)
+    Ok(Some(elaborated))
+    Ok(typed_counting(known, scratch, tested, loaded, member, reads)?.0)
+    openings: &[typeck::Opening],
+    orders: Option<Orders>,
+    out.end_item(tested, &[], id, true, &mut scratch.lower);
+    out: &mut Lowered,
+    out: &mut Lowered,
+    out: &mut Lowered,
+    out: Output,
+    progress
+    reads: &mut Option<Vec<ItemId>>,
+    reads: &mut Option<Vec<ItemId>>,
+    reads: &mut Option<Vec<ItemId>>,
+    reads: &mut Option<Vec<ItemId>>,
+    reads: &mut Option<Vec<ItemId>>,
+    reads: &mut Option<Vec<ItemId>>,
+    records_reads: bool,
+    refuse_flaw(&scratch.inference, id)?;
+    refuse_flaw(&scratch.inference, id)?;
+    requires closed { IsClosed scope.now.definitions.items }
+    requires known { KnowsOwner scope.now.definitions.items owner }
+    requires {
+    requires { 0 < length openings.now → Knows items.now inference.old.inner.table }
+    requires { IsItem scope.now.definitions.items id }
+    scope: &'a Scope,
+    scope: &'a Scope,
+    scope: &Scope,
+    scope: &Scope,
+    scope: &Scope,
+    scope: &Scope,
+    scope: &Scope,
+    scope: &Scope,
+    scope: &Scope,
+    scope: &Scope,
+    scope: &Scope,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    solver: &Solver<'_>,
+    solver_failure,
+    Some(solver)
+    source: syntax::Input<'_>,
+    tested: &mut Tested<'_>,
+    tested: &mut Tested<'_>,
+    tested: &mut Tested<'_>,
+    tested: &mut Tested<'_>,
+    tested: &mut Tested<'_>,
+    tested: &mut Tested<'_>,
+    tested: &mut Tested<'_>,
+    tested: &mut Tested<'_>,
+    tested: &mut Tested<'_>,
+    tested: &mut Tested<'t>,
+    text: Text<'_>,
+    text: Text<'a>,
+    text: Text<'a>,
+    Value(syntax::Expr<'a>),
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+    };
+    };
+    };
+    };
+    };
+    };
+    };
+#[derive(Clone, Copy)]
+)
+) -> Option<Solver<'a>>
+) -> Output {
+) -> Result<(), Failure> {
+) -> Result<(), Failure> {
+) -> Result<(), Failure> {
+) -> Result<(Option<Elaborated>, bool), Failure> {
+) -> Result<Admission<'a>, Failure> {
+) -> Result<Box<Elaborated>, Failure>
+) -> Result<Option<Elaborated>, Failure> {
+) -> Result<Option<Elaborated>, Failure> {
+) -> Result<Option<Elaborated>, Failure> {
+) -> Result<Progress<Option<Box<Elaborated>>>, Failure> {
+) -> Result<Progress<Solved<'a>>, Failure> {
+) -> Result<Progress<Solved<'a>>, Failure> {
+) -> Result<u64, Failure> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Takes one item through the front end.
-
+/// A body is checked again once its const arguments have values, and once the `dyn`s that it opens are known.
+/// A hidden item has no MIR.
+/// Fails if the body reads a constant that it has to wait for.
+/// Gives `None` for an item that has no body, written or derived.
+/// Gives `out` with the item, or its failure, added.
+/// Lowers a derived method, of any crate, for a constant that needs it.
+/// The bodies that [`lower_item`] settles on.
+/// The checks that need the typed bodies. It also lowers the declaration of a thread local.
+/// The methods of a future or an `impl Trait` are lowered with the function that returns it.
+/// The openings' types are in `inference`, so it is cleared only if there are none.
+/// The same, with whether it had to compute a number.
+/// What is being checked.
+const UNCOMPUTED: Error = Error::Resolve(resolve::Error::Uncomputed);
+enum Text<'a> {
+fn body_of(item: syntax::Item<'_>, is_written: bool) -> Option<Text<'_>> {
+fn body_solver<'a>(
+fn check_body<'a>(
+fn check_declaration(
+fn check_item(
+fn check_typed<'a, 't: 'a>(
+fn check_unless_waiting<'a>(
+fn checked_bodies(
+fn code_of<'a>(known: Known<'_>, member: &'a Member) -> Code<'a> {
+fn derive(scope: &Scope, scratch: &mut Scratch, id: ItemId) -> Result<Box<Elaborated>, Failure>
+fn elaborate_checked(
+fn is_of_future(scope: &Scope, owner: Owner) -> bool
+fn locate_operations(
+fn lower_built_ins(scratch: &mut Scratch, tested: &mut Tested<'_>, id: ItemId, out: &mut Output) {
+fn lower_declaration(
+ghost { from Rattle.typeck.specs.Closed use CanSolve, IsFinished };
+ghost { from Rattle.types.specs.Closure.Closed use IsClosed, Knows, KnowsOwner };
+ghost { from Rattle.types.specs.Known use IsItem };
+ghost { from RattleLemmas.Options use IfSome };
 mod arguments;
 mod bodies;
 mod borrows;
 mod constants;
 mod demands;
 mod failures;
-pub mod frames;
 mod headers;
-pub(crate) mod locations;
 mod lowering;
 mod made_up;
-pub mod markers;
 mod revealing;
 mod stages;
 mod statics;
 mod typing;
-
-ghost { from Rattle.typeck.specs.Closed use CanSolve, IsFinished };
-ghost { from Rattle.types.specs.Closure.Closed use IsClosed, Knows, KnowsOwner };
-ghost { from Rattle.types.specs.Known use IsItem };
-ghost { from RattleLemmas.Options use IfSome };
-
+pub fn compute_number(
+pub fn lower_derived(
+pub fn lower_item(
+pub fn lowered_bodies(
+pub fn typed_bodies(
+pub fn typed_counting(
+pub mod frames;
+pub mod markers;
+pub use arguments::Number;
+pub use constants::{Computed, compute_constant, is_built, run_constant};
+pub use lowering::{built_ins, is_in_table, lower_in_order};
+pub use made_up::{Claim, Claims, check_built_ins, check_owners};
+pub use stages::{Typed as Ready, find_real, lower_batches};
+pub use statics::is_simple;
+pub(crate) const ILL_FORMED: Error = Error::Borrows(borrowck::Error::IllFormed);
+pub(crate) mod locations;
+pub(crate) use failures::solver_error;
+pub(crate) use headers::{IllFormed, checked_header};
+pub(crate) use revealing::unrevealed;
+use arguments::{Arguments, Progress};
+use base::{ItemId, Span};
+use bodies::{Code, Solved, check_whole, refuse_if_waiting};
+use borrows::{check_borrows, check_promised_lifetimes, choose_lifetimes};
 use crate::batch::Member;
 use crate::checked::Output;
 use crate::error::{Error, Failure};
@@ -32,582 +568,46 @@ use crate::evaluate::Loaded;
 use crate::known::Known;
 use crate::scope::Scope;
 use crate::scratch::Scratch;
-pub use arguments::Number;
-use arguments::{Arguments, Progress};
-use base::{ItemId, Span};
-use bodies::{Code, Solved, check_whole, refuse_if_waiting};
-use borrows::{check_borrows, check_promised_lifetimes, choose_lifetimes};
-pub use constants::{Computed, compute_constant, is_built, run_constant};
 use demands::Task;
 use elaborate::Elaborated;
-pub(crate) use failures::solver_error;
 use failures::{
-    derive_failure, elaboration_failure, lowering, next_promotion, refuse_flaw, refused, solved,
-    solver_failure,
-};
 use field_order::Orders;
-pub(crate) use headers::{IllFormed, checked_header};
 use known::{Admission, Listing, Marks, admit_item};
 use locations::of_operations;
 use lower::{Context, Lowered};
-pub use lowering::{built_ins, is_in_table, lower_in_order};
 use lowering::{initializer, lower_code, lower_held};
-pub use made_up::{Claim, Claims, check_built_ins, check_owners};
 use revealing::reveal_bodies;
-pub(crate) use revealing::unrevealed;
 use stages::check_header;
-pub use stages::{Typed as Ready, find_real, lower_batches};
-pub use statics::is_simple;
 use std::sync::Arc;
 use syntax::ParsedFile;
 use traits::{Solver, Trust};
 use types::{Implementation, Inference, Initializer, Item, ItemKind, Items, Origin, Owner, Tested};
 use typing::check_text;
-
-pub(crate) const ILL_FORMED: Error = Error::Borrows(borrowck::Error::IllFormed);
-
-const UNCOMPUTED: Error = Error::Resolve(resolve::Error::Uncomputed);
-
-/// Gives `out` with the item, or its failure, added.
-pub fn lower_item(
-    scope: &Scope,
-    scratch: &mut Scratch,
-    tested: &mut Tested<'_>,
-    loaded: &mut Loaded,
-    member: &Member,
-    out: Output,
-) -> Output {
-    demands::run(
-        scope,
-        scratch,
-        tested,
-        loaded,
-        Task::Item(member.clone(), out),
-    )
-}
-
-/// The bodies that [`lower_item`] settles on.
-pub fn lowered_bodies(
-    scope: &Scope,
-    scratch: &mut Scratch,
-    member: &Member,
-) -> Result<Option<Elaborated>, Failure> {
-    let Some(mut elaborated) = checked_bodies(scope, scratch, member)? else {
-        return Ok(None);
-    };
-    if elaborated.hides(scope.definitions.items()) {
-        reveal_bodies(scope, member.id, &mut elaborated, &mut None)?;
-    }
-    Ok(Some(elaborated))
-}
-
-fn checked_bodies(
-    scope: &Scope,
-    scratch: &mut Scratch,
-    member: &Member,
-) -> Result<Option<Elaborated>, Failure> {
-    let known = Known::find(scope, member.id)?;
-    let (item, tested) = (known.item(), &mut Tested::new(scope.definitions.items()));
-    let loaded = &mut Loaded::new(scope);
-    let outer = scratch.promoting.clone();
-    loop {
-        let typed = typed_bodies(known, scratch, tested, loaded, member, &mut None);
-        let next = match &typed {
-            Ok(Some(elaborated)) => {
-                let (mut marks, mut listing) = (tested.marks(), Listing::new());
-                let id = member.id;
-                match check_borrows(scratch, tested, &mut marks, &mut listing, id, elaborated) {
-                    Ok(_) => None,
-                    Err(failure) => next_promotion(scratch, item, &failure),
-                }
-            }
-            Ok(None) => None,
-            Err(failure) => next_promotion(scratch, item, failure),
-        };
-        let Some(promoting) = next else {
-            scratch.promoting = outer;
-            return typed;
-        };
-        scratch.promoting = Some((member.id, promoting));
-    }
-}
-
-fn lower_built_ins(scratch: &mut Scratch, tested: &mut Tested<'_>, id: ItemId, out: &mut Output) {
-    if let Err(error) = built_ins(tested, &mut out.lowered) {
-        out.failures.push(Failure::at_item(id, error));
-    }
-    out.end_item(tested, &[], id, true, &mut scratch.lower);
-}
-
-/// Gives `None` for an item that has no body, written or derived.
-pub fn typed_bodies(
-    known: Known<'_>,
-    scratch: &mut Scratch,
-    tested: &mut Tested<'_>,
-    loaded: &mut Loaded,
-    member: &Member,
-    reads: &mut Option<Vec<ItemId>>,
-) -> Result<Option<Elaborated>, Failure> {
-    Ok(typed_counting(known, scratch, tested, loaded, member, reads)?.0)
-}
-
-/// The same, with whether it had to compute a number.
-pub fn typed_counting(
-    known: Known<'_>,
-    scratch: &mut Scratch,
-    tested: &mut Tested<'_>,
-    loaded: &mut Loaded,
-    member: &Member,
-    reads: &mut Option<Vec<ItemId>>,
-) -> Result<(Option<Elaborated>, bool), Failure> {
-    let scope = known.scope();
-    check_header(scope, scratch, known.item())?;
-    let (mut arguments, mut has_number) = (Arguments::new(), false);
-    loop {
-        match check_item(known, scratch, tested, member, &mut arguments, reads)? {
-            Progress::Checked(it) => return Ok((it.map(Box::into_inner), has_number)),
-            Progress::Needs(needed) => {
-                has_number = true;
-                let task = Task::Number(member.file().clone(), needed.number);
-                arguments.add(needed, demands::run(scope, scratch, tested, loaded, task))?;
-            }
-        }
-    }
-}
-
-fn check_item(
-    known: Known<'_>,
-    scratch: &mut Scratch,
-    tested: &mut Tested<'_>,
-    member: &Member,
-    arguments: &mut Arguments,
-    reads: &mut Option<Vec<ItemId>>,
-) -> Result<Progress<Option<Box<Elaborated>>>, Failure> {
-    let (scope, file, id) = (known.scope(), member.file(), known.item().id());
-    let text = match code_of(known, member) {
-        Code::None => return Ok(Progress::Checked(None)),
-        Code::Derived => return Ok(Progress::Checked(Some(derive(scope, scratch, id)?))),
-        Code::Written(text) => text,
-    };
-
-    let own = Some(member);
-    match check_whole(
-        scope, scratch, tested, file, own, id, text, arguments, reads,
-    )? {
-        Progress::Checked(elaborated) => Ok(Progress::Checked(Some(elaborated))),
-        Progress::Needs(needed) => Ok(Progress::Needs(needed)),
-    }
-}
-
-fn code_of<'a>(known: Known<'_>, member: &'a Member) -> Code<'a> {
-    let (scope, item) = (known.scope(), known.item());
-    let written = match item.kind() {
-        ItemKind::Function(it) if is_of_future(scope, it.owner()) => None,
-        ItemKind::Function(it) if matches!(it.implementation(), Implementation::Derived) => {
-            return Code::Derived;
-        }
-        ItemKind::Function(it) if !it.has_body() => None,
-        ItemKind::Const(_) if matches!(item.constant(), Some((_, Initializer::Required))) => None,
-        ItemKind::Function(it) => body_of(
-            member.written.item(),
-            matches!(it.implementation(), types::Implementation::Written),
-        ),
-        ItemKind::Const(_) | ItemKind::Static(_) | ItemKind::ThreadLocal(_) => body_of(
-            member.written.item(),
-            false,
-        ),
-        _ => None,
-    };
-    match written {
-        Some(text) => Code::Written(text),
-        None => Code::None,
-    }
-}
-
-/// The methods of a future or an `impl Trait` are lowered with the function that returns it.
-fn is_of_future(scope: &Scope, owner: Owner) -> bool
-    requires closed { IsClosed scope.now.definitions.items }
-    requires known { KnowsOwner scope.now.definitions.items owner }
 {
-    match owner {
-        Owner::Impl(id) => matches!(
-            scope.definitions.items().known_impl(id).origin(),
-            Origin::Coroutine(_) | Origin::Opaque(_)
-        ),
-        _ => false,
-    }
-}
-
-/// What is being checked.
-#[derive(Clone, Copy)]
-enum Text<'a> {
-    /// Only a `drop` may have no body.
-    Function(syntax::Function<'a>, Option<syntax::BodyText<'a>>),
-    /// Of a constant, a static or a thread local.
-    Value(syntax::Expr<'a>),
-    Number(Number),
-}
-
-fn body_of(item: syntax::Item<'_>, is_written: bool) -> Option<Text<'_>> {
-    match item.kind() {
-        syntax::ItemKind::Function(function) if is_written || function.body().is_some() => Some(
-            Text::Function(function, function.body()),
-        ),
-        syntax::ItemKind::Const { value, .. } | syntax::ItemKind::Static { value, .. } => Some(
-            Text::Value(value?),
-        ),
-        _ => None,
-    }
-}
-
-pub fn compute_number(
-    scope: &Scope,
-    scratch: &mut Scratch,
-    tested: &mut Tested<'_>,
-    loaded: &mut Loaded,
-    file: &Arc<ParsedFile>,
-    number: Number,
-) -> Result<u64, Failure> {
-    let task = Task::Number(file.clone(), number);
-    number.value(demands::run(scope, scratch, tested, loaded, task))
-}
-
-/// The openings' types are in `inference`, so it is cleared only if there are none.
-fn body_solver<'a>(
-    items: &'a Items,
-    impls: &'a traits::Impls,
-    inference: &mut Inference,
-    id: ItemId,
-    openings: &[typeck::Opening],
-) -> Option<Solver<'a>>
-    requires { 0 < length openings.now → Knows items.now inference.old.inner.table }
-    ensures { IfSome result (λ it. CanSolve items.now it.inner inference.new.inner) }
 {
-    if openings.is_empty() {
-        inference.clear();
-    }
-    let mut solver = Solver::new(items, impls, inference, id)?;
-    let mut end = 0;
-    for opening in openings {
-        if opening.end <= end {
-            continue;
-        }
-        solver = solver.opening(inference, opening.object, opening.start)?;
-        end = opening.end;
-    }
-    Some(solver)
-}
-
-/// Fails if the body reads a constant that it has to wait for.
-fn check_unless_waiting<'a>(
-    scope: &'a Scope,
-    scratch: &mut Scratch,
-    file: &'a ParsedFile,
-    id: ItemId,
-    text: Text<'a>,
-    arguments: &mut Arguments,
-    reads: &mut Option<Vec<ItemId>>,
-) -> Result<Progress<Solved<'a>>, Failure> {
-    let is_number = matches!(text, Text::Number(..));
-    if !is_number
-        && let Some(&constant) = scratch.awaited.get(&id)
-    {
-        scratch.evaluation_reads.push(constant);
-        return Err(Failure::at_item(id, UNCOMPUTED));
-    }
-
-    let progress = check_body(scope, scratch, file, id, text, arguments, reads);
-    if !matches!(&progress, Ok(Progress::Checked(_))) {
-        refuse_if_waiting(scope, scratch, id, is_number, reads)?;
-    }
-    progress
-}
-
-/// A body is checked again once its const arguments have values, and once the `dyn`s that it opens are known.
-fn check_body<'a>(
-    scope: &'a Scope,
-    scratch: &mut Scratch,
-    file: &'a ParsedFile,
-    id: ItemId,
-    text: Text<'a>,
-    arguments: &mut Arguments,
-    reads: &mut Option<Vec<ItemId>>,
-) -> Result<Progress<Solved<'a>>, Failure> {
-    let (items, source) = (scope.definitions.items(), file.file().input());
-
-    let mut openings = Vec::new();
-    'checks: loop {
-        if let Some(needed) = arguments.needed(file)? {
-            return Ok(Progress::Needs(needed));
-        }
-
-        let Some(mut solver) = body_solver(
-            items,
-            &scope.impls,
-            &mut scratch.inference,
-            id,
-            &openings,
-        ) else {
-            return Err(solver_failure(items, id, traits::Error::Internal));
-        };
-        // Nothing would test what a number assumed.
-        solver.set_trust(if matches!(text, Text::Number(..)) {
-            Trust::Nothing
-        } else {
-            Trust::Hidden
-        });
-        scratch
-            .typeck
-            .set_openings(std::mem::replace(&mut openings, Vec::new()));
-        let numbers = arguments.take();
-        let checked = check_text(scope, scratch, &solver, file, id, text, numbers, reads);
-        refuse_flaw(&scratch.inference, id)?;
-        let (function, errors) = checked?;
-        *reads = scratch.typeck.take_reads();
-
-        // Checking again would lose it.
-        if failures::has_internal(errors.as_slice()) {
-            return Err(failures::type_failure(
-                items,
-                &solver,
-                &mut scratch.inference,
-                id,
-                source,
-                errors.as_slice(),
-            ));
-        }
-
-        let found = scratch.typeck.take_numbers();
-        if found.iter().any(|it| it.1.is_none()) {
-            *arguments = Arguments::of(found);
-            continue;
-        }
-        if let Some(more) = scratch.typeck.more_openings() {
-            *arguments = Arguments::of(found);
-            openings = more;
-            continue;
-        }
-        if !errors.is_empty() {
-            return Err(failures::type_failure(
-                items,
-                &solver,
-                &mut scratch.inference,
-                id,
-                source,
-                errors.as_slice(),
-            ));
-        }
-
-        let solved = Solved::take(scope, scratch, source, id, text, solver, function);
-        return Ok(Progress::Checked(solved));
-    }
-}
-
-fn locate_operations(
-    scope: &Scope,
-    scratch: &mut Scratch,
-    member: Option<&Member>,
-    records_reads: bool,
-)
-    ensures inference { scratch.new.inference ≡ scratch.old.inference }
-    ensures typeck { scratch.new.typeck ≡ scratch.old.typeck }
 {
-    if let Some(own) = member {
-        let (tree, printed) = (scratch.typeck.tree(), &mut scratch.printed);
-        let all = of_operations(scope, own, tree, records_reads, printed);
-        scratch.elaborate.set_locations(all);
-    }
-}
-
-fn elaborate_checked(
-    scope: &Scope,
-    scratch: &mut Scratch,
-    tested: &mut Tested<'_>,
-    solver: &Solver<'_>,
-    source: syntax::Input<'_>,
-    id: ItemId,
-    text: Text<'_>,
-    function: typeck::Closure,
-    reads: &mut Option<Vec<ItemId>>,
-) -> Result<Box<Elaborated>, Failure>
-    requires {
-        let items = scope.now.definitions.items in
-        CanSolve items solver.now.inner scratch.old.inference.inner
-        × IsItem items id
-        × IsFinished items scratch.old.inference.inner scratch.old.typeck.tree function
-    }
 {
-    let items = scope.definitions.items();
-    let is_number = matches!(text, Text::Number(..));
-    let (buffers, inference, tree) = (
-        &mut scratch.elaborate,
-        &mut scratch.inference,
-        scratch.typeck.tree(),
-    );
-    let outcome = if is_number {
-        elaborate::elaborate_number(buffers, items, solver, inference, id, tree, source)
-    } else {
-        elaborate::elaborate(
-            buffers, items, solver, inference, id, tree, function, source,
-        )
-    };
-    let hides_result = tree.hidden().is_some();
-    refuse_flaw(&scratch.inference, id)?;
-    let mut elaborated = match outcome {
-        Ok(bodies) => Box::new(bodies),
-        Err(errors) => {
-            return Err(elaboration_failure(
-                items,
-                &scope.impls,
-                &mut scratch.inference,
-                id,
-                source,
-                errors.as_slice(),
-            ));
-        }
-    };
-    let has_value = !matches!(text, Text::Function(..));
-    let ids = made_up::ids_in_body(items, id, &elaborated, has_value);
-    made_up::claim(items, id, ids, reads, &mut scratch.claims)?;
-    if hides_result {
-        choose_lifetimes(scratch, tested, &mut elaborated).map_err(|error| refused(id, error))?;
-        check_promised_lifetimes(tested, id, text, &elaborated).map_err(|error| refused(
-            id, error,
-        ))?;
-    }
-    Ok(elaborated)
-}
-
-/// Lowers a derived method, of any crate, for a constant that needs it.
-pub fn lower_derived(
-    scope: &Scope,
-    scratch: &mut Scratch,
-    tested: &mut Tested<'_>,
-    id: ItemId,
-    out: &mut Lowered,
-) -> Result<(), Failure> {
-    let known = Known::find(scope, id)?;
-    let elaborated = derive(known.scope(), scratch, known.item().id())?;
-    let (mut marks, mut listing) = (tested.marks(), Listing::new());
-    let admitted = check_borrows(scratch, tested, &mut marks, &mut listing, id, &elaborated)?;
-    let Some(&(_, known::Body::Function(body))) = admitted.bodies.first() else {
-        return Err(Failure::at_item(id, ILL_FORMED));
-    };
-    lowering(
-        id,
-        Context::function_with_openings(body, id, &mut scratch.lower, out),
-    )
-}
-
-fn derive(scope: &Scope, scratch: &mut Scratch, id: ItemId) -> Result<Box<Elaborated>, Failure>
-    requires { IsItem scope.now.definitions.items id }
 {
-    let (items, inference) = (scope.definitions.items(), &mut scratch.inference);
-    inference.clear();
-    let solver = Solver::of_known(items, &scope.impls, inference, id);
-    let (buffers, span) = (&mut scratch.elaborate, Span::new(0, 0));
-    let outcome = elaborate::derive(buffers, items, &solver, inference, id, span);
-    refuse_flaw(&scratch.inference, id)?;
-    match outcome {
-        Ok(bodies) => Ok(Box::new(bodies)),
-        Err(errors) => Err(derive_failure(items, &scope.impls, id, errors.as_slice())),
-    }
 }
-
-fn check_declaration(
-    scope: &Scope,
-    scratch: &mut Scratch,
-    tested: &mut Tested<'_>,
-    item: &Item,
-) -> Result<(), Failure> {
-    let items = scope.definitions.items();
-    if item.is_linked() {
-        return Ok(());
-    }
-    if let ItemKind::Trait(_) | ItemKind::Impl(_) | ItemKind::ThreadLocal(_) = item.kind()
-        && let Err((at, error)) = traits::check_item(
-            items,
-            &scope.impls,
-            &mut scratch.inference,
-            item.id(),
-        )
-    {
-        return Err(solver_failure(items, at, error));
-    }
-    if let ItemKind::Impl(it) = item.kind()
-        && (it.origin() == Origin::Written || !it.witnesses().is_empty())
-        && let Some((at, error)) = scratch.borrowck.check_impl(tested, item.id()).first()
-    {
-        return Err(refused(*at, *error));
-    }
-    if let ItemKind::Trait(_) = item.kind()
-        && !scratch
-            .borrowck
-            .has_required_clauses(tested, item.id())
-            .map_err(|error| refused(item.id(), error))?
-    {
-        return Err(refused(item.id(), borrowck::Error::MissingClause));
-    }
-    let found = traits::with_field_witnesses(
-        items,
-        &scope.impls,
-        &mut scratch.inference,
-        item.id(),
-    );
-    if let Some(extended) = solved(items, item.id(), found)?
-        && !borrowck::copies_fields(tested, &extended).map_err(|error| refused(item.id(), error))?
-    {
-        return Err(refused(item.id(), borrowck::Error::NotGeneralEnough));
-    }
-    Ok(())
 }
-
-/// A hidden item has no MIR.
-fn lower_declaration(
-    scratch: &mut Scratch,
-    tested: &mut Tested<'_>,
-    item: &Item,
-    orders: Option<Orders>,
-    out: &mut Lowered,
-) -> Result<(), Failure> {
-    if item.is_hidden() {
-        return Ok(());
-    }
-    let mut marks = tested.marks();
-    let Some(declared) = admit_item(tested, &mut marks, item.id()) else {
-        return Err(Failure::at_item(item.id(), ILL_FORMED));
-    };
-    lowering(item.id(), lower_held(declared, &mut scratch.lower, out))?;
-    let outcome = lower_in_order(declared, orders, &mut scratch.lower, out);
-    lowering(item.id(), outcome)
 }
-
-/// The checks that need the typed bodies. It also lowers the declaration of a thread local.
-fn check_typed<'a, 't: 'a>(
-    scope: &Scope,
-    scratch: &mut Scratch,
-    tested: &mut Tested<'t>,
-    marks: &'a mut Marks,
-    listing: &'a mut Listing,
-    item: &Item,
-    elaborated: &'a Elaborated,
-    out: &mut Lowered,
-) -> Result<Admission<'a>, Failure> {
-    let admitted = check_borrows(scratch, tested, marks, listing, item.id(), elaborated)?;
-
-    let items = scope.definitions.items();
-    let found = traits::with_sync_witness(items, &scope.impls, item);
-    if let Some(holder) = solved(items, item.id(), found)?
-        && !borrowck::witnesses_fit_self(tested, &holder).map_err(|error| refused(
-            item.id(),
-            error,
-        ))?
-    {
-        return Err(refused(item.id(), borrowck::Error::NotGeneralEnough));
-    }
-    if let ItemKind::ThreadLocal(_) = item.kind() {
-        check_declaration(scope, scratch, tested, item)?;
-        lower_declaration(scratch, tested, item, None, out)?;
-    }
-    Ok(admitted)
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};

@@ -1,12 +1,92 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            copy_declarations(unit.declarations()),
+            hollow_functions(unit.functions(), &waiting),
+            parameter_count,
+            terms: List::empty(),
+        ));
+        .to_bits()
+        .wrapping_add(index as u64)
+        .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+        body: body.as_body(),
+        copies.push(copy_declaration(it));
+        entry: Entry::Start,
+        generics: Generics {
+        hollowed.push(hollow_item(named, waiting));
+        hollowed.push(Unit::new(
+        parameters: List::empty(),
+        result: Ty::Unit,
+        return copy_function(named);
+        return None;
+        return None;
+        variables: List::empty(),
+        },
+    !waiting.contains_key(&id.to_bits())
+    body.push(&Statement::Unreachable);
+    BodyBuf, Entry, Function, Generics, List, PackedDeclaration, PackedFunction, Statement, Ty,
+    copies
+    ensures { EachBy (IsReplaced (is_gone waiting.now)) functions.now result }
+    ensures { IfSome result (λ it. Hollows units.now main others.now it) }
+    ensures { IsHollow (function_of result) }
+    ensures { IsReplaced (is_gone waiting.now) named.now result }
+    ensures { result ≡ is_gone waiting.now id }
+    ensures { result ≡ is_selected selected.now (a_method trait_id index) }
+    ensures { result ≡ items.now }
+    ensures { result ≡ key_of trait_id index }
+    for it in items {
+    for named in functions {
+    for unit in units {
+    functions: &[Named<PackedFunction>],
+    hollowed
+    if !check::units_follow(&waiting, &selected, units, pool) {
+    if !is_used(&waiting, main) || !check::all_used(&waiting, others) {
+    if is_used(waiting, named.id()) {
+    let (waiting, selected) = search::find_used(units, main, others, pool)?;
+    let empty = empty_function(named.item().get().generics.parameter_count);
+    let mut body = BodyBuf::new();
+    let mut copies = Vec::with_capacity(items.len());
+    let mut hollowed = Vec::with_capacity(functions.len());
+    let mut hollowed = Vec::with_capacity(units.len());
+    Named::new(named.id(), named.name().clone(), empty)
+    PackedFunction::new(&Function {
+    selected.contains_key(&key(trait_id, index))
+    Some(hollowed)
+    trait_id
+    waiting: &Waiting<'_>,
+    }
+    }
+    }
+    }
+    }
+    }
+    })
+#[never_panics]
+#[partial]
+) -> Vec<Named<PackedFunction>>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Emptying the methods that no code selects.
-
-pub(crate) mod check;
-mod fields;
-mod search;
-
+/// A table still leads to it, with the arguments that the impl gives.
+/// Empties each function that `main`, the others and the statics don't use. An impl's method is
+/// The selections that have come up, by `key`.
+/// Two selections may share a key. One then keeps the other's methods too.
+/// used only where used code selects its trait and index. `None` if every item is used.
+fn copy_declarations(items: &[Named<PackedDeclaration>]) -> Vec<Named<PackedDeclaration>>
+fn empty_function(parameter_count: u32) -> PackedFunction
+fn hollow_functions(
+fn hollow_item(named: &Named<PackedFunction>, waiting: &Waiting<'_>) -> Named<PackedFunction>
 ghost { from Rattle.mir.specs.Items use function_of };
 ghost { from Rattle.pruned.specs.Hollowed use Hollows, IsHollow, IsReplaced };
 ghost { from Rattle.pruning.specs.Selected use is_selected, key_of };
@@ -14,114 +94,34 @@ ghost { from Rattle.pruning.specs.Walk use is_gone };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleMirOptimizer.Operands use EachBy };
 ghost { from RattlePruning.Selections use a_method };
-
-use crate::walk::{Waiting, copy_declaration, copy_function};
+mod fields;
+mod search;
+pub fn hollow(units: &[Unit], main: ItemId, others: &[ItemId], pool: &Pool) -> Option<Vec<Unit>>
+pub(crate) fn is_used(waiting: &Waiting<'_>, id: ItemId) -> bool
+pub(crate) fn key(trait_id: ItemId, index: u32) -> u64
+pub(crate) fn selects(selected: &Selected, trait_id: ItemId, index: u32) -> bool
+pub(crate) mod check;
+pub(crate) type Selected = HashMap<u64, bool>;
 use base::ItemId;
 use codegen::{Named, Unit};
+use crate::walk::{Waiting, copy_declaration, copy_function};
 use mir::{
-    BodyBuf, Entry, Function, Generics, List, PackedDeclaration, PackedFunction, Statement, Ty,
-};
 use pool::Pool;
 use std::collections::HashMap;
-
-/// The selections that have come up, by `key`.
-pub(crate) type Selected = HashMap<u64, bool>;
-
-/// Two selections may share a key. One then keeps the other's methods too.
-pub(crate) fn key(trait_id: ItemId, index: u32) -> u64
-    ensures { result ≡ key_of trait_id index }
 {
-    trait_id
-        .to_bits()
-        .wrapping_mul(0x9e37_79b9_7f4a_7c15)
-        .wrapping_add(index as u64)
-}
-
-pub(crate) fn selects(selected: &Selected, trait_id: ItemId, index: u32) -> bool
-    ensures { result ≡ is_selected selected.now (a_method trait_id index) }
 {
-    selected.contains_key(&key(trait_id, index))
-}
-
-pub(crate) fn is_used(waiting: &Waiting<'_>, id: ItemId) -> bool
-    ensures { result ≡ is_gone waiting.now id }
 {
-    !waiting.contains_key(&id.to_bits())
-}
-
-/// Empties each function that `main`, the others and the statics don't use. An impl's method is
-/// used only where used code selects its trait and index. `None` if every item is used.
-#[partial]
-#[never_panics]
-pub fn hollow(units: &[Unit], main: ItemId, others: &[ItemId], pool: &Pool) -> Option<Vec<Unit>>
-    ensures { IfSome result (λ it. Hollows units.now main others.now it) }
 {
-    let (waiting, selected) = search::find_used(units, main, others, pool)?;
-    if !is_used(&waiting, main) || !check::all_used(&waiting, others) {
-        return None;
-    }
-    if !check::units_follow(&waiting, &selected, units, pool) {
-        return None;
-    }
-
-    let mut hollowed = Vec::with_capacity(units.len());
-    for unit in units {
-        hollowed.push(Unit::new(
-            hollow_functions(unit.functions(), &waiting),
-            copy_declarations(unit.declarations()),
-        ));
-    }
-    Some(hollowed)
-}
-
-fn hollow_functions(
-    functions: &[Named<PackedFunction>],
-    waiting: &Waiting<'_>,
-) -> Vec<Named<PackedFunction>>
-    ensures { EachBy (IsReplaced (is_gone waiting.now)) functions.now result }
 {
-    let mut hollowed = Vec::with_capacity(functions.len());
-    for named in functions {
-        hollowed.push(hollow_item(named, waiting));
-    }
-    hollowed
-}
-
-fn hollow_item(named: &Named<PackedFunction>, waiting: &Waiting<'_>) -> Named<PackedFunction>
-    ensures { IsReplaced (is_gone waiting.now) named.now result }
 {
-    if is_used(waiting, named.id()) {
-        return copy_function(named);
-    }
-    let empty = empty_function(named.item().get().generics.parameter_count);
-    Named::new(named.id(), named.name().clone(), empty)
-}
-
-/// A table still leads to it, with the arguments that the impl gives.
-fn empty_function(parameter_count: u32) -> PackedFunction
-    ensures { IsHollow (function_of result) }
 {
-    let mut body = BodyBuf::new();
-    body.push(&Statement::Unreachable);
-    PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count,
-            terms: List::empty(),
-        },
-        parameters: List::empty(),
-        result: Ty::Unit,
-        variables: List::empty(),
-        entry: Entry::Start,
-        body: body.as_body(),
-    })
-}
-
-fn copy_declarations(items: &[Named<PackedDeclaration>]) -> Vec<Named<PackedDeclaration>>
-    ensures { result ≡ items.now }
 {
-    let mut copies = Vec::with_capacity(items.len());
-    for it in items {
-        copies.push(copy_declaration(it));
-    }
-    copies
 }
+}
+}
+}
+}
+}
+}
+}
+};

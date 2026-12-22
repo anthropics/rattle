@@ -1,39 +1,39 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Parts {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.resolve.crate.given {𝓁} use
+
+
+
+
+        now.index λ index-at. Unit;
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+    definitions-parts-impl-Definitions-has_type_or_is_unsafe-given {0}
     definitions-parts-impl-Definitions-has_type_or_is_unsafe-given,
+    definitions-parts-impl-Definitions-implies-given {0}
     definitions-parts-impl-Definitions-implies-given,
+    definitions-parts-impl-Definitions-may_lead_to-given {0}
     definitions-parts-impl-Definitions-may_lead_to-given,
     definitions-parts-impl-Definitions-part_named-given
+    definitions-parts-impl-Definitions-part_named-given {0}
+  loop-index = λ now.
+  loop-walk = λ now. All (HasTrait now.self.now.items) now.walk;
+  loop-walk = λ now. now.walk.definitions.now.items ≡ now.self.now.items;
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub definitions-parts-impl-Definitions-has_type_or_is_unsafe :
+abbrev pub definitions-parts-impl-Definitions-implies :
+abbrev pub definitions-parts-impl-Definitions-may_lead_to :
+abbrev pub definitions-parts-impl-Definitions-part_named :
+definitions-parts-impl-Definitions-has_type_or_is_unsafe = record {
+definitions-parts-impl-Definitions-implies = record { loop-walk = λ now. Unit }
+definitions-parts-impl-Definitions-may_lead_to = record {
+definitions-parts-impl-Definitions-part_named = record {
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.resolve.crate.given {𝓁} use
 from Rattle.resolve.specs.Terms use HasTrait
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Quantifiers use All
 from std.Path use ◌≡◌
-
-abbrev pub definitions-parts-impl-Definitions-has_type_or_is_unsafe :
-    definitions-parts-impl-Definitions-has_type_or_is_unsafe-given {0}
-definitions-parts-impl-Definitions-has_type_or_is_unsafe = record {
-  loop-walk = λ now. All (HasTrait now.self.now.items) now.walk;
+mod Parts {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
 }
-
-abbrev pub definitions-parts-impl-Definitions-implies :
-    definitions-parts-impl-Definitions-implies-given {0}
-definitions-parts-impl-Definitions-implies = record { loop-walk = λ now. Unit }
-
-abbrev pub definitions-parts-impl-Definitions-may_lead_to :
-    definitions-parts-impl-Definitions-may_lead_to-given {0}
-definitions-parts-impl-Definitions-may_lead_to = record {
-  loop-walk = λ now. now.walk.definitions.now.items ≡ now.self.now.items;
 }
-
-abbrev pub definitions-parts-impl-Definitions-part_named :
-    definitions-parts-impl-Definitions-part_named-given {0}
-definitions-parts-impl-Definitions-part_named = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
 }

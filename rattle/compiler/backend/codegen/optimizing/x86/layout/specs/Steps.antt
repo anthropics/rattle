@@ -1,7 +1,28 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+    (g : FnId) × (w : Width) × (m : Mem) × (y ≡ Inst.Call g)
+    (p : Act) × ((places_at s g.id).step ≡ some p)
+    × Aims x m
+    × Loads w (places_at s g.id)
+    × Pushes c c' (Item.Inst (load_from w m))
+    × PushesAll (row p) c c'
+    × Suits p (places_at s g.id)
+-- Copyright 2026 Anthropic PBC
+-- one load stands for the line x and the call y
+-- SPDX-License-Identifier: Apache-2.0
+-- the row of g's step stands for the call of g
 -- What writing a step in line gives.
+abbrev pub Aimed : Signatures → Code → Code → LowInst → LowInst → Type 0
+abbrev pub Are : Signatures → Run → List Reg → Type 0
+abbrev pub InLine : Signatures → Code → Code → FnId → Bool → Type 0
+abbrev pub Lined : Signatures → Code → Code → FnId → Type 0
+abbrev pub Stepping : Signatures → Signature → Type 0
+Aimed s c c' x y =
+Are s ats regs = wheres s ats ≡ map (λ r. gpr r.n) regs
 from Rattle.abi_theory.specs.Signed use places_at, places_by, wheres
 from Rattle.ids.types use FnId, Run, Signature, Signatures
 from Rattle.machine.types use Reg, Width
@@ -19,27 +40,6 @@ from std.Bool use Bool, false
 from std.List use List, map
 from std.Option use some
 from std.Path use ◌≡◌
-
-abbrev pub Are : Signatures → Run → List Reg → Type 0
-Are s ats regs = wheres s ats ≡ map (λ r. gpr r.n) regs
-
-abbrev pub Stepping : Signatures → Signature → Type 0
-Stepping s sig = (p : Act) × ((places_by s sig).step ≡ some p) × Suits p (places_by s sig)
-
--- the row of g's step stands for the call of g
-abbrev pub Lined : Signatures → Code → Code → FnId → Type 0
-Lined s c c' g =
-    (p : Act) × ((places_at s g.id).step ≡ some p)
-    × Suits p (places_at s g.id)
-    × PushesAll (row p) c c'
-
-abbrev pub InLine : Signatures → Code → Code → FnId → Bool → Type 0
 InLine s c c' g wrote = (Passes wrote → Lined s c c' g) × (wrote ≡ false → c' ≡ c)
-
--- one load stands for the line x and the call y
-abbrev pub Aimed : Signatures → Code → Code → LowInst → LowInst → Type 0
-Aimed s c c' x y =
-    (g : FnId) × (w : Width) × (m : Mem) × (y ≡ Inst.Call g)
-    × Aims x m
-    × Loads w (places_at s g.id)
-    × Pushes c c' (Item.Inst (load_from w m))
+Lined s c c' g =
+Stepping s sig = (p : Act) × ((places_by s sig).step ≡ some p) × Suits p (places_by s sig)

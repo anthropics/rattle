@@ -1,48 +1,48 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! `Copy` and `Sync` bounds that are for all lifetimes, which no contract assumes.
 
-pub trait Visit {
-    fn visit<T>(&self, it: &T)
-    where
-        for<'a> &'a T: Copy;
-}
 
-impl Visit for u8 {
-    fn visit<T>(&self, _it: &T)
-    where
+
+
+
+
+
+
+
         for<'a> &'a T: Copy,
+        for<'a> &'a T: Copy;
+    (it, it)
+    *twice(&3u8).0
+    fn visit<T>(&self, _it: &T)
+    fn visit<T>(&self, it: &T)
+    for<'a> &'a T: Sync,
+    for<'b> &'b T: Copy,
+    sent(&Held(1u8));
+    shared(&1u8);
+    through_bound(&2u8);
+    visitor.visit(&1u8)
+    where
+    where
     {
     }
-}
-
-fn twice<'a, T>(it: &'a T) -> (&'a T, &'a T)
-where
-    for<'b> &'b T: Copy,
-{
-    (it, it)
-}
-
-fn shared<T>(_it: &T)
-where
-    for<'a> &'a T: Sync,
-{
-}
-
-pub struct Held<T>(pub T);
-
-unsafe impl<T> Sync for Held<T> where for<'a> &'a T: Sync {}
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! `Copy` and `Sync` bounds that are for all lifetimes, which no contract assumes.
 fn sent<T: Sync>(_it: &T) {}
-
+fn shared<T>(_it: &T)
 fn through_bound<V: Visit>(visitor: &V) {
-    visitor.visit(&1u8)
-}
-
+fn twice<'a, T>(it: &'a T) -> (&'a T, &'a T)
+impl Visit for u8 {
 pub fn all() -> u8 {
-    shared(&1u8);
-    sent(&Held(1u8));
-    through_bound(&2u8);
-    *twice(&3u8).0
+pub struct Held<T>(pub T);
+pub trait Visit {
+unsafe impl<T> Sync for Held<T> where for<'a> &'a T: Sync {}
+where
+where
+{
+{
+}
+}
+}
+}
+}
 }

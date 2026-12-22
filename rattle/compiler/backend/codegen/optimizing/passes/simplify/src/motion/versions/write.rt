@@ -1,27 +1,685 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        dst,
+                        src: reg(self.held[k]),
+                    build::push(out, taken(w, self.held[k], src));
+                    Inst::Move {
+                    out,
+                    self.claim(plan, slow, place, left);
+                    self.lead_on(out, slow, Kind::Tail);
+                    self.slow_rest(out, slow, k, row);
+                    },
+                ),
+                block = next;
+                block = next;
+                block = next;
+                build::push(out, inst);
+                build::push(out, Inst::Load { w, dst, addr });
+                build::start(out, next);
+                build::start(out, next);
+                build::start(out, next);
+                if let Some(k) = self.v.words.stored_by(self.f, &inst) {
+                if self.v.tests.is_first_at_row(t) {
+                last = new_block(out);
+                let (next, slow) = (self.passes[t], self.fails[t]);
+                let left = if self.v.in_place { 0 } else { self.holding() };
+                let next = self.early[t];
+                let next = self.passes[t];
+                mask |= 1 << (TESTED + t);
+                mask |= 1 << (TESTED + t);
+                mask |= 1 << (TESTED + t);
+                mask |= 1 << (TESTED + t);
+                None => build::push(out, inst),
+                redirect(out, block, self.v.blocks.list[0], self.entry);
+                redirect(out, block, self.v.blocks.list[to], self.firsts[to]);
+                redirect(out, block, self.v.blocks.list[to], self.firsts[to]);
+                redirect(out, block, self.v.blocks.list[to], self.names[to]);
+                redirect(out, block, self.v.blocks.list[to], self.tails[to]);
+                self.claim(plan, next, place, mask | self.bounded(at));
+                self.claim(plan, next, place, mask | self.bounded(at));
+                self.claim(plan, next, place, mask);
+                self.leave_out(plan, t);
+                self.measure(out, plan, block, t, next);
+                self.measure(out, plan, block, t, next);
+                self.measure(out, plan, block, t, next);
+                Some(k) => build::push(
+                Some(k) if self.held[k].id == dst.id => {}
+                }
+                }
+            0
+            _ => build::push(out, inst),
+            _ => edit::copy_insts(self.f, out, Run { first: row, len: 1 }),
+            at: written.at,
+            block: self.v.blocks.list[k],
+            block: self.v.blocks.list[k],
+            block: self.v.blocks.list[self.v.blocks.start],
+            build::fresh(out, v.words.of[k].class)
+            cond: Cond::Uge,
+            copy.copy_block(out, plan, k);
+            copy.first_block(out, plan, k);
+            copy.slow_block(out, plan, k, Kind::Tail);
+            dst,
+            from: words.at,
+            if !has(renewed, k) {
+            if kind == Kind::Fast && has(self.v.blocks.copied, to) {
+            if self.v.blocks.only(block) == 0 {
+            if self.v.tests.of[t].row == Some(row) {
+            if self.v.tests.of[t].row.is_none() {
+            if self.v.tests.of[t].row.is_none() {
+            if test.row == Some(row) && !self.v.words.any_by(loaded, test.words) {
+            if tests.is_first_at_row(t) {
+            Inst::Load { w, dst, addr } => match self.v.words.at(w, addr) {
+            Inst::Nop => {}
+            Inst::Store { .. } => self.put_row(out, inst),
+            Inst::Store { w, src, .. } => {
+            len: written.len,
+            let (of, top) = (bound.index, bound.top);
+            let (w, addr) = (self.v.words.of[k].w, self.v.words.of[k].at);
+            let block = Label { id: b as u32 };
+            let dst = self.held[k];
+            let line = Run { first: row, len: 1 };
+            let test = self.v.tests.of[t];
+            lhs: reg(far),
+            loaded = self.v.words.known_after(self.f, line, Known::Owned, loaded);
+            Named self.now
+            Named self.now
+            Named self.now
+            Named self.now
+            Named self.now
+            Named self.now × Sized out.old × EndsIn out.old × (k < self.now.v.now.blocks.len)
+            Named self.now × Sized out.old × EndsIn out.old × (k < self.now.v.now.blocks.len)
+            Named self.now × Sized out.old × EndsIn out.old × (k < self.now.v.now.blocks.len)
+            names[k] = new_block(out);
+            names[t] = last;
+            names[t] = new_block(out);
+            now = self.test_before(out, plan, (k, row), now);
+            now = self.test_early(out, plan, (k, row), loaded, now);
+            plan.facts[first + BOUNDED + t] = Fact::Most { of, top };
+            redirect(out, new, self.v.blocks.list[0], self.firsts[0]);
+            return end_by_count(out, block, self.v.count, to, self.v.blocks.list[0]);
+            return enough(out, self.entry, self.v.count, self.firsts[0], block);
+            return self.slow_block(out, plan, k, Kind::First);
+            return;
+            rhs: imm(words.len as u64 + last as u64),
+            row,
+            row,
+            self.firsts[k]
+            self.put_row(out, self.f.insts[row as usize]);
+            self.put_slow_row(out, at);
+            self.put_slow_row(out, row);
+            self.tails[k]
+            self.v.readable[k] as u64 | (self.v.held[k] as u64) << HELD
+            self.v.renewed
+            span: words.len,
+            src: imm(word::low(w, bits)),
+            u32::MAX
+            v.words.of[k].own
+            w: Width::W64,
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            } else if kind == Kind::First && has(self.v.firsts(), to) && to != self.v.blocks.start {
+            } else if kind == Kind::Tail && self.v.in_place && to == 0 {
+            } else if test.row == Some(row) {
+            } else if to == self.v.blocks.start || has(self.v.blocks.tails, to) {
+            },
+            × (at.0 < self.now.v.now.blocks.len)
+            × (at.0 < self.now.v.now.blocks.len)
+            × (block.id < BLOCKS)
+            × (k < self.now.v.now.blocks.len)
+            × (new.id < BLOCKS)
+            × (now.0.id < BLOCKS)
+            × (now.id < BLOCKS)
+            × (self.now.f.now.nblocks ≤ out.old.nblocks)
+            × (t < MAX_TESTS)
+            × (yes.id < BLOCKS)
+            × EndsIn out.old
+            × EndsIn out.old
+            × EndsIn out.old
+            × EndsIn out.old
+            × EndsIn out.old
+            × IsOpen out.old block.id
+            × IsOpen out.old now.0.id
+            × IsOpen out.old now.id
+            × Sized out.old
+            × Sized out.old
+            × Sized out.old
+            × Sized out.old
+            × Sized out.old
+        &self,
+        &self,
+        (block, mask)
+        (v.now.words.len ≤ MAX_WORDS) × (v.now.tests.len ≤ MAX_TESTS) × (first + ALL ≤ FACTS)
+        [ENTRY; MAX_TESTS],
+        [v.blocks.list[v.blocks.start]; MAX_TESTS],
+        at: (usize, u32),
+        at: (usize, u32),
+        below(self.v.words.len)
+        block
+        build::end(out, block, Term::Branch { test, yes, no });
+        build::end(out, block, Term::Jump { to });
+        build::end(out, self.entry, Term::Jump { to: self.firsts[0] });
+        build::start(out, first);
+        build::start(out, new);
+        build::start(out, now);
+        build::start(out, now.0);
+        build::start(out, self.entry);
+        claim(plan, block, place, self.set, mask);
+        cond: Cond::Uge,
+        dst,
+        early,
+        end_like(self.f, out, new, self.v.blocks.list[k]);
+        end_like(self.f, out, now, block);
+        end_like(self.f, out, now.0, block);
+        ensures { Grew out.old out.new }
+        ensures { Grew out.old out.new }
+        ensures { Grew out.old out.new }
+        ensures { Grew out.old out.new }
+        ensures { Grew out.old out.new }
+        ensures { Grew out.old out.new }
+        ensures { Grew out.old out.new }
+        ensures { Grew out.old out.new }
+        ensures { Grew out.old out.new }
+        ensures { Grew out.old out.new × (result.0.id < BLOCKS) × IsOpen out.new result.0.id }
+        ensures { Grew out.old out.new × (result.id < BLOCKS) × IsOpen out.new result.id }
+        ensures { Sized out.new × RowsStay out.old out.new × (out.old.ninsts ≤ out.new.ninsts) }
+        ensures { Sized out.new × RowsStay out.old out.new × (out.old.ninsts ≤ out.new.ninsts) }
+        entry,
+        f,
+        fails,
+        first: first as u32,
+        firsts,
+        for at in row..end {
+        for b in 0..self.f.nblocks {
+        for k in 0..self.v.words.len {
+        for row in rows.first..rows.first + rows.len {
+        for row in rows.first..rows.first + rows.len {
+        for t in 0..self.v.tests.len {
+        for t in 0..self.v.tests.len {
+        for t in 0..self.v.tests.len {
+        for t in 0..self.v.tests.len {
+        for to in 0..self.v.blocks.len {
+        Good f.now
+        Good f.now
+        Good f.now
+        held,
+        held[k] = if v.in_place {
+        if !self.v.in_place {
+        if block.id as usize >= out.nblocks {
+        if has(self.v.short, k) && (new.id as usize) < out.nblocks {
+        if has(set, k) {
+        if has(v.blocks.copied, k) {
+        if has(v.blocks.tails, k) {
+        if has(v.firsts(), k) {
+        if let Some(bound) = v.tests.of[t].bound {
+        if self.v.count.is_loaded {
+        if self.v.count.least > 0 && !self.v.count.is_loaded {
+        if tests.of[t].row.is_some() == in_turn {
+        if tests.of[t].row.is_some() {
+        len: ALL as u32,
+        let (k, row) = at;
+        let (k, row) = at;
+        let (mut block, mut mask) = (now, loaded as u64 | (loaded as u64) << HELD);
+        let (mut block, mut mask) = now;
+        let (mut now, mut loaded) = (self.firsts[k], self.v.readable[k]);
+        let (w, at) = (v.words.of[k].w, v.words.of[k].at);
+        let block = self.v.blocks.list[0];
+        let block = self.v.blocks.list[k];
+        let block = self.v.blocks.list[k];
+        let block = self.v.blocks.list[k];
+        let disp = written.at.disp.wrapping_add_unsigned(last);
+        let end = rows.first + rows.len;
+        let far = lea(out, Base::Reg { reg: gap }, written.at.index, disp);
+        let first = self.tails[self.v.blocks.start];
+        let from = lea(out, words.at.base, words.at.index, words.at.disp);
+        let gap = difference(out, reg(start), reg(from));
+        let inst = self.f.insts[row as usize];
+        let known = if self.v.in_place {
+        let known = known | self.bounded((k, rows.first));
+        let known = loaded as u64 | (loaded as u64) << HELD;
+        let known = now.1 | self.bounded((k, rows.first));
+        let known = self.holding() & (self.readable() | (renewed as u64) << HELD);
+        let last = written.len.saturating_sub(1);
+        let mut block = first;
+        let mut mask = self.holding();
+        let mut mask = self.holding();
+        let mut now = (self.names[k], self.steady());
+        let new = if kind == Kind::First {
+        let no = self.fails[t];
+        let place = Place::Before {
+        let place = Place::Rest {
+        let place = Place::Rest {
+        let renewed = if self.v.in_place {
+        let rows = self.v.blocks.rows(self.f, k);
+        let rows = self.v.blocks.rows(self.f, k);
+        let rows = self.v.blocks.rows(self.f, k);
+        let start = lea(out, written.at.base, Index::None, 0);
+        let test = mid::Test::Int {
+        let Test { written, words, .. } = self.v.tests.of[t];
+        let Test { written, words, .. } = v.tests.of[t];
+        let to = self.names[self.v.blocks.start];
+        lhs,
+        lhs: reg(left),
+        loaded: u32,
+        mask
+        mask,
+        match inst {
+        match inst {
+        measures: None,
+        name_arms(out, &v.tests, true, &mut early);
+        names,
+        now: (Label, u64),
+        now: Label,
+        op,
+        Operand::Imm { bits } => Inst::Move {
+        Operand::Reg { reg: src } => Inst::Zext { from: w, dst, src },
+        out: &mut Func,
+        out: &mut Func,
+        passes,
+        place,
+        plan.claims[block.id as usize].measures = Some((TESTED + t) as u32);
+        plan.facts[first + HELD + k] = Fact::Held { w, at, by: held[k] };
+        plan.facts[first + k] = Fact::Nothing;
+        plan.facts[first + k] = Fact::Readable { w, at };
+        plan.facts[first + TESTED + t] = Fact::Apart {
+        plan: &mut Plan,
+        plan: &mut Plan,
+        requires {
+        requires {
+        requires {
+        requires {
+        requires {
+        requires {
+        requires {
+        requires {
+        requires { Named self.now }
+        requires { Named self.now }
+        requires { Named self.now }
+        requires { Named self.now }
+        requires { Named self.now × (t < MAX_TESTS) }
+        requires { Named self.now × Sized out.old }
+        requires { Named self.now × Sized out.old × (row < self.now.f.now.ninsts) }
+        requires { Named self.now × Sized out.old × EndsIn out.old }
+        requires { Named self.now × Sized out.old × EndsIn out.old }
+        requires { Named self.now × Sized out.old × EndsIn out.old }
+        rhs,
+        rhs: imm(count.least),
+        s,
+        self.claim(plan, first, place, known);
+        self.claim(plan, new, Place::Start { block }, known);
+        self.claim(plan, now, Place::Start { block }, known);
+        self.claim(plan, now.0, Place::Start { block }, known);
+        self.claim(plan, self.early[t], Place::Nowhere, 0);
+        self.claim(plan, self.entry, Place::Before { block }, 0);
+        self.lead_on(out, new, kind);
+        self.lead_on(out, now, Kind::First);
+        self.lead_on(out, now.0, Kind::Fast);
+        self.readable() | self.readable() << HELD
+        self.slow_rest(out, new, k, self.v.blocks.rows(self.f, k).first);
+        self.v.tests.bounded_at(at) << BOUNDED
+        set,
+        set,
+        Sized out.old
+        Sized out.old × EndsIn out.old × (block.id < BLOCKS) × (yes.id < BLOCKS) × (no.id < BLOCKS)
+        tails,
+        v,
+        w: Width::W64,
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        } else {
+        } else {
+        } else {
+        },
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        × (block.id < BLOCKS)
+        × (block.id < BLOCKS)
+        × (f.now.nblocks ≤ out.old.nblocks)
+        × (first + ALL ≤ FACTS)
+        × (k < blocks.now.len)
+        × (like.id < f.now.nblocks)
+        × (new.id < BLOCKS)
+        × (no.id < BLOCKS)
+        × (yes.id < BLOCKS)
+        × Chosen_ f.now v.now
+        × EndsIn out.old
+        × EndsIn out.old
+        × EndsIn out.old
+        × EndsIn out.old
+        × IsOpen out.old block.id
+        × IsOpen out.old block.id
+        × Listed f.now blocks.now
+        × Sized out.old
+        × Sized out.old
+        × Sized out.old
+    (1 << count) - 1
+    ) -> (Label, u64)
+    ) -> Label
+    );
+    // A block that goes on with a block of the source comes after those that lead to it.
+    /// A copy of block `k` that loads the words, and tests its writes if they stay in place.
+    /// A copy of block `k` with its loads.
+    /// Ends the block with test `t`.
+    /// For each test, where it goes if it passes and if it fails.
+    /// Makes the tests that stand before the row. Returns the block that goes on, and what it knows.
+    /// The block that chooses between the loop and its version.
+    /// The block that leaves a short run of turns to the loop as it is.
+    /// The blocks that load the words and make the tests that hold for all turns.
+    /// The copies that make the first turn.
+    /// The copy of each tail, and for the block where the copy starts the first block of the guard.
+    /// The first block of each copy.
+    /// The first turn doesn't make test `t`, so no edge goes to its block.
+    /// The rest of block `k` from the row on, with its loads.
+    /// The row as it is, and a move after a store to a word.
+    /// The row, with a move for a load of a word that is held, and a move after a store to one.
+    /// The same in the first turn, which has loaded the words of `loaded` so far.
+    /// Turns the block's edges to the copies of its kind, and else to the tails.
+    /// Turns the edges that come into the loop to the block that chooses.
+    /// What each block of the copy knows.
+    /// Where the first turn goes if the test passes.
+    build::end(out, block, term);
+    build::end(out, block, Term::Branch { test, yes, no });
+    build::label(out)
+    build::push(out, Inst::Lea { dst, addr });
+    build::push(out, line);
+    build::start(out, block);
+    build::start(out, new);
+    copy.choose(out, plan);
+    copy.guard(out, plan);
+    copy.lead_in(out);
+    dst
+    dst
+    early: [Label; MAX_TESTS],
+    edit::copy_insts(f, out, blocks.rows(f, k));
+    end_by_count(out, block, count, yes, no);
+    end_like(f, out, new, blocks.list[k]);
+    ensures { Grew out.old out.new }
+    ensures { Grew out.old out.new }
+    ensures { Grew out.old out.new }
+    ensures { Grew out.old out.new }
+    ensures { Grew out.old out.new }
+    ensures { Grew out.old out.new × (result.id < BLOCKS) }
+    ensures { Grew out.old out.new × Near names.new }
+    ensures { Grew out.old out.new × Near names.new }
+    ensures { Grew out.old out.new × Near names.new }
+    ensures { Sized out.new × RowsStay out.old out.new × (out.old.ninsts ≤ out.new.ninsts) }
+    ensures { Sized out.new × RowsStay out.old out.new × (out.old.ninsts ≤ out.new.ninsts) }
+    entry: Label,
+    f: &'a Func,
+    fails: [Label; MAX_TESTS],
+    Fast,
+    First,
+    firsts: [Label; MAX_BLOCKS],
+    fn bounded(&self, at: Line) -> u64
+    fn choose(&self, out: &mut Func, plan: &mut Plan)
+    fn claim(&self, plan: &mut Plan, block: Label, place: Place, mask: u64) {
+    fn copy_block(&self, out: &mut Func, plan: &mut Plan, k: usize)
+    fn first_block(&self, out: &mut Func, plan: &mut Plan, k: usize)
+    fn guard(&self, out: &mut Func, plan: &mut Plan)
+    fn holding(&self) -> u64
+    fn lead_in(&self, out: &mut Func)
+    fn lead_on(&self, out: &mut Func, block: Label, kind: Kind)
+    fn leave_out(&self, plan: &mut Plan, t: usize)
+    fn measure(&self, out: &mut Func, plan: &mut Plan, block: Label, t: usize, yes: Label)
+    fn put_row(&self, out: &mut Func, inst: Inst)
+    fn put_slow_row(&self, out: &mut Func, row: u32)
+    fn readable(&self) -> u64
+    fn slow_block(&self, out: &mut Func, plan: &mut Plan, k: usize, kind: Kind)
+    fn slow_rest(&self, out: &mut Func, new: Label, k: usize, row: u32)
+    fn steady(&self) -> u64
+    fn test_before(
+    fn test_early(
+    for k in 0..ALL {
+    for k in 0..MAX_BLOCKS {
+    for k in 0..v.blocks.len {
+    for k in 0..v.words.len {
+    for k in 0..v.words.len {
+    for t in 0..tests.len {
+    for t in 0..tests.len {
+    for t in 0..v.tests.len {
+    held: [Reg; MAX_WORDS],
+    if v.in_place {
+    let (mut names, mut tails) = ([ENTRY; MAX_BLOCKS], [ENTRY; MAX_BLOCKS]);
+    let (mut passes, mut fails) = (
+    let (op, s) = (BinOp::Sub, Size::S64);
+    let addr = Addr { base, index, disp };
+    let copy = Copy {
+    let dst = build::fresh(out, Class::Int);
+    let dst = build::fresh(out, Class::Int);
+    let entry = new_block(out);
+    let left = difference(out, count.high, count.low);
+    let line = Inst::Bin {
+    let mut early = [ENTRY; MAX_TESTS];
+    let mut firsts = [ENTRY; MAX_BLOCKS];
+    let mut held = [Reg { id: 0 }; MAX_WORDS];
+    let mut last = ENTRY;
+    let set = Run {
+    let term = edit::copy_term(f, out, f.blocks[like.id as usize].term);
+    let test = mid::Test::Int {
+    match value {
+    motion-versions-plan-FACTS as FACTS, motion-versions-search-tests-MAX_TESTS as MAX_TESTS,
+    motion-versions-search-words-MAX_WORDS as MAX_WORDS, motion-versions-write-ALL as ALL
+    name_arms(out, &v.tests, false, &mut passes);
+    name_arms(out, &v.tests, true, &mut passes);
+    name_set(out, 1 << v.blocks.start, &mut tails);
+    name_set(out, v.blocks.copied, &mut names);
+    name_set(out, v.blocks.tails, &mut tails);
+    name_set(out, v.firsts(), &mut firsts);
+    name_slow(out, &v.tests, &mut fails);
+    names: [Label; MAX_BLOCKS],
+    passes: [Label; MAX_TESTS],
+    plan.claims[block.id as usize % BLOCKS] = Claim {
+    put_facts(plan, v, &held, first);
+    requires {
+    requires {
+    requires {
+    requires {
+    requires {
+    requires {
+    requires { count ≤ MAX_WORDS }
+    requires { Sized out.old }
+    requires { Sized out.old }
+    requires { Sized out.old × EndsIn out.old }
+    requires { Sized out.old × EndsIn out.old × Near names.old }
+    requires { Sized out.old × EndsIn out.old × Near names.old × (tests.now.len ≤ MAX_TESTS) }
+    requires { Sized out.old × EndsIn out.old × Near names.old × (tests.now.len ≤ MAX_TESTS) }
+    set: Run,
+    Tail,
+    tails: [Label; MAX_BLOCKS],
+    v: &'a Version,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+    };
+    };
+    };
+  from Rattle.simplify.specs.TheConstants use
+#[derive(Clone, Copy, PartialEq)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Writes the function with the second versions, and the plan for its check.
-
+/// Ends the block as `like` ends in the source.
+/// Names a block for each test that is made in a turn, or for each other.
+/// Names one block for the tests before a row to leave by.
+/// tests, and the bounds of their indices.
+/// The facts of a loop stand in this order: that each word may be read, that each is held, the
+/// The line that gives `dst` what a store of the operand leaves in memory.
+/// Writes a block that goes to `yes` where the loop has turns enough.
+/// Writes the second version of one loop, whose facts go from `first` on.
+const BOUNDED: usize = TESTED + MAX_TESTS;
+const HELD: usize = MAX_WORDS;
+const TESTED: usize = 2 * MAX_WORDS;
+enum Kind {
+fn below(count: usize) -> u64
+fn end_by_count(out: &mut Func, block: Label, count: Count, yes: Label, no: Label)
+fn lea(out: &mut Func, base: Base, index: Index, disp: i32) -> Reg
+fn name_arms(out: &mut Func, tests: &Tests, in_turn: bool, names: &mut [Label; MAX_TESTS])
+fn name_slow(out: &mut Func, tests: &Tests, names: &mut [Label; MAX_TESTS])
+fn put_facts(plan: &mut Plan, v: &Version, held: &[Reg; MAX_WORDS], first: usize)
+fn taken(w: Width, dst: Reg, value: Operand) -> Inst {
+ghost {
 ghost { from Rattle.mid.specs.Grown use IsOpen, RowsStay, Sized };
 ghost { from Rattle.mid.specs.TheConstants use BLOCKS };
 ghost { from Rattle.simplify.specs.Bounds.Copying use Grew };
+ghost { from Rattle.simplify.specs.Checks.Versions use Chosen as Chosen_, Listed, Named, Near };
 ghost { from Rattle.simplify.specs.Kept use Good };
 ghost { from Rattle.simplify.specs.Renaming use EndsIn };
-ghost {
-  from Rattle.simplify.specs.TheConstants use
-    motion-versions-plan-FACTS as FACTS, motion-versions-search-tests-MAX_TESTS as MAX_TESTS,
-    motion-versions-search-words-MAX_WORDS as MAX_WORDS, motion-versions-write-ALL as ALL
-};
-ghost { from Rattle.simplify.specs.Checks.Versions use Chosen as Chosen_, Listed, Named, Near };
-
+impl Copy<'_> {
+pub const ALL: usize = BOUNDED + MAX_TESTS;
+pub fn claim(plan: &mut Plan, block: Label, place: Place, set: Run, mask: u64) {
+pub fn copy_block(f: &Func, out: &mut Func, blocks: &Blocks, k: usize, new: Label)
+pub fn difference(out: &mut Func, lhs: Operand, rhs: Operand) -> Reg
+pub fn end_like(f: &Func, out: &mut Func, block: Label, like: Label)
+pub fn enough(out: &mut Func, block: Label, count: Count, yes: Label, no: Label)
+pub fn name_set(out: &mut Func, set: u32, names: &mut [Label; MAX_BLOCKS])
+pub fn new_block(out: &mut Func) -> Label
+pub fn write_one<'a>(f: &'a Func, out: &mut Func, plan: &mut Plan, v: &'a Version, first: usize)
+struct Copy<'a> {
 use crate::branches::copies::redirect;
 use crate::edit;
 use crate::motion::versions::plan::{Claim, FACTS, Fact, Place, Plan};
-use crate::motion::versions::search::Version;
 use crate::motion::versions::search::blocks::{Blocks, MAX_BLOCKS, has};
 use crate::motion::versions::search::count::Count;
 use crate::motion::versions::search::tests::{Line, MAX_TESTS, Test, Tests};
+use crate::motion::versions::search::Version;
 use crate::motion::versions::search::words::{Known, MAX_WORDS};
 use ids::{Class, ENTRY, Label, Run};
 use machine::{Size, Width};
@@ -29,693 +687,35 @@ use mid::{Addr, BLOCKS, Base, BinOp, Cond, Func, Index, Inst, Operand, Reg, Term
 use mid_func::build;
 use mid_func::operand::{imm, reg};
 use support::word;
-
-/// The facts of a loop stand in this order: that each word may be read, that each is held, the
-/// tests, and the bounds of their indices.
-const HELD: usize = MAX_WORDS;
-
-const TESTED: usize = 2 * MAX_WORDS;
-
-const BOUNDED: usize = TESTED + MAX_TESTS;
-
-pub const ALL: usize = BOUNDED + MAX_TESTS;
-
-#[derive(Clone, Copy, PartialEq)]
-enum Kind {
-    First,
-    Fast,
-    Tail,
-}
-
-#[derive(Drop)]
-struct Copy<'a> {
-    f: &'a Func,
-    v: &'a Version,
-    set: Run,
-    held: [Reg; MAX_WORDS],
-    /// The first block of each copy.
-    names: [Label; MAX_BLOCKS],
-    /// The copy of each tail, and for the block where the copy starts the first block of the guard.
-    tails: [Label; MAX_BLOCKS],
-    /// The copies that make the first turn.
-    firsts: [Label; MAX_BLOCKS],
-    /// The block that chooses between the loop and its version.
-    entry: Label,
-    /// For each test, where it goes if it passes and if it fails.
-    passes: [Label; MAX_TESTS],
-    fails: [Label; MAX_TESTS],
-    /// Where the first turn goes if the test passes.
-    early: [Label; MAX_TESTS],
-}
-
-fn below(count: usize) -> u64
-    requires { count ≤ MAX_WORDS }
 {
-    (1 << count) - 1
-}
-
-/// Writes a block that goes to `yes` where the loop has turns enough.
-pub fn enough(out: &mut Func, block: Label, count: Count, yes: Label, no: Label)
-    requires {
-        Sized out.old × EndsIn out.old × (block.id < BLOCKS) × (yes.id < BLOCKS) × (no.id < BLOCKS)
-    }
-    ensures { Grew out.old out.new }
 {
-    build::start(out, block);
-    end_by_count(out, block, count, yes, no);
-}
-
-fn end_by_count(out: &mut Func, block: Label, count: Count, yes: Label, no: Label)
-    requires {
-        Sized out.old
-        × EndsIn out.old
-        × (block.id < BLOCKS)
-        × IsOpen out.old block.id
-        × (yes.id < BLOCKS)
-        × (no.id < BLOCKS)
-    }
-    ensures { Grew out.old out.new }
 {
-    let left = difference(out, count.high, count.low);
-    let test = mid::Test::Int {
-        cond: Cond::Uge,
-        w: Width::W64,
-        lhs: reg(left),
-        rhs: imm(count.least),
-    };
-    build::end(out, block, Term::Branch { test, yes, no });
-}
-
-impl Copy<'_> {
-    fn readable(&self) -> u64
-        requires { Named self.now }
-    {
-        below(self.v.words.len)
-    }
-
-    fn holding(&self) -> u64
-        requires { Named self.now }
-    {
-        self.readable() | self.readable() << HELD
-    }
-
-    /// What each block of the copy knows.
-    fn steady(&self) -> u64
-        requires { Named self.now }
-    {
-        let mut mask = self.holding();
-        for t in 0..self.v.tests.len {
-            if self.v.tests.of[t].row.is_none() {
-                mask |= 1 << (TESTED + t);
-            }
-        }
-        mask
-    }
-
-    fn bounded(&self, at: Line) -> u64
-        requires { Named self.now }
-    {
-        self.v.tests.bounded_at(at) << BOUNDED
-    }
-
-    fn claim(&self, plan: &mut Plan, block: Label, place: Place, mask: u64) {
-        claim(plan, block, place, self.set, mask);
-    }
-
-    /// Ends the block with test `t`.
-    fn measure(&self, out: &mut Func, plan: &mut Plan, block: Label, t: usize, yes: Label)
-        requires {
-            Named self.now
-            × Sized out.old
-            × EndsIn out.old
-            × (block.id < BLOCKS)
-            × IsOpen out.old block.id
-            × (t < MAX_TESTS)
-            × (yes.id < BLOCKS)
-        }
-        ensures { Grew out.old out.new }
-    {
-        let Test { written, words, .. } = self.v.tests.of[t];
-        let last = written.len.saturating_sub(1);
-        let start = lea(out, written.at.base, Index::None, 0);
-        let from = lea(out, words.at.base, words.at.index, words.at.disp);
-        let gap = difference(out, reg(start), reg(from));
-        let disp = written.at.disp.wrapping_add_unsigned(last);
-        let far = lea(out, Base::Reg { reg: gap }, written.at.index, disp);
-        let test = mid::Test::Int {
-            cond: Cond::Uge,
-            w: Width::W64,
-            lhs: reg(far),
-            rhs: imm(words.len as u64 + last as u64),
-        };
-        let no = self.fails[t];
-        build::end(out, block, Term::Branch { test, yes, no });
-        plan.claims[block.id as usize].measures = Some((TESTED + t) as u32);
-    }
-
-    /// The block that leaves a short run of turns to the loop as it is.
-    fn choose(&self, out: &mut Func, plan: &mut Plan)
-        requires { Named self.now × Sized out.old × EndsIn out.old }
-        ensures { Grew out.old out.new }
-    {
-        let block = self.v.blocks.list[0];
-        self.claim(plan, self.entry, Place::Before { block }, 0);
-        if self.v.count.least > 0 && !self.v.count.is_loaded {
-            return enough(out, self.entry, self.v.count, self.firsts[0], block);
-        }
-        build::start(out, self.entry);
-        build::end(out, self.entry, Term::Jump { to: self.firsts[0] });
-    }
-
-    /// Turns the edges that come into the loop to the block that chooses.
-    fn lead_in(&self, out: &mut Func)
-        requires {
-            Named self.now
-            × Sized out.old
-            × EndsIn out.old
-            × (self.now.f.now.nblocks ≤ out.old.nblocks)
-        }
-        ensures { Grew out.old out.new }
-    {
-        for b in 0..self.f.nblocks {
-            let block = Label { id: b as u32 };
-            if self.v.blocks.only(block) == 0 {
-                redirect(out, block, self.v.blocks.list[0], self.entry);
-            }
-        }
-    }
-
-    /// The blocks that load the words and make the tests that hold for all turns.
-    fn guard(&self, out: &mut Func, plan: &mut Plan)
-        requires { Named self.now × Sized out.old × EndsIn out.old }
-        ensures { Grew out.old out.new }
-    {
-        let place = Place::Before {
-            block: self.v.blocks.list[self.v.blocks.start],
-        };
-        let first = self.tails[self.v.blocks.start];
-        let renewed = if self.v.in_place {
-            u32::MAX
-        } else {
-            self.v.renewed
-        };
-        let known = self.holding() & (self.readable() | (renewed as u64) << HELD);
-        self.claim(plan, first, place, known);
-        build::start(out, first);
-        for k in 0..self.v.words.len {
-            let (w, addr) = (self.v.words.of[k].w, self.v.words.of[k].at);
-            let dst = self.held[k];
-            if !has(renewed, k) {
-                build::push(out, Inst::Load { w, dst, addr });
-            }
-        }
-        let mut block = first;
-        let mut mask = self.holding();
-        for t in 0..self.v.tests.len {
-            if self.v.tests.of[t].row.is_none() {
-                mask |= 1 << (TESTED + t);
-                let next = self.passes[t];
-                self.claim(plan, next, place, mask);
-                self.measure(out, plan, block, t, next);
-                build::start(out, next);
-                block = next;
-            }
-        }
-        let to = self.names[self.v.blocks.start];
-        if self.v.count.is_loaded {
-            return end_by_count(out, block, self.v.count, to, self.v.blocks.list[0]);
-        }
-        build::end(out, block, Term::Jump { to });
-    }
-
-    /// The row, with a move for a load of a word that is held, and a move after a store to one.
-    fn put_row(&self, out: &mut Func, inst: Inst)
-        requires { Named self.now × Sized out.old }
-        ensures { Sized out.new × RowsStay out.old out.new × (out.old.ninsts ≤ out.new.ninsts) }
-    {
-        match inst {
-            Inst::Nop => {}
-            Inst::Load { w, dst, addr } => match self.v.words.at(w, addr) {
-                Some(k) if self.held[k].id == dst.id => {}
-                Some(k) => build::push(
-                    out,
-                    Inst::Move {
-                        dst,
-                        src: reg(self.held[k]),
-                    },
-                ),
-                None => build::push(out, inst),
-            },
-            Inst::Store { w, src, .. } => {
-                build::push(out, inst);
-                if let Some(k) = self.v.words.stored_by(self.f, &inst) {
-                    build::push(out, taken(w, self.held[k], src));
-                }
-            }
-            _ => build::push(out, inst),
-        }
-    }
-
-    /// The row as it is, and a move after a store to a word.
-    fn put_slow_row(&self, out: &mut Func, row: u32)
-        requires { Named self.now × Sized out.old × (row < self.now.f.now.ninsts) }
-        ensures { Sized out.new × RowsStay out.old out.new × (out.old.ninsts ≤ out.new.ninsts) }
-    {
-        let inst = self.f.insts[row as usize];
-        match inst {
-            Inst::Store { .. } => self.put_row(out, inst),
-            _ => edit::copy_insts(self.f, out, Run { first: row, len: 1 }),
-        }
-    }
-
-    /// The rest of block `k` from the row on, with its loads.
-    fn slow_rest(&self, out: &mut Func, new: Label, k: usize, row: u32)
-        requires {
-            Named self.now
-            × Sized out.old
-            × EndsIn out.old
-            × (new.id < BLOCKS)
-            × (k < self.now.v.now.blocks.len)
-        }
-        ensures { Grew out.old out.new }
-    {
-        let rows = self.v.blocks.rows(self.f, k);
-        let end = rows.first + rows.len;
-        build::start(out, new);
-        for at in row..end {
-            self.put_slow_row(out, at);
-        }
-        end_like(self.f, out, new, self.v.blocks.list[k]);
-    }
-
-    /// Turns the block's edges to the copies of its kind, and else to the tails.
-    fn lead_on(&self, out: &mut Func, block: Label, kind: Kind)
-        requires { Named self.now × Sized out.old × EndsIn out.old }
-        ensures { Grew out.old out.new }
-    {
-        if block.id as usize >= out.nblocks {
-            return;
-        }
-        for to in 0..self.v.blocks.len {
-            if kind == Kind::Fast && has(self.v.blocks.copied, to) {
-                redirect(out, block, self.v.blocks.list[to], self.names[to]);
-            } else if kind == Kind::First && has(self.v.firsts(), to) && to != self.v.blocks.start {
-                redirect(out, block, self.v.blocks.list[to], self.firsts[to]);
-            } else if kind == Kind::Tail && self.v.in_place && to == 0 {
-                redirect(out, block, self.v.blocks.list[to], self.firsts[to]);
-            } else if to == self.v.blocks.start || has(self.v.blocks.tails, to) {
-                redirect(out, block, self.v.blocks.list[to], self.tails[to]);
-            }
-        }
-    }
-
-    /// A copy of block `k` with its loads.
-    fn slow_block(&self, out: &mut Func, plan: &mut Plan, k: usize, kind: Kind)
-        requires {
-            Named self.now × Sized out.old × EndsIn out.old × (k < self.now.v.now.blocks.len)
-        }
-        ensures { Grew out.old out.new }
-    {
-        let new = if kind == Kind::First {
-            self.firsts[k]
-        } else {
-            self.tails[k]
-        };
-        let block = self.v.blocks.list[k];
-        let known = if self.v.in_place {
-            0
-        } else {
-            self.v.readable[k] as u64 | (self.v.held[k] as u64) << HELD
-        };
-        self.claim(plan, new, Place::Start { block }, known);
-        self.slow_rest(out, new, k, self.v.blocks.rows(self.f, k).first);
-        if has(self.v.short, k) && (new.id as usize) < out.nblocks {
-            redirect(out, new, self.v.blocks.list[0], self.firsts[0]);
-        }
-        self.lead_on(out, new, kind);
-    }
-
-    /// Makes the tests that stand before the row. Returns the block that goes on, and what it knows.
-    fn test_before(
-        &self,
-        out: &mut Func,
-        plan: &mut Plan,
-        at: (usize, u32),
-        now: (Label, u64),
-    ) -> (Label, u64)
-        requires {
-            Named self.now
-            × Sized out.old
-            × EndsIn out.old
-            × (at.0 < self.now.v.now.blocks.len)
-            × (now.0.id < BLOCKS)
-            × IsOpen out.old now.0.id
-        }
-        ensures { Grew out.old out.new × (result.0.id < BLOCKS) × IsOpen out.new result.0.id }
-    {
-        let (k, row) = at;
-        let (mut block, mut mask) = now;
-        let place = Place::Rest {
-            block: self.v.blocks.list[k],
-            row,
-        };
-        for t in 0..self.v.tests.len {
-            if self.v.tests.of[t].row == Some(row) {
-                mask |= 1 << (TESTED + t);
-                let (next, slow) = (self.passes[t], self.fails[t]);
-                self.claim(plan, next, place, mask | self.bounded(at));
-                let left = if self.v.in_place { 0 } else { self.holding() };
-                self.measure(out, plan, block, t, next);
-                if self.v.tests.is_first_at_row(t) {
-                    self.claim(plan, slow, place, left);
-                    self.slow_rest(out, slow, k, row);
-                    self.lead_on(out, slow, Kind::Tail);
-                }
-                build::start(out, next);
-                block = next;
-            }
-        }
-        (block, mask)
-    }
-
-    /// The first turn doesn't make test `t`, so no edge goes to its block.
-    fn leave_out(&self, plan: &mut Plan, t: usize)
-        requires { Named self.now × (t < MAX_TESTS) }
-    {
-        self.claim(plan, self.early[t], Place::Nowhere, 0);
-    }
-
-    /// The same in the first turn, which has loaded the words of `loaded` so far.
-    fn test_early(
-        &self,
-        out: &mut Func,
-        plan: &mut Plan,
-        at: (usize, u32),
-        loaded: u32,
-        now: Label,
-    ) -> Label
-        requires {
-            Named self.now
-            × Sized out.old
-            × EndsIn out.old
-            × (at.0 < self.now.v.now.blocks.len)
-            × (now.id < BLOCKS)
-            × IsOpen out.old now.id
-        }
-        ensures { Grew out.old out.new × (result.id < BLOCKS) × IsOpen out.new result.id }
-    {
-        let (k, row) = at;
-        let (mut block, mut mask) = (now, loaded as u64 | (loaded as u64) << HELD);
-        let place = Place::Rest {
-            block: self.v.blocks.list[k],
-            row,
-        };
-        for t in 0..self.v.tests.len {
-            let test = self.v.tests.of[t];
-            if test.row == Some(row) && !self.v.words.any_by(loaded, test.words) {
-                self.leave_out(plan, t);
-            } else if test.row == Some(row) {
-                mask |= 1 << (TESTED + t);
-                let next = self.early[t];
-                self.claim(plan, next, place, mask | self.bounded(at));
-                self.measure(out, plan, block, t, next);
-                build::start(out, next);
-                block = next;
-            }
-        }
-        block
-    }
-
-    /// A copy of block `k` that loads the words, and tests its writes if they stay in place.
-    fn first_block(&self, out: &mut Func, plan: &mut Plan, k: usize)
-        requires {
-            Named self.now × Sized out.old × EndsIn out.old × (k < self.now.v.now.blocks.len)
-        }
-        ensures { Grew out.old out.new }
-    {
-        if !self.v.in_place {
-            return self.slow_block(out, plan, k, Kind::First);
-        }
-        let block = self.v.blocks.list[k];
-        let rows = self.v.blocks.rows(self.f, k);
-        let (mut now, mut loaded) = (self.firsts[k], self.v.readable[k]);
-        let known = loaded as u64 | (loaded as u64) << HELD;
-        let known = known | self.bounded((k, rows.first));
-        self.claim(plan, now, Place::Start { block }, known);
-        build::start(out, now);
-        for row in rows.first..rows.first + rows.len {
-            now = self.test_early(out, plan, (k, row), loaded, now);
-            self.put_slow_row(out, row);
-            let line = Run { first: row, len: 1 };
-            loaded = self.v.words.known_after(self.f, line, Known::Owned, loaded);
-        }
-        end_like(self.f, out, now, block);
-        self.lead_on(out, now, Kind::First);
-    }
-
-    fn copy_block(&self, out: &mut Func, plan: &mut Plan, k: usize)
-        requires {
-            Named self.now × Sized out.old × EndsIn out.old × (k < self.now.v.now.blocks.len)
-        }
-        ensures { Grew out.old out.new }
-    {
-        let block = self.v.blocks.list[k];
-        let rows = self.v.blocks.rows(self.f, k);
-        let mut now = (self.names[k], self.steady());
-        let known = now.1 | self.bounded((k, rows.first));
-        self.claim(plan, now.0, Place::Start { block }, known);
-        build::start(out, now.0);
-        for row in rows.first..rows.first + rows.len {
-            now = self.test_before(out, plan, (k, row), now);
-            self.put_row(out, self.f.insts[row as usize]);
-        }
-        end_like(self.f, out, now.0, block);
-        self.lead_on(out, now.0, Kind::Fast);
-    }
-}
-
-pub fn new_block(out: &mut Func) -> Label
-    requires { Sized out.old × EndsIn out.old }
-    ensures { Grew out.old out.new × (result.id < BLOCKS) }
 {
-    build::label(out)
-}
-
-pub fn name_set(out: &mut Func, set: u32, names: &mut [Label; MAX_BLOCKS])
-    requires { Sized out.old × EndsIn out.old × Near names.old }
-    ensures { Grew out.old out.new × Near names.new }
 {
-    for k in 0..MAX_BLOCKS {
-        if has(set, k) {
-            names[k] = new_block(out);
-        }
-    }
-}
-
-/// Names a block for each test that is made in a turn, or for each other.
-fn name_arms(out: &mut Func, tests: &Tests, in_turn: bool, names: &mut [Label; MAX_TESTS])
-    requires { Sized out.old × EndsIn out.old × Near names.old × (tests.now.len ≤ MAX_TESTS) }
-    ensures { Grew out.old out.new × Near names.new }
 {
-    for t in 0..tests.len {
-        if tests.of[t].row.is_some() == in_turn {
-            names[t] = new_block(out);
-        }
-    }
-}
-
-/// Names one block for the tests before a row to leave by.
-fn name_slow(out: &mut Func, tests: &Tests, names: &mut [Label; MAX_TESTS])
-    requires { Sized out.old × EndsIn out.old × Near names.old × (tests.now.len ≤ MAX_TESTS) }
-    ensures { Grew out.old out.new × Near names.new }
 {
-    let mut last = ENTRY;
-    for t in 0..tests.len {
-        if tests.of[t].row.is_some() {
-            if tests.is_first_at_row(t) {
-                last = new_block(out);
-            }
-            names[t] = last;
-        }
-    }
-}
-
-/// Ends the block as `like` ends in the source.
-pub fn claim(plan: &mut Plan, block: Label, place: Place, set: Run, mask: u64) {
-    plan.claims[block.id as usize % BLOCKS] = Claim {
-        place,
-        set,
-        mask,
-        measures: None,
-    };
-}
-
-pub fn copy_block(f: &Func, out: &mut Func, blocks: &Blocks, k: usize, new: Label)
-    requires {
-        Good f.now
-        × Listed f.now blocks.now
-        × (k < blocks.now.len)
-        × Sized out.old
-        × EndsIn out.old
-        × (new.id < BLOCKS)
-    }
-    ensures { Grew out.old out.new }
 {
-    build::start(out, new);
-    edit::copy_insts(f, out, blocks.rows(f, k));
-    end_like(f, out, new, blocks.list[k]);
-}
-
-pub fn end_like(f: &Func, out: &mut Func, block: Label, like: Label)
-    requires {
-        Good f.now
-        × (like.id < f.now.nblocks)
-        × Sized out.old
-        × EndsIn out.old
-        × (block.id < BLOCKS)
-        × IsOpen out.old block.id
-    }
-    ensures { Grew out.old out.new }
 {
-    let term = edit::copy_term(f, out, f.blocks[like.id as usize].term);
-    build::end(out, block, term);
-}
-
-pub fn difference(out: &mut Func, lhs: Operand, rhs: Operand) -> Reg
-    requires { Sized out.old }
-    ensures { Sized out.new × RowsStay out.old out.new × (out.old.ninsts ≤ out.new.ninsts) }
 {
-    let dst = build::fresh(out, Class::Int);
-    let (op, s) = (BinOp::Sub, Size::S64);
-    let line = Inst::Bin {
-        op,
-        s,
-        dst,
-        lhs,
-        rhs,
-    };
-    build::push(out, line);
-    dst
-}
-
-fn lea(out: &mut Func, base: Base, index: Index, disp: i32) -> Reg
-    requires { Sized out.old }
-    ensures { Sized out.new × RowsStay out.old out.new × (out.old.ninsts ≤ out.new.ninsts) }
 {
-    let dst = build::fresh(out, Class::Int);
-    let addr = Addr { base, index, disp };
-    build::push(out, Inst::Lea { dst, addr });
-    dst
-}
-
-/// The line that gives `dst` what a store of the operand leaves in memory.
-fn taken(w: Width, dst: Reg, value: Operand) -> Inst {
-    match value {
-        Operand::Reg { reg: src } => Inst::Zext { from: w, dst, src },
-        Operand::Imm { bits } => Inst::Move {
-            dst,
-            src: imm(word::low(w, bits)),
-        },
-    }
-}
-
-fn put_facts(plan: &mut Plan, v: &Version, held: &[Reg; MAX_WORDS], first: usize)
-    requires {
-        (v.now.words.len ≤ MAX_WORDS) × (v.now.tests.len ≤ MAX_TESTS) × (first + ALL ≤ FACTS)
-    }
 {
-    for k in 0..ALL {
-        plan.facts[first + k] = Fact::Nothing;
-    }
-    for k in 0..v.words.len {
-        let (w, at) = (v.words.of[k].w, v.words.of[k].at);
-        plan.facts[first + k] = Fact::Readable { w, at };
-        plan.facts[first + HELD + k] = Fact::Held { w, at, by: held[k] };
-    }
-    for t in 0..v.tests.len {
-        let Test { written, words, .. } = v.tests.of[t];
-        plan.facts[first + TESTED + t] = Fact::Apart {
-            at: written.at,
-            len: written.len,
-            from: words.at,
-            span: words.len,
-        };
-        if let Some(bound) = v.tests.of[t].bound {
-            let (of, top) = (bound.index, bound.top);
-            plan.facts[first + BOUNDED + t] = Fact::Most { of, top };
-        }
-    }
-}
-
-/// Writes the second version of one loop, whose facts go from `first` on.
-pub fn write_one<'a>(f: &'a Func, out: &mut Func, plan: &mut Plan, v: &'a Version, first: usize)
-    requires {
-        Good f.now
-        × Chosen_ f.now v.now
-        × Sized out.old
-        × EndsIn out.old
-        × (f.now.nblocks ≤ out.old.nblocks)
-        × (first + ALL ≤ FACTS)
-    }
-    ensures { Grew out.old out.new }
 {
-    let mut held = [Reg { id: 0 }; MAX_WORDS];
-    for k in 0..v.words.len {
-        held[k] = if v.in_place {
-            v.words.of[k].own
-        } else {
-            build::fresh(out, v.words.of[k].class)
-        };
-    }
-    put_facts(plan, v, &held, first);
-    // A block that goes on with a block of the source comes after those that lead to it.
-    let (mut names, mut tails) = ([ENTRY; MAX_BLOCKS], [ENTRY; MAX_BLOCKS]);
-    let (mut passes, mut fails) = (
-        [ENTRY; MAX_TESTS],
-        [v.blocks.list[v.blocks.start]; MAX_TESTS],
-    );
-    name_set(out, v.blocks.copied, &mut names);
-    name_set(out, v.blocks.tails, &mut tails);
-    let mut firsts = [ENTRY; MAX_BLOCKS];
-    name_set(out, v.firsts(), &mut firsts);
-    name_arms(out, &v.tests, true, &mut passes);
-    let mut early = [ENTRY; MAX_TESTS];
-    if v.in_place {
-        name_arms(out, &v.tests, true, &mut early);
-    }
-    name_slow(out, &v.tests, &mut fails);
-    name_set(out, 1 << v.blocks.start, &mut tails);
-    let entry = new_block(out);
-    name_arms(out, &v.tests, false, &mut passes);
-    let set = Run {
-        first: first as u32,
-        len: ALL as u32,
-    };
-    let copy = Copy {
-        f,
-        v,
-        set,
-        held,
-        names,
-        tails,
-        firsts,
-        entry,
-        passes,
-        fails,
-        early,
-    };
-    copy.lead_in(out);
-    copy.choose(out, plan);
-    copy.guard(out, plan);
-    for k in 0..v.blocks.len {
-        if has(v.firsts(), k) {
-            copy.first_block(out, plan, k);
-        }
-        if has(v.blocks.copied, k) {
-            copy.copy_block(out, plan, k);
-        }
-        if has(v.blocks.tails, k) {
-            copy.slow_block(out, plan, k, Kind::Tail);
-        }
-    }
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};

@@ -1,41 +1,41 @@
+
+
+
+
+
+
+        Err(_) => 1,
+        Ok(status) => status,
+    always io { specs.Kept specs.AllExpected io.log }
+    always io { specs.Kept specs.AllExpected io.log }
+    ensures { result ≡ specs.contents }
+    File::rename("new", "out")?;
+    let _closed = file.close()?;
+    let mut file = File::create("new")?;
+    let mut rope = Rope::new();
+    match replace() {
+    Ok(0)
+    requires io { length io.old ≡ 0 }
+    rope
+    rope.push(vec![9]);
+    rope.push_run(Run::new(vec![7], 5000));
+    sparse_file::write_rope(&mut file, &contents())?;
+    }
+#![never_panics]
+#![targets("x86_64-linux")]
+#[never_panics]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Writes a file as the compiler writes an executable: under another name, with a hole, and then it renames it.
-
-#![targets("x86_64-linux")]
-#![never_panics]
-
+fn contents() -> Rope
+fn main() -> u8
+fn replace() -> io::Result<u8>
 use object::{Rope, Run};
 use std::fs::File;
 use std::io;
-
-fn contents() -> Rope
-    ensures { result ≡ specs.contents }
 {
-    let mut rope = Rope::new();
-    rope.push_run(Run::new(vec![7], 5000));
-    rope.push(vec![9]);
-    rope
+{
+{
 }
-
-fn replace() -> io::Result<u8>
-    requires io { length io.old ≡ 0 }
-    always io { specs.Kept specs.AllExpected io.log }
-{
-    let mut file = File::create("new")?;
-    sparse_file::write_rope(&mut file, &contents())?;
-    let _closed = file.close()?;
-    File::rename("new", "out")?;
-    Ok(0)
 }
-
-#[never_panics]
-fn main() -> u8
-    always io { specs.Kept specs.AllExpected io.log }
-{
-    match replace() {
-        Ok(status) => status,
-        Err(_) => 1,
-    }
 }

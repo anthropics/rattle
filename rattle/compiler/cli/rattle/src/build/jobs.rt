@@ -1,14 +1,305 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                return (position, read(stem, limits, &wanted, level, pool));
+            &alone
+            Input::Built(position, stem, limits, wanted) => {
+            Input::Source(parsed) => parsed,
+            let (exported, export) = Export::open(&format!("{stem}.rtg"), limits)?;
+            let (mut versions, object) = stored::Input::open(&format!("{stem}.rts"), limits, pool)?;
+            let (versions, bodies) = read_own(&format!("{stem}.rtb"), limits)?;
+            let (versions, object) = stored::Input::open(&format!("{stem}.rto"), limits, pool)?;
+            None
+            None
+            Ok(Compiled::Built(versions, object, None))
+            Ok(Compiled::Built(versions, object, Some(export)))
+            Ok(Compiled::BuiltBodies(versions, bodies))
+            panics_only_if { (job : _) × (workers : _) × J-Job.run-allows this-call job workers panic }
+            pool
+            size = size.saturating_add(module.source().as_str().len());
+            Some(export(&mut parsed.session, pool)?)
+            Some(Interfaces::open(stem)?)
+            versions.add_dependency(&exported);
+            }
+        && let Compiled::Built(versions, ..) | Compiled::BuiltBodies(versions, _) = &mut compiled
+        &cells,
+        (position, compile(&mut parsed.session, level, pool))
+        cells.push(Mutex::new(Some(job)));
+        Err((path, error)) => Err(format!("error: {}", messages::load_error(&path, &error))),
+        Err((path, error)) => Err(format!("error: {}", messages::load_error(&path, &error))),
+        Err(errors) => Err(render::errors(session, &errors)),
+        for module in self.session.modules() {
+        import(&mut parsed.session, &below);
+        interfaces.add_to(versions);
+        layouts.push(it.layouts.clone());
+        let alone = pool.alone();
+        let Exchange { mut parsed, below } = self;
+        let Finish { input, level } = self;
+        let interfaces = if listed.is_wanted {
+        let mut parsed = match input {
+        let mut size = 0usize;
+        let outcome = session.object(pool);
+        let own = if parsed.listed.is_wanted {
+        let pool = if parsed.session.is_small() {
+        let position = parsed.listed.position;
+        Level::Baseline => {
+        Level::Dev => {
+        Level::O3 => {
+        load_asked(&mut parsed.session, parsed.listed, pool)?;
+        Ok(()) => Ok(()),
+        Ok(()) => Ok(()),
+        Ok((parsed, own))
+        Ok(value) => Ok(value),
+        outputs.extend(output);
+        parsed.session.share_object_with(&parsed.listed.partners);
+        return Ok(Compiled::Code(worded(session, outcome)?));
+        return Ok(Opened::Built(listed, stem, interfaces));
+        self.session.items().added().len()
+        session.start_from(loaded);
+        size
+        types.push(it.types.clone());
+        { run_once(cell, pool) },
+        |cell|
+        }
+        }
+        }
+        }
+        } else {
+        } else {
+        } else {
+        };
+        };
+        };
+        };
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[unconfined]
+    #[unconfined]
+    'cells: for job in jobs {
+    'outputs: for output in pool.map(
+    (types, layouts)
+    ) {
+    /// any crate wants them.
+    /// Its position, its files' path, the limits that they have to record, and its interfaces if
+    /// Read from a file, for O3 to compile again.
+    /// Read from files. In a dev build, it has what the crate exports.
+    /// The bytes of its files.
+    /// Those of them that every dependent has too.
+    /// Those that come first, if other crates share them.
+    /// With its files' path, and its interfaces if any crate wants them.
+    /// With the ids that it has or names.
+    all.all(|(position, it)| session.has_dependency(position, &it.types, &it.layouts))
+    Built(&'a Crate<'a>, &'a str, Option<Interfaces>),
+    Built(usize, &'a str, CompilationConfig, Option<Interfaces>),
+    Built(Versions, stored::Input, Option<Export>),
+    BuiltBodies(Versions, Bodies),
+    Code(Object),
+    effort: EffortConfig,
+    effort: EffortConfig,
+    fn run(self, pool: &Pool) -> Self::Output;
+    for it in all {
+    if let Level::Baseline = level {
+    if let Some(interfaces) = wanted
+    if let Some(loaded) = &below.loaded {
+    if let Some(stem) = listed.built() {
+    let (bodies, wanted) = worded(session, outcome)?;
+    let (mut types, mut layouts) = (Vec::new(), Vec::new());
+    let (types, layouts) = by_kind(&below.all);
+    let (types, layouts) = by_kind(&below.given);
+    let (types, layouts) = by_kind(built);
+    let alone = pool.alone();
+    let job = cell.lock().take();
+    let layouts = Layouts::Made(worded(session, outcome)?);
+    let mut all = below.iter().enumerate();
+    let mut cells = Vec::new();
+    let mut compiled = read_code(stem, limits, level, pool)?;
+    let mut outputs = Vec::new();
+    let mut session = Box::new(session);
+    let mut session = new_session(Mode::OneShot, listed, limits, effort);
+    let outcome = session.bodies_in_program(pool);
+    let outcome = session.codegen_interface(if session.is_small() { &alone } else { pool });
+    let outcome = session.interface(pool);
+    let session = Session::new(mode, listed.name, limits, effort, Vec::new(), &[]);
+    let types = worded(session, outcome)?;
+    level: Level,
+    level: Level,
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    listed: &'a Crate<'a>,
+    listed: &Crate<'_>,
+    load(&mut session, listed, pool)?;
+    Loaded::new(&types, &layouts)
+    match level {
+    match outcome {
+    match session.load(&Disk, listed.path, pool) {
+    match session.load_asked(&Disk, listed.path, pool) {
+    mode: Mode,
+    Ok(compiled)
+    Ok(Compiled::ToOptimize(bodies, wanted))
+    Ok(Interfaces::made(types, layouts))
+    Ok(Opened::Source(Parsed { listed, session }))
+    outputs
+    panics_only_if { (job : _) × (workers : _) × J-Job.run-allows this-call job workers panic }
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    pub all: Vec<Interfaces>,
+    pub below: Below,
+    pub fn items(&self) -> usize {
+    pub fn run(self, pool: &Pool) -> Finished {
+    pub fn run(self, pool: &Pool) -> Result<(Parsed<'a>, Option<Interfaces>), String> {
+    pub fn size(&self) -> usize {
+    pub given: Vec<Interfaces>,
+    pub input: Input<'a>,
+    pub level: Level,
+    pub listed: &'a Crate<'a>,
+    pub loaded: Option<Loaded>,
+    pub parsed: Parsed<'a>,
+    requires never_panics { (call : _) (job : _) (workers : _) → J-Job.run-allows call job workers panic → ⊥ }
+    scratches: Scratches,
+    session
+    session.join_build(types, &layouts);
+    session.set_debug_assertions(listed.has_debug_assertions);
+    session.set_edition(listed.edition);
+    session.set_features(listed.features.clone());
+    session.set_interfaces(types);
+    session.set_layouts(&layouts);
+    session.set_may_be_library(listed.is_library);
+    session.set_variables(listed.variables.clone());
+    session.share_scratches(scratches);
+    session: Box<Session>,
+    Some(job?.run(pool))
+    Source(Parsed<'a>),
+    Source(Parsed<'a>),
+    stem: &str,
+    stem: &str,
+    ToOptimize(Bodies, Vec<ItemId>),
+    type Output: Send + Drop;
+    wanted: &Option<Interfaces>,
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[unconfined]
+#[unconfined]
+#[unconfined]
+#[unconfined]
+#[unconfined]
+) -> Box<Session> {
+) -> Result<Compiled, String> {
+) -> Result<Compiled, String> {
+) -> Result<Opened<'a>, String> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What a build does with each crate.
-
-use super::crates::{Crate, Interfaces};
-use crate::bodies::read_own;
+/// A crate's dependencies stay the same ones.
+/// A crate's position, and what came of it.
+/// Checks a crate's bodies, or reads its code.
+/// Takes the interfaces of a crate's dependencies, and gives its own if any crate wants them.
+/// The interfaces of a crate's dependencies.
+/// Work that owns its input. Unlike one of `parallel`'s jobs, it has loops of its own.
+fn by_kind(all: &[Interfaces]) -> (Vec<Interface>, Vec<Layouts>) {
+fn compile(session: &mut Session, level: Level, pool: &Pool) -> Result<Compiled, String> {
+fn read(
+fn read_code(
+fn run_once<J: Job>(cell: &Mutex<Option<J>>, pool: &Pool) -> Option<J::Output>
+impl Finish<'_> {
+impl Parsed<'_> {
+impl<'a> Exchange<'a> {
+pub enum Compiled {
+pub enum Input<'a> {
+pub enum Opened<'a> {
+pub fn export(session: &mut Session, pool: &Pool) -> Result<Interfaces, String> {
+pub fn has_below(session: &Session, below: &[&Interfaces]) -> bool {
+pub fn import(session: &mut Session, below: &Below) {
+pub fn load(session: &mut Session, listed: &Crate<'_>, pool: &Pool) -> Result<(), String> {
+pub fn load_asked(session: &mut Session, listed: &Crate<'_>, pool: &Pool) -> Result<(), String> {
+pub fn load_built(built: &[Interfaces]) -> Option<Loaded> {
+pub fn new_session(
+pub fn open<'a>(
+pub fn run_all<J: Job>(jobs: Vec<J>, pool: &Pool) -> Vec<J::Output>
+pub fn worded<T>(session: &Session, outcome: Result<T, Vec<Diagnostic>>) -> Result<T, String> {
+pub struct Below {
+pub struct Exchange<'a> {
+pub struct Finish<'a> {
+pub struct Parsed<'a> {
+pub trait Job: Send + Drop {
+pub type Finished = (usize, Result<Compiled, String>);
 use base::ItemId;
 use cli::arguments::Level;
 use cli::exports::Export;
 use cli::{messages, render, stored};
+use crate::bodies::read_own;
 use driver::{Diagnostic, Loaded, Scratches, Session};
 use engine::Mode;
 use files::Disk;
@@ -19,323 +310,32 @@ use object::Object;
 use pool::Pool;
 use resolve::Interface;
 use std::sync::{Arc, Mutex};
-
-/// Work that owns its input. Unlike one of `parallel`'s jobs, it has loops of its own.
-pub trait Job: Send + Drop {
-    type Output: Send + Drop;
-
-    fn run(self, pool: &Pool) -> Self::Output;
-}
-
-#[never_panics]
-pub fn run_all<J: Job>(jobs: Vec<J>, pool: &Pool) -> Vec<J::Output>
-    requires never_panics { (call : _) (job : _) (workers : _) → J-Job.run-allows call job workers panic → ⊥ }
+use super::crates::{Crate, Interfaces};
 {
-    let mut cells = Vec::new();
-    'cells: for job in jobs {
-        cells.push(Mutex::new(Some(job)));
-    }
-
-    let mut outputs = Vec::new();
-    'outputs: for output in pool.map(
-        &cells,
-        |cell|
-            panics_only_if { (job : _) × (workers : _) × J-Job.run-allows this-call job workers panic }
-        { run_once(cell, pool) },
-    ) {
-        outputs.extend(output);
-    }
-    outputs
-}
-
-fn run_once<J: Job>(cell: &Mutex<Option<J>>, pool: &Pool) -> Option<J::Output>
-    panics_only_if { (job : _) × (workers : _) × J-Job.run-allows this-call job workers panic }
 {
-    let job = cell.lock().take();
-    Some(job?.run(pool))
 }
-
-#[derive(Drop)]
-pub struct Parsed<'a> {
-    pub listed: &'a Crate<'a>,
-    session: Box<Session>,
 }
-
-impl Parsed<'_> {
-    /// The bytes of its files.
-    #[never_panics]
-    pub fn size(&self) -> usize {
-        let mut size = 0usize;
-        for module in self.session.modules() {
-            size = size.saturating_add(module.source().as_str().len());
-        }
-        size
-    }
-
-    #[never_panics]
-    pub fn items(&self) -> usize {
-        self.session.items().added().len()
-    }
 }
-
-#[derive(Drop)]
-pub enum Opened<'a> {
-    Source(Parsed<'a>),
-    /// With its files' path, and its interfaces if any crate wants them.
-    Built(&'a Crate<'a>, &'a str, Option<Interfaces>),
 }
-
-#[never_panics]
-#[unconfined]
-pub fn open<'a>(
-    listed: &'a Crate<'a>,
-    limits: CompilationConfig,
-    effort: EffortConfig,
-    scratches: Scratches,
-    pool: &Pool,
-) -> Result<Opened<'a>, String> {
-    if let Some(stem) = listed.built() {
-        let interfaces = if listed.is_wanted {
-            Some(Interfaces::open(stem)?)
-        } else {
-            None
-        };
-        return Ok(Opened::Built(listed, stem, interfaces));
-    }
-
-    let mut session = new_session(Mode::OneShot, listed, limits, effort);
-    session.share_scratches(scratches);
-    load(&mut session, listed, pool)?;
-    Ok(Opened::Source(Parsed { listed, session }))
 }
-
-#[never_panics]
-pub fn new_session(
-    mode: Mode,
-    listed: &Crate<'_>,
-    limits: CompilationConfig,
-    effort: EffortConfig,
-) -> Box<Session> {
-    let session = Session::new(mode, listed.name, limits, effort, Vec::new(), &[]);
-    let mut session = Box::new(session);
-    session.set_may_be_library(listed.is_library);
-    session.set_features(listed.features.clone());
-    session.set_debug_assertions(listed.has_debug_assertions);
-    session.set_edition(listed.edition);
-    session.set_variables(listed.variables.clone());
-    session
 }
-
-#[never_panics]
-#[unconfined]
-pub fn load(session: &mut Session, listed: &Crate<'_>, pool: &Pool) -> Result<(), String> {
-    match session.load(&Disk, listed.path, pool) {
-        Ok(()) => Ok(()),
-        Err((path, error)) => Err(format!("error: {}", messages::load_error(&path, &error))),
-    }
 }
-
-#[never_panics]
-#[unconfined]
-pub fn load_asked(session: &mut Session, listed: &Crate<'_>, pool: &Pool) -> Result<(), String> {
-    match session.load_asked(&Disk, listed.path, pool) {
-        Ok(()) => Ok(()),
-        Err((path, error)) => Err(format!("error: {}", messages::load_error(&path, &error))),
-    }
 }
-
-/// Takes the interfaces of a crate's dependencies, and gives its own if any crate wants them.
-#[derive(Drop)]
-pub struct Exchange<'a> {
-    pub parsed: Parsed<'a>,
-    pub below: Below,
 }
-
-/// The interfaces of a crate's dependencies.
-#[derive(Drop)]
-pub struct Below {
-    pub all: Vec<Interfaces>,
-    /// Those of them that every dependent has too.
-    pub given: Vec<Interfaces>,
-    /// Those that come first, if other crates share them.
-    pub loaded: Option<Loaded>,
 }
-
-impl<'a> Exchange<'a> {
-    #[never_panics]
-    #[unconfined]
-    pub fn run(self, pool: &Pool) -> Result<(Parsed<'a>, Option<Interfaces>), String> {
-        let Exchange { mut parsed, below } = self;
-        import(&mut parsed.session, &below);
-        parsed.session.share_object_with(&parsed.listed.partners);
-        load_asked(&mut parsed.session, parsed.listed, pool)?;
-        let own = if parsed.listed.is_wanted {
-            Some(export(&mut parsed.session, pool)?)
-        } else {
-            None
-        };
-        Ok((parsed, own))
-    }
 }
-
-#[never_panics]
-pub fn import(session: &mut Session, below: &Below) {
-    let (types, layouts) = by_kind(&below.all);
-    session.set_interfaces(types);
-    session.set_layouts(&layouts);
-
-    let (types, layouts) = by_kind(&below.given);
-    session.join_build(types, &layouts);
-    if let Some(loaded) = &below.loaded {
-        session.start_from(loaded);
-    }
 }
-
-/// A crate's dependencies stay the same ones.
-#[never_panics]
-pub fn has_below(session: &Session, below: &[&Interfaces]) -> bool {
-    let mut all = below.iter().enumerate();
-    all.all(|(position, it)| session.has_dependency(position, &it.types, &it.layouts))
 }
-
-#[never_panics]
-pub fn load_built(built: &[Interfaces]) -> Option<Loaded> {
-    let (types, layouts) = by_kind(built);
-    Loaded::new(&types, &layouts)
 }
-
-#[never_panics]
-fn by_kind(all: &[Interfaces]) -> (Vec<Interface>, Vec<Layouts>) {
-    let (mut types, mut layouts) = (Vec::new(), Vec::new());
-    for it in all {
-        types.push(it.types.clone());
-        layouts.push(it.layouts.clone());
-    }
-    (types, layouts)
 }
-
-#[never_panics]
-pub fn export(session: &mut Session, pool: &Pool) -> Result<Interfaces, String> {
-    let outcome = session.interface(pool);
-    let types = worded(session, outcome)?;
-
-    let alone = pool.alone();
-    let outcome = session.codegen_interface(if session.is_small() { &alone } else { pool });
-    let layouts = Layouts::Made(worded(session, outcome)?);
-    Ok(Interfaces::made(types, layouts))
 }
-
-/// Checks a crate's bodies, or reads its code.
-#[derive(Drop)]
-pub struct Finish<'a> {
-    pub input: Input<'a>,
-    pub level: Level,
 }
-
-#[derive(Drop)]
-pub enum Input<'a> {
-    Source(Parsed<'a>),
-    /// Its position, its files' path, the limits that they have to record, and its interfaces if
-    /// any crate wants them.
-    Built(usize, &'a str, CompilationConfig, Option<Interfaces>),
 }
-
-/// A crate's position, and what came of it.
-pub type Finished = (usize, Result<Compiled, String>);
-
-#[derive(Drop)]
-pub enum Compiled {
-    Code(Object),
-    /// With the ids that it has or names.
-    ToOptimize(Bodies, Vec<ItemId>),
-    /// Read from files. In a dev build, it has what the crate exports.
-    Built(Versions, stored::Input, Option<Export>),
-    /// Read from a file, for O3 to compile again.
-    BuiltBodies(Versions, Bodies),
 }
-
-impl Finish<'_> {
-    #[never_panics]
-    #[unconfined]
-    pub fn run(self, pool: &Pool) -> Finished {
-        let Finish { input, level } = self;
-        let mut parsed = match input {
-            Input::Source(parsed) => parsed,
-            Input::Built(position, stem, limits, wanted) => {
-                return (position, read(stem, limits, &wanted, level, pool));
-            }
-        };
-
-        let position = parsed.listed.position;
-        let alone = pool.alone();
-        let pool = if parsed.session.is_small() {
-            &alone
-        } else {
-            pool
-        };
-        (position, compile(&mut parsed.session, level, pool))
-    }
 }
-
-#[never_panics]
-#[unconfined]
-fn read(
-    stem: &str,
-    limits: CompilationConfig,
-    wanted: &Option<Interfaces>,
-    level: Level,
-    pool: &Pool,
-) -> Result<Compiled, String> {
-    let mut compiled = read_code(stem, limits, level, pool)?;
-    if let Some(interfaces) = wanted
-        && let Compiled::Built(versions, ..) | Compiled::BuiltBodies(versions, _) = &mut compiled
-    {
-        interfaces.add_to(versions);
-    }
-    Ok(compiled)
 }
-
-#[never_panics]
-#[unconfined]
-fn read_code(
-    stem: &str,
-    limits: CompilationConfig,
-    level: Level,
-    pool: &Pool,
-) -> Result<Compiled, String> {
-    match level {
-        Level::Baseline => {
-            let (versions, object) = stored::Input::open(&format!("{stem}.rto"), limits, pool)?;
-            Ok(Compiled::Built(versions, object, None))
-        }
-        Level::Dev => {
-            let (mut versions, object) = stored::Input::open(&format!("{stem}.rts"), limits, pool)?;
-            let (exported, export) = Export::open(&format!("{stem}.rtg"), limits)?;
-            versions.add_dependency(&exported);
-            Ok(Compiled::Built(versions, object, Some(export)))
-        }
-        Level::O3 => {
-            let (versions, bodies) = read_own(&format!("{stem}.rtb"), limits)?;
-            Ok(Compiled::BuiltBodies(versions, bodies))
-        }
-    }
 }
-
-#[never_panics]
-fn compile(session: &mut Session, level: Level, pool: &Pool) -> Result<Compiled, String> {
-    if let Level::Baseline = level {
-        let outcome = session.object(pool);
-        return Ok(Compiled::Code(worded(session, outcome)?));
-    }
-    let outcome = session.bodies_in_program(pool);
-    let (bodies, wanted) = worded(session, outcome)?;
-    Ok(Compiled::ToOptimize(bodies, wanted))
 }
-
-#[never_panics]
-pub fn worded<T>(session: &Session, outcome: Result<T, Vec<Diagnostic>>) -> Result<T, String> {
-    match outcome {
-        Ok(value) => Ok(value),
-        Err(errors) => Err(render::errors(session, &errors)),
-    }
+}
+}
 }

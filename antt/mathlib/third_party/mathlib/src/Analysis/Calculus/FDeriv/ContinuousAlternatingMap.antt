@@ -1,634 +1,634 @@
--- Copyright (c) 2025 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
---
--- # Derivatives of operations on continuous alternating maps
---
--- In this file we prove formulas for the derivatives of
---
--- - `ContinuousAlternatingMap.comp_continuous_linear_map`, the pullback of a continuous alternating
---   map along a continuous linear map;
--- - application of a `ContinuousAlternatingMap` as a function of both the map and the vectors.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        (λ (a : ContinuousAlternatingMap 𝕜 G H ι). a.to_continuous_multilinear_map)
+                        (𝓝 𝟘)
+                      Filter.comap
+                      IsEmbedding-to_continuous_multilinear_map.to_is_inducing' 𝟘)
+                      ≤ F)
+                    (IsInducing.nhds-eq-comap
+                    (Std.le_refl (Filter.comap (λ a. a.to_continuous_multilinear_map) (𝓝 𝟘)))))
+                    (λ F.
+                    (⟦ fderiv 𝕜 (g i) x ⟧ dx)))
+                  ContinuousAlternatingMap.to_continuous_linear_map_apply (f x) (λ x'. g x' x) i
+                  ContinuousAlternatingMap.to_continuous_linear_map_apply)))
+                  subst⁻¹
+                (fun_ext λ i.
+                (fun_ext λ i. rw (ContinuousLinearMap.comp_apply,
+                (HasStrictFDerivAt.iff_IsLittleOTvs.0 h)),
+                (LinearMap.IsBigOTvs-rev_comp (to_continuous_multilinear_map_clm 𝕜).to_linear_map (
+                ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i
+                ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i
+                ∘L ContinuousLinearMap.fst 𝕜 (ContinuousAlternatingMap 𝕜 G H ι) (F →L⟨ 𝕜 ⟩ G)
+                ∘L ContinuousLinearMap.snd 𝕜 (ContinuousAlternatingMap 𝕜 G H ι) (F →L⟨ 𝕜 ⟩ G))
+                ∘L fderiv 𝕜 (g i) x)
+                ∘L fderiv_within 𝕜 (g i) s x)
+              (ContinuousLinearMap.has_strict_fderiv_at (to_continuous_multilinear_map_clm 𝕜))
+              (ContinuousLinearMap.has_strict_fderiv_at (to_continuous_multilinear_map_clm 𝕜)))
+              (fg.0.to_continuous_multilinear_map, λ _. fg.1))
+              (HasStrictFDerivAt.pi.1 λ _. HasStrictFDerivAt.id fg.1)))
+              (λ (i : ι).
+              (λ (i : ι).
+              + fderiv_comp_continuous_linear_map fg.0 fg.1
+              ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i ∘L g' i)
+              ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i ∘L g' i)
+              ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i ∘L g' i)
+              dx
+              dx
+              IsBigOTvs.trans_IsLittleOTvs
+              ⦃gG = ContinuousMultilinearMap.normed_add_comm_group' ⦃ftι = val⦄⦄
+              ⦃n𝕜F = normed_space ⦃ftι = val⦄⦄
+              ⦃n𝕜G = ContinuousMultilinearMap.normed_space' ⦃ftι = val⦄⦄ x
+            ((λ a. a.to_continuous_multilinear_map) ∘ f)
+            (comp_continuous_linear_map_clm fg.1
+            (ContinuousAlternatingMap.to_continuous_multilinear_map_clm 𝕜))
+            (ContinuousAlternatingMap.to_continuous_multilinear_map_clm 𝕜))
+            (ContinuousAlternatingMap.to_continuous_multilinear_map_clm 𝕜))
+            (ContinuousMultilinearMap.HasStrictFDerivAt-comp_continuous_linear_map
+            (ContinuousMultilinearMap.linear_deriv f.to_continuous_multilinear_map x)
+            (ContinuousMultilinearMap.linear_deriv f.to_continuous_multilinear_map x)
+            (ContinuousMultilinearMap.linear_deriv f.to_continuous_multilinear_map x)
+            (HasStrictFDerivAt.prod_map fg
+            (to_continuous_multilinear_map_clm 𝕜 ∘L f')
+            (λ fg. comp_continuous_linear_map fg.0 fg.1)
+            + ContinuousAlternatingMap.fderiv_comp_continuous_linear_map (f x) (g x) ∘L g')
+            + ContinuousAlternatingMap.fderiv_comp_continuous_linear_map (f x) (g x) ∘L g')
+            + ContinuousAlternatingMap.fderiv_comp_continuous_linear_map (f x) (g x) ∘L g')
+            + ∑ λ (i : ι).
+            + ∑ λ (i : ι).
+            + ∑ λ (i : ι).
+            ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i
+            ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i
+            ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i
+            ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i
+            Differentiable.apply
+            fg
+            HasStrictFDerivAt.comp ⦃gF = normed_add_comm_group ⦃ftι = val⦄⦄
+            s x
+            x
+            x
+            x
+            ∘L fderiv 𝕜 (g i) x
+            ∘L fderiv 𝕜 (g i) x)
+            ∘L fderiv_within 𝕜 (g i) s x
+            ∘L fderiv_within 𝕜 (g i) s x)
+            ∘L fderiv_within 𝕜 g s x
+            ∙ ap (λ h. ∑ h)
+            ∙ ap (λ h. ∑ h)
+            ⟦ f x ⟧ (Function.update (λ x'. g x' x) i (⟦ fderiv_within 𝕜 (g i) s x ⟧ dx))
+            ⟦ f ⟧
+            ⟦ f ⟧
+            ⟦ f ⟧
+          (ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L f'
+          (ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L f'
+          (ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L f'
+          (ContinuousAlternatingMap.comp_continuous_linear_map_clm (g x) ∘L f'
+          (ContinuousAlternatingMap.comp_continuous_linear_map_clm (g x) ∘L f'
+          (ContinuousAlternatingMap.comp_continuous_linear_map_clm (g x) ∘L f'
+          (ContinuousAlternatingMap.HasStrictFDerivAt-comp_continuous_linear_map (f x, g x)))
+          (ContinuousAlternatingMap.HasStrictFDerivAt-comp_continuous_linear_map (f x, g x)))
+          (ContinuousLinearMap.has_fderiv_at
+          (ContinuousLinearMap.has_fderiv_at
+          (ContinuousLinearMap.has_strict_fderiv_at
+          (DifferentiableWithinAt.has_fderiv_within_at hf)
+          (DifferentiableWithinAt.has_fderiv_within_at hf)
+          (DifferentiableWithinAt.has_fderiv_within_at hg))
+          (has_fderiv_within_at hg))
+          (sum_apply Finset.univ
+          (sum_apply Finset.univ
+          (unfold ContinuousAlternatingMap.apply ContinuousLinearMap.comp DFunLike.coe in refl)
+          (λ h. HasStrictFDerivAt.iff_IsLittleOTvs.1 (
+          (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x))
+          (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x))
+          (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x))
+          (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x))
+          (λ x. ⟦ f x ⟧ λ x''. g x'' x)
+          (λ x. ⟦ f x ⟧ λ x''. g x'' x)
+          (λ x. ⟦ f x ⟧ λ x''. g x'' x)
+          (∑ λ (i : ι).
+          (∑ λ (i : ι).
+          + ContinuousAlternatingMap.fderiv_comp_continuous_linear_map (f x) (g x)
+          + ContinuousAlternatingMap.fderiv_comp_continuous_linear_map (f x) (g x) ∘L fderiv 𝕜 g x
+          + ∑ λ (i : ι).
+          + ∑ λ (i : ι).
+          + ∑ λ (i : ι).
+          + ∑ λ (i : ι). ⟦ f x ⟧ (Function.update (λ x'. g x' x) i (⟦ fderiv 𝕜 (g i) x ⟧ dx))
+          Differentiable.ContinuousAlternatingMap-apply (Differentiable.const f)
+          dx
+          dx
+          HasStrictFDerivAt.comp fg
+          hf)
+          hf)
+          hf)
+          s x
+          s x
+          s x
+          x
+          x
+          x
+          x
+          λ i. DifferentiableWithinAt.has_fderiv_within_at (hg i))
+          λ i. has_fderiv_within_at (hg i))
+          ↔ HasStrictFDerivAt f f' x
+          ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ (has_fderiv_at hf) (has_fderiv_at hg))
+          ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ (has_fderiv_within_at hf)
+          ⦃dι = λ a b. Classical.prop_decidable _⦄ (has_fderiv_at hf) λ i. has_fderiv_at (hg i))
+          ⦃dι = λ a b. Classical.prop_decidable _⦄ (has_fderiv_within_at hf)
+        (comp x
+        (comp x
+        (DifferentiableAt.has_fderiv_at hf) (DifferentiableAt.has_fderiv_at hg))
+        (fg : ContinuousAlternatingMap 𝕜 G H ι × (F →L⟨ 𝕜 ⟩ G))
+        (HasFDerivAt.comp-HasFDerivWithinAt x
+        (HasFDerivWithinAt.continuous_alternating_map_comp_continuous_linear_map
+        (HasFDerivWithinAt.ContinuousAlternatingMap-apply
+        (HasStrictFDerivAt.has_fderiv_at
+        (HasStrictFDerivAt.has_fderiv_at
+        (prod_mk hf hg)
+        (prod_mk hf hg)
+        (prod_mk hf hg)
+        ContinuousLinearMap.comp DFunLike.coe
+        ContinuousLinearMap.prod ContinuousLinearMap.prod_map ContinuousLinearMap.snd
+        ContinuousMultilinearMap.comp_continuous_linear_map_l DFunLike.coe Function.prod
+        ContinuousMultilinearMap.has_strict_fderiv_at f.to_continuous_multilinear_map x
+        fderiv_comp_continuous_linear_map lift_clm to_continuous_multilinear_map_clm
+        HasFDerivAt.continuous_alternating_map_comp_continuous_linear_map ⦃ftι = i⦄
+        HasFDerivAt.ContinuousAlternatingMap-apply ⦃ftι = t⦄
+        HasFDerivWithinAt.continuous_alternating_map_comp_continuous_linear_map ⦃ftι = fi⦄
+        HasFDerivWithinAt.ContinuousAlternatingMap-apply ⦃ftι = t⦄
+        HasStrictFDerivAt-to_continuous_multilinear_map-comp_iff.0 (
+        HasStrictFDerivAtᵖ LinearMap.fst LinearMap.prod LinearMap.snd
+        hg
+        hg
+        hg
+        hs
+        hs
+        nonempty_elim (Nonempty.fintype ι) λ val.
+        to_continuous_multilinear_map_linear ContinuousLinearMap.comp ContinuousLinearMap.fst
+        {E : Type ℓ₃} ⦃cE : Coded E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
+        {F : Type ℓ₃} ⦃cF : Coded F⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
+        {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 G H ι} {x : E}
+        λ i. Differentiable.unfold (hg i) x
+        λ i. DifferentiableAt.has_fderiv_at (hg i))
+        λ i. DifferentiableOn.unfold (hg i) x hx
+        → HasFDerivAt
+        → HasFDerivWithinAt
+        → HasStrictFDerivAt
+        → HasStrictFDerivAt
+        → HasStrictFDerivAt
+        ≡ ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L fderiv 𝕜 f x
+        ≡ ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L fderiv_within 𝕜 f s x
+        ≡ ContinuousAlternatingMap.comp_continuous_linear_map_clm (g x) ∘L fderiv 𝕜 f x
+        ≡ ContinuousAlternatingMap.comp_continuous_linear_map_clm (g x) ∘L fderiv_within 𝕜 f s x
+        ≡ ⟦ ⟦ fderiv 𝕜 f x ⟧ dx ⟧ (λ x'. g x' x)
+        ≡ ⟦ ⟦ fderiv_within 𝕜 f s x ⟧ dx ⟧ (λ x'. g x' x)
+        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
+        ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄
+        ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄
+        ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃finι : Finite ι⦄ {f : E → ContinuousAlternatingMap 𝕜 G H ι}
+        ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
+      (f : ContinuousAlternatingMap 𝕜 E F ι)
+      (f : ContinuousAlternatingMap 𝕜 E F ι) where
+      (hf : DifferentiableAt 𝕜 f x) (hg : (i : ι) → DifferentiableAt 𝕜 (g i) x)
+      (hf : DifferentiableAt 𝕜 f x) (hg : (i : ι) → DifferentiableAt 𝕜 (g i) x)
+      (hf : DifferentiableAt 𝕜 f x) (hg : (i : ι) → DifferentiableAt 𝕜 (g i) x) (dx : E)
+      (hf : DifferentiableAt 𝕜 f x) (hg : DifferentiableAt 𝕜 g x)
+      (hf : DifferentiableOn 𝕜 f s) (hg : (i : ι) → DifferentiableOn 𝕜 (g i) s)
+      (hf : DifferentiableWithinAt 𝕜 f s x) (hg : (i : ι) → DifferentiableWithinAt 𝕜 (g i) s x)
+      (hf : DifferentiableWithinAt 𝕜 f s x) (hg : (i : ι) → DifferentiableWithinAt 𝕜 (g i) s x)
+      (hf : DifferentiableWithinAt 𝕜 f s x) (hg : (i : ι) → DifferentiableWithinAt 𝕜 (g i) s x)
+      (hf : DifferentiableWithinAt 𝕜 f s x) (hg : DifferentiableWithinAt 𝕜 g s x)
+      (hg : (i : ι) → Differentiable 𝕜 (g i))
+      (hg : (i : ι) → HasFDerivWithinAt (g i) (g' i) s x)
+      (hg : DifferentiableWithinAt 𝕜 g s x) (hs : UniqueDiffWithinAt 𝕜 s x)
+      (hg : HasFDerivWithinAt g g' s x)
+      (hg : HasStrictFDerivAt g g' x)
+      (hs : UniqueDiffWithinAt 𝕜 s x)
+      (hs : UniqueDiffWithinAt 𝕜 s x) (dx : E)
+      ap (λ L. ⟦ L ⟧ dx) (fderiv-ContinuousAlternatingMap_apply hf hg)
+      ap (λ L. ⟦ L ⟧ dx) (fderiv_within-ContinuousAlternatingMap_apply hf hg hs)
+      apply, comp_continuous_linear_map_clm, lift_clm, to_continuous_multilinear_map_clm
+      apply, comp_continuous_linear_map_l
+      comp
+      comp x
+      comp x (ContinuousAlternatingMap.HasStrictFDerivAt-comp_continuous_linear_map (f x, g x))
+      comp_apply
+      comp_continuous_linear_map, comp_continuous_linear_mapₗ, to_continuous_linear_map,
+      ContinuousAlternatingMap.to_continuous_multilinear_map_clm ContinuousLinearMap.comp
+      ContinuousAlternatingMap.to_continuous_multilinear_map_clm ContinuousLinearMap.comp
+      ContinuousAlternatingMap.to_continuous_multilinear_map_clm ContinuousLinearMap.comp
+      ContinuousLinearMap.snd DFunLike.coe Function.prod LinearMap.prod LinearMap.snd
+      ContinuousLinearMap.snd DFunLike.coe Function.prod LinearMap.prod LinearMap.snd
+      ContinuousLinearMap.snd DFunLike.coe Function.prod LinearMap.prod LinearMap.snd
+      ContinuousMultilinearMap-apply
+      ContinuousMultilinearMap-apply
+      ContinuousMultilinearMap-apply
+      ContinuousMultilinearMap-apply
+      ContinuousMultilinearMap-apply
+      ContinuousMultilinearMap.apply DFunLike.coe
+      ContinuousMultilinearMap.apply DFunLike.coe
+      ContinuousMultilinearMap.apply DFunLike.coe
+      differentiable_at, fderiv, has_fderiv_within_at
+      differentiable_within_at, fderiv_within
+      DifferentiableAt.ContinuousAlternatingMap-apply (Differentiable.unfold hf x)
+      DifferentiableWithinAt.ContinuousAlternatingMap-apply (DifferentiableOn.unfold hf x hx)
+      fderiv_comp_continuous_linear_map
+      fst, prod, prod_map, snd
+      h : ⦃t : Fintype ι⦄ → Differentiable 𝕜 ⟦ f ⟧
+      h =
+      has_fderiv_at, has_strict_fderiv_at
+      has_fderiv_at, has_strict_fderiv_at
+      HasFDerivAt.comp-HasFDerivWithinAt x
+      HasFDerivAt.continuous_alternating_map_comp_continuous_linear_map
+      HasFDerivAt.ContinuousAlternatingMap-apply (DifferentiableAt.has_fderiv_at hf)
+      HasFDerivAt.differentiable_at (
+      HasFDerivWithinAt.differentiable_within_at (
+      HasFDerivWithinAt.fderiv_within
+      HasFDerivWithinAt.fderiv_within
+      HasStrictFDerivAt-comp_continuous_linear_map
+      IsEmbedding-to_continuous_multilinear_map
+      linear_deriv
+      nonempty_elim (Nonempty.fintype ι) λ fi. HasFDerivWithinAt.differentiable_within_at (
+      nonempty_elim (Nonempty.fintype ι) λ i. HasFDerivAt.differentiable_at (
+      normed_add_comm_group', normed_space'
+      normed_add_comm_group, normed_space
+      to_continuous_linear_map_apply
+      to_continuous_multilinear_map_linear
+      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} (hf : Differentiable 𝕜 f)
+      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {s : Set E}
+      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {s : Set E} {x : E}
+      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {s : Set E} {x : E}
+      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {s : Set E} {x : E}
+      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {x : E}
+      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {x : E}
+      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {x : E}
+      {f : E → ContinuousAlternatingMap 𝕜 G H ι} {g : E → F →L⟨ 𝕜 ⟩ G} {s : Set E} {x : E}
+      {f : E → ContinuousAlternatingMap 𝕜 G H ι} {g : E → F →L⟨ 𝕜 ⟩ G} {x : E}
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆} ⦃cH : Coded H⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆} ⦃cH : Coded H⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆} ⦃cH : Coded H⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆} ⦃cH : Coded H⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆} ⦃cH : Coded H⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {g' : ι → E →L⟨ 𝕜 ⟩ F}
+      {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {g' : ι → E →L⟨ 𝕜 ⟩ F}
+      {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {g' : ι → E →L⟨ 𝕜 ⟩ F}
+      {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 G H ι} {g : E → F →L⟨ 𝕜 ⟩ G}
+      {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 G H ι} {g : E → F →L⟨ 𝕜 ⟩ G}
+      {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 G H ι} {g : E → F →L⟨ 𝕜 ⟩ G}
+      {g' : E →L⟨ 𝕜 ⟩ F →L⟨ 𝕜 ⟩ G} {s : Set E} {x : E} (hf : HasFDerivWithinAt f f' s x)
+      {g' : E →L⟨ 𝕜 ⟩ F →L⟨ 𝕜 ⟩ G} {x : E} (hf : HasFDerivAt f f' x) (hg : HasFDerivAt g g' x)
+      {g' : E →L⟨ 𝕜 ⟩ F →L⟨ 𝕜 ⟩ G} {x : E} (hf : HasStrictFDerivAt f f' x)
+      {s : Set E} {x : E} (hf : DifferentiableWithinAt 𝕜 f s x)
+      {s : Set E} {x : E} (hf : HasFDerivWithinAt f f' s x)
+      {x : E} (hf : DifferentiableAt 𝕜 f x) (hg : DifferentiableAt 𝕜 g x)
+      {x : E} (hf : HasFDerivAt f f' x) (hg : (i : ι) → HasFDerivAt (g i) (g' i) x)
+      {x : E} (hf : HasStrictFDerivAt f f' x) (hg : (i : ι) → HasStrictFDerivAt (g i) (g' i) x)
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      → Differentiable 𝕜 λ (x : E). ⟦ f x ⟧ λ x'. g x' x
+      → Differentiable 𝕜 ⟦ f ⟧
+      → DifferentiableAt 𝕜 (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x)) x
+      → DifferentiableAt 𝕜 (λ x. ⟦ f x ⟧ λ x''. g x'' x) x
+      → DifferentiableOn 𝕜 (λ x. ⟦ f x ⟧ λ x'. g x' x) s
+      → DifferentiableWithinAt 𝕜
+      → DifferentiableWithinAt 𝕜 (λ x. ⟦ f x ⟧ λ x''. g x'' x) s x
+      → fderiv 𝕜 (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x)) x
+      → fderiv 𝕜 (λ x. ⟦ f x ⟧ λ x''. g x'' x) x
+      → fderiv_within 𝕜 (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x)) s x
+      → fderiv_within 𝕜 (λ x. ⟦ f x ⟧ λ x''. g x'' x) s x
+      → HasFDerivAt
+      → HasFDerivAt
+      → HasFDerivWithinAt
+      → HasFDerivWithinAt
+      → HasStrictFDerivAt
+      → HasStrictFDerivAt
+      → ⟦ fderiv 𝕜 (λ x. ⟦ f x ⟧ λ x''. g x'' x) x ⟧ dx
+      → ⟦ fderiv_within 𝕜 (λ x. ⟦ f x ⟧ λ x''. g x'' x) s x ⟧ dx
+      ∙ add_apply (ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L fderiv 𝕜 f x)
+      ∙ add_apply (ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L fderiv_within 𝕜 f s x)
+      ∙ ap₂ (λ a b. a + b)
+      ∙ ap₂ (λ a b. a + b) refl
+      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      ⦃dι : DecidableEq ι⦄ {f : E → ContinuousAlternatingMap 𝕜 F G ι}
+      ⦃dι : DecidableEq ι⦄ {f : E → ContinuousAlternatingMap 𝕜 F G ι}
+      ⦃dι : DecidableEq ι⦄ {f : E → ContinuousAlternatingMap 𝕜 F G ι}
+      ⦃dι : DecidableEq ι⦄ {f : E → ContinuousAlternatingMap 𝕜 G H ι}
+      ⦃dι : DecidableEq ι⦄ {f : E → ContinuousAlternatingMap 𝕜 G H ι}
+      ⦃dι : DecidableEq ι⦄ {f : E → ContinuousAlternatingMap 𝕜 G H ι}
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃finι : Finite ι⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃finι : Finite ι⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃finι : Finite ι⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃finι : Finite ι⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃finι : Finite ι⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃ftι : Fintype ι⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃ftι : Fintype ι⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃ftι : Fintype ι⦄
+      ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄ ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃finι : Finite ι⦄
+      ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄ ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃finι : Finite ι⦄
+      ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄ ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃ftι : Fintype ι⦄
+      ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄ ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃ftι : Fintype ι⦄
+      ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄ ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃ftι : Fintype ι⦄
+    --
+    --
+    -- ### Derivative of a continuous alternating map applied to a tuple of vectors
+    -- ### Derivative of the pullback
+    -- as a function of both maps.
+    -- In this section we prove a formula for the derivative
+    -- In this section we prove the formula for the derivative D_xf(x; g_0(x), ..., g_n(x)).
+    -- of the pullback of a continuous alternating map along a continuous linear map,
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
+    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid, CommRing-to_comm_monoid,
+    Coded, El-mere, ap, ap₂, fun_ext, nonempty_elim, refl, subst⁻¹, ×_mere, Π_coded, Π_mere,
+    CommSemiring-to_semiring, DistribMulAction-to_mul_action, DivisionRing-to_ring,
+    ContinuousAlternatingMap, ContinuousAlternatingMap-add_comm_group,
+    ContinuousAlternatingMap-coded, ContinuousAlternatingMap-fun_like-coe,
+    ContinuousAlternatingMap-has_module
+    ContinuousAlternatingMap-normed_add_comm_group, ContinuousAlternatingMap-normed_space
+    ContinuousAlternatingMap-t2_space, ContinuousAlternatingMap-topological_space
+    ContinuousLinearMap-add, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like,
+    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-is_add_apply,
+    ContinuousLinearMap-is_zero_apply, EMetricSpace-metrizable_space, Filter-coded,
+    ContinuousLinearMap-to_normed_space, ContinuousLinearMap-to_seminormed_add_comm_group
+    ContinuousLinearMap-topological_space
+    ContinuousMultilinearMap-add_comm_group, ContinuousMultilinearMap-coded,
+    ContinuousMultilinearMap-has_module
+    ContinuousMultilinearMap-normed_add_comm_group', ContinuousMultilinearMap-normed_space'
+    ContinuousMultilinearMap-topological_space
+    DecidableEq, Finite, Finite-of_fintype, Fintype, Le-le-refl, PartialOrder-to_preorder,
+    Differentiable, DifferentiableAt, DifferentiableOn, DifferentiableWithinAt, HasFDerivAt,
+    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Module-to_distrib_mul_action,
+    Filter-partial_order, IsTopologicalAddGroup-to_continuous_add, MetricSpace-to_emetric_space,
+    has_fderiv_at x = ContinuousMultilinearMap.has_fderiv_at f.to_continuous_multilinear_map x
+    has_fderiv_within_at s x = HasFDerivAt.has_fderiv_within_at (has_fderiv_at x)
+    has_strict_fderiv_at x =
+    HasFDerivWithinAt, HasStrictFDerivAt, HasStrictFDerivAtᵖ, fderiv, fderiv_within
+    HasStrictFDerivAt-comp_continuous_linear_map fg =
+    HasStrictFDerivAt-to_continuous_multilinear_map-comp_iff {G} {H} ⦃gG⦄ ⦃n𝕜G⦄ {x} =
+    mul_zero_class_of_semiring, smul_comm_class_self, ∑◌
+    MulZeroClass-to_zero, NegZeroClass-to_zero, Pi-Function-has_module, Pi-add_comm_group,
+    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_seminormed_comm_ring,
+    NormedField-to_field, NormedField-to_normed_comm_ring, NormedSpace,
+    NormedSpace-to_is_bounded_smul, NormedSpace-to_module, Pi-normed_space,
+    Pi-has_module, Prod-add_comm_group, Prod-add_comm_monoid, Semifield-to_comm_semiring,
+    Pi-normed_add_comm_group, Prod-normed_add_comm_group
+    Pi-topological_space, Prod-topological_space, PseudoMetricSpace-to_uniform_space,
+    polynormable_space_of_is_normable_space
+    PolynormableSpace-continuous_smul, Prod-normed_space, RingHomIsometric-ids,
+    Preorder-to_le, Set, ◌∘◌
+    pub has_fderiv_at : (x : ι → E)
+    pub has_fderiv_within_at : (s : Set (ι → E)) (x : ι → E)
+    pub has_strict_fderiv_at : (x : ι → E)
+    pub HasStrictFDerivAt-comp_continuous_linear_map {ℓ₃ ℓ₄ ℓ₅} :
+    pub HasStrictFDerivAt-to_continuous_multilinear_map-comp_iff {ℓ₃ ℓ₄ ℓ₅} :
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
+    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
+    SeminormedRing-to_pseudo_metric_space, is_normable_space,
+    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
+    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space, ◌→L⟨◌⟩◌, ◌∘L◌,
+    unfolding comp_continuous_linear_map comp_continuous_linear_map_clm comp_continuous_linear_mapₗ
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding to_continuous_multilinear_map_clm to_continuous_multilinear_map_linear
+    where
+    {f : E → ContinuousAlternatingMap 𝕜 G H ι} {g : E → F →L⟨ 𝕜 ⟩ G} where
+    Σ_coded, 𝟘, ◌+◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
+    ⦃cE : Coded E⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄
+    ⦃cE : Coded E⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆}
+    ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
+    ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
+    ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ where
+    ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
+    𝓝◌
+  continuous_alternating_map_comp_continuous_linear_map {f} {g} {x} hf hg =
+  continuous_alternating_map_comp_continuous_linear_map {f} {g} {x} hf hg =
+  continuous_alternating_map_comp_continuous_linear_map {f} {g} {x} hf hg =
+  continuous_alternating_map_comp_continuous_linear_map {ι} hf hg =
+  continuous_alternating_map_comp_continuous_linear_map {ι} hf hg =
+  ContinuousAlternatingMap-apply hf hg = fold λ x hx.
+  ContinuousAlternatingMap-apply hf hg = fold λ x.
+  ContinuousAlternatingMap-apply {ι} hf hg = nonempty_elim (Nonempty.fintype ι) λ t.
+  ContinuousAlternatingMap-apply {ι} hf hg = nonempty_elim (Nonempty.fintype ι) λ t.
+  ContinuousAlternatingMap-apply {𝕜} {x} hf hg =
+  ContinuousAlternatingMap-apply {𝕜} {x} hf hg =
+  ContinuousAlternatingMap-apply {𝕜} {x} hf hg =
+  differentiable {𝕜} {ι} f = nonempty_elim (Nonempty.fintype ι) λ t. h ⦃t = t⦄
+  fderiv-continuous_alternating_map_comp_continuous_linear_map hf hg = HasFDerivAt.fderiv (
+  fderiv-ContinuousAlternatingMap_apply hf hg = HasFDerivAt.fderiv (
+  fderiv-ContinuousAlternatingMap_apply_apply {f} {g} {x} hf hg dx =
+  fderiv_within-continuous_alternating_map_comp_continuous_linear_map hf hg hs =
+  fderiv_within-ContinuousAlternatingMap_apply hf hg hs =
+  fderiv_within-ContinuousAlternatingMap_apply_apply {f} {g} {s} {x} hf hg hs dx =
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : Type μ}
+  mod _ {ℓ₁ ℓ₂} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ where
+  pub continuous_alternating_map_comp_continuous_linear_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  pub continuous_alternating_map_comp_continuous_linear_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  pub continuous_alternating_map_comp_continuous_linear_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  pub continuous_alternating_map_comp_continuous_linear_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  pub continuous_alternating_map_comp_continuous_linear_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub differentiable {ℓ κ μ ν} :
+  pub fderiv-continuous_alternating_map_comp_continuous_linear_map :
+  pub fderiv-ContinuousAlternatingMap_apply :
+  pub fderiv-ContinuousAlternatingMap_apply_apply :
+  pub fderiv_within-continuous_alternating_map_comp_continuous_linear_map :
+  pub fderiv_within-ContinuousAlternatingMap_apply :
+  pub fderiv_within-ContinuousAlternatingMap_apply_apply :
+  pub from mathlib.Analysis.Asymptotics.Tvs.LinearMap use IsBigOTvs-rev_comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.ContinuousMultilinearMap use
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFDerivAt use ContinuousMultilinearMap-apply
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFDerivWithinAt use
+  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasStrictFDerivAt use
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use has_fderiv_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use has_fderiv_within_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivWithinAt use
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasStrictFDerivAt use has_fderiv_at, id
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt use comp, comp-HasFDerivWithinAt
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasStrictFDerivAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Const.Differentiable use const
+  pub from mathlib.Analysis.Calculus.FDeriv.ContinuousMultilinearMap.ContinuousMultilinearMap use
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold, «unfold»
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold, «unfold»
+  pub from mathlib.Analysis.Calculus.FDeriv.Defs.HasStrictFDerivAt use iff_IsLittleOTvs
+  pub from mathlib.Analysis.Calculus.FDeriv.Linear.ContinuousLinearMap use
+  pub from mathlib.Analysis.Calculus.FDeriv.Prod.Differentiable use apply
+  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt use prod_mk
+  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivWithinAt use prod_mk
+  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasStrictFDerivAt use pi, prod_map, prod_mk
+  pub from mathlib.Analysis.Normed.Module.Alternating.Basic.ContinuousAlternatingMap use
+  pub from mathlib.Analysis.Normed.Module.Multilinear.Basic.ContinuousMultilinearMap use
+  pub from mathlib.Logic.Function.Basic.Function use update
+  pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use
+  pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousAlternatingMap use
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+  pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap use
+  unfoldable pub from mathlib.Analysis.Normed.Module.Alternating.Basic.ContinuousAlternatingMap use
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, prod, snd
+  unfoldable pub from mathlib.Logic.Function.Defs.Function use prod
+  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousAlternatingMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Topology.ContinuousMultilinearMap use
+  unfolding ContinuousAlternatingMap.apply ContinuousAlternatingMap.to_continuous_linear_map
+  unfolding ContinuousAlternatingMap.apply ContinuousAlternatingMap.to_continuous_linear_map
+  unfolding ContinuousAlternatingMap.apply ContinuousAlternatingMap.to_continuous_linear_map
+  unfolding ContinuousAlternatingMap.apply ContinuousLinearMap.comp DFunLike.coe
+  unfolding ContinuousLinearMap.comp ContinuousLinearMap.fst ContinuousLinearMap.prod
+  unfolding ContinuousLinearMap.comp ContinuousLinearMap.fst ContinuousLinearMap.prod
+  unfolding ContinuousLinearMap.comp ContinuousLinearMap.fst ContinuousLinearMap.prod
+--
+--
+--
+--
+--   map along a continuous linear map;
+-- # Derivatives of operations on continuous alternating maps
+-- ### Differentiability of the pullback
+-- - `ContinuousAlternatingMap.comp_continuous_linear_map`, the pullback of a continuous alternating
+-- - application of a `ContinuousAlternatingMap` as a function of both the map and the vectors.
+-- along a continuous linear map is differentiable with respect to a parameter,
+-- Authors: Yury Kudryashov
+-- Copyright (c) 2025 Yury Kudryashov. All rights reserved.
+-- In this file we prove formulas for the derivatives of
+-- In this section we prove that the pullback of a continuous alternating map
+-- Modified by Anthropic, 2026-12-13
+-- provided that both maps are differentiable.
+-- Released under Apache 2.0 license as described in the file LICENSE.
 from mathlib.Algebra.BigOperators.Pi use sum_apply
 from mathlib.Algebra.Group.IsApply use add_apply
 from mathlib.Algebra.Module.Prod use Prod-has_module
-use mathlib.Analysis.Asymptotics.Tvs.IsBigOTvs
 from mathlib.Analysis.Calculus.FDeriv.Defs use
-    Differentiable, DifferentiableAt, DifferentiableOn, DifferentiableWithinAt, HasFDerivAt,
-    HasFDerivWithinAt, HasStrictFDerivAt, HasStrictFDerivAtᵖ, fderiv, fderiv_within
 from mathlib.Analysis.Calculus.TangentCone.Defs use UniqueDiffWithinAt
 from mathlib.Analysis.Normed.Group.Constructions use
-    Pi-normed_add_comm_group, Prod-normed_add_comm_group
 from mathlib.Analysis.Normed.Module.Alternating.Basic use
-    ContinuousAlternatingMap-normed_add_comm_group, ContinuousAlternatingMap-normed_space
 from mathlib.Analysis.Normed.Module.Multilinear.Basic use
-    ContinuousMultilinearMap-normed_add_comm_group', ContinuousMultilinearMap-normed_space'
 from mathlib.Analysis.Normed.Operator.Basic use
-    ContinuousLinearMap-to_normed_space, ContinuousLinearMap-to_seminormed_add_comm_group
 from mathlib.Analysis.Normed.Operator.NormedSpace use ContinuousLinearMap-to_normed_add_comm_group
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.Module.Alternating.Basic use
+from mathlib.Topology.Algebra.Module.Alternating.Topology use
+from mathlib.Topology.Algebra.Module.Multilinear.Basic use
+from mathlib.Topology.Algebra.Module.Multilinear.Topology use
+from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
+from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃}
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃}
+mod ContinuousLinearMap where
+mod ContinuousMultilinearMap where
+mod Function where
+mod LinearMap where
+pub mod ContinuousAlternatingMap where
+pub mod ContinuousAlternatingMap where
+pub mod ContinuousAlternatingMap where
+pub mod ContinuousAlternatingMap where
+pub mod Differentiable where
+pub mod Differentiable where
+pub mod DifferentiableAt where
+pub mod DifferentiableAt where
+pub mod DifferentiableAt where
+pub mod DifferentiableOn where
+pub mod DifferentiableOn where
+pub mod DifferentiableWithinAt where
+pub mod DifferentiableWithinAt where
+pub mod DifferentiableWithinAt where
+pub mod HasFDerivAt where
+pub mod HasFDerivAt where
+pub mod HasFDerivAt where
+pub mod HasFDerivWithinAt where
+pub mod HasFDerivWithinAt where
+pub mod HasFDerivWithinAt where
+pub mod HasStrictFDerivAt where
+pub mod HasStrictFDerivAt where
+pub mod HasStrictFDerivAt where
+use mathlib.Analysis.Asymptotics.Tvs.IsBigOTvs
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Core.Classical.Classical
 use mathlib.Core.Data.Order.Lemmas.Std
 use mathlib.Data.Fintype.Basic.Nonempty
 use mathlib.Data.Fintype.Defs.Finset
 use mathlib.Order.Filter.Defs.Filter
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
-    AddZero-to_zero, AddZeroClass-to_add_zero, CommMonoid-to_monoid, CommRing-to_comm_monoid,
-    CommSemiring-to_semiring, DistribMulAction-to_mul_action, DivisionRing-to_ring,
-    Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Module-to_distrib_mul_action,
-    MulZeroClass-to_zero, NegZeroClass-to_zero, Pi-Function-has_module, Pi-add_comm_group,
-    Pi-has_module, Prod-add_comm_group, Prod-add_comm_monoid, Semifield-to_comm_semiring,
-    Semiring-to_monoid, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    mul_zero_class_of_semiring, smul_comm_class_self, ∑◌
-from mathlib.Prelude.Analysis use
-    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_seminormed_comm_ring,
-    NormedField-to_field, NormedField-to_normed_comm_ring, NormedSpace,
-    NormedSpace-to_is_bounded_smul, NormedSpace-to_module, Pi-normed_space,
-    PolynormableSpace-continuous_smul, Prod-normed_space, RingHomIsometric-ids,
-    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedCommRing-to_seminormed_ring,
-    SeminormedRing-to_pseudo_metric_space, is_normable_space,
-    polynormable_space_of_is_normable_space
-from mathlib.Prelude.Base use
-    Coded, El-mere, ap, ap₂, fun_ext, nonempty_elim, refl, subst⁻¹, ×_mere, Π_coded, Π_mere,
-    Σ_coded, 𝟘, ◌+◌, ◌↔◌, ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, Finite, Finite-of_fintype, Fintype, Le-le-refl, PartialOrder-to_preorder,
-    Preorder-to_le, Set, ◌∘◌
-from mathlib.Prelude.Topology use
-    ContinuousLinearMap-add, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like,
-    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-is_add_apply,
-    ContinuousLinearMap-is_zero_apply, EMetricSpace-metrizable_space, Filter-coded,
-    Filter-partial_order, IsTopologicalAddGroup-to_continuous_add, MetricSpace-to_emetric_space,
-    Pi-topological_space, Prod-topological_space, PseudoMetricSpace-to_uniform_space,
-    TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space, ◌→L⟨◌⟩◌, ◌∘L◌,
-    𝓝◌
-from mathlib.Topology.Algebra.Module.Alternating.Basic use
-    ContinuousAlternatingMap, ContinuousAlternatingMap-add_comm_group,
-    ContinuousAlternatingMap-coded, ContinuousAlternatingMap-fun_like-coe,
-    ContinuousAlternatingMap-has_module
-from mathlib.Topology.Algebra.Module.Alternating.Topology use
-    ContinuousAlternatingMap-t2_space, ContinuousAlternatingMap-topological_space
-from mathlib.Topology.Algebra.Module.Multilinear.Basic use
-    ContinuousMultilinearMap-add_comm_group, ContinuousMultilinearMap-coded,
-    ContinuousMultilinearMap-has_module
-from mathlib.Topology.Algebra.Module.Multilinear.Topology use
-    ContinuousMultilinearMap-topological_space
-from mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap use
-    ContinuousLinearMap-topological_space
-from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
 use mathlib.Topology.Maps.Basic.IsInducing
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
-pub mod ContinuousAlternatingMap where
-  pub from mathlib.Analysis.Normed.Module.Alternating.Basic.ContinuousAlternatingMap use
-      normed_add_comm_group, normed_space
-  pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use
-      to_continuous_linear_map_apply
-  pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousAlternatingMap use
-      IsEmbedding-to_continuous_multilinear_map
-  unfoldable pub from mathlib.Analysis.Normed.Module.Alternating.Basic.ContinuousAlternatingMap use
-      fderiv_comp_continuous_linear_map
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Basic.ContinuousAlternatingMap use
-      comp_continuous_linear_map, comp_continuous_linear_mapₗ, to_continuous_linear_map,
-      to_continuous_multilinear_map_linear
-  unfoldable pub from mathlib.Topology.Algebra.Module.Alternating.Topology.ContinuousAlternatingMap use
-      apply, comp_continuous_linear_map_clm, lift_clm, to_continuous_multilinear_map_clm
-mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Calculus.FDeriv.Linear.ContinuousLinearMap use
-      has_fderiv_at, has_strict_fderiv_at
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp_apply
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      comp
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
-      fst, prod, prod_map, snd
-mod ContinuousMultilinearMap where
-  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.ContinuousMultilinearMap use
-      has_fderiv_at, has_strict_fderiv_at
-  pub from mathlib.Analysis.Calculus.FDeriv.ContinuousMultilinearMap.ContinuousMultilinearMap use
-      HasStrictFDerivAt-comp_continuous_linear_map
-  pub from mathlib.Analysis.Normed.Module.Multilinear.Basic.ContinuousMultilinearMap use
-      normed_add_comm_group', normed_space'
-  pub from mathlib.Topology.Algebra.Module.Multilinear.Basic.ContinuousMultilinearMap use
-      linear_deriv
-  unfoldable pub from mathlib.Topology.Algebra.Module.Multilinear.Topology.ContinuousMultilinearMap use
-      apply, comp_continuous_linear_map_l
-pub mod Differentiable where
-  pub from mathlib.Analysis.Calculus.FDeriv.Const.Differentiable use const
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.Differentiable use fold, «unfold»
-  pub from mathlib.Analysis.Calculus.FDeriv.Prod.Differentiable use apply
-pub mod DifferentiableAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt use has_fderiv_at
-pub mod DifferentiableOn where
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn use fold, «unfold»
-pub mod DifferentiableWithinAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use has_fderiv_within_at
-mod Function where
-  pub from mathlib.Logic.Function.Basic.Function use update
-  unfoldable pub from mathlib.Logic.Function.Defs.Function use prod
-pub mod HasFDerivAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFDerivAt use ContinuousMultilinearMap-apply
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use
-      differentiable_at, fderiv, has_fderiv_within_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt use comp, comp-HasFDerivWithinAt
-  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt use prod_mk
-pub mod HasFDerivWithinAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasFDerivWithinAt use
-      ContinuousMultilinearMap-apply
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivWithinAt use
-      differentiable_within_at, fderiv_within
-  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivWithinAt use prod_mk
-pub mod HasStrictFDerivAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Analytic.HasStrictFDerivAt use
-      ContinuousMultilinearMap-apply
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasStrictFDerivAt use has_fderiv_at, id
-  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasStrictFDerivAt use comp
-  pub from mathlib.Analysis.Calculus.FDeriv.Defs.HasStrictFDerivAt use iff_IsLittleOTvs
-  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasStrictFDerivAt use pi, prod_map, prod_mk
-mod LinearMap where
-  pub from mathlib.Analysis.Asymptotics.Tvs.LinearMap use IsBigOTvs-rev_comp
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, prod, snd
-
-pub mod ContinuousAlternatingMap where
-  mod _ {ℓ₁ ℓ₂} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ where
-    -- ### Derivative of the pullback
-    --
-    -- In this section we prove a formula for the derivative
-    -- of the pullback of a continuous alternating map along a continuous linear map,
-    -- as a function of both maps.
-
-    pub HasStrictFDerivAt-to_continuous_multilinear_map-comp_iff {ℓ₃ ℓ₄ ℓ₅} :
-        {E : Type ℓ₃} ⦃cE : Coded E⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄
-        ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃finι : Finite ι⦄ {f : E → ContinuousAlternatingMap 𝕜 G H ι}
-        {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 G H ι} {x : E}
-        → HasStrictFDerivAt
-            ((λ a. a.to_continuous_multilinear_map) ∘ f)
-            (to_continuous_multilinear_map_clm 𝕜 ∘L f')
-            x
-          ↔ HasStrictFDerivAt f f' x
-    unfolding to_continuous_multilinear_map_clm to_continuous_multilinear_map_linear
-        ContinuousLinearMap.comp DFunLike.coe
-    HasStrictFDerivAt-to_continuous_multilinear_map-comp_iff {G} {H} ⦃gG⦄ ⦃n𝕜G⦄ {x} =
-        nonempty_elim (Nonempty.fintype ι) λ val.
-          (λ h. HasStrictFDerivAt.iff_IsLittleOTvs.1 (
-              IsBigOTvs.trans_IsLittleOTvs
-                (LinearMap.IsBigOTvs-rev_comp (to_continuous_multilinear_map_clm 𝕜).to_linear_map (
-                  subst⁻¹
-                    (λ F.
-                      Filter.comap
-                        (λ (a : ContinuousAlternatingMap 𝕜 G H ι). a.to_continuous_multilinear_map)
-                        (𝓝 𝟘)
-                      ≤ F)
-                    (IsInducing.nhds-eq-comap
-                      IsEmbedding-to_continuous_multilinear_map.to_is_inducing' 𝟘)
-                    (Std.le_refl (Filter.comap (λ a. a.to_continuous_multilinear_map) (𝓝 𝟘)))))
-                (HasStrictFDerivAt.iff_IsLittleOTvs.0 h)),
-            HasStrictFDerivAt.comp ⦃gF = normed_add_comm_group ⦃ftι = val⦄⦄
-              ⦃n𝕜F = normed_space ⦃ftι = val⦄⦄
-              ⦃gG = ContinuousMultilinearMap.normed_add_comm_group' ⦃ftι = val⦄⦄
-              ⦃n𝕜G = ContinuousMultilinearMap.normed_space' ⦃ftι = val⦄⦄ x
-              (ContinuousLinearMap.has_strict_fderiv_at (to_continuous_multilinear_map_clm 𝕜)))
-
-    pub HasStrictFDerivAt-comp_continuous_linear_map {ℓ₃ ℓ₄ ℓ₅} :
-        {F : Type ℓ₃} ⦃cF : Coded F⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ {H : Type ℓ₅} ⦃cH : Coded H⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-        ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄
-        ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
-        (fg : ContinuousAlternatingMap 𝕜 G H ι × (F →L⟨ 𝕜 ⟩ G))
-        → HasStrictFDerivAt
-            (λ fg. comp_continuous_linear_map fg.0 fg.1)
-            (comp_continuous_linear_map_clm fg.1
-                ∘L ContinuousLinearMap.fst 𝕜 (ContinuousAlternatingMap 𝕜 G H ι) (F →L⟨ 𝕜 ⟩ G)
-              + fderiv_comp_continuous_linear_map fg.0 fg.1
-                ∘L ContinuousLinearMap.snd 𝕜 (ContinuousAlternatingMap 𝕜 G H ι) (F →L⟨ 𝕜 ⟩ G))
-            fg
-    unfolding comp_continuous_linear_map comp_continuous_linear_map_clm comp_continuous_linear_mapₗ
-        fderiv_comp_continuous_linear_map lift_clm to_continuous_multilinear_map_clm
-        to_continuous_multilinear_map_linear ContinuousLinearMap.comp ContinuousLinearMap.fst
-        ContinuousLinearMap.prod ContinuousLinearMap.prod_map ContinuousLinearMap.snd
-        ContinuousMultilinearMap.comp_continuous_linear_map_l DFunLike.coe Function.prod
-        HasStrictFDerivAtᵖ LinearMap.fst LinearMap.prod LinearMap.snd
-    HasStrictFDerivAt-comp_continuous_linear_map fg =
-        HasStrictFDerivAt-to_continuous_multilinear_map-comp_iff.0 (
-          HasStrictFDerivAt.comp fg
-            (ContinuousMultilinearMap.HasStrictFDerivAt-comp_continuous_linear_map
-              (fg.0.to_continuous_multilinear_map, λ _. fg.1))
-            (HasStrictFDerivAt.prod_map fg
-              (ContinuousLinearMap.has_strict_fderiv_at (to_continuous_multilinear_map_clm 𝕜))
-              (HasStrictFDerivAt.pi.1 λ _. HasStrictFDerivAt.id fg.1)))
-
-pub mod HasStrictFDerivAt where
-  pub continuous_alternating_map_comp_continuous_linear_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆} ⦃cH : Coded H⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄ ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃ftι : Fintype ι⦄
-      ⦃dι : DecidableEq ι⦄ {f : E → ContinuousAlternatingMap 𝕜 G H ι}
-      {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 G H ι} {g : E → F →L⟨ 𝕜 ⟩ G}
-      {g' : E →L⟨ 𝕜 ⟩ F →L⟨ 𝕜 ⟩ G} {x : E} (hf : HasStrictFDerivAt f f' x)
-      (hg : HasStrictFDerivAt g g' x)
-      → HasStrictFDerivAt
-          (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x))
-          (ContinuousAlternatingMap.comp_continuous_linear_map_clm (g x) ∘L f'
-            + ContinuousAlternatingMap.fderiv_comp_continuous_linear_map (f x) (g x) ∘L g')
-          x
-  unfolding ContinuousLinearMap.comp ContinuousLinearMap.fst ContinuousLinearMap.prod
-      ContinuousLinearMap.snd DFunLike.coe Function.prod LinearMap.prod LinearMap.snd
-  continuous_alternating_map_comp_continuous_linear_map {f} {g} {x} hf hg =
-      comp x (ContinuousAlternatingMap.HasStrictFDerivAt-comp_continuous_linear_map (f x, g x))
-        (prod_mk hf hg)
-
-pub mod HasFDerivAt where
-  pub continuous_alternating_map_comp_continuous_linear_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆} ⦃cH : Coded H⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄ ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃ftι : Fintype ι⦄
-      ⦃dι : DecidableEq ι⦄ {f : E → ContinuousAlternatingMap 𝕜 G H ι}
-      {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 G H ι} {g : E → F →L⟨ 𝕜 ⟩ G}
-      {g' : E →L⟨ 𝕜 ⟩ F →L⟨ 𝕜 ⟩ G} {x : E} (hf : HasFDerivAt f f' x) (hg : HasFDerivAt g g' x)
-      → HasFDerivAt
-          (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x))
-          (ContinuousAlternatingMap.comp_continuous_linear_map_clm (g x) ∘L f'
-            + ContinuousAlternatingMap.fderiv_comp_continuous_linear_map (f x) (g x) ∘L g')
-          x
-  unfolding ContinuousLinearMap.comp ContinuousLinearMap.fst ContinuousLinearMap.prod
-      ContinuousLinearMap.snd DFunLike.coe Function.prod LinearMap.prod LinearMap.snd
-  continuous_alternating_map_comp_continuous_linear_map {f} {g} {x} hf hg =
-      comp x
-        (HasStrictFDerivAt.has_fderiv_at
-          (ContinuousAlternatingMap.HasStrictFDerivAt-comp_continuous_linear_map (f x, g x)))
-        (prod_mk hf hg)
-
-pub mod HasFDerivWithinAt where
-  pub continuous_alternating_map_comp_continuous_linear_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆} ⦃cH : Coded H⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄ ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃ftι : Fintype ι⦄
-      ⦃dι : DecidableEq ι⦄ {f : E → ContinuousAlternatingMap 𝕜 G H ι}
-      {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 G H ι} {g : E → F →L⟨ 𝕜 ⟩ G}
-      {g' : E →L⟨ 𝕜 ⟩ F →L⟨ 𝕜 ⟩ G} {s : Set E} {x : E} (hf : HasFDerivWithinAt f f' s x)
-      (hg : HasFDerivWithinAt g g' s x)
-      → HasFDerivWithinAt
-          (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x))
-          (ContinuousAlternatingMap.comp_continuous_linear_map_clm (g x) ∘L f'
-            + ContinuousAlternatingMap.fderiv_comp_continuous_linear_map (f x) (g x) ∘L g')
-          s x
-  unfolding ContinuousLinearMap.comp ContinuousLinearMap.fst ContinuousLinearMap.prod
-      ContinuousLinearMap.snd DFunLike.coe Function.prod LinearMap.prod LinearMap.snd
-  continuous_alternating_map_comp_continuous_linear_map {f} {g} {x} hf hg =
-      HasFDerivAt.comp-HasFDerivWithinAt x
-        (HasStrictFDerivAt.has_fderiv_at
-          (ContinuousAlternatingMap.HasStrictFDerivAt-comp_continuous_linear_map (f x, g x)))
-        (prod_mk hf hg)
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃}
-    ⦃cE : Coded E⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆}
-    ⦃cH : Coded H⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-    ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄
-    ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
-    {f : E → ContinuousAlternatingMap 𝕜 G H ι} {g : E → F →L⟨ 𝕜 ⟩ G} where
-  pub fderiv_within-continuous_alternating_map_comp_continuous_linear_map :
-      {s : Set E} {x : E} (hf : DifferentiableWithinAt 𝕜 f s x)
-      (hg : DifferentiableWithinAt 𝕜 g s x) (hs : UniqueDiffWithinAt 𝕜 s x)
-      → fderiv_within 𝕜 (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x)) s x
-        ≡ ContinuousAlternatingMap.comp_continuous_linear_map_clm (g x) ∘L fderiv_within 𝕜 f s x
-          + ContinuousAlternatingMap.fderiv_comp_continuous_linear_map (f x) (g x)
-            ∘L fderiv_within 𝕜 g s x
-  fderiv_within-continuous_alternating_map_comp_continuous_linear_map hf hg hs =
-      HasFDerivWithinAt.fderiv_within
-        (HasFDerivWithinAt.continuous_alternating_map_comp_continuous_linear_map
-          (DifferentiableWithinAt.has_fderiv_within_at hf)
-          (DifferentiableWithinAt.has_fderiv_within_at hg))
-        hs
-
-  pub fderiv-continuous_alternating_map_comp_continuous_linear_map :
-      {x : E} (hf : DifferentiableAt 𝕜 f x) (hg : DifferentiableAt 𝕜 g x)
-      → fderiv 𝕜 (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x)) x
-        ≡ ContinuousAlternatingMap.comp_continuous_linear_map_clm (g x) ∘L fderiv 𝕜 f x
-          + ContinuousAlternatingMap.fderiv_comp_continuous_linear_map (f x) (g x) ∘L fderiv 𝕜 g x
-  fderiv-continuous_alternating_map_comp_continuous_linear_map hf hg = HasFDerivAt.fderiv (
-      HasFDerivAt.continuous_alternating_map_comp_continuous_linear_map
-        (DifferentiableAt.has_fderiv_at hf) (DifferentiableAt.has_fderiv_at hg))
-
--- ### Differentiability of the pullback
---
--- In this section we prove that the pullback of a continuous alternating map
--- along a continuous linear map is differentiable with respect to a parameter,
--- provided that both maps are differentiable.
-
-pub mod DifferentiableWithinAt where
-  pub continuous_alternating_map_comp_continuous_linear_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆} ⦃cH : Coded H⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄ ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃finι : Finite ι⦄
-      {f : E → ContinuousAlternatingMap 𝕜 G H ι} {g : E → F →L⟨ 𝕜 ⟩ G} {s : Set E} {x : E}
-      (hf : DifferentiableWithinAt 𝕜 f s x) (hg : DifferentiableWithinAt 𝕜 g s x)
-      → DifferentiableWithinAt 𝕜
-          (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x))
-          s x
-  continuous_alternating_map_comp_continuous_linear_map {ι} hf hg =
-      nonempty_elim (Nonempty.fintype ι) λ fi. HasFDerivWithinAt.differentiable_within_at (
-        HasFDerivWithinAt.continuous_alternating_map_comp_continuous_linear_map ⦃ftι = fi⦄
-          ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ (has_fderiv_within_at hf)
-          (has_fderiv_within_at hg))
-
-pub mod DifferentiableAt where
-  pub continuous_alternating_map_comp_continuous_linear_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ {H : Type ℓ₆} ⦃cH : Coded H⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
-      ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃gH : NormedAddCommGroup H⦄ ⦃n𝕜H : NormedSpace 𝕜 H⦄ ⦃finι : Finite ι⦄
-      {f : E → ContinuousAlternatingMap 𝕜 G H ι} {g : E → F →L⟨ 𝕜 ⟩ G} {x : E}
-      (hf : DifferentiableAt 𝕜 f x) (hg : DifferentiableAt 𝕜 g x)
-      → DifferentiableAt 𝕜 (λ x. ContinuousAlternatingMap.comp_continuous_linear_map (f x) (g x)) x
-  continuous_alternating_map_comp_continuous_linear_map {ι} hf hg =
-      nonempty_elim (Nonempty.fintype ι) λ i. HasFDerivAt.differentiable_at (
-        HasFDerivAt.continuous_alternating_map_comp_continuous_linear_map ⦃ftι = i⦄
-          ⦃dι = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ (has_fderiv_at hf) (has_fderiv_at hg))
-
-pub mod ContinuousAlternatingMap where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄
-      (f : ContinuousAlternatingMap 𝕜 E F ι) where
-    -- ### Derivative of a continuous alternating map applied to a tuple of vectors
-    --
-    -- In this section we prove the formula for the derivative D_xf(x; g_0(x), ..., g_n(x)).
-
-    pub has_strict_fderiv_at : (x : ι → E)
-        → HasStrictFDerivAt
-            ⟦ f ⟧
-            (ContinuousMultilinearMap.linear_deriv f.to_continuous_multilinear_map x)
-            x
-    unfolding DFunLike.coe
-    has_strict_fderiv_at x =
-        ContinuousMultilinearMap.has_strict_fderiv_at f.to_continuous_multilinear_map x
-
-    pub has_fderiv_at : (x : ι → E)
-        → HasFDerivAt
-            ⟦ f ⟧
-            (ContinuousMultilinearMap.linear_deriv f.to_continuous_multilinear_map x)
-            x
-    unfolding DFunLike.coe
-    has_fderiv_at x = ContinuousMultilinearMap.has_fderiv_at f.to_continuous_multilinear_map x
-
-    pub has_fderiv_within_at : (s : Set (ι → E)) (x : ι → E)
-        → HasFDerivWithinAt
-            ⟦ f ⟧
-            (ContinuousMultilinearMap.linear_deriv f.to_continuous_multilinear_map x)
-            s x
-    has_fderiv_within_at s x = HasFDerivAt.has_fderiv_within_at (has_fderiv_at x)
-
-pub mod HasStrictFDerivAt where
-  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃ftι : Fintype ι⦄
-      ⦃dι : DecidableEq ι⦄ {f : E → ContinuousAlternatingMap 𝕜 F G ι}
-      {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {g' : ι → E →L⟨ 𝕜 ⟩ F}
-      {x : E} (hf : HasStrictFDerivAt f f' x) (hg : (i : ι) → HasStrictFDerivAt (g i) (g' i) x)
-      → HasStrictFDerivAt
-          (λ x. ⟦ f x ⟧ λ x''. g x'' x)
-          (ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L f'
-            + ∑ λ (i : ι).
-              ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i ∘L g' i)
-          x
-  unfolding ContinuousAlternatingMap.apply ContinuousAlternatingMap.to_continuous_linear_map
-      ContinuousAlternatingMap.to_continuous_multilinear_map_clm ContinuousLinearMap.comp
-      ContinuousMultilinearMap.apply DFunLike.coe
-  ContinuousAlternatingMap-apply {𝕜} {x} hf hg =
-      ContinuousMultilinearMap-apply
-        (comp x
-          (ContinuousLinearMap.has_strict_fderiv_at
-            (ContinuousAlternatingMap.to_continuous_multilinear_map_clm 𝕜))
-          hf)
-        hg
-
-pub mod HasFDerivAt where
-  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃ftι : Fintype ι⦄
-      ⦃dι : DecidableEq ι⦄ {f : E → ContinuousAlternatingMap 𝕜 F G ι}
-      {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {g' : ι → E →L⟨ 𝕜 ⟩ F}
-      {x : E} (hf : HasFDerivAt f f' x) (hg : (i : ι) → HasFDerivAt (g i) (g' i) x)
-      → HasFDerivAt
-          (λ x. ⟦ f x ⟧ λ x''. g x'' x)
-          (ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L f'
-            + ∑ λ (i : ι).
-              ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i ∘L g' i)
-          x
-  unfolding ContinuousAlternatingMap.apply ContinuousAlternatingMap.to_continuous_linear_map
-      ContinuousAlternatingMap.to_continuous_multilinear_map_clm ContinuousLinearMap.comp
-      ContinuousMultilinearMap.apply DFunLike.coe
-  ContinuousAlternatingMap-apply {𝕜} {x} hf hg =
-      ContinuousMultilinearMap-apply
-        (comp x
-          (ContinuousLinearMap.has_fderiv_at
-            (ContinuousAlternatingMap.to_continuous_multilinear_map_clm 𝕜))
-          hf)
-        hg
-
-pub mod HasFDerivWithinAt where
-  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃ftι : Fintype ι⦄
-      ⦃dι : DecidableEq ι⦄ {f : E → ContinuousAlternatingMap 𝕜 F G ι}
-      {f' : E →L⟨ 𝕜 ⟩ ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {g' : ι → E →L⟨ 𝕜 ⟩ F}
-      {s : Set E} {x : E} (hf : HasFDerivWithinAt f f' s x)
-      (hg : (i : ι) → HasFDerivWithinAt (g i) (g' i) s x)
-      → HasFDerivWithinAt
-          (λ x. ⟦ f x ⟧ λ x''. g x'' x)
-          (ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L f'
-            + ∑ λ (i : ι).
-              ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i ∘L g' i)
-          s x
-  unfolding ContinuousAlternatingMap.apply ContinuousAlternatingMap.to_continuous_linear_map
-      ContinuousAlternatingMap.to_continuous_multilinear_map_clm ContinuousLinearMap.comp
-      ContinuousMultilinearMap.apply DFunLike.coe
-  ContinuousAlternatingMap-apply {𝕜} {x} hf hg =
-      ContinuousMultilinearMap-apply
-        (HasFDerivAt.comp-HasFDerivWithinAt x
-          (ContinuousLinearMap.has_fderiv_at
-            (ContinuousAlternatingMap.to_continuous_multilinear_map_clm 𝕜))
-          hf)
-        hg
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃}
-    ⦃cE : Coded E⦄ {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-    ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄
-    ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ where
-  pub fderiv_within-ContinuousAlternatingMap_apply :
-      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {s : Set E} {x : E}
-      (hf : DifferentiableWithinAt 𝕜 f s x) (hg : (i : ι) → DifferentiableWithinAt 𝕜 (g i) s x)
-      (hs : UniqueDiffWithinAt 𝕜 s x)
-      → fderiv_within 𝕜 (λ x. ⟦ f x ⟧ λ x''. g x'' x) s x
-        ≡ ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L fderiv_within 𝕜 f s x
-          + ∑ λ (i : ι).
-            ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i
-            ∘L fderiv_within 𝕜 (g i) s x
-  fderiv_within-ContinuousAlternatingMap_apply hf hg hs =
-      HasFDerivWithinAt.fderiv_within
-        (HasFDerivWithinAt.ContinuousAlternatingMap-apply
-          (DifferentiableWithinAt.has_fderiv_within_at hf)
-          λ i. DifferentiableWithinAt.has_fderiv_within_at (hg i))
-        hs
-
-  pub fderiv_within-ContinuousAlternatingMap_apply_apply :
-      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {s : Set E} {x : E}
-      (hf : DifferentiableWithinAt 𝕜 f s x) (hg : (i : ι) → DifferentiableWithinAt 𝕜 (g i) s x)
-      (hs : UniqueDiffWithinAt 𝕜 s x) (dx : E)
-      → ⟦ fderiv_within 𝕜 (λ x. ⟦ f x ⟧ λ x''. g x'' x) s x ⟧ dx
-        ≡ ⟦ ⟦ fderiv_within 𝕜 f s x ⟧ dx ⟧ (λ x'. g x' x)
-          + ∑ λ (i : ι).
-            ⟦ f x ⟧ (Function.update (λ x'. g x' x) i (⟦ fderiv_within 𝕜 (g i) s x ⟧ dx))
-  fderiv_within-ContinuousAlternatingMap_apply_apply {f} {g} {s} {x} hf hg hs dx =
-      ap (λ L. ⟦ L ⟧ dx) (fderiv_within-ContinuousAlternatingMap_apply hf hg hs)
-      ∙ add_apply (ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L fderiv_within 𝕜 f s x)
-          (∑ λ (i : ι).
-            ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i
-            ∘L fderiv_within 𝕜 (g i) s x)
-          dx
-      ∙ ap₂ (λ a b. a + b)
-          (unfold ContinuousAlternatingMap.apply ContinuousLinearMap.comp DFunLike.coe in refl)
-          (sum_apply Finset.univ
-              (λ (i : ι).
-                ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i
-                ∘L fderiv_within 𝕜 (g i) s x)
-              dx
-            ∙ ap (λ h. ∑ h)
-                (fun_ext λ i. rw (ContinuousLinearMap.comp_apply,
-                  ContinuousAlternatingMap.to_continuous_linear_map_apply)))
-
-  pub fderiv-ContinuousAlternatingMap_apply :
-      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {x : E}
-      (hf : DifferentiableAt 𝕜 f x) (hg : (i : ι) → DifferentiableAt 𝕜 (g i) x)
-      → fderiv 𝕜 (λ x. ⟦ f x ⟧ λ x''. g x'' x) x
-        ≡ ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L fderiv 𝕜 f x
-          + ∑ λ (i : ι).
-            ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i
-            ∘L fderiv 𝕜 (g i) x
-  fderiv-ContinuousAlternatingMap_apply hf hg = HasFDerivAt.fderiv (
-      HasFDerivAt.ContinuousAlternatingMap-apply (DifferentiableAt.has_fderiv_at hf)
-        λ i. DifferentiableAt.has_fderiv_at (hg i))
-
-  pub fderiv-ContinuousAlternatingMap_apply_apply :
-      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {x : E}
-      (hf : DifferentiableAt 𝕜 f x) (hg : (i : ι) → DifferentiableAt 𝕜 (g i) x) (dx : E)
-      → ⟦ fderiv 𝕜 (λ x. ⟦ f x ⟧ λ x''. g x'' x) x ⟧ dx
-        ≡ ⟦ ⟦ fderiv 𝕜 f x ⟧ dx ⟧ (λ x'. g x' x)
-          + ∑ λ (i : ι). ⟦ f x ⟧ (Function.update (λ x'. g x' x) i (⟦ fderiv 𝕜 (g i) x ⟧ dx))
-  unfolding ContinuousAlternatingMap.apply ContinuousLinearMap.comp DFunLike.coe
-  fderiv-ContinuousAlternatingMap_apply_apply {f} {g} {x} hf hg dx =
-      ap (λ L. ⟦ L ⟧ dx) (fderiv-ContinuousAlternatingMap_apply hf hg)
-      ∙ add_apply (ContinuousAlternatingMap.apply 𝕜 F G (λ x'. g x' x) ∘L fderiv 𝕜 f x)
-          (∑ λ (i : ι).
-            ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i
-            ∘L fderiv 𝕜 (g i) x)
-          dx
-      ∙ ap₂ (λ a b. a + b) refl
-          (sum_apply Finset.univ
-              (λ (i : ι).
-                ContinuousAlternatingMap.to_continuous_linear_map (f x) (λ x'. g x' x) i
-                ∘L fderiv 𝕜 (g i) x)
-              dx
-            ∙ ap (λ h. ∑ h)
-                (fun_ext λ i.
-                  ContinuousAlternatingMap.to_continuous_linear_map_apply (f x) (λ x'. g x' x) i
-                    (⟦ fderiv 𝕜 (g i) x ⟧ dx)))
-
-pub mod DifferentiableWithinAt where
-  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃finι : Finite ι⦄
-      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {s : Set E} {x : E}
-      (hf : DifferentiableWithinAt 𝕜 f s x) (hg : (i : ι) → DifferentiableWithinAt 𝕜 (g i) s x)
-      → DifferentiableWithinAt 𝕜 (λ x. ⟦ f x ⟧ λ x''. g x'' x) s x
-  ContinuousAlternatingMap-apply {ι} hf hg = nonempty_elim (Nonempty.fintype ι) λ t.
-      HasFDerivWithinAt.differentiable_within_at (
-        HasFDerivWithinAt.ContinuousAlternatingMap-apply ⦃ftι = t⦄
-          ⦃dι = λ a b. Classical.prop_decidable _⦄ (has_fderiv_within_at hf)
-          λ i. has_fderiv_within_at (hg i))
-
-pub mod DifferentiableAt where
-  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃finι : Finite ι⦄
-      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {x : E}
-      (hf : DifferentiableAt 𝕜 f x) (hg : (i : ι) → DifferentiableAt 𝕜 (g i) x)
-      → DifferentiableAt 𝕜 (λ x. ⟦ f x ⟧ λ x''. g x'' x) x
-  ContinuousAlternatingMap-apply {ι} hf hg = nonempty_elim (Nonempty.fintype ι) λ t.
-      HasFDerivAt.differentiable_at (
-        HasFDerivAt.ContinuousAlternatingMap-apply ⦃ftι = t⦄
-          ⦃dι = λ a b. Classical.prop_decidable _⦄ (has_fderiv_at hf) λ i. has_fderiv_at (hg i))
-
-pub mod DifferentiableOn where
-  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃finι : Finite ι⦄
-      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} {s : Set E}
-      (hf : DifferentiableOn 𝕜 f s) (hg : (i : ι) → DifferentiableOn 𝕜 (g i) s)
-      → DifferentiableOn 𝕜 (λ x. ⟦ f x ⟧ λ x'. g x' x) s
-  ContinuousAlternatingMap-apply hf hg = fold λ x hx.
-      DifferentiableWithinAt.ContinuousAlternatingMap-apply (DifferentiableOn.unfold hf x hx)
-        λ i. DifferentiableOn.unfold (hg i) x hx
-
-pub mod Differentiable where
-  pub ContinuousAlternatingMap-apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type ℓ₂} ⦃cι : Coded ι⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ {G : Type ℓ₅} ⦃cG : Coded G⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃gG : NormedAddCommGroup G⦄ ⦃n𝕜G : NormedSpace 𝕜 G⦄ ⦃finι : Finite ι⦄
-      {f : E → ContinuousAlternatingMap 𝕜 F G ι} {g : ι → E → F} (hf : Differentiable 𝕜 f)
-      (hg : (i : ι) → Differentiable 𝕜 (g i))
-      → Differentiable 𝕜 λ (x : E). ⟦ f x ⟧ λ x'. g x' x
-  ContinuousAlternatingMap-apply hf hg = fold λ x.
-      DifferentiableAt.ContinuousAlternatingMap-apply (Differentiable.unfold hf x)
-        λ i. Differentiable.unfold (hg i) x
-
-pub mod ContinuousAlternatingMap where
-  pub differentiable {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {E : Type μ} ⦃cE : Coded E⦄
-      {F : Type ν} ⦃cF : Coded F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃finι : Finite ι⦄
-      (f : ContinuousAlternatingMap 𝕜 E F ι)
-      → Differentiable 𝕜 ⟦ f ⟧
-  differentiable {𝕜} {ι} f = nonempty_elim (Nonempty.fintype ι) λ t. h ⦃t = t⦄
-    where
-      h : ⦃t : Fintype ι⦄ → Differentiable 𝕜 ⟦ f ⟧
-      h =
-          Differentiable.ContinuousAlternatingMap-apply (Differentiable.const f)
-            Differentiable.apply

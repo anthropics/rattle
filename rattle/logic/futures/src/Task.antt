@@ -1,8 +1,111 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            (int_type u32)
+            (int_type u32)
+            (task.suspended task.address task.arguments))
+            ffinished (concrete_of task.future) task.finished task.address
+            tag_of
+            ⋆ fresult it.output it.Returns w.0)
+          (alive task.typing.token ∗ mean (task.typing.post r))
+          (fgiven (pending_value (concrete_of it.poll) ≡ r)
+          (fsome ((output : Value) × (ready_value (concrete_of it.poll) output ≡ r)) λ w.
+          LoadsInto task.typing.frame task.locals task.body.local task.body.tag
+        : Type (𝓁 + 2) where
+        lent = fcontext_of it;
+        others = [ ("caller", way_to_return task τ (fpolled task it)), ("given", facts) ];
+        step_to (world emp) (alive τ ∗ mean (Q r))
+        token = τ;
+      ("caller", way_to_return task task.typing.token (fcanceled task Canceled)),
+      ("given", facts),
+      arguments = task.locals;
+      body = task.body;
+      call = activation task.typing;
+      fatom (has_room (concrete_of task.future) task.address) ⋆ fobservation Canceled
+      fcontext_of it
+      finds_tag = dispatches.finds_tag;
+      keeps = dispatches.keeps;
+      let τ = halved (halved task.typing.token) in
+      passed = alive caller.token ∗ task.typing.carried ∗ mean caller.lent ∗ held caller.others;
+      pub finds_tag :
+      pub it : Enters (entry_for dispatches caller) (mean states)
+      pub keeps : (a : Symbolic.Typed) → HasValues ((task.body.local, a) ∷ task.locals) task.locals
+      pub same_debts : task.typing.carried ≡ task.typing.returned
+      record {
+      }
+      ⋆ feither
+    -- It can return once it has this.
+    -- Its body starts by switching on the future's state. These are `refl`.
+    -- The `ensures` clause.
+    -- The function is safe if the future is in one of these states.
+    -- The result's type, which is `Poll<output>`.
+    -- The state once it has given its output.
+    ];
+    abbrev pub entry_for : Dispatches → Caller → Entry tag_of
+    abbrev pub tag_of : Pointer
+    entry_for dispatches caller = record {
+    lent = ftrue;
+    others = [
+    pub address : Pointer
+    pub arguments : Model
+    pub body : Dispatch
+    pub context : Name
+    pub context_value : Value
+    pub finished : ℕ
+    pub future : Name
+    pub lent : Formula
+    pub locals : Assigned
+    pub others : Hypotheses
+    pub output : Name
+    pub poll : Name
+    pub record Dispatches : Type (𝓁 + 2) where
+    pub record Resumes (dispatches : Dispatches) (caller : Caller) (states : Formula)
+    pub Returns : (output : Model) → Ends → Type 𝓁
+    pub suspended : Pointer → (arguments : Model) → Formula
+    pub token : Token
+    pub typing : Typing
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    tag_of = tag_address (concrete_of task.future) task.address
+    token = task.typing.token;
+    unfoldable pub way_to_return : Token → (Value → Formula) → Assertion
+    way_to_return τ Q = for_any λ r.
+    }
+  -- ---- `drop`
+  -- ---- `poll`
+  -- Two parts of the caller's token keep `poll`'s two references open.
+  -- What a poll has as it returns. The future is suspended if it is pending, and finished if not.
+  -- What belongs to that call, so that no state holds it.
+  abbrev pub canceling : Task → (Canceled : Ends → Type 𝓁) (given : Assertion) → Caller
+  abbrev pub fcanceled : Task → (Canceled : Ends → Type 𝓁) → Value → Formula
+  abbrev pub fcontext_of : Polling → Formula
+  abbrev pub fpolled : Task → Polling → Value → Formula
+  abbrev pub polling : Task → Polling → (given : Assertion) → Caller
+  canceling task Canceled facts = record {
+  fcanceled task Canceled _ =
+  fcontext_of it = fsome Model λ m. fplace it.context m (pointer_of it.context_value)
+  fpolled task it r =
+  mod _ (task : Task) where
+  polling task it facts =
+  pub record Caller : Type (𝓁 + 2) where
+  pub record Polling : Type (𝓁 + 1) where
+  pub record Task : Type (𝓁 + 2) where
+  }
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the body of an `async fn` runs with, in one call of `poll` or of `drop`.
-mod Task {𝓁} where
 from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌
 from RattleAssertions.Derived {𝓁} use step_to
@@ -23,13 +126,11 @@ from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Model use Model
 from RattleOwnership.Name {𝓁} use Name, concrete_of
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.World {𝓁} use world
 from RattleOwnership.Tokens use Token, halved
 from RattleOwnership.Values use int_type, pointer_of
 from RattleSep.Statements.Accesses {𝓁} use LoadsInto
 from RattleSep.Statements.Rules {𝓁} use HasValues
-use RattleSep.Statements.Symbolic as Symbolic
 from RattleSep.Statements.Symbolic use Assigned
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Proofs.SepScript {𝓁} use Hypotheses, held
@@ -37,107 +138,6 @@ from RattleStatements.Clauses {𝓁} use fresult
 from RattleTyping.Context {𝓁} use Typing, activation
 from std.List use [], ◌∷◌
 from std.Path use ◌≡◌
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  pub record Task : Type (𝓁 + 2) where
-    pub future : Name
-    pub suspended : Pointer → (arguments : Model) → Formula
-    -- The state once it has given its output.
-    pub finished : ℕ
-    pub typing : Typing
-    pub body : Dispatch
-    pub locals : Assigned
-    pub address : Pointer
-    pub arguments : Model
-
-  -- What belongs to that call, so that no state holds it.
-  pub record Caller : Type (𝓁 + 2) where
-    pub token : Token
-    pub lent : Formula
-    pub others : Hypotheses
-
-  mod _ (task : Task) where
-    abbrev pub tag_of : Pointer
-    tag_of = tag_address (concrete_of task.future) task.address
-
-    -- Its body starts by switching on the future's state. These are `refl`.
-    pub record Dispatches : Type (𝓁 + 2) where
-      pub finds_tag :
-          LoadsInto task.typing.frame task.locals task.body.local task.body.tag
-            (int_type u32)
-            (int_type u32)
-            tag_of
-      pub same_debts : task.typing.carried ≡ task.typing.returned
-      pub keeps : (a : Symbolic.Typed) → HasValues ((task.body.local, a) ∷ task.locals) task.locals
-
-    abbrev pub entry_for : Dispatches → Caller → Entry tag_of
-    entry_for dispatches caller = record {
-      call = activation task.typing;
-      arguments = task.locals;
-      passed = alive caller.token ∗ task.typing.carried ∗ mean caller.lent ∗ held caller.others;
-      body = task.body;
-      finds_tag = dispatches.finds_tag;
-      keeps = dispatches.keeps;
-    }
-
-    -- The function is safe if the future is in one of these states.
-    pub record Resumes (dispatches : Dispatches) (caller : Caller) (states : Formula)
-        : Type (𝓁 + 2) where
-      pub it : Enters (entry_for dispatches caller) (mean states)
-
-    -- It can return once it has this.
-    unfoldable pub way_to_return : Token → (Value → Formula) → Assertion
-    way_to_return τ Q = for_any λ r.
-        step_to (world emp) (alive τ ∗ mean (Q r))
-          (alive task.typing.token ∗ mean (task.typing.post r))
-
-  -- ---- `poll`
-
-  pub record Polling : Type (𝓁 + 1) where
-    -- The result's type, which is `Poll<output>`.
-    pub poll : Name
-    pub output : Name
-    pub context : Name
-    pub context_value : Value
-    -- The `ensures` clause.
-    pub Returns : (output : Model) → Ends → Type 𝓁
-
-  abbrev pub fcontext_of : Polling → Formula
-  fcontext_of it = fsome Model λ m. fplace it.context m (pointer_of it.context_value)
-
-  -- What a poll has as it returns. The future is suspended if it is pending, and finished if not.
-  abbrev pub fpolled : Task → Polling → Value → Formula
-  fpolled task it r =
-      fcontext_of it
-      ⋆ feither
-          (fgiven (pending_value (concrete_of it.poll) ≡ r)
-            (task.suspended task.address task.arguments))
-          (fsome ((output : Value) × (ready_value (concrete_of it.poll) output ≡ r)) λ w.
-            ffinished (concrete_of task.future) task.finished task.address
-            ⋆ fresult it.output it.Returns w.0)
-
-  -- Two parts of the caller's token keep `poll`'s two references open.
-  abbrev pub polling : Task → Polling → (given : Assertion) → Caller
-  polling task it facts =
-      let τ = halved (halved task.typing.token) in
-      record {
-        token = τ;
-        lent = fcontext_of it;
-        others = [ ("caller", way_to_return task τ (fpolled task it)), ("given", facts) ];
-      }
-
-  -- ---- `drop`
-
-  abbrev pub fcanceled : Task → (Canceled : Ends → Type 𝓁) → Value → Formula
-  fcanceled task Canceled _ =
-      fatom (has_room (concrete_of task.future) task.address) ⋆ fobservation Canceled
-
-  abbrev pub canceling : Task → (Canceled : Ends → Type 𝓁) (given : Assertion) → Caller
-  canceling task Canceled facts = record {
-    token = task.typing.token;
-    lent = ftrue;
-    others = [
-      ("caller", way_to_return task task.typing.token (fcanceled task Canceled)),
-      ("given", facts),
-    ];
-  }
+mod Task {𝓁} where
+use RattleSep.Statements.Symbolic as Symbolic

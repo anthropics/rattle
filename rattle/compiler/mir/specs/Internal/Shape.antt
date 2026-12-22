@@ -1,212 +1,212 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            λ kind packed short. agree kind packed (omega (Parser.byte.shrinks input)));
+          (picked input).tests_inside f g (Parser.byte.run input).1
+          omega (Parser.byte.shrinks input, (picked input).shrinks (Parser.byte.run input).1);
+        λ f g packed agree. all_tests_inside f g packed λ kind inner short. agree kind inner omega
+        λ kind packed short. agree kind packed (omega (element.shrinks input)))
+        λ kind packed short. agree kind packed (omega (first.shrinks input)));
+        → AgreeBelow (length packed.bytes + 1) f g
+        → AgreeBelow (length packed.bytes + 1) f g
+        → test f packed ≡ test g packed)
+        → test f packed ≡ test g packed)
+      accepts = λ f input. has_bytes 1 input && (picked input).accepts f (Parser.byte.run input).1;
+      each_tests_inside f g n (element.rest input)
+      raw_if accepts_all
+      rest = λ input. (picked input).rest (Parser.byte.run input).1;
+      second.tests_inside f g (first.rest input)
+      shrinks = λ input.
+      tests_inside = λ f g input agree. rw (
+      λ _ _ packed agree. rw (agree kind packed omega)
+      λ kind packed short. agree kind packed (omega (raw_is_shorter first rest)))
+      → accepts f input ≡ accepts g input
+      → accepts_all f packed ≡ accepts_all g packed
+      → accepts_each f n input ≡ accepts_each g n input
+      → AgreeBelow (length input) f g
+      → AgreeBelow (length input) f g
+      → AgreeBelow (length packed.bytes) f g
+    && (ltb (parse Parser.byte input) 255 || has_bytes 4 (Parser.byte.run input).1)
+    (first : ℕ) (input : Bytes) → length (parse (raw_after first) input).bytes ≤ length input
+    (first : ℕ) (rest : Bytes) → length (parse raw (first ∷ rest)).bytes < length (first ∷ rest)
+    (first : ℕ) (rest : Bytes) → length (Parser.u32.run (first ∷ rest)).1 ≤ length rest
+    (kind : Kind) (packed : Raw) → length packed.bytes < n → f kind packed ≡ g kind packed
+    both bool (leaf Parser.u64 λ input. has_bytes 8 input && ltb (parse Parser.u64 input) (2 ^ 63))
+    cond (eqb tag number) (fields first) (variant tag (number + 1) others)
+    has_bytes 1 input
+    has_bytes 4 input && has_bytes (parse Parser.four_bytes input) (Parser.four_bytes.run input).1
+    has_u32 input && (eqb (parse Parser.u32 input) 0 || has_counted (Parser.u32.run input).1)
+    let picked : Bytes → Shape = λ input. variant (parse Parser.byte input) 0 variants in
+    raw_after_within (parse Parser.u32 (first ∷ rest)) (Parser.u32.run (first ∷ rest)).1)
+    raw_if (λ f packed. eqb packed.count 1 && f kind packed)
+    record {
+    take_shrinks (parse Parser.four_bytes input) (Parser.four_bytes.run input).1)
+    tests_inside f g (parse raw (first ∷ rest))
+    }
+    → ((f g : Test) (packed : Raw)
+    → ((f g : Test) (packed : Raw)
+    → (f g : Test) (input : Bytes) → AgreeBelow (length input) f g
+    → (has_raw input && test f (parse raw input)) ≡ (has_raw input && test g (parse raw input))
+    → Shape
+  abbrev pub accepts_each : Test → ℕ → Bytes → Bool
+  abbrev pub after_each : ℕ → Bytes → Bytes
+  accepts = λ _ _. is_accepted;
+  accepts = λ _. fits;
+  accepts = λ f input. first.accepts f input && second.accepts f (first.rest input);
+  accepts = λ f input. has_raw input && test f (parse raw input);
+  accepts_all f packed = accepts_each f packed.count packed.bytes
+  accepts_each _ zero _ = true
+  accepts_each f (suc n) input = element.accepts f input && accepts_each f n (element.rest input)
+  after_each (suc n) input = after_each n (element.rest input)
+  after_each zero input = input
+  all_tests_inside f g packed = each_tests_inside f g packed.count packed.bytes
+  constants : Kind
+  each_tests_inside : (f g : Test) (n : ℕ) (input : Bytes)
+  each_tests_inside _ _ zero _ _ = refl
+  each_tests_inside f g (suc n) input agree = rw (element.tests_inside f g input agree,
+  list =
+  pub accepts : Test → Bytes → Bool
+  pub all_tests_inside : (f g : Test) (packed : Raw)
+  pub rest : Bytes → Bytes
+  pub shrinks : (input : Bytes) → length (rest input) ≤ length input
+  pub tests_inside : (f g : Test) (input : Bytes)
+  rest = λ input. (parser.run input).1;
+  rest = λ input. (raw.run input).1;
+  rest = λ input. input;
+  rest = λ input. second.rest (first.rest input);
+  shrinks = parser.shrinks;
+  shrinks = raw.shrinks;
+  shrinks = λ _. omega;
+  shrinks = λ input. omega (first.shrinks input, second.shrinks (first.rest input));
+  statements : Kind
+  tests_inside = raw_tests_inside test tests_inside;
+  tests_inside = λ _ _ _ _. refl;
+  tests_inside = λ _ _ _ _. refl;
+  tests_inside = λ f g input agree. rw (first.tests_inside f g input agree,
+  unfoldable pub accepts_all : Test → Raw → Bool
+  unfoldable pub list : Shape
+  unfolding accepts_all
+-- A packed list that passes the test.
 -- Copyright 2026 Anthropic PBC
+-- No bytes, and whether that is accepted.
+-- One byte picks the variant, which has these fields.
 -- SPDX-License-Identifier: Apache-2.0
-
--- Which bytes spell a value, and where they end. A shape names no type of the crate, so that the
+-- The lists whose elements hold more lists of the same kind.
+-- The same, with one element.
 -- types' invariants can name it.
-
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.mir.specs.Internal.Parser
-from Rattle.mir.specs.Internal.Parser use Bytes, Parser, Raw, parse, raw, raw_after, return, ◌>>=◌
+-- What the parser reads, if it fits.
+-- Which bytes spell a value, and where they end. A shape names no type of the crate, so that the
+-- Which of those lists are accepted.
+abbrev pub AgreeBelow : ℕ → (f g : Test) → Type 0
+abbrev pub fields : List Shape → Shape
+abbrev pub has_bytes : ℕ → Bytes → Bool
+abbrev pub leaf : {A : Type 0} → Parser A → (fits : Bytes → Bool) → Shape
+abbrev pub raw_if : (test : Test → Raw → Bool)
+abbrev pub Test : Type 0
+abbrev pub variant : (tag number : ℕ) → List (List Shape) → Shape
+AgreeBelow n f g =
+bool = leaf Parser.byte (has_bytes 1)
+both first second = record {
+counted_bytes = leaf Parser.counted_bytes has_counted
+end is_accepted = record {
+fields (first ∷ others) = both first (fields others)
+fields [] = end true
 from native.Bool use eqb, leb, ltb
 from native.List use length, take
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.mir.specs.Internal.Parser use Bytes, Parser, Raw, parse, raw, raw_after, return, ◌>>=◌
 from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Path use refl, ◌≡◌
-
--- The lists whose elements hold more lists of the same kind.
-pub data Kind : Type 0 where
-  statements : Kind
-  constants : Kind
-
--- Which of those lists are accepted.
-abbrev pub Test : Type 0
-Test = Kind → Raw → Bool
-
-abbrev pub AgreeBelow : ℕ → (f g : Test) → Type 0
-AgreeBelow n f g =
-    (kind : Kind) (packed : Raw) → length packed.bytes < n → f kind packed ≡ g kind packed
-
-pub record Shape : Type 0 where
-  pub rest : Bytes → Bytes
-  pub shrinks : (input : Bytes) → length (rest input) ≤ length input
-  pub accepts : Test → Bytes → Bool
-  pub tests_inside : (f g : Test) (input : Bytes)
-      → AgreeBelow (length input) f g
-      → accepts f input ≡ accepts g input
-
--- What the parser reads, if it fits.
-abbrev pub leaf : {A : Type 0} → Parser A → (fits : Bytes → Bool) → Shape
-leaf parser fits = record {
-  rest = λ input. (parser.run input).1;
-  shrinks = parser.shrinks;
-  accepts = λ _. fits;
-  tests_inside = λ _ _ _ _. refl;
-}
-
--- No bytes, and whether that is accepted.
-unfoldable pub end : Bool → Shape
-end is_accepted = record {
-  rest = λ input. input;
-  shrinks = λ _. omega;
-  accepts = λ _ _. is_accepted;
-  tests_inside = λ _ _ _ _. refl;
-}
-
-unfoldable pub both : Shape → Shape → Shape
-both first second = record {
-  rest = λ input. second.rest (first.rest input);
-  shrinks = λ input. omega (first.shrinks input, second.shrinks (first.rest input));
-  accepts = λ f input. first.accepts f input && second.accepts f (first.rest input);
-  tests_inside = λ f g input agree. rw (first.tests_inside f g input agree,
-      second.tests_inside f g (first.rest input)
-        λ kind packed short. agree kind packed (omega (first.shrinks input)));
-}
-
-abbrev pub fields : List Shape → Shape
-fields [] = end true
-fields (first ∷ others) = both first (fields others)
-
-abbrev pub variant : (tag number : ℕ) → List (List Shape) → Shape
-variant _ _ [] = end false
-variant tag number (first ∷ others) =
-    cond (eqb tag number) (fields first) (variant tag (number + 1) others)
-
-abbrev pub has_bytes : ℕ → Bytes → Bool
 has_bytes n input = leb n (length input)
-
--- One byte picks the variant, which has these fields.
-unfoldable pub one_of : List (List Shape) → Shape
-one_of variants =
-    let picked : Bytes → Shape = λ input. variant (parse Parser.byte input) 0 variants in
-    record {
-      rest = λ input. (picked input).rest (Parser.byte.run input).1;
-      shrinks = λ input.
-          omega (Parser.byte.shrinks input, (picked input).shrinks (Parser.byte.run input).1);
-      accepts = λ f input. has_bytes 1 input && (picked input).accepts f (Parser.byte.run input).1;
-      tests_inside = λ f g input agree. rw (
-          (picked input).tests_inside f g (Parser.byte.run input).1
-            λ kind packed short. agree kind packed (omega (Parser.byte.shrinks input)));
-    }
-
-unfoldable pub has_u32 : Bytes → Bool
-has_u32 input =
-    has_bytes 1 input
-    && (ltb (parse Parser.byte input) 255 || has_bytes 4 (Parser.byte.run input).1)
-
-unfoldable pub has_counted : Bytes → Bool
 has_counted input =
-    has_bytes 4 input && has_bytes (parse Parser.four_bytes input) (Parser.four_bytes.run input).1
-
-unfoldable pub has_raw : Bytes → Bool
 has_raw input =
-    has_u32 input && (eqb (parse Parser.u32 input) 0 || has_counted (Parser.u32.run input).1)
-
-unfoldable pub bool : Shape
-bool = leaf Parser.byte (has_bytes 1)
-
-unfoldable pub u32 : Shape
-u32 = leaf Parser.u32 has_u32
-
-unfoldable pub u64 : Shape
-u64 = leaf Parser.u64 (has_bytes 8)
-
-unfoldable pub u128 : Shape
-u128 = one_of [ [ u32 ], [ u64 ], [ u64, u64 ] ]
-
-unfoldable pub i64 : Shape
+has_u32 input =
 i64 =
-    both bool (leaf Parser.u64 λ input. has_bytes 8 input && ltb (parse Parser.u64 input) (2 ^ 63))
-
-unfoldable pub counted_bytes : Shape
-counted_bytes = leaf Parser.counted_bytes has_counted
-
-unfoldable pub option : Shape → Shape
+inner kind = raw_if (λ f. f kind) λ _ _ packed agree. agree kind packed omega
+leaf parser fits = record {
+mod _ (element : Shape) where
+one_of variants =
 option value = one_of [ [], [ value ] ]
-
-take_shrinks : (n : ℕ) (input : Bytes) → length (take n input) ≤ length input
-take_shrinks zero _ = omega
-take_shrinks (suc _) [] = omega
-take_shrinks (suc n) (_ ∷ rest) = omega (take_shrinks n rest)
-
-raw_after_within :
-    (first : ℕ) (input : Bytes) → length (parse (raw_after first) input).bytes ≤ length input
-unfolding return ◌>>=◌ Parser.counted_bytes Parser.take_bytes
-raw_after_within zero _ = omega
-raw_after_within (suc _) input = omega (Parser.four_bytes.shrinks input,
-    take_shrinks (parse Parser.four_bytes input) (Parser.four_bytes.run input).1)
-
-pub u32_shrinks :
-    (first : ℕ) (rest : Bytes) → length (Parser.u32.run (first ∷ rest)).1 ≤ length rest
-unfolding Parser.u32 Parser.byte ◌>>=◌
-u32_shrinks first rest = (Parser.u32_after first).shrinks rest
-
-raw_is_shorter :
-    (first : ℕ) (rest : Bytes) → length (parse raw (first ∷ rest)).bytes < length (first ∷ rest)
-unfolding raw ◌>>=◌
-raw_is_shorter first rest = omega (u32_shrinks first rest,
-    raw_after_within (parse Parser.u32 (first ∷ rest)) (Parser.u32.run (first ∷ rest)).1)
-
+pub data Kind : Type 0 where
 pub raw_tests_inside : (test : Test → Raw → Bool)
-    → ((f g : Test) (packed : Raw)
-        → AgreeBelow (length packed.bytes + 1) f g
-        → test f packed ≡ test g packed)
-    → (f g : Test) (input : Bytes) → AgreeBelow (length input) f g
-    → (has_raw input && test f (parse raw input)) ≡ (has_raw input && test g (parse raw input))
-unfolding has_raw has_u32
+pub record Shape : Type 0 where
+pub u32_shrinks :
+raw_after_within (suc _) input = omega (Parser.four_bytes.shrinks input,
+raw_after_within :
+raw_after_within zero _ = omega
+raw_if test tests_inside = record {
+raw_is_shorter :
+raw_is_shorter first rest = omega (u32_shrinks first rest,
 raw_tests_inside _ _ _ _ [] _ = refl
 raw_tests_inside _ tests_inside f g (first ∷ rest) agree = rw (
-    tests_inside f g (parse raw (first ∷ rest))
-      λ kind packed short. agree kind packed (omega (raw_is_shorter first rest)))
-
--- A packed list that passes the test.
-abbrev pub raw_if : (test : Test → Raw → Bool)
-    → ((f g : Test) (packed : Raw)
-        → AgreeBelow (length packed.bytes + 1) f g
-        → test f packed ≡ test g packed)
-    → Shape
-raw_if test tests_inside = record {
-  rest = λ input. (raw.run input).1;
-  shrinks = raw.shrinks;
-  accepts = λ f input. has_raw input && test f (parse raw input);
-  tests_inside = raw_tests_inside test tests_inside;
-}
-
-unfoldable pub inner : Kind → Shape
-inner kind = raw_if (λ f. f kind) λ _ _ packed agree. agree kind packed omega
-
--- The same, with one element.
-unfoldable pub single : Kind → Shape
 single kind =
-    raw_if (λ f packed. eqb packed.count 1 && f kind packed)
-      λ _ _ packed agree. rw (agree kind packed omega)
-
-mod _ (element : Shape) where
-  abbrev pub accepts_each : Test → ℕ → Bytes → Bool
-  accepts_each _ zero _ = true
-  accepts_each f (suc n) input = element.accepts f input && accepts_each f n (element.rest input)
-
-  each_tests_inside : (f g : Test) (n : ℕ) (input : Bytes)
-      → AgreeBelow (length input) f g
-      → accepts_each f n input ≡ accepts_each g n input
-  each_tests_inside _ _ zero _ _ = refl
-  each_tests_inside f g (suc n) input agree = rw (element.tests_inside f g input agree,
-      each_tests_inside f g n (element.rest input)
-        λ kind packed short. agree kind packed (omega (element.shrinks input)))
-
-  unfoldable pub accepts_all : Test → Raw → Bool
-  accepts_all f packed = accepts_each f packed.count packed.bytes
-
-  pub all_tests_inside : (f g : Test) (packed : Raw)
-      → AgreeBelow (length packed.bytes) f g
-      → accepts_all f packed ≡ accepts_all g packed
-  unfolding accepts_all
-  all_tests_inside f g packed = each_tests_inside f g packed.count packed.bytes
-
-  unfoldable pub list : Shape
-  list =
-      raw_if accepts_all
-        λ f g packed agree. all_tests_inside f g packed λ kind inner short. agree kind inner omega
-
-  abbrev pub after_each : ℕ → Bytes → Bytes
-  after_each zero input = input
-  after_each (suc n) input = after_each n (element.rest input)
+take_shrinks (suc _) [] = omega
+take_shrinks (suc n) (_ ∷ rest) = omega (take_shrinks n rest)
+take_shrinks : (n : ℕ) (input : Bytes) → length (take n input) ≤ length input
+take_shrinks zero _ = omega
+Test = Kind → Raw → Bool
+u128 = one_of [ [ u32 ], [ u64 ], [ u64, u64 ] ]
+u32 = leaf Parser.u32 has_u32
+u32_shrinks first rest = (Parser.u32_after first).shrinks rest
+u64 = leaf Parser.u64 (has_bytes 8)
+unfoldable pub bool : Shape
+unfoldable pub both : Shape → Shape → Shape
+unfoldable pub counted_bytes : Shape
+unfoldable pub end : Bool → Shape
+unfoldable pub has_counted : Bytes → Bool
+unfoldable pub has_raw : Bytes → Bool
+unfoldable pub has_u32 : Bytes → Bool
+unfoldable pub i64 : Shape
+unfoldable pub inner : Kind → Shape
+unfoldable pub one_of : List (List Shape) → Shape
+unfoldable pub option : Shape → Shape
+unfoldable pub single : Kind → Shape
+unfoldable pub u128 : Shape
+unfoldable pub u32 : Shape
+unfoldable pub u64 : Shape
+unfolding has_raw has_u32
+unfolding Parser.u32 Parser.byte ◌>>=◌
+unfolding raw ◌>>=◌
+unfolding return ◌>>=◌ Parser.counted_bytes Parser.take_bytes
+use Rattle.mir.specs.Internal.Parser
+variant _ _ [] = end false
+variant tag number (first ∷ others) =
+}
+}
+}
+}

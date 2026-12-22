@@ -1,13 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:antt.bzl", "antt_library")
 
-antt_library(
-    name = "logic",
-    jobs = 4,
-    visibility = ["//examples/exprc:__pkg__"],
-    deps = [
         "//compiler/backend/refinement/model/decoding",
         "//compiler/backend/refinement/model/execution",
         "//compiler/backend/refinement/model/instructions",
@@ -17,4 +9,12 @@ antt_library(
         "//compiler/backend/refinement/model/words",
         "//compiler/lemmas",
     ],
+    deps = [
+    jobs = 4,
+    name = "logic",
+    visibility = ["//examples/exprc:__pkg__"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+antt_library(
+load("//bazel:antt.bzl", "antt_library")

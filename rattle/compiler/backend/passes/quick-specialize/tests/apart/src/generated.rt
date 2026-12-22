@@ -1,8 +1,88 @@
+
+
+
+
+
+
+
+
+
+
+
+                CRATES - 1
+                share
+            &[],
+            &it.hints,
+            &it.units,
+            all.push(it);
+            CompilationConfig::default(),
+            config,
+            crates[0].push(Named::new(*id, name_of(*id), function.clone()));
+            crates[height].push(Named::new(*id, name_of(*id), function.clone()));
+            Err(BuildError::Unproved(_) | BuildError::Refused(_, Refusal::Unsupported))
+            it.main,
+            let height = if *id == Fixed::Main.id() {
+            let share = index * (CRATES - 1) / program.functions.len();
+            Policy::with_exposed(0),
+            pool,
+            whole,
+            } else {
+            };
+        );
+        );
+        declarations.push(Named::new(*id, name_of(*id), declaration.clone()));
+        hints,
+        hints.push((*id, hint_for(*id, seed)));
+        if !is_left_out {
+        if *id == Fixed::Print.id() {
+        let is_left_out = matches!(
+        let it = in_crates(&sample.name, &sample.program, sample.seed);
+        let whole = specializing::build(
+        main: Fixed::Main.id(),
+        name: String::from(name),
+        return Hint::Never;
+        units,
+        units.push(Unit::new(functions, std::mem::take(&mut declarations)));
+        }
+        }
+        } else {
+    [Hint::Inline, Hint::Never, Hint::Unmarked][((seed / 7 + id.to_bits()) % 3) as usize]
+    all
+    crates.resize_with(CRATES, Vec::new);
+    for (id, declaration) in &program.declarations {
+    for (index, (id, function)) in program.functions.iter().enumerate() {
+    for functions in crates {
+    for sample in samples(FIRST_DENSE_SEED, RETURNING, 0) {
+    if !is_tested(id) {
+    let (mut all, config) = (Vec::new(), codegen::runtime_config());
+    let (mut crates, mut hints) = (Vec::new(), Vec::new());
+    let mut declarations = Vec::new();
+    let mut units = Vec::new();
+    let program = descent(Descent::Generic, FRAME_BYTES)?;
+    Name::new(&format!("item{}", id.to_bits()))
+    Program {
+    Some(in_crates("recursion", &program, 0))
+    units.reverse();
+    }
+    }
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Generated programs, cut into crates. Each prints whether it agrees with the interpreter.
-
+/// A function calls those that were generated before it, and `main` is alone.
+/// Leaves out those that have MIR which no proof covers.
+/// More than the recursion needs.
+const CRATES: usize = 4;
+const FRAME_BYTES: u64 = 4096;
+const RETURNING: usize = 4;
+fn hint_for(id: ItemId, seed: u64) -> Hint {
+fn in_crates(name: &str, program: &test_programs::Program, seed: u64) -> Program {
+fn name_of(id: ItemId) -> Name {
+pub fn random(pool: &Pool) -> Vec<Program> {
+pub fn recursion() -> Option<Program> {
 use base::{ItemId, Name};
 use codegen::{BuildError, Named, Refusal, Unit};
 use limits::CompilationConfig;
@@ -10,88 +90,8 @@ use pool::Pool;
 use specializer::{Hint, Policy};
 use specializer_programs::Program;
 use test_programs::{Descent, FIRST_DENSE_SEED, Fixed, descent, is_tested, samples};
-
-const RETURNING: usize = 4;
-
-/// More than the recursion needs.
-const FRAME_BYTES: u64 = 4096;
-
-const CRATES: usize = 4;
-
-/// Leaves out those that have MIR which no proof covers.
-pub fn random(pool: &Pool) -> Vec<Program> {
-    let (mut all, config) = (Vec::new(), codegen::runtime_config());
-    for sample in samples(FIRST_DENSE_SEED, RETURNING, 0) {
-        let it = in_crates(&sample.name, &sample.program, sample.seed);
-        let whole = specializing::build(
-            &it.units,
-            &it.hints,
-            &[],
-            it.main,
-            Policy::with_exposed(0),
-            CompilationConfig::default(),
-            config,
-            pool,
-        );
-        let is_left_out = matches!(
-            whole,
-            Err(BuildError::Unproved(_) | BuildError::Refused(_, Refusal::Unsupported))
-        );
-        if !is_left_out {
-            all.push(it);
-        }
-    }
-    all
 }
-
-pub fn recursion() -> Option<Program> {
-    let program = descent(Descent::Generic, FRAME_BYTES)?;
-    Some(in_crates("recursion", &program, 0))
 }
-
-/// A function calls those that were generated before it, and `main` is alone.
-fn in_crates(name: &str, program: &test_programs::Program, seed: u64) -> Program {
-    let (mut crates, mut hints) = (Vec::new(), Vec::new());
-    crates.resize_with(CRATES, Vec::new);
-    for (index, (id, function)) in program.functions.iter().enumerate() {
-        if *id == Fixed::Print.id() {
-            crates[0].push(Named::new(*id, name_of(*id), function.clone()));
-        } else {
-            let share = index * (CRATES - 1) / program.functions.len();
-            let height = if *id == Fixed::Main.id() {
-                CRATES - 1
-            } else {
-                share
-            };
-            crates[height].push(Named::new(*id, name_of(*id), function.clone()));
-        }
-        hints.push((*id, hint_for(*id, seed)));
-    }
-
-    let mut declarations = Vec::new();
-    for (id, declaration) in &program.declarations {
-        declarations.push(Named::new(*id, name_of(*id), declaration.clone()));
-    }
-    let mut units = Vec::new();
-    for functions in crates {
-        units.push(Unit::new(functions, std::mem::take(&mut declarations)));
-    }
-    units.reverse();
-    Program {
-        name: String::from(name),
-        units,
-        hints,
-        main: Fixed::Main.id(),
-    }
 }
-
-fn name_of(id: ItemId) -> Name {
-    Name::new(&format!("item{}", id.to_bits()))
 }
-
-fn hint_for(id: ItemId, seed: u64) -> Hint {
-    if !is_tested(id) {
-        return Hint::Never;
-    }
-    [Hint::Inline, Hint::Never, Hint::Unmarked][((seed / 7 + id.to_bits()) % 3) as usize]
 }

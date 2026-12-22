@@ -1,87 +1,87 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "errors_test", "program_test")
 
-# Don't regenerate the output with the compiler that it tests.
-[
-    program_test(
-        name = name,
-        srcs = [name + ".rt"],
-        const_eval = True,
-        output = name + ".stdout",
-        # Those owe goals or follow raw pointers, and have no proofs.
-        proved = name not in ["detaching", "pointers"],
-        root = name + ".rt",
-        deps = ["//library/std"],
-    )
-    for name in [
+
+
+
+
+
+
+
+
         "atomics",
         "detaching",
         "handles",
         "locks",
         "parking",
         "pointers",
-    ]
-]
-
-program_test(
-    name = "lazy",
-    srcs = ["lazy.rt"],
-    output = "lazy.stdout",
-    root = "lazy.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "notices",
-    srcs = ["notices.rt"],
-    interpret = False,
-    root = "notices.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "orphans",
-    srcs = ["orphans.rt"],
-    root = "orphans.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "deferred",
-    srcs = ["deferred.rt"],
-    root = "deferred.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "timeouts",
-    srcs = ["timeouts.rt"],
-    root = "timeouts.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "turns",
-    srcs = ["turns.rt"],
+        # Those owe goals or follow raw pointers, and have no proofs.
+        const_eval = True,
+        deps = ["//library/std"],
+        name = name,
+        output = name + ".stdout",
+        proved = name not in ["detaching", "pointers"],
+        root = name + ".rt",
+        srcs = [name + ".rt"],
     # It owes goals, and has no proofs.
-    proved = False,
-    root = "turns.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "widths",
-    srcs = ["widths.rt"],
-    output = "widths.stdout",
-    root = "widths.rt",
-    deps = ["//library/std"],
-)
-
-errors_test(
-    name = "orderings_test",
-    src = "orderings.rt",
-    expected = "orderings.stderr",
+    )
+    ]
     deps = ["//library/core"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    expected = "orderings.stderr",
+    for name in [
+    interpret = False,
+    name = "deferred",
+    name = "lazy",
+    name = "notices",
+    name = "orderings_test",
+    name = "orphans",
+    name = "timeouts",
+    name = "turns",
+    name = "widths",
+    output = "lazy.stdout",
+    output = "widths.stdout",
+    program_test(
+    proved = False,
+    root = "deferred.rt",
+    root = "lazy.rt",
+    root = "notices.rt",
+    root = "orphans.rt",
+    root = "timeouts.rt",
+    root = "turns.rt",
+    root = "widths.rt",
+    src = "orderings.rt",
+    srcs = ["deferred.rt"],
+    srcs = ["lazy.rt"],
+    srcs = ["notices.rt"],
+    srcs = ["orphans.rt"],
+    srcs = ["timeouts.rt"],
+    srcs = ["turns.rt"],
+    srcs = ["widths.rt"],
+# Copyright 2026 Anthropic PBC
+# Don't regenerate the output with the compiler that it tests.
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+)
+)
+)
+)
+)
+[
+]
+errors_test(
+load("//tests:defs.bzl", "errors_test", "program_test")
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(

@@ -1,431 +1,431 @@
--- Copyright (c) 2018 Kim Morrison. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison, Johannes Hölzl, Reid Barton, Sean Leather, Yury Kudryashov, Anne Baanen,
---   Dagur Asgeirsson
--- Modified by Anthropic, 2026-12-13
---
--- # Forgetful functors
---
--- A concrete category is a category `C` where the objects and morphisms correspond with types and
--- (bundled) functions between these types, see the file
--- `mathlib.CategoryTheory.ConcreteCategory.Basic`
---
--- Each concrete category `C` comes with a canonical faithful functor `forget C : 𝒞 ⥤ ⌜ U {ν} ⌝`. We
--- impose no restrictions on the category `C`, so `Type` has the identity forgetful functor.
---
--- We say that a concrete category `C` admits a *forgetful functor* to a concrete category `D`, if
--- it has a functor `forget₂ C D : 𝒞 ⥤ 𝒟` such that `(forget₂ C D) ⋙ (forget D) ≡ forget C`, see
--- `HasForget₂`. Due to `Functor.Faithful.div-comp`, it suffices to verify that the object and
--- morphism parts of `forget₂` agree with the equality above; then `forget₂` will satisfy the
--- functor laws, see `HasForget₂.mk'`.
---
--- We say that a concrete category `C` admits a *forgetful functor* to a concrete category `D`, if
--- it has a functor `forget₂ C D : 𝒞 ⥤ 𝒟` such that `(forget₂ C D) ⋙ (forget D) ≡ forget C`, see
--- `HasForget₂`. Due to `Functor.Faithful.div-comp`, it suffices to verify that the object and
--- morphism parts of `forget₂` agree with the equality above; then `forget₂` will satisfy the
--- functor laws, see `HasForget₂.mk'`.
---
--- ## References
---
--- See [Ahrens and Lumsdaine, *Displayed Categories*][ahrens2017] for
--- related work.
 
-from mathlib.CategoryTheory.Category.Basic use
-    Category, Category-to_category_struct, CategoryStruct-comp, 𝟙ˡ, ⌜◌⌝, ◌ˢᵗ, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
-from mathlib.CategoryTheory.ConcreteCategory.Basic use ConcreteCategory, ToType, hom⟨◌⟩
-from mathlib.CategoryTheory.Functor.Basic use Functor-coded, ◌$₁◌, ◌⋙◌, ◌⥤◌
-from mathlib.CategoryTheory.InducedCategory use
-    InducedCategory, InducedCategory-coded, induced_functor
-from mathlib.CategoryTheory.Iso use IsIso, as_iso
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
-from mathlib.CategoryTheory.ObjectProperty.FullSubcategory use
-    FullSubcategoryᶜ, ObjectProperty-FullSubcategory-coded
-from mathlib.CategoryTheory.Types.Basic use TypeCat-Fun-concrete_category, types, ↾◌
-use mathlib.CategoryTheory.Types.Basic.TypeCat
-from mathlib.Combinatorics.Quiver.Basic use Quiver-Hom-coded
-use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Prelude.Base use
-    Coded, U, ap, codes, dec, fun_ext, fun_ext⁻, in_all, in_eq, in_refl, law, refl, ◌∙◌, ◌≐◌, ◌≡◌,
-    ⟨◌⟩
-from mathlib.Prelude.Basic use FunLike, ◌≍◌, ⟦◌⟧⟨◌⟩
-pub mod CategoryTheory where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory use comp_apply, id_apply
-pub mod ConcreteCategory where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory use ext, hom_ext
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, map-comp
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
 
-  pub mod Faithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use
-        div, div-comp, mk, of_comp-eq
 
-pub mod InducedCategory where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.InducedCategory use
-      concrete_category, hom_fun_like
-  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory use category
 
-pub mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use ι
 
-  pub mod FullSubcategory where
-    pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ObjectProperty.FullSubcategory use
-        concrete_category, hom_fun_like
 
-mod _ {ℓ κ μ ν} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
-    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
-    ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ where
-  pub forget-map-id : (X : C) → ↾ ⟦ hom⟨ conCFC ⟩ (𝟙⟨ 𝒞 ⟩ X) ⟧⟨ flFC X X ⟩ ≐ 𝟙ˡ ⟨ ToType 𝒞 FC CC X ⟩
-  forget-map-id _ = in_eq (
-      ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-        ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-        ⦃conCFC = TypeCat.Fun.concrete_category⦄
-        (TypeCat.Fun.ext (
-          fun_ext λ _. simp (CategoryTheory.id_apply, TypeCat.Fun.to_fun_apply,
-            CategoryTheory.id_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-              ⦃conCFC = TypeCat.Fun.concrete_category {ν}⦄))))
 
-  pub forget-map-comp : (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-      → ↾ ⟦ hom⟨ conCFC ⟩ (f ≫ g) ⟧⟨ flFC X Z ⟩
-        ≐ ↾ ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩ ≫ ↾ ⟦ hom⟨ conCFC ⟩ g ⟧⟨ flFC Y Z ⟩
-  unfolding CategoryStruct-comp
-  forget-map-comp _ _ _ f g = in_eq (
-      ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-        ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-        ⦃conCFC = TypeCat.Fun.concrete_category⦄
-        (TypeCat.Fun.ext (fun_ext (CategoryTheory.comp_apply ⦃conCFC = conCFC⦄ f g))))
 
--- The forgetful functor from a concrete category to the category of types.
-abbrev pub forget {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (FC : C → C → Type μ)
-    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ (CC : C → Type ν) ⦃cCC : (a : C) → Coded (CC a)⦄
-    ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-    → 𝒞 ⥤ ⌜ U {ν} ⌝
-forget {C} 𝒞 FC CC ⦃flFC⦄ ⦃conCFC⦄ = record {
-  obj = λ X. ⟨ ToType 𝒞 FC CC X ⟩;
-  map = λ X Y f. ↾ ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩;
-  map_id' = forget-map-id C ⦃𝒞 = 𝒞⦄ {FC = FC} {CC = CC};
-  map_comp' = forget-map-comp C ⦃𝒞 = 𝒞⦄ {FC = FC} {CC = CC};
-}
 
-abbrev pub forget⟨◌⟩ {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {FC : C → C → Type μ}
-    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
-    {f : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)} (i : ConcreteCategory 𝒞 FC CC ⦃flFC = f⦄)
-    → 𝒞 ⥤ ⌜ U {ν} ⌝
-forget⟨◌⟩ {𝒞} {FC} {CC} {f} i = forget 𝒞 FC CC ⦃flFC = f⦄ ⦃conCFC = i⦄
 
-instance pub faithful_forget {ℓ κ μ ν} :
-    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
-    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
-    ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-    → Functor.Faithful forget⟨ conCFC ⟩
-faithful_forget C ⦃conCFC⦄ = Functor.Faithful.mk λ X Y. Injective.fold λ a b h.
-    ConcreteCategory.hom_ext ⦃conCFC = conCFC⦄ a b
-      (fun_ext⁻ (ap (λ k. TypeCat.Fun-to_fun (TypeCat.Fun.concrete_category.hom _ _ k)) h))
 
-pub mod ConcreteCategory where
-  pub forget-map-eq-of_hom {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
-      ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
-      ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-      → forget⟨ conCFC ⟩ $₁ f ≡ ↾ ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩
-  forget-map-eq-of_hom f = refl
 
-pub mod CategoryTheory where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
-      ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
-      ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ where
-    -- Analog of `congr_fun h x`,
-    -- when `h : f ≡ g` is an equality between morphisms in a concrete category.
-    pub congr_fun : {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} (h : f ≡ g) (x : ToType 𝒞 FC CC X)
-        → ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩ x ≡ ⟦ hom⟨ conCFC ⟩ g ⟧⟨ flFC X Y ⟩ x
-    congr_fun h x = search
 
-    -- Analog of `congr_arg f h`,
-    -- when `h : x ≡ x'` is an equality between elements of objects in a concrete category.
-    pub congr_arg : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {x x' : ToType 𝒞 FC CC X} (h : x ≡ x')
-        → ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩ x ≡ ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩ x'
-    congr_arg f h = search
 
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
-    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
-    ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ where
-  pub forget-obj : (X : C) → (forget⟨ conCFC ⟩).obj X ≡ ⟨ ToType 𝒞 FC CC X ⟩
-  forget-obj X = refl
 
--- `HasForget₂ C D`, where `C` and `D` are both concrete categories, provides a functor
--- `forget₂ C D : 𝒞 ⥤ 𝒟` and a proof that `forget₂ ⋙ (forget D) ≡ forget C`.
-pub record HasForget₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {C : Type ℓ₁} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₁, ℓ₂} C)
-    (FC : C → C → Type ℓ₃) ⦃cFC : (a a' : C) → Coded (FC a a')⦄ (CC : C → Type ℓ₄)
-    ⦃cCC : (a : C) → Coded (CC a)⦄ ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ {D : Type ℓ₅}
-    ⦃cD : Coded D⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ (𝒟 : Category {ℓ₅, ℓ₆} D)
-    (FD : D → D → Type ℓ₇) ⦃cFD : (a a' : D) → Coded (FD a a')⦄ (CD : D → Type ℓ₄)
-    ⦃cCD : (a : D) → Coded (CD a)⦄ ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄
-    ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄ : Type (ℓ₁ ⊔ ℓ₅ ⊔ ℓ₂ ⊔ ℓ₆) where
-  -- A functor from `C` to `D`
-  pub forget₂ : 𝒞 ⥤ 𝒟
-  -- It covers the `forget` for `C` and `D`
-  pub forget_comp' : forget₂ ⋙ forget⟨ conDFD ⟩ ≐ forget⟨ conCFC ⟩
 
-pub mod HasForget₂ where
-  instance pub coded {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ {FC : C → C → Type ℓ₃} ⦃cFC : (a a' : C) → Coded (FC a a')⦄
-      {CC : C → Type ℓ₄} ⦃cCC : (a : C) → Coded (CC a)⦄
-      ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-      {FD : D → D → Type ℓ₇} ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₄}
-      ⦃cCD : (a : D) → Coded (CD a)⦄ ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄
-      {𝒞 : Category {ℓ₁, ℓ₂} C} ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ {𝒟 : Category {ℓ₅, ℓ₆} D}
-      ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
-      → Coded (HasForget₂ 𝒞 FC CC 𝒟 FD CD)
-  coded = hlevel (codes, Functor.coded)
 
-pub from HasForget₂ use coded as HasForget₂-coded
 
-abbrev pub HasForget₂-forget₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₁, ℓ₂} C) (FC : C → C → Type ℓ₃)
-    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ (CC : C → Type ℓ₄) ⦃cCC : (a : C) → Coded (CC a)⦄
-    ⦃f : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-    ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ (𝒟 : Category {ℓ₅, ℓ₆} D) (FD : D → D → Type ℓ₇)
-    ⦃cFD : (a a' : D) → Coded (FD a a')⦄ (CD : D → Type ℓ₄) ⦃cCD : (a : D) → Coded (CD a)⦄
-    ⦃g : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
-    ⦃i : HasForget₂ 𝒞 FC CC 𝒟 FD CD⦄
-    → 𝒞 ⥤ 𝒟
-HasForget₂-forget₂ 𝒞 FC CC 𝒟 FD CD ⦃i⦄ = i.forget₂
 
-pub mod HasForget₂ where
-  pub forget-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {FC : C → C → Type ℓ₃}
-      ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ℓ₄} ⦃cCC : (a : C) → Coded (CC a)⦄
-      ⦃f : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-      {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ {FD : D → D → Type ℓ₇}
-      ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₄} ⦃cCD : (a : D) → Coded (CD a)⦄
-      ⦃g : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
-      ⦃i : HasForget₂ 𝒞 FC CC 𝒟 FD CD⦄
-      → HasForget₂-forget₂ 𝒞 FC CC 𝒟 FD CD ⋙ forget⟨ conDFD ⟩ ≡ forget⟨ conCFC ⟩
-  forget-comp ⦃i⦄ = dec i.forget_comp'
 
--- The forgetful functor `𝒞 ⥤ 𝒟` between concrete categories for which we have an instance
--- `HasForget₂ C`.
-abbrev pub forget₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-    {C : Type ℓ₁} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₁, ℓ₂} C) (FC : C → C → Type ℓ₃)
-    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ (CC : C → Type ℓ₄) ⦃cCC : (a : C) → Coded (CC a)⦄
-    ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-    ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ (𝒟 : Category {ℓ₅, ℓ₆} D) (FD : D → D → Type ℓ₇)
-    ⦃cFD : (a a' : D) → Coded (FD a a')⦄ (CD : D → Type ℓ₄) ⦃cCD : (a : D) → Coded (CD a)⦄
-    ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
-    ⦃forCD : HasForget₂ 𝒞 FC CC 𝒟 FD CD⦄
-    → 𝒞 ⥤ 𝒟
-forget₂ 𝒞 FC CC 𝒟 FD CD = HasForget₂-forget₂ 𝒞 FC CC 𝒟 FD CD
 
-abbrev pub forget₂⟨◌⟩ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-    {C : Type ℓ₁} {cC : Coded C} {𝒞 : Category {ℓ₁, ℓ₂} C} {FC : C → C → Type ℓ₃}
-    {cFC : (a a' : C) → Coded (FC a a')} {CC : C → Type ℓ₄} {cCC : (a : C) → Coded (CC a)}
-    {f : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)} {c : ConcreteCategory 𝒞 FC CC ⦃flFC = f⦄}
-    {D : Type ℓ₅} {cD : Coded D} {𝒟 : Category {ℓ₅, ℓ₆} D} {FD : D → D → Type ℓ₇}
-    {cFD : (a a' : D) → Coded (FD a a')} {CD : D → Type ℓ₄} {cCD : (a : D) → Coded (CD a)}
-    {g : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)} {d : ConcreteCategory 𝒟 FD CD ⦃flFC = g⦄}
-    (i : HasForget₂ ⦃cC = cC⦄ 𝒞 FC ⦃cFC = cFC⦄ CC ⦃cCC = cCC⦄ ⦃flFC = f⦄ ⦃cD = cD⦄ ⦃conCFC = c⦄ 𝒟 FD
-      ⦃cFD = cFD⦄ CD ⦃cCD = cCD⦄ ⦃flFD = g⦄ ⦃conDFD = d⦄)
-    → 𝒞 ⥤ 𝒟
-forget₂⟨◌⟩ {cC} {𝒞} {FC} {cFC} {CC} {cCC} {f} {c} {cD} {𝒟} {FD} {cFD} {CD} {cCD} {g} {d} i =
-    forget₂ ⦃cC = cC⦄ 𝒞 FC ⦃cFC = cFC⦄ CC ⦃cCC = cCC⦄ ⦃flFC = f⦄ ⦃cD = cD⦄ ⦃conCFC = c⦄ 𝒟 FD
-      ⦃cFD = cFD⦄ CD ⦃cCD = cCD⦄ ⦃flFD = g⦄ ⦃conDFD = d⦄ ⦃forCD = i⦄
 
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
-    {FC : C → C → Type ℓ₃} ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ℓ₄}
-    ⦃cCC : (a : C) → Coded (CC a)⦄ ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄
-    ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄
-    {FD : D → D → Type ℓ₇} ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₄}
-    ⦃cCD : (a : D) → Coded (CD a)⦄ ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄
-    ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄ ⦃forCD : HasForget₂ 𝒞 FC CC 𝒟 FD CD⦄ where
-  pub forget₂-comp_apply :
-      {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) (x : ToType 𝒟 FD CD ((forget₂⟨ forCD ⟩).obj X))
-      → ⟦ hom⟨ conDFD ⟩ (forget₂⟨ forCD ⟩ $₁ (f ≫ g)) ⟧⟨ flFD
-            ((forget₂⟨ forCD ⟩).obj X)
-            ((forget₂⟨ forCD ⟩).obj Z) ⟩
-          x
-        ≡ ⟦ hom⟨ conDFD ⟩ (forget₂⟨ forCD ⟩ $₁ g) ⟧⟨ flFD
-              ((forget₂⟨ forCD ⟩).obj Y)
-              ((forget₂⟨ forCD ⟩).obj Z) ⟩
-            (⟦ hom⟨ conDFD ⟩ (forget₂⟨ forCD ⟩ $₁ f) ⟧⟨ flFD
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                ((forget₂⟨ forCD ⟩).obj X)
                 ((forget₂⟨ forCD ⟩).obj X)
                 ((forget₂⟨ forCD ⟩).obj Y) ⟩
-              x)
-  forget₂-comp_apply f g x =
-      rw (Functor.map-comp forget₂⟨ forCD ⟩ f g)
-        (CategoryTheory.comp_apply ⦃𝒞 = 𝒟⦄ {FC = FD} {CC = CD} _ _ x)
-
-  pub forget₂_faithful : Functor.Faithful forget₂⟨ forCD ⟩
-  forget₂_faithful =
-      Functor.Faithful.of_comp-eq {G = forget⟨ conDFD ⟩}
-        (HasForget₂.forget-comp {FC = FC} {CC = CC} ⦃𝒟 = 𝒟⦄ {FD = FD} {CD = CD})
-
-pub mod InducedCategory where
-  instance abbrev pub has_forget₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₂, ℓ₃} D⦄
-      {FD : D → D → Type ℓ₄} ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₅}
-      ⦃cCD : (a : D) → Coded (CD a)⦄ {flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)}
-      ⦃conDFD : ConcreteCategory 𝒟 FD CD ⦃flFC = flFD⦄⦄ (f : C → D)
-      → HasForget₂ category
-          (λ (X Y : InducedCategory D f). FD (f X.out) (f Y.out))
-          (λ X. CD (f X.out))
-          ⦃flFC = _⦄
-          ⦃conCFC = concrete_category ⦃conDFD = conDFD⦄ f⦄
-          𝒟 FD CD
-          ⦃flFD = flFD⦄
-  has_forget₂ ⦃𝒟⦄ f = record { forget₂ = induced_functor 𝒟 f; forget_comp' = unfold law in in_refl }
-
-pub from InducedCategory use has_forget₂ as InducedCategory-has_forget₂
-
-pub mod ObjectProperty where
-  pub mod FullSubcategory where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
-        ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄ where
-      pub has_forget₂-forget-comp :
-          ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-          (P : ObjectProperty (𝒞 ˢᵗ))
-          → ι 𝒞 P ⋙ forget⟨ conCFC ⟩ ≐ ι 𝒞 P ⋙ forget⟨ conCFC ⟩
-      has_forget₂-forget-comp P = in_refl
-
-      instance abbrev pub has_forget₂ :
-          {flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)}
-          ⦃conCFC : ConcreteCategory 𝒞 FC CC ⦃flFC = flFC⦄⦄ (P : ObjectProperty (𝒞 ˢᵗ))
-          → HasForget₂
+                ((forget₂⟨ forCD ⟩).obj Y) ⟩
+              ((forget₂⟨ forCD ⟩).obj Y)
+              ((forget₂⟨ forCD ⟩).obj Y)
+              ((forget₂⟨ forCD ⟩).obj Z) ⟩
+              ((forget₂⟨ forCD ⟩).obj Z) ⟩
               (FullSubcategoryᶜ 𝒞 P)
               (λ X Y. FC X.obj Y.obj)
               (λ X. CC X.obj)
-              ⦃flFC = hom_fun_like⦄
-              ⦃conCFC = concrete_category ⦃conCFC = conCFC⦄ P⦄
-              𝒞 FC CC
-              ⦃flFD = flFC⦄
-      has_forget₂ {flFC} P = record {
-        forget₂ = ι 𝒞 P;
-        forget_comp' = has_forget₂-forget-comp ⦃flFC = flFC⦄ P;
-      }
-
-  from FullSubcategory use has_forget₂ as FullSubcategory-has_forget₂
-
-pub from ObjectProperty.FullSubcategory use
-    has_forget₂ as ObjectProperty-FullSubcategory-has_forget₂
-
-pub mod HasForget₂ where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {FC : C → C → Type ℓ₃}
-      ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ℓ₄} ⦃cCC : (a : C) → Coded (CC a)⦄ where
-    pub mk'-forget-comp {ℓ₅ ℓ₆ ℓ₇} :
-        ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-        {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ {FD : D → D → Type ℓ₇}
-        ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₄} ⦃cCD : (a : D) → Coded (CD a)⦄
-        ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
-        (obj : C → D) (h_obj : (X : C) → (forget⟨ conDFD ⟩).obj (obj X) ≐ (forget⟨ conCFC ⟩).obj X)
-        (map : (X Y : C) → (X ⟶⟨ 𝒞 ⟩ Y) → obj X ⟶⟨ 𝒟 ⟩ obj Y)
-        (h_map : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → forget⟨ conDFD ⟩ $₁ map X Y f ≍ forget⟨ conCFC ⟩ $₁ f)
-        → Functor.Faithful.div forget⟨ conCFC ⟩ forget⟨ conDFD ⟩ obj h_obj map h_map
-            ⋙ forget⟨ conDFD ⟩
-          ≐ forget⟨ conCFC ⟩
-    mk'-forget-comp ⦃conDFD⦄ obj h_obj map h_map =
-        in_eq (Functor.Faithful.div-comp _ forget⟨ conDFD ⟩ obj (dec (in_all h_obj)) map h_map)
-
-    -- In order to construct a “partially forgetting” functor, we do not need to verify functor
-    -- laws; it suffices to ensure that compositions agree with `forget₂ C D ⋙ forget D ≡ forget C`.
-    abbrev pub mk' {ℓ₅ ℓ₆ ℓ₇} :
-        {flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)}
-        ⦃conCFC : ConcreteCategory 𝒞 FC CC ⦃flFC = flFC⦄⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ {FD : D → D → Type ℓ₇} ⦃cFD : (a a' : D) → Coded (FD a a')⦄
-        {CD : D → Type ℓ₄} ⦃cCD : (a : D) → Coded (CD a)⦄
-        {flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)}
-        ⦃conDFD : ConcreteCategory 𝒟 FD CD ⦃flFC = flFD⦄⦄ (obj : C → D)
-        (h_obj : (X : C) → (forget⟨ conDFD ⟩).obj (obj X) ≐ (forget⟨ conCFC ⟩).obj X)
-        (map : (X Y : C) → (X ⟶⟨ 𝒞 ⟩ Y) → obj X ⟶⟨ 𝒟 ⟩ obj Y)
-        (h_map : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → forget⟨ conDFD ⟩ $₁ map X Y f ≍ forget⟨ conCFC ⟩ $₁ f)
-        → HasForget₂ 𝒞 FC CC ⦃flFC = flFC⦄ 𝒟 FD CD ⦃flFD = flFD⦄
-    mk' {flFC} ⦃conCFC⦄ {flFD} ⦃conDFD⦄ obj h_obj map h_map =
-        let instance iflFD = flFD in
-        record {
-          forget₂ = Functor.Faithful.div forget⟨ conCFC ⟩ forget⟨ conDFD ⟩ obj h_obj map h_map;
-          forget_comp' = mk'-forget-comp ⦃flFC = flFC⦄ ⦃flFD = flFD⦄ obj h_obj map h_map;
-        }
-
-  pub trans-forget-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-      (C : Type ℓ₁) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {FC : C → C → Type ℓ₃}
-      ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ℓ₄} ⦃cCC : (a : C) → Coded (CC a)⦄
-      ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-      (D : Type ℓ₅) ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ {FD : D → D → Type ℓ₇}
-      ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₄} ⦃cCD : (a : D) → Coded (CD a)⦄
-      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
-      (E : Type ℓ₈) ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₈, ℓ₉} E⦄ {FE : E → E → Type ℓ₁₀}
-      ⦃cFE : (a a' : E) → Coded (FE a a')⦄ {CE : E → Type ℓ₄} ⦃cCE : (a : E) → Coded (CE a)⦄
-      ⦃flFE : (X Y : E) → FunLike (FE X Y) (CE X) (CE Y)⦄ ⦃conEFE : ConcreteCategory ℰ FE CE⦄
-      ⦃forCD : HasForget₂ 𝒞 FC CC 𝒟 FD CD⦄ ⦃forDE : HasForget₂ 𝒟 FD CD ℰ FE CE⦄
-      → (forget₂⟨ forCD ⟩ ⋙ forget₂⟨ forDE ⟩) ⋙ forget⟨ conEFE ⟩ ≐ forget⟨ conCFC ⟩
-  trans-forget-comp C D E ⦃forCD⦄ ⦃forDE⦄ =
-      in_eq (ap (forget₂⟨ forCD ⟩ ⋙◌) (forget-comp ⦃i = forDE⦄) ∙ forget-comp ⦃i = forCD⦄)
-
-  -- Composition of `HasForget₂` instances.
-  abbrev pub trans {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₁, ℓ₂} C) {FC : C → C → Type ℓ₃}
-      {cFC : (a a' : C) → Coded (FC a a')} {CC : C → Type ℓ₄} {cCC : (a : C) → Coded (CC a)}
-      {flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)} {D : Type ℓ₅} {cD : Coded D}
-      {conCFC : ConcreteCategory 𝒞 FC CC ⦃flFC = flFC⦄} (𝒟 : Category {ℓ₅, ℓ₆} D)
-      (FD : D → D → Type ℓ₇) ⦃cFD : (a a' : D) → Coded (FD a a')⦄ (CD : D → Type ℓ₄)
-      ⦃cCD : (a : D) → Coded (CD a)⦄ {flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)}
-      {E : Type ℓ₈} ⦃cE : Coded E⦄ {conDFD : ConcreteCategory 𝒟 FD CD ⦃flFC = flFD⦄}
-      (ℰ : Category {ℓ₈, ℓ₉} E) {FE : E → E → Type ℓ₁₀} ⦃cFE : (a a' : E) → Coded (FE a a')⦄
-      {CE : E → Type ℓ₄} ⦃cCE : (a : E) → Coded (CE a)⦄
-      {flFE : (X Y : E) → FunLike (FE X Y) (CE X) (CE Y)}
-      ⦃conEFE : ConcreteCategory ℰ FE CE ⦃flFC = flFE⦄⦄
-      ⦃forCD : HasForget₂ 𝒞 FC ⦃cFC = cFC⦄ CC ⦃cCC = cCC⦄ ⦃flFC = flFC⦄ ⦃cD = cD⦄ ⦃conCFC = conCFC⦄
-        𝒟 FD CD ⦃flFD = flFD⦄ ⦃conDFD = conDFD⦄⦄
-      ⦃forDE : HasForget₂ ⦃cC = cD⦄ 𝒟 FD CD ⦃flFC = flFD⦄ ⦃conCFC = conDFD⦄ ℰ FE CE ⦃flFD = flFE⦄⦄
-      → HasForget₂ 𝒞 FC ⦃cFC = cFC⦄ CC ⦃cCC = cCC⦄ ⦃flFC = flFC⦄ ⦃conCFC = conCFC⦄ ℰ FE CE
-          ⦃flFD = flFE⦄
-  trans {C} 𝒞 {cFC} {cCC} {flFC} {D} {cD} {conCFC} 𝒟 FD CD {flFD} {E} {conDFD} ℰ {flFE} ⦃forCD⦄
-        ⦃forDE⦄ =
-      record {
-        forget₂ = forget₂⟨ forCD ⟩ ⋙ forget₂⟨ forDE ⟩;
-        forget_comp' =
-            trans-forget-comp C ⦃𝒞 = 𝒞⦄ ⦃cFC = cFC⦄ ⦃cCC = cCC⦄ ⦃flFC = flFC⦄ ⦃conCFC = conCFC⦄ D
+              x)
+              x)
+              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
               ⦃cD = cD⦄ ⦃𝒟 = 𝒟⦄ ⦃flFD = flFD⦄ ⦃conDFD = conDFD⦄ E ⦃ℰ = ℰ⦄ ⦃flFE = flFE⦄;
-      }
-
-pub mod ConcreteCategory where
-  pub forget₂-comp_apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {FC : C → C → Type ℓ₃}
-      ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ℓ₄} ⦃cCC : (a : C) → Coded (CC a)⦄
-      ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-      {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ {FD : D → D → Type ℓ₇}
-      ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₄} ⦃cCD : (a : D) → Coded (CD a)⦄
-      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
-      ⦃forCD : HasForget₂ 𝒞 FC CC 𝒟 FD CD⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-      (x : ToType 𝒟 FD CD ((forget₂⟨ forCD ⟩).obj X))
-      → ⟦ hom⟨ conDFD ⟩ (forget₂⟨ forCD ⟩ $₁ (f ≫ g)) ⟧⟨ flFD
+              ⦃conCFC = concrete_category ⦃conCFC = conCFC⦄ P⦄
+              ⦃conCFC = TypeCat.Fun.concrete_category {ν}⦄))))
+              ⦃flFC = hom_fun_like⦄
+              ⦃flFD = flFC⦄
+              𝒞 FC CC
+            ((forget₂⟨ forCD ⟩).obj X)
             ((forget₂⟨ forCD ⟩).obj X)
             ((forget₂⟨ forCD ⟩).obj Z) ⟩
-          x
-        ≡ ⟦ hom⟨ conDFD ⟩ (forget₂⟨ forCD ⟩ $₁ g) ⟧⟨ flFD
-              ((forget₂⟨ forCD ⟩).obj Y)
-              ((forget₂⟨ forCD ⟩).obj Z) ⟩
+            ((forget₂⟨ forCD ⟩).obj Z) ⟩
             (⟦ hom⟨ conDFD ⟩ (forget₂⟨ forCD ⟩ $₁ f) ⟧⟨ flFD
-                ((forget₂⟨ forCD ⟩).obj X)
-                ((forget₂⟨ forCD ⟩).obj Y) ⟩
-              x)
-  forget₂-comp_apply ⦃𝒟⦄ {FD} {CD} ⦃forCD⦄ f g x =
-      rw (Functor.map-comp forget₂⟨ forCD ⟩ f g)
+            (⟦ hom⟨ conDFD ⟩ (forget₂⟨ forCD ⟩ $₁ f) ⟧⟨ flFD
+            CategoryTheory.id_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+            trans-forget-comp C ⦃𝒞 = 𝒞⦄ ⦃cFC = cFC⦄ ⦃cCC = cCC⦄ ⦃flFC = flFC⦄ ⦃conCFC = conCFC⦄ D
+            ⋙ forget⟨ conDFD ⟩
+          (P : ObjectProperty (𝒞 ˢᵗ))
+          (λ (X Y : InducedCategory D f). FD (f X.out) (f Y.out))
+          (λ X. CD (f X.out))
+          forget_comp' = mk'-forget-comp ⦃flFC = flFC⦄ ⦃flFD = flFD⦄ obj h_obj map h_map;
+          forget₂ = Functor.Faithful.div forget⟨ conCFC ⟩ forget⟨ conDFD ⟩ obj h_obj map h_map;
+          fun_ext λ _. simp (CategoryTheory.id_apply, TypeCat.Fun.to_fun_apply,
+          x
+          x
+          {flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)}
+          → HasForget₂
+          → ι 𝒞 P ⋙ forget⟨ conCFC ⟩ ≐ ι 𝒞 P ⋙ forget⟨ conCFC ⟩
+          ≐ forget⟨ conCFC ⟩
+          ⦃conCFC : ConcreteCategory 𝒞 FC CC ⦃flFC = flFC⦄⦄ (P : ObjectProperty (𝒞 ˢᵗ))
+          ⦃conCFC = concrete_category ⦃conDFD = conDFD⦄ f⦄
+          ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
+          ⦃flFC = _⦄
+          ⦃flFD = flFD⦄
+          ⦃flFD = flFE⦄
+          𝒟 FD CD
         (CategoryTheory.comp_apply ⦃𝒞 = 𝒟⦄ {FC = FD} {CC = CD} _ _ x)
-
-pub hom_is_iso {ℓ κ μ ν} :
+        (CategoryTheory.comp_apply ⦃𝒞 = 𝒟⦄ {FC = FD} {CC = CD} _ _ x)
+        (h_map : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → forget⟨ conDFD ⟩ $₁ map X Y f ≍ forget⟨ conCFC ⟩ $₁ f)
+        (h_map : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y) → forget⟨ conDFD ⟩ $₁ map X Y f ≍ forget⟨ conCFC ⟩ $₁ f)
+        (h_obj : (X : C) → (forget⟨ conDFD ⟩).obj (obj X) ≐ (forget⟨ conCFC ⟩).obj X)
+        (HasForget₂.forget-comp {FC = FC} {CC = CC} ⦃𝒟 = 𝒟⦄ {FD = FD} {CD = CD})
+        (map : (X Y : C) → (X ⟶⟨ 𝒞 ⟩ Y) → obj X ⟶⟨ 𝒟 ⟩ obj Y)
+        (map : (X Y : C) → (X ⟶⟨ 𝒞 ⟩ Y) → obj X ⟶⟨ 𝒟 ⟩ obj Y)
+        (obj : C → D) (h_obj : (X : C) → (forget⟨ conDFD ⟩).obj (obj X) ≐ (forget⟨ conCFC ⟩).obj X)
+        (TypeCat.Fun.ext (
+        (TypeCat.Fun.ext (fun_ext (CategoryTheory.comp_apply ⦃conCFC = conCFC⦄ f g))))
+        concrete_category, hom_fun_like
+        div, div-comp, mk, of_comp-eq
+        forget_comp' =
+        forget_comp' = has_forget₂-forget-comp ⦃flFC = flFC⦄ P;
+        forget₂ = forget₂⟨ forCD ⟩ ⋙ forget₂⟨ forDE ⟩;
+        forget₂ = ι 𝒞 P;
+        in_eq (Functor.Faithful.div-comp _ forget⟨ conDFD ⟩ obj (dec (in_all h_obj)) map h_map)
+        let instance iflFD = flFD in
+        record {
+        {CD : D → Type ℓ₄} ⦃cCD : (a : D) → Coded (CD a)⦄
+        {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ {FD : D → D → Type ℓ₇}
+        {flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)}
+        {flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)}
+        }
+        → Functor.Faithful.div forget⟨ conCFC ⟩ forget⟨ conDFD ⟩ obj h_obj map h_map
+        → HasForget₂ 𝒞 FC CC ⦃flFC = flFC⦄ 𝒟 FD CD ⦃flFD = flFD⦄
+        → ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩ x ≡ ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩ x'
+        → ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩ x ≡ ⟦ hom⟨ conCFC ⟩ g ⟧⟨ flFC X Y ⟩ x
+        ≐ ↾ ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩ ≫ ↾ ⟦ hom⟨ conCFC ⟩ g ⟧⟨ flFC Y Z ⟩
+        ≡ ⟦ hom⟨ conDFD ⟩ (forget₂⟨ forCD ⟩ $₁ g) ⟧⟨ flFD
+        ≡ ⟦ hom⟨ conDFD ⟩ (forget₂⟨ forCD ⟩ $₁ g) ⟧⟨ flFD
+        ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+        ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+        ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄ where
+        ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₄} ⦃cCD : (a : D) → Coded (CD a)⦄
+        ⦃conCFC : ConcreteCategory 𝒞 FC CC ⦃flFC = flFC⦄⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
+        ⦃conCFC = TypeCat.Fun.concrete_category⦄
+        ⦃conCFC = TypeCat.Fun.concrete_category⦄
+        ⦃conDFD : ConcreteCategory 𝒟 FD CD ⦃flFC = flFD⦄⦄ (obj : C → D)
+        ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
+        ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+        ⦃forDE⦄ =
+        ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ {FD : D → D → Type ℓ₇} ⦃cFD : (a a' : D) → Coded (FD a a')⦄
+        𝒟 FD CD ⦃flFD = flFD⦄ ⦃conDFD = conDFD⦄⦄
+      (C : Type ℓ₁) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {FC : C → C → Type ℓ₃}
+      (D : Type ℓ₅) ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ {FD : D → D → Type ℓ₇}
+      (E : Type ℓ₈) ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₈, ℓ₉} E⦄ {FE : E → E → Type ℓ₁₀}
+      (FD : D → D → Type ℓ₇) ⦃cFD : (a a' : D) → Coded (FD a a')⦄ (CD : D → Type ℓ₄)
+      (fun_ext⁻ (ap (λ k. TypeCat.Fun-to_fun (TypeCat.Fun.concrete_category.hom _ _ k)) h))
+      (x : ToType 𝒟 FD CD ((forget₂⟨ forCD ⟩).obj X))
+      (ℰ : Category {ℓ₈, ℓ₉} E) {FE : E → E → Type ℓ₁₀} ⦃cFE : (a a' : E) → Coded (FE a a')⦄
+      concrete_category, hom_fun_like
+      ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+      ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+      Functor.Faithful.of_comp-eq {G = forget⟨ conDFD ⟩}
+      has_forget₂ {flFC} P = record {
+      has_forget₂-forget-comp P = in_refl
+      in_eq (ap (forget₂⟨ forCD ⟩ ⋙◌) (forget-comp ⦃i = forDE⦄) ∙ forget-comp ⦃i = forCD⦄)
+      instance abbrev pub has_forget₂ :
+      pub has_forget₂-forget-comp :
+      record {
+      rw (Functor.map-comp forget₂⟨ forCD ⟩ f g)
+      rw (Functor.map-comp forget₂⟨ forCD ⟩ f g)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₁, ℓ₂} C) {FC : C → C → Type ℓ₃}
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₂, ℓ₃} D⦄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ {FC : C → C → Type ℓ₃} ⦃cFC : (a a' : C) → Coded (FC a a')⦄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {FC : C → C → Type ℓ₃}
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {FC : C → C → Type ℓ₃}
+      {CC : C → Type ℓ₄} ⦃cCC : (a : C) → Coded (CC a)⦄
+      {CE : E → Type ℓ₄} ⦃cCE : (a : E) → Coded (CE a)⦄
+      {cFC : (a a' : C) → Coded (FC a a')} {CC : C → Type ℓ₄} {cCC : (a : C) → Coded (CC a)}
+      {conCFC : ConcreteCategory 𝒞 FC CC ⦃flFC = flFC⦄} (𝒟 : Category {ℓ₅, ℓ₆} D)
+      {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ {FD : D → D → Type ℓ₇}
+      {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄ {FD : D → D → Type ℓ₇}
+      {E : Type ℓ₈} ⦃cE : Coded E⦄ {conDFD : ConcreteCategory 𝒟 FD CD ⦃flFC = flFD⦄}
+      {FD : D → D → Type ℓ₄} ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₅}
+      {FD : D → D → Type ℓ₇} ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₄}
+      {flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)} {D : Type ℓ₅} {cD : Coded D}
+      {flFE : (X Y : E) → FunLike (FE X Y) (CE X) (CE Y)}
+      {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+      {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) (x : ToType 𝒟 FD CD ((forget₂⟨ forCD ⟩).obj X))
+      {𝒞 : Category {ℓ₁, ℓ₂} C} ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ {𝒟 : Category {ℓ₅, ℓ₆} D}
+      }
+      }
+      → (forget₂⟨ forCD ⟩ ⋙ forget₂⟨ forDE ⟩) ⋙ forget⟨ conEFE ⟩ ≐ forget⟨ conCFC ⟩
+      → Coded (HasForget₂ 𝒞 FC CC 𝒟 FD CD)
+      → forget⟨ conCFC ⟩ $₁ f ≡ ↾ ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩
+      → HasForget₂ category
+      → HasForget₂ 𝒞 FC ⦃cFC = cFC⦄ CC ⦃cCC = cCC⦄ ⦃flFC = flFC⦄ ⦃conCFC = conCFC⦄ ℰ FE CE
+      → HasForget₂-forget₂ 𝒞 FC CC 𝒟 FD CD ⋙ forget⟨ conDFD ⟩ ≡ forget⟨ conCFC ⟩
+      → ↾ ⟦ hom⟨ conCFC ⟩ (f ≫ g) ⟧⟨ flFC X Z ⟩
+      → ⟦ hom⟨ conDFD ⟩ (forget₂⟨ forCD ⟩ $₁ (f ≫ g)) ⟧⟨ flFD
+      → ⟦ hom⟨ conDFD ⟩ (forget₂⟨ forCD ⟩ $₁ (f ≫ g)) ⟧⟨ flFD
+      ⦃cCD : (a : D) → Coded (CD a)⦄ {flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)}
+      ⦃cCD : (a : D) → Coded (CD a)⦄ {flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)}
+      ⦃cCD : (a : D) → Coded (CD a)⦄ ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄
+      ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
+      ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
+      ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ℓ₄} ⦃cCC : (a : C) → Coded (CC a)⦄
+      ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ℓ₄} ⦃cCC : (a : C) → Coded (CC a)⦄
+      ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ℓ₄} ⦃cCC : (a : C) → Coded (CC a)⦄
+      ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ℓ₄} ⦃cCC : (a : C) → Coded (CC a)⦄ where
+      ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₄} ⦃cCD : (a : D) → Coded (CD a)⦄
+      ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₄} ⦃cCD : (a : D) → Coded (CD a)⦄
+      ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₄} ⦃cCD : (a : D) → Coded (CD a)⦄
+      ⦃cFD = cFD⦄ CD ⦃cCD = cCD⦄ ⦃flFD = g⦄ ⦃conDFD = d⦄ ⦃forCD = i⦄
+      ⦃cFD = cFD⦄ CD ⦃cCD = cCD⦄ ⦃flFD = g⦄ ⦃conDFD = d⦄)
+      ⦃cFE : (a a' : E) → Coded (FE a a')⦄ {CE : E → Type ℓ₄} ⦃cCE : (a : E) → Coded (CE a)⦄
+      ⦃conDFD : ConcreteCategory 𝒟 FD CD ⦃flFC = flFD⦄⦄ (f : C → D)
+      ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+      ⦃conEFE : ConcreteCategory ℰ FE CE ⦃flFC = flFE⦄⦄
+      ⦃f : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
+      ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
+      ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
+      ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
+      ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
+      ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ where
+      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+      ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+      ⦃flFE : (X Y : E) → FunLike (FE X Y) (CE X) (CE Y)⦄ ⦃conEFE : ConcreteCategory ℰ FE CE⦄
+      ⦃forCD : HasForget₂ 𝒞 FC CC 𝒟 FD CD⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+      ⦃forCD : HasForget₂ 𝒞 FC CC 𝒟 FD CD⦄ ⦃forDE : HasForget₂ 𝒟 FD CD ℰ FE CE⦄
+      ⦃forCD : HasForget₂ 𝒞 FC ⦃cFC = cFC⦄ CC ⦃cCC = cCC⦄ ⦃flFC = flFC⦄ ⦃cD = cD⦄ ⦃conCFC = conCFC⦄
+      ⦃forDE : HasForget₂ ⦃cC = cD⦄ 𝒟 FD CD ⦃flFC = flFD⦄ ⦃conCFC = conDFD⦄ ℰ FE CE ⦃flFD = flFE⦄⦄
+      ⦃g : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+      ⦃i : HasForget₂ 𝒞 FC CC 𝒟 FD CD⦄
+    (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
+    (FC : C → C → Type ℓ₃) ⦃cFC : (a a' : C) → Coded (FC a a')⦄ (CC : C → Type ℓ₄)
+    (FD : D → D → Type ℓ₇) ⦃cFD : (a a' : D) → Coded (FD a a')⦄ (CD : D → Type ℓ₄)
+    (i : HasForget₂ ⦃cC = cC⦄ 𝒞 FC ⦃cFC = cFC⦄ CC ⦃cCC = cCC⦄ ⦃flFC = f⦄ ⦃cD = cD⦄ ⦃conCFC = c⦄ 𝒟 FD
+    -- Analog of `congr_arg f h`,
+    -- Analog of `congr_fun h x`,
+    -- In order to construct a “partially forgetting” functor, we do not need to verify functor
+    -- laws; it suffices to ensure that compositions agree with `forget₂ C D ⋙ forget D ≡ forget C`.
+    -- when `h : f ≡ g` is an equality between morphisms in a concrete category.
+    -- when `h : x ≡ x'` is an equality between elements of objects in a concrete category.
+    abbrev pub mk' {ℓ₅ ℓ₆ ℓ₇} :
+    Category, Category-to_category_struct, CategoryStruct-comp, 𝟙ˡ, ⌜◌⌝, ◌ˢᵗ, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
+    Coded, U, ap, codes, dec, fun_ext, fun_ext⁻, in_all, in_eq, in_refl, law, refl, ◌∙◌, ◌≐◌, ◌≡◌,
+    ConcreteCategory.hom_ext ⦃conCFC = conCFC⦄ a b
+    congr_arg f h = search
+    congr_fun h x = search
+    forget₂ ⦃cC = cC⦄ 𝒞 FC ⦃cFC = cFC⦄ CC ⦃cCC = cCC⦄ ⦃flFC = f⦄ ⦃cD = cD⦄ ⦃conCFC = c⦄ 𝒟 FD
+    FullSubcategoryᶜ, ObjectProperty-FullSubcategory-coded
+    has_forget₂ as ObjectProperty-FullSubcategory-has_forget₂
+    InducedCategory, InducedCategory-coded, induced_functor
+    mk' {flFC} ⦃conCFC⦄ {flFD} ⦃conDFD⦄ obj h_obj map h_map =
+    mk'-forget-comp ⦃conDFD⦄ obj h_obj map h_map =
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
+    pub congr_arg : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) {x x' : ToType 𝒞 FC CC X} (h : x ≡ x')
+    pub congr_fun : {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} (h : f ≡ g) (x : ToType 𝒞 FC CC X)
+    pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ObjectProperty.FullSubcategory use
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use
+    pub mk'-forget-comp {ℓ₅ ℓ₆ ℓ₇} :
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (FC : C → C → Type μ)
+    {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} {FC : C → C → Type μ}
     {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
-    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
-    ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
+    {C : Type ℓ₁} {cC : Coded C} {𝒞 : Category {ℓ₁, ℓ₂} C} {FC : C → C → Type ℓ₃}
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₁, ℓ₂} C) (FC : C → C → Type ℓ₃)
+    {C : Type ℓ₁} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₁, ℓ₂} C) (FC : C → C → Type ℓ₃)
+    {cFC : (a a' : C) → Coded (FC a a')} {CC : C → Type ℓ₄} {cCC : (a : C) → Coded (CC a)}
+    {cFD : (a a' : D) → Coded (FD a a')} {CD : D → Type ℓ₄} {cCD : (a : D) → Coded (CD a)}
+    {D : Type ℓ₅} {cD : Coded D} {𝒟 : Category {ℓ₅, ℓ₆} D} {FD : D → D → Type ℓ₇}
+    {f : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)} (i : ConcreteCategory 𝒞 FC CC ⦃flFC = f⦄)
+    {f : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)} {c : ConcreteCategory 𝒞 FC CC ⦃flFC = f⦄}
+    {FC : C → C → Type ℓ₃} ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ℓ₄}
+    {FD : D → D → Type ℓ₇} ⦃cFD : (a a' : D) → Coded (FD a a')⦄ {CD : D → Type ℓ₄}
+    {g : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)} {d : ConcreteCategory 𝒟 FD CD ⦃flFC = g⦄}
     {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃isof : IsIso f⦄
+    → Functor.Faithful forget⟨ conCFC ⟩
     → IsIso (↾ ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩)
-hom_is_iso ⦃conCFC⦄ f = Iso.is_iso_hom (Functor.map_iso forget⟨ conCFC ⟩ (as_iso f))
-
+    → 𝒞 ⥤ ⌜ U {ν} ⌝
+    → 𝒞 ⥤ ⌜ U {ν} ⌝
+    → 𝒞 ⥤ 𝒟
+    → 𝒞 ⥤ 𝒟
+    → 𝒞 ⥤ 𝒟
+    ⟨◌⟩
+    ⦃cCC : (a : C) → Coded (CC a)⦄ ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄
+    ⦃cCC : (a : C) → Coded (CC a)⦄ ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ {D : Type ℓ₅}
+    ⦃cCD : (a : D) → Coded (CD a)⦄ ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄
+    ⦃cCD : (a : D) → Coded (CD a)⦄ ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄
+    ⦃cD : Coded D⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ (𝒟 : Category {ℓ₅, ℓ₆} D)
+    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ (CC : C → Type ν) ⦃cCC : (a : C) → Coded (CC a)⦄
+    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ (CC : C → Type ℓ₄) ⦃cCC : (a : C) → Coded (CC a)⦄
+    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ (CC : C → Type ℓ₄) ⦃cCC : (a : C) → Coded (CC a)⦄
+    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
+    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
+    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
+    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
+    ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν} ⦃cCC : (a : C) → Coded (CC a)⦄
+    ⦃cFD : (a a' : D) → Coded (FD a a')⦄ (CD : D → Type ℓ₄) ⦃cCD : (a : D) → Coded (CD a)⦄
+    ⦃cFD : (a a' : D) → Coded (FD a a')⦄ (CD : D → Type ℓ₄) ⦃cCD : (a : D) → Coded (CD a)⦄
+    ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ (𝒟 : Category {ℓ₅, ℓ₆} D) (FD : D → D → Type ℓ₇)
+    ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ (𝒟 : Category {ℓ₅, ℓ₆} D) (FD : D → D → Type ℓ₇)
+    ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₅, ℓ₆} D⦄
+    ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄ : Type (ℓ₁ ⊔ ℓ₅ ⊔ ℓ₂ ⊔ ℓ₆) where
+    ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄ ⦃forCD : HasForget₂ 𝒞 FC CC 𝒟 FD CD⦄ where
+    ⦃f : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
+    ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ {D : Type ℓ₅} ⦃cD : Coded D⦄
+    ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
+    ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
+    ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
+    ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ where
+    ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄ ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄ where
+    ⦃flFD : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+    ⦃forCD : HasForget₂ 𝒞 FC CC 𝒟 FD CD⦄
+    ⦃g : (X Y : D) → FunLike (FD X Y) (CD X) (CD Y)⦄ ⦃conDFD : ConcreteCategory 𝒟 FD CD⦄
+    ⦃i : HasForget₂ 𝒞 FC CC 𝒟 FD CD⦄
+  -- A functor from `C` to `D`
+  -- Composition of `HasForget₂` instances.
+  -- It covers the `forget` for `C` and `D`
+  abbrev pub trans {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+  coded = hlevel (codes, Functor.coded)
+  forget-comp ⦃i⦄ = dec i.forget_comp'
+  forget-map-comp _ _ _ f g = in_eq (
+  forget-map-eq-of_hom f = refl
+  forget-map-id _ = in_eq (
+  forget-obj X = refl
+  forget₂-comp_apply f g x =
+  forget₂-comp_apply ⦃𝒟⦄ {FD} {CD} ⦃forCD⦄ f g x =
+  forget₂_faithful =
+  from FullSubcategory use has_forget₂ as FullSubcategory-has_forget₂
+  has_forget₂ ⦃𝒟⦄ f = record { forget₂ = induced_functor 𝒟 f; forget_comp' = unfold law in in_refl }
+  instance abbrev pub has_forget₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  instance pub coded {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+  map = λ X Y f. ↾ ⟦ hom⟨ conCFC ⟩ f ⟧⟨ flFC X Y ⟩;
+  map_comp' = forget-map-comp C ⦃𝒞 = 𝒞⦄ {FC = FC} {CC = CC};
+  map_id' = forget-map-id C ⦃𝒞 = 𝒞⦄ {FC = FC} {CC = CC};
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {FC : C → C → Type ℓ₃}
+  obj = λ X. ⟨ ToType 𝒞 FC CC X ⟩;
+  pub forget-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+  pub forget-map-comp : (X Y Z : C) (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+  pub forget-map-eq-of_hom {ℓ κ μ ν} :
+  pub forget-map-id : (X : C) → ↾ ⟦ hom⟨ conCFC ⟩ (𝟙⟨ 𝒞 ⟩ X) ⟧⟨ flFC X X ⟩ ≐ 𝟙ˡ ⟨ ToType 𝒞 FC CC X ⟩
+  pub forget-obj : (X : C) → (forget⟨ conCFC ⟩).obj X ≡ ⟨ ToType 𝒞 FC CC X ⟩
+  pub forget_comp' : forget₂ ⋙ forget⟨ conDFD ⟩ ≐ forget⟨ conCFC ⟩
+  pub forget₂ : 𝒞 ⥤ 𝒟
+  pub forget₂-comp_apply :
+  pub forget₂-comp_apply {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+  pub forget₂_faithful : Functor.Faithful forget₂⟨ forCD ⟩
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory use comp_apply, id_apply
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory use ext, hom_ext
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.InducedCategory use
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, map-comp
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful
+  pub from mathlib.CategoryTheory.InducedCategory.InducedCategory use category
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use ι
+  pub mod Faithful where
+  pub mod FullSubcategory where
+  pub mod FullSubcategory where
+  pub trans-forget-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈ ℓ₉ ℓ₁₀} :
+  trans {C} 𝒞 {cFC} {cCC} {flFC} {D} {cD} {conCFC} 𝒟 FD CD {flFD} {E} {conDFD} ℰ {flFE} ⦃forCD⦄
+  trans-forget-comp C D E ⦃forCD⦄ ⦃forDE⦄ =
+  unfolding CategoryStruct-comp
+--
+--
+--
+--
+--
+--
+--
+--   Dagur Asgeirsson
+-- # Forgetful functors
+-- ## References
+-- (bundled) functions between these types, see the file
+-- `forget₂ C D : 𝒞 ⥤ 𝒟` and a proof that `forget₂ ⋙ (forget D) ≡ forget C`.
+-- `HasForget₂ C D`, where `C` and `D` are both concrete categories, provides a functor
+-- `HasForget₂ C`.
+-- `HasForget₂`. Due to `Functor.Faithful.div-comp`, it suffices to verify that the object and
+-- `HasForget₂`. Due to `Functor.Faithful.div-comp`, it suffices to verify that the object and
+-- `mathlib.CategoryTheory.ConcreteCategory.Basic`
+-- A concrete category is a category `C` where the objects and morphisms correspond with types and
+-- Authors: Kim Morrison, Johannes Hölzl, Reid Barton, Sean Leather, Yury Kudryashov, Anne Baanen,
+-- Copyright (c) 2018 Kim Morrison. All rights reserved.
+-- Each concrete category `C` comes with a canonical faithful functor `forget C : 𝒞 ⥤ ⌜ U {ν} ⌝`. We
+-- functor laws, see `HasForget₂.mk'`.
+-- functor laws, see `HasForget₂.mk'`.
+-- impose no restrictions on the category `C`, so `Type` has the identity forgetful functor.
+-- it has a functor `forget₂ C D : 𝒞 ⥤ 𝒟` such that `(forget₂ C D) ⋙ (forget D) ≡ forget C`, see
+-- it has a functor `forget₂ C D : 𝒞 ⥤ 𝒟` such that `(forget₂ C D) ⋙ (forget D) ≡ forget C`, see
+-- Modified by Anthropic, 2026-12-13
+-- morphism parts of `forget₂` agree with the equality above; then `forget₂` will satisfy the
+-- morphism parts of `forget₂` agree with the equality above; then `forget₂` will satisfy the
+-- related work.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- See [Ahrens and Lumsdaine, *Displayed Categories*][ahrens2017] for
+-- The forgetful functor `𝒞 ⥤ 𝒟` between concrete categories for which we have an instance
+-- The forgetful functor from a concrete category to the category of types.
+-- We say that a concrete category `C` admits a *forgetful functor* to a concrete category `D`, if
+-- We say that a concrete category `C` admits a *forgetful functor* to a concrete category `D`, if
 -- ── rulesets
+abbrev pub forget {ℓ κ μ ν} :
+abbrev pub forget₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+abbrev pub forget₂⟨◌⟩ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+abbrev pub forget⟨◌⟩ {ℓ κ μ ν} :
+abbrev pub HasForget₂-forget₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+faithful_forget C ⦃conCFC⦄ = Functor.Faithful.mk λ X Y. Injective.fold λ a b h.
+forget {C} 𝒞 FC CC ⦃flFC⦄ ⦃conCFC⦄ = record {
+forget₂ 𝒞 FC CC 𝒟 FD CD = HasForget₂-forget₂ 𝒞 FC CC 𝒟 FD CD
+forget₂⟨◌⟩ {cC} {𝒞} {FC} {cFC} {CC} {cCC} {f} {c} {cD} {𝒟} {FD} {cFD} {CD} {cCD} {g} {d} i =
+forget⟨◌⟩ {𝒞} {FC} {CC} {f} i = forget 𝒞 FC CC ⦃flFC = f⦄ ⦃conCFC = i⦄
+from mathlib.CategoryTheory.Category.Basic use
+from mathlib.CategoryTheory.ConcreteCategory.Basic use ConcreteCategory, ToType, hom⟨◌⟩
+from mathlib.CategoryTheory.Functor.Basic use Functor-coded, ◌$₁◌, ◌⋙◌, ◌⥤◌
+from mathlib.CategoryTheory.InducedCategory use
+from mathlib.CategoryTheory.Iso use IsIso, as_iso
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+from mathlib.CategoryTheory.ObjectProperty.FullSubcategory use
+from mathlib.CategoryTheory.Types.Basic use TypeCat-Fun-concrete_category, types, ↾◌
+from mathlib.Combinatorics.Quiver.Basic use Quiver-Hom-coded
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use FunLike, ◌≍◌, ⟦◌⟧⟨◌⟩
+HasForget₂-forget₂ 𝒞 FC CC 𝒟 FD CD ⦃i⦄ = i.forget₂
+hom_is_iso ⦃conCFC⦄ f = Iso.is_iso_hom (Functor.map_iso forget⟨ conCFC ⟩ (as_iso f))
+instance pub faithful_forget {ℓ κ μ ν} :
+mod _ {ℓ κ μ ν} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {FC : C → C → Type μ}
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+mod Functor where
+pub from HasForget₂ use coded as HasForget₂-coded
+pub from InducedCategory use has_forget₂ as InducedCategory-has_forget₂
+pub from ObjectProperty.FullSubcategory use
+pub hom_is_iso {ℓ κ μ ν} :
+pub mod CategoryTheory where
+pub mod CategoryTheory where
+pub mod ConcreteCategory where
+pub mod ConcreteCategory where
+pub mod ConcreteCategory where
+pub mod HasForget₂ where
+pub mod HasForget₂ where
+pub mod HasForget₂ where
+pub mod InducedCategory where
+pub mod InducedCategory where
+pub mod ObjectProperty where
+pub mod ObjectProperty where
+pub record HasForget₂ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {C : Type ℓ₁} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ₁, ℓ₂} C)
 pub ruleset unmarked = (hom_is_iso, forget₂_faithful)
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Types.Basic.TypeCat
+use mathlib.Core.Data.Function.Injective
+}

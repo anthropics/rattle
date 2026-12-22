@@ -1,105 +1,105 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        address: (letter.to, moved_to),
+        count: 1,
+        count: 1,
+        delivered_to: (letter.to, moved_to),
+        delivered_to: letter.to,
+        last: alumni.homes,
+        last: club.newest,
+    address: M::Address,
+    count: u8,
+    delivered_to: M::Address,
+    from: &'sender u32,
+    homes: (&'member u32, &'member u32),
+    Label {
+    last: <O::Sends as Mail>::Address,
+    Ledger {
+    Ledger {
+    letter: &Letter<'s, 'r>,
+    letter: &Letter<'s, 'r>,
+    moved_to: &'r u32,
+    moved_to: &'r u32,
+    newest: &'member u32,
+    Receipt {
+    Receipt {
+    to: &'recipient u32,
+    type Address = &'recipient u32;
+    type Address = (A, A);
+    type Address;
+    type Sends = Letter<'static, 'member>;
+    type Sends = Redirected<Letter<'static, 'member>>;
+    type Sends: Mail;
+    }
+    }
+    }
+    }
+    }
+) -> Label<Redirected<Letter<'s, 'r>>> {
+) -> Receipt<Redirected<Letter<'s, 'r>>> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Structs whose fields have an associated type, named at types whose impls decide what that borrows.
-
-pub trait Mail {
-    type Address;
-}
-
-pub trait Tracked: Mail {}
-
-pub struct Letter<'sender, 'recipient> {
-    from: &'sender u32,
-    to: &'recipient u32,
-}
-
-impl<'recipient, 'sender> Mail for Letter<'sender, 'recipient> {
-    type Address = &'recipient u32;
-}
-
-impl Tracked for Letter<'_, '_> {}
-
-/// Its field's type comes from a supertrait of its bound.
-pub struct Receipt<M: Tracked> {
-    delivered_to: M::Address,
-}
-
-pub fn sign_for<'s, 'r>(letter: &Letter<'s, 'r>) -> Receipt<Letter<'s, 'r>> {
-    Receipt {
-        delivered_to: letter.to,
-    }
-}
-
-/// Mail for someone who has moved, which has the old address and the new one.
-pub struct Redirected<M>(M);
-
-impl<A, M: Mail<Address = A>> Mail for Redirected<M> {
-    type Address = (A, A);
-}
-
-impl Tracked for Redirected<Letter<'_, '_>> {}
-
-pub struct Label<M: Mail> {
-    address: M::Address,
-}
-
-pub fn relabel<'s, 'r>(
-    letter: &Letter<'s, 'r>,
-    moved_to: &'r u32,
-) -> Label<Redirected<Letter<'s, 'r>>> {
-    Label {
-        address: (letter.to, moved_to),
-    }
-}
-
-pub fn sign_after_moving<'s, 'r>(
-    letter: &Letter<'s, 'r>,
-    moved_to: &'r u32,
-) -> Receipt<Redirected<Letter<'s, 'r>>> {
-    Receipt {
-        delivered_to: (letter.to, moved_to),
-    }
-}
-
-pub trait Office {
-    type Sends: Mail;
-}
-
 /// It writes to its members, always from the same address.
-pub struct Club<'member> {
-    newest: &'member u32,
-}
-
-impl<'member> Office for Club<'member> {
-    type Sends = Letter<'static, 'member>;
-}
-
-/// Its field's type comes from the bound of an associated type.
-pub struct Ledger<O: Office> {
-    last: <O::Sends as Mail>::Address,
-    count: u8,
-}
-
-pub fn welcome<'m>(club: &Club<'m>) -> Ledger<Club<'m>> {
-    Ledger {
-        last: club.newest,
-        count: 1,
-    }
-}
-
 /// It writes to members who have moved.
-pub struct Alumni<'member> {
-    homes: (&'member u32, &'member u32),
-}
-
+/// Its field's type comes from a supertrait of its bound.
+/// Its field's type comes from the bound of an associated type.
+/// Mail for someone who has moved, which has the old address and the new one.
+impl Tracked for Letter<'_, '_> {}
+impl Tracked for Redirected<Letter<'_, '_>> {}
 impl<'member> Office for Alumni<'member> {
-    type Sends = Redirected<Letter<'static, 'member>>;
-}
-
+impl<'member> Office for Club<'member> {
+impl<'recipient, 'sender> Mail for Letter<'sender, 'recipient> {
+impl<A, M: Mail<Address = A>> Mail for Redirected<M> {
 pub fn invite<'m>(alumni: &Alumni<'m>) -> Ledger<Alumni<'m>> {
-    Ledger {
-        last: alumni.homes,
-        count: 1,
-    }
+pub fn relabel<'s, 'r>(
+pub fn sign_after_moving<'s, 'r>(
+pub fn sign_for<'s, 'r>(letter: &Letter<'s, 'r>) -> Receipt<Letter<'s, 'r>> {
+pub fn welcome<'m>(club: &Club<'m>) -> Ledger<Club<'m>> {
+pub struct Alumni<'member> {
+pub struct Club<'member> {
+pub struct Label<M: Mail> {
+pub struct Ledger<O: Office> {
+pub struct Letter<'sender, 'recipient> {
+pub struct Receipt<M: Tracked> {
+pub struct Redirected<M>(M);
+pub trait Mail {
+pub trait Office {
+pub trait Tracked: Mail {}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

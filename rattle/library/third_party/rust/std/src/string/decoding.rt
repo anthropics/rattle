@@ -1,66 +1,66 @@
+
+
+
+
+
+
+
+
+
+                text.push(char::REPLACEMENT_CHARACTER);
+            if !chunk.invalid().is_empty() {
+            return Cow::Borrowed(text);
+            text.push(decoded.ok().ok_or(FromUtf16Error(()))?);
+            text.push(decoded.unwrap_or(char::REPLACEMENT_CHARACTER));
+            text.push_str(chunk.valid());
+            }
+        Cow::Owned(text)
+        ensures { result ≡ bytes }
+        ensures { result ≡ self.bytes }
+        for chunk in bytes.utf8_chunks() {
+        for decoded in decode_utf16(units.iter().copied()) {
+        for decoded in decode_utf16(units.iter().copied()) {
+        if let Ok(text) = str::from_utf8(bytes) {
+        let mut text = String::with_capacity(bytes.len());
+        let mut text = String::with_capacity(units.len());
+        let mut text = String::with_capacity(units.len());
+        Ok(text)
+        requires { specs.utf8.IsUtf8 bytes }
+        self.bytes
+        String { bytes }
+        text
+        }
+        }
+        }
+        }
+    #[inline]
+    #[never_panics]
+    #[never_panics]
+    #[partial]
+    #[partial]
+    /// Each bad character becomes U+FFFD.
+    pub fn from_utf16(units: &[u16]) -> Result<String, FromUtf16Error> {
+    pub fn from_utf16_lossy(units: &[u16]) -> String {
+    pub fn from_utf8_lossy(bytes: &[u8]) -> CowStr<'_> {
+    pub fn into_bytes(self) -> Vec<u8>
+    pub unsafe fn from_utf8_unchecked(bytes: Vec<u8>) -> String
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
 // Modified by Anthropic, 2026-12-14
-
 //! Making a string from bytes, or from the units of UTF-16.
-
-use super::{FromUtf8Error, String};
-use crate::borrow::{Cow, CowStr};
-use crate::vec::Vec;
+impl FromUtf8Error {
+impl String {
+pub struct FromUtf16Error(());
 use core::char::decode_utf16;
 use core::str;
-
-#[derive(Drop)]
-pub struct FromUtf16Error(());
-
-impl String {
-    /// Each bad character becomes U+FFFD.
-    pub fn from_utf8_lossy(bytes: &[u8]) -> CowStr<'_> {
-        if let Ok(text) = str::from_utf8(bytes) {
-            return Cow::Borrowed(text);
-        }
-
-        let mut text = String::with_capacity(bytes.len());
-        for chunk in bytes.utf8_chunks() {
-            text.push_str(chunk.valid());
-            if !chunk.invalid().is_empty() {
-                text.push(char::REPLACEMENT_CHARACTER);
-            }
-        }
-        Cow::Owned(text)
-    }
-
-    #[inline]
-    pub unsafe fn from_utf8_unchecked(bytes: Vec<u8>) -> String
-        requires { specs.utf8.IsUtf8 bytes }
-        ensures { result ≡ bytes }
-    {
-        String { bytes }
-    }
-
-    #[partial]
-    #[never_panics]
-    pub fn from_utf16(units: &[u16]) -> Result<String, FromUtf16Error> {
-        let mut text = String::with_capacity(units.len());
-        for decoded in decode_utf16(units.iter().copied()) {
-            text.push(decoded.ok().ok_or(FromUtf16Error(()))?);
-        }
-        Ok(text)
-    }
-
-    #[partial]
-    #[never_panics]
-    pub fn from_utf16_lossy(units: &[u16]) -> String {
-        let mut text = String::with_capacity(units.len());
-        for decoded in decode_utf16(units.iter().copied()) {
-            text.push(decoded.unwrap_or(char::REPLACEMENT_CHARACTER));
-        }
-        text
-    }
+use crate::borrow::{Cow, CowStr};
+use crate::vec::Vec;
+use super::{FromUtf8Error, String};
 }
-
-impl FromUtf8Error {
-    pub fn into_bytes(self) -> Vec<u8>
-        ensures { result ≡ self.bytes }
-    {
-        self.bytes
-    }
 }

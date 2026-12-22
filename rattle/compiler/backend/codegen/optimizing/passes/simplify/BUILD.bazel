@@ -1,18 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "simplify",
-    proves_on_build = False,
-    const_eval = True,
-    large = True,
-    logic = "//compiler:front_logic",
-    proof_megabytes = 16000,
-    threads = 8,
-    deps = [
+
         "//compiler/backend/codegen/optimizing/ir/equation_func",
         "//compiler/backend/codegen/optimizing/ir/ids",
         "//compiler/backend/codegen/optimizing/ir/mid",
@@ -49,11 +37,23 @@ rattle_library(
         "//compiler/limits/optimizing:wide_limits",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "simplify_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":simplify",
+    deps = [
+    large = True,
+    logic = "//compiler:front_logic",
+    name = "simplify",
+    name = "simplify_test",
+    proof_megabytes = 16000,
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+    threads = 8,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

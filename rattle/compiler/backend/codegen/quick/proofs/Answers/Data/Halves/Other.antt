@@ -1,55 +1,55 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Other {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Operating.Vectors use words_of
-from Rattle.flat.specs.Lemmas.Readers.Calls.Passings use same_type
-from std.Logic use inl, inr
 
-pub data-halves-load_other-load_four-requires :
-    goal.data-halves-load_other-load_four-requires-goal
-data-halves-load_other-load_four-requires known = (known.requires.0, known.requires.2)
 
-pub data-halves-load_other-load_eight-requires :
-    goal.data-halves-load_other-load_eight-requires-goal
-data-halves-load_other-load_eight-requires known = (known.requires.0, known.requires.2)
 
-pub data-halves-load_other-load-requires :
-    goal.data-halves-load_other-load-requires-goal
-data-halves-load_other-load-requires known = known.requires
 
-pub data-halves-load_other-returns-clause-loads :
-    goal.data-halves-load_other-returns-clause-loads-goal
-data-halves-load_other-returns-clause-loads known = elim known.after-if-is_whole.branch [
-  | inl way ↦
-      rw (way.value-is, same_type known.args.ty (words_of 64)
-          (grind_qf only (rw way.if-eq.is at way.eq.ensures.value)))
-        way.load_four.ensures.loads
-  | inr way ↦ elim way.after-if-is_whole-else-is_whole.branch [
-    | inl way_2 ↦
-        rw (way.value-is, way_2.value-is, same_type known.args.ty (words_of 128) (
-            grind_qf only
+
               (rw way_2.if-eq-then-is_whole.is at way_2.eq-then-is_whole.ensures.value)))
+              (rw way_2.if-eq-then-is_whole.is at way_2.eq-then-is_whole.ensures.value)))
+            grind_qf only
+            grind_qf only
+          (grind_qf only (rw way.if-eq.is at way.eq.ensures.value)))
+          (grind_qf only (rw way.if-eq.is at way.eq.ensures.value)))
+          way_2.load_eight.ensures.exists
           way_2.load_eight.ensures.loads
+        rw (way.value-is, way_2.value-is, same_type known.args.ty (words_of 128) (
+        rw (way.value-is, way_2.value-is, same_type known.args.ty (words_of 128) (
+        way.load_four.ensures.exists
+        way.load_four.ensures.loads
+      rw (way.value-is, same_type known.args.ty (words_of 64)
+      rw (way.value-is, same_type known.args.ty (words_of 64)
+    goal.data-halves-load_other-load-requires-goal
+    goal.data-halves-load_other-load_eight-requires-goal
+    goal.data-halves-load_other-load_four-requires-goal
+    goal.data-halves-load_other-returns-clause-exists-goal
+    goal.data-halves-load_other-returns-clause-loads-goal
+    | inl way_2 ↦
+    | inl way_2 ↦
+    | inr way_2 ↦ rw (way.value-is, way_2.value-is) way_2.load.ensures.exists
     | inr way_2 ↦ rw (way.value-is, way_2.value-is) way_2.load.ensures.loads
   ]
-]
-
-pub data-halves-load_other-returns-clause-exists :
-    goal.data-halves-load_other-returns-clause-exists-goal
-data-halves-load_other-returns-clause-exists known = elim known.after-if-is_whole.branch [
-  | inl way ↦
-      rw (way.value-is, same_type known.args.ty (words_of 64)
-          (grind_qf only (rw way.if-eq.is at way.eq.ensures.value)))
-        way.load_four.ensures.exists
-  | inr way ↦ elim way.after-if-is_whole-else-is_whole.branch [
-    | inl way_2 ↦
-        rw (way.value-is, way_2.value-is, same_type known.args.ty (words_of 128) (
-            grind_qf only
-              (rw way_2.if-eq-then-is_whole.is at way_2.eq-then-is_whole.ensures.value)))
-          way_2.load_eight.ensures.exists
-    | inr way_2 ↦ rw (way.value-is, way_2.value-is) way_2.load.ensures.exists
   ]
+  | inl way ↦
+  | inl way ↦
+  | inr way ↦ elim way.after-if-is_whole-else-is_whole.branch [
+  | inr way ↦ elim way.after-if-is_whole-else-is_whole.branch [
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 ]
+]
+data-halves-load_other-load-requires known = known.requires
+data-halves-load_other-load_eight-requires known = (known.requires.0, known.requires.2)
+data-halves-load_other-load_four-requires known = (known.requires.0, known.requires.2)
+data-halves-load_other-returns-clause-exists known = elim known.after-if-is_whole.branch [
+data-halves-load_other-returns-clause-loads known = elim known.after-if-is_whole.branch [
+from Rattle.flat.specs.Internal.Operating.Vectors use words_of
+from Rattle.flat.specs.Lemmas.Readers.Calls.Passings use same_type
+from RattleGenerated.Prelude use ThisTarget
+from std.Logic use inl, inr
+mod Other {𝓁} ⦃this_target : ThisTarget⦄ where
+pub data-halves-load_other-load-requires :
+pub data-halves-load_other-load_eight-requires :
+pub data-halves-load_other-load_four-requires :
+pub data-halves-load_other-returns-clause-exists :
+pub data-halves-load_other-returns-clause-loads :
+use Rattle.flat.crate.needs {𝓁} as goal

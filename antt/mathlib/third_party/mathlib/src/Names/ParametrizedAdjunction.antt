@@ -1,33 +1,20 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ParametrizedAdjunction`.
 
-pub from mathlib.CategoryTheory.Adjunction.Parametrized use ParametrizedAdjunction
-pub from mathlib.CategoryTheory.Adjunction.Parametrized.ParametrizedAdjunction use
+
+    arrow_hom_equiv, lift_struct_equiv
+    arrow_hom_equiv_apply_right_fst, arrow_hom_equiv_apply_right_fst_assoc,
+    arrow_hom_equiv_apply_right_snd, arrow_hom_equiv_apply_right_snd_assoc,
+    arrow_hom_equiv_symm_apply_right, inl-arrow_hom_equiv_symm_apply_left,
     coded, hom_equiv-eq, hom_equiv_naturality_one, hom_equiv_naturality_one_assoc,
+    HasLiftingProperty-iff, HasLiftingProperty-iffᵖ, arrow_hom_equiv_apply_left,
+    hom_equiv, mk'
     hom_equiv_naturality_three, hom_equiv_naturality_three_assoc, hom_equiv_naturality_two,
     hom_equiv_naturality_two_assoc, hom_equiv_symm_naturality_one,
     hom_equiv_symm_naturality_one_assoc, hom_equiv_symm_naturality_three,
     hom_equiv_symm_naturality_three_assoc, hom_equiv_symm_naturality_two,
     hom_equiv_symm_naturality_two_assoc, mk'-adj, unit-whisker_right-map,
-    unit-whisker_right-map_assoc, whisker_left-map-counit, whisker_left-map-counit_assoc
-unfoldable pub from mathlib.CategoryTheory.Adjunction.Parametrized.ParametrizedAdjunction use
-    hom_equiv, mk'
-pub from mathlib.CategoryTheory.Adjunction.ParametrizedLimits.ParametrizedAdjunction use
-    PreservesLimit-flip-obj, PreservesLimitsOfShape-flip-obj
-pub from mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction use
-    HasLiftingProperty-iff, HasLiftingProperty-iffᵖ, arrow_hom_equiv_apply_left,
-    arrow_hom_equiv_apply_right_fst, arrow_hom_equiv_apply_right_fst_assoc,
-    arrow_hom_equiv_apply_right_snd, arrow_hom_equiv_apply_right_snd_assoc,
-    arrow_hom_equiv_symm_apply_right, inl-arrow_hom_equiv_symm_apply_left,
     inl-arrow_hom_equiv_symm_apply_left_assoc, inr-arrow_hom_equiv_symm_apply_left,
     inr-arrow_hom_equiv_symm_apply_left_assoc
-unfoldable pub from mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction use
-    arrow_hom_equiv, lift_struct_equiv
-
--- ── rulesets
-pub ruleset simps = (mathlib.CategoryTheory.Adjunction.Parametrized.ParametrizedAdjunction.mk'-adj,
     mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction.arrow_hom_equiv_apply_left,
     mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction.arrow_hom_equiv_apply_right_fst,
     mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction.arrow_hom_equiv_apply_right_fst_assoc,
@@ -38,3 +25,16 @@ pub ruleset simps = (mathlib.CategoryTheory.Adjunction.Parametrized.Parametrized
     mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction.inl-arrow_hom_equiv_symm_apply_left_assoc,
     mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction.inr-arrow_hom_equiv_symm_apply_left,
     mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction.inr-arrow_hom_equiv_symm_apply_left_assoc)
+    PreservesLimit-flip-obj, PreservesLimitsOfShape-flip-obj
+    unit-whisker_right-map_assoc, whisker_left-map-counit, whisker_left-map-counit_assoc
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `ParametrizedAdjunction`.
+-- ── rulesets
+pub from mathlib.CategoryTheory.Adjunction.Parametrized use ParametrizedAdjunction
+pub from mathlib.CategoryTheory.Adjunction.Parametrized.ParametrizedAdjunction use
+pub from mathlib.CategoryTheory.Adjunction.ParametrizedLimits.ParametrizedAdjunction use
+pub from mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction use
+pub ruleset simps = (mathlib.CategoryTheory.Adjunction.Parametrized.ParametrizedAdjunction.mk'-adj,
+unfoldable pub from mathlib.CategoryTheory.Adjunction.Parametrized.ParametrizedAdjunction use
+unfoldable pub from mathlib.CategoryTheory.LiftingProperties.ParametrizedAdjunction.ParametrizedAdjunction use

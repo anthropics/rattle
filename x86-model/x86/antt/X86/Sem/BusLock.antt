@@ -1,6 +1,71 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+      (← parAll (List.map withLock changes))
+      else whenShownIf Choice.misalignedBusLock (! Physical.aligned start size) note
+      then note
+      | none ↦ maybe alignmentFault
+      | some control ↦ when (Bits.bit control splitLockDisable) alignmentFault
+    ]
+    elim (← askPlatform (PlatformReq.readMsr memoryControl)) [
+  if crossesLine start size
+  let note = modifyRegs λ r. record r { busLockDue = true }
+  modifyRegs λ r. record r { busLockDue = z.0.1 || z.1.1 }
+  pure (r.debug.debugCtl.bld && r.cpl != ring0 && CpuModel-has (← cpu) Feature.busLockDetect)
+  pure (z.0.0, z.1.0)
+  r ← regs
+  Sem, askPlatform, beforeFault, cpu, maybe, modifyRegs, notifyHost, par, parAll, pure, quirk, regs,
+  Sem.forM (λ x. modifyRegs λ r. record (x.0 r) { busLockDue = r.busLockDue || x.1 })
+  when ((← quirk Quirk.splitLockControl) && ! (← cpu).lacksMsr memoryControl) do
+  when, whenShownIf, ◌>>=◌, ◌>>◌,
+  z ← both
+-- `m` locates a locked access across lines. If it faults, a host may still learn of a bus lock.
+-- A lock on more than one cache line locks the bus. SDM 3A 11.1.2, APM 2 7.3.3.
+-- A VMX host may learn of a bus lock at the next exit.
+-- As `par`, but a bus lock that either notes is kept.
+-- As `parLocking`, for `inTurn`.
+-- As `parLocking`, for `parModify`.
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 -- Locked accesses that stall other processors, which the kernel can trap or refuse.
+-- SDM 3C 30.2.1.
+-- SPDX-License-Identifier: Apache-2.0
+-- The kernel can refuse locks on more than one cache line. SDM 3A 11.1.2.3.
+-- The result, and whether a bus lock has been noted.
+checkSplitLock = do
+crossesLine start size = ! Physical.within lineBytes start size
+detectsBusLocks = do
+inTurnLocking d x y = keepLocks (inTurn d (withLock x) (withLock y))
+keepLocks both = do
+lockingBus m = beforeFault m do when (Virt.inGuest (← regs).virt) (maybe reportBusLock)
+memoryControl = 0x33 # 32
+noteBusLock start size = do
+parLocking x y = keepLocks (par (withLock x) (withLock y))
+parModifyLocking changes = do
+reportBusLock = notifyHost GuestNotice.lockedBus
+splitLockDisable = 29
+unfoldable pub checkSplitLock : Sem Unit
+unfoldable pub crossesLine : (start size : Nat) → Bool
+unfoldable pub detectsBusLocks : Sem Bool
+unfoldable pub inTurnLocking : {α β : Type 0} (d : Choice) (x : Sem α) (y : Sem β) → Sem (α × β)
+unfoldable pub keepLocks : {α β : Type 0} (both : Sem ((α × Bool) × (β × Bool))) → Sem (α × β)
+unfoldable pub lockingBus : {α : Type 0} (m : Sem α) → Sem α
+unfoldable pub memoryControl : Bits 32
+unfoldable pub noteBusLock : (start size : Nat) → Sem Unit
+unfoldable pub parLocking : {α β : Type 0} (x : Sem α) (y : Sem β) → Sem (α × β)
+unfoldable pub parModifyLocking : (changes : List (Sem (Regs → Regs))) → Sem Unit
+unfoldable pub reportBusLock : Sem Unit
+unfoldable pub splitLockDisable : Nat
+unfoldable pub withLock : {α : Type 0} (m : Sem α) → Sem (α × Bool)
 use X86.Base.Address.{lineBytes}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
@@ -16,74 +81,9 @@ use X86.Sem.Order.{inTurn}
 use X86.Sem.Physical
 use X86.Sem.Sem
 use X86.Sem.Sem.{
-  Sem, askPlatform, beforeFault, cpu, maybe, modifyRegs, notifyHost, par, parAll, pure, quirk, regs,
-  when, whenShownIf, ◌>>=◌, ◌>>◌,
-}
 use X86.State.Regs.{Regs}
 use X86.State.Segment.{ring0}
 use X86.State.Virt
 use X86.Std.List
-
-unfoldable pub crossesLine : (start size : Nat) → Bool
-crossesLine start size = ! Physical.within lineBytes start size
-
-unfoldable pub detectsBusLocks : Sem Bool
-detectsBusLocks = do
-  r ← regs
-  pure (r.debug.debugCtl.bld && r.cpl != ring0 && CpuModel-has (← cpu) Feature.busLockDetect)
-
--- A lock on more than one cache line locks the bus. SDM 3A 11.1.2, APM 2 7.3.3.
-unfoldable pub noteBusLock : (start size : Nat) → Sem Unit
-noteBusLock start size = do
-  let note = modifyRegs λ r. record r { busLockDue = true }
-  if crossesLine start size
-      then note
-      else whenShownIf Choice.misalignedBusLock (! Physical.aligned start size) note
-
--- A VMX host may learn of a bus lock at the next exit.
-unfoldable pub reportBusLock : Sem Unit
-reportBusLock = notifyHost GuestNotice.lockedBus
-
--- `m` locates a locked access across lines. If it faults, a host may still learn of a bus lock.
--- SDM 3C 30.2.1.
-unfoldable pub lockingBus : {α : Type 0} (m : Sem α) → Sem α
-lockingBus m = beforeFault m do when (Virt.inGuest (← regs).virt) (maybe reportBusLock)
-
--- The result, and whether a bus lock has been noted.
-unfoldable pub withLock : {α : Type 0} (m : Sem α) → Sem (α × Bool)
 withLock m = do pure ((← m), (← regs).busLockDue)
-
-unfoldable pub keepLocks : {α β : Type 0} (both : Sem ((α × Bool) × (β × Bool))) → Sem (α × β)
-keepLocks both = do
-  z ← both
-  modifyRegs λ r. record r { busLockDue = z.0.1 || z.1.1 }
-  pure (z.0.0, z.1.0)
-
--- As `par`, but a bus lock that either notes is kept.
-unfoldable pub parLocking : {α β : Type 0} (x : Sem α) (y : Sem β) → Sem (α × β)
-parLocking x y = keepLocks (par (withLock x) (withLock y))
-
--- As `parLocking`, for `inTurn`.
-unfoldable pub inTurnLocking : {α β : Type 0} (d : Choice) (x : Sem α) (y : Sem β) → Sem (α × β)
-inTurnLocking d x y = keepLocks (inTurn d (withLock x) (withLock y))
-
--- As `parLocking`, for `parModify`.
-unfoldable pub parModifyLocking : (changes : List (Sem (Regs → Regs))) → Sem Unit
-parModifyLocking changes = do
-  Sem.forM (λ x. modifyRegs λ r. record (x.0 r) { busLockDue = r.busLockDue || x.1 })
-      (← parAll (List.map withLock changes))
-
-unfoldable pub memoryControl : Bits 32
-memoryControl = 0x33 # 32
-
-unfoldable pub splitLockDisable : Nat
-splitLockDisable = 29
-
--- The kernel can refuse locks on more than one cache line. SDM 3A 11.1.2.3.
-unfoldable pub checkSplitLock : Sem Unit
-checkSplitLock = do
-  when ((← quirk Quirk.splitLockControl) && ! (← cpu).lacksMsr memoryControl) do
-    elim (← askPlatform (PlatformReq.readMsr memoryControl)) [
-      | some control ↦ when (Bits.bit control splitLockDisable) alignmentFault
-      | none ↦ maybe alignmentFault
-    ]
+}

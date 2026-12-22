@@ -1,229 +1,229 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # The small object argument
---
--- Let `C` be a category. A class of morphisms `I : MorphismProperty C` permits the small object
--- argument (class `MorphismProperty.HasSmallObjectArgument {_, _, μ} I` where `μ` is an auxiliary
--- universe) if there exists a regular cardinal `κ : Cardinal {μ}` such that
--- `MorphismProperty.IsCardinalForSmallObjectArgument I κ` holds. This technical condition is
--- defined in the file `mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument`. It
--- involves certain smallness conditions relative to `μ`, the existence of certain colimits in `C`,
--- and for each object `A` which is the source of a morphism in `I`, the Hom(A, -) functor
--- (`(coyoneda 𝒞).obj (A ᵒᵖ₀)`) should commute to transfinite compositions of pushouts of coproducts
--- of morphisms in `I` (this condition is automatically satisfied for a suitable `κ` when `A` is a
--- presentable object of `C`, see the file `mathlib.CategoryTheory.Presentable.Basic`).
---
--- ## Main results
---
--- Assuming `I` permits the small object argument, the two main results
--- obtained in this file are:
--- * the class of morphisms that have the left lifting property with respect to the maps that have
---   the right lifting property with respect to `I` are exactly the retracts of transfinite
---   compositions (indexed by a suitable well-ordered type `J`) of pushouts of coproducts of
---   morphisms in `I`;
--- * morphisms in `C` have a functorial factorization as a morphism in
---   `MorphismProperty.llp (MorphismProperty.rlp I)` followed by a morphism in
---   `MorphismProperty.rlp I`.
---
--- In the context of model categories, these results are known as Quillen's small object
--- argument (originally for `J = ℕ`). Actually, the more general construction by
--- transfinite induction already appeared in the proof of the existence of enough
--- injectives in abelian categories with AB5 and a generator by Grothendieck, who then
--- wrote that the "proof was essentially known". Indeed, the argument appeared
--- in *Homological algebra* by Cartan and Eilenberg (p. 9-10) in the case of modules,
--- and they mention that the result was initially obtained by Baer.
---
--- ## Structure of the proof
---
--- The main part in the proof is the construction of the functorial factorization. This involves a
--- construction by transfinite induction. A general procedure for constructions by transfinite
--- induction in categories (including the iteration of a functor) is done in the file
--- `mathlib.CategoryTheory.SmallObject.TransfiniteIteration`. The factorization of the small object
--- argument is obtained by doing a transfinite iteration of a specific functor `Arrow C ⥤ Arrow C`
--- which is defined in the file `mathlib.CategoryTheory.SmallObject.Construction` (this definition
--- involves coproducts and a pushout). These ingredients are combined in the file
--- `mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument` where the main results are
--- obtained under a `MorphismProperty.IsCardinalForSmallObjectArgument I κ` assumption. The fact
--- that the left lifting property with respect to a class of morphisms is stable by transfinite
--- compositions was obtained in the file
--- `mathlib.CategoryTheory.SmallObject.TransfiniteCompositionLifting`.
---
--- ## References
---
--- - [Henri Cartan and Samuel Eilenberg, *Homological algebra*][cartan-eilenberg-1956]
--- - [Alexander Grothendieck, *Sur quelques points d'algèbre homologique*][grothendieck-1957]
--- - [Daniel G. Quillen, *Homotopical algebra*][Quillen1967]
--- - https://ncatlab.org/nlab/show/small+object+argument
 
-from mathlib.CategoryTheory.Category.Basic use Category, ◌ˢᵗ
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
-from mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument use
-    MorphismProperty-IsCardinalForSmallObjectArgument-encodes
-use mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument.SmallObject
-use mathlib.Core.Classical.Exists
-from mathlib.Instances.Parts.Data use orders, subtypes
-from mathlib.Logic.Small.Defs use Shrink-coded
-from mathlib.Order.Shrink use Shrink-linear_order, Shrink-well_founded_lt
-use mathlib.Order.Shrink.Shrink
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, Enc, Mere, by_prf, dec, enc, mere, Σ_coded, Ω, ∃_encodes, ∃₃, ∃₃ᵖ, ◌≡◌, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    Fact, Fact-encodes, Factᵖ, LinearOrder-to_partial_order, OrderBot, OrderBot-coded,
-    Subtype-well_founded_lt
-from mathlib.SetTheory.Cardinal.Defs use Cardinal, Cardinal-coded
-from mathlib.SetTheory.Ordinal.Basic use
-    Ordinal-ToType-succ_order, Ordinal-coded, Ordinal-linear_order, Ordinal-lt_wf, Ordinal-small_iio
-use mathlib.SetTheory.Ordinal.Basic.Ordinal
-mod Cardinal where
-  pub from mathlib.SetTheory.Cardinal.Regular.Cardinal use IsRegularᵖ
-  pub from mathlib.SetTheory.Ordinal.Basic.Cardinal use ord
-pub mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                  (x' : OrderBot (Ordinal.ToType (Cardinal.ord κ))).
+                  (x' : OrderBot (Ordinal.ToType (Cardinal.ord κ))).
+                (Ordinal.ToType {μ} (Cardinal.ord (small_object_κ I)))
+                (pushouts (coproducts {ℓ, κ, μ} I))
+                (x' : OrderBot (Ordinal.ToType (Cardinal.ord κ))).
+                (x' : OrderBot (Ordinal.ToType (Cardinal.ord κ))).
+                IsCardinalForSmallObjectArgument I κ ⦃hκ = dec x⦄ ⦃oκ = x'⦄
+                IsCardinalForSmallObjectArgumentᵖ I κ ⦃hκ = dec x⦄ ⦃oκ = x'⦄))
+                ⦃wflJ = Shrink.well_founded_lt⦄)
+              (x' : OrderBot (Ordinal.ToType (Cardinal.ord κ))).
+              IsCardinalForSmallObjectArgument I κ ⦃hκ = dec x⦄ ⦃oκ = x'⦄)
+              IsCardinalForSmallObjectArgument I κ ⦃hκ = dec x⦄ ⦃oκ = x'⦄}
+              transfinite_compositions_of_shape
+              λ (κ : Cardinal {ℓ₃}) (x : El (Factᵖ (Cardinal.IsRegularᵖ κ)))
+              λ (κ : Cardinal {ℓ₃}) (x : El (Factᵖ (Cardinal.IsRegularᵖ κ)))
+            (small_object_κ I)
+            IsCardinalForSmallObjectArgumentᵖ I κ ⦃hκ = dec x⦄ ⦃oκ = x'⦄)
+            λ (κ : Cardinal {ℓ₃}) (x : El (Factᵖ (Cardinal.IsRegularᵖ κ)))
+            λ (κ : Cardinal {ℓ₃}) (x : El (Factᵖ (Cardinal.IsRegularᵖ κ)))
+            ∃₃ᵖ
+            ⦃cfsoaIκ = is_cardinal_for_small_object_argument_small_object_κ I ⦃soaI = soaI⦄⦄
+            ⦃hκ = small_object_κ-IsRegular I ⦃soaI = soaI⦄⦄ ⦃oκ = _⦄
+            ⦃hκ = small_object_κ-IsRegular I⦄
+            ⦃hκ = small_object_κ-IsRegular I⦄
+            ⦃hκ = small_object_κ-IsRegular I⦄
+          (exists_cardinal : El (
+          (exists_cardinal : ∃₃
+          (HasSmallObjectArgument.exists_Cardinal ⦃i = soaI⦄))))
+          (HasSmallObjectArgument.exists_Cardinal ⦃i = soaI⦄)))))
+          llp (rlp I)
+          llp (rlp I)
+          SmallObject.has_functorial_factorization I (small_object_κ I)
+          SmallObject.llp-rlp_of_IsCardinalForSmallObjectArgument I (small_object_κ I)
+          SmallObject.llp-rlp_of_IsCardinalForSmallObjectArgument' I (small_object_κ I)
+          {P = ∃₃
+          λ (κ : Cardinal {ℓ₃}) (x : El (Factᵖ (Cardinal.IsRegularᵖ κ)))
+          → HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I
+          → HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I
+          → ∃₃
+          ≡ retracts (
+          ≡ retracts (transfinite_compositions {ℓ, κ, μ} (pushouts (coproducts {ℓ, κ, μ} I)))
+        (HasSmallObjectArgument.exists_Cardinal ⦃i = soaI⦄))))
+        (I : MorphismProperty (𝒞 ˢᵗ)) ⦃soaI : HasSmallObjectArgument {ℓ, κ, μ} I⦄
+        enc
+        Exists.choose_spec (Exists.choose_spec (enc
+        {I : MorphismProperty (𝒞 ˢᵗ)} where
+        → IsCardinalForSmallObjectArgument {ℓ, κ, μ} I
+        ∃₃ᵖ
+      -- by `Ordinal.ToType (Cardinal.ord (small_object_κ I))`) of pushouts of
+      -- coproducts of morphisms in `C`.
+      -- If `I : MorphismProperty C` permits the small object argument, then the class of morphisms
+      -- If `I : MorphismProperty C` permits the small object argument, then the class of morphisms
+      -- property with respect to `I` are exactly the retracts of transfinite compositions (indexed
+      -- property with respect to `I` are exactly the retracts of transfinite compositions of
+      -- pushouts of coproducts of morphisms in `I`.
+      -- that have the left lifting property with respect to the maps that have the right lifting
+      -- that have the left lifting property with respect to the maps that have the right lifting
+      encodes = by_prf λ x _ _. x
+      encodes as HasSmallObjectArgument-encodes, mere as HasSmallObjectArgument-mere
+      Exists.choose_spec (
+      exists_Cardinal ⦃i⦄ = dec i.exists_cardinal'
+      has_functorial_factorization_llp_rlp =
       HasFunctorialFactorization
+      instance abbrev pub encodes {ℓ₃} : Enc (HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I)
+      instance pub mere {ℓ₃} : Mere (HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I)
+      intro exists_cardinal = mk (enc exists_cardinal)
+      IsCardinalForSmallObjectArgument, IsCardinalForSmallObjectArgumentᵖ
+      llp-rlp_of_HasSmallObjectArgument =
+      llp-rlp_of_HasSmallObjectArgument' =
+      mere = Root.mere λ x _ _. x
+      mk exists_cardinal = record { exists_cardinal' = exists_cardinal }
+      pub exists_Cardinal {ℓ₃} : ⦃i : HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I⦄
+      pub has_functorial_factorization_llp_rlp : HasFunctorialFactorization (llp (rlp I)) (rlp I)
+      pub intro {ℓ₃} :
+      pub llp-rlp_of_HasSmallObjectArgument :
+      pub llp-rlp_of_HasSmallObjectArgument' :
+      pub mk {ℓ₃} :
+      transfinite_compositions, transfinite_compositions_of_shape
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (I : MorphismProperty (𝒞 ˢᵗ))
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ))
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ))
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ)) → Ω
+      → Cardinal {ℓ₃}
+      → Fact (Cardinal.IsRegularᵖ {μ} (small_object_κ I))
+      → OrderBot (Ordinal.ToType {ℓ₃} (Cardinal.ord (small_object_κ I)))
+      ⦃soaI : HasSmallObjectArgument {ℓ, κ, μ} I⦄
+      ⦃soaI : HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I⦄
+      ⦃soaI : HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I⦄
+      ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ)) : Type 0 where
+    Coded, El, El-coded, Enc, Mere, by_prf, dec, enc, mere, Σ_coded, Ω, ∃_encodes, ∃₃, ∃₃ᵖ, ◌≡◌, ⟪◌⟫
+    encodes as MorphismProperty-HasSmallObjectArgument-encodes,
+    Fact, Fact-encodes, Factᵖ, LinearOrder-to_partial_order, OrderBot, OrderBot-coded,
+    instance pub is_cardinal_for_small_object_argument_small_object_κ {μ} :
+    is_cardinal_for_small_object_argument_small_object_κ as MorphismProperty-is_cardinal_for_small_object_argument_small_object_κ
+    is_cardinal_for_small_object_argument_small_object_κ I ⦃soaI⦄ = dec (Exists.choose_spec (
+    mere as MorphismProperty-HasSmallObjectArgument-mere
+    mod _ {μ} (I : MorphismProperty (𝒞 ˢᵗ)) ⦃soaI : HasSmallObjectArgument {ℓ, κ, μ} I⦄ where
+    mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
+    MorphismProperty-IsCardinalForSmallObjectArgument-encodes
+    order_bot_to_type_ord_small_object_κ as MorphismProperty-order_bot_to_type_ord_small_object_κ,
+    Ordinal-ToType-succ_order, Ordinal-coded, Ordinal-linear_order, Ordinal-lt_wf, Ordinal-small_iio
+    pub exists_cardinal' : El (
+    Subtype-well_founded_lt
+  -- `HasSmallObjectArgument {_, _, ℓ₃} I` if it permits the small object argument,
+  -- `MorphismProperty.IsCardinalForSmallObjectArgument I κ` holds.
+  -- A class of morphisms `I : MorphismProperty C` satisfies the property
+  -- i.e. there exists a regular cardinal `κ : Cardinal {ℓ₃}` such that
+  -- this is a cardinal `κ` such that `MorphismProperty.IsCardinalForSmallObjectArgument I κ` holds.
+  -- When `I : MorphismProperty C` permits the small object argument,
+  abbrev pub HasSmallObjectArgumentᵖ {ℓ₁ ℓ₂ ℓ₃} :
+  abbrev pub small_object_κ {ℓ₁ ℓ₂ ℓ₃} :
+  from HasSmallObjectArgument use
+  HasSmallObjectArgumentᵖ I = ⟪ HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I ⟫
+  instance abbrev pub order_bot_to_type_ord_small_object_κ {ℓ₁ ℓ₂ ℓ₃} :
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  order_bot_to_type_ord_small_object_κ I ⦃soaI⦄ = Exists.choose (Exists.choose_spec (
+  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
   pub from mathlib.CategoryTheory.MorphismProperty.LiftingProperty.MorphismProperty use llp, rlp
   pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use coproducts, pushouts
   pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use retracts
   pub from mathlib.CategoryTheory.MorphismProperty.TransfiniteComposition.MorphismProperty use
-      transfinite_compositions, transfinite_compositions_of_shape
   pub from mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument.MorphismProperty use
-      IsCardinalForSmallObjectArgument, IsCardinalForSmallObjectArgumentᵖ
-mod Root where
   pub from mathlib.Prelude.Base use mere
-
-pub mod MorphismProperty where
-  -- A class of morphisms `I : MorphismProperty C` satisfies the property
-  -- `HasSmallObjectArgument {_, _, ℓ₃} I` if it permits the small object argument,
-  -- i.e. there exists a regular cardinal `κ : Cardinal {ℓ₃}` such that
-  -- `MorphismProperty.IsCardinalForSmallObjectArgument I κ` holds.
-  pub record HasSmallObjectArgument {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄
-      ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ)) : Type 0 where
-    pub exists_cardinal' : El (
-        ∃₃ᵖ
-          λ (κ : Cardinal {ℓ₃}) (x : El (Factᵖ (Cardinal.IsRegularᵖ κ)))
-              (x' : OrderBot (Ordinal.ToType (Cardinal.ord κ))).
-            IsCardinalForSmallObjectArgumentᵖ I κ ⦃hκ = dec x⦄ ⦃oκ = x'⦄)
-
-  abbrev pub HasSmallObjectArgumentᵖ {ℓ₁ ℓ₂ ℓ₃} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ)) → Ω
-  HasSmallObjectArgumentᵖ I = ⟪ HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I ⟫
-
+  pub from mathlib.SetTheory.Cardinal.Regular.Cardinal use IsRegularᵖ
+  pub from mathlib.SetTheory.Ordinal.Basic.Cardinal use ord
   pub mod HasSmallObjectArgument where
-    mod _ {ℓ₁ ℓ₂} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄
-        {I : MorphismProperty (𝒞 ˢᵗ)} where
-      instance abbrev pub encodes {ℓ₃} : Enc (HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere {ℓ₃} : Mere (HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I)
-      mere = Root.mere λ x _ _. x
-
-      pub mk {ℓ₃} :
-          (exists_cardinal : El (
-            ∃₃ᵖ
-              λ (κ : Cardinal {ℓ₃}) (x : El (Factᵖ (Cardinal.IsRegularᵖ κ)))
-                  (x' : OrderBot (Ordinal.ToType (Cardinal.ord κ))).
-                IsCardinalForSmallObjectArgumentᵖ I κ ⦃hκ = dec x⦄ ⦃oκ = x'⦄))
-          → HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I
-      mk exists_cardinal = record { exists_cardinal' = exists_cardinal }
-
-      pub exists_Cardinal {ℓ₃} : ⦃i : HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I⦄
-          → ∃₃
-              λ (κ : Cardinal {ℓ₃}) (x : El (Factᵖ (Cardinal.IsRegularᵖ κ)))
-                  (x' : OrderBot (Ordinal.ToType (Cardinal.ord κ))).
-                IsCardinalForSmallObjectArgument I κ ⦃hκ = dec x⦄ ⦃oκ = x'⦄
-      exists_Cardinal ⦃i⦄ = dec i.exists_cardinal'
-
-      pub intro {ℓ₃} :
-          (exists_cardinal : ∃₃
-            λ (κ : Cardinal {ℓ₃}) (x : El (Factᵖ (Cardinal.IsRegularᵖ κ)))
-                (x' : OrderBot (Ordinal.ToType (Cardinal.ord κ))).
-              IsCardinalForSmallObjectArgument I κ ⦃hκ = dec x⦄ ⦃oκ = x'⦄)
-          → HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I
-      intro exists_cardinal = mk (enc exists_cardinal)
-
-  from HasSmallObjectArgument use
-      encodes as HasSmallObjectArgument-encodes, mere as HasSmallObjectArgument-mere
-
-  -- When `I : MorphismProperty C` permits the small object argument,
-  -- this is a cardinal `κ` such that `MorphismProperty.IsCardinalForSmallObjectArgument I κ` holds.
-  abbrev pub small_object_κ {ℓ₁ ℓ₂ ℓ₃} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ))
-      ⦃soaI : HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I⦄
-      → Cardinal {ℓ₃}
-  small_object_κ I ⦃soaI⦄ = Exists.choose (enc (HasSmallObjectArgument.exists_Cardinal ⦃i = soaI⦄))
-
+  pub record HasSmallObjectArgument {ℓ₁ ℓ₂ ℓ₃} {C : Type ℓ₁} ⦃cC : Coded C⦄
   pub small_object_κ-IsRegular {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (I : MorphismProperty (𝒞 ˢᵗ))
-      ⦃soaI : HasSmallObjectArgument {ℓ, κ, μ} I⦄
-      → Fact (Cardinal.IsRegularᵖ {μ} (small_object_κ I))
+  small_object_κ I ⦃soaI⦄ = Exists.choose (enc (HasSmallObjectArgument.exists_Cardinal ⦃i = soaI⦄))
   small_object_κ-IsRegular I ⦃soaI⦄ = dec (Exists.choose (Exists.choose_spec (enc
-        (HasSmallObjectArgument.exists_Cardinal ⦃i = soaI⦄))))
-
-  instance abbrev pub order_bot_to_type_ord_small_object_κ {ℓ₁ ℓ₂ ℓ₃} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ (I : MorphismProperty (𝒞 ˢᵗ))
-      ⦃soaI : HasSmallObjectArgument {ℓ₁, ℓ₂, ℓ₃} I⦄
-      → OrderBot (Ordinal.ToType {ℓ₃} (Cardinal.ord (small_object_κ I)))
-  order_bot_to_type_ord_small_object_κ I ⦃soaI⦄ = Exists.choose (Exists.choose_spec (
-      Exists.choose_spec (
-        enc
-          {P = ∃₃
-            λ (κ : Cardinal {ℓ₃}) (x : El (Factᵖ (Cardinal.IsRegularᵖ κ)))
-                (x' : OrderBot (Ordinal.ToType (Cardinal.ord κ))).
-              IsCardinalForSmallObjectArgument I κ ⦃hκ = dec x⦄ ⦃oκ = x'⦄}
-          (HasSmallObjectArgument.exists_Cardinal ⦃i = soaI⦄))))
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    instance pub is_cardinal_for_small_object_argument_small_object_κ {μ} :
-        (I : MorphismProperty (𝒞 ˢᵗ)) ⦃soaI : HasSmallObjectArgument {ℓ, κ, μ} I⦄
-        → IsCardinalForSmallObjectArgument {ℓ, κ, μ} I
-            (small_object_κ I)
-            ⦃hκ = small_object_κ-IsRegular I⦄
-    is_cardinal_for_small_object_argument_small_object_κ I ⦃soaI⦄ = dec (Exists.choose_spec (
-        Exists.choose_spec (Exists.choose_spec (enc
-          (HasSmallObjectArgument.exists_Cardinal ⦃i = soaI⦄)))))
-
-    mod _ {μ} (I : MorphismProperty (𝒞 ˢᵗ)) ⦃soaI : HasSmallObjectArgument {ℓ, κ, μ} I⦄ where
-      pub has_functorial_factorization_llp_rlp : HasFunctorialFactorization (llp (rlp I)) (rlp I)
-      has_functorial_factorization_llp_rlp =
-          SmallObject.has_functorial_factorization I (small_object_κ I)
-            ⦃hκ = small_object_κ-IsRegular I ⦃soaI = soaI⦄⦄ ⦃oκ = _⦄
-            ⦃cfsoaIκ = is_cardinal_for_small_object_argument_small_object_κ I ⦃soaI = soaI⦄⦄
-
-      -- If `I : MorphismProperty C` permits the small object argument, then the class of morphisms
-      -- that have the left lifting property with respect to the maps that have the right lifting
-      -- property with respect to `I` are exactly the retracts of transfinite compositions (indexed
-      -- by `Ordinal.ToType (Cardinal.ord (small_object_κ I))`) of pushouts of
-      -- coproducts of morphisms in `C`.
-      pub llp-rlp_of_HasSmallObjectArgument' :
-          llp (rlp I)
-          ≡ retracts (
-              transfinite_compositions_of_shape
-                (pushouts (coproducts {ℓ, κ, μ} I))
-                (Ordinal.ToType {μ} (Cardinal.ord (small_object_κ I)))
-                ⦃wflJ = Shrink.well_founded_lt⦄)
-      llp-rlp_of_HasSmallObjectArgument' =
-          SmallObject.llp-rlp_of_IsCardinalForSmallObjectArgument' I (small_object_κ I)
-            ⦃hκ = small_object_κ-IsRegular I⦄
-
-      -- If `I : MorphismProperty C` permits the small object argument, then the class of morphisms
-      -- that have the left lifting property with respect to the maps that have the right lifting
-      -- property with respect to `I` are exactly the retracts of transfinite compositions of
-      -- pushouts of coproducts of morphisms in `I`.
-      pub llp-rlp_of_HasSmallObjectArgument :
-          llp (rlp I)
-          ≡ retracts (transfinite_compositions {ℓ, κ, μ} (pushouts (coproducts {ℓ, κ, μ} I)))
-      llp-rlp_of_HasSmallObjectArgument =
-          SmallObject.llp-rlp_of_IsCardinalForSmallObjectArgument I (small_object_κ I)
-            ⦃hκ = small_object_κ-IsRegular I⦄
-
-pub from MorphismProperty.HasSmallObjectArgument use
-    encodes as MorphismProperty-HasSmallObjectArgument-encodes,
-    mere as MorphismProperty-HasSmallObjectArgument-mere
-pub from MorphismProperty use
-    order_bot_to_type_ord_small_object_κ as MorphismProperty-order_bot_to_type_ord_small_object_κ,
-    is_cardinal_for_small_object_argument_small_object_κ as MorphismProperty-is_cardinal_for_small_object_argument_small_object_κ
-
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   `MorphismProperty.llp (MorphismProperty.rlp I)` followed by a morphism in
+--   `MorphismProperty.rlp I`.
+--   compositions (indexed by a suitable well-ordered type `J`) of pushouts of coproducts of
+--   morphisms in `I`;
+--   the right lifting property with respect to `I` are exactly the retracts of transfinite
+-- # The small object argument
+-- ## Main results
+-- ## References
+-- ## Structure of the proof
+-- (`(coyoneda 𝒞).obj (A ᵒᵖ₀)`) should commute to transfinite compositions of pushouts of coproducts
+-- * morphisms in `C` have a functorial factorization as a morphism in
+-- * the class of morphisms that have the left lifting property with respect to the maps that have
+-- - [Alexander Grothendieck, *Sur quelques points d'algèbre homologique*][grothendieck-1957]
+-- - [Daniel G. Quillen, *Homotopical algebra*][Quillen1967]
+-- - [Henri Cartan and Samuel Eilenberg, *Homological algebra*][cartan-eilenberg-1956]
+-- - https://ncatlab.org/nlab/show/small+object+argument
+-- `mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument` where the main results are
+-- `mathlib.CategoryTheory.SmallObject.TransfiniteCompositionLifting`.
+-- `mathlib.CategoryTheory.SmallObject.TransfiniteIteration`. The factorization of the small object
+-- `MorphismProperty.IsCardinalForSmallObjectArgument I κ` holds. This technical condition is
+-- and for each object `A` which is the source of a morphism in `I`, the Hom(A, -) functor
+-- and they mention that the result was initially obtained by Baer.
+-- argument (class `MorphismProperty.HasSmallObjectArgument {_, _, μ} I` where `μ` is an auxiliary
+-- argument (originally for `J = ℕ`). Actually, the more general construction by
+-- argument is obtained by doing a transfinite iteration of a specific functor `Arrow C ⥤ Arrow C`
+-- Assuming `I` permits the small object argument, the two main results
+-- Authors: Joël Riou
+-- compositions was obtained in the file
+-- construction by transfinite induction. A general procedure for constructions by transfinite
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- defined in the file `mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument`. It
+-- in *Homological algebra* by Cartan and Eilenberg (p. 9-10) in the case of modules,
+-- In the context of model categories, these results are known as Quillen's small object
+-- induction in categories (including the iteration of a functor) is done in the file
+-- injectives in abelian categories with AB5 and a generator by Grothendieck, who then
+-- involves certain smallness conditions relative to `μ`, the existence of certain colimits in `C`,
+-- involves coproducts and a pushout). These ingredients are combined in the file
+-- Let `C` be a category. A class of morphisms `I : MorphismProperty C` permits the small object
+-- Modified by Anthropic, 2026-12-13
+-- obtained in this file are:
+-- obtained under a `MorphismProperty.IsCardinalForSmallObjectArgument I κ` assumption. The fact
+-- of morphisms in `I` (this condition is automatically satisfied for a suitable `κ` when `A` is a
+-- presentable object of `C`, see the file `mathlib.CategoryTheory.Presentable.Basic`).
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- that the left lifting property with respect to a class of morphisms is stable by transfinite
+-- The main part in the proof is the construction of the functorial factorization. This involves a
+-- transfinite induction already appeared in the proof of the existence of enough
+-- universe) if there exists a regular cardinal `κ : Cardinal {μ}` such that
+-- which is defined in the file `mathlib.CategoryTheory.SmallObject.Construction` (this definition
+-- wrote that the "proof was essentially known". Indeed, the argument appeared
 -- ── rulesets
+from mathlib.CategoryTheory.Category.Basic use Category, ◌ˢᵗ
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
+from mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument use
+from mathlib.Instances.Parts.Data use orders, subtypes
+from mathlib.Logic.Small.Defs use Shrink-coded
+from mathlib.Order.Shrink use Shrink-linear_order, Shrink-well_founded_lt
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.SetTheory.Cardinal.Defs use Cardinal, Cardinal-coded
+from mathlib.SetTheory.Ordinal.Basic use
+mod Cardinal where
+mod Root where
+pub from MorphismProperty use
+pub from MorphismProperty.HasSmallObjectArgument use
+pub mod MorphismProperty where
+pub mod MorphismProperty where
 pub ruleset unmarked = (MorphismProperty.has_functorial_factorization_llp_rlp)
+use mathlib.CategoryTheory.SmallObject.IsCardinalForSmallObjectArgument.SmallObject
+use mathlib.Core.Classical.Exists
+use mathlib.Order.Shrink.Shrink
+use mathlib.SetTheory.Ordinal.Basic.Ordinal

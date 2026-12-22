@@ -1,13 +1,13 @@
-error: a function's last parameter can't be a `Location`; use `#[track_caller]`
- --> location.rt:6:4
-  |
-6 | fn written(_: u8, _: Location) {}
-  |    ^^^^^^^
 
-error: a function's last parameter can't be a `Location`; use `#[track_caller]`
- --> location.rt:9:8
+
   |
-9 |     fn report(&self, at: Location);
+  |
   |        ^^^^^^
-
+  |    ^^^^^^^
+ --> location.rt:6:4
+ --> location.rt:9:8
+6 | fn written(_: u8, _: Location) {}
+9 |     fn report(&self, at: Location);
+error: a function's last parameter can't be a `Location`; use `#[track_caller]`
+error: a function's last parameter can't be a `Location`; use `#[track_caller]`
 found 2 errors

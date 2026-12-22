@@ -1,391 +1,391 @@
--- Copyright (c) 2026 Octavian Halmaghi. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Octavian Halmaghi
--- Modified by Anthropic, 2026-12-13
---
--- # Virtually cyclic groups
---
--- A group is *virtually cyclic* if it has a cyclic subgroup of finite index.
--- Virtually cyclic groups are fundamental in geometric group theory: they are
--- exactly the elementary subgroups of hyperbolic groups, the groups with at most
--- two ends, and the conclusion of the curvature-free Margulis lemma of
--- Besson–Courtois–Gallot–Sambusetti.
---
--- ## Main definitions and results
---
--- * `Group.IsVirtuallyCyclic` : a group with a cyclic subgroup of finite index.
--- * `Group.IsVirtuallyCyclic.is_virtually_nilpotent` : virtually cyclic groups are
---   virtually nilpotent.
--- * `Group.IsVirtuallyCyclic.of_Surjective`, `Group.IsVirtuallyCyclic.of_Injective` :
---   preservation under surjective and injective homomorphisms.
 
-from mathlib.Algebra.Group.Subgroup.Basic use
-    AddSubgroup-normal_core_normal, Subgroup-normal_core_normal
-from mathlib.Algebra.Group.Subgroup.Lattice use
-    AddSubgroup-has_bot, AddSubgroup-has_top, Subgroup-has_bot, Subgroup-has_top
-use mathlib.Algebra.Group.Subgroup.Map.AddMonoidHom
-use mathlib.Algebra.Group.Subgroup.Map.MonoidHom
-from mathlib.GroupTheory.Coset.Defs use
-    QuotientAddGroup-has_quotient_add_subgroup, QuotientGroup-has_quotient_subgroup
-from mathlib.GroupTheory.Index use
-    AddSubgroup-FiniteIndex-encodes, AddSubgroup-finite_index_comap,
-    AddSubgroup-finite_index_normal_core, AddSubgroup-finite_index_of_finite,
-    AddSubgroup-finite_index_top, Subgroup-FiniteIndex-encodes, Subgroup-finite_index_comap,
-    Subgroup-finite_index_normal_core, Subgroup-finite_index_of_finite, Subgroup-finite_index_top
-from mathlib.GroupTheory.Nilpotent use AddCommGroup-is_nilpotent, CommGroup-is_nilpotent
-use mathlib.GroupTheory.Nilpotent.AddCommGroup
-use mathlib.GroupTheory.Nilpotent.CommGroup
-from mathlib.GroupTheory.QuotientGroup.Defs use
-    QuotientAddGroup-Quotient-add_group, QuotientGroup-Quotient-group
-use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
-use mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic use
-    IsAddCyclic-is_add_commutative, IsCyclic-is_mul_commutative
-from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup use
-    AddSubgroup-is_add_cyclic, Bot-is_add_cyclic, Bot-is_cyclic, Subgroup-is_cyclic
-use mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.Bot
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                  (AddMonoidHom.add_subgroup_comap-Injective f H hf)))
+                IsAddCyclic.of_Injective ⦃acG' = p.0⦄ (AddMonoidHom.add_subgroup_comap f H)
+              (AddMonoidHom.add_subgroup_map-Surjective f H),
+              (enc (
+              (enc h)))
+            (IsAddCyclic.of_Surjective ⦃hH = p.0⦄ (AddMonoidHom.add_subgroup_map f H)
+            (MonoidHom.subgroup_comap-Injective f H hf),
+            (MonoidHom.subgroup_map-Surjective f H),
+            AddSubgroup.FiniteIndex.map_of_Surjective H ⦃fiH = p.1⦄ hf)) ∣₁ in
+            in_and
+          (AddCommGroup.is_nilpotent ⦃acG = IsAddCyclic.is_add_commutative ⦃acα = p.0⦄⦄, p.1)) ∣₁)
+          (AddSubgroup.finite_index_normal_core H ⦃h = p.1⦄, AddSubgroup.normal_core_normal H))) ∣₁
+          (AddSubgroup.IsAddCyclic-of_le (AddSubgroup.normal_core-le H) ⦃acGH' = p.0⦄,
+          (IsCyclic.of_Injective ⦃cycG' = p.0⦄ (MonoidHom.subgroup_comap f H)
+          (IsCyclic.of_Surjective ⦃hH = p.0⦄ (MonoidHom.subgroup_map f H)
+          (Subgroup.finite_index_normal_core H ⦃fiH = p.1⦄, Subgroup.normal_core_normal H))) ∣₁
+          (Subgroup.IsCyclic-of_le (Subgroup.normal_core-le H) ⦃cycGH' = p.0⦄,
+          (∃ᵖ λ (H : AddSubgroup G). IsAddCyclicᵖ (↥ H) ∧ᵖ AddSubgroup.FiniteIndexᵖ H))
+          (∃ᵖ λ (H : Subgroup G). IsCyclicᵖ (↥ H) ∧ᵖ Subgroup.FiniteIndexᵖ H))
+          AddSubgroup.finite_index_comap H ⦃fiH' = p.1⦄ in
+          in_ex (AddSubgroup.comap f H) (
+          IsAddCyclic (↥ H) × (AddSubgroup.FiniteIndex H × AddSubgroup.Normal H)
+          Subgroup.finite_index_comap H ⦃fiH' = p.1⦄)) ∣₁)
+          Subgroup.FiniteIndex.map_of_Surjective H ⦃fiH = p.1⦄ hf)) ∣₁)
+          λ (H : AddSubgroup G). IsAddCyclic (↥ H) × AddSubgroup.FiniteIndex H)
+          λ (H : Subgroup G). IsCyclic (↥ H) × Subgroup.FiniteIndex H)
+          ↔ ∃ λ (H : AddSubgroup G). IsAddCyclic (↥ H) × AddSubgroup.FiniteIndex H
+          ∣ (AddSubgroup.map f H,
+          ∣ (H, (CommGroup.is_nilpotent ⦃mcG = IsCyclic.is_mul_commutative ⦃cycα = p.0⦄⦄, p.1)) ∣₁)
+        (exists_is_add_cyclic_and_finite_index : El
+        (exists_is_add_cyclic_and_finite_index : ∃
+        (exists_is_cyclic_and_finite_index : El
+        (exists_is_cyclic_and_finite_index : ∃
+        (f : G →* G') (hf : Injective ⟦ f ⟧) ⦃vcG' : IsVirtuallyCyclic G'⦄
+        (f : G →* G') (hf : Surjective ⟦ f ⟧) ⦃vcG : IsVirtuallyCyclic G⦄
+        (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃i : IsVirtuallyAddCyclic G⦄
+        (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃vacG : IsVirtuallyAddCyclic G⦄
+        (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃i : IsVirtuallyCyclic G⦄
+        (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃vcG : IsVirtuallyCyclic G⦄
+        (QuotientAddGroup.mk'-Surjective N)
+        (∣ (⊤, (AddSubgroup.is_add_cyclic ⊤, AddSubgroup.finite_index_top)) ∣₁)
+        (∣ (⊥ₒ, (Bot.is_add_cyclic, AddSubgroup.finite_index_of_finite)) ∣₁)
+        El (∃ᵖ λ (H : AddSubgroup G). IsAddCyclicᵖ (↥ H) ∧ᵖ AddSubgroup.FiniteIndexᵖ H)
+        El (∃ᵖ λ (H : Subgroup G). IsCyclicᵖ (↥ H) ∧ᵖ Subgroup.FiniteIndexᵖ H)
+        let h : AddSubgroup.FiniteIndex (AddSubgroup.comap f H) =
+        let h : ∃ λ (K : AddSubgroup G'). IsAddCyclic (↥ K) × AddSubgroup.FiniteIndex K =
+        mk (
+        mk (enc h)
+        obtain (exists_IsAddCyclic-and-FiniteIndex G) λ H p. ∣ (AddSubgroup.normal_core H,
+        obtain (exists_IsAddCyclic-and-FiniteIndex G) λ H p. ∣ (H,
+        obtain (exists_IsCyclic-and-FiniteIndex G) λ H p.
+        {G : Type ℓ} ⦃cG : Coded G⦄ {G' : Type κ} ⦃cG' : Coded G'⦄ ⦃gG : AddGroup G⦄
+        {G : Type ℓ} ⦃cG : Coded G⦄ {G' : Type κ} ⦃cG' : Coded G'⦄ ⦃gG : AddGroup G⦄
+        {G : Type ℓ} ⦃cG : Coded G⦄ {G' : Type κ} ⦃cG' : Coded G'⦄ ⦃gG : Group G⦄ ⦃gG' : Group G'⦄
+        {G : Type ℓ} ⦃cG : Coded G⦄ {G' : Type κ} ⦃cG' : Coded G'⦄ ⦃gG : Group G⦄ ⦃gG' : Group G'⦄
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → Enc (IsVirtuallyAddCyclic G)
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → Mere (IsVirtuallyAddCyclic G)
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃vacG : IsVirtuallyAddCyclic G⦄
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Enc (IsVirtuallyCyclic G)
+        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃vcG : IsVirtuallyCyclic G⦄
+        → IsVirtuallyAddCyclic G
+        → IsVirtuallyAddCyclic G
+        → IsVirtuallyAddCyclic G
+        → IsVirtuallyAddCyclic G
+        → IsVirtuallyAddCyclic G'
+        → IsVirtuallyCyclic G
+        → IsVirtuallyCyclic G
+        → IsVirtuallyCyclic G
+        → IsVirtuallyCyclic G ↔ ∃ λ (H : Subgroup G). IsCyclic (↥ H) × Subgroup.FiniteIndex H
+        → IsVirtuallyCyclic G'
+        → IsVirtuallyNilpotent G
+        → IsVirtuallyNilpotent G
+        → ∃ λ (H : AddSubgroup G).
+        → ∃ λ (H : AddSubgroup G). IsAddCyclic (↥ H) × AddSubgroup.FiniteIndex H
+        → ∃ λ (H : Subgroup G). IsCyclic (↥ H) × (Subgroup.FiniteIndex H × Subgroup.Normal H)
+        → ∃ λ (H : Subgroup G). IsCyclic (↥ H) × Subgroup.FiniteIndex H
+        ∣ (Subgroup.comap f H,
+        ∣ (Subgroup.map f H,
+        ∣ (Subgroup.normal_core H,
+        ⦃gG' : AddGroup G'⦄ (f : G →+ G') (hf : Injective ⟦ f ⟧) ⦃vacG' : IsVirtuallyAddCyclic G'⦄
+        ⦃gG' : AddGroup G'⦄ (f : G →+ G') (hf : Surjective ⟦ f ⟧) ⦃vacG : IsVirtuallyAddCyclic G⦄
+      (K : AddSubgroup G)
+      (N : AddSubgroup G) ⦃norN : AddSubgroup.Normal N⦄
+      encodes as IsVirtuallyAddCyclic-encodes, mere as IsVirtuallyAddCyclic-mere
+      exists_is_add_cyclic_and_finite_index' = exists_is_add_cyclic_and_finite_index;
+      exists_is_cyclic_and_finite_index' = exists_is_cyclic_and_finite_index;
+      finite_index_of_finite, finite_index_top
+      finite_index_of_finite, finite_index_top
+      FiniteIndex, FiniteIndexᵖ, finite_index_comap, finite_index_normal_core,
+      FiniteIndex, FiniteIndexᵖ, finite_index_comap, finite_index_normal_core,
+      is_add_commutative, of_Surjective
+      is_mul_commutative, of_Surjective
+      IsAddCyclic-of_le, is_add_cyclic
+      IsVirtuallyAddCyclic.intro
+      IsVirtuallyAddCyclic.intro
+      IsVirtuallyAddCyclic.of_Injective (AddSubgroup.subtype K) (AddSubgroup.subtype-Injective K)
+      IsVirtuallyAddCyclic.of_Surjective (QuotientAddGroup.mk' N)
+      IsVirtuallyCyclic.intro (∣ (⊤, (Subgroup.is_cyclic ⊤, Subgroup.finite_index_top)) ∣₁)
+      IsVirtuallyCyclic.intro (∣ (⊥ₒ, (Bot.is_cyclic, Subgroup.finite_index_of_finite)) ∣₁)
+      IsVirtuallyCyclic.of_Injective (Subgroup.subtype K) (Subgroup.subtype-Injective K)
+      IsVirtuallyCyclic.of_Surjective (QuotientGroup.mk' N) (QuotientGroup.mk'-Surjective N)
+      normal_core, normal_core-le, normal_core_normal
+      normal_core, normal_core-le, normal_core_normal
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃acG : IsAddCyclic G⦄ → IsVirtuallyAddCyclic G
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃finG : Finite G⦄ → IsVirtuallyAddCyclic G
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃vacG : IsVirtuallyAddCyclic G⦄
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃vacG : IsVirtuallyAddCyclic G⦄
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃cycG : IsCyclic G⦄ → IsVirtuallyCyclic G
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ → IsVirtuallyCyclic G
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃vcG : IsVirtuallyCyclic G⦄ (K : Subgroup G)
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃vcG : IsVirtuallyCyclic G⦄ (N : Subgroup G)
+      → IsVirtuallyAddCyclic (G ⧸ N)
+      → IsVirtuallyAddCyclic (↥ K)
+      → IsVirtuallyCyclic (G ⧸ N)
+      → IsVirtuallyCyclic (↥ K)
+      ⦃norN : Subgroup.Normal N⦄
+    -- A group embedding into a virtually cyclic group is virtually cyclic.
+    -- A virtually cyclic group has a normal cyclic subgroup of finite index.
+    -- A virtually cyclic group is virtually nilpotent.
+    -- The image of a virtually cyclic group under a surjective homomorphism is
+    -- virtually cyclic.
     AddGroup, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
     AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
     AddMonoidHom-fun_like-coe, AddSubgroup, AddSubgroup-set_like, AddSubgroup-set_like-sort,
+    AddSubgroup-finite_index_normal_core, AddSubgroup-finite_index_of_finite,
+    AddSubgroup-finite_index_top, Subgroup-FiniteIndex-encodes, Subgroup-finite_index_comap,
+    AddSubgroup-FiniteIndex-encodes, AddSubgroup-finite_index_comap,
+    AddSubgroup-has_bot, AddSubgroup-has_top, Subgroup-has_bot, Subgroup-has_top
+    AddSubgroup-is_add_cyclic, Bot-is_add_cyclic, Bot-is_cyclic, Subgroup-is_cyclic
+    AddSubgroup-normal_core_normal, Subgroup-normal_core_normal
     AddSubgroup-to_add_group, AddZeroClass-to_add_zero, DivInvMonoid-to_monoid,
+    Coded, El, El-coded, El-encodes, Enc, Mere, by_prf, dec, enc, in_and, in_ex, mere, obtain,
     DivInvMonoid-to_zpow, Group, Group-to_div_inv_monoid, HasQuotient-Quotient-coded, IsAddCyclic,
+    encodes = by_prf λ x _ _. x
+    encodes = by_prf λ x _ _. x
+    encodes as AddGroup-IsVirtuallyAddCyclic-encodes, mere as AddGroup-IsVirtuallyAddCyclic-mere
+    encodes as Group-IsVirtuallyCyclic-encodes, mere as Group-IsVirtuallyCyclic-mere
+    exists_IsAddCyclic-and-FiniteIndex G ⦃i⦄ = dec (enc i.exists_is_add_cyclic_and_finite_index')
+    exists_IsAddCyclic-and-FiniteIndex-and-Normal G =
+    exists_IsCyclic-and-FiniteIndex G ⦃i⦄ = dec i.exists_is_cyclic_and_finite_index'
+    exists_IsCyclic-and-FiniteIndex-and-Normal G = obtain (exists_IsCyclic-and-FiniteIndex G) λ H p.
+    iff G = (λ h. dec h.exists_is_add_cyclic_and_finite_index', λ h. mk (enc h))
+    iff G = (λ h. dec h.exists_is_cyclic_and_finite_index', λ h. mk (enc h))
+    instance abbrev pub encodes {ℓ} :
+    instance abbrev pub encodes {ℓ} :
+    instance pub mere {ℓ} :
+    instance pub mere {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Mere (IsVirtuallyCyclic G)
+    intro exists_is_add_cyclic_and_finite_index = mk (enc exists_is_add_cyclic_and_finite_index)
+    intro exists_is_cyclic_and_finite_index = mk (enc exists_is_cyclic_and_finite_index)
+    is_virtually_add_cyclic_add_subgroup as AddGroup-is_virtually_add_cyclic_add_subgroup
+    is_virtually_add_cyclic_of_finite as AddGroup-is_virtually_add_cyclic_of_finite
+    is_virtually_add_cyclic_of_is_add_cyclic as AddGroup-is_virtually_add_cyclic_of_is_add_cyclic
+    is_virtually_cyclic_quotient_subgroup as Group-is_virtually_cyclic_quotient_subgroup
+    is_virtually_cyclic_subtype_mem_subgroup as Group-is_virtually_cyclic_subtype_mem_subgroup
+    is_virtually_nilpotent {G} = IsVirtuallyNilpotent.fold (
+    is_virtually_nilpotent {G} = IsVirtuallyNilpotent.fold (
     IsAddCyclic-encodes, IsAddCyclicᵖ, IsCyclic, IsCyclic-encodes, IsCyclicᵖ,
+    IsAddCyclic-is_add_commutative, IsCyclic-is_mul_commutative
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mk exists_is_add_cyclic_and_finite_index = record {
+    mk exists_is_cyclic_and_finite_index = record {
     Monoid-to_mul_one_class, MonoidHom-coded, MonoidHom-fun_like, MonoidHom-fun_like-coe,
     MonoidHom-monoid_hom_class, MulOneClass-to_mul_one, SubNegMonoid-to_add_monoid,
+    of_Injective {G'} f hf = obtain (exists_IsAddCyclic-and-FiniteIndex G') λ H p.
+    of_Injective {G'} f hf ⦃vcG'⦄ = obtain (exists_IsCyclic-and-FiniteIndex G') λ H p. intro (
+    of_Surjective {G} f hf = obtain (exists_IsCyclic-and-FiniteIndex G) λ H p. intro (
+    of_Surjective {G} {G'} f hf = obtain (exists_IsAddCyclic-and-FiniteIndex G) λ H p.
+    pub exists_is_add_cyclic_and_finite_index' :
+    pub exists_is_cyclic_and_finite_index' :
+    pub exists_IsAddCyclic-and-FiniteIndex {ℓ} :
+    pub exists_IsAddCyclic-and-FiniteIndex-and-Normal {ℓ} :
+    pub exists_IsCyclic-and-FiniteIndex {ℓ} :
+    pub exists_IsCyclic-and-FiniteIndex-and-Normal {ℓ} :
+    pub from mathlib.GroupTheory.Index.AddSubgroup.FiniteIndex use map_of_Surjective
+    pub from mathlib.GroupTheory.Index.Subgroup.FiniteIndex use map_of_Surjective
+    pub from mathlib.GroupTheory.Nilpotent.AddGroup.IsVirtuallyNilpotent use fold
+    pub from mathlib.GroupTheory.Nilpotent.Group.IsVirtuallyNilpotent use fold
+    pub iff {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
+    pub iff {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
+    pub intro {ℓ} :
+    pub intro {ℓ} :
+    pub is_virtually_nilpotent {ℓ} :
+    pub is_virtually_nilpotent {ℓ} :
+    pub mk {ℓ} :
+    pub mk {ℓ} :
+    pub of_Injective {ℓ κ} :
+    pub of_Injective {ℓ κ} :
+    pub of_Surjective {ℓ κ} :
+    pub of_Surjective {ℓ κ} :
+    QuotientAddGroup-has_quotient_add_subgroup, QuotientGroup-has_quotient_subgroup
+    QuotientAddGroup-Quotient-add_group, QuotientGroup-Quotient-group
+    Subgroup-finite_index_normal_core, Subgroup-finite_index_of_finite, Subgroup-finite_index_top
     SubNegMonoid-to_zsmul, Subgroup, Subgroup-set_like, Subgroup-set_like-sort, Subgroup-to_group,
     ZPow-to_pow, ZSMul-to_smul, ◌→*◌, ◌→+◌, ◌⧸◌
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, Enc, Mere, by_prf, dec, enc, in_and, in_ex, mere, obtain,
+    }
+    }
     ×_encodes, Σ_coded, Ω, ∃, ∃_encodes, ∃ᵖ, ∥∥₁_mere, ↥◌, ◌↔◌, ◌∧ᵖ◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use Finite, Injective, Surjective, ⊤, ⊥ₒ
-
-pub mod AddGroup where
-  pub from mathlib.GroupTheory.Nilpotent.AddGroup use IsVirtuallyNilpotent
-
-  pub mod IsVirtuallyNilpotent where
-    pub from mathlib.GroupTheory.Nilpotent.AddGroup.IsVirtuallyNilpotent use fold
-
-mod AddSubgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup use
-      normal_core, normal_core-le, normal_core_normal
-  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use Normal, subtype, subtype-Injective
-  pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use comap, map
-  pub from mathlib.GroupTheory.Index.AddSubgroup use
-      FiniteIndex, FiniteIndexᵖ, finite_index_comap, finite_index_normal_core,
-      finite_index_of_finite, finite_index_top
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.AddSubgroup use
-      IsAddCyclic-of_le, is_add_cyclic
-
-  pub mod FiniteIndex where
-    pub from mathlib.GroupTheory.Index.AddSubgroup.FiniteIndex use map_of_Surjective
-
-pub mod Group where
-  pub from mathlib.GroupTheory.Nilpotent.Group use IsVirtuallyNilpotent
-
-  pub mod IsVirtuallyNilpotent where
-    pub from mathlib.GroupTheory.Nilpotent.Group.IsVirtuallyNilpotent use fold
-
-mod IsAddCyclic where
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.IsAddCyclic use
-      is_add_commutative, of_Surjective
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.IsAddCyclic use of_Injective
-
-mod IsCyclic where
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.IsCyclic use
-      is_mul_commutative, of_Surjective
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.IsCyclic use of_Injective
-
-mod Subgroup where
-  pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup use
-      normal_core, normal_core-le, normal_core_normal
-  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use Normal, subtype, subtype-Injective
-  pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use comap, map
-  pub from mathlib.GroupTheory.Index.Subgroup use
-      FiniteIndex, FiniteIndexᵖ, finite_index_comap, finite_index_normal_core,
-      finite_index_of_finite, finite_index_top
-  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.Subgroup use IsCyclic-of_le, is_cyclic
-
-  pub mod FiniteIndex where
-    pub from mathlib.GroupTheory.Index.Subgroup.FiniteIndex use map_of_Surjective
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
-pub mod AddGroup where
-  -- An additive group is **virtually cyclic** if it has a cyclic additive
-  -- subgroup of finite index.
-  pub record IsVirtuallyAddCyclic {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ : Type 0 where
-    pub exists_is_add_cyclic_and_finite_index' :
-        El (∃ᵖ λ (H : AddSubgroup G). IsAddCyclicᵖ (↥ H) ∧ᵖ AddSubgroup.FiniteIndexᵖ H)
-
-  abbrev pub IsVirtuallyAddCyclicᵖ {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → Ω
-  IsVirtuallyAddCyclicᵖ G = ⟪ IsVirtuallyAddCyclic G ⟫
-
-  pub mod IsVirtuallyAddCyclic where
-    instance abbrev pub encodes {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → Enc (IsVirtuallyAddCyclic G)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → Mere (IsVirtuallyAddCyclic G)
-    mere = Root.mere λ x _ _. x
-
-    pub mk {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
-        (exists_is_add_cyclic_and_finite_index : El
-          (∃ᵖ λ (H : AddSubgroup G). IsAddCyclicᵖ (↥ H) ∧ᵖ AddSubgroup.FiniteIndexᵖ H))
-        → IsVirtuallyAddCyclic G
-    mk exists_is_add_cyclic_and_finite_index = record {
-      exists_is_add_cyclic_and_finite_index' = exists_is_add_cyclic_and_finite_index;
-    }
-
-    pub exists_IsAddCyclic-and-FiniteIndex {ℓ} :
-        (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃i : IsVirtuallyAddCyclic G⦄
-        → ∃ λ (H : AddSubgroup G). IsAddCyclic (↥ H) × AddSubgroup.FiniteIndex H
-    exists_IsAddCyclic-and-FiniteIndex G ⦃i⦄ = dec (enc i.exists_is_add_cyclic_and_finite_index')
-
-    pub iff {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
-        → IsVirtuallyAddCyclic G
-          ↔ ∃ λ (H : AddSubgroup G). IsAddCyclic (↥ H) × AddSubgroup.FiniteIndex H
-    iff G = (λ h. dec h.exists_is_add_cyclic_and_finite_index', λ h. mk (enc h))
-
-    pub intro {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄
-        (exists_is_add_cyclic_and_finite_index : ∃
-          λ (H : AddSubgroup G). IsAddCyclic (↥ H) × AddSubgroup.FiniteIndex H)
-        → IsVirtuallyAddCyclic G
-    intro exists_is_add_cyclic_and_finite_index = mk (enc exists_is_add_cyclic_and_finite_index)
-
-  from IsVirtuallyAddCyclic use
-      encodes as IsVirtuallyAddCyclic-encodes, mere as IsVirtuallyAddCyclic-mere
-
-pub from AddGroup.IsVirtuallyAddCyclic use
-    encodes as AddGroup-IsVirtuallyAddCyclic-encodes, mere as AddGroup-IsVirtuallyAddCyclic-mere
-
-pub mod Group where
-  -- A group is **virtually cyclic** if it has a cyclic subgroup of finite index.
-  pub record IsVirtuallyCyclic {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ : Type 0 where
-    pub exists_is_cyclic_and_finite_index' :
-        El (∃ᵖ λ (H : Subgroup G). IsCyclicᵖ (↥ H) ∧ᵖ Subgroup.FiniteIndexᵖ H)
-
-  abbrev pub IsVirtuallyCyclicᵖ {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Ω
-  IsVirtuallyCyclicᵖ G = ⟪ IsVirtuallyCyclic G ⟫
-
-  pub mod IsVirtuallyCyclic where
-    instance abbrev pub encodes {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Enc (IsVirtuallyCyclic G)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Mere (IsVirtuallyCyclic G)
-    mere = Root.mere λ x _ _. x
-
-    pub mk {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-        (exists_is_cyclic_and_finite_index : El
-          (∃ᵖ λ (H : Subgroup G). IsCyclicᵖ (↥ H) ∧ᵖ Subgroup.FiniteIndexᵖ H))
-        → IsVirtuallyCyclic G
-    mk exists_is_cyclic_and_finite_index = record {
-      exists_is_cyclic_and_finite_index' = exists_is_cyclic_and_finite_index;
-    }
-
-    pub exists_IsCyclic-and-FiniteIndex {ℓ} :
-        (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃i : IsVirtuallyCyclic G⦄
-        → ∃ λ (H : Subgroup G). IsCyclic (↥ H) × Subgroup.FiniteIndex H
-    exists_IsCyclic-and-FiniteIndex G ⦃i⦄ = dec i.exists_is_cyclic_and_finite_index'
-
-    pub iff {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-        → IsVirtuallyCyclic G ↔ ∃ λ (H : Subgroup G). IsCyclic (↥ H) × Subgroup.FiniteIndex H
-    iff G = (λ h. dec h.exists_is_cyclic_and_finite_index', λ h. mk (enc h))
-
-    pub intro {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄
-        (exists_is_cyclic_and_finite_index : ∃
-          λ (H : Subgroup G). IsCyclic (↥ H) × Subgroup.FiniteIndex H)
-        → IsVirtuallyCyclic G
-    intro exists_is_cyclic_and_finite_index = mk (enc exists_is_cyclic_and_finite_index)
-
-  from IsVirtuallyCyclic use encodes as IsVirtuallyCyclic-encodes, mere as IsVirtuallyCyclic-mere
-
   -- A cyclic group is virtually cyclic.
-  instance pub is_virtually_cyclic_of_is_cyclic {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃cycG : IsCyclic G⦄ → IsVirtuallyCyclic G
-  is_virtually_cyclic_of_is_cyclic =
-      IsVirtuallyCyclic.intro (∣ (⊤, (Subgroup.is_cyclic ⊤, Subgroup.finite_index_top)) ∣₁)
-
-pub from Group.IsVirtuallyCyclic use
-    encodes as Group-IsVirtuallyCyclic-encodes, mere as Group-IsVirtuallyCyclic-mere
-pub from Group use is_virtually_cyclic_of_is_cyclic as Group-is_virtually_cyclic_of_is_cyclic
-
-pub mod AddGroup where
-  instance pub is_virtually_add_cyclic_of_is_add_cyclic {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃acG : IsAddCyclic G⦄ → IsVirtuallyAddCyclic G
-  is_virtually_add_cyclic_of_is_add_cyclic =
-      IsVirtuallyAddCyclic.intro
-        (∣ (⊤, (AddSubgroup.is_add_cyclic ⊤, AddSubgroup.finite_index_top)) ∣₁)
-
-pub from AddGroup use
-    is_virtually_add_cyclic_of_is_add_cyclic as AddGroup-is_virtually_add_cyclic_of_is_add_cyclic
-
-pub mod Group where
   -- A finite group is virtually cyclic.
-  instance pub is_virtually_cyclic_of_finite {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃finG : Finite G⦄ → IsVirtuallyCyclic G
-  is_virtually_cyclic_of_finite =
-      IsVirtuallyCyclic.intro (∣ (⊥ₒ, (Bot.is_cyclic, Subgroup.finite_index_of_finite)) ∣₁)
-
-pub from Group use is_virtually_cyclic_of_finite as Group-is_virtually_cyclic_of_finite
-
-pub mod AddGroup where
-  instance pub is_virtually_add_cyclic_of_finite {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃finG : Finite G⦄ → IsVirtuallyAddCyclic G
-  is_virtually_add_cyclic_of_finite =
-      IsVirtuallyAddCyclic.intro
-        (∣ (⊥ₒ, (Bot.is_add_cyclic, AddSubgroup.finite_index_of_finite)) ∣₁)
-
-pub from AddGroup use
-    is_virtually_add_cyclic_of_finite as AddGroup-is_virtually_add_cyclic_of_finite
-
-pub mod Group where
-  pub mod IsVirtuallyCyclic where
-    -- A virtually cyclic group has a normal cyclic subgroup of finite index.
-    pub exists_IsCyclic-and-FiniteIndex-and-Normal {ℓ} :
-        (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃vcG : IsVirtuallyCyclic G⦄
-        → ∃ λ (H : Subgroup G). IsCyclic (↥ H) × (Subgroup.FiniteIndex H × Subgroup.Normal H)
-    exists_IsCyclic-and-FiniteIndex-and-Normal G = obtain (exists_IsCyclic-and-FiniteIndex G) λ H p.
-        ∣ (Subgroup.normal_core H,
-          (Subgroup.IsCyclic-of_le (Subgroup.normal_core-le H) ⦃cycGH' = p.0⦄,
-          (Subgroup.finite_index_normal_core H ⦃fiH = p.1⦄, Subgroup.normal_core_normal H))) ∣₁
-
-pub mod AddGroup where
-  pub mod IsVirtuallyAddCyclic where
-    pub exists_IsAddCyclic-and-FiniteIndex-and-Normal {ℓ} :
-        (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃vacG : IsVirtuallyAddCyclic G⦄
-        → ∃ λ (H : AddSubgroup G).
-          IsAddCyclic (↥ H) × (AddSubgroup.FiniteIndex H × AddSubgroup.Normal H)
-    exists_IsAddCyclic-and-FiniteIndex-and-Normal G =
-        obtain (exists_IsAddCyclic-and-FiniteIndex G) λ H p. ∣ (AddSubgroup.normal_core H,
-          (AddSubgroup.IsAddCyclic-of_le (AddSubgroup.normal_core-le H) ⦃acGH' = p.0⦄,
-          (AddSubgroup.finite_index_normal_core H ⦃h = p.1⦄, AddSubgroup.normal_core_normal H))) ∣₁
-
-pub mod Group where
-  pub mod IsVirtuallyCyclic where
-    -- A virtually cyclic group is virtually nilpotent.
-    pub is_virtually_nilpotent {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃vcG : IsVirtuallyCyclic G⦄
-        → IsVirtuallyNilpotent G
-    is_virtually_nilpotent {G} = IsVirtuallyNilpotent.fold (
-        obtain (exists_IsCyclic-and-FiniteIndex G) λ H p.
-          ∣ (H, (CommGroup.is_nilpotent ⦃mcG = IsCyclic.is_mul_commutative ⦃cycα = p.0⦄⦄, p.1)) ∣₁)
-
-pub mod AddGroup where
-  pub mod IsVirtuallyAddCyclic where
-    pub is_virtually_nilpotent {ℓ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃vacG : IsVirtuallyAddCyclic G⦄
-        → IsVirtuallyNilpotent G
-    is_virtually_nilpotent {G} = IsVirtuallyNilpotent.fold (
-        obtain (exists_IsAddCyclic-and-FiniteIndex G) λ H p. ∣ (H,
-          (AddCommGroup.is_nilpotent ⦃acG = IsAddCyclic.is_add_commutative ⦃acα = p.0⦄⦄, p.1)) ∣₁)
-
-pub mod Group where
-  pub mod IsVirtuallyCyclic where
-    -- The image of a virtually cyclic group under a surjective homomorphism is
-    -- virtually cyclic.
-    pub of_Surjective {ℓ κ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ {G' : Type κ} ⦃cG' : Coded G'⦄ ⦃gG : Group G⦄ ⦃gG' : Group G'⦄
-        (f : G →* G') (hf : Surjective ⟦ f ⟧) ⦃vcG : IsVirtuallyCyclic G⦄
-        → IsVirtuallyCyclic G'
-    of_Surjective {G} f hf = obtain (exists_IsCyclic-and-FiniteIndex G) λ H p. intro (
-        ∣ (Subgroup.map f H,
-          (IsCyclic.of_Surjective ⦃hH = p.0⦄ (MonoidHom.subgroup_map f H)
-            (MonoidHom.subgroup_map-Surjective f H),
-          Subgroup.FiniteIndex.map_of_Surjective H ⦃fiH = p.1⦄ hf)) ∣₁)
-
-pub mod AddGroup where
-  pub mod IsVirtuallyAddCyclic where
-    pub of_Surjective {ℓ κ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ {G' : Type κ} ⦃cG' : Coded G'⦄ ⦃gG : AddGroup G⦄
-        ⦃gG' : AddGroup G'⦄ (f : G →+ G') (hf : Surjective ⟦ f ⟧) ⦃vacG : IsVirtuallyAddCyclic G⦄
-        → IsVirtuallyAddCyclic G'
-    of_Surjective {G} {G'} f hf = obtain (exists_IsAddCyclic-and-FiniteIndex G) λ H p.
-        let h : ∃ λ (K : AddSubgroup G'). IsAddCyclic (↥ K) × AddSubgroup.FiniteIndex K =
-          ∣ (AddSubgroup.map f H,
-            (IsAddCyclic.of_Surjective ⦃hH = p.0⦄ (AddMonoidHom.add_subgroup_map f H)
-              (AddMonoidHom.add_subgroup_map-Surjective f H),
-            AddSubgroup.FiniteIndex.map_of_Surjective H ⦃fiH = p.1⦄ hf)) ∣₁ in
-        mk (enc h)
-
-pub mod Group where
-  pub mod IsVirtuallyCyclic where
-    -- A group embedding into a virtually cyclic group is virtually cyclic.
-    pub of_Injective {ℓ κ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ {G' : Type κ} ⦃cG' : Coded G'⦄ ⦃gG : Group G⦄ ⦃gG' : Group G'⦄
-        (f : G →* G') (hf : Injective ⟦ f ⟧) ⦃vcG' : IsVirtuallyCyclic G'⦄
-        → IsVirtuallyCyclic G
-    of_Injective {G'} f hf ⦃vcG'⦄ = obtain (exists_IsCyclic-and-FiniteIndex G') λ H p. intro (
-        ∣ (Subgroup.comap f H,
-          (IsCyclic.of_Injective ⦃cycG' = p.0⦄ (MonoidHom.subgroup_comap f H)
-            (MonoidHom.subgroup_comap-Injective f H hf),
-          Subgroup.finite_index_comap H ⦃fiH' = p.1⦄)) ∣₁)
-
-pub mod AddGroup where
-  pub mod IsVirtuallyAddCyclic where
-    pub of_Injective {ℓ κ} :
-        {G : Type ℓ} ⦃cG : Coded G⦄ {G' : Type κ} ⦃cG' : Coded G'⦄ ⦃gG : AddGroup G⦄
-        ⦃gG' : AddGroup G'⦄ (f : G →+ G') (hf : Injective ⟦ f ⟧) ⦃vacG' : IsVirtuallyAddCyclic G'⦄
-        → IsVirtuallyAddCyclic G
-    of_Injective {G'} f hf = obtain (exists_IsAddCyclic-and-FiniteIndex G') λ H p.
-        let h : AddSubgroup.FiniteIndex (AddSubgroup.comap f H) =
-          AddSubgroup.finite_index_comap H ⦃fiH' = p.1⦄ in
-        mk (
-          in_ex (AddSubgroup.comap f H) (
-            in_and
-              (enc (
-                IsAddCyclic.of_Injective ⦃acG' = p.0⦄ (AddMonoidHom.add_subgroup_comap f H)
-                  (AddMonoidHom.add_subgroup_comap-Injective f H hf)))
-              (enc h)))
-
-pub mod Group where
+  -- A group is **virtually cyclic** if it has a cyclic subgroup of finite index.
+  -- An additive group is **virtually cyclic** if it has a cyclic additive
   -- Every subgroup of a virtually cyclic group is virtually cyclic.
-  instance pub is_virtually_cyclic_subtype_mem_subgroup {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃vcG : IsVirtuallyCyclic G⦄ (K : Subgroup G)
-      → IsVirtuallyCyclic (↥ K)
-  is_virtually_cyclic_subtype_mem_subgroup K =
-      IsVirtuallyCyclic.of_Injective (Subgroup.subtype K) (Subgroup.subtype-Injective K)
-
-pub from Group use
-    is_virtually_cyclic_subtype_mem_subgroup as Group-is_virtually_cyclic_subtype_mem_subgroup
-
-pub mod AddGroup where
-  instance pub is_virtually_add_cyclic_add_subgroup {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃vacG : IsVirtuallyAddCyclic G⦄
-      (K : AddSubgroup G)
-      → IsVirtuallyAddCyclic (↥ K)
-  is_virtually_add_cyclic_add_subgroup K =
-      IsVirtuallyAddCyclic.of_Injective (AddSubgroup.subtype K) (AddSubgroup.subtype-Injective K)
-
-pub from AddGroup use
-    is_virtually_add_cyclic_add_subgroup as AddGroup-is_virtually_add_cyclic_add_subgroup
-
-pub mod Group where
   -- Quotients of virtually cyclic groups are virtually cyclic.
-  instance pub is_virtually_cyclic_quotient_subgroup {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ ⦃vcG : IsVirtuallyCyclic G⦄ (N : Subgroup G)
-      ⦃norN : Subgroup.Normal N⦄
-      → IsVirtuallyCyclic (G ⧸ N)
-  is_virtually_cyclic_quotient_subgroup N =
-      IsVirtuallyCyclic.of_Surjective (QuotientGroup.mk' N) (QuotientGroup.mk'-Surjective N)
-
-pub from Group use
-    is_virtually_cyclic_quotient_subgroup as Group-is_virtually_cyclic_quotient_subgroup
-
-pub mod AddGroup where
+  -- subgroup of finite index.
+  abbrev pub IsVirtuallyAddCyclicᵖ {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ → Ω
+  abbrev pub IsVirtuallyCyclicᵖ {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ → Ω
+  from IsVirtuallyAddCyclic use
+  from IsVirtuallyCyclic use encodes as IsVirtuallyCyclic-encodes, mere as IsVirtuallyCyclic-mere
+  instance pub is_virtually_add_cyclic_add_subgroup {ℓ} :
+  instance pub is_virtually_add_cyclic_of_finite {ℓ} :
+  instance pub is_virtually_add_cyclic_of_is_add_cyclic {ℓ} :
   instance pub is_virtually_add_cyclic_quotient {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ ⦃vacG : IsVirtuallyAddCyclic G⦄
-      (N : AddSubgroup G) ⦃norN : AddSubgroup.Normal N⦄
-      → IsVirtuallyAddCyclic (G ⧸ N)
+  instance pub is_virtually_cyclic_of_finite {ℓ} :
+  instance pub is_virtually_cyclic_of_is_cyclic {ℓ} :
+  instance pub is_virtually_cyclic_quotient_subgroup {ℓ} :
+  instance pub is_virtually_cyclic_subtype_mem_subgroup {ℓ} :
+  is_virtually_add_cyclic_add_subgroup K =
+  is_virtually_add_cyclic_of_finite =
+  is_virtually_add_cyclic_of_is_add_cyclic =
   is_virtually_add_cyclic_quotient N =
-      IsVirtuallyAddCyclic.of_Surjective (QuotientAddGroup.mk' N)
-        (QuotientAddGroup.mk'-Surjective N)
-
+  is_virtually_cyclic_of_finite =
+  is_virtually_cyclic_of_is_cyclic =
+  is_virtually_cyclic_quotient_subgroup N =
+  is_virtually_cyclic_subtype_mem_subgroup K =
+  IsVirtuallyAddCyclicᵖ G = ⟪ IsVirtuallyAddCyclic G ⟫
+  IsVirtuallyCyclicᵖ G = ⟪ IsVirtuallyCyclic G ⟫
+  pub from mathlib.Algebra.Group.Subgroup.Basic.AddSubgroup use
+  pub from mathlib.Algebra.Group.Subgroup.Basic.Subgroup use
+  pub from mathlib.Algebra.Group.Subgroup.Defs.AddSubgroup use Normal, subtype, subtype-Injective
+  pub from mathlib.Algebra.Group.Subgroup.Defs.Subgroup use Normal, subtype, subtype-Injective
+  pub from mathlib.Algebra.Group.Subgroup.Map.AddSubgroup use comap, map
+  pub from mathlib.Algebra.Group.Subgroup.Map.Subgroup use comap, map
+  pub from mathlib.GroupTheory.Index.AddSubgroup use
+  pub from mathlib.GroupTheory.Index.Subgroup use
+  pub from mathlib.GroupTheory.Nilpotent.AddGroup use IsVirtuallyNilpotent
+  pub from mathlib.GroupTheory.Nilpotent.Group use IsVirtuallyNilpotent
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.IsAddCyclic use
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic.IsCyclic use
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.AddSubgroup use
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.IsAddCyclic use of_Injective
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.IsCyclic use of_Injective
+  pub from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.Subgroup use IsCyclic-of_le, is_cyclic
+  pub from mathlib.Prelude.Base use mere
+  pub mod FiniteIndex where
+  pub mod FiniteIndex where
+  pub mod IsVirtuallyAddCyclic where
+  pub mod IsVirtuallyAddCyclic where
+  pub mod IsVirtuallyAddCyclic where
+  pub mod IsVirtuallyAddCyclic where
+  pub mod IsVirtuallyAddCyclic where
+  pub mod IsVirtuallyCyclic where
+  pub mod IsVirtuallyCyclic where
+  pub mod IsVirtuallyCyclic where
+  pub mod IsVirtuallyCyclic where
+  pub mod IsVirtuallyCyclic where
+  pub mod IsVirtuallyNilpotent where
+  pub mod IsVirtuallyNilpotent where
+  pub record IsVirtuallyAddCyclic {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ : Type 0 where
+  pub record IsVirtuallyCyclic {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃gG : Group G⦄ : Type 0 where
+--
+--
+--
+--
+--   preservation under surjective and injective homomorphisms.
+--   virtually nilpotent.
+-- # Virtually cyclic groups
+-- ## Main definitions and results
+-- * `Group.IsVirtuallyCyclic.is_virtually_nilpotent` : virtually cyclic groups are
+-- * `Group.IsVirtuallyCyclic.of_Surjective`, `Group.IsVirtuallyCyclic.of_Injective` :
+-- * `Group.IsVirtuallyCyclic` : a group with a cyclic subgroup of finite index.
+-- A group is *virtually cyclic* if it has a cyclic subgroup of finite index.
+-- Authors: Octavian Halmaghi
+-- Besson–Courtois–Gallot–Sambusetti.
+-- Copyright (c) 2026 Octavian Halmaghi. All rights reserved.
+-- exactly the elementary subgroups of hyperbolic groups, the groups with at most
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- two ends, and the conclusion of the curvature-free Margulis lemma of
+-- Virtually cyclic groups are fundamental in geometric group theory: they are
+from mathlib.Algebra.Group.Subgroup.Basic use
+from mathlib.Algebra.Group.Subgroup.Lattice use
+from mathlib.GroupTheory.Coset.Defs use
+from mathlib.GroupTheory.Index use
+from mathlib.GroupTheory.Nilpotent use AddCommGroup-is_nilpotent, CommGroup-is_nilpotent
+from mathlib.GroupTheory.QuotientGroup.Defs use
+from mathlib.GroupTheory.SpecificGroups.Cyclic.Basic use
+from mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use Finite, Injective, Surjective, ⊤, ⊥ₒ
+mod AddSubgroup where
+mod IsAddCyclic where
+mod IsCyclic where
+mod Root where
+mod Subgroup where
+pub from AddGroup use
+pub from AddGroup use
+pub from AddGroup use
 pub from AddGroup use is_virtually_add_cyclic_quotient as AddGroup-is_virtually_add_cyclic_quotient
+pub from AddGroup.IsVirtuallyAddCyclic use
+pub from Group use
+pub from Group use
+pub from Group use is_virtually_cyclic_of_finite as Group-is_virtually_cyclic_of_finite
+pub from Group use is_virtually_cyclic_of_is_cyclic as Group-is_virtually_cyclic_of_is_cyclic
+pub from Group.IsVirtuallyCyclic use
+pub mod AddGroup where
+pub mod AddGroup where
+pub mod AddGroup where
+pub mod AddGroup where
+pub mod AddGroup where
+pub mod AddGroup where
+pub mod AddGroup where
+pub mod AddGroup where
+pub mod AddGroup where
+pub mod AddGroup where
+pub mod Group where
+pub mod Group where
+pub mod Group where
+pub mod Group where
+pub mod Group where
+pub mod Group where
+pub mod Group where
+pub mod Group where
+pub mod Group where
+use mathlib.Algebra.Group.Subgroup.Map.AddMonoidHom
+use mathlib.Algebra.Group.Subgroup.Map.MonoidHom
+use mathlib.GroupTheory.Nilpotent.AddCommGroup
+use mathlib.GroupTheory.Nilpotent.CommGroup
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup
+use mathlib.GroupTheory.QuotientGroup.Defs.QuotientGroup
+use mathlib.GroupTheory.SpecificGroups.Cyclic.Subgroup.Bot

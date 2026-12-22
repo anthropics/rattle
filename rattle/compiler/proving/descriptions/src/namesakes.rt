@@ -1,105 +1,105 @@
+
+
+
+
+
+
+
+
+
+                    all.push(other);
+                && bound.of.id() == of.id()
+                && matches!(bound.subject.head(), Head::Parameter(0))
+                has_bound = has_bound || child.get() == bound.get();
+                if let HeadRef::Bound { of: other, .. } = child.head_ref() {
+                return Err(Error::Namesakes);
+                return Err(Error::Namesakes);
+                return true;
+                return true;
+                }
+            && any_contains(&texts, &format!("dyn-{}", of.item().name()))
+            && let HeadRef::Bound { of, .. } = bound.head_ref()
+            for child in ty.children() {
+            found.push((bound, of));
+            if *earlier == name && !generics.values.is_same_type(other, &value) {
+            if has_bound && !is_a_supertrait(of, &all) {
+            if is_taken {
+            if let PartRef::Witness(bound) = part
+            is_taken = true;
+            let (mut all, mut has_bound) = (Vec::new(), false);
+            return true;
+            unwritten.push((name, value));
+            {
+            }
+            }
+            }
+            }
+            }
+        for (earlier, other) in &unwritten {
+        for part in other.parts() {
+        if !is_written_in_a_dyn(bound, of) {
+        if let Mention::Written(bound) = mention
+        if matches!(ty.head(), Head::Dyn) {
+        if other.item().name() == name {
+        if text.as_str().contains(name) {
+        let (name, value) = (of.item().name(), generics.values.evaluate(bound, &own)?);
+        return Ok(());
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+    false
+    false
+    false
+    for &(bound, of) in &mentioned {
+    for &mention in &subjects_of(written.item) {
+    for other in all {
+    for other in all {
+    for text in texts {
+    for ty in bound.item().types() {
+    found
+    if mentioned.len() < 2 {
+    let (mut generics, mut unwritten) = (Generics::new(written.item, &[])?, Vec::new());
+    let (name, mut is_taken) = (of.item().name(), false);
+    let (texts, mut found) = (texts_of(written), Vec::new());
+    let mentioned = mentioned_dyn_bounds(written);
+    let own = generics.own.clone();
+    Ok(())
+    Ok(())
+    }
+    }
+    }
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A returned `impl Trait` and a `dyn` also have their traits' supertraits, which the header doesn't show. So
 //! one of those never takes a name that another bound wants, as with `drafts::Naming`.
-
+/// `all` has the supertraits of each of its traits.
+/// `dyn-Trait`, `dyn-Trait-2` and so on go in the header's order. So this refuses those names if a supertrait
+/// `result-Trait` has to mean one of a returned type's traits. The header may write a trait under another name,
+/// comes before another bound that wants them.
+/// so its text doesn't tell two of one name apart.
+fn any_contains(texts: &[String], name: &str) -> bool {
+fn is_a_supertrait(of: TraitRef<'_>, all: &[TraitRef<'_>]) -> bool {
+fn is_written_in_a_dyn(bound: TypeRef<'_>, of: TraitRef<'_>) -> bool {
+fn mentioned_dyn_bounds<'a>(written: Written<'a>) -> Vec<(TypeRef<'a>, TraitRef<'a>)> {
+pub fn check_dyn_names(written: Written<'_>) -> Result<(), Error> {
+pub fn check_result_name(of: TraitRef<'_>, all: &[TraitRef<'_>]) -> Result<(), Error> {
 use crate::generics::Generics;
 use crate::implicit::{Mention, subjects_of};
 use crate::positions::texts_of;
 use crate::{Error, Written};
 use types::{Head, HeadRef, PartRef, TraitRef, TypeRef};
-
-/// `result-Trait` has to mean one of a returned type's traits. The header may write a trait under another name,
-/// so its text doesn't tell two of one name apart.
-pub fn check_result_name(of: TraitRef<'_>, all: &[TraitRef<'_>]) -> Result<(), Error> {
-    let (name, mut is_taken) = (of.item().name(), false);
-    for other in all {
-        if other.item().name() == name {
-            if is_taken {
-                return Err(Error::Namesakes);
-            }
-            is_taken = true;
-        }
-    }
-    Ok(())
 }
-
-/// `dyn-Trait`, `dyn-Trait-2` and so on go in the header's order. So this refuses those names if a supertrait
-/// comes before another bound that wants them.
-pub fn check_dyn_names(written: Written<'_>) -> Result<(), Error> {
-    let mentioned = mentioned_dyn_bounds(written);
-    if mentioned.len() < 2 {
-        return Ok(());
-    }
-
-    let (mut generics, mut unwritten) = (Generics::new(written.item, &[])?, Vec::new());
-    let own = generics.own.clone();
-    for &(bound, of) in &mentioned {
-        let (name, value) = (of.item().name(), generics.values.evaluate(bound, &own)?);
-        for (earlier, other) in &unwritten {
-            if *earlier == name && !generics.values.is_same_type(other, &value) {
-                return Err(Error::Namesakes);
-            }
-        }
-        if !is_written_in_a_dyn(bound, of) {
-            unwritten.push((name, value));
-        }
-    }
-    Ok(())
 }
-
-fn mentioned_dyn_bounds<'a>(written: Written<'a>) -> Vec<(TypeRef<'a>, TraitRef<'a>)> {
-    let (texts, mut found) = (texts_of(written), Vec::new());
-    for &mention in &subjects_of(written.item) {
-        if let Mention::Written(bound) = mention
-            && let HeadRef::Bound { of, .. } = bound.head_ref()
-            && any_contains(&texts, &format!("dyn-{}", of.item().name()))
-        {
-            found.push((bound, of));
-        }
-    }
-    found
 }
-
-fn any_contains(texts: &[String], name: &str) -> bool {
-    for text in texts {
-        if text.as_str().contains(name) {
-            return true;
-        }
-    }
-    false
 }
-
-fn is_written_in_a_dyn(bound: TypeRef<'_>, of: TraitRef<'_>) -> bool {
-    for ty in bound.item().types() {
-        if matches!(ty.head(), Head::Dyn) {
-            let (mut all, mut has_bound) = (Vec::new(), false);
-            for child in ty.children() {
-                has_bound = has_bound || child.get() == bound.get();
-                if let HeadRef::Bound { of: other, .. } = child.head_ref() {
-                    all.push(other);
-                }
-            }
-            if has_bound && !is_a_supertrait(of, &all) {
-                return true;
-            }
-        }
-    }
-    false
 }
-
-/// `all` has the supertraits of each of its traits.
-fn is_a_supertrait(of: TraitRef<'_>, all: &[TraitRef<'_>]) -> bool {
-    for other in all {
-        for part in other.parts() {
-            if let PartRef::Witness(bound) = part
-                && matches!(bound.subject.head(), Head::Parameter(0))
-                && bound.of.id() == of.id()
-            {
-                return true;
-            }
-        }
-    }
-    false
 }

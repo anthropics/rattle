@@ -1,32 +1,32 @@
+
+
+
+
+
+
+
+
+    h = record { value = w }
+    instance h : D N
+  a (s n) = b n
+  a z = get N
+  b (s n) = a n
+  b z = x
+  pub a : N → N
+  pub b : N → N
+  where
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev mutual
+abbrev pub here : N
+abbrev pub w : N
+abbrev pub x : N
+abbrev pub y : N × N
+e = rfl
 from feat.Base use N, z, s, D, get, ◌≡◌, rfl
 from feat.Blocks use f, g, lifted, n_d, n_e
-
-abbrev pub x : N
-x = f
-
-abbrev pub y : N × N
-y = get (N × N)
-
-pub e : y.0 ≡ z
-e = rfl
-
-abbrev pub w : N
-w = g
-
-abbrev pub here : N
 here = get N
-  where
-    instance h : D N
-    h = record { value = w }
-
-abbrev mutual
-  pub a : N → N
-  a z = get N
-  a (s n) = b n
-
-  pub b : N → N
-  b z = x
-  b (s n) = a n
+pub e : y.0 ≡ z
+w = g
+x = f
+y = get (N × N)

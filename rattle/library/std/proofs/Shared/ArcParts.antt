@@ -1,14 +1,83 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+            (an_option 1 [ v ])
+            (an_option 1 [ v ]) refl
+            refl
+            refl
+          (aggregate (concrete_of Result) k (to_values [ v ]))
+          (an_option 0 []) refl
+        alone
+        alone
+        alone
+        data_in ⦃B = G.runtime.builtins⦄ (structure_of (datatype_at option_type (Maybe T))) m
+        let m = pair (number 0) (pair x nil) in
+        let m = pair (number 0) nil in
+        let m = pair (number 1) (pair x nil) in
+        let m = pair (number 1) (pair x nil) in
+        let Result = core_types.result-Result-name T E in
+        let Result = core_types.result-Result-name T E in
+        let Result = core_types.result-Result-name T E in
+        let value = aggregate (concrete_of Result) 0 (to_values [ v ]) in
+        let value = aggregate (concrete_of Result) 1 (to_values [ v ]) in
+        own Result (pair (number k) (pair x nil))
+        points c q l (arc_to c p) ⊢ field ∗ (field -∗ points c q l (arc_to c p))
+        → own T x v ⊢ own (Maybe T) (pair (number 1) (pair x nil)) (an_option 1 [ v ])
+        ⨾ (owns_its_fields option_type defines (arguments_of (Maybe T))).closes m
+        ⨾ (owns_its_fields option_type defines (arguments_of (Maybe T))).closes m (an_option 0 [])
+        ⨾ (owns_its_fields result_type defines (arguments_of Result)).closes m value
+        ⨾ (owns_its_fields result_type defines (arguments_of Result)).closes m value
+        ⨾ data_in ⦃B = G.runtime.builtins⦄ (structure_of (datatype_at option_type (Maybe T))) m
+        ⨾ data_in ⦃B = G.runtime.builtins⦄ (structure_of (datatype_at result_type Result)) m value
+        ⨾ data_in ⦃B = G.runtime.builtins⦄ (structure_of (datatype_at result_type Result)) m value
+        ⨾ with_plain (λ _. tt)
+        ⨾ with_plain (λ _. tt)
+        ⨾ with_plain (λ _. tt)
+        ⨾ with_plain (λ _. tt)
+      (defines : Defines result_type.head.id (owning_fields result_type S.declarations))
+      (T E : Name) (x : Model) (v : Value) where
+      points_field _ _ shape (ptr p, tt) 0 refl ⨾ mono itself (picking _ (ptr p))
+      → IsVariant c (hides_niche c) 0 [ reference ]
+      → let field = points reference q (field_pointer c 0 0 l) (ptr p) in
+    a_result k =
+    abbrev pub a_result : (variant : ℕ) → Assertion
+    abbrev pub an_option : (variant : ℕ) → List Value → Value
+    an_option k fields = aggregate (concrete_of (Maybe T)) k (to_values fields)
+    err_in =
+    none_in =
+    ok_in =
+    pub err_in : own E x v ⊢ a_result 1
+    pub none_in : emp ⊢ own (Maybe T) (pair (number 0) nil) (an_option 0 [])
+    pub ok_in : own T x v ⊢ a_result 0
+    pub some_in : (x : Model) (v : Value)
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    some_in x v =
+  abbrev pub HasOptions : Type (𝓁 + 1)
+  atomics_of host = record { wide = host.wide; aligned = host.aligns_words }
+  HasOptions = Defines option_type.head.id (owning_fields option_type S.declarations)
+  its_pointer _ q l p shape =
+  mod _ (G : Basics)
+  mod _ (G : Basics) (defines : HasOptions) (T : Name) where
+  pub atomics_of : SupportsAtomicPointers the_host → HasAtomicWords
+  pub its_pointer : (c : Concrete) (q : Share) (l p : Pointer)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the proofs of `Arc`'s functions share.
-from RattleGenerated.Prelude use ThisTarget
-mod ArcParts {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub Maybe : Name → Name
+abbrev pub option_type : DataType
+abbrev pub result_type : DataType
 from Prim.Native.Nat use ℕ, ◌+◌
-use Rattle.core.contracts {𝓁} as core_contracts
-use Rattle.core.mir as core_mir
 from Rattle.core.specs.Lemmas.Steps.ByHand {𝓁} use with_plain
-use Rattle.core.types {𝓁} as core_types
 from Rattle.std.crate.proofs.Shared.Words {𝓁} use HasAtomicWords
 from Rattle.std.specs.Owners.Arc {𝓁} use arc_to
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌-∗◌, ◌∗◌, ◌⊢◌
@@ -16,6 +85,7 @@ from RattleAssertions.Shares use Share
 from RattleDescriptions.DataType {𝓁} use DataType, owning_fields
 from RattleDescriptions.Linking.HostFacts {𝓁} use SupportsAtomicPointers
 from RattleDescriptions.Use {𝓁} use Basics, the_host
+from RattleGenerated.Prelude use ThisTarget
 from RattleLanguage.Types use Concrete
 from RattleLanguage.Value use Pointer, Value, aggregate, ptr, to_values
 from RattleOwnership.Meaning {𝓁} use own
@@ -24,7 +94,6 @@ from RattleOwnership.Name {𝓁} use Name, concrete_of
 from RattleOwnership.Place {𝓁} use points
 from RattleOwnership.References use reference
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.Setting {𝓁} use Defines
 from RattleOwnership.Values use IsVariant, field_pointer, hides_niche
 from RattleSep.Places.Fields {𝓁} use points_field
@@ -36,80 +105,11 @@ from RattleTyping.Holders.Data {𝓁} use structure_of
 from RattleTyping.Items {𝓁} use arguments_of, datatype_at
 from std.List use List, [], ◌∷◌
 from std.Path use refl
-
-abbrev pub option_type : DataType
-option_type = core_contracts.option-Option-type core_mir.option-Option
-
-abbrev pub Maybe : Name → Name
 Maybe = core_types.option-Option-name
-
-abbrev pub result_type : DataType
-result_type = core_contracts.result-Result-type core_mir.result-Result
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub atomics_of : SupportsAtomicPointers the_host → HasAtomicWords
-  atomics_of host = record { wide = host.wide; aligned = host.aligns_words }
-
-  pub its_pointer : (c : Concrete) (q : Share) (l p : Pointer)
-      → IsVariant c (hides_niche c) 0 [ reference ]
-      → let field = points reference q (field_pointer c 0 0 l) (ptr p) in
-        points c q l (arc_to c p) ⊢ field ∗ (field -∗ points c q l (arc_to c p))
-  its_pointer _ q l p shape =
-      points_field _ _ shape (ptr p, tt) 0 refl ⨾ mono itself (picking _ (ptr p))
-
-  abbrev pub HasOptions : Type (𝓁 + 1)
-  HasOptions = Defines option_type.head.id (owning_fields option_type S.declarations)
-
-  mod _ (G : Basics) (defines : HasOptions) (T : Name) where
-    abbrev pub an_option : (variant : ℕ) → List Value → Value
-    an_option k fields = aggregate (concrete_of (Maybe T)) k (to_values fields)
-
-    pub none_in : emp ⊢ own (Maybe T) (pair (number 0) nil) (an_option 0 [])
-    none_in =
-        let m = pair (number 0) nil in
-        data_in ⦃B = G.runtime.builtins⦄ (structure_of (datatype_at option_type (Maybe T))) m
-          (an_option 0 []) refl
-        ⨾ with_plain (λ _. tt)
-        ⨾ (owns_its_fields option_type defines (arguments_of (Maybe T))).closes m (an_option 0 [])
-
-    pub some_in : (x : Model) (v : Value)
-        → own T x v ⊢ own (Maybe T) (pair (number 1) (pair x nil)) (an_option 1 [ v ])
-    some_in x v =
-        let m = pair (number 1) (pair x nil) in
-        alone
-        ⨾ data_in ⦃B = G.runtime.builtins⦄ (structure_of (datatype_at option_type (Maybe T))) m
-            (an_option 1 [ v ]) refl
-        ⨾ with_plain (λ _. tt)
-        ⨾ (owns_its_fields option_type defines (arguments_of (Maybe T))).closes m
-            (an_option 1 [ v ])
-
-  mod _ (G : Basics)
-      (defines : Defines result_type.head.id (owning_fields result_type S.declarations))
-      (T E : Name) (x : Model) (v : Value) where
-    abbrev pub a_result : (variant : ℕ) → Assertion
-    a_result k =
-        let Result = core_types.result-Result-name T E in
-        own Result (pair (number k) (pair x nil))
-          (aggregate (concrete_of Result) k (to_values [ v ]))
-
-    pub ok_in : own T x v ⊢ a_result 0
-    ok_in =
-        let Result = core_types.result-Result-name T E in
-        let m = pair (number 0) (pair x nil) in
-        let value = aggregate (concrete_of Result) 0 (to_values [ v ]) in
-        alone
-        ⨾ data_in ⦃B = G.runtime.builtins⦄ (structure_of (datatype_at result_type Result)) m value
-            refl
-        ⨾ with_plain (λ _. tt)
-        ⨾ (owns_its_fields result_type defines (arguments_of Result)).closes m value
-
-    pub err_in : own E x v ⊢ a_result 1
-    err_in =
-        let Result = core_types.result-Result-name T E in
-        let m = pair (number 1) (pair x nil) in
-        let value = aggregate (concrete_of Result) 1 (to_values [ v ]) in
-        alone
-        ⨾ data_in ⦃B = G.runtime.builtins⦄ (structure_of (datatype_at result_type Result)) m value
-            refl
-        ⨾ with_plain (λ _. tt)
-        ⨾ (owns_its_fields result_type defines (arguments_of Result)).closes m value
+mod ArcParts {𝓁} ⦃this_target : ThisTarget⦄ where
+option_type = core_contracts.option-Option-type core_mir.option-Option
+result_type = core_contracts.result-Result-type core_mir.result-Result
+use Rattle.core.contracts {𝓁} as core_contracts
+use Rattle.core.mir as core_mir
+use Rattle.core.types {𝓁} as core_types

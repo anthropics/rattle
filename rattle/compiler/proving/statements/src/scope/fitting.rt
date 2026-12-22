@@ -1,806 +1,806 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The lifetimes and levels inside a witness. The trait solver gives none, since they follow from its bound.
 
-use crate::{Error, Flaw};
-use super::changing::moved_regions;
-use crate::names::take_from;
-use crate::scope::{
-    Applied, Arguments, At, Form, Frame, Level, Next, Region, Scope, Shape, Task, TypeFamily,
-    Value, bindings, held_bound, split_root,
-};
-use crate::terms::built_in::{is_callable, listed_drop_levels};
-use stack::{Step, run};
-use types::{
-    BoundRef, DataRef, FAMILY_TYPE, Head, HeadRef, ItemRef, LangItem, Lifetime, ParameterRef,
-    TraitImplRef, TraitRef, TypeRef,
-};
-use walk::Preorder;
 
-#[derive(Drop)]
-pub(crate) struct FittingImpl<'a> {
-    it: TraitImplRef<'a>,
-    of_trait: Arguments<'a>,
-    at: Arguments<'a>,
-    /// Those that are left, with the next last.
-    bounds: Vec<(usize, BoundRef<'a>)>,
-    /// Those that are left of the bound just fitted, with the next last.
-    bindings: Vec<(Vec<u32>, TypeRef<'a>)>,
-    /// What that bound has for each lifetime that its witness is for all of.
-    picked: Vec<Region>,
-    /// The impl's levels before its bounds were fitted. A later bound may decide an earlier one's.
-    first_levels: Vec<Level>,
-}
 
-/// A witness that comes from a root, at the types that its `Self` is given.
-#[derive(Drop)]
-pub(crate) struct FittingFamily<'a> {
-    applied: Applied<'a>,
-    family: TypeFamily<'a>,
-    own: Vec<Value<'a>>,
-    types: Vec<Value<'a>>,
-    parameters: Vec<ParameterRef<'a>>,
-    /// The outer witness's arguments, and from index `first` the family's own before `position`.
-    at: Arguments<'a>,
-    first: usize,
-    position: usize,
-}
 
-impl<'a> FittingFamily<'a> {
-    fn new(applied: Applied<'a>, self_type: &Value<'a>) -> Result<Self, Error> {
-        // A root is assumed, and so is its outer witness.
-        let (of, arguments) = held_bound(&applied.root)?;
-        let (family, outer, own) = split_root(of, arguments)?;
-        let at = held_bound(&outer)?.1;
 
-        Ok(FittingFamily {
-            applied,
-            family: TypeFamily::of_assumed(outer, family),
-            own,
-            types: self_type.arguments().values.clone(),
-            parameters: family.parameters(),
-            first: at.values.len(),
-            at,
-            position: 0,
-        })
-    }
 
-    fn next_argument<'c>(mut self) -> Result<Next<'c, 'a>, Error> {
-        while let Some(parameter) = self.parameters.get(self.position).copied() {
-            let (position, found) = (self.position, self.own.get(self.position).cloned());
-            self.position += 1;
 
-            let given = found.ok_or(Error::IllFormed(Flaw::MissingArgument))?;
-            self.at.values.push(match self.types.get(position) {
-                Some(ty) if ty.is_same_shape(&given) => ty.clone(),
-                _ => given,
-            });
 
-            if let ParameterRef::Witness(bound) = parameter {
-                let index = self.first.saturating_add(position);
-                return Ok(Step::Call(
-                    Task::FittedArgument(bound, index, At::made(self.at.clone())),
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        *argument = self.moved(actual, binders, 0);
+                        actual.children_inside(binders).as_slice(),
+                        pattern.children_list().as_slice(),
+                    && depth == inner
+                    && let Some(it) = applied_to.get(own) => *it,
+                    );
+                    capture_levels(pattern, actual.levels(), &mut at.levels);
+                    capture_lifetimes(pattern, &regions, &mut at.regions);
+                    depth: 0,
                     Frame::ArgumentOfFamily(self, index),
-                ));
-            }
-        }
-
-        let own = take_from(&mut self.at.values, self.first);
-        Ok(Step::Call(
-            Task::Root(self.family.clone(), own),
-            Frame::Along(self.applied.path.clone(), self.applied.from_root),
-        ))
-    }
-
-    pub(crate) fn after_argument<'c>(
-        mut self,
-        index: usize,
-        argument: Value<'a>,
-    ) -> Result<Next<'c, 'a>, Error> {
-        set_argument(&mut self.at, index, argument);
-        self.next_argument()
-    }
-}
-
-/// Unlike a struct, an opaque type depends on its witnesses' parts, and so on their lifetimes. So
-/// whatever a header or a body has there is replaced.
-pub(crate) fn is_always_fitted(head: &HeadRef<'_>) -> bool {
-    matches!(head, HeadRef::Named(it) if crate::is_opaque(it.item().items().get(), it.id()))
-}
-
-/// An opaque type, or a struct, an enum or a built-in witness that holds a witness whose levels are
-/// undecided.
-#[derive(Drop)]
-pub(crate) struct FittingParts<'a> {
-    whole: HeadRef<'a>,
-    at: Arguments<'a>,
-    next: usize,
-}
-
-impl<'a> FittingParts<'a> {
-    pub(crate) fn of_type(it: DataRef<'a>, at: Arguments<'a>) -> Self {
-        FittingParts {
-            whole: HeadRef::Named(it),
-            at,
-            next: 0,
-        }
-    }
-
-    /// A function pointer's `Fn` is at the pointer's level, and a `dyn`'s `DynDrop` at its `Drop`'s.
-    fn of_built_in(of: TraitRef<'a>, witness: &Value<'a>, wanted: &[Level]) -> Self {
-        let mut at = witness.arguments();
-        if let Form::BuiltIn(_, subject) = witness.form()
-            && matches!(subject.form(), Form::Function { .. })
-            && is_callable(of)
-        {
-            decide(&mut at.levels, subject.levels());
-        }
-        if let Form::BuiltIn(_, subject) = witness.form()
-            && of.item().lang() == Some(LangItem::DynDrop)
-        {
-            decide(&mut at.levels, &listed_drop_levels(subject));
-        }
-        decide(&mut at.levels, wanted);
-        FittingParts {
-            whole: HeadRef::BuiltIn(of),
-            at,
-            next: 0,
-        }
-    }
-
-    pub(crate) fn next_part<'c>(mut self, scope: &mut Scope<'a>) -> Result<Next<'c, 'a>, Error> {
-        while let Some(part) = self.at.values.get(self.next).cloned() {
-            let index = self.next;
-            self.next += 1;
-            if (!part.is_fitted() || is_always_fitted(&self.whole))
+                    if let Some(argument) = at.values.get_mut(index as usize) {
+                    index: next,
+                    let inner = actual.binders_inside(binders);
+                    let lifetimes = as_given(&lifetimes, outer.regions.len(), &applied_to);
+                    let regions = moved_regions(actual.regions(), inner, 0);
+                    new.push(outside(*region, inner));
+                    old.push(Region::Bound { depth: 0, index });
+                    parts.push((part, (*value).clone()));
+                    pending.push((inner.clone(), family, lifetimes, actual));
+                    Task::FittedArgument(bound, index, At::made(self.at.clone())),
+                    walk.enter_pairs(
+                    walk.push(pair);
+                    }
+                && !matches!(*region, Region::Bound { .. })
+                && let Some(actual) = given.values.get(index as usize)
+                && let Some(lifetime) = at.regions.get_mut(index)
                 && let Some(task) = self.fitting(index, part)
-            {
-                return Ok(Step::Call(task, Frame::UnfittedPart(self, index)));
-            }
-        }
-
-        let FittingParts { whole, mut at, .. } = self;
-        let form = match whole {
-            HeadRef::BuiltIn(of) => {
-                let subject = at.value(0)?;
+                && next <= index
+                ));
+                *lifetime = *other;
+                *lifetime = *region;
+                ..
+                .all(|index| decided.contains(index))
+                .iter()
+                // A witness inside a type has no lifetimes to give.
+                // Only a `dyn`'s bounds have their bindings here.
+                _ => given,
+                _ => {
+                _ if matches!(actual.shape(), Shape::Built(Head::Impl(_)) | Shape::Assumed(_)) => {}
                 at.values = take_from(&mut at.values, 1);
+                capture_lifetimes(pattern, &regions_at(written, given), &mut at.regions);
+                for (part, value) in written.children().zip(actual.children().as_slice().iter()) {
+                for pair in pattern.children().zip(written.children()) {
                 Form::BuiltIn(of, subject)
-            }
-            other => Form::Other(other),
-        };
-        Ok(Step::Done(Ok(scope.add_node(form, at, &[]))))
-    }
-
-    /// The parts of a built-in witness's subject have the trait at its levels.
-    fn fitting<'c>(&self, index: usize, part: Value<'a>) -> Option<Task<'c, 'a>> {
-        if let HeadRef::Named(it) = &self.whole {
-            let ParameterRef::Witness(bound) = *it.item().parameters().get(index)? else {
-                return None;
-            };
-            return Some(Task::FittedArgument(bound, index, At::made(self.at.clone())));
-        }
-
-        let mut wanted = Arguments::none();
-        if let (HeadRef::BuiltIn(of), (of_part, _)) = (&self.whole, levels_shown(&part)?)
-            && of.id() == of_part.id()
-        {
-            wanted.levels = self.at.levels.clone();
-        }
-        Some(Task::Fitted(part, wanted))
-    }
-
-    pub(crate) fn after_part<'c>(
-        mut self,
-        scope: &mut Scope<'a>,
-        index: usize,
-        part: Value<'a>,
-    ) -> Result<Next<'c, 'a>, Error> {
-        set_argument(&mut self.at, index, part);
-        self.next_part(scope)
-    }
-}
-
-/// A witness's trait, and that trait's levels.
-fn levels_shown<'a>(witness: &Value<'a>) -> Option<(TraitRef<'a>, Vec<Level>)> {
-    match witness.form() {
-        Form::Impl(it) => Some((it.bound.of, witness.arguments().levels_of(it.bound.ty))),
-        Form::Assumed(of) | Form::BuiltIn(of, _) => Some((*of, witness.levels().to_vec())),
-        _ => None,
-    }
-}
-
-fn decide(levels: &mut Vec<Level>, known: &[Level]) {
-    for (level, known) in levels.iter_mut().zip(known.iter()) {
-        if !level.is_fitted() {
-            *level = known.clone();
-        }
-    }
-}
-
-impl<'a> Scope<'a> {
-    /// Gives each witness among an item's arguments the lifetimes that its bound has.
-    pub fn fit_witnesses(
-        &mut self,
-        item: ItemRef<'a>,
-        at: &mut Arguments<'a>,
-    ) -> Result<(), Error> {
-        for (index, parameter) in item.parameters().iter().enumerate() {
-            if let ParameterRef::Witness(bound) = parameter {
+                Head::Binding(_) if !matches!(actual.shape(), Shape::Built(Head::Binding(_))) => {}
+                Head::Parameter(index) => {
+                Head::Part(_) => capture_given(pattern, &self.moved(actual, binders, 0), at),
+                if let Region::Bound { depth, index } = *written
+                if let Some(inner) = outer.values.get(parameter) {
+                if let Some(own) = (index as usize).checked_sub(first)
+                indices.retain(|it| *it != index as usize);
+                is_unsafe,
+                let index = self.first.saturating_add(position);
+                let lifetimes = as_given(written.lifetimes(), outer.regions.len(), &applied_to);
+                let subject = at.value(0)?;
                 let witness = run(self, Task::FittedArgument(*bound, index, At::Given(at)))?;
+                levels: pointer.levels().to_vec(),
+                output,
+                pending.push((*one, *other, declared.binders_inside(inner)));
+                picked.push(Region::Bound {
+                regions: Vec::new(),
+                remove_lifetimes_in(*ty, &mut open);
+                return None;
+                return Ok(Step::Call(
+                return Ok(Step::Call(task, Frame::UnfittedPart(self, index)));
+                self.capture(pattern, actual, at);
                 set_argument(at, index, witness);
-            }
-        }
-        Ok(())
-    }
-
-    /// The same witness, for exactly these arguments of its trait.
-    pub fn fitted(
-        &mut self,
-        witness: &Value<'a>,
-        of_trait: &Arguments<'a>,
-    ) -> Result<Value<'a>, Error> {
-        run(self, Task::Fitted(witness.clone(), of_trait.clone()))
-    }
-
-    pub(crate) fn start_fitting<'c>(
-        &mut self,
-        witness: Value<'a>,
-        of_trait: Arguments<'a>,
-    ) -> Result<Next<'c, 'a>, Error> {
-        if let Some(applied) = &self.applied(&witness)
+                set_lifetimes(&lifetimes, actual.regions(), at);
+                Some(ty) if ty.is_same_shape(&given) => ty.clone(),
+                values: vec![passed.clone()],
+                {
+                }
+                }
+                }
+                }
+                }
+                }
+                });
+            && !argument.is_fitted()
+            && !witness.is_fitted()
+            && is_callable(*of)
+            && is_callable(of)
+            && let Form::Function {
+            && let Some(argument) = at.get_mut(index as usize)
+            && let Some(argument) = at.get_mut(index as usize)
+            && let Some(found) = level.minus(added)
             && let Some(self_type) = of_trait.values.first()
+            && let Some(value) = pattern.only_child()
+            && level.is_fitted()
+            && matches!(subject.form(), Form::Function { .. })
+            && of.id() == of_part.id()
+            && of.item().lang() == Some(LangItem::DynDrop)
+            && one != other
             && self.applied(self_type).is_some()
-        {
-            return FittingFamily::new(applied.clone(), self_type)?.next_argument();
-        }
-        if let (Form::BuiltIn(of, _), Some(pointer), Some(passed)) = (
-            witness.form(),
+            && types::Level::declared(index)?.plus(added) == Some(level)
+            *argument = *region;
+            *argument = found;
+            *level = known.clone();
+            _ => Lifetime::Static,
+            applied,
+            applied.lifetimes().to_vec(),
+            at,
+            at,
+            at,
+            at,
+            bindings: Vec::new(),
+            binds: 0,
+            bounds: last_bound_first(*it),
+            capture_levels(bound.ty, &shown, &mut rest.at.levels);
+            continue;
+            decide(&mut at.levels, &listed_drop_levels(subject));
+            decide(&mut at.levels, subject.levels());
+            depth: depth.saturating_sub(binders),
+            family = Some(root);
+            family,
+            family: TypeFamily::of_assumed(outer, family),
+            first: at.values.len(),
+            first_levels: at.levels.clone(),
+            for (_, ty) in &bindings(bound.ty) {
+            for (one, other) in left.as_slice().iter().zip(right.as_slice().iter()) {
+            for (written, region) in declared.regions().iter().zip(actual.regions().iter()) {
+            found.push(index as usize);
+            Frame::Along(self.applied.path.clone(), self.applied.from_root),
+            Frame::ArgumentOfImpl(rest, index, bound),
+            Frame::FixedPart(rest, argument, pattern),
+            HeadRef::BuiltIn(of) => {
+            if (!part.is_fitted() || is_always_fitted(&self.whole))
+            if let Head::Parameter(index) = written.head()
+            if let Lifetime::Declared(index) = *lifetime {
+            if let ParameterRef::Witness(bound) = parameter {
+            if let ParameterRef::Witness(bound) = parameter {
+            if let Some((lifetimes, family, parameter)) = as_applied(written) {
+            if let Some(lifetime) = picked.get_mut(index as usize) {
+            if let Some(region) = found.regions.get(index)
+            index as usize,
+            index,
+            is_unsafe,
+            it: *it,
+            let (left, right) = (declared.children(), actual.children());
+            let (position, found) = (self.position, self.own.get(self.position).cloned());
+            let called = self.called_with(pointer, *is_unsafe, output, passed);
+            let FittingImpl { it, at, .. } = rest;
+            let given = found.ok_or(Error::IllFormed(Flaw::MissingArgument))?;
+            let index = self.next;
+            let others = Arguments {
+            let ParameterRef::Witness(bound) = *it.item().parameters().get(index)? else {
+            levels: pointer.levels().to_vec(),
+            Lifetime::Declared(index)
+            match pattern.head() {
+            next: 0,
+            next: 0,
+            of_trait,
             of_trait.values.first(),
             of_trait.values.get(1),
-        )
-            && let Form::Function {
-                is_unsafe,
-                output,
-                ..
-            } = pointer.form()
-            && is_callable(*of)
-        {
-            let called = self.called_with(pointer, *is_unsafe, output, passed);
-            let others = Arguments {
-                values: vec![passed.clone()],
-                regions: Vec::new(),
-                levels: pointer.levels().to_vec(),
-            };
-            return Ok(Step::Done(Ok(self.add_node(Form::BuiltIn(*of, called), others, &[]))));
-        }
-        if let Form::BuiltIn(of, _) = witness.form()
-            && !witness.is_fitted()
-        {
-            return FittingParts::of_built_in(*of, &witness, &of_trait.levels).next_part(self);
-        }
-        let Form::Impl(it) = witness.form() else {
-            return Ok(Step::Done(Ok(self.fit(&witness, &of_trait))));
-        };
-
-        let mut at = witness.arguments();
-        self.capture_arguments(it.bound.ty, &of_trait, &mut at);
-        Ok(self.next_argument_of_impl(FittingImpl {
-            it: *it,
-            of_trait,
-            first_levels: at.levels.clone(),
-            at,
-            bounds: last_bound_first(*it),
-            bindings: Vec::new(),
-            picked: Vec::new(),
-        }))
-    }
-
-    /// A function pointer, at the lifetimes that this tuple of arguments has.
-    fn called_with(
-        &mut self,
-        pointer: &Value<'a>,
-        is_unsafe: bool,
-        output: &Value<'a>,
-        passed: &Value<'a>,
-    ) -> Value<'a> {
-        let (old, new) = lifetimes_of_call(pointer.others(), &passed.arguments().values);
-        let output = self.substitute(output, &old, &new, 0);
-
-        let mut values = Vec::new();
-        for parameter in pointer.others() {
-            values.push(self.substitute(parameter, &old, &new, 0));
-        }
-        let form = Form::Function {
-            binds: 0,
-            is_unsafe,
+            other => Form::Other(other),
             output,
-        };
-        let at = Arguments {
-            values,
+            own,
+            parameters: family.parameters(),
+            parameters_in_arguments(it.1.ty)
+            path.push(types::FAMILY_TYPE);
+            pattern = value;
+            pick_lifetimes(one.regions(), other.regions(), &mut picked);
+            picked: Vec::new(),
+            position: 0,
+            push_parameters(part, &mut found);
             regions: pointer.regions().to_vec(),
-            levels: pointer.levels().to_vec(),
-        };
-        self.add_node(form, at, &[])
-    }
-
-    fn next_argument_of_impl<'c>(&mut self, mut rest: FittingImpl<'a>) -> Next<'c, 'a> {
-        self.capture_arguments(rest.it.bound.ty, &rest.of_trait, &mut rest.at);
-        // `Self` comes last, since another argument may have a lifetime that is still open.
-        self.capture_self(rest.it.bound.subject, &rest.of_trait, &mut rest.at);
-
-        if rest.bounds.is_empty() && rest.first_levels != rest.at.levels {
-            rest.first_levels = rest.at.levels.clone();
             rest.bounds = last_bound_first(rest.it);
-        }
-
-        let Some((index, bound)) = rest.bounds.pop() else {
-            let FittingImpl { it, at, .. } = rest;
+            rest.first_levels = rest.at.levels.clone();
+            return FittingFamily::new(applied.clone(), self_type)?.next_argument();
+            return FittingParts::of_built_in(*of, &witness, &of_trait.levels).next_part(self);
+            return Ok(Step::Done(Ok(self.add_node(Form::BuiltIn(*of, called), others, &[]))));
+            return Ok(Step::Done(Ok(self.fit(&witness, &of_trait))));
+            return ordered;
+            return self.next_argument_of_impl(rest);
+            return Some((index, added));
+            return Some(Task::FittedArgument(bound, index, At::made(self.at.clone())));
             return Step::Done(Ok(self.witness_of(it, at)));
-        };
-        Step::Call(
+            return;
+            self.at.values.push(match self.types.get(position) {
+            self.capture(part, value, at);
+            self.capture(pattern, subject, at);
+            self.capture_arguments(bound, assumed, &mut found);
+            self.capture_header(bound, inner.bound.ty, &witness.arguments(), &mut found);
+            self.next += 1;
+            self.position += 1;
             Task::FittedArgument(bound, index, At::made(rest.at.clone())),
-            Frame::ArgumentOfImpl(rest, index, bound),
-        )
-    }
-
-    pub(crate) fn after_argument_of_impl<'c>(
+            Task::Follow(argument.clone(), path),
+            Task::Root(self.family.clone(), own),
+            types: self_type.arguments().values.clone(),
+            values,
+            values.push(self.substitute(parameter, &old, &new, 0));
+            waiting.push((index, *bound));
+            wanted.levels = self.at.levels.clone();
+            while let Ok(next) = u32::try_from(picked.len())
+            whole: HeadRef::BuiltIn(of),
+            whole: HeadRef::Named(it),
+            witness.form(),
+            {
+            {
+            {
+            {
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            } = pointer.form()
+            } else if !matches!(written.head(), Head::Part(_) | Head::Binding(_)) {
+            } else if actual.shape() == Shape::Built(written.head()) {
+            });
+            };
+            };
+        && let Some(part) = walk.next()
+        && let Some(witness) = at.values.get(index as usize)
+        && let Some(witness) = at.values.get(parameter)
+        && matches!(witness.shape(), Shape::Assumed(_))
         &mut self,
-        mut rest: FittingImpl<'a>,
-        index: usize,
-        bound: BoundRef<'a>,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        (Head::Part(FAMILY_TYPE), Head::Apply(family), Head::Parameter(index)) => Some((
+        )
+        )
+        )
+        ))
+        )),
+        *argument = value;
+        // `Self` comes last, since another argument may have a lifetime that is still open.
+        // A root is assumed, and so is its outer witness.
+        // So does one that a `for<..>` bound leaves open.
+        _ => None,
+        _ => None,
+        _ => region,
+        actual.shape(),
+        actual: &Arguments<'a>,
+        actual: &Arguments<'a>,
         argument: Value<'a>,
-    ) -> Next<'c, 'a> {
-        set_argument(&mut rest.at, index, argument.clone());
+        argument: Value<'a>,
+        argument: Value<'a>,
+        at: &mut Arguments<'a>,
+        at: &mut Arguments<'a>,
+        at: &mut Arguments<'a>,
+        at: &mut Arguments<'a>,
+        at: &mut Arguments<'a>,
+        bound: BoundRef<'a>,
+        bound: TypeRef<'a>,
+        capture_levels(pattern, &actual.levels, &mut at.levels);
+        capture_lifetimes(applied, actual.regions(), &mut at.regions);
+        capture_lifetimes(pattern, &actual.regions, &mut at.regions);
+        capture_through_impls(first, &mut at.regions);
+        decide(&mut at.levels, wanted);
+        decided.push(index);
+        family,
+        FittingParts {
+        FittingParts {
+        for (index, parameter) in item.parameters().iter().enumerate() {
+        for (part, value) in pattern.children().zip(actual.values.iter()) {
+        for index in open {
+        for lifetime in part.lifetimes() {
+        for parameter in pointer.others() {
+        Form::Assumed(of) | Form::BuiltIn(of, _) => Some((*of, witness.levels().to_vec())),
+        Form::Impl(it) => Some((it.bound.of, witness.arguments().levels_of(it.bound.ty))),
+        given.push(match *lifetime {
+        given: &Arguments<'a>,
+        header: TypeRef<'a>,
+        if !level.is_fitted() {
+        if !matches!(part.head(), Head::Binding(_)) {
+        if let (Form::BuiltIn(of, _), Some(pointer), Some(passed)) = (
+        if let (HeadRef::BuiltIn(of), (of_part, _)) = (&self.whole, levels_shown(&part)?)
+        if let Form::BuiltIn(_, subject) = witness.form()
+        if let Form::BuiltIn(_, subject) = witness.form()
+        if let Form::BuiltIn(of, _) = witness.form()
+        if let Form::Impl(inner) = witness.form() {
+        if let Head::Parameter(index) = part.head() {
+        if let HeadRef::Named(it) = &self.whole {
+        if let Lifetime::Declared(index) = *written
+        if let ParameterRef::Witness(bound) = parameter {
+        if let ParameterRef::Witness(bound) = parameter {
+        if let Region::Bound { index, .. } = *one
         if let Some((_, shown)) = levels_shown(&argument) {
-            capture_levels(bound.ty, &shown, &mut rest.at.levels);
-        }
-        self.decide_open_lifetimes(rest.it, bound.ty, &argument, &mut rest.at);
+        if let Some((index, added)) = written.and_then(only_declared)
+        if let Some(added) = level.above_declared(index)
+        if let Some(applied) = &self.applied(&witness)
+        if let Some(subject) = actual.values.first() {
+        if matches!(root.head(), Head::Apply(_)) || !root.lifetimes().is_empty() {
+        if open.is_empty() {
+        if pattern.is_generic_binding()
+        if rest.bounds.is_empty() && rest.first_levels != rest.at.levels {
+        index: usize,
+        index: usize,
+        index: usize,
+        is_unsafe: bool,
+        it: TraitImplRef<'a>,
+        item: ItemRef<'a>,
+        let (family, outer, own) = split_root(of, arguments)?;
+        let (mut written, mut actual) = (one.within(), other.within());
+        let (of, arguments) = held_bound(&applied.root)?;
+        let (old, new) = lifetimes_of_call(pointer.others(), &passed.arguments().values);
+        let at = Arguments {
+        let at = held_bound(&outer)?.1;
+        let first = (witness.clone(), family, lifetimes, actual.clone());
+        let FittingParts { whole, mut at, .. } = self;
+        let form = Form::Function {
+        let form = match whole {
+        let Form::Impl(it) = witness.form() else {
+        let mut at = witness.arguments();
+        let mut at = witness.arguments();
+        let mut found = at.clone();
+        let mut parts = vec![(definition, actual)];
+        let mut pending = vec![(parameter, field, 0u32)];
+        let mut values = Vec::new();
+        let mut walk = Preorder::new((pattern, (actual, 0)));
+        let mut walk = Preorder::new((pattern, header));
+        let mut wanted = Arguments::none();
+        let open = open_lifetimes(it);
+        let outer = witness.arguments();
+        let output = self.substitute(output, &old, &new, 0);
+        let own = take_from(&mut self.at.values, self.first);
+        let part = self.without_binder(&part, &rest.picked);
+        let ready = waiting.iter().find(|it| {
+        let Some((index, bound)) = ready.or(waiting.first()).copied() else {
+        let Some((index, bound)) = rest.bounds.pop() else {
+        let Some((mut path, mut pattern)) = rest.bindings.pop() else {
+        let Some(definition) = family_type(&witness, family) else {
+        mut rest: FittingImpl<'a>,
+        mut rest: FittingImpl<'a>,
+        mut self,
+        mut self,
+        of_trait: &Arguments<'a>,
+        of_trait: Arguments<'a>,
+        Ok(())
+        Ok(FittingFamily {
+        Ok(self.next_argument_of_impl(FittingImpl {
+        Ok(Step::Call(
+        Ok(Step::Done(Ok(scope.add_node(form, at, &[]))))
+        ordered.push((index, bound));
+        output: &Value<'a>,
+        part: Value<'a>,
+        part: Value<'a>,
+        passed: &Value<'a>,
+        pattern: TypeRef<'_>,
+        pattern: TypeRef<'_>,
+        pattern: TypeRef<'a>,
+        pattern: TypeRef<'a>,
+        pointer: &Value<'a>,
+        push_parameters(bound.ty, &mut decided);
+        Region::Bound { depth, index } => Region::Bound {
+        regions.push(at.region(*lifetime).unwrap_or(Region::Static));
         rest.bindings = bindings(bound.ty);
         rest.bindings.reverse();
         rest.picked = picked_lifetimes(self, &argument, bound.ty, &rest.at);
-        self.next_binding(rest, argument)
-    }
-
-    /// Only a binding decides the `'a` and `T` of `I: Iterator<Item = &'a T>`.
-    fn next_binding<'c>(&mut self, mut rest: FittingImpl<'a>, argument: Value<'a>) -> Next<'c, 'a> {
-        let Some((mut path, mut pattern)) = rest.bindings.pop() else {
-            return self.next_argument_of_impl(rest);
-        };
-        if pattern.is_generic_binding()
-            && let Some(value) = pattern.only_child()
-        {
-            path.push(types::FAMILY_TYPE);
-            pattern = value;
-        }
-        Step::Call(
-            Task::Follow(argument.clone(), path),
-            Frame::FixedPart(rest, argument, pattern),
-        )
-    }
-
-    pub(crate) fn after_fixed_part<'c>(
-        &mut self,
-        mut rest: FittingImpl<'a>,
-        argument: Value<'a>,
-        pattern: TypeRef<'a>,
-        part: Value<'a>,
-    ) -> Next<'c, 'a> {
-        let part = self.without_binder(&part, &rest.picked);
-        self.capture(pattern, &part, &mut rest.at);
-        self.next_binding(rest, argument)
-    }
-
-    /// Only its witness decides the `'a` of `impl<'a, V: Holds<&'a u8>> Size for V`.
-    fn decide_open_lifetimes(
-        &mut self,
-        it: TraitImplRef<'a>,
-        bound: TypeRef<'a>,
-        witness: &Value<'a>,
-        at: &mut Arguments<'a>,
-    ) {
-        let open = open_lifetimes(it);
-        if open.is_empty() {
-            return;
-        }
-
-        let mut found = at.clone();
-        if let Form::Impl(inner) = witness.form() {
-            self.capture_header(bound, inner.bound.ty, &witness.arguments(), &mut found);
-        } else if let Ok((_, assumed)) = &held_bound(witness) {
-            self.capture_arguments(bound, assumed, &mut found);
-        }
-        for index in open {
-            if let Some(region) = found.regions.get(index)
-                && !matches!(*region, Region::Bound { .. })
-                && let Some(lifetime) = at.regions.get_mut(index)
-            {
-                *lifetime = *region;
-            }
-        }
-    }
-
-    /// As `capture`, of another impl's header at these arguments.
-    fn capture_header(
-        &mut self,
-        pattern: TypeRef<'a>,
-        header: TypeRef<'a>,
-        given: &Arguments<'a>,
-        at: &mut Arguments<'a>,
-    ) {
-        let mut walk = Preorder::new((pattern, header));
-        while let Some((pattern, written)) = walk.next() {
-            if let Head::Parameter(index) = written.head()
-                && let Some(actual) = given.values.get(index as usize)
-            {
-                self.capture(pattern, actual, at);
-            } else if !matches!(written.head(), Head::Part(_) | Head::Binding(_)) {
-                capture_lifetimes(pattern, &regions_at(written, given), &mut at.regions);
-                for pair in pattern.children().zip(written.children()) {
-                    walk.push(pair);
-                }
-            }
-        }
-    }
-
-    /// Sets those of an impl's parameters that the pattern decides.
-    fn capture(&mut self, pattern: TypeRef<'_>, actual: &Value<'a>, at: &mut Arguments<'a>) {
-        let mut walk = Preorder::new((pattern, (actual, 0)));
-        while let Some((pattern, (actual, binders))) = walk.next() {
-            match pattern.head() {
-                // A witness inside a type has no lifetimes to give.
-                _ if matches!(actual.shape(), Shape::Built(Head::Impl(_)) | Shape::Assumed(_)) => {}
-                Head::Parameter(index) => {
-                    if let Some(argument) = at.values.get_mut(index as usize) {
-                        *argument = self.moved(actual, binders, 0);
-                    }
-                }
-                Head::Part(_) => capture_given(pattern, &self.moved(actual, binders, 0), at),
-                // Only a `dyn`'s bounds have their bindings here.
-                Head::Binding(_) if !matches!(actual.shape(), Shape::Built(Head::Binding(_))) => {}
-                _ => {
-                    let inner = actual.binders_inside(binders);
-                    let regions = moved_regions(actual.regions(), inner, 0);
-                    capture_lifetimes(pattern, &regions, &mut at.regions);
-                    capture_levels(pattern, actual.levels(), &mut at.levels);
-                    walk.enter_pairs(
-                        pattern.children_list().as_slice(),
-                        actual.children_inside(binders).as_slice(),
-                    );
-                }
-            }
-        }
-    }
-
-    fn capture_self(
-        &mut self,
-        pattern: TypeRef<'_>,
-        actual: &Arguments<'a>,
-        at: &mut Arguments<'a>,
-    ) {
-        if let Some(subject) = actual.values.first() {
-            self.capture(pattern, subject, at);
-        }
-    }
-
-    fn capture_arguments(
-        &mut self,
-        pattern: TypeRef<'_>,
-        actual: &Arguments<'a>,
-        at: &mut Arguments<'a>,
-    ) {
-        capture_lifetimes(pattern, &actual.regions, &mut at.regions);
-        capture_levels(pattern, &actual.levels, &mut at.levels);
-        for (part, value) in pattern.children().zip(actual.values.iter()) {
-            self.capture(part, value, at);
-        }
-    }
-}
-
-/// If `for<'a> F: Fn(&'a T)` is assumed, and meets an impl's bound at `&'b T`, this is `'b`.
-fn picked_lifetimes<'a>(
-    scope: &mut Scope<'a>,
-    witness: &Value<'a>,
-    bound: TypeRef<'a>,
-    at: &Arguments<'a>,
-) -> Vec<Region> {
-    let mut picked = Vec::new();
-    let (Shape::Assumed(_), Ok((_, assumed))) = (witness.shape(), held_bound(witness)) else {
-        return picked;
-    };
-
-    let mut general = at.clone();
-    scope.capture_arguments(bound, &assumed, &mut general);
-    pick_lifetimes(&general.regions, &at.regions, &mut picked);
-    for (one, other) in general.values.iter().zip(at.values.iter()) {
-        let (mut written, mut actual) = (one.within(), other.within());
-        while let (Some(one), Some(other)) = (written.next(), actual.next()) {
-            pick_lifetimes(one.regions(), other.regions(), &mut picked);
-        }
-    }
-    picked
-}
-
-fn pick_lifetimes(written: &[Region], actual: &[Region], picked: &mut Vec<Region>) {
-    for (one, other) in written.iter().zip(actual.iter()) {
-        if let Region::Bound { index, .. } = *one
-            && one != other
-        {
-            while let Ok(next) = u32::try_from(picked.len())
-                && next <= index
-            {
-                picked.push(Region::Bound {
-                    depth: 0,
-                    index: next,
-                });
-            }
-            if let Some(lifetime) = picked.get_mut(index as usize) {
-                *lifetime = *other;
-            }
-        }
-    }
-}
-
-/// The lifetimes that a pointer binds in its parameters, and what the arguments have for them.
-fn lifetimes_of_call<'a>(
-    parameters: &[Value<'a>],
-    fields: &[Value<'a>],
-) -> (Vec<Region>, Vec<Region>) {
-    let (mut old, mut new) = (Vec::new(), Vec::new());
-    for (parameter, field) in parameters.iter().zip(fields.iter()) {
-        let mut pending = vec![(parameter, field, 0u32)];
-        while let Some((declared, actual, inner)) = pending.pop() {
-            for (written, region) in declared.regions().iter().zip(actual.regions().iter()) {
-                if let Region::Bound { depth, index } = *written
-                    && depth == inner
-                {
-                    old.push(Region::Bound { depth: 0, index });
-                    new.push(outside(*region, inner));
-                }
-            }
-            let (left, right) = (declared.children(), actual.children());
-            for (one, other) in left.as_slice().iter().zip(right.as_slice().iter()) {
-                pending.push((*one, *other, declared.binders_inside(inner)));
-            }
-        }
-    }
-    (old, new)
-}
-
-fn outside(region: Region, binders: u32) -> Region {
-    match region {
-        Region::Bound { depth, index } => Region::Bound {
-            depth: depth.saturating_sub(binders),
-            index,
-        },
-        _ => region,
-    }
-}
-
-fn set_argument<'a>(at: &mut Arguments<'a>, index: usize, value: Value<'a>) {
-    if let Some(argument) = at.values.get_mut(index) {
-        *argument = value;
-    }
-}
-
-/// A generic associated type that a bound leaves open shows its lifetimes. Only that may decide a closure's.
-fn capture_given<'a>(pattern: TypeRef<'_>, actual: &Value<'a>, at: &mut Arguments<'a>) {
-    let (mut root, mut family) = (pattern, None);
-    while let (Head::Part(_) | Head::Apply(_), Some(whole)) = (root.head(), root.only_child()) {
-        // So does one that a `for<..>` bound leaves open.
-        if matches!(root.head(), Head::Apply(_)) || !root.lifetimes().is_empty() {
-            family = Some(root);
-        }
-        root = whole;
-    }
-
-    if let (Some(applied), Head::Parameter(index), Shape::Variable(_)) = (
-        family,
-        root.head(),
-        actual.shape(),
-    )
-        && let Some(witness) = at.values.get(index as usize)
-        && matches!(witness.shape(), Shape::Assumed(_))
-    {
-        capture_lifetimes(applied, actual.regions(), &mut at.regions);
-    } else if let Some((lifetimes, family, parameter)) = as_applied(pattern)
-        && let Some(witness) = at.values.get(parameter)
-    {
-        let first = (witness.clone(), family, lifetimes, actual.clone());
-        capture_through_impls(first, &mut at.regions);
-    }
-}
-
-/// The lifetimes, the family's index and the witness's, if it is a parameter's family at lifetimes.
-fn as_applied(ty: TypeRef<'_>) -> Option<(Vec<Lifetime>, u32, usize)> {
-    let applied = ty.only_child()?;
-    match (ty.head(), applied.head(), applied.only_child()?.head()) {
-        (Head::Part(FAMILY_TYPE), Head::Apply(family), Head::Parameter(index)) => Some((
-            applied.lifetimes().to_vec(),
-            family,
-            index as usize,
-        )),
-        _ => None,
-    }
-}
-
-/// An impl's witness, one of its families, what that is applied to, and the type that this gives.
-type Through<'a> = (Value<'a>, u32, Vec<Lifetime>, Value<'a>);
-
-/// An impl's definition of the family shows where its lifetimes are.
-fn capture_through_impls<'a>(first: Through<'a>, at: &mut Vec<Region>) {
-    let mut pending = vec![first];
-    while let Some((witness, family, applied_to, actual)) = pending.pop() {
-        let Some(definition) = family_type(&witness, family) else {
-            continue;
-        };
-        let outer = witness.arguments();
-        let mut parts = vec![(definition, actual)];
-        while let Some((written, actual)) = parts.pop() {
-            if let Some((lifetimes, family, parameter)) = as_applied(written) {
-                if let Some(inner) = outer.values.get(parameter) {
-                    let lifetimes = as_given(&lifetimes, outer.regions.len(), &applied_to);
-                    pending.push((inner.clone(), family, lifetimes, actual));
-                }
-            } else if actual.shape() == Shape::Built(written.head()) {
-                let lifetimes = as_given(written.lifetimes(), outer.regions.len(), &applied_to);
-                set_lifetimes(&lifetimes, actual.regions(), at);
-                for (part, value) in written.children().zip(actual.children().as_slice().iter()) {
-                    parts.push((part, (*value).clone()));
-                }
-            }
-        }
-    }
-}
-
-fn family_type<'a>(witness: &Value<'a>, family: u32) -> Option<TypeRef<'a>> {
-    let (_, hidden) = witness.as_impl()?.hidden_impl(family as usize)?;
-    super::part_of_impl(hidden.implementation, FAMILY_TYPE)
-}
-
-/// A family's own lifetimes come after its impl's, which tell nothing here.
-fn as_given(written: &[Lifetime], first: usize, applied_to: &[Lifetime]) -> Vec<Lifetime> {
-    let mut given = Vec::new();
-    for lifetime in written {
-        given.push(match *lifetime {
-            Lifetime::Declared(index)
-                if let Some(own) = (index as usize).checked_sub(first)
-                    && let Some(it) = applied_to.get(own) => *it,
-            _ => Lifetime::Static,
-        });
-    }
-    given
-}
-
-fn capture_lifetimes(pattern: TypeRef<'_>, actual: &[Region], at: &mut Vec<Region>) {
-    set_lifetimes(pattern.lifetimes(), actual, at);
-}
-
-fn set_lifetimes(pattern: &[Lifetime], actual: &[Region], at: &mut Vec<Region>) {
-    for (written, region) in pattern.iter().zip(actual.iter()) {
-        if let Lifetime::Declared(index) = *written
-            && let Some(argument) = at.get_mut(index as usize)
-        {
-            *argument = *region;
-        }
-    }
-}
-
-/// Decides each undecided level that the pattern has alone, or with a number added.
-fn capture_levels(pattern: TypeRef<'_>, actual: &[Level], at: &mut Vec<Level>) {
-    for (written, level) in pattern.levels().iter().zip(actual.iter()) {
-        if let Some((index, added)) = written.and_then(only_declared)
-            && let Some(argument) = at.get_mut(index as usize)
-            && !argument.is_fitted()
-            && level.is_fitted()
-            && let Some(found) = level.minus(added)
-        {
-            *argument = found;
-        }
-    }
-}
-
-fn only_declared(level: types::Level) -> Option<(u32, u32)> {
-    for index in 0..limits::MAX_LEVELS {
-        if let Some(added) = level.above_declared(index)
-            && types::Level::declared(index)?.plus(added) == Some(level)
-        {
-            return Some((index, added));
-        }
-    }
-    None
-}
-
-fn last_bound_first<'a>(it: TraitImplRef<'a>) -> Vec<(usize, BoundRef<'a>)> {
-    let mut bounds = bounds_in_order(it.implementation.item(), it.bound.ty);
-    bounds.reverse();
-    bounds
-}
-
-fn regions_at(ty: TypeRef<'_>, at: &Arguments<'_>) -> Vec<Region> {
-    let mut regions = Vec::new();
-    for lifetime in ty.lifetimes() {
-        regions.push(at.region(*lifetime).unwrap_or(Region::Static));
-    }
-    regions
-}
-
-/// The indices of an impl's lifetimes that neither its header nor a binding mentions.
-fn open_lifetimes(it: TraitImplRef<'_>) -> Vec<usize> {
-    let item = it.implementation.item();
-    let mut open: Vec<usize> = (0..item.generics().lifetimes().len()).collect();
-    remove_lifetimes_in(it.bound.ty, &mut open);
-    if open.is_empty() {
         return open;
-    }
-
-    for parameter in item.parameters() {
-        if let ParameterRef::Witness(bound) = parameter {
-            for (_, ty) in &bindings(bound.ty) {
-                remove_lifetimes_in(*ty, &mut open);
-            }
-        }
-    }
-    open
-}
-
-fn remove_lifetimes_in(ty: TypeRef<'_>, indices: &mut Vec<usize>) {
-    let mut walk = ty.parts();
-    while !indices.is_empty()
-        && let Some(part) = walk.next()
-    {
-        for lifetime in part.lifetimes() {
-            if let Lifetime::Declared(index) = *lifetime {
-                indices.retain(|it| *it != index as usize);
-            }
-        }
-    }
-}
-
-/// An impl's bounds, with their indices. Each follows those whose bindings decide its arguments, so
-/// `T: Drop` comes after `I: Iterator<Item = T>`.
-fn bounds_in_order<'a>(item: ItemRef<'a>, header: TypeRef<'a>) -> Vec<(usize, BoundRef<'a>)> {
-    let (mut waiting, mut ordered) = (Vec::new(), Vec::new());
-    for (index, parameter) in item.parameters().iter().enumerate() {
-        if let ParameterRef::Witness(bound) = parameter {
-            waiting.push((index, *bound));
-        }
-    }
-
-    let mut decided = parameters_in_arguments(header);
-    loop {
-        let ready = waiting.iter().find(|it| {
-            parameters_in_arguments(it.1.ty)
-                .iter()
-                .all(|index| decided.contains(index))
-        });
-        let Some((index, bound)) = ready.or(waiting.first()).copied() else {
-            return ordered;
-        };
-
+        return picked;
+        root = whole;
+        root.head(),
+        run(self, Task::Fitted(witness.clone(), of_trait.clone()))
+        scope: &mut Scope<'a>,
+        self.add_node(form, at, &[])
+        self.capture(pattern, &part, &mut rest.at);
+        self.capture_arguments(it.bound.ty, &of_trait, &mut at);
+        self.capture_arguments(rest.it.bound.ty, &rest.of_trait, &mut rest.at);
+        self.capture_self(rest.it.bound.subject, &rest.of_trait, &mut rest.at);
+        self.decide_open_lifetimes(rest.it, bound.ty, &argument, &mut rest.at);
+        self.next_argument()
+        self.next_binding(rest, argument)
+        self.next_binding(rest, argument)
+        self.next_part(scope)
+        set_argument(&mut rest.at, index, argument.clone());
+        set_argument(&mut self.at, index, argument);
+        set_argument(&mut self.at, index, part);
+        Some(Task::Fitted(part, wanted))
+        Step::Call(
+        Step::Call(
         waiting.retain(|it| it.0 != index);
-        ordered.push((index, bound));
-        decided.push(index);
-        push_parameters(bound.ty, &mut decided);
-    }
-}
-
-/// Those in a bound, apart from its bindings.
-fn parameters_in_arguments(bound: TypeRef<'_>) -> Vec<usize> {
-    let mut found = Vec::new();
+        while let (Some(one), Some(other)) = (written.next(), actual.next()) {
+        while let Some((declared, actual, inner)) = pending.pop() {
+        while let Some((pattern, (actual, binders))) = walk.next() {
+        while let Some((pattern, written)) = walk.next() {
+        while let Some((written, actual)) = parts.pop() {
+        while let Some(parameter) = self.parameters.get(self.position).copied() {
+        while let Some(part) = self.at.values.get(self.next).cloned() {
+        witness: &Value<'a>,
+        witness: &Value<'a>,
+        witness: Value<'a>,
+        {
+        {
+        {
+        {
+        {
+        {
+        {
+        {
+        {
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if let Ok((_, assumed)) = &held_bound(witness) {
+        })
+        }))
+        });
+        });
+        },
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+    (old, new)
+    )
+    ) -> Next<'c, 'a> {
+    ) -> Next<'c, 'a> {
+    ) -> Result<(), Error> {
+    ) -> Result<Next<'c, 'a>, Error> {
+    ) -> Result<Next<'c, 'a>, Error> {
+    ) -> Result<Next<'c, 'a>, Error> {
+    ) -> Result<Value<'a>, Error> {
+    ) -> Value<'a> {
+    ) {
+    ) {
+    ) {
+    ) {
+    /// A function pointer's `Fn` is at the pointer's level, and a `dyn`'s `DynDrop` at its `Drop`'s.
+    /// A function pointer, at the lifetimes that this tuple of arguments has.
+    /// As `capture`, of another impl's header at these arguments.
+    /// Gives each witness among an item's arguments the lifetimes that its bound has.
+    /// Only a binding decides the `'a` and `T` of `I: Iterator<Item = &'a T>`.
+    /// Only its witness decides the `'a` of `impl<'a, V: Holds<&'a u8>> Size for V`.
+    /// Sets those of an impl's parameters that the pattern decides.
+    /// The impl's levels before its bounds were fitted. A later bound may decide an earlier one's.
+    /// The outer witness's arguments, and from index `first` the family's own before `position`.
+    /// The parts of a built-in witness's subject have the trait at its levels.
+    /// The same witness, for exactly these arguments of its trait.
+    /// Those that are left of the bound just fitted, with the next last.
+    /// Those that are left, with the next last.
+    /// What that bound has for each lifetime that its witness is for all of.
+    Applied, Arguments, At, Form, Frame, Level, Next, Region, Scope, Shape, Task, TypeFamily,
+    applied: Applied<'a>,
+    at: &Arguments<'a>,
+    at: Arguments<'a>,
+    at: Arguments<'a>,
+    at: Arguments<'a>,
+    bindings: Vec<(Vec<u32>, TypeRef<'a>)>,
+    bound: TypeRef<'a>,
+    BoundRef, DataRef, FAMILY_TYPE, Head, HeadRef, ItemRef, LangItem, Lifetime, ParameterRef,
+    bounds
+    bounds.reverse();
+    bounds: Vec<(usize, BoundRef<'a>)>,
+    family: TypeFamily<'a>,
+    fields: &[Value<'a>],
+    first: usize,
+    first_levels: Vec<Level>,
+    fn called_with(
+    fn capture(&mut self, pattern: TypeRef<'_>, actual: &Value<'a>, at: &mut Arguments<'a>) {
+    fn capture_arguments(
+    fn capture_header(
+    fn capture_self(
+    fn decide_open_lifetimes(
+    fn fitting<'c>(&self, index: usize, part: Value<'a>) -> Option<Task<'c, 'a>> {
+    fn new(applied: Applied<'a>, self_type: &Value<'a>) -> Result<Self, Error> {
+    fn next_argument<'c>(mut self) -> Result<Next<'c, 'a>, Error> {
+    fn next_argument_of_impl<'c>(&mut self, mut rest: FittingImpl<'a>) -> Next<'c, 'a> {
+    fn next_binding<'c>(&mut self, mut rest: FittingImpl<'a>, argument: Value<'a>) -> Next<'c, 'a> {
+    fn of_built_in(of: TraitRef<'a>, witness: &Value<'a>, wanted: &[Level]) -> Self {
+    for (index, parameter) in item.parameters().iter().enumerate() {
+    for (level, known) in levels.iter_mut().zip(known.iter()) {
+    for (one, other) in general.values.iter().zip(at.values.iter()) {
+    for (one, other) in written.iter().zip(actual.iter()) {
+    for (parameter, field) in parameters.iter().zip(fields.iter()) {
+    for (written, level) in pattern.levels().iter().zip(actual.iter()) {
+    for (written, region) in pattern.iter().zip(actual.iter()) {
+    for index in 0..limits::MAX_LEVELS {
+    for lifetime in ty.lifetimes() {
+    for lifetime in written {
+    for parameter in item.parameters() {
     for part in bound.children() {
-        if !matches!(part.head(), Head::Binding(_)) {
-            push_parameters(part, &mut found);
-        }
-    }
     found
-}
-
-fn push_parameters(ty: TypeRef<'_>, found: &mut Vec<usize>) {
+    given
+    if let (Some(applied), Head::Parameter(index), Shape::Variable(_)) = (
+    if let Some(argument) = at.values.get_mut(index) {
+    if open.is_empty() {
+    it: TraitImplRef<'a>,
+    let (_, hidden) = witness.as_impl()?.hidden_impl(family as usize)?;
+    let (mut old, mut new) = (Vec::new(), Vec::new());
+    let (mut root, mut family) = (pattern, None);
+    let (mut waiting, mut ordered) = (Vec::new(), Vec::new());
+    let (Shape::Assumed(_), Ok((_, assumed))) = (witness.shape(), held_bound(witness)) else {
+    let applied = ty.only_child()?;
+    let item = it.implementation.item();
+    let mut bounds = bounds_in_order(it.implementation.item(), it.bound.ty);
+    let mut decided = parameters_in_arguments(header);
+    let mut found = Vec::new();
+    let mut general = at.clone();
+    let mut given = Vec::new();
+    let mut open: Vec<usize> = (0..item.generics().lifetimes().len()).collect();
+    let mut pending = vec![first];
+    let mut picked = Vec::new();
+    let mut regions = Vec::new();
     let mut walk = ty.parts();
+    let mut walk = ty.parts();
+    loop {
+    match (ty.head(), applied.head(), applied.only_child()?.head()) {
+    match region {
+    match witness.form() {
+    matches!(head, HeadRef::Named(it) if crate::is_opaque(it.item().items().get(), it.id()))
+    next: usize,
+    None
+    of_trait: Arguments<'a>,
+    open
+    own: Vec<Value<'a>>,
+    parameters: &[Value<'a>],
+    parameters: Vec<ParameterRef<'a>>,
+    pick_lifetimes(&general.regions, &at.regions, &mut picked);
+    picked
+    picked: Vec<Region>,
+    position: usize,
+    pub fn fit_witnesses(
+    pub fn fitted(
+    pub(crate) fn after_argument<'c>(
+    pub(crate) fn after_argument_of_impl<'c>(
+    pub(crate) fn after_fixed_part<'c>(
+    pub(crate) fn after_part<'c>(
+    pub(crate) fn next_part<'c>(mut self, scope: &mut Scope<'a>) -> Result<Next<'c, 'a>, Error> {
+    pub(crate) fn of_type(it: DataRef<'a>, at: Arguments<'a>) -> Self {
+    pub(crate) fn start_fitting<'c>(
+    regions
+    remove_lifetimes_in(it.bound.ty, &mut open);
+    scope.capture_arguments(bound, &assumed, &mut general);
+    scope: &mut Scope<'a>,
+    set_lifetimes(pattern.lifetimes(), actual, at);
+    super::part_of_impl(hidden.implementation, FAMILY_TYPE)
+    TraitImplRef, TraitRef, TypeRef,
+    types: Vec<Value<'a>>,
+    Value, bindings, held_bound, split_root,
+    while !indices.is_empty()
+    while let (Head::Part(_) | Head::Apply(_), Some(whole)) = (root.head(), root.only_child()) {
+    while let Some((witness, family, applied_to, actual)) = pending.pop() {
     while let Some(part) = walk.next() {
-        if let Head::Parameter(index) = part.head() {
-            found.push(index as usize);
-        }
+    whole: HeadRef<'a>,
+    witness: &Value<'a>,
+    {
+    {
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else if let Some((lifetimes, family, parameter)) = as_applied(pattern)
+    };
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+) -> (Vec<Region>, Vec<Region>) {
+) -> Vec<Region> {
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The lifetimes and levels inside a witness. The trait solver gives none, since they follow from its bound.
+/// `T: Drop` comes after `I: Iterator<Item = T>`.
+/// A family's own lifetimes come after its impl's, which tell nothing here.
+/// A generic associated type that a bound leaves open shows its lifetimes. Only that may decide a closure's.
+/// A witness that comes from a root, at the types that its `Self` is given.
+/// A witness's trait, and that trait's levels.
+/// An impl's bounds, with their indices. Each follows those whose bindings decide its arguments, so
+/// An impl's definition of the family shows where its lifetimes are.
+/// An impl's witness, one of its families, what that is applied to, and the type that this gives.
+/// An opaque type, or a struct, an enum or a built-in witness that holds a witness whose levels are
+/// Decides each undecided level that the pattern has alone, or with a number added.
+/// If `for<'a> F: Fn(&'a T)` is assumed, and meets an impl's bound at `&'b T`, this is `'b`.
+/// The indices of an impl's lifetimes that neither its header nor a binding mentions.
+/// The lifetimes that a pointer binds in its parameters, and what the arguments have for them.
+/// The lifetimes, the family's index and the witness's, if it is a parameter's family at lifetimes.
+/// Those in a bound, apart from its bindings.
+/// undecided.
+/// Unlike a struct, an opaque type depends on its witnesses' parts, and so on their lifetimes. So
+/// whatever a header or a body has there is replaced.
+fn as_applied(ty: TypeRef<'_>) -> Option<(Vec<Lifetime>, u32, usize)> {
+fn as_given(written: &[Lifetime], first: usize, applied_to: &[Lifetime]) -> Vec<Lifetime> {
+fn bounds_in_order<'a>(item: ItemRef<'a>, header: TypeRef<'a>) -> Vec<(usize, BoundRef<'a>)> {
+fn capture_given<'a>(pattern: TypeRef<'_>, actual: &Value<'a>, at: &mut Arguments<'a>) {
+fn capture_levels(pattern: TypeRef<'_>, actual: &[Level], at: &mut Vec<Level>) {
+fn capture_lifetimes(pattern: TypeRef<'_>, actual: &[Region], at: &mut Vec<Region>) {
+fn capture_through_impls<'a>(first: Through<'a>, at: &mut Vec<Region>) {
+fn decide(levels: &mut Vec<Level>, known: &[Level]) {
+fn family_type<'a>(witness: &Value<'a>, family: u32) -> Option<TypeRef<'a>> {
+fn last_bound_first<'a>(it: TraitImplRef<'a>) -> Vec<(usize, BoundRef<'a>)> {
+fn levels_shown<'a>(witness: &Value<'a>) -> Option<(TraitRef<'a>, Vec<Level>)> {
+fn lifetimes_of_call<'a>(
+fn only_declared(level: types::Level) -> Option<(u32, u32)> {
+fn open_lifetimes(it: TraitImplRef<'_>) -> Vec<usize> {
+fn outside(region: Region, binders: u32) -> Region {
+fn parameters_in_arguments(bound: TypeRef<'_>) -> Vec<usize> {
+fn pick_lifetimes(written: &[Region], actual: &[Region], picked: &mut Vec<Region>) {
+fn picked_lifetimes<'a>(
+fn push_parameters(ty: TypeRef<'_>, found: &mut Vec<usize>) {
+fn regions_at(ty: TypeRef<'_>, at: &Arguments<'_>) -> Vec<Region> {
+fn remove_lifetimes_in(ty: TypeRef<'_>, indices: &mut Vec<usize>) {
+fn set_argument<'a>(at: &mut Arguments<'a>, index: usize, value: Value<'a>) {
+fn set_lifetimes(pattern: &[Lifetime], actual: &[Region], at: &mut Vec<Region>) {
+impl<'a> FittingFamily<'a> {
+impl<'a> FittingParts<'a> {
+impl<'a> Scope<'a> {
+pub(crate) fn is_always_fitted(head: &HeadRef<'_>) -> bool {
+pub(crate) struct FittingFamily<'a> {
+pub(crate) struct FittingImpl<'a> {
+pub(crate) struct FittingParts<'a> {
+type Through<'a> = (Value<'a>, u32, Vec<Lifetime>, Value<'a>);
+use crate::names::take_from;
+use crate::scope::{
+use crate::terms::built_in::{is_callable, listed_drop_levels};
+use crate::{Error, Flaw};
+use stack::{Step, run};
+use super::changing::moved_regions;
+use types::{
+use walk::Preorder;
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};

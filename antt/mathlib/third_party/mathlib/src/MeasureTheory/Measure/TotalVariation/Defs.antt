@@ -1,403 +1,403 @@
--- Copyright (c) 2026 Rémy Degenne. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
--- Modified by Anthropic, 2026-12-13
---
--- # Total variation distance
---
--- We define the total variation distance between two finite measures, as the vector total variation
--- distance between the corresponding signed measures.
---
--- Note that with this definition, the total variation distance between probability measures takes
--- values in [0, 2].
--- Some authors prefer to define the total variation distance as half of the value defined here,
--- so that it takes values in [0, 1].
---
--- ## Main definitions
---
--- * `etv_dist μ ν`: total variation distance between two finite measures, defined as the value on
---   the whole space of the variation of `μ - ν`, in which both measures are seen as signed
---   measures. This distance takes values in `ℝ≥0∞`. If one of the measures is not finite, it is
---   defined to be `∞`, and it is finite otherwise (see `etv_dist-lt-top_iff`).
--- * `tv_dist μ ν`: total variation distance between two finite measures, defined as the real number
---   underlying `etv_dist μ ν`. It is equal to `𝟘` if one of the measures is not finite.
---
--- ## Main statements
---
--- * `tv_dist_self`, `tv_dist-eq-zero_iff`, `tv_dist_comm`, `tv_dist_triangle`: the total variation
---   distance between finite measures is a distance.
 
-use mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset
-from mathlib.Algebra.Order.AddGroupWithTop use add-top, top-add
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.NnReal.Defs.NnReal
-use mathlib.Core.Prelude.And
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Analysis use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      (measure-ne-top μ ⦃fmμ = hμ⦄ p.0))))))
+                      etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = a⦄ ⦃fmν = b⦄,
+                      etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = b⦄ ⦃fmν = c⦄)
+                      etv_dist_of_not-IsFiniteMeasure_right c, add-top {α = ℝ≥0∞})
+                    (VectorMeasure.etv_dist_triangle _ _ _))
+                    EnnReal.to_real-sub_of_le (dec (hμν ⬝ p.0))
+                    fin ν (etv_dist-ne-top_iff.0 n1).1 (etv_dist-ne-top_iff.0 n2).1))))
+                    le-top)
+                  (etv_dist-ne-top ν ξ ⦃fmν = h.1⦄))
+                  (rw (sub-zero {G = ℝ} (Measure.real (μ - ν) p.0), Measure.sub_apply p.1 hμν,
+                  h (fin μ (etv_dist-ne-top_iff.0 n1).0 (etv_dist-ne-top_iff.0 n2).0,
+                  rw (etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = a⦄ ⦃fmν = c⦄,
+                  rw (etv_dist_of_not-IsFiniteMeasure_right c,
+                (λ c.
+                ap (λ (y : ℝ). ‖ y ‖ₑ)
+                ite-eq_left_of_eq-true _ _ (eq-true s.1)))))
+                or_elim (EnnReal.add-eq-top.0 e) (etv_dist-ne-top μ ν ⦃fmμ = h.0⦄)
+                λ c.
+                λ n2. absurd (
+              (etv_dist-ne-top ν ξ ⦃fmν = h.1⦄))
+              (etv_dist_triangle μ ν ξ)))
+              (IsFiniteMeasure.restrict.0 a) (IsFiniteMeasure.restrict.0 b))
+              (rw (ite-eq_left_of_eq-true _ _ (eq-true s.1),
+              (λ e.
+              by_em (etv_dist (Measure.restrict μ (s ᶜ)) (Measure.restrict ν (s ᶜ)) ≡ ⊤) or_inr
+              by_em (IsFiniteMeasure ξ)
+              etv_dist-eq-i_sup-Finpartition-enorm ⦃fmμ = hμ⦄,
+              etv_dist-eq-i_sup-Finpartition-enorm ⦃fmμ = Measure.is_finite_measure_sub ⦃fmμ = hμ⦄⦄)
+              fun_ext λ P. Finset.sum_congr refl λ p _.
+              Measure.variation-to_signed_measure))
+              rw (to_real-enorm {E = ℝ} ((Measure.real μ p.0) - (Measure.real ν p.0))) refl)))
+              top-add {α = ℝ≥0∞})
+              VectorMeasure.etv_dist-zero_right {𝓧 = 𝓧} {M = ℝ},
+            (ap i_sup (
+            (EnnReal.to_real_mono
+            (Measure.to_signed_measure ν ⦃hμ = dec (h ⬝₁)⦄))
+            (λ b.
+            (← EnnReal.to_real-add (etv_dist-ne-top μ ν ⦃fmμ = h.0⦄)
+            ap (λ (y : ℝ). ‖ y ‖ₑ)
+            by_em (etv_dist (Measure.restrict μ s) (Measure.restrict ν s) ≡ ⊤) or_inl λ n1.
+            Finset.sum_congr refl λ p _.
+            le-top
+            or_elim (EnnReal.add-eq-top.0 (measure-add-measure-compl hs ∙ e))
+            VectorMeasure.restrict-to_signed_measure {α = 𝓧} ⦃fmμ = h.0⦄ (MeasurableSet.compl hs),
+            VectorMeasure.restrict-to_signed_measure {α = 𝓧} ⦃fmμ = h.1⦄ (MeasurableSet.compl hs),
+            VectorMeasure.restrict-to_signed_measure ⦃fmμ = h.0⦄ hs,
+            VectorMeasure.restrict-to_signed_measure ⦃fmμ = h.1⦄ hs,
+            λ b. rw (etv_dist_of_not-IsFiniteMeasure_right b, top-add {α = ℝ≥0∞}) le-top)
+            λ i e. obtain (EnnReal.sum-eq-top.0 e) λ a t. enorm-ne-top {E = ℝ} t.1)
+            λ n. absurd ((lt_self_iff_false ⊤).0 (rw (etv_dist_of_not-IsFiniteMeasure n) at h)),
+            ← etv_dist-eq-etv_dist-to_signed_measure, ← etv_dist-eq-etv_dist-to_signed_measure)))
+            ← VectorMeasure.etv_dist-restrict-add-compl hs,
+          + etv_dist (Measure.restrict μ (s ᶜ)) (Measure.restrict ν (s ᶜ))
+          + tv_dist (Measure.restrict μ (s ᶜ)) (Measure.restrict ν (s ᶜ))
+          by_em (IsFiniteMeasure μ × IsFiniteMeasure ν) (λ p. p)
+          by_em (IsFiniteMeasure ν)
+          EnnReal.add-eq-top.1 (
+          EnnReal.sub-eq-top_iff.1 (refl, measure-ne-top ν Set.univ))
+          EnnReal.to_real-i_sup
+          etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = p.0⦄ ⦃fmν = p.1⦄
+          etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = p⦄
+          etv_dist_of_not-IsFiniteMeasure n
+          fun_ext λ P. Finset.sum_congr refl λ s _.
+          fun_ext λ P. rw (EnnReal.to_real-sum λ a _. enorm-ne-top {E = ℝ}) (
+          lt-top_iff_ne-top.1 λ e.
+          rw
+          rw (etv_dist-eq-etv_dist-to_signed_measure {μ = μ} {ν = ν} ⦃fmμ = h.0⦄ ⦃fmν = h.1⦄,
+          rw (etv_dist_of_not-IsFiniteMeasure_left a, etv_dist_of_not-IsFiniteMeasure_left a,
+          rw (← Measure.sub_apply MeasurableSet.univ hμν, ← etv_dist-zero_right (μ - ν),
+          VectorMeasure.etv_dist (Measure.to_signed_measure μ ⦃hμ = dec (h ⬝₀)⦄)
+          VectorMeasure.etv_dist-eq-i_sup-Finpartition-enorm {𝓧 = 𝓧} {M = ℝ})
+          → IsFiniteMeasure (Measure.restrict κ (s ᶜ))
+          → IsFiniteMeasure (Measure.restrict κ s)
+          → IsFiniteMeasure κ
+          ∑∈ P.parts λ p. ‖ Measure.real μ p.0 - Measure.real ν p.0 ‖ₑ
+          ∑∈ P.parts λ p. ∣ Measure.real μ p.0 - Measure.real ν p.0 ∣
+          ∙ rw (Measure.to_signed_measure-zero {α = 𝓧},
+          ∙ sym (etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = p.1⦄ ⦃fmν = p.0⦄))
+          ∙ sym (etv_dist_of_not-IsFiniteMeasure λ p. n (p.1, p.0))
+          ∙ VectorMeasure.etv_dist_comm _ _
+        (ap i_sup (
+        (ap i_sup (
+        (EnnReal.add-lt-top.1 (measure-lt-top μ Set.univ, measure-lt-top ν Set.univ))
+        (λ a.
+        (λ h.
+        (λ h.
+        (λ h. sym (
+        (λ hμ.
+        (λ p.
+        (λ p.
+        etv_dist-eq-zero_iff)
+        Measure.to_signed_measure-eq-to_signed_measure_iff)
+        tv_dist_of_not-IsFiniteMeasure_left
+        λ _. ∞
+        λ a.
+        λ h. rw (etv_dist_of_not-IsFiniteMeasure h) (
+        λ n.
+        λ n. etv_dist_of_not-IsFiniteMeasure_left n ∙ sym (not-IsFiniteMeasure_iff.0 n)
+        λ n. rw (etv_dist_of_not-IsFiniteMeasure_left n, not-IsFiniteMeasure_iff.0 n,
+        λ n. rw (tv_dist_of_not-IsFiniteMeasure n) (add_nonneg tv_dist_nonneg tv_dist_nonneg)
+        λ p. etv_dist-lt-top μ ν ⦃fmμ = p.0⦄ ⦃fmν = p.1⦄)
+        ≡ etv_dist μ ν
+        ≡ tv_dist μ ν
+        ≡ VectorMeasure.etv_dist (Measure.to_signed_measure μ) (Measure.to_signed_measure ν)
+        ≡ ⨆ λ (P : Finpartition ⟮ Set.univ ∶ MeasurableSetᵖ ， MeasurableSet.univ ⟯).
+        ≡ ⨆ λ (P : Finpartition ⟮ Set.univ ∶ MeasurableSetᵖ ， MeasurableSet.univ ⟯).
+        ⦃h = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄
+      (hs : MeasurableSet s)
+      (λ h.
+      (μ ν : Measure 𝓧) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ → etv_dist μ ν < ∞
+      (μ ν : Measure 𝓧) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ → etv_dist μ ν ≢ ∞
+      (μ ν ξ : Measure 𝓧) ⦃fmν : IsFiniteMeasure ν⦄ → tv_dist μ ξ ≤ tv_dist μ ν + tv_dist ν ξ
+      add-eq-top, add-lt-top, sub-eq-top_iff, to_real-i_sup, to_real-sub_of_le
+      ap EnnReal.to_real (etv_dist_of_ge ⦃fmν = i⦄ hμν)
+      by_em (IsFiniteMeasure μ × IsFiniteMeasure ν)
+      by_em (IsFiniteMeasure μ × IsFiniteMeasure ν)
+      by_em (IsFiniteMeasure μ × IsFiniteMeasure ξ)
+      by_em (IsFiniteMeasure μ)
+      by_em (IsFiniteMeasure μ)
+      by_em (IsFiniteMeasure μ)
+      by_em (IsFiniteMeasure μ) (λ hμ. rw (etv_dist_self μ ⦃fmμ = hμ⦄) refl)
+      dite (IsFiniteMeasureᵖ μ ∧ᵖ IsFiniteMeasureᵖ ν)
+      etv_dist, etv_dist-eq-i_sup-Finpartition-enorm, etv_dist-eq-zero_iff,
+      etv_dist-restrict-add-compl, etv_dist-zero_right, etv_dist_comm, etv_dist_self,
+      etv_dist_triangle
+      fin : (κ : Measure 𝓧)
+      fin κ a b = IsFiniteMeasure.mk (
+      Iff.trans (VectorMeasure.etv_dist-eq-zero_iff _ _)
+      Iff.trans (λ h. or_elim h (λ a. a) λ b. absurd (etv_dist-ne-top μ ν b), or_inl)
+      let i : IsFiniteMeasure ν = IsFiniteMeasure.of_le μ hμν in
+      lt_of_le_of_lt etv_dist-le-add
+      NnReal.mk NnReal.to_real WithTop.rec_top_coe WithTop.untop_d ◌≤ᵖ◌
+      of_real, of_real-to_real, to_real-eq-zero_iff, to_real_nonneg
+      restrict-to_signed_measure
+      rw (dite-eq_left {h = _} (in_and (enc fmμ) (enc fmν)) {α = ℝ≥0∞}) refl
+      rw (etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = fmμ⦄ ⦃fmν = fmν⦄,
+      rw (etv_dist-eq-i_sup-Finpartition-enorm,
+      rw (← etv_dist-zero_right μ, ← etv_dist-zero_left ν) (etv_dist_triangle μ 𝟘 ν)
+      rw (← tv_dist-zero_right μ, ← tv_dist-zero_left ν) (tv_dist_triangle μ 𝟘 ν)
+      sym (EnnReal.to_real-add (etv_dist-ne-top _ _) (etv_dist-ne-top _ _))
+      to_signed_measure-eq-to_signed_measure_iff, to_signed_measure-zero
+      variation-to_signed_measure
+      WithTop.rec_top_coe WithTop.untop_d tv_dist
+      WithTop.untop_d tv_dist
+      {μ ν : Measure 𝓧} (h : ¬ (IsFiniteMeasure μ × IsFiniteMeasure ν)) → etv_dist μ ν ≡ ∞
+      {μ ν : Measure 𝓧} (h : ¬ (IsFiniteMeasure μ × IsFiniteMeasure ν)) → tv_dist μ ν ≡ 𝟘
+      {μ ν : Measure 𝓧} (h : ¬ IsFiniteMeasure μ) → etv_dist μ ν ≡ ∞
+      {μ ν : Measure 𝓧} (h : ¬ IsFiniteMeasure μ) → tv_dist μ ν ≡ 𝟘
+      {μ ν : Measure 𝓧} (h : ¬ IsFiniteMeasure ν) → etv_dist μ ν ≡ ∞
+      {μ ν : Measure 𝓧} (h : ¬ IsFiniteMeasure ν) → tv_dist μ ν ≡ 𝟘
+      {μ ν : Measure 𝓧} → etv_dist μ ν < ∞ ↔ IsFiniteMeasure μ × IsFiniteMeasure ν
+      {μ ν : Measure 𝓧} → etv_dist μ ν ≢ ∞ ↔ IsFiniteMeasure μ × IsFiniteMeasure ν
+      {μ ν : Measure 𝓧} → tv_dist μ ν ≤ Measure.real μ Set.univ + Measure.real ν Set.univ
+      {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+      {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+      {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+      {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ {s : Set 𝓧}
+      → EnnReal.of_real (tv_dist μ ν) ≡ etv_dist μ ν
+      → etv_dist (Measure.restrict μ s) (Measure.restrict ν s)
+      → etv_dist μ ν
+      → etv_dist μ ν
+      → etv_dist μ ν ≡ ⟦ μ ⟧ Set.univ - ⟦ ν ⟧ Set.univ
+      → etv_dist μ ν ≡ ⟦ ν ⟧ Set.univ - ⟦ μ ⟧ Set.univ
+      → etv_dist μ ν ≡ 𝟘 ↔ μ ≡ ν
+      → tv_dist (Measure.restrict μ s) (Measure.restrict ν s)
+      → tv_dist μ ν
+      → tv_dist μ ν ≡ Measure.real μ Set.univ - Measure.real ν Set.univ
+      → tv_dist μ ν ≡ Measure.real ν Set.univ - Measure.real μ Set.univ
+      → tv_dist μ ν ≡ 𝟘 ↔ μ ≡ ν
+      ∙ ap EnnReal.to_real (etv_dist-restrict-add-compl hs)
+      ∙ EnnReal.to_real-sub_of_le (Measure.le_iff'.0 hμν Set.univ) (measure-ne-top μ Set.univ)
     add_groups, basics, boolean_algebras, extended_reals, normed_groups, real_line
-use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
-from mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated use
-    MeasurableSet-Subtype-boolean_algebra
-from mathlib.MeasureTheory.Measure.Basic use measure-add-measure-compl
-from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-partial_order
-from mathlib.MeasureTheory.Measure.Module use Measure-has_zero
-from mathlib.MeasureTheory.Measure.Sub use Measure-has_sub
-from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
-    IsFiniteMeasure, IsFiniteMeasure-encodes, IsFiniteMeasure-mere, IsFiniteMeasureᵖ,
-    is_finite_measure_restrict, is_finite_measure_zero, measure-lt-top, measure-ne-top,
-    not-IsFiniteMeasure_iff
-use mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsFiniteMeasure
-from mathlib.Order.Partition.Finpartition use Finpartition, Finpartition-coded
-from mathlib.Prelude.Algebra use
     AddCommGroup-to_add_group, IsOrderedAddMonoid-to_add_left_mono, SubNegMonoid-to_sub, add_nonneg,
-    sub-zero, ∑∈, ∣◌∣
-from mathlib.Prelude.Analysis use
-    EnnReal-add_comm_monoid, EnnReal-linear_ordered_add_comm_monoid_with_top, Real-add_comm_group,
-    Real-normed_add_comm_group, SeminormedAddGroup-to_pseudo_metric_space, enorm-ne-top, norm,
-    to_real-enorm, ℝ, ℝ≥0∞, ∞, ‖◌‖, ‖◌‖ₑ
-from mathlib.Prelude.Base use
-    Coded, ap, by_em, dec, enc, eq-true, fun_ext, in_and, obtain, or_elim, or_inl, or_inr, refl,
-    sym, 𝟘, -◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
     And-decidable, CompleteLinearOrder-to_conditionally_complete_linear_order_bot,
+    Coded, ap, by_em, dec, enc, eq-true, fun_ext, in_and, obtain, or_elim, or_inl, or_inr, refl,
     ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
     ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
     ConditionallyCompleteLinearOrderBot-to_conditionally_complete_linear_order,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
     ConditionallyCompletePartialOrderSup-to_sup_set, OrderTop-to_top, Set, Set-has_compl, classical,
     dite, dite-eq_left, dite-eq_right, i_sup, ite-eq_left_of_eq-true, le-top, lt-top_iff_ne-top,
+    EnnReal-add_comm_monoid, EnnReal-linear_ordered_add_comm_monoid_with_top, Real-add_comm_group,
+    etv_dist_self, tv_dist_self, tv_dist-zero_right, tv_dist-zero_left, etv_dist-eq-zero_iff,
+    is_finite_measure_restrict, is_finite_measure_zero, measure-lt-top, measure-ne-top,
+    IsFiniteMeasure, IsFiniteMeasure-encodes, IsFiniteMeasure-mere, IsFiniteMeasureᵖ,
     lt_of_le_of_lt, lt_self_iff_false, ne_of_lt, ⊤, ◌ᶜ, ⟮◌∶◌，◌⟯, ⨆◌
-from mathlib.Prelude.Measure use
     MeasurableSet, MeasurableSetᵖ, MeasurableSpace, Measure, Measure-fun_like-coe, Measure⟬◌⟭
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod EnnReal where
+    MeasurableSet-Subtype-boolean_algebra
+    not-IsFiniteMeasure_iff
+    Real-normed_add_comm_group, SeminormedAddGroup-to_pseudo_metric_space, enorm-ne-top, norm,
+    sub-zero, ∑∈, ∣◌∣
+    sym, 𝟘, -◌, ◌+◌, ◌-◌, ◌<◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    to_real-enorm, ℝ, ℝ≥0∞, ∞, ‖◌‖, ‖◌‖ₑ
+    tv_dist-eq-zero_iff)
+    where
+  -- If one of the measures is not finite, it is defined to be `∞`.
+  -- If one of the measures is not finite, it is equal to `𝟘`.
+  -- Total variation distance between two finite measures, with value in `ℝ`.
+  -- Total variation distance between two finite measures, with value in `ℝ≥0∞`.
+  etv_dist =
+  etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ⦄ ⦃fmν⦄ =
+  etv_dist-eq-i_sup-Finpartition-enorm ⦃fmμ⦄ ⦃fmν⦄ =
+  etv_dist-eq-zero_iff = rw etv_dist-eq-etv_dist-to_signed_measure (
+  etv_dist-le-add {μ} {ν} =
+  etv_dist-lt-top μ ν =
+  etv_dist-lt-top_iff {μ} {ν} =
+  etv_dist-ne-top μ ν = ne_of_lt (etv_dist-lt-top μ ν)
+  etv_dist-ne-top_iff = Iff.trans (Iff.symm lt-top_iff_ne-top) etv_dist-lt-top_iff
+  etv_dist-restrict-add-compl {μ} {ν} {s} hs =
+  etv_dist-zero_left ν = etv_dist_comm 𝟘 ν ∙ etv_dist-zero_right ν
+  etv_dist-zero_right μ =
+  etv_dist_comm μ ν =
+  etv_dist_of_ge {μ} {ν} hμν =
+  etv_dist_of_le {μ} {ν} hμν = rw (etv_dist_comm μ ν, etv_dist_of_ge hμν)
+  etv_dist_of_not-IsFiniteMeasure h = rw (dite-eq_right λ c. h (dec (c ⬝₀), dec (c ⬝₁)))
+  etv_dist_of_not-IsFiniteMeasure_left h = etv_dist_of_not-IsFiniteMeasure λ p. h p.0
+  etv_dist_of_not-IsFiniteMeasure_right h = etv_dist_of_not-IsFiniteMeasure λ p. h p.1
+  etv_dist_self μ = rw (etv_dist-eq-etv_dist-to_signed_measure, VectorMeasure.etv_dist_self)
+  etv_dist_triangle μ ν ξ =
+  of_real-tv_dist μ ν = EnnReal.of_real-to_real (etv_dist-ne-top μ ν)
+  pub etv_dist-eq-etv_dist-to_signed_measure :
+  pub etv_dist-eq-i_sup-Finpartition-enorm :
+  pub etv_dist-eq-zero_iff : {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+  pub etv_dist-le-add : {μ ν : Measure 𝓧} → etv_dist μ ν ≤ ⟦ μ ⟧ Set.univ + ⟦ ν ⟧ Set.univ
+  pub etv_dist-lt-top :
+  pub etv_dist-lt-top_iff :
+  pub etv_dist-ne-top :
+  pub etv_dist-ne-top_iff :
+  pub etv_dist-restrict-add-compl : {μ ν : Measure 𝓧} {s : Set 𝓧} (hs : MeasurableSet s)
+  pub etv_dist-zero_left : (ν : Measure 𝓧) → etv_dist 𝟘 ν ≡ ⟦ ν ⟧ Set.univ
+  pub etv_dist-zero_right : (μ : Measure 𝓧) → etv_dist μ 𝟘 ≡ ⟦ μ ⟧ Set.univ
+  pub etv_dist_comm : (μ ν : Measure 𝓧) → etv_dist μ ν ≡ etv_dist ν μ
+  pub etv_dist_of_ge : {μ ν : Measure 𝓧} ⦃fmν : IsFiniteMeasure ν⦄ (hμν : ν ≤ μ)
+  pub etv_dist_of_le : {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ (hμν : μ ≤ ν)
+  pub etv_dist_of_not-IsFiniteMeasure :
+  pub etv_dist_of_not-IsFiniteMeasure_left :
+  pub etv_dist_of_not-IsFiniteMeasure_right :
+  pub etv_dist_self : (μ : Measure 𝓧) ⦃fmμ : IsFiniteMeasure μ⦄ → etv_dist μ μ ≡ 𝟘
+  pub etv_dist_triangle : (μ ν ξ : Measure 𝓧) → etv_dist μ ξ ≤ etv_dist μ ν + etv_dist ν ξ
   pub from mathlib.Basic.EnnReal.Basic.EnnReal use
-      of_real, of_real-to_real, to_real-eq-zero_iff, to_real_nonneg
   pub from mathlib.Basic.EnnReal.BigOperators.EnnReal use sum-eq-top, to_real-sum
   pub from mathlib.Basic.EnnReal.Operations.EnnReal use
-      add-eq-top, add-lt-top, sub-eq-top_iff, to_real-i_sup, to_real-sub_of_le
   pub from mathlib.Basic.EnnReal.Real.EnnReal use to_real-add, to_real_mono
-  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real, to_nn_real, to_real
-mod Measure where
   pub from mathlib.MeasureTheory.Measure.CompleteLattice.Measure use le_iff'
   pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict
   pub from mathlib.MeasureTheory.Measure.Sub.Measure use is_finite_measure_sub, sub_apply
   pub from mathlib.MeasureTheory.VectorMeasure.Operations.Measure use
-      to_signed_measure-eq-to_signed_measure_iff, to_signed_measure-zero
+  pub from mathlib.MeasureTheory.VectorMeasure.Operations.VectorMeasure use
+  pub from mathlib.MeasureTheory.VectorMeasure.TotalVariation.VectorMeasure use
   pub from mathlib.MeasureTheory.VectorMeasure.Variation.Basic.Measure use
-      variation-to_signed_measure
+  pub of_real-tv_dist : (μ ν : Measure 𝓧) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+  pub tv_dist-eq-i_sup-Finpartition-abs :
+  pub tv_dist-eq-zero_iff : {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
+  pub tv_dist-le-add :
+  pub tv_dist-restrict-add-compl :
+  pub tv_dist-zero_left : (ν : Measure 𝓧) → tv_dist 𝟘 ν ≡ Measure.real ν Set.univ
+  pub tv_dist-zero_right : (μ : Measure 𝓧) → tv_dist μ 𝟘 ≡ Measure.real μ Set.univ
+  pub tv_dist_comm : (μ ν : Measure 𝓧) → tv_dist μ ν ≡ tv_dist ν μ
+  pub tv_dist_nonneg : {μ ν : Measure 𝓧} → 𝟘 ≤ tv_dist μ ν
+  pub tv_dist_of_ge : {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ (hμν : ν ≤ μ)
+  pub tv_dist_of_le : {μ ν : Measure 𝓧} ⦃fmν : IsFiniteMeasure ν⦄ (hμν : μ ≤ ν)
+  pub tv_dist_of_not-IsFiniteMeasure :
+  pub tv_dist_of_not-IsFiniteMeasure_left :
+  pub tv_dist_of_not-IsFiniteMeasure_right :
+  pub tv_dist_self : (μ : Measure 𝓧) → tv_dist μ μ ≡ 𝟘
+  pub tv_dist_triangle :
+  tv_dist = EnnReal.to_real etv_dist
+  tv_dist-eq-i_sup-Finpartition-abs {μ} {ν} =
+  tv_dist-eq-zero_iff {μ} {ν} = Iff.trans (EnnReal.to_real-eq-zero_iff (etv_dist μ ν)) (
+  tv_dist-le-add {μ} {ν} =
+  tv_dist-restrict-add-compl hs =
+  tv_dist-zero_left ν = ap EnnReal.to_real (etv_dist-zero_left ν)
+  tv_dist-zero_right μ = ap EnnReal.to_real (etv_dist-zero_right μ)
+  tv_dist_comm μ ν = ap EnnReal.to_real (etv_dist_comm μ ν)
+  tv_dist_nonneg = EnnReal.to_real_nonneg
+  tv_dist_of_ge {μ} {ν} hμν =
+  tv_dist_of_le {μ} {ν} hμν = tv_dist_comm μ ν ∙ tv_dist_of_ge hμν
+  tv_dist_of_not-IsFiniteMeasure h = rw (etv_dist_of_not-IsFiniteMeasure h) refl
+  tv_dist_of_not-IsFiniteMeasure_left h = tv_dist_of_not-IsFiniteMeasure λ p. h p.0
+  tv_dist_of_not-IsFiniteMeasure_right h = tv_dist_of_not-IsFiniteMeasure λ p. h p.1
+  tv_dist_self μ =
+  tv_dist_triangle μ ν ξ =
+  unfoldable pub etv_dist : ℝ≥0∞
+  unfoldable pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_nn_real, to_nn_real, to_real
   unfoldable pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use real
   unfoldable pub from mathlib.MeasureTheory.VectorMeasure.Operations.Measure use to_signed_measure
-mod VectorMeasure where
-  pub from mathlib.MeasureTheory.VectorMeasure.Operations.VectorMeasure use
-      restrict-to_signed_measure
-  pub from mathlib.MeasureTheory.VectorMeasure.TotalVariation.VectorMeasure use
-      etv_dist, etv_dist-eq-i_sup-Finpartition-enorm, etv_dist-eq-zero_iff,
-      etv_dist-restrict-add-compl, etv_dist-zero_right, etv_dist_comm, etv_dist_self,
-      etv_dist_triangle
-mod WithTop where
   unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe
   unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
-
-mod _ {ℓ} {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ {m𝓧 : MeasurableSpace 𝓧} (μ ν : Measure⟬ m𝓧 ⟭) where
-  -- Total variation distance between two finite measures, with value in `ℝ≥0∞`.
-  -- If one of the measures is not finite, it is defined to be `∞`.
-  unfoldable pub etv_dist : ℝ≥0∞
-  etv_dist =
-      dite (IsFiniteMeasureᵖ μ ∧ᵖ IsFiniteMeasureᵖ ν)
-        ⦃h = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄
-        (λ h.
-          VectorMeasure.etv_dist (Measure.to_signed_measure μ ⦃hμ = dec (h ⬝₀)⦄)
-            (Measure.to_signed_measure ν ⦃hμ = dec (h ⬝₁)⦄))
-        λ _. ∞
-
-  -- Total variation distance between two finite measures, with value in `ℝ`.
-  -- If one of the measures is not finite, it is equal to `𝟘`.
   unfoldable pub tv_dist : ℝ
-  tv_dist = EnnReal.to_real etv_dist
-
-mod _ {ℓ} {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄ where
-  pub etv_dist-eq-etv_dist-to_signed_measure :
-      {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-      → etv_dist μ ν
-        ≡ VectorMeasure.etv_dist (Measure.to_signed_measure μ) (Measure.to_signed_measure ν)
-  unfolding etv_dist
-  etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ⦄ ⦃fmν⦄ =
-      rw (dite-eq_left {h = _} (in_and (enc fmμ) (enc fmν)) {α = ℝ≥0∞}) refl
-
-  pub etv_dist_of_not-IsFiniteMeasure :
-      {μ ν : Measure 𝓧} (h : ¬ (IsFiniteMeasure μ × IsFiniteMeasure ν)) → etv_dist μ ν ≡ ∞
-  unfolding etv_dist
-  etv_dist_of_not-IsFiniteMeasure h = rw (dite-eq_right λ c. h (dec (c ⬝₀), dec (c ⬝₁)))
-
-  pub etv_dist_of_not-IsFiniteMeasure_left :
-      {μ ν : Measure 𝓧} (h : ¬ IsFiniteMeasure μ) → etv_dist μ ν ≡ ∞
-  etv_dist_of_not-IsFiniteMeasure_left h = etv_dist_of_not-IsFiniteMeasure λ p. h p.0
-
-  pub etv_dist_of_not-IsFiniteMeasure_right :
-      {μ ν : Measure 𝓧} (h : ¬ IsFiniteMeasure ν) → etv_dist μ ν ≡ ∞
-  etv_dist_of_not-IsFiniteMeasure_right h = etv_dist_of_not-IsFiniteMeasure λ p. h p.1
-
-  pub etv_dist_comm : (μ ν : Measure 𝓧) → etv_dist μ ν ≡ etv_dist ν μ
-  etv_dist_comm μ ν =
-      by_em (IsFiniteMeasure μ × IsFiniteMeasure ν)
-        (λ p.
-          etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = p.0⦄ ⦃fmν = p.1⦄
-          ∙ VectorMeasure.etv_dist_comm _ _
-          ∙ sym (etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = p.1⦄ ⦃fmν = p.0⦄))
-        λ n.
-          etv_dist_of_not-IsFiniteMeasure n
-          ∙ sym (etv_dist_of_not-IsFiniteMeasure λ p. n (p.1, p.0))
-
-  pub etv_dist-zero_right : (μ : Measure 𝓧) → etv_dist μ 𝟘 ≡ ⟦ μ ⟧ Set.univ
-  etv_dist-zero_right μ =
-      by_em (IsFiniteMeasure μ)
-        (λ p.
-          etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = p⦄
-          ∙ rw (Measure.to_signed_measure-zero {α = 𝓧},
-              VectorMeasure.etv_dist-zero_right {𝓧 = 𝓧} {M = ℝ},
-              Measure.variation-to_signed_measure))
-        λ n. etv_dist_of_not-IsFiniteMeasure_left n ∙ sym (not-IsFiniteMeasure_iff.0 n)
-
-  pub etv_dist-zero_left : (ν : Measure 𝓧) → etv_dist 𝟘 ν ≡ ⟦ ν ⟧ Set.univ
-  etv_dist-zero_left ν = etv_dist_comm 𝟘 ν ∙ etv_dist-zero_right ν
-
-  pub etv_dist_triangle : (μ ν ξ : Measure 𝓧) → etv_dist μ ξ ≤ etv_dist μ ν + etv_dist ν ξ
-  etv_dist_triangle μ ν ξ =
-      by_em (IsFiniteMeasure μ)
-        (λ a.
-          by_em (IsFiniteMeasure ν)
-            (λ b.
-              by_em (IsFiniteMeasure ξ)
-                (λ c.
-                  rw (etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = a⦄ ⦃fmν = c⦄,
-                      etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = a⦄ ⦃fmν = b⦄,
-                      etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = b⦄ ⦃fmν = c⦄)
-                    (VectorMeasure.etv_dist_triangle _ _ _))
-                λ c.
-                  rw (etv_dist_of_not-IsFiniteMeasure_right c,
-                      etv_dist_of_not-IsFiniteMeasure_right c, add-top {α = ℝ≥0∞})
-                    le-top)
-            λ b. rw (etv_dist_of_not-IsFiniteMeasure_right b, top-add {α = ℝ≥0∞}) le-top)
-        λ a.
-          rw (etv_dist_of_not-IsFiniteMeasure_left a, etv_dist_of_not-IsFiniteMeasure_left a,
-              top-add {α = ℝ≥0∞})
-            le-top
-
-  pub etv_dist-le-add : {μ ν : Measure 𝓧} → etv_dist μ ν ≤ ⟦ μ ⟧ Set.univ + ⟦ ν ⟧ Set.univ
-  etv_dist-le-add {μ} {ν} =
-      rw (← etv_dist-zero_right μ, ← etv_dist-zero_left ν) (etv_dist_triangle μ 𝟘 ν)
-
-  pub etv_dist-lt-top :
-      (μ ν : Measure 𝓧) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ → etv_dist μ ν < ∞
-  etv_dist-lt-top μ ν =
-      lt_of_le_of_lt etv_dist-le-add
-        (EnnReal.add-lt-top.1 (measure-lt-top μ Set.univ, measure-lt-top ν Set.univ))
-
-  pub etv_dist-ne-top :
-      (μ ν : Measure 𝓧) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ → etv_dist μ ν ≢ ∞
-  etv_dist-ne-top μ ν = ne_of_lt (etv_dist-lt-top μ ν)
-
-  pub etv_dist-lt-top_iff :
-      {μ ν : Measure 𝓧} → etv_dist μ ν < ∞ ↔ IsFiniteMeasure μ × IsFiniteMeasure ν
-  etv_dist-lt-top_iff {μ} {ν} =
-      (λ h.
-          by_em (IsFiniteMeasure μ × IsFiniteMeasure ν) (λ p. p)
-            λ n. absurd ((lt_self_iff_false ⊤).0 (rw (etv_dist_of_not-IsFiniteMeasure n) at h)),
-        λ p. etv_dist-lt-top μ ν ⦃fmμ = p.0⦄ ⦃fmν = p.1⦄)
-
-  pub etv_dist-ne-top_iff :
-      {μ ν : Measure 𝓧} → etv_dist μ ν ≢ ∞ ↔ IsFiniteMeasure μ × IsFiniteMeasure ν
-  etv_dist-ne-top_iff = Iff.trans (Iff.symm lt-top_iff_ne-top) etv_dist-lt-top_iff
-
-  pub etv_dist-eq-i_sup-Finpartition-enorm :
-      {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-      → etv_dist μ ν
-        ≡ ⨆ λ (P : Finpartition ⟮ Set.univ ∶ MeasurableSetᵖ ， MeasurableSet.univ ⟯).
-          ∑∈ P.parts λ p. ‖ Measure.real μ p.0 - Measure.real ν p.0 ‖ₑ
-  unfolding DFunLike.coe Measure.to_signed_measure
-  etv_dist-eq-i_sup-Finpartition-enorm ⦃fmμ⦄ ⦃fmν⦄ =
-      rw (etv_dist-eq-etv_dist-to_signed_measure ⦃fmμ = fmμ⦄ ⦃fmν = fmν⦄,
-          VectorMeasure.etv_dist-eq-i_sup-Finpartition-enorm {𝓧 = 𝓧} {M = ℝ})
-        (ap i_sup (
-          fun_ext λ P. Finset.sum_congr refl λ s _.
-            ap (λ (y : ℝ). ‖ y ‖ₑ)
-              (rw (ite-eq_left_of_eq-true _ _ (eq-true s.1),
-                ite-eq_left_of_eq-true _ _ (eq-true s.1)))))
-
-  pub etv_dist_self : (μ : Measure 𝓧) ⦃fmμ : IsFiniteMeasure μ⦄ → etv_dist μ μ ≡ 𝟘
-  etv_dist_self μ = rw (etv_dist-eq-etv_dist-to_signed_measure, VectorMeasure.etv_dist_self)
-
-  pub etv_dist-eq-zero_iff : {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-      → etv_dist μ ν ≡ 𝟘 ↔ μ ≡ ν
-  etv_dist-eq-zero_iff = rw etv_dist-eq-etv_dist-to_signed_measure (
-      Iff.trans (VectorMeasure.etv_dist-eq-zero_iff _ _)
-        Measure.to_signed_measure-eq-to_signed_measure_iff)
-
-  pub etv_dist-restrict-add-compl : {μ ν : Measure 𝓧} {s : Set 𝓧} (hs : MeasurableSet s)
-      → etv_dist (Measure.restrict μ s) (Measure.restrict ν s)
-          + etv_dist (Measure.restrict μ (s ᶜ)) (Measure.restrict ν (s ᶜ))
-        ≡ etv_dist μ ν
-  etv_dist-restrict-add-compl {μ} {ν} {s} hs =
-      by_em (IsFiniteMeasure μ × IsFiniteMeasure ν)
-        (λ h. sym (
-          rw (etv_dist-eq-etv_dist-to_signed_measure {μ = μ} {ν = ν} ⦃fmμ = h.0⦄ ⦃fmν = h.1⦄,
-            ← VectorMeasure.etv_dist-restrict-add-compl hs,
-            VectorMeasure.restrict-to_signed_measure ⦃fmμ = h.0⦄ hs,
-            VectorMeasure.restrict-to_signed_measure ⦃fmμ = h.1⦄ hs,
-            VectorMeasure.restrict-to_signed_measure {α = 𝓧} ⦃fmμ = h.0⦄ (MeasurableSet.compl hs),
-            VectorMeasure.restrict-to_signed_measure {α = 𝓧} ⦃fmμ = h.1⦄ (MeasurableSet.compl hs),
-            ← etv_dist-eq-etv_dist-to_signed_measure, ← etv_dist-eq-etv_dist-to_signed_measure)))
-        λ h. rw (etv_dist_of_not-IsFiniteMeasure h) (
-          EnnReal.add-eq-top.1 (
-            by_em (etv_dist (Measure.restrict μ s) (Measure.restrict ν s) ≡ ⊤) or_inl λ n1.
-              by_em (etv_dist (Measure.restrict μ (s ᶜ)) (Measure.restrict ν (s ᶜ)) ≡ ⊤) or_inr
-                λ n2. absurd (
-                  h (fin μ (etv_dist-ne-top_iff.0 n1).0 (etv_dist-ne-top_iff.0 n2).0,
-                    fin ν (etv_dist-ne-top_iff.0 n1).1 (etv_dist-ne-top_iff.0 n2).1))))
-    where
-      fin : (κ : Measure 𝓧)
-          → IsFiniteMeasure (Measure.restrict κ s)
-          → IsFiniteMeasure (Measure.restrict κ (s ᶜ))
-          → IsFiniteMeasure κ
-      fin κ a b = IsFiniteMeasure.mk (
-          lt-top_iff_ne-top.1 λ e.
-            or_elim (EnnReal.add-eq-top.0 (measure-add-measure-compl hs ∙ e))
-              (IsFiniteMeasure.restrict.0 a) (IsFiniteMeasure.restrict.0 b))
-
-  pub etv_dist_of_ge : {μ ν : Measure 𝓧} ⦃fmν : IsFiniteMeasure ν⦄ (hμν : ν ≤ μ)
-      → etv_dist μ ν ≡ ⟦ μ ⟧ Set.univ - ⟦ ν ⟧ Set.univ
   unfolding DFunLike.coe EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real Measure.real
-      NnReal.mk NnReal.to_real WithTop.rec_top_coe WithTop.untop_d ◌≤ᵖ◌
-  etv_dist_of_ge {μ} {ν} hμν =
-      by_em (IsFiniteMeasure μ)
-        (λ hμ.
-          rw (← Measure.sub_apply MeasurableSet.univ hμν, ← etv_dist-zero_right (μ - ν),
-              etv_dist-eq-i_sup-Finpartition-enorm ⦃fmμ = hμ⦄,
-              etv_dist-eq-i_sup-Finpartition-enorm ⦃fmμ = Measure.is_finite_measure_sub ⦃fmμ = hμ⦄⦄)
-            (ap i_sup (
-              fun_ext λ P. Finset.sum_congr refl λ p _.
-                ap (λ (y : ℝ). ‖ y ‖ₑ)
-                  (rw (sub-zero {G = ℝ} (Measure.real (μ - ν) p.0), Measure.sub_apply p.1 hμν,
-                    EnnReal.to_real-sub_of_le (dec (hμν ⬝ p.0))
-                      (measure-ne-top μ ⦃fmμ = hμ⦄ p.0))))))
-        λ n. rw (etv_dist_of_not-IsFiniteMeasure_left n, not-IsFiniteMeasure_iff.0 n,
-          EnnReal.sub-eq-top_iff.1 (refl, measure-ne-top ν Set.univ))
-
-  pub etv_dist_of_le : {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ (hμν : μ ≤ ν)
-      → etv_dist μ ν ≡ ⟦ ν ⟧ Set.univ - ⟦ μ ⟧ Set.univ
-  etv_dist_of_le {μ} {ν} hμν = rw (etv_dist_comm μ ν, etv_dist_of_ge hμν)
-
-  pub tv_dist_nonneg : {μ ν : Measure 𝓧} → 𝟘 ≤ tv_dist μ ν
-  unfolding tv_dist
-  tv_dist_nonneg = EnnReal.to_real_nonneg
-
-  pub tv_dist_of_not-IsFiniteMeasure :
-      {μ ν : Measure 𝓧} (h : ¬ (IsFiniteMeasure μ × IsFiniteMeasure ν)) → tv_dist μ ν ≡ 𝟘
-  unfolding EnnReal.to_nn_real EnnReal.to_real NnReal.mk NnReal.to_real WithTop.rec_top_coe
-      WithTop.untop_d tv_dist
-  tv_dist_of_not-IsFiniteMeasure h = rw (etv_dist_of_not-IsFiniteMeasure h) refl
-
-  pub tv_dist_of_not-IsFiniteMeasure_left :
-      {μ ν : Measure 𝓧} (h : ¬ IsFiniteMeasure μ) → tv_dist μ ν ≡ 𝟘
-  tv_dist_of_not-IsFiniteMeasure_left h = tv_dist_of_not-IsFiniteMeasure λ p. h p.0
-
-  pub tv_dist_of_not-IsFiniteMeasure_right :
-      {μ ν : Measure 𝓧} (h : ¬ IsFiniteMeasure ν) → tv_dist μ ν ≡ 𝟘
-  tv_dist_of_not-IsFiniteMeasure_right h = tv_dist_of_not-IsFiniteMeasure λ p. h p.1
-
-  pub of_real-tv_dist : (μ ν : Measure 𝓧) ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-      → EnnReal.of_real (tv_dist μ ν) ≡ etv_dist μ ν
-  unfolding tv_dist
-  of_real-tv_dist μ ν = EnnReal.of_real-to_real (etv_dist-ne-top μ ν)
-
-  pub tv_dist-eq-i_sup-Finpartition-abs :
-      {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-      → tv_dist μ ν
-        ≡ ⨆ λ (P : Finpartition ⟮ Set.univ ∶ MeasurableSetᵖ ， MeasurableSet.univ ⟯).
-          ∑∈ P.parts λ p. ∣ Measure.real μ p.0 - Measure.real ν p.0 ∣
-  unfolding tv_dist norm
-  tv_dist-eq-i_sup-Finpartition-abs {μ} {ν} =
-      rw (etv_dist-eq-i_sup-Finpartition-enorm,
-          EnnReal.to_real-i_sup
-            λ i e. obtain (EnnReal.sum-eq-top.0 e) λ a t. enorm-ne-top {E = ℝ} t.1)
-        (ap i_sup (
-          fun_ext λ P. rw (EnnReal.to_real-sum λ a _. enorm-ne-top {E = ℝ}) (
-            Finset.sum_congr refl λ p _.
-              rw (to_real-enorm {E = ℝ} ((Measure.real μ p.0) - (Measure.real ν p.0))) refl)))
-
-  pub tv_dist_self : (μ : Measure 𝓧) → tv_dist μ μ ≡ 𝟘
+  unfolding DFunLike.coe Measure.to_signed_measure
   unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real NnReal.mk NnReal.to_real
-      WithTop.rec_top_coe WithTop.untop_d tv_dist
-  tv_dist_self μ =
-      by_em (IsFiniteMeasure μ) (λ hμ. rw (etv_dist_self μ ⦃fmμ = hμ⦄) refl)
-        tv_dist_of_not-IsFiniteMeasure_left
-
-  pub tv_dist-eq-zero_iff : {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄
-      → tv_dist μ ν ≡ 𝟘 ↔ μ ≡ ν
-  unfolding tv_dist
-  tv_dist-eq-zero_iff {μ} {ν} = Iff.trans (EnnReal.to_real-eq-zero_iff (etv_dist μ ν)) (
-      Iff.trans (λ h. or_elim h (λ a. a) λ b. absurd (etv_dist-ne-top μ ν b), or_inl)
-        etv_dist-eq-zero_iff)
-
-  pub tv_dist_comm : (μ ν : Measure 𝓧) → tv_dist μ ν ≡ tv_dist ν μ
-  unfolding tv_dist
-  tv_dist_comm μ ν = ap EnnReal.to_real (etv_dist_comm μ ν)
-
-  pub tv_dist_triangle :
-      (μ ν ξ : Measure 𝓧) ⦃fmν : IsFiniteMeasure ν⦄ → tv_dist μ ξ ≤ tv_dist μ ν + tv_dist ν ξ
-  unfolding tv_dist
-  tv_dist_triangle μ ν ξ =
-      by_em (IsFiniteMeasure μ × IsFiniteMeasure ξ)
-        (λ h.
-          rw
-            (← EnnReal.to_real-add (etv_dist-ne-top μ ν ⦃fmμ = h.0⦄)
-              (etv_dist-ne-top ν ξ ⦃fmν = h.1⦄))
-            (EnnReal.to_real_mono
-              (λ e.
-                or_elim (EnnReal.add-eq-top.0 e) (etv_dist-ne-top μ ν ⦃fmμ = h.0⦄)
-                  (etv_dist-ne-top ν ξ ⦃fmν = h.1⦄))
-              (etv_dist_triangle μ ν ξ)))
-        λ n. rw (tv_dist_of_not-IsFiniteMeasure n) (add_nonneg tv_dist_nonneg tv_dist_nonneg)
-
-  pub tv_dist-zero_right : (μ : Measure 𝓧) → tv_dist μ 𝟘 ≡ Measure.real μ Set.univ
+  unfolding EnnReal.to_nn_real EnnReal.to_real NnReal.mk NnReal.to_real WithTop.rec_top_coe
+  unfolding etv_dist
+  unfolding etv_dist
   unfolding Measure.real tv_dist
-  tv_dist-zero_right μ = ap EnnReal.to_real (etv_dist-zero_right μ)
-
-  pub tv_dist-zero_left : (ν : Measure 𝓧) → tv_dist 𝟘 ν ≡ Measure.real ν Set.univ
   unfolding Measure.real tv_dist
-  tv_dist-zero_left ν = ap EnnReal.to_real (etv_dist-zero_left ν)
-
-  pub tv_dist-restrict-add-compl :
-      {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ ⦃fmν : IsFiniteMeasure ν⦄ {s : Set 𝓧}
-      (hs : MeasurableSet s)
-      → tv_dist (Measure.restrict μ s) (Measure.restrict ν s)
-          + tv_dist (Measure.restrict μ (s ᶜ)) (Measure.restrict ν (s ᶜ))
-        ≡ tv_dist μ ν
+  unfolding Measure.real tv_dist
   unfolding tv_dist
-  tv_dist-restrict-add-compl hs =
-      sym (EnnReal.to_real-add (etv_dist-ne-top _ _) (etv_dist-ne-top _ _))
-      ∙ ap EnnReal.to_real (etv_dist-restrict-add-compl hs)
-
-  pub tv_dist_of_ge : {μ ν : Measure 𝓧} ⦃fmμ : IsFiniteMeasure μ⦄ (hμν : ν ≤ μ)
-      → tv_dist μ ν ≡ Measure.real μ Set.univ - Measure.real ν Set.univ
-  unfolding Measure.real tv_dist
-  tv_dist_of_ge {μ} {ν} hμν =
-      let i : IsFiniteMeasure ν = IsFiniteMeasure.of_le μ hμν in
-      ap EnnReal.to_real (etv_dist_of_ge ⦃fmν = i⦄ hμν)
-      ∙ EnnReal.to_real-sub_of_le (Measure.le_iff'.0 hμν Set.univ) (measure-ne-top μ Set.univ)
-
-  pub tv_dist_of_le : {μ ν : Measure 𝓧} ⦃fmν : IsFiniteMeasure ν⦄ (hμν : μ ≤ ν)
-      → tv_dist μ ν ≡ Measure.real ν Set.univ - Measure.real μ Set.univ
-  tv_dist_of_le {μ} {ν} hμν = tv_dist_comm μ ν ∙ tv_dist_of_ge hμν
-
-  pub tv_dist-le-add :
-      {μ ν : Measure 𝓧} → tv_dist μ ν ≤ Measure.real μ Set.univ + Measure.real ν Set.univ
-  tv_dist-le-add {μ} {ν} =
-      rw (← tv_dist-zero_right μ, ← tv_dist-zero_left ν) (tv_dist_triangle μ 𝟘 ν)
-
+  unfolding tv_dist
+  unfolding tv_dist
+  unfolding tv_dist
+  unfolding tv_dist
+  unfolding tv_dist
+  unfolding tv_dist norm
+--
+--
+--
+--
+--
+--
+--
+--   defined to be `∞`, and it is finite otherwise (see `etv_dist-lt-top_iff`).
+--   distance between finite measures is a distance.
+--   measures. This distance takes values in `ℝ≥0∞`. If one of the measures is not finite, it is
+--   the whole space of the variation of `μ - ν`, in which both measures are seen as signed
+--   underlying `etv_dist μ ν`. It is equal to `𝟘` if one of the measures is not finite.
+-- # Total variation distance
+-- ## Main definitions
+-- ## Main statements
+-- * `etv_dist μ ν`: total variation distance between two finite measures, defined as the value on
+-- * `tv_dist μ ν`: total variation distance between two finite measures, defined as the real number
+-- * `tv_dist_self`, `tv_dist-eq-zero_iff`, `tv_dist_comm`, `tv_dist_triangle`: the total variation
+-- Authors: Rémy Degenne
+-- Copyright (c) 2026 Rémy Degenne. All rights reserved.
+-- distance between the corresponding signed measures.
+-- Modified by Anthropic, 2026-12-13
+-- Note that with this definition, the total variation distance between probability measures takes
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- so that it takes values in [0, 1].
+-- Some authors prefer to define the total variation distance as half of the value defined here,
+-- values in [0, 2].
+-- We define the total variation distance between two finite measures, as the vector total variation
 -- ── rulesets
+from mathlib.Algebra.Order.AddGroupWithTop use add-top, top-add
+from mathlib.Instances.Parts.Analysis use
+from mathlib.MeasureTheory.MeasurableSpace.MeasurablyGenerated use
+from mathlib.MeasureTheory.Measure.Basic use measure-add-measure-compl
+from mathlib.MeasureTheory.Measure.CompleteLattice use Measure-partial_order
+from mathlib.MeasureTheory.Measure.Module use Measure-has_zero
+from mathlib.MeasureTheory.Measure.Sub use Measure-has_sub
+from mathlib.MeasureTheory.Measure.Typeclasses.Finite use
+from mathlib.Order.Partition.Finpartition use Finpartition, Finpartition-coded
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Measure use
+from std.Logic use ◌≢◌
+mod _ {ℓ} {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ {m𝓧 : MeasurableSpace 𝓧} (μ ν : Measure⟬ m𝓧 ⟭) where
+mod _ {ℓ} {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ ⦃m𝓧 : MeasurableSpace 𝓧⦄ where
+mod EnnReal where
+mod Measure where
+mod VectorMeasure where
+mod WithTop where
 pub ruleset simps = (tv_dist_nonneg, etv_dist-zero_right, etv_dist-zero_left, etv_dist-ne-top,
-    etv_dist_self, tv_dist_self, tv_dist-zero_right, tv_dist-zero_left, etv_dist-eq-zero_iff,
-    tv_dist-eq-zero_iff)
+use mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.NnReal.Defs.NnReal
+use mathlib.Core.Prelude.And
+use mathlib.Data.Set.Defs.Set
+use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
+use mathlib.MeasureTheory.Measure.Typeclasses.Finite.IsFiniteMeasure
+use std.Logic.Iff

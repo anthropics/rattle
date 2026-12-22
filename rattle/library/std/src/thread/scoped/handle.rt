@@ -1,71 +1,71 @@
+
+
+
+
+
+
+
+
+
+
+
+        ensures { result ≡ Err work }
+        ensures { result ≡ Ok child }
+        ensures { result ≡ self }
+        ensures* { specs.thread.fulfilling (λ ends. Self-source.decode ends self-model) result-model }
+        Err(work)
+        held
+        held.into_joiner()
+        let ScopedJoinHandle { held, env: _ } = self;
+        let ScopedJoinHandle { held, env: _ } = self;
+        Ok(ScopedJoinHandle { held: Held { joiner: Some(child), claim }, env: PhantomData })
+        panics_only_if { (value : T) × T-Drop.drop-allows this-call value panic };
+        panics_only_if { ⊥ }
+        panics_only_if { ⊥ }
+        panics_only_if { ⊥ }
+        panics_only_if { ⊥ }
+        self.held.claim.is_last()
+        self.into_child().join()
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    /// It waits for the thread's closure, but not for its thread locals to be dropped.
+    env: PhantomData<&'env ()>,
+    fn drop(&mut self)
+    fn into_child(self) -> Joiner<T>
+    ghost can_join: { held.joiner ≢ None },
+    ghost ScopedJoinHandle = { λ held _. specs.thread.or_any held.joiner };
+    ghost Value = { specs.thread.Handle };
+    held: Held<T>,
+    pub fn is_finished(&self) -> bool {
+    pub fn join(self) -> T
+    pub(in crate::thread) fn into_held(self) -> Held<T> {
+    pub(super) fn refused<F>(work: F, _mine: Claim<T>, _theirs: Claim<T>) -> Result<Self, F>
+    pub(super) fn started<F>(child: Joiner<T>, claim: Claim<T>) -> Result<Self, F>
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
+/// It needn't be joined, since the end of the scope waits for its thread.
+/// Whichever of the handle and its thread goes last drops a result that nobody took.
+impl<'env, T: Drop> Drop for ScopedJoinHandle<'env, T> {
+impl<'env, T: Drop> ScopedJoinHandle<'env, T> {
+impl<'env, T> Model for ScopedJoinHandle<'env, T> {
+pub struct ScopedJoinHandle<'env, T> {
 use core::marker::{Model, PhantomData};
 use crate::thread::Joiner;
 use crate::thread::orphans::{Claim, Held};
-
-/// It needn't be joined, since the end of the scope waits for its thread.
-pub struct ScopedJoinHandle<'env, T> {
-    held: Held<T>,
-    env: PhantomData<&'env ()>,
-
-    ghost can_join: { held.joiner ≢ None },
 }
-
-impl<'env, T> Model for ScopedJoinHandle<'env, T> {
-    ghost Value = { specs.thread.Handle };
-    ghost ScopedJoinHandle = { λ held _. specs.thread.or_any held.joiner };
 }
-
-impl<'env, T: Drop> ScopedJoinHandle<'env, T> {
-    pub fn is_finished(&self) -> bool {
-        self.held.claim.is_last()
-    }
-
-    /// It waits for the thread's closure, but not for its thread locals to be dropped.
-    #[partial]
-    pub fn join(self) -> T
-        ensures* { specs.thread.fulfilling (λ ends. Self-source.decode ends self-model) result-model }
-        panics_only_if { ⊥ }
-    {
-        self.into_child().join()
-    }
-
-    #[partial]
-    fn into_child(self) -> Joiner<T>
-        ensures { result ≡ self }
-        panics_only_if { ⊥ }
-    {
-        let ScopedJoinHandle { held, env: _ } = self;
-        held.into_joiner()
-    }
-
-    pub(in crate::thread) fn into_held(self) -> Held<T> {
-        let ScopedJoinHandle { held, env: _ } = self;
-        held
-    }
-
-    #[partial]
-    pub(super) fn started<F>(child: Joiner<T>, claim: Claim<T>) -> Result<Self, F>
-        ensures { result ≡ Ok child }
-        panics_only_if { ⊥ }
-    {
-        Ok(ScopedJoinHandle { held: Held { joiner: Some(child), claim }, env: PhantomData })
-    }
-
-    #[partial]
-    pub(super) fn refused<F>(work: F, _mine: Claim<T>, _theirs: Claim<T>) -> Result<Self, F>
-        ensures { result ≡ Err work }
-        panics_only_if { ⊥ }
-    {
-        Err(work)
-    }
 }
-
-/// Whichever of the handle and its thread goes last drops a result that nobody took.
-impl<'env, T: Drop> Drop for ScopedJoinHandle<'env, T> {
-    #[partial]
-    fn drop(&mut self)
-        panics_only_if { (value : T) × T-Drop.drop-allows this-call value panic };
 }

@@ -1,8 +1,64 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+      (f g : M ⟶⟨ ModuleCat.module_category R ⟩ N) (h : N ⟶⟨ ModuleCat.module_category R ⟩ P)
+      (f g : M ⟶⟨ ModuleCat.module_category R ⟩ N) (h : N ⟶⟨ ModuleCat.module_category R ⟩ P)
+      (r : R) (f : M ⟶⟨ ModuleCat.module_category R ⟩ N) (g : N ⟶⟨ ModuleCat.module_category R ⟩ P)
+      (r : R) (f g : M ⟶⟨ ModuleCat.module_category R ⟩ N) → r • (f + g) ≡ r • f + r • g
+      (x : ↥ᴹ M)
+      (φ ψ : K ⟶⟨ HomologicalComplexᶜ 𝒟 c ⟩ L)
+      hom_ext, linear, module_category, of_hom
+      ModuleCat.hom_ext (LinearMap.ext λ x. simp concrete_simps (add-sub_cancel_left _ _))
+      {ι : Type 0} ⦃cι : Coded ι⦄ {c : ComplexShape ι} {K L : HomologicalComplex 𝒟 c}
+      → (f + g) ≫ h ≡ g ≫ h + f ≫ h
+      → (r • f) ≫ g ≡ r • f ≫ g
+      → φ + ψ ≡ ψ + φ
+      → ⟦ (f + g) ≫ h ⟧ x ≡ ⟦ h ⟧ (⟦ f ⟧ x) + ⟦ h ⟧ (⟦ g ⟧ x)
+    (e : X ≅⟨ 𝒞 ⟩ Y) (Z : C)
+    (ModuleCat.Mono-iff_Injective (ModuleCat.of_hom φ)).1 unfold ModuleCat-carrier in h
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃m : MonoidalCategory 𝒞⦄ {X Y : C}
+    → (e.hom ⊗ₘ 𝟙⟨ 𝒞 ⟩ Z) ≫ e.inv ▷ Z ≡ 𝟙⟨ 𝒞 ⟩ (X ⊗ᶜ⟨ m ⟩ Z)
+    ⦃𝒟 : Category {μ, ν} D⦄ ⦃pD : Preadditive 𝒟⦄ where
+  -- `ModuleCat.linear` is in no set, since it would close a cycle of instances.
+  -- An arrow applied to a point.
+  at_a_point f g h x = simp concrete_simps
+  by_points f g =
+  chain_maps_commute = add_comm
+  pub at_a_point :
+  pub by_points : (f g : M ⟶⟨ ModuleCat.module_category R ⟩ N) → f + g - f ≡ g
+  pub chain_maps_commute :
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
+  pub from mathlib.Algebra.Category.ModuleCat.EpiMono.ModuleCat use Mono-iff_Injective
+  pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat use of
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
+  pub from mathlib.CategoryTheory.Discrete.Basic.Discrete use mk
+  pub from mathlib.CategoryTheory.Linear.Basic.Linear use smul-comp
+  pub from mathlib.CategoryTheory.Preadditive.Basic.Preadditive use add-comp
+  pub scaled_sum :
+  pub scaled_then :
+  pub sum_then :
+  pub transformations_cancel : {F G : 𝒞 ⥤ 𝒟} (α : F ⟹ G) → α - α ≡ 𝟘
+  scaled_sum = smul-add
+  scaled_then = Linear.smul-comp ⦃i = ModuleCat.linear⦄ M N P
+  sum_then f g h = rw Preadditive.add-comp (add_comm (f ≫ h) (g ≫ h))
+  transformations_cancel = sub_self
 -- Copyright 2026 Anthropic PBC
+-- Most structures have a `mk`, and a category of structures has `of`.
 -- SPDX-License-Identifier: Apache-2.0
-
 -- Sums and multiples of arrows, arrows at a point, and tensor products.
-
+-- The carrier of `ModuleCat.of R M` is shut. Prove the fact on `M`, then carry it in.
+built n = refl
+bundled = refl
 from mathlib.Algebra.Category.ModuleCat.Basic use ModuleCat, ModuleCat-carrier, ↥ᴹ◌
 from mathlib.Algebra.Group.Basic use add-sub_cancel_left
 from mathlib.Algebra.Group.Defs use sub_self
@@ -24,74 +80,18 @@ from mathlib.Prelude.Base use Coded, refl, ℤ, 𝟘, ◌+◌, ◌-◌, ◌•�
 from mathlib.Rules.CatSimps use cat_simps
 from mathlib.Rules.ConcreteSimps use concrete_simps
 from mathlib.Rules.MonoidalSimps use monoidal_simps
-mod CommRingCat where
-  pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat use of
-mod Discrete where
-  pub from mathlib.CategoryTheory.Discrete.Basic.Discrete use mk
-mod Linear where
-  pub from mathlib.CategoryTheory.Linear.Basic.Linear use smul-comp
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
-mod ModuleCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      hom_ext, linear, module_category, of_hom
-  pub from mathlib.Algebra.Category.ModuleCat.EpiMono.ModuleCat use Mono-iff_Injective
-mod Preadditive where
-  pub from mathlib.CategoryTheory.Preadditive.Basic.Preadditive use add-comp
-
-mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M N P : ModuleCat {ℓ, κ} R} where
-  pub sum_then :
-      (f g : M ⟶⟨ ModuleCat.module_category R ⟩ N) (h : N ⟶⟨ ModuleCat.module_category R ⟩ P)
-      → (f + g) ≫ h ≡ g ≫ h + f ≫ h
-  sum_then f g h = rw Preadditive.add-comp (add_comm (f ≫ h) (g ≫ h))
-
-  pub scaled_sum :
-      (r : R) (f g : M ⟶⟨ ModuleCat.module_category R ⟩ N) → r • (f + g) ≡ r • f + r • g
-  scaled_sum = smul-add
-
-  -- `ModuleCat.linear` is in no set, since it would close a cycle of instances.
-  pub scaled_then :
-      (r : R) (f : M ⟶⟨ ModuleCat.module_category R ⟩ N) (g : N ⟶⟨ ModuleCat.module_category R ⟩ P)
-      → (r • f) ≫ g ≡ r • f ≫ g
-  scaled_then = Linear.smul-comp ⦃i = ModuleCat.linear⦄ M N P
-
 mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ ⦃pD : Preadditive 𝒟⦄ where
-  pub transformations_cancel : {F G : 𝒞 ⥤ 𝒟} (α : F ⟹ G) → α - α ≡ 𝟘
-  transformations_cancel = sub_self
-
-  pub chain_maps_commute :
-      {ι : Type 0} ⦃cι : Coded ι⦄ {c : ComplexShape ι} {K L : HomologicalComplex 𝒟 c}
-      (φ ψ : K ⟶⟨ HomologicalComplexᶜ 𝒟 c ⟩ L)
-      → φ + ψ ≡ ψ + φ
-  chain_maps_commute = add_comm
-
 mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M N P : ModuleCat {ℓ, κ} R} where
-  -- An arrow applied to a point.
-  pub at_a_point :
-      (f g : M ⟶⟨ ModuleCat.module_category R ⟩ N) (h : N ⟶⟨ ModuleCat.module_category R ⟩ P)
-      (x : ↥ᴹ M)
-      → ⟦ (f + g) ≫ h ⟧ x ≡ ⟦ h ⟧ (⟦ f ⟧ x) + ⟦ h ⟧ (⟦ g ⟧ x)
-  at_a_point f g h x = simp concrete_simps
-
-  pub by_points : (f g : M ⟶⟨ ModuleCat.module_category R ⟩ N) → f + g - f ≡ g
-  by_points f g =
-      ModuleCat.hom_ext (LinearMap.ext λ x. simp concrete_simps (add-sub_cancel_left _ _))
-
--- The carrier of `ModuleCat.of R M` is shut. Prove the fact on `M`, then carry it in.
-pub mono_of_injective : (φ : ℤ →ₗ⟨ ℤ ⟩ ℤ) → Injective ⟦ φ ⟧ → Mono (ModuleCat.of_hom φ)
+mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {M N P : ModuleCat {ℓ, κ} R} where
+mod CommRingCat where
+mod Discrete where
+mod Linear where
+mod LinearMap where
+mod ModuleCat where
+mod Preadditive where
 mono_of_injective φ h =
-    (ModuleCat.Mono-iff_Injective (ModuleCat.of_hom φ)).1 unfold ModuleCat-carrier in h
-
-pub whiskered {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃m : MonoidalCategory 𝒞⦄ {X Y : C}
-    (e : X ≅⟨ 𝒞 ⟩ Y) (Z : C)
-    → (e.hom ⊗ₘ 𝟙⟨ 𝒞 ⟩ Z) ≫ e.inv ▷ Z ≡ 𝟙⟨ 𝒞 ⟩ (X ⊗ᶜ⟨ m ⟩ Z)
-whiskered e Z = simp (monoidal_simps, cat_simps)
-
--- Most structures have a `mk`, and a category of structures has `of`.
 pub built : (n : ℤ) → (Discrete.mk n).as' ≡ n
-built n = refl
-
 pub bundled : (CommRingCat.of ⟨ ℤ ⟩).carrier.carrier ≡ ℤ
-bundled = refl
+pub mono_of_injective : (φ : ℤ →ₗ⟨ ℤ ⟩ ℤ) → Injective ⟦ φ ⟧ → Mono (ModuleCat.of_hom φ)
+pub whiskered {ℓ κ} :
+whiskered e Z = simp (monoidal_simps, cat_simps)

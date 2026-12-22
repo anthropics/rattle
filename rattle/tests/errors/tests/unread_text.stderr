@@ -1,31 +1,31 @@
-error: this brace is never closed
- --> unread_text.rt:7:37
-  |
-7 | const FIRST: u8 = { fn a() { prove! { -- }} 1 };
-  |                                     ^
 
-error: this brace is never closed
-  --> unread_text.rt:10:41
-   |
-10 | fn second(bytes: [u8; { fn b() { prove! { -- }} 1 }]) {}
-   |                                         ^
 
-error: this brace is never closed
-  --> unread_text.rt:13:41
-   |
-13 | unsafe extern "C" { fn third() { prove! { -- }} }
-   |                                         ^
 
-error: no token starts with this character
-  --> unread_text.rt:17:45
-   |
-17 |     unsafe extern "C" { macro_rules! fourth { ` } }
-   |                                             ^^^^^
 
-error: this brace is never closed
-  --> unread_text.rt:20:54
+
    |
-20 |     fn fifth() { type Inner = [u8; { fn c() { prove! { -- }} 1 }]; }
+   |
+   |
+   |
    |                                                      ^
-
+   |                                             ^^^^^
+   |                                         ^
+   |                                         ^
+  --> unread_text.rt:10:41
+  --> unread_text.rt:13:41
+  --> unread_text.rt:17:45
+  --> unread_text.rt:20:54
+  |
+  |                                     ^
+ --> unread_text.rt:7:37
+10 | fn second(bytes: [u8; { fn b() { prove! { -- }} 1 }]) {}
+13 | unsafe extern "C" { fn third() { prove! { -- }} }
+17 |     unsafe extern "C" { macro_rules! fourth { ` } }
+20 |     fn fifth() { type Inner = [u8; { fn c() { prove! { -- }} 1 }]; }
+7 | const FIRST: u8 = { fn a() { prove! { -- }} 1 };
+error: no token starts with this character
+error: this brace is never closed
+error: this brace is never closed
+error: this brace is never closed
+error: this brace is never closed
 found 5 errors

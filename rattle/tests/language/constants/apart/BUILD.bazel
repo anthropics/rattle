@@ -1,18 +1,18 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-# The unproved one links the crates' separate objects.
-[
-    program_test(
+        ("apart", True),
+        ("apart_linked", False),
+        deps = ["//tests/language/constants/bounds"],
         name = name,
         proved = proved,
         status = 42,
-        deps = ["//tests/language/constants/bounds"],
     )
-    for name, proved in [
-        ("apart", True),
-        ("apart_linked", False),
     ]
+    for name, proved in [
+    program_test(
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+# The unproved one links the crates' separate objects.
+[
 ]
+load("//tests:defs.bzl", "program_test")

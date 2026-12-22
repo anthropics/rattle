@@ -1,63 +1,63 @@
+
+
+
+
+
+
+
+
+
+
+
+        → (block : Block) × (get_elem? it.stack index ≡ Some block) × (block.point ≡ id))
+        → index + depth + 1 ≡ length it.stack
+      → blocks depth ≡ at_id id reading
+      → blocks depth ≡ at_id it.point reading
+      → Covers new reading blocks
+      → get_elem? open_blocks.stack index ≡ Some it
+      → index + depth + 1 ≡ length open_blocks.stack
+      → it.has_exit ≡ true
+    (depth < length it.stack)
+    (reading : Reading) (blocks : ℕ → Point) → Covers new reading blocks → Covers old reading blocks
+    (reading : Reading) (innermost : Point) (blocks : ℕ → Point)
+    (reading : Reading) (innermost : Point) (blocks : ℕ → Point)
+    × ((index : ℕ)
+    → (has_exit ≡ true → innermost ≡ at_id id reading)
+    → Covers new reading (push innermost blocks)
+    → Covers new reading blocks
+    → Covers old reading (push innermost blocks)
+    → Covers old reading blocks
+  pub each : (index depth : ℕ) (it : Block)
+  pub leads : (reading : Reading) (blocks : ℕ → Point)
+  pub marks : Marks old new
+  pub stays : points_of new ≡ points_of old
+  pub within : depth < length (points_of old)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the output has assumed of the blocks around it: where each one that it exits from leads.
-
+abbrev pub IsInnermost : Blocks → (id : ℕ) → Type 0
+abbrev pub LeadsTo : Blocks → (id depth : ℕ) → Type 0
+abbrev pub Marks : (old new : Blocks) → Type 0
+abbrev pub point_of : Block → ℕ
+abbrev pub points_of : Blocks → List ℕ
+abbrev pub Pops : (old new : Blocks) (id : ℕ) (has_exit : Bool) → Type 0
+abbrev pub Pushes : (old new : Blocks) → Type 0
+from native.List use get_elem?, length
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
 from Rattle.mir_optimizer.specs.Control.Points use Reading, at_id
 from Rattle.mir_optimizer.specs.Types.Control.PassesControlBlocks use Blocks
 from Rattle.mir_optimizer.types use passes-control-blocks-Block as Block
 from RattleMirOptimizer.Control use Point, push
-from native.List use get_elem?, length
 from std.Bool use Bool, true
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Option use some as Some
 from std.Path use ◌≡◌
-
-pub record Covers (open_blocks : Blocks) (reading : Reading) (blocks : ℕ → Point) : Type 0 where
-  pub each : (index depth : ℕ) (it : Block)
-      → get_elem? open_blocks.stack index ≡ Some it
-      → index + depth + 1 ≡ length open_blocks.stack
-      → it.has_exit ≡ true
-      → blocks depth ≡ at_id it.point reading
-
-abbrev pub point_of : Block → ℕ
-point_of it = it.point
-
-abbrev pub points_of : Blocks → List ℕ
-points_of it = map point_of it.stack
-
-abbrev pub IsInnermost : Blocks → (id : ℕ) → Type 0
 IsInnermost it id = (outer : List ℕ) × (points_of it ≡ outer ++ [ id ])
-
-abbrev pub LeadsTo : Blocks → (id depth : ℕ) → Type 0
 LeadsTo it id depth =
-    (depth < length it.stack)
-    × ((index : ℕ)
-        → index + depth + 1 ≡ length it.stack
-        → (block : Block) × (get_elem? it.stack index ≡ Some block) × (block.point ≡ id))
-
-abbrev pub Marks : (old new : Blocks) → Type 0
 Marks old new =
-    (reading : Reading) (blocks : ℕ → Point) → Covers new reading blocks → Covers old reading blocks
-
-abbrev pub Pushes : (old new : Blocks) → Type 0
-Pushes old new =
-    (reading : Reading) (innermost : Point) (blocks : ℕ → Point)
-    → Covers new reading (push innermost blocks)
-    → Covers old reading blocks
-
-abbrev pub Pops : (old new : Blocks) (id : ℕ) (has_exit : Bool) → Type 0
+point_of it = it.point
+points_of it = map point_of it.stack
 Pops old new id has_exit =
-    (reading : Reading) (innermost : Point) (blocks : ℕ → Point)
-    → Covers new reading blocks
-    → (has_exit ≡ true → innermost ≡ at_id id reading)
-    → Covers old reading (push innermost blocks)
-
+pub record Covers (open_blocks : Blocks) (reading : Reading) (blocks : ℕ → Point) : Type 0 where
 pub record Exits (old new : Blocks) (id depth : ℕ) : Type 0 where
-  pub within : depth < length (points_of old)
-  pub marks : Marks old new
-  pub stays : points_of new ≡ points_of old
-  pub leads : (reading : Reading) (blocks : ℕ → Point)
-      → Covers new reading blocks
-      → blocks depth ≡ at_id id reading
+Pushes old new =

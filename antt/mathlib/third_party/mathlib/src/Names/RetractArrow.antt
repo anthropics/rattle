@@ -1,30 +1,14 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `RetractArrow`.
 
-pub from mathlib.CategoryTheory.Bicategory.RetractArrow.RetractArrow use
-    to_loc, to_loc-commi, to_loc-commr, to_loc-id₁, to_loc-id₂, to_loc-i₁, to_loc-i₂, to_loc-r₁,
-    to_loc-r₂
-pub from mathlib.CategoryTheory.LiftingProperties.Basic.RetractArrow use
-    left_lifting_property, right_lifting_property
-unfoldable pub from mathlib.CategoryTheory.MorphismProperty.RetractArgument.RetractArrow use
-    of_left_lifting_property, of_right_lifting_property
-pub from mathlib.CategoryTheory.Retract use RetractArrow
-pub from mathlib.CategoryTheory.Retract.RetractArrow use
+
+
     coded, i_w, i_w_assoc, is_split_epi_left_r_arrow, is_split_epi_right_r_arrow,
     is_split_mono_left_i_arrow, is_split_mono_right_i_arrow, left_i, left_r, map-i_left,
+    left_lifting_property, right_lifting_property
     map-i_right, map-r_left, map-r_right, op-i, op-r, r_w, r_w_assoc, retract_left,
-    retract_left_assoc, retract_right, retract_right_assoc, right_i, right_r, unop-i, unop-r
-unfoldable pub from mathlib.CategoryTheory.Retract.RetractArrow use left, map, op, right, unop
-
--- ── rulesets
-pub ruleset unmarked = (mathlib.CategoryTheory.Retract.RetractArrow.is_split_epi_left_r_arrow,
     mathlib.CategoryTheory.Retract.RetractArrow.is_split_epi_right_r_arrow,
     mathlib.CategoryTheory.Retract.RetractArrow.is_split_mono_left_i_arrow,
     mathlib.CategoryTheory.Retract.RetractArrow.is_split_mono_right_i_arrow)
-
-pub ruleset simps = (mathlib.CategoryTheory.Retract.RetractArrow.left_i,
     mathlib.CategoryTheory.Retract.RetractArrow.left_r,
     mathlib.CategoryTheory.Retract.RetractArrow.map-i_left,
     mathlib.CategoryTheory.Retract.RetractArrow.map-i_right,
@@ -40,3 +24,19 @@ pub ruleset simps = (mathlib.CategoryTheory.Retract.RetractArrow.left_i,
     mathlib.CategoryTheory.Retract.RetractArrow.right_r,
     mathlib.CategoryTheory.Retract.RetractArrow.unop-i,
     mathlib.CategoryTheory.Retract.RetractArrow.unop-r)
+    of_left_lifting_property, of_right_lifting_property
+    retract_left_assoc, retract_right, retract_right_assoc, right_i, right_r, unop-i, unop-r
+    to_loc, to_loc-commi, to_loc-commr, to_loc-id₁, to_loc-id₂, to_loc-i₁, to_loc-i₂, to_loc-r₁,
+    to_loc-r₂
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `RetractArrow`.
+-- ── rulesets
+pub from mathlib.CategoryTheory.Bicategory.RetractArrow.RetractArrow use
+pub from mathlib.CategoryTheory.LiftingProperties.Basic.RetractArrow use
+pub from mathlib.CategoryTheory.Retract use RetractArrow
+pub from mathlib.CategoryTheory.Retract.RetractArrow use
+pub ruleset simps = (mathlib.CategoryTheory.Retract.RetractArrow.left_i,
+pub ruleset unmarked = (mathlib.CategoryTheory.Retract.RetractArrow.is_split_epi_left_r_arrow,
+unfoldable pub from mathlib.CategoryTheory.MorphismProperty.RetractArgument.RetractArrow use
+unfoldable pub from mathlib.CategoryTheory.Retract.RetractArrow use left, map, op, right, unop

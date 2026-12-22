@@ -1,66 +1,66 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A thread sleeps on a `Condvar`, and runs closures that borrow from scopes which it outlives.
-#![dialect(Rust)]
 
-use std::lang::rust::native::sync::{Arc, Condvar, Mutex};
-use std::lang::rust::native::thread::{self, Deferred};
 
-struct Inbox {
-    work: Vec<Deferred>,
-    is_closed: bool,
-}
 
-struct Shared {
-    inbox: Mutex<Inbox>,
-    changed: Condvar,
-}
 
-fn next(shared: &Shared) -> Option<Deferred> {
-    let mut inbox = shared.inbox.lock();
-    while inbox.work.is_empty() && !inbox.is_closed {
-        inbox = shared.changed.wait(inbox);
-    }
-    inbox.work.pop()
-}
 
-fn serve(shared: &Shared) {
-    while let Some(work) = next(shared) {
-        work.run();
-    }
-}
 
-fn add_on_worker(shared: &Shared, total: &mut u32, amount: u32) {
-    thread::scope(move |scope| {
-        if let Ok(work) = scope.defer(move || *total += amount) {
-            shared.inbox.lock().work.push(work);
+
+
+
+
+
             shared.changed.notify_all();
+            shared.inbox.lock().work.push(work);
+        add_on_worker(&shared, &mut total, amount);
+        assert!(total == amount * (amount + 1) / 2);
+        if let Ok(work) = scope.defer(move || *total += amount) {
+        inbox = shared.changed.wait(inbox);
+        work.run();
         }
-    });
-}
-
-fn set_by_drop(flag: &mut bool) {
-    thread::scope(move |scope| drop(scope.defer(move || *flag = true)));
-}
-
-fn main() {
+    assert!(has_run);
+    changed: Condvar,
+    for amount in 1..21 {
+    inbox.work.pop()
+    inbox: Mutex<Inbox>,
+    is_closed: bool,
     let inbox = Mutex::new(Inbox { work: Vec::new(), is_closed: false });
+    let mut has_run = false;
+    let mut inbox = shared.inbox.lock();
+    let mut total = 0;
     let shared = Arc::new(Shared { inbox, changed: Condvar::new() });
     let theirs = Arc::clone(&shared);
     let worker = thread::spawn(move || serve(&theirs));
-
-    let mut total = 0;
-    for amount in 1..21 {
-        add_on_worker(&shared, &mut total, amount);
-        assert!(total == amount * (amount + 1) / 2);
-    }
-
-    let mut has_run = false;
     set_by_drop(&mut has_run);
-    assert!(has_run);
-
-    shared.inbox.lock().is_closed = true;
     shared.changed.notify_all();
+    shared.inbox.lock().is_closed = true;
+    thread::scope(move |scope| drop(scope.defer(move || *flag = true)));
+    thread::scope(move |scope| {
+    while inbox.work.is_empty() && !inbox.is_closed {
+    while let Some(work) = next(shared) {
+    work: Vec<Deferred>,
     worker.join();
+    }
+    }
+    }
+    });
+#![dialect(Rust)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A thread sleeps on a `Condvar`, and runs closures that borrow from scopes which it outlives.
+fn add_on_worker(shared: &Shared, total: &mut u32, amount: u32) {
+fn main() {
+fn next(shared: &Shared) -> Option<Deferred> {
+fn serve(shared: &Shared) {
+fn set_by_drop(flag: &mut bool) {
+struct Inbox {
+struct Shared {
+use std::lang::rust::native::sync::{Arc, Condvar, Mutex};
+use std::lang::rust::native::thread::{self, Deferred};
+}
+}
+}
+}
+}
+}
 }

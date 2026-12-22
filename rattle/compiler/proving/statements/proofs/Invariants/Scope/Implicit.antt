@@ -1,16 +1,16 @@
+
+
+    goal.scope-implicit-impl-Scope-a-add_decoders-given {0}
+  loop-slot = λ now. All (λ (it : Slot). it.sort ≡ Sort.«Type») now.slot-iterator;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Implicit {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub scope-implicit-impl-Scope-a-add_decoders :
 from Prim.Native.Nat use ◌-◌
-use Rattle.statements.crate.given {𝓁} as goal
 from Rattle.statements.types use scope-Slot as Slot, scope-Sort as Sort
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Quantifiers use All
 from std.Path use ◌≡◌
-
-abbrev pub scope-implicit-impl-Scope-a-add_decoders :
-    goal.scope-implicit-impl-Scope-a-add_decoders-given {0}
+mod Implicit {𝓁} ⦃this_target : ThisTarget⦄ where
 scope-implicit-impl-Scope-a-add_decoders = record {
-  loop-slot = λ now. All (λ (it : Slot). it.sort ≡ Sort.«Type») now.slot-iterator;
+use Rattle.statements.crate.given {𝓁} as goal
 }

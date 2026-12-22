@@ -1,28 +1,28 @@
+
+
+
+
+
+        unsafe { Tail::new() }
+        unsafe { Tail::new() }
+    #[inline]
+    #[inline]
+    fn tail() -> Tail<Mutex<T>, T, D, Self, ()> {
+    fn tail() -> Tail<RwLock<T>, T, D, Self, ()> {
+    type Bounds = D;
+    type Bounds = D;
+    type Outer = ();
+    type Outer = ();
+    type Value = T;
+    type Value = T;
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
+impl<T, D: DynDrop> FromSizedCell<Mutex<T>> for Mutex<D> {
+impl<T, D: DynDrop> FromSizedCell<RwLock<T>> for RwLock<D> {
 use core::object::DynDrop;
 use core::object::tail::{FromSizedCell, Tail};
 use super::{Mutex, RwLock};
-
-impl<T, D: DynDrop> FromSizedCell<Mutex<T>> for Mutex<D> {
-    type Value = T;
-    type Bounds = D;
-    type Outer = ();
-
-    #[inline]
-    fn tail() -> Tail<Mutex<T>, T, D, Self, ()> {
-        unsafe { Tail::new() }
-    }
 }
-
-impl<T, D: DynDrop> FromSizedCell<RwLock<T>> for RwLock<D> {
-    type Value = T;
-    type Bounds = D;
-    type Outer = ();
-
-    #[inline]
-    fn tail() -> Tail<RwLock<T>, T, D, Self, ()> {
-        unsafe { Tail::new() }
-    }
 }

@@ -1,35 +1,35 @@
+
+
+
+        (ap (λ (it : Block). it.term) block_is ∙ known.in-Branch.is)).0 in
+        (ap (λ (it : Block). it.term) block_is ∙ known.in-Branch.is)).1 in
+        known.in-Branch.yes known.in-Branch.no
+        known.in-Branch.yes known.in-Branch.no
+      (branch_low f known.requires.0 known.args.from.id known.requires.1 known.in-Branch.test
+      (branch_low f known.requires.0 known.args.from.id known.requires.1 known.in-Branch.test
+      bridge.element_is f.blocks known.args.from.id _ no_block known.element-f-blocks.is in
+      bridge.element_is f.blocks known.args.from.id _ no_block known.element-f-blocks.is in
+    goal.unroll-chains-onward-is_in-in-Branch-requires-goal
+    let block_is =
+    let block_is =
+    let f = known.args.f.now in
+    let f = known.args.f.now in
+    let is_block : known.in-Branch.no.id < f.nblocks =
+    let is_block : known.in-Branch.yes.id < f.nblocks =
+    omega (is_block, known.requires.0.0.nblocks)
+    omega (is_block, known.requires.0.0.nblocks)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Chains {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌<◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.mid.specs.Grown use no_block
 from Rattle.mid.types use Block-Type as Block
-use Rattle.simplify.crate.needs {𝓁} as goal
 from Rattle.simplify.specs.Lemmas.Checking.HoistRows use branch_low
+from RattleGenerated.Prelude use ThisTarget
 from std.Path use ap, ◌∙◌
-
-pub unroll-chains-onward-is_in-requires : goal.unroll-chains-onward-is_in-requires-goal
-unroll-chains-onward-is_in-requires known =
-    let f = known.args.f.now in
-    let block_is =
-      bridge.element_is f.blocks known.args.from.id _ no_block known.element-f-blocks.is in
-    let is_block : known.in-Branch.yes.id < f.nblocks =
-      (branch_low f known.requires.0 known.args.from.id known.requires.1 known.in-Branch.test
-        known.in-Branch.yes known.in-Branch.no
-        (ap (λ (it : Block). it.term) block_is ∙ known.in-Branch.is)).0 in
-    omega (is_block, known.requires.0.0.nblocks)
-
+mod Chains {𝓁} ⦃this_target : ThisTarget⦄ where
 pub unroll-chains-onward-is_in-in-Branch-requires :
-    goal.unroll-chains-onward-is_in-in-Branch-requires-goal
+pub unroll-chains-onward-is_in-requires : goal.unroll-chains-onward-is_in-requires-goal
 unroll-chains-onward-is_in-in-Branch-requires known =
-    let f = known.args.f.now in
-    let block_is =
-      bridge.element_is f.blocks known.args.from.id _ no_block known.element-f-blocks.is in
-    let is_block : known.in-Branch.no.id < f.nblocks =
-      (branch_low f known.requires.0 known.args.from.id known.requires.1 known.in-Branch.test
-        known.in-Branch.yes known.in-Branch.no
-        (ap (λ (it : Block). it.term) block_is ∙ known.in-Branch.is)).1 in
-    omega (is_block, known.requires.0.0.nblocks)
+unroll-chains-onward-is_in-requires known =
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.simplify.crate.needs {𝓁} as goal

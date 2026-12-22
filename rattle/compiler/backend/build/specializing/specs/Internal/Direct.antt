@@ -1,8 +1,36 @@
+
+
+
+
+
+
+
+        → IsFor layouts declarations (generics_of header.generics)
+        → Suits declarations
+    (thunk : Thunk) : Type 0 where
+    pub are_fresh : IsFresh slots 0
+    pub are_right : (declarations : Declarations)
+    pub body : Defines whole (Symbols.Function id) (Forms.Code code)
+    pub extras : HasPointee id header slots true thunk [] whole
+    pub fits : FitsHeader id header layouts slots thunk
+    pub label : HasLabel id body thunk whole
+    pub layouts : Layouts
+    pub pointee : has_thunk ≡ true → IsPointee body.it whole
+    pub slots : Slots
+    pub thunk : Thunk
+  pub has_shapes : AreLaidOut layouts (header.result ∷ header.parameters)
+  pub is_covered : CoversSignature header layouts
+  pub is_thunk : IsThunk thunk id header layouts slots
+  pub needs_no_tables : thunk_instantiates thunk ≡ false
+  pub record IsDefined (code : Code) (has_thunk : Bool) (whole : List Definition) : Type 0 where
+  pub record IsPointee (body : Definition) (whole : List Definition) : Type 0 where
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The definitions of a function that was compiled without being packed.
-
+-- The layouts are right in the programs that `Suits` allows.
+abbrev pub AreLaidOut : Layouts → List Ty → Type 0
+abbrev pub Thunk : Type 0
+AreLaidOut layouts types = HaveShapes (shapes_of layouts) (map ty_of types)
 from Prim.Native.Nat use ℕ
 from Rattle.codegen.specs.Internal.Definitions use HasLabel, HasPointee, thunk_instantiates
 from Rattle.codegen.specs.Internal.Reprs use CoversSignature
@@ -26,34 +54,6 @@ from std.Bool use Bool, false, true
 from std.List use List, [], map, ◌∷◌
 from std.Option use Option as Maybe
 from std.Path use ◌≡◌
-
-abbrev pub Thunk : Type 0
-Thunk = Maybe (Code × Bool)
-
-abbrev pub AreLaidOut : Layouts → List Ty → Type 0
-AreLaidOut layouts types = HaveShapes (shapes_of layouts) (map ty_of types)
-
-pub record FitsHeader (id : ℕ) (header : Written-Function) (layouts : Layouts) (slots : Slots)
-    (thunk : Thunk) : Type 0 where
-  pub is_thunk : IsThunk thunk id header layouts slots
-  pub is_covered : CoversSignature header layouts
-  pub has_shapes : AreLaidOut layouts (header.result ∷ header.parameters)
-  pub needs_no_tables : thunk_instantiates thunk ≡ false
-
--- The layouts are right in the programs that `Suits` allows.
 mod _ (Suits : Declarations → Type 0) (id : ℕ) (header : Written-Function) where
-  pub record IsPointee (body : Definition) (whole : List Definition) : Type 0 where
-    pub layouts : Layouts
-    pub are_right : (declarations : Declarations)
-        → Suits declarations
-        → IsFor layouts declarations (generics_of header.generics)
-    pub slots : Slots
-    pub are_fresh : IsFresh slots 0
-    pub thunk : Thunk
-    pub fits : FitsHeader id header layouts slots thunk
-    pub label : HasLabel id body thunk whole
-    pub extras : HasPointee id header slots true thunk [] whole
-
-  pub record IsDefined (code : Code) (has_thunk : Bool) (whole : List Definition) : Type 0 where
-    pub body : Defines whole (Symbols.Function id) (Forms.Code code)
-    pub pointee : has_thunk ≡ true → IsPointee body.it whole
+pub record FitsHeader (id : ℕ) (header : Written-Function) (layouts : Layouts) (slots : Slots)
+Thunk = Maybe (Code × Bool)

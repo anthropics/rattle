@@ -1,28 +1,28 @@
--- Copyright (c) 2014 Microsoft Corporation. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Author: Leonardo de Moura
--- Modified by Anthropic, 2026-12-13
 
--- std.WellFounded's `Acc`: the accessibility predicate and Lean's namespace of that name, written `Acc.intro`, `Acc.inv`.
 
--- Init/WF.lean:25  inductive Acc {α : Sort u} (r : α → α → Prop) : α → Prop | intro (x : α) (h : (y : α) → r y x → Acc r y) : Acc r x
-pub data Acc {ℓ κ} {α : Type ℓ} (r : α → α → Type κ) : α → Type (ℓ ⊔ κ) where
-  intro : (x : α) → ((y : α) → r y x → Acc r y) → Acc r x
 
-mod _ {ℓ κ} {α : Type ℓ} {r : α → α → Type κ} where
-  -- :33 Acc.ndrec, :38 Acc.ndrecOn — the recursor at a motive over the point only (Lean's `noncomputable abbrev`s of Acc.rec; here they compute)
-  unfoldable pub ndrec {μ} : {C : α → Type μ}
+
+
       → ((x : α) → ((y : α) → r y x → Acc r y) → ((y : α) → r y x → C y) → C x)
-      → {a : α} → Acc r a
-      → C a
-  ndrec m (intro x h) = m x h λ y p. ndrec m (h y p)
-
-  unfoldable pub ndrec_on {μ} : {C : α → Type μ} {a : α}
+      → ((x : α) → ((y : α) → r y x → Acc r y) → ((y : α) → r y x → C y) → C x)
       → Acc r a
-      → ((x : α) → ((y : α) → r y x → Acc r y) → ((y : α) → r y x → C y) → C x)
       → C a
-  ndrec_on n m = ndrec m n
-
+      → C a
+      → {a : α} → Acc r a
+  -- :33 Acc.ndrec, :38 Acc.ndrecOn — the recursor at a motive over the point only (Lean's `noncomputable abbrev`s of Acc.rec; here they compute)
   -- :47  Acc.inv {x y} (h₁ : Acc r x) (h₂ : r y x) : Acc r y
-  unfoldable pub inv : {x y : α} → Acc r x → r y x → Acc r y
+  intro : (x : α) → ((y : α) → r y x → Acc r y) → Acc r x
   inv {y = y} (intro x h) h₂ = h y h₂
+  ndrec m (intro x h) = m x h λ y p. ndrec m (h y p)
+  ndrec_on n m = ndrec m n
+  unfoldable pub inv : {x y : α} → Acc r x → r y x → Acc r y
+  unfoldable pub ndrec {μ} : {C : α → Type μ}
+  unfoldable pub ndrec_on {μ} : {C : α → Type μ} {a : α}
+-- Author: Leonardo de Moura
+-- Copyright (c) 2014 Microsoft Corporation. All rights reserved.
+-- Init/WF.lean:25  inductive Acc {α : Sort u} (r : α → α → Prop) : α → Prop | intro (x : α) (h : (y : α) → r y x → Acc r y) : Acc r x
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- std.WellFounded's `Acc`: the accessibility predicate and Lean's namespace of that name, written `Acc.intro`, `Acc.inv`.
+mod _ {ℓ κ} {α : Type ℓ} {r : α → α → Type κ} where
+pub data Acc {ℓ κ} {α : Type ℓ} (r : α → α → Type κ) : α → Type (ℓ ⊔ κ) where

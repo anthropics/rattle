@@ -1,15 +1,47 @@
+
+
+
+
+
+                freadable self κ p z.0
+                × AreParts Slot (start_of v) (length (unlisted m)))
+                ⋆ allocation_if_any T (start_of v) (slice_length v));
+                ⋆ shared_slots T (size_of Slot) κ (start_of z.0) (unlisted m);
+              ((v : Value) × HasType self v × IsPlace self p × (length (unlisted m) ≡ slice_length v)
+              (values_at Slot (start_of v) (unlisted m)
+              λ z.
+            fgiven (IsBlock (concrete_of Slot) (concrete_of T) m v)
+            fsome
+        lent = λ κ m p.
+        owned = λ m v.
+        pinned = none;
+      (0 < slice_length v → HasLayout slot)
+      if_full m (λ value. fshared T κ value p)
+      let Slot = core.slot-Slot-name T in
+      record {
+      }
+      × HasLength (slice_length v) m
+      × IsCapacity element (slice_length v)
+      ⋆ shared_slots T size κ (offset_by p size) rest
+  -- Its two fields are laid out as a slice's.
+  abbrev pub definition : (self : Concrete) → Name → Definition
+  abbrev pub IsBlock : (slot element : Concrete) → Model → Value → Type 0
+  abbrev pub shared_slots : Name → (size : ℕ) → Lifetime → Pointer → List Model → Formula
+  abbrev pub start_of : Value → Pointer
+  definition self T =
+  IsBlock slot element m v =
+  shared_slots _ _ _ _ [] = ftrue
+  shared_slots T size κ p (m ∷ rest) =
+  start_of v = pointer_of (slice_start v)
+-- `Slots<T>` owns a block of `Global`'s, as a vector does, with a slot in each place.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- `Slots<T>` owns a block of `Global`'s, as a vector does, with a slot in each place.
-mod Slots {𝓁} where
+from native.List use length
 from Prim.Native.Nat use ℕ, ◌<◌
 from Rattle.alloc.specs.Vec use IsCapacity, allocation_if_any
-from Rattle.core.specs.Unsafe.Memory use size_of, values_at
 from Rattle.core.specs.Sequences.Slice use AreParts
+from Rattle.core.specs.Unsafe.Memory use size_of, values_at
 from Rattle.core.specs.Unsafe.Slot.Owning use decode, if_full
-pub from Rattle.core.specs.Unsafe.Slot.Owning use decode
-use Rattle.core.types {𝓁} as core
 from RattleLanguage.Types use Concrete, Declarations
 from RattleLanguage.Value use Pointer, Value
 from RattleOwnership.Builtin {𝓁} use freadable
@@ -21,42 +53,10 @@ from RattleOwnership.Name {𝓁} use Name, concrete_of
 from RattleOwnership.Slice {𝓁} use HasLength
 from RattleOwnership.Values use HasLayout, HasType, IsPlace, pointer_of, slice_length, slice_start
 from RattleTriples.Locations use offset_by
-from native.List use length
 from std.List use List, [], ◌∷◌
 from std.Option use none
 from std.Path use ◌≡◌
-
 mod _ ⦃D : Declarations⦄ where
-  -- Its two fields are laid out as a slice's.
-  abbrev pub start_of : Value → Pointer
-  start_of v = pointer_of (slice_start v)
-
-  abbrev pub IsBlock : (slot element : Concrete) → Model → Value → Type 0
-  IsBlock slot element m v =
-      (0 < slice_length v → HasLayout slot)
-      × HasLength (slice_length v) m
-      × IsCapacity element (slice_length v)
-
-  abbrev pub shared_slots : Name → (size : ℕ) → Lifetime → Pointer → List Model → Formula
-  shared_slots _ _ _ _ [] = ftrue
-  shared_slots T size κ p (m ∷ rest) =
-      if_full m (λ value. fshared T κ value p)
-      ⋆ shared_slots T size κ (offset_by p size) rest
-
-  abbrev pub definition : (self : Concrete) → Name → Definition
-  definition self T =
-      let Slot = core.slot-Slot-name T in
-      record {
-        owned = λ m v.
-            fgiven (IsBlock (concrete_of Slot) (concrete_of T) m v)
-              (values_at Slot (start_of v) (unlisted m)
-                ⋆ allocation_if_any T (start_of v) (slice_length v));
-        lent = λ κ m p.
-            fsome
-              ((v : Value) × HasType self v × IsPlace self p × (length (unlisted m) ≡ slice_length v)
-                × AreParts Slot (start_of v) (length (unlisted m)))
-              λ z.
-                freadable self κ p z.0
-                ⋆ shared_slots T (size_of Slot) κ (start_of z.0) (unlisted m);
-        pinned = none;
-      }
+mod Slots {𝓁} where
+pub from Rattle.core.specs.Unsafe.Slot.Owning use decode
+use Rattle.core.types {𝓁} as core

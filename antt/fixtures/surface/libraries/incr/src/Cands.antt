@@ -1,15 +1,15 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Module Cands: the spelling `zero` names a constructor of ℕ AND one of Bit (Base); each use
--- below is resolved by its expected type from that two-element CANDIDATE SET. Adding or removing
+
+
 -- a constructor spelled `zero` anywhere visible changes the set and must re-elaborate both
+-- below is resolved by its expected type from that two-element CANDIDATE SET. Adding or removing
+-- Copyright 2026 Anthropic PBC
 -- definitions; a constructor of another spelling added to a type this module does not name
+-- expect: accept
+-- Module Cands: the spelling `zero` names a constructor of ℕ AND one of Bit (Base); each use
 -- must not.
-from incr.Base use ℕ, Bit, zero, flip
-
-abbrev n₀ : ℕ
-n₀ = zero
-
+-- SPDX-License-Identifier: Apache-2.0
 abbrev b₁ : Bit
+abbrev n₀ : ℕ
 b₁ = flip zero
+from incr.Base use ℕ, Bit, zero, flip
+n₀ = zero

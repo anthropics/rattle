@@ -1,17 +1,6 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
-from std.List use List, [], ◌∷◌
 
-abbrev pub allowances : List (String × Allowance)
-allowances = [
-  ("Program::impl-Clone::clone", no_more),
-  ("Retry::impl-Drop::drop", fallible_allocations),
   ("config", allocations),
   ("config::Config::impl-Clone::clone", no_more),
   ("config::Generator::impl-Clone::clone", no_more),
@@ -23,12 +12,23 @@ allowances = [
   ("fallbacks::Reported::impl-Drop::drop", fallible_allocations),
   ("fallbacks::Runs::impl-Drop::drop", fallible_allocations),
   ("fallbacks::take_outgrown", allocations),
-  ("generate::Optimizing::impl-Drop::drop", allocations),
-  ("generate::Report::impl-Drop::drop", fallible_allocations),
   ("generate::impl-ProvedBackend-for-Optimizing::compile_proved", allocations),
   ("generate::impl-Report::add", allocations),
+  ("generate::Optimizing::impl-Drop::drop", allocations),
+  ("generate::Report::impl-Drop::drop", fallible_allocations),
   ("optimize::Optimized::impl-Drop::drop", fallible_allocations),
   ("passes::Pass::impl-Clone::clone", no_more),
+  ("Program::impl-Clone::clone", no_more),
   ("quick::hint_of", allocations),
+  ("Retry::impl-Drop::drop", fallible_allocations),
   ("units::Units::impl-Drop::drop", fallible_allocations),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

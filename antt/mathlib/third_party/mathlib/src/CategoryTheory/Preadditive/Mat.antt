@@ -1,1806 +1,1806 @@
--- Copyright (c) 2021 Kim Morrison. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
--- Modified by Anthropic, 2026-12-13
---
--- # Matrices over a category.
---
--- When `C` is a preadditive category, `Mat' C` is the preadditive category
--- whose objects are finite tuples of objects in `C`, and
--- whose morphisms are matrices of morphisms from `C`.
---
--- There is a functor `Mat'.embedding 𝒞` from `C` to `Mat' C` sending morphisms to one-by-one
--- matrices.
---
--- `Mat' C` has finite biproducts.
---
--- ## The additive envelope
---
--- We show that this construction is the "additive envelope" of `C`,
--- in the sense that any additive functor `F : 𝒞 ⥤ 𝒟` to a category `D` with biproducts
--- lifts to a functor `Mat'.lift F : Mat' C ⥤ 𝒟`,
--- Moreover, this functor is unique (up to natural isomorphisms) among functors `L : Mat' C ⥤ 𝒟`
--- such that `Mat'.embedding C ⋙ L ≅ F`.
--- (As we don't have 2-category theory, we can't explicitly state that `Mat' C` is
--- the initial object in the 2-category of categories under `C` which have biproducts.)
---
--- As a consequence, when `C` already has finite biproducts we have `Mat' C ≌ 𝒞`.
 
-use mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid
-use mathlib.Algebra.Group.Monoid.AddCommMonoid
-use mathlib.Algebra.Group.Monoid.AddMonoid
-use mathlib.Algebra.Opposites.MulOpposite
-from mathlib.Base.Data use ℕ_coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.EqToHom use
-    eq_to_hom, eq_to_hom-map, eq_to_hom_refl, eq_to_iso, eq_to_iso-hom
-use mathlib.CategoryTheory.Equivalence.Equivalence
-from mathlib.CategoryTheory.FintypeCat use FintypeCat, FintypeCat-inhabited
-use mathlib.CategoryTheory.FintypeCat.FintypeCat
-use mathlib.CategoryTheory.Iso.IsIso
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.Biproducts use
-    PreservesBiproductsOfShape-preserves, PreservesFiniteBiproducts-preserves
-use mathlib.CategoryTheory.Limits.Shapes.Biproducts
-from mathlib.CategoryTheory.Limits.Shapes.Biproducts use
-    HasBiproduct, HasBiproductsOfShape-has_biproduct, HasFiniteBiproducts, biproduct-bicone,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                  (category {ℓ, κ} {C = C})
+                                  λ a. (embedding ⦃cC = cC⦄ 𝒞 ⦃paC = paC⦄).obj (Mat'-X N a)).π
+                                  ⦃cJ = ι-coded {C = C} {s = N}⦄ ⦃cC = coded {C = C} ⦃cC = cC⦄⦄
+                                (category {ℓ, κ} {C = C})
+                                (eq_to_hom_refl _ in_refl)
+                                i))
+                                λ a. (embedding ⦃cC = cC⦄ 𝒞 ⦃paC = paC⦄).obj (Mat'-X M a)).ι
+                                ⦃cJ = ι-coded {C = C} {s = M}⦄ ⦃cC = coded {C = C} ⦃cC = cC⦄⦄
+                              (Biproducts.biproduct-bicone {J = Mat'-ι N}
+                              Finset.sum-dite-eq {ι = Mat'-ι M} ⦃dι = classical_eq⦄,
+                              Finset.sum-dite-eq' {ι = Mat'-ι N} ⦃dι = classical_eq⦄,
+                              ite-eq_left (Finset.mem-univ i),
+                              ite-eq_left (Finset.mem-univ j))
+                              j ≫◌)
+                              {e = λ _. 𝟘}
+                              {t = λ x. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq x)))}
+                              ∙ Category.comp-id _)))
+                              ∙ Category.id-comp _
+                            ((Biproducts.biproduct-bicone {J = Mat'-ι M}
+                            (ap₂ (λ x y. x ≫ ((⇓ f).out j i ≫ y)) (eq_to_hom_refl _ in_refl)
+                            (dite-eq_left {h = classical} in_refl ∙ eq_to_hom_refl (f j) in_refl))))
+                            (in_eq (ap (Mat'-X X) (out_eq h)))}
+                            (in_eq (ap (Mat'-X X) (out_eq h)))}
+                            (iso_biproduct_embedding-hom N)
+                            (iso_biproduct_embedding-inv M)
+                            (λ j'. (embedding ⦃cC = cC⦄ 𝒞 ⦃paC = paC⦄).obj (Mat'-X M j')) j)
+                            (◌≫ (
+                            eq_to_hom_refl (Mat'-X X i) (in_eq (ap (Mat'-X X) h)) l in
+                            λ _. 𝟘)
+                            λ a. F.obj ((embedding ⦃cC = cC⦄ 𝒞 ⦃paC = paC⦄).obj (Mat'-X M a))).ι
+                            ⦃cC = cD⦄ 𝒟
+                            ⦃cC = coded {C = C} ⦃cC = cC⦄⦄ (category {ℓ, κ} {C = C})
+                          ((embedding 𝒞) $₁ (eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))))
+                          (Biproducts.biproduct-ι ⦃cJ = ι-coded {C = C} {s = M}⦄
+                          (iso_biproduct_embedding ⦃cC = cC⦄ 𝒞 ⦃paC = paC⦄ M).inv)
+                          (λ u u'. comp_apply _ _ u u' ∙ S j i ∙ dite-eq_left {h = classical} h)
+                          ap (◌≫ n k) (NatTrans.naturality (⇓ α.hom) ((⇓ f).out j k))
+                          comp_apply _ _ u u'
+                          eq_to_hom ((SingleObj.category (R ᵐᵒᵖ)) ˢᵗ)
+                          eq_to_hom ((SingleObj.category (R ᵐᵒᵖ)) ˢᵗ)
+                          j ≫◌)
+                          let x' : Mat'-X X i ⟶ₛ Mat'-X X j =
+                          simp (comp_apply, dite-comp, comp-dite, zero-comp, comp-zero,
+                          sym (additive_obj_iso_biproduct_naturality' G ⦃addF = lift_additive F⦄ f))
+                          λ _. 𝟘)
+                          ⇓ x')
+                          ∙ ap (p j ≫◌) (NatTrans.naturality (⇓ e.hom) ((⇓ f).out j k))))
+                          ∙ biproduct-lift-π {f = λ a. (embedding 𝒞).obj (Mat'-X N a)} _ i)
+                          ∙ biproduct-ι-desc {f = λ a. (embedding 𝒞).obj (Mat'-X M a)} _ j)
+                          ∙ Category.assoc _ _ _
+                          ∙ dite-eq_right n
+                          ∙ refl)));
+                          ∙ S j i
+                          ⦃bipf = has_biproduct_ι_obj_embedding_x F M⦄ _ j))
+                          ⦃i = (category {ℓ, κ} {C = C}).to_category_struct⦄
+                        ((Biproducts.biproduct-bicone {J = Mat'-ι M} ⦃cJ = ι-coded {C = C} {s = M}⦄
+                        (ap
+                        (ap
+                        (biproduct-bicone ⦃cJ = _⦄ 𝒟 (λ _. F.obj X) ⦃bipF = _⦄) j)))
+                        (Iso.inv-hom-id_assoc e _)
+                        (mathlib.CategoryTheory.Category.Basic.CategoryStruct-comp
+                        (sym (Bicone.ι-π-ne (biproduct-bicone 𝒟 λ l. F.obj (Mat'-X X l)) n))));
+                        (sym (Bicone.ι-π_self (biproduct-bicone 𝒟 λ l. F.obj (Mat'-X X l)) i)))
+                        (λ _. 𝟘)
+                        (λ _. 𝟘) =
+                        (λ l.
+                        diag n f j
+                        fun_ext λ (j : Mat'-ι X). fun_ext λ (k : Mat'-ι Y).
+                        hom_ext _
+                        hom_ext _ _ λ u u'.
+                        io n f j ≫ pi n f k
+                        k in
+                        {e = λ _. 𝟘}))
+                        {e = λ _. 𝟘}))
+                        {t = λ h.
+                        {t = λ h.
+                        ∙ E j i (out_eq h)))
+                        ∙ sym
+                        ≐ diteᶜ (j ≡ᵖ k) (λ h. eq_to_hom ((Mat'ᶜ 𝒞) ˢᵗ) (in_eq (ap f (dec h))))
+                        ≫◌)
+                      (equivalence_single_obj_inverse-cast i)
+                      (equivalence_single_obj_inverse-cast j))))
+                      (F.map ((embedding ⦃cC = cC⦄ 𝒞 ⦃paC = paC⦄).obj (Mat'-X M j)) M
+                      (in_eq (
+                      (Sigma.mk (ι-unwrap x).fst y)
+                      (sym (Functor.map-comp F f _))
+                      (λ h. rw (dite-eq_left h) (
+                      (λ k.
+                      ap
+                      ap biproduct-matrix (
+                      ap₂ (λ x y. x ≫ (f ≫ y))
+                      Bicone.ι-π_self ⦃cJ = _⦄
+                      biproduct-ι-matrix_assoc, biproduct-lift-desc)));
+                      biproduct-ι-π ⦃dJ = classical_eq⦄)
+                      dite-eq_left (Finset.mem-univ j), eq_to_hom_refl, Category.id-comp)
+                      dite-eq_left {h = classical} (in_eq h) {α = Mat'-X X i ⟶ₛ Mat'-X X j}
+                      dite-eq_right {h = classical} (λ a. h (dec a))
+                      diteᶜ (j ≡ᵖ x) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h))))
+                      Finset.card-singleton, one-smul ℕ)
+                      Finset.univ-Unique ⦃uqα = unfold Mat'-ι in PUnit.unique⦄,
+                      h
+                      P-line ((SingleObj.category (R ᵐᵒᵖ)).Hom (Mat'-X X i) (Mat'-X X j)).carrier
+                      rw (id_apply_of_ne X i j n, Functor.map-zero)
+                      rw (← h, id_apply_self, Functor.map-id)
+                      sym (biproduct-map-matrix_assoc q _ b)
+                      λ e. hb (sym (ap (λ (p : Sigma λ k. Mat'-ι (f k)). p.fst) e)))
+                      λ e. hy (sym (eq_of_heq (Sigma.mk-inj_iff.0 e).1)))
+                      λ n. rw (dite-eq_right n) (
+                      ∙ ap (biproduct-map q ≫◌) (
+                      ∙ biproduct-ι-desc {f = λ a. F.obj ((embedding 𝒞).obj (Mat'-X M a))}
+                      ∙ hom_ext _ _ λ a b. rw (embedding-map C ((⇓ f).out j i) a b) (
+                      ∙ sym (Category.assoc _ _ _))
+                      ≫ diteᶜ (x ≡ᵖ i) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h))))
+                    (by_em (El (j ≡ᵖ i))
+                    (Dl n f _ ∙ sym (id_apply_self (f j) y)))
+                    (equivalence_single_obj_inverse-cast i)
+                    (equivalence_single_obj_inverse-cast j))))
+                    (in_eq (ap (Mat'-X X) (dec ⦃d = ≡_encodes ⦃c = Mat'.ι-coded {s = X}⦄⦄ h))))
+                    (λ e. ne (eq_of_heq (Sigma.mk-inj_iff.0 e).1))
+                    (λ h.
+                    (λ z. D n f (Sigma.mk j y) (Sigma.mk j z) ≡ (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ (f j))).out y z) e
+                    (⇓ g).out
+                    ap (Quiver.Hom-unwrap ⦃cV = Quiver-SingleObj-coded⦄) (
+                    ap (Quiver.Hom-unwrap ⦃cV = Quiver-SingleObj-coded⦄) (
+                    dite-eq_left_of_eq-true {c = i ≡ᵖ i} (propext (λ _. in_true, λ _. in_refl)),
+                    Dr n f (Sigma.mk (ι-unwrap x).fst (ι-unwrap x).snd)
+                    Dr n f (ι-unwrap x) (Sigma.mk b y)
+                    eqh (Mat'-X M i) _, Category.id-comp))))
+                    Finset.sum-const-zero)
+                    let x : PreOpposite R =
+                    MulOpposite.unop-mul (⇓ ((⇓ g).out j ck)) (⇓ ((⇓ f).out ci j)))
+                    refl in
+                    refl)))
+                    rw (biproduct-matrix-π, biproduct-ι-desc, Category.assoc, biproduct-matrix-π,
+                    subst
+                    sym (
+                    unfold CategoryStruct-comp in
+                    x.unop')
+                    {n = (unwrap Y).obj.carrier} ⦃co = (unwrap Z).obj.coded⦄ {α = R} _)));
+                    λ n.
+                    ≡ diteᶜ (j ≡ᵖ i) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h))))
+                    ≡ eq_to_hom (category ˢᵗ) (in_eq (ap (λ l. (embedding 𝒞).obj (Mat'-X M l)) e)) =
+                    ≫ (iso_biproduct_embedding 𝒞 M).inv)
+                    ≫ biproduct-π (Mat'ᶜ 𝒞) (λ i. (embedding 𝒞).obj (Mat'-X M i)) i)
+                  ((⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ ((map_mat' (𝟭 𝒞)).obj X))).out i (Mat'.ι-wrap j)))
+                  (by_em (i ≡ j)
+                  (Dl n f _ ∙ sym (id_apply_self (P n f) x)))
+                  (Dr n f (Sigma.mk j y) (ι-unwrap b) λ e. hb unfold Mat'-ι ι-unwrap in sym e)
+                  (equivalence_single_obj_inverse-cast i)
+                  (equivalence_single_obj_inverse-cast j))))
+                  (fun_ext λ j.
+                  (λ (i : Mat'-ι M) (j : Mat'-ι N). F $₁ embedding 𝒞 $₁ (⇓ f).out i j)
+                  (λ h.
+                  (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) {x = i} {y = k} (dec h)))) λ _. 𝟘);
+                  (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) {x = j} {y = i} (dec h)))) λ _. 𝟘);
+                  (⇓ f).out
+                  _)));
+                  _)));
+                  ap (◌≫ (⇓ (io n f (ι-unwrap x).fst)).out y x') (
+                  ap (◌≫ (⇓ (io n f b)).out y x') (
+                  ap MulOpposite.unop (
+                  ap MulOpposite.unop (
+                  biproduct-hom_ext _ _ λ (j : Mat'-ι Z). biproduct-hom_ext' _ _ λ (_ : Mat'-ι X).
+                  biproduct-matrix-map_assoc _ m (biproduct-map n ≫ b)
+                  diteᶜ (i ≡ᵖ k) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘))
+                  diteᶜ (j ≡ᵖ i) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘))
+                  Dr n f (Sigma.mk j y) (Sigma.mk j y')
+                  eq_to_hom-map F
+                  grind only (Finset.univ-Unique, Finset.sum-singleton,
+                  Matrix.mul_assoc ⦃cl = (unwrap W).obj.coded⦄ {m = (unwrap X).obj.carrier}
+                  refl)
+                  rw (Category.assoc, biproduct-lift-π, Category.id-comp, biproduct-ι-desc_assoc,
+                  simp (dite-comp, zero-comp, Finset.sum-dite-eq ⦃dι = λ a b. classical⦄,
+                  subst
+                  unfold Mat'-ι in
+                  ι-additive_obj_iso_biproduct-inv_assoc F M j _
+                  λ (j : (unwrap N).obj.carrier). ⇓ (⇓ f) i j * ⇓ (⇓ g) j k)
+                  λ h. in_eq (off n f j j' h ∙ sym (dite-eq_right {h = classical} λ e. h (dec e)));
+                  → (embedding 𝒞) $₁ (eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) e)))
+                  → (∑ λ x.
+                  ∙ ap
+                  ∙ ap (biproduct-map p ≫◌) (
+                  ∙ ap (Functor-map F) (
+                  ∙ ap (◌≫ b) (
+                  ∙ biproduct-matrix-map_assoc _ n b
+                  ∙ P-line R (λ k.
+                  ∙ sym (
+                  ∙ sym (biproduct-map-matrix_assoc p _ b)
+                  ∙ sym (Category.assoc _ _ _))
+                  ∙ sym (Functor.map-comp F _ _)
+                  ∙ sym (id_apply_of_ne (f j) y y' ne)
+                  ∙ sym (ite-eq_left {h = classical} (in_eq h) {e = 𝟘}))
+                  ∙ sym (ite-eq_right {h = classical} (λ a. h (dec a)) {t = 𝟙}));
+                  ∙ zero-comp)
+                  ∙ zero-comp)
+                  ≫ (iso_biproduct_embedding 𝒞 M).inv)
+                  ≫ biproduct-π (Mat'ᶜ 𝒞) (λ i. (embedding 𝒞).obj (Mat'-X M i)) i)
+                $₁ ((iso_biproduct_embedding 𝒞 M).hom
+                $₁ (biproduct-ι (Mat'ᶜ 𝒞) (λ i. (embedding 𝒞).obj (Mat'-X M i)) i
+                ((⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ ((map_mat' (𝟭 𝒞)).obj X))).out (Mat'.ι-wrap i) j))
+                (biproduct-map m ≫ biproduct-map n ≫ b)
+                (equivalence_single_obj_inverse-cast {α = R} {a = Y} j))));
+                (fun_ext λ _. map-zero F _ _)))
+                (fun_ext λ h.
+                (in_eq (
+                (Mat'.ι-wrap (Mat'.ι-unwrap (Mat'.ι-unwrap i)))
+                (Mat'.ι-wrap (Mat'.ι-unwrap (Mat'.ι-unwrap j)))))
+                (simp (
+                (λ (i : Mat'-ι M). Iso.app (Iso.symm (embedding_lift_iso F)) (Mat'-X M i))
+                (λ (i : Mat'-ι M). Iso.app α (Mat'-X M i))
+                (λ b _ hb. Finset.sum-eq-zero λ y _.
+                (λ e.
+                (λ h.
+                (λ hn. absurd (hn (Finset.mem-univ _)))
+                (λ hn. absurd (hn (Finset.mem-univ _)))
+                (λ y _ hy.
+                (⇓ (f ≫ g)).out
+                ap (Functor-map F) e ∙ Functor.map-add F)
+                ap (◌≫ (⇓ (pi n f j')).out b y')
+                biproduct-hom_ext _ _ λ i. biproduct-hom_ext' _ _ λ j.
+                biproduct-hom_ext' _ _ λ j.
+                biproduct-ι 𝒟 (λ j. F.obj ((embedding 𝒞).obj (Mat'-X M j))) ⦃bipf = _⦄ i
+                by_em (j ≡ j')
+                Category.assoc _ _ _
+                Category.id-comp)
+                diteᶜ (i ≡ᵖ j) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘)
+                diteᶜ (i ≡ᵖ k)
+                diteᶜ (i ≡ᵖ k) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘)
+                diteᶜ (j ≡ᵖ i)
+                diteᶜ (j ≡ᵖ i) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘)
+                DMatrix.wrap λ _ k.
+                DMatrix.wrap λ j _.
+                Dr n f (ι-unwrap x) (ι-unwrap x') (λ e. ne unfold Mat'-ι ι-unwrap in e)
+                Finset.sum_congr refl (λ x _. refl)
+                j))
+                map-comp ⦃cC = cC⦄ ⦃cD = cD⦄)
+                map_mat_id-hom-app-cast {c = j}
+                Matrix.mul-one ⦃cm = (unwrap X).obj.coded⦄ {n = (unwrap Y).obj.carrier} {α = R}
+                Matrix.one-mul {m = (unwrap X).obj.carrier} ⦃cn = (unwrap Y).obj.coded⦄ {α = R}
+                Preadditive.comp-add, biproduct-ι-desc, biproduct-ι-desc, biproduct-ι-desc)
+                rw (biproduct-matrix-π, biproduct-ι-desc, Category.id-comp)
+                rw biproduct-lift-π
+                simp (comp_apply, dite-eq_right λ e. Ne.symm hb (dec e), zero-comp,
+                simp (Preadditive.sum-comp, Preadditive.comp-sum, Category.assoc) Finset.sum_comm));
+                subst (λ z. D n f (ι-unwrap x) (ι-unwrap z) ≡ (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ (P n f))).out x z) e
+                unfold Mat'-ι in
+                {g = λ i. (embedding 𝒞 ⋙ lift F).obj (Mat'-X M i)}
+                λ h.
+                λ j i.
+                λ j k e. eq_to_hom-map (embedding 𝒞) (in_eq (ap (Mat'-X M) e)) in
+                λ ne.
+                ⇑ λ i j. MulOpposite.unop (⇓ (
+                ∑◌ ⦃ftι = FintypeCat.fintype {X = unwrap N}⦄
+                ∙ ap (e.hom ≫◌) (biproduct-matrix-π (λ a b. F $₁ embedding 𝒞 $₁ (⇓ f).out a b) i))
+                ∙ Category.comp-id (f.out i k))))
+                ∙ Category.id-comp (f.out i k))))
+                ∙ rw (Finset.sum-const (F $₁ f),
+                ∙ sym (id_apply_of_ne (P n f) x x' ne)
+                ∙ zero-comp)
+                ≫ F $₁ (iso_biproduct_embedding 𝒞 M).inv =
+                ≫ F $₁ (iso_biproduct_embedding 𝒞 M).inv)
+                ≫ x
+                ⦃bipf = has_biproduct_ι_obj_embedding_x L M⦄
+              $₁ ((iso_biproduct_embedding 𝒞 M).hom
+              $₁ (biproduct-ι (Mat'ᶜ 𝒞) (λ i. (embedding 𝒞).obj (Mat'-X M i)) i
+              (ap (f.out i k ≫◌) (eq_to_hom_refl (Mat'-X Y k) in_refl)
+              (ap (◌≫ f.out i k) (eq_to_hom_refl (Mat'-X X i) in_refl)
+              (biproduct-desc λ (_ : PUnit {0}). 𝟙⟨ 𝒟 ⟩ (F.obj X))
+              (biproduct-hom_ext _ _ λ k.
+              (biproduct-lift-π ⦃bipf = has_biproduct_ι_obj_embedding_x⦄ _ i)
+              (DMatrix.ext λ i k.
+              (Functor.map_biproduct-inv F λ j. (embedding 𝒞).obj (Mat'-X M j))
+              (h : ι → x ⟶⟨ SingleObj.category (R ᵐᵒᵖ) ⟩ y)
+              (MulOpposite.unop-op _)
+              (rw (Finset.sum-empty, Finset.sum-empty) (zap0 i k))
+              (simp (
+              (simp (
+              (simp Category.comp-id (
+              (Subsingleton.elim ⦃h = mathlib.Data.Fintype.Defs.Fintype.subsingleton ι⦄ t₁ t₂)
+              (λ (_ : PUnit {0}). a.obj b)
+              (λ (i : Mat'-ι M). ⇑ (
+              (λ b _ hb.
+              (λ b _ hb.
+              (λ e.
+              (λ hn. absurd (hn (Finset.mem-univ _)))
+              (λ i. F.obj ((embedding 𝒞).obj (Mat'-X M i)))
+              (λ n. absurd (n (Finset.mem-univ i)))
+              (λ x.
+              (⇓ (𝟙⟨ Mat'ᶜ ℰ ⟩ ((map_mat' (F ⋙ G)).obj X))).out
+              (⇓ (𝟙⟨ Mat'ᶜ ℰ ⟩ ((map_mat' (F ⋙ G)).obj X))).out i
+              (⇓ f).out (equivalence_single_obj_inverse-cast {α = R} {a = X} i)
+              add_assoc' = λ a b c. in_eq (ap (λ m. ⇑ m) (add_assoc (⇓ a) (⇓ b) (⇓ c)));
+              add_zero' = λ a. in_eq (ap (λ m. ⇑ m) (add-zero (⇓ a)));
+              additive_obj_iso_biproduct_naturality
+              additive_obj_iso_biproduct_naturality_assoc L f
+              ap (λ k. record { out = k })
+              ap (◌≫ (⇓ (pi n f j')).out (sw n f j y) y') (Dl n f (Sigma.mk j y))
+              ap MulOpposite.unop (ap ⇓ (Mat'.comp_apply f g ci ck))
+              biproduct-hom_ext _ _ λ j. biproduct-hom_ext' _ _ λ i.
+              by_em (i ≡ j)
+              DMatrix.wrap λ _ k.
+              DMatrix.wrap λ _ k.
+              DMatrix.wrap λ i j.
+              DMatrix.wrap λ i j.
+              DMatrix.wrap λ j _.
+              DMatrix.wrap λ j _.
+              hom = biproduct-desc λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X);
+              hom_inv_id' = embedding_lift_iso-hom-inv-id X;
+              in_eq (
+              in_refl;
+              inv = biproduct-lift λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X);
+              inv_hom_id' = embedding_lift_iso-inv-hom-id X;
+              let E : (j k : Mat'-ι M) (e : j ≡ k)
+              let e : (⇓ (f + g)).out i j ≡ (⇓ f).out i j + (⇓ g).out i j = refl in
+              let instance cY = (unwrap Y).obj.coded in
+              let S : (j i : Mat'-ι M)
+              map_mat_id-inv-app-cast {c = j}
+              nsmul_succ' = λ n a. in_eq (ap (λ m. ⇑ m) (AddMonoid.nsmul-succ n (⇓ a)));
+              nsmul_zero' = λ a. in_eq (ap (λ m. ⇑ m) (AddMonoid.nsmul-zero (⇓ a)));
+              simp (comp_apply, Functor.map-sum _, Functor.map-comp)
+              to_add = record { add = λ a b. ⇑ (⇓ a + ⇓ b) };
+              to_nsmul = record { nsmul = λ n a. ⇑ (n • ⇓ a) };
+              to_zero = record { zero = ⇑ 𝟘 };
+              unfold law in
+              unfold law in λ x x'. in_eq (ap (λ x. ⇑ x) (SubNegMonoid.zsmul-neg' x (⇓ x')));
+              unfold law in λ x x'. in_eq (ap (λ x. ⇑ x) (SubNegMonoid.zsmul-succ' x (⇓ x')));
+              zero_add' = λ a. in_eq (ap (λ m. ⇑ m) (zero-add (⇓ a)));
+              {r = λ (a : x ⟶⟨ SingleObj.category (R ᵐᵒᵖ) ⟩ y) (b : R). MulOpposite.unop (⇓ a) ≡ b}
+              {s = Finset.univ} refl (λ a b c. ap (◌+◌ ((⇓ (pi n f a ≫ io n f a)).out x x')))
+              λ (j : (unwrap N).obj.carrier). ⇓ (⇓ f) i j * ⇓ (⇓ g) j k
+              λ _ _. simp (comp_apply, add_apply, Preadditive.add-comp, Finset.sum-add_distrib)))
+              λ _ _. simp (comp_apply, add_apply, Preadditive.comp-add, Finset.sum-add_distrib))
+              λ a t ha ih. rw (Finset.sum-insert ha, Finset.sum-insert ha, add_apply, ih) refl
+              λ j a c e. hadd x y (h j) a ∙ ap (MulOpposite.unop (⇓ (h j)) +◌) e
+              λ ne.
+              λ x x'. in_eq (ap (λ x. ⇑ x) (SubNegMonoid.sub-eq-add-neg (⇓ x) (⇓ x')));
+              → MulOpposite.unop (⇓ (∑ h)) ≡ ∑ λ (j : ι). MulOpposite.unop (⇓ (h j))
+              ⇑ λ i j. MulOpposite.unop (⇓ (
+              ⇑ λ i k.
+              ∙ ap (a ≫◌) (
+              ∙ ap (λ (t : Mat'-ι Y → R). ∑ t)
+              ∙ Category.id-comp ((⇓ (pi n f j')).out (sw n f j y) y')
+              ∙ key _ _ (λ j. (⇓ f).out ci j ≫ (⇓ g).out j ck)
+              ∙ sumlem _ _ _))
+              ∙ sym (Category.assoc _ _ _))
+              ≡ (Functor.map_biproduct F λ j. (embedding 𝒞).obj (Mat'-X M j)).inv
+              ≫ (additive_obj_iso_biproduct F N).inv
+              ≫ additive_obj_iso_biproduct.inv
+              ≫ additive_obj_iso_biproduct.inv
+              ≫ biproduct-desc (λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X))
+              ≫ biproduct-desc (λ (_ : Mat'-ι ((embedding 𝒞).obj Y)). 𝟙⟨ 𝒟 ⟩ (F.obj Y))
+              ≫ biproduct-lift (λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X))
+              ≫ biproduct-matrix
+              ≫ biproduct-π 𝒟 (λ i. F.obj ((embedding 𝒞).obj (Mat'-X M i))) i
+              ≫ biproduct-π 𝒟 (λ i. F.obj ((embedding 𝒞).obj (Mat'-X M i))) i
+              ≫ h
+              ≫ h
+              ≫ h
+              ≫ h
+              ≫ h
+              ≫ h
+              ⟨ Matrix (unwrap X).obj.carrier (unwrap Y).obj.carrier R ⟩;
+              ⦃bipf = embedding_lift_iso-inv-app-cast-bipf {b = b}⦄)
+              ⦃bipf = has_biproduct_ι_obj_embedding_x⦄
+              ⦃cα = ι-coded {s = (embedding catα₁).obj b}⦄
+              ⦃ftα = Mat'-fintype ((embedding catα₁).obj b)⦄⦄⦄
+            ((Matrix.ext_iff ⦃cm = X.obj.coded⦄ ⦃cn = Y.obj.coded⦄).0 h i)
+            (biproduct-lift λ (_ : PUnit {0}). 𝟙⟨ 𝒟 ⟩ (F.obj X))
+            (Iso.eq-comp-inv (additive_obj_iso_biproduct F N)).1
+            (n : ℕ) (f : Fin n → Mat' C) (j : Fin n) (y : Mat'-ι (f j)) (j' : Fin n)
+            (rw (Finset.sum-dite-eq ⦃dι = λ _ _. classical⦄, ite-eq_left (Finset.mem-univ i))
+            (rw (Finset.sum-dite-eq' ⦃dι = λ _ _. classical⦄, ite-eq_left (Finset.mem-univ k))
+            (x y : SingleObj (R ᵐᵒᵖ)) (a b : x ⟶⟨ SingleObj.category (R ᵐᵒᵖ) ⟩ y)
+            (y' : Mat'-ι (f j'))
+            (λ X. record {
+            add_assoc' = λ a b c. in_eq (ap (λ x. ⇑ x) (add_assoc (⇓ a) (⇓ b) (⇓ c)));
+            add_zero' = λ a. in_eq (ap (λ x. ⇑ x) (add-zero (⇓ a)));
+            additive_obj_iso_biproduct L M
+            additive_obj_iso_biproduct.hom
+            additive_obj_iso_biproduct.hom
+            ap ((map_mat' (𝟭 𝒞) $₁ f) ≫◌) (eq_to_hom_refl N in_refl)
+            ap (λ (t : Fintype ι). ∑◌ ⦃ftι = t⦄ h)
+            ap (λ h. record { out = h })
+            ap (λ h. record { out = h })
+            ap (λ m. record { out = m })
+            biproduct-ι 𝒟 (λ i. F.obj ((embedding 𝒞).obj (Mat'-X M i))) i
+            biproduct-ι 𝒟 (λ i. F.obj ((embedding 𝒞).obj (Mat'-X M i))) i
+            by_em (x ≡ x')
+            Category.assoc _ _ _
+            DMatrix.wrap λ i j.
+            DMatrix.wrap λ i j. map_mat_comp-hom-app-cast ⦃adda₁ = addF⦄ {a₂ = G} {a₅ = j} (
+            DMatrix.wrap λ i j. map_mat_comp-inv-app-cast ⦃adda₁ = addF⦄ {a₂ = G} {a₅ = j} (
+            embedding_lift_iso-naturality
+            ent n f j y j y'
+            ent n f j y j' y'
+            Finset.card-singleton ⦃cα = PUnit.coded⦄ PUnit.unit,
+            Finset.induction_on {motive = λ s. (⇓ (∑∈ s F)).out i k ≡ ∑∈ s λ j. (⇓ (F j)).out i k} s
+            Finset.sum-const ⦃cι = ι-coded⦄ (x ≫ x'),
+            Finset.sum-eq-single (sw n f j y)
+            Finset.sum-eq-single i
+            Finset.sum-hom-rel
+            Finset.sum-hom-rel {M = P n f ⟶⟨ Mat'ᶜ 𝒞 ⟩ P n f} {r = λ a b. (⇓ a).out x x' ≡ b}
+            grind only (Finset.univ-Unique, Finset.card-singleton, one-smul ℕ ⦃cM = ℕ_coded⦄ _))
+            hom_ext _ _
+            hom_ext _ _
+            hom_ext {R = R} _ _ λ i j.
+            in_eq (
+            in_eq (simp (eq_to_iso-hom, eq_to_hom_refl, Category.comp-id, Category.id-comp) refl)
+            let a = (additive_obj_iso_biproduct L X).hom in
+            let b = (additive_obj_iso_biproduct G ⦃addF = lift_additive F⦄ Y).inv in
+            let ci = equivalence_single_obj_inverse-cast {α = R} i in
+            let ck = equivalence_single_obj_inverse-cast {α = R} k in
+            let e = Iso.symm (embedding_lift_iso F) in
+            let G = lift F in
+            let instance cX = (unwrap X).obj.coded in
+            let instance cy = (unwrap Y).obj.coded in
+            let instance d = classical_eq {α = Mat'-ι M} in
+            let instance iy = FintypeCat.fintype {X = unwrap Y} in
+            let instance sc = SingleObj.category (R ᵐᵒᵖ) in
+            let instance sc = SingleObj.category (R ᵐᵒᵖ) in
+            let m = λ (k : Mat'-ι Y). (Iso.app α (Mat'-X Y k)).hom in
+            let n = λ (k : Mat'-ι Y). (Iso.app e (Mat'-X Y k)).hom in
+            let p = λ (j : Mat'-ι X). (Iso.app α (Mat'-X X j)).hom in
+            let q = λ (j : Mat'-ι X). (Iso.app e (Mat'-X X j)).hom in
+            map-dite F ⦃dP = classical⦄ _ _
+            Matrix.of MulOpposite eq_to_hom in
+            nsmul_succ' = λ n x. in_eq (ap (λ x. ⇑ x) (AddMonoid.nsmul-succ n (⇓ x)));
+            nsmul_zero' = λ x. in_eq (ap (λ x. ⇑ x) (AddMonoid.nsmul-zero (⇓ x)));
+            one-smul ℕ ⦃cM = ℕ_coded⦄ (x ≫ x')));
+            pt = P n f;
+            refl in
+            rw (biproduct-matrix-π, Preadditive.add-comp, biproduct-matrix-π, biproduct-matrix-π,
+            rw (biproduct-ι-matrix_assoc, biproduct-lift-desc, biproduct-ι-desc_assoc,
+            rw (comp_apply R) (
+            rw (← Category.assoc, biproduct-ι-desc, Category.id-comp, Category.comp-id)
+            simp (map-sum ⦃cC = cC⦄ ⦃cD = cD⦄ _ ⦃cα = Mat'.ι-coded {s = Y}⦄,
+            sub_eq_add_neg' = λ a b. in_eq (ap (λ m. ⇑ m) (sub-eq-add-neg (⇓ a) (⇓ b)));
+            to_add = record { add = λ a a'. ⇑ (⇓ a + ⇓ a') };
+            to_add_monoid = record {
+            to_neg = record { neg = λ a. ⇑ (- ⇓ a) };
+            to_nsmul = record { nsmul = λ a a'. ⇑ (NSMul-nsmul a (⇓ a')) };
+            to_sub = record { sub = λ a b. ⇑ (⇓ a - ⇓ b) };
+            to_zero = record { zero = ⇑ 𝟘 };
+            to_zsmul = record { zsmul = λ n a. ⇑ (n • ⇓ a) };
+            unfold law in
+            unfold law in
+            zero_add' = λ a. in_eq (ap (λ x. ⇑ x) (zero-add (⇓ a)));
+            zsmul_neg'' = λ n a. in_eq (ap (λ m. ⇑ m) (SubNegMonoid.zsmul-neg' n (⇓ a)));
+            zsmul_succ'' = λ n a. in_eq (ap (λ m. ⇑ m) (SubNegMonoid.zsmul-succ' n (⇓ a)));
+            zsmul_zero'' = λ a. in_eq (ap (λ m. ⇑ m) (SubNegMonoid.zsmul-zero' (⇓ a)));
+            })
+            };
+            ι = io n f;
+            ι_π' = λ j j'.
+            λ a b. in_eq (ap (λ m. ⇑ m) (add_comm ⦃acmG = Matrix.add_comm_magma⦄ (⇓ a) (⇓ b)));
+            λ X Y Z f g.
+            λ X. in_eq (
+            λ Y.
+            λ Z f g h. in_eq (
+            π = pi n f;
+            → (⇓ (io n f j ≫ pi n f j')).out y y' ≡ D n f (Sigma.mk j y) (Sigma.mk j' y')
+            → (⇓ (∑∈ s F)).out i k ≡ ∑∈ s λ j. (⇓ (F j)).out i k
+            → D n f (ι-unwrap x) (ι-unwrap x') ≡ (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ (P n f))).out x x'
+            → D n f s s ≡ 𝟙⟨ 𝒞 ⟩ (Xs n f s)
+            → let instance sc = SingleObj.category (R ᵐᵒᵖ) in
+            → MulOpposite.unop (⇓ (a + b)) ≡ MulOpposite.unop (⇓ a) + MulOpposite.unop (⇓ b)
+            → ∑ (λ (j : Fin n). pi n f j ≫ io n f j) ≡ 𝟙⟨ Mat'ᶜ 𝒞 ⟩ (P n f)
+            → ∑◌ ⦃ftι = t₁⦄ h ≡ ∑◌ ⦃ftι = t₂⦄ h
+            ⇑ λ i j. MulOpposite.unop (⇓ (
+            ∙ (cancel_Epi e.inv ⦃epif = IsIso.epi_of_iso _ ⦃isof = Iso.is_iso_inv e⦄⦄).0 (
+            ∙ ap (F $₁ f ≫◌) (additive_obj_iso_biproduct-hom-π F N i)
+            ∙ ap (◌≫ (⇓ (io n f (ι-unwrap x).fst)).out (ι-unwrap x).snd x') (Dl n f (ι-unwrap x))
+            ∙ ap (◌≫ f) (sym (eq_to_hom_refl M in_refl)))
+            ∙ ap₂ (dite (i ≡ᵖ j) ⦃h = classical⦄)
+            ∙ by_em (y ≡ y')
+            ∙ Category.assoc _ _ _)
+            ∙ Category.comp-id _
+            ∙ Category.id-comp ((⇓ (io n f (ι-unwrap x).fst)).out (ι-unwrap x).snd x')
+            ∙ Dr n f (Sigma.mk j y) (Sigma.mk j' y') λ e. hne (Sigma.mk-inj_iff.0 e).0
+            ∙ fin n f x x'
+            ∙ Finset.sum-eq-single (ι-unwrap x).fst
+            ∙ Finset.sum-eq-single (ι-unwrap x).snd
+            ∙ Mat'.hom_ext _ f (λ i j. map_mat'-map (𝟭 𝒞) f i j)
+            ∙ simp (comp_apply, id_apply M i k)
+            ∙ sym (
+            ∙ sym (Category.id-comp f)
+            ∙ unfold Mat'-ι ι-unwrap in
+            ≐ biproduct-desc (λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X)) ≫ F $₁ f
+            ≐ 𝟙⟨ 𝒟 ⟩ ((embedding 𝒞 ⋙ lift).obj X)
+            ≐ 𝟙⟨ 𝒟 ⟩ (F.obj X)
+            ≡ (additive_obj_iso_biproduct F M).hom
+            ≡ biproduct-matrix (λ (i : Mat'-ι M) (j : Mat'-ι N). F $₁ embedding 𝒞 $₁ (⇓ f).out i j)
+            ≡ F
+            ≡ F
+            ≡ F
+            ≡ F
+            ≪≫ biproduct-map_iso {f = λ i. F.obj (Mat'-X M i)}
+            ≪≫ biproduct-map_iso {g = λ i. F.obj (Mat'-X M i)}
+            ≪≫ Iso.symm (additive_obj_iso_biproduct (lift F) M))
+            ≫ (additive_obj_iso_biproduct F N).inv
+            ≫ biproduct-desc {f = λ i. (embedding 𝒞).obj (Mat'-X M i)} (λ (i : Mat'-ι M). ⇑ (
+            ≫ biproduct-matrix λ (i : Mat'-ι M) (j : Mat'-ι N). F $₁ embedding 𝒞 $₁ (⇓ f).out i j
+            ≫ ⇑ (
+            ⦃cα = λ _ _. Quiver.Hom-coded⦄).0
+            ⦃finJ = Finite.of_fintype (Mat'-ι ((embedding catα₁).obj b))
+            ⨁ᶜ⟨◌⟩ catα₂
+            ⨁ᶜ⟨◌⟩ 𝒟
+          (additive_obj_iso_biproduct F M).inv ≫ F $₁ f
+          (equivalence_self_of_has_finite_biproducts_aux 𝒞))
+          (equivalence_single_obj_inverse-map-cast i)
+          (equivalence_single_obj_inverse-map-cast j)
+          (fun_ext λ i. fun_ext λ j.
+          (i : Mat'-ι M) {Z : D} (h : F.obj ((embedding 𝒞).obj (Mat'-X M i)) ⟶⟨ 𝒟 ⟩ Z)
+          (Iso.inv-comp-eq (additive_obj_iso_biproduct F M)).1 (
+          (iso_biproduct_embedding 𝒞 M).hom
+          (iso_biproduct_embedding 𝒞 M).inv
+          (record {
+          (total n f)
+          (λ (_ : PUnit {0}). a.obj b)
+          (λ _ _ _ _ _ _. in_eq (
+          (λ M.
+          (⇓ (equivalence_single_obj_inverse R $₁ f))
+          ap (Finset.sum _) (fun_ext λ k. add-mul _ _ _)
+          ap (Finset.sum _) (fun_ext λ k. mul-add _ _ _)
+          ap (λ x. biproduct-ι 𝒟 (λ j. F.obj ((embedding 𝒞).obj (Mat'-X M j))) ⦃bipf = _⦄ i ≫ x) e
+          biproduct-hom_ext _ _ λ i.
+          biproduct-hom_ext _ _ λ j. biproduct-hom_ext' _ _ λ i.
+          biproduct-hom_ext' _ _ λ j.
+          biproduct-hom_ext' _ _ λ j.
+          biproduct-lift-desc
+          Category.assoc (F $₁ (iso_biproduct_embedding 𝒞 M).hom) _ _
+          F $₁ f ≫ (additive_obj_iso_biproduct F N).hom
+          F.obj M
+          fintype = FintypeCat.fintype {X = unwrap X};
+          fintype = Sigma.fintype ⦃ftκ = λ j. Fintype.via_mat_iota (f j).fintype⦄;
+          Functor.map_iso F (iso_biproduct_embedding 𝒞 M)
+          H)
+          HasBiproduct 𝒟 λ (i : Mat'-ι M). F.obj ((embedding 𝒞).obj (Mat'-X M i))
+          hom = biproduct-lift {f = λ i. (embedding 𝒞).obj (Mat'-X M i)} λ (i : Mat'-ι M). ⇑ (
+          hom_ext _ _ λ _ _. simp (Finset.univ-Unique ⦃cα = PUnit.coded⦄,
+          hom_ext _ _ λ i k.
+          hom_ext _ _ λ i k. rw (sum_ap Finset.univ) (
+          hom_inv_id' = iso_biproduct_embedding-hom-inv-id ⦃𝒞 = 𝒞⦄ M;
+          in_refl
+          inv = biproduct-desc {f = λ i. (embedding 𝒞).obj (Mat'-X M i)} λ (i : Mat'-ι M). ⇑ (
+          inv_hom_id' =
+          let e : (additive_obj_iso_biproduct).inv
+          let e = additive_obj_iso_biproduct F M in
+          let instance cx = (unwrap X).obj.coded in
+          let instance cx = (unwrap X).obj.coded in
+          let instance cx = (unwrap Y).obj.coded in
+          let instance irR = SingleObj.category (R ᵐᵒᵖ) in
+          let instance ix = FintypeCat.fintype {X = unwrap X} in
+          let instance ix = FintypeCat.fintype {X = unwrap X} in
+          let instance ix = FintypeCat.fintype {X = unwrap Y} in
+          let instance ix' = classical_eq {α = (unwrap X).obj.carrier} in
+          let instance ix' = classical_eq {α = (unwrap Y).obj.carrier} in
+          M ≅⟨ Mat'ᶜ 𝒞 ⟩ ⨁ᶜ⟨ Mat'ᶜ 𝒞 ⟩ λ (i : Mat'-ι M). (embedding 𝒞).obj (Mat'-X M i)
+          NatIso.of_components
+          neg_add_cancel' = λ a. in_eq (ap (λ m. ⇑ m) (neg-add_cancel (⇓ a)));
+          Quiver.Hom-wrap ⦃cV = coded {x = R}⦄
+          simp (comp-dite, comp-zero)
+          simp (dite-comp, zero-comp)
+          sub_eq_add_neg' =
+          sym (Category.assoc _ _ _)
+          sym (Category.assoc _ _ h)
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (additive_obj_iso_biproduct-hom-π i) h
+          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (ι-additive_obj_iso_biproduct-inv i) h
+          to_add_monoid = record {
+          to_neg = record { neg = λ a. ⇑ (- ⇓ a) };
+          to_sub = record { sub = λ a a'. ⇑ (⇓ a - ⇓ a') };
+          to_sub_neg_monoid = record {
+          to_zsmul = record { zsmul = λ a a'. ⇑ (ZSMul-zsmul a (⇓ a')) };
+          unfold CategoryStruct-comp CategoryStruct-id in
+          unfold CategoryStruct-comp CategoryStruct-id in
+          unfold CategoryStruct-comp Hom.comp in
+          unfold CategoryStruct-comp Mat'.Hom.comp Mat'-ι in
+          unfold CategoryStruct-comp Matrix in
+          unfold CategoryStruct-comp Matrix in
+          unfold CategoryStruct-id DFunLike.coe Eq.mpr Equiv.refl Mat Mat'.Hom.id Matrix.diagonal
+          X = Xs n f;
+          X = λ _. SingleObj.star (R ᵐᵒᵖ);
+          zsmul_neg'' =
+          zsmul_succ'' =
+          zsmul_zero'' = unfold law in λ x. in_eq (ap (λ x. ⇑ x) (SubNegMonoid.zsmul-zero' (⇓ x)));
+          {Z : D} (h : ⨁ᶜ⟨ 𝒟 ⟩ (λ i. F.obj ((embedding 𝒞).obj (Mat'-X N i))) ⟶⟨ 𝒟 ⟩ Z)
+          })
+          };
+          };
+          ι = (unwrap X).obj;
+          ι = ⟨ Sigma (λ j. Mat'-ι (f j)) ⟩;
+          λ _ _ _ _ _ _. in_eq (
+          λ _ _ f. in_eq λ i. ⇑ (out_eq (category-comp-id (⇓ f)) i);
+          λ _ _ f. in_eq λ i. ⇑ (out_eq (category-id-comp (⇓ f)) i);
+          λ _ Y _ _ _.
+          λ f. in_eq (
+          λ i j. diteᶜ (i ≡ᵖ j) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘
+          λ i. a.obj (Mat'-X ((embedding catα₁).obj b) i)
+          λ M N f.
+          λ M N f. in_eq (
+          λ W X Y Z f g h. in_eq (
+          λ X Y f.
+          λ X. in_eq (
+          λ Y f. in_eq (
+          λ Y.
+          → (additive_obj_iso_biproduct F M).inv ≫ F $₁ f ≫ h
+          → (embedding 𝒞 ⋙ lift) $₁ f
+          → biproduct-desc (λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X))
+          → biproduct-lift (λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X))
+          → F $₁ f ≫ (additive_obj_iso_biproduct F N).hom ≫ h
+          → let instance iM = has_biproduct_ι_obj_embedding_x in
+          → let instance iM = has_biproduct_ι_obj_embedding_x in
+          → let instance iM = has_biproduct_ι_obj_embedding_x in
+          → let instance iM = has_biproduct_ι_obj_embedding_x in
+          → lift $₁ f ≡ biproduct-matrix λ (i : Mat'-ι X) (j : Mat'-ι Y). F $₁ (⇓ f).out i j
+          ↔ ((i : (unwrap X).obj.carrier) (j : (unwrap Y).obj.carrier) → ⇓ (⇓ f) i j ≡ ⇓ (⇓ g) i j)
+          ⇑ λ i j. MulOpposite.unop (⇓ (
+          ∙ ap
+          ∙ ap (λ g. F $₁ (iso_biproduct_embedding 𝒞 M).hom ≫ g)
+          ∙ biproduct-ι-desc_assoc ⦃bipf = has_biproduct_ι_obj_embedding_x⦄ _ i _
+          ∙ Category.assoc _ _ _
+          ∙ Category.assoc _ _ h
+          ∙ Finset.sum-add_distrib ⦃cι = (unwrap {x = R} Q).obj.coded⦄)
+          ∙ Finset.sum-add_distrib ⦃cι = (unwrap {x = R} Q).obj.coded⦄)
+          ∙ Finset.sum-const _
+          ∙ Finset.sum_congr refl (λ _ _. Category.comp-id _)
+          ∙ Reassoc.eq-whisker' additive_obj_iso_biproduct_naturality h
+          ∙ Reassoc.eq-whisker' additive_obj_iso_biproduct_naturality' h
+          ∙ sym (Functor.map-comp F _ _)
+          ∙ sym (Functor.map-comp F _ _)
+          ∙ unfold Mat'-ι in
+          ≅⟨ 𝒟 ⟩
+          ≐ ⇑ {F = wrap (FintypeCat.of (Mat'-ι X)) ⟶⟨ ⌜ Mat R ⌝ ⟩ wrap (FintypeCat.of (Mat'-ι Y))} (
+          ≐ 𝟙⟨ Mat'ᶜ 𝒞 ⟩ M
+          ≐ 𝟙⟨ Mat'ᶜ 𝒟 ⟩ (Mat'.mk ⟨ Mat'-ι X ⟩ λ i. F.obj (Mat'-X X i))
+          ≡ (additive_obj_iso_biproduct F M).hom
+          ≡ biproduct-desc λ (i : Mat'-ι M). ⇑ (
+          ≡ biproduct-lift λ (i : Mat'-ι M). ⇑ (
+          ≡ biproduct-matrix (λ (i : Mat'-ι M) (j : Mat'-ι N). F $₁ embedding 𝒞 $₁ (⇓ f).out i j)
+          ≡ diteᶜ (i ≡ᵖ j) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘
+          ≡ embedding_lift_iso-hom-app-cast ⦃adda = addF⦄
+          ≡ ⇑ (
+          ≡ ⇑ (
+          ≡ ⇑ (
+          ≡ ∑◌ ⦃ftι = FintypeCat.fintype {X = unwrap N}⦄
+          ≪≫ Functor.map_biproduct F λ (i : Mat'-ι M). (embedding 𝒞).obj (Mat'-X M i)
+          ⟶⟨ catα₂ ⟩
+          ⦃bipf = embedding_lift_iso-inv-app-cast-bipf {a = a} {b = b}⦄
+          ⦃i = has_biproducts_of_shape_finite ⦃cJ = ι-coded {s = (embedding catα₁).obj b}⦄ α₂
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+        (DMatrix.ext_iff ⦃cm = ι-coded {s = M}⦄ ⦃cn = ι-coded {s = N}⦄
+        (embedding_lift_iso (𝟭 𝒞))
+        (equivalence_self_of_has_finite_biproducts C).functor ≡ lift (𝟭 𝒞)
+        (equivalence_self_of_has_finite_biproducts C).inverse ≡ embedding 𝒞
+        (ess_surj_mat_single R)
+        (ext ⦃addG = Functor.additive_comp (lift (𝟭 𝒞)) ⦃addF = lift_additive (𝟭 𝒞)⦄ (embedding 𝒞)⦄
+        (f : M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N) where
+        (F : 𝒞 ⥤ 𝒟) ⦃addF : Functor.Additive F⦄ (L : Mat'ᶜ 𝒞 ⥤ 𝒟) ⦃addL : Functor.Additive L⦄
+        (f g : X ⟶ Y)
+        (g : Hom 𝒞 N K)
+        (g : Y ⟶⟨ Mat'ᶜ ⌜ SingleObj (R ᵐᵒᵖ) ⌝ₛ ⟩ Z)
+        (G : 𝒟 ⥤ ℰ) ⦃addG : Additive G⦄
+        (h : (i : (unwrap X).obj.carrier) (j : (unwrap Y).obj.carrier) → ⇓ (⇓ f) i j ≡ ⇓ (⇓ g) i j)
+        (H : (i : Mat'-ι M) (j : Mat'-ι N) → (⇓ f).out i j ≡ (⇓ g).out i j)
+        (i : Mat'-ι (Mat'.mk ⟨ Mat'-ι X ⟩ λ i. F.obj (Mat'-X X i)))
+        (j : (unwrap N).obj.carrier)
+        (j : Mat'-ι (Mat'.mk ⟨ Mat'-ι Y ⟩ λ i. F.obj (Mat'-X Y i)))
+        (k : (unwrap K).obj.carrier)
+        (M : Mat R) (i j : (unwrap M).obj.carrier) (h : i ≢ j) → ⇓ (⇓ (𝟙ˡ M)) i j ≡ 𝟘
+        (M : Mat R) (i j : (unwrap M).obj.carrier) → ⇓ (⇓ (𝟙ˡ M)) i j ≡ (ifᶜ i ≡ᵖ j then 𝟙 else 𝟘)
+        (M : Mat' C) (i : Mat'-ι M) → (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ M)).out i i ≡ 𝟙⟨ 𝒞 ⟩ (Mat'-X M i)
+        (M : Mat' C) (i : Mat'-ι M) → Mat'-X (map_mat'.obj M) (Mat'.ι-wrap i) ≡ F.obj (Mat'-X M i)
+        (M : Mat' C) (i j : Mat'-ι M) (h : i ≢ j) → (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ M)).out i j ≡ 𝟘
+        (Nonempty.intro (eq_to_iso ⌜ Mat R ⌝ unfold Mat Mat'-ι in in_refl))
+        (P Q R' : Mat R) (f : P ⟶⟨ ⌜ Mat R ⌝ ⟩ Q) (g g' : Q ⟶⟨ ⌜ Mat R ⌝ ⟩ R')
+        (P Q R' : Mat R) (f f' : P ⟶⟨ ⌜ Mat R ⌝ ⟩ Q) (g : Q ⟶⟨ ⌜ Mat R ⌝ ⟩ R')
+        (record {
+        (x : a.obj b
+        (x : Finset (Mat'-ι ((Functor.map_mat' a).obj b))) → Finset (Mat'-ι b)
+        (x : Finset (Mat'-ι ((Mat'.embedding catα).obj a))) → Finset (PUnit {0})
+        (x : Fintype (Mat'-ι ((Mat'.embedding catα).obj a))) → Fintype (PUnit {0})
+        (X Y Z : Mat' (SingleObj (R ᵐᵒᵖ))) (f : X ⟶⟨ Mat'ᶜ ⌜ SingleObj (R ᵐᵒᵖ) ⌝ₛ ⟩ Y)
+        (y : Mat'-ι (mk ⟨ PUnit ⟩ λ _. Y))
+        (α : embedding 𝒞 ⋙ F ≅ᶠ embedding 𝒞 ⋙ G)
+        (α : embedding 𝒞 ⋙ L ≅ᶠ F)
+        (λ x _. x.carrier) (𝟙⟨ Mat'.category ⟩ ((map_mat' (𝟭 𝒞)).obj X)) in_refl
+        (⇓ (map_mat_comp F G).hom).app X
+        (⇓ (map_mat_comp F G).inv).app X
+        (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ (M : Mat' C)
+        add_comm' =
+        ap (λ t. ⇑ (DMatrix.wrap t))
+        ap ⇑ (Injective.unfold MulOpposite.unop-Injective _ _ (fun_ext⁻ (fun_ext⁻ h i) j))
+        comp = λ _ _ _ f g. ⇑ (Hom.comp (⇓ f) (⇓ g));
+        D : (n : ℕ) (f : Fin n → Mat' C) (s t : Sigma λ j. Mat'-ι (f j)) → Xs n f s ⟶⟨ 𝒞 ⟩ Xs n f t
+        D n f s t = diteᶜ (s ≡ᵖ t) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Xs n f) (dec h)))) λ _. 𝟘
+        diag : (n : ℕ) (f : Fin n → Mat' C) (j : Fin n) → io n f j ≫ pi n f j ≡ 𝟙⟨ Mat'ᶜ 𝒞 ⟩ (f j)
+        diag n f j = hom_ext _ _ λ y y'.
+        Dl : (n : ℕ) (f : Fin n → Mat' C) (s : Sigma λ j. Mat'-ι (f j))
+        Dl n f s = dite-eq_left {h = classical} in_refl ∙ eq_to_hom_refl (Xs n f s) _
+        DMatrix.ext λ i k.
+        DMatrix.ext λ i k.
+        DMatrix.wrap
+        Dr : (n : ℕ) (f : Fin n → Mat' C) (s t : Sigma λ j. Mat'-ι (f j)) → s ≢ t → D n f s t ≡ 𝟘
+        Dr n f s t ne = dite-eq_right {h = classical} λ e. ne (dec e)
+        ent :
+        ent n f j y j' y' =
+        Eq.rec_refl U U-coded ⟨ X ⟶⟨ Mat'.category ⟩ X ⟩ (λ x _. x.carrier) (𝟙⟨ Mat'.category ⟩ X)
+        eqh : (X : C) (p : X ≐ X) → eq_to_hom (𝒞 ˢᵗ) p ≡ 𝟙⟨ 𝒞 ⟩ X
+        eqh X p = eq_to_hom_refl X (dec p)
+        fin : (n : ℕ) (f : Fin n → Mat' C) (x x' : Mat'-ι (P n f))
+        fin n f x x' =
+        Fintype.via_p_unit ⦃catα = 𝒞⦄ (Mat'-fintype ((embedding 𝒞).obj X)) ≡ PUnit.fintype
+        Functor.Full.mk λ X Y. Surjective.fold λ f. ∣ ((⇓ f).out PUnit.unit PUnit.unit, refl) ∣₁
+        hadd :
+        hadd x y a b = MulOpposite.unop-op _
+        HasBiproduct.of_total
+        HasBiproductsOfShape-has_biproduct ⦃cJ = ι-coded {s = (embedding catα₁).obj b}⦄
+        Hom = λ X.
+        hom_ext _ _ λ i j.
+        hom_ext _ _ λ i j.
+        id = λ X. ⇑ (Hom.id 𝒞 X);
+        in_eq (
+        io : (n : ℕ) (f : Fin n → Mat' C) (j : Fin n) → f j ⟶⟨ Mat'ᶜ 𝒞 ⟩ P n f
+        io n f j = ⇑ (DMatrix.wrap λ y x. D n f (Sigma.mk j y) (ι-unwrap x))
+        key : {ι : Type 0} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ (x y : SingleObj (R ᵐᵒᵖ))
+        key x y h =
+        let h = ap (λ k. ⇓ (⇓ k)) w in
+        let instance iaddF = lift_additive F in
+        let instance iaddG = Functor.additive_comp (embedding 𝒞) G in
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒞 = 𝒞 in
+        let instance k = SingleObj.category (R ᵐᵒᵖ) in
+        let instance sc = SingleObj.category (R ᵐᵒᵖ) in
+        lift_unique (embedding 𝒞 ⋙ G) F α
+        map = λ X Y f. biproduct-matrix λ (i : Mat'-ι X) (j : Mat'-ι Y). F $₁ (⇓ f).out i j;
+        map_comp' =
+        map_id' =
+        Mat'-X ((map_mat' (a₁ ⋙ a₂)).obj a₃) (⇑ (⇓ (⇓ a₄)))
+        Mat'-X ((map_mat' (a₁ ⋙ a₂)).obj a₃) a₄
+        Nat.pred Nat.sub
+        NatIso.of_components
+        NatIso.of_components (λ M. eq_to_iso Mat'.category (in_eq refl))
+        NatIso.of_components (λ M. eq_to_iso Mat'.category in_refl)
+        neg_add_cancel' = λ a. in_eq (ap (λ x. ⇑ x) (neg-add_cancel (⇓ a)));
+        obj = λ X. ⨁ᶜ⟨ 𝒟 ⟩ λ (i : Mat'-ι X). F.obj (Mat'-X X i);
+        off : (n : ℕ) (f : Fin n → Mat' C) (j j' : Fin n) → j ≢ j' → io n f j ≫ pi n f j' ≡ 𝟘
+        off n f j j' hne = hom_ext _ _ λ y y'.
+        P : (n : ℕ) (f : Fin n → Mat' C) → Mat' C
+        P n f = record {
+        pi : (n : ℕ) (f : Fin n → Mat' C) (j : Fin n) → P n f ⟶⟨ Mat'ᶜ 𝒞 ⟩ f j
+        pi n f j = ⇑ (DMatrix.wrap λ x y. D n f (ι-unwrap x) (Sigma.mk j y))
+        Preadditive.of_defaults (add_comm_group_hom R) preadditive-add-comp preadditive-comp-add
+        Preadditive.of_defaults add_comm_group_hom
+        record {
+        rw biproduct-lift-desc (
+        simp (dite-eq_left_of_eq-true (eq_self i)) (eq_to_hom_refl (Mat'-X M i) in_refl)
+        simp (ite-eq_right λ x. h (dec ⦃d = ≡_encodes ⦃c = M.obj.coded⦄⦄ x))
+        sum_ap : (s : Finset (Mat'-ι M)) (F : Mat'-ι M → M ⟶⟨ category ⦃𝒞 = 𝒞⦄ ⟩ M) (i k : Mat'-ι M)
+        sum_ap s F i k =
+        sumlem : {ι : Type 0} ⦃cι : Coded ι⦄ (t₁ t₂ : Fintype ι) (h : ι → R)
+        sumlem {ι} t₁ t₂ h =
+        sw : (n : ℕ) (f : Fin n → Mat' C) (j : Fin n) (y : Mat'-ι (f j)) → Mat'-ι (P n f)
+        sw n f j y = unfold Mat'-ι in Sigma.mk j y
+        sym (embedding-map C a PUnit.unit PUnit.unit)
+        to_add_group = record {
+        to_quiver = record { Hom = λ a a'. ⟨ Hom 𝒞 a a' ⟩ };
+        to_sub_neg_monoid = record {
+        total : (n : ℕ) (f : Fin n → Mat' C)
+        total n f = hom_ext _ _ λ x x'.
+        unfold CategoryStruct-comp CategoryStruct-id in
+        unfold CategoryStruct-comp CategoryStruct-id in
+        unfold CategoryStruct-comp Hom.comp Mat'-ι in
+        unfold CategoryStruct-comp in
+        unfold CategoryStruct-id DFunLike.coe in
+        unfold CategoryStruct-id in simp (dite-eq_right_of_eq-false (is_false h))
+        unfold Mat in
+        unfold Mat Matrix in
+        unfold Mat Matrix in
+        unfold Mat'-ι in
+        Xs : (n : ℕ) (f : Fin n → Mat' C) → Sigma (λ j. Mat'-ι (f j)) → C
+        Xs n f p = Mat'-X (f p.fst) p.snd
+        zap0 : (i k : Mat'-ι M) → (⇓ (𝟘 {α = M ⟶⟨ category ⦃𝒞 = 𝒞⦄ ⟩ M})).out i k ≡ 𝟘
+        zap0 i k = refl
+        {b : α₁} → HasBiproduct catα₂ λ (_ : PUnit {0}). a.obj b
+        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ (M : Mat' C)
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {M N K : Mat' C} (f : Hom 𝒞 M N)
+        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄ ⦃paD : Preadditive 𝒟⦄ {E : Type ν}
+        {F G : Mat'ᶜ 𝒞 ⥤ 𝒟} ⦃addF : Functor.Additive F⦄ ⦃addG : Functor.Additive G⦄
+        {M N : Mat R} (f g : M ⟶⟨ ⌜ Mat R ⌝ ⟩ N) (i : (unwrap M).obj.carrier)
+        {M N : Mat' C} (f g : M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N)
+        {M N K : Mat R} (f : M ⟶ N) (g : N ⟶ K) (i : (unwrap M).obj.carrier)
+        {M N K : Mat' C} (f : M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N) (g : N ⟶⟨ Mat'ᶜ 𝒞 ⟩ K) (i : Mat'-ι M) (k : Mat'-ι K)
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (x : Mat'-ι (mk ⟨ PUnit ⟩ λ _. X))
+        {X Y : Mat' C} (f : X ⟶⟨ Mat'ᶜ 𝒞 ⟩ Y)
+        }
+        }
+        })
+        };
+        };
+        λ _ Y _ x x'. in_eq (
+        λ i.
+        λ W X.
+        λ X Y.
+        λ X.
+        → (f + f') ≫ g ≐ f ≫ g + f' ≫ g
+        → (unwrap (equivalence_single_obj_inverse.obj X)).obj ≡ ⟨ Mat'-ι X ⟩
+        → (⇓ (embedding 𝒞 $₁ f)).out x y ≡ f
+        → (⇓ (embedding_lift_iso F).hom).app X
+        → (⇓ (f + g)).out i j ≡ (⇓ f).out i j + (⇓ g).out i j
+        → (⇓ (f ≫ g)).out i k ≡ ∑ λ (j : Mat'-ι N). (⇓ f).out i j ≫ (⇓ g).out j k
+        → (⇓ (map_mat' $₁ f)).out i j ≡ F $₁ (⇓ f).out (Mat'.ι-unwrap i) (Mat'.ι-unwrap j)
+        → (⇓ (map_mat_id 𝒞).hom).app X
+        → (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ M)).out i j
+        → a.obj b ⟶⟨ catα₂ ⟩ (embedding catα₁ ⋙ lift a).obj b
+        → biproduct-lift ⦃𝒞 = Mat'ᶜ 𝒞⦄ {f = λ i. (embedding 𝒞).obj (Mat'-X M i)} {P = M}
+        → F ≅ᶠ G
+        → f ≡ g
+        → f ≡ g
+        → f ≡ g
+        → f ≡ g ↔ ((i : Mat'-ι M) (j : Mat'-ι N) → (⇓ f).out i j ≡ (⇓ g).out i j)
+        → f ≫ (g + g') ≐ f ≫ g + f ≫ g'
+        → f ≫ g
+        → f ≫ g ≡ ⇑ (DMatrix.wrap λ i k. ∑ λ (j : Mat'-ι N). (⇓ f).out i j ≫ (⇓ g).out j k)
+        → Fintype.via_mat' {a = F} (Mat'-fintype ((map_mat' F).obj M)) ≡ Mat'-fintype M
+        → Functor.Additive (embedding 𝒞)
+        → Functor.Faithful (embedding 𝒞)
+        → Functor.Full (embedding 𝒞)
+        → Hom 𝒞 M K
+        → Hom 𝒞 M M
+        → L ≅ᶠ lift F
+        → let instance i𝒞 = 𝒞 in
+        → let instance i𝒞 = 𝒞 in map_mat' (𝟭 𝒞) ≅ᶠ 𝟭 (Mat'ᶜ 𝒞)
+        → map_mat' (F ⋙ G) ⦃addF = additive_comp F G⦄ ≅ᶠ map_mat' F ⋙ map_mat' G
+        → ⇑ (DMatrix.wrap λ i j. F $₁ (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ X)).out (Mat'.ι-unwrap i) (Mat'.ι-unwrap j))
+        → ⇑ {F = wrap (FintypeCat.of (Mat'-ι X)) ⟶⟨ ⌜ Mat R ⌝ ⟩ wrap (FintypeCat.of (Mat'-ι Z))} (
+        → ⇓ (⇓ (f + g)) i j ≡ ⇓ (⇓ f) i j + ⇓ (⇓ g) i j
+        → ⇓ (⇓ (f ≫ g)) i k
+        → 𝟙⟨ Mat'ᶜ 𝒞 ⟩ M
+        ∙ ap (λ k. (⇓ k).out PUnit.unit PUnit.unit) h
+        ∙ embedding-map C b PUnit.unit PUnit.unit
+        ∣ (⇑ (DMatrix.wrap λ i j. ⇑ (MulOpposite.op (f.out i j))), unfold MulOpposite in refl) ∣₁
+        ≡ embedding_lift_iso-inv-app-cast ⦃adda = addF⦄
+        ≡ MulOpposite.unop (⇓ ((⇓ f).out i j))
+        ≡ ⇑ (
+        ≡ ⇑ (
+        ≡ ⇑ (
+        ≪≫ Iso.symm (lift_unique (embedding 𝒞 ⋙ G) G (Iso.refl (𝒞 ⥤ᶜ 𝒟) (embedding 𝒞 ⋙ G)))
+        ⟶⟨ catα₂ ⟩ a.obj b)
+        ⟶⟨ catα₃ ⟩ Mat'-X ((map_mat' (a₁ ⋙ a₂) ⦃addF = additive_comp a₁ a₂⦄).obj a₃) a₅
+        ⟶⟨ catα₃ ⟩ Mat'-X ((map_mat' (a₁ ⋙ a₂)).obj a₃) (⇑ (⇓ (⇓ a₅))))
+        ⟶⟨ catα₃ ⟩ Mat'-X ((map_mat' (a₁ ⋙ a₂)).obj a₃) a₅)
+        ⟶⟨ catα₃ ⟩ Mat'-X ((map_mat' a₁ ⋙ map_mat' a₂).obj a₃) a₅
+        ⦃adda : Functor.Additive a⦄ {b : α₁}
+        ⦃cE : Coded E⦄ ⦃ℰ : Category E⦄ ⦃paE : Preadditive ℰ⦄ (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄
+        ⦃paD : Preadditive 𝒟⦄ (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄ (M : Mat' C)
+        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (M : Mat' C)
+        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄
+      (C : Type (ℓ + 1)) ⦃cC : Coded C⦄ ⦃𝒞 : LargeCategory C⦄ ⦃paC : Preadditive 𝒞⦄
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (x : C)
+      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃inhC : Inhabited C⦄
+      (f : X ⟶⟨ Mat'ᶜ (SingleObj.category (R ᵐᵒᵖ)) ⟩ Y) (i : (FintypeCat.of (Mat'-ι X)).obj.carrier)
+      (F : 𝒞 ⥤ 𝒟) ⦃addF : Functor.Additive F⦄ (X : C)
+      (j : (FintypeCat.of (Mat'-ι Y)).obj.carrier)
+      (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (X Y : Mat R) → AddCommGroup (X ⟶⟨ category R ⟩ Y)
+      (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {X Y : Mat' (SingleObj (R ᵐᵒᵖ))}
+      (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → ⌜ Mat R ⌝ ≌ Mat'ᶜ (SingleObj.category (R ᵐᵒᵖ))
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (M N : Mat R) → Inhabited (M ⟶ N)
+      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ → Category {ℓ + 1, ℓ} (Mat R)
+      (x : (FintypeCat.of (Mat'-ι a)).obj.carrier)
+      (x : (⇓ (⇑ {F = Mat α} (FintypeCat.of (Mat'-ι a)))).obj.carrier)
+      (X : C) where
+      (x : let instance i = additive_comp a₁ a₂ in
+      (x : let instance i = additive_comp a₁ a₂ in
+      (x : Mat'-X ((map_mat' (𝟭 catα)).obj a) (⇑ b) ⟶⟨ catα ⟩ Mat'-X ((map_mat' (𝟭 catα)).obj a) c)
+      (x : Mat'-X ((map_mat' (𝟭 catα)).obj a) b ⟶⟨ catα ⟩ Mat'-X ((map_mat' (𝟭 catα)).obj a) (⇑ c))
+      (x : ⨁ᶜ⟨◌⟩ catα₂
+      -- a functor `Mat' C ⥤ 𝒟`.
+      -- An additive functor `𝒞 ⥤ 𝒟` factors through its lift to `Mat' C ⥤ 𝒟`.
+      -- Any additive functor `𝒞 ⥤ 𝒟` to a category `D` with finite biproducts extends to
+      -- Every `M` is a direct sum of objects from `C`, and `F` preserves biproducts.
+      abbrev pub lift : Mat'ᶜ 𝒞 ⥤ 𝒟
+      add_comm' = unfold law in λ x x'. in_eq (ap (λ x. ⇑ x) (AddCommMonoid.add_comm (⇓ x) (⇓ x')));
+      Additive, additive_comp, map-add, map-sum
+      additive_obj_iso_biproduct =
+      additive_obj_iso_biproduct-hom-π i =
+      additive_obj_iso_biproduct-hom-π_assoc i h =
+      additive_obj_iso_biproduct_naturality =
+      additive_obj_iso_biproduct_naturality' =
+      additive_obj_iso_biproduct_naturality'_assoc h =
+      additive_obj_iso_biproduct_naturality_assoc h =
+      assoc' =
+      comp = λ _ Y _ f g. ⇑ (◌*ₘ◌ ⦃ftm = FintypeCat.fintype {X = unwrap Y}⦄ (⇓ f) (⇓ g));
+      comp_id' =
+      complete' = unfold Mat'-ι in x.complete';
+      complete' = unfold Mat'-ι in x.complete';
+      elems = cast_map_mat_iota x.elems;
+      elems = cast_to_p_unit x.elems;
+      embedding_lift_iso =
+      embedding_lift_iso-hom-inv-id X = in_eq (
+      embedding_lift_iso-inv-hom-id X = in_eq (
+      embedding_lift_iso-naturality X Y f = in_eq (
+      eq-comp-inv, inv-comp-eq, inv-hom-id_assoc, is_iso_inv, refl, symm
+      Eq.rec_refl U U-coded ⟨ (map_mat' (𝟭 𝒞)).obj X ⟶⟨ Mat'.category ⟩ (map_mat' (𝟭 𝒞)).obj X ⟩
+      eq_to_hom_refl _ (in_eq (sym (out_eq in_refl)))
+      Equivalence.mk (lift (𝟭 𝒞)) (embedding 𝒞)
+      Equivalence.symm (Functor.as_equivalence (equivalence_single_obj_inverse R))
+      faithful_embedding as Embedding-faithful_embedding,
+      full_embedding as Embedding-full_embedding, additive_embedding as Embedding-additive_embedding
+      Functor.Faithful.mk λ X Y. Injective.fold λ a b w. Mat'.hom_ext a b λ i j.
+      Functor.Full.mk λ _ _. Surjective.fold λ f.
+      Functor.IsEquivalence.mk ⦃𝒞 = _⦄ (faithful_mat_single R) (full_mat_single R)
+      Functor.right_unitor (embedding 𝒞)
+      has_biproduct_of_preserves, map_biproduct, map_biproduct-inv
+      has_biproduct_ι_obj_embedding_x = Functor.has_biproduct_of_preserves F _
+      id = λ X. ⇑ (𝟙 ⦃i = Matrix.one ⦃cn = (unwrap X).obj.coded⦄ ⦃dn = classical_eq⦄⦄);
+      id_comp' =
+      in_ex
+      iso_biproduct_embedding-hom = refl
+      iso_biproduct_embedding-inv = refl
+      let instance cX = (unwrap X).obj.coded in
+      let instance cY = (unwrap Y).obj.coded in
+      let instance irR = SingleObj.category (R ᵐᵒᵖ) in
+      let instance irR = SingleObj.category (R ᵐᵒᵖ) in
+      let instance i𝒞 = 𝒞 in
+      let instance q = SingleObj.category (R ᵐᵒᵖ) in
+      lift = record {
+      lift-map f = refl
+      lift-obj X = refl
+      lift_additive = Functor.Additive.mk λ X Y f g. in_eq (
+      map = λ _ _ f. ⇑ (DMatrix.wrap λ i j. F $₁ (⇓ f).out (Mat'.ι-unwrap i) (Mat'.ι-unwrap j));
+      map = λ X Y f. ⇑ (
+      map_comp' =
+      map_comp' = equivalence_single_obj_inverse-map-comp-cast;
+      map_id' =
+      map_id' = map_mat'-map-id;
+      obj = λ M. record { ι = ⟨ Mat'-ι M ⟩; fintype = Mat'-fintype M; X = λ i. F.obj (Mat'-X M i) };
+      obj = λ X. wrap (FintypeCat.of (Mat'-ι X));
+      pub additive_obj_iso_biproduct-hom-π : (i : Mat'-ι M)
+      pub additive_obj_iso_biproduct-hom-π_assoc :
+      pub additive_obj_iso_biproduct_naturality :
+      pub additive_obj_iso_biproduct_naturality' :
+      pub additive_obj_iso_biproduct_naturality'_assoc : {Z : D} (h : F.obj N ⟶⟨ 𝒟 ⟩ Z)
+      pub additive_obj_iso_biproduct_naturality_assoc :
+      pub embedding_lift_iso-hom-inv-id : (X : C)
+      pub embedding_lift_iso-inv-hom-id : (X : C)
+      pub embedding_lift_iso-naturality : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
+      pub has_biproduct_ι_obj_embedding_x :
+      pub iso_biproduct_embedding-hom :
+      pub iso_biproduct_embedding-inv :
+      pub lift-map : {X Y : Mat' C} (f : X ⟶⟨ Mat'ᶜ 𝒞 ⟩ Y)
+      pub lift-obj : (X : Mat' C) → lift.obj X ≡ ⨁ᶜ⟨ 𝒟 ⟩ λ (i : Mat'-ι X). F.obj (Mat'-X X i)
+      pub lift_additive : Functor.Additive lift
+      pub ι-additive_obj_iso_biproduct-inv : (i : Mat'-ι M)
+      pub ι-additive_obj_iso_biproduct-inv_assoc : (i : Mat'-ι M) {Z : D} (h : F.obj M ⟶⟨ 𝒟 ⟩ Z)
+      record {
+      sum, sum-const-zero, sum-empty, sum-hom-rel
+      sum-add_distrib, sum-const, sum-eq-single, sum-eq-zero, sum-insert, sum-singleton, sum_congr
+      to_add_group = record {
+      to_category_struct = record {
+      to_quiver = record {
+      unfold Mat'-ι in
+      unfoldable pub additive_obj_iso_biproduct :
+      unfoldable pub embedding_lift_iso : embedding 𝒞 ⋙ lift ≅ᶠ F
+      unfolding additive_obj_iso_biproduct
+      unfolding additive_obj_iso_biproduct biproduct-unique_up_to_iso
+      unfolding iso_biproduct_embedding
+      unfolding iso_biproduct_embedding
+      where
+      where
+      where
+      {a : α} where
+      {a₁ : catα₁ ⥤ catα₂} ⦃adda₁ : Additive a₁⦄ {a₂ : catα₂ ⥤ catα₃} ⦃adda₂ : Additive a₂⦄
+      {a₁ : catα₁ ⥤ catα₂} ⦃adda₁ : Additive a₁⦄ {a₂ : catα₂ ⥤ catα₃} ⦃adda₂ : Additive a₂⦄
+      {a₃ : Mat' α₁} {a₄ : Mat'-ι ((map_mat' (a₁ ⋙ a₂) ⦃addF = additive_comp a₁ a₂⦄).obj a₃)}
+      {a₃ : Mat' α₁} {a₄ : Mat'-ι ((map_mat' a₁ ⋙ map_mat' a₂).obj a₃)}
+      {a₅ : Mat'-ι ((map_mat' (a₁ ⋙ a₂) ⦃addF = additive_comp a₁ a₂⦄).obj a₃)}
+      {a₅ : Mat'-ι ((map_mat' a₁ ⋙ map_mat' a₂).obj a₃)}
+      {b : Mat'-ι ((map_mat' (𝟭 catα)).obj a)} {c : Mat'-ι ((𝟭 (Mat'ᶜ catα)).obj a)}
+      {b : Mat'-ι ((𝟭 (Mat'ᶜ catα)).obj a)} {c : Mat'-ι ((map_mat' (𝟭 catα)).obj a)}
+      {C : Type ℓ} (ι : U {0}) ⦃fintype : Fintype ι.carrier⦄ (X : ι.carrier → C) → Mat' C
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ → 𝒞 ⥤ Mat'ᶜ 𝒞
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (X : Mat' C)
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {D : Type μ}
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {D : Type μ}
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {D : Type ℓ}
+      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, κ} D⦄ ⦃paD : Preadditive 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
+      {α : Type 0} {a : Mat' (SingleObj (α ᵐᵒᵖ))}
+      {α : Type 0} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a : Mat' (SingleObj (α ᵐᵒᵖ))}
+      {α : Type ℓ} {a : Mat' α} (x : Finset a.ι.carrier) → Finset (Mat'-ι a)
+      {α : Type ℓ} {a : Mat' α} (x : Fintype a.ι.carrier) → Fintype (Mat'-ι a)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃paα : Preadditive catα⦄ {a : Mat' α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃paα : Preadditive catα⦄ {a : Mat' α}
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃paα₁ : Preadditive catα₁⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃paα₁ : Preadditive catα₁⦄
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃paα₁ : Preadditive catα₁⦄
+      {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {μ, κ} α₂⦄ ⦃paα₂ : Preadditive catα₂⦄
+      {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {μ, κ} α₂⦄ ⦃paα₂ : Preadditive catα₂⦄
+      {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {ℓ, κ} α₂⦄ ⦃paα₂ : Preadditive catα₂⦄
+      {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {ℓ, κ} α₂⦄ ⦃paα₂ : Preadditive catα₂⦄
+      {α₃ : Type ν} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ν, κ} α₃⦄ ⦃paα₃ : Preadditive catα₃⦄
+      {α₃ : Type ν} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ν, κ} α₃⦄ ⦃paα₃ : Preadditive catα₃⦄
+      }
+      }
+      };
+      };
+      };
+      ι-additive_obj_iso_biproduct-inv i =
+      ι-additive_obj_iso_biproduct-inv_assoc i h =
+      → (embedding catα₁ ⋙ lift a).obj b ⟶⟨ catα₂ ⟩ a.obj b
+      → (FintypeCat.of (Mat'-ι a)).obj.carrier
+      → (⇓ ((equivalence_single_obj_inverse α).obj a)).obj.carrier
+      → (⇓ (embedding_lift_iso F).inv).app X
+      → (⇓ (map_mat_id 𝒞).inv).app X
+      → Functor.EssSurj ⦃𝒞 = _⦄ (equivalence_single_obj_inverse R)
+      → Functor.Faithful ⦃𝒞 = _⦄ (equivalence_single_obj_inverse R)
+      → Functor.Full ⦃𝒞 = _⦄ (equivalence_single_obj_inverse R)
+      → Functor.IsEquivalence ⦃𝒞 = _⦄ (equivalence_single_obj_inverse R)
+      → Inhabited (Mat' C)
+      → let instance i𝒞 = 𝒞 in embedding 𝒞 ⋙ 𝟭 (Mat'ᶜ 𝒞) ≅ᶠ embedding 𝒞 ⋙ lift (𝟭 𝒞) ⋙ embedding 𝒞
+      → let instance k = additive_comp F G in
+      → let instance k = additive_comp F G in
+      → Mat'-X ((map_mat' (a₁ ⋙ a₂) ⦃addF = additive_comp a₁ a₂⦄).obj a₃) a₄
+      → Mat'-X ((map_mat' (𝟭 catα)).obj a) b ⟶⟨ catα ⟩ Mat'-X ((𝟭 (Mat'ᶜ catα)).obj a) c
+      → Mat'-X ((map_mat' a₁ ⋙ map_mat' a₂).obj a₃) a₄
+      → Mat'-X ((𝟭 (Mat'ᶜ catα)).obj a) b ⟶⟨ catα ⟩ Mat'-X ((map_mat' (𝟭 catα)).obj a) c
+      → Mat'ᶜ 𝒞 ≌ 𝒞
+      → ⇑ (DMatrix.wrap λ _ _. 𝟙⟨ 𝒞 ⟩ x) ≐ 𝟙⟨ Mat'ᶜ 𝒞 ⟩ (mk ⟨ PUnit {0} ⟩ λ _. x)
+      → ⇓
+      ∙ ap (λ t. Quiver.Hom-wrap (DMatrix.wrap t)) (fun_ext λ i. fun_ext λ j. refl)
+      ≪≫ Functor.associator (embedding 𝒞) (lift (𝟭 𝒞)) (embedding 𝒞)
+      ≪≫ Functor.iso_whisker_right (Iso.symm (embedding_lift_iso (𝟭 𝒞))) (embedding 𝒞)
+      ≪≫ Iso.symm (Functor.left_unitor (embedding 𝒞))
+      ⦃addF : Additive F⦄ where
+      ⦃addG : Additive G⦄ (X : Mat' C)
+      ⦃addG : Additive G⦄ (X : Mat' C)
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄ ⦃paD : Preadditive 𝒟⦄ {E : Type ν} ⦃cE : Coded E⦄
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄ ⦃paD : Preadditive 𝒟⦄ {E : Type ν} ⦃cE : Coded E⦄
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄ ⦃paD : Preadditive 𝒟⦄ ⦃fbD : HasFiniteBiproducts 𝒟⦄
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ, κ} D⦄ ⦃paD : Preadditive 𝒟⦄
+      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ, κ} D⦄ ⦃paD : Preadditive 𝒟⦄ where
+      ⦃fbC : HasFiniteBiproducts 𝒞⦄
+      ⦃fbC : HasFiniteBiproducts 𝒞⦄
+      ⦃fbC : HasFiniteBiproducts 𝒞⦄ where
+      ⦃fbD : HasFiniteBiproducts 𝒟⦄ where
+      ⦃fbα₂ : HasFiniteBiproducts catα₂⦄ {a : catα₁ ⥤ catα₂} where
+      ⦃fbα₂ : HasFiniteBiproducts catα₂⦄ {a : catα₁ ⥤ catα₂} ⦃adda : Functor.Additive a⦄ {b : α₁}
+      ⦃paα₁ : Preadditive catα₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {μ, κ} α₂⦄
+      ⦃paα₂ : Preadditive catα₂⦄ {a : catα₁ ⥤ catα₂} ⦃adda : Functor.Additive a⦄ {b : Mat' α₁} where
+      ⦃ℰ : Category E⦄ ⦃paE : Preadditive ℰ⦄ (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄ (G : 𝒟 ⥤ ℰ)
+      ⦃ℰ : Category E⦄ ⦃paE : Preadditive ℰ⦄ (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄ (G : 𝒟 ⥤ ℰ)
+    --
+    -- `F ≅ embedding C ⋙ L`.
+    -- `lift F` is the unique additive functor `L : Mat' C ⥤ 𝒟` such that
+    -- A functor induces a functor of matrix categories.
+    -- and so the internal indexing of a biproduct may have nothing to do with the external
+    -- Auxiliary definition for `Mat.equivalence_single_obj`.
+    -- Be warned, however, that `Mat' C` is not necessarily Krull-Schmidt,
+    -- Composite functors induce composite functors on matrix categories.
+    -- Composition of matrices using matrix multiplication.
+    -- Every object in `Mat' C` is isomorphic to the biproduct of its summands.
+    -- indexing, even though the construction we give uses a sigma type.
+    -- See however `Mat'.iso_biproduct_embedding`.
+    -- The identity functor induces the identity functor on matrix categories.
+    -- The identity matrix consists of identity morphisms on the diagonal, and zeros elsewhere.
+    -- their precompositions with `embedding C` are naturally isomorphic as functors `𝒞 ⥤ 𝒟`.
+    -- Two additive functors `Mat' C ⥤ 𝒟` are naturally isomorphic if
+    -- We now prove that `Mat' C` has finite biproducts.
+    abbrev pub coded {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {M N : Mat' C} → Coded (Hom 𝒞 M N)
+    abbrev pub equivalence_single_obj_inverse : Mat'ᶜ (SingleObj.category (R ᵐᵒᵖ)) ⥤ ⌜ Mat R ⌝
+    abbrev pub map_mat' : Mat'ᶜ 𝒞 ⥤ Mat'ᶜ 𝒟
+    abbrev pub via_mat' : (x : Fintype (Mat'-ι ((Functor.map_mat' a).obj b))) → Fintype (Mat'-ι b)
+    abbrev pub via_p_unit :
+    add_apply f g i j = refl
+    add_apply f g i j = refl
+    add_comm_group_hom as Mat-add_comm_group_hom, preadditive as Mat-preadditive
+    add_comm_group_hom M N = record {
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
+    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddMonoid-to_add,
+    additive_categories, basics, finiteness, finsets, opposites, rings
+    additive_embedding as Mat'-Embedding-additive_embedding
+    additive_embedding C = Functor.Additive.mk λ X Y f g. in_refl
+    AddMonoid-to_zero, AddSemigroup-to_add, AddZero-to_zero, Int-has_nat_cast,
+    assoc' =
     biproduct-desc, biproduct-hom_ext, biproduct-hom_ext', biproduct-lift, biproduct-lift-π,
+    biproduct-lift-desc, biproduct-map-matrix_assoc, biproduct-matrix-map_assoc
     biproduct-map, biproduct-map_iso, biproduct-matrix, biproduct-matrix-π,
     biproduct-unique_up_to_iso, biproduct-ι, biproduct-ι-desc, biproduct-ι-desc_assoc,
     biproduct-ι-matrix_assoc, biproduct-ι-π, biproduct-π, has_biproducts_of_shape_finite, ⨁ᶜ⟨◌⟩
-use mathlib.CategoryTheory.Limits.Shapes.Biproducts.Bicone
-use mathlib.CategoryTheory.Limits.Shapes.Biproducts.HasBiproductsOfShape
-use mathlib.CategoryTheory.Limits.Shapes.Biproducts.HasFiniteBiproducts
-use mathlib.CategoryTheory.NatIso.NatIso
-use mathlib.CategoryTheory.NatTrans.NatTrans
-from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
-    Functor-additive_id, Functor-preserves_finite_biproducts_of_additive
-use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
-from mathlib.CategoryTheory.Preadditive.Biproducts use
-    biproduct-lift-desc, biproduct-map-matrix_assoc, biproduct-matrix-map_assoc
-use mathlib.CategoryTheory.Preadditive.Biproducts.HasBiproduct
-from mathlib.CategoryTheory.Preadditive.SingleObj use SingleObj-preadditive
-from mathlib.CategoryTheory.SingleObj use SingleObj
-use mathlib.CategoryTheory.SingleObj.SingleObj
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-from mathlib.Combinatorics.Quiver.SingleObj use Quiver-SingleObj-coded
-use mathlib.Core.Core.Subsingleton
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-use mathlib.Data.Fintype.EquivFin.Finite
-from mathlib.Data.Fintype.Sigma use Sigma-fintype
-from mathlib.Data.Matrix.DMatrix use DMatrix, DMatrix-add_comm_group, DMatrix-coded
-use mathlib.Data.Matrix.DMatrix.DMatrix
-from mathlib.Data.Matrix.Diagonal use Matrix-one
-from mathlib.Data.Matrix.Mul use dot_product, ◌*ₘ◌
-from mathlib.Instances.Parts.Limits use
-    additive_categories, basics, finiteness, finsets, opposites, rings
-from mathlib.LinearAlgebra.Matrix.Defs use
-    Matrix, Matrix-add_group, Matrix-coded, Matrix-unwrap-cast, Matrix-wrap-cast
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
-    AddCommMonoid-to_add_monoid, AddGroup-to_subtraction_monoid, AddMonoid-to_add,
-    AddMonoid-to_zero, AddSemigroup-to_add, AddZero-to_zero, Int-has_nat_cast,
-    Monoid-to_mul_one_class, MulOne-to_one, MulOpposite, NSMul-nsmul, NSMul-to_smul, Nat-has_add,
-    Nat-monoid, NegZeroClass-to_neg, Pi-add_comm_group, PreOpposite, Ring, Ring-to_add_comm_group,
-    Semiring, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
-    SubNegMonoid-to_sub, ZSMul-to_smul, ZSMul-zsmul, add-mul, add-zero, add_assoc, add_comm,
-    mul-add, mul_action_nat_of_add_monoid, neg-add_cancel, one-smul, sub-eq-add-neg, zero-add, ∑∈,
-    ∑◌, ◌ᵐᵒᵖ
-from mathlib.Prelude.Base use
+    cast_map_mat_iota x = x
+    cast_to_p_unit x = x
+    category = record {
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
+    category-comp-id {Y} f = in_eq (
+    category-id-comp {X} f = in_eq (
+    coded = DMatrix.coded
     Coded, El, Fin, P-line, PUnit, U, U-coded, Unwrap, Wrap, ap, ap₂, by_em, codes, dec, eq_of_heq,
-    eq_self, fun_ext, fun_ext⁻, in_eq, in_ex, in_refl, in_true, is_false, law, out_eq, propext,
-    refl, subst, sym, ℕ, ⇑, ⇓, ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ⟨◌⟩
-from mathlib.Prelude.Basic use
-    Fin-fintype, Finset, Finset-has_singleton, Fintype, Inhabited, Sigma, classical, classical_eq,
+    comp {N} f g = DMatrix.wrap λ i k. ∑ λ (j : Mat'-ι N). f.out i j ≫ g.out j k
+    comp_apply f g i k = refl
+    comp_apply f g i k = refl
+    comp_def f g = refl
+    comp_def f g = refl
+    comp_id' =
+    complete' = unfold Mat'-ι in x.complete';
     default, dite, dite-eq_left, dite-eq_left_of_eq-true, dite-eq_right, dite-eq_right_of_eq-false,
     diteᶜ, has_hsmul, ite-eq_left, ite-eq_right, ifᶜ◌then◌else◌
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
+    elems = cast_elems_mat_ι x.elems;
+    embedding-map f x y = refl
+    embedding-obj-fintype = refl
+    embedding-obj-X X x = refl
+    embedding-obj-ι = refl
+    embedding_lift_iso-hom-app F X = refl
+    embedding_lift_iso-inv-app-cast x = x
+    embedding_lift_iso-inv-app-cast-bipf {b} =
+    eq_self, fun_ext, fun_ext⁻, in_eq, in_ex, in_refl, in_true, is_false, law, out_eq, propext,
+    eq_to_hom, eq_to_hom-map, eq_to_hom_refl, eq_to_iso, eq_to_iso-hom
+    equivalence_self_of_has_finite_biproducts-functor = refl
+    equivalence_self_of_has_finite_biproducts-inverse = refl
+    equivalence_single_obj_inverse = record {
+    equivalence_single_obj_inverse-map-comp-cast X Y Z f g =
+    equivalence_single_obj_inverse-obj-obj X = refl
+    ess_surj_mat_single as Mat-ess_surj_mat_single,
+    ext {F} {G} α =
+    faithful_embedding as Mat'-Embedding-faithful_embedding,
+    faithful_embedding C = Functor.Faithful.mk λ X Y. Injective.fold λ a b h.
+    faithful_mat_single as Mat-faithful_mat_single, full_mat_single as Mat-full_mat_single,
+    Fin-fintype, Finset, Finset-has_singleton, Fintype, Inhabited, Sigma, classical, classical_eq,
+    full_embedding as Mat'-Embedding-full_embedding,
+    full_embedding C =
+    Functor-additive_id, Functor-preserves_finite_biproducts_of_additive
     Functor-coded, Functor-map, HasZeroMorphisms-zero, LargeCategory,
+    Functor.map_mat'-obj-fintype, Mat'.embedding-obj-ι, Mat.id_apply_self, Mat.comp_apply,
+    Functor.map_mat'-obj-X, Mat'.additive_obj_iso_biproduct-hom-π_assoc, Functor.map_mat_id-inv-app,
+    Functor.map_mat_comp-inv-app, Mat'.equivalence_self_of_has_finite_biproducts-inverse)
+    has_finite_biproducts = HasFiniteBiproducts.mk λ n. HasBiproductsOfShape.mk λ f.
+    HasBiproduct, HasBiproductsOfShape-has_biproduct, HasFiniteBiproducts, biproduct-bicone,
+    hom_ext f g h =
+    hom_ext {M} {N} f g H = ap ⇑ (
+    hom_ext_iff {f} {g} = (λ e i j. ap (λ k. (⇓ k).out i j) e, hom_ext f g)
+    hom_ext_iff {f} {g} = (λ e i j. ap (λ k. ⇓ (⇓ k) i j) e, hom_ext f g)
+    id 𝒞 M =
+    id_apply M i j = refl
+    id_apply M i j = refl
+    id_apply_of_ne M i j h =
+    id_apply_of_ne M i j h =
+    id_apply_self M i =
+    id_apply_self M i = unfold CategoryStruct-id DFunLike.coe in simp (ite-eq_left in_refl)
+    id_comp' =
+    id_def M = refl
+    id_def M = refl
+    inhabited as Mat-inhabited, category as Mat-category, inhabited_hom as Mat-inhabited_hom,
+    inhabited_hom as Mat'-inhabited_hom, add_comm_group_hom as Mat'-add_comm_group_hom,
+    inhabited_hom M N = record { default = ⇑ (DMatrix.wrap λ _ _. 𝟘) }
+    instance abbrev pub add_comm_group_hom : (M N : Mat' C) → AddCommGroup (M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N)
+    instance abbrev pub category : Category {ℓ ⊔ 1, κ} (Mat' C)
+    instance abbrev pub inhabited_hom : (M N : Mat' C) → Inhabited (M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N)
+    instance abbrev pub preadditive : Preadditive (Mat'ᶜ 𝒞)
+    instance abbrev pub preadditive : Preadditive ⌜ Mat R ⌝
+    instance pub additive_embedding {ℓ κ} :
+    instance pub faithful_embedding {ℓ κ} :
+    instance pub full_embedding {ℓ κ} :
+    instance pub has_finite_biproducts : HasFiniteBiproducts (Mat'ᶜ 𝒞)
+    is_equivalence_mat_single as Mat-is_equivalence_mat_single,
+    iso_biproduct_embedding 𝒞 M =
+    iso_biproduct_embedding-hom-inv-id ⦃𝒞⦄ M = in_eq (
+    lift_unique F ⦃addF⦄ L α =
+    map = λ _ _ f. ⇑ (DMatrix.wrap λ _ _. f);
+    map_comp' =
+    map_id' = embedding-map-id C ⦃𝒞 = 𝒞⦄;
+    map_mat' = record {
+    map_mat'-map f i j = refl
+    map_mat'-map-id X = in_eq (
+    map_mat'-obj-fintype F M = refl
+    map_mat'-obj-X M i = refl
+    map_mat'-obj-ι M = refl
+    map_mat_comp F G =
+    map_mat_id 𝒞 =
+    map_mat_id-hom-app X =
+    Mat'.embedding-obj-fintype, Functor.map_mat'-obj-ι,
+    Mat'.embedding_lift_iso-hom-app, Functor.map_mat_comp-hom-app, Mat.add_apply,
+    Mat'.equivalence_self_of_has_finite_biproducts-functor, Functor.map_mat_id-hom-app,
+    Mat'.iso_biproduct_embedding-hom, Mat'.ι-additive_obj_iso_biproduct-inv,
+    Mat'.ι-additive_obj_iso_biproduct-inv_assoc, Mat'.iso_biproduct_embedding-inv,
+    Mat.equivalence_single_obj_inverse-map, Mat'.embedding_lift_iso-inv-app, Mat'.comp_apply,
+    Mat.id_apply_of_ne, Mat.equivalence_single_obj_inverse-obj-obj,
+    Matrix, Matrix-add_group, Matrix-coded, Matrix-unwrap-cast, Matrix-wrap-cast
+    mod _ (F : Mat'ᶜ 𝒞 ⥤ 𝒟) ⦃addF : Functor.Additive F⦄ (M : Mat' C) where
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (M : Mat' C) where
+    mod _ ⦃fbD : HasFiniteBiproducts 𝒟⦄ (F : Mat'ᶜ 𝒞 ⥤ 𝒟) ⦃addF : Functor.Additive F⦄ {M N : Mat' C}
+    mod _ ⦃fbD : HasFiniteBiproducts 𝒟⦄ (F : 𝒞 ⥤ 𝒟) ⦃addF : Functor.Additive F⦄ where
+    Monoid-to_mul_one_class, MulOne-to_one, MulOpposite, NSMul-nsmul, NSMul-to_smul, Nat-has_add,
+    mul-add, mul_action_nat_of_add_monoid, neg-add_cancel, one-smul, sub-eq-add-neg, zero-add, ∑∈,
+    Nat-monoid, NegZeroClass-to_neg, Pi-add_comm_group, PreOpposite, Ring, Ring-to_add_comm_group,
+    obj = λ X. record { ι = ⟨ PUnit ⟩; fintype = PUnit.fintype; X = λ _. X };
     ObjectProperty-FullSubcategory-coded, Preadditive, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
+    preadditive =
+    preadditive =
+    preadditive as Mat'-preadditive, has_finite_biproducts as Mat'-has_finite_biproducts
+    preadditive-add-comp P Q R' f f' g = in_eq (
+    preadditive-comp-add P Q R' f g g' = in_eq (
+    PreservesBiproductsOfShape-preserves, PreservesFiniteBiproducts-preserves
+    pub add_apply :
+    pub add_apply : {M N : Mat' C} (f g : M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N) (i : Mat'-ι M) (j : Mat'-ι N)
+    pub category-comp-id : {X Y : Mat' C} (f : Hom 𝒞 X Y) → Hom.comp f (Hom.id 𝒞 Y) ≐ f
+    pub category-id-comp : {X Y : Mat' C} (f : Hom 𝒞 X Y) → Hom.comp (Hom.id 𝒞 X) f ≐ f
+    pub comp_apply :
+    pub comp_apply :
+    pub comp_def : {M N K : Mat R} (f : M ⟶ N) (g : N ⟶ K)
+    pub comp_def : {M N K : Mat' C} (f : M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N) (g : N ⟶⟨ Mat'ᶜ 𝒞 ⟩ K)
+    pub embedding-map :
+    pub embedding-obj-fintype :
+    pub embedding-obj-X : (X : C) (x : PUnit {0}) → Mat'-X ((embedding 𝒞).obj X) (ι-wrap x) ≡ X
+    pub embedding-obj-ι : ⟨ Mat'-ι ((embedding 𝒞).obj X) ⟩ ≡ ⟨ PUnit ⟩
+    pub embedding_lift_iso-hom-app : (F : 𝒞 ⥤ 𝒟) ⦃addF : Functor.Additive F⦄ (X : C)
+    pub embedding_lift_iso-inv-app-cast-bipf :
+    pub equivalence_self_of_has_finite_biproducts-functor :
+    pub equivalence_self_of_has_finite_biproducts-inverse :
+    pub equivalence_single_obj_inverse-map-comp-cast :
+    pub equivalence_single_obj_inverse-obj-obj : (X : Mat' (SingleObj (R ᵐᵒᵖ)))
+    pub from mathlib.CategoryTheory.Equivalence.Functor.IsEquivalence use mk
+    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use mk
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
+    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use mk
+    pub hom_ext :
+    pub hom_ext :
+    pub hom_ext_iff : {f g : X ⟶ Y}
+    pub hom_ext_iff : {M N : Mat' C} {f g : M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N}
+    pub id_apply :
+    pub id_apply : (M : Mat' C) (i j : Mat'-ι M)
+    pub id_apply_of_ne :
+    pub id_apply_of_ne :
+    pub id_apply_self :
+    pub id_apply_self : (M : Mat R) (i : (unwrap M).obj.carrier) → ⇓ (⇓ (𝟙ˡ M)) i i ≡ 𝟙
+    pub id_def : (M : Mat R) → 𝟙ˡ M ≡ ⇑ (⇑ λ i j. ifᶜ i ≡ᵖ j then 𝟙 else 𝟘)
+    pub id_def : (M : Mat' C)
+    pub iso_biproduct_embedding-hom-inv-id {κ} :
+    pub map_mat'-map :
+    pub map_mat'-map-id : (X : Mat' C)
+    pub map_mat'-obj-fintype {κ μ} :
+    pub map_mat'-obj-X :
+    pub map_mat'-obj-ι : (M : Mat' C) → ⟨ Mat'-ι (map_mat'.obj M) ⟩ ≡ ⟨ Mat'-ι M ⟩
+    pub map_mat_id-hom-app : (X : Mat' C)
+    pub preadditive-add-comp :
+    pub preadditive-comp-add :
     Quiver-Hom-wrap-cast, cancel_Epi, comp-dite, comp-zero, dite-comp, zero-comp, 𝟙ˡ, 𝟭, ⌜◌⌝, ⌜◌⌝ₛ,
+    refl, subst, sym, ℕ, ⇑, ⇓, ≡_encodes, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
+    Semiring, Semiring-to_add_comm_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    SubNegMonoid-to_sub, ZSMul-to_smul, ZSMul-zsmul, add-mul, add-zero, add_assoc, add_comm,
+    to_category_struct = record {
+    unfoldable abbrev pub cast_map_mat_iota :
+    unfoldable abbrev pub cast_to_p_unit :
+    unfoldable abbrev pub embedding_lift_iso-inv-app-cast :
+    unfoldable pub comp {ℓ κ} :
+    unfoldable pub ext :
+    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
+    unfoldable pub id {ℓ κ} :
+    unfoldable pub iso_biproduct_embedding {κ} :
+    unfoldable pub lift_unique :
+    unfoldable pub map_mat_comp {μ ν} :
+    unfoldable pub map_mat_id {κ} : (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
+    unfolding biproduct-map_iso
+    unfolding CategoryStruct-comp CategoryStruct-id Hom.comp Hom.id Nat.Subtype.denumerable Nat.pow
+    unfolding CategoryStruct-comp dot_product
+    unfolding CategoryStruct-comp Hom.comp
+    unfolding CategoryStruct-comp Hom.comp
+    unfolding CategoryStruct-comp Matrix dot_product
+    unfolding CategoryStruct-id DFunLike.coe Equiv.refl Matrix.diagonal Matrix.of
+    unfolding CategoryStruct-id DFunLike.coe Equiv.refl Matrix.diagonal Matrix.of
+    unfolding CategoryStruct-id Hom.id
+    unfolding CategoryStruct-id Hom.id
+    unfolding CategoryStruct-id Hom.id
+    unfolding CategoryStruct-id Mat'.Hom.id Mat'-ι
+    unfolding embedding_lift_iso embedding_lift_iso-hom-app-cast
+    unfolding Eq.mpr map_mat_id eq_to_hom eq_to_iso
+    unfolding Equiv.refl Mat Matrix.diagonal Matrix.of
+    unfolding Equiv.refl Matrix.diagonal Matrix.of
+    unfolding equivalence_self_of_has_finite_biproducts
+    unfolding equivalence_self_of_has_finite_biproducts
+    unfolding equivalence_single_obj_inverse-cast Matrix
+    unfolding Fintype.cast_elems_mat_ι Fintype.cast_map_mat_iota Mat'-ι
+    unfolding Fintype.cast_elems_mat_ι Mat'-ι Mat'.ι-coded Mat'.ι-unwrap
+    unfolding Fintype.cast_to_p_unit Mat'-ι
+    unfolding Hom.comp Hom.id
+    unfolding Hom.comp Hom.id
+    unfolding Hom.id
+    unfolding Mat dot_product
+    unfolding Mat dot_product
+    unfolding Mat'-ι
+    unfolding Mat'-ι
+    unfolding Mat'-ι
+    unfolding Mat'-ι
+    unfolding Mat'-ι
+    unfolding Mat'-ι
+    unfolding Mat'-ι
+    unfolding Mat'-ι
+    unfolding Mat'-ι
+    unfolding Mat'-ι eq_to_iso
+    unfolding Matrix
+    unfolding unwrap
+    unwrap-cast as Mat-unwrap-cast, wrap-cast as Mat-wrap-cast,
+    via_mat' x = record {
+    via_p_unit x = record {
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    → Category {ℓ ⊔ 1, κ} (Mat' C)
+    ∑◌, ◌ᵐᵒᵖ
     ◌$₁◌, ◌ˢᵗ, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≌◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶ₛ◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-from std.Logic use ◌≢◌
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec_refl
-  unfoldable pub from mathlib.Core.Core.Eq use mpr
-mod Finset where
+    ⟨◌⟩
+  --
+  -- (We index the summands by `PUnit`.)
+  -- `Mat'.equivalence_self_of_has_finite_biproducts`.
+  -- A morphism in `Mat' C` is a dependently typed matrix of morphisms.
+  -- A preadditive category that already has finite biproducts is equivalent to its additive
+  -- and the category of matrices over that ring considered as a single-object category.
+  -- envelope.
+  -- Lean keeps this type shut. Here it unfolds to `DMatrix`.
+  -- Natural isomorphism needed in the construction of
+  -- Note that we only prove this for a large category.
+  -- The categorical equivalence between the category of matrices over a ring,
+  -- The embedding of `C` into `Mat' C` as one-by-one matrices.
+  -- The index type `ι`
+  -- The map from `ι` to objects in `C`
+  abbrev pub embedding {ℓ κ} :
+  abbrev pub Hom {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (M N : Mat' C) → Type κ
+  abbrev pub inhabited {ℓ κ} :
+  abbrev pub mk {ℓ} :
+  abbrev pub via_mat_iota {ℓ} :
+  add_comm_group_hom R X Y =
+  cast_elems_mat_ι x = x
+  category R = record {
+  coded = FintypeCat.coded
+  coded = hlevel (codes, Fintype.coded)
+  embedding {C} ⦃cC⦄ 𝒞 = record {
+  embedding-map-id C _ = in_eq (hom_ext _ _ λ _ _. simp id_apply_self)
+  embedding_lift_iso-hom-app-cast x = x
+  embedding_lift_iso-inv-app F X = refl
+  equivalence_self_of_has_finite_biproducts C ⦃𝒞⦄ =
+  equivalence_self_of_has_finite_biproducts_aux 𝒞 =
+  equivalence_single_obj R =
+  equivalence_single_obj_inverse-cast x = x
+  equivalence_single_obj_inverse-map R f i j = refl
+  equivalence_single_obj_inverse-map-cast x = x
+  ess_surj_mat_single R = Functor.EssSurj.mk ⦃𝒞 = _⦄ λ X.
+  faithful_mat_single R =
+  from Embedding use
+  full_mat_single R =
+  Hom 𝒞 M N = DMatrix (Mat'-ι M) (Mat'-ι N) λ i j. Mat'-X M i ⟶⟨ 𝒞 ⟩ Mat'-X N j
+  inhabited C ⦃𝒞⦄ = record { default = (embedding 𝒞).obj default }
+  inhabited x = record { default = wrap default }
+  inhabited_hom R M N = record { default = ⇑ (⇑ λ _ _. 𝟘) }
+  instance abbrev pub add_comm_group_hom :
+  instance abbrev pub category {ℓ} :
+  instance abbrev pub inhabited {ℓ} : (x : Type ℓ) → Inhabited (Mat x)
+  instance abbrev pub inhabited_hom {ℓ} :
+  instance abbrev pub unwrap-cast {ℓ} : {x : Type ℓ} → Unwrap (Mat x)
+  instance abbrev pub wrap-cast {ℓ} : {x : Type ℓ} → Wrap (Mat x)
+  instance abbrev pub ι-unwrap-cast {ℓ} : {C : Type ℓ} {s : Mat' C} → Unwrap (Mat'-ι s)
+  instance abbrev pub ι-wrap-cast {ℓ} : {C : Type ℓ} {s : Mat' C} → Wrap (Mat'-ι s)
+  instance pub coded {ℓ} : {C : Type ℓ} ⦃cC : Coded C⦄ → Coded (Mat' C)
+  instance pub ess_surj_mat_single : (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+  instance pub faithful_mat_single : (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+  instance pub full_mat_single : (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+  instance pub is_equivalence_mat_single : (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
+  instance unfoldable abbrev pub coded {ℓ} : {x : Type ℓ} → Coded (Mat x)
+  instance unfoldable abbrev pub ι-coded {ℓ} : {C : Type ℓ} {s : Mat' C} → Coded (Mat'-ι s)
+  is_equivalence_mat_single R =
+  map_mat_comp-hom-app F G X = eq_to_hom_refl _ in_refl
+  map_mat_comp-hom-app-cast x = x
+  map_mat_comp-inv-app F G X =
+  map_mat_comp-inv-app-cast x = x
+  map_mat_id-hom-app-cast x = x
+  map_mat_id-inv-app ⦃𝒞⦄ X =
+  map_mat_id-inv-app-cast x = x
+  mk ι ⦃fintype⦄ X = record { ι = ι; fintype = fintype; X = X }
+  mod _ (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+  mod _ {R : Type 0} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+  mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {D : Type ℓ}
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {D : Type ℓ}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃paα : Preadditive catα⦄
+  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃paα₁ : Preadditive catα₁⦄
+  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
+  mod _ {ℓ} {C : Type (ℓ + 1)} ⦃cC : Coded C⦄ ⦃𝒞 : LargeCategory C⦄ ⦃paC : Preadditive 𝒞⦄
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {X Y : Mat R} where
+  pub embedding-map-id {ℓ κ} :
+  pub embedding_lift_iso-inv-app {ℓ κ} :
+  pub equivalence_single_obj_inverse-map :
+  pub fintype : Fintype ι.carrier
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-const, sum-eq-single, sum-eq-zero, sum-insert, sum-singleton, sum_congr
   pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
-      sum, sum-const-zero, sum-empty, sum-hom-rel
   pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-dite-eq, sum-dite-eq'
   pub from mathlib.Algebra.BigOperators.Group.Finset.Sigma.Finset use sum_comm
-  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Unique
-  pub from mathlib.Data.Finset.Card.Finset use card-singleton
-  pub from mathlib.Data.Finset.Insert.Finset use induction_on
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
-pub mod Fintype where
-  pub from mathlib.Data.Fintype.Defs.Fintype use coded
-
-pub mod Functor where
+  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Base.Primitives.Eq use rec_refl
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Basic.Unique.PUnit use unique
   pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence, as_equivalence
   pub from mathlib.CategoryTheory.EssentialImage.Functor use EssSurj
   pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-dite, map-id
   pub from mathlib.CategoryTheory.Functor.Category.Functor use associator, left_unitor, right_unitor
   pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full
   pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Biproducts.Functor use
-      has_biproduct_of_preserves, map_biproduct, map_biproduct-inv
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use map-zero
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use
-      Additive, additive_comp, map-add, map-sum
-  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_right
-  unfoldable pub from mathlib.CategoryTheory.EssentialImage.Functor use ess_image
-
-  pub mod Additive where
-    pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor.Additive use mk
-
-  pub mod EssSurj where
-    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use mk
-
-  pub mod Faithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
-
-  pub mod Full where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
-
-  pub mod IsEquivalence where
-    pub from mathlib.CategoryTheory.Equivalence.Functor.IsEquivalence use mk
-
-mod Iso where
   pub from mathlib.CategoryTheory.Iso.Iso use
-      eq-comp-inv, inv-comp-eq, inv-hom-id_assoc, is_iso_inv, refl, symm
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Biproducts.Functor use
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use map-zero
   pub from mathlib.CategoryTheory.NatIso.Iso use app
-
-mod Matrix where
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use
+  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_right
+  pub from mathlib.Core.Core.Sigma use mk
+  pub from mathlib.Core.Prelude.PUnit use coded, unit
+  pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-Unique
+  pub from mathlib.Data.Finset.Card.Finset use card-singleton
+  pub from mathlib.Data.Finset.Insert.Finset use induction_on
+  pub from mathlib.Data.Fintype.Basic.PUnit use fintype
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, univ
+  pub from mathlib.Data.Fintype.Defs.Fintype use coded
+  pub from mathlib.Data.Fintype.Sigma.Sigma use fintype
   pub from mathlib.Data.Matrix.Diagonal.Matrix use one
   pub from mathlib.Data.Matrix.Mul.Matrix use mul-one, mul_assoc, one-mul
+  pub from mathlib.Data.Sigma.Basic.Sigma use mk-inj_iff
   pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use add_comm_magma, ext_iff
+  pub map_mat_comp-hom-app {ℓ κ μ ν} :
+  pub map_mat_comp-inv-app {ℓ κ μ ν} :
+  pub map_mat_id-inv-app {ℓ κ} :
+  pub mod Additive where
+  pub mod Embedding where
+  pub mod EssSurj where
+  pub mod Faithful where
+  pub mod Full where
+  pub mod Hom where
+  pub mod IsEquivalence where
+  pub mod Subtype where
+  pub X : ι.carrier → C
+  pub ι : U {0}
+  unfoldable abbrev pub cast_elems_mat_ι {ℓ} :
+  unfoldable abbrev pub embedding_lift_iso-hom-app-cast {ℓ κ} :
+  unfoldable abbrev pub equivalence_single_obj_inverse-cast :
+  unfoldable abbrev pub equivalence_single_obj_inverse-map-cast :
+  unfoldable abbrev pub map_mat_comp-hom-app-cast {ℓ κ μ ν} :
+  unfoldable abbrev pub map_mat_comp-inv-app-cast {ℓ κ μ ν} :
+  unfoldable abbrev pub map_mat_id-hom-app-cast {ℓ κ} :
+  unfoldable abbrev pub map_mat_id-inv-app-cast {ℓ κ} :
+  unfoldable abbrev pub unwrap {ℓ} : {x : Type ℓ} (y : Mat x) → FintypeCat {ℓ}
+  unfoldable abbrev pub wrap {ℓ} : {x : Type ℓ} (y : FintypeCat {ℓ}) → Mat x
+  unfoldable abbrev pub ι-unwrap {ℓ} : {C : Type ℓ} {s : Mat' C} (x : Mat'-ι s) → s.ι.carrier
+  unfoldable abbrev pub ι-wrap {ℓ} : {C : Type ℓ} {s : Mat' C} (x : s.ι.carrier) → Mat'-ι s
+  unfoldable pub equivalence_self_of_has_finite_biproducts {ℓ} :
+  unfoldable pub equivalence_self_of_has_finite_biproducts_aux {ℓ κ} :
+  unfoldable pub equivalence_single_obj :
+  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
+  unfoldable pub from mathlib.CategoryTheory.EssentialImage.Functor use ess_image
+  unfoldable pub from mathlib.Core.Core.Eq use mpr
   unfoldable pub from mathlib.Data.Matrix.Diagonal.Matrix use diagonal
   unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of
-
-mod Nat where
-  unfoldable pub from mathlib.Base.Nat.Nat use pow, pred, sub
-
-  pub mod Subtype where
-    unfoldable pub from mathlib.Basic.Denumerable.Nat.Subtype use denumerable
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod PUnit where
-  pub from mathlib.Basic.Unique.PUnit use unique
-  pub from mathlib.Core.Prelude.PUnit use coded, unit
-  pub from mathlib.Data.Fintype.Basic.PUnit use fintype
-
-mod Sigma where
-  pub from mathlib.Core.Core.Sigma use mk
-  pub from mathlib.Data.Fintype.Sigma.Sigma use fintype
-  pub from mathlib.Data.Sigma.Basic.Sigma use mk-inj_iff
-
--- An object in `Mat' C` is a finite tuple of objects in `C`.
-pub record Mat' {ℓ} (C : Type ℓ) : Type (ℓ ⊔ 1) where
-  -- The index type `ι`
-  pub ι : U {0}
-  pub fintype : Fintype ι.carrier
-  -- The map from `ι` to objects in `C`
-  pub X : ι.carrier → C
-
-pub mod Mat' where
-  instance pub coded {ℓ} : {C : Type ℓ} ⦃cC : Coded C⦄ → Coded (Mat' C)
-  coded = hlevel (codes, Fintype.coded)
-
-  abbrev pub mk {ℓ} :
-      {C : Type ℓ} (ι : U {0}) ⦃fintype : Fintype ι.carrier⦄ (X : ι.carrier → C) → Mat' C
-  mk ι ⦃fintype⦄ X = record { ι = ι; fintype = fintype; X = X }
-
-pub from Mat' use coded as Mat'-coded
-
-unfoldable pub Mat'-ι {ℓ} : {C : Type ℓ} (s : Mat' C) → Type 0
-Mat'-ι s = s.ι.carrier
-
-pub mod Mat' where
-  instance unfoldable abbrev pub ι-coded {ℓ} : {C : Type ℓ} {s : Mat' C} → Coded (Mat'-ι s)
-  unfolding Mat'-ι
-  ι-coded {s} = s.ι.coded
-
-unfoldable pub from Mat' use ι-coded as Mat'-ι-coded
-
-pub mod Fintype where
-  unfoldable abbrev pub cast_elems_mat_ι {ℓ} :
-      {α : Type ℓ} {a : Mat' α} (x : Finset a.ι.carrier) → Finset (Mat'-ι a)
-  unfolding Mat'-ι
-  cast_elems_mat_ι x = x
-
-  abbrev pub via_mat_iota {ℓ} :
-      {α : Type ℓ} {a : Mat' α} (x : Fintype a.ι.carrier) → Fintype (Mat'-ι a)
-  via_mat_iota x = record {
-    elems = cast_elems_mat_ι x.elems;
-    complete' = unfold Mat'-ι in x.complete';
-  }
-
-instance abbrev pub Mat'-fintype {ℓ} : {C : Type ℓ} (s : Mat' C) → Fintype (Mat'-ι s)
-Mat'-fintype s = Fintype.via_mat_iota s.fintype
-
-pub mod Mat' where
-  unfoldable abbrev pub ι-unwrap {ℓ} : {C : Type ℓ} {s : Mat' C} (x : Mat'-ι s) → s.ι.carrier
-  unfolding Mat'-ι
-  ι-unwrap x = x
-
-abbrev pub Mat'-X {ℓ} : {C : Type ℓ} (s : Mat' C) → Mat'-ι s → C
-Mat'-X s a = s.X (Mat'.ι-unwrap a)
-
-pub mod Mat' where
-  -- A morphism in `Mat' C` is a dependently typed matrix of morphisms.
-  -- Lean keeps this type shut. Here it unfolds to `DMatrix`.
-  abbrev pub Hom {ℓ κ} : {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) (M N : Mat' C) → Type κ
-  Hom 𝒞 M N = DMatrix (Mat'-ι M) (Mat'-ι N) λ i j. Mat'-X M i ⟶⟨ 𝒞 ⟩ Mat'-X N j
-
-  pub mod Hom where
-    abbrev pub coded {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {M N : Mat' C} → Coded (Hom 𝒞 M N)
-    coded = DMatrix.coded
-
-    -- The identity matrix consists of identity morphisms on the diagonal, and zeros elsewhere.
-    unfoldable pub id {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ (M : Mat' C)
-        → Hom 𝒞 M M
-    id 𝒞 M =
-        let instance i𝒞 = 𝒞 in
-        DMatrix.wrap
-          λ i j. diteᶜ (i ≡ᵖ j) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘
-
-    -- Composition of matrices using matrix multiplication.
-    unfoldable pub comp {ℓ κ} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {M N K : Mat' C} (f : Hom 𝒞 M N)
-        (g : Hom 𝒞 N K)
-        → Hom 𝒞 M K
-    comp {N} f g = DMatrix.wrap λ i k. ∑ λ (j : Mat'-ι N). f.out i j ≫ g.out j k
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-    pub category-id-comp : {X Y : Mat' C} (f : Hom 𝒞 X Y) → Hom.comp (Hom.id 𝒞 X) f ≐ f
-    unfolding Hom.comp Hom.id
-    category-id-comp {X} f = in_eq (
-        DMatrix.ext λ i k.
-          simp (dite-comp, zero-comp)
-            (rw (Finset.sum-dite-eq ⦃dι = λ _ _. classical⦄, ite-eq_left (Finset.mem-univ i))
-              (ap (◌≫ f.out i k) (eq_to_hom_refl (Mat'-X X i) in_refl)
-                ∙ Category.id-comp (f.out i k))))
-
-    pub category-comp-id : {X Y : Mat' C} (f : Hom 𝒞 X Y) → Hom.comp f (Hom.id 𝒞 Y) ≐ f
-    unfolding Hom.comp Hom.id
-    category-comp-id {Y} f = in_eq (
-        DMatrix.ext λ i k.
-          simp (comp-dite, comp-zero)
-            (rw (Finset.sum-dite-eq' ⦃dι = λ _ _. classical⦄, ite-eq_left (Finset.mem-univ k))
-              (ap (f.out i k ≫◌) (eq_to_hom_refl (Mat'-X Y k) in_refl)
-                ∙ Category.comp-id (f.out i k))))
-
-    instance abbrev pub category : Category {ℓ ⊔ 1, κ} (Mat' C)
-    category = record {
-      to_category_struct = record {
-        to_quiver = record { Hom = λ a a'. ⟨ Hom 𝒞 a a' ⟩ };
-        id = λ X. ⇑ (Hom.id 𝒞 X);
-        comp = λ _ _ _ f g. ⇑ (Hom.comp (⇓ f) (⇓ g));
-      };
-      id_comp' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          λ _ _ f. in_eq λ i. ⇑ (out_eq (category-id-comp (⇓ f)) i);
-      comp_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          λ _ _ f. in_eq λ i. ⇑ (out_eq (category-comp-id (⇓ f)) i);
-      assoc' =
-          unfold CategoryStruct-comp Hom.comp in
-          λ W X Y Z f g h. in_eq (
-            ap (λ m. record { out = m })
-              (DMatrix.ext λ i k.
-                simp (Preadditive.sum-comp, Preadditive.comp-sum, Category.assoc) Finset.sum_comm));
-    }
-
-pub from Mat' use category as Mat'-category
-
-abbrev pub Mat'ᶜ {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
-    → Category {ℓ ⊔ 1, κ} (Mat' C)
-Mat'ᶜ 𝒞 = Mat'.category ⦃𝒞 = 𝒞⦄
-
-pub mod Mat' where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-    pub hom_ext :
-        {M N : Mat' C} (f g : M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N)
-        (H : (i : Mat'-ι M) (j : Mat'-ι N) → (⇓ f).out i j ≡ (⇓ g).out i j)
-        → f ≡ g
-    hom_ext {M} {N} f g H = ap ⇑ (
-        (DMatrix.ext_iff ⦃cm = ι-coded {s = M}⦄ ⦃cn = ι-coded {s = N}⦄
-            ⦃cα = λ _ _. Quiver.Hom-coded⦄).0
-          H)
-
-    pub hom_ext_iff : {M N : Mat' C} {f g : M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N}
-        → f ≡ g ↔ ((i : Mat'-ι M) (j : Mat'-ι N) → (⇓ f).out i j ≡ (⇓ g).out i j)
-    hom_ext_iff {f} {g} = (λ e i j. ap (λ k. (⇓ k).out i j) e, hom_ext f g)
-
-    pub id_def : (M : Mat' C)
-        → 𝟙⟨ Mat'ᶜ 𝒞 ⟩ M
-          ≡ ⇑ (
-              DMatrix.wrap λ i j.
-                diteᶜ (i ≡ᵖ j) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘)
-    unfolding CategoryStruct-id Hom.id
-    id_def M = refl
-
-    pub id_apply : (M : Mat' C) (i j : Mat'-ι M)
-        → (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ M)).out i j
-          ≡ diteᶜ (i ≡ᵖ j) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘
-    unfolding CategoryStruct-id Hom.id
-    id_apply M i j = refl
-
-    pub id_apply_self :
-        (M : Mat' C) (i : Mat'-ι M) → (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ M)).out i i ≡ 𝟙⟨ 𝒞 ⟩ (Mat'-X M i)
-    unfolding CategoryStruct-id Hom.id
-    id_apply_self M i =
-        simp (dite-eq_left_of_eq-true (eq_self i)) (eq_to_hom_refl (Mat'-X M i) in_refl)
-
-    pub id_apply_of_ne :
-        (M : Mat' C) (i j : Mat'-ι M) (h : i ≢ j) → (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ M)).out i j ≡ 𝟘
-    unfolding Hom.id
-    id_apply_of_ne M i j h =
-        unfold CategoryStruct-id in simp (dite-eq_right_of_eq-false (is_false h))
-
-    pub comp_def : {M N K : Mat' C} (f : M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N) (g : N ⟶⟨ Mat'ᶜ 𝒞 ⟩ K)
-        → f ≫ g ≡ ⇑ (DMatrix.wrap λ i k. ∑ λ (j : Mat'-ι N). (⇓ f).out i j ≫ (⇓ g).out j k)
-    unfolding CategoryStruct-comp Hom.comp
-    comp_def f g = refl
-
-    pub comp_apply :
-        {M N K : Mat' C} (f : M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N) (g : N ⟶⟨ Mat'ᶜ 𝒞 ⟩ K) (i : Mat'-ι M) (k : Mat'-ι K)
-        → (⇓ (f ≫ g)).out i k ≡ ∑ λ (j : Mat'-ι N). (⇓ f).out i j ≫ (⇓ g).out j k
-    unfolding CategoryStruct-comp Hom.comp
-    comp_apply f g i k = refl
-
-    instance abbrev pub inhabited_hom : (M N : Mat' C) → Inhabited (M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N)
-    inhabited_hom M N = record { default = ⇑ (DMatrix.wrap λ _ _. 𝟘) }
-
-    instance abbrev pub add_comm_group_hom : (M N : Mat' C) → AddCommGroup (M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N)
-    add_comm_group_hom M N = record {
-      to_add_group = record {
-        to_sub_neg_monoid = record {
-          to_add_monoid = record {
-            to_zero = record { zero = ⇑ 𝟘 };
-            to_add = record { add = λ a a'. ⇑ (⇓ a + ⇓ a') };
-            add_assoc' = λ a b c. in_eq (ap (λ x. ⇑ x) (add_assoc (⇓ a) (⇓ b) (⇓ c)));
-            zero_add' = λ a. in_eq (ap (λ x. ⇑ x) (zero-add (⇓ a)));
-            add_zero' = λ a. in_eq (ap (λ x. ⇑ x) (add-zero (⇓ a)));
-            to_nsmul = record { nsmul = λ a a'. ⇑ (NSMul-nsmul a (⇓ a')) };
-            nsmul_zero' = λ x. in_eq (ap (λ x. ⇑ x) (AddMonoid.nsmul-zero (⇓ x)));
-            nsmul_succ' = λ n x. in_eq (ap (λ x. ⇑ x) (AddMonoid.nsmul-succ n (⇓ x)));
-          };
-          to_neg = record { neg = λ a. ⇑ (- ⇓ a) };
-          to_sub = record { sub = λ a a'. ⇑ (⇓ a - ⇓ a') };
-          to_zsmul = record { zsmul = λ a a'. ⇑ (ZSMul-zsmul a (⇓ a')) };
-          sub_eq_add_neg' =
-              unfold law in
-              λ x x'. in_eq (ap (λ x. ⇑ x) (SubNegMonoid.sub-eq-add-neg (⇓ x) (⇓ x')));
-          zsmul_zero'' = unfold law in λ x. in_eq (ap (λ x. ⇑ x) (SubNegMonoid.zsmul-zero' (⇓ x)));
-          zsmul_succ'' =
-              unfold law in λ x x'. in_eq (ap (λ x. ⇑ x) (SubNegMonoid.zsmul-succ' x (⇓ x')));
-          zsmul_neg'' =
-              unfold law in λ x x'. in_eq (ap (λ x. ⇑ x) (SubNegMonoid.zsmul-neg' x (⇓ x')));
-        };
-        neg_add_cancel' = λ a. in_eq (ap (λ x. ⇑ x) (neg-add_cancel (⇓ a)));
-      };
-      add_comm' = unfold law in λ x x'. in_eq (ap (λ x. ⇑ x) (AddCommMonoid.add_comm (⇓ x) (⇓ x')));
-    }
-
-    pub add_apply : {M N : Mat' C} (f g : M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N) (i : Mat'-ι M) (j : Mat'-ι N)
-        → (⇓ (f + g)).out i j ≡ (⇓ f).out i j + (⇓ g).out i j
-    add_apply f g i j = refl
-
-    instance abbrev pub preadditive : Preadditive (Mat'ᶜ 𝒞)
-    preadditive =
-        Preadditive.of_defaults add_comm_group_hom
-          (λ _ _ _ _ _ _. in_eq (
-            hom_ext _ _
-              λ _ _. simp (comp_apply, add_apply, Preadditive.add-comp, Finset.sum-add_distrib)))
-          λ _ _ _ _ _ _. in_eq (
-            hom_ext _ _
-              λ _ _. simp (comp_apply, add_apply, Preadditive.comp-add, Finset.sum-add_distrib))
-
-    -- We now prove that `Mat' C` has finite biproducts.
-    --
-    -- Be warned, however, that `Mat' C` is not necessarily Krull-Schmidt,
-    -- and so the internal indexing of a biproduct may have nothing to do with the external
-    -- indexing, even though the construction we give uses a sigma type.
-    -- See however `Mat'.iso_biproduct_embedding`.
-    instance pub has_finite_biproducts : HasFiniteBiproducts (Mat'ᶜ 𝒞)
-    unfolding CategoryStruct-comp CategoryStruct-id Hom.comp Hom.id Nat.Subtype.denumerable Nat.pow
-        Nat.pred Nat.sub
-    has_finite_biproducts = HasFiniteBiproducts.mk λ n. HasBiproductsOfShape.mk λ f.
-        HasBiproduct.of_total
-          (record {
-            pt = P n f;
-            π = pi n f;
-            ι = io n f;
-            ι_π' = λ j j'.
-                by_em (j ≡ j')
-                  (λ h.
-                    subst
-                      (λ k.
-                        io n f j ≫ pi n f k
-                        ≐ diteᶜ (j ≡ᵖ k) (λ h. eq_to_hom ((Mat'ᶜ 𝒞) ˢᵗ) (in_eq (ap f (dec h))))
-                            λ _. 𝟘)
-                      h
-                      (in_eq (
-                        diag n f j
-                        ∙ sym
-                            (dite-eq_left {h = classical} in_refl ∙ eq_to_hom_refl (f j) in_refl))))
-                  λ h. in_eq (off n f j j' h ∙ sym (dite-eq_right {h = classical} λ e. h (dec e)));
-          })
-          (total n f)
-      where
-        Xs : (n : ℕ) (f : Fin n → Mat' C) → Sigma (λ j. Mat'-ι (f j)) → C
-        Xs n f p = Mat'-X (f p.fst) p.snd
-
-        D : (n : ℕ) (f : Fin n → Mat' C) (s t : Sigma λ j. Mat'-ι (f j)) → Xs n f s ⟶⟨ 𝒞 ⟩ Xs n f t
-        D n f s t = diteᶜ (s ≡ᵖ t) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Xs n f) (dec h)))) λ _. 𝟘
-
-        Dl : (n : ℕ) (f : Fin n → Mat' C) (s : Sigma λ j. Mat'-ι (f j))
-            → D n f s s ≡ 𝟙⟨ 𝒞 ⟩ (Xs n f s)
-        Dl n f s = dite-eq_left {h = classical} in_refl ∙ eq_to_hom_refl (Xs n f s) _
-
-        Dr : (n : ℕ) (f : Fin n → Mat' C) (s t : Sigma λ j. Mat'-ι (f j)) → s ≢ t → D n f s t ≡ 𝟘
-        Dr n f s t ne = dite-eq_right {h = classical} λ e. ne (dec e)
-
-        P : (n : ℕ) (f : Fin n → Mat' C) → Mat' C
-        P n f = record {
-          ι = ⟨ Sigma (λ j. Mat'-ι (f j)) ⟩;
-          fintype = Sigma.fintype ⦃ftκ = λ j. Fintype.via_mat_iota (f j).fintype⦄;
-          X = Xs n f;
-        }
-
-        sw : (n : ℕ) (f : Fin n → Mat' C) (j : Fin n) (y : Mat'-ι (f j)) → Mat'-ι (P n f)
-        sw n f j y = unfold Mat'-ι in Sigma.mk j y
-
-        pi : (n : ℕ) (f : Fin n → Mat' C) (j : Fin n) → P n f ⟶⟨ Mat'ᶜ 𝒞 ⟩ f j
-        pi n f j = ⇑ (DMatrix.wrap λ x y. D n f (ι-unwrap x) (Sigma.mk j y))
-
-        io : (n : ℕ) (f : Fin n → Mat' C) (j : Fin n) → f j ⟶⟨ Mat'ᶜ 𝒞 ⟩ P n f
-        io n f j = ⇑ (DMatrix.wrap λ y x. D n f (Sigma.mk j y) (ι-unwrap x))
-
-        ent :
-            (n : ℕ) (f : Fin n → Mat' C) (j : Fin n) (y : Mat'-ι (f j)) (j' : Fin n)
-            (y' : Mat'-ι (f j'))
-            → (⇓ (io n f j ≫ pi n f j')).out y y' ≡ D n f (Sigma.mk j y) (Sigma.mk j' y')
-        ent n f j y j' y' =
-            Finset.sum-eq-single (sw n f j y)
-              (λ b _ hb.
-                ap (◌≫ (⇓ (pi n f j')).out b y')
-                  (Dr n f (Sigma.mk j y) (ι-unwrap b) λ e. hb unfold Mat'-ι ι-unwrap in sym e)
-                ∙ zero-comp)
-              (λ hn. absurd (hn (Finset.mem-univ _)))
-            ∙ unfold Mat'-ι ι-unwrap in
-              ap (◌≫ (⇓ (pi n f j')).out (sw n f j y) y') (Dl n f (Sigma.mk j y))
-              ∙ Category.id-comp ((⇓ (pi n f j')).out (sw n f j y) y')
-
-        diag : (n : ℕ) (f : Fin n → Mat' C) (j : Fin n) → io n f j ≫ pi n f j ≡ 𝟙⟨ Mat'ᶜ 𝒞 ⟩ (f j)
-        diag n f j = hom_ext _ _ λ y y'.
-            ent n f j y j y'
-            ∙ by_em (y ≡ y')
-                (λ e.
-                  subst
-                    (λ z. D n f (Sigma.mk j y) (Sigma.mk j z) ≡ (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ (f j))).out y z) e
-                    (Dl n f _ ∙ sym (id_apply_self (f j) y)))
-                λ ne.
-                  Dr n f (Sigma.mk j y) (Sigma.mk j y')
-                    (λ e. ne (eq_of_heq (Sigma.mk-inj_iff.0 e).1))
-                  ∙ sym (id_apply_of_ne (f j) y y' ne)
-
-        off : (n : ℕ) (f : Fin n → Mat' C) (j j' : Fin n) → j ≢ j' → io n f j ≫ pi n f j' ≡ 𝟘
-        off n f j j' hne = hom_ext _ _ λ y y'.
-            ent n f j y j' y'
-            ∙ Dr n f (Sigma.mk j y) (Sigma.mk j' y') λ e. hne (Sigma.mk-inj_iff.0 e).0
-
-        fin : (n : ℕ) (f : Fin n → Mat' C) (x x' : Mat'-ι (P n f))
-            → D n f (ι-unwrap x) (ι-unwrap x') ≡ (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ (P n f))).out x x'
-        fin n f x x' =
-            by_em (x ≡ x')
-              (λ e.
-                subst (λ z. D n f (ι-unwrap x) (ι-unwrap z) ≡ (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ (P n f))).out x z) e
-                  (Dl n f _ ∙ sym (id_apply_self (P n f) x)))
-              λ ne.
-                Dr n f (ι-unwrap x) (ι-unwrap x') (λ e. ne unfold Mat'-ι ι-unwrap in e)
-                ∙ sym (id_apply_of_ne (P n f) x x' ne)
-
-        total : (n : ℕ) (f : Fin n → Mat' C)
-            → ∑ (λ (j : Fin n). pi n f j ≫ io n f j) ≡ 𝟙⟨ Mat'ᶜ 𝒞 ⟩ (P n f)
-        total n f = hom_ext _ _ λ x x'.
-            Finset.sum-hom-rel {M = P n f ⟶⟨ Mat'ᶜ 𝒞 ⟩ P n f} {r = λ a b. (⇓ a).out x x' ≡ b}
-              {s = Finset.univ} refl (λ a b c. ap (◌+◌ ((⇓ (pi n f a ≫ io n f a)).out x x')))
-            ∙ Finset.sum-eq-single (ι-unwrap x).fst
-                (λ b _ hb. Finset.sum-eq-zero λ y _.
-                  ap (◌≫ (⇓ (io n f b)).out y x') (
-                    Dr n f (ι-unwrap x) (Sigma.mk b y)
-                      λ e. hb (sym (ap (λ (p : Sigma λ k. Mat'-ι (f k)). p.fst) e)))
-                  ∙ zero-comp)
-                (λ hn. absurd (hn (Finset.mem-univ _)))
-            ∙ Finset.sum-eq-single (ι-unwrap x).snd
-                (λ y _ hy.
-                  ap (◌≫ (⇓ (io n f (ι-unwrap x).fst)).out y x') (
-                    Dr n f (Sigma.mk (ι-unwrap x).fst (ι-unwrap x).snd)
-                      (Sigma.mk (ι-unwrap x).fst y)
-                      λ e. hy (sym (eq_of_heq (Sigma.mk-inj_iff.0 e).1)))
-                  ∙ zero-comp)
-                (λ hn. absurd (hn (Finset.mem-univ _)))
-            ∙ ap (◌≫ (⇓ (io n f (ι-unwrap x).fst)).out (ι-unwrap x).snd x') (Dl n f (ι-unwrap x))
-            ∙ Category.id-comp ((⇓ (io n f (ι-unwrap x).fst)).out (ι-unwrap x).snd x')
-            ∙ fin n f x x'
-
-  unfoldable abbrev pub ι-wrap {ℓ} : {C : Type ℓ} {s : Mat' C} (x : s.ι.carrier) → Mat'-ι s
-  unfolding Mat'-ι
-  ι-wrap x = x
-
-pub from Mat' use
-    inhabited_hom as Mat'-inhabited_hom, add_comm_group_hom as Mat'-add_comm_group_hom,
-    preadditive as Mat'-preadditive, has_finite_biproducts as Mat'-has_finite_biproducts
-
-pub mod Functor where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, κ} D⦄ ⦃paD : Preadditive 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-      ⦃addF : Additive F⦄ where
-    pub map_mat'-map-id : (X : Mat' C)
-        → ⇑ (DMatrix.wrap λ i j. F $₁ (⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ X)).out (Mat'.ι-unwrap i) (Mat'.ι-unwrap j))
-          ≐ 𝟙⟨ Mat'ᶜ 𝒟 ⟩ (Mat'.mk ⟨ Mat'-ι X ⟩ λ i. F.obj (Mat'-X X i))
-    unfolding CategoryStruct-id Mat'.Hom.id Mat'-ι
-    map_mat'-map-id X = in_eq (
-        ap (λ t. ⇑ (DMatrix.wrap t))
-          (fun_ext λ i. fun_ext λ j.
-            map-dite F ⦃dP = classical⦄ _ _
-            ∙ ap₂ (dite (i ≡ᵖ j) ⦃h = classical⦄)
-                (fun_ext λ h.
-                  eq_to_hom-map F
-                    (in_eq (ap (Mat'-X X) (dec ⦃d = ≡_encodes ⦃c = Mat'.ι-coded {s = X}⦄⦄ h))))
-                (fun_ext λ _. map-zero F _ _)))
-
-    -- A functor induces a functor of matrix categories.
-    abbrev pub map_mat' : Mat'ᶜ 𝒞 ⥤ Mat'ᶜ 𝒟
-    map_mat' = record {
-      obj = λ M. record { ι = ⟨ Mat'-ι M ⟩; fintype = Mat'-fintype M; X = λ i. F.obj (Mat'-X M i) };
-      map = λ _ _ f. ⇑ (DMatrix.wrap λ i j. F $₁ (⇓ f).out (Mat'.ι-unwrap i) (Mat'.ι-unwrap j));
-      map_id' = map_mat'-map-id;
-      map_comp' =
-          unfold CategoryStruct-comp Mat'.Hom.comp Mat'-ι in
-          λ _ Y _ _ _.
-            simp (map-sum ⦃cC = cC⦄ ⦃cD = cD⦄ _ ⦃cα = Mat'.ι-coded {s = Y}⦄,
-                map-comp ⦃cC = cC⦄ ⦃cD = cD⦄)
-              in_refl;
-    }
-
-    pub map_mat'-obj-X :
-        (M : Mat' C) (i : Mat'-ι M) → Mat'-X (map_mat'.obj M) (Mat'.ι-wrap i) ≡ F.obj (Mat'-X M i)
-    unfolding Mat'-ι
-    map_mat'-obj-X M i = refl
-
-    pub map_mat'-map :
-        {X Y : Mat' C} (f : X ⟶⟨ Mat'ᶜ 𝒞 ⟩ Y)
-        (i : Mat'-ι (Mat'.mk ⟨ Mat'-ι X ⟩ λ i. F.obj (Mat'-X X i)))
-        (j : Mat'-ι (Mat'.mk ⟨ Mat'-ι Y ⟩ λ i. F.obj (Mat'-X Y i)))
-        → (⇓ (map_mat' $₁ f)).out i j ≡ F $₁ (⇓ f).out (Mat'.ι-unwrap i) (Mat'.ι-unwrap j)
-    map_mat'-map f i j = refl
-
-    pub map_mat'-obj-ι : (M : Mat' C) → ⟨ Mat'-ι (map_mat'.obj M) ⟩ ≡ ⟨ Mat'-ι M ⟩
-    unfolding Mat'-ι
-    map_mat'-obj-ι M = refl
-
-pub mod Fintype where
-  mod _ {ℓ κ μ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄
-      ⦃paα₁ : Preadditive catα₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {μ, κ} α₂⦄
-      ⦃paα₂ : Preadditive catα₂⦄ {a : catα₁ ⥤ catα₂} ⦃adda : Functor.Additive a⦄ {b : Mat' α₁} where
-    unfoldable abbrev pub cast_map_mat_iota :
-        (x : Finset (Mat'-ι ((Functor.map_mat' a).obj b))) → Finset (Mat'-ι b)
-    unfolding Mat'-ι
-    cast_map_mat_iota x = x
-
-    abbrev pub via_mat' : (x : Fintype (Mat'-ι ((Functor.map_mat' a).obj b))) → Fintype (Mat'-ι b)
-    via_mat' x = record {
-      elems = cast_map_mat_iota x.elems;
-      complete' = unfold Mat'-ι in x.complete';
-    }
-
-pub mod Functor where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    pub map_mat'-obj-fintype {κ μ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄
-        ⦃paD : Preadditive 𝒟⦄ (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄ (M : Mat' C)
-        → Fintype.via_mat' {a = F} (Mat'-fintype ((map_mat' F).obj M)) ≡ Mat'-fintype M
-    unfolding Fintype.cast_elems_mat_ι Fintype.cast_map_mat_iota Mat'-ι
-    map_mat'-obj-fintype F M = refl
-
-    -- The identity functor induces the identity functor on matrix categories.
-    unfoldable pub map_mat_id {κ} : (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
-        → let instance i𝒞 = 𝒞 in map_mat' (𝟭 𝒞) ≅ᶠ 𝟭 (Mat'ᶜ 𝒞)
-    unfolding Mat'-ι eq_to_iso
-    map_mat_id 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        NatIso.of_components (λ M. eq_to_iso Mat'.category in_refl)
-          λ M N f. in_eq (
-            ap ((map_mat' (𝟭 𝒞) $₁ f) ≫◌) (eq_to_hom_refl N in_refl)
-            ∙ Category.comp-id _
-            ∙ Mat'.hom_ext _ f (λ i j. map_mat'-map (𝟭 𝒞) f i j)
-            ∙ sym (Category.id-comp f)
-            ∙ ap (◌≫ f) (sym (eq_to_hom_refl M in_refl)))
-
-pub mod Mat' where
-  instance abbrev pub ι-wrap-cast {ℓ} : {C : Type ℓ} {s : Mat' C} → Wrap (Mat'-ι s)
-  ι-wrap-cast {s} = record { Inner = s.ι.carrier; fn = ι-wrap }
-
-pub from Mat' use ι-wrap-cast as Mat'-ι-wrap-cast
-
-pub mod Functor where
-  unfoldable abbrev pub map_mat_id-inv-app-cast {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃paα : Preadditive catα⦄ {a : Mat' α}
-      {b : Mat'-ι ((𝟭 (Mat'ᶜ catα)).obj a)} {c : Mat'-ι ((map_mat' (𝟭 catα)).obj a)}
-      (x : Mat'-X ((map_mat' (𝟭 catα)).obj a) (⇑ b) ⟶⟨ catα ⟩ Mat'-X ((map_mat' (𝟭 catα)).obj a) c)
-      → Mat'-X ((𝟭 (Mat'ᶜ catα)).obj a) b ⟶⟨ catα ⟩ Mat'-X ((map_mat' (𝟭 catα)).obj a) c
-  unfolding Mat'-ι
-  map_mat_id-inv-app-cast x = x
-
-  pub map_mat_id-inv-app {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (X : Mat' C)
-      → (⇓ (map_mat_id 𝒞).inv).app X
-        ≡ ⇑ (
-            DMatrix.wrap λ i j.
-              map_mat_id-inv-app-cast {c = j}
-                ((⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ ((map_mat' (𝟭 𝒞)).obj X))).out (Mat'.ι-wrap i) j))
-  unfolding Eq.mpr map_mat_id eq_to_hom eq_to_iso
-  map_mat_id-inv-app ⦃𝒞⦄ X =
-      unfold Mat'-ι in
-      Eq.rec_refl U U-coded ⟨ (map_mat' (𝟭 𝒞)).obj X ⟶⟨ Mat'.category ⟩ (map_mat' (𝟭 𝒞)).obj X ⟩
-        (λ x _. x.carrier) (𝟙⟨ Mat'.category ⟩ ((map_mat' (𝟭 𝒞)).obj X)) in_refl
-
-  unfoldable abbrev pub map_mat_id-hom-app-cast {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃paα : Preadditive catα⦄ {a : Mat' α}
-      {b : Mat'-ι ((map_mat' (𝟭 catα)).obj a)} {c : Mat'-ι ((𝟭 (Mat'ᶜ catα)).obj a)}
-      (x : Mat'-X ((map_mat' (𝟭 catα)).obj a) b ⟶⟨ catα ⟩ Mat'-X ((map_mat' (𝟭 catα)).obj a) (⇑ c))
-      → Mat'-X ((map_mat' (𝟭 catα)).obj a) b ⟶⟨ catα ⟩ Mat'-X ((𝟭 (Mat'ᶜ catα)).obj a) c
-  unfolding Mat'-ι
-  map_mat_id-hom-app-cast x = x
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-    pub map_mat_id-hom-app : (X : Mat' C)
-        → (⇓ (map_mat_id 𝒞).hom).app X
-          ≡ ⇑ (
-              DMatrix.wrap λ i j.
-                map_mat_id-hom-app-cast {c = j}
-                  ((⇓ (𝟙⟨ Mat'ᶜ 𝒞 ⟩ ((map_mat' (𝟭 𝒞)).obj X))).out i (Mat'.ι-wrap j)))
-    unfolding Eq.mpr map_mat_id eq_to_hom eq_to_iso
-    map_mat_id-hom-app X =
-        unfold Mat'-ι in
-        Eq.rec_refl U U-coded ⟨ X ⟶⟨ Mat'.category ⟩ X ⟩ (λ x _. x.carrier) (𝟙⟨ Mat'.category ⟩ X)
-          in_refl
-
-    -- Composite functors induce composite functors on matrix categories.
-    unfoldable pub map_mat_comp {μ ν} :
-        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄ ⦃paD : Preadditive 𝒟⦄ {E : Type ν}
-        ⦃cE : Coded E⦄ ⦃ℰ : Category E⦄ ⦃paE : Preadditive ℰ⦄ (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄
-        (G : 𝒟 ⥤ ℰ) ⦃addG : Additive G⦄
-        → map_mat' (F ⋙ G) ⦃addF = additive_comp F G⦄ ≅ᶠ map_mat' F ⋙ map_mat' G
-    unfolding Fintype.cast_elems_mat_ι Mat'-ι Mat'.ι-coded Mat'.ι-unwrap
-    map_mat_comp F G =
-        NatIso.of_components (λ M. eq_to_iso Mat'.category (in_eq refl))
-          λ M N f.
-            in_eq (simp (eq_to_iso-hom, eq_to_hom_refl, Category.comp-id, Category.id-comp) refl)
-
-pub mod Mat' where
-  instance abbrev pub ι-unwrap-cast {ℓ} : {C : Type ℓ} {s : Mat' C} → Unwrap (Mat'-ι s)
-  ι-unwrap-cast {s} = record { Inner = s.ι.carrier; fn = ι-unwrap }
-
-pub from Mat' use ι-unwrap-cast as Mat'-ι-unwrap-cast
-
-pub mod Functor where
-  unfoldable abbrev pub map_mat_comp-hom-app-cast {ℓ κ μ ν} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃paα₁ : Preadditive catα₁⦄
-      {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {μ, κ} α₂⦄ ⦃paα₂ : Preadditive catα₂⦄
-      {α₃ : Type ν} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ν, κ} α₃⦄ ⦃paα₃ : Preadditive catα₃⦄
-      {a₁ : catα₁ ⥤ catα₂} ⦃adda₁ : Additive a₁⦄ {a₂ : catα₂ ⥤ catα₃} ⦃adda₂ : Additive a₂⦄
-      {a₃ : Mat' α₁} {a₄ : Mat'-ι ((map_mat' (a₁ ⋙ a₂) ⦃addF = additive_comp a₁ a₂⦄).obj a₃)}
-      {a₅ : Mat'-ι ((map_mat' a₁ ⋙ map_mat' a₂).obj a₃)}
-      (x : let instance i = additive_comp a₁ a₂ in
-        Mat'-X ((map_mat' (a₁ ⋙ a₂)).obj a₃) a₄
-        ⟶⟨ catα₃ ⟩ Mat'-X ((map_mat' (a₁ ⋙ a₂)).obj a₃) (⇑ (⇓ (⇓ a₅))))
-      → Mat'-X ((map_mat' (a₁ ⋙ a₂) ⦃addF = additive_comp a₁ a₂⦄).obj a₃) a₄
-        ⟶⟨ catα₃ ⟩ Mat'-X ((map_mat' a₁ ⋙ map_mat' a₂).obj a₃) a₅
-  unfolding Mat'-ι
-  map_mat_comp-hom-app-cast x = x
-
-  pub map_mat_comp-hom-app {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {D : Type μ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄ ⦃paD : Preadditive 𝒟⦄ {E : Type ν} ⦃cE : Coded E⦄
-      ⦃ℰ : Category E⦄ ⦃paE : Preadditive ℰ⦄ (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄ (G : 𝒟 ⥤ ℰ)
-      ⦃addG : Additive G⦄ (X : Mat' C)
-      → let instance k = additive_comp F G in
-        (⇓ (map_mat_comp F G).hom).app X
-        ≡ ⇑ (
-            DMatrix.wrap λ i j. map_mat_comp-hom-app-cast ⦃adda₁ = addF⦄ {a₂ = G} {a₅ = j} (
-              (⇓ (𝟙⟨ Mat'ᶜ ℰ ⟩ ((map_mat' (F ⋙ G)).obj X))).out i
-                (Mat'.ι-wrap (Mat'.ι-unwrap (Mat'.ι-unwrap j)))))
-  unfolding map_mat_comp Mat'-ι eq_to_iso
-  map_mat_comp-hom-app F G X = eq_to_hom_refl _ in_refl
-
-  unfoldable abbrev pub map_mat_comp-inv-app-cast {ℓ κ μ ν} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃paα₁ : Preadditive catα₁⦄
-      {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {μ, κ} α₂⦄ ⦃paα₂ : Preadditive catα₂⦄
-      {α₃ : Type ν} ⦃cα₃ : Coded α₃⦄ ⦃catα₃ : Category {ν, κ} α₃⦄ ⦃paα₃ : Preadditive catα₃⦄
-      {a₁ : catα₁ ⥤ catα₂} ⦃adda₁ : Additive a₁⦄ {a₂ : catα₂ ⥤ catα₃} ⦃adda₂ : Additive a₂⦄
-      {a₃ : Mat' α₁} {a₄ : Mat'-ι ((map_mat' a₁ ⋙ map_mat' a₂).obj a₃)}
-      {a₅ : Mat'-ι ((map_mat' (a₁ ⋙ a₂) ⦃addF = additive_comp a₁ a₂⦄).obj a₃)}
-      (x : let instance i = additive_comp a₁ a₂ in
-        Mat'-X ((map_mat' (a₁ ⋙ a₂)).obj a₃) (⇑ (⇓ (⇓ a₄)))
-        ⟶⟨ catα₃ ⟩ Mat'-X ((map_mat' (a₁ ⋙ a₂)).obj a₃) a₅)
-      → Mat'-X ((map_mat' a₁ ⋙ map_mat' a₂).obj a₃) a₄
-        ⟶⟨ catα₃ ⟩ Mat'-X ((map_mat' (a₁ ⋙ a₂) ⦃addF = additive_comp a₁ a₂⦄).obj a₃) a₅
-  unfolding Mat'-ι
-  map_mat_comp-inv-app-cast x = x
-
-  pub map_mat_comp-inv-app {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {D : Type μ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄ ⦃paD : Preadditive 𝒟⦄ {E : Type ν} ⦃cE : Coded E⦄
-      ⦃ℰ : Category E⦄ ⦃paE : Preadditive ℰ⦄ (F : 𝒞 ⥤ 𝒟) ⦃addF : Additive F⦄ (G : 𝒟 ⥤ ℰ)
-      ⦃addG : Additive G⦄ (X : Mat' C)
-      → let instance k = additive_comp F G in
-        (⇓ (map_mat_comp F G).inv).app X
-        ≡ ⇑ (
-            DMatrix.wrap λ i j. map_mat_comp-inv-app-cast ⦃adda₁ = addF⦄ {a₂ = G} {a₅ = j} (
-              (⇓ (𝟙⟨ Mat'ᶜ ℰ ⟩ ((map_mat' (F ⋙ G)).obj X))).out
-                (Mat'.ι-wrap (Mat'.ι-unwrap (Mat'.ι-unwrap i)))
-                j))
-  unfolding map_mat_comp Mat'-ι eq_to_iso
-  map_mat_comp-inv-app F G X =
-      eq_to_hom_refl _ (in_eq (sym (out_eq in_refl)))
-      ∙ ap (λ t. Quiver.Hom-wrap (DMatrix.wrap t)) (fun_ext λ i. fun_ext λ j. refl)
-
-pub mod Mat' where
-  pub embedding-map-id {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (x : C)
-      → ⇑ (DMatrix.wrap λ _ _. 𝟙⟨ 𝒞 ⟩ x) ≐ 𝟙⟨ Mat'ᶜ 𝒞 ⟩ (mk ⟨ PUnit {0} ⟩ λ _. x)
-  unfolding Mat'-ι
-  embedding-map-id C _ = in_eq (hom_ext _ _ λ _ _. simp id_apply_self)
-
-  -- The embedding of `C` into `Mat' C` as one-by-one matrices.
-  -- (We index the summands by `PUnit`.)
-  abbrev pub embedding {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ → 𝒞 ⥤ Mat'ᶜ 𝒞
-  embedding {C} ⦃cC⦄ 𝒞 = record {
-    obj = λ X. record { ι = ⟨ PUnit ⟩; fintype = PUnit.fintype; X = λ _. X };
-    map = λ _ _ f. ⇑ (DMatrix.wrap λ _ _. f);
-    map_id' = embedding-map-id C ⦃𝒞 = 𝒞⦄;
-    map_comp' =
-        unfold CategoryStruct-comp Hom.comp Mat'-ι in
-        let instance i𝒞 = 𝒞 in
-        λ _ Y _ x x'. in_eq (
-          hom_ext _ _ λ _ _. simp (Finset.univ-Unique ⦃cα = PUnit.coded⦄,
-            Finset.sum-const ⦃cι = ι-coded⦄ (x ≫ x'),
-            Finset.card-singleton ⦃cα = PUnit.coded⦄ PUnit.unit,
-            one-smul ℕ ⦃cM = ℕ_coded⦄ (x ≫ x')));
-  }
-
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-    pub embedding-obj-X : (X : C) (x : PUnit {0}) → Mat'-X ((embedding 𝒞).obj X) (ι-wrap x) ≡ X
-    embedding-obj-X X x = refl
-
-    pub embedding-map :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (x : Mat'-ι (mk ⟨ PUnit ⟩ λ _. X))
-        (y : Mat'-ι (mk ⟨ PUnit ⟩ λ _. Y))
-        → (⇓ (embedding 𝒞 $₁ f)).out x y ≡ f
-    embedding-map f x y = refl
-
-pub mod Fintype where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ ⦃paα : Preadditive catα⦄
-      {a : α} where
-    unfoldable abbrev pub cast_to_p_unit :
-        (x : Finset (Mat'-ι ((Mat'.embedding catα).obj a))) → Finset (PUnit {0})
-    unfolding Mat'-ι
-    cast_to_p_unit x = x
-
-    abbrev pub via_p_unit :
-        (x : Fintype (Mat'-ι ((Mat'.embedding catα).obj a))) → Fintype (PUnit {0})
-    via_p_unit x = record {
-      elems = cast_to_p_unit x.elems;
-      complete' = unfold Mat'-ι in x.complete';
-    }
-
-pub mod Mat' where
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-      (X : C) where
-    pub embedding-obj-fintype :
-        Fintype.via_p_unit ⦃catα = 𝒞⦄ (Mat'-fintype ((embedding 𝒞).obj X)) ≡ PUnit.fintype
-    unfolding Fintype.cast_to_p_unit Mat'-ι
-    embedding-obj-fintype = refl
-
-    pub embedding-obj-ι : ⟨ Mat'-ι ((embedding 𝒞).obj X) ⟩ ≡ ⟨ PUnit ⟩
-    unfolding Mat'-ι
-    embedding-obj-ι = refl
-
-  pub mod Embedding where
-    instance pub faithful_embedding {ℓ κ} :
-        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-        → Functor.Faithful (embedding 𝒞)
-    unfolding Mat'-ι
-    faithful_embedding C = Functor.Faithful.mk λ X Y. Injective.fold λ a b h.
-        sym (embedding-map C a PUnit.unit PUnit.unit)
-        ∙ ap (λ k. (⇓ k).out PUnit.unit PUnit.unit) h
-        ∙ embedding-map C b PUnit.unit PUnit.unit
-
-    instance pub full_embedding {ℓ κ} :
-        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-        → Functor.Full (embedding 𝒞)
-    unfolding Mat'-ι
-    full_embedding C =
-        Functor.Full.mk λ X Y. Surjective.fold λ f. ∣ ((⇓ f).out PUnit.unit PUnit.unit, refl) ∣₁
-
-    instance pub additive_embedding {ℓ κ} :
-        (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-        → Functor.Additive (embedding 𝒞)
-    additive_embedding C = Functor.Additive.mk λ X Y f g. in_refl
-
-  from Embedding use
-      faithful_embedding as Embedding-faithful_embedding,
-      full_embedding as Embedding-full_embedding, additive_embedding as Embedding-additive_embedding
-
-  abbrev pub inhabited {ℓ κ} :
-      (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ ⦃inhC : Inhabited C⦄
-      → Inhabited (Mat' C)
-  inhabited C ⦃𝒞⦄ = record { default = (embedding 𝒞).obj default }
-
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    pub iso_biproduct_embedding-hom-inv-id {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (M : Mat' C)
-        → biproduct-lift ⦃𝒞 = Mat'ᶜ 𝒞⦄ {f = λ i. (embedding 𝒞).obj (Mat'-X M i)} {P = M}
-              (λ (i : Mat'-ι M). ⇑ (
-                DMatrix.wrap λ j _.
-                  diteᶜ (j ≡ᵖ i) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘))
-            ≫ biproduct-desc {f = λ i. (embedding 𝒞).obj (Mat'-X M i)} (λ (i : Mat'-ι M). ⇑ (
-                DMatrix.wrap λ _ k.
-                  diteᶜ (i ≡ᵖ k) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘))
-          ≐ 𝟙⟨ Mat'ᶜ 𝒞 ⟩ M
-    iso_biproduct_embedding-hom-inv-id ⦃𝒞⦄ M = in_eq (
-        rw biproduct-lift-desc (
-          hom_ext _ _ λ i k. rw (sum_ap Finset.univ) (
-            Finset.sum-eq-single i
-              (λ b _ hb.
-                simp (comp_apply, dite-eq_right λ e. Ne.symm hb (dec e), zero-comp,
-                    Finset.sum-const-zero)
-                  refl)
-              (λ n. absurd (n (Finset.mem-univ i)))
-            ∙ simp (comp_apply, id_apply M i k)
-                unfold Mat'-ι in
-                  grind only (Finset.univ-Unique, Finset.sum-singleton,
-                    dite-eq_left_of_eq-true {c = i ≡ᵖ i} (propext (λ _. in_true, λ _. in_refl)),
-                    eqh (Mat'-X M i) _, Category.id-comp))))
-      where
-        zap0 : (i k : Mat'-ι M) → (⇓ (𝟘 {α = M ⟶⟨ category ⦃𝒞 = 𝒞⦄ ⟩ M})).out i k ≡ 𝟘
-        zap0 i k = refl
-
-        eqh : (X : C) (p : X ≐ X) → eq_to_hom (𝒞 ˢᵗ) p ≡ 𝟙⟨ 𝒞 ⟩ X
-        eqh X p = eq_to_hom_refl X (dec p)
-
-        sum_ap : (s : Finset (Mat'-ι M)) (F : Mat'-ι M → M ⟶⟨ category ⦃𝒞 = 𝒞⦄ ⟩ M) (i k : Mat'-ι M)
-            → (⇓ (∑∈ s F)).out i k ≡ ∑∈ s λ j. (⇓ (F j)).out i k
-        sum_ap s F i k =
-            let instance d = classical_eq {α = Mat'-ι M} in
-            Finset.induction_on {motive = λ s. (⇓ (∑∈ s F)).out i k ≡ ∑∈ s λ j. (⇓ (F j)).out i k} s
-              (rw (Finset.sum-empty, Finset.sum-empty) (zap0 i k))
-              λ a t ha ih. rw (Finset.sum-insert ha, Finset.sum-insert ha, add_apply, ih) refl
-
-    -- Every object in `Mat' C` is isomorphic to the biproduct of its summands.
-    unfoldable pub iso_biproduct_embedding {κ} :
-        (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄ (M : Mat' C)
-        → let instance i𝒞 = 𝒞 in
-          M ≅⟨ Mat'ᶜ 𝒞 ⟩ ⨁ᶜ⟨ Mat'ᶜ 𝒞 ⟩ λ (i : Mat'-ι M). (embedding 𝒞).obj (Mat'-X M i)
-    iso_biproduct_embedding 𝒞 M =
-        let instance i𝒞 = 𝒞 in
-        record {
-          hom = biproduct-lift {f = λ i. (embedding 𝒞).obj (Mat'-X M i)} λ (i : Mat'-ι M). ⇑ (
-              DMatrix.wrap λ j _.
-                diteᶜ (j ≡ᵖ i)
-                  (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) {x = j} {y = i} (dec h)))) λ _. 𝟘);
-          inv = biproduct-desc {f = λ i. (embedding 𝒞).obj (Mat'-X M i)} λ (i : Mat'-ι M). ⇑ (
-              DMatrix.wrap λ _ k.
-                diteᶜ (i ≡ᵖ k)
-                  (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) {x = i} {y = k} (dec h)))) λ _. 𝟘);
-          hom_inv_id' = iso_biproduct_embedding-hom-inv-id ⦃𝒞 = 𝒞⦄ M;
-          inv_hom_id' =
-              let E : (j k : Mat'-ι M) (e : j ≡ k)
-                  → (embedding 𝒞) $₁ (eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) e)))
-                    ≡ eq_to_hom (category ˢᵗ) (in_eq (ap (λ l. (embedding 𝒞).obj (Mat'-X M l)) e)) =
-                λ j k e. eq_to_hom-map (embedding 𝒞) (in_eq (ap (Mat'-X M) e)) in
-              let S : (j i : Mat'-ι M)
-                  → (∑ λ x.
-                      diteᶜ (j ≡ᵖ x) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h))))
-                        (λ _. 𝟘)
-                      ≫ diteᶜ (x ≡ᵖ i) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h))))
-                          λ _. 𝟘)
-                    ≡ diteᶜ (j ≡ᵖ i) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h))))
-                        (λ _. 𝟘) =
-                λ j i.
-                  simp (dite-comp, zero-comp, Finset.sum-dite-eq ⦃dι = λ a b. classical⦄,
-                      dite-eq_left (Finset.mem-univ j), eq_to_hom_refl, Category.id-comp)
-                    refl in
-              in_eq (
-                biproduct-hom_ext _ _ λ i. biproduct-hom_ext' _ _ λ j.
-                  rw (Category.assoc, biproduct-lift-π, Category.id-comp, biproduct-ι-desc_assoc,
-                      biproduct-ι-π ⦃dJ = classical_eq⦄)
-                    (by_em (El (j ≡ᵖ i))
-                      (λ h. rw (dite-eq_left h) (
-                        hom_ext _
-                          ((embedding 𝒞) $₁ (eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))))
-                          (λ u u'. comp_apply _ _ u u' ∙ S j i ∙ dite-eq_left {h = classical} h)
-                        ∙ E j i (out_eq h)))
-                      λ n. rw (dite-eq_right n) (
-                        hom_ext _ _ λ u u'.
-                          comp_apply _ _ u u'
-                          ∙ S j i
-                          ∙ dite-eq_right n
-                              {t = λ x. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq x)))}
-                              {e = λ _. 𝟘}
-                          ∙ refl)));
-        }
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (M : Mat' C) where
-      pub iso_biproduct_embedding-hom :
-          (iso_biproduct_embedding 𝒞 M).hom
-          ≡ biproduct-lift λ (i : Mat'-ι M). ⇑ (
-              DMatrix.wrap λ j _.
-                diteᶜ (j ≡ᵖ i) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘)
-      unfolding iso_biproduct_embedding
-      iso_biproduct_embedding-hom = refl
-
-      pub iso_biproduct_embedding-inv :
-          (iso_biproduct_embedding 𝒞 M).inv
-          ≡ biproduct-desc λ (i : Mat'-ι M). ⇑ (
-              DMatrix.wrap λ _ k.
-                diteᶜ (i ≡ᵖ k) (λ h. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap (Mat'-X M) (out_eq h)))) λ _. 𝟘)
-      unfolding iso_biproduct_embedding
-      iso_biproduct_embedding-inv = refl
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {D : Type ℓ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ, κ} D⦄ ⦃paD : Preadditive 𝒟⦄ where
-    mod _ (F : Mat'ᶜ 𝒞 ⥤ 𝒟) ⦃addF : Functor.Additive F⦄ (M : Mat' C) where
-      pub has_biproduct_ι_obj_embedding_x :
-          HasBiproduct 𝒟 λ (i : Mat'-ι M). F.obj ((embedding 𝒞).obj (Mat'-X M i))
-      has_biproduct_ι_obj_embedding_x = Functor.has_biproduct_of_preserves F _
-
-      -- Every `M` is a direct sum of objects from `C`, and `F` preserves biproducts.
-      unfoldable pub additive_obj_iso_biproduct :
-          F.obj M
-          ≅⟨ 𝒟 ⟩
-            ⨁ᶜ⟨◌⟩ 𝒟
-              (λ i. F.obj ((embedding 𝒞).obj (Mat'-X M i)))
-              ⦃bipf = has_biproduct_ι_obj_embedding_x⦄
-      additive_obj_iso_biproduct =
-          Functor.map_iso F (iso_biproduct_embedding 𝒞 M)
-          ≪≫ Functor.map_biproduct F λ (i : Mat'-ι M). (embedding 𝒞).obj (Mat'-X M i)
-
-      pub additive_obj_iso_biproduct-hom-π : (i : Mat'-ι M)
-          → let instance iM = has_biproduct_ι_obj_embedding_x in
-            additive_obj_iso_biproduct.hom
-              ≫ biproduct-π 𝒟 (λ i. F.obj ((embedding 𝒞).obj (Mat'-X M i))) i
-            ≡ F
-              $₁ ((iso_biproduct_embedding 𝒞 M).hom
-                  ≫ biproduct-π (Mat'ᶜ 𝒞) (λ i. (embedding 𝒞).obj (Mat'-X M i)) i)
-      unfolding additive_obj_iso_biproduct biproduct-unique_up_to_iso
-      additive_obj_iso_biproduct-hom-π i =
-          Category.assoc (F $₁ (iso_biproduct_embedding 𝒞 M).hom) _ _
-          ∙ ap (λ g. F $₁ (iso_biproduct_embedding 𝒞 M).hom ≫ g)
-              (biproduct-lift-π ⦃bipf = has_biproduct_ι_obj_embedding_x⦄ _ i)
-          ∙ sym (Functor.map-comp F _ _)
-
-      pub additive_obj_iso_biproduct-hom-π_assoc :
-          (i : Mat'-ι M) {Z : D} (h : F.obj ((embedding 𝒞).obj (Mat'-X M i)) ⟶⟨ 𝒟 ⟩ Z)
-          → let instance iM = has_biproduct_ι_obj_embedding_x in
-            additive_obj_iso_biproduct.hom
-              ≫ biproduct-π 𝒟 (λ i. F.obj ((embedding 𝒞).obj (Mat'-X M i))) i
-              ≫ h
-            ≡ F
-                $₁ ((iso_biproduct_embedding 𝒞 M).hom
-                    ≫ biproduct-π (Mat'ᶜ 𝒞) (λ i. (embedding 𝒞).obj (Mat'-X M i)) i)
-              ≫ h
-      additive_obj_iso_biproduct-hom-π_assoc i h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (additive_obj_iso_biproduct-hom-π i) h
-
-      pub ι-additive_obj_iso_biproduct-inv : (i : Mat'-ι M)
-          → let instance iM = has_biproduct_ι_obj_embedding_x in
-            biproduct-ι 𝒟 (λ i. F.obj ((embedding 𝒞).obj (Mat'-X M i))) i
-              ≫ additive_obj_iso_biproduct.inv
-            ≡ F
-              $₁ (biproduct-ι (Mat'ᶜ 𝒞) (λ i. (embedding 𝒞).obj (Mat'-X M i)) i
-                  ≫ (iso_biproduct_embedding 𝒞 M).inv)
-      unfolding additive_obj_iso_biproduct
-      ι-additive_obj_iso_biproduct-inv i =
-          let e : (additive_obj_iso_biproduct).inv
-              ≡ (Functor.map_biproduct F λ j. (embedding 𝒞).obj (Mat'-X M j)).inv
-                ≫ F $₁ (iso_biproduct_embedding 𝒞 M).inv =
-            refl in
-          ap (λ x. biproduct-ι 𝒟 (λ j. F.obj ((embedding 𝒞).obj (Mat'-X M j))) ⦃bipf = _⦄ i ≫ x) e
-          ∙ ap
-              (λ x.
-                biproduct-ι 𝒟 (λ j. F.obj ((embedding 𝒞).obj (Mat'-X M j))) ⦃bipf = _⦄ i
-                ≫ x
-                ≫ F $₁ (iso_biproduct_embedding 𝒞 M).inv)
-              (Functor.map_biproduct-inv F λ j. (embedding 𝒞).obj (Mat'-X M j))
-          ∙ biproduct-ι-desc_assoc ⦃bipf = has_biproduct_ι_obj_embedding_x⦄ _ i _
-          ∙ sym (Functor.map-comp F _ _)
-
-      pub ι-additive_obj_iso_biproduct-inv_assoc : (i : Mat'-ι M) {Z : D} (h : F.obj M ⟶⟨ 𝒟 ⟩ Z)
-          → let instance iM = has_biproduct_ι_obj_embedding_x in
-            biproduct-ι 𝒟 (λ i. F.obj ((embedding 𝒞).obj (Mat'-X M i))) i
-              ≫ additive_obj_iso_biproduct.inv
-              ≫ h
-            ≡ F
-                $₁ (biproduct-ι (Mat'ᶜ 𝒞) (λ i. (embedding 𝒞).obj (Mat'-X M i)) i
-                    ≫ (iso_biproduct_embedding 𝒞 M).inv)
-              ≫ h
-      ι-additive_obj_iso_biproduct-inv_assoc i h =
-          sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (ι-additive_obj_iso_biproduct-inv i) h
-
-    mod _ ⦃fbD : HasFiniteBiproducts 𝒟⦄ (F : Mat'ᶜ 𝒞 ⥤ 𝒟) ⦃addF : Functor.Additive F⦄ {M N : Mat' C}
-        (f : M ⟶⟨ Mat'ᶜ 𝒞 ⟩ N) where
-      pub additive_obj_iso_biproduct_naturality :
-          F $₁ f ≫ (additive_obj_iso_biproduct F N).hom
-          ≡ (additive_obj_iso_biproduct F M).hom
-            ≫ biproduct-matrix λ (i : Mat'-ι M) (j : Mat'-ι N). F $₁ embedding 𝒞 $₁ (⇓ f).out i j
-      additive_obj_iso_biproduct_naturality =
-          let e = additive_obj_iso_biproduct F M in
-          biproduct-hom_ext _ _ λ i.
-            Category.assoc _ _ _
-            ∙ ap (F $₁ f ≫◌) (additive_obj_iso_biproduct-hom-π F N i)
-            ∙ (cancel_Epi e.inv ⦃epif = IsIso.epi_of_iso _ ⦃isof = Iso.is_iso_inv e⦄⦄).0 (
-                biproduct-hom_ext' _ _ λ j.
-                  ι-additive_obj_iso_biproduct-inv_assoc F M j _
-                  ∙ ap
-                      (F.map ((embedding ⦃cC = cC⦄ 𝒞 ⦃paC = paC⦄).obj (Mat'-X M j)) M
-                        (mathlib.CategoryTheory.Category.Basic.CategoryStruct-comp
-                          ⦃i = (category {ℓ, κ} {C = C}).to_category_struct⦄
-                          (Biproducts.biproduct-ι ⦃cJ = ι-coded {C = C} {s = M}⦄
-                            ⦃cC = coded {C = C} ⦃cC = cC⦄⦄ (category {ℓ, κ} {C = C})
-                            (λ j'. (embedding ⦃cC = cC⦄ 𝒞 ⦃paC = paC⦄).obj (Mat'-X M j')) j)
-                          (iso_biproduct_embedding ⦃cC = cC⦄ 𝒞 ⦃paC = paC⦄ M).inv)
-                        ≫◌)
-                      (sym (Functor.map-comp F f _))
-                  ∙ sym (Functor.map-comp F _ _)
-                  ∙ ap (Functor-map F) (
-                      ap₂ (λ x y. x ≫ (f ≫ y))
-                        (ap
-                            ((Biproducts.biproduct-bicone {J = Mat'-ι M}
-                                ⦃cJ = ι-coded {C = C} {s = M}⦄ ⦃cC = coded {C = C} ⦃cC = cC⦄⦄
-                                (category {ℓ, κ} {C = C})
-                                λ a. (embedding ⦃cC = cC⦄ 𝒞 ⦃paC = paC⦄).obj (Mat'-X M a)).ι
-                              j ≫◌)
-                            (iso_biproduct_embedding-inv M)
-                          ∙ biproduct-ι-desc {f = λ a. (embedding 𝒞).obj (Mat'-X M a)} _ j)
-                        (ap
-                            (◌≫ (
-                              (Biproducts.biproduct-bicone {J = Mat'-ι N}
-                                  ⦃cJ = ι-coded {C = C} {s = N}⦄ ⦃cC = coded {C = C} ⦃cC = cC⦄⦄
-                                  (category {ℓ, κ} {C = C})
-                                  λ a. (embedding ⦃cC = cC⦄ 𝒞 ⦃paC = paC⦄).obj (Mat'-X N a)).π
-                                i))
-                            (iso_biproduct_embedding-hom N)
-                          ∙ biproduct-lift-π {f = λ a. (embedding 𝒞).obj (Mat'-X N a)} _ i)
-                      ∙ hom_ext _ _ λ a b. rw (embedding-map C ((⇓ f).out j i) a b) (
-                          simp (comp_apply, dite-comp, comp-dite, zero-comp, comp-zero,
-                              Finset.sum-dite-eq' {ι = Mat'-ι N} ⦃dι = classical_eq⦄,
-                              ite-eq_left (Finset.mem-univ i),
-                              Finset.sum-dite-eq {ι = Mat'-ι M} ⦃dι = classical_eq⦄,
-                              ite-eq_left (Finset.mem-univ j))
-                            (ap₂ (λ x y. x ≫ ((⇓ f).out j i ≫ y)) (eq_to_hom_refl _ in_refl)
-                                (eq_to_hom_refl _ in_refl)
-                              ∙ Category.id-comp _
-                              ∙ Category.comp-id _)))
-                  ∙ sym (
-                      ap
-                        ((Biproducts.biproduct-bicone {J = Mat'-ι M} ⦃cJ = ι-coded {C = C} {s = M}⦄
-                            ⦃cC = cD⦄ 𝒟
-                            λ a. F.obj ((embedding ⦃cC = cC⦄ 𝒞 ⦃paC = paC⦄).obj (Mat'-X M a))).ι
-                          j ≫◌)
-                        (Iso.inv-hom-id_assoc e _)
-                      ∙ biproduct-ι-desc {f = λ a. F.obj ((embedding 𝒞).obj (Mat'-X M a))}
-                          ⦃bipf = has_biproduct_ι_obj_embedding_x F M⦄ _ j))
-            ∙ sym (
-                Category.assoc _ _ _
-                ∙ ap (e.hom ≫◌) (biproduct-matrix-π (λ a b. F $₁ embedding 𝒞 $₁ (⇓ f).out a b) i))
-
-      pub additive_obj_iso_biproduct_naturality_assoc :
-          {Z : D} (h : ⨁ᶜ⟨ 𝒟 ⟩ (λ i. F.obj ((embedding 𝒞).obj (Mat'-X N i))) ⟶⟨ 𝒟 ⟩ Z)
-          → F $₁ f ≫ (additive_obj_iso_biproduct F N).hom ≫ h
-            ≡ (additive_obj_iso_biproduct F M).hom
-              ≫ biproduct-matrix
-                  (λ (i : Mat'-ι M) (j : Mat'-ι N). F $₁ embedding 𝒞 $₁ (⇓ f).out i j)
-              ≫ h
-      additive_obj_iso_biproduct_naturality_assoc h =
-          sym (Category.assoc _ _ h)
-          ∙ Reassoc.eq-whisker' additive_obj_iso_biproduct_naturality h
-          ∙ Category.assoc _ _ h
-
-      pub additive_obj_iso_biproduct_naturality' :
-          (additive_obj_iso_biproduct F M).inv ≫ F $₁ f
-          ≡ biproduct-matrix (λ (i : Mat'-ι M) (j : Mat'-ι N). F $₁ embedding 𝒞 $₁ (⇓ f).out i j)
-            ≫ (additive_obj_iso_biproduct F N).inv
-      additive_obj_iso_biproduct_naturality' =
-          (Iso.inv-comp-eq (additive_obj_iso_biproduct F M)).1 (
-            (Iso.eq-comp-inv (additive_obj_iso_biproduct F N)).1
-              additive_obj_iso_biproduct_naturality
-            ∙ Category.assoc _ _ _)
-
-      pub additive_obj_iso_biproduct_naturality'_assoc : {Z : D} (h : F.obj N ⟶⟨ 𝒟 ⟩ Z)
-          → (additive_obj_iso_biproduct F M).inv ≫ F $₁ f ≫ h
-            ≡ biproduct-matrix (λ (i : Mat'-ι M) (j : Mat'-ι N). F $₁ embedding 𝒞 $₁ (⇓ f).out i j)
-              ≫ (additive_obj_iso_biproduct F N).inv
-              ≫ h
-      additive_obj_iso_biproduct_naturality'_assoc h =
-          sym (Category.assoc _ _ _)
-          ∙ Reassoc.eq-whisker' additive_obj_iso_biproduct_naturality' h
-          ∙ Category.assoc _ _ _
-
-    mod _ ⦃fbD : HasFiniteBiproducts 𝒟⦄ (F : 𝒞 ⥤ 𝒟) ⦃addF : Functor.Additive F⦄ where
-      -- Any additive functor `𝒞 ⥤ 𝒟` to a category `D` with finite biproducts extends to
-      -- a functor `Mat' C ⥤ 𝒟`.
-      abbrev pub lift : Mat'ᶜ 𝒞 ⥤ 𝒟
-      lift = record {
-        obj = λ X. ⨁ᶜ⟨ 𝒟 ⟩ λ (i : Mat'-ι X). F.obj (Mat'-X X i);
-        map = λ X Y f. biproduct-matrix λ (i : Mat'-ι X) (j : Mat'-ι Y). F $₁ (⇓ f).out i j;
-        map_id' =
-            unfold law in
-            λ X. in_eq (
-              biproduct-hom_ext _ _ λ j. biproduct-hom_ext' _ _ λ i.
-                rw (biproduct-matrix-π, biproduct-ι-desc, Category.id-comp)
-                  (by_em (i ≡ j)
-                    (λ h.
-                      rw (← h, id_apply_self, Functor.map-id)
-                        (sym (Bicone.ι-π_self (biproduct-bicone 𝒟 λ l. F.obj (Mat'-X X l)) i)))
-                    λ n.
-                      rw (id_apply_of_ne X i j n, Functor.map-zero)
-                        (sym (Bicone.ι-π-ne (biproduct-bicone 𝒟 λ l. F.obj (Mat'-X X l)) n))));
-        map_comp' =
-            unfold law in
-            λ X Y Z f g.
-              simp (comp_apply, Functor.map-sum _, Functor.map-comp)
-                (in_eq (
-                  biproduct-hom_ext _ _ λ (j : Mat'-ι Z). biproduct-hom_ext' _ _ λ (_ : Mat'-ι X).
-                    rw (biproduct-matrix-π, biproduct-ι-desc, Category.assoc, biproduct-matrix-π,
-                      biproduct-ι-matrix_assoc, biproduct-lift-desc)));
-      }
-
-      pub lift-obj : (X : Mat' C) → lift.obj X ≡ ⨁ᶜ⟨ 𝒟 ⟩ λ (i : Mat'-ι X). F.obj (Mat'-X X i)
-      lift-obj X = refl
-
-      pub lift-map : {X Y : Mat' C} (f : X ⟶⟨ Mat'ᶜ 𝒞 ⟩ Y)
-          → lift $₁ f ≡ biproduct-matrix λ (i : Mat'-ι X) (j : Mat'-ι Y). F $₁ (⇓ f).out i j
-      lift-map f = refl
-
-      pub lift_additive : Functor.Additive lift
-      lift_additive = Functor.Additive.mk λ X Y f g. in_eq (
-          biproduct-hom_ext _ _ λ j. biproduct-hom_ext' _ _ λ i.
-            rw (biproduct-matrix-π, Preadditive.add-comp, biproduct-matrix-π, biproduct-matrix-π,
-                Preadditive.comp-add, biproduct-ι-desc, biproduct-ι-desc, biproduct-ι-desc)
-              let e : (⇓ (f + g)).out i j ≡ (⇓ f).out i j + (⇓ g).out i j = refl in
-                ap (Functor-map F) e ∙ Functor.map-add F)
-
-      pub embedding_lift_iso-hom-inv-id : (X : C)
-          → biproduct-desc (λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X))
-              ≫ biproduct-lift (λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X))
-            ≐ 𝟙⟨ 𝒟 ⟩ ((embedding 𝒞 ⋙ lift).obj X)
-      embedding_lift_iso-hom-inv-id X = in_eq (
-          biproduct-hom_ext' _ _ λ j.
-            rw (← Category.assoc, biproduct-ι-desc, Category.id-comp, Category.comp-id)
-              (biproduct-hom_ext _ _ λ k.
-                rw biproduct-lift-π
-                  unfold Mat'-ι in
-                    sym (
-                      Bicone.ι-π_self ⦃cJ = _⦄
-                        (biproduct-bicone ⦃cJ = _⦄ 𝒟 (λ _. F.obj X) ⦃bipF = _⦄) j)))
-
-      pub embedding_lift_iso-inv-hom-id : (X : C)
-          → biproduct-lift (λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X))
-              ≫ biproduct-desc (λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X))
-            ≐ 𝟙⟨ 𝒟 ⟩ (F.obj X)
-      embedding_lift_iso-inv-hom-id X = in_eq (
-          biproduct-lift-desc
-          ∙ Finset.sum_congr refl (λ _ _. Category.comp-id _)
-          ∙ Finset.sum-const _
-          ∙ unfold Mat'-ι in
-            grind only (Finset.univ-Unique, Finset.card-singleton, one-smul ℕ ⦃cM = ℕ_coded⦄ _))
-
-      pub embedding_lift_iso-naturality : (X Y : C) (f : X ⟶⟨ 𝒞 ⟩ Y)
-          → (embedding 𝒞 ⋙ lift) $₁ f
-              ≫ biproduct-desc (λ (_ : Mat'-ι ((embedding 𝒞).obj Y)). 𝟙⟨ 𝒟 ⟩ (F.obj Y))
-            ≐ biproduct-desc (λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X)) ≫ F $₁ f
-      embedding_lift_iso-naturality X Y f = in_eq (
-          biproduct-hom_ext' _ _ λ j.
-            rw (biproduct-ι-matrix_assoc, biproduct-lift-desc, biproduct-ι-desc_assoc,
-                Category.id-comp)
-              (simp Category.comp-id (
-                Finset.sum_congr refl (λ x _. refl)
-                ∙ rw (Finset.sum-const (F $₁ f),
-                      Finset.univ-Unique ⦃uqα = unfold Mat'-ι in PUnit.unique⦄,
-                      Finset.card-singleton, one-smul ℕ)
-                    refl)))
-
-      -- An additive functor `𝒞 ⥤ 𝒟` factors through its lift to `Mat' C ⥤ 𝒟`.
-      unfoldable pub embedding_lift_iso : embedding 𝒞 ⋙ lift ≅ᶠ F
-      embedding_lift_iso =
-          NatIso.of_components
-            (λ X. record {
-              hom = biproduct-desc λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X);
-              inv = biproduct-lift λ (_ : Mat'-ι ((embedding 𝒞).obj X)). 𝟙⟨ 𝒟 ⟩ (F.obj X);
-              hom_inv_id' = embedding_lift_iso-hom-inv-id X;
-              inv_hom_id' = embedding_lift_iso-inv-hom-id X;
-            })
-            embedding_lift_iso-naturality
-
-  mod _ {ℓ κ} {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃paα₁ : Preadditive catα₁⦄
-      {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {ℓ, κ} α₂⦄ ⦃paα₂ : Preadditive catα₂⦄
-      ⦃fbα₂ : HasFiniteBiproducts catα₂⦄ {a : catα₁ ⥤ catα₂} where
-    pub embedding_lift_iso-inv-app-cast-bipf :
-        {b : α₁} → HasBiproduct catα₂ λ (_ : PUnit {0}). a.obj b
-    unfolding Mat'-ι
-    embedding_lift_iso-inv-app-cast-bipf {b} =
-        HasBiproductsOfShape-has_biproduct ⦃cJ = ι-coded {s = (embedding catα₁).obj b}⦄
-          ⦃i = has_biproducts_of_shape_finite ⦃cJ = ι-coded {s = (embedding catα₁).obj b}⦄ α₂
-            ⦃finJ = Finite.of_fintype (Mat'-ι ((embedding catα₁).obj b))
-              ⦃cα = ι-coded {s = (embedding catα₁).obj b}⦄
-              ⦃ftα = Mat'-fintype ((embedding catα₁).obj b)⦄⦄⦄
-          λ i. a.obj (Mat'-X ((embedding catα₁).obj b) i)
-
-    unfoldable abbrev pub embedding_lift_iso-inv-app-cast :
-        ⦃adda : Functor.Additive a⦄ {b : α₁}
-        (x : a.obj b
-          ⟶⟨ catα₂ ⟩
-            ⨁ᶜ⟨◌⟩ catα₂
-              (λ (_ : PUnit {0}). a.obj b)
-              ⦃bipf = embedding_lift_iso-inv-app-cast-bipf {b = b}⦄)
-        → a.obj b ⟶⟨ catα₂ ⟩ (embedding catα₁ ⋙ lift a).obj b
-    unfolding Mat'-ι
-    embedding_lift_iso-inv-app-cast x = x
-
-  pub embedding_lift_iso-inv-app {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {D : Type ℓ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category D⦄ ⦃paD : Preadditive 𝒟⦄ ⦃fbD : HasFiniteBiproducts 𝒟⦄
-      (F : 𝒞 ⥤ 𝒟) ⦃addF : Functor.Additive F⦄ (X : C)
-      → (⇓ (embedding_lift_iso F).inv).app X
-        ≡ embedding_lift_iso-inv-app-cast ⦃adda = addF⦄
-            (biproduct-lift λ (_ : PUnit {0}). 𝟙⟨ 𝒟 ⟩ (F.obj X))
   unfolding embedding_lift_iso embedding_lift_iso-inv-app-cast
-  embedding_lift_iso-inv-app F X = refl
-
-  unfoldable abbrev pub embedding_lift_iso-hom-app-cast {ℓ κ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ ⦃paα₁ : Preadditive catα₁⦄
-      {α₂ : Type ℓ} ⦃cα₂ : Coded α₂⦄ ⦃catα₂ : Category {ℓ, κ} α₂⦄ ⦃paα₂ : Preadditive catα₂⦄
-      ⦃fbα₂ : HasFiniteBiproducts catα₂⦄ {a : catα₁ ⥤ catα₂} ⦃adda : Functor.Additive a⦄ {b : α₁}
-      (x : ⨁ᶜ⟨◌⟩ catα₂
-          (λ (_ : PUnit {0}). a.obj b)
-          ⦃bipf = embedding_lift_iso-inv-app-cast-bipf {a = a} {b = b}⦄
-        ⟶⟨ catα₂ ⟩ a.obj b)
-      → (embedding catα₁ ⋙ lift a).obj b ⟶⟨ catα₂ ⟩ a.obj b
-  unfolding Mat'-ι
-  embedding_lift_iso-hom-app-cast x = x
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ {D : Type ℓ}
-      ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ, κ} D⦄ ⦃paD : Preadditive 𝒟⦄
-      ⦃fbD : HasFiniteBiproducts 𝒟⦄ where
-    pub embedding_lift_iso-hom-app : (F : 𝒞 ⥤ 𝒟) ⦃addF : Functor.Additive F⦄ (X : C)
-        → (⇓ (embedding_lift_iso F).hom).app X
-          ≡ embedding_lift_iso-hom-app-cast ⦃adda = addF⦄
-              (biproduct-desc λ (_ : PUnit {0}). 𝟙⟨ 𝒟 ⟩ (F.obj X))
-    unfolding embedding_lift_iso embedding_lift_iso-hom-app-cast
-    embedding_lift_iso-hom-app F X = refl
-
-    -- `lift F` is the unique additive functor `L : Mat' C ⥤ 𝒟` such that
-    -- `F ≅ embedding C ⋙ L`.
-    unfoldable pub lift_unique :
-        (F : 𝒞 ⥤ 𝒟) ⦃addF : Functor.Additive F⦄ (L : Mat'ᶜ 𝒞 ⥤ 𝒟) ⦃addL : Functor.Additive L⦄
-        (α : embedding 𝒞 ⋙ L ≅ᶠ F)
-        → L ≅ᶠ lift F
-    unfolding biproduct-map_iso
-    lift_unique F ⦃addF⦄ L α =
-        let instance iaddF = lift_additive F in
-        NatIso.of_components
-          (λ M.
-            additive_obj_iso_biproduct L M
-            ≪≫ biproduct-map_iso {g = λ i. F.obj (Mat'-X M i)}
-                ⦃bipf = has_biproduct_ι_obj_embedding_x L M⦄
-                (λ (i : Mat'-ι M). Iso.app α (Mat'-X M i))
-            ≪≫ biproduct-map_iso {f = λ i. F.obj (Mat'-X M i)}
-                {g = λ i. (embedding 𝒞 ⋙ lift F).obj (Mat'-X M i)}
-                (λ (i : Mat'-ι M). Iso.app (Iso.symm (embedding_lift_iso F)) (Mat'-X M i))
-            ≪≫ Iso.symm (additive_obj_iso_biproduct (lift F) M))
-          λ X Y f.
-            let G = lift F in
-            let a = (additive_obj_iso_biproduct L X).hom in
-            let b = (additive_obj_iso_biproduct G ⦃addF = lift_additive F⦄ Y).inv in
-            let e = Iso.symm (embedding_lift_iso F) in
-            let m = λ (k : Mat'-ι Y). (Iso.app α (Mat'-X Y k)).hom in
-            let n = λ (k : Mat'-ι Y). (Iso.app e (Mat'-X Y k)).hom in
-            let p = λ (j : Mat'-ι X). (Iso.app α (Mat'-X X j)).hom in
-            let q = λ (j : Mat'-ι X). (Iso.app e (Mat'-X X j)).hom in
-            in_eq (
-              additive_obj_iso_biproduct_naturality_assoc L f
-                (biproduct-map m ≫ biproduct-map n ≫ b)
-              ∙ ap (a ≫◌) (
-                  biproduct-matrix-map_assoc _ m (biproduct-map n ≫ b)
-                  ∙ biproduct-matrix-map_assoc _ n b
-                  ∙ ap (◌≫ b) (
-                      ap biproduct-matrix (
-                        fun_ext λ (j : Mat'-ι X). fun_ext λ (k : Mat'-ι Y).
-                          ap (◌≫ n k) (NatTrans.naturality (⇓ α.hom) ((⇓ f).out j k))
-                          ∙ Category.assoc _ _ _
-                          ∙ ap (p j ≫◌) (NatTrans.naturality (⇓ e.hom) ((⇓ f).out j k))))
-                  ∙ sym (biproduct-map-matrix_assoc p _ b)
-                  ∙ ap (biproduct-map p ≫◌) (
-                      sym (biproduct-map-matrix_assoc q _ b)
-                      ∙ ap (biproduct-map q ≫◌) (
-                          sym (additive_obj_iso_biproduct_naturality' G ⦃addF = lift_additive F⦄ f))
-                      ∙ sym (Category.assoc _ _ _))
-                  ∙ sym (Category.assoc _ _ _))
-              ∙ sym (Category.assoc _ _ _))
-
-    -- Two additive functors `Mat' C ⥤ 𝒟` are naturally isomorphic if
-    -- their precompositions with `embedding C` are naturally isomorphic as functors `𝒞 ⥤ 𝒟`.
-    unfoldable pub ext :
-        {F G : Mat'ᶜ 𝒞 ⥤ 𝒟} ⦃addF : Functor.Additive F⦄ ⦃addG : Functor.Additive G⦄
-        (α : embedding 𝒞 ⋙ F ≅ᶠ embedding 𝒞 ⋙ G)
-        → F ≅ᶠ G
-    ext {F} {G} α =
-        let instance iaddG = Functor.additive_comp (embedding 𝒞) G in
-        lift_unique (embedding 𝒞 ⋙ G) F α
-        ≪≫ Iso.symm (lift_unique (embedding 𝒞 ⋙ G) G (Iso.refl (𝒞 ⥤ᶜ 𝒟) (embedding 𝒞 ⋙ G)))
-
-  -- Natural isomorphism needed in the construction of
-  -- `Mat'.equivalence_self_of_has_finite_biproducts`.
-  unfoldable pub equivalence_self_of_has_finite_biproducts_aux {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
-      ⦃fbC : HasFiniteBiproducts 𝒞⦄
-      → let instance i𝒞 = 𝒞 in embedding 𝒞 ⋙ 𝟭 (Mat'ᶜ 𝒞) ≅ᶠ embedding 𝒞 ⋙ lift (𝟭 𝒞) ⋙ embedding 𝒞
-  equivalence_self_of_has_finite_biproducts_aux 𝒞 =
-      let instance i𝒞 = 𝒞 in
-      Functor.right_unitor (embedding 𝒞)
-      ≪≫ Iso.symm (Functor.left_unitor (embedding 𝒞))
-      ≪≫ Functor.iso_whisker_right (Iso.symm (embedding_lift_iso (𝟭 𝒞))) (embedding 𝒞)
-      ≪≫ Functor.associator (embedding 𝒞) (lift (𝟭 𝒞)) (embedding 𝒞)
-
-  -- A preadditive category that already has finite biproducts is equivalent to its additive
-  -- envelope.
-  --
-  -- Note that we only prove this for a large category.
-  unfoldable pub equivalence_self_of_has_finite_biproducts {ℓ} :
-      (C : Type (ℓ + 1)) ⦃cC : Coded C⦄ ⦃𝒞 : LargeCategory C⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃fbC : HasFiniteBiproducts 𝒞⦄
-      → Mat'ᶜ 𝒞 ≌ 𝒞
-  equivalence_self_of_has_finite_biproducts C ⦃𝒞⦄ =
-      Equivalence.mk (lift (𝟭 𝒞)) (embedding 𝒞)
-        (ext ⦃addG = Functor.additive_comp (lift (𝟭 𝒞)) ⦃addF = lift_additive (𝟭 𝒞)⦄ (embedding 𝒞)⦄
-          (equivalence_self_of_has_finite_biproducts_aux 𝒞))
-        (embedding_lift_iso (𝟭 𝒞))
-
-  mod _ {ℓ} {C : Type (ℓ + 1)} ⦃cC : Coded C⦄ ⦃𝒞 : LargeCategory C⦄ ⦃paC : Preadditive 𝒞⦄
-      ⦃fbC : HasFiniteBiproducts 𝒞⦄ where
-    pub equivalence_self_of_has_finite_biproducts-functor :
-        (equivalence_self_of_has_finite_biproducts C).functor ≡ lift (𝟭 𝒞)
-    unfolding equivalence_self_of_has_finite_biproducts
-    equivalence_self_of_has_finite_biproducts-functor = refl
-
-    pub equivalence_self_of_has_finite_biproducts-inverse :
-        (equivalence_self_of_has_finite_biproducts C).inverse ≡ embedding 𝒞
-    unfolding equivalence_self_of_has_finite_biproducts
-    equivalence_self_of_has_finite_biproducts-inverse = refl
-
-pub from Mat'.Embedding use
-    faithful_embedding as Mat'-Embedding-faithful_embedding,
-    full_embedding as Mat'-Embedding-full_embedding,
-    additive_embedding as Mat'-Embedding-additive_embedding
-
--- A type synonym for `FintypeCat`, which we will equip with a category structure where the
--- morphisms are matrices with components in `R`.
-unfoldable pub Mat {ℓ} : (x : Type ℓ) → Type (ℓ + 1)
-Mat x = FintypeCat
-
-pub mod Mat where
-  instance unfoldable abbrev pub coded {ℓ} : {x : Type ℓ} → Coded (Mat x)
-  unfolding Mat
-  coded = FintypeCat.coded
-
-  unfoldable abbrev pub wrap {ℓ} : {x : Type ℓ} (y : FintypeCat {ℓ}) → Mat x
-  unfolding Mat
-  wrap y = y
-
-  instance abbrev pub inhabited {ℓ} : (x : Type ℓ) → Inhabited (Mat x)
-  inhabited x = record { default = wrap default }
-
-  unfoldable abbrev pub unwrap {ℓ} : {x : Type ℓ} (y : Mat x) → FintypeCat {ℓ}
-  unfolding Mat
-  unwrap y = y
-
-  instance abbrev pub category {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ → Category {ℓ + 1, ℓ} (Mat R)
-  category R = record {
-    to_category_struct = record {
-      to_quiver = record {
-        Hom = λ X.
-            let instance cX = (unwrap X).obj.coded in
-            λ Y.
-              let instance cY = (unwrap Y).obj.coded in
-              ⟨ Matrix (unwrap X).obj.carrier (unwrap Y).obj.carrier R ⟩;
-      };
-      id = λ X. ⇑ (𝟙 ⦃i = Matrix.one ⦃cn = (unwrap X).obj.coded⦄ ⦃dn = classical_eq⦄⦄);
-      comp = λ _ Y _ f g. ⇑ (◌*ₘ◌ ⦃ftm = FintypeCat.fintype {X = unwrap Y}⦄ (⇓ f) (⇓ g));
-    };
-    id_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        λ X.
-          let instance cx = (unwrap X).obj.coded in
-          let instance ix = FintypeCat.fintype {X = unwrap X} in
-          let instance ix' = classical_eq {α = (unwrap X).obj.carrier} in
-          λ Y f. in_eq (
-            ap (λ h. record { out = h })
-              (simp (
-                Matrix.one-mul {m = (unwrap X).obj.carrier} ⦃cn = (unwrap Y).obj.coded⦄ {α = R}
-                  _)));
-    comp_id' =
-        unfold CategoryStruct-comp CategoryStruct-id in
-        λ X Y.
-          let instance cx = (unwrap Y).obj.coded in
-          let instance ix = FintypeCat.fintype {X = unwrap Y} in
-          let instance ix' = classical_eq {α = (unwrap Y).obj.carrier} in
-          λ f. in_eq (
-            ap (λ h. record { out = h })
-              (simp (
-                Matrix.mul-one ⦃cm = (unwrap X).obj.coded⦄ {n = (unwrap Y).obj.carrier} {α = R}
-                  _)));
-    assoc' =
-        unfold CategoryStruct-comp in
-        λ W X.
-          let instance cx = (unwrap X).obj.coded in
-          let instance ix = FintypeCat.fintype {X = unwrap X} in
-          λ Y.
-            let instance cy = (unwrap Y).obj.coded in
-            let instance iy = FintypeCat.fintype {X = unwrap Y} in
-            λ Z f g h. in_eq (
-              ap (λ k. record { out = k })
-                (simp (
-                  Matrix.mul_assoc ⦃cl = (unwrap W).obj.coded⦄ {m = (unwrap X).obj.carrier}
-                    {n = (unwrap Y).obj.carrier} ⦃co = (unwrap Z).obj.coded⦄ {α = R} _)));
-  }
-
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ {X Y : Mat R} where
-    pub hom_ext :
-        (f g : X ⟶ Y)
-        (h : (i : (unwrap X).obj.carrier) (j : (unwrap Y).obj.carrier) → ⇓ (⇓ f) i j ≡ ⇓ (⇓ g) i j)
-        → f ≡ g
-    hom_ext f g h =
-        unfold Mat in
-        λ i.
-          Quiver.Hom-wrap ⦃cV = coded {x = R}⦄
-            ((Matrix.ext_iff ⦃cm = X.obj.coded⦄ ⦃cn = Y.obj.coded⦄).0 h i)
-
-    pub hom_ext_iff : {f g : X ⟶ Y}
-        → f ≡ g
-          ↔ ((i : (unwrap X).obj.carrier) (j : (unwrap Y).obj.carrier) → ⇓ (⇓ f) i j ≡ ⇓ (⇓ g) i j)
-    hom_ext_iff {f} {g} = (λ e i j. ap (λ k. ⇓ (⇓ k) i j) e, hom_ext f g)
-
-  mod _ {ℓ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ where
-    pub id_def : (M : Mat R) → 𝟙ˡ M ≡ ⇑ (⇑ λ i j. ifᶜ i ≡ᵖ j then 𝟙 else 𝟘)
-    unfolding CategoryStruct-id DFunLike.coe Equiv.refl Matrix.diagonal Matrix.of
-    id_def M = refl
-
-    pub id_apply :
-        (M : Mat R) (i j : (unwrap M).obj.carrier) → ⇓ (⇓ (𝟙ˡ M)) i j ≡ (ifᶜ i ≡ᵖ j then 𝟙 else 𝟘)
-    unfolding CategoryStruct-id DFunLike.coe Equiv.refl Matrix.diagonal Matrix.of
-    id_apply M i j = refl
-
-    pub id_apply_self : (M : Mat R) (i : (unwrap M).obj.carrier) → ⇓ (⇓ (𝟙ˡ M)) i i ≡ 𝟙
-    unfolding Equiv.refl Matrix.diagonal Matrix.of
-    id_apply_self M i = unfold CategoryStruct-id DFunLike.coe in simp (ite-eq_left in_refl)
-
-    pub id_apply_of_ne :
-        (M : Mat R) (i j : (unwrap M).obj.carrier) (h : i ≢ j) → ⇓ (⇓ (𝟙ˡ M)) i j ≡ 𝟘
-    unfolding Equiv.refl Mat Matrix.diagonal Matrix.of
-    id_apply_of_ne M i j h =
-        unfold CategoryStruct-id DFunLike.coe in
-        simp (ite-eq_right λ x. h (dec ⦃d = ≡_encodes ⦃c = M.obj.coded⦄⦄ x))
-
-    pub comp_def : {M N K : Mat R} (f : M ⟶ N) (g : N ⟶ K)
-        → f ≫ g
-          ≡ ⇑ (
-              ⇑ λ i k.
-                ∑◌ ⦃ftι = FintypeCat.fintype {X = unwrap N}⦄
-                  λ (j : (unwrap N).obj.carrier). ⇓ (⇓ f) i j * ⇓ (⇓ g) j k)
-    unfolding CategoryStruct-comp dot_product
-    comp_def f g = refl
-
-    pub comp_apply :
-        {M N K : Mat R} (f : M ⟶ N) (g : N ⟶ K) (i : (unwrap M).obj.carrier)
-        (k : (unwrap K).obj.carrier)
-        → ⇓ (⇓ (f ≫ g)) i k
-          ≡ ∑◌ ⦃ftι = FintypeCat.fintype {X = unwrap N}⦄
-              λ (j : (unwrap N).obj.carrier). ⇓ (⇓ f) i j * ⇓ (⇓ g) j k
-    unfolding CategoryStruct-comp Matrix dot_product
-    comp_apply f g i k = refl
-
-  instance abbrev pub inhabited_hom {ℓ} :
-      (R : Type ℓ) ⦃cR : Coded R⦄ ⦃sR : Semiring R⦄ (M N : Mat R) → Inhabited (M ⟶ N)
-  inhabited_hom R M N = record { default = ⇑ (⇑ λ _ _. 𝟘) }
-
-  instance abbrev pub unwrap-cast {ℓ} : {x : Type ℓ} → Unwrap (Mat x)
-  unwrap-cast = record { Inner = FintypeCat {ℓ}; fn = unwrap }
-
-  instance abbrev pub wrap-cast {ℓ} : {x : Type ℓ} → Wrap (Mat x)
-  wrap-cast = record { Inner = FintypeCat {ℓ}; fn = wrap }
-
-  unfoldable abbrev pub equivalence_single_obj_inverse-cast :
-      {α : Type 0} {a : Mat' (SingleObj (α ᵐᵒᵖ))}
-      (x : (⇓ (⇑ {F = Mat α} (FintypeCat.of (Mat'-ι a)))).obj.carrier)
-      → (FintypeCat.of (Mat'-ι a)).obj.carrier
-  unfolding Mat
-  equivalence_single_obj_inverse-cast x = x
-
-  mod _ (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
-    pub equivalence_single_obj_inverse-map-comp-cast :
-        let instance k = SingleObj.category (R ᵐᵒᵖ) in
-        (X Y Z : Mat' (SingleObj (R ᵐᵒᵖ))) (f : X ⟶⟨ Mat'ᶜ ⌜ SingleObj (R ᵐᵒᵖ) ⌝ₛ ⟩ Y)
-        (g : Y ⟶⟨ Mat'ᶜ ⌜ SingleObj (R ᵐᵒᵖ) ⌝ₛ ⟩ Z)
-        → ⇑ {F = wrap (FintypeCat.of (Mat'-ι X)) ⟶⟨ ⌜ Mat R ⌝ ⟩ wrap (FintypeCat.of (Mat'-ι Z))} (
-            ⇑ λ i j. MulOpposite.unop (⇓ (
-                (⇓ (f ≫ g)).out
-                  (equivalence_single_obj_inverse-cast i)
-                  (equivalence_single_obj_inverse-cast j))))
-          ≐ ⇑ {F = wrap (FintypeCat.of (Mat'-ι X)) ⟶⟨ ⌜ Mat R ⌝ ⟩ wrap (FintypeCat.of (Mat'-ι Y))} (
-              ⇑ λ i j. MulOpposite.unop (⇓ (
-                  (⇓ f).out
-                    (equivalence_single_obj_inverse-cast i)
-                    (equivalence_single_obj_inverse-cast j))))
-            ≫ ⇑ (
-                ⇑ λ i j. MulOpposite.unop (⇓ (
-                    (⇓ g).out
-                      (equivalence_single_obj_inverse-cast i)
-                      (equivalence_single_obj_inverse-cast j))))
-    unfolding equivalence_single_obj_inverse-cast Matrix
-    equivalence_single_obj_inverse-map-comp-cast X Y Z f g =
-        let instance sc = SingleObj.category (R ᵐᵒᵖ) in
-        in_eq (
-          hom_ext _ _ λ i k.
-            let ci = equivalence_single_obj_inverse-cast {α = R} i in
-            let ck = equivalence_single_obj_inverse-cast {α = R} k in
-            rw (comp_apply R) (
-              ap MulOpposite.unop (ap ⇓ (Mat'.comp_apply f g ci ck))
-              ∙ key _ _ (λ j. (⇓ f).out ci j ≫ (⇓ g).out j ck)
-              ∙ ap (λ (t : Mat'-ι Y → R). ∑ t)
-                  (fun_ext λ j.
-                    unfold CategoryStruct-comp in
-                    MulOpposite.unop-mul (⇓ ((⇓ g).out j ck)) (⇓ ((⇓ f).out ci j)))
-              ∙ sumlem _ _ _))
-      where
-        hadd :
-            let instance sc = SingleObj.category (R ᵐᵒᵖ) in
-            (x y : SingleObj (R ᵐᵒᵖ)) (a b : x ⟶⟨ SingleObj.category (R ᵐᵒᵖ) ⟩ y)
-            → MulOpposite.unop (⇓ (a + b)) ≡ MulOpposite.unop (⇓ a) + MulOpposite.unop (⇓ b)
-        hadd x y a b = MulOpposite.unop-op _
-
-        key : {ι : Type 0} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ (x y : SingleObj (R ᵐᵒᵖ))
-            → let instance sc = SingleObj.category (R ᵐᵒᵖ) in
-              (h : ι → x ⟶⟨ SingleObj.category (R ᵐᵒᵖ) ⟩ y)
-              → MulOpposite.unop (⇓ (∑ h)) ≡ ∑ λ (j : ι). MulOpposite.unop (⇓ (h j))
-        key x y h =
-            let instance sc = SingleObj.category (R ᵐᵒᵖ) in
-            Finset.sum-hom-rel
-              {r = λ (a : x ⟶⟨ SingleObj.category (R ᵐᵒᵖ) ⟩ y) (b : R). MulOpposite.unop (⇓ a) ≡ b}
-              (MulOpposite.unop-op _)
-              λ j a c e. hadd x y (h j) a ∙ ap (MulOpposite.unop (⇓ (h j)) +◌) e
-
-        sumlem : {ι : Type 0} ⦃cι : Coded ι⦄ (t₁ t₂ : Fintype ι) (h : ι → R)
-            → ∑◌ ⦃ftι = t₁⦄ h ≡ ∑◌ ⦃ftι = t₂⦄ h
-        sumlem {ι} t₁ t₂ h =
-            ap (λ (t : Fintype ι). ∑◌ ⦃ftι = t⦄ h)
-              (Subsingleton.elim ⦃h = mathlib.Data.Fintype.Defs.Fintype.subsingleton ι⦄ t₁ t₂)
-
-    -- Auxiliary definition for `Mat.equivalence_single_obj`.
-    abbrev pub equivalence_single_obj_inverse : Mat'ᶜ (SingleObj.category (R ᵐᵒᵖ)) ⥤ ⌜ Mat R ⌝
-    equivalence_single_obj_inverse = record {
-      obj = λ X. wrap (FintypeCat.of (Mat'-ι X));
-      map = λ X Y f. ⇑ (
-          ⇑ λ i j. MulOpposite.unop (⇓ (
-              (⇓ f).out (equivalence_single_obj_inverse-cast {α = R} {a = X} i)
-                (equivalence_single_obj_inverse-cast {α = R} {a = Y} j))));
-      map_id' =
-          unfold CategoryStruct-id DFunLike.coe Eq.mpr Equiv.refl Mat Mat'.Hom.id Matrix.diagonal
-            Matrix.of MulOpposite eq_to_hom in
-          let instance irR = SingleObj.category (R ᵐᵒᵖ) in
-          λ X. in_eq (
-            hom_ext {R = R} _ _ λ i j.
-              by_em (i ≡ j)
-                (λ h.
-                  ap MulOpposite.unop (
-                    ap (Quiver.Hom-unwrap ⦃cV = Quiver-SingleObj-coded⦄) (
-                      dite-eq_left {h = classical} (in_eq h) {α = Mat'-X X i ⟶ₛ Mat'-X X j}
-                        {t = λ h.
-                          eq_to_hom ((SingleObj.category (R ᵐᵒᵖ)) ˢᵗ)
-                            (in_eq (ap (Mat'-X X) (out_eq h)))}
-                        {e = λ _. 𝟘}))
-                  ∙ P-line R (λ k.
-                    let x : PreOpposite R =
-                      P-line ((SingleObj.category (R ᵐᵒᵖ)).Hom (Mat'-X X i) (Mat'-X X j)).carrier
-                        (λ l.
-                          let x' : Mat'-X X i ⟶ₛ Mat'-X X j =
-                            eq_to_hom_refl (Mat'-X X i) (in_eq (ap (Mat'-X X) h)) l in
-                          ⇓ x')
-                        k in
-                    x.unop')
-                  ∙ sym (ite-eq_left {h = classical} (in_eq h) {e = 𝟘}))
-                λ h.
-                  ap MulOpposite.unop (
-                    ap (Quiver.Hom-unwrap ⦃cV = Quiver-SingleObj-coded⦄) (
-                      dite-eq_right {h = classical} (λ a. h (dec a))
-                        {t = λ h.
-                          eq_to_hom ((SingleObj.category (R ᵐᵒᵖ)) ˢᵗ)
-                            (in_eq (ap (Mat'-X X) (out_eq h)))}
-                        {e = λ _. 𝟘}))
-                  ∙ sym (ite-eq_right {h = classical} (λ a. h (dec a)) {t = 𝟙}));
-      map_comp' = equivalence_single_obj_inverse-map-comp-cast;
-    }
-
-    pub equivalence_single_obj_inverse-obj-obj : (X : Mat' (SingleObj (R ᵐᵒᵖ)))
-        → (unwrap (equivalence_single_obj_inverse.obj X)).obj ≡ ⟨ Mat'-ι X ⟩
-    unfolding unwrap
-    equivalence_single_obj_inverse-obj-obj X = refl
-
-  unfoldable abbrev pub equivalence_single_obj_inverse-map-cast :
-      {α : Type 0} ⦃cα : Coded α⦄ ⦃rα : Ring α⦄ {a : Mat' (SingleObj (α ᵐᵒᵖ))}
-      (x : (FintypeCat.of (Mat'-ι a)).obj.carrier)
-      → (⇓ ((equivalence_single_obj_inverse α).obj a)).obj.carrier
-  unfolding Mat
-  equivalence_single_obj_inverse-map-cast x = x
-
-  pub equivalence_single_obj_inverse-map :
-      (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ {X Y : Mat' (SingleObj (R ᵐᵒᵖ))}
-      (f : X ⟶⟨ Mat'ᶜ (SingleObj.category (R ᵐᵒᵖ)) ⟩ Y) (i : (FintypeCat.of (Mat'-ι X)).obj.carrier)
-      (j : (FintypeCat.of (Mat'-ι Y)).obj.carrier)
-      → ⇓
-          (⇓ (equivalence_single_obj_inverse R $₁ f))
-          (equivalence_single_obj_inverse-map-cast i)
-          (equivalence_single_obj_inverse-map-cast j)
-        ≡ MulOpposite.unop (⇓ ((⇓ f).out i j))
+  unfolding Eq.mpr map_mat_id eq_to_hom eq_to_iso
   unfolding equivalence_single_obj_inverse-cast Matrix
-  equivalence_single_obj_inverse-map R f i j = refl
-
-  instance pub faithful_mat_single : (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
-      → Functor.Faithful ⦃𝒞 = _⦄ (equivalence_single_obj_inverse R)
-  faithful_mat_single R =
-      let instance q = SingleObj.category (R ᵐᵒᵖ) in
-      Functor.Faithful.mk λ X Y. Injective.fold λ a b w. Mat'.hom_ext a b λ i j.
-        let h = ap (λ k. ⇓ (⇓ k)) w in
-        unfold Mat Matrix in
-        ap ⇑ (Injective.unfold MulOpposite.unop-Injective _ _ (fun_ext⁻ (fun_ext⁻ h i) j))
-
-  instance pub full_mat_single : (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
-      → Functor.Full ⦃𝒞 = _⦄ (equivalence_single_obj_inverse R)
-  full_mat_single R =
-      let instance irR = SingleObj.category (R ᵐᵒᵖ) in
-      Functor.Full.mk λ _ _. Surjective.fold λ f.
-        unfold Mat Matrix in
-        ∣ (⇑ (DMatrix.wrap λ i j. ⇑ (MulOpposite.op (f.out i j))), unfold MulOpposite in refl) ∣₁
-
-  instance pub ess_surj_mat_single : (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
-      → Functor.EssSurj ⦃𝒞 = _⦄ (equivalence_single_obj_inverse R)
   unfolding Functor.ess_image
-  ess_surj_mat_single R = Functor.EssSurj.mk ⦃𝒞 = _⦄ λ X.
-      in_ex
-        (record {
-          ι = (unwrap X).obj;
-          fintype = FintypeCat.fintype {X = unwrap X};
-          X = λ _. SingleObj.star (R ᵐᵒᵖ);
-        })
-        (Nonempty.intro (eq_to_iso ⌜ Mat R ⌝ unfold Mat Mat'-ι in in_refl))
-
-  instance pub is_equivalence_mat_single : (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄
-      → Functor.IsEquivalence ⦃𝒞 = _⦄ (equivalence_single_obj_inverse R)
-  is_equivalence_mat_single R =
-      Functor.IsEquivalence.mk ⦃𝒞 = _⦄ (faithful_mat_single R) (full_mat_single R)
-        (ess_surj_mat_single R)
-
-  -- The categorical equivalence between the category of matrices over a ring,
-  -- and the category of matrices over that ring considered as a single-object category.
-  unfoldable pub equivalence_single_obj :
-      (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ → ⌜ Mat R ⌝ ≌ Mat'ᶜ (SingleObj.category (R ᵐᵒᵖ))
-  equivalence_single_obj R =
-      let instance irR = SingleObj.category (R ᵐᵒᵖ) in
-      Equivalence.symm (Functor.as_equivalence (equivalence_single_obj_inverse R))
-
-  instance abbrev pub add_comm_group_hom :
-      (R : Type 0) ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ (X Y : Mat R) → AddCommGroup (X ⟶⟨ category R ⟩ Y)
-  add_comm_group_hom R X Y =
-      let instance cX = (unwrap X).obj.coded in
-      let instance cY = (unwrap Y).obj.coded in
-      record {
-        to_add_group = record {
-          to_sub_neg_monoid = record {
-            to_add_monoid = record {
-              to_zero = record { zero = ⇑ 𝟘 };
-              to_add = record { add = λ a b. ⇑ (⇓ a + ⇓ b) };
-              add_assoc' = λ a b c. in_eq (ap (λ m. ⇑ m) (add_assoc (⇓ a) (⇓ b) (⇓ c)));
-              zero_add' = λ a. in_eq (ap (λ m. ⇑ m) (zero-add (⇓ a)));
-              add_zero' = λ a. in_eq (ap (λ m. ⇑ m) (add-zero (⇓ a)));
-              to_nsmul = record { nsmul = λ n a. ⇑ (n • ⇓ a) };
-              nsmul_zero' = λ a. in_eq (ap (λ m. ⇑ m) (AddMonoid.nsmul-zero (⇓ a)));
-              nsmul_succ' = λ n a. in_eq (ap (λ m. ⇑ m) (AddMonoid.nsmul-succ n (⇓ a)));
-            };
-            to_neg = record { neg = λ a. ⇑ (- ⇓ a) };
-            to_sub = record { sub = λ a b. ⇑ (⇓ a - ⇓ b) };
-            to_zsmul = record { zsmul = λ n a. ⇑ (n • ⇓ a) };
-            sub_eq_add_neg' = λ a b. in_eq (ap (λ m. ⇑ m) (sub-eq-add-neg (⇓ a) (⇓ b)));
-            zsmul_zero'' = λ a. in_eq (ap (λ m. ⇑ m) (SubNegMonoid.zsmul-zero' (⇓ a)));
-            zsmul_succ'' = λ n a. in_eq (ap (λ m. ⇑ m) (SubNegMonoid.zsmul-succ' n (⇓ a)));
-            zsmul_neg'' = λ n a. in_eq (ap (λ m. ⇑ m) (SubNegMonoid.zsmul-neg' n (⇓ a)));
-          };
-          neg_add_cancel' = λ a. in_eq (ap (λ m. ⇑ m) (neg-add_cancel (⇓ a)));
-        };
-        add_comm' =
-            λ a b. in_eq (ap (λ m. ⇑ m) (add_comm ⦃acmG = Matrix.add_comm_magma⦄ (⇓ a) (⇓ b)));
-      }
-
-  mod _ {R : Type 0} ⦃cR : Coded R⦄ ⦃rR : Ring R⦄ where
-    pub add_apply :
-        {M N : Mat R} (f g : M ⟶⟨ ⌜ Mat R ⌝ ⟩ N) (i : (unwrap M).obj.carrier)
-        (j : (unwrap N).obj.carrier)
-        → ⇓ (⇓ (f + g)) i j ≡ ⇓ (⇓ f) i j + ⇓ (⇓ g) i j
-    unfolding Matrix
-    add_apply f g i j = refl
-
-    pub preadditive-add-comp :
-        (P Q R' : Mat R) (f f' : P ⟶⟨ ⌜ Mat R ⌝ ⟩ Q) (g : Q ⟶⟨ ⌜ Mat R ⌝ ⟩ R')
-        → (f + f') ≫ g ≐ f ≫ g + f' ≫ g
-    unfolding Mat dot_product
-    preadditive-add-comp P Q R' f f' g = in_eq (
-        hom_ext _ _ λ i j.
-          unfold CategoryStruct-comp Matrix in
-          ap (Finset.sum _) (fun_ext λ k. add-mul _ _ _)
-          ∙ Finset.sum-add_distrib ⦃cι = (unwrap {x = R} Q).obj.coded⦄)
-
-    pub preadditive-comp-add :
-        (P Q R' : Mat R) (f : P ⟶⟨ ⌜ Mat R ⌝ ⟩ Q) (g g' : Q ⟶⟨ ⌜ Mat R ⌝ ⟩ R')
-        → f ≫ (g + g') ≐ f ≫ g + f ≫ g'
-    unfolding Mat dot_product
-    preadditive-comp-add P Q R' f g g' = in_eq (
-        hom_ext _ _ λ i j.
-          unfold CategoryStruct-comp Matrix in
-          ap (Finset.sum _) (fun_ext λ k. mul-add _ _ _)
-          ∙ Finset.sum-add_distrib ⦃cι = (unwrap {x = R} Q).obj.coded⦄)
-
-    instance abbrev pub preadditive : Preadditive ⌜ Mat R ⌝
-    preadditive =
-        Preadditive.of_defaults (add_comm_group_hom R) preadditive-add-comp preadditive-comp-add
-
-unfoldable pub from Mat use coded as Mat-coded
-pub from Mat use
-    inhabited as Mat-inhabited, category as Mat-category, inhabited_hom as Mat-inhabited_hom,
-    unwrap-cast as Mat-unwrap-cast, wrap-cast as Mat-wrap-cast,
-    faithful_mat_single as Mat-faithful_mat_single, full_mat_single as Mat-full_mat_single,
-    ess_surj_mat_single as Mat-ess_surj_mat_single,
-    is_equivalence_mat_single as Mat-is_equivalence_mat_single,
-    add_comm_group_hom as Mat-add_comm_group_hom, preadditive as Mat-preadditive
-
+  unfolding map_mat_comp Mat'-ι eq_to_iso
+  unfolding map_mat_comp Mat'-ι eq_to_iso
+  unfolding Mat
+  unfolding Mat
+  unfolding Mat
+  unfolding Mat
+  unfolding Mat
+  unfolding Mat'-ι
+  unfolding Mat'-ι
+  unfolding Mat'-ι
+  unfolding Mat'-ι
+  unfolding Mat'-ι
+  unfolding Mat'-ι
+  unfolding Mat'-ι
+  unfolding Mat'-ι
+  unfolding Mat'-ι
+  unfolding Mat'-ι
+  unwrap y = y
+  unwrap-cast = record { Inner = FintypeCat {ℓ}; fn = unwrap }
+  via_mat_iota x = record {
+  wrap y = y
+  wrap-cast = record { Inner = FintypeCat {ℓ}; fn = wrap }
+  }
+  }
+  }
+  ι-coded {s} = s.ι.coded
+  ι-unwrap x = x
+  ι-unwrap-cast {s} = record { Inner = s.ι.carrier; fn = ι-unwrap }
+  ι-wrap x = x
+  ι-wrap-cast {s} = record { Inner = s.ι.carrier; fn = ι-wrap }
+--
+--
+--
+--
+--
+--
+--
+-- # Matrices over a category.
+-- ## The additive envelope
+-- (As we don't have 2-category theory, we can't explicitly state that `Mat' C` is
+-- `Mat' C` has finite biproducts.
+-- A type synonym for `FintypeCat`, which we will equip with a category structure where the
+-- An object in `Mat' C` is a finite tuple of objects in `C`.
+-- As a consequence, when `C` already has finite biproducts we have `Mat' C ≌ 𝒞`.
+-- Authors: Kim Morrison
+-- Copyright (c) 2021 Kim Morrison. All rights reserved.
+-- in the sense that any additive functor `F : 𝒞 ⥤ 𝒟` to a category `D` with biproducts
+-- lifts to a functor `Mat'.lift F : Mat' C ⥤ 𝒟`,
+-- matrices.
+-- Modified by Anthropic, 2026-12-13
+-- Moreover, this functor is unique (up to natural isomorphisms) among functors `L : Mat' C ⥤ 𝒟`
+-- morphisms are matrices with components in `R`.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- such that `Mat'.embedding C ⋙ L ≅ F`.
+-- the initial object in the 2-category of categories under `C` which have biproducts.)
+-- There is a functor `Mat'.embedding 𝒞` from `C` to `Mat' C` sending morphisms to one-by-one
+-- We show that this construction is the "additive envelope" of `C`,
+-- When `C` is a preadditive category, `Mat' C` is the preadditive category
+-- whose morphisms are matrices of morphisms from `C`.
+-- whose objects are finite tuples of objects in `C`, and
 -- ── rulesets
+abbrev pub Mat'-X {ℓ} : {C : Type ℓ} (s : Mat' C) → Mat'-ι s → C
+abbrev pub Mat'ᶜ {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
+from mathlib.Base.Data use ℕ_coded
+from mathlib.CategoryTheory.EqToHom use
+from mathlib.CategoryTheory.FintypeCat use FintypeCat, FintypeCat-inhabited
+from mathlib.CategoryTheory.Limits.Preserves.Shapes.Biproducts use
+from mathlib.CategoryTheory.Limits.Shapes.Biproducts use
+from mathlib.CategoryTheory.Preadditive.AdditiveFunctor use
+from mathlib.CategoryTheory.Preadditive.Biproducts use
+from mathlib.CategoryTheory.Preadditive.SingleObj use SingleObj-preadditive
+from mathlib.CategoryTheory.SingleObj use SingleObj
+from mathlib.Combinatorics.Quiver.SingleObj use Quiver-SingleObj-coded
+from mathlib.Data.Fintype.Sigma use Sigma-fintype
+from mathlib.Data.Matrix.Diagonal use Matrix-one
+from mathlib.Data.Matrix.DMatrix use DMatrix, DMatrix-add_comm_group, DMatrix-coded
+from mathlib.Data.Matrix.Mul use dot_product, ◌*ₘ◌
+from mathlib.Instances.Parts.Limits use
+from mathlib.LinearAlgebra.Matrix.Defs use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
+from std.Logic use ◌≢◌
+instance abbrev pub Mat'-fintype {ℓ} : {C : Type ℓ} (s : Mat' C) → Fintype (Mat'-ι s)
+Mat x = FintypeCat
+Mat'-fintype s = Fintype.via_mat_iota s.fintype
+Mat'-X s a = s.X (Mat'.ι-unwrap a)
+Mat'-ι s = s.ι.carrier
+Mat'ᶜ 𝒞 = Mat'.category ⦃𝒞 = 𝒞⦄
+mod Eq where
+mod Finset where
+mod Iso where
+mod Matrix where
+mod Nat where
+mod Ne where
+mod Nonempty where
+mod PUnit where
+mod Sigma where
+pub from Mat use
+pub from Mat' use
+pub from Mat' use category as Mat'-category
+pub from Mat' use coded as Mat'-coded
+pub from Mat' use ι-unwrap-cast as Mat'-ι-unwrap-cast
+pub from Mat' use ι-wrap-cast as Mat'-ι-wrap-cast
+pub from Mat'.Embedding use
+pub mod Fintype where
+pub mod Fintype where
+pub mod Fintype where
+pub mod Fintype where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod Mat where
+pub mod Mat' where
+pub mod Mat' where
+pub mod Mat' where
+pub mod Mat' where
+pub mod Mat' where
+pub mod Mat' where
+pub mod Mat' where
+pub mod Mat' where
+pub mod Mat' where
+pub record Mat' {ℓ} (C : Type ℓ) : Type (ℓ ⊔ 1) where
 pub ruleset simps = (Mat'.id_apply_self, Mat'.id_apply_of_ne, Mat'.additive_obj_iso_biproduct-hom-π,
-    Mat'.iso_biproduct_embedding-hom, Mat'.ι-additive_obj_iso_biproduct-inv,
-    Mat'.ι-additive_obj_iso_biproduct-inv_assoc, Mat'.iso_biproduct_embedding-inv,
-    Functor.map_mat'-obj-X, Mat'.additive_obj_iso_biproduct-hom-π_assoc, Functor.map_mat_id-inv-app,
-    Mat'.embedding-obj-fintype, Functor.map_mat'-obj-ι,
-    Mat'.equivalence_self_of_has_finite_biproducts-functor, Functor.map_mat_id-hom-app,
-    Mat.id_apply_of_ne, Mat.equivalence_single_obj_inverse-obj-obj,
-    Mat.equivalence_single_obj_inverse-map, Mat'.embedding_lift_iso-inv-app, Mat'.comp_apply,
-    Functor.map_mat'-obj-fintype, Mat'.embedding-obj-ι, Mat.id_apply_self, Mat.comp_apply,
-    Mat'.embedding_lift_iso-hom-app, Functor.map_mat_comp-hom-app, Mat.add_apply,
-    Functor.map_mat_comp-inv-app, Mat'.equivalence_self_of_has_finite_biproducts-inverse)
-
 pub ruleset unmarked = (Mat'.lift_additive, Mat'.has_biproduct_ι_obj_embedding_x, Mat'.inhabited)
+unfoldable pub from Mat use coded as Mat-coded
+unfoldable pub from Mat' use ι-coded as Mat'-ι-coded
+unfoldable pub Mat {ℓ} : (x : Type ℓ) → Type (ℓ + 1)
+unfoldable pub Mat'-ι {ℓ} : {C : Type ℓ} (s : Mat' C) → Type 0
+use mathlib.Algebra.Group.DivInvMonoid.SubNegMonoid
+use mathlib.Algebra.Group.Monoid.AddCommMonoid
+use mathlib.Algebra.Group.Monoid.AddMonoid
+use mathlib.Algebra.Opposites.MulOpposite
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Equivalence.Equivalence
+use mathlib.CategoryTheory.FintypeCat.FintypeCat
+use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Limits.Shapes.Biproducts
+use mathlib.CategoryTheory.Limits.Shapes.Biproducts.Bicone
+use mathlib.CategoryTheory.Limits.Shapes.Biproducts.HasBiproductsOfShape
+use mathlib.CategoryTheory.Limits.Shapes.Biproducts.HasFiniteBiproducts
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.CategoryTheory.NatTrans.NatTrans
+use mathlib.CategoryTheory.Preadditive.Basic.Preadditive
+use mathlib.CategoryTheory.Preadditive.Biproducts.HasBiproduct
+use mathlib.CategoryTheory.SingleObj.SingleObj
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Data.Fintype.EquivFin.Finite
+use mathlib.Data.Matrix.DMatrix.DMatrix
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc

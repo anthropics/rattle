@@ -1,6 +1,31 @@
+
+
+    constant = constant;
+    defines = defines;
+    generics = generics;
+    kind = kind;
+    lang = lang;
+    path = path;
+    stage = stage;
+    table = table;
+    variant = variant;
+    visibility = visibility;
+  constant ← format_of_Option (format_of_Pair format_of_Owner format_of_Initializer)
+  defines ← format_of_Option format_of_ItemId
+  generics ← format_of_Generics
+  kind ← format_of_ItemKind
+  lang ← format_of_Option format_of_LangItem
+  path ← format_of_FullName
+  return (record {
+  stage ← compact w64
+  table ← format_of_Table
+  variant ← format_of_Option (format_of_Pair format_of_u32 format_of_u32)
+  visibility ← format_of_Visibility
+  })
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub format : Format Of-Header
+format = do
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
 from Rattle.encoding.specs.Formats.ItemItemId use format as format_of_ItemId
 from Rattle.encoding.specs.Formats.Option use format as format_of_Option
@@ -18,28 +43,3 @@ from Rattle.types.specs.Formats.Table use format as format_of_Table
 from Rattle.types.specs.Types.ItemHeader use Header as Of-Header
 from RattleLemmas.Widths use w64
 from std.List use [], ◌∷◌
-
-abbrev pub format : Format Of-Header
-format = do
-  path ← format_of_FullName
-  visibility ← format_of_Visibility
-  lang ← format_of_Option format_of_LangItem
-  table ← format_of_Table
-  generics ← format_of_Generics
-  kind ← format_of_ItemKind
-  constant ← format_of_Option (format_of_Pair format_of_Owner format_of_Initializer)
-  stage ← compact w64
-  defines ← format_of_Option format_of_ItemId
-  variant ← format_of_Option (format_of_Pair format_of_u32 format_of_u32)
-  return (record {
-    path = path;
-    visibility = visibility;
-    lang = lang;
-    table = table;
-    generics = generics;
-    kind = kind;
-    constant = constant;
-    stage = stage;
-    defines = defines;
-    variant = variant;
-  })

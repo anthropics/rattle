@@ -1,17 +1,24 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use
+
+        "statx", "unlinkat" ]),
+      calls_named [ "clock_gettime", "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
+      calls_named [ "clock_gettime", "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
+      calls_named [ "clock_gettime", "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
+      calls_named [ "close", "fstat", "newfstatat", "openat", "pread64", "read", "statx" ]),
+      calls_named [ "close", "fstat", "newfstatat", "openat", "pread64", "read", "statx" ]),
+      calls_named [ "close", "fstat", "newfstatat", "openat", "pread64", "read", "statx" ]),
+      calls_named [ "close", "fstat", "newfstatat", "openat", "pread64", "read", "statx" ]),
+      calls_named [ "close", "fstat", "newfstatat", "openat", "pwrite64", "read", "renameat2",
+      calls_named [ "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
+      calls_named [ "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
+      calls_named [ "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
+      calls_named [ "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
+      calls_named [ "close", "fstat", "newfstatat", "openat", "read", "statx", "unlinkat" ]),
+      calls_named [ "close", "lstat", "openat", "statx" ]),
+      calls_named [ "close", "openat", "pwrite64", "renameat2" ]),
+      calls_named [ "newfstatat", "renameat2", "statx" ]),
     Allowance, allocations, fallible_allocations, no_more, unrestricted
-from RattleGenerated.Prelude.Allowed {𝓁} use calls_named
-from std.List use List, [], ◌∷◌
-
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", allocations),
   ("assembly::effect_of_intrinsic", no_more),
   ("bodies::accepted", calls_named [ "write" ]),
@@ -33,18 +40,12 @@ allowances = [
   ("build::crates::Crate::impl-Drop::drop", fallible_allocations),
   ("build::crates::impl-Interfaces::open", calls_named [ "close", "fstat", "openat", "read" ]),
   ("build::executable::impl-Executable::clean_up",
-      calls_named [ "close", "fstat", "newfstatat", "openat", "read", "statx", "unlinkat" ]),
   ("build::executable::impl-Executable::link", unrestricted),
   ("build::executable::impl-Executable::open", calls_named [ "openat" ]),
   ("build::executable::impl-Executable::patch",
-      calls_named [ "close", "openat", "pwrite64", "renameat2" ]),
   ("build::executable::impl-Executable::set_aside",
-      calls_named [ "newfstatat", "renameat2", "statx" ]),
   ("build::executable::impl-Executable::take_patchable",
-      calls_named [ "close", "lstat", "openat", "statx" ]),
   ("build::executable::impl-Executable::write",
-      calls_named [ "close", "fstat", "newfstatat", "openat", "pwrite64", "read", "renameat2",
-        "statx", "unlinkat" ]),
   ("build::executable::write_patches", calls_named [ "pwrite64" ]),
   ("build::fresh::objects", unrestricted),
   ("build::impl-Build::add_at_once", unrestricted),
@@ -77,7 +78,6 @@ allowances = [
   ("build::kept::impl-Kept::forget_object_if_patched", allocations),
   ("build::kept::impl-Kept::is_current", allocations),
   ("build::kept::impl-Kept::look_at_files",
-      calls_named [ "clock_gettime", "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
   ("build::kept::impl-Kept::new", allocations),
   ("build::kept::impl-Kept::note", allocations),
   ("build::kept::impl-Kept::watched", allocations),
@@ -87,7 +87,6 @@ allowances = [
   ("build::link", unrestricted),
   ("build::note_unproved", calls_named [ "write" ]),
   ("build::round::findings",
-      calls_named [ "clock_gettime", "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
   ("build::round::impl-Round-a::take", unrestricted),
   ("build::round::look", unrestricted),
   ("build::round::run", unrestricted),
@@ -95,27 +94,23 @@ allowances = [
   ("build::schedule::impl-Agenda-for-Schedule-a::ready", no_more),
   ("build::schedule::impl-Agenda-for-Schedule-a::run", unrestricted),
   ("build::schedule::impl-Schedule-a::leave", unrestricted),
+  ("build::sources::confirm", calls_named [ "close", "fstat", "openat", "read" ]),
   ("build::sources::Finding::impl-Clone::clone", no_more),
+  ("build::sources::folders_of", calls_named [ "newfstatat", "statx" ]),
+  ("build::sources::impl-Seen::at", calls_named [ "newfstatat", "statx" ]),
+  ("build::sources::impl-Sources::are_in_place",
+  ("build::sources::impl-Sources::glance_at", calls_named [ "newfstatat", "statx" ]),
+  ("build::sources::impl-Sources::load", unrestricted),
+  ("build::sources::impl-Sources::look_at",
+  ("build::sources::impl-Sources::read_changes",
+  ("build::sources::impl-Sources::read_if_suspect",
+  ("build::sources::impl-Sources::refresh", unrestricted),
+  ("build::sources::impl-Watched::new", calls_named [ "newfstatat", "statx" ]),
+  ("build::sources::long_ago", calls_named [ "clock_gettime" ]),
   ("build::sources::Seen::impl-Clone::clone", no_more),
   ("build::sources::Seen::impl-PartialEq::eq", no_more),
   ("build::sources::Sources::impl-Drop::drop", fallible_allocations),
   ("build::sources::Watched::impl-Drop::drop", fallible_allocations),
-  ("build::sources::confirm", calls_named [ "close", "fstat", "openat", "read" ]),
-  ("build::sources::folders_of", calls_named [ "newfstatat", "statx" ]),
-  ("build::sources::impl-Seen::at", calls_named [ "newfstatat", "statx" ]),
-  ("build::sources::impl-Sources::are_in_place",
-      calls_named [ "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
-  ("build::sources::impl-Sources::glance_at", calls_named [ "newfstatat", "statx" ]),
-  ("build::sources::impl-Sources::load", unrestricted),
-  ("build::sources::impl-Sources::look_at",
-      calls_named [ "clock_gettime", "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
-  ("build::sources::impl-Sources::read_changes",
-      calls_named [ "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
-  ("build::sources::impl-Sources::read_if_suspect",
-      calls_named [ "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
-  ("build::sources::impl-Sources::refresh", unrestricted),
-  ("build::sources::impl-Watched::new", calls_named [ "newfstatat", "statx" ]),
-  ("build::sources::long_ago", calls_named [ "clock_gettime" ]),
   ("build::specialize", unrestricted),
   ("build::specialized::impl-Specialized::specialize", unrestricted),
   ("build::specialized::impl-Specialized::try_to_specialize", unrestricted),
@@ -129,10 +124,9 @@ allowances = [
   ("hosted::compile", unrestricted),
   ("hosted::executable", unrestricted),
   ("hosted::write_executable", unrestricted),
-  ("inputs::Inputs::impl-Drop::drop", fallible_allocations),
   ("inputs::impl-Inputs::add_own_interfaces", unrestricted),
   ("inputs::impl-Inputs::check",
-      calls_named [ "close", "fstat", "newfstatat", "openat", "read", "statx" ]),
+  ("inputs::Inputs::impl-Drop::drop", fallible_allocations),
   ("interpret::run", calls_named [ "close", "fstat", "openat", "read", "write" ]),
   ("notes", calls_named [ "write" ]),
   ("print_usage", unrestricted),
@@ -151,16 +145,12 @@ allowances = [
   ("proofs::open_for_proofs", unrestricted),
   ("proofs::read", calls_named [ "close", "fstat", "openat", "read" ]),
   ("proofs::read_before",
-      calls_named [ "close", "fstat", "newfstatat", "openat", "pread64", "read", "statx" ]),
   ("proofs::read_contracts", unrestricted),
   ("proofs::read_stored", calls_named [ "close", "fstat", "lseek", "openat", "read" ]),
   ("proofs::read_theorem",
-      calls_named [ "close", "fstat", "newfstatat", "openat", "pread64", "read", "statx" ]),
   ("proofs::read_theorems", unrestricted),
   ("proofs::read_whole",
-      calls_named [ "close", "fstat", "newfstatat", "openat", "pread64", "read", "statx" ]),
   ("proofs::read_with_passed",
-      calls_named [ "close", "fstat", "newfstatat", "openat", "pread64", "read", "statx" ]),
   ("proofs::start", unrestricted),
   ("proofs::theorem", unrestricted),
   ("proofs::typing", unrestricted),
@@ -179,4 +169,14 @@ allowances = [
   ("testing::has_test_code", unrestricted),
   ("testing::list", unrestricted),
   ("testing::with_mir", unrestricted),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use
+from RattleGenerated.Prelude.Allowed {𝓁} use calls_named
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

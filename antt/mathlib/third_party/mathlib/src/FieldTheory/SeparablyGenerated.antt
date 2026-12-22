@@ -1,114 +1,1073 @@
--- Copyright (c) 2025 Andrew Yang. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang, Christian Merten, Junyan Xu
--- Modified by Anthropic, 2026-12-13
---
--- # Separably generated extensions
---
--- We aim to formalize the following result:
---
--- Let K/k be a finitely generated field extension with characteristic `p > 0`, then TFAE 1. K/k is
--- separably generated 2. If { sᵢ } ⊆ K is an arbitrary `k`-linearly independent set, { sᵢᵖ } ⊆ K is
--- also `k`-linearly independent 3. K ⊗ₖ k^{1/p} is reduced 4. `K` is geometrically reduced over
--- `k`.
--- 5. `k` and Kᵖ are linearly disjoint over kᵖ in `K`.
---
--- ## Main result
--- - `exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow`: (2) ⇒ (1)
 
-use mathlib.Algebra.Algebra.Basic.FaithfulSMul
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.IsSimpleRing use faithful_smul
-from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_monoid_hom_class, AlgHom-mul_hom_class
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra-algebra, Subalgebra-coded, Subalgebra-is_domain, Subalgebra-no_zero_divisors,
-    Subalgebra-set_like, Subalgebra-set_like-coe, Subalgebra-set_like-sort,
-    Subalgebra-subsemiring_class, Subalgebra-to_algebra, Subalgebra-to_comm_ring,
-    Subalgebra-to_comm_semiring, Subalgebra-to_semiring
-from mathlib.Algebra.Algebra.Subalgebra.Tower use IsScalarTower-subalgebra'
-from mathlib.Algebra.CharP.Defs use CharP, ExpChar
-from mathlib.Algebra.CharP.IntermediateField use IntermediateField-char_zero
-from mathlib.Algebra.CharP.Lemmas use frobenius
-from mathlib.Algebra.Field.Subfield.Defs use SubfieldClass-to_subring_class
-use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
-from mathlib.Algebra.Group.Hom.Basic use pow_monoid_hom
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
-from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero
-from mathlib.Algebra.MonoidAlgebra.Basic use AddMonoidAlgebra-algebra
-from mathlib.Algebra.MonoidAlgebra.Defs use
-    AddMonoidAlgebra-add_comm_monoid, AddMonoidAlgebra-coded, AddMonoidAlgebra-comm_semiring,
-    AddMonoidAlgebra-non_assoc_semiring, AddMonoidAlgebra-non_unital_comm_ring,
-    AddMonoidAlgebra-semiring
-use mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra
-from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial, MvPolynomial-no_zero_divisors
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Subring.Defs use SubringClass-to_subsemiring_class
-from mathlib.Algebra.Ring.Subsemiring.Defs use SubsemiringClass-nontrivial
-use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.IsConcreteLe
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Prelude.Or
-from mathlib.Data.Finsupp.SMul use Finsupp-has_module
-from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra use
-    IntermediateField-algebra_adjoin_adjoin-algebra_subtype_mem,
-    IntermediateField-algebra_adjoin_adjoin-faithful_smul_subtype_mem,
-    IntermediateField-algebra_adjoin_adjoin-is_fraction_ring,
-    IntermediateField-algebra_adjoin_adjoin-is_scalar_tower_right
-from mathlib.FieldTheory.IntermediateField.Adjoin.Defs use IntermediateField-complete_lattice
-from mathlib.FieldTheory.IntermediateField.Basic use
-    IntermediateField, IntermediateField-algebra', IntermediateField-algebra_subtype_mem,
-    IntermediateField-coded, IntermediateField-is_scalar_tower_mid',
-    IntermediateField-partial_order, IntermediateField-set_like, IntermediateField-set_like-coe,
-    IntermediateField-set_like-sort, IntermediateField-subfield_class, IntermediateField-to_field
-from mathlib.FieldTheory.Minpoly.Basic use minpoly-irreducible
-from mathlib.FieldTheory.Minpoly.Field use minpoly-eq_of_Irreducible
-from mathlib.FieldTheory.Perfect use
-    PerfectField, PerfectField-of_char_zero, PerfectField-to_perfect_ring,
-    frobenius_apply_frobenius_equiv_symm, frobenius_equiv
-from mathlib.FieldTheory.Separable use IsSeparable, IsSeparableᵖ
-use mathlib.FieldTheory.Separable.IsSeparable
-from mathlib.FieldTheory.SeparableClosure use
-    le-restrict_scalars-separable_closure, mem-separable_closure_iff, separable_closure,
-    separable_closure-eq-top_iff, separable_closure-le-separable_closure_iff
-from mathlib.LinearAlgebra.LinearIndependent.Defs use
-    LinearIndepOn, LinearIndepOnᵖ, LinearIndependent, LinearIndependentᵖ, not-LinearIndependent_iff
-use mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndepOn
-use mathlib.Order.BoundedOrder.Basic.Ne
-use mathlib.Order.Defs.Unbundled.MaximalFor
-from mathlib.Order.Nat use Nat-order_bot
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                      ⬝ a x
+                                      ⬝ in_ex x (in_and (enc ne) in_refl)))))))))))) ∣₁
+                                    IntermediateField.subset-adjoin k (a '' ｛ i ｝ˢ ᶜ)
+                                  (λ e. subst (λ (j : ι). El (a j ∈ᵖ ⟦ r ⟧)) (sym e) hs)
+                                  λ ne. IsSeparable.algebra_map ⦃fF = f⦄ ⦃algFK = _⦄ (a x,
+                                (or_elim (eq-or-ne x i)
+                              (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i)) ⟧
+                              (⟦ option_equiv_left k (Subtype λ (y : ι). y ≢ᵖ i) ⟧ G') ⟧
+                              subst (λ (z : K). El (z ∈ᵖ ⟦ r ⟧)) {x = a x} {y = y} (dec h)
+                            (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i)) ⟧
+                            (Equiv.option_subtype_ne-none ⦃dα = Classical.type_decidable_eq ι⦄ i))
+                            (Equiv.symm_symm E0)
+                            Equiv.symm
+                            in_all₂ λ y hy. obtain (out_ex hy) λ x h.
+                            Irreducible.ne-zero hF₂irr (Polynomial.leading_coeff-eq-zero.0 h)).0
+                            m).coeff ⟧
+                            {T = r}).1
+                            λ x hx. mem_t _ i x hi₂ λ ne. mem_diff ⟦ s ⟧ n i x (or_inr hx) ne)),
+                          (dec (
+                          (Finsupp.some n))
+                          (Set.mem-singleton_iff.1 (Subtype.ext (Set.mem-singleton_iff.0 m)))),
+                          (↥ IntermediateField.adjoin k (insert n ⟦ s ⟧ ∖ ｛ i ｝))).1
+                          (⟦ E2 ⟧ (⟦ rename_equiv k d ⟧ (MvPolynomial.X i'))))
+                          e1)
+                          Equiv.symm
+                          j))
+                          p)))
+                          Set.Subset.fold
+                        (eq-mul-inv_iff_mul-eq₀ λ h.
+                        (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i))))))
+                        (IntermediateField.adjoin-le_iff ⦃algFE = algkK⦄ {S = Set.range a}
+                        (IntermediateField.adjoin-le_iff.1 (
+                        (MvPolynomial.X i')
+                        (Set.mem-compl_iff _ j).0 hj.0
+                        (set_mem _ n (mem_t _ i n hi₂ λ ne. mem_diff ⟦ s ⟧ n i n (or_inl refl) ne),
+                        Equiv.option_subtype_ne_symm_apply ⦃dα = Classical.type_decidable_eq ι⦄ i
+                        F)))
+                        Polynomial.aeval· (a i) (⟦ Polynomial.map_alg_hom (aeval {R = k} g) ⟧ q))
+                        Polynomial.aeval· (a i) (⟦ Polynomial.map_alg_hom (aeval {R = k} g) ⟧ q))
+                        RingHom.cast_of_class_subsemiring Subalgebra.top_equiv Subalgebra.val
+                        Subsemiring.subtype in
+                        λ h. hn (mem_sep ⟦ s ⟧ n (mem_set _ n h)))) ∣₁)))) ∣₁
+                        ∙ ap (λ (f : Option (Subtype λ (y : ι). y ≢ᵖ i) ≃ ι). ⟦ σ ⟧ (⟦ f ⟧ none))
+                        ∙ ap (λ (j : ι). ⟦ σ ⟧ j)
+                        ⟦ (⟦ Polynomial.coeff
+                        ⟦ p.coeff ⟧ (Finsupp.some n))
+                        ⟦ rename_equiv k (
+                      (cR g (X (j, in_not n)) ∙ aeval-X g (j, in_not n))
+                      (Equiv.symm (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i))
+                      (Finsupp.map_domain-equiv_apply σ none
+                      (le-restrict_scalars-separable_closure _) n
+                      (monomial-pow ∙ ap₂ monomial· (sym (hσ' hd x.0 x.1)) (one-pow p)))
+                      (option_equiv_left-X-none k _)
+                      (option_equiv_left-X-some k (Subtype λ (j : ι). j ≢ᵖ i) (j, in_not n))
+                      (rename_equiv_apply k d (MvPolynomial.X i') ∙ rename-X ⟦ d ⟧ i')
+                      (Set.Subset.unfold (IntermediateField.subset-adjoin k ⟦ s ⟧) n h))))
+                      (sym (rename_equiv_apply k e F))
+                      (X j)
+                      (λ (m : ℕ).
+                      (λ (p : MvPolynomial (Subtype λ (y : ι). y ≢ᵖ i) k).
+                      (λ q.
+                      (λ q.
+                      (⟦ option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i) ⟧ q)))
+                      (⟦ rename_equiv k d ⟧ (MvPolynomial.X i'))
+                      AddMonoidAlgebra.coeff-zero
+                      enc n),
+                      Equiv.symm
+                      fun_ext⁻ (Polynomial.coe-map_alg_hom (aeval {R = k} g)) _
+                      fun_ext⁻ (Polynomial.coe-map_alg_hom (aeval {R = k} g)) _
+                      H0
+                      hs0))) in
+                      subst (◌≤ r) ha (
+                      λ m.
+                      λ m. q i (j, hj.0) (Set.mem-singleton_iff.0 m),
+                      ∙ AlgEquiv.trans_apply E2 E3 (⟦ rename_equiv k d ⟧ (MvPolynomial.X i'))
+                      ∙ Polynomial.map-C _)
+                      ∙ Polynomial.map-X _)
+                      ∙ Subalgebra.equiv_of_eq_apply _ _ (in_eq hA)
+                      ∣ (n,
+                      ⟦ option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i) ⟧ (
+                      ⟦ rename_equiv k (
+                      ⦃algL'L = l⦄ ⦃stK = t⦄)
+                      ⦃stK = t⦄)
+                    ((eq-top_iff {a = r}).1 (
+                    ((separable_closure-le-separable_closure_iff k K
+                    ((Set.mem-compl_iff (｛ i ｝ˢ) (w i (j, hj.0))).1
+                    ((Set.mem-sdiff j.0).1 (j.1,
+                    (aeval {R = k} g) ⟧
+                    (aeval {R = k} g) ⟧
+                    (AlgEquiv.trans_apply (rename_equiv k d) (AlgEquiv.trans E2 E3)
+                    (IntermediateField.restrict_scalars-Injective k ⦃fL' = f⦄ ⦃algKL' = l'⦄
+                    (IntermediateField.restrict_scalars-top ⦃fF = f⦄ ⦃algFE = l⦄ ⦃algKF = l'⦄
+                    (j ≡ᵖ i)
+                    (Set.image-id (insert n ⟦ s ⟧ ∖ ｛ i ｝)) hi.1 in
+                    (Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)))
+                    (sym (aeval-C a _) ∙ ap (aeval· a) (sym eq_c) ∙ hGa0))
+                    (sym hu) hb in
+                    (sym hu) unfold Set ◌∈ᵖ◌ in hal1 in
+                    (λ (S : Set K). IsTranscendenceBasis k λ (a : Subtype λ (x : K). x ∈ᵖ S). a.0)
+                    (λ _. none)
+                    hj.1)) ∣₁))
+                    hj.1)) ∣₁),
+                    le_mem (IntermediateField.adjoin k ⟦ s ⟧) _
+                    let n : y ≢ i = λ q. (Set.mem-compl_iff _ y).0 hy (Set.mem-singleton_iff.1 q) in
+                    rename_equiv k (
+                    Subtype.range-coe-Subtype (IsTranscendenceBasis.IsAlgebraic-Field hb) in
+                    Subtype.val-Injective)).0
+                    sym (Polynomial.coeff-map φ (⟦ σ ⟧ i))
+                    total_degree-eq-zero_iff_eq-C.0 d
+                    unfold AlgEquiv.of_alg_hom DFunLike.coe IntermediateField.top_equiv
+                    {a = c} {b = ⊤}).0
+                    {β = ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)}
+                    λ h. some (j, h))
+                    ∙ ap X (
+                    ∙ ap ⟦ C {R = k} {σ = ι} ⟧ z
+                    ∙ rename-X _ j
+                    ∙ RingHom.map-zero (C)),
+                    ∙ sym (
+                    ∙ zero-mul _)))
+                    ⟦ option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i) ⟧ (
+                    ⟦ Polynomial.map_alg_hom (aeval {R = k} g) ⟧
+                    ⟦ Polynomial.map_alg_hom (aeval {R = k} g) ⟧ (
+                    ⦃algRA = _⦄ =
+                    ⦃h = Classical.type_decidable_eq ι j i⦄
+                  (a j.0, to_polynomial_adjoin_image_compl-mem-adjoin_image-compl a i j)) ⟧
+                  (AlgEquiv.to_alg_hom (
+                  (ap (λ p. ⟦ Polynomial.coeff p ⟧ (⟦ σ ⟧ i)) h ∙ Polynomial.coeff-zero (⟦ σ ⟧ i)),
+                  (Equiv.symm (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i)) ⟧
+                  (Finsupp.mem-support_iff.0 hs.1)
+                  (hd y).0
+                  (le_trans (Finsupp.le-degree i σ) (rw deg_eq (le-total_degree hσ)))))
+                  (map-eq-zero (algebra_map k K)).0
+                  (map-eq-zero_iff φ (FaithfulSMul.algebra_map-Injective _ _)).0 (
+                  (rename_equiv_apply k
+                  (subst (IsSeparable (↥ IntermediateField.adjoin k t)) (sym e) h))))
+                  (subst (LinearIndepOn k id) (sym e) (LinearIndependent.LinearIndepOn-id hv))))
+                  (subst⁻¹ (r ≡◌)
+                  (sym (map-mul (aeval a) q₁ q₂) ∙ ap ⟦ aeval {R = k} a ⟧ (sym e) ∙ hFa))
+                  (total_degree-rename-le (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) C)) in
+                  (y.0.1, λ m. dec {P = y.0 ≢ i} y.1 (Subtype.ext (Set.mem-singleton_iff.0 m)))))
+                  (λ h. absurd (dec {P = x.0 ≢ o} x.1 (Subtype.ext h))) λ h. h))
+                  (λ q. Polynomial.aeval· (a i) (
+                  Algebra.is_integral_of_Surjective {R = ↥ (⊤ {α = IntermediateField k K})} {B = K}
+                  Algebra.IsAlgebraic.is_separable_of_perfect_field ⦃algKL' = hal⦄)) ∣₁)
+                  ap (T g) (dite-eq_left {h = Classical.type_decidable_eq ι j i} h)
+                  ap (T g) (dite-eq_right n {t = λ _. none} {e = λ x. some (j, x)})
+                  ap (λ (z : ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)). z.0)
+                  d)
+                  dite
+                  IsConcreteLe.lt_iff_le-and_exists.1
+                  mem_sep ⟦ s ⟧ n (
+                  rename-Injective (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0)
+                  subst
+                  subst (λ (S : Set K). Algebra.IsAlgebraic (↥ IntermediateField.adjoin k S) K)
+                  subst (λ (S : Set K). Algebra.IsAlgebraic (↥ IntermediateField.adjoin k S) K)
+                  subst (λ T. IsSeparable (↥ IntermediateField.adjoin k T) i)
+                  sym (ite-eq_right {h = Nat.decidable_dvd p (⟦◌⟧ σ i)} hi)
+                  sym (map-pow (aeval a) (monomial· (σ' x.0) 𝟙) p)
+                  x
+                  x
+                  λ m. let n : y.0 ≢ i = dec ((hd y.0).1 y.1) in n (Set.mem-singleton_iff.0 m),
+                  λ s hs. rw (← hs.1, degeq hd s.0 s.1) (Finset.le-sup s.1))
+                  λ x hx. suppose_not λ ne. nex (∣ (x, (hx, ne)) ∣₁))
+                  →+* ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)).
+                  ∙ aeval-X (λ (x : ↥ set_of λ (j : ι). j ≢ᵖ i). a x.0) (⟦ d ⟧ i')
+                  ∙ AlgebraicIndependent.aeval_equiv_apply_coe H
+                  ∙ ap
+                  ∙ ap
+                  ∙ ap
+                  ∙ ap
+                  ∙ ap (aeval· {R = k} a)
+                  ∙ ap (aeval· λ (x : ↥ set_of λ (j : ι). j ≢ᵖ i). a x.0)
+                  ∙ ap (Polynomial.aeval· (a i)) (
+                  ∙ ap (Polynomial.aeval· (a i)) (
+                  ∙ ap (λ (c : (Subtype (λ (y : ι). y ≢ᵖ i) →₀ ℕ) →₀ k). ⟦ c ⟧ (Finsupp.some n))
+                  ∙ ap (λ (p : MvPolynomial (Option (Subtype λ (y : ι). y ≢ᵖ i)) k). ⟦ p.coeff ⟧ n)
+                  ∙ ap (λ (z : ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)). z.0)
+                  ∙ ap (λ f. ⟦ Polynomial.coeff f ⟧ (⟦ σ ⟧ i)) (hg.1 ∙ sym mineq)
+                  ∙ ap (λ x. ⟦ algebra_map k K ⟧ x) (hfr r))
+                  ∙ ap a (Equiv.subtype_equiv_right_apply_coe hd i')
+                  ∙ ap a (sym (out_eq h)))
+                  ∙ Finsupp.zero_apply)
+                  ∙ hg (j, in_not n)
+                  ∙ Polynomial.aeval-C (a i) _
+                  ∙ Polynomial.aeval-X (a i)
+                  ∙ Polynomial.coeff-mul-C _ (⟦ σ ⟧ i) _ in
+                  ∙ Subalgebra.algebra_map_apply _ _
+                  ∙ sym (ap (λ (z : ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)). z.0) (aeval-X g i')))
+                  ∙ sym (option_equiv_left-coeff-some-coeff-none k (Subtype λ (y : ι). y ≢ᵖ i) n G')
+                  ∙ sym (Polynomial.coeff-expand (Nat.Prime.pos hp) g (⟦ σ ⟧ i))
+                  ∣ (j.0,
+                  ∣ (w i (j, hj.0),
+                  ⟦ Polynomial.map_alg_hom (aeval {R = k} g) ⟧ (
+                ((Set.mem-compl_iff _ y.0).1
+                ((Set.mem-compl_iff _ y.0).1 λ m. dec {P = y.0 ≢ n} y.1 (Set.mem-singleton_iff.0 m),
+                ((y, enc ne), e)),
+                (Algebra.IsAlgebraic.iff_IsIntegral.1 (
+                (Equiv.symm (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i)))
+                (frobenius K p))
+                (Injective.eq_iff
+                (Injective.iff_map-eq-zero (Finsupp.linear_combination k v)).1
+                (IsUnit.iff_ne-zero.1 λ z. ne.1 (
+                (MaximalFor.unfold Hs).0
+                (mul-eq-zero.0
+                (RingHom.injective (algebra_map k (↥ IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ))))
+                (rw total_degree-rename_equiv
+                (Set.mem-image (λ (j : ↥ (insert n s)). a j.0) (｛ i ｝ˢ ᶜ) x).1 (
+                (Set.mem-image a (insert n s ∖ ｛ i.0 ｝ˢ) x).1 (
+                (Set.mem-sdiff y.0.0).1
+                (Set.Subset.unfold (IntermediateField.subset-adjoin k t) z (f ne))
+                (smul-monomial c ∙ ap (monomial· m) (smul-eq-mul c 𝟙 ∙ mul-one c))
+                (sym (coeff-rename-map_domain ⟦ e ⟧ (Equiv.injective e) F σ)
+                (sym (map-pow {F = k →+* K} (algebra_map k K) _ p)
+                (λ h.
+                (λ h. or_inr (go q₁ q₂ e h)) λ h. or_inl (go q₂ q₁ (e ∙ mul_comm q₁ q₂) h)
+                (⟦ option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i) ⟧ (X o)))
+                (⟦ σ ⟧ i)
+                AlgHom.comp (AlgEquiv.to_alg_hom (option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i)))
+                ap (⟦ F.coeff ⟧ x.0 •◌) (
+                c in
+                cne (
+                coeff-to_polynomial_adjoin_image_compl-ne-zero σ hs.0 i
+                e))))
+                e))))
+                e)),
+                F))
+                Finset.sum-attach (support F) (λ σ. monomial· σ (⟦ F.coeff ⟧ σ))
+                Finsupp.smul_apply p (σ' σ) i
+                H (Finset.image v Finset.univ)
+                H0)
+                hσ
+                le_trans (HF (rename· (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) C) n1 (n2 H))
+                let e1 =
+                let hal : Algebra.IsAlgebraic (↥ (IntermediateField.adjoin k ⟦ u' ⟧)) K ⦃rR = _⦄
+                let hal1 =
+                let hb2 =
+                let hi₂ : IsSeparable (↥ IntermediateField.adjoin k (insert n ⟦ s ⟧ ∖ ｛ i ｝)) i =
+                let ne : y ≢ n = λ q. (Set.mem-compl_iff _ y).0 hy (Set.mem-singleton_iff.1 q) in
+                mem-separable_closure_iff.1
+                not-lt_iff_le_imp_ge.1 ((MaximalFor.unfold Hs).1 (insert n ⟦ s ⟧ ∖ ｛ i ｝) hi.0) (
+                obtain (Finset.mem-image.0 (Finset.mem_of_subset Finsupp.map_domain-support hσ))
+                or_elim (Set.mem-insert_iff.0 x.0.1)
+                p) in
+                Polynomial.map f X)
+                Polynomial.map_ring_hom in
+                RingHomClass.to_ring_hom in
+                rw (e, total_degree-mul_of_IsDomain ne.0 ne.1) at (HF q₁ ne.0 h₁) in
+                Set.Subset.unfold Algebra.subset-adjoin (a j.0) (in_ex j.0 (in_and j.1 in_refl)))
+                t (Set.Finite.subset (Finset.Finite-to_set s) h.0))
+                unfold Set Set.singleton ◌∈ᵖ◌ in h))
+                {β = ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)} E ⟧
+                {β = ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)} G ⟧
+                λ (j : Subtype λ (j : ι). j ≢ᵖ i).
+                λ h. hn (
+                λ hd. nn (∣ ((d, mem-support_iff.1 hd), (Finset.mem-attach (support F) _, hd)) ∣₁))
+                λ n.
+                λ q hq. suppose_not λ nq. c (∣ (q, (nq, hq)) ∣₁))
+                → G ≢ 𝟘
+                → MvPolynomial.aeval· a G ≡ 𝟘
+                → MvPolynomial.total_degree F ≤ MvPolynomial.total_degree G)
+                ∙ ap (p *◌) (Finsupp.map_range_apply {hf = in_eq (Nat.zero-div p)}))
+                ∙ smon x.0 _)
+                ∙ smul-eq-mul p _
+                ∙ support-sum-monomial-coeff F)
+                ∣ (u', (unfold Set ◌∈ᵖ◌ in hb2,
+                ≡ a j
+                ≡ aeval· a (rename· (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) x)
+                ≡ Polynomial.aeval· (a i) (
+                ≡ ⟦ aeval {R = k} g ⟧ x
+                ≡ ⟦ Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)) ⟧ (⟦ aeval {R = k} g ⟧ x)
+                ≡ 𝟘
+                ⦃amhF = mathlib.Algebra.Ring.Hom.Defs.RingHomClass-to_add_monoid_hom_class⦄
+                ⦃gmR = is_gcd_monoid_of_unique_factorization_monoid _ ⦃ufmα = ufd i h1⦄⦄ prim).0
+              ((AlgebraicIndependent.iff {x = a}).1
+              (AddMonoidAlgebra.of_coeff-eq-zero.0 e ∙ sym Finsupp.map_domain-zero))
+              (AddMonoidHom.of_class
+              (Algebra.IsAlgebraic.is_algebraic ⦃i = IsTranscendenceBasis.is_algebraic ha'⦄ (a n)))
+              (CanLift.prf {coe' = λ (u' : Finset K). ⟦ u' ⟧} {cond = λ (x : Set K). Set.Finiteᵖ x}
+              (Equiv.symm (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i)) ⟧
+              (exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow' p hp H ⟦ s ⟧ n
+              (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
+              (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
+              (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
+              (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
+              (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
+              (G' ≢ 𝟘 × MvPolynomial.aeval· a G' ≡ 𝟘)
+              (hg : (j : Subtype λ (j : ι). j ≢ᵖ i) → (g j).0 ≡ a j.0)
+              (hg : (j : Subtype λ (j : ι). j ≢ᵖ i) → (g j).0 ≡ a j.0)
+              (hg : (j : Subtype λ (j : ι). j ≢ᵖ i) → (g j).0 ≡ a j.0) (j : ι)
+              (in_all λ x. in_refl) (in_all λ x. in_refl)
+              (IntermediateField.IsAlgebraic-adjoin_iff.1 alg)) in
+              (IntermediateField.mem-restrict_scalars k).1 (
+              (le_trans hle (le_of_le_of_eq (HF G h0 hGa0) (sym (one-mul _)))))
+              (lt_of_eq_of_lt h (Nat.pos_iff_ne-zero.1 hσi))) in
+              (map-eq-zero_iff (rename {R = k} λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) (
+              (MvPolynomial.Irreducible-of_forall_total_degree-le hFmin hF0 hFa) i
+              (MvPolynomial.to_polynomial_adjoin_image_compl F a i)
+              (not_mem-support_iff).1
+              (p : MvPolynomial ι k)
+              (rename_equiv k
+              (separable_closure (↥ IntermediateField.adjoin k t) K) ⟧
+              (separable_closure (↥ IntermediateField.adjoin k t) K) ⟧
+              (separable_closure-eq-top_iff (↥ s) K ⦃fF = f⦄ ⦃algFE = l⦄).0 (
+              (x : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k)
+              (λ (f : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k
+              (λ h.
+              (λ r. ⟦ RingEquiv.symm (frobenius_equiv k p) ⟧ r)
+              (λ x. (u x, enc (v x))) (in_all λ x. in_refl) (in_all λ x. in_refl)
+              (λ x. (x.0.0,
+              (λ y. (y.0.0,
+              (↥ IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ)) in
+              (∣ (Finset.attach (support F), ∣ (λ x. ⟦ F.coeff ⟧ x.0, (sumeq hd, nz)) ∣₁) ∣₁)
+              (∣ (σ, (hσ, Finsupp.mem-support_iff.1 hσi)) ∣₁)) in
+              AddMonoidAlgebra.of_coeff-finsupp_sum F' (λ i. Finsupp.single (σ' i.0))
+              aeval {R = k} {S₁ = ↥ (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))}
+              aeval-to_polynomial_adjoin_image_compl-eq-zero hFa i)) ∣₁)
+              AlgebraicIndepOn.aeval_equiv {x = a} {s = ｛ i ｝ˢ ᶜ}
+              AlgHom.comp (Polynomial.map_alg_hom (aeval {R = k} g)) (
+              AlgHom.comp (Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))) (aeval g)
+              AlgHom.comp_apply (aeval a) (rename {R = k} λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) x
+              by_em (El (j ≡ᵖ i))
+              cE (MvPolynomial.X i')
+              cV (X j)
+              eq_c
+              ExpChar.of_Injective-algebra_map
+              Finset.sup-le_iff.1 λ σ hσ.
+              fun_ext λ x.
+              hF)) in
+              hF₁irr in
+              hi hj hc
+              hR
+              IntermediateField.restrict_scalars k ⦃fL' = _⦄ ⦃algKL' = l'⦄ ⦃algL'L = _⦄ ⦃stK = t⦄
+              IsUnit-iff_total_degree_of_IsReduced.1
+              le_mem _ _ (le-restrict_scalars-separable_closure (IntermediateField.adjoin k t)) z
+              let d : total_degree q₂ ≡ 0 = omega nat_arith in
+              let hh : total_degree q₁ + total_degree q₂ ≤ total_degree q₁ =
+              let ne : q₁ ≢ 𝟘 × q₂ ≢ 𝟘 = mul-ne-zero_iff.0 λ z. hF0 (e ∙ z) in
+              obtain (Or.resolve_left (Polynomial.Separable.or p mirr) Hsep).1 λ g hg.
+              omega nat_arith
+              or_elim
+              Polynomial.coeff-map (aeval {R = k} g).to_ring_hom (⟦ σ ⟧ i)
+              refl
+              RingHom.comp_apply _ _ r ∙ cE _ ∙ hC r ∙ sym (cA _) ∙ sym (RingHom.comp_apply _ _ r))
+              subst (LinearIndepOn k (◌^ p)) e (
+              subst (λ (S : IntermediateField k K). Algebra.IsAlgebraic (↥ S) K) (sym hs)
+              suppose_not
+              sym (cA C)
+              total_degree-coeff-option_equiv_left-add-le k (Subtype λ (y : ι). y ≢ᵖ i) G' (⟦ σ ⟧ i)
+              unfold AlgEquiv.to_alg_hom AlgHom.comp AlgHom.restrict_scalars DFunLike.coe
+              unfold DFunLike.coe to_polynomial_adjoin_image_compl Polynomial.map_alg_hom
+              unfold LinearIndependentᵖ in
+              unfold Set Set.image Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌ in
+              unfold Set ◌∈ᵖ◌ in h1 in
+              x
+              x
+              {i = n} λ m. (Set.mem-compl_iff _ n).0 m (Set.mem-singleton_iff.1 refl))
+              {β = ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)} G
+              × MvPolynomial.total_degree G' < MvPolynomial.total_degree G)
+              λ G' h1 h2. suppose_not λ nle. nh (∣ (G', ((h1, h2), omega nat_arith)) ∣₁))) ∣₁
+              λ h. obtain ((Set.mem-image _ _ x).0 h) λ j hj.
+              λ i hi.
+              λ s t h. Subtype.ext (hσ' hd s.0 s.1 ∙ ap (p •◌) h ∙ sym (hσ' hd t.0 t.1))
+              λ u' hu.
+              ψφ g (X j)
+              → aeval· a (rename· (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) C) ≡ 𝟘
+              → G ≢ 𝟘
+              → K
+              → MvPolynomial ι k →ₐ⟨ k ⟩ K
+              → MvPolynomial.aeval· a G ≡ 𝟘
+              → MvPolynomial.total_degree F ≤ MvPolynomial.total_degree G)
+              → Option (Subtype λ (j : ι). j ≢ᵖ i)
+              → Polynomial.aeval· (a i) (
+              → T g (
+              → φ g ≡ aeval a
+              → ⟦ AlgHom.comp
+              → ⟦ AlgHom.comp (aeval a) (rename {R = k} λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) ⟧ x
+              → ⟦ RingHomClass.to_ring_hom {α = MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k}
+              → ⟦ Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)) ⟧ (g j) ≡ a j.0
+              → ⟦ φ g ⟧ p
+              ∙ ap
+              ∙ ap (aeval· a) (sym (rename-X (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) j))
+              ∙ ap (DFunLike.coe (Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)))) (aeval-X g j)
+              ∙ ap (DFunLike.coe (Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)))) (sym e1 ∙ H)
+              ∙ ap (∑∈ F'.support) (fun_ext λ i. single-eq-monomial (σ' i.0) (⟦ F' ⟧ i)))
+              ∙ ap C· (
+              ∙ cV C
+              ∙ hT g hg j
+              ∙ map-zero (Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)))
+              ∙ map-zero C)
+              ∙ Subtype.ext (
+              ∙ sym (aeval-X a j)
+              ∙ sym (aeval-X a j.0)
+              ∙ sym (ap (λ (φ : MvPolynomial (Subtype λ (y : ι). y ≢ᵖ i) k →ₐ⟨ k ⟩ K). ⟦ φ ⟧ C) e3)
+              ∙ sym (cA (MvPolynomial.X i'))
+              ∙ sym (cA (X j))
+              ∙ vg j
+              ∥∥₁_map ((Set.mem-image _ _ x).0 h) λ (y, (hy, e)). ((y,
+              ∥∥₁_map ((Set.mem-image a _ x).0 h) λ (y, (hy, e)).
+              ∥∥₁_map (Set.mem-range.0 h) λ (y, e). (y.0,
+              ∥∥₁_map (Set.mem-range.0 h) λ (y, e). (y.0,
+              ≡ AlgHom.comp (aeval a) (rename {R = k} λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0)
+              ≡ ⟦ aeval {R = k} g ⟧ C
+              ⟦ Polynomial.coeff (to_polynomial_adjoin_image_compl F a i) ⟧ (⟦ σ ⟧ i)
+              ⟦ Polynomial.coeff (to_polynomial_adjoin_image_compl F a i) ⟧ (⟦ σ ⟧ i) ≡ 𝟘
+              ⟦ Polynomial.coeff (⟦ option_equiv_left k (Subtype λ (y : ι). y ≢ᵖ i) ⟧ G') ⟧
+              ⟦ Polynomial.map_alg_hom (aeval {R = k} g) ⟧
+              ⟦ rename_equiv k
+            (AlgebraicIndependent.Transcendental-adjoin
+            (AlgEquiv.to_mul_equiv (
+            (ExpChar.Prime_iff _ hp).0 (
+            (F ≢ 𝟘 × MvPolynomial.aeval· a F ≡ 𝟘)
+            (IsTranscendenceBasis.comp-equiv e ha))
+            (LinearIndepOn.range_iff (LinearIndependent.injective hv) (◌^ p)).0 (
+            (m : ι →₀ ℕ) (c : k) → c • aeval· {R = k} a (monomial· m 𝟙) ≡ aeval· a (monomial· m c)
+            (mul-le-mul_iff_of_pos_right (Ne.bot-lt (hdeg0 G h0 hGa0))).0
+            (MvPolynomial.mem-vars_iff_mem-support i).1
+            (MvPolynomial.unique_factorization_monoid _)
+            (Polynomial.IsPrimitive.Irreducible-iff_Irreducible-map_fraction_map
+            (RingHom.ext λ r.
+            (subst (λ s. IsAlgebraic (↥ Algebra.adjoin k s) (a n)) (sym himg)
+            (λ e. mem_set _ z (
+            (λ h. obtain ((Set.mem-image _ _ x).0 h) λ j hj.
+            (λ h. obtain h λ G' hl. mn d G' hl.0.0 hl.0.1 (omega nat_arith))
+            (∃ λ (G' : MvPolynomial ι k).
+            (⟦ option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i) ⟧ (
+            algebra_map (↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
+            ap (aeval· {R = k} a) (
+            ap (λ x. x ^ p) (Algebra.smul_def _ m)
+            ap (∑∈ (Finset.attach (support F))) (
+            Div
+            Div → ∃ λ (F' : ↥ (support F) →₀ k). ⟦ Finsupp.linear_combination k v ⟧ F' ≡ 𝟘 × F' ≢ 𝟘
+            eq-zero_iff.1 λ d.
+            Equiv.mk
+            Equiv.mk (λ x. (w i x, enc (q i x)))
+            F)
+            Finsupp.mul-sum p (σ' σ) {f = λ _ e. e}
+            h0 (
+            hF.0.1)
+            Injective.fold
+            Injective.unfold (Finsupp.map_domain-Injective (finj hd)) F' 𝟘
+            IntermediateField.IsAlgebraic-adjoin_iff_top.0 (
+            Irreducible.map
+            let c = separable_closure (↥ s) K ⦃fF = f⦄ ⦃algFE = l⦄ in
+            let e = Finset.coe-image ∙ ap (λ s. v '' s) Finset.coe-univ ∙ Set.image-univ in
+            let eq_c = total_degree-eq-zero_iff_eq-C.0 e in
+            let f = IntermediateField.to_field s in
+            let h1 : total_degree C + ⟦ σ ⟧ i ≤ total_degree C = le_trans t1 (
+            let hb = h.1 in
+            let hs : IsSeparable (↥ s) ⦃rF = f.to_comm_ring⦄ ⦃algFK = l⦄ (a i) = hi.1 in
+            let instance d = classical_eq {α = K} in
+            let instance d = classical_eq {α = ι →₀ ℕ} in
+            let l = IntermediateField.algebra_subtype_mem s {E = K} in
+            let l' = IntermediateField.algebra' {R' = k} s in
+            let r =
+            let s = IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ) in
+            let t = IntermediateField.is_scalar_tower_mid' s in
+            LinearIndependent.map_of_injective_injective hs
+            linv
+            MvPolynomial.Irreducible-to_polynomial_adjoin_image_compl {a = a}
+            not-LinearIndependent_iff.1
+            obtain
+            obtain
+            obtain (ex_f' hd) λ F' hF'. final (G' F') (hG0 hd F' hF'.1) (hGa F' hF'.0) (hpm hd F')
+            Polynomial.aeval-map-algebra_map (↥ IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ)) (a i)
+            Polynomial.coeff-eq-zero_of_nat_degree-lt
+            rw Finset.mul-sup₀ (
+            Set.Subset.unfold Algebra.subset-adjoin (a j.0) (in_ex j.0 (in_and j.1 in_refl)))
+            subst (λ S. IsSeparable (↥ (IntermediateField.adjoin k S)) (a i.0)) (E i) hi.1)) ∣₁
+            suppose_not λ Hsep.
+            sym (Nat.mul-div_cancel' (hd σ hσ i))
+            sym (out_eq (AlgHom.to_linear_map-map-smul' (aeval a) c (monomial· m 𝟙)))
+            unfold DFunLike.coe LinearIndepOnᵖ frobenius pow_monoid_hom in
+            {β = ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)} E
+            × ((G : MvPolynomial ι k)
+            × IsSeparable (↥ IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ)) (a i)
+            λ h. (Set.mem-image _ _ x).1 (
+            λ h. (Set.mem-image a _ x).1 (
+            λ i'.
+            λ ne.
+            λ nh. ∣ (G, ((h0, ha),
+            λ q₁ q₂ e.
+            → (λ (j : ↥ (insert n s)). a j.0) '' (｛ i ｝ˢ ᶜ) ≡ a '' (insert n s ∖ ｛ i.0 ｝ˢ)
+            → (σ : ι →₀ ℕ) → σ ∈ support F
+            → (⟦ RingEquiv.symm (frobenius_equiv k p) ⟧ r • m) ^ p ≡ r • m ^ p =
+            → aeval· a (G' F') ≡ 𝟘
+            → aeval· a G ≡ 𝟘
+            → G ≢ 𝟘
+            → G ≢ 𝟘
+            → MvPolynomial.aeval· a G ≡ 𝟘
+            → MvPolynomial.total_degree F ≤ MvPolynomial.total_degree G)
+            → p * Finsupp.sum (σ' σ) (λ _ e. e) ≡ Finsupp.sum σ λ _ e. e
+            → p * total_degree G ≤ total_degree F
+            → ↥ (insert n s ∖ ｛ i.0 ｝ˢ) ≃ Subtype λ (j : ↥ (insert n s)). j ≢ᵖ i
+            → ⊥
+            → ⟦ Finsupp.linear_combination k v ⟧ F' ≡ 𝟘
+            ∙ ap (aeval· {R = k} a)
+            ∙ ap (aeval· {R = k} a) (
+            ∙ ap (λ t. Finsupp.sum t λ _ e. e) (sym (hσ' hd σ hσ))
+            ∙ ap (λ x. x * m ^ p)
+            ∙ ap (∑∈ F'.support) (fun_ext λ i. sym (smon (σ' i.0) (⟦ F' ⟧ i)))
+            ∙ e
+            ∙ hFa
+            ∙ map-sum (aeval a) (λ i. monomial· (σ' i.0) (⟦ F' ⟧ i)) F'.support
+            ∙ mul-pow _ m p
+            ∙ MvPolynomial.aeval-to_polynomial_adjoin_image_compl-eq-zero hFa i) in
+            ∙ sym (
+            ∙ sym (Algebra.smul_def r (m ^ p)) in
+            ∙ sym (Finsupp.linear_combination_apply k F')
+            ∙ sym (Finsupp.sum-smul_index {h = λ _ e. e} λ _. refl)
+            ∙ sym (map-sum (aeval a) (λ x. monomial· x.0 (⟦ F.coeff ⟧ x.0)) _)
+            ∣ (i, (hi.0,
+            ∣ (to_polynomial_adjoin_image_compl F a i,
+            ≡ ⟦ E ⟧ x
+            ≡ ⟦ G ⟧ x
+            ⦃algKL = algkK⦄ in
+          (exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow p hp H o
+          (exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow p hp H {a = a} n ha')
+          (F : MvPolynomial ι k) (a : ι → K) (i : ι) → (↥ (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))) [X]
+          (F : MvPolynomial ι k) (hF0 : F ≢ 𝟘) (hFa : MvPolynomial.aeval· a F ≡ 𝟘)
+          (F ≢ 𝟘 × MvPolynomial.aeval· a F ≡ 𝟘)
+          (hF0 : F ≢ 𝟘) (hFa : aeval· a F ≡ 𝟘) → Irreducible F
+          (hFa : aeval· a F ≡ 𝟘) (i : ι) (hi : i ∈ vars F)
+          (hFmin : (G : MvPolynomial ι k)
+          (Hi,
+          (i : ι) (σ : ι →₀ ℕ) (hσ : σ ∈ MvPolynomial.support F) (hi : ¬ (p ∣ ⟦ σ ⟧ i))
+          (MvPolynomial.exists_mem-support-not-dvd_of_forall_total_degree-le p hp H hF.1 hF.0.0
+          (Set.mem-sdiff x).1 (Set.mem-insert_iff.1 h, λ m. ne (Set.mem-singleton_iff.0 m))
+          (λ h. Set.mem-range.1 (
+          (λ h. Set.mem-range.1 (
+          (σ : ι →₀ ℕ) (hσ : σ ∈ support F) (i : ι) (hσi : ⟦ σ ⟧ i ≢ 0)
+          Algebra.adjoin k (Set.range λ (x : ↥ set_of λ (j : ι). j ≢ᵖ i). a x.0)
+          Algebra.IsSeparable.mk λ n. of_not-not λ hn.
+          ap (λ φ. ⟦ E ⟧ (⟦ φ ⟧ r)) (sym (algebra_map-eq k (Subtype λ (j : ι). j ≢ᵖ i)))
+          by_em
+          C : MvPolynomial (Subtype λ (y : ι). y ≢ᵖ i) k
+          C =
+          cA : (x : MvPolynomial (Subtype λ (y : ι). y ≢ᵖ i) k)
+          cA x =
+          CharP.of_RingHom_of_ne-zero (algebra_map k K) p (Nat.Prime.ne-zero hp) in
+          cR :
+          cR g x = unfold DFunLike.coe RingHomClass.to_ring_hom in refl
+          cV : (x : MvPolynomial (Subtype λ (y : ι). y ≢ᵖ i) k)
+          cV x = AlgHom.comp_apply (Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))) (aeval g) x
+          deg_eq : Finsupp.degree· σ ≡ Finsupp.sum σ λ _ e. e
+          deg_eq = unfold DFunLike.coe Finsupp.degree Finsupp.sum in refl
+          e : ι ≃ Option (Subtype λ (y : ι). y ≢ᵖ i)
+          e = Equiv.symm E0
+          E0 : Option (Subtype λ (y : ι). y ≢ᵖ i) ≃ ι
+          E0 = Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i
+          e1 :
+          e1 =
+          e3 :
+          e3 = AlgHom-ext λ j.
+          frobenius_apply_frobenius_equiv_symm k p r in
+          fun_ext⁻ (Polynomial.coe-map_alg_equiv E) X
+          g : Subtype (λ (y : ι). y ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
+          g j = (a j.0,
+          G' : MvPolynomial (Option (Subtype λ (y : ι). y ≢ᵖ i)) k
+          G' = ⟦ rename_equiv k e ⟧ F
+          go : (q₁ q₂ : MvPolynomial ι k) → F ≡ q₁ * q₂ → ⟦ aeval {R = k} a ⟧ q₁ ≡ 𝟘 → IsUnit q₂
+          go q₁ q₂ e h₁ =
+          hT :
+          hT g hg j =
+          hσi
+          hφ :
+          hφ g hg = AlgHom-ext λ j.
+          Irreducible.intro (λ h'. IsUnit.ne-zero (IsUnit.map (aeval a) h') hFa)
+          Irreducible.map (option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i)) (
+          IsTranscendenceBasis k (λ (j : Subtype λ (j : ι). j ≢ᵖ i). a j.0)
+          IsTranscendenceBasis k (λ (j : ↥ (insert n s ∖ ｛ i ｝ˢ)). a j.0)
+          key :
+          key g hg = sym (ψφ g F) ∙ ap (λ f. ⟦ f ⟧ F) (hφ g hg) ∙ hFa
+          let alg = MvPolynomial.IsAlgebraic-of_mem-vars_of_forall_total_degree-le hFmin hFa i (
+          let cne = MvPolynomial.coeff-to_polynomial_adjoin_image_compl-ne-zero hFmin σ hσ i hσi in
+          let e0 = IntermediateField.top_equiv {F = k} {E = K} in
+          let h1 = (IsTranscendenceBasis.unfold Hi).0 in
+          let ha : Algebra.IsAlgebraic (↥ (Algebra.adjoin k ⟦ s ⟧)) K ⦃rR = _⦄ ⦃algRA = _⦄ =
+          let hF₁irr =
+          let hF₂irr =
+          let Hi = IsTranscendenceBasis.of_IsAlgebraic-adjoin-image-compl n i a ha' alg in
+          let hs0 : Surjective ⟦ e0 ⟧ = AlgEquiv.surjective ⦃sA₁ = _⦄ ⦃algRA₁ = _⦄ e0 in
+          let hσi : ⟦ σ ⟧ i ≢ 0 = λ e. hi (subst (λ m. p ∣ m) (sym e) (dvd-zero p)) in
+          let instance cp : CharP (↥ IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ)) p =
+          let mineq = minpoly-eq_of_Irreducible hF₂irr (
+          let mirr = minpoly-irreducible (IsAlgebraic.iff_IsIntegral.0
+          let prim = Irreducible.is_primitive hF₁irr λ h. cne (
+          let φ =
+          mathlib.FieldTheory.IntermediateField.Basic.IntermediateField.set_like-coe
+          mem-separable_closure_iff.0 ((IntermediateField.mem-restrict_scalars k).0 (set_mem _ x h))
+          MulEquiv.unique_factorization_monoid
+          MvPolynomial (↥ set_of λ (j : ι). j ≢ᵖ i) k
+          n : Option (Subtype λ (y : ι). y ≢ᵖ i) →₀ ℕ
+          n = Finsupp.map_domain ⟦ e ⟧ σ
+          n1 : rename· (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) C ≢ 𝟘
+          n1 H0 = n1' (
+          n1' : C ≢ 𝟘
+          n1' H0 =
+          n2 :
+          n2 H =
+          obtain ((mem-vars_iff_mem-support i).0 hi) λ σ hs. IsAlgebraic.fold (
+          obtain (exists_IsTranscendenceBasis-subset ⟦ s ⟧ ⦃algAR = ha⦄) λ t h.
+          or_elim (eq-or-ne z i)
+          RingHom-ext'
+          RingHomClass.to_ring_hom {α = MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k}
+          T : (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
+          T g o = Polynomial.aeval· (a i) (
+          t1 : total_degree C + ⟦ σ ⟧ i ≤ total_degree F
+          t1 = rw total_degree-rename_equiv at (
+          Transcendental.unfold
+          unfold DFunLike.coe frobenius pow_monoid_hom in
+          unfold Set Set.image Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌ in
+          vg : (j : Subtype λ (y : ι). y ≢ᵖ i)
+          vg j = unfold DFunLike.coe Subalgebra.val in refl
+          {a : ι → K} {F : MvPolynomial ι k} (hFa : aeval· a F ≡ 𝟘) (i : ι)
+          × ((G : MvPolynomial ι k)
+          × Algebra.IsSeparable (↥ (IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ))) K
+          × IsSeparable (↥ (IntermediateField.adjoin k (a '' (insert n s ∖ ｛ i ｝ˢ)))) (a i)
+          λ (i : ι) hi.
+          λ i hi. ∣ (i.0, (IsTranscendenceBasis.comp-equiv (f i) hi.0,
+          λ i σ hσ. ∣ (i, good F hF.0.0 hF.0.1 hF.1 i σ hσ.0 hσ.1) ∣₁
+          λ r e. EmbeddingLike.map-eq-zero_iff.0 e in
+          λ r m.
+          λ s hs.
+          φ : (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
+          φ g = AlgHom.comp (AlgHom.restrict_scalars k (Polynomial.aeval (a i))) (
+          ψφ :
+          ψφ g p =
+          → (z ≢ i → z ∈ t)
+          → aeval· a F' ≡ 𝟘
+          → F' ≢ 𝟘
+          → G ≢ 𝟘
+          → IsAlgebraic (↥ (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))) (a i)
+          → IsSeparable (↥ IntermediateField.adjoin k t) i
+          → IsSeparable (↥ IntermediateField.adjoin k t) x
+          → IsTranscendenceBasis k (λ (j : Subtype λ (j : ι). j ≢ᵖ i). a j.0)
+          → MvPolynomial.aeval· a G ≡ 𝟘
+          → MvPolynomial.total_degree G ≤ d
+          → Polynomial.aeval· (a i) (to_polynomial_adjoin_image_compl F a i) ≡ 𝟘
+          → total_degree F ≤ total_degree F') where
+          → UniqueFactorizationMonoid (↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
+          → x ∈ ⟦ IntermediateField.restrict_scalars k
+          → z ∈ ⟦ IntermediateField.restrict_scalars k
+          → ∃ λ (F : MvPolynomial ι k).
+          → ⟦ Polynomial.coeff (to_polynomial_adjoin_image_compl F a i) ⟧ (⟦ σ ⟧ i) ≢ 𝟘
+          → ⟦ RingHomClass.to_ring_hom {α = MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k}
+          → ⟦ RingHomClass.to_ring_hom {α = MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k}
+          ↥ Algebra.adjoin k (Set.range λ (x : ↥ set_of λ (j : ι). j ≢ᵖ i). a x.0)
+          ∙ AlgEquiv.commutes E r
+          ∙ ap
+          ∙ sym (AlgHom-C G r)
+          ∙ sym (fun_ext⁻ (Polynomial.coe-map_alg_hom G) X)
+          ≃ₐ⟨ k ⟩ ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
+          ≃ₐ⟨ k ⟩ ↥ Algebra.adjoin k (Set.range λ (x : ↥ set_of λ (j : ι). j ≢ᵖ i). a x.0)
+          ≡ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
+          ≡ RingHomClass.to_ring_hom {α = MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k}
+          ⟦ Polynomial.map_alg_hom (
+          ⟦ rename_equiv k
+        (H : (s : Finset K) → LinearIndepOn k id ⟦ s ⟧ → LinearIndepOn k (◌^ p) ⟦ s ⟧) {a : ι → K}
+        (ha' : IsTranscendenceBasis k λ (i : Subtype λ (i : ι). i ≢ᵖ n). a i.0)
+        (HF : (F' : MvPolynomial ι k)
+        (HF : (F' : MvPolynomial ι k) → F' ≢ 𝟘 → aeval· a F' ≡ 𝟘 → total_degree F ≤ total_degree F')
+        (hF0 : F ≢ 𝟘) (hFa : aeval· a F ≡ 𝟘)
+        (hn : n ∉ s)
+        (j : Subtype λ (j : ι). j ≢ᵖ i)
+        (n : ι) ⦃eckp : ExpChar k p⦄ (ha : IntermediateField.adjoin k (Set.range a) ≡ ⊤)
+        (p : ℕ) (hp : Nat.Prime p)
+        d : (i : ↥ (insert n s)) (x : ↥ (insert n s ∖ ｛ i.0 ｝ˢ)) → x.0 ∈ insert n s × x.0 ∉ ｛ i.0 ｝ˢ
+        d i x = (Set.mem-sdiff x.0).0 x.1
+        degeq :
+        degeq hd σ hσ =
+        Div : Type μ
+        Div = (σ : ι →₀ ℕ) → σ ∈ support F → (i : ι) → p ∣ ⟦ σ ⟧ i
+        E : (i : ↥ (insert n s))
+        e : Subtype (λ (j : ↥ (insert n s)). j ≢ᵖ o) ≃ ↥ s
+        e =
+        E i = Set.ext λ x.
+        ex_f' :
+        ex_f' hd = suppose_not λ nex. relation hd (
+        exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow_of_EssFiniteType p hp
+        f : (i : ↥ (insert n s))
+        f i =
+        final : (G : MvPolynomial ι k)
+        final G h0 hGa0 hle = not-le_of_gt (Nat.Prime.one-lt hp) (
+        finj : Div → Injective λ (s : ↥ (support F)). σ' s.0
+        finj hd =
+        G' : (↥ (support F) →₀ k) → MvPolynomial ι k
+        G' F' = AddMonoidAlgebra.of_coeff (Finsupp.map_domain (λ (s : ↥ (support F)). σ' s.0) F')
+        hdeg0 : (G : MvPolynomial ι k) → G ≢ 𝟘 → aeval· a G ≡ 𝟘 → total_degree G ≢ 0
+        hdeg0 G h0 hGa0 e =
+        hG0 : Div → (F' : ↥ (support F) →₀ k) → F' ≢ 𝟘 → G' F' ≢ 𝟘
+        hG0 hd F' h0 e = h0 (
+        hGa : (F' : ↥ (support F) →₀ k)
+        hGa F' e =
+        hpm : Div → (F' : ↥ (support F) →₀ k) → p * total_degree (G' F') ≤ total_degree F
+        hpm hd F' =
+        hσ' : Div → (σ : ι →₀ ℕ) → σ ∈ support F → σ ≡ p • σ' σ
+        hσ' hd σ hσ = Finsupp.ext λ i.
+        IntermediateField.restrict_scalars RingHom.cast_of_class_subsemiring Set Set.Subsetᵖ
+        Irreducible-iff_Irreducible-map_fraction_map
+        Irreducible.map (Polynomial.map_alg_equiv E) (
+        IsTranscendenceBasis k (λ (a : ↥ s). a.0)
+        IsTranscendenceBasis k (λ (j : Subtype λ (j : ι). j ≢ᵖ i). a j.0)
+        key : Div → ⊥
+        key hd =
+        let hc : (r : k) (m : K)
+        let hfr : (r : k) → ⟦ RingEquiv.symm (frobenius_equiv k p) ⟧ r ^ p ≡ r = λ r.
+        let hi : (r : k) → ⟦ RingEquiv.symm (frobenius_equiv k p) ⟧ r ≡ 𝟘 → r ≡ 𝟘 =
+        let hj : (m : K) → m ^ p ≡ 𝟘 → m ≡ 𝟘 = λ m e. (pow-eq-zero_iff'.0 e).0 in
+        let hp : Nat.Prime p = hpp.0.out' in
+        let instance iakK =
+        let instance ich = hpp.1 in
+        let instance icK : CharP K p =
+        let instance iek : ExpChar k p = ExpChar.prime hp in
+        let instance ieK : ExpChar K p = ExpChar.prime {R = K} hp in
+        let instance ihc = hc in
+        linv : LinearIndependent k v → LinearIndependent k λ (s : ↥ (support F)). v s ^ p
+        linv hv =
+        nz : ∃ λ (i : ↥ (support F)). i ∈ Finset.attach (support F) × ⟦ F.coeff ⟧ i.0 ≢ 𝟘
+        nz = suppose_not λ nn. hF0 (
+        o : ↥ insert n s
+        o = (n, Set.mem-insert_iff.1 (or_inl refl))
+        obtain
+        obtain
+        obtain (IntermediateField.Fg.unfold (IntermediateField.Fg.top k K)) λ s hs.
+        obtain₂
+        q : (i : ↥ (insert n s)) (x : ↥ (insert n s ∖ ｛ i.0 ｝ˢ)) → w i x ≢ i
+        q i x h = (d i x).1 (Set.mem-singleton_iff.1 (ap (λ z. z.0) h))
+        relation : Div → ¬ LinearIndependent k λ (s : ↥ (support F)). v s ^ p
+        relation hd =
+        Set.Subset.unfold Algebra.subset-adjoin _ (in_ex j.0 (in_and j.1 in_refl))
+        Set.Unwrapᵖ Set.image Set.range Set.singleton SetLike.coe Subsemiring.of_class
+        smon :
+        smon m c =
+        Subsemiring.subtype separable_closure ◌∈ᵖ◌ ◌≤ᵖ◌
+        sumeq : Div → ∑∈ (Finset.attach (support F)) (λ x. ⟦ F.coeff ⟧ x.0 • v x ^ p) ≡ 𝟘
+        sumeq hd =
+        suppose_not λ n. key λ σ hσ i. suppose_not λ h. n (∣ (i, ∣ (σ, (hσ, h)) ∣₁) ∣₁)
+        u : ↥ s → ↥ insert n s
+        u x = (x.0, Set.mem-insert_iff.1 (or_inr x.1))
+        v : (x : ↥ s) → u x ≢ o
+        v : ↥ (support F) → K
+        v s = aeval· {R = k} a (monomial· (σ' s.0) 𝟙)
+        v x h = hn (subst (λ z. z ∈ s) (ap (λ z. z.0) h) x.1)
+        w : (i : ↥ (insert n s)) (x : ↥ (insert n s ∖ ｛ i.0 ｝ˢ)) → ↥ insert n s
+        w i x = (x.0, (d i x).0)
+        where
+        where
+        where
+        {F : MvPolynomial ι k}
+        × Algebra.IsSeparable (↥ (IntermediateField.adjoin k ⟦ s ⟧)) K
+        × IsSeparable (↥ (IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ))) (a i)
+        λ s Hs. ∣ (s, (unfold ◌∈ᵖ◌ in (MaximalFor.unfold Hs).0,
+        σ' : (ι →₀ ℕ) → ι →₀ ℕ
+        σ' σ = Finsupp.map_range (λ (n : ℕ). n / p) (in_eq (Nat.zero-div p)) σ
+        → a j.0 ∈ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
+        → ∃ λ (i : ι).
+        → ∃ λ (i : ι).
+        → ∃₂ λ (i : ι) (σ : ι →₀ ℕ). σ ∈ support F × ¬ p ∣ ⟦ σ ⟧ i
+        ⦃eckp : ExpChar k p⦄ (s : Set ι) (n : ι) (ha : IsTranscendenceBasis k λ (i : ↥ s). a i.0)
+        ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ (a : ι → K) (i : ι)
+      (H : (s : Finset K) → LinearIndepOn k id ⟦ s ⟧ → LinearIndepOn k (◌^ p) ⟦ s ⟧)
+      (H : (s : Finset K) → LinearIndepOn k id ⟦ s ⟧ → LinearIndepOn k (◌^ p) ⟦ s ⟧)
+      (H : (s : Finset K) → LinearIndepOn k id ⟦ s ⟧ → LinearIndepOn k (◌^ p) ⟦ s ⟧) {a : ι → K}
+      (H : AlgebraicIndependent k λ (x : ↥ (set_of λ (j : ι). j ≢ᵖ i)). a x.0)
+      (ha' : IsTranscendenceBasis k λ (i : Subtype λ (i : ι). i ≢ᵖ n). a i.0)
+      (hF : Irreducible F) (i : ι)
+      (hp : Nat.Prime p)
+      (hp : Nat.Prime p)
+      (n : ι) ⦃eckp : ExpChar k p⦄
+      (λ hc.
+      -- If `F` has minimal total degree among the relations of `a`, then `F` is irreducible.
+      -- in F(x₁,...,xᵢ₋₁,xᵢ₊₁,...,xₙ).
+      -- View a multivariate polynomial F(x₁,...,xₙ) as a polynomial in `xᵢ` with coefficients
+      adjoin, adjoin-le_iff, restrict_scalars-top, subset-adjoin
+      aeval, aeval-C, aeval-X, aeval·, coe-map_alg_equiv, coe-map_alg_hom, map_alg_equiv
+      aeval-to_polynomial_adjoin_image_compl-eq-zero {a} {F} hFa i = key _ λ j. refl
+      aeval_equiv, aeval_equiv_apply_coe, iff
+      algebra', algebra_subtype_mem, is_scalar_tower_mid', mem-restrict_scalars,
+      algebra_map_apply, equiv_of_eq, equiv_of_eq_apply
+      algebra_subtype_mem-cast, restrict_scalars
+      AlgHom-C, AlgHom-ext, C, C·, RingHom-ext', X, algebra_map-eq, eq-zero_iff, mem-support_iff,
+      cA : (x : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k)
+      cA x = unfold DFunLike.coe RingHomClass.to_ring_hom in refl
+      cast_of_class_subsemiring
+      cE : (x : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k)
+      cE x = unfold DFunLike.coe RingHomClass.to_ring_hom in refl
+      coeff-eq-zero_of_nat_degree-lt
+      coeff-rename-map_domain, rename, rename-Injective, rename-X, rename_equiv, rename_equiv_apply,
+      coeff-to_polynomial_adjoin_image_compl-ne-zero σ hσ i hσi = λ H.
+      comp-equiv, «unfold»
+      d : Subtype (λ (j : ι). j ≢ᵖ i) ≃ ↥ set_of λ (j : ι). j ≢ᵖ i
+      d = Equiv.subtype_equiv_right hd
+      E : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k ≃ₐ⟨ k ⟩ ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
+      E = AlgEquiv.trans (rename_equiv k d) (AlgEquiv.trans E2 E3)
+      E2 :
+      E2 = AlgebraicIndependent.aeval_equiv H
+      E3 :
+      E3 = Subalgebra.equiv_of_eq _ _ (in_eq hA)
+      eqh : ⟦ Polynomial.map_alg_equiv E ⟧ X ≡ ⟦ Polynomial.map_alg_hom G ⟧ X
+      eqh =
+      exists_Finset-MaximalFor-IsTranscendenceBasis-separable_closure
+      ext, map_range, map_range_apply, mem-support_iff, zero_apply
+      G : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k →ₐ⟨ k ⟩ ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
+      g : Subtype (λ (y : ι). y ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
+      G = aeval g
+      g j = (a j.0,
+      good :
+      good F hF0 hFa hFmin i σ hσ hi =
+      hA :
+      hA = ap (Algebra.adjoin k) (sym hc)
+      hC : (r : k) → ⟦ E ⟧ (C· r) ≡ ⟦ G ⟧ (C· r)
+      hc : a '' ｛ i ｝ˢ ᶜ ≡ Set.range λ (x : ↥ set_of λ (j : ι). j ≢ᵖ i). a x.0
+      hc = Set.ext λ x.
+      hC r =
+      hd : (x : ι) → El (x ≢ᵖ i) ↔ El (x ∈ᵖ set_of λ (j : ι). j ≢ᵖ i)
+      hd x = unfold Set ◌∈ᵖ◌ in Iff.rfl
+      himg : a '' ｛ n ｝ˢ ᶜ ≡ Set.range λ (j : Subtype λ (j : ι). j ≢ᵖ n). a j.0
+      himg = Set.ext λ x.
+      hR :
+      hR =
+      hS : ∃ λ (F : MvPolynomial ι k).
+      hS = obtain ne λ F0 hF0. mn (MvPolynomial.total_degree F0) F0 hF0.0 hF0.1 (omega nat_arith)
+      Irreducible-of_forall_total_degree-le hF0 hFa =
+      IsAlgebraic-adjoin_iff, IsAlgebraic-adjoin_iff_top
+      IsAlgebraic-Field, is_algebraic, of_IsAlgebraic-adjoin-image-compl
+      IsAlgebraic-of_mem-vars_of_forall_total_degree-le hFa i hi =
+      IsTranscendenceBasis k (λ (a : ↥ s). a.0)
+      IsUnit-iff_total_degree_of_IsReduced
+      le-total_degree, total_degree-eq-zero_iff_eq-C, total_degree-rename-le,
+      le_mem : (L M : IntermediateField k K) → L ≤ M → (x : K) → x ∈ ⟦ L ⟧ → x ∈ ⟦ M ⟧
+      le_mem L M h x hx = Set.Subset.unfold (SetLike.coe-subset-coe.1 h) x hx
+      let h : Irreducible (⟦ Polynomial.map_alg_equiv E ⟧ X) =
+      LinearIndepOn-id, injective
+      map_domain-Injective, map_domain-equiv_apply, map_domain-support, map_domain-zero
+      map_of_injective_injective
+      mem_diff : (S : Set K) (n i x : K) → x ≡ n ∨₁ x ∈ S → x ≢ i → x ∈ insert n S ∖ ｛ i ｝
+      mem_diff S n i x h ne =
+      mem_sep : (t : Set K) (x : K)
+      mem_sep t x h =
+      mem_set : (M : IntermediateField k K) (x : K) → x ∈ M → x ∈ ⟦ M ⟧
+      mem_set M x h = SetLike.mem-coe.1 h
+      mem_t : (t : Set K) (i z : K)
+      mem_t t i z h f =
+      mn (suc d) G h0 ha hle =
+      mn : (d : ℕ) (G : MvPolynomial ι k)
+      mn zero G h0 ha hle = ∣ (G, ((h0, ha), λ G' _ _. omega nat_arith)) ∣₁
+      monomial-pow, monomial·, not_mem-support_iff, single-eq-monomial, smul-monomial,
+      ne : ∃ λ (F : MvPolynomial ι k). F ≢ 𝟘 × MvPolynomial.aeval· a F ≡ 𝟘
+      ne = suppose_not λ c.
+      obtain (IntermediateField.exists_Finset-MaximalFor-IsTranscendenceBasis-separable_closure k K)
+      obtain hS λ F hF.
+      option_equiv_left, option_equiv_left-X-none, option_equiv_left-X-some,
+      option_equiv_left-coeff-some-coeff-none, total_degree-coeff-option_equiv_left-add-le
+      option_subtype_ne, option_subtype_ne-none, option_subtype_ne_symm_apply
+      pub aeval-to_polynomial_adjoin_image_compl-eq-zero :
+      pub coeff-to_polynomial_adjoin_image_compl-ne-zero :
+      pub Irreducible-of_forall_total_degree-le :
+      pub IsAlgebraic-of_mem-vars_of_forall_total_degree-le :
+      rename·
+      restrict_scalars-Injective, to_field
+      set_mem : (M : IntermediateField k K) (x : K) → x ∈ ⟦ M ⟧ → x ∈ M
+      set_mem M x h = SetLike.mem-coe.0 h
+      subst Irreducible eqh h
+      support-sum-monomial-coeff
+      to_polynomial_adjoin_image_compl F a i =
+      top_equiv
+      total_degree-rename_equiv
+      Transcendental-adjoin
+      ufd : (i : ι) (h : AlgebraicIndependent k λ (j : Subtype λ (j : ι). j ≢ᵖ i). a j.0)
+      ufd i h =
+      unfoldable pub to_polynomial_adjoin_image_compl :
+      unfolding to_polynomial_adjoin_image_compl
+      unique_factorization_monoid
+      where
+      where
+      X : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k [X]
+      X = ⟦ option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i) ⟧ (
+      {a : ι → K} where
+      {k : Type ℓ} ⦃ck : Coded k⦄ {K : Type κ} ⦃cK : Coded K⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+      {ι : Type μ} ⦃cι : Coded ι⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ (p : ℕ)
+      × Algebra.IsSeparable (↥ (IntermediateField.adjoin k ⟦ s ⟧)) K
+      λ hex. obtain hex λ p hpp.
+      → Irreducible (to_polynomial_adjoin_image_compl F a i)
+      → ∃ λ (i : ι).
+      → ∃ λ (s : Finset K).
+      ⦃eftkK : Algebra.EssFiniteType k K⦄ ⦃eckp : ExpChar k p⦄
+      ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ (p : ℕ) (hp : Nat.Prime p)
+      ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ where
+      ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ {a : ι → K} {F : MvPolynomial ι k}
+    (k : Type ℓ) ⦃ck : Coded k⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄
+    --
+    -- Suppose `k` has characteristic `p` and K/k is generated by a₁,...,aₙ₊₁,
+    -- Suppose furthermore that if { sᵢ } ⊆ K is an arbitrary `k`-linearly independent set,
+    -- Then some subset of a₁,...,aₙ₊₁ forms a separating transcendence basis.
+    -- where a₁,...aₙ form a transcendence basis.
+    -- { sᵢᵖ } ⊆ K is also `k`-linearly independent (which is true when K ⊗ₖ k^{1/p} is reduced).
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_comm_semigroup,
     AddCommMonoid-to_add_monoid, AddCommMonoidWithOne-to_add_monoid_with_one,
     AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
     AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one,
+    AddMonoidAlgebra-add_comm_monoid, AddMonoidAlgebra-coded, AddMonoidAlgebra-comm_semiring,
+    AddMonoidAlgebra-non_assoc_semiring, AddMonoidAlgebra-non_unital_comm_ring,
+    AddMonoidAlgebra-semiring
     AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero, AlgEquiv-coded, AlgEquiv-equiv_like,
+    algebra_map, distrib_of_semiring, eq-mul-inv_iff_mul-eq₀, is_domain_of_semifield,
     AlgEquiv-equiv_like-coe, AlgEquiv-fun_like, AlgEquiv-fun_like-coe, AlgEquiv-ring_equiv_class,
     AlgEquiv-ring_hom_class, AlgHom-coded, AlgHom-fun_like, AlgHom-fun_like-coe,
     AlgHom-ring_hom_class, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul,
+    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, DistribLattice-to_lattice,
+    classical_eq, distrib_lattice_of_linear_order, dite, dite-eq_left, dite-eq_right, eq-or-ne,
+    Coded, El, El-coded, El-encodes, El-mere, Option, Subtype, U-coded, ap, ap₂, by_em, dec, enc,
     CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring,
     CommRing-to_ring, CommSemiring-to_comm_monoid, CommSemiring-to_comm_monoid_with_zero,
     CommSemiring-to_semiring, Distrib-to_add, Distrib-to_mul, DistribMulAction-to_distrib_smul,
     DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class, DivisionRing-to_ring,
     DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring, Field-to_division_ring,
+    eq-top_iff, id, is_concrete_le, ite-eq_right, le_trans, not-le_of_gt, not-lt_iff_le_imp_ge,
+    Equiv-equiv_like-coe, EquivLike-to_embedding_like, EquivLike-to_fun_like, Finset,
+    exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow' s n ha hn =
+    exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow_of_adjoin-eq-top n ha ha' =
+    exists_IsTranscendenceBasis-subset
+    exists_mem-support-not-dvd_of_forall_total_degree-le p hp H {a} {F} HF hF0 hFa =
     Field-to_semifield, Finsupp-add_comm_monoid, Finsupp-add_group, Finsupp-add_monoid,
+    Finset-set_like-sort, Finsupp-coded, Finsupp-fun_like-coe, Injective,
+    Finset-Subtype-fintype, Finset-coded, Finset-set_like, Finset-set_like-coe,
     Finsupp-add_zero_class, Finsupp-nat_smul, GroupWithZero-to_monoid_with_zero,
+    frobenius_apply_frobenius_equiv_symm, frobenius_equiv
+    fun_ext, fun_ext⁻, in_all, in_and, in_eq, in_ex, in_not, in_refl, insert, le_of_le_of_eq,
+    IntermediateField, IntermediateField-algebra', IntermediateField-algebra_subtype_mem,
+    IntermediateField-algebra_adjoin_adjoin-algebra_subtype_mem,
+    IntermediateField-algebra_adjoin_adjoin-faithful_smul_subtype_mem,
+    IntermediateField-algebra_adjoin_adjoin-is_fraction_ring,
+    IntermediateField-algebra_adjoin_adjoin-is_scalar_tower_right
+    IntermediateField-coded, IntermediateField-is_scalar_tower_mid',
+    IntermediateField-partial_order, IntermediateField-set_like, IntermediateField-set_like-coe,
+    IntermediateField-set_like-sort, IntermediateField-subfield_class, IntermediateField-to_field
+    is_gcd_monoid_of_unique_factorization_monoid
+    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
+    is_reduced_of_no_zero_divisors, map-eq-zero_iff, map-mul, map-pow, map-sum, map-zero,
+    is_simple_module
     IsDomain-to_no_zero_divisors, IsOrderedRing-to_mul_pos_mono, IsScalarTower-left,
     IsScalarTower-right, IsStrictOrderedRing-to_is_ordered_ring,
     IsStrictOrderedRing-to_mul_pos_strict_mono, IsUnit, LinearMap-add_monoid_hom_class,
+    Lattice-to_semilattice_sup, Nat-linear_order, Nat-partial_order, Nat-preorder, Option-coded,
+    le-restrict_scalars-separable_closure, mem-separable_closure_iff, separable_closure,
+    LinearIndepOn, LinearIndepOnᵖ, LinearIndependent, LinearIndependentᵖ, not-LinearIndependent_iff
     LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe, Module-to_distrib_mul_action,
+    lt_of_eq_of_lt, none, obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_ex, refl, some,
+    mod _ {a : ι → K} {F : MvPolynomial ι k}
+    mod _ ⦃cι : Coded ι⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ where
     Monoid-to_mul_action, Monoid-to_mul_one_class, Monoid-to_npow,
     MonoidWithZero-to_mul_zero_one_class, MonoidWithZeroHomClass-to_monoid_hom_class,
     MonoidWithZeroHomClass-to_zero_hom_class, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one,
+    mul-eq-zero, mul-le-mul_iff_of_pos_right, mul-ne-zero_iff, mul-one, mul-pow, mul_comm,
+    mul_zero_class_of_semiring, one-mul, one-pow, pow-eq-zero_iff', smul-eq-mul, zero-mul, ∑∈, ∣◌∣,
     MulPosStrictMono-to_mul_pos_reflect_le, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class,
     MulZeroOneClass-to_mul_zero_class, NPow-to_pow, Nat-add_comm_monoid, Nat-add_monoid,
     Nat-canonically_ordered_add, Nat-has_add, Nat-has_div, Nat-has_dvd, Nat-has_le, Nat-has_lt,
@@ -119,7 +1078,26 @@ from mathlib.Prelude.Algebra use
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
     NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocSemiring-to_add_comm_monoid,
     NonUnitalNonAssocSemiring-to_distrib, Polynomial-coded, Polynomial-comm_semiring,
+    of_not-not, set_of, smul_of_mul, ⊤, ◌''◌, ◌ᶜ, ◌→₀◌, ｛◌｝ˢ
+    or_elim (CharP.exists' k)
+    OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le, SemilatticeSup-to_partial_order, Set,
+    PerfectField, PerfectField-of_char_zero, PerfectField-to_perfect_ring,
     Polynomial-is_scalar_tower, Polynomial-semiring, Ring-to_add_comm_group,
+    pub exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow' :
+    pub exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow_of_adjoin-eq-top :
+    pub exists_mem-support-not-dvd_of_forall_total_degree-le :
+    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero, one-lt, pos
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use subset
+    pub from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra.IntermediateField.Fg use top
+    pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField.Fg use «unfold»
+    pub from mathlib.FieldTheory.Perfect.Algebra.IsAlgebraic use is_separable_of_perfect_field
+    pub from mathlib.FieldTheory.Separable.Algebra.IsSeparable use mk
+    pub from mathlib.FieldTheory.Separable.Polynomial.Separable use or
+    pub from mathlib.RingTheory.Algebraic.Defs.Algebra.IsAlgebraic use is_algebraic
+    pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsAlgebraic use iff_IsIntegral
+    pub from mathlib.RingTheory.Polynomial.GaussLemma.Polynomial.IsPrimitive use
+    pub to_polynomial_adjoin_image_compl-mem-adjoin_image-compl :
     Ring-to_add_group_with_one, Ring-to_semiring, RingEquiv-coded, RingEquiv-equiv_like,
     RingEquiv-equiv_like-coe, RingEquiv-ring_equiv_class, RingEquivClass-to_mul_equiv_class,
     RingEquivClass-to_ring_hom_class, RingHom-coded, RingHom-fun_like, RingHom-fun_like-coe,
@@ -127,1249 +1105,271 @@ from mathlib.Prelude.Algebra use
     Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
     Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero,
     Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    algebra_map, distrib_of_semiring, eq-mul-inv_iff_mul-eq₀, is_domain_of_semifield,
-    is_reduced_of_no_zero_divisors, map-eq-zero_iff, map-mul, map-pow, map-sum, map-zero,
-    mul-eq-zero, mul-le-mul_iff_of_pos_right, mul-ne-zero_iff, mul-one, mul-pow, mul_comm,
-    mul_zero_class_of_semiring, one-mul, one-pow, pow-eq-zero_iff', smul-eq-mul, zero-mul, ∑∈, ∣◌∣,
-    ◌[X], ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Option, Subtype, U-coded, ap, ap₂, by_em, dec, enc,
-    fun_ext, fun_ext⁻, in_all, in_and, in_eq, in_ex, in_not, in_refl, insert, le_of_le_of_eq,
-    lt_of_eq_of_lt, none, obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_ex, refl, some,
-    subst, subst⁻¹, suc, suppose_not, sym, zero, ×_mere, Π_encodes, Π_mere, Σ_coded, ℕ, →_encodes,
-    ∃, ∃₂, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, ↥◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌,
-    ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∣◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ｛◌｝
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_top, CompleteLattice-to_bounded_order, DistribLattice-to_lattice,
-    Equiv-equiv_like-coe, EquivLike-to_embedding_like, EquivLike-to_fun_like, Finset,
-    Finset-Subtype-fintype, Finset-coded, Finset-set_like, Finset-set_like-coe,
-    Finset-set_like-sort, Finsupp-coded, Finsupp-fun_like-coe, Injective,
-    Lattice-to_semilattice_sup, Nat-linear_order, Nat-partial_order, Nat-preorder, Option-coded,
-    OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le, SemilatticeSup-to_partial_order, Set,
+    separable_closure-eq-top_iff, separable_closure-le-separable_closure_iff
     Set-Elem-sort, Set-can_lift_finset, Set-coded, Set-has_compl, Set-has_insert, Set-has_le,
     Set-has_membership, Set-has_sdiff, Set-has_singleton, SetLike-has_membership, Surjective,
-    classical_eq, distrib_lattice_of_linear_order, dite, dite-eq_left, dite-eq_right, eq-or-ne,
-    eq-top_iff, id, is_concrete_le, ite-eq_right, le_trans, not-le_of_gt, not-lt_iff_le_imp_ge,
-    of_not-not, set_of, smul_of_mul, ⊤, ◌''◌, ◌ᶜ, ◌→₀◌, ｛◌｝ˢ
+    Subalgebra-algebra, Subalgebra-coded, Subalgebra-is_domain, Subalgebra-no_zero_divisors,
+    Subalgebra-set_like, Subalgebra-set_like-coe, Subalgebra-set_like-sort,
+    Subalgebra-subsemiring_class, Subalgebra-to_algebra, Subalgebra-to_comm_ring,
+    Subalgebra-to_comm_semiring, Subalgebra-to_semiring
+    subst, subst⁻¹, suc, suppose_not, sym, zero, ×_mere, Π_encodes, Π_mere, Σ_coded, ℕ, →_encodes,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    to_polynomial_adjoin_image_compl-mem-adjoin_image-compl a i j =
+    unfolding AddMonoidAlgebra.single Finsupp.map_domain Finsupp.sum support total_degree
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe IntermediateField.algebra_subtype_mem-cast
+    unfolding Set Set.image Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
+    where
+    where
+    where
+    → ∃ λ (s : Finset K).
+    ∃, ∃₂, ∥∥₁_map, ∥∥₁_mere, ≡_encodes, ≡_mere, ⊥_encodes, ⊥_mere, 𝟘, 𝟙, ↥◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌,
+    ◌[X], ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌
+    ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∣◌, ◌∨₁◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧, ｛◌｝
+    ⦃algkK : Algebra k K⦄ ⦃pfk : PerfectField k⦄ ⦃eftkK : Algebra.EssFiniteType k K⦄
+  --
+  --
+  -- independent (which is true when K ⊗ₖ k^{1/p} is reduced).
+  -- separable.
+  -- Suppose `k` has characteristic `p` and a₁,...,aₙ is a transcendence basis of K/k.
+  -- Suppose `k` has characteristic `p` and K/k is finitely generated. Suppose furthermore that if
+  -- Suppose furthermore that if { sᵢ } ⊆ K is an arbitrary `k`-linearly independent set,
+  -- Then K/k is finite separably generated.
+  -- Then some subset of a₁,...,aₙ₊₁ forms a transcendence basis over which a₁,...,aₙ₊₁ are
+  -- { sᵢᵖ } ⊆ K is also `k`-linearly independent (which is true when K ⊗ₖ k^{1/p} is reduced).
+  -- {sᵢ} ⊆ K is an arbitrary `k`-linearly independent set, {sᵢᵖ} ⊆ K is also `k`-linearly
+  exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow {ι} p hp H {a} n ha' =
+  exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow_of_EssFiniteType p hp H =
+  Irreducible-to_polynomial_adjoin_image_compl {k} {ι} {a} {F} hF i H =
+  mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ (p : ℕ)
+  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {K : Type κ} ⦃cK : Coded K⦄ {ι : Type μ} where
+  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {K : Type κ} ⦃cK : Coded K⦄ {ι : Type μ} ⦃cι : Coded ι⦄
+  pub exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow {μ} :
+  pub exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow_of_EssFiniteType :
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp_apply, to_linear_map-map-smul'
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, subset-adjoin
+  pub from mathlib.Algebra.Arithmetic.Nat use pos_iff_ne-zero
+  pub from mathlib.Algebra.Arithmetic.NatDiv use zero-div
+  pub from mathlib.Algebra.Arithmetic.NatDvd use decidable_dvd, mul-div_cancel'
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use mul-sum
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-attach
+  pub from mathlib.Algebra.CharP.Algebra.CharP use of_RingHom_of_ne-zero
+  pub from mathlib.Algebra.CharP.Algebra.ExpChar use of_Injective-algebra_map
+  pub from mathlib.Algebra.CharP.Defs.CharP use exists'
+  pub from mathlib.Algebra.CharP.Defs.ExpChar use Prime_iff, prime
+  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-zero
+  pub from mathlib.Algebra.Group.Irreducible.Defs.Irreducible use intro
+  pub from mathlib.Algebra.Group.Irreducible.Lemmas.Irreducible use map
+  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use iff_ne-zero, ne-zero
+  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use
+  pub from mathlib.Algebra.MvPolynomial.Degrees.MvPolynomial use
+  pub from mathlib.Algebra.MvPolynomial.Equiv.MvPolynomial use
+  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use aeval, aeval-C, aeval-X, aeval·
+  pub from mathlib.Algebra.MvPolynomial.Nilpotent.MvPolynomial use
+  pub from mathlib.Algebra.MvPolynomial.NoZeroDivisors.MvPolynomial use total_degree-mul_of_IsDomain
+  pub from mathlib.Algebra.MvPolynomial.Rename.MvPolynomial use
+  pub from mathlib.Algebra.MvPolynomial.Variables.MvPolynomial use mem-vars_iff_mem-support, vars
+  pub from mathlib.Algebra.Order.Ring.Finset.Finset use mul-sup₀
+  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff, coeff-zero
+  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use coeff-mul-C
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use leading_coeff-eq-zero
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
+  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use coeff-map
+  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map, map-C, map-X
+  pub from mathlib.Algebra.Polynomial.Expand.Polynomial use coeff-expand
+  pub from mathlib.Algebra.Prime.Defs.Irreducible use ne-zero
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp_apply, ext, map-zero
+  pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Data.Function.Injective use eq_iff, fold, «unfold»
+  pub from mathlib.Data.Finset.Attach.Finset use attach, mem-attach
+  pub from mathlib.Data.Finset.Defs.Finset use mem_of_subset
+  pub from mathlib.Data.Finset.Image.Finset use coe-image, image, mem-image
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup, sup-le_iff
+  pub from mathlib.Data.Finsupp.Basic.Finsupp use
+  pub from mathlib.Data.Finsupp.Defs.Finsupp use
+  pub from mathlib.Data.Finsupp.Option.Finsupp use some
+  pub from mathlib.Data.Finsupp.SMul.Finsupp use sum-smul_index
+  pub from mathlib.Data.Finsupp.SMulWithZero.Finsupp use smul_apply
+  pub from mathlib.Data.Finsupp.Weight.Finsupp use degree·, le-degree
+  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, univ
+  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
+  pub from mathlib.Data.Set.Defs.Set use ext
+  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
+  pub from mathlib.Data.Set.Image.Set use image-id, image-univ
+  pub from mathlib.Data.Set.Image.Subtype use range-coe-Subtype
+  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
+  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-image, mem-range, mem-sdiff
+  pub from mathlib.Data.Subtype.Subtype use val-Injective
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
+  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
+  pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
+  pub from mathlib.FieldTheory.SeparableClosure.IntermediateField use
+  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination_apply
+  pub from mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent use
+  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent use
+  pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv_right, subtype_equiv_right_apply_coe
+  pub from mathlib.Logic.Equiv.Defs.Equiv use injective, mk, symm, symm_symm
+  pub from mathlib.Logic.Equiv.Option.Equiv use
+  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
+  pub from mathlib.RingTheory.Algebraic.Defs.IsAlgebraic use fold
+  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use iff_IsIntegral
+  pub from mathlib.RingTheory.AlgebraicIndependent.AlgebraicClosure.IntermediateField use
+  pub from mathlib.RingTheory.AlgebraicIndependent.Defs.AlgebraicIndependent use
+  pub from mathlib.RingTheory.AlgebraicIndependent.Defs.IsTranscendenceBasis use
+  pub from mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis.IsTranscendenceBasis use
+  pub from mathlib.RingTheory.AlgebraicIndependent.Transcendental.AlgebraicIndependent use
+  pub from mathlib.RingTheory.EssentialFiniteness.Algebra use EssFiniteType
+  pub from mathlib.RingTheory.IntegralClosure.Algebra.Basic.Algebra use is_integral_of_Surjective
+  pub from mathlib.RingTheory.Polynomial.Content.Irreducible use is_primitive
+  pub from mathlib.RingTheory.Polynomial.Tower.Polynomial use aeval-map-algebra_map
+  pub from mathlib.RingTheory.Polynomial.UniqueFactorization.MvPolynomial use
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+  pub Irreducible-to_polynomial_adjoin_image_compl {ℓ κ μ} :
+  pub mod Fg where
+  pub mod Finite where
+  pub mod IsAlgebraic where
+  pub mod IsPrimitive where
+  pub mod IsSeparable where
+  pub mod Prime where
+  pub mod Separable where
+  pub mod Subset where
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use val
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Subalgebra use top_equiv
+  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
+  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
+  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use support
+  unfoldable pub from mathlib.Algebra.MvPolynomial.Degrees.MvPolynomial use total_degree
+  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use map_alg_hom
+  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map_ring_hom
+  unfoldable pub from mathlib.Data.Finsupp.Basic.Finsupp use map_domain
+  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single
+  unfoldable pub from mathlib.Data.Finsupp.Weight.Finsupp use degree
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, singleton
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.RingHom use
+  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination
+  unfolding IsSeparableᵖ
+  unfolding to_polynomial_adjoin_image_compl
+  unfolding ◌≤ᵖ◌
+--
+--
+--
+--
+-- # Separably generated extensions
+-- ## Main result
+-- - `exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow`: (2) ⇒ (1)
+-- 5. `k` and Kᵖ are linearly disjoint over kᵖ in `K`.
+-- `k`.
+-- also `k`-linearly independent 3. K ⊗ₖ k^{1/p} is reduced 4. `K` is geometrically reduced over
+-- Any finitely generated extension over perfect fields is separably generated.
+-- Authors: Andrew Yang, Christian Merten, Junyan Xu
+-- Copyright (c) 2025 Andrew Yang. All rights reserved.
+-- Let K/k be a finitely generated field extension with characteristic `p > 0`, then TFAE 1. K/k is
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- separably generated 2. If { sᵢ } ⊆ K is an arbitrary `k`-linearly independent set, { sᵢᵖ } ⊆ K is
+-- We aim to formalize the following result:
+exists_IsTranscendenceBasis-and-IsSeparable_of_PerfectField k K =
+from mathlib.Algebra.Algebra.IsSimpleRing use faithful_smul
+from mathlib.Algebra.Algebra.NonUnitalHom use AlgHom-add_monoid_hom_class, AlgHom-mul_hom_class
+from mathlib.Algebra.Algebra.Subalgebra.Basic use
+from mathlib.Algebra.Algebra.Subalgebra.Tower use IsScalarTower-subalgebra'
+from mathlib.Algebra.CharP.Defs use CharP, ExpChar
+from mathlib.Algebra.CharP.IntermediateField use IntermediateField-char_zero
+from mathlib.Algebra.CharP.Lemmas use frobenius
+from mathlib.Algebra.Field.Subfield.Defs use SubfieldClass-to_subring_class
+from mathlib.Algebra.Group.Hom.Basic use pow_monoid_hom
+from mathlib.Algebra.Group.Irreducible.Defs use Irreducible
+from mathlib.Algebra.GroupWithZero.Divisibility use dvd-zero
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero
+from mathlib.Algebra.MonoidAlgebra.Basic use AddMonoidAlgebra-algebra
+from mathlib.Algebra.MonoidAlgebra.Defs use
+from mathlib.Algebra.MvPolynomial.Basic use MvPolynomial, MvPolynomial-no_zero_divisors
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Algebra.Ring.Subring.Defs use SubringClass-to_subsemiring_class
+from mathlib.Algebra.Ring.Subsemiring.Defs use SubsemiringClass-nontrivial
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Steps use in_all₂
+from mathlib.Data.Finsupp.SMul use Finsupp-has_module
+from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra use
+from mathlib.FieldTheory.IntermediateField.Adjoin.Defs use IntermediateField-complete_lattice
+from mathlib.FieldTheory.IntermediateField.Basic use
+from mathlib.FieldTheory.Minpoly.Basic use minpoly-irreducible
+from mathlib.FieldTheory.Minpoly.Field use minpoly-eq_of_Irreducible
+from mathlib.FieldTheory.Perfect use
+from mathlib.FieldTheory.Separable use IsSeparable, IsSeparableᵖ
+from mathlib.FieldTheory.SeparableClosure use
+from mathlib.LinearAlgebra.LinearIndependent.Defs use
+from mathlib.Order.Nat use Nat-order_bot
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
 from mathlib.RingTheory.Algebraic.Defs use IsAlgebraic
-use mathlib.RingTheory.Algebraic.Defs.Transcendental
 from mathlib.RingTheory.AlgebraicIndependent.Defs use AlgebraicIndependent, IsTranscendenceBasis
-use mathlib.RingTheory.AlgebraicIndependent.Defs.AlgebraicIndepOn
 from mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis use
-    exists_IsTranscendenceBasis-subset
 from mathlib.RingTheory.LocalRing.Basic use Field-is_local_ring
 from mathlib.RingTheory.LocalRing.Defs use IsLocalRing-to_nontrivial
 from mathlib.RingTheory.Polynomial.UniqueFactorization use MvPolynomial-unique_factorization_monoid
 from mathlib.RingTheory.PrincipalIdealDomain use PrincipalIdealRing-to_unique_factorization_monoid
 from mathlib.RingTheory.SimpleModule.Basic use
-    is_principal_ideal_ring_of_semisimple, is_semisimple_module_of_is_simple_module,
-    is_simple_module
 from mathlib.RingTheory.SimpleRing.Basic use DivisionRing-is_simple_ring
-use mathlib.RingTheory.UniqueFactorizationDomain.Basic.MulEquiv
 from mathlib.RingTheory.UniqueFactorizationDomain.Defs use UniqueFactorizationMonoid
 from mathlib.RingTheory.UniqueFactorizationDomain.GcdMonoid use
-    is_gcd_monoid_of_unique_factorization_monoid
 from mathlib.Solve.Omega use nat_arith
-use mathlib.Tactic.Lift.CanLift
 from std.Equiv use ◌≃◌
-use std.Logic.Iff
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp_apply, to_linear_map-map-smul'
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp
-  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
-
-mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, subset-adjoin
-  pub from mathlib.FieldTheory.Separable.Algebra use IsSeparable
-  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
-  pub from mathlib.RingTheory.EssentialFiniteness.Algebra use EssFiniteType
-  pub from mathlib.RingTheory.IntegralClosure.Algebra.Basic.Algebra use is_integral_of_Surjective
-
-  pub mod IsAlgebraic where
-    pub from mathlib.FieldTheory.Perfect.Algebra.IsAlgebraic use is_separable_of_perfect_field
-    pub from mathlib.RingTheory.Algebraic.Defs.Algebra.IsAlgebraic use is_algebraic
-    pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsAlgebraic use iff_IsIntegral
-
-  pub mod IsSeparable where
-    pub from mathlib.FieldTheory.Separable.Algebra.IsSeparable use mk
-
-mod AlgebraicIndependent where
-  pub from mathlib.RingTheory.AlgebraicIndependent.Defs.AlgebraicIndependent use
-      aeval_equiv, aeval_equiv_apply_coe, iff
-  pub from mathlib.RingTheory.AlgebraicIndependent.Transcendental.AlgebraicIndependent use
-      Transcendental-adjoin
-
-mod CharP where
-  pub from mathlib.Algebra.CharP.Algebra.CharP use of_RingHom_of_ne-zero
-  pub from mathlib.Algebra.CharP.Defs.CharP use exists'
-
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv_right, subtype_equiv_right_apply_coe
-  pub from mathlib.Logic.Equiv.Defs.Equiv use injective, mk, symm, symm_symm
-  pub from mathlib.Logic.Equiv.Option.Equiv use
-      option_subtype_ne, option_subtype_ne-none, option_subtype_ne_symm_apply
-
-mod ExpChar where
-  pub from mathlib.Algebra.CharP.Algebra.ExpChar use of_Injective-algebra_map
-  pub from mathlib.Algebra.CharP.Defs.ExpChar use Prime_iff, prime
-
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-attach
-  pub from mathlib.Algebra.Order.Ring.Finset.Finset use mul-sup₀
-  pub from mathlib.Data.Finset.Attach.Finset use attach, mem-attach
-  pub from mathlib.Data.Finset.Defs.Finset use mem_of_subset
-  pub from mathlib.Data.Finset.Image.Finset use coe-image, image, mem-image
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use le-sup, sup-le_iff
-  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, univ
-  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
-
-mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use mul-sum
-  pub from mathlib.Data.Finsupp.Basic.Finsupp use
-      map_domain-Injective, map_domain-equiv_apply, map_domain-support, map_domain-zero
-  pub from mathlib.Data.Finsupp.Defs.Finsupp use
-      ext, map_range, map_range_apply, mem-support_iff, zero_apply
-  pub from mathlib.Data.Finsupp.Option.Finsupp use some
-  pub from mathlib.Data.Finsupp.SMul.Finsupp use sum-smul_index
-  pub from mathlib.Data.Finsupp.SMulWithZero.Finsupp use smul_apply
-  pub from mathlib.Data.Finsupp.Weight.Finsupp use degree·, le-degree
-  pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination_apply
-  unfoldable pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use sum
-  unfoldable pub from mathlib.Data.Finsupp.Basic.Finsupp use map_domain
-  unfoldable pub from mathlib.Data.Finsupp.Single.Finsupp use single
-  unfoldable pub from mathlib.Data.Finsupp.Weight.Finsupp use degree
-  unfoldable pub from mathlib.LinearAlgebra.Finsupp.LinearCombination.Finsupp use linear_combination
-
-mod Injective where
-  pub from mathlib.Algebra.Group.Hom.Basic.Injective use iff_map-eq-zero
-  pub from mathlib.Core.Data.Function.Injective use eq_iff, fold, «unfold»
-
-mod IntermediateField where
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
-      adjoin, adjoin-le_iff, restrict_scalars-top, subset-adjoin
-  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra', algebra_subtype_mem, is_scalar_tower_mid', mem-restrict_scalars,
-      restrict_scalars-Injective, to_field
-  pub from mathlib.FieldTheory.SeparableClosure.IntermediateField use
-      exists_Finset-MaximalFor-IsTranscendenceBasis-separable_closure
-  pub from mathlib.RingTheory.AlgebraicIndependent.AlgebraicClosure.IntermediateField use
-      IsAlgebraic-adjoin_iff, IsAlgebraic-adjoin_iff_top
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
-      top_equiv
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra_subtype_mem-cast, restrict_scalars
-
-  pub mod Fg where
-    pub from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra.IntermediateField.Fg use top
-    pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField.Fg use «unfold»
-
-mod Irreducible where
-  pub from mathlib.Algebra.Group.Irreducible.Defs.Irreducible use intro
-  pub from mathlib.Algebra.Group.Irreducible.Lemmas.Irreducible use map
-  pub from mathlib.Algebra.Prime.Defs.Irreducible use ne-zero
-  pub from mathlib.RingTheory.Polynomial.Content.Irreducible use is_primitive
-
-mod IsAlgebraic where
-  pub from mathlib.RingTheory.Algebraic.Defs.IsAlgebraic use fold
-  pub from mathlib.RingTheory.Algebraic.Integral.IsAlgebraic use iff_IsIntegral
-
-mod IsTranscendenceBasis where
-  pub from mathlib.RingTheory.AlgebraicIndependent.Defs.IsTranscendenceBasis use
-      comp-equiv, «unfold»
-  pub from mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis.IsTranscendenceBasis use
-      IsAlgebraic-Field, is_algebraic, of_IsAlgebraic-adjoin-image-compl
-
-mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use iff_ne-zero, ne-zero
-
-mod LinearIndependent where
-  pub from mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent use
-      map_of_injective_injective
-  pub from mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndependent use
-      LinearIndepOn-id, injective
-
-pub mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use
-      AlgHom-C, AlgHom-ext, C, C·, RingHom-ext', X, algebra_map-eq, eq-zero_iff, mem-support_iff,
-      monomial-pow, monomial·, not_mem-support_iff, single-eq-monomial, smul-monomial,
-      support-sum-monomial-coeff
-  pub from mathlib.Algebra.MvPolynomial.Degrees.MvPolynomial use
-      le-total_degree, total_degree-eq-zero_iff_eq-C, total_degree-rename-le,
-      total_degree-rename_equiv
-  pub from mathlib.Algebra.MvPolynomial.Equiv.MvPolynomial use
-      option_equiv_left, option_equiv_left-X-none, option_equiv_left-X-some,
-      option_equiv_left-coeff-some-coeff-none, total_degree-coeff-option_equiv_left-add-le
-  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use aeval, aeval-C, aeval-X, aeval·
-  pub from mathlib.Algebra.MvPolynomial.Nilpotent.MvPolynomial use
-      IsUnit-iff_total_degree_of_IsReduced
-  pub from mathlib.Algebra.MvPolynomial.NoZeroDivisors.MvPolynomial use total_degree-mul_of_IsDomain
-  pub from mathlib.Algebra.MvPolynomial.Rename.MvPolynomial use
-      coeff-rename-map_domain, rename, rename-Injective, rename-X, rename_equiv, rename_equiv_apply,
-      rename·
-  pub from mathlib.Algebra.MvPolynomial.Variables.MvPolynomial use mem-vars_iff_mem-support, vars
-  pub from mathlib.RingTheory.Polynomial.UniqueFactorization.MvPolynomial use
-      unique_factorization_monoid
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use support
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Degrees.MvPolynomial use total_degree
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use pos_iff_ne-zero
-  pub from mathlib.Algebra.Arithmetic.NatDiv use zero-div
-  pub from mathlib.Algebra.Arithmetic.NatDvd use decidable_dvd, mul-div_cancel'
-  pub from mathlib.Data.Nat.Prime.Defs.Nat use Prime
-
-  pub mod Prime where
-    pub from mathlib.Data.Nat.Prime.Defs.Nat.Prime use ne-zero, one-lt, pos
-
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use
-      aeval, aeval-C, aeval-X, aeval·, coe-map_alg_equiv, coe-map_alg_hom, map_alg_equiv
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use coeff, coeff-zero
-  pub from mathlib.Algebra.Polynomial.Coeff.Polynomial use coeff-mul-C
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use leading_coeff-eq-zero
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
-      coeff-eq-zero_of_nat_degree-lt
-  pub from mathlib.Algebra.Polynomial.Eval.Coeff.Polynomial use coeff-map
-  pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map, map-C, map-X
-  pub from mathlib.Algebra.Polynomial.Expand.Polynomial use coeff-expand
-  pub from mathlib.RingTheory.Polynomial.Tower.Polynomial use aeval-map-algebra_map
-  unfoldable pub from mathlib.Algebra.Polynomial.AlgebraMap.Polynomial use map_alg_hom
-  unfoldable pub from mathlib.Algebra.Polynomial.Eval.Defs.Polynomial use map_ring_hom
-
-  pub mod IsPrimitive where
-    pub from mathlib.RingTheory.Polynomial.GaussLemma.Polynomial.IsPrimitive use
-        Irreducible-iff_Irreducible-map_fraction_map
-
-  pub mod Separable where
-    pub from mathlib.FieldTheory.Separable.Polynomial.Separable use or
-
-mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp_apply, ext, map-zero
-  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.RingHom use
-      cast_of_class_subsemiring
-
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finiteᵖ
-  pub from mathlib.Data.Set.Defs.Set use ext
-  pub from mathlib.Data.Set.Image.Set use image-id, image-univ
-  pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
-  pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-image, mem-range, mem-sdiff
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, image, singleton
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use subset
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
-      algebra_map_apply, equiv_of_eq, equiv_of_eq_apply
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use val
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Subalgebra use top_equiv
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Set.Image.Subtype use range-coe-Subtype
-  pub from mathlib.Data.Subtype.Subtype use val-Injective
-
-pub mod MvPolynomial where
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {K : Type κ} ⦃cK : Coded K⦄ {ι : Type μ} where
-    pub to_polynomial_adjoin_image_compl-mem-adjoin_image-compl :
-        ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ (a : ι → K) (i : ι)
-        (j : Subtype λ (j : ι). j ≢ᵖ i)
-        → a j.0 ∈ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
-    unfolding Set Set.image Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌
-    to_polynomial_adjoin_image_compl-mem-adjoin_image-compl a i j =
-        Set.Subset.unfold Algebra.subset-adjoin _ (in_ex j.0 (in_and j.1 in_refl))
-
-    mod _ ⦃cι : Coded ι⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ where
-      -- View a multivariate polynomial F(x₁,...,xₙ) as a polynomial in `xᵢ` with coefficients
-      -- in F(x₁,...,xᵢ₋₁,xᵢ₊₁,...,xₙ).
-      unfoldable pub to_polynomial_adjoin_image_compl :
-          (F : MvPolynomial ι k) (a : ι → K) (i : ι) → (↥ (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))) [X]
-      to_polynomial_adjoin_image_compl F a i =
-          ⟦ Polynomial.map_alg_hom (
-              aeval {R = k} {S₁ = ↥ (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))}
-                λ (j : Subtype λ (j : ι). j ≢ᵖ i).
-                  (a j.0, to_polynomial_adjoin_image_compl-mem-adjoin_image-compl a i j)) ⟧
-            (⟦ option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i) ⟧ (
-              ⟦ rename_equiv k
-                  (Equiv.symm (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i)) ⟧
-                F))
-
-      pub aeval-to_polynomial_adjoin_image_compl-eq-zero :
-          {a : ι → K} {F : MvPolynomial ι k} (hFa : aeval· a F ≡ 𝟘) (i : ι)
-          → Polynomial.aeval· (a i) (to_polynomial_adjoin_image_compl F a i) ≡ 𝟘
-      unfolding to_polynomial_adjoin_image_compl
-      aeval-to_polynomial_adjoin_image_compl-eq-zero {a} {F} hFa i = key _ λ j. refl
-        where
-          φ : (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
-              → MvPolynomial ι k →ₐ⟨ k ⟩ K
-          φ g = AlgHom.comp (AlgHom.restrict_scalars k (Polynomial.aeval (a i))) (
-              AlgHom.comp (Polynomial.map_alg_hom (aeval {R = k} g)) (
-                AlgHom.comp (AlgEquiv.to_alg_hom (option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i)))
-                  (AlgEquiv.to_alg_hom (
-                    rename_equiv k (
-                      Equiv.symm
-                        (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i))))))
-
-          ψφ :
-              (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
-              (p : MvPolynomial ι k)
-              → ⟦ φ g ⟧ p
-                ≡ Polynomial.aeval· (a i) (
-                    ⟦ Polynomial.map_alg_hom (aeval {R = k} g) ⟧ (
-                      ⟦ option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i) ⟧ (
-                        ⟦ rename_equiv k (
-                            Equiv.symm
-                              (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i)) ⟧
-                          p)))
-          ψφ g p =
-              unfold AlgEquiv.to_alg_hom AlgHom.comp AlgHom.restrict_scalars DFunLike.coe
-                RingHomClass.to_ring_hom in
-              refl
-
-          T : (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
-              → Option (Subtype λ (j : ι). j ≢ᵖ i)
-              → K
-          T g o = Polynomial.aeval· (a i) (
-              ⟦ Polynomial.map_alg_hom (aeval {R = k} g) ⟧
-                (⟦ option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i) ⟧ (X o)))
-
-          cR :
-              (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
-              (x : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k)
-              → ⟦ RingHomClass.to_ring_hom {α = MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k}
-                    {β = ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)}
-                    (aeval {R = k} g) ⟧
-                  x
-                ≡ ⟦ aeval {R = k} g ⟧ x
-          cR g x = unfold DFunLike.coe RingHomClass.to_ring_hom in refl
-
-          hT :
-              (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
-              (hg : (j : Subtype λ (j : ι). j ≢ᵖ i) → (g j).0 ≡ a j.0) (j : ι)
-              → T g (
-                  dite
-                    (j ≡ᵖ i)
-                    ⦃h = Classical.type_decidable_eq ι j i⦄
-                    (λ _. none)
-                    λ h. some (j, h))
-                ≡ a j
-          hT g hg j =
-              by_em (El (j ≡ᵖ i))
-                (λ h.
-                  ap (T g) (dite-eq_left {h = Classical.type_decidable_eq ι j i} h)
-                  ∙ ap
-                      (λ q.
-                        Polynomial.aeval· (a i) (⟦ Polynomial.map_alg_hom (aeval {R = k} g) ⟧ q))
-                      (option_equiv_left-X-none k _)
-                  ∙ ap (Polynomial.aeval· (a i)) (
-                      fun_ext⁻ (Polynomial.coe-map_alg_hom (aeval {R = k} g)) _
-                      ∙ Polynomial.map-X _)
-                  ∙ Polynomial.aeval-X (a i)
-                  ∙ ap a (sym (out_eq h)))
-                λ n.
-                  ap (T g) (dite-eq_right n {t = λ _. none} {e = λ x. some (j, x)})
-                  ∙ ap
-                      (λ q.
-                        Polynomial.aeval· (a i) (⟦ Polynomial.map_alg_hom (aeval {R = k} g) ⟧ q))
-                      (option_equiv_left-X-some k (Subtype λ (j : ι). j ≢ᵖ i) (j, in_not n))
-                  ∙ ap (Polynomial.aeval· (a i)) (
-                      fun_ext⁻ (Polynomial.coe-map_alg_hom (aeval {R = k} g)) _
-                      ∙ Polynomial.map-C _)
-                  ∙ Polynomial.aeval-C (a i) _
-                  ∙ Subalgebra.algebra_map_apply _ _
-                  ∙ ap (λ (z : ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)). z.0)
-                      (cR g (X (j, in_not n)) ∙ aeval-X g (j, in_not n))
-                  ∙ hg (j, in_not n)
-
-          hφ :
-              (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
-              (hg : (j : Subtype λ (j : ι). j ≢ᵖ i) → (g j).0 ≡ a j.0)
-              → φ g ≡ aeval a
-          hφ g hg = AlgHom-ext λ j.
-              ψφ g (X j)
-              ∙ ap
-                  (λ q. Polynomial.aeval· (a i) (
-                    ⟦ Polynomial.map_alg_hom (aeval {R = k} g) ⟧
-                      (⟦ option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i) ⟧ q)))
-                  (rename_equiv_apply k
-                      (Equiv.symm (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i))
-                      (X j)
-                    ∙ rename-X _ j
-                    ∙ ap X (
-                        Equiv.option_subtype_ne_symm_apply ⦃dα = Classical.type_decidable_eq ι⦄ i
-                          j))
-              ∙ hT g hg j
-              ∙ sym (aeval-X a j)
-
-          key :
-              (g : Subtype (λ (j : ι). j ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
-              (hg : (j : Subtype λ (j : ι). j ≢ᵖ i) → (g j).0 ≡ a j.0)
-              → Polynomial.aeval· (a i) (
-                  ⟦ Polynomial.map_alg_hom (aeval {R = k} g) ⟧ (
-                    ⟦ option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i) ⟧ (
-                      ⟦ rename_equiv k (
-                          Equiv.symm
-                            (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i)) ⟧
-                        F)))
-                ≡ 𝟘
-          key g hg = sym (ψφ g F) ∙ ap (λ f. ⟦ f ⟧ F) (hφ g hg) ∙ hFa
-
-  pub Irreducible-to_polynomial_adjoin_image_compl {ℓ κ μ} :
-      {k : Type ℓ} ⦃ck : Coded k⦄ {K : Type κ} ⦃cK : Coded K⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ {a : ι → K} {F : MvPolynomial ι k}
-      (hF : Irreducible F) (i : ι)
-      (H : AlgebraicIndependent k λ (x : ↥ (set_of λ (j : ι). j ≢ᵖ i)). a x.0)
-      → Irreducible (to_polynomial_adjoin_image_compl F a i)
-  unfolding to_polynomial_adjoin_image_compl
-  Irreducible-to_polynomial_adjoin_image_compl {k} {ι} {a} {F} hF i H =
-      let h : Irreducible (⟦ Polynomial.map_alg_equiv E ⟧ X) =
-        Irreducible.map (Polynomial.map_alg_equiv E) (
-          Irreducible.map (option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i)) (
-            Irreducible.map
-              (rename_equiv k
-                (Equiv.symm (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i)))
-              hF)) in
-      subst Irreducible eqh h
-    where
-      X : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k [X]
-      X = ⟦ option_equiv_left k (Subtype λ (j : ι). j ≢ᵖ i) ⟧ (
-          ⟦ rename_equiv k
-              (Equiv.symm (Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i)) ⟧
-            F)
-
-      hd : (x : ι) → El (x ≢ᵖ i) ↔ El (x ∈ᵖ set_of λ (j : ι). j ≢ᵖ i)
-      hd x = unfold Set ◌∈ᵖ◌ in Iff.rfl
-
-      hc : a '' ｛ i ｝ˢ ᶜ ≡ Set.range λ (x : ↥ set_of λ (j : ι). j ≢ᵖ i). a x.0
-      hc = Set.ext λ x.
-          (λ h. Set.mem-range.1 (
-              ∥∥₁_map ((Set.mem-image _ _ x).0 h) λ (y, (hy, e)). ((y,
-                  (hd y).0
-                    let n : y ≢ i = λ q. (Set.mem-compl_iff _ y).0 hy (Set.mem-singleton_iff.1 q) in
-                      enc n),
-                e)),
-            λ h. (Set.mem-image _ _ x).1 (
-              ∥∥₁_map (Set.mem-range.0 h) λ (y, e). (y.0,
-                ((Set.mem-compl_iff _ y.0).1
-                  λ m. let n : y.0 ≢ i = dec ((hd y.0).1 y.1) in n (Set.mem-singleton_iff.0 m),
-                e))))
-
-      d : Subtype (λ (j : ι). j ≢ᵖ i) ≃ ↥ set_of λ (j : ι). j ≢ᵖ i
-      d = Equiv.subtype_equiv_right hd
-
-      E2 :
-          MvPolynomial (↥ set_of λ (j : ι). j ≢ᵖ i) k
-          ≃ₐ⟨ k ⟩ ↥ Algebra.adjoin k (Set.range λ (x : ↥ set_of λ (j : ι). j ≢ᵖ i). a x.0)
-      E2 = AlgebraicIndependent.aeval_equiv H
-
-      hA :
-          Algebra.adjoin k (Set.range λ (x : ↥ set_of λ (j : ι). j ≢ᵖ i). a x.0)
-          ≡ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
-      hA = ap (Algebra.adjoin k) (sym hc)
-
-      E3 :
-          ↥ Algebra.adjoin k (Set.range λ (x : ↥ set_of λ (j : ι). j ≢ᵖ i). a x.0)
-          ≃ₐ⟨ k ⟩ ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
-      E3 = Subalgebra.equiv_of_eq _ _ (in_eq hA)
-
-      E : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k ≃ₐ⟨ k ⟩ ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
-      E = AlgEquiv.trans (rename_equiv k d) (AlgEquiv.trans E2 E3)
-
-      g : Subtype (λ (y : ι). y ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
-      g j = (a j.0,
-          unfold Set Set.image Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌ in
-            Set.Subset.unfold Algebra.subset-adjoin (a j.0) (in_ex j.0 (in_and j.1 in_refl)))
-
-      G : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k →ₐ⟨ k ⟩ ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
-      G = aeval g
-
-      cE : (x : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k)
-          → ⟦ RingHomClass.to_ring_hom {α = MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k}
-                {β = ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)} E ⟧
-              x
-            ≡ ⟦ E ⟧ x
-      cE x = unfold DFunLike.coe RingHomClass.to_ring_hom in refl
-
-      cA : (x : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k)
-          → ⟦ RingHomClass.to_ring_hom {α = MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k}
-                {β = ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)} G ⟧
-              x
-            ≡ ⟦ G ⟧ x
-      cA x = unfold DFunLike.coe RingHomClass.to_ring_hom in refl
-
-      hC : (r : k) → ⟦ E ⟧ (C· r) ≡ ⟦ G ⟧ (C· r)
-      hC r =
-          ap (λ φ. ⟦ E ⟧ (⟦ φ ⟧ r)) (sym (algebra_map-eq k (Subtype λ (j : ι). j ≢ᵖ i)))
-          ∙ AlgEquiv.commutes E r
-          ∙ sym (AlgHom-C G r)
-
-      hR :
-          RingHomClass.to_ring_hom {α = MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k}
-            {β = ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)} E
-          ≡ RingHomClass.to_ring_hom {α = MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k}
-              {β = ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)} G
-      hR =
-          RingHom-ext'
-            (RingHom.ext λ r.
-              RingHom.comp_apply _ _ r ∙ cE _ ∙ hC r ∙ sym (cA _) ∙ sym (RingHom.comp_apply _ _ r))
-            λ i'.
-              cE (MvPolynomial.X i')
-              ∙ Subtype.ext (
-                  ap (λ (z : ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)). z.0)
-                    (AlgEquiv.trans_apply (rename_equiv k d) (AlgEquiv.trans E2 E3)
-                        (MvPolynomial.X i')
-                      ∙ AlgEquiv.trans_apply E2 E3 (⟦ rename_equiv k d ⟧ (MvPolynomial.X i'))
-                      ∙ Subalgebra.equiv_of_eq_apply _ _ (in_eq hA)
-                          (⟦ E2 ⟧ (⟦ rename_equiv k d ⟧ (MvPolynomial.X i'))))
-                  ∙ AlgebraicIndependent.aeval_equiv_apply_coe H
-                      (⟦ rename_equiv k d ⟧ (MvPolynomial.X i'))
-                  ∙ ap (aeval· λ (x : ↥ set_of λ (j : ι). j ≢ᵖ i). a x.0)
-                      (rename_equiv_apply k d (MvPolynomial.X i') ∙ rename-X ⟦ d ⟧ i')
-                  ∙ aeval-X (λ (x : ↥ set_of λ (j : ι). j ≢ᵖ i). a x.0) (⟦ d ⟧ i')
-                  ∙ ap a (Equiv.subtype_equiv_right_apply_coe hd i')
-                  ∙ sym (ap (λ (z : ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)). z.0) (aeval-X g i')))
-              ∙ sym (cA (MvPolynomial.X i'))
-
-      eqh : ⟦ Polynomial.map_alg_equiv E ⟧ X ≡ ⟦ Polynomial.map_alg_hom G ⟧ X
-      eqh =
-          fun_ext⁻ (Polynomial.coe-map_alg_equiv E) X
-          ∙ ap
-              (λ (f : MvPolynomial (Subtype λ (j : ι). j ≢ᵖ i) k
-                  →+* ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)).
-                Polynomial.map f X)
-              hR
-          ∙ sym (fun_ext⁻ (Polynomial.coe-map_alg_hom G) X)
-
-  mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {K : Type κ} ⦃cK : Coded K⦄ {ι : Type μ} ⦃cι : Coded ι⦄
-      ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ where
-    mod _ {a : ι → K} {F : MvPolynomial ι k}
-        (HF : (F' : MvPolynomial ι k)
-          → F' ≢ 𝟘
-          → aeval· a F' ≡ 𝟘
-          → total_degree F ≤ total_degree F') where
-      -- If `F` has minimal total degree among the relations of `a`, then `F` is irreducible.
-      pub Irreducible-of_forall_total_degree-le :
-          (hF0 : F ≢ 𝟘) (hFa : aeval· a F ≡ 𝟘) → Irreducible F
-      Irreducible-of_forall_total_degree-le hF0 hFa =
-          Irreducible.intro (λ h'. IsUnit.ne-zero (IsUnit.map (aeval a) h') hFa)
-            λ q₁ q₂ e.
-              or_elim
-                (mul-eq-zero.0
-                  (sym (map-mul (aeval a) q₁ q₂) ∙ ap ⟦ aeval {R = k} a ⟧ (sym e) ∙ hFa))
-                (λ h. or_inr (go q₁ q₂ e h)) λ h. or_inl (go q₂ q₁ (e ∙ mul_comm q₁ q₂) h)
-        where
-          go : (q₁ q₂ : MvPolynomial ι k) → F ≡ q₁ * q₂ → ⟦ aeval {R = k} a ⟧ q₁ ≡ 𝟘 → IsUnit q₂
-          go q₁ q₂ e h₁ =
-              let ne : q₁ ≢ 𝟘 × q₂ ≢ 𝟘 = mul-ne-zero_iff.0 λ z. hF0 (e ∙ z) in
-              let hh : total_degree q₁ + total_degree q₂ ≤ total_degree q₁ =
-                rw (e, total_degree-mul_of_IsDomain ne.0 ne.1) at (HF q₁ ne.0 h₁) in
-              let d : total_degree q₂ ≡ 0 = omega nat_arith in
-              IsUnit-iff_total_degree_of_IsReduced.1
-                (IsUnit.iff_ne-zero.1 λ z. ne.1 (
-                    total_degree-eq-zero_iff_eq-C.0 d
-                    ∙ ap ⟦ C {R = k} {σ = ι} ⟧ z
-                    ∙ RingHom.map-zero (C)),
-                  d)
-
-      pub coeff-to_polynomial_adjoin_image_compl-ne-zero :
-          (σ : ι →₀ ℕ) (hσ : σ ∈ support F) (i : ι) (hσi : ⟦ σ ⟧ i ≢ 0)
-          → ⟦ Polynomial.coeff (to_polynomial_adjoin_image_compl F a i) ⟧ (⟦ σ ⟧ i) ≢ 𝟘
-      coeff-to_polynomial_adjoin_image_compl-ne-zero σ hσ i hσi = λ H.
-          hσi
-            let h1 : total_degree C + ⟦ σ ⟧ i ≤ total_degree C = le_trans t1 (
-                le_trans (HF (rename· (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) C) n1 (n2 H))
-                  (total_degree-rename-le (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) C)) in
-              omega nat_arith
-        where
-          E0 : Option (Subtype λ (y : ι). y ≢ᵖ i) ≃ ι
-          E0 = Equiv.option_subtype_ne ⦃dα = Classical.type_decidable_eq ι⦄ i
-
-          e : ι ≃ Option (Subtype λ (y : ι). y ≢ᵖ i)
-          e = Equiv.symm E0
-
-          G' : MvPolynomial (Option (Subtype λ (y : ι). y ≢ᵖ i)) k
-          G' = ⟦ rename_equiv k e ⟧ F
-
-          n : Option (Subtype λ (y : ι). y ≢ᵖ i) →₀ ℕ
-          n = Finsupp.map_domain ⟦ e ⟧ σ
-
-          C : MvPolynomial (Subtype λ (y : ι). y ≢ᵖ i) k
-          C =
-              ⟦ Polynomial.coeff (⟦ option_equiv_left k (Subtype λ (y : ι). y ≢ᵖ i) ⟧ G') ⟧
-                (⟦ σ ⟧ i)
-
-          deg_eq : Finsupp.degree· σ ≡ Finsupp.sum σ λ _ e. e
-          deg_eq = unfold DFunLike.coe Finsupp.degree Finsupp.sum in refl
-
-          t1 : total_degree C + ⟦ σ ⟧ i ≤ total_degree F
-          t1 = rw total_degree-rename_equiv at (
-              total_degree-coeff-option_equiv_left-add-le k (Subtype λ (y : ι). y ≢ᵖ i) G' (⟦ σ ⟧ i)
-                (rw total_degree-rename_equiv
-                  (le_trans (Finsupp.le-degree i σ) (rw deg_eq (le-total_degree hσ)))))
-
-          n1' : C ≢ 𝟘
-          n1' H0 =
-              (not_mem-support_iff).1
-                (sym (coeff-rename-map_domain ⟦ e ⟧ (Equiv.injective e) F σ)
-                  ∙ ap (λ (p : MvPolynomial (Option (Subtype λ (y : ι). y ≢ᵖ i)) k). ⟦ p.coeff ⟧ n)
-                      (sym (rename_equiv_apply k e F))
-                  ∙ sym (option_equiv_left-coeff-some-coeff-none k (Subtype λ (y : ι). y ≢ᵖ i) n G')
-                  ∙ ap
-                      (λ (m : ℕ).
-                        ⟦ (⟦ Polynomial.coeff
-                              (⟦ option_equiv_left k (Subtype λ (y : ι). y ≢ᵖ i) ⟧ G') ⟧
-                            m).coeff ⟧
-                          (Finsupp.some n))
-                      (Finsupp.map_domain-equiv_apply σ none
-                        ∙ ap (λ (f : Option (Subtype λ (y : ι). y ≢ᵖ i) ≃ ι). ⟦ σ ⟧ (⟦ f ⟧ none))
-                            (Equiv.symm_symm E0)
-                        ∙ ap (λ (j : ι). ⟦ σ ⟧ j)
-                            (Equiv.option_subtype_ne-none ⦃dα = Classical.type_decidable_eq ι⦄ i))
-                  ∙ ap
-                      (λ (p : MvPolynomial (Subtype λ (y : ι). y ≢ᵖ i) k).
-                        ⟦ p.coeff ⟧ (Finsupp.some n))
-                      H0
-                  ∙ ap (λ (c : (Subtype (λ (y : ι). y ≢ᵖ i) →₀ ℕ) →₀ k). ⟦ c ⟧ (Finsupp.some n))
-                      AddMonoidAlgebra.coeff-zero
-                  ∙ Finsupp.zero_apply)
-                hσ
-
-          n1 : rename· (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) C ≢ 𝟘
-          n1 H0 = n1' (
-              (map-eq-zero_iff (rename {R = k} λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) (
-                  rename-Injective (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0)
-                    Subtype.val-Injective)).0
-                H0)
-
-          g : Subtype (λ (y : ι). y ≢ᵖ i) → ↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)
-          g j = (a j.0,
-              unfold Set Set.image Set.singleton ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                Set.Subset.unfold Algebra.subset-adjoin (a j.0) (in_ex j.0 (in_and j.1 in_refl)))
-
-          e1 :
-              ⟦ Polynomial.coeff (to_polynomial_adjoin_image_compl F a i) ⟧ (⟦ σ ⟧ i)
-              ≡ ⟦ aeval {R = k} g ⟧ C
-          e1 =
-              unfold DFunLike.coe to_polynomial_adjoin_image_compl Polynomial.map_alg_hom
-                Polynomial.map_ring_hom in
-              Polynomial.coeff-map (aeval {R = k} g).to_ring_hom (⟦ σ ⟧ i)
-
-          cV : (x : MvPolynomial (Subtype λ (y : ι). y ≢ᵖ i) k)
-              → ⟦ AlgHom.comp
-                    (Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)))
-                    (aeval {R = k} g) ⟧
-                  x
-                ≡ ⟦ Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)) ⟧ (⟦ aeval {R = k} g ⟧ x)
-          cV x = AlgHom.comp_apply (Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))) (aeval g) x
-
-          cA : (x : MvPolynomial (Subtype λ (y : ι). y ≢ᵖ i) k)
-              → ⟦ AlgHom.comp (aeval a) (rename {R = k} λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) ⟧ x
-                ≡ aeval· a (rename· (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) x)
-          cA x =
-              AlgHom.comp_apply (aeval a) (rename {R = k} λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) x
-
-          vg : (j : Subtype λ (y : ι). y ≢ᵖ i)
-              → ⟦ Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)) ⟧ (g j) ≡ a j.0
-          vg j = unfold DFunLike.coe Subalgebra.val in refl
-
-          e3 :
-              AlgHom.comp (Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))) (aeval g)
-              ≡ AlgHom.comp (aeval a) (rename {R = k} λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0)
-          e3 = AlgHom-ext λ j.
-              cV (X j)
-              ∙ ap (DFunLike.coe (Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)))) (aeval-X g j)
-              ∙ vg j
-              ∙ sym (aeval-X a j.0)
-              ∙ ap (aeval· a) (sym (rename-X (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) j))
-              ∙ sym (cA (X j))
-
-          n2 :
-              ⟦ Polynomial.coeff (to_polynomial_adjoin_image_compl F a i) ⟧ (⟦ σ ⟧ i) ≡ 𝟘
-              → aeval· a (rename· (λ (b : Subtype λ (y : ι). y ≢ᵖ i). b.0) C) ≡ 𝟘
-          n2 H =
-              sym (cA C)
-              ∙ sym (ap (λ (φ : MvPolynomial (Subtype λ (y : ι). y ≢ᵖ i) k →ₐ⟨ k ⟩ K). ⟦ φ ⟧ C) e3)
-              ∙ cV C
-              ∙ ap (DFunLike.coe (Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)))) (sym e1 ∙ H)
-              ∙ map-zero (Subalgebra.val (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ)))
-
-      pub IsAlgebraic-of_mem-vars_of_forall_total_degree-le :
-          (hFa : aeval· a F ≡ 𝟘) (i : ι) (hi : i ∈ vars F)
-          → IsAlgebraic (↥ (Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))) (a i)
-      IsAlgebraic-of_mem-vars_of_forall_total_degree-le hFa i hi =
-          obtain ((mem-vars_iff_mem-support i).0 hi) λ σ hs. IsAlgebraic.fold (
-            ∣ (to_polynomial_adjoin_image_compl F a i,
-              (λ h.
-                coeff-to_polynomial_adjoin_image_compl-ne-zero σ hs.0 i
-                  (Finsupp.mem-support_iff.0 hs.1)
-                  (ap (λ p. ⟦ Polynomial.coeff p ⟧ (⟦ σ ⟧ i)) h ∙ Polynomial.coeff-zero (⟦ σ ⟧ i)),
-              aeval-to_polynomial_adjoin_image_compl-eq-zero hFa i)) ∣₁)
-
-    pub exists_mem-support-not-dvd_of_forall_total_degree-le :
-        (p : ℕ) (hp : Nat.Prime p)
-        (H : (s : Finset K) → LinearIndepOn k id ⟦ s ⟧ → LinearIndepOn k (◌^ p) ⟦ s ⟧) {a : ι → K}
-        {F : MvPolynomial ι k}
-        (HF : (F' : MvPolynomial ι k) → F' ≢ 𝟘 → aeval· a F' ≡ 𝟘 → total_degree F ≤ total_degree F')
-        (hF0 : F ≢ 𝟘) (hFa : aeval· a F ≡ 𝟘)
-        → ∃₂ λ (i : ι) (σ : ι →₀ ℕ). σ ∈ support F × ¬ p ∣ ⟦ σ ⟧ i
-    unfolding AddMonoidAlgebra.single Finsupp.map_domain Finsupp.sum support total_degree
-    exists_mem-support-not-dvd_of_forall_total_degree-le p hp H {a} {F} HF hF0 hFa =
-        suppose_not λ n. key λ σ hσ i. suppose_not λ h. n (∣ (i, ∣ (σ, (hσ, h)) ∣₁) ∣₁)
-      where
-        Div : Type μ
-        Div = (σ : ι →₀ ℕ) → σ ∈ support F → (i : ι) → p ∣ ⟦ σ ⟧ i
-
-        σ' : (ι →₀ ℕ) → ι →₀ ℕ
-        σ' σ = Finsupp.map_range (λ (n : ℕ). n / p) (in_eq (Nat.zero-div p)) σ
-
-        hσ' : Div → (σ : ι →₀ ℕ) → σ ∈ support F → σ ≡ p • σ' σ
-        hσ' hd σ hσ = Finsupp.ext λ i.
-            sym (Nat.mul-div_cancel' (hd σ hσ i))
-            ∙ sym (
-                Finsupp.smul_apply p (σ' σ) i
-                ∙ smul-eq-mul p _
-                ∙ ap (p *◌) (Finsupp.map_range_apply {hf = in_eq (Nat.zero-div p)}))
-
-        v : ↥ (support F) → K
-        v s = aeval· {R = k} a (monomial· (σ' s.0) 𝟙)
-
-        smon :
-            (m : ι →₀ ℕ) (c : k) → c • aeval· {R = k} a (monomial· m 𝟙) ≡ aeval· a (monomial· m c)
-        smon m c =
-            sym (out_eq (AlgHom.to_linear_map-map-smul' (aeval a) c (monomial· m 𝟙)))
-            ∙ ap (aeval· {R = k} a)
-                (smul-monomial c ∙ ap (monomial· m) (smul-eq-mul c 𝟙 ∙ mul-one c))
-
-        sumeq : Div → ∑∈ (Finset.attach (support F)) (λ x. ⟦ F.coeff ⟧ x.0 • v x ^ p) ≡ 𝟘
-        sumeq hd =
-            ap (∑∈ (Finset.attach (support F))) (
-              fun_ext λ x.
-                ap (⟦ F.coeff ⟧ x.0 •◌) (
-                  sym (map-pow (aeval a) (monomial· (σ' x.0) 𝟙) p)
-                  ∙ ap (aeval· {R = k} a)
-                      (monomial-pow ∙ ap₂ monomial· (sym (hσ' hd x.0 x.1)) (one-pow p)))
-                ∙ smon x.0 _)
-            ∙ sym (map-sum (aeval a) (λ x. monomial· x.0 (⟦ F.coeff ⟧ x.0)) _)
-            ∙ ap (aeval· {R = k} a) (
-                Finset.sum-attach (support F) (λ σ. monomial· σ (⟦ F.coeff ⟧ σ))
-                ∙ support-sum-monomial-coeff F)
-            ∙ hFa
-
-        nz : ∃ λ (i : ↥ (support F)). i ∈ Finset.attach (support F) × ⟦ F.coeff ⟧ i.0 ≢ 𝟘
-        nz = suppose_not λ nn. hF0 (
-            eq-zero_iff.1 λ d.
-              suppose_not
-                λ hd. nn (∣ ((d, mem-support_iff.1 hd), (Finset.mem-attach (support F) _, hd)) ∣₁))
-
-        relation : Div → ¬ LinearIndependent k λ (s : ↥ (support F)). v s ^ p
-        relation hd =
-            not-LinearIndependent_iff.1
-              (∣ (Finset.attach (support F), ∣ (λ x. ⟦ F.coeff ⟧ x.0, (sumeq hd, nz)) ∣₁) ∣₁)
-
-        linv : LinearIndependent k v → LinearIndependent k λ (s : ↥ (support F)). v s ^ p
-        linv hv =
-            let instance d = classical_eq {α = K} in
-            let e = Finset.coe-image ∙ ap (λ s. v '' s) Finset.coe-univ ∙ Set.image-univ in
-            (LinearIndepOn.range_iff (LinearIndependent.injective hv) (◌^ p)).0 (
-              subst (LinearIndepOn k (◌^ p)) e (
-                H (Finset.image v Finset.univ)
-                  (subst (LinearIndepOn k id) (sym e) (LinearIndependent.LinearIndepOn-id hv))))
-
-        ex_f' :
-            Div → ∃ λ (F' : ↥ (support F) →₀ k). ⟦ Finsupp.linear_combination k v ⟧ F' ≡ 𝟘 × F' ≢ 𝟘
-        ex_f' hd = suppose_not λ nex. relation hd (
-            linv
-              unfold LinearIndependentᵖ in
-                (Injective.iff_map-eq-zero (Finsupp.linear_combination k v)).1
-                  λ x hx. suppose_not λ ne. nex (∣ (x, (hx, ne)) ∣₁))
-
-        finj : Div → Injective λ (s : ↥ (support F)). σ' s.0
-        finj hd =
-            Injective.fold
-              λ s t h. Subtype.ext (hσ' hd s.0 s.1 ∙ ap (p •◌) h ∙ sym (hσ' hd t.0 t.1))
-
-        G' : (↥ (support F) →₀ k) → MvPolynomial ι k
-        G' F' = AddMonoidAlgebra.of_coeff (Finsupp.map_domain (λ (s : ↥ (support F)). σ' s.0) F')
-
-        hG0 : Div → (F' : ↥ (support F) →₀ k) → F' ≢ 𝟘 → G' F' ≢ 𝟘
-        hG0 hd F' h0 e = h0 (
-            Injective.unfold (Finsupp.map_domain-Injective (finj hd)) F' 𝟘
-              (AddMonoidAlgebra.of_coeff-eq-zero.0 e ∙ sym Finsupp.map_domain-zero))
-
-        hGa : (F' : ↥ (support F) →₀ k)
-            → ⟦ Finsupp.linear_combination k v ⟧ F' ≡ 𝟘
-            → aeval· a (G' F') ≡ 𝟘
-        hGa F' e =
-            ap (aeval· {R = k} a) (
-              AddMonoidAlgebra.of_coeff-finsupp_sum F' (λ i. Finsupp.single (σ' i.0))
-              ∙ ap (∑∈ F'.support) (fun_ext λ i. single-eq-monomial (σ' i.0) (⟦ F' ⟧ i)))
-            ∙ map-sum (aeval a) (λ i. monomial· (σ' i.0) (⟦ F' ⟧ i)) F'.support
-            ∙ ap (∑∈ F'.support) (fun_ext λ i. sym (smon (σ' i.0) (⟦ F' ⟧ i)))
-            ∙ sym (Finsupp.linear_combination_apply k F')
-            ∙ e
-
-        degeq :
-            Div
-            → (σ : ι →₀ ℕ) → σ ∈ support F
-            → p * Finsupp.sum (σ' σ) (λ _ e. e) ≡ Finsupp.sum σ λ _ e. e
-        degeq hd σ hσ =
-            Finsupp.mul-sum p (σ' σ) {f = λ _ e. e}
-            ∙ sym (Finsupp.sum-smul_index {h = λ _ e. e} λ _. refl)
-            ∙ ap (λ t. Finsupp.sum t λ _ e. e) (sym (hσ' hd σ hσ))
-
-        hpm : Div → (F' : ↥ (support F) →₀ k) → p * total_degree (G' F') ≤ total_degree F
-        hpm hd F' =
-            let instance d = classical_eq {α = ι →₀ ℕ} in
-            rw Finset.mul-sup₀ (
-              Finset.sup-le_iff.1 λ σ hσ.
-                obtain (Finset.mem-image.0 (Finset.mem_of_subset Finsupp.map_domain-support hσ))
-                  λ s hs. rw (← hs.1, degeq hd s.0 s.1) (Finset.le-sup s.1))
-
-        hdeg0 : (G : MvPolynomial ι k) → G ≢ 𝟘 → aeval· a G ≡ 𝟘 → total_degree G ≢ 0
-        hdeg0 G h0 hGa0 e =
-            let eq_c = total_degree-eq-zero_iff_eq-C.0 e in
-            h0 (
-              eq_c
-              ∙ ap C· (
-                  (map-eq-zero (algebra_map k K)).0
-                    (sym (aeval-C a _) ∙ ap (aeval· a) (sym eq_c) ∙ hGa0))
-              ∙ map-zero C)
-
-        final : (G : MvPolynomial ι k)
-            → G ≢ 𝟘
-            → aeval· a G ≡ 𝟘
-            → p * total_degree G ≤ total_degree F
-            → ⊥
-        final G h0 hGa0 hle = not-le_of_gt (Nat.Prime.one-lt hp) (
-            (mul-le-mul_iff_of_pos_right (Ne.bot-lt (hdeg0 G h0 hGa0))).0
-              (le_trans hle (le_of_le_of_eq (HF G h0 hGa0) (sym (one-mul _)))))
-
-        key : Div → ⊥
-        key hd =
-            obtain (ex_f' hd) λ F' hF'. final (G' F') (hG0 hd F' hF'.1) (hGa F' hF'.0) (hpm hd F')
-
 mod _ {ℓ κ} {k : Type ℓ} ⦃ck : Coded k⦄ {K : Type κ} ⦃cK : Coded K⦄ where
-  -- Suppose `k` has characteristic `p` and a₁,...,aₙ is a transcendence basis of K/k.
-  -- Suppose furthermore that if { sᵢ } ⊆ K is an arbitrary `k`-linearly independent set,
-  -- { sᵢᵖ } ⊆ K is also `k`-linearly independent (which is true when K ⊗ₖ k^{1/p} is reduced).
-  --
-  -- Then some subset of a₁,...,aₙ₊₁ forms a transcendence basis over which a₁,...,aₙ₊₁ are
-  -- separable.
-  pub exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow {μ} :
-      {ι : Type μ} ⦃cι : Coded ι⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ (p : ℕ)
-      (hp : Nat.Prime p)
-      (H : (s : Finset K) → LinearIndepOn k id ⟦ s ⟧ → LinearIndepOn k (◌^ p) ⟦ s ⟧) {a : ι → K}
-      (n : ι) ⦃eckp : ExpChar k p⦄
-      (ha' : IsTranscendenceBasis k λ (i : Subtype λ (i : ι). i ≢ᵖ n). a i.0)
-      → ∃ λ (i : ι).
-        IsTranscendenceBasis k (λ (j : Subtype λ (j : ι). j ≢ᵖ i). a j.0)
-        × IsSeparable (↥ (IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ))) (a i)
-  unfolding IsSeparableᵖ
-  exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow {ι} p hp H {a} n ha' =
-      obtain hS λ F hF.
-        obtain₂
-          (MvPolynomial.exists_mem-support-not-dvd_of_forall_total_degree-le p hp H hF.1 hF.0.0
-            hF.0.1)
-          λ i σ hσ. ∣ (i, good F hF.0.0 hF.0.1 hF.1 i σ hσ.0 hσ.1) ∣₁
-    where
-      himg : a '' ｛ n ｝ˢ ᶜ ≡ Set.range λ (j : Subtype λ (j : ι). j ≢ᵖ n). a j.0
-      himg = Set.ext λ x.
-          (λ h. Set.mem-range.1 (
-              ∥∥₁_map ((Set.mem-image a _ x).0 h) λ (y, (hy, e)).
-                let ne : y ≢ n = λ q. (Set.mem-compl_iff _ y).0 hy (Set.mem-singleton_iff.1 q) in
-                ((y, enc ne), e)),
-            λ h. (Set.mem-image a _ x).1 (
-              ∥∥₁_map (Set.mem-range.0 h) λ (y, e). (y.0,
-                ((Set.mem-compl_iff _ y.0).1 λ m. dec {P = y.0 ≢ n} y.1 (Set.mem-singleton_iff.0 m),
-                e))))
-
-      ne : ∃ λ (F : MvPolynomial ι k). F ≢ 𝟘 × MvPolynomial.aeval· a F ≡ 𝟘
-      ne = suppose_not λ c.
-          Transcendental.unfold
-            (AlgebraicIndependent.Transcendental-adjoin
-              ((AlgebraicIndependent.iff {x = a}).1
-                λ q hq. suppose_not λ nq. c (∣ (q, (nq, hq)) ∣₁))
-              {i = n} λ m. (Set.mem-compl_iff _ n).0 m (Set.mem-singleton_iff.1 refl))
-            (subst (λ s. IsAlgebraic (↥ Algebra.adjoin k s) (a n)) (sym himg)
-              (Algebra.IsAlgebraic.is_algebraic ⦃i = IsTranscendenceBasis.is_algebraic ha'⦄ (a n)))
-
-      mn : (d : ℕ) (G : MvPolynomial ι k)
-          → G ≢ 𝟘
-          → MvPolynomial.aeval· a G ≡ 𝟘
-          → MvPolynomial.total_degree G ≤ d
-          → ∃ λ (F : MvPolynomial ι k).
-            (F ≢ 𝟘 × MvPolynomial.aeval· a F ≡ 𝟘)
-            × ((G : MvPolynomial ι k)
-                → G ≢ 𝟘
-                → MvPolynomial.aeval· a G ≡ 𝟘
-                → MvPolynomial.total_degree F ≤ MvPolynomial.total_degree G)
-      mn zero G h0 ha hle = ∣ (G, ((h0, ha), λ G' _ _. omega nat_arith)) ∣₁
-      mn (suc d) G h0 ha hle =
-          by_em
-            (∃ λ (G' : MvPolynomial ι k).
-              (G' ≢ 𝟘 × MvPolynomial.aeval· a G' ≡ 𝟘)
-              × MvPolynomial.total_degree G' < MvPolynomial.total_degree G)
-            (λ h. obtain h λ G' hl. mn d G' hl.0.0 hl.0.1 (omega nat_arith))
-            λ nh. ∣ (G, ((h0, ha),
-              λ G' h1 h2. suppose_not λ nle. nh (∣ (G', ((h1, h2), omega nat_arith)) ∣₁))) ∣₁
-
-      hS : ∃ λ (F : MvPolynomial ι k).
-          (F ≢ 𝟘 × MvPolynomial.aeval· a F ≡ 𝟘)
-          × ((G : MvPolynomial ι k)
-              → G ≢ 𝟘
-              → MvPolynomial.aeval· a G ≡ 𝟘
-              → MvPolynomial.total_degree F ≤ MvPolynomial.total_degree G)
-      hS = obtain ne λ F0 hF0. mn (MvPolynomial.total_degree F0) F0 hF0.0 hF0.1 (omega nat_arith)
-
-      ufd : (i : ι) (h : AlgebraicIndependent k λ (j : Subtype λ (j : ι). j ≢ᵖ i). a j.0)
-          → UniqueFactorizationMonoid (↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
-      ufd i h =
-          MulEquiv.unique_factorization_monoid
-            (AlgEquiv.to_mul_equiv (
-              AlgebraicIndepOn.aeval_equiv {x = a} {s = ｛ i ｝ˢ ᶜ}
-                unfold Set Set.singleton ◌∈ᵖ◌ in h))
-            (MvPolynomial.unique_factorization_monoid _)
-
-      good :
-          (F : MvPolynomial ι k) (hF0 : F ≢ 𝟘) (hFa : MvPolynomial.aeval· a F ≡ 𝟘)
-          (hFmin : (G : MvPolynomial ι k)
-            → G ≢ 𝟘
-            → MvPolynomial.aeval· a G ≡ 𝟘
-            → MvPolynomial.total_degree F ≤ MvPolynomial.total_degree G)
-          (i : ι) (σ : ι →₀ ℕ) (hσ : σ ∈ MvPolynomial.support F) (hi : ¬ (p ∣ ⟦ σ ⟧ i))
-          → IsTranscendenceBasis k (λ (j : Subtype λ (j : ι). j ≢ᵖ i). a j.0)
-            × IsSeparable (↥ IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ)) (a i)
-      good F hF0 hFa hFmin i σ hσ hi =
-          let φ =
-            algebra_map (↥ Algebra.adjoin k (a '' ｛ i ｝ˢ ᶜ))
-              (↥ IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ)) in
-          let hσi : ⟦ σ ⟧ i ≢ 0 = λ e. hi (subst (λ m. p ∣ m) (sym e) (dvd-zero p)) in
-          let cne = MvPolynomial.coeff-to_polynomial_adjoin_image_compl-ne-zero hFmin σ hσ i hσi in
-          let alg = MvPolynomial.IsAlgebraic-of_mem-vars_of_forall_total_degree-le hFmin hFa i (
-            (MvPolynomial.mem-vars_iff_mem-support i).1
-              (∣ (σ, (hσ, Finsupp.mem-support_iff.1 hσi)) ∣₁)) in
-          let Hi = IsTranscendenceBasis.of_IsAlgebraic-adjoin-image-compl n i a ha' alg in
-          let h1 = (IsTranscendenceBasis.unfold Hi).0 in
-          let hF₁irr =
-            MvPolynomial.Irreducible-to_polynomial_adjoin_image_compl {a = a}
-              (MvPolynomial.Irreducible-of_forall_total_degree-le hFmin hF0 hFa) i
-              unfold Set ◌∈ᵖ◌ in h1 in
-          let prim = Irreducible.is_primitive hF₁irr λ h. cne (
-            Polynomial.coeff-eq-zero_of_nat_degree-lt
-              (lt_of_eq_of_lt h (Nat.pos_iff_ne-zero.1 hσi))) in
-          let hF₂irr =
-            (Polynomial.IsPrimitive.Irreducible-iff_Irreducible-map_fraction_map
-                ⦃gmR = is_gcd_monoid_of_unique_factorization_monoid _ ⦃ufmα = ufd i h1⦄⦄ prim).0
-              hF₁irr in
-          let mineq = minpoly-eq_of_Irreducible hF₂irr (
-            Polynomial.aeval-map-algebra_map (↥ IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ)) (a i)
-              (MvPolynomial.to_polynomial_adjoin_image_compl F a i)
-            ∙ MvPolynomial.aeval-to_polynomial_adjoin_image_compl-eq-zero hFa i) in
-          let mirr = minpoly-irreducible (IsAlgebraic.iff_IsIntegral.0
-              (IntermediateField.IsAlgebraic-adjoin_iff.1 alg)) in
-          let instance cp : CharP (↥ IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ)) p =
-            (ExpChar.Prime_iff _ hp).0 (
-              ExpChar.of_Injective-algebra_map
-                (RingHom.injective (algebra_map k (↥ IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ))))
-                p) in
-          (Hi,
-            suppose_not λ Hsep.
-              obtain (Or.resolve_left (Polynomial.Separable.or p mirr) Hsep).1 λ g hg.
-                let e1 =
-                  sym (ite-eq_right {h = Nat.decidable_dvd p (⟦◌⟧ σ i)} hi)
-                  ∙ sym (Polynomial.coeff-expand (Nat.Prime.pos hp) g (⟦ σ ⟧ i))
-                  ∙ ap (λ f. ⟦ Polynomial.coeff f ⟧ (⟦ σ ⟧ i)) (hg.1 ∙ sym mineq)
-                  ∙ Polynomial.coeff-mul-C _ (⟦ σ ⟧ i) _ in
-                cne (
-                  (map-eq-zero_iff φ (FaithfulSMul.algebra_map-Injective _ _)).0 (
-                    sym (Polynomial.coeff-map φ (⟦ σ ⟧ i))
-                    ∙ sym (
-                        (eq-mul-inv_iff_mul-eq₀ λ h.
-                            Irreducible.ne-zero hF₂irr (Polynomial.leading_coeff-eq-zero.0 h)).0
-                          e1)
-                    ∙ zero-mul _)))
-
-  mod _ {μ} {ι : Type μ} ⦃cι : Coded ι⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ (p : ℕ)
-      (hp : Nat.Prime p)
-      (H : (s : Finset K) → LinearIndepOn k id ⟦ s ⟧ → LinearIndepOn k (◌^ p) ⟦ s ⟧)
-      {a : ι → K} where
-    pub exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow' :
-        ⦃eckp : ExpChar k p⦄ (s : Set ι) (n : ι) (ha : IsTranscendenceBasis k λ (i : ↥ s). a i.0)
-        (hn : n ∉ s)
-        → ∃ λ (i : ι).
-          IsTranscendenceBasis k (λ (j : ↥ (insert n s ∖ ｛ i ｝ˢ)). a j.0)
-          × IsSeparable (↥ (IntermediateField.adjoin k (a '' (insert n s ∖ ｛ i ｝ˢ)))) (a i)
-    unfolding DFunLike.coe
-    exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow' s n ha hn =
-        obtain
-          (exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow p hp H o
-            (IsTranscendenceBasis.comp-equiv e ha))
-          λ i hi. ∣ (i.0, (IsTranscendenceBasis.comp-equiv (f i) hi.0,
-            subst (λ S. IsSeparable (↥ (IntermediateField.adjoin k S)) (a i.0)) (E i) hi.1)) ∣₁
-      where
-        o : ↥ insert n s
-        o = (n, Set.mem-insert_iff.1 (or_inl refl))
-
-        u : ↥ s → ↥ insert n s
-        u x = (x.0, Set.mem-insert_iff.1 (or_inr x.1))
-
-        v : (x : ↥ s) → u x ≢ o
-        v x h = hn (subst (λ z. z ∈ s) (ap (λ z. z.0) h) x.1)
-
-        e : Subtype (λ (j : ↥ (insert n s)). j ≢ᵖ o) ≃ ↥ s
-        e =
-            Equiv.mk
-              (λ x. (x.0.0,
-                or_elim (Set.mem-insert_iff.0 x.0.1)
-                  (λ h. absurd (dec {P = x.0 ≢ o} x.1 (Subtype.ext h))) λ h. h))
-              (λ x. (u x, enc (v x))) (in_all λ x. in_refl) (in_all λ x. in_refl)
-
-        d : (i : ↥ (insert n s)) (x : ↥ (insert n s ∖ ｛ i.0 ｝ˢ)) → x.0 ∈ insert n s × x.0 ∉ ｛ i.0 ｝ˢ
-        d i x = (Set.mem-sdiff x.0).0 x.1
-
-        w : (i : ↥ (insert n s)) (x : ↥ (insert n s ∖ ｛ i.0 ｝ˢ)) → ↥ insert n s
-        w i x = (x.0, (d i x).0)
-
-        q : (i : ↥ (insert n s)) (x : ↥ (insert n s ∖ ｛ i.0 ｝ˢ)) → w i x ≢ i
-        q i x h = (d i x).1 (Set.mem-singleton_iff.1 (ap (λ z. z.0) h))
-
-        f : (i : ↥ (insert n s))
-            → ↥ (insert n s ∖ ｛ i.0 ｝ˢ) ≃ Subtype λ (j : ↥ (insert n s)). j ≢ᵖ i
-        f i =
-            Equiv.mk (λ x. (w i x, enc (q i x)))
-              (λ y. (y.0.0,
-                (Set.mem-sdiff y.0.0).1
-                  (y.0.1, λ m. dec {P = y.0 ≢ i} y.1 (Subtype.ext (Set.mem-singleton_iff.0 m)))))
-              (in_all λ x. in_refl) (in_all λ x. in_refl)
-
-        E : (i : ↥ (insert n s))
-            → (λ (j : ↥ (insert n s)). a j.0) '' (｛ i ｝ˢ ᶜ) ≡ a '' (insert n s ∖ ｛ i.0 ｝ˢ)
-        E i = Set.ext λ x.
-            (λ h. obtain ((Set.mem-image _ _ x).0 h) λ j hj.
-                (Set.mem-image a (insert n s ∖ ｛ i.0 ｝ˢ) x).1 (
-                  ∣ (j.0,
-                    ((Set.mem-sdiff j.0).1 (j.1,
-                      λ m.
-                        (Set.mem-compl_iff _ j).0 hj.0
-                          (Set.mem-singleton_iff.1 (Subtype.ext (Set.mem-singleton_iff.0 m)))),
-                    hj.1)) ∣₁),
-              λ h. obtain ((Set.mem-image _ _ x).0 h) λ j hj.
-                (Set.mem-image (λ (j : ↥ (insert n s)). a j.0) (｛ i ｝ˢ ᶜ) x).1 (
-                  ∣ (w i (j, hj.0),
-                    ((Set.mem-compl_iff (｛ i ｝ˢ) (w i (j, hj.0))).1
-                      λ m. q i (j, hj.0) (Set.mem-singleton_iff.0 m),
-                    hj.1)) ∣₁))
-
-    -- Suppose `k` has characteristic `p` and K/k is generated by a₁,...,aₙ₊₁,
-    -- where a₁,...aₙ form a transcendence basis.
-    -- Suppose furthermore that if { sᵢ } ⊆ K is an arbitrary `k`-linearly independent set,
-    -- { sᵢᵖ } ⊆ K is also `k`-linearly independent (which is true when K ⊗ₖ k^{1/p} is reduced).
-    --
-    -- Then some subset of a₁,...,aₙ₊₁ forms a separating transcendence basis.
-    pub exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow_of_adjoin-eq-top :
-        (n : ι) ⦃eckp : ExpChar k p⦄ (ha : IntermediateField.adjoin k (Set.range a) ≡ ⊤)
-        (ha' : IsTranscendenceBasis k λ (i : Subtype λ (i : ι). i ≢ᵖ n). a i.0)
-        → ∃ λ (i : ι).
-          IsTranscendenceBasis k (λ (j : Subtype λ (j : ι). j ≢ᵖ i). a j.0)
-          × Algebra.IsSeparable (↥ (IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ))) K
-    unfolding DFunLike.coe IntermediateField.algebra_subtype_mem-cast
-        IntermediateField.restrict_scalars RingHom.cast_of_class_subsemiring Set Set.Subsetᵖ
-        Set.Unwrapᵖ Set.image Set.range Set.singleton SetLike.coe Subsemiring.of_class
-        Subsemiring.subtype separable_closure ◌∈ᵖ◌ ◌≤ᵖ◌
-    exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow_of_adjoin-eq-top n ha ha' =
-        let instance iakK =
-          mathlib.FieldTheory.IntermediateField.Basic.IntermediateField.set_like-coe
-            ⦃algKL = algkK⦄ in
-        obtain
-          (exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow p hp H {a = a} n ha')
-          λ (i : ι) hi.
-            let s = IntermediateField.adjoin k (a '' ｛ i ｝ˢ ᶜ) in
-            let f = IntermediateField.to_field s in
-            let l = IntermediateField.algebra_subtype_mem s {E = K} in
-            let l' = IntermediateField.algebra' {R' = k} s in
-            let t = IntermediateField.is_scalar_tower_mid' s in
-            let c = separable_closure (↥ s) K ⦃fF = f⦄ ⦃algFE = l⦄ in
-            let r =
-              IntermediateField.restrict_scalars k ⦃fL' = _⦄ ⦃algKL' = l'⦄ ⦃algL'L = _⦄ ⦃stK = t⦄
-                c in
-            let hs : IsSeparable (↥ s) ⦃rF = f.to_comm_ring⦄ ⦃algFK = l⦄ (a i) = hi.1 in
-            ∣ (i, (hi.0,
-              (separable_closure-eq-top_iff (↥ s) K ⦃fF = f⦄ ⦃algFE = l⦄).0 (
-                (Injective.eq_iff
-                    (IntermediateField.restrict_scalars-Injective k ⦃fL' = f⦄ ⦃algKL' = l'⦄
-                      ⦃algL'L = l⦄ ⦃stK = t⦄)
-                    {a = c} {b = ⊤}).0
-                  (subst⁻¹ (r ≡◌)
-                    (IntermediateField.restrict_scalars-top ⦃fF = f⦄ ⦃algFE = l⦄ ⦃algKF = l'⦄
-                      ⦃stK = t⦄)
-                    ((eq-top_iff {a = r}).1 (
-                      subst (◌≤ r) ha (
-                        (IntermediateField.adjoin-le_iff ⦃algFE = algkK⦄ {S = Set.range a}
-                            {T = r}).1
-                          (dec (
-                            in_all₂ λ y hy. obtain (out_ex hy) λ x h.
-                              subst (λ (z : K). El (z ∈ᵖ ⟦ r ⟧)) {x = a x} {y = y} (dec h)
-                                (or_elim (eq-or-ne x i)
-                                  (λ e. subst (λ (j : ι). El (a j ∈ᵖ ⟦ r ⟧)) (sym e) hs)
-                                  λ ne. IsSeparable.algebra_map ⦃fF = f⦄ ⦃algFK = _⦄ (a x,
-                                    IntermediateField.subset-adjoin k (a '' ｛ i ｝ˢ ᶜ)
-                                      ⬝ a x
-                                      ⬝ in_ex x (in_and (enc ne) in_refl)))))))))))) ∣₁
-
-  -- Suppose `k` has characteristic `p` and K/k is finitely generated. Suppose furthermore that if
-  -- {sᵢ} ⊆ K is an arbitrary `k`-linearly independent set, {sᵢᵖ} ⊆ K is also `k`-linearly
-  -- independent (which is true when K ⊗ₖ k^{1/p} is reduced).
-  --
-  -- Then K/k is finite separably generated.
-  pub exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow_of_EssFiniteType :
-      ⦃fk : Field k⦄ ⦃fK : Field K⦄ ⦃algkK : Algebra k K⦄ (p : ℕ) (hp : Nat.Prime p)
-      (H : (s : Finset K) → LinearIndepOn k id ⟦ s ⟧ → LinearIndepOn k (◌^ p) ⟦ s ⟧)
-      ⦃eftkK : Algebra.EssFiniteType k K⦄ ⦃eckp : ExpChar k p⦄
-      → ∃ λ (s : Finset K).
-        IsTranscendenceBasis k (λ (a : ↥ s). a.0)
-        × Algebra.IsSeparable (↥ (IntermediateField.adjoin k ⟦ s ⟧)) K
-  unfolding ◌≤ᵖ◌
-  exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow_of_EssFiniteType p hp H =
-      obtain (IntermediateField.exists_Finset-MaximalFor-IsTranscendenceBasis-separable_closure k K)
-        λ s Hs. ∣ (s, (unfold ◌∈ᵖ◌ in (MaximalFor.unfold Hs).0,
-          Algebra.IsSeparable.mk λ n. of_not-not λ hn.
-            obtain
-              (exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow' p hp H ⟦ s ⟧ n
-                (MaximalFor.unfold Hs).0
-                λ h. hn (
-                  mem_sep ⟦ s ⟧ n (
-                    le_mem (IntermediateField.adjoin k ⟦ s ⟧) _
-                      (le-restrict_scalars-separable_closure _) n
-                      (Set.Subset.unfold (IntermediateField.subset-adjoin k ⟦ s ⟧) n h))))
-              λ i hi.
-                let hi₂ : IsSeparable (↥ IntermediateField.adjoin k (insert n ⟦ s ⟧ ∖ ｛ i ｝)) i =
-                  subst (λ T. IsSeparable (↥ IntermediateField.adjoin k T) i)
-                    (Set.image-id (insert n ⟦ s ⟧ ∖ ｛ i ｝)) hi.1 in
-                not-lt_iff_le_imp_ge.1 ((MaximalFor.unfold Hs).1 (insert n ⟦ s ⟧ ∖ ｛ i ｝) hi.0) (
-                  IsConcreteLe.lt_iff_le-and_exists.1
-                    ((separable_closure-le-separable_closure_iff k K
-                          (↥ IntermediateField.adjoin k (insert n ⟦ s ⟧ ∖ ｛ i ｝))).1
-                        (IntermediateField.adjoin-le_iff.1 (
-                          Set.Subset.fold
-                            λ x hx. mem_t _ i x hi₂ λ ne. mem_diff ⟦ s ⟧ n i x (or_inr hx) ne)),
-                      ∣ (n,
-                        (set_mem _ n (mem_t _ i n hi₂ λ ne. mem_diff ⟦ s ⟧ n i n (or_inl refl) ne),
-                        λ h. hn (mem_sep ⟦ s ⟧ n (mem_set _ n h)))) ∣₁)))) ∣₁
-    where
-      set_mem : (M : IntermediateField k K) (x : K) → x ∈ ⟦ M ⟧ → x ∈ M
-      set_mem M x h = SetLike.mem-coe.0 h
-
-      mem_set : (M : IntermediateField k K) (x : K) → x ∈ M → x ∈ ⟦ M ⟧
-      mem_set M x h = SetLike.mem-coe.1 h
-
-      le_mem : (L M : IntermediateField k K) → L ≤ M → (x : K) → x ∈ ⟦ L ⟧ → x ∈ ⟦ M ⟧
-      le_mem L M h x hx = Set.Subset.unfold (SetLike.coe-subset-coe.1 h) x hx
-
-      mem_sep : (t : Set K) (x : K)
-          → x ∈ ⟦ IntermediateField.restrict_scalars k
-              (separable_closure (↥ IntermediateField.adjoin k t) K) ⟧
-          → IsSeparable (↥ IntermediateField.adjoin k t) x
-      mem_sep t x h =
-          mem-separable_closure_iff.0 ((IntermediateField.mem-restrict_scalars k).0 (set_mem _ x h))
-
-      mem_diff : (S : Set K) (n i x : K) → x ≡ n ∨₁ x ∈ S → x ≢ i → x ∈ insert n S ∖ ｛ i ｝
-      mem_diff S n i x h ne =
-          (Set.mem-sdiff x).1 (Set.mem-insert_iff.1 h, λ m. ne (Set.mem-singleton_iff.0 m))
-
-      mem_t : (t : Set K) (i z : K)
-          → IsSeparable (↥ IntermediateField.adjoin k t) i
-          → (z ≢ i → z ∈ t)
-          → z ∈ ⟦ IntermediateField.restrict_scalars k
-              (separable_closure (↥ IntermediateField.adjoin k t) K) ⟧
-      mem_t t i z h f =
-          or_elim (eq-or-ne z i)
-            (λ e. mem_set _ z (
-              (IntermediateField.mem-restrict_scalars k).1 (
-                mem-separable_closure_iff.1
-                  (subst (IsSeparable (↥ IntermediateField.adjoin k t)) (sym e) h))))
-            λ ne.
-              le_mem _ _ (le-restrict_scalars-separable_closure (IntermediateField.adjoin k t)) z
-                (Set.Subset.unfold (IntermediateField.subset-adjoin k t) z (f ne))
-
--- Any finitely generated extension over perfect fields is separably generated.
+mod Algebra where
+mod AlgebraicIndependent where
+mod AlgHom where
+mod CharP where
+mod Equiv where
+mod ExpChar where
+mod Finset where
+mod Finsupp where
+mod Injective where
+mod IntermediateField where
+mod Irreducible where
+mod IsAlgebraic where
+mod IsTranscendenceBasis where
+mod IsUnit where
+mod LinearIndependent where
+mod Nat where
+mod Polynomial where
+mod RingHom where
+mod Set where
+mod Subalgebra where
+mod Subtype where
 pub exists_IsTranscendenceBasis-and-IsSeparable_of_PerfectField {ℓ κ} :
-    (k : Type ℓ) ⦃ck : Coded k⦄ (K : Type κ) ⦃cK : Coded K⦄ ⦃fk : Field k⦄ ⦃fK : Field K⦄
-    ⦃algkK : Algebra k K⦄ ⦃pfk : PerfectField k⦄ ⦃eftkK : Algebra.EssFiniteType k K⦄
-    → ∃ λ (s : Finset K).
-      IsTranscendenceBasis k (λ (a : ↥ s). a.0)
-      × Algebra.IsSeparable (↥ (IntermediateField.adjoin k ⟦ s ⟧)) K
-exists_IsTranscendenceBasis-and-IsSeparable_of_PerfectField k K =
-    or_elim (CharP.exists' k)
-      (λ hc.
-        let instance ihc = hc in
-        obtain (IntermediateField.Fg.unfold (IntermediateField.Fg.top k K)) λ s hs.
-          let e0 = IntermediateField.top_equiv {F = k} {E = K} in
-          let hs0 : Surjective ⟦ e0 ⟧ = AlgEquiv.surjective ⦃sA₁ = _⦄ ⦃algRA₁ = _⦄ e0 in
-          let ha : Algebra.IsAlgebraic (↥ (Algebra.adjoin k ⟦ s ⟧)) K ⦃rR = _⦄ ⦃algRA = _⦄ =
-            IntermediateField.IsAlgebraic-adjoin_iff_top.0 (
-              subst (λ (S : IntermediateField k K). Algebra.IsAlgebraic (↥ S) K) (sym hs)
-                (Algebra.IsAlgebraic.iff_IsIntegral.1 (
-                  Algebra.is_integral_of_Surjective {R = ↥ (⊤ {α = IntermediateField k K})} {B = K}
-                    unfold AlgEquiv.of_alg_hom DFunLike.coe IntermediateField.top_equiv
-                        RingHom.cast_of_class_subsemiring Subalgebra.top_equiv Subalgebra.val
-                        Subsemiring.subtype in
-                      hs0))) in
-          obtain (exists_IsTranscendenceBasis-subset ⟦ s ⟧ ⦃algAR = ha⦄) λ t h.
-            let hb = h.1 in
-            obtain
-              (CanLift.prf {coe' = λ (u' : Finset K). ⟦ u' ⟧} {cond = λ (x : Set K). Set.Finiteᵖ x}
-                t (Set.Finite.subset (Finset.Finite-to_set s) h.0))
-              λ u' hu.
-                let hal1 =
-                  subst (λ (S : Set K). Algebra.IsAlgebraic (↥ IntermediateField.adjoin k S) K)
-                    Subtype.range-coe-Subtype (IsTranscendenceBasis.IsAlgebraic-Field hb) in
-                let hal : Algebra.IsAlgebraic (↥ (IntermediateField.adjoin k ⟦ u' ⟧)) K ⦃rR = _⦄
-                    ⦃algRA = _⦄ =
-                  subst (λ (S : Set K). Algebra.IsAlgebraic (↥ IntermediateField.adjoin k S) K)
-                    (sym hu) unfold Set ◌∈ᵖ◌ in hal1 in
-                let hb2 =
-                  subst
-                    (λ (S : Set K). IsTranscendenceBasis k λ (a : Subtype λ (x : K). x ∈ᵖ S). a.0)
-                    (sym hu) hb in
-                ∣ (u', (unfold Set ◌∈ᵖ◌ in hb2,
-                  Algebra.IsAlgebraic.is_separable_of_perfect_field ⦃algKL' = hal⦄)) ∣₁)
-      λ hex. obtain hex λ p hpp.
-        let hp : Nat.Prime p = hpp.0.out' in
-        let instance ich = hpp.1 in
-        let instance iek : ExpChar k p = ExpChar.prime hp in
-        let instance icK : CharP K p =
-          CharP.of_RingHom_of_ne-zero (algebra_map k K) p (Nat.Prime.ne-zero hp) in
-        let instance ieK : ExpChar K p = ExpChar.prime {R = K} hp in
-        let hfr : (r : k) → ⟦ RingEquiv.symm (frobenius_equiv k p) ⟧ r ^ p ≡ r = λ r.
-          unfold DFunLike.coe frobenius pow_monoid_hom in
-          frobenius_apply_frobenius_equiv_symm k p r in
-        let hc : (r : k) (m : K)
-            → (⟦ RingEquiv.symm (frobenius_equiv k p) ⟧ r • m) ^ p ≡ r • m ^ p =
-          λ r m.
-            ap (λ x. x ^ p) (Algebra.smul_def _ m)
-            ∙ mul-pow _ m p
-            ∙ ap (λ x. x * m ^ p)
-                (sym (map-pow {F = k →+* K} (algebra_map k K) _ p)
-                  ∙ ap (λ x. ⟦ algebra_map k K ⟧ x) (hfr r))
-            ∙ sym (Algebra.smul_def r (m ^ p)) in
-        let hi : (r : k) → ⟦ RingEquiv.symm (frobenius_equiv k p) ⟧ r ≡ 𝟘 → r ≡ 𝟘 =
-          λ r e. EmbeddingLike.map-eq-zero_iff.0 e in
-        let hj : (m : K) → m ^ p ≡ 𝟘 → m ≡ 𝟘 = λ m e. (pow-eq-zero_iff'.0 e).0 in
-        exists_IsTranscendenceBasis-and-IsSeparable_of_LinearIndepOn-pow_of_EssFiniteType p hp
-          λ s hs.
-            unfold DFunLike.coe LinearIndepOnᵖ frobenius pow_monoid_hom in
-            LinearIndependent.map_of_injective_injective hs
-              (λ r. ⟦ RingEquiv.symm (frobenius_equiv k p) ⟧ r)
-              (AddMonoidHom.of_class
-                ⦃amhF = mathlib.Algebra.Ring.Hom.Defs.RingHomClass-to_add_monoid_hom_class⦄
-                (frobenius K p))
-              hi hj hc
+pub mod MvPolynomial where
+pub mod MvPolynomial where
+use mathlib.Algebra.Algebra.Basic.FaithfulSMul
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike
+use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
+use mathlib.Algebra.MonoidAlgebra.Defs.AddMonoidAlgebra
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+use mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.IsConcreteLe
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Prelude.Or
+use mathlib.FieldTheory.Separable.IsSeparable
+use mathlib.LinearAlgebra.LinearIndependent.Defs.LinearIndepOn
+use mathlib.Order.BoundedOrder.Basic.Ne
+use mathlib.Order.Defs.Unbundled.MaximalFor
+use mathlib.RingTheory.Algebraic.Defs.Transcendental
+use mathlib.RingTheory.AlgebraicIndependent.Defs.AlgebraicIndepOn
+use mathlib.RingTheory.UniqueFactorizationDomain.Basic.MulEquiv
+use mathlib.Tactic.Lift.CanLift
+use std.Logic.Iff

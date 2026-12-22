@@ -1,10 +1,780 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- `search convexity` proves `Convex ℝ s` of a written set, and `ConvexOn ℝ s f` and
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                  ((ConcaveOn.unfold p).1 x hx y hy a b ha hb e))
+                  ((ConcaveOn.unfold p).1 x hx y hy a b ha hb e)))
+                  ((ConcaveOn.unfold q).1 x u.0 y v.0 a b ha hb e))))
+                  ((ConvexOn.unfold p).1 x hx y hy a b ha hb e))
+                  (add-le-add (mul-le-mul_of_nonneg_left u.1 ha) (mul-le-mul_of_nonneg_left v.1 hb))
+                  (m _ (mixed (ConcaveOn.unfold p).0 hx hy ha hb e))
+                  (m _ (mixed (ConcaveOn.unfold p).0 hx hy ha hb e))
+                  (mixed (ConvexOn.unfold h).0 (m x hx) (m y hy) ha hb e)
+                  hb e)
+                ((ConvexOn.unfold (convex_sub p q)).1 x (Set.mem-univ _) y (Set.mem-univ _) a b ha
+                ((ConvexOn.unfold h).1 _ (m x hx) _ (m y hy) a b ha hb e))
+                ((ConvexOn.unfold h).1 _ (m x hx) _ (m y hy) a b ha hb e))
+                (AntitoneOn.unfold r _ (mixed (ConvexOn.unfold h).0 (m x hx) (m y hy) ha hb e) _
+                (MonotoneOn.unfold r _ (m _ (mixed (ConvexOn.unfold p).0 hx hy ha hb e)) _
+                (Set.mem-Iio.0 n))
+                (Set.mem-Iio.1 (sub-neg.1 (out_set hy))) ha hb e in
+                Complex.im-of_real-mul)
+                Complex.re-of_real-mul)
+                le_trans
+                MonotoneOn.unfold r _ (mixed (ConcaveOn.unfold h).0 (m x hx) (m y hy) ha hb e) _
+              (EqOn.fold λ x _. sym (div-eq-mul-inv (f x) c))
+              (EqOn.fold λ x _. sym (div-eq-mul-inv (f x) c))
+              (Finset.sum-le-sum λ i hi. (ConcaveOn.unfold (p i hi)).1 x hx y hy a b ha hb e))
+              (Finset.sum-le-sum λ i hi. (ConvexOn.unfold (p i hi)).1 x hx y hy a b ha hb e))
+              (mul-le-mul_of_nonneg_left (out_set hy) hb))
+              ContinuousLinearMap.map-smul L b)
+              le_trans
+              le_trans
+              le_trans ((ConcaveOn.unfold h).1 _ (m x hx) _ (m y hy) a b ha hb e) (
+              le_trans ((ConvexOn.unfold p).1 x u.0 y v.0 a b ha hb e) (
+              lt_of_le_of_lt
+              mixed (Convex.iio 𝟘ℝ) (Set.mem-Iio.1 (sub-neg.1 (out_set hx)))
+              refl;
+              refl;
+            ((ConcaveOn.unfold q).1 x (Set.mem-univ _) y (Set.mem-univ _) a b ha hb e)))
+            ((ConvexOn.unfold h).1 _ (m x hx) _ (m y hy) a b ha hb e))
+            (add-le-add (mul-le-mul_of_nonneg_left (out_set hx) ha)
+            (le_of_eq (sym (ap g (p.mix x y a b e)))))
+            (mixed h (Set.mem-preimage.0 hx) (Set.mem-preimage.0 hy) ha hb e))
+            (Monotone.monotone_on Real.sqrt-Monotone _) p λ x hx. Set.mem-Ici.1 (m x hx)
+            (MonotoneOn.fold λ a ha b _ h. pow-le-pow_left₀ (Set.mem-Ici.0 ha) h n) p
+            (Real.MonotoneOn-rpow-Ici_of_exponent_nonneg (le_trans zero-le-one h)) p
+            (Set.mem-image_of_mem f (mixed h hx.0 hy.0 ha hb e))
+            (StrictMonoOn.monotone_on Real.StrictMonoOn-log) p λ x hx. Set.mem-Ioi.1 (m x hx)
+            ConcaveOn ℝ t g
+            ConcaveOn.congr (concave_const-mul p) (EqOn.fold λ x _. mul_comm c (f x))
+            ConcaveOn.congr (concave_mul-const (inv_nonneg.1 h) p)
+            ConvexOn ℝ t g
+            ConvexOn ℝ t g
+            ConvexOn.congr (convex_mul-const (inv_nonneg.1 h) p)
+            in_and (mixed (ConvexOn.unfold p).0 u.0 v.0 ha hb e) (
+            refl;
+            rw (Finset.smul-sum {r = a}, Finset.smul-sum {r = b}, ← Finset.sum-add_distrib)
+            rw (Finset.smul-sum {r = a}, Finset.smul-sum {r = b}, ← Finset.sum-add_distrib)
+            sub-neg.0 (
+            λ x _. Set.mem-univ _
+            λ x hx y hy a b ha hb e.
+            λ x hx y hy a b ha hb e.
+            λ x hx y hy a b ha hb e.
+            λ x hx. Set.mem-Ici.1 (m x hx)
+            λ x hx. Set.mem-Ici.1 (m x hx)
+            λ x hx. Set.mem-Ici.1 (m x hx)
+            λ x hx. Set.mem-Ioi.1 (m x hx)
+            → ((x : E) → x ∈ s → f x ∈ t)
+            → ((x : E) → x ∈ s → f x ∈ t)
+            → ((x : E) → x ∈ s → f x ∈ t)
+            → AntitoneOn g t
+            → ConcaveOn ℝ s f
+            → ConcaveOn ℝ s f
+            → ConcaveOn ℝ s λ x. g (f x)
+            → ConvexOn ℝ s f
+            → ConvexOn ℝ s λ x. g (f x)
+            → ConvexOn ℝ s λ x. g (f x)
+            → MonotoneOn g t
+            → MonotoneOn g t
+          (Convexᵖ ℝ s →ᵖ Convexᵖ ℝ (closure ⦃tX = gE.to_topological_space⦄ s))
+          (Convexᵖ ℝ s →ᵖ Convexᵖ ℝ (interior ⦃tX = gE.to_topological_space⦄ s))
+          (EqOn.fold λ x _. sym (div-eq-mul-inv c (f x)))
+          (Finset.sum_congr refl λ i hi. (p i hi).mix x y a b e);
+          (Hereᵖ s →ᵖ Hereᵖ (closure ⦃tX = j⦄ s))⦄
+          (Hereᵖ s →ᵖ Hereᵖ (interior ⦃tX = j⦄ s))⦄
+          (mixed h (in_set (out_and (out_set hx)).0) (in_set (out_and (out_set hy)).0) ha hb e))
+          (mixed k (in_set (out_and (out_set hx)).1) (in_set (out_and (out_set hy)).1) ha hb e)))
+          (rw (p.mix x y a b e, q.mix x y a b e, out_eq (out_set hx), out_eq (out_set hy)) refl))
+          Affine f
+          ap (λ (z : ℂ). z.im) (p.mix x y a b e)
+          ap (λ (z : ℂ). z.re) (p.mix x y a b e)
+          concave_rising (Real.ConcaveOn-rpow h k) (Real.MonotoneOn-rpow-Ici_of_exponent_nonneg h) p
+          concave_rising (StrictConcaveOn.concave_on Real.StrictConcaveOn-sqrt)
+          concave_rising (StrictConcaveOn.concave_on StrictConcaveOn.log-Ioi)
+          ConcaveOn ℝ s f → ((x : E) → x ∈ s → 𝟘 < f x) → ConcaveOn ℝ s λ x. Real.log (f x)
+          ConcaveOn.fold (k, λ x hx y hy a b ha hb e. le_of_eq (sym (p.mix x y a b e)))
+          Convex ℝ s → ((i : ι) → i ∈ u → ConcaveOn ℝ s (f i)) → ConcaveOn ℝ s λ x. ∑∈ u λ i. f i x
+          Convex ℝ s → ((i : ι) → i ∈ u → ConvexOn ℝ s (f i)) → ConvexOn ℝ s λ x. ∑∈ u λ i. f i x
+          convex_falling (simp zpow-neg-one at (ConvexOn.zpow {𝕜 = ℝ} (-# 1))) inv-AntitoneOn-Ioi p
+          convex_rising (convex_on-pow n)
+          convex_rising (ConvexOn.rpow h)
+          convex_rising ConvexOn.exp (Monotone.monotone_on Real.exp-Monotone _) p
+          ConvexOn ℝ s f → ConcaveOn ℝ s g → Convex ℝ (set_of λ x. x ∈ᵖ s ∧ᵖ f x ≤ᵖ g x)
+          in_set (
+          le_trans
+          le_trans ((ConcaveOn.unfold h).1 _ (Set.mem-univ _) _ (Set.mem-univ _) a b ha hb e)
+          le_trans (le_of_eq (ap g (p.mix x y a b e)))
+          let n =
+          let u = out_and (out_set hx) in
+          let v = out_and (out_set hy) in
+          refl;
+          rw (p.mix x y a b e, inner-add_left, Real.inner-smul_left, Real.inner-smul_left) refl;
+          rw (p.mix x y a b e, inner-add_right, Real.inner-smul_right, Real.inner-smul_right) refl;
+          rw (p.mix x y a b e, map-add L, ContinuousLinearMap.map-smul L a,
+          rw (p.mix x y a b e, map-add L, LinearMap.map-smul L a, LinearMap.map-smul L b) refl;
+          rw (← hx.1, ← hy.1, ← p.mix x y a b e)
+          subst (◌∈ t) (sym (p.mix x y a b e))
+          {n : ℕ} → ConvexOn ℝ s f → ((x : E) → x ∈ s → 𝟘 ≤ f x) → ConvexOn ℝ s λ x. f x ^ n
+          {r : ℝ} → 𝟙 ≤ r → ConvexOn ℝ s f → ((x : E) → x ∈ s → 𝟘 ≤ f x) → ConvexOn ℝ s λ x. f x ^ r
+          λ x hx y hy a b ha hb e.
+          λ x hx y hy a b ha hb e.
+          → ((x : E) → x ∈ s → 𝟘 ≤ f x)
+          → ((x : E) → x ∈ s → 𝟘 ≤ f x)
+          → ConcaveOn ℝ s f
+          → ConcaveOn ℝ s λ x. f x ^ r
+          → Convex ℝ s
+          → ConvexOn ℝ s λ x. f x * Real.log (f x)
+          → r ≤ 𝟙
+          → 𝟘 ≤ r
+          ∙ rw (Complex.add-im, Complex-Real-smul', Complex-Real-smul', Complex.im-of_real-mul,
+          ∙ rw (Complex.add-re, Complex-Real-smul', Complex-Real-smul', Complex.re-of_real-mul,
+        (out_set
+        (out_set
+        (λ a b x y. (a • x.0 + b • y.0, a • x.1 + b • y.1))
+        (λ a b x y. a • x.0 + b • y.0)
+        (λ a b x y. a • x.1 + b • y.1)
+        concave_const-mul = ConcaveOn.smul h
+        concave_div-const p =
+        concave_mul-const p =
+        concave_rising :
+        concave_rising h r p m = ConcaveOn.fold ((ConcaveOn.unfold p).0,
+        convex_const-mul = ConvexOn.smul h
+        convex_div-const p =
+        convex_falling :
+        convex_falling h r p m = ConvexOn.fold ((ConcaveOn.unfold p).0,
+        convex_mul-const p = ConvexOn.congr (convex_const-mul p) (EqOn.fold λ x _. mul_comm c (f x))
+        convex_rising :
+        convex_rising h r p m = ConvexOn.fold ((ConvexOn.unfold p).0,
+        ConvexOn ℝ Set.univ f → ConcaveOn ℝ Set.univ g → Convex ℝ (set_of λ x. f x <ᵖ g x)
+        ConvexOn ℝ Set.univ f → ConcaveOn ℝ Set.univ g → Convex ℝ (set_of λ x. f x ≤ᵖ g x)
+        ConvexOn.congr (convex_const-mul h (convex_inv p m))
+        in_set
+        in_set (subst (◌∈ t) (sym (p.mix x y a b e)) (mixed h (out_set hx) (out_set hy) ha hb e))
+        le_trans ((ConvexOn.unfold p).1 x (Set.mem-univ _) y (Set.mem-univ _) a b ha hb e) (
+        mixture⦄
+        obtain ((Set.mem-image f s u).0 hu) λ x hx. obtain ((Set.mem-image f s v).0 hv) λ y hy.
+        Prod.ext (p.mix x y a b h) (q.mix x y a b h)
+        pub concave_const-mul : ConcaveOn ℝ s f → ConcaveOn ℝ s λ x. c * f x
+        pub concave_div-const : ConcaveOn ℝ s f → ConcaveOn ℝ s λ x. f x / c
+        pub concave_mul-const : ConcaveOn ℝ s f → ConcaveOn ℝ s λ x. f x * c
+        pub convex_const-mul : ConvexOn ℝ s f → ConvexOn ℝ s λ x. c * f x
+        pub convex_div-const : ConvexOn ℝ s f → ConvexOn ℝ s λ x. f x / c
+        pub convex_mul-const : ConvexOn ℝ s f → ConvexOn ℝ s λ x. f x * c
+        rw (Finset.smul-sum {r = a}, Finset.smul-sum {r = b}, ← Finset.sum-add_distrib)
+        rw (PiLp.add_apply _ (a • x) (b • y) i, PiLp.smul_apply _ a x i, PiLp.smul_apply _ b y i)
+        Set.mem-preimage.1 (
+        {f : E → ℂ} ⦃cE : Coded E⦄ → Affine f → Convex ℝ s → ConvexOn ℝ s λ x. ‖ f x ‖
+        λ a b x y. (mixture a b x y).0⦄
+        λ a b x y. (mixture a b x y).1⦄
+        λ x hx y hy a b ha hb e.
+        λ x hx y hy a b ha hb e.
+        → ((x : E) → x ∈ s → f x ∈ t)
+        → ((x : E) → x ∈ s → 𝟘 < f x)
+        → Affine f
+        → Affine f
+        → Affine f
+        → Affine f
+        → Affine λ x. ⟦ L ⟧ (f x)
+        → ConcaveOn ℝ s f
+        → ConcaveOn ℝ s λ x. g (f x)
+        → ConcaveOn ℝ Set.univ g
+        → Convex ℝ s
+        → Convex ℝ s
+        → Convex ℝ s
+        → ConvexOn ℝ s λ x. c / f x
+        → ConvexOn ℝ s λ x. g (f x)
+        → ConvexOn ℝ s λ x. g (f x)
+        → ConvexOn ℝ Set.univ g
+        → ConvexOn ℝ t g
+        → El (Hereᵖ (ball ⦃metα = j⦄ a r))
+        → El (Hereᵖ (closed_ball ⦃metα = j⦄ a r))
+        → El (Hereᵖ (closure ⦃tX = j⦄ s))
+        → El (Hereᵖ (interior ⦃tX = j⦄ s))
+        → El (Hereᵖ s)
+        → El (Hereᵖ s)
+        → 𝟘 ≤ c
+        ∙ ap (λ m. m a b (f x, g x) (f y, g y)) (is_eq e);
+        ⦃cE : Coded E⦄
+        ⦃cE : Coded E⦄
+        ⦃cE : Coded E⦄
+        ⦃e : SameCode
+        ⦃e : SameCode
+        ⦃e : SameCode (Convexᵖ ℝ (ball a r)) (Hereᵖ (ball ⦃metα = j⦄ a r))⦄ ⦃cE : Coded E⦄
+        ⦃e : SameCode (Convexᵖ ℝ (closed_ball a r)) (Hereᵖ (closed_ball ⦃metα = j⦄ a r))⦄
+        ⦃nF : NormedSpace ℝ F⦄ where
+        ⦃tF : TopologicalSpace F⦄ {L : F →L⟨ ℝ ⟩ ℝ} {f : E → F} → Affine f → Affine λ x. ⟦ L ⟧ (f x)
+        ⦃tF : TopologicalSpace F⦄ ⦃tG : TopologicalSpace G⦄ {L : F →L⟨ ℝ ⟩ G} {f : E → F}
+      add, congr, fold, inf, neg, smul, sub, «unfold»
+      add, congr, fold, neg, smul, sub, sup, «unfold»
+      concave_add = ConcaveOn.add
+      concave_affine _ p k =
+      concave_finite_sum k p = ConcaveOn.fold (k,
+      concave_log p m =
+      concave_min = ConcaveOn.inf
+      concave_neg = ConvexOn.neg
+      concave_rpow h k p m =
+      concave_sqrt p m =
+      concave_sub = ConcaveOn.sub
+      ConcaveOn-rpow, StrictConcaveOn-sqrt
+      convex_abs = convex_after (ConvexOn.univ-norm {E = ℝ})
+      convex_add = ConvexOn.add
+      convex_affine _ p k = ConvexOn.fold (k, λ x hx y hy a b ha hb e. le_of_eq (p.mix x y a b e))
+      convex_dist {v} = convex_after (ConvexOn.univ-dist v)
+      convex_even h = convex_after (Even.ConvexOn-pow (Nat.Even.iff.1 h))
+      convex_exp p =
+      convex_finite_sum k p = ConvexOn.fold (k,
+      convex_inv p m =
+      convex_le_on p q = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e.
+      convex_max = ConvexOn.sup
+      convex_mul-log p k m = convex_along Real.ConvexOn-mul-log p k λ x hx. Set.mem-Ici.1 (m x hx)
+      convex_neg = ConcaveOn.neg
+      convex_norm = convex_after ConvexOn.univ-norm
+      convex_pow {n} p m =
+      convex_rpow h p m =
+      convex_sub = ConvexOn.sub
+      empty, fold, i_inter, icc, ici, ico, iic, iio, inter, ioc, ioi, ioo, prod, segment, singleton,
+      in_and
+      map-smul
+      mix = λ x y a b e.
+      mix = λ x y a b e.
+      mix = λ x y a b e.
+      mix = λ x y a b e.
+      mix = λ x y a b e.
+      mix = λ x y a b e.
+      mix = λ x y a b e. rw (p.mix x y a b e) (by_field (reify terms) tt);
+      mix = λ x y a b e. rw (p.mix x y a b e) (by_module ℝ (reify vectors) tt);
+      mix = λ x y a b e. rw (p.mix x y a b e) (by_module ℝ (reify vectors) tt);
+      mix = λ x y a b e. rw (p.mix x y a b e) (by_module ℝ (reify vectors) tt);
+      mix = λ x y a b e. rw (p.mix x y a b e) (by_module ℝ (reify vectors) tt);
+      mix = λ x y a b e. rw (p.mix x y a b e, q.mix x y a b e) (by_module ℝ (reify vectors) tt);
+      mix = λ x y a b e. rw (p.mix x y a b e, q.mix x y a b e) (by_module ℝ (reify vectors) tt);
+      mix = λ x y a b e. rw (p.mix x y a b e, q.mix x y a b e) (by_module ℝ (reify vectors) tt);
+      mix = λ x y a b e. rw (p.mix x y a b e, q.mix x y a b e) (by_module ℝ (reify vectors) tt);
+      mix = λ x y a b e. rw (p.mix x y a b e, q.mix x y a b e) (by_ring (reify terms) tt);
+      mix = λ x y a b e. rw (p.mix x y a b e, q.mix x y a b e) (by_ring (reify terms) tt);
+      mod _ {c : ℝ} (h : 𝟘 ≤ c) where
+      mod _ {c : ℝ} (h : 𝟘 ≤ c) where
+      mod _ {t : Set ℝ} {g : ℝ → ℝ} where
+      MonotoneOn-rpow-Ici_of_exponent_nonneg
+      pub concave_add : ConcaveOn ℝ s f → ConcaveOn ℝ s g → ConcaveOn ℝ s λ x. f x + g x
+      pub concave_affine : Last → Affine f → Convex ℝ s → ConcaveOn ℝ s f
+      pub concave_finite_sum :
+      pub concave_log :
+      pub concave_min : ConcaveOn ℝ s f → ConcaveOn ℝ s g → ConcaveOn ℝ s λ x. f x ⊓ g x
+      pub concave_neg : ConvexOn ℝ s f → ConcaveOn ℝ s λ x. - f x
+      pub concave_rpow : {r : ℝ}
+      pub concave_sqrt : ConcaveOn ℝ s f → ((x : E) → x ∈ s → 𝟘 ≤ f x) → ConcaveOn ℝ s λ x. √ (f x)
+      pub concave_sub : ConcaveOn ℝ s f → ConvexOn ℝ s g → ConcaveOn ℝ s λ x. f x - g x
+      pub convex_abs : Affine f → Convex ℝ s → ConvexOn ℝ s λ x. ∣ f x ∣
+      pub convex_add : ConvexOn ℝ s f → ConvexOn ℝ s g → ConvexOn ℝ s λ x. f x + g x
+      pub convex_affine : Last → Affine f → Convex ℝ s → ConvexOn ℝ s f
+      pub convex_dist : {v : F} → Affine f → Convex ℝ s → ConvexOn ℝ s λ x. dist (f x) v
+      pub convex_even : {n : ℕ} → n % 2 ≡ 0 → Affine f → Convex ℝ s → ConvexOn ℝ s λ x. f x ^ n
+      pub convex_exp : ConvexOn ℝ s f → ConvexOn ℝ s λ x. Real.exp (f x)
+      pub convex_finite_sum :
+      pub convex_inv : ConcaveOn ℝ s f → ((x : E) → x ∈ s → 𝟘 < f x) → ConvexOn ℝ s λ x. f x ⁻¹
+      pub convex_le_on :
+      pub convex_max : ConvexOn ℝ s f → ConvexOn ℝ s g → ConvexOn ℝ s λ x. f x ⊔ g x
+      pub convex_mul-log :
+      pub convex_neg : ConcaveOn ℝ s f → ConvexOn ℝ s λ x. - f x
+      pub convex_norm : Affine f → Convex ℝ s → ConvexOn ℝ s λ x. ‖ f x ‖
+      pub convex_pow :
+      pub convex_rpow :
+      pub convex_sub : ConvexOn ℝ s f → ConcaveOn ℝ s g → ConvexOn ℝ s λ x. f x - g x
+      u_icc, «unfold», univ
+      unfolding norm
+      {a : E} ⦃gE : AddCommGroup E⦄ ⦃nE : Module ℝ E⦄
+      {a b : E} ⦃gE : AddCommGroup E⦄ ⦃nE : Module ℝ E⦄
+      {E : Type μ} ⦃mE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄ {f : E → F} {g : E → G}
+      {f : E → F} where
+      {f : E → F} {v : F} (p : Affine f) where
+      → ((i : ι) → Convex ℝ (set_of (p i)))
+      → ((i : ι) → i ∈ u → Affine (f i))
+      → a + b ≡ 𝟙
+      → a • x + b • y ∈ s
+      → Affine f
+      → Affine f
+      → Affine f
+      → Affine g
+      → Affine {F = F × G} ⦃mF = i⦄ ⦃aF = k⦄ λ x. (f x, g x)
+      → Affine λ x. (f x).0
+      → Affine λ x. (f x).1
+      → Affine λ x. ∑∈ u λ i. f i x
+      → Affine ⦃mE = i⦄ ⦃aE = k⦄ λ (p : F × G). p.0
+      → Affine ⦃mE = i⦄ ⦃aE = k⦄ λ (p : F × G). p.1
+      → Convex ℝ (set_of p)
+      → Convex ℝ (set_of q)
+      → Convex ℝ (set_of λ x. p x ∧ᵖ q x)
+      → Convex ℝ (set_of λ x. ∀ᵖ λ (i : ι). p i x)
+      → Convex ℝ s
+      → El (Hereᵖ (segment ℝ ⦃mE = i⦄ ⦃smul𝕜E = k⦄ a b))
+      → El (Hereᵖ ｛ a ｝ˢ)
+      → x ∈ s
+      → y ∈ s
+      → 𝟘 ≤ a
+      → 𝟘 ≤ b
+      ⦃cE : Coded E⦄
+      ⦃cF : Coded F⦄ ⦃cG : Coded G⦄
+      ⦃cF : Coded F⦄ ⦃cG : Coded G⦄
+      ⦃cF : Coded F⦄ ⦃cG : Coded G⦄
+      ⦃cF : Coded F⦄ ⦃cG : Coded G⦄
+      ⦃cF : Coded F⦄ ⦃cG : Coded G⦄
+      ⦃cG : Coded G⦄ ⦃gG : AddCommMonoid G⦄ ⦃mG : Module ℝ G⦄ where
+      ⦃e : Is {A = ℝ → ℝ → F × G → F × G → F × G}
+      ⦃e : Is {A = ℝ → ℝ → F × G → F × G → F}
+      ⦃e : Is {A = ℝ → ℝ → F × G → F × G → G}
+      ⦃e : SameCode (Convexᵖ ℝ (segment ℝ a b)) (Hereᵖ (segment ℝ ⦃mE = i⦄ ⦃smul𝕜E = k⦄ a b))⦄
+      ⦃e : SameCode (Convexᵖ ℝ ｛ a ｝ˢ) (Hereᵖ ｛ a ｝ˢ)⦄ ⦃cE : Coded E⦄
+      ⦃gF : AddCommMonoid F⦄ ⦃aF : SMul ℝ F⦄
+      ⦃gF : AddCommMonoid F⦄ ⦃aF : SMul ℝ F⦄ {f : E → F × G} ⦃gG : AddCommMonoid G⦄ ⦃aG : SMul ℝ G⦄
+      ⦃gF : AddCommMonoid F⦄ ⦃aF : SMul ℝ F⦄ ⦃gG : AddCommMonoid G⦄ ⦃aG : SMul ℝ G⦄
+      ⦃gG : AddCommMonoid G⦄ ⦃aG : SMul ℝ G⦄
+      ⦃gG : AddCommMonoid G⦄ ⦃aG : SMul ℝ G⦄ {f : E → F × G} ⦃gF : AddCommMonoid F⦄ ⦃aF : SMul ℝ F⦄
+      ⦃nE : NormedSpace ℝ E⦄ where
+      ⦃nE : NormedSpace ℝ E⦄ where
+    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommMonoid,
+    AddCommGroup, AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_add_comm_monoid,
+    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast
+    AddCommSemigroup-to_add_comm_magma, AddLeftCancelSemigroup-to_is_left_cancel_add,
+    AddGroup-to_subtraction_monoid
+    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddMonoid-to_add, AddMonoid-to_add_zero_class,
+    AddLeftStrictMono-to_add_right_strict_mono,
+    AddZeroClass-to_add_zero, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid-to_mul,
+    affine_add p q = record {
+    affine_apply, affine_coordinate, affine_real_add, affine_real_sub, affine_real_neg,
+    affine_bare_form, affine_bare_neg, affine_bare_const-add, affine_bare_const-mul, convex_eta,
+    affine_complex_add = record {
+    affine_complex_neg = record {
+    affine_complex_sub = record {
+    affine_complex_sub, affine_complex_neg, affine_complex_mul, affine_re, affine_im, affine_form,
+    affine_const {c} = record { mix = λ x y a b e. sym (Convex.combo_self e c) }
+    affine_const-mul = record { mix = λ x y a b e. rw (p.mix x y a b e) (by_ring (reify terms) tt) }
+    affine_const-mul, affine_mul-const, affine_div-const, affine_sum, affine_complex_add,
+    affine_continuous_form = affine_continuous_linear
+    affine_continuous_form, affine_linear, affine_continuous_linear, affine_inner_right,
+    affine_continuous_linear {L} {f} p = record {
+    affine_div-const = record {
+    affine_form = affine_linear
+    affine_im = record {
+    affine_inner_left = record {
+    affine_inner_left, affine_pair, affine_first, affine_second, affine_add, affine_sub, affine_neg,
+    affine_inner_right = record {
+    affine_linear {L} {f} p = record {
+    affine_mul-const = record { mix = λ x y a b e. rw (p.mix x y a b e) (by_ring (reify terms) tt) }
+    affine_neg p = record {
+    affine_re = record {
+    affine_real_add = record {
+    affine_real_sub = record {
+    affine_smul p = record {
+    affine_smul, affine_smul-const, real_positivity, domain_rules)
+    affine_smul-const p = record {
+    affine_sub p q = record {
+    ball_convex ⦃e⦄ = e.over (Convex.ball a r)
+    ball_convex, closed_ball_convex, Convex.inter, Convex.i_inter, prod_convex, interior_convex,
+    closed_ball_convex ⦃e⦄ = e.over (Convex.closed_ball a r)
+    closure_convex ⦃e⦄ h = e.over (in_all Convex.closure) ⬝ h
+    closure_convex, Convex.convex_hull, segment_convex, Submodule.convex, convex_preimage,
+    Coded, El, SMul, ap, in_all, in_and, in_eq, obtain, out_and, out_eq, refl, subst, sym, Ω, ℕ, ∀ᵖ,
+    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoidWithZero-to_monoid_with_zero,
+    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring,
+    CommRing-to_ring, CommSemiring-to_semiring, NonAssocCommRing-to_non_assoc_ring,
+    CommSemigroup-to_comm_magma, mul_comm
+    Complex-inner_product_space, RcLike-inner_product_space, inner-add_left, inner-add_right
+    concave_after {g} h p k = ConcaveOn.fold (k,
+    concave_eta, convex_affine, concave_affine, affine_id, affine_const, affine_fst, affine_snd,
+    concave_mul-const, concave_div-const, concave_min, concave_finite_sum, concave_log,
+    concave_sqrt, concave_rpow, convex_bare_exp, concave_bare_log, concave_bare_sqrt,
+    ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-coded,
+    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ◌→L⟨◌⟩◌
+    Convex.ioc, Convex.ioo, Convex.ici, Convex.iic, Convex.ioi, Convex.iio, Convex.u_icc,
+    convex_after h p k = convex_along h p k λ x _. Set.mem-univ _
+    convex_along : {s : Set E} {t : Set F} {g : F → ℝ}
+    convex_along {g} h p k m = ConvexOn.fold (k,
+    convex_bare_inv, convex_bare_abs, convex_bare_complex_norm, convex_bare_norm, affine_bare_inner,
+    convex_complex_norm = convex_after (ConvexOn.univ-norm {E = ℂ})
+    convex_const-div {f} {c} h p m =
+    convex_div-const, convex_const-div, convex_max, convex_finite_sum, convex_exp, convex_abs,
+    convex_eq p q = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e. in_set (in_eq
+    convex_even, convex_pow, convex_rpow, convex_inv, convex_mul-log, convex_complex_norm,
+    convex_image {s} p h = Convex.fold λ u hu. StarConvex.fold λ v hv a b ha hb e.
+    convex_image, convex_le_on, convex_and, convex_forall, convex_le, convex_lt, convex_eq,
+    convex_le p q = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e. in_set (
+    convex_lt p q = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e.
+    convex_mem {t} p h = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e.
+    convex_mem, convex_add, convex_sub, convex_neg, convex_const-mul, convex_mul-const,
+    convex_norm, convex_dist, concave_add, concave_sub, concave_neg, concave_const-mul,
+    convex_preimage {t} p h = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e.
+    CStarAlgebra-to_normed_ring, CommCStarAlgebra-to_cstar_algebra, Complex-comm_cstar_algebra
+    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class
+    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
+    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_comm_monoid,
+    DivisionCommMonoid-to_division_monoid, InvOneClass-to_one, InvolutiveNeg-to_neg,
+    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid
+    DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring, DivisionRing-to_ring,
+    DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field-to_division_ring,
+    EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space
+    Field-to_semifield, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
+    FloorRing-to_floor_semiring, FloorSemiring-char_zero, FloorSemiring-zero_le_one_class
+    GroupWithZero-to_monoid_with_zero, MonoidWithZero-to_monoid,
+    InnerProductSpace, InnerProductSpace-to_inner, InnerProductSpace-to_normed_space, inner,
+    interior_convex ⦃e⦄ h = e.over (in_all Convex.interior) ⬝ h
+    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono
+    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
+    IsOrderedModule-to_pos_smul_mono, IsOrderedRing-to_is_ordered_module,
+    IsStrictOrderedModule-to_pos_smul_strict_mono, IsStrictOrderedRing-to_is_strict_ordered_module
+    IsStrictOrderedRing-to_is_ordered_cancel_add_monoid, IsStrictOrderedRing-to_is_ordered_ring,
+    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono
+    LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
+    mix : (x y : E) (a b : ℝ) → a + b ≡ 𝟙 → f (a • x + b • y) ≡ a • f x + b • f y
+    mix = λ x y a b e.
+    mix = λ x y a b e.
+    mix = λ x y a b e. rw (p.mix x y a b e) (simp Complex-Real-smul' (by_ring (reify terms) tt));
+    mix = λ x y a b h.
+    mod _ {f : E → ℝ} ⦃cE : Coded E⦄ where
+    mod _ {f g : E → ℝ} ⦃cE : Coded E⦄ where
+    mod _ {κ} {F : Type κ} ⦃gF : NormedAddCommGroup F⦄ {f : E → F} ⦃cE : Coded E⦄ ⦃cF : Coded F⦄
+    mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ {u : Finset ι} {f : ι → E → ℝ} ⦃cE : Coded E⦄ where
+    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup, MulOneClass-to_mul_one,
+    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroClass-to_zero,
+    MulPosStrictMono-to_mul_pos_mono, PosMulReflectLe-to_pos_mul_reflect_lt,
+    MulZeroOneClass-to_mul_zero_class
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NontriviallyNormedField-to_normed_field, NormedDivisionRing-to_metric_space,
+    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAlgebra-to_algebra, NormedSpace, NormedSpace-to_module
+    NormedField-to_field, NormedField-to_normed_division_ring, Real-densely_normed_field
+    NPow-to_pow
+    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, le_of_eq, le_trans, lt_of_le_of_lt
+    PolynormableSpace-continuous_smul, is_normable_space, polynormable_space_of_is_normable_space
+    PosMulStrictMono-to_pos_mul_mono, inv_nonneg, pow-le-pow_left₀
+    PosMulStrictMono-to_pos_mul_reflect_le, mul-le-mul_of_nonneg_left
+    PseudoMetricSpace, PseudoMetricSpace-to_dist, ball, closed_ball, dist
+    pub affine_add : {f g : E → F} ⦃cF : Coded F⦄ → Affine f → Affine g → Affine λ x. f x + g x
+    pub affine_complex_add : Affine λ x. f x + g x
+    pub affine_complex_neg : Affine λ x. - f x
+    pub affine_complex_sub : Affine λ x. f x - g x
+    pub affine_const : {c : F} ⦃cF : Coded F⦄ → Affine λ (x : E). c
+    pub affine_const-mul : Affine λ x. c * f x
+    pub affine_continuous_form :
+    pub affine_continuous_linear :
+    pub affine_div-const : Affine λ x. f x / c
+    pub affine_form : {L : F →ₗ⟨ ℝ ⟩ ℝ} {f : E → F} → Affine f → Affine λ x. ⟦ L ⟧ (f x)
+    pub affine_im : Affine λ x. (f x).im
+    pub affine_inner_left : Affine λ x. ⟪ f x ， v ⟫_⟨ ℝ ⟩
+    pub affine_inner_right : Affine λ x. ⟪ v ， f x ⟫_⟨ ℝ ⟩
+    pub affine_linear : {L : F →ₗ⟨ ℝ ⟩ G} {f : E → F} → Affine f → Affine λ x. ⟦ L ⟧ (f x)
+    pub affine_mul-const : Affine λ x. f x * c
+    pub affine_neg : {f : E → F} ⦃cF : Coded F⦄ → Affine f → Affine λ x. - f x
+    pub affine_re : Affine λ x. (f x).re
+    pub affine_real_add : Affine λ x. f x + g x
+    pub affine_real_sub : Affine λ x. f x - g x
+    pub affine_smul : {c : ℝ} {f : E → F} ⦃cF : Coded F⦄ → Affine f → Affine λ x. c • f x
+    pub affine_smul-const : {f : E → ℝ} {v : F} ⦃cF : Coded F⦄ → Affine f → Affine λ x. f x • v
+    pub affine_sub : {f g : E → F} ⦃cF : Coded F⦄ → Affine f → Affine g → Affine λ x. f x - g x
+    pub ball_convex :
+    pub closed_ball_convex :
+    pub closure_convex :
+    pub concave_after : {s : Set E} {g : F → ℝ}
+    pub convex_after : {s : Set E} {g : F → ℝ}
+    pub convex_complex_norm :
+    pub convex_const-div : {f : E → ℝ} {c : ℝ} ⦃cE : Coded E⦄
+    pub convex_eq : Affine f → Affine g → Convex ℝ (set_of λ x. f x ≡ᵖ g x)
+    pub convex_image : {s : Set E} → Affine f → Convex ℝ s → Convex ℝ (f '' s)
+    pub convex_le :
+    pub convex_lt :
+    pub convex_mem : {t : Set F} → Affine f → Convex ℝ t → Convex ℝ (set_of λ x. f x ∈ᵖ t)
+    pub convex_preimage : {t : Set F} → Affine f → Convex ℝ t → Convex ℝ (f ⁻¹' t)
+    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use iff
+    pub interior_convex :
+    Real-field, Real-has_le, Real-has_lt, Real-has_max, Real-has_min, Real-is_strict_ordered_ring,
+    Real-lattice, Real-linear_order, Real-partial_order, Real-preorder, ℝ, 𝟘ℝ
+    Ring-to_semiring, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring
+    Semifield-to_division_semiring
+    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm,
+    SeminormedAddCommGroup-to_pseudo_metric_space, norm, ‖◌‖
+    SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid-to_involutive_neg, div-eq-mul-inv,
+    zpow-neg-one
+    {E : Type ℓ} {F : Type κ} {i : AddCommMonoid (E × F)} {k : SMul ℝ (E × F)} {s : Set E}
+    {f : E → ℝ} where
+    {t : Set F} ⦃cE : Coded E⦄ ⦃cF : Coded F⦄ ⦃gE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    → Convex ℝ s
+    → Convex ℝ t
+    → Convex ℝ ⦃mE = i⦄ ⦃smul𝕜E = k⦄ (s ×ˢ t)
+    ◌→ₗ⟨◌⟩◌
+    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+    ⟪◌，◌⟫_⟨◌⟩
+    ⦃aF : SMul ℝ F⦄ where
+    ⦃e : SameCode (Convexᵖ ℝ (s ×ˢ t)) (Convexᵖ ℝ ⦃mE = i⦄ ⦃smul𝕜E = k⦄ (s ×ˢ t))⦄
+    ⦃gF : AddCommMonoid F⦄ ⦃aF : SMul ℝ F⦄
+    𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌,
+  -- `f` preserves `a • x + b • y` where `a + b ≡ 𝟙`.
+  abbrev Hereᵖ : Set E → Ω
+  abbrev mixture : (a b : ℝ) (x y : F × G) → F × G
+  affine_apply = record { mix = λ x y a b e. refl }
+  affine_bare_form = affine_continuous_form affine_id
+  affine_bare_inner = affine_inner_right affine_id
+  affine_complex_mul p = record {
+  affine_coordinate = record {
+  affine_first p = record { mix = λ x y a b e. ap (λ (z : F × G). z.0) (p.mix x y a b e) }
+  affine_fst ⦃e⦄ = record { mix = λ x y a b _. sym (ap (λ h. h a b x y) (is_eq e)) }
+  affine_id = record { mix = λ x y a b e. refl }
+  affine_pair {f} {g} ⦃e⦄ p q = record {
+  affine_real_neg p = record { mix = λ x y a b e. rw (p.mix x y a b e) (by_ring (reify terms) tt) }
+  affine_second p = record { mix = λ x y a b e. ap (λ (z : F × G). z.1) (p.mix x y a b e) }
+  affine_snd ⦃e⦄ = record { mix = λ x y a b _. sym (ap (λ h. h a b x y) (is_eq e)) }
+  affine_sum p = record {
+  concave_bare_log = concave_log (concave_affine refl affine_id h)
+  concave_bare_sqrt = concave_sqrt (concave_affine refl affine_id h)
+  concave_eta h = h
+  convex_and h k = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e. in_set (
+  convex_bare_abs = convex_abs affine_id h
+  convex_bare_exp = convex_exp (convex_affine refl affine_id h)
+  convex_bare_inv = convex_inv (concave_affine refl affine_id h)
+  convex_bare_norm = convex_norm affine_id
+  convex_eta h = h
+  convex_forall {p} h = rw (Set.of_pred_forall p) (Convex.i_inter h)
+  Hereᵖ s = Convexᵖ ℝ ⦃mE = i⦄ ⦃smul𝕜E = k⦄ s
+  mixed : {s : Set E} {x y : E} {a b : ℝ}
+  mixed h hx hy = StarConvex.unfold (Convex.unfold h _ hx) _ hy _ _
+  mixture a b x y = let instance i' = i in let instance k' = k in a • x + b • y
+  mod _ {f : E → ℂ} (p : Affine f) where
+  mod _ {f : E → ℝ} {c : ℝ} (p : Affine f) where
+  mod _ {f g : E → ℂ} (p : Affine f) (q : Affine g) where
+  mod _ {f g : E → ℝ} (p : Affine f) (q : Affine g) where
+  mod _ {f g : E → ℝ} ⦃cE : Coded E⦄ where
+  mod _ {j : PseudoMetricSpace E} {a : E} {r : ℝ} ⦃gE : NormedAddCommGroup E⦄
+  mod _ {j : TopologicalSpace E} {s : Set E} ⦃gE : NormedAddCommGroup E⦄
+  mod _ {s : Set E} where
+  mod _ {κ μ} {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : AddCommMonoid F⦄ ⦃mF : Module ℝ F⦄ {G : Type μ}
+  mod _ {κ} {F : Type κ} ⦃cE : Coded E⦄ ⦃cF : Coded F⦄ ⦃mF : AddCommMonoid F⦄ ⦃aF : SMul ℝ F⦄
+  mod _ {κ} {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : AddCommMonoid F⦄ ⦃mF : Module ℝ F⦄ where
+  mod _ {κ} {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃iF : InnerProductSpace ℝ F⦄
+  mod _ {κ} {F : Type κ} ⦃gF : AddCommGroup F⦄ ⦃mF : Module ℝ F⦄ where
+  pub affine_apply : Affine λ (v : ι → ℝ). v i
+  pub affine_bare_form : ⦃nE : NormedSpace ℝ E⦄ {L : E →L⟨ ℝ ⟩ ℝ} → Affine ⟦ L ⟧
+  pub affine_bare_inner : ⦃iE : InnerProductSpace ℝ E⦄ {v : E} → Affine (inner ℝ v)
+  pub affine_complex_mul : {f : E → ℂ} {c : ℂ} → Affine f → Affine λ x. c * f x
+  pub affine_coordinate : ⦃fι : Fintype ι⦄ → Affine λ (v : EuclideanSpace ℝ ι). v.of_lp i
+  pub affine_first :
+  pub affine_fst :
+  pub affine_id : Affine λ (x : E). x
+  pub affine_pair {μ} :
+  pub affine_real_neg : {f : E → ℝ} → Affine f → Affine λ x. - f x
+  pub affine_second :
+  pub affine_snd :
+  pub affine_sum {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ {u : Finset ι} {f : ι → E → ℝ}
+  pub concave_bare_log : ((x : ℝ) → x ∈ s → 𝟘 < x) → ConcaveOn ℝ s Real.log
+  pub concave_bare_sqrt : ((x : ℝ) → x ∈ s → 𝟘 ≤ x) → ConcaveOn ℝ s Real.sqrt
+  pub concave_eta : (ConcaveOn ℝ s λ x. f x) → ConcaveOn ℝ s λ x. f x
+  pub convex_and : {p q : E → Ω} ⦃cE : Coded E⦄
+  pub convex_bare_abs : ConvexOn ℝ s abs
+  pub convex_bare_exp : ConvexOn ℝ s Real.exp
+  pub convex_bare_inv : ((x : ℝ) → x ∈ s → 𝟘 < x) → ConvexOn ℝ s ◌⁻¹
+  pub convex_bare_norm : ⦃nE : NormedSpace ℝ E⦄ {s : Set E} → Convex ℝ s → ConvexOn ℝ s norm
+  pub convex_eta : (ConvexOn ℝ s λ x. f x) → ConvexOn ℝ s λ x. f x
+  pub convex_forall {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ {p : ι → E → Ω} ⦃cE : Coded E⦄
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-add_distrib, sum_congr
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
+  pub from mathlib.Algebra.Module.Defs.Convex use combo_self
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul
+  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum
+  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-Monotone
+  pub from mathlib.Analysis.Convex.Basic.Convex use
+  pub from mathlib.Analysis.Convex.Basic.Submodule use convex
+  pub from mathlib.Analysis.Convex.Function.ConcaveOn use
+  pub from mathlib.Analysis.Convex.Function.ConvexOn use
+  pub from mathlib.Analysis.Convex.Function.StrictConcaveOn use concave_on
+  pub from mathlib.Analysis.Convex.Hull.Convex use convex_hull
+  pub from mathlib.Analysis.Convex.Mul.ConvexOn use zpow
+  pub from mathlib.Analysis.Convex.Mul.Even use ConvexOn-pow
+  pub from mathlib.Analysis.Convex.SpecificFunctions.Basic.ConvexOn use exp, rpow
+  pub from mathlib.Analysis.Convex.SpecificFunctions.Basic.StrictConcaveOn use log-Ioi
+  pub from mathlib.Analysis.Convex.SpecificFunctions.Pow.Real use
+  pub from mathlib.Analysis.Convex.Star.StarConvex use fold, «unfold»
+  pub from mathlib.Analysis.Convex.Topology.Convex use closure, interior
+  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner-smul_left, inner-smul_right
+  pub from mathlib.Analysis.Normed.Lp.PiLp.PiLp use add_apply, smul_apply
+  pub from mathlib.Analysis.Normed.Module.Convex.Convex use ball, closed_ball
+  pub from mathlib.Analysis.Normed.Module.Convex.ConvexOn use univ-dist, univ-norm
+  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt, sqrt-Monotone
+  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use StrictMonoOn-log, log
+  pub from mathlib.Analysis.SpecialFunctions.Log.NegMulLog.Real use ConvexOn-mul-log
+  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
+  pub from mathlib.Basic.Complex.Basic.Complex use add-im, add-re, im-of_real-mul, re-of_real-mul
+  pub from mathlib.Core.Ext.Prod use ext
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use of_pred_forall
+  pub from mathlib.Data.Set.Operations.EqOn use fold
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem, mem-preimage, mem-univ
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ici, mem-Iio, mem-Ioi
+  pub from mathlib.Order.Monotone.Defs.AntitoneOn use «unfold»
+  pub from mathlib.Order.Monotone.Defs.Monotone use monotone_on
+  pub from mathlib.Order.Monotone.Defs.MonotoneOn use fold, «unfold»
+  pub from mathlib.Order.Monotone.Defs.StrictMonoOn use monotone_on
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+  pub mod Even where
+  pub record Affine (f : E → F) : Type (ℓ ⊔ κ) where
+  pub segment_convex :
+  pub singleton_convex :
+  segment_convex {a} {b} ⦃e⦄ = e.over (Convex.segment a b)
+  singleton_convex {a} ⦃e⦄ = e.over (Convex.singleton a)
+  }
+  }
+  }
+  }
 -- `ConcaveOn ℝ s f` of a written `f` into ℝ. A deep term wants `depth 8`. For a function `g` of
+-- `search convexity` proves `Convex ℝ s` of a written set, and `ConvexOn ℝ s f` and
+-- An identity on purpose: the conclusion fits a function with no λ, and the premise has it under a
+-- Copyright 2026 Anthropic PBC
+-- On pairs the operations compute, whichever instances `i` and `k` the goal has.
+-- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+-- same statement.
+-- SPDX-License-Identifier: Apache-2.0
+-- The goal has some instances `i` and `k`. These laws look a space up and ask that it gives the
 -- your own, applied to more than the variable, list `convex_after hg` or `concave_after hg`.
+-- λ. `Late` makes `search` try it last.
+affine_bare_const-add = affine_real_add affine_const affine_id
+affine_bare_const-mul = affine_const-mul affine_id
+affine_bare_neg = affine_real_neg affine_id
+convex_bare_complex_norm = convex_complex_norm affine_id
 from mathlib.Algebra.Algebra.Defs use Algebra-id, Algebra-to_smul
 from mathlib.Algebra.Algebra.Pi use Function-algebra
 from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast, has_neg as Int-has_neg
@@ -13,115 +783,56 @@ from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
 from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-has_div, EuclideanDomain-to_comm_ring
 from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
 from mathlib.Algebra.Field.Defs use
-    DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring, DivisionRing-to_ring,
-    DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field-to_division_ring,
-    Field-to_semifield, Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring,
-    Semifield-to_division_semiring
 from mathlib.Algebra.Group.Action.Defs use MulAction-to_semigroup_action, SemigroupAction-to_smul
 from mathlib.Algebra.Group.Basic use
-    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid
 from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_cancel_comm_monoid, AddCommGroup-to_add_comm_monoid,
-    AddCommGroup-to_add_group, AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid,
-    AddGroup-to_subtraction_monoid
 from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
-    DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_comm_monoid,
-    DivisionCommMonoid-to_division_monoid, InvOneClass-to_one, InvolutiveNeg-to_neg,
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubNegZeroMonoid-to_neg_zero_class, SubtractionMonoid-to_involutive_neg, div-eq-mul-inv,
-    zpow-neg-one
 from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_add_hom_class, map-add
 from mathlib.Algebra.Group.Monoid use
-    AddCancelCommMonoid-to_add_left_cancel_monoid, AddCommMonoid,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddMonoid-to_add, AddMonoid-to_add_zero_class,
-    AddZeroClass-to_add_zero, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid-to_mul,
-    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup, MulOneClass-to_mul_one,
-    NPow-to_pow
 from mathlib.Algebra.Group.Pi.Basic use Pi-add_comm_group
 from mathlib.Algebra.Group.Prod use Prod-add_comm_monoid
 from mathlib.Algebra.Group.Semigroup use
-    AddCommSemigroup-to_add_comm_magma, AddLeftCancelSemigroup-to_is_left_cancel_add,
-    CommSemigroup-to_comm_magma, mul_comm
 from mathlib.Algebra.GroupWithZero.Action.Defs use
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action, DistribSMul-to_smul_zero_class
 from mathlib.Algebra.GroupWithZero.Basic use GroupWithZero-to_division_monoid
 from mathlib.Algebra.GroupWithZero.Defs use
-    CommGroupWithZero-to_comm_monoid_with_zero, CommMonoidWithZero-to_monoid_with_zero,
-    GroupWithZero-to_monoid_with_zero, MonoidWithZero-to_monoid,
-    MonoidWithZero-to_mul_zero_one_class, MulZeroClass-to_mul, MulZeroClass-to_zero,
-    MulZeroOneClass-to_mul_zero_class
 from mathlib.Algebra.GroupWithZero.Units.Basic use CommGroupWithZero-to_division_comm_monoid
 from mathlib.Algebra.Module.Defs use Module, Module-to_distrib_mul_action, Semiring-to_module
 from mathlib.Algebra.Module.LinearMap.Defs use
-    LinearMap-add_monoid_hom_class, LinearMap-coded, LinearMap-fun_like, LinearMap-fun_like-coe,
-    ◌→ₗ⟨◌⟩◌
 from mathlib.Algebra.Module.Pi use Pi-Function-has_module
 from mathlib.Algebra.Notation.Prod use Prod-has_smul
 from mathlib.Algebra.Order.Archimedean.Real.Basic use Real-floor_ring
 from mathlib.Algebra.Order.Field.Basic use inv-AntitoneOn-Ioi
 from mathlib.Algebra.Order.Floor.Defs use
-    FloorRing-to_floor_semiring, FloorSemiring-char_zero, FloorSemiring-zero_le_one_class
 from mathlib.Algebra.Order.Group.Unbundled.Abs use abs, ∣◌∣
 from mathlib.Algebra.Order.Group.Unbundled.Basic use sub-neg
 from mathlib.Algebra.Order.GroupWithZero.Basic use
-    MulPosStrictMono-to_mul_pos_mono, PosMulReflectLe-to_pos_mul_reflect_lt,
-    PosMulStrictMono-to_pos_mul_mono, inv_nonneg, pow-le-pow_left₀
 from mathlib.Algebra.Order.GroupWithZero.Defs use
-    PosMulStrictMono-to_pos_mul_reflect_le, mul-le-mul_of_nonneg_left
 from mathlib.Algebra.Order.Module.Defs use
-    IsOrderedModule-to_pos_smul_mono, IsOrderedRing-to_is_ordered_module,
-    IsStrictOrderedModule-to_pos_smul_strict_mono, IsStrictOrderedRing-to_is_strict_ordered_module
 from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
-    IsOrderedCancelAddMonoid-to_is_ordered_add_monoid
 from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-le-add
 from mathlib.Algebra.Order.Monoid.Unbundled.Defs use
-    AddLeftStrictMono-to_add_right_strict_mono,
-    IsLeftCancelAdd-add_left_strict_mono_of_add_left_mono
 from mathlib.Algebra.Order.Ring.Defs use
-    IsStrictOrderedRing-to_is_ordered_cancel_add_monoid, IsStrictOrderedRing-to_is_ordered_ring,
-    IsStrictOrderedRing-to_mul_pos_strict_mono, IsStrictOrderedRing-to_pos_mul_strict_mono
 from mathlib.Algebra.Order.ZeroLeOne use zero-le-one
 from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_semiring, CommRing-to_non_assoc_comm_ring, CommRing-to_non_unital_comm_ring,
-    CommRing-to_ring, CommSemiring-to_semiring, NonAssocCommRing-to_non_assoc_ring,
-    NonAssocRing-to_non_unital_non_assoc_ring, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalNonAssocRing-to_add_comm_group, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    Ring-to_semiring, Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring
 from mathlib.Algebra.Ring.Pi use Pi-comm_ring
-from mathlib.Analysis.CStarAlgebra.Classes use
-    CStarAlgebra-to_normed_ring, CommCStarAlgebra-to_cstar_algebra, Complex-comm_cstar_algebra
 from mathlib.Analysis.Complex.Basic use Complex-normed_field
 from mathlib.Analysis.Complex.Norm use Complex-has_norm, Complex-normed_add_comm_group
 from mathlib.Analysis.Convex.Basic use Convex, Convexᵖ
 from mathlib.Analysis.Convex.Function use ConcaveOn, ConvexOn
 from mathlib.Analysis.Convex.Mul use convex_on-pow
 from mathlib.Analysis.Convex.Segment use segment
+from mathlib.Analysis.CStarAlgebra.Classes use
 from mathlib.Analysis.InnerProductSpace.Basic use
-    Complex-inner_product_space, RcLike-inner_product_space, inner-add_left, inner-add_right
 from mathlib.Analysis.InnerProductSpace.Defs use
-    InnerProductSpace, InnerProductSpace-to_inner, InnerProductSpace-to_normed_space, inner,
-    ⟪◌，◌⟫_⟨◌⟩
 from mathlib.Analysis.InnerProductSpace.PiL2 use EuclideanSpace
 from mathlib.Analysis.LocallyConvex.WithSeminorms use
-    PolynormableSpace-continuous_smul, is_normable_space, polynormable_space_of_is_normable_space
 from mathlib.Analysis.Normed.Field.Basic use
-    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
-    NontriviallyNormedField-to_normed_field, NormedDivisionRing-to_metric_space,
-    NormedField-to_field, NormedField-to_normed_division_ring, Real-densely_normed_field
 from mathlib.Analysis.Normed.Group.Defs use
-    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group,
-    SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_norm,
-    SeminormedAddCommGroup-to_pseudo_metric_space, norm, ‖◌‖
 from mathlib.Analysis.Normed.Group.Real use Real-normed_add_comm_group
 from mathlib.Analysis.Normed.Group.Uniform use SeminormedAddCommGroup-to_is_topological_add_group
 from mathlib.Analysis.Normed.Lp.PiLp use PiLp-normed_add_comm_group
 from mathlib.Analysis.Normed.Lp.WithLp use WithLp-has_module
 from mathlib.Analysis.Normed.Module.Basic use
-    NormedAlgebra-to_algebra, NormedSpace, NormedSpace-to_module
 from mathlib.Analysis.Normed.Ring.Basic use NormedRing-to_seminormed_ring
 from mathlib.Analysis.RcLike.Basic use RcLike-to_densely_normed_field, Real-rc_like
 from mathlib.Analysis.Real.Sqrt use √◌
@@ -133,27 +844,19 @@ from mathlib.Base.Real.Cut use Real-coded
 from mathlib.Basic.Complex.Basic use Complex-coded, ℂ
 from mathlib.Basic.EnnReal.Basic use EnnReal-comm_semiring, fact_one_le_two_ennreal
 from mathlib.Basic.Real.Basic use
-    Real-field, Real-has_le, Real-has_lt, Real-has_max, Real-has_min, Real-is_strict_ordered_ring,
-    Real-lattice, Real-linear_order, Real-partial_order, Real-preorder, ℝ, 𝟘ℝ
 from mathlib.Basic.SetLike.Basic use SetLike-has_membership
 from mathlib.Core.Prelude use Nat-has_mod
 from mathlib.Data.Finset.Defs use Finset, Finset-set_like
 from mathlib.Data.Fintype.Defs use Fintype
 from mathlib.Data.Nat.Cast.Defs use
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddMonoidWithOne-to_nat_cast
 from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of, ◌''◌, ｛◌｝ˢ
 from mathlib.Data.Set.Operations use ◌×ˢ◌, ◌⁻¹'◌
 from mathlib.LinearAlgebra.Complex.Module.Complex use Real-smul' as Complex-Real-smul'
 from mathlib.Order.Defs.Lattice use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, SemilatticeInf-to_partial_order
 from mathlib.Order.Defs.PartialOrder use
-    PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, le_of_eq, le_trans, lt_of_le_of_lt
 from mathlib.Order.Lattice use distrib_lattice_of_linear_order
 from mathlib.Order.Monotone.Defs use AntitoneOn, MonotoneOn
 from mathlib.Prelude.Base use
-    Coded, El, SMul, ap, in_all, in_and, in_eq, obtain, out_and, out_eq, refl, subst, sym, Ω, ℕ, ∀ᵖ,
-    𝟘, 𝟙, -◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
 from mathlib.SolverAdapter.Calls use by_default, by_field, by_module, by_ring, terms, vectors
 from mathlib.SolverAdapter.Copies.NormedScalars use Complex-real_normed_algebra
 from mathlib.SolverAdapter.Search.Analysis use real_positivity
@@ -161,751 +864,48 @@ from mathlib.SolverAdapter.Search.Domains use domain_rules
 from mathlib.SolverAdapter.Search.Same use Is, Last, Late, is_eq
 from mathlib.SolverAdapter.Steps.Sets use in_set, out_set
 from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic use
-    ContinuousLinearMap-add_monoid_hom_class, ContinuousLinearMap-coded,
-    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ◌→L⟨◌⟩◌
 from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
 from mathlib.Topology.Defs.Basic use TopologicalSpace, closure, interior
 from mathlib.Topology.EMetricSpace.Defs use
-    EMetricSpace-to_pseudo_emetric_space, PseudoEMetricSpace-to_uniform_space
 from mathlib.Topology.MetricSpace.Basic use MetricSpace-to_emetric_space
 from mathlib.Topology.MetricSpace.Pseudo.Defs use
-    PseudoMetricSpace, PseudoMetricSpace-to_dist, ball, closed_ball, dist
 from mathlib.Topology.UniformSpace.Defs use UniformSpace-to_topological_space
-mod AntitoneOn where
-  pub from mathlib.Order.Monotone.Defs.AntitoneOn use «unfold»
-mod Complex where
-  pub from mathlib.Basic.Complex.Basic.Complex use add-im, add-re, im-of_real-mul, re-of_real-mul
-mod ConcaveOn where
-  pub from mathlib.Analysis.Convex.Function.ConcaveOn use
-      add, congr, fold, inf, neg, smul, sub, «unfold»
-mod ContinuousLinearMap where
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      map-smul
-mod Convex where
-  pub from mathlib.Algebra.Module.Defs.Convex use combo_self
-  pub from mathlib.Analysis.Convex.Basic.Convex use
-      empty, fold, i_inter, icc, ici, ico, iic, iio, inter, ioc, ioi, ioo, prod, segment, singleton,
-      u_icc, «unfold», univ
-  pub from mathlib.Analysis.Convex.Topology.Convex use closure, interior
-  pub from mathlib.Analysis.Normed.Module.Convex.Convex use ball, closed_ball
-  pub from mathlib.Analysis.Convex.Hull.Convex use convex_hull
-mod ConvexOn where
-  pub from mathlib.Analysis.Convex.Function.ConvexOn use
-      add, congr, fold, neg, smul, sub, sup, «unfold»
-  pub from mathlib.Analysis.Convex.Mul.ConvexOn use zpow
-  pub from mathlib.Analysis.Convex.SpecificFunctions.Basic.ConvexOn use exp, rpow
-  pub from mathlib.Analysis.Normed.Module.Convex.ConvexOn use univ-dist, univ-norm
-mod EqOn where
-  pub from mathlib.Data.Set.Operations.EqOn use fold
-mod Even where
-  pub from mathlib.Analysis.Convex.Mul.Even use ConvexOn-pow
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-add_distrib, sum_congr
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
-  pub from mathlib.Algebra.Order.BigOperators.Group.Finset.Finset use sum-le-sum
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use map-smul
-mod Monotone where
-  pub from mathlib.Order.Monotone.Defs.Monotone use monotone_on
-mod MonotoneOn where
-  pub from mathlib.Order.Monotone.Defs.MonotoneOn use fold, «unfold»
-
-mod Nat where
-  pub mod Even where
-    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use iff
-
-mod PiLp where
-  pub from mathlib.Analysis.Normed.Lp.PiLp.PiLp use add_apply, smul_apply
-
-mod Prod where
-  pub from mathlib.Core.Ext.Prod use ext
-
-mod Real where
-  pub from mathlib.Analysis.Complex.Exponential.Real use exp, exp-Monotone
-  pub from mathlib.Analysis.Convex.SpecificFunctions.Pow.Real use
-      ConcaveOn-rpow, StrictConcaveOn-sqrt
-  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt, sqrt-Monotone
-  pub from mathlib.Analysis.SpecialFunctions.Log.Basic.Real use StrictMonoOn-log, log
-  pub from mathlib.Analysis.SpecialFunctions.Log.NegMulLog.Real use ConvexOn-mul-log
-  pub from mathlib.Analysis.SpecialFunctions.Pow.Real.Real use
-      MonotoneOn-rpow-Ici_of_exponent_nonneg
-  pub from mathlib.Analysis.InnerProductSpace.Basic.Real use inner-smul_left, inner-smul_right
-
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use of_pred_forall
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem, mem-preimage, mem-univ
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ici, mem-Iio, mem-Ioi
-
-mod StarConvex where
-  pub from mathlib.Analysis.Convex.Star.StarConvex use fold, «unfold»
-
-mod StrictConcaveOn where
-  pub from mathlib.Analysis.Convex.Function.StrictConcaveOn use concave_on
-  pub from mathlib.Analysis.Convex.SpecificFunctions.Basic.StrictConcaveOn use log-Ioi
-
-mod StrictMonoOn where
-  pub from mathlib.Order.Monotone.Defs.StrictMonoOn use monotone_on
-
-mod Submodule where
-  pub from mathlib.Analysis.Convex.Basic.Submodule use convex
-
-mod _ {ℓ κ} {E : Type ℓ} {F : Type κ} ⦃mE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄ ⦃mF : AddCommMonoid F⦄
-    ⦃aF : SMul ℝ F⦄ where
-  -- `f` preserves `a • x + b • y` where `a + b ≡ 𝟙`.
-  pub record Affine (f : E → F) : Type (ℓ ⊔ κ) where
-    mix : (x y : E) (a b : ℝ) → a + b ≡ 𝟙 → f (a • x + b • y) ≡ a • f x + b • f y
-
-mod _ {ℓ} {E : Type ℓ} ⦃mE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄ where
-  pub affine_id : Affine λ (x : E). x
-  affine_id = record { mix = λ x y a b e. refl }
-
-  mod _ {f g : E → ℝ} (p : Affine f) (q : Affine g) where
-    pub affine_real_add : Affine λ x. f x + g x
-    affine_real_add = record {
-      mix = λ x y a b e. rw (p.mix x y a b e, q.mix x y a b e) (by_ring (reify terms) tt);
-    }
-
-    pub affine_real_sub : Affine λ x. f x - g x
-    affine_real_sub = record {
-      mix = λ x y a b e. rw (p.mix x y a b e, q.mix x y a b e) (by_ring (reify terms) tt);
-    }
-
-  pub affine_real_neg : {f : E → ℝ} → Affine f → Affine λ x. - f x
-  affine_real_neg p = record { mix = λ x y a b e. rw (p.mix x y a b e) (by_ring (reify terms) tt) }
-
-  mod _ {f : E → ℝ} {c : ℝ} (p : Affine f) where
-    pub affine_const-mul : Affine λ x. c * f x
-    affine_const-mul = record { mix = λ x y a b e. rw (p.mix x y a b e) (by_ring (reify terms) tt) }
-
-    pub affine_mul-const : Affine λ x. f x * c
-    affine_mul-const = record { mix = λ x y a b e. rw (p.mix x y a b e) (by_ring (reify terms) tt) }
-
-    pub affine_div-const : Affine λ x. f x / c
-    affine_div-const = record {
-      mix = λ x y a b e. rw (p.mix x y a b e) (by_field (reify terms) tt);
-    }
-
-  pub affine_sum {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ {u : Finset ι} {f : ι → E → ℝ}
-      → ((i : ι) → i ∈ u → Affine (f i))
-      → Affine λ x. ∑∈ u λ i. f i x
-  affine_sum p = record {
-    mix = λ x y a b e.
-        rw (Finset.smul-sum {r = a}, Finset.smul-sum {r = b}, ← Finset.sum-add_distrib)
-          (Finset.sum_congr refl λ i hi. (p i hi).mix x y a b e);
-  }
-
-  mod _ {f g : E → ℂ} (p : Affine f) (q : Affine g) where
-    pub affine_complex_add : Affine λ x. f x + g x
-    affine_complex_add = record {
-      mix = λ x y a b e. rw (p.mix x y a b e, q.mix x y a b e) (by_module ℝ (reify vectors) tt);
-    }
-
-    pub affine_complex_sub : Affine λ x. f x - g x
-    affine_complex_sub = record {
-      mix = λ x y a b e. rw (p.mix x y a b e, q.mix x y a b e) (by_module ℝ (reify vectors) tt);
-    }
-
-  pub affine_complex_mul : {f : E → ℂ} {c : ℂ} → Affine f → Affine λ x. c * f x
-  affine_complex_mul p = record {
-    mix = λ x y a b e. rw (p.mix x y a b e) (simp Complex-Real-smul' (by_ring (reify terms) tt));
-  }
-
-  mod _ {f : E → ℂ} (p : Affine f) where
-    pub affine_complex_neg : Affine λ x. - f x
-    affine_complex_neg = record {
-      mix = λ x y a b e. rw (p.mix x y a b e) (by_module ℝ (reify vectors) tt);
-    }
-
-    pub affine_re : Affine λ x. (f x).re
-    affine_re = record {
-      mix = λ x y a b e.
-          ap (λ (z : ℂ). z.re) (p.mix x y a b e)
-          ∙ rw (Complex.add-re, Complex-Real-smul', Complex-Real-smul', Complex.re-of_real-mul,
-                Complex.re-of_real-mul)
-              refl;
-    }
-
-    pub affine_im : Affine λ x. (f x).im
-    affine_im = record {
-      mix = λ x y a b e.
-          ap (λ (z : ℂ). z.im) (p.mix x y a b e)
-          ∙ rw (Complex.add-im, Complex-Real-smul', Complex-Real-smul', Complex.im-of_real-mul,
-                Complex.im-of_real-mul)
-              refl;
-    }
-
-  mod _ {κ} {F : Type κ} ⦃gF : AddCommGroup F⦄ ⦃mF : Module ℝ F⦄ where
-    pub affine_const : {c : F} ⦃cF : Coded F⦄ → Affine λ (x : E). c
-    affine_const {c} = record { mix = λ x y a b e. sym (Convex.combo_self e c) }
-
-    pub affine_add : {f g : E → F} ⦃cF : Coded F⦄ → Affine f → Affine g → Affine λ x. f x + g x
-    affine_add p q = record {
-      mix = λ x y a b e. rw (p.mix x y a b e, q.mix x y a b e) (by_module ℝ (reify vectors) tt);
-    }
-
-    pub affine_sub : {f g : E → F} ⦃cF : Coded F⦄ → Affine f → Affine g → Affine λ x. f x - g x
-    affine_sub p q = record {
-      mix = λ x y a b e. rw (p.mix x y a b e, q.mix x y a b e) (by_module ℝ (reify vectors) tt);
-    }
-
-    pub affine_neg : {f : E → F} ⦃cF : Coded F⦄ → Affine f → Affine λ x. - f x
-    affine_neg p = record {
-      mix = λ x y a b e. rw (p.mix x y a b e) (by_module ℝ (reify vectors) tt);
-    }
-
-    pub affine_smul : {c : ℝ} {f : E → F} ⦃cF : Coded F⦄ → Affine f → Affine λ x. c • f x
-    affine_smul p = record {
-      mix = λ x y a b e. rw (p.mix x y a b e) (by_module ℝ (reify vectors) tt);
-    }
-
-    pub affine_smul-const : {f : E → ℝ} {v : F} ⦃cF : Coded F⦄ → Affine f → Affine λ x. f x • v
-    affine_smul-const p = record {
-      mix = λ x y a b e. rw (p.mix x y a b e) (by_module ℝ (reify vectors) tt);
-    }
-
-  mod _ {κ μ} {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : AddCommMonoid F⦄ ⦃mF : Module ℝ F⦄ {G : Type μ}
-      ⦃cG : Coded G⦄ ⦃gG : AddCommMonoid G⦄ ⦃mG : Module ℝ G⦄ where
-    pub affine_linear : {L : F →ₗ⟨ ℝ ⟩ G} {f : E → F} → Affine f → Affine λ x. ⟦ L ⟧ (f x)
-    affine_linear {L} {f} p = record {
-      mix = λ x y a b e.
-          rw (p.mix x y a b e, map-add L, LinearMap.map-smul L a, LinearMap.map-smul L b) refl;
-    }
-
-    pub affine_continuous_linear :
-        ⦃tF : TopologicalSpace F⦄ ⦃tG : TopologicalSpace G⦄ {L : F →L⟨ ℝ ⟩ G} {f : E → F}
-        → Affine f
-        → Affine λ x. ⟦ L ⟧ (f x)
-    affine_continuous_linear {L} {f} p = record {
-      mix = λ x y a b e.
-          rw (p.mix x y a b e, map-add L, ContinuousLinearMap.map-smul L a,
-              ContinuousLinearMap.map-smul L b)
-            refl;
-    }
-
-  mod _ {κ} {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : AddCommMonoid F⦄ ⦃mF : Module ℝ F⦄ where
-    pub affine_form : {L : F →ₗ⟨ ℝ ⟩ ℝ} {f : E → F} → Affine f → Affine λ x. ⟦ L ⟧ (f x)
-    affine_form = affine_linear
-
-    pub affine_continuous_form :
-        ⦃tF : TopologicalSpace F⦄ {L : F →L⟨ ℝ ⟩ ℝ} {f : E → F} → Affine f → Affine λ x. ⟦ L ⟧ (f x)
-    affine_continuous_form = affine_continuous_linear
-
-  mod _ {κ} {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃iF : InnerProductSpace ℝ F⦄
-      {f : E → F} {v : F} (p : Affine f) where
-    pub affine_inner_right : Affine λ x. ⟪ v ， f x ⟫_⟨ ℝ ⟩
-    affine_inner_right = record {
-      mix = λ x y a b e.
-          rw (p.mix x y a b e, inner-add_right, Real.inner-smul_right, Real.inner-smul_right) refl;
-    }
-
-    pub affine_inner_left : Affine λ x. ⟪ f x ， v ⟫_⟨ ℝ ⟩
-    affine_inner_left = record {
-      mix = λ x y a b e.
-          rw (p.mix x y a b e, inner-add_left, Real.inner-smul_left, Real.inner-smul_left) refl;
-    }
-
--- On pairs the operations compute, whichever instances `i` and `k` the goal has.
-mod _ {ℓ κ} {F : Type ℓ} {G : Type κ} {i : AddCommMonoid (F × G)} {k : SMul ℝ (F × G)} where
-  abbrev mixture : (a b : ℝ) (x y : F × G) → F × G
-  mixture a b x y = let instance i' = i in let instance k' = k in a • x + b • y
-
-  pub affine_fst :
-      ⦃gF : AddCommMonoid F⦄ ⦃aF : SMul ℝ F⦄
-      ⦃e : Is {A = ℝ → ℝ → F × G → F × G → F}
-        (λ a b x y. a • x.0 + b • y.0)
-        λ a b x y. (mixture a b x y).0⦄
-      ⦃cF : Coded F⦄ ⦃cG : Coded G⦄
-      → Affine ⦃mE = i⦄ ⦃aE = k⦄ λ (p : F × G). p.0
-  affine_fst ⦃e⦄ = record { mix = λ x y a b _. sym (ap (λ h. h a b x y) (is_eq e)) }
-
-  pub affine_snd :
-      ⦃gG : AddCommMonoid G⦄ ⦃aG : SMul ℝ G⦄
-      ⦃e : Is {A = ℝ → ℝ → F × G → F × G → G}
-        (λ a b x y. a • x.1 + b • y.1)
-        λ a b x y. (mixture a b x y).1⦄
-      ⦃cF : Coded F⦄ ⦃cG : Coded G⦄
-      → Affine ⦃mE = i⦄ ⦃aE = k⦄ λ (p : F × G). p.1
-  affine_snd ⦃e⦄ = record { mix = λ x y a b _. sym (ap (λ h. h a b x y) (is_eq e)) }
-
-  pub affine_pair {μ} :
-      {E : Type μ} ⦃mE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄ {f : E → F} {g : E → G}
-      ⦃gF : AddCommMonoid F⦄ ⦃aF : SMul ℝ F⦄ ⦃gG : AddCommMonoid G⦄ ⦃aG : SMul ℝ G⦄
-      ⦃e : Is {A = ℝ → ℝ → F × G → F × G → F × G}
-        (λ a b x y. (a • x.0 + b • y.0, a • x.1 + b • y.1))
-        mixture⦄
-      ⦃cF : Coded F⦄ ⦃cG : Coded G⦄
-      → Affine f
-      → Affine g
-      → Affine {F = F × G} ⦃mF = i⦄ ⦃aF = k⦄ λ x. (f x, g x)
-  affine_pair {f} {g} ⦃e⦄ p q = record {
-    mix = λ x y a b h.
-        Prod.ext (p.mix x y a b h) (q.mix x y a b h)
-        ∙ ap (λ m. m a b (f x, g x) (f y, g y)) (is_eq e);
-  }
-
-mod _ {ℓ κ μ} {E : Type ℓ} {F : Type κ} {G : Type μ} ⦃mE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄ where
-  pub affine_first :
-      ⦃gF : AddCommMonoid F⦄ ⦃aF : SMul ℝ F⦄ {f : E → F × G} ⦃gG : AddCommMonoid G⦄ ⦃aG : SMul ℝ G⦄
-      ⦃cF : Coded F⦄ ⦃cG : Coded G⦄
-      → Affine f
-      → Affine λ x. (f x).0
-  affine_first p = record { mix = λ x y a b e. ap (λ (z : F × G). z.0) (p.mix x y a b e) }
-
-  pub affine_second :
-      ⦃gG : AddCommMonoid G⦄ ⦃aG : SMul ℝ G⦄ {f : E → F × G} ⦃gF : AddCommMonoid F⦄ ⦃aF : SMul ℝ F⦄
-      ⦃cF : Coded F⦄ ⦃cG : Coded G⦄
-      → Affine f
-      → Affine λ x. (f x).1
-  affine_second p = record { mix = λ x y a b e. ap (λ (z : F × G). z.1) (p.mix x y a b e) }
-
-mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {i : ι} where
-  pub affine_apply : Affine λ (v : ι → ℝ). v i
-  affine_apply = record { mix = λ x y a b e. refl }
-
-  pub affine_coordinate : ⦃fι : Fintype ι⦄ → Affine λ (v : EuclideanSpace ℝ ι). v.of_lp i
-  affine_coordinate = record {
-    mix = λ x y a b e.
-        rw (PiLp.add_apply _ (a • x) (b • y) i, PiLp.smul_apply _ a x i, PiLp.smul_apply _ b y i)
-          refl;
-  }
-
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃mE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄ where
-  mixed : {s : Set E} {x y : E} {a b : ℝ}
-      → Convex ℝ s
-      → x ∈ s
-      → y ∈ s
-      → 𝟘 ≤ a
-      → 𝟘 ≤ b
-      → a + b ≡ 𝟙
-      → a • x + b • y ∈ s
-  mixed h hx hy = StarConvex.unfold (Convex.unfold h _ hx) _ hy _ _
-
-mod _ {ℓ} {E : Type ℓ} ⦃mE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄ where
-  mod _ {κ} {F : Type κ} ⦃cE : Coded E⦄ ⦃cF : Coded F⦄ ⦃mF : AddCommMonoid F⦄ ⦃aF : SMul ℝ F⦄
-      {f : E → F} where
-    convex_along : {s : Set E} {t : Set F} {g : F → ℝ}
-        → ConvexOn ℝ t g
-        → Affine f
-        → Convex ℝ s
-        → ((x : E) → x ∈ s → f x ∈ t)
-        → ConvexOn ℝ s λ x. g (f x)
-    convex_along {g} h p k m = ConvexOn.fold (k,
-        λ x hx y hy a b ha hb e.
-          le_trans (le_of_eq (ap g (p.mix x y a b e)))
-            ((ConvexOn.unfold h).1 _ (m x hx) _ (m y hy) a b ha hb e))
-
-    pub convex_after : {s : Set E} {g : F → ℝ}
-        → ConvexOn ℝ Set.univ g
-        → Affine f
-        → Convex ℝ s
-        → ConvexOn ℝ s λ x. g (f x)
-    convex_after h p k = convex_along h p k λ x _. Set.mem-univ _
-
-    pub concave_after : {s : Set E} {g : F → ℝ}
-        → ConcaveOn ℝ Set.univ g
-        → Affine f
-        → Convex ℝ s
-        → ConcaveOn ℝ s λ x. g (f x)
-    concave_after {g} h p k = ConcaveOn.fold (k,
-        λ x hx y hy a b ha hb e.
-          le_trans ((ConcaveOn.unfold h).1 _ (Set.mem-univ _) _ (Set.mem-univ _) a b ha hb e)
-            (le_of_eq (sym (ap g (p.mix x y a b e)))))
-
-    pub convex_preimage : {t : Set F} → Affine f → Convex ℝ t → Convex ℝ (f ⁻¹' t)
-    convex_preimage {t} p h = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e.
-        Set.mem-preimage.1 (
-          subst (◌∈ t) (sym (p.mix x y a b e))
-            (mixed h (Set.mem-preimage.0 hx) (Set.mem-preimage.0 hy) ha hb e))
-
-    pub convex_mem : {t : Set F} → Affine f → Convex ℝ t → Convex ℝ (set_of λ x. f x ∈ᵖ t)
-    convex_mem {t} p h = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e.
-        in_set (subst (◌∈ t) (sym (p.mix x y a b e)) (mixed h (out_set hx) (out_set hy) ha hb e))
-
-    pub convex_image : {s : Set E} → Affine f → Convex ℝ s → Convex ℝ (f '' s)
-    convex_image {s} p h = Convex.fold λ u hu. StarConvex.fold λ v hv a b ha hb e.
-        obtain ((Set.mem-image f s u).0 hu) λ x hx. obtain ((Set.mem-image f s v).0 hv) λ y hy.
-          rw (← hx.1, ← hy.1, ← p.mix x y a b e)
-            (Set.mem-image_of_mem f (mixed h hx.0 hy.0 ha hb e))
-
-  mod _ {s : Set E} where
-    mod _ {f : E → ℝ} ⦃cE : Coded E⦄ where
-      pub convex_affine : Last → Affine f → Convex ℝ s → ConvexOn ℝ s f
-      convex_affine _ p k = ConvexOn.fold (k, λ x hx y hy a b ha hb e. le_of_eq (p.mix x y a b e))
-
-      pub concave_affine : Last → Affine f → Convex ℝ s → ConcaveOn ℝ s f
-      concave_affine _ p k =
-          ConcaveOn.fold (k, λ x hx y hy a b ha hb e. le_of_eq (sym (p.mix x y a b e)))
-
-      mod _ {t : Set ℝ} {g : ℝ → ℝ} where
-        convex_rising :
-            ConvexOn ℝ t g
-            → MonotoneOn g t
-            → ConvexOn ℝ s f
-            → ((x : E) → x ∈ s → f x ∈ t)
-            → ConvexOn ℝ s λ x. g (f x)
-        convex_rising h r p m = ConvexOn.fold ((ConvexOn.unfold p).0,
-            λ x hx y hy a b ha hb e.
-              le_trans
-                (MonotoneOn.unfold r _ (m _ (mixed (ConvexOn.unfold p).0 hx hy ha hb e)) _
-                  (mixed (ConvexOn.unfold h).0 (m x hx) (m y hy) ha hb e)
-                  ((ConvexOn.unfold p).1 x hx y hy a b ha hb e))
-                ((ConvexOn.unfold h).1 _ (m x hx) _ (m y hy) a b ha hb e))
-
-        convex_falling :
-            ConvexOn ℝ t g
-            → AntitoneOn g t
-            → ConcaveOn ℝ s f
-            → ((x : E) → x ∈ s → f x ∈ t)
-            → ConvexOn ℝ s λ x. g (f x)
-        convex_falling h r p m = ConvexOn.fold ((ConcaveOn.unfold p).0,
-            λ x hx y hy a b ha hb e.
-              le_trans
-                (AntitoneOn.unfold r _ (mixed (ConvexOn.unfold h).0 (m x hx) (m y hy) ha hb e) _
-                  (m _ (mixed (ConcaveOn.unfold p).0 hx hy ha hb e))
-                  ((ConcaveOn.unfold p).1 x hx y hy a b ha hb e))
-                ((ConvexOn.unfold h).1 _ (m x hx) _ (m y hy) a b ha hb e))
-
-        concave_rising :
-            ConcaveOn ℝ t g
-            → MonotoneOn g t
-            → ConcaveOn ℝ s f
-            → ((x : E) → x ∈ s → f x ∈ t)
-            → ConcaveOn ℝ s λ x. g (f x)
-        concave_rising h r p m = ConcaveOn.fold ((ConcaveOn.unfold p).0,
-            λ x hx y hy a b ha hb e.
-              le_trans ((ConcaveOn.unfold h).1 _ (m x hx) _ (m y hy) a b ha hb e) (
-                MonotoneOn.unfold r _ (mixed (ConcaveOn.unfold h).0 (m x hx) (m y hy) ha hb e) _
-                  (m _ (mixed (ConcaveOn.unfold p).0 hx hy ha hb e))
-                  ((ConcaveOn.unfold p).1 x hx y hy a b ha hb e)))
-
-      pub convex_neg : ConcaveOn ℝ s f → ConvexOn ℝ s λ x. - f x
-      convex_neg = ConcaveOn.neg
-
-      pub concave_neg : ConvexOn ℝ s f → ConcaveOn ℝ s λ x. - f x
-      concave_neg = ConvexOn.neg
-
-      pub convex_exp : ConvexOn ℝ s f → ConvexOn ℝ s λ x. Real.exp (f x)
-      convex_exp p =
-          convex_rising ConvexOn.exp (Monotone.monotone_on Real.exp-Monotone _) p
-            λ x _. Set.mem-univ _
-
-      pub convex_abs : Affine f → Convex ℝ s → ConvexOn ℝ s λ x. ∣ f x ∣
-      unfolding norm
-      convex_abs = convex_after (ConvexOn.univ-norm {E = ℝ})
-
-      pub convex_even : {n : ℕ} → n % 2 ≡ 0 → Affine f → Convex ℝ s → ConvexOn ℝ s λ x. f x ^ n
-      convex_even h = convex_after (Even.ConvexOn-pow (Nat.Even.iff.1 h))
-
-      pub convex_pow :
-          {n : ℕ} → ConvexOn ℝ s f → ((x : E) → x ∈ s → 𝟘 ≤ f x) → ConvexOn ℝ s λ x. f x ^ n
-      convex_pow {n} p m =
-          convex_rising (convex_on-pow n)
-            (MonotoneOn.fold λ a ha b _ h. pow-le-pow_left₀ (Set.mem-Ici.0 ha) h n) p
-            λ x hx. Set.mem-Ici.1 (m x hx)
-
-      pub convex_rpow :
-          {r : ℝ} → 𝟙 ≤ r → ConvexOn ℝ s f → ((x : E) → x ∈ s → 𝟘 ≤ f x) → ConvexOn ℝ s λ x. f x ^ r
-      convex_rpow h p m =
-          convex_rising (ConvexOn.rpow h)
-            (Real.MonotoneOn-rpow-Ici_of_exponent_nonneg (le_trans zero-le-one h)) p
-            λ x hx. Set.mem-Ici.1 (m x hx)
-
-      pub concave_rpow : {r : ℝ}
-          → 𝟘 ≤ r
-          → r ≤ 𝟙
-          → ConcaveOn ℝ s f
-          → ((x : E) → x ∈ s → 𝟘 ≤ f x)
-          → ConcaveOn ℝ s λ x. f x ^ r
-      concave_rpow h k p m =
-          concave_rising (Real.ConcaveOn-rpow h k) (Real.MonotoneOn-rpow-Ici_of_exponent_nonneg h) p
-            λ x hx. Set.mem-Ici.1 (m x hx)
-
-      pub concave_sqrt : ConcaveOn ℝ s f → ((x : E) → x ∈ s → 𝟘 ≤ f x) → ConcaveOn ℝ s λ x. √ (f x)
-      concave_sqrt p m =
-          concave_rising (StrictConcaveOn.concave_on Real.StrictConcaveOn-sqrt)
-            (Monotone.monotone_on Real.sqrt-Monotone _) p λ x hx. Set.mem-Ici.1 (m x hx)
-
-      pub concave_log :
-          ConcaveOn ℝ s f → ((x : E) → x ∈ s → 𝟘 < f x) → ConcaveOn ℝ s λ x. Real.log (f x)
-      concave_log p m =
-          concave_rising (StrictConcaveOn.concave_on StrictConcaveOn.log-Ioi)
-            (StrictMonoOn.monotone_on Real.StrictMonoOn-log) p λ x hx. Set.mem-Ioi.1 (m x hx)
-
-      pub convex_inv : ConcaveOn ℝ s f → ((x : E) → x ∈ s → 𝟘 < f x) → ConvexOn ℝ s λ x. f x ⁻¹
-      convex_inv p m =
-          convex_falling (simp zpow-neg-one at (ConvexOn.zpow {𝕜 = ℝ} (-# 1))) inv-AntitoneOn-Ioi p
-            λ x hx. Set.mem-Ioi.1 (m x hx)
-
-      pub convex_mul-log :
-          Affine f
-          → Convex ℝ s
-          → ((x : E) → x ∈ s → 𝟘 ≤ f x)
-          → ConvexOn ℝ s λ x. f x * Real.log (f x)
-      convex_mul-log p k m = convex_along Real.ConvexOn-mul-log p k λ x hx. Set.mem-Ici.1 (m x hx)
-
-      mod _ {c : ℝ} (h : 𝟘 ≤ c) where
-        pub convex_const-mul : ConvexOn ℝ s f → ConvexOn ℝ s λ x. c * f x
-        convex_const-mul = ConvexOn.smul h
-
-        pub concave_const-mul : ConcaveOn ℝ s f → ConcaveOn ℝ s λ x. c * f x
-        concave_const-mul = ConcaveOn.smul h
-
-        pub convex_mul-const : ConvexOn ℝ s f → ConvexOn ℝ s λ x. f x * c
-        convex_mul-const p = ConvexOn.congr (convex_const-mul p) (EqOn.fold λ x _. mul_comm c (f x))
-
-        pub concave_mul-const : ConcaveOn ℝ s f → ConcaveOn ℝ s λ x. f x * c
-        concave_mul-const p =
-            ConcaveOn.congr (concave_const-mul p) (EqOn.fold λ x _. mul_comm c (f x))
-
-      mod _ {c : ℝ} (h : 𝟘 ≤ c) where
-        pub convex_div-const : ConvexOn ℝ s f → ConvexOn ℝ s λ x. f x / c
-        convex_div-const p =
-            ConvexOn.congr (convex_mul-const (inv_nonneg.1 h) p)
-              (EqOn.fold λ x _. sym (div-eq-mul-inv (f x) c))
-
-        pub concave_div-const : ConcaveOn ℝ s f → ConcaveOn ℝ s λ x. f x / c
-        concave_div-const p =
-            ConcaveOn.congr (concave_mul-const (inv_nonneg.1 h) p)
-              (EqOn.fold λ x _. sym (div-eq-mul-inv (f x) c))
-
-    pub convex_const-div : {f : E → ℝ} {c : ℝ} ⦃cE : Coded E⦄
-        → 𝟘 ≤ c
-        → ConcaveOn ℝ s f
-        → ((x : E) → x ∈ s → 𝟘 < f x)
-        → ConvexOn ℝ s λ x. c / f x
-    convex_const-div {f} {c} h p m =
-        ConvexOn.congr (convex_const-mul h (convex_inv p m))
-          (EqOn.fold λ x _. sym (div-eq-mul-inv c (f x)))
-
-    mod _ {f g : E → ℝ} ⦃cE : Coded E⦄ where
-      pub convex_add : ConvexOn ℝ s f → ConvexOn ℝ s g → ConvexOn ℝ s λ x. f x + g x
-      convex_add = ConvexOn.add
-
-      pub concave_add : ConcaveOn ℝ s f → ConcaveOn ℝ s g → ConcaveOn ℝ s λ x. f x + g x
-      concave_add = ConcaveOn.add
-
-      pub convex_sub : ConvexOn ℝ s f → ConcaveOn ℝ s g → ConvexOn ℝ s λ x. f x - g x
-      convex_sub = ConvexOn.sub
-
-      pub concave_sub : ConcaveOn ℝ s f → ConvexOn ℝ s g → ConcaveOn ℝ s λ x. f x - g x
-      concave_sub = ConcaveOn.sub
-
-      pub convex_max : ConvexOn ℝ s f → ConvexOn ℝ s g → ConvexOn ℝ s λ x. f x ⊔ g x
-      convex_max = ConvexOn.sup
-
-      pub concave_min : ConcaveOn ℝ s f → ConcaveOn ℝ s g → ConcaveOn ℝ s λ x. f x ⊓ g x
-      concave_min = ConcaveOn.inf
-
-      pub convex_le_on :
-          ConvexOn ℝ s f → ConcaveOn ℝ s g → Convex ℝ (set_of λ x. x ∈ᵖ s ∧ᵖ f x ≤ᵖ g x)
-      convex_le_on p q = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e.
-          let u = out_and (out_set hx) in
-          let v = out_and (out_set hy) in
-          in_set (
-            in_and (mixed (ConvexOn.unfold p).0 u.0 v.0 ha hb e) (
-              le_trans ((ConvexOn.unfold p).1 x u.0 y v.0 a b ha hb e) (
-                le_trans
-                  (add-le-add (mul-le-mul_of_nonneg_left u.1 ha) (mul-le-mul_of_nonneg_left v.1 hb))
-                  ((ConcaveOn.unfold q).1 x u.0 y v.0 a b ha hb e))))
-
-    mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ {u : Finset ι} {f : ι → E → ℝ} ⦃cE : Coded E⦄ where
-      pub convex_finite_sum :
-          Convex ℝ s → ((i : ι) → i ∈ u → ConvexOn ℝ s (f i)) → ConvexOn ℝ s λ x. ∑∈ u λ i. f i x
-      convex_finite_sum k p = ConvexOn.fold (k,
-          λ x hx y hy a b ha hb e.
-            rw (Finset.smul-sum {r = a}, Finset.smul-sum {r = b}, ← Finset.sum-add_distrib)
-              (Finset.sum-le-sum λ i hi. (ConvexOn.unfold (p i hi)).1 x hx y hy a b ha hb e))
-
-      pub concave_finite_sum :
-          Convex ℝ s → ((i : ι) → i ∈ u → ConcaveOn ℝ s (f i)) → ConcaveOn ℝ s λ x. ∑∈ u λ i. f i x
-      concave_finite_sum k p = ConcaveOn.fold (k,
-          λ x hx y hy a b ha hb e.
-            rw (Finset.smul-sum {r = a}, Finset.smul-sum {r = b}, ← Finset.sum-add_distrib)
-              (Finset.sum-le-sum λ i hi. (ConcaveOn.unfold (p i hi)).1 x hx y hy a b ha hb e))
-
-    pub convex_complex_norm :
-        {f : E → ℂ} ⦃cE : Coded E⦄ → Affine f → Convex ℝ s → ConvexOn ℝ s λ x. ‖ f x ‖
-    convex_complex_norm = convex_after (ConvexOn.univ-norm {E = ℂ})
-
-    mod _ {κ} {F : Type κ} ⦃gF : NormedAddCommGroup F⦄ {f : E → F} ⦃cE : Coded E⦄ ⦃cF : Coded F⦄
-        ⦃nF : NormedSpace ℝ F⦄ where
-      pub convex_norm : Affine f → Convex ℝ s → ConvexOn ℝ s λ x. ‖ f x ‖
-      convex_norm = convex_after ConvexOn.univ-norm
-
-      pub convex_dist : {v : F} → Affine f → Convex ℝ s → ConvexOn ℝ s λ x. dist (f x) v
-      convex_dist {v} = convex_after (ConvexOn.univ-dist v)
-
-  mod _ {f g : E → ℝ} ⦃cE : Coded E⦄ where
-    pub convex_le :
-        ConvexOn ℝ Set.univ f → ConcaveOn ℝ Set.univ g → Convex ℝ (set_of λ x. f x ≤ᵖ g x)
-    convex_le p q = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e. in_set (
-        le_trans ((ConvexOn.unfold p).1 x (Set.mem-univ _) y (Set.mem-univ _) a b ha hb e) (
-          le_trans
-            (add-le-add (mul-le-mul_of_nonneg_left (out_set hx) ha)
-              (mul-le-mul_of_nonneg_left (out_set hy) hb))
-            ((ConcaveOn.unfold q).1 x (Set.mem-univ _) y (Set.mem-univ _) a b ha hb e)))
-
-    pub convex_lt :
-        ConvexOn ℝ Set.univ f → ConcaveOn ℝ Set.univ g → Convex ℝ (set_of λ x. f x <ᵖ g x)
-    convex_lt p q = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e.
-        in_set
-          let n =
-              mixed (Convex.iio 𝟘ℝ) (Set.mem-Iio.1 (sub-neg.1 (out_set hx)))
-                (Set.mem-Iio.1 (sub-neg.1 (out_set hy))) ha hb e in
-            sub-neg.0 (
-              lt_of_le_of_lt
-                ((ConvexOn.unfold (convex_sub p q)).1 x (Set.mem-univ _) y (Set.mem-univ _) a b ha
-                  hb e)
-                (Set.mem-Iio.0 n))
-
-    pub convex_eq : Affine f → Affine g → Convex ℝ (set_of λ x. f x ≡ᵖ g x)
-    convex_eq p q = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e. in_set (in_eq
-          (rw (p.mix x y a b e, q.mix x y a b e, out_eq (out_set hx), out_eq (out_set hy)) refl))
-
-  pub convex_and : {p q : E → Ω} ⦃cE : Coded E⦄
-      → Convex ℝ (set_of p)
-      → Convex ℝ (set_of q)
-      → Convex ℝ (set_of λ x. p x ∧ᵖ q x)
-  convex_and h k = Convex.fold λ x hx. StarConvex.fold λ y hy a b ha hb e. in_set (
-      in_and
-        (out_set
-          (mixed h (in_set (out_and (out_set hx)).0) (in_set (out_and (out_set hy)).0) ha hb e))
-        (out_set
-          (mixed k (in_set (out_and (out_set hx)).1) (in_set (out_and (out_set hy)).1) ha hb e)))
-
-  pub convex_forall {κ} : {ι : Type κ} ⦃cι : Coded ι⦄ {p : ι → E → Ω} ⦃cE : Coded E⦄
-      → ((i : ι) → Convex ℝ (set_of (p i)))
-      → Convex ℝ (set_of λ x. ∀ᵖ λ (i : ι). p i x)
-  convex_forall {p} h = rw (Set.of_pred_forall p) (Convex.i_inter h)
-
--- The goal has some instances `i` and `k`. These laws look a space up and ask that it gives the
--- same statement.
-mod _ {ℓ} {E : Type ℓ} {i : AddCommMonoid E} {k : SMul ℝ E} where
-  abbrev Hereᵖ : Set E → Ω
-  Hereᵖ s = Convexᵖ ℝ ⦃mE = i⦄ ⦃smul𝕜E = k⦄ s
-
-  mod _ {j : PseudoMetricSpace E} {a : E} {r : ℝ} ⦃gE : NormedAddCommGroup E⦄
-      ⦃nE : NormedSpace ℝ E⦄ where
-    pub ball_convex :
-        ⦃e : SameCode (Convexᵖ ℝ (ball a r)) (Hereᵖ (ball ⦃metα = j⦄ a r))⦄ ⦃cE : Coded E⦄
-        → El (Hereᵖ (ball ⦃metα = j⦄ a r))
-    ball_convex ⦃e⦄ = e.over (Convex.ball a r)
-
-    pub closed_ball_convex :
-        ⦃e : SameCode (Convexᵖ ℝ (closed_ball a r)) (Hereᵖ (closed_ball ⦃metα = j⦄ a r))⦄
-        ⦃cE : Coded E⦄
-        → El (Hereᵖ (closed_ball ⦃metα = j⦄ a r))
-    closed_ball_convex ⦃e⦄ = e.over (Convex.closed_ball a r)
-
-  mod _ {j : TopologicalSpace E} {s : Set E} ⦃gE : NormedAddCommGroup E⦄
-      ⦃nE : NormedSpace ℝ E⦄ where
-    pub closure_convex :
-        ⦃e : SameCode
-          (Convexᵖ ℝ s →ᵖ Convexᵖ ℝ (closure ⦃tX = gE.to_topological_space⦄ s))
-          (Hereᵖ s →ᵖ Hereᵖ (closure ⦃tX = j⦄ s))⦄
-        ⦃cE : Coded E⦄
-        → El (Hereᵖ s)
-        → El (Hereᵖ (closure ⦃tX = j⦄ s))
-    closure_convex ⦃e⦄ h = e.over (in_all Convex.closure) ⬝ h
-
-    pub interior_convex :
-        ⦃e : SameCode
-          (Convexᵖ ℝ s →ᵖ Convexᵖ ℝ (interior ⦃tX = gE.to_topological_space⦄ s))
-          (Hereᵖ s →ᵖ Hereᵖ (interior ⦃tX = j⦄ s))⦄
-        ⦃cE : Coded E⦄
-        → El (Hereᵖ s)
-        → El (Hereᵖ (interior ⦃tX = j⦄ s))
-    interior_convex ⦃e⦄ h = e.over (in_all Convex.interior) ⬝ h
-
-  pub singleton_convex :
-      {a : E} ⦃gE : AddCommGroup E⦄ ⦃nE : Module ℝ E⦄
-      ⦃e : SameCode (Convexᵖ ℝ ｛ a ｝ˢ) (Hereᵖ ｛ a ｝ˢ)⦄ ⦃cE : Coded E⦄
-      → El (Hereᵖ ｛ a ｝ˢ)
-  singleton_convex {a} ⦃e⦄ = e.over (Convex.singleton a)
-
-  pub segment_convex :
-      {a b : E} ⦃gE : AddCommGroup E⦄ ⦃nE : Module ℝ E⦄
-      ⦃e : SameCode (Convexᵖ ℝ (segment ℝ a b)) (Hereᵖ (segment ℝ ⦃mE = i⦄ ⦃smul𝕜E = k⦄ a b))⦄
-      ⦃cE : Coded E⦄
-      → El (Hereᵖ (segment ℝ ⦃mE = i⦄ ⦃smul𝕜E = k⦄ a b))
-  segment_convex {a} {b} ⦃e⦄ = e.over (Convex.segment a b)
-
-pub prod_convex {ℓ κ} :
-    {E : Type ℓ} {F : Type κ} {i : AddCommMonoid (E × F)} {k : SMul ℝ (E × F)} {s : Set E}
-    {t : Set F} ⦃cE : Coded E⦄ ⦃cF : Coded F⦄ ⦃gE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄
-    ⦃gF : AddCommMonoid F⦄ ⦃aF : SMul ℝ F⦄
-    ⦃e : SameCode (Convexᵖ ℝ (s ×ˢ t)) (Convexᵖ ℝ ⦃mE = i⦄ ⦃smul𝕜E = k⦄ (s ×ˢ t))⦄
-    → Convex ℝ s
-    → Convex ℝ t
-    → Convex ℝ ⦃mE = i⦄ ⦃smul𝕜E = k⦄ (s ×ˢ t)
-prod_convex ⦃e⦄ h k = e.over (Convex.prod h k)
-
 mod _ {s : Set ℝ} (h : Convex ℝ s) where
-  pub convex_bare_exp : ConvexOn ℝ s Real.exp
-  convex_bare_exp = convex_exp (convex_affine refl affine_id h)
-
-  pub concave_bare_log : ((x : ℝ) → x ∈ s → 𝟘 < x) → ConcaveOn ℝ s Real.log
-  concave_bare_log = concave_log (concave_affine refl affine_id h)
-
-  pub concave_bare_sqrt : ((x : ℝ) → x ∈ s → 𝟘 ≤ x) → ConcaveOn ℝ s Real.sqrt
-  concave_bare_sqrt = concave_sqrt (concave_affine refl affine_id h)
-
-  pub convex_bare_inv : ((x : ℝ) → x ∈ s → 𝟘 < x) → ConvexOn ℝ s ◌⁻¹
-  convex_bare_inv = convex_inv (concave_affine refl affine_id h)
-
-  pub convex_bare_abs : ConvexOn ℝ s abs
-  convex_bare_abs = convex_abs affine_id h
-
-pub convex_bare_complex_norm : {s : Set ℂ} → Convex ℝ s → ConvexOn ℝ s norm
-convex_bare_complex_norm = convex_complex_norm affine_id
-
-mod _ {ℓ} {E : Type ℓ} ⦃gE : NormedAddCommGroup E⦄ ⦃cE : Coded E⦄ where
-  pub convex_bare_norm : ⦃nE : NormedSpace ℝ E⦄ {s : Set E} → Convex ℝ s → ConvexOn ℝ s norm
-  convex_bare_norm = convex_norm affine_id
-
-  pub affine_bare_inner : ⦃iE : InnerProductSpace ℝ E⦄ {v : E} → Affine (inner ℝ v)
-  affine_bare_inner = affine_inner_right affine_id
-
-  pub affine_bare_form : ⦃nE : NormedSpace ℝ E⦄ {L : E →L⟨ ℝ ⟩ ℝ} → Affine ⟦ L ⟧
-  affine_bare_form = affine_continuous_form affine_id
-
-pub affine_bare_neg : Affine (-◌ {α = ℝ})
-affine_bare_neg = affine_real_neg affine_id
-
-pub affine_bare_const-add : {c : ℝ} → Affine (c +◌)
-affine_bare_const-add = affine_real_add affine_const affine_id
-
-pub affine_bare_const-mul : {c : ℝ} → Affine (c *◌)
-affine_bare_const-mul = affine_const-mul affine_id
-
--- An identity on purpose: the conclusion fits a function with no λ, and the premise has it under a
--- λ. `Late` makes `search` try it last.
+mod _ {ℓ κ μ} {E : Type ℓ} {F : Type κ} {G : Type μ} ⦃mE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄ where
+mod _ {ℓ κ} {E : Type ℓ} {F : Type κ} ⦃mE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄ ⦃mF : AddCommMonoid F⦄
+mod _ {ℓ κ} {F : Type ℓ} {G : Type κ} {i : AddCommMonoid (F × G)} {k : SMul ℝ (F × G)} where
+mod _ {ℓ} {E : Type ℓ} {i : AddCommMonoid E} {k : SMul ℝ E} where
+mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃mE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄ where
 mod _ {ℓ} {E : Type ℓ} ⦃gE : AddCommMonoid E⦄ ⦃mE : SMul ℝ E⦄ {s : Set E} ⦃l : Late⦄
-    {f : E → ℝ} where
-  pub convex_eta : (ConvexOn ℝ s λ x. f x) → ConvexOn ℝ s λ x. f x
-  convex_eta h = h
-
-  pub concave_eta : (ConcaveOn ℝ s λ x. f x) → ConcaveOn ℝ s λ x. f x
-  concave_eta h = h
-
+mod _ {ℓ} {E : Type ℓ} ⦃gE : NormedAddCommGroup E⦄ ⦃cE : Coded E⦄ where
+mod _ {ℓ} {E : Type ℓ} ⦃mE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄ where
+mod _ {ℓ} {E : Type ℓ} ⦃mE : AddCommMonoid E⦄ ⦃aE : SMul ℝ E⦄ where
+mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {i : ι} where
+mod AntitoneOn where
+mod Complex where
+mod ConcaveOn where
+mod ContinuousLinearMap where
+mod Convex where
+mod ConvexOn where
+mod EqOn where
+mod Even where
+mod Finset where
+mod LinearMap where
+mod Monotone where
+mod MonotoneOn where
+mod Nat where
+mod PiLp where
+mod Prod where
+mod Real where
+mod Set where
+mod StarConvex where
+mod StrictConcaveOn where
+mod StrictMonoOn where
+mod Submodule where
+prod_convex ⦃e⦄ h k = e.over (Convex.prod h k)
+pub affine_bare_const-add : {c : ℝ} → Affine (c +◌)
+pub affine_bare_const-mul : {c : ℝ} → Affine (c *◌)
+pub affine_bare_neg : Affine (-◌ {α = ℝ})
+pub convex_bare_complex_norm : {s : Set ℂ} → Convex ℝ s → ConvexOn ℝ s norm
+pub prod_convex {ℓ κ} :
 pub ruleset convexity = (Convex.univ, Convex.empty, singleton_convex, Convex.icc, Convex.ico,
-    Convex.ioc, Convex.ioo, Convex.ici, Convex.iic, Convex.ioi, Convex.iio, Convex.u_icc,
-    ball_convex, closed_ball_convex, Convex.inter, Convex.i_inter, prod_convex, interior_convex,
-    closure_convex, Convex.convex_hull, segment_convex, Submodule.convex, convex_preimage,
-    convex_image, convex_le_on, convex_and, convex_forall, convex_le, convex_lt, convex_eq,
-    convex_mem, convex_add, convex_sub, convex_neg, convex_const-mul, convex_mul-const,
-    convex_div-const, convex_const-div, convex_max, convex_finite_sum, convex_exp, convex_abs,
-    convex_even, convex_pow, convex_rpow, convex_inv, convex_mul-log, convex_complex_norm,
-    convex_norm, convex_dist, concave_add, concave_sub, concave_neg, concave_const-mul,
-    concave_mul-const, concave_div-const, concave_min, concave_finite_sum, concave_log,
-    concave_sqrt, concave_rpow, convex_bare_exp, concave_bare_log, concave_bare_sqrt,
-    convex_bare_inv, convex_bare_abs, convex_bare_complex_norm, convex_bare_norm, affine_bare_inner,
-    affine_bare_form, affine_bare_neg, affine_bare_const-add, affine_bare_const-mul, convex_eta,
-    concave_eta, convex_affine, concave_affine, affine_id, affine_const, affine_fst, affine_snd,
-    affine_apply, affine_coordinate, affine_real_add, affine_real_sub, affine_real_neg,
-    affine_const-mul, affine_mul-const, affine_div-const, affine_sum, affine_complex_add,
-    affine_complex_sub, affine_complex_neg, affine_complex_mul, affine_re, affine_im, affine_form,
-    affine_continuous_form, affine_linear, affine_continuous_linear, affine_inner_right,
-    affine_inner_left, affine_pair, affine_first, affine_second, affine_add, affine_sub, affine_neg,
-    affine_smul, affine_smul-const, real_positivity, domain_rules)

@@ -1,345 +1,345 @@
--- Copyright (c) 2021 Anne Baanen. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Anne Baanen
--- Modified by Anthropic, 2026-12-13
---
--- # The field of rational functions
---
--- Files in this folder define the field `K ⟮X⟯` of rational functions over a field `K`, show it is
--- the field of fractions of `K [X]` and provide the main results concerning it. This file contains
--- the basic definition.
---
--- For connections with Laurent Series, see `mathlib.RingTheory.LaurentSeries`.
---
--- ## Main definitions
--- We provide a set of recursion and induction principles:
--- - `RatFunc.lift_on`: define a function by mapping a fraction of polynomials `p / q` to `f p q`,
---   if `f` is well-defined in the sense that `p / q ≡ p' / q' → f p q ≡ f p' q'`.
--- - `RatFunc.lift_on'`: define a function by mapping a fraction of polynomials `p / q` to `f p q`,
---   if `f` is well-defined in the sense that `f (a * p) (a * q) ≡ f p' q'`.
--- - `RatFunc.induction_on` (in `mathlib.FieldTheory.RatFunc.Basic`): if `P` holds on `p / q` for
---   all polynomials `p q`, then `P` holds on all rational functions
---
--- ## Implementation notes
---
--- `RatFunc` is defined as a structure.
---
--- We need a couple of maps to set up the `Field` and `IsFractionRing` structure, namely
--- `RatFunc.of_fraction_ring`, `to_fraction_ring`, `RatFunc.mk` and
--- `RatFunc.to_fraction_ring_ring_equiv`.
---
--- There are separate lifts and maps of homomorphisms, to provide routes of lifting even when
--- the codomain is not a field or even an integral domain.
---
--- ## References
---
--- * [Kleiman, *Misconceptions about K_X*][kleiman1979]
--- * https://freedommathdance.blogspot.com/2012/11/misconceptions-about-kx.html
--- * https://stacks.math.columbia.edu/tag/01X1
 
-from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
-    mem-non_zero_divisors_iff_ne-zero, non_zero_divisors-ne-zero, ◌⁰
-use mathlib.Algebra.Polynomial.Basic.Polynomial
-from mathlib.Algebra.Ring.NonZeroDivisors use mul_cancel_left_coe-non_zero_divisors
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.Subtype
-from mathlib.GroupTheory.Congruence.Defs use Con-fun_like-coe
-from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-has_zero
-from mathlib.Instances.Parts.Ring use
-    basics, groups, localizations, polynomials, ring_homs, submonoids
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                ((mul_cancel_left_coe-non_zero_divisors {c = e}).0 he))
+                (FractionRing (K [X]))
+                (q, mem-non_zero_divisors_iff_ne-zero.1 hq))
+                of_fraction_ring to_fraction_ring₁ ≡ᵖ of_fraction_ring to_fraction_ring}
+                p
+                recode (lift_on-definition-wd f (recode H) {x = a} {y = c} {q = b} {q' = d})
+              (Injective.eq_iff (IsFractionRing.injective (K [X]) (FractionRing (K [X]))))))
+              (simp (mk-zero, ← Localization.mk-zero 𝟙, lift_on-of_fraction_ring-mk _ _ _ H, f0)))
+              (λ p q. f p q.0)
+              / ⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ q)
+              / ⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ q)
+              / ⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ q;
+              H a b.0 c d'.0 (Subtype.property b) (Subtype.property d')
+              in_refl {b = to_fraction_ring₂}))
+              IsLocalization.mk'
+              {motive = λ to_fraction_ring.
+              {to_fraction_ring₂ = to_fraction_ring₂}))
+              λ a c b d.
+              ⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ p
+              ⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ p
+              ⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ p
+            (rw (mk-coe_def y.0 y.1) at h)
+            (sym (FractionRing.mk-eq-div (K [X])) ∙ fun_ext⁻ (fun_ext⁻ Localization.mk-eq-mk' p) q)
+            (sym (fun_ext⁻ (fun_ext⁻ Localization.mk-eq-mk' y.0) y.1))
+            (λ a c b d' r. obtain (Localization.r_iff_exists.0 r) λ e he.
+            Eq.ndrec⁰ {a = to_fraction_ring₁}
+            Iff.trans IsLocalization.mk'-eq_iff_eq'
+            n d
+            of_fraction_ring-inj {to_fraction_ring₁ = to_fraction_ring₁}
+            recode (lift_on'-definition-wd f (recode H) {p = p} {q = q} {p' = p'} {q' = q'})
+            rw hq
+            λ h. mk_def_of_ne p hq ∙ h ∙ sym (mk_def_of_ne p' hq'))
+          (Iff.trans (Injective.eq_iff of_fraction_ring-Injective) (
+          (non_zero_divisors-ne-zero hq') h
+          (recode (
+          (recode (
+          (λ hq.
+          let h = pq y.0 y.1.0 (mem-non_zero_divisors_iff_ne-zero.0 (Subtype.property y.1)) in
+          subst (λ z. P (of_fraction_ring z))
+          to_fraction_ring =
+          λ (val, property). (mul_cancel_left_coe-non_zero_divisors {c = (val, property)}).0)
+          λ a c b d. recode (lift_on-definition-wd f (recode H) {x = a} {y = c} {q = b} {q' = d})
+          λ hq. simp (mk-eq-localization-mk _ hq, lift_on-of_fraction_ring-mk _ _ _ H)
+          ≡ lift_on x f λ p q p' q'.
+          ≡ Localization.lift_on x.to_fraction_ring
+          ≡ of_fraction_ring (
+          ≡ of_fraction_ring (
+          ≡ of_fraction_ring (
+          ≡ to_fraction_ring₁ ≡ᵖ to_fraction_ring₂
+        (f0 : (p : K [X]) → f p 𝟘 ≡ f 𝟘 𝟙)
+        (f0 : (p : K [X]) → f p 𝟘 ≡ f 𝟘 𝟙)
+        (H : (p q a : K [X]) → q ≢ 𝟘 → a ≢ 𝟘 → f (a * p) (a * q) ≐ f p q)
+        (H : (p q a : K [X]) → q ≢ 𝟘 → a ≢ 𝟘 → f (a * p) (a * q) ≐ f p q)
+        (H : (p q a : K [X]) → q ≢ 𝟘 → a ≢ 𝟘 → f (a * p) (a * q) ≐ f p q)
+        (H : (p q a : K [X]) → q ≢ 𝟘 → a ≢ 𝟘 → f (a * p) (a * q) ≡ f p q) {p q p' q' : K [X]}
+        (H : (p q a : K [X]) → q ≢ 𝟘 → a ≢ 𝟘 → f (a * p) (a * q) ≡ f p q) {p q p' q' : K [X]}
+        (H : (p q p' q' : K [X]) → q ∈ K [X] ⁰ → q' ∈ K [X] ⁰ → q' * p ≡ q * p' → f p q ≐ f p' q')
+        (H : (p q p' q' : K [X]) → q ∈ K [X] ⁰ → q' ∈ K [X] ⁰ → q' * p ≡ q * p' → f p q ≐ f p' q')
+        (H : (p q p' q' : K [X]) → q ∈ K [X] ⁰ → q' ∈ K [X] ⁰ → q' * p ≡ q * p' → f p q ≐ f p' q')
+        (H : (p q p' q' : K [X]) → q ∈ K [X] ⁰ → q' ∈ K [X] ⁰ → q' * p ≡ q * p' → f p q ≐ f p' q')
+        (H : (p q p' q' : K [X]) → q ∈ K [X] ⁰ → q' ∈ K [X] ⁰ → q' * p ≡ q * p' → f p q ≡ f p' q')
+        (H' : (p q p' q' : K [X]) → q ≢ 𝟘 → q' ≢ 𝟘 → q' * p ≡ q * p' → f p q ≡ f p' q')
+        (hq : q ∈ K [X] ⁰) (hq' : q' ∈ K [X] ⁰) (h : q' * p ≡ q * p')
+        (hq : q ≢ 𝟘) (hq' : q' ≢ 𝟘) (h : q' * p ≡ q * p')
+        (p : K [X]) → mk p 𝟙 ≡ of_fraction_ring (⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ p)
+        (pq : (p q : K [X]) → q ≢ 𝟘 → P (mk p q))
+        by_em (q ≡ 𝟘)
+        div-zero {G₀ = FractionRing (K [X])} _)
+        Eq.prop_intro
+        Iff.trans (λ h. sym (mk_def_of_ne p hq) ∙ h ∙ mk_def_of_ne p' hq',
+        let instance idomK = OreLocalization.division_ring {R = K [X]} in
+        lift_on-mk _ _ _ f0 λ p _ p' _. lift_on_condition_of_lift_on'_condition {f = f} (recode H))
+        lift_on_condition_of_lift_on'_condition H (non_zero_divisors-ne-zero hq)
+        lift_on_def (of_fraction_ring (Localization.mk n d)) f H
+        Localization.induction_on {p = λ y. P (of_fraction_ring y)} x.to_fraction_ring λ y.
+        Localization.lift_on x.to_fraction_ring (λ p q. f p q.0)
+        mk-eq-div' p q.0
+        mk_def_of_ne p hq
+        obtain (Localization.r_iff_exists.0 h)
+        recode (lift_on'-definition-wd f (recode H) {p = p} {q = q} {p' = p'} {q' = q'})
+        record {
+        rw (← IsLocalization.mk'-one {M = K [X] ⁰} (FractionRing (K [X])) p) (mk-coe_def p 𝟙)
+        sym (H p q q' hq hq') ∙ rw (h, mul_comm q' q) (H p' q' q hq' hq)
+        {P : K ⟮X⟯ → Type κ} ⦃mP : (a : K ⟮X⟯) → Mere (P a)⦄ (x : K ⟮X⟯)
+        {P : Type κ} ⦃cP : Coded P⦄ (f : K [X] → K [X] → P)
+        {P : Type κ} ⦃cP : Coded P⦄ (n : K [X]) (d : ↥ (K [X] ⁰)) (f : K [X] → K [X] → P)
+        {P : Type κ} ⦃cP : Coded P⦄ (p q : K [X]) (f : K [X] → K [X] → P)
+        {P : Type κ} ⦃cP : Coded P⦄ (p q : K [X]) (f : K [X] → K [X] → P)
+        {P : Type κ} ⦃cP : Coded P⦄ (x : K ⟮X⟯) (f : K [X] → K [X] → P)
+        {P : Type κ} ⦃cP : Coded P⦄ (x : K ⟮X⟯) (f : K [X] → K [X] → P)
+        {P : Type κ} ⦃cP : Coded P⦄ (x : K ⟮X⟯) (f : K [X] → K [X] → P)
+        {P : Type κ} ⦃cP : Coded P⦄ (x : K ⟮X⟯) (f : K [X] → K [X] → P)
+        {P : Type κ} ⦃cP : Coded P⦄ {f : K [X] → K [X] → P}
+        {p q p' q' : K [X]} (hq : q ≢ 𝟘) (hq' : q' ≢ 𝟘) → mk p q ≡ mk p' q' ↔ p * q' ≡ p' * q
+        {x y : K [X]} {q q' : ↥ (K [X] ⁰)} (h : El (⟦ Localization.r (K [X] ⁰) ⟧ (x, q) (y, q')))
+        }
+        → f p q ≡ f p' q'
+        → f p q ≡ f p' q'
+        → f x q.0 ≡ f y q'.0
+        → lift_on (mk p q) f H ≡ f p q
+        → lift_on (of_fraction_ring (Localization.mk n d)) f H ≡ f n d.0
+        → lift_on x f H
+        → lift_on' (mk p q) f H ≡ f p q
+        → lift_on' x f H
+        → mk p q
+        → mk p q
+        → mk p q
+        → mk p q ≡ of_fraction_ring (IsLocalization.mk' (FractionRing (K [X])) p (q, hq))
+        → mk p q ≡ of_fraction_ring (Localization.mk p (q, mem-non_zero_divisors_iff_ne-zero.1 hq))
+        → mk p q.0 ≡ of_fraction_ring (IsLocalization.mk' (FractionRing (K [X])) p q)
+        → of_fraction_ring to_fraction_ring₁ ≡ of_fraction_ring to_fraction_ring₂
+        → of_fraction_ring to_fraction_ring₁ ≡ᵖ of_fraction_ring to_fraction_ring₂
+        → P
+        → P
+        → P x
+        → to_fraction_ring₁ ≡ to_fraction_ring₂
+        ∙ ap of_fraction_ring
+        ∙ ap of_fraction_ring (sym (fun_ext⁻ (fun_ext⁻ Localization.mk-eq-mk' p) _))
+        ∙ Localization.lift_on-mk (λ a b. f a b.0)
+        ⦃domK : IsDomain K⦄ {P : Type κ} ⦃cP : Coded P⦄ (f : K [X] → K [X] → P)
+      induction_on, lift_on, lift_on-mk, mk, r, r_iff_exists
+    --
+    --
+    --
+    --
+    --
+    --
+    -- ### Constructing `RatFunc`s and their induction principles
+    -- `algebra_map`.
+    -- `f (a * p) (a * q) ≡ f p q`, then we can find a value of `P` for all elements of `K ⟮X⟯` by
+    -- `f p q ≡ f p' q'` for all `p q p' q'` such that `q' * p ≡ q * p'` where both `q` and `q'` are
+    -- `lift_on (p / q) f _ ≡ f p q`.
+    -- `mk p q` is `p / q` as a rational function.
+    -- `x : K ⟮X⟯`, it suffices to provide a constructor `f : (p q : K [X]) → P` and a proof that
+    -- although many usages of `lift_on'` assume `f p 𝟘 ≡ f 𝟘 𝟙`.
+    -- If `q ≡ 𝟘`, then `mk` returns 0.
+    -- If considering `K` as an integral domain, this is the same as saying that
+    -- Induction principle for `K ⟮X⟯`: if `f p q : P (mk p q)` for all `p q`,
+    -- Non-dependent recursion principle for `K ⟮X⟯`: if `f p q : P` for all `p q`, such that
+    -- Non-dependent recursion principle for `K ⟮X⟯`: To construct a term of `P : Type κ` out of
+    -- not zero divisors, stated as `q ∈ K [X] ⁰`, `q' ∈ K [X] ⁰`.
+    -- of `{p q a : K [X]} (hq : q ≢ 𝟘) (ha : a ≢ 𝟘) → f (a * p) (a * q) ≡ f p q`.
+    -- See also `RatFunc.induction_on`, which is a recursion principle defined in terms of
+    -- setting the value at p / q to be f p q.
+    -- The value of `f p 𝟘` for any `p` is never used and in principle this may be anything,
+    -- then `P` holds on all elements of `K ⟮X⟯`.
+    -- This is an auxiliary definition used to define an `Algebra` structure on `RatFunc`.
+    -- we construct a value of `P` for such elements of `K ⟮X⟯` by setting
+    -- When `IsDomain K`, one can use `RatFunc.lift_on'`, which has the stronger requirement
+    abbrev pub of_fraction_ring : (to_fraction_ring : FractionRing (K [X])) → RatFunc K
     AddCancelMonoid-to_is_cancel_add, AddGroup-to_add_cancel_monoid, AddGroupWithOne-to_add_group,
     Algebra-id, CommMonoid-to_monoid, CommMonoidWithZero-to_monoid_with_zero, CommRing,
+    basics, groups, localizations, polynomials, ring_homs, submonoids
+    coded = hlevel (codes, Polynomial.coded, OreLocalization.coded)
+    Coded, El, Mere, ap, by_em, codes, fun_ext⁻, in_refl, obtain, recode, refl, subst, sym, 𝟘, 𝟙,
     CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring,
     CommRing-to_ring, CommSemiring-to_comm_monoid_with_zero, CommSemiring-to_semiring,
     Distrib-to_mul, DivisionRing-to_div_inv_monoid, IsDomain, IsDomain-to_no_zero_divisors,
+    div-zero, map-zero, mul_comm, ◌[X]
+    induction_on' {P} x pq =
+    instance pub coded : Coded (RatFunc K)
     IsDomain-to_nontrivial, Monoid-to_mul_action, Monoid-to_mul_one_class,
+    lift_on x f H =
+    lift_on' x f H = lift_on x f λ p q p' q'.
+    lift_on'-definition-wd f H hq hq' h =
+    lift_on'-mk p q f f0 H = rw (lift_on'_def,
+    lift_on'_def x f H = refl
+    lift_on-definition-wd f H {x} {y} {q} {q'} h = H x q.0 y q'.0 q.1 q'.1 (
+    lift_on-mk p q f f0 H' H =
+    lift_on-of_fraction_ring-mk n d f H =
+    lift_on_condition_of_lift_on'_condition H {p} {q} {p'} {q'} hq hq' h =
+    lift_on_def x f H = refl
+    mem-non_zero_divisors_iff_ne-zero, non_zero_divisors-ne-zero, ◌⁰
+    mk p q =
+    mk-coe_def p q =
+    mk-eq-div' p q = mk_def _ _
+    mk-eq-localization-mk p hq =
+    mk-eq-mk {p} {p'} hq hq' =
+    mk-one' p =
+    mk-zero p = rw (mk-eq-div', map-zero (algebra_map (K [X]) (FractionRing (K [X]))),
+    mk_def p q = refl
+    mk_def_of_mem p hq = mk-coe_def _ _
+    mk_def_of_ne p hq = mk_def_of_mem p (mem-non_zero_divisors_iff_ne-zero.1 hq)
     MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
     NonUnitalNonAssocCommSemiring-to_comm_magma, Ring-to_add_group_with_one,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, algebra_map, distrib_of_semiring,
-    div-zero, map-zero, mul_comm, ◌[X]
-from mathlib.Prelude.Base use
-    Coded, El, Mere, ap, by_em, codes, fun_ext⁻, in_refl, obtain, recode, refl, subst, sym, 𝟘, 𝟙,
-    ↥◌, ◌*◌, ◌/◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Injective
-use mathlib.RingTheory.Localization.Defs.IsLocalization
-from mathlib.RingTheory.Localization.FractionRing use FractionRing
-use mathlib.RingTheory.Localization.FractionRing.FractionRing
-use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
-from mathlib.RingTheory.OreLocalization.NonZeroDivisors use OreLocalization-group_with_zero
-from mathlib.RingTheory.OreLocalization.Ring use
+    of_fraction_ring to_fraction_ring = record { to_fraction_ring = to_fraction_ring }
+    of_fraction_ring-inj : {to_fraction_ring₁ to_fraction_ring₂ : FractionRing (K [X])}
+    of_fraction_ring-inj h i = (h i).to_fraction_ring
+    of_fraction_ring-inj_eq to_fraction_ring₁ to_fraction_ring₂ =
+    of_fraction_ring-Injective = Injective.fold λ a b. ap λ (r : K ⟮X⟯). r.to_fraction_ring
     OreLocalization-comm_ring, OreLocalization-division_ring
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Eq where
+    pub induction_on' {κ} :
+    pub lift_on'-definition-wd {κ} :
+    pub lift_on'-mk {κ} :
+    pub lift_on'_def {κ} :
+    pub lift_on-definition-wd {κ} :
+    pub lift_on-mk {κ} :
+    pub lift_on-of_fraction_ring-mk {κ} :
+    pub lift_on_condition_of_lift_on'_condition {κ} :
+    pub lift_on_def {κ} :
+    pub mk-coe_def : (p : K [X]) (q : ↥ (K [X] ⁰))
+    pub mk-eq-div' : (p q : K [X])
+    pub mk-eq-localization-mk : (p : K [X]) {q : K [X]} (hq : q ≢ 𝟘)
+    pub mk-eq-mk :
+    pub mk-one' :
+    pub mk-zero : (p : K [X]) → mk p 𝟘 ≡ of_fraction_ring 𝟘
+    pub mk_def : (p q : K [X])
+    pub mk_def_of_mem : (p : K [X]) {q : K [X]} (hq : q ∈ K [X] ⁰)
+    pub mk_def_of_ne : (p : K [X]) {q : K [X]} (hq : q ≢ 𝟘)
+    pub of_fraction_ring-inj_eq : (to_fraction_ring₁ to_fraction_ring₂ : FractionRing (K [X]))
+    pub of_fraction_ring-Injective : Injective (of_fraction_ring {K = K})
+    pub to_fraction_ring-Injective : Injective λ (a : K ⟮X⟯). a.to_fraction_ring
+    pub to_fraction_ring_inj : {x y : K ⟮X⟯} → x.to_fraction_ring ≡ y.to_fraction_ring ↔ x ≡ y
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, algebra_map, distrib_of_semiring,
+    to_fraction_ring-Injective = Injective.fold λ a b e. ap of_fraction_ring e
+    to_fraction_ring_inj = grind (to_fraction_ring-Injective, Injective.eq_iff)
+    unfoldable pub lift_on {κ} :
+    unfoldable pub lift_on' {κ} :
+    unfoldable pub mk : (p q : K [X]) → K ⟮X⟯
+    unfolding lift_on
+    unfolding lift_on'
+    unfolding mk
+    ↥◌, ◌*◌, ◌/◌, ◌↔◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+  -- the underlying element of the fraction ring of the polynomial ring
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ where
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ where
+  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ ⦃domK : IsDomain K⦄ where
   pub from mathlib.Base.Primitives.Eq use ndrec⁰
   pub from mathlib.Core.Core.Eq use prop_intro
-mod Localization where
   pub from mathlib.GroupTheory.MonoidLocalization.Basic.Localization use
-      induction_on, lift_on, lift_on-mk, mk, r, r_iff_exists
   pub from mathlib.GroupTheory.MonoidLocalization.MonoidWithZero.Localization use mk-zero
-  pub from mathlib.RingTheory.Localization.Defs.Localization use mk-eq-mk'
-mod OreLocalization where
   pub from mathlib.GroupTheory.OreLocalization.Basic.OreLocalization use coded
+  pub from mathlib.RingTheory.Localization.Defs.Localization use mk-eq-mk'
   pub from mathlib.RingTheory.OreLocalization.Ring.OreLocalization use division_ring
-
--- `RatFunc K` is K(X), the field of rational functions over `K`.
+  pub to_fraction_ring : FractionRing (K [X])
 --
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   all polynomials `p q`, then `P` holds on all rational functions
+--   if `f` is well-defined in the sense that `f (a * p) (a * q) ≡ f p' q'`.
+--   if `f` is well-defined in the sense that `p / q ≡ p' / q' → f p q ≡ f p' q'`.
+-- # The field of rational functions
+-- ## Implementation notes
+-- ## Main definitions
+-- ## References
+-- * [Kleiman, *Misconceptions about K_X*][kleiman1979]
+-- * https://freedommathdance.blogspot.com/2012/11/misconceptions-about-kx.html
+-- * https://stacks.math.columbia.edu/tag/01X1
+-- - `RatFunc.induction_on` (in `mathlib.FieldTheory.RatFunc.Basic`): if `P` holds on `p / q` for
+-- - `RatFunc.lift_on'`: define a function by mapping a fraction of polynomials `p / q` to `f p q`,
+-- - `RatFunc.lift_on`: define a function by mapping a fraction of polynomials `p / q` to `f p q`,
+-- `RatFunc K` is K(X), the field of rational functions over `K`.
+-- `RatFunc.of_fraction_ring`, `to_fraction_ring`, `RatFunc.mk` and
+-- `RatFunc.to_fraction_ring_ring_equiv`.
+-- `RatFunc` is defined as a structure.
+-- Authors: Anne Baanen
+-- Copyright (c) 2021 Anne Baanen. All rights reserved.
+-- especially `FractionRing (K [X])`, are given by `IsLocalization.alg_equiv`.
+-- Files in this folder define the field `K ⟮X⟯` of rational functions over a field `K`, show it is
+-- For connections with Laurent Series, see `mathlib.RingTheory.LaurentSeries`.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- the basic definition.
+-- the codomain is not a field or even an integral domain.
+-- the field of fractions of `K [X]` and provide the main results concerning it. This file contains
 -- The inclusion of polynomials into `RatFunc` is `algebra_map (K [X]) (K ⟮X⟯)`,
 -- the maps between `K ⟮X⟯` and another field of fractions of `K [X]`,
--- especially `FractionRing (K [X])`, are given by `IsLocalization.alg_equiv`.
-pub record RatFunc {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ : Type ℓ where
-  -- the underlying element of the fraction ring of the polynomial ring
-  pub to_fraction_ring : FractionRing (K [X])
-
-pub mod RatFunc where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ where
-    instance pub coded : Coded (RatFunc K)
-    coded = hlevel (codes, Polynomial.coded, OreLocalization.coded)
-
-    abbrev pub of_fraction_ring : (to_fraction_ring : FractionRing (K [X])) → RatFunc K
-    of_fraction_ring to_fraction_ring = record { to_fraction_ring = to_fraction_ring }
-
-pub from RatFunc use coded as RatFunc-coded
-
-infixl 1024 ◌⟮X⟯
-abbrev pub ◌⟮X⟯ {ℓ} : (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ → Type ℓ
-◌⟮X⟯ K = RatFunc K
-
-pub mod RatFunc where
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ where
-    pub lift_on-definition-wd {κ} :
-        {P : Type κ} ⦃cP : Coded P⦄ (f : K [X] → K [X] → P)
-        (H : (p q p' q' : K [X]) → q ∈ K [X] ⁰ → q' ∈ K [X] ⁰ → q' * p ≡ q * p' → f p q ≡ f p' q')
-        {x y : K [X]} {q q' : ↥ (K [X] ⁰)} (h : El (⟦ Localization.r (K [X] ⁰) ⟧ (x, q) (y, q')))
-        → f x q.0 ≡ f y q'.0
-    lift_on-definition-wd f H {x} {y} {q} {q'} h = H x q.0 y q'.0 q.1 q'.1 (
-        obtain (Localization.r_iff_exists.0 h)
-          λ (val, property). (mul_cancel_left_coe-non_zero_divisors {c = (val, property)}).0)
-
-    pub lift_on_condition_of_lift_on'_condition {κ} :
-        {P : Type κ} ⦃cP : Coded P⦄ {f : K [X] → K [X] → P}
-        (H : (p q a : K [X]) → q ≢ 𝟘 → a ≢ 𝟘 → f (a * p) (a * q) ≡ f p q) {p q p' q' : K [X]}
-        (hq : q ≢ 𝟘) (hq' : q' ≢ 𝟘) (h : q' * p ≡ q * p')
-        → f p q ≡ f p' q'
-    lift_on_condition_of_lift_on'_condition H {p} {q} {p'} {q'} hq hq' h =
-        sym (H p q q' hq hq') ∙ rw (h, mul_comm q' q) (H p' q' q hq' hq)
-
-    pub lift_on'-definition-wd {κ} :
-        ⦃domK : IsDomain K⦄ {P : Type κ} ⦃cP : Coded P⦄ (f : K [X] → K [X] → P)
-        (H : (p q a : K [X]) → q ≢ 𝟘 → a ≢ 𝟘 → f (a * p) (a * q) ≡ f p q) {p q p' q' : K [X]}
-        (hq : q ∈ K [X] ⁰) (hq' : q' ∈ K [X] ⁰) (h : q' * p ≡ q * p')
-        → f p q ≡ f p' q'
-    lift_on'-definition-wd f H hq hq' h =
-        lift_on_condition_of_lift_on'_condition H (non_zero_divisors-ne-zero hq)
-          (non_zero_divisors-ne-zero hq') h
-
-    -- Non-dependent recursion principle for `K ⟮X⟯`: To construct a term of `P : Type κ` out of
-    -- `x : K ⟮X⟯`, it suffices to provide a constructor `f : (p q : K [X]) → P` and a proof that
-    -- `f p q ≡ f p' q'` for all `p q p' q'` such that `q' * p ≡ q * p'` where both `q` and `q'` are
-    -- not zero divisors, stated as `q ∈ K [X] ⁰`, `q' ∈ K [X] ⁰`.
-    --
-    -- If considering `K` as an integral domain, this is the same as saying that
-    -- we construct a value of `P` for such elements of `K ⟮X⟯` by setting
-    -- `lift_on (p / q) f _ ≡ f p q`.
-    --
-    -- When `IsDomain K`, one can use `RatFunc.lift_on'`, which has the stronger requirement
-    -- of `{p q a : K [X]} (hq : q ≢ 𝟘) (ha : a ≢ 𝟘) → f (a * p) (a * q) ≡ f p q`.
-    unfoldable pub lift_on {κ} :
-        {P : Type κ} ⦃cP : Coded P⦄ (x : K ⟮X⟯) (f : K [X] → K [X] → P)
-        (H : (p q p' q' : K [X]) → q ∈ K [X] ⁰ → q' ∈ K [X] ⁰ → q' * p ≡ q * p' → f p q ≐ f p' q')
-        → P
-    lift_on x f H =
-        Localization.lift_on x.to_fraction_ring (λ p q. f p q.0)
-          λ a c b d. recode (lift_on-definition-wd f (recode H) {x = a} {y = c} {q = b} {q' = d})
-
-    of_fraction_ring-inj : {to_fraction_ring₁ to_fraction_ring₂ : FractionRing (K [X])}
-        → of_fraction_ring to_fraction_ring₁ ≡ of_fraction_ring to_fraction_ring₂
-        → to_fraction_ring₁ ≡ to_fraction_ring₂
-    of_fraction_ring-inj h i = (h i).to_fraction_ring
-
-    pub of_fraction_ring-inj_eq : (to_fraction_ring₁ to_fraction_ring₂ : FractionRing (K [X]))
-        → of_fraction_ring to_fraction_ring₁ ≡ᵖ of_fraction_ring to_fraction_ring₂
-          ≡ to_fraction_ring₁ ≡ᵖ to_fraction_ring₂
-    of_fraction_ring-inj_eq to_fraction_ring₁ to_fraction_ring₂ =
-        Eq.prop_intro
-          (recode (
-            of_fraction_ring-inj {to_fraction_ring₁ = to_fraction_ring₁}
-              {to_fraction_ring₂ = to_fraction_ring₂}))
-          (recode (
-            Eq.ndrec⁰ {a = to_fraction_ring₁}
-              {motive = λ to_fraction_ring.
-                of_fraction_ring to_fraction_ring₁ ≡ᵖ of_fraction_ring to_fraction_ring}
-              in_refl {b = to_fraction_ring₂}))
-
-    -- ### Constructing `RatFunc`s and their induction principles
-
-    pub of_fraction_ring-Injective : Injective (of_fraction_ring {K = K})
-    of_fraction_ring-Injective = Injective.fold λ a b. ap λ (r : K ⟮X⟯). r.to_fraction_ring
-
-    pub to_fraction_ring-Injective : Injective λ (a : K ⟮X⟯). a.to_fraction_ring
-    to_fraction_ring-Injective = Injective.fold λ a b e. ap of_fraction_ring e
-
-    pub to_fraction_ring_inj : {x y : K ⟮X⟯} → x.to_fraction_ring ≡ y.to_fraction_ring ↔ x ≡ y
-    to_fraction_ring_inj = grind (to_fraction_ring-Injective, Injective.eq_iff)
-
-    pub lift_on_def {κ} :
-        {P : Type κ} ⦃cP : Coded P⦄ (x : K ⟮X⟯) (f : K [X] → K [X] → P)
-        (H : (p q p' q' : K [X]) → q ∈ K [X] ⁰ → q' ∈ K [X] ⁰ → q' * p ≡ q * p' → f p q ≐ f p' q')
-        → lift_on x f H
-          ≡ Localization.lift_on x.to_fraction_ring
-              (λ p q. f p q.0)
-              λ a c b d.
-                recode (lift_on-definition-wd f (recode H) {x = a} {y = c} {q = b} {q' = d})
-    unfolding lift_on
-    lift_on_def x f H = refl
-
-    pub lift_on-of_fraction_ring-mk {κ} :
-        {P : Type κ} ⦃cP : Coded P⦄ (n : K [X]) (d : ↥ (K [X] ⁰)) (f : K [X] → K [X] → P)
-        (H : (p q p' q' : K [X]) → q ∈ K [X] ⁰ → q' ∈ K [X] ⁰ → q' * p ≡ q * p' → f p q ≐ f p' q')
-        → lift_on (of_fraction_ring (Localization.mk n d)) f H ≡ f n d.0
-    lift_on-of_fraction_ring-mk n d f H =
-        lift_on_def (of_fraction_ring (Localization.mk n d)) f H
-        ∙ Localization.lift_on-mk (λ a b. f a b.0)
-            (λ a c b d' r. obtain (Localization.r_iff_exists.0 r) λ e he.
-              H a b.0 c d'.0 (Subtype.property b) (Subtype.property d')
-                ((mul_cancel_left_coe-non_zero_divisors {c = e}).0 he))
-            n d
-
-  mod _ {ℓ} {K : Type ℓ} ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ ⦃domK : IsDomain K⦄ where
-    -- `mk p q` is `p / q` as a rational function.
-    --
-    -- If `q ≡ 𝟘`, then `mk` returns 0.
-    --
-    -- This is an auxiliary definition used to define an `Algebra` structure on `RatFunc`.
-    unfoldable pub mk : (p q : K [X]) → K ⟮X⟯
-    mk p q =
-        let instance idomK = OreLocalization.division_ring {R = K [X]} in
-        record {
-          to_fraction_ring =
-              ⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ p
-              / ⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ q;
-        }
-
-    pub mk_def : (p q : K [X])
-        → mk p q
-          ≡ of_fraction_ring (
-              ⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ p
-              / ⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ q)
-    unfolding mk
-    mk_def p q = refl
-
-    pub mk-eq-div' : (p q : K [X])
-        → mk p q
-          ≡ of_fraction_ring (
-              ⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ p
-              / ⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ q)
-    mk-eq-div' p q = mk_def _ _
-
-    pub mk-zero : (p : K [X]) → mk p 𝟘 ≡ of_fraction_ring 𝟘
-    mk-zero p = rw (mk-eq-div', map-zero (algebra_map (K [X]) (FractionRing (K [X]))),
-        div-zero {G₀ = FractionRing (K [X])} _)
-
-    pub mk-coe_def : (p : K [X]) (q : ↥ (K [X] ⁰))
-        → mk p q.0 ≡ of_fraction_ring (IsLocalization.mk' (FractionRing (K [X])) p q)
-    mk-coe_def p q =
-        mk-eq-div' p q.0
-        ∙ ap of_fraction_ring
-            (sym (FractionRing.mk-eq-div (K [X])) ∙ fun_ext⁻ (fun_ext⁻ Localization.mk-eq-mk' p) q)
-
-    pub mk_def_of_mem : (p : K [X]) {q : K [X]} (hq : q ∈ K [X] ⁰)
-        → mk p q ≡ of_fraction_ring (IsLocalization.mk' (FractionRing (K [X])) p (q, hq))
-    mk_def_of_mem p hq = mk-coe_def _ _
-
-    pub mk_def_of_ne : (p : K [X]) {q : K [X]} (hq : q ≢ 𝟘)
-        → mk p q
-          ≡ of_fraction_ring (
-              IsLocalization.mk'
-                (FractionRing (K [X]))
-                p
-                (q, mem-non_zero_divisors_iff_ne-zero.1 hq))
-    mk_def_of_ne p hq = mk_def_of_mem p (mem-non_zero_divisors_iff_ne-zero.1 hq)
-
-    pub mk-eq-localization-mk : (p : K [X]) {q : K [X]} (hq : q ≢ 𝟘)
-        → mk p q ≡ of_fraction_ring (Localization.mk p (q, mem-non_zero_divisors_iff_ne-zero.1 hq))
-    mk-eq-localization-mk p hq =
-        mk_def_of_ne p hq
-        ∙ ap of_fraction_ring (sym (fun_ext⁻ (fun_ext⁻ Localization.mk-eq-mk' p) _))
-
-    pub mk-one' :
-        (p : K [X]) → mk p 𝟙 ≡ of_fraction_ring (⟦ algebra_map (K [X]) (FractionRing (K [X])) ⟧ p)
-    mk-one' p =
-        rw (← IsLocalization.mk'-one {M = K [X] ⁰} (FractionRing (K [X])) p) (mk-coe_def p 𝟙)
-
-    pub mk-eq-mk :
-        {p q p' q' : K [X]} (hq : q ≢ 𝟘) (hq' : q' ≢ 𝟘) → mk p q ≡ mk p' q' ↔ p * q' ≡ p' * q
-    mk-eq-mk {p} {p'} hq hq' =
-        Iff.trans (λ h. sym (mk_def_of_ne p hq) ∙ h ∙ mk_def_of_ne p' hq',
-            λ h. mk_def_of_ne p hq ∙ h ∙ sym (mk_def_of_ne p' hq'))
-          (Iff.trans (Injective.eq_iff of_fraction_ring-Injective) (
-            Iff.trans IsLocalization.mk'-eq_iff_eq'
-              (Injective.eq_iff (IsFractionRing.injective (K [X]) (FractionRing (K [X]))))))
-
-    pub lift_on-mk {κ} :
-        {P : Type κ} ⦃cP : Coded P⦄ (p q : K [X]) (f : K [X] → K [X] → P)
-        (f0 : (p : K [X]) → f p 𝟘 ≡ f 𝟘 𝟙)
-        (H' : (p q p' q' : K [X]) → q ≢ 𝟘 → q' ≢ 𝟘 → q' * p ≡ q * p' → f p q ≡ f p' q')
-        (H : (p q p' q' : K [X]) → q ∈ K [X] ⁰ → q' ∈ K [X] ⁰ → q' * p ≡ q * p' → f p q ≐ f p' q')
-        → lift_on (mk p q) f H ≡ f p q
-    lift_on-mk p q f f0 H' H =
-        by_em (q ≡ 𝟘)
-          (λ hq.
-            rw hq
-              (simp (mk-zero, ← Localization.mk-zero 𝟙, lift_on-of_fraction_ring-mk _ _ _ H, f0)))
-          λ hq. simp (mk-eq-localization-mk _ hq, lift_on-of_fraction_ring-mk _ _ _ H)
-
-    -- Non-dependent recursion principle for `K ⟮X⟯`: if `f p q : P` for all `p q`, such that
-    -- `f (a * p) (a * q) ≡ f p q`, then we can find a value of `P` for all elements of `K ⟮X⟯` by
-    -- setting the value at p / q to be f p q.
-    --
-    -- The value of `f p 𝟘` for any `p` is never used and in principle this may be anything,
-    -- although many usages of `lift_on'` assume `f p 𝟘 ≡ f 𝟘 𝟙`.
-    unfoldable pub lift_on' {κ} :
-        {P : Type κ} ⦃cP : Coded P⦄ (x : K ⟮X⟯) (f : K [X] → K [X] → P)
-        (H : (p q a : K [X]) → q ≢ 𝟘 → a ≢ 𝟘 → f (a * p) (a * q) ≐ f p q)
-        → P
-    lift_on' x f H = lift_on x f λ p q p' q'.
-        recode (lift_on'-definition-wd f (recode H) {p = p} {q = q} {p' = p'} {q' = q'})
-
-    pub lift_on'_def {κ} :
-        {P : Type κ} ⦃cP : Coded P⦄ (x : K ⟮X⟯) (f : K [X] → K [X] → P)
-        (H : (p q a : K [X]) → q ≢ 𝟘 → a ≢ 𝟘 → f (a * p) (a * q) ≐ f p q)
-        → lift_on' x f H
-          ≡ lift_on x f λ p q p' q'.
-            recode (lift_on'-definition-wd f (recode H) {p = p} {q = q} {p' = p'} {q' = q'})
-    unfolding lift_on'
-    lift_on'_def x f H = refl
-
-    pub lift_on'-mk {κ} :
-        {P : Type κ} ⦃cP : Coded P⦄ (p q : K [X]) (f : K [X] → K [X] → P)
-        (f0 : (p : K [X]) → f p 𝟘 ≡ f 𝟘 𝟙)
-        (H : (p q a : K [X]) → q ≢ 𝟘 → a ≢ 𝟘 → f (a * p) (a * q) ≐ f p q)
-        → lift_on' (mk p q) f H ≡ f p q
-    lift_on'-mk p q f f0 H = rw (lift_on'_def,
-        lift_on-mk _ _ _ f0 λ p _ p' _. lift_on_condition_of_lift_on'_condition {f = f} (recode H))
-
-    -- Induction principle for `K ⟮X⟯`: if `f p q : P (mk p q)` for all `p q`,
-    -- then `P` holds on all elements of `K ⟮X⟯`.
-    --
-    -- See also `RatFunc.induction_on`, which is a recursion principle defined in terms of
-    -- `algebra_map`.
-    pub induction_on' {κ} :
-        {P : K ⟮X⟯ → Type κ} ⦃mP : (a : K ⟮X⟯) → Mere (P a)⦄ (x : K ⟮X⟯)
-        (pq : (p q : K [X]) → q ≢ 𝟘 → P (mk p q))
-        → P x
-    induction_on' {P} x pq =
-        Localization.induction_on {p = λ y. P (of_fraction_ring y)} x.to_fraction_ring λ y.
-          let h = pq y.0 y.1.0 (mem-non_zero_divisors_iff_ne-zero.0 (Subtype.property y.1)) in
-          subst (λ z. P (of_fraction_ring z))
-            (sym (fun_ext⁻ (fun_ext⁻ Localization.mk-eq-mk' y.0) y.1))
-            (rw (mk-coe_def y.0 y.1) at h)
-
+-- There are separate lifts and maps of homomorphisms, to provide routes of lifting even when
+-- We need a couple of maps to set up the `Field` and `IsFractionRing` structure, namely
+-- We provide a set of recursion and induction principles:
 -- ── rulesets
+abbrev pub ◌⟮X⟯ {ℓ} : (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ → Type ℓ
+from mathlib.Algebra.GroupWithZero.NonZeroDivisors use
+from mathlib.Algebra.Ring.NonZeroDivisors use mul_cancel_left_coe-non_zero_divisors
+from mathlib.GroupTheory.Congruence.Defs use Con-fun_like-coe
+from mathlib.GroupTheory.OreLocalization.Basic use OreLocalization-has_zero
+from mathlib.Instances.Parts.Ring use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use Injective
+from mathlib.RingTheory.Localization.FractionRing use FractionRing
+from mathlib.RingTheory.OreLocalization.NonZeroDivisors use OreLocalization-group_with_zero
+from mathlib.RingTheory.OreLocalization.Ring use
+from std.Logic use ◌≢◌
+infixl 1024 ◌⟮X⟯
+mod Eq where
+mod Localization where
+mod OreLocalization where
+pub from RatFunc use coded as RatFunc-coded
+pub mod RatFunc where
+pub mod RatFunc where
+pub record RatFunc {ℓ} (K : Type ℓ) ⦃cK : Coded K⦄ ⦃rK : CommRing K⦄ : Type ℓ where
 pub ruleset simps = (RatFunc.to_fraction_ring_inj)
+use mathlib.Algebra.Polynomial.Basic.Polynomial
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.Subtype
+use mathlib.RingTheory.Localization.Defs.IsLocalization
+use mathlib.RingTheory.Localization.FractionRing.FractionRing
+use mathlib.RingTheory.Localization.FractionRing.IsFractionRing
+use std.Logic.Iff
+◌⟮X⟯ K = RatFunc K

@@ -1,1614 +1,1614 @@
--- Copyright (c) 2019 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
---
--- # Minimum and maximum w.r.t. a filter and on a set
---
--- ## Main Definitions
---
--- This file defines six predicates of the form IsAB, where `A` is `Min`, `Max`, or `Extr`, and `B`
--- is `Filter` or `On`.
---
--- * `EventuallyLe.is_min_filter f l a` means that `f a ≤ f x` in some `l`-neighborhood of `a`;
--- * `IsMaxFilter f l a` means that `f x ≤ f a` in some `l`-neighborhood of `a`;
--- * `IsExtrFilter f l a` means `IsMinFilter f l a` or `IsMaxFilter f l a`.
---
--- Similar predicates with `on` suffix are particular cases for `l ≡ 𝓟 s`.
---
--- ## Main statements
---
--- ### Change of the filter (set) argument
---
--- * for the predicates with suffix Filter: replace the filter with a smaller one;
--- * for the predicates with suffix Filter: replace a filter `l` with `l ⊓ l'`;
--- * for the predicates with suffix On: restrict to a smaller set;
--- * for the predicates with suffix On: replace a set `s` with `s ∩ t`.
---
--- ### Composition
---
--- * `IsMinFilter.comp_mono`, `IsMaxFilter.comp_mono` and their analogs for the other predicates :
---   if `x` is an extremum for `f` and `g` is a monotone function, then `x` is an extremum for
---   `g ∘ f`;
--- * `IsMinFilter.comp-Antitone`, `IsMaxFilter.comp-Antitone` and their analogs for the other
---   predicates : similarly for the case of antitone `g`;
--- * `IsMinFilter.bicomp_mono`, `IsMaxFilter.bicomp_mono` and their analogs for the other
---   predicates : if `x` is an extremum of the same type for `f` and `g` and a binary operation `op`
---   is monotone in both arguments, then `x` is an extremum of the same type for
---   `λ x. op (f x) (g x)`.
--- * for the predicates with suffix Filter: if `g x` is an extremum for `f` w.r.t. `l'` and
---   `Tendsto g l l'`, then `x` is an extremum for `f ∘ g` w.r.t. `l`.
--- * for the predicates with suffix On: if `g x` is an extremum for `f` on `s`, then `x` is an
---   extremum for `f ∘ g` on `g ⁻¹' s`.
---
--- ### Algebraic operations
---
--- * `IsMinFilter.add`, `IsMaxFilter.add`, `IsMinOn.add`, `IsMaxOn.add` : if `x` is an extremum of
---   the same type for two functions, then it is an extremum of the same type for their sum;
--- * `IsMinFilter.neg`, `IsMaxFilter.neg`, `IsExtrFilter.neg` and their analogs for the other
---   predicates : if `x` is an extremum for `f`, then it is an extremum of the opposite type for
---   `- f`;
--- * `IsMinFilter.sub`, `IsMaxFilter.sub` and their analogs for the other predicates : if `x` is a
---   minimum for `f` and a maximum for `g`, then it is a minimum for `f - g` and a maximum for
---   `g - f`;
--- * `IsMinFilter.max`, `IsMinFilter.min`, `IsMinFilter.sup`, `IsMinFilter.inf` and their analogs
---   for the other predicates: similarly to `IsMinFilter.add` for pointwise `max`, `min`, `sup`,
---   `inf`, respectively.
---
--- ### Miscellaneous definitions
---
--- * any point is both a minimum and maximum for a constant function;
--- * any minimum or maximum point is an extremum;
--- * `IsMinFilter.dual`, `IsMaxFilter.undual` and their analogs for the other predicates:
---   conversion between codomains `α` and `α ᵒᵈ`;
 
-from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
-from mathlib.Algebra.Group.Defs use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                (in_and (le_of_lt {α = α} (not-le.0 n)) (hx ⬝₁)) (le_of_lt {α = α} (not-le.0 n)))
+                (le_trans {α = α} (le_of_lt {α = α} (not-le.0 n)) (hx ⬝₁)))
+                (le_trans {α = α} (le_of_lt {α = α} (not-le.0 n)) (hx ⬝₁)))
+                (Set.right_mem-Ioc.1 (lt_of_le_of_lt' g (hx ⬝₀))) g)
+              ((Set.left_mem-Icc {α = α}).1
+              ((Set.left_mem-Icc {α = α}).1
+              ((Set.right_mem-Icc {α = α}).1 (le_trans {α = α} (hx ⬝₀) g)) g)
+              ((Set.right_mem-Icc {α = α}).1 (le_trans {α = α} (hx ⬝₀) g)) g)
+              (in_and (le_of_lt {α = α} (not-le.0 n)) (hx ⬝₁)) (le_of_lt {α = α} (not-le.0 n)))
+              (le_of_lt {α = α} (not-le.0 n)))
+              (le_trans {α = β} hba (hfsa ⬝ x ⬝ (out_and hx).0)),
+              (Set.right_mem-Ioc.1 (lt_of_le_of_lt' g (hx ⬝₀))) g)
+              AntitoneOn.unfold h₁ b (Set.left_mem-Ico.1 (lt_trans (not-le.0 n) (hx ⬝₁))) x
+              MonotoneOn.unfold h₀ x (in_and (hx ⬝₀) g) b
+              x (in_and (le_of_lt {α = α} (not-le.0 n)) (hx ⬝₁)) (le_of_lt {α = α} (not-le.0 n)))
+              x (in_and (le_of_lt {α = α} (not-le.0 n)) (hx ⬝₁)) (le_of_lt {α = α} (not-le.0 n)))
+            ((Set.right_mem-Icc {α = α}).1 (le_trans {α = α} hx g)) g)
+            ((Set.right_mem-Icc {α = α}).1 (le_trans {α = α} hx g)) g)
+            (in_and l hx) l
+            (in_and l hx) l
+            (λ g.
+            AntitoneOn.unfold h₁ b
+            AntitoneOn.unfold h₁ b
+            AntitoneOn.unfold h₁ b (Set.left_mem-Ico.1 (lt_trans (not-le.0 n) (hx ⬝₁))) x
+            AntitoneOn.unfold h₁ b (Set.self_mem-Ici {α = α}) x (le_of_lt {α = α} (not-le.0 n))
+            MonotoneOn.unfold h₀ x (in_and (hx ⬝₀) g) b
+            MonotoneOn.unfold h₀ x (in_and (hx ⬝₀) g) b
+            MonotoneOn.unfold h₀ x (in_and (hx ⬝₀) g) b
+            MonotoneOn.unfold h₀ x (in_and hx g) b (Set.right_mem-Ioc.1 (lt_of_le_of_lt' g hx)) g)
+            subst (λ z. b ≤ z) (out_eq (out_and hx).1)
+            λ n.
+          (λ g.
+          (λ g.
+          (λ g.
+          (λ g.
+          AntitoneOn.unfold h₀ x (in_and hx g) b
+          AntitoneOn.unfold h₁ b ((Set.left_mem-Icc {α = α}).1 (le_trans {α = α} l hx)) x
+          AntitoneOn.unfold h₁ b (Set.left_mem-Ico.1 (lt_trans (not-le.0 g) hx)) x (in_and l hx) l
+          AntitoneOn.unfold h₁ b (Set.self_mem-Ici {α = α}) x l l
+          by_em (x ≤ b)
+          Eventually.principal.0 k x.0 (Subtype.property x))
+          let k : ∀ᶠ (𝓟 s) (λ y. f y ≤ᵖ f x₀) = h in
+          let l = le_of_lt {α = α} (not-le.0 g) in
+          let l = le_of_lt {α = α} (not-le.0 g) in
+          let l = le_of_lt {α = α} (not-le.0 g) in
+          let l = le_of_lt {α = α} (not-le.0 g) in
+          let l = le_of_lt {α = α} (not-le.0 g) in
+          let l = le_of_lt {α = α} (not-le.0 g) in
+          let l = le_of_lt {α = α} (not-le.0 g) in
+          let l = le_of_lt {α = α} (not-le.0 g) in
+          MonotoneOn.unfold h₀ x (in_and hx g) b
+          MonotoneOn.unfold h₁ b ((Set.left_mem-Icc {α = α}).1 (le_trans {α = α} l hx)) x
+          MonotoneOn.unfold h₁ b (Set.left_mem-Ico.1 (lt_trans (not-le.0 g) hx)) x (in_and l hx) l
+          MonotoneOn.unfold h₁ b (Set.self_mem-Ici {α = α}) x l l
+          MonotoneOn.unfold h₁ b (Set.self_mem-Ici {α = α}) x l l
+          MonotoneOn.unfold h₁ b (Set.self_mem-Ici {α = α}) x l l
+          λ hb. mem-lower_bounds.0 hb (f a) (in_ex a (in_and ha in_refl)))
+          λ n.
+          λ n.
+          λ n.
+          λ n.
+          λ x y. Antitone.unfold ⦃oα = oβ⦄ ⦃oβ = oγ⦄ hg y x)
+          λ x. in_all₂ λ hmin hmax. in_eq (Grind.Order.eq_of_le_of_le hmax hmin)))
+          λ y hy. obtain ((Set.mem-image f s y).0 hy) λ x hx. rw (← hx.1) (iff.0 h x hx.0))
+          λ y hy. obtain ((Set.mem-image f s y).0 hy) λ x hx. rw (← hx.1) (iff.0 h x hx.0))
+        (add hf (IsMaxFilter.neg hg))
+        (Eventually.mono h λ x hf. in_all λ hgf. subst (λ y. g x ≤ y) hfga (le_trans hgf hf))
+        (hg : IsMaxOn g s a)
+        (h₀ : MonotoneOn f (Set.Ioc a b)) (h₁ : AntitoneOn f (Set.Ico b c))
+        (Or.imp (λ h. IsMinFilter.comp_mono h hg) (λ h. IsMaxFilter.comp_mono h hg) («unfold» hf))
+        («unfold» h))
+        («unfold» hf))
+        (λ g.
+        (λ g.
+        (λ g. AntitoneOn.unfold h₀ x (in_and hx g) b (in_and (lt_of_lt_of_le hx g) (le_refl b)) g)
+        (λ h. MonotoneOn.unfold h₀ x (Set.mem-Iic.1 h) b (Set.mem-Iic.1 (Std.le_refl b)) h)
+        (λ hba. mem-lower_bounds.1 λ y hy. obtain (out_ex hy) λ x hx.
+        (λ x.
+        by_em (x ≤ b)
+        by_em (x ≤ b)
+        by_em (x ≤ b)
+        by_em (x ≤ b)
+        Filter.univ-mem' {f = l}
+        let (p, q) = out_and hx in Relator.LiftFun.unfold (Relator.LiftFun.unfold hop _ _ p) _ _ q)
+        let (p, q) = out_and hx in Relator.LiftFun.unfold (Relator.LiftFun.unfold hop _ _ p) _ _ q)
+        let k : D (Function.inv_fun D b) ≡ b = rw (← e) (Function.apply_inv_fun_apply {f = D}) in
+        lower_bounds upper_bounds ◌≤ᵖ◌
+        mem-lower_bounds.1
+        mem-upper_bounds.1
+        Monotone.fold ⦃oα = OrderDual.preorder β ⦃oα = oβ⦄⦄ ⦃oβ = oγ⦄
+        Set.Subset.fold λ x hx.
+        Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
+        sup-eq_of_IsMaxOn hmem (Set.Subset.fold λ x hx. rw k (hmax x (Finset.mem-coe.0 hx))) ∙ k
+        unfold OrderDual in IsMinOn.is_glb ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ ha hfsa
+        λ g.
+        λ g.
+        λ g.
+        λ g.
+        λ g.
+        λ g.
+        λ g.
+        λ g.
+        λ h. AntitoneOn.unfold h₁ b (Set.mem-Ici.1 (Std.le_refl b)) x (Set.mem-Ici.1 h) h
+        λ h. in_right (IsMaxOn.comp_of_MapsTo h hg ha)
+        λ h. IsMaxOn.is_extr_on (IsMaxOn.preimage g h)
+        λ h. IsMinFilter.is_extr_filter (IsMaxFilter.neg h)
+        λ hf. IsMinOn.is_extr_on (IsMaxOn.neg hf)
+        λ m. IsMaxFilter.is_extr_filter (IsMaxFilter.Filter-mono m hl)
+        λ w hw. ∣ ((x₀, hx₀), hw) ∣₁
+        λ x y. Antitone.unfold ⦃oα = oβ⦄ ⦃oβ = oγ⦄ hg y x)
+        λ x y. Antitone.unfold ⦃oα = oβ⦄ ⦃oβ = oγ⦄ hg y x)
+        → IsGlb (set_of λ x. ∃ᵖ λ (x' : α). x' ∈ᵖ s ∧ᵖ f x' ≡ᵖ x) (f a)
+        → IsLub (set_of λ x. ∃ᵖ λ (x' : α). x' ∈ᵖ s ∧ᵖ f x' ≡ᵖ x) (f a)
+        → IsMaxOn (λ x. f x ⊔ g x) s a
+        → IsMaxOn f (Set.Ioo a c) b
+        ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄ {a b c : α} {f : α → β}
+        ⦃oβ : LinearOrder β⦄ {f g : α → β} {a : α} {s : Set α} (hf : IsMaxOn f s a)
+      (h : IsMaxOn f s x₀)
+      (h : IsMinOn f s x₀)
+      (hf : IsExtrFilter f l (g b)) (hg : Tendsto g l' l)
+      (hf : IsExtrFilter f l a)
+      (hf : IsExtrFilter f l a) {g : β → γ} (hg : Antitone g)
+      (hf : IsExtrFilter f l a) {g : β → γ} (hg : Monotone g)
+      (hf : IsExtrOn f s a)
+      (hf : IsExtrOn f s a) (hg : MapsTo g t s) (ha : g b ≡ a)
+      (hf : IsMaxFilter f l (g b)) (hg : Tendsto g l' l)
+      (hf : IsMaxFilter f l a)
+      (hf : IsMaxFilter f l a) (hg : IsMaxFilter g l a)
+      (hf : IsMaxFilter f l a) (hg : IsMinFilter g l a)
+      (hf : IsMaxFilter f l a) {g : β → γ} (hg : Antitone g)
+      (hf : IsMaxFilter f l a) {g : β → γ} (hg : Monotone g)
+      (hf : IsMaxOn f s a)
+      (hf : IsMaxOn f s a) (hg : IsMaxOn g s a)
+      (hf : IsMaxOn f s a) (hg : IsMinOn g s a)
+      (hf : IsMaxOn f s a) (hg : MapsTo g t s) (ha : g b ≡ a)
+      (hf : IsMinFilter f l (g b)) (hg : Tendsto g l' l)
+      (hf : IsMinFilter f l a)
+      (hf : IsMinFilter f l a) (hg : IsMaxFilter g l a)
+      (hf : IsMinFilter f l a) (hg : IsMinFilter g l a)
+      (hf : IsMinFilter f l a) {g : β → γ} (hg : Antitone g)
+      (hf : IsMinFilter f l a) {g : β → γ} (hg : Monotone g)
+      (hf : IsMinOn f s a)
+      (hf : IsMinOn f s a) (hg : IsMaxOn g s a)
+      (hf : IsMinOn f s a) (hg : IsMinOn g s a)
+      (hf : IsMinOn f s a) (hg : MapsTo g t s) (ha : g b ≡ a)
+      (hmem : Function.inv_fun D b ∈ s) (hmax : (a : α) → a ∈ s → D a ≤ b)
+      (hmem : Function.inv_fun D b ∈ s) (hmin : (a : α) → a ∈ s → b ≤ D a)
+      (hop : Relator.LiftFun ◌≤ᵖ◌ (Relator.LiftFunᵖ ◌≤ᵖ◌ ◌≤ᵖ◌) op op) (hf : IsMaxFilter f l a)
+      (hop : Relator.LiftFun ◌≤ᵖ◌ (Relator.LiftFunᵖ ◌≤ᵖ◌ ◌≤ᵖ◌) op op) (hf : IsMaxOn f s a)
+      (hop : Relator.LiftFun ◌≤ᵖ◌ (Relator.LiftFunᵖ ◌≤ᵖ◌ ◌≤ᵖ◌) op op) (hf : IsMinFilter f l a)
+      (hop : Relator.LiftFun ◌≤ᵖ◌ (Relator.LiftFunᵖ ◌≤ᵖ◌ ◌≤ᵖ◌) op op) (hf : IsMinOn f s a)
+      by_em (x ≤ b)
+      by_em (x ≤ b)
+      by_em (x ≤ b)
+      by_em (x ≤ b) (λ g. AntitoneOn.unfold h₀ x g b (Set.self_mem-Iic {α = α}) g)
+      by_em (x ≤ b) (λ g. AntitoneOn.unfold h₀ x g b (Set.self_mem-Iic {α = α}) g)
+      by_em (x ≤ b) (λ g. AntitoneOn.unfold h₀ x g b (Set.self_mem-Iic {α = α}) g)
+      by_em (x ≤ b) (λ g. MonotoneOn.unfold h₀ x g b (Set.self_mem-Iic {α = α}) g)
+      by_em (x ≤ b) (λ g. MonotoneOn.unfold h₀ x g b (Set.self_mem-Iic {α = α}) g)
+      ci_sup-eq_of_forall_le_of_forall_lt_exists_gt ⦃neι = Nonempty.intro (x₀, hx₀)⦄
+      comp_mono ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ ⦃oγ = oγ⦄ (dual ⦃oβ = oβ⦄ hf) (
+      conditionally_complete_linear_order
+      Eventually.mp hle
+      Filter.mem_of_superset {f = l} hf (Set.Subset.fold λ x. Monotone.unfold hg _ _)
+      Filter.mem_of_superset {f = l} hf (Set.Subset.fold λ x. Monotone.unfold hg _ _)
+      Filter.mp_mem {f = l} h₁ (
+      fold
+      IsMaxOn.i_sup-eq ⦃oα = OrderDual.conditionally_complete_linear_order α ⦃oα = oα⦄⦄ hx₀ h
+      IsMinOn.comp_of_MapsTo ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ (dual ⦃oβ = oβ⦄ hf) hg ha
+      le_antisymm (Finset.inf-le hmem) (Finset.le-inf (IsMinOn.iff.0 hmax))
+      le_antisymm (Finset.sup-le (IsMaxOn.iff.0 hmax)) (Finset.le-sup hmem)
+      left_mem-Icc, left_mem-Ico, right_mem-Icc, right_mem-Ioc, self_mem-Ici, self_mem-Iic
+      let hb' : ∃ λ y. D y ≡ b = dec hb in
+      Monotone.fold ⦃oα = OrderDual.preorder β ⦃oα = _⦄⦄ ⦃oβ = oγ⦄
+      Monotone.fold ⦃oα = OrderDual.preorder β ⦃oα = _⦄⦄ ⦃oβ = oγ⦄
+      obtain hb' λ a e.
+      Or.imp (EventuallyEq.IsMinFilter-iff heq hfga).0 (EventuallyEq.IsMaxFilter-iff heq hfga).0
+      Or.imp (λ h. IsMinFilter.comp_of_Tendsto h hg) (λ h. IsMaxFilter.comp_of_Tendsto h hg)
+      or_elim (le_total x b)
+      or_elim (out_or h) (λ m. IsMinFilter.is_extr_filter (IsMinFilter.Filter-mono m hl))
+      or_elim («unfold» hf) (λ h. IsMaxFilter.is_extr_filter (IsMinFilter.neg h))
+      OrderDual.to_dual ◌≤ᵖ◌
+      OrderDual.to_dual ◌≤ᵖ◌
+      OrderDual.to_dual ◌≤ᵖ◌
+      Set.Subset.fold λ x hx.
+      Set.Subset.fold λ x hx.
+      Set.Subset.fold λ x hx.
+      Set.Subset.fold λ x hx.
+      Set.Subset.fold λ x hx.
+      Set.Subset.fold λ x hx.
+      Set.Subset.fold λ y hy. subst (λ z. El (f z ≤ᵖ f (g y))) (sym ha) (hf ⬝ g y ⬝ (hg ⬝ y ⬝ hy))
+      Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
+      Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
+      subst (λ h. IsMinFilter h l a) (sym (fun_ext λ x. sub-eq-add-neg (f x) (g x)))
+      unfold OrderDual in is_max_filter ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ hle hfga h
+      unfold OrderDual in IsMaxOn.Icc_of_mono_anti ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ h₀ h₁
+      unfold OrderDual in IsMaxOn.Ico_of_mono_anti ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ h₀ h₁
+      unfold OrderDual in IsMaxOn.Ioc_of_mono_anti ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ h₀ h₁
+      unfold OrderDual in IsMaxOn.Ioo_of_mono_anti ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ h₀ h₁
+      unfold OrderDual in sup-eq_of_max ⦃oβ = OrderDual.order_bot β ⦃leα = _⦄⦄ hb hmem hmin
+      {a : α} {b : β}
+      {a : α} {b : β}
+      {a : α} {b : β}
+      {a : α} {f : α → β} (h₁ : IsMinFilter f l a) (h₂ : IsMaxFilter f l a)
+      {a : α} {l : Filter α} (h : IsExtrFilter f l a) (heq : f =ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a)
+      {a : α} {l : Filter α} (h : IsMaxFilter f l a) (heq : f =ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a)
+      {a : α} {l : Filter α} (h : IsMinFilter f l a) (heq : f =ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a)
+      {a : α} {l : Filter α} (heq : f =ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a)
+      {a : α} {l : Filter α} (heq : f =ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a)
+      {a : α} {l : Filter α} (heq : f =ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a)
+      {a : α} {l : Filter α} (hf : IsMaxFilter f l a) (hg : IsMaxFilter g l a)
+      {a : α} {l : Filter α} (hf : IsMaxFilter f l a) (hg : IsMaxFilter g l a)
+      {a : α} {l : Filter α} (hf : IsMaxFilter f l a) (hg : IsMaxFilter g l a)
+      {a : α} {l : Filter α} (hf : IsMaxFilter f l a) (hg : IsMaxFilter g l a)
+      {a : α} {l : Filter α} (hf : IsMinFilter f l a) (hg : IsMinFilter g l a)
+      {a : α} {l : Filter α} (hf : IsMinFilter f l a) (hg : IsMinFilter g l a)
+      {a : α} {l : Filter α} (hf : IsMinFilter f l a) (hg : IsMinFilter g l a)
+      {a : α} {l : Filter α} (hf : IsMinFilter f l a) (hg : IsMinFilter g l a)
+      {a : α} {l : Filter α} (hle : f ≤ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a) (h : IsMinFilter f l a)
+      {a : α} {l : Filter α} (hle : g ≤ᶠ⟨ l ⟩ f) (hfga : f a ≡ g a) (h : IsMaxFilter f l a)
+      {a : α} {s : Set α} (hf : IsMaxOn f s a) (hg : IsMaxOn g s a)
+      {a : α} {s : Set α} (hf : IsMaxOn f s a) (hg : IsMaxOn g s a)
+      {a : α} {s : Set α} (hf : IsMaxOn f s a) (hg : IsMaxOn g s a)
+      {a : α} {s : Set α} (hf : IsMinOn f s a) (hg : IsMinOn g s a)
+      {a : α} {s : Set α} (hf : IsMinOn f s a) (hg : IsMinOn g s a)
+      {a : α} {s : Set α} (hf : IsMinOn f s a) (hg : IsMinOn g s a)
+      {a : α} {s : Set α} (hf : IsMinOn f s a) (hg : IsMinOn g s a)
+      {a b : α} {f : α → β} (h₀ : AntitoneOn f (Set.Icc a b)) (h₁ : MonotoneOn f (Set.Ici b))
+      {a b : α} {f : α → β} (h₀ : AntitoneOn f (Set.Iic b)) (h₁ : MonotoneOn f (Set.Icc b a))
+      {a b : α} {f : α → β} (h₀ : AntitoneOn f (Set.Iic b)) (h₁ : MonotoneOn f (Set.Ico b a))
+      {a b : α} {f : α → β} (h₀ : AntitoneOn f (Set.Ioc a b)) (h₁ : MonotoneOn f (Set.Ici b))
+      {a b : α} {f : α → β} (h₀ : MonotoneOn f (Set.Icc a b)) (h₁ : AntitoneOn f (Set.Ici b))
+      {a b : α} {f : α → β} (h₀ : MonotoneOn f (Set.Iic b)) (h₁ : AntitoneOn f (Set.Icc b a))
+      {a b : α} {f : α → β} (h₀ : MonotoneOn f (Set.Iic b)) (h₁ : AntitoneOn f (Set.Ico b a))
+      {a b : α} {f : α → β} (h₀ : MonotoneOn f (Set.Ioc a b)) (h₁ : AntitoneOn f (Set.Ici b))
+      {a b c : α} {f : α → β} (h₀ : AntitoneOn f (Set.Icc a b)) (h₁ : MonotoneOn f (Set.Icc b c))
+      {a b c : α} {f : α → β} (h₀ : AntitoneOn f (Set.Icc a b)) (h₁ : MonotoneOn f (Set.Ico b c))
+      {a b c : α} {f : α → β} (h₀ : AntitoneOn f (Set.Ioc a b)) (h₁ : MonotoneOn f (Set.Icc b c))
+      {a b c : α} {f : α → β} (h₀ : AntitoneOn f (Set.Ioc a b)) (h₁ : MonotoneOn f (Set.Ico b c))
+      {a b c : α} {f : α → β} (h₀ : MonotoneOn f (Set.Icc a b)) (h₁ : AntitoneOn f (Set.Icc b c))
+      {a b c : α} {f : α → β} (h₀ : MonotoneOn f (Set.Icc a b)) (h₁ : AntitoneOn f (Set.Ico b c))
+      {a b c : α} {f : α → β} (h₀ : MonotoneOn f (Set.Ioc a b)) (h₁ : AntitoneOn f (Set.Icc b c))
+      {b : α} {f : α → β} (h₀ : AntitoneOn f (Set.Iic b)) (h₁ : MonotoneOn f (Set.Ici b))
+      {b : α} {f : α → β} (h₀ : MonotoneOn f (Set.Iic b)) (h₁ : AntitoneOn f (Set.Ici b))
+      {b : β}
+      {b : β}
+      {b : β}
+      {D : α → β} {s : Finset α} {a : α} (hmem : a ∈ s) (hmax : IsMaxOn D ⟦ s ⟧ a)
+      {D : α → β} {s : Finset α} {a : α} (hmem : a ∈ s) (hmax : IsMinOn D ⟦ s ⟧ a)
+      {g : α → γ} (hg : IsMaxFilter g l a)
+      {g : α → γ} (hg : IsMaxOn g s a)
+      {g : α → γ} (hg : IsMinFilter g l a)
+      {g : α → γ} (hg : IsMinOn g s a)
+      {g : β → γ} (hg : Antitone g)
+      {g : β → γ} (hg : Antitone g)
+      {g : β → γ} (hg : Antitone g)
+      {g : β → γ} (hg : Monotone g)
+      {g : β → γ} (hg : Monotone g)
+      {g : β → γ} (hg : Monotone g)
+      {l : Filter α} {a : α}
+      {l : Filter α} {a : α}
+      {l : Filter α} {a : α}
+      {l : Filter α} {a : α} (h : IsExtrFilter f l a) (l' : Filter α)
+      {l : Filter α} {a : α} (h : IsMaxFilter f l a)
+      {l : Filter α} {a : α} (h : IsMaxFilter f l a)
+      {l : Filter α} {a : α} (h : IsMaxFilter f l a) (l' : Filter α)
+      {l : Filter α} {a : α} (h : IsMinFilter f l a)
+      {l : Filter α} {a : α} (h : IsMinFilter f l a)
+      {l : Filter α} {a : α} (h : IsMinFilter f l a) (l' : Filter α)
+      {l : Filter α} {a : α} where
+      {l : Filter α} {a : α} where
+      {l : Filter α} {a : α} where
+      {l : Filter α} {a : α} where
+      {l : Filter α} {a : α} {l' : Filter α} (h : IsExtrFilter f l a) (hl : l' ≤ l)
+      {l : Filter α} {a : α} {l' : Filter α} (h : IsMaxFilter f l a) (hl : l' ≤ l)
+      {l : Filter α} {a : α} {l' : Filter α} (h : IsMinFilter f l a) (hl : l' ≤ l)
+      {l : Filter α} {a : α} {op : β → γ → δ}
+      {l : Filter α} {a : α} {op : β → γ → δ}
+      {s : Set α} {a : α}
+      {s : Set α} {a : α}
+      {s : Set α} {a : α}
+      {s : Set α} {a : α}
+      {s : Set α} {a : α} (h : IsMaxOn f s a)
+      {s : Set α} {a : α} (h : IsMinOn f s a)
+      {s : Set α} {a : α} (hf : IsExtrOn f s a) (t : Set α)
+      {s : Set α} {a : α} (hf : IsMaxOn f s a) (t : Set α)
+      {s : Set α} {a : α} (hf : IsMinOn f s a) (t : Set α)
+      {s : Set α} {a : α} where
+      {s : Set α} {a : α} where
+      {s : Set α} {a : α} where
+      {s : Set α} {a : α} where
+      {s : Set α} {a : α} where
+      {s : Set α} {a : α} where
+      {s : Set α} {a : α} where
+      {s : Set α} {a : α} where
+      {s : Set α} {a : α} {op : β → γ → δ}
+      {s : Set α} {a : α} {op : β → γ → δ}
+      {s : Set α} {a : α} {t : Set α} (hf : IsExtrOn f t a) (h : s ⊆ t)
+      {s : Set α} {a : α} {t : Set α} (hf : IsMaxOn f t a) (h : s ⊆ t)
+      {s : Set α} {a : α} {t : Set α} (hf : IsMinOn f t a) (h : s ⊆ t)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mβ : AddCommMonoid β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mβ : AddCommMonoid β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mβ : AddCommMonoid β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mβ : AddCommMonoid β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄ {l : Filter α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β} {a : α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β} {a : α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {l : Filter α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {l : Filter α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {l : Filter α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {p : Type μ}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {s : Set α} {a : α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {s : Set α} {a : α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {s : Set α} {a : α}
+      {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ ⦃oδ : Preorder δ⦄ {f : α → β}
+      {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ ⦃oδ : Preorder δ⦄ {f : α → β}
+      {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ ⦃oδ : Preorder δ⦄ {f : α → β}
+      {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ ⦃oδ : Preorder δ⦄ {f : α → β}
+      «elim» hf (λ h. in_left (IsMinOn.comp_of_MapsTo h hg ha))
+      «elim» hf (λ h. IsMinFilter.is_extr_filter (IsMinOn.preimage g h))
+      «elim» hf (λ hf. IsMaxOn.is_extr_on (IsMinOn.neg hf))
+      λ h. in_or (Or.symm (Or.imp (λ k. k) (λ k. k) (out_or h))))
+      → (IsMaxOn f s a → p)
+      → (IsMinOn f s a → p)
+      → f =ᶠ⟨ l ⟩ λ _. f a
+      → Finset.inf s D ≡ b
+      → Finset.inf s D ≡ D a
+      → Finset.sup s D ≡ b
+      → Finset.sup s D ≡ D a
+      → IsExtrFilter (f ∘ g) l' b
+      → IsExtrFilter (g ∘ f) l a
+      → IsExtrFilter (g ∘ f) l a
+      → IsExtrFilter (OrderDual.to_dual· ∘ f) l a ↔ IsExtrFilter f l a
+      → IsExtrFilter (λ _. b) l a
+      → IsExtrFilter (λ x. - f x) l a
+      → IsExtrFilter f (l ⊓ l') a
+      → IsExtrFilter f l a
+      → IsExtrFilter f l a
+      → IsExtrFilter f l a ↔ IsExtrFilter g l a
+      → IsExtrFilter f l' a
+      → IsExtrFilter g l a
+      → IsExtrOn (f ∘ g) (g ⁻¹' s) b
+      → IsExtrOn (f ∘ g) t b
+      → IsExtrOn (g ∘ f) s a
+      → IsExtrOn (g ∘ f) s a
+      → IsExtrOn (OrderDual.to_dual· ∘ f) s a ↔ IsExtrOn f s a
+      → IsExtrOn (λ _. b) s a
+      → IsExtrOn (λ x. - f x) s a
+      → IsExtrOn f (s ∩ t) a
+      → IsExtrOn f s a
+      → IsExtrOn f s a
+      → IsExtrOn f s a
+      → IsExtrOn f s a
+      → IsMaxFilter (f ∘ g) l' b
+      → IsMaxFilter (g ∘ f) l a
+      → IsMaxFilter (g ∘ f) l a
+      → IsMaxFilter (OrderDual.to_dual· ∘ f) l a ↔ IsMinFilter f l a
+      → IsMaxFilter (λ _. b) l a
+      → IsMaxFilter (λ x. - f x) l a
+      → IsMaxFilter (λ x. f x + g x) l a
+      → IsMaxFilter (λ x. f x - g x) l a
+      → IsMaxFilter (λ x. f x ⊓ g x) l a
+      → IsMaxFilter (λ x. f x ⊓ g x) l a
+      → IsMaxFilter (λ x. f x ⊔ g x) l a
+      → IsMaxFilter (λ x. f x ⊔ g x) l a
+      → IsMaxFilter (λ x. op (f x) (g x)) l a
+      → IsMaxFilter f (l ⊓ l') a
+      → IsMaxFilter f l a ↔ IsMaxFilter g l a
+      → IsMaxFilter f l' a
+      → IsMaxFilter g l a
+      → IsMaxFilter g l a
+      → IsMaxOn (f ∘ g) (g ⁻¹' s) b
+      → IsMaxOn (f ∘ g) t b
+      → IsMaxOn (g ∘ f) s a
+      → IsMaxOn (g ∘ f) s a
+      → IsMaxOn (OrderDual.to_dual· ∘ f) s a ↔ IsMinOn f s a
+      → IsMaxOn (λ _. b) s a
+      → IsMaxOn (λ x. - f x) s a
+      → IsMaxOn (λ x. f x + g x) s a
+      → IsMaxOn (λ x. f x - g x) s a
+      → IsMaxOn (λ x. f x ⊓ g x) s a
+      → IsMaxOn (λ x. f x ⊓ g x) s a
+      → IsMaxOn (λ x. f x ⊔ g x) s a
+      → IsMaxOn (λ x. op (f x) (g x)) s a
+      → IsMaxOn f (s ∩ t) a
+      → IsMaxOn f (Set.Icc a c) b
+      → IsMaxOn f (Set.Ici a) b
+      → IsMaxOn f (Set.Ico a c) b
+      → IsMaxOn f (Set.Iic a) b
+      → IsMaxOn f (Set.Iio a) b
+      → IsMaxOn f (Set.Ioc a c) b
+      → IsMaxOn f (Set.Ioi a) b
+      → IsMaxOn f s a
+      → IsMaxOn f Set.univ a ↔ ((x : α) → f x ≤ f a)
+      → IsMaxOn f Set.univ b
+      → IsMinFilter (f ∘ g) l' b
+      → IsMinFilter (g ∘ f) l a
+      → IsMinFilter (g ∘ f) l a
+      → IsMinFilter (OrderDual.to_dual· ∘ f) l a ↔ IsMaxFilter f l a
+      → IsMinFilter (λ _. b) l a
+      → IsMinFilter (λ x. - f x) l a
+      → IsMinFilter (λ x. f x + g x) l a
+      → IsMinFilter (λ x. f x - g x) l a
+      → IsMinFilter (λ x. f x ⊓ g x) l a
+      → IsMinFilter (λ x. f x ⊓ g x) l a
+      → IsMinFilter (λ x. f x ⊔ g x) l a
+      → IsMinFilter (λ x. f x ⊔ g x) l a
+      → IsMinFilter (λ x. op (f x) (g x)) l a
+      → IsMinFilter f (l ⊓ l') a
+      → IsMinFilter f l a ↔ IsMinFilter g l a
+      → IsMinFilter f l' a
+      → IsMinFilter g l a
+      → IsMinFilter g l a
+      → IsMinOn (f ∘ g) (g ⁻¹' s) b
+      → IsMinOn (f ∘ g) t b
+      → IsMinOn (g ∘ f) s a
+      → IsMinOn (g ∘ f) s a
+      → IsMinOn (OrderDual.to_dual· ∘ f) s a ↔ IsMaxOn f s a
+      → IsMinOn (λ _. b) s a
+      → IsMinOn (λ x. - f x) s a
+      → IsMinOn (λ x. f x + g x) s a
+      → IsMinOn (λ x. f x - g x) s a
+      → IsMinOn (λ x. f x ⊓ g x) s a
+      → IsMinOn (λ x. f x ⊓ g x) s a
+      → IsMinOn (λ x. f x ⊔ g x) s a
+      → IsMinOn (λ x. f x ⊔ g x) s a
+      → IsMinOn (λ x. op (f x) (g x)) s a
+      → IsMinOn f (s ∩ t) a
+      → IsMinOn f (Set.Icc a c) b
+      → IsMinOn f (Set.Ici a) b
+      → IsMinOn f (Set.Ico a c) b
+      → IsMinOn f (Set.Iic a) b
+      → IsMinOn f (Set.Iio a) b
+      → IsMinOn f (Set.Ioc a c) b
+      → IsMinOn f (Set.Ioi a) b
+      → IsMinOn f (Set.Ioo a c) b
+      → IsMinOn f s a
+      → IsMinOn f s a ↔ ((x : α) → x ∈ s → f a ≤ f x)
+      → IsMinOn f Set.univ a ↔ ((x : α) → f a ≤ f x)
+      → IsMinOn f Set.univ b
+      → p
+      → Tendsto f l (𝓟 (Set.Ici (f a)))
+      → Tendsto f l (𝓟 (Set.Iic (f a)))
+      → ⨅ (λ (x : ↥ s). f x.0) ≡ f x₀
+      → ⨆ (λ (x : ↥ s). f x.0) ≡ f x₀
+      ◌∈ᵖ◌ ◌≤ᵖ◌
+      ◌∈ᵖ◌ ◌≤ᵖ◌
+      ◌∈ᵖ◌ ◌≤ᵖ◌
+      ◌∈ᵖ◌ ◌≤ᵖ◌
+      ◌∈ᵖ◌ ◌≤ᵖ◌
+      ◌∈ᵖ◌ ◌≤ᵖ◌
+      ◌∈ᵖ◌ ◌≤ᵖ◌
+      ◌∧ᵖ◌ ◌≤ᵖ◌
+      ◌≤ᵖ◌
+      ◌≤ᵖ◌
+      ⦃mp : Mere p⦄ {f : α → β} {s : Set α} {a : α}
+      ⦃neα : Nonempty α⦄ {D : α → β} {s : Finset α} {b : β} (hb : b ∈ Set.range D)
+      ⦃neα : Nonempty α⦄ {D : α → β} {s : Finset α} {b : β} (hb : b ∈ Set.range D)
+      ⦃oα : ConditionallyCompleteLinearOrder α⦄ {f : β → α} {s : Set β} {x₀ : β} (hx₀ : x₀ ∈ s)
+      ⦃oα : ConditionallyCompleteLinearOrder α⦄ {f : β → α} {s : Set β} {x₀ : β} (hx₀ : x₀ ∈ s)
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : α → β} {a : α} {l : Filter α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : α → β} {a : α} {l : Filter α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : α → β} {a : α} {l : Filter α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : α → β} {a : α} {s : Set α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : α → β} {a : α} {s : Set α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : α → β} {a : α} {s : Set α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {l : Filter α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {l : Filter α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {l : Filter α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {l : Filter α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {s : Set α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {s : Set α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {s : Set α}
+      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {s : Set α}
+      ⦃oβ : Preorder β⦄ {f : α → β} {l : Filter α} {g : δ → α} {l' : Filter δ} {b : δ}
+      ⦃oβ : Preorder β⦄ {f : α → β} {l : Filter α} {g : δ → α} {l' : Filter δ} {b : δ}
+      ⦃oβ : Preorder β⦄ {f : α → β} {l : Filter α} {g : δ → α} {l' : Filter δ} {b : δ}
+      ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} (g : δ → α) {b : δ} (hf : IsExtrOn f s (g b))
+      ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} (g : δ → α) {b : δ} (hf : IsMaxOn f s (g b))
+      ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} (g : δ → α) {b : δ} (hf : IsMinOn f s (g b))
+      ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} {a : α} {t : Set δ} {g : δ → α} {b : δ}
+      ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} {a : α} {t : Set δ} {g : δ → α} {b : δ}
+      ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} {a : α} {t : Set δ} {g : δ → α} {b : δ}
+      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {l : Filter α} {a : α}
+      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {l : Filter α} {a : α}
+      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {l : Filter α} {a : α}
+      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {l : Filter α} {a : α}
+      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {l : Filter α} {a : α}
+      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {l : Filter α} {a : α}
+      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {s : Set α} {a : α} (hf : IsExtrOn f s a)
+      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {s : Set α} {a : α} (hf : IsExtrOn f s a)
+      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {s : Set α} {a : α} (hf : IsMaxOn f s a)
+      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {s : Set α} {a : α} (hf : IsMaxOn f s a)
+      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {s : Set α} {a : α} (hf : IsMinOn f s a)
+      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {s : Set α} {a : α} (hf : IsMinOn f s a)
+    -- ### Extrema from monotonicity and antitonicity
+    -- `Ioo a c` is attained at `b`.
+    -- If `f` is monotone on `Ioc a b` and antitone on `Ico b c`, then the maximum of `f` on
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddGroup-to_sub_neg_monoid
-from mathlib.Algebra.Group.DivInvMonoid use
+    Antitone, AntitoneOn, AntitoneOnᵖ, Antitoneᵖ, Monotone, MonotoneOn, MonotoneOnᵖ, Monotoneᵖ
+    bdd_above h = in_ex (f a) (
+    bdd_below h = in_ex (f a) (
+    BddAbove, BddAboveᵖ, BddBelow, BddBelowᵖ, IsGlb, IsGlbᵖ, IsGreatestᵖ, IsLeastᵖ, IsLub, IsLubᵖ,
+    ci_sup-eq_of_forall_le_of_forall_lt_exists_gt
+    Coded, El, El-coded, El-encodes, El-mere, El-reads, Mere, Nonempty, by_em, code_of, dec, eqv,
+    CompleteLattice-to_conditionally_complete_lattice, OrderDual-conditionally_complete_linear_order
+    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
+    ConditionallyCompleteLattice-to_lattice, ConditionallyCompleteLinearOrder,
+    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
+    ConditionallyCompletePartialOrderInf-to_inf_set, ConditionallyCompletePartialOrderSup-to_sup_set
+    ConditionallyCompletePartialOrderSup-to_partial_order
+    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
+    dual h = dual_iff.1 h
+    dual h = grind dual_iff
+    dual h = grind IsMaxFilter.dual_iff
+    dual h = grind IsMaxOn.dual_iff
+    dual h = grind IsMinFilter.dual_iff
+    dual h = grind IsMinOn.dual_iff
+    EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ, Filter, Filter-coded, Tendsto, Tendstoᵖ, ∀ᶠ, ∀ᶠᵖ,
+    fold h = Eventually.principal.1 h
+    fold h = Eventually.principal.1 h
+    fold h = h
+    fold h = h
+    fold h = h
+    fold h = in_or h
+    fun_ext, in_all, in_all₃, in_and, in_eq, in_ex, in_left, in_or, in_refl, in_right, in_true,
+    iff = (Eventually.principal.0, λ g. Eventually.principal.1 g)
+    iffᵖ = eqv iff
+    Ioo_of_mono_anti {b} h₀ h₁ = dec (
+    is_glb ha hfsa = IsGlb.iff_le_iff.1 λ b.
+    is_lub ha hfsa =
+    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono
+    le_of_lt, le_refl, le_rfl, le_trans, lt_of_le_of_lt', lt_of_lt_of_le, lt_trans
+    lower_bounds, upper_bounds
+    max hf hg = IsMaxFilter.max hf hg
     NegZeroClass-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
+    obtain, or_elim, out_and, out_eq, out_ex, out_or, subst, sym, Π_coded, Π_encodes, Σ_coded, Ω,
+    PartialOrder, PartialOrder-to_preorder, Preorder, Preorder-to_le, is_partial_order, le_antisymm,
+    pub bdd_above : (h : IsMaxOn f s a) → BddAbove (f '' s)
+    pub bdd_below : (h : IsMinOn f s a) → BddBelow (f '' s)
+    pub dual : IsExtrFilter f l a → IsExtrFilter (OrderDual.to_dual· ∘ f) l a
+    pub dual : IsExtrOn f s a → IsExtrOn (OrderDual.to_dual· ∘ f) s a
+    pub dual : IsMaxFilter f l a → IsMinFilter (OrderDual.to_dual· ∘ f) l a
+    pub dual : IsMaxOn f s a → IsMinOn (OrderDual.to_dual· ∘ f) s a
+    pub dual : IsMinFilter f l a → IsMaxFilter (OrderDual.to_dual· ∘ f) l a
+    pub dual : IsMinOn f s a → IsMaxOn (OrderDual.to_dual· ∘ f) s a
+    pub fold : (h : (x : α) → x ∈ s → f a ≤ f x) → IsMinOn f s a
+    pub fold : (h : (x : α) → x ∈ s → f x ≤ f a) → IsMaxOn f s a
+    pub fold : (h : IsExtrFilter f (𝓟 s) a) → IsExtrOn f s a
+    pub fold : (h : IsMinFilter f l a ∨₁ IsMaxFilter f l a) → IsExtrFilter f l a
+    pub fold : (h : ∀ᶠ l λ x. f a ≤ᵖ f x) → IsMinFilter f l a
+    pub fold : (h : ∀ᶠ l λ x. f x ≤ᵖ f a) → IsMaxFilter f l a
+    pub from mathlib.Core.Grind.Order.Grind.Order use eq_of_le_of_le
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub iff : IsMaxOn f s a ↔ ((x : α) → x ∈ s → f x ≤ f a)
+    pub iffᵖ : IsMaxOnᵖ f s a ≡ ∀ᵖ λ (x : α). x ∈ᵖ s →ᵖ f x ≤ᵖ f a
+    pub Ioo_of_mono_anti :
+    pub is_glb : (ha : a ∈ s) (hfsa : IsMinOn f s a)
+    pub is_lub : (ha : a ∈ s) (hfsa : IsMaxOn f s a)
+    pub max :
+    pub undual : IsExtrFilter (OrderDual.to_dual· ∘ f) l a → IsExtrFilter f l a
+    pub undual : IsExtrOn (OrderDual.to_dual· ∘ f) s a → IsExtrOn f s a
+    pub undual : IsMaxFilter (OrderDual.to_dual· ∘ f) l a → IsMinFilter f l a
+    pub undual : IsMaxOn (OrderDual.to_dual· ∘ f) s a → IsMinOn f s a
+    pub undual : IsMinFilter (OrderDual.to_dual· ∘ f) l a → IsMaxFilter f l a
+    pub undual : IsMinOn (OrderDual.to_dual· ∘ f) s a → IsMaxOn f s a
+    pub «unfold» : (h : IsExtrFilter f l a) → IsMinFilter f l a ∨₁ IsMaxFilter f l a
+    pub «unfold» : (h : IsExtrOn f s a) → IsExtrFilter f (𝓟 s) a
+    pub «unfold» : (h : IsMaxFilter f l a) → ∀ᶠ l λ x. f x ≤ᵖ f a
+    pub «unfold» : (h : IsMaxOn f s a) (x : α) → x ∈ s → f x ≤ f a
+    pub «unfold» : (h : IsMinFilter f l a) → ∀ᶠ l λ x. f a ≤ᵖ f x
+    pub «unfold» : (h : IsMinOn f s a) (x : α) → x ∈ s → f a ≤ f x
+    SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup,
+    SemilatticeSup-to_max, SemilatticeSup-to_partial_order, inf-le-inf, inf-le_left, sup-le-sup
+    Set, Set-has_inter, Set-has_le, Set-has_membership, Set-has_subset_sign, set_of, ◌''◌
     SubtractionCommMonoid-to_subtraction_monoid, sub-eq-add-neg
+    undual h = dual_iff.0 h
+    undual h = grind dual_iff
+    undual h = grind dual_iff
+    undual h = grind dual_iff
+    undual h = grind dual_iff
+    undual h = grind dual_iff
+    unfolding BddAboveᵖ Set.Nonemptyᵖ
+    unfolding BddBelowᵖ Set.Nonemptyᵖ
+    unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Ico Set.Ioc Set.Ioo Set.Subsetᵖ
+    unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Subsetᵖ ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding IsExtrFilterᵖ
+    unfolding IsExtrFilterᵖ
+    unfolding IsExtrOnᵖ
+    unfolding IsExtrOnᵖ
+    unfolding IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ
+    unfolding IsMaxFilterᵖ
+    unfolding IsMaxFilterᵖ
+    unfolding IsMaxFilterᵖ IsMaxOnᵖ
+    unfolding IsMaxOnᵖ
+    unfolding IsMaxOnᵖ IsMaxFilterᵖ
+    unfolding IsMaxOnᵖ IsMaxFilterᵖ
+    unfolding IsMinFilterᵖ
+    unfolding IsMinFilterᵖ
+    unfolding IsMinOnᵖ IsMinFilterᵖ
+    unfolding IsMinOnᵖ IsMinFilterᵖ
+    «unfold» h = Eventually.principal.0 h
+    «unfold» h = Eventually.principal.0 h
+    «unfold» h = h
+    «unfold» h = h
+    «unfold» h = h
+    «unfold» h = out_or h
+    ∀ᵖ, ∃, ∃_encodes, ∃ᵖ, ∨_reads, ≡_encodes, ≡_mere, ⊤ᵖ, -◌, ↥◌, ◌+◌, ◌-◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌=ᶠ⟨◌⟩◌, ◌≤ᶠ⟨◌⟩◌, 𝓟◌
+    ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    ⦃oβ : OrderBot β⦄ where
+    ⦃oβ : OrderTop β⦄ where
+  -- ### Definitions
+  -- ### Value of `Finset.sup` / `Finset.inf`
+  -- `Icc a c` is attained at `b`.
+  -- `Icc a c` is attained at `b`.
+  -- `Ico a c` is attained at `b`.
+  -- `Ico a c` is attained at `b`.
+  -- `Ioc a c` is attained at `b`.
+  -- `Ioc a c` is attained at `b`.
+  -- `Ioo a c` is attained at `b`.
+  -- `IsExtrFilter f l a` means `IsMinFilter f l a` or `IsMaxFilter f l a`
+  -- `IsExtrOn f s a` means `IsMinOn f s a` or `IsMaxOn f s a`
+  -- `IsMaxFilter f l a` means that `f x ≤ f a` for all `x` in some `l`-neighborhood of `a`
+  -- `IsMaxOn f s a` means that `f x ≤ f a` for all `x ∈ s`. Note that we do not assume `a ∈ s`.
+  -- `IsMinFilter f l a` means that `f a ≤ f x` for all `x` in some `l`-neighborhood of `a`
+  -- `IsMinOn f s a` means that `f a ≤ f x` for all `x ∈ s`. Note that we do not assume `a ∈ s`.
+  -- at `b`.
+  -- at `b`.
+  -- attained at `b`.
+  -- attained at `b`.
+  -- attained at `b`.
+  -- attained at `b`.
+  -- eventually equal to `f a` along the filter.
+  -- If `f` has a minimum and a maximum both given by `f a` along the filter `l`, then it is
+  -- If `f` is antitone on `Icc a b` and monotone on `Icc b c`, then the minimum of `f` on
+  -- If `f` is antitone on `Icc a b` and monotone on `Ici b`, then the minimum of `f` on `Ici a` is
+  -- If `f` is antitone on `Icc a b` and monotone on `Ico b c`, then the minimum of `f` on
+  -- If `f` is antitone on `Iic b` and monotone on `Icc b a`, then the minimum of `f` on `Iic a`
+  -- If `f` is antitone on `Iic b` and monotone on `Ici b`, then the minimum of `f` is attained
+  -- If `f` is antitone on `Iic b` and monotone on `Ico b a`, then the minimum of `f` on `Iio a`
+  -- If `f` is antitone on `Ioc a b` and monotone on `Icc b c`, then the minimum of `f` on
+  -- If `f` is antitone on `Ioc a b` and monotone on `Ici b`, then the minimum of `f` on `Ioi a` is
+  -- If `f` is antitone on `Ioc a b` and monotone on `Ico b c`, then the minimum of `f` on
+  -- If `f` is monotone on `Icc a b` and antitone on `Icc b c`, then the maximum of `f` on
+  -- If `f` is monotone on `Icc a b` and antitone on `Ici b`, then the maximum of `f` on `Ici a` is
+  -- If `f` is monotone on `Icc a b` and antitone on `Ico b c`, then the maximum of `f` on
+  -- If `f` is monotone on `Iic b` and antitone on `Icc b a`, then the maximum of `f` on `Iic a`
+  -- If `f` is monotone on `Iic b` and antitone on `Ici b`, then the maximum of `f` is attained
+  -- If `f` is monotone on `Iic b` and antitone on `Ico b a`, then the maximum of `f` on `Iio a`
+  -- If `f` is monotone on `Ioc a b` and antitone on `Icc b c`, then the maximum of `f` on
+  -- If `f` is monotone on `Ioc a b` and antitone on `Ici b`, then the maximum of `f` on `Ioi a` is
+  -- is attained at `b`.
+  -- is attained at `b`.
+  -- is attained at `b`.
+  -- is attained at `b`.
+  abbrev pub IsExtrFilter : α → Type 0
+  abbrev pub IsExtrOn : α → Type 0
+  abbrev pub IsMaxFilter : α → Type 0
+  abbrev pub IsMaxOn : α → Type 0
+  abbrev pub IsMinFilter : α → Type 0
+  abbrev pub IsMinOn : α → Type 0
+  add hf hg = bicomp_mono (in_all₃ λ x x' hx. in_all₃ λ y y'. add-le-add hx) hf hg
+  add hf hg = bicomp_mono (in_all₃ λ x x' hx. in_all₃ λ y y'. add-le-add hx) hf hg
+  add hf hg = grind IsMaxFilter.add
+  add hf hg = grind IsMinFilter.add
+  bicomp_mono hop hf hg = grind IsMaxFilter.bicomp_mono
+  bicomp_mono hop hf hg = grind IsMinFilter.bicomp_mono
+  bicomp_mono {f} {l} hop hf hg = Filter.mem_of_superset {f = l} (Filter.inter-mem {f = l} hf hg) (
+  bicomp_mono {f} {l} hop hf hg = Filter.mem_of_superset {f = l} (Filter.inter-mem {f = l} hf hg) (
+  comp-Antitone hf hg = grind IsExtrFilter.comp-Antitone
+  comp-Antitone hf hg = grind IsMaxFilter.comp-Antitone
+  comp-Antitone hf hg = grind IsMinFilter.comp-Antitone
+  comp-Antitone {β} ⦃oβ⦄ ⦃oγ⦄ hf hg =
+  comp-Antitone {β} ⦃oβ⦄ ⦃oγ⦄ hf hg = IsMaxFilter.comp_mono ⦃oβ = _⦄ ⦃oγ = _⦄ (dual ⦃oβ = oβ⦄ hf) (
+  comp-Antitone {β} ⦃oβ⦄ ⦃oγ⦄ hf hg = IsMinFilter.comp_mono ⦃oβ = _⦄ ⦃oγ = _⦄ (dual ⦃oβ = oβ⦄ hf) (
+  comp_mono hf hg =
+  comp_mono hf hg = grind IsExtrFilter.comp_mono
+  comp_mono hf hg = grind IsMaxFilter.comp_mono
+  comp_mono hf hg = grind IsMinFilter.comp_mono
+  comp_mono {f} {l} hf hg =
+  comp_mono {f} {l} hf hg =
+  comp_of_MapsTo hf hg ha =
+  comp_of_MapsTo {f} {g} hf hg ha =
+  comp_of_MapsTo {β} ⦃oβ⦄ hf hg ha =
+  comp_of_Tendsto hf hg = fold (
+  comp_of_Tendsto hf hg = hg ⬝ _ ⬝ hf
+  comp_of_Tendsto hf hg = hg ⬝ _ ⬝ hf
+  congr h heq hfga = fold (
+  congr h heq hfga = search (EventuallyLe.is_max_filter, EventuallyEq.le, EventuallyEq.symm)
+  congr h heq hfga = search (EventuallyLe.is_min_filter, EventuallyEq.le)
+  const = grind (IsMinFilter.is_extr_filter, IsMinFilter.const)
+  const = grind IsExtrFilter.const
+  const = grind IsMaxFilter.const
+  const = grind IsMinFilter.const
+  const {l} = Filter.univ-mem' {f = l} λ _. le_rfl
+  const {l} = Filter.univ-mem' {f = l} λ _. le_rfl
+  dual_iff = (λ h. in_or (Or.symm (Or.imp (λ k. k) (λ k. k) (out_or h))),
+  dual_iff = (λ h. in_or (or_comm.0 (out_or h)), λ h. in_or (or_comm.0 (out_or h)))
+  dual_iff = Iff.rfl
+  dual_iff = Iff.rfl
+  dual_iff = Iff.rfl
+  dual_iff = Iff.rfl
+  Filter-inf h l' = search (Filter-mono, inf-le_left)
+  Filter-inf h l' = search (Filter-mono, inf-le_left)
+  Filter-inf h l' = search (Filter-mono, inf-le_left)
+  Filter-mono h hl =
+  Filter-mono {f} {a} h hl = hl ⬝ (Set.of_pred λ x. f a ≤ᵖ f x) ⬝ h
+  Filter-mono {f} {a} h hl = hl ⬝ (Set.of_pred λ x. f x ≤ᵖ f a) ⬝ h
+  i_inf-eq {α} ⦃oα⦄ hx₀ h =
+  i_sup-eq {f} {s} {x₀} hx₀ h =
+  Icc_of_anti_mono {β} ⦃oβ⦄ h₀ h₁ =
+  Icc_of_mono_anti {α} {b} h₀ h₁ = dec (
+  Ici_of_anti_mono {α} {b} h₀ h₁ = in_all₂ λ x hx.
+  Ici_of_mono_anti {α} {b} h₀ h₁ = in_all₂ λ x hx.
+  Ico_of_anti_mono {β} ⦃oβ⦄ h₀ h₁ =
+  Ico_of_mono_anti {α} {b} h₀ h₁ = dec (
+  iff = (Eventually.principal.0, λ g. Eventually.principal.1 g)
+  Iic_of_anti_mono {α} {b} h₀ h₁ = in_all₂ λ x hx.
+  Iic_of_mono_anti {α} {b} h₀ h₁ = in_all₂ λ x hx.
+  Iio_of_anti_mono {α} {b} h₀ h₁ = in_all₂ λ x hx.
+  Iio_of_mono_anti {α} {b} h₀ h₁ = in_all₂ λ x hx.
+  inf hf hg = bicomp_mono (in_all₃ λ _ _ hx. in_all₃ λ _ _. inf-le-inf hx) hf hg
+  inf hf hg = bicomp_mono (in_all₃ λ _ _ hx. in_all₃ λ _ _. inf-le-inf hx) hf hg
+  inf hf hg = grind IsMaxFilter.inf
+  inf hf hg = grind IsMinFilter.inf
+  inf-eq_of_IsMinOn hmem hmax =
+  inf-eq_of_min hb hmem hmin =
+  inter hf t = search (of_subset, Set.inter-subset_left)
+  inter hf t = search (of_subset, Set.inter-subset_left)
+  inter hf t = search (of_subset, Set.inter-subset_left)
+  Ioc_of_anti_mono {β} ⦃oβ⦄ h₀ h₁ =
+  Ioc_of_mono_anti {α} {b} h₀ h₁ = dec (
+  Ioi_of_anti_mono {α} {b} h₀ h₁ = in_all₂ λ x hx.
+  Ioi_of_mono_anti {α} {b} h₀ h₁ = dec (
+  Ioo_of_anti_mono {β} ⦃oβ⦄ h₀ h₁ =
+  is_extr_filter h = in_left h
+  is_extr_filter h = in_right h
+  is_extr_on h = grind IsMaxFilter.is_extr_filter
+  is_extr_on h = grind IsMinFilter.is_extr_filter
+  is_max_filter {g} hle hfga h =
+  is_min_filter {β} ⦃oβ⦄ hle hfga h =
+  IsExtrFilter a = El (IsExtrFilterᵖ a)
+  IsExtrFilter-iff heq hfga = grind (IsExtrFilter.congr, symm)
+  IsExtrFilterᵖ a = code_of (IsMinFilter a ∨₁ IsMaxFilter a)
+  IsExtrOn a = El (IsExtrOnᵖ a)
+  IsExtrOnᵖ a = IsExtrFilterᵖ f (𝓟 s) a
+  IsMaxFilter a = El (IsMaxFilterᵖ a)
+  IsMaxFilter-iff heq hfga = grind (IsMaxFilter.congr, symm)
+  IsMaxFilterᵖ a = ∀ᶠᵖ l λ x. f x ≤ᵖ f a
+  IsMaxOn a = El (IsMaxOnᵖ a)
+  IsMaxOnᵖ a = IsMaxFilterᵖ f (𝓟 s) a
+  IsMinFilter a = El (IsMinFilterᵖ a)
+  IsMinFilter-iff heq hfga = grind (IsMinFilter.congr, symm)
+  IsMinFilterᵖ a = ∀ᶠᵖ l λ x. f a ≤ᵖ f x
+  IsMinOn a = El (IsMinOnᵖ a)
+  IsMinOnᵖ a = IsMinFilterᵖ f (𝓟 s) a
+  max hf hg = bicomp_mono (in_all₃ λ x x' hx. in_all₃ λ y y'. max-le-max hx) hf hg
+  max hf hg = bicomp_mono (in_all₃ λ x x' hx. in_all₃ λ y y'. max-le-max hx) hf hg
+  max hf hg = IsMinFilter.max hf hg
+  min hf hg = bicomp_mono (in_all₃ λ x x' hx. in_all₃ λ y y'. min-le-min hx) hf hg
+  min hf hg = bicomp_mono (in_all₃ λ x x' hx. in_all₃ λ y y'. min-le-min hx) hf hg
+  min hf hg = IsMaxFilter.min hf hg
+  min hf hg = IsMinFilter.min hf hg
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oβ : Preorder β⦄ {f : α → β} {l : Filter α} {a : α} where
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oβ : Preorder β⦄ {f : α → β} {l : Filter α} {a : α} where
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} {a : α} where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
+  neg hf =
+  neg hf =
+  neg hf = comp-Antitone hf (Antitone.fold λ x y. neg-le-neg)
+  neg hf = comp-Antitone hf (Antitone.fold λ x y. neg-le-neg)
+  neg hf = comp-Antitone hf (in_all₃ λ _ _ h. neg-le-neg h)
+  neg hf = comp-Antitone hf (in_all₃ λ _ _ h. neg-le-neg h)
+  of_IsMinFilter_of_IsMaxFilter {l} {f} h₁ h₂ = Filter.mp_mem {f = l} h₂ (
+  of_subset hf h = IsExtrFilter.Filter-mono hf (Filter.principal_mono.1 h)
+  of_subset hf h = IsMaxFilter.Filter-mono hf (Filter.principal_mono.1 h)
+  of_subset hf h = IsMinFilter.Filter-mono hf (Filter.principal_mono.1 h)
+  preimage g hf =
+  preimage g hf = IsMaxFilter.comp_of_Tendsto hf (Tendsto.principal-principal.1 λ a h. h)
+  preimage g hf = IsMinFilter.comp_of_Tendsto hf (Tendsto.principal-principal.1 λ a h. h)
+  pub add {ℓ κ} :
+  pub add {ℓ κ} :
+  pub add {ℓ κ} :
+  pub add {ℓ κ} :
+  pub bicomp_mono {ℓ κ μ ν} :
+  pub bicomp_mono {ℓ κ μ ν} :
+  pub bicomp_mono {ℓ κ μ ν} :
+  pub bicomp_mono {ℓ κ μ ν} :
+  pub comp-Antitone {ℓ κ μ} :
+  pub comp-Antitone {ℓ κ μ} :
+  pub comp-Antitone {ℓ κ μ} :
+  pub comp-Antitone {ℓ κ μ} :
+  pub comp-Antitone {ℓ κ μ} :
+  pub comp-Antitone {ℓ κ μ} :
+  pub comp_mono {ℓ κ μ} :
+  pub comp_mono {ℓ κ μ} :
+  pub comp_mono {ℓ κ μ} :
+  pub comp_mono {ℓ κ μ} :
+  pub comp_mono {ℓ κ μ} :
+  pub comp_mono {ℓ κ μ} :
+  pub comp_of_MapsTo {ℓ κ μ} :
+  pub comp_of_MapsTo {ℓ κ μ} :
+  pub comp_of_MapsTo {ℓ κ μ} :
+  pub comp_of_Tendsto {ℓ κ μ} :
+  pub comp_of_Tendsto {ℓ κ μ} :
+  pub comp_of_Tendsto {ℓ κ μ} :
+  pub congr {ℓ κ} :
+  pub congr {ℓ κ} :
+  pub congr {ℓ κ} :
+  pub const {ℓ κ} :
+  pub const {ℓ κ} :
+  pub const {ℓ κ} :
+  pub const {ℓ κ} :
+  pub const {ℓ κ} :
+  pub const {ℓ κ} :
+  pub dual_iff {ℓ κ} :
+  pub dual_iff {ℓ κ} :
+  pub dual_iff {ℓ κ} :
+  pub dual_iff {ℓ κ} :
+  pub dual_iff {ℓ κ} :
+  pub dual_iff {ℓ κ} :
+  pub Filter-inf {ℓ κ} :
+  pub Filter-inf {ℓ κ} :
+  pub Filter-inf {ℓ κ} :
+  pub Filter-mono {ℓ κ} :
+  pub Filter-mono {ℓ κ} :
+  pub Filter-mono {ℓ κ} :
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
+  pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf-le, le-inf, le-sup, sup-le
+  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall, inter-subset_left, univ-subset_iff
+  pub from mathlib.Data.Set.Defs.Set use of_pred
+  pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.BoundedOrder.Basic.OrderDual use order_bot
+  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.OrderDual use
+  pub from mathlib.Order.Filter.Basic.EventuallyEq use le, symm
+  pub from mathlib.Order.Filter.Basic.Filter use principal_mono
+  pub from mathlib.Order.Filter.Defs.Filter use inter-mem, mem_of_superset, mp_mem, univ-mem'
+  pub from mathlib.Order.Interval.Set.Basic.Set use
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ici, mem-Iic
+  pub from mathlib.Order.OrderDual.OrderDual use preorder, to_dual·
+  pub i_inf-eq {ℓ κ} :
+  pub i_sup-eq {ℓ κ} :
+  pub Icc_of_anti_mono {ℓ κ} :
+  pub Icc_of_mono_anti {ℓ κ} :
+  pub Ici_of_anti_mono {ℓ κ} :
+  pub Ici_of_mono_anti {ℓ κ} :
+  pub Ico_of_anti_mono {ℓ κ} :
+  pub Ico_of_mono_anti {ℓ κ} :
+  pub iff {ℓ κ} :
+  pub Iic_of_anti_mono {ℓ κ} :
+  pub Iic_of_mono_anti {ℓ κ} :
+  pub Iio_of_anti_mono {ℓ κ} :
+  pub Iio_of_mono_anti {ℓ κ} :
+  pub inf {ℓ κ} :
+  pub inf {ℓ κ} :
+  pub inf {ℓ κ} :
+  pub inf {ℓ κ} :
+  pub inf-eq_of_IsMinOn :
+  pub inf-eq_of_min :
+  pub inter {ℓ κ} :
+  pub inter {ℓ κ} :
+  pub inter {ℓ κ} :
+  pub Ioc_of_anti_mono {ℓ κ} :
+  pub Ioc_of_mono_anti {ℓ κ} :
+  pub Ioi_of_anti_mono {ℓ κ} :
+  pub Ioi_of_mono_anti {ℓ κ} :
+  pub Ioo_of_anti_mono {ℓ κ} :
+  pub is_extr_filter {ℓ κ} :
+  pub is_extr_filter {ℓ κ} :
+  pub is_extr_on {ℓ κ} :
+  pub is_extr_on {ℓ κ} :
+  pub is_max_filter {ℓ κ} :
+  pub is_min_filter {ℓ κ} :
+  pub IsExtrFilter-iff {ℓ κ} :
+  pub IsMaxFilter-iff {ℓ κ} :
+  pub IsMinFilter-iff {ℓ κ} :
+  pub max {ℓ κ} :
+  pub max {ℓ κ} :
+  pub max {ℓ κ} :
+  pub min {ℓ κ} :
+  pub min {ℓ κ} :
+  pub min {ℓ κ} :
+  pub min {ℓ κ} :
+  pub mod Order where
+  pub mod Subset where
+  pub neg {ℓ κ} :
+  pub neg {ℓ κ} :
+  pub neg {ℓ κ} :
+  pub neg {ℓ κ} :
+  pub neg {ℓ κ} :
+  pub neg {ℓ κ} :
+  pub of_IsMinFilter_of_IsMaxFilter {ℓ κ} :
+  pub of_subset {ℓ κ} :
+  pub of_subset {ℓ κ} :
+  pub of_subset {ℓ κ} :
+  pub preimage {ℓ κ μ} :
+  pub preimage {ℓ κ μ} :
+  pub preimage {ℓ κ μ} :
+  pub sub {ℓ κ} :
+  pub sub {ℓ κ} :
+  pub sub {ℓ κ} :
+  pub sub {ℓ κ} :
+  pub sup {ℓ κ} :
+  pub sup {ℓ κ} :
+  pub sup {ℓ κ} :
+  pub sup {ℓ κ} :
+  pub sup-eq_of_IsMaxOn :
+  pub sup-eq_of_max :
+  pub Tendsto-principal-Ici {ℓ κ} :
+  pub Tendsto-principal-Iic {ℓ κ} :
+  pub univ_iff {ℓ κ} :
+  pub univ_iff {ℓ κ} :
+  pub univ_of_anti_mono {ℓ κ} :
+  pub univ_of_mono_anti {ℓ κ} :
+  pub «elim» {ℓ κ μ} :
+  sub {f} {g} hf hg = rw (fun_ext λ x. sub-eq-add-neg (f x) (g x)) (add hf (IsMaxOn.neg hg))
+  sub {f} {g} hf hg = rw (fun_ext λ x. sub-eq-add-neg (f x) (g x)) (add hf (IsMinFilter.neg hg))
+  sub {f} {g} hf hg = rw (fun_ext λ x. sub-eq-add-neg (f x) (g x)) (add hf (IsMinOn.neg hg))
+  sub {f} {g} {a} {l} hf hg =
+  sup hf hg = bicomp_mono (in_all₃ λ _ _ hx. in_all₃ λ _ _. sup-le-sup hx) hf hg
+  sup hf hg = bicomp_mono (in_all₃ λ _ _ hx. in_all₃ λ _ _. sup-le-sup hx) hf hg
+  sup hf hg = grind IsMaxFilter.sup
+  sup hf hg = grind IsMinFilter.sup
+  sup-eq_of_IsMaxOn hmem hmax =
+  sup-eq_of_max {D} {b} hb hmem hmax =
+  Tendsto-principal-Ici h = Tendsto.principal.1 h
+  Tendsto-principal-Iic h = Tendsto.principal.1 h
+  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf, sup
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, inter, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map, principal
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ici, Ico, Iic, Iio, Ioc, Ioi, Ioo
+  unfoldable pub from mathlib.Order.OrderDual.OrderDual use to_dual
+  unfoldable pub IsExtrFilterᵖ : α → Ω
+  unfoldable pub IsExtrOnᵖ : α → Ω
+  unfoldable pub IsMaxFilterᵖ : α → Ω
+  unfoldable pub IsMaxOnᵖ : α → Ω
+  unfoldable pub IsMinFilterᵖ : α → Ω
+  unfoldable pub IsMinOnᵖ : α → Ω
+  unfolding AntitoneOnᵖ IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ MonotoneOnᵖ ◌≤ᵖ◌
+  unfolding AntitoneOnᵖ IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ MonotoneOnᵖ ◌≤ᵖ◌
+  unfolding AntitoneOnᵖ IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ MonotoneOnᵖ ◌≤ᵖ◌
+  unfolding AntitoneOnᵖ IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ MonotoneOnᵖ ◌≤ᵖ◌
+  unfolding Antitoneᵖ IsExtrOnᵖ
+  unfolding Antitoneᵖ IsMaxOnᵖ IsMinOnᵖ
+  unfolding Antitoneᵖ IsMaxOnᵖ IsMinOnᵖ
+  unfolding Antitoneᵖ ∀ᵖ
+  unfolding Antitoneᵖ ∀ᵖ
+  unfolding DFunLike.coe Equiv.refl IsExtrFilterᵖ IsExtrOnᵖ IsMaxFilterᵖ IsMinFilterᵖ
+  unfolding DFunLike.coe Equiv.refl IsExtrFilterᵖ IsMaxFilterᵖ IsMinFilterᵖ OrderDual.to_dual ◌≤ᵖ◌
+  unfolding DFunLike.coe Equiv.refl IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ OrderDual
+  unfolding DFunLike.coe Equiv.refl IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ OrderDual
+  unfolding DFunLike.coe Equiv.refl IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ OrderDual.to_dual
+  unfolding DFunLike.coe Equiv.refl IsMaxFilterᵖ IsMinFilterᵖ OrderDual.to_dual ◌≤ᵖ◌
+  unfolding DFunLike.coe Equiv.refl IsMaxFilterᵖ IsMinFilterᵖ OrderDual.to_dual ◌≤ᵖ◌
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual ◌≤ᵖ◌
+  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual ◌≤ᵖ◌
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual ◌≤ᵖ◌
+  unfolding EventuallyEqᵖ Eventuallyᵖ IsMaxFilterᵖ IsMinFilterᵖ Set ◌∈ᵖ◌
+  unfolding EventuallyLeᵖ IsMaxFilterᵖ
+  unfolding EventuallyLeᵖ IsMaxFilterᵖ IsMinFilterᵖ ◌≤ᵖ◌
+  unfolding Eventuallyᵖ Filter.map IsMaxFilterᵖ Set Tendstoᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Eventuallyᵖ Filter.map IsMinFilterᵖ Set Tendstoᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set Set.Icc Set.Ici Set.Subsetᵖ ∀ᵖ
+  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set Set.Icc Set.Iic Set.Subsetᵖ ∀ᵖ
+  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set Set.Ico Set.Iic Set.Iio
+  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Icc Set.Ico Set.Subsetᵖ
+  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Icc Set.Ioc Set.Subsetᵖ
+  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Icc Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Ici Set.Ioc Set.Ioi Set.Unwrapᵖ
+  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Subsetᵖ Set.Unwrapᵖ Set.range
+  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Subsetᵖ Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ MapsToᵖ Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Icc Set.Ici Set.Subsetᵖ ∀ᵖ
+  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Icc Set.Iic Set.Subsetᵖ ∀ᵖ
+  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Ici Set.Iic Set.Subsetᵖ ∀ᵖ
+  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Ici Set.Ioc Set.Ioi
+  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Ico Set.Iic Set.Iio
+  unfolding Eventuallyᵖ IsMaxFilterᵖ Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Eventuallyᵖ IsMaxFilterᵖ Set ◌∈ᵖ◌
+  unfolding Eventuallyᵖ IsMaxFilterᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Eventuallyᵖ IsMaxFilterᵖ Set.Iic Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Eventuallyᵖ IsMaxFilterᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Eventuallyᵖ IsMinFilterᵖ Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Eventuallyᵖ IsMinFilterᵖ Set ◌∈ᵖ◌
+  unfolding Eventuallyᵖ IsMinFilterᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Eventuallyᵖ IsMinFilterᵖ Set.Ici Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Eventuallyᵖ IsMinFilterᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Finset.inf Finset.sup ◌≤ᵖ◌
+  unfolding IsExtrFilterᵖ
+  unfolding IsExtrFilterᵖ
+  unfolding IsExtrFilterᵖ
+  unfolding IsExtrFilterᵖ IsExtrOnᵖ
+  unfolding IsExtrFilterᵖ IsExtrOnᵖ IsMaxOnᵖ IsMinOnᵖ
+  unfolding IsExtrFilterᵖ IsExtrOnᵖ IsMaxOnᵖ IsMinOnᵖ
+  unfolding IsExtrOnᵖ
+  unfolding IsExtrOnᵖ IsMaxOnᵖ
+  unfolding IsExtrOnᵖ IsMinOnᵖ
+  unfolding IsExtrOnᵖ IsMinOnᵖ
+  unfolding IsExtrOnᵖ Monotoneᵖ
+  unfolding IsMaxFilterᵖ IsMaxOnᵖ
+  unfolding IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ OrderDual Set i_inf i_sup ◌≤ᵖ◌
+  unfolding IsMaxOnᵖ
+  unfolding IsMaxOnᵖ
+  unfolding IsMaxOnᵖ
+  unfolding IsMaxOnᵖ
+  unfolding IsMaxOnᵖ
+  unfolding IsMaxOnᵖ
+  unfolding IsMaxOnᵖ
+  unfolding IsMaxOnᵖ Monotoneᵖ
+  unfolding IsMaxOnᵖ Set ◌∈ᵖ◌
+  unfolding IsMinFilterᵖ IsMinOnᵖ
+  unfolding IsMinOnᵖ
+  unfolding IsMinOnᵖ
+  unfolding IsMinOnᵖ
+  unfolding IsMinOnᵖ
+  unfolding IsMinOnᵖ
+  unfolding IsMinOnᵖ
+  unfolding IsMinOnᵖ
+  unfolding IsMinOnᵖ
+  unfolding IsMinOnᵖ Monotoneᵖ
+  unfolding IsMinOnᵖ Set.Unwrapᵖ ◌∈ᵖ◌
+  unfolding Relator.LiftFunᵖ
+  unfolding Relator.LiftFunᵖ
+  unfolding Relator.LiftFunᵖ
+  unfolding Relator.LiftFunᵖ
+  unfolding Relator.LiftFunᵖ
+  unfolding Relator.LiftFunᵖ
+  unfolding Relator.LiftFunᵖ
+  unfolding Relator.LiftFunᵖ
+  unfolding Relator.LiftFunᵖ
+  unfolding Relator.LiftFunᵖ
+  unfolding Set ◌∈ᵖ◌
+  unfolding Set ◌∈ᵖ◌
+  unfolding Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
+  univ_iff = (λ h x. iff.0 h x in_true, λ h. iff.1 λ x _. h x)
+  univ_iff = Iff.trans Set.univ-subset_iff (Iff.trans Set.eq-univ_iff_forall (λ h. h, λ h. h))
+  univ_of_anti_mono {α} {b} h₀ h₁ = in_all₂ λ x hx.
+  univ_of_mono_anti {b} h₀ h₁ = iff.1 λ x _.
+  «elim» h₁ h₂ h₃ = or_elim (out_or h₁) h₂ h₃
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   `- f`;
+--   `g - f`;
+--   `g ∘ f`;
+--   `inf`, respectively.
+--   `Tendsto g l l'`, then `x` is an extremum for `f ∘ g` w.r.t. `l`.
+--   `λ x. op (f x) (g x)`.
+--   conversion between codomains `α` and `α ᵒᵈ`;
+--   extremum for `f ∘ g` on `g ⁻¹' s`.
+--   for the other predicates: similarly to `IsMinFilter.add` for pointwise `max`, `min`, `sup`,
+--   if `x` is an extremum for `f` and `g` is a monotone function, then `x` is an extremum for
+--   is monotone in both arguments, then `x` is an extremum of the same type for
+--   minimum for `f` and a maximum for `g`, then it is a minimum for `f - g` and a maximum for
+--   predicates : if `x` is an extremum for `f`, then it is an extremum of the opposite type for
+--   predicates : if `x` is an extremum of the same type for `f` and `g` and a binary operation `op`
+--   predicates : similarly for the case of antitone `g`;
+--   the same type for two functions, then it is an extremum of the same type for their sum;
+-- # Minimum and maximum w.r.t. a filter and on a set
+-- ## Main Definitions
+-- ## Main statements
+-- ### `IsMaxOn`/`IsMinOn` and indexed suprema/infima
+-- ### Algebraic operations
+-- ### Change of the filter (set) argument
+-- ### Composition
+-- ### Composition with (anti)monotone functions
+-- ### Composition with `Tendsto`
+-- ### Constant function
+-- ### Conversion to `IsExtrFilter`/`IsExtrOn`
+-- ### Miscellaneous definitions
+-- ### Operations on the filter/set
+-- ### Order dual
+-- ### Pointwise `min`/`max`
+-- ### Pointwise `sup`/`inf`
+-- ### Pointwise addition
+-- ### Pointwise negation and subtraction
+-- ### Relation with `eventually` comparisons of two functions
+-- * `EventuallyLe.is_min_filter f l a` means that `f a ≤ f x` in some `l`-neighborhood of `a`;
+-- * `IsExtrFilter f l a` means `IsMinFilter f l a` or `IsMaxFilter f l a`.
+-- * `IsMaxFilter f l a` means that `f x ≤ f a` in some `l`-neighborhood of `a`;
+-- * `IsMinFilter.add`, `IsMaxFilter.add`, `IsMinOn.add`, `IsMaxOn.add` : if `x` is an extremum of
+-- * `IsMinFilter.bicomp_mono`, `IsMaxFilter.bicomp_mono` and their analogs for the other
+-- * `IsMinFilter.comp-Antitone`, `IsMaxFilter.comp-Antitone` and their analogs for the other
+-- * `IsMinFilter.comp_mono`, `IsMaxFilter.comp_mono` and their analogs for the other predicates :
+-- * `IsMinFilter.dual`, `IsMaxFilter.undual` and their analogs for the other predicates:
+-- * `IsMinFilter.max`, `IsMinFilter.min`, `IsMinFilter.sup`, `IsMinFilter.inf` and their analogs
+-- * `IsMinFilter.neg`, `IsMaxFilter.neg`, `IsExtrFilter.neg` and their analogs for the other
+-- * `IsMinFilter.sub`, `IsMaxFilter.sub` and their analogs for the other predicates : if `x` is a
+-- * any minimum or maximum point is an extremum;
+-- * any point is both a minimum and maximum for a constant function;
+-- * for the predicates with suffix Filter: if `g x` is an extremum for `f` w.r.t. `l'` and
+-- * for the predicates with suffix Filter: replace a filter `l` with `l ⊓ l'`;
+-- * for the predicates with suffix Filter: replace the filter with a smaller one;
+-- * for the predicates with suffix On: if `g x` is an extremum for `f` on `s`, then `x` is an
+-- * for the predicates with suffix On: replace a set `s` with `s ∩ t`.
+-- * for the predicates with suffix On: restrict to a smaller set;
+-- Authors: Yury Kudryashov
+-- Copyright (c) 2019 Yury Kudryashov. All rights reserved.
+-- is `Filter` or `On`.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Similar predicates with `on` suffix are particular cases for `l ≡ 𝓟 s`.
+-- This file defines six predicates of the form IsAB, where `A` is `Min`, `Max`, or `Extr`, and `B`
+from mathlib.Algebra.Group.Basic use SubtractionMonoid-to_sub_neg_zero_monoid
+from mathlib.Algebra.Group.Defs use
+from mathlib.Algebra.Group.DivInvMonoid use
 from mathlib.Algebra.Group.Monoid use AddCommMonoid, AddCommMonoid-to_add_comm_semigroup
 from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma
 from mathlib.Algebra.Order.Group.Defs use neg-le-neg
 from mathlib.Algebra.Order.Monoid.Defs use
-    IsOrderedAddMonoid, IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono
 from mathlib.Algebra.Order.Monoid.Unbundled.Basic use add-le-add
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.Basic.SetLike.Basic use SetLike-has_membership
 from mathlib.Core.Core use or_comm
-use mathlib.Core.Data.Order.Lemmas.Std
 from mathlib.Core.Prelude use ◌∘◌, ◌⊆◌
-use mathlib.Core.Prelude.Subtype
 from mathlib.Data.Finset.Defs use Finset, Finset-set_like, Finset-set_like-coe
 from mathlib.Data.Set.CoeSort use Set-Elem-sort
 from mathlib.Data.Set.Defs use
-    Set, Set-has_inter, Set-has_le, Set-has_membership, Set-has_subset_sign, set_of, ◌''◌
 from mathlib.Data.Set.Operations use MapsTo, MapsToᵖ, ◌⁻¹'◌
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Function
-use mathlib.Logic.Relator.Relator
 from mathlib.Order.BoundedOrder.Basic use OrderBot, OrderDual-order_bot, OrderTop
 from mathlib.Order.Bounds.Basic use mem-lower_bounds, mem-upper_bounds
-use mathlib.Order.Bounds.Basic.IsGlb
 from mathlib.Order.Bounds.Defs use
-    BddAbove, BddAboveᵖ, BddBelow, BddBelowᵖ, IsGlb, IsGlbᵖ, IsGreatestᵖ, IsLeastᵖ, IsLub, IsLubᵖ,
-    lower_bounds, upper_bounds
 from mathlib.Order.ConditionallyCompleteLattice.Basic use
-    CompleteLattice-to_conditionally_complete_lattice, OrderDual-conditionally_complete_linear_order
 from mathlib.Order.ConditionallyCompleteLattice.Defs use
-    ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompleteLattice-to_lattice, ConditionallyCompleteLinearOrder,
-    ConditionallyCompleteLinearOrder-to_conditionally_complete_lattice,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order
 from mathlib.Order.ConditionallyCompleteLattice.Indexed use
-    ci_sup-eq_of_forall_le_of_forall_lt_exists_gt
 from mathlib.Order.ConditionallyCompletePartialOrder.Defs use
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
-    ConditionallyCompletePartialOrderInf-to_inf_set, ConditionallyCompletePartialOrderSup-to_sup_set
 from mathlib.Order.Defs.Lattice use
-    DistribLattice-to_lattice, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    SemilatticeInf, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, SemilatticeSup,
-    SemilatticeSup-to_max, SemilatticeSup-to_partial_order, inf-le-inf, inf-le_left, sup-le-sup
 from mathlib.Order.Defs.LinearOrder use LinearOrder, le_total, not-le
 from mathlib.Order.Defs.PartialOrder use
-    PartialOrder, PartialOrder-to_preorder, Preorder, Preorder-to_le, is_partial_order, le_antisymm,
-    le_of_lt, le_refl, le_rfl, le_trans, lt_of_le_of_lt', lt_of_lt_of_le, lt_trans
 from mathlib.Order.Filter.Basic use Filter-complete_lattice
-use mathlib.Order.Filter.Basic.Eventually
 from mathlib.Order.Filter.Defs use
-    EventuallyEqᵖ, EventuallyLeᵖ, Eventuallyᵖ, Filter, Filter-coded, Tendsto, Tendstoᵖ, ∀ᶠ, ∀ᶠᵖ,
-    ◌=ᶠ⟨◌⟩◌, ◌≤ᶠ⟨◌⟩◌, 𝓟◌
-use mathlib.Order.Filter.Tendsto.Tendsto
 from mathlib.Order.Lattice use OrderDual-semilattice_sup, distrib_lattice_of_linear_order
 from mathlib.Order.MinMax use max-le-max, min-le-min
 from mathlib.Order.Monotone.Defs use
-    Antitone, AntitoneOn, AntitoneOnᵖ, Antitoneᵖ, Monotone, MonotoneOn, MonotoneOnᵖ, Monotoneᵖ
-use mathlib.Order.Monotone.Defs.Antitone
-use mathlib.Order.Monotone.Defs.AntitoneOn
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.Monotone.Defs.MonotoneOn
 from mathlib.Order.OrderDual use OrderDual, OrderDual-coded, OrderDual-preorder
 from mathlib.Order.RelClasses use Le-le-refl
 from mathlib.Order.SetNotation use i_inf, i_sup, ⨅◌, ⨆◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, El-reads, Mere, Nonempty, by_em, code_of, dec, eqv,
-    fun_ext, in_all, in_all₃, in_and, in_eq, in_ex, in_left, in_or, in_refl, in_right, in_true,
-    obtain, or_elim, out_and, out_eq, out_ex, out_or, subst, sym, Π_coded, Π_encodes, Σ_coded, Ω,
-    ∀ᵖ, ∃, ∃_encodes, ∃ᵖ, ∨_reads, ≡_encodes, ≡_mere, ⊤ᵖ, -◌, ↥◌, ◌+◌, ◌-◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oβ : Preorder β⦄ (f : α → β) (l : Filter α) where
+mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oβ : Preorder β⦄ (f : α → β) (s : Set α) where
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄
+mod Filter where
+mod Finset where
+mod Grind where
+mod Nonempty where
+mod OrderDual where
+mod Set where
+pub mod EventuallyEq where
+pub mod EventuallyEq where
+pub mod EventuallyEq where
+pub mod EventuallyEq where
+pub mod EventuallyEq where
+pub mod EventuallyLe where
+pub mod EventuallyLe where
+pub mod IsExtrFilter where
+pub mod IsExtrFilter where
+pub mod IsExtrFilter where
+pub mod IsExtrFilter where
+pub mod IsExtrFilter where
+pub mod IsExtrFilter where
+pub mod IsExtrFilter where
+pub mod IsExtrFilter where
+pub mod IsExtrFilter where
+pub mod IsExtrFilter where
+pub mod IsExtrFilter where
+pub mod IsExtrOn where
+pub mod IsExtrOn where
+pub mod IsExtrOn where
+pub mod IsExtrOn where
+pub mod IsExtrOn where
+pub mod IsExtrOn where
+pub mod IsExtrOn where
+pub mod IsExtrOn where
+pub mod IsExtrOn where
+pub mod IsExtrOn where
+pub mod IsExtrOn where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxFilter where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMaxOn where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinFilter where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+pub mod IsMinOn where
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Prelude.Subtype
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Basic.Function
+use mathlib.Logic.Relator.Relator
+use mathlib.Order.Bounds.Basic.IsGlb
+use mathlib.Order.Filter.Basic.Eventually
+use mathlib.Order.Filter.Tendsto.Tendsto
+use mathlib.Order.Monotone.Defs.Antitone
+use mathlib.Order.Monotone.Defs.AntitoneOn
+use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Order.Monotone.Defs.MonotoneOn
 use std.Logic.Iff
 use std.Logic.Or
-pub mod EventuallyEq where
-  pub from mathlib.Order.Filter.Basic.EventuallyEq use le, symm
-mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use principal_mono
-  pub from mathlib.Order.Filter.Defs.Filter use inter-mem, mem_of_superset, mp_mem, univ-mem'
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map, principal
-mod Finset where
-  pub from mathlib.Data.Finset.Defs.Finset use mem-coe
-  pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf-le, le-inf, le-sup, sup-le
-  unfoldable pub from mathlib.Data.Finset.Lattice.Fold.Finset use inf, sup
-
-mod Grind where
-  pub mod Order where
-    pub from mathlib.Core.Grind.Order.Grind.Order use eq_of_le_of_le
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod OrderDual where
-  pub from mathlib.Order.BoundedOrder.Basic.OrderDual use order_bot
-  pub from mathlib.Order.ConditionallyCompleteLattice.Basic.OrderDual use
-      conditionally_complete_linear_order
-  pub from mathlib.Order.OrderDual.OrderDual use preorder, to_dual·
-  unfoldable pub from mathlib.Order.OrderDual.OrderDual use to_dual
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall, inter-subset_left, univ-subset_iff
-  pub from mathlib.Data.Set.Defs.Set use of_pred
-  pub from mathlib.Data.Set.Operations.Set use mem-image
-  pub from mathlib.Order.Interval.Set.Basic.Set use
-      left_mem-Icc, left_mem-Ico, right_mem-Icc, right_mem-Ioc, self_mem-Ici, self_mem-Iic
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ici, mem-Iic
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Nonemptyᵖ, Subsetᵖ, Unwrapᵖ, inter, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ici, Ico, Iic, Iio, Ioc, Ioi, Ioo
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
-mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oβ : Preorder β⦄ (f : α → β) (l : Filter α) where
-  -- ### Definitions
-
-  unfoldable pub IsMinFilterᵖ : α → Ω
-  IsMinFilterᵖ a = ∀ᶠᵖ l λ x. f a ≤ᵖ f x
-
-  -- `IsMinFilter f l a` means that `f a ≤ f x` for all `x` in some `l`-neighborhood of `a`
-  abbrev pub IsMinFilter : α → Type 0
-  IsMinFilter a = El (IsMinFilterᵖ a)
-
-  unfoldable pub IsMaxFilterᵖ : α → Ω
-  IsMaxFilterᵖ a = ∀ᶠᵖ l λ x. f x ≤ᵖ f a
-
-  -- `IsMaxFilter f l a` means that `f x ≤ f a` for all `x` in some `l`-neighborhood of `a`
-  abbrev pub IsMaxFilter : α → Type 0
-  IsMaxFilter a = El (IsMaxFilterᵖ a)
-
-  unfoldable pub IsExtrFilterᵖ : α → Ω
-  IsExtrFilterᵖ a = code_of (IsMinFilter a ∨₁ IsMaxFilter a)
-
-  -- `IsExtrFilter f l a` means `IsMinFilter f l a` or `IsMaxFilter f l a`
-  abbrev pub IsExtrFilter : α → Type 0
-  IsExtrFilter a = El (IsExtrFilterᵖ a)
-
-pub mod IsMinFilter where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oβ : Preorder β⦄ {f : α → β} {l : Filter α} {a : α} where
-    pub fold : (h : ∀ᶠ l λ x. f a ≤ᵖ f x) → IsMinFilter f l a
-    unfolding IsMinFilterᵖ
-    fold h = h
-
-    pub «unfold» : (h : IsMinFilter f l a) → ∀ᶠ l λ x. f a ≤ᵖ f x
-    unfolding IsMinFilterᵖ
-    «unfold» h = h
-
-pub mod IsMaxFilter where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oβ : Preorder β⦄ {f : α → β} {l : Filter α} {a : α} where
-    pub fold : (h : ∀ᶠ l λ x. f x ≤ᵖ f a) → IsMaxFilter f l a
-    unfolding IsMaxFilterᵖ
-    fold h = h
-
-    pub «unfold» : (h : IsMaxFilter f l a) → ∀ᶠ l λ x. f x ≤ᵖ f a
-    unfolding IsMaxFilterᵖ
-    «unfold» h = h
-
-pub mod IsExtrFilter where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} where
-    pub fold : (h : IsMinFilter f l a ∨₁ IsMaxFilter f l a) → IsExtrFilter f l a
-    unfolding IsExtrFilterᵖ
-    fold h = in_or h
-
-    pub «unfold» : (h : IsExtrFilter f l a) → IsMinFilter f l a ∨₁ IsMaxFilter f l a
-    unfolding IsExtrFilterᵖ
-    «unfold» h = out_or h
-
-mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oβ : Preorder β⦄ (f : α → β) (s : Set α) where
-  unfoldable pub IsMinOnᵖ : α → Ω
-  IsMinOnᵖ a = IsMinFilterᵖ f (𝓟 s) a
-
-  -- `IsMinOn f s a` means that `f a ≤ f x` for all `x ∈ s`. Note that we do not assume `a ∈ s`.
-  abbrev pub IsMinOn : α → Type 0
-  IsMinOn a = El (IsMinOnᵖ a)
-
-  unfoldable pub IsMaxOnᵖ : α → Ω
-  IsMaxOnᵖ a = IsMaxFilterᵖ f (𝓟 s) a
-
-  -- `IsMaxOn f s a` means that `f x ≤ f a` for all `x ∈ s`. Note that we do not assume `a ∈ s`.
-  abbrev pub IsMaxOn : α → Type 0
-  IsMaxOn a = El (IsMaxOnᵖ a)
-
-  unfoldable pub IsExtrOnᵖ : α → Ω
-  IsExtrOnᵖ a = IsExtrFilterᵖ f (𝓟 s) a
-
-  -- `IsExtrOn f s a` means `IsMinOn f s a` or `IsMaxOn f s a`
-  abbrev pub IsExtrOn : α → Type 0
-  IsExtrOn a = El (IsExtrOnᵖ a)
-
-pub mod IsMinOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} where
-    pub fold : (h : (x : α) → x ∈ s → f a ≤ f x) → IsMinOn f s a
-    unfolding IsMinOnᵖ IsMinFilterᵖ
-    fold h = Eventually.principal.1 h
-
-    pub «unfold» : (h : IsMinOn f s a) (x : α) → x ∈ s → f a ≤ f x
-    unfolding IsMinOnᵖ IsMinFilterᵖ
-    «unfold» h = Eventually.principal.0 h
-
-pub mod IsMaxOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} where
-    pub fold : (h : (x : α) → x ∈ s → f x ≤ f a) → IsMaxOn f s a
-    unfolding IsMaxOnᵖ IsMaxFilterᵖ
-    fold h = Eventually.principal.1 h
-
-    pub «unfold» : (h : IsMaxOn f s a) (x : α) → x ∈ s → f x ≤ f a
-    unfolding IsMaxOnᵖ IsMaxFilterᵖ
-    «unfold» h = Eventually.principal.0 h
-
-pub mod IsExtrOn where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} {a : α} where
-    pub fold : (h : IsExtrFilter f (𝓟 s) a) → IsExtrOn f s a
-    unfolding IsExtrOnᵖ
-    fold h = h
-
-    pub «unfold» : (h : IsExtrOn f s a) → IsExtrFilter f (𝓟 s) a
-    unfolding IsExtrOnᵖ
-    «unfold» h = h
-
-  pub «elim» {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {p : Type μ}
-      ⦃mp : Mere p⦄ {f : α → β} {s : Set α} {a : α}
-      → IsExtrOn f s a
-      → (IsMinOn f s a → p)
-      → (IsMaxOn f s a → p)
-      → p
-  unfolding IsExtrFilterᵖ IsExtrOnᵖ IsMaxOnᵖ IsMinOnᵖ
-  «elim» h₁ h₂ h₃ = or_elim (out_or h₁) h₂ h₃
-
-pub mod IsMinOn where
-  pub iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α}
-      → IsMinOn f s a ↔ ((x : α) → x ∈ s → f a ≤ f x)
-  unfolding IsMinFilterᵖ IsMinOnᵖ
-  iff = (Eventually.principal.0, λ g. Eventually.principal.1 g)
-
-pub mod IsMaxOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} where
-    pub iff : IsMaxOn f s a ↔ ((x : α) → x ∈ s → f x ≤ f a)
-    unfolding IsMaxFilterᵖ IsMaxOnᵖ
-    iff = (Eventually.principal.0, λ g. Eventually.principal.1 g)
-
-    pub iffᵖ : IsMaxOnᵖ f s a ≡ ∀ᵖ λ (x : α). x ∈ᵖ s →ᵖ f x ≤ᵖ f a
-    iffᵖ = eqv iff
-
-pub mod IsMinOn where
-  pub univ_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β} {a : α}
-      → IsMinOn f Set.univ a ↔ ((x : α) → f a ≤ f x)
-  unfolding Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-  univ_iff = (λ h x. iff.0 h x in_true, λ h. iff.1 λ x _. h x)
-
-pub mod IsMaxOn where
-  pub univ_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β} {a : α}
-      → IsMaxOn f Set.univ a ↔ ((x : α) → f x ≤ f a)
-  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Subsetᵖ Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  univ_iff = Iff.trans Set.univ-subset_iff (Iff.trans Set.eq-univ_iff_forall (λ h. h, λ h. h))
-
-pub mod IsMinOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} where
-    pub bdd_below : (h : IsMinOn f s a) → BddBelow (f '' s)
-    unfolding BddBelowᵖ Set.Nonemptyᵖ
-    bdd_below h = in_ex (f a) (
-        mem-lower_bounds.1
-          λ y hy. obtain ((Set.mem-image f s y).0 hy) λ x hx. rw (← hx.1) (iff.0 h x hx.0))
-
-    pub is_glb : (ha : a ∈ s) (hfsa : IsMinOn f s a)
-        → IsGlb (set_of λ x. ∃ᵖ λ (x' : α). x' ∈ᵖ s ∧ᵖ f x' ≡ᵖ x) (f a)
-    unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Subsetᵖ ∀ᵖ ∃ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-    is_glb ha hfsa = IsGlb.iff_le_iff.1 λ b.
-        (λ hba. mem-lower_bounds.1 λ y hy. obtain (out_ex hy) λ x hx.
-            subst (λ z. b ≤ z) (out_eq (out_and hx).1)
-              (le_trans {α = β} hba (hfsa ⬝ x ⬝ (out_and hx).0)),
-          λ hb. mem-lower_bounds.0 hb (f a) (in_ex a (in_and ha in_refl)))
-
-pub mod IsMaxOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} where
-    pub is_lub : (ha : a ∈ s) (hfsa : IsMaxOn f s a)
-        → IsLub (set_of λ x. ∃ᵖ λ (x' : α). x' ∈ᵖ s ∧ᵖ f x' ≡ᵖ x) (f a)
-    unfolding IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ
-        lower_bounds upper_bounds ◌≤ᵖ◌
-    is_lub ha hfsa =
-        unfold OrderDual in IsMinOn.is_glb ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ ha hfsa
-
-    pub bdd_above : (h : IsMaxOn f s a) → BddAbove (f '' s)
-    unfolding BddAboveᵖ Set.Nonemptyᵖ
-    bdd_above h = in_ex (f a) (
-        mem-upper_bounds.1
-          λ y hy. obtain ((Set.mem-image f s y).0 hy) λ x hx. rw (← hx.1) (iff.0 h x hx.0))
-
-pub mod IsMinFilter where
-  pub Tendsto-principal-Ici {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} (h : IsMinFilter f l a)
-      → Tendsto f l (𝓟 (Set.Ici (f a)))
-  unfolding Eventuallyᵖ IsMinFilterᵖ Set.Ici Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Tendsto-principal-Ici h = Tendsto.principal.1 h
-
-pub mod IsMaxFilter where
-  pub Tendsto-principal-Iic {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} (h : IsMaxFilter f l a)
-      → Tendsto f l (𝓟 (Set.Iic (f a)))
-  unfolding Eventuallyᵖ IsMaxFilterᵖ Set.Iic Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Tendsto-principal-Iic h = Tendsto.principal.1 h
-
--- ### Conversion to `IsExtrFilter`/`IsExtrOn`
-
-pub mod IsMinFilter where
-  pub is_extr_filter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} (h : IsMinFilter f l a)
-      → IsExtrFilter f l a
-  unfolding IsExtrFilterᵖ
-  is_extr_filter h = in_left h
-
-pub mod IsMaxFilter where
-  pub is_extr_filter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} (h : IsMaxFilter f l a)
-      → IsExtrFilter f l a
-  unfolding IsExtrFilterᵖ
-  is_extr_filter h = in_right h
-
-pub mod IsMinOn where
-  pub is_extr_on {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} (h : IsMinOn f s a)
-      → IsExtrOn f s a
-  unfolding IsExtrOnᵖ IsMinOnᵖ
-  is_extr_on h = grind IsMinFilter.is_extr_filter
-
-pub mod IsMaxOn where
-  pub is_extr_on {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} (h : IsMaxOn f s a)
-      → IsExtrOn f s a
-  unfolding IsExtrOnᵖ IsMaxOnᵖ
-  is_extr_on h = grind IsMaxFilter.is_extr_filter
-
--- ### Constant function
-
-pub mod IsMinFilter where
-  pub const {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {l : Filter α}
-      {a : α} {b : β}
-      → IsMinFilter (λ _. b) l a
-  unfolding Eventuallyᵖ IsMinFilterᵖ Set ◌∈ᵖ◌
-  const {l} = Filter.univ-mem' {f = l} λ _. le_rfl
-
-pub mod IsMaxFilter where
-  pub const {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {l : Filter α}
-      {a : α} {b : β}
-      → IsMaxFilter (λ _. b) l a
-  unfolding Eventuallyᵖ IsMaxFilterᵖ Set ◌∈ᵖ◌
-  const {l} = Filter.univ-mem' {f = l} λ _. le_rfl
-
-pub mod IsExtrFilter where
-  pub const {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {l : Filter α}
-      {a : α} {b : β}
-      → IsExtrFilter (λ _. b) l a
-  const = grind (IsMinFilter.is_extr_filter, IsMinFilter.const)
-
-pub mod IsMinOn where
-  pub const {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {s : Set α} {a : α}
-      {b : β}
-      → IsMinOn (λ _. b) s a
-  unfolding IsMinOnᵖ
-  const = grind IsMinFilter.const
-
-pub mod IsMaxOn where
-  pub const {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {s : Set α} {a : α}
-      {b : β}
-      → IsMaxOn (λ _. b) s a
-  unfolding IsMaxOnᵖ
-  const = grind IsMaxFilter.const
-
-pub mod IsExtrOn where
-  pub const {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {s : Set α} {a : α}
-      {b : β}
-      → IsExtrOn (λ _. b) s a
-  unfolding IsExtrOnᵖ
-  const = grind IsExtrFilter.const
-
-pub mod EventuallyEq where
-  -- If `f` has a minimum and a maximum both given by `f a` along the filter `l`, then it is
-  -- eventually equal to `f a` along the filter.
-  pub of_IsMinFilter_of_IsMaxFilter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : PartialOrder β⦄ {l : Filter α}
-      {a : α} {f : α → β} (h₁ : IsMinFilter f l a) (h₂ : IsMaxFilter f l a)
-      → f =ᶠ⟨ l ⟩ λ _. f a
-  unfolding EventuallyEqᵖ Eventuallyᵖ IsMaxFilterᵖ IsMinFilterᵖ Set ◌∈ᵖ◌
-  of_IsMinFilter_of_IsMaxFilter {l} {f} h₁ h₂ = Filter.mp_mem {f = l} h₂ (
-      Filter.mp_mem {f = l} h₁ (
-        Filter.univ-mem' {f = l}
-          λ x. in_all₂ λ hmin hmax. in_eq (Grind.Order.eq_of_le_of_le hmax hmin)))
-
--- ### Order dual
-
-pub mod IsMinFilter where
-  pub dual_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α}
-      → IsMinFilter (OrderDual.to_dual· ∘ f) l a ↔ IsMaxFilter f l a
-  unfolding DFunLike.coe Equiv.refl IsMaxFilterᵖ IsMinFilterᵖ OrderDual.to_dual ◌≤ᵖ◌
-  dual_iff = Iff.rfl
-
-pub mod IsMaxFilter where
-  pub dual_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α}
-      → IsMaxFilter (OrderDual.to_dual· ∘ f) l a ↔ IsMinFilter f l a
-  unfolding DFunLike.coe Equiv.refl IsMaxFilterᵖ IsMinFilterᵖ OrderDual.to_dual ◌≤ᵖ◌
-  dual_iff = Iff.rfl
-
-pub mod IsExtrFilter where
-  pub dual_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α}
-      → IsExtrFilter (OrderDual.to_dual· ∘ f) l a ↔ IsExtrFilter f l a
-  unfolding DFunLike.coe Equiv.refl IsExtrFilterᵖ IsMaxFilterᵖ IsMinFilterᵖ OrderDual.to_dual ◌≤ᵖ◌
-  dual_iff = (λ h. in_or (or_comm.0 (out_or h)), λ h. in_or (or_comm.0 (out_or h)))
-
-pub mod IsMaxFilter where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} where
-    pub dual : IsMaxFilter f l a → IsMinFilter (OrderDual.to_dual· ∘ f) l a
-    dual h = grind IsMinFilter.dual_iff
-
-    pub undual : IsMaxFilter (OrderDual.to_dual· ∘ f) l a → IsMinFilter f l a
-    undual h = grind dual_iff
-
-pub mod IsMinFilter where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} where
-    pub undual : IsMinFilter (OrderDual.to_dual· ∘ f) l a → IsMaxFilter f l a
-    undual h = grind dual_iff
-
-    pub dual : IsMinFilter f l a → IsMaxFilter (OrderDual.to_dual· ∘ f) l a
-    dual h = grind IsMaxFilter.dual_iff
-
-pub mod IsExtrFilter where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} where
-    pub dual : IsExtrFilter f l a → IsExtrFilter (OrderDual.to_dual· ∘ f) l a
-    dual h = dual_iff.1 h
-
-    pub undual : IsExtrFilter (OrderDual.to_dual· ∘ f) l a → IsExtrFilter f l a
-    undual h = dual_iff.0 h
-
-pub mod IsMinOn where
-  pub dual_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α}
-      → IsMinOn (OrderDual.to_dual· ∘ f) s a ↔ IsMaxOn f s a
-  unfolding DFunLike.coe Equiv.refl IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ OrderDual
-      OrderDual.to_dual ◌≤ᵖ◌
-  dual_iff = Iff.rfl
-
-pub mod IsMaxOn where
-  pub dual_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α}
-      → IsMaxOn (OrderDual.to_dual· ∘ f) s a ↔ IsMinOn f s a
-  unfolding DFunLike.coe Equiv.refl IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ OrderDual
-      OrderDual.to_dual ◌≤ᵖ◌
-  dual_iff = Iff.rfl
-
-pub mod IsExtrOn where
-  pub dual_iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α}
-      → IsExtrOn (OrderDual.to_dual· ∘ f) s a ↔ IsExtrOn f s a
-  unfolding DFunLike.coe Equiv.refl IsExtrFilterᵖ IsExtrOnᵖ IsMaxFilterᵖ IsMinFilterᵖ
-      OrderDual.to_dual ◌≤ᵖ◌
-  dual_iff = (λ h. in_or (Or.symm (Or.imp (λ k. k) (λ k. k) (out_or h))),
-      λ h. in_or (Or.symm (Or.imp (λ k. k) (λ k. k) (out_or h))))
-
-pub mod IsMaxOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} where
-    pub dual : IsMaxOn f s a → IsMinOn (OrderDual.to_dual· ∘ f) s a
-    dual h = grind IsMinOn.dual_iff
-
-    pub undual : IsMaxOn (OrderDual.to_dual· ∘ f) s a → IsMinOn f s a
-    undual h = grind dual_iff
-
-pub mod IsMinOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} where
-    pub undual : IsMinOn (OrderDual.to_dual· ∘ f) s a → IsMaxOn f s a
-    undual h = grind dual_iff
-
-    pub dual : IsMinOn f s a → IsMaxOn (OrderDual.to_dual· ∘ f) s a
-    dual h = grind IsMaxOn.dual_iff
-
-pub mod IsExtrOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} where
-    pub dual : IsExtrOn f s a → IsExtrOn (OrderDual.to_dual· ∘ f) s a
-    dual h = grind dual_iff
-
-    pub undual : IsExtrOn (OrderDual.to_dual· ∘ f) s a → IsExtrOn f s a
-    undual h = grind dual_iff
-
--- ### Operations on the filter/set
-
-pub mod IsMinFilter where
-  pub Filter-mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} {l' : Filter α} (h : IsMinFilter f l a) (hl : l' ≤ l)
-      → IsMinFilter f l' a
-  unfolding Eventuallyᵖ IsMinFilterᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Filter-mono {f} {a} h hl = hl ⬝ (Set.of_pred λ x. f a ≤ᵖ f x) ⬝ h
-
-pub mod IsMaxFilter where
-  pub Filter-mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} {l' : Filter α} (h : IsMaxFilter f l a) (hl : l' ≤ l)
-      → IsMaxFilter f l' a
-  unfolding Eventuallyᵖ IsMaxFilterᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Filter-mono {f} {a} h hl = hl ⬝ (Set.of_pred λ x. f x ≤ᵖ f a) ⬝ h
-
-pub mod IsExtrFilter where
-  pub Filter-mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} {l' : Filter α} (h : IsExtrFilter f l a) (hl : l' ≤ l)
-      → IsExtrFilter f l' a
-  unfolding IsExtrFilterᵖ
-  Filter-mono h hl =
-      or_elim (out_or h) (λ m. IsMinFilter.is_extr_filter (IsMinFilter.Filter-mono m hl))
-        λ m. IsMaxFilter.is_extr_filter (IsMaxFilter.Filter-mono m hl)
-
-pub mod IsMinFilter where
-  pub Filter-inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} (h : IsMinFilter f l a) (l' : Filter α)
-      → IsMinFilter f (l ⊓ l') a
-  Filter-inf h l' = search (Filter-mono, inf-le_left)
-
-pub mod IsMaxFilter where
-  pub Filter-inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} (h : IsMaxFilter f l a) (l' : Filter α)
-      → IsMaxFilter f (l ⊓ l') a
-  Filter-inf h l' = search (Filter-mono, inf-le_left)
-
-pub mod IsExtrFilter where
-  pub Filter-inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {l : Filter α} {a : α} (h : IsExtrFilter f l a) (l' : Filter α)
-      → IsExtrFilter f (l ⊓ l') a
-  Filter-inf h l' = search (Filter-mono, inf-le_left)
-
-pub mod IsMinOn where
-  pub of_subset {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} {t : Set α} (hf : IsMinOn f t a) (h : s ⊆ t)
-      → IsMinOn f s a
-  unfolding IsMinOnᵖ
-  of_subset hf h = IsMinFilter.Filter-mono hf (Filter.principal_mono.1 h)
-
-pub mod IsMaxOn where
-  pub of_subset {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} {t : Set α} (hf : IsMaxOn f t a) (h : s ⊆ t)
-      → IsMaxOn f s a
-  unfolding IsMaxOnᵖ
-  of_subset hf h = IsMaxFilter.Filter-mono hf (Filter.principal_mono.1 h)
-
-pub mod IsExtrOn where
-  pub of_subset {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} {t : Set α} (hf : IsExtrOn f t a) (h : s ⊆ t)
-      → IsExtrOn f s a
-  unfolding IsExtrFilterᵖ IsExtrOnᵖ
-  of_subset hf h = IsExtrFilter.Filter-mono hf (Filter.principal_mono.1 h)
-
-pub mod IsMinOn where
-  pub inter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} (hf : IsMinOn f s a) (t : Set α)
-      → IsMinOn f (s ∩ t) a
-  inter hf t = search (of_subset, Set.inter-subset_left)
-
-pub mod IsMaxOn where
-  pub inter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} (hf : IsMaxOn f s a) (t : Set α)
-      → IsMaxOn f (s ∩ t) a
-  inter hf t = search (of_subset, Set.inter-subset_left)
-
-pub mod IsExtrOn where
-  pub inter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : α → β}
-      {s : Set α} {a : α} (hf : IsExtrOn f s a) (t : Set α)
-      → IsExtrOn f (s ∩ t) a
-  inter hf t = search (of_subset, Set.inter-subset_left)
-
--- ### Composition with (anti)monotone functions
-
-pub mod IsMinFilter where
-  pub comp_mono {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {l : Filter α} {a : α}
-      (hf : IsMinFilter f l a) {g : β → γ} (hg : Monotone g)
-      → IsMinFilter (g ∘ f) l a
-  unfolding Eventuallyᵖ IsMinFilterᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
-  comp_mono {f} {l} hf hg =
-      Filter.mem_of_superset {f = l} hf (Set.Subset.fold λ x. Monotone.unfold hg _ _)
-
-pub mod IsMaxFilter where
-  pub comp_mono {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {l : Filter α} {a : α}
-      (hf : IsMaxFilter f l a) {g : β → γ} (hg : Monotone g)
-      → IsMaxFilter (g ∘ f) l a
-  unfolding Eventuallyᵖ IsMaxFilterᵖ Set ◌∈ᵖ◌ ◌≤ᵖ◌
-  comp_mono {f} {l} hf hg =
-      Filter.mem_of_superset {f = l} hf (Set.Subset.fold λ x. Monotone.unfold hg _ _)
-
-pub mod IsExtrFilter where
-  pub comp_mono {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {l : Filter α} {a : α}
-      (hf : IsExtrFilter f l a) {g : β → γ} (hg : Monotone g)
-      → IsExtrFilter (g ∘ f) l a
-  comp_mono hf hg =
-      fold
-        (Or.imp (λ h. IsMinFilter.comp_mono h hg) (λ h. IsMaxFilter.comp_mono h hg) («unfold» hf))
-
-pub mod IsMinFilter where
-  pub comp-Antitone {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {l : Filter α} {a : α}
-      (hf : IsMinFilter f l a) {g : β → γ} (hg : Antitone g)
-      → IsMaxFilter (g ∘ f) l a
-  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual ◌≤ᵖ◌
-  comp-Antitone {β} ⦃oβ⦄ ⦃oγ⦄ hf hg = IsMaxFilter.comp_mono ⦃oβ = _⦄ ⦃oγ = _⦄ (dual ⦃oβ = oβ⦄ hf) (
-      Monotone.fold ⦃oα = OrderDual.preorder β ⦃oα = _⦄⦄ ⦃oβ = oγ⦄
-        λ x y. Antitone.unfold ⦃oα = oβ⦄ ⦃oβ = oγ⦄ hg y x)
-
-pub mod IsMaxFilter where
-  pub comp-Antitone {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {l : Filter α} {a : α}
-      (hf : IsMaxFilter f l a) {g : β → γ} (hg : Antitone g)
-      → IsMinFilter (g ∘ f) l a
-  unfolding DFunLike.coe Equiv.refl OrderDual OrderDual.to_dual ◌≤ᵖ◌
-  comp-Antitone {β} ⦃oβ⦄ ⦃oγ⦄ hf hg = IsMinFilter.comp_mono ⦃oβ = _⦄ ⦃oγ = _⦄ (dual ⦃oβ = oβ⦄ hf) (
-      Monotone.fold ⦃oα = OrderDual.preorder β ⦃oα = _⦄⦄ ⦃oβ = oγ⦄
-        λ x y. Antitone.unfold ⦃oα = oβ⦄ ⦃oβ = oγ⦄ hg y x)
-
-pub mod IsExtrFilter where
-  pub comp-Antitone {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {l : Filter α} {a : α}
-      (hf : IsExtrFilter f l a) {g : β → γ} (hg : Antitone g)
-      → IsExtrFilter (g ∘ f) l a
-  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual ◌≤ᵖ◌
-  comp-Antitone {β} ⦃oβ⦄ ⦃oγ⦄ hf hg =
-      comp_mono ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ ⦃oγ = oγ⦄ (dual ⦃oβ = oβ⦄ hf) (
-        Monotone.fold ⦃oα = OrderDual.preorder β ⦃oα = oβ⦄⦄ ⦃oβ = oγ⦄
-          λ x y. Antitone.unfold ⦃oα = oβ⦄ ⦃oβ = oγ⦄ hg y x)
-
-pub mod IsMinOn where
-  pub comp_mono {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {s : Set α} {a : α} (hf : IsMinOn f s a)
-      {g : β → γ} (hg : Monotone g)
-      → IsMinOn (g ∘ f) s a
-  unfolding IsMinOnᵖ Monotoneᵖ
-  comp_mono hf hg = grind IsMinFilter.comp_mono
-
-pub mod IsMaxOn where
-  pub comp_mono {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {s : Set α} {a : α} (hf : IsMaxOn f s a)
-      {g : β → γ} (hg : Monotone g)
-      → IsMaxOn (g ∘ f) s a
-  unfolding IsMaxOnᵖ Monotoneᵖ
-  comp_mono hf hg = grind IsMaxFilter.comp_mono
-
-pub mod IsExtrOn where
-  pub comp_mono {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {s : Set α} {a : α} (hf : IsExtrOn f s a)
-      {g : β → γ} (hg : Monotone g)
-      → IsExtrOn (g ∘ f) s a
-  unfolding IsExtrOnᵖ Monotoneᵖ
-  comp_mono hf hg = grind IsExtrFilter.comp_mono
-
-pub mod IsMinOn where
-  pub comp-Antitone {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {s : Set α} {a : α} (hf : IsMinOn f s a)
-      {g : β → γ} (hg : Antitone g)
-      → IsMaxOn (g ∘ f) s a
-  unfolding Antitoneᵖ IsMaxOnᵖ IsMinOnᵖ
-  comp-Antitone hf hg = grind IsMinFilter.comp-Antitone
-
-pub mod IsMaxOn where
-  pub comp-Antitone {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {s : Set α} {a : α} (hf : IsMaxOn f s a)
-      {g : β → γ} (hg : Antitone g)
-      → IsMinOn (g ∘ f) s a
-  unfolding Antitoneᵖ IsMaxOnᵖ IsMinOnᵖ
-  comp-Antitone hf hg = grind IsMaxFilter.comp-Antitone
-
-pub mod IsExtrOn where
-  pub comp-Antitone {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ {f : α → β} {s : Set α} {a : α} (hf : IsExtrOn f s a)
-      {g : β → γ} (hg : Antitone g)
-      → IsExtrOn (g ∘ f) s a
-  unfolding Antitoneᵖ IsExtrOnᵖ
-  comp-Antitone hf hg = grind IsExtrFilter.comp-Antitone
-
-pub mod IsMinFilter where
-  pub bicomp_mono {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ ⦃oδ : Preorder δ⦄ {f : α → β}
-      {l : Filter α} {a : α} {op : β → γ → δ}
-      (hop : Relator.LiftFun ◌≤ᵖ◌ (Relator.LiftFunᵖ ◌≤ᵖ◌ ◌≤ᵖ◌) op op) (hf : IsMinFilter f l a)
-      {g : α → γ} (hg : IsMinFilter g l a)
-      → IsMinFilter (λ x. op (f x) (g x)) l a
-  unfolding Eventuallyᵖ IsMinFilterᵖ Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-  bicomp_mono {f} {l} hop hf hg = Filter.mem_of_superset {f = l} (Filter.inter-mem {f = l} hf hg) (
-      Set.Subset.fold λ x hx.
-        let (p, q) = out_and hx in Relator.LiftFun.unfold (Relator.LiftFun.unfold hop _ _ p) _ _ q)
-
-pub mod IsMaxFilter where
-  pub bicomp_mono {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ ⦃oδ : Preorder δ⦄ {f : α → β}
-      {l : Filter α} {a : α} {op : β → γ → δ}
-      (hop : Relator.LiftFun ◌≤ᵖ◌ (Relator.LiftFunᵖ ◌≤ᵖ◌ ◌≤ᵖ◌) op op) (hf : IsMaxFilter f l a)
-      {g : α → γ} (hg : IsMaxFilter g l a)
-      → IsMaxFilter (λ x. op (f x) (g x)) l a
-  unfolding Eventuallyᵖ IsMaxFilterᵖ Set Set.inter ◌∈ᵖ◌ ◌≤ᵖ◌
-  bicomp_mono {f} {l} hop hf hg = Filter.mem_of_superset {f = l} (Filter.inter-mem {f = l} hf hg) (
-      Set.Subset.fold λ x hx.
-        let (p, q) = out_and hx in Relator.LiftFun.unfold (Relator.LiftFun.unfold hop _ _ p) _ _ q)
-
-pub mod IsMinOn where
-  pub bicomp_mono {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ ⦃oδ : Preorder δ⦄ {f : α → β}
-      {s : Set α} {a : α} {op : β → γ → δ}
-      (hop : Relator.LiftFun ◌≤ᵖ◌ (Relator.LiftFunᵖ ◌≤ᵖ◌ ◌≤ᵖ◌) op op) (hf : IsMinOn f s a)
-      {g : α → γ} (hg : IsMinOn g s a)
-      → IsMinOn (λ x. op (f x) (g x)) s a
-  unfolding IsMinOnᵖ
-  bicomp_mono hop hf hg = grind IsMinFilter.bicomp_mono
-
-pub mod IsMaxOn where
-  pub bicomp_mono {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃oβ : Preorder β⦄ ⦃oγ : Preorder γ⦄ ⦃oδ : Preorder δ⦄ {f : α → β}
-      {s : Set α} {a : α} {op : β → γ → δ}
-      (hop : Relator.LiftFun ◌≤ᵖ◌ (Relator.LiftFunᵖ ◌≤ᵖ◌ ◌≤ᵖ◌) op op) (hf : IsMaxOn f s a)
-      {g : α → γ} (hg : IsMaxOn g s a)
-      → IsMaxOn (λ x. op (f x) (g x)) s a
-  unfolding IsMaxOnᵖ
-  bicomp_mono hop hf hg = grind IsMaxFilter.bicomp_mono
-
--- ### Composition with `Tendsto`
-
-pub mod IsMinFilter where
-  pub comp_of_Tendsto {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} {l : Filter α} {g : δ → α} {l' : Filter δ} {b : δ}
-      (hf : IsMinFilter f l (g b)) (hg : Tendsto g l' l)
-      → IsMinFilter (f ∘ g) l' b
-  unfolding Eventuallyᵖ Filter.map IsMinFilterᵖ Set Tendstoᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  comp_of_Tendsto hf hg = hg ⬝ _ ⬝ hf
-
-pub mod IsMaxFilter where
-  pub comp_of_Tendsto {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} {l : Filter α} {g : δ → α} {l' : Filter δ} {b : δ}
-      (hf : IsMaxFilter f l (g b)) (hg : Tendsto g l' l)
-      → IsMaxFilter (f ∘ g) l' b
-  unfolding Eventuallyᵖ Filter.map IsMaxFilterᵖ Set Tendstoᵖ ∀ᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  comp_of_Tendsto hf hg = hg ⬝ _ ⬝ hf
-
-pub mod IsExtrFilter where
-  pub comp_of_Tendsto {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} {l : Filter α} {g : δ → α} {l' : Filter δ} {b : δ}
-      (hf : IsExtrFilter f l (g b)) (hg : Tendsto g l' l)
-      → IsExtrFilter (f ∘ g) l' b
-  comp_of_Tendsto hf hg = fold (
-      Or.imp (λ h. IsMinFilter.comp_of_Tendsto h hg) (λ h. IsMaxFilter.comp_of_Tendsto h hg)
-        («unfold» hf))
-
-pub mod IsMinOn where
-  pub preimage {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} (g : δ → α) {b : δ} (hf : IsMinOn f s (g b))
-      → IsMinOn (f ∘ g) (g ⁻¹' s) b
-  unfolding IsMinOnᵖ Set.Unwrapᵖ ◌∈ᵖ◌
-  preimage g hf = IsMinFilter.comp_of_Tendsto hf (Tendsto.principal-principal.1 λ a h. h)
-
-pub mod IsMaxOn where
-  pub preimage {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} (g : δ → α) {b : δ} (hf : IsMaxOn f s (g b))
-      → IsMaxOn (f ∘ g) (g ⁻¹' s) b
-  unfolding IsMaxOnᵖ Set ◌∈ᵖ◌
-  preimage g hf = IsMaxFilter.comp_of_Tendsto hf (Tendsto.principal-principal.1 λ a h. h)
-
-pub mod IsExtrOn where
-  pub preimage {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} (g : δ → α) {b : δ} (hf : IsExtrOn f s (g b))
-      → IsExtrOn (f ∘ g) (g ⁻¹' s) b
-  unfolding IsExtrOnᵖ IsMinOnᵖ
-  preimage g hf =
-      «elim» hf (λ h. IsMinFilter.is_extr_filter (IsMinOn.preimage g h))
-        λ h. IsMaxOn.is_extr_on (IsMaxOn.preimage g h)
-
-pub mod IsMinOn where
-  pub comp_of_MapsTo {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} {a : α} {t : Set δ} {g : δ → α} {b : δ}
-      (hf : IsMinOn f s a) (hg : MapsTo g t s) (ha : g b ≡ a)
-      → IsMinOn (f ∘ g) t b
-  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ MapsToᵖ Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌
-      ◌≤ᵖ◌
-  comp_of_MapsTo {f} {g} hf hg ha =
-      Set.Subset.fold λ y hy. subst (λ z. El (f z ≤ᵖ f (g y))) (sym ha) (hf ⬝ g y ⬝ (hg ⬝ y ⬝ hy))
-
-pub mod IsMaxOn where
-  pub comp_of_MapsTo {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} {a : α} {t : Set δ} {g : δ → α} {b : δ}
-      (hf : IsMaxOn f s a) (hg : MapsTo g t s) (ha : g b ≡ a)
-      → IsMaxOn (f ∘ g) t b
-  unfolding DFunLike.coe Equiv.refl IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ OrderDual.to_dual
-      ◌≤ᵖ◌
-  comp_of_MapsTo {β} ⦃oβ⦄ hf hg ha =
-      IsMinOn.comp_of_MapsTo ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ (dual ⦃oβ = oβ⦄ hf) hg ha
-
-pub mod IsExtrOn where
-  pub comp_of_MapsTo {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {δ : Type μ} ⦃cδ : Coded δ⦄
-      ⦃oβ : Preorder β⦄ {f : α → β} {s : Set α} {a : α} {t : Set δ} {g : δ → α} {b : δ}
-      (hf : IsExtrOn f s a) (hg : MapsTo g t s) (ha : g b ≡ a)
-      → IsExtrOn (f ∘ g) t b
-  unfolding IsExtrFilterᵖ IsExtrOnᵖ IsMaxOnᵖ IsMinOnᵖ
-  comp_of_MapsTo hf hg ha =
-      «elim» hf (λ h. in_left (IsMinOn.comp_of_MapsTo h hg ha))
-        λ h. in_right (IsMaxOn.comp_of_MapsTo h hg ha)
-
--- ### Pointwise addition
-
-pub mod IsMinFilter where
-  pub add {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mβ : AddCommMonoid β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {l : Filter α}
-      (hf : IsMinFilter f l a) (hg : IsMinFilter g l a)
-      → IsMinFilter (λ x. f x + g x) l a
-  unfolding Relator.LiftFunᵖ
-  add hf hg = bicomp_mono (in_all₃ λ x x' hx. in_all₃ λ y y'. add-le-add hx) hf hg
-
-pub mod IsMaxFilter where
-  pub add {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mβ : AddCommMonoid β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {l : Filter α}
-      (hf : IsMaxFilter f l a) (hg : IsMaxFilter g l a)
-      → IsMaxFilter (λ x. f x + g x) l a
-  unfolding Relator.LiftFunᵖ
-  add hf hg = bicomp_mono (in_all₃ λ x x' hx. in_all₃ λ y y'. add-le-add hx) hf hg
-
-pub mod IsMinOn where
-  pub add {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mβ : AddCommMonoid β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {s : Set α}
-      (hf : IsMinOn f s a) (hg : IsMinOn g s a)
-      → IsMinOn (λ x. f x + g x) s a
-  unfolding IsMinOnᵖ
-  add hf hg = grind IsMinFilter.add
-
-pub mod IsMaxOn where
-  pub add {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mβ : AddCommMonoid β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {s : Set α}
-      (hf : IsMaxOn f s a) (hg : IsMaxOn g s a)
-      → IsMaxOn (λ x. f x + g x) s a
-  unfolding IsMaxOnᵖ
-  add hf hg = grind IsMaxFilter.add
-
--- ### Pointwise negation and subtraction
-
-pub mod IsMinFilter where
-  pub neg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : α → β} {a : α} {l : Filter α}
-      (hf : IsMinFilter f l a)
-      → IsMaxFilter (λ x. - f x) l a
-  neg hf = comp-Antitone hf (Antitone.fold λ x y. neg-le-neg)
-
-pub mod IsMaxFilter where
-  pub neg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : α → β} {a : α} {l : Filter α}
-      (hf : IsMaxFilter f l a)
-      → IsMinFilter (λ x. - f x) l a
-  neg hf = comp-Antitone hf (Antitone.fold λ x y. neg-le-neg)
-
-pub mod IsExtrFilter where
-  pub neg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : α → β} {a : α} {l : Filter α}
-      (hf : IsExtrFilter f l a)
-      → IsExtrFilter (λ x. - f x) l a
-  neg hf =
-      or_elim («unfold» hf) (λ h. IsMaxFilter.is_extr_filter (IsMinFilter.neg h))
-        λ h. IsMinFilter.is_extr_filter (IsMaxFilter.neg h)
-
-pub mod IsMinOn where
-  pub neg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : α → β} {a : α} {s : Set α}
-      (hf : IsMinOn f s a)
-      → IsMaxOn (λ x. - f x) s a
-  unfolding Antitoneᵖ ∀ᵖ
-  neg hf = comp-Antitone hf (in_all₃ λ _ _ h. neg-le-neg h)
-
-pub mod IsMaxOn where
-  pub neg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : α → β} {a : α} {s : Set α}
-      (hf : IsMaxOn f s a)
-      → IsMinOn (λ x. - f x) s a
-  unfolding Antitoneᵖ ∀ᵖ
-  neg hf = comp-Antitone hf (in_all₃ λ _ _ h. neg-le-neg h)
-
-pub mod IsExtrOn where
-  pub neg {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f : α → β} {a : α} {s : Set α}
-      (hf : IsExtrOn f s a)
-      → IsExtrOn (λ x. - f x) s a
-  neg hf =
-      «elim» hf (λ hf. IsMaxOn.is_extr_on (IsMinOn.neg hf))
-        λ hf. IsMinOn.is_extr_on (IsMaxOn.neg hf)
-
-pub mod IsMinFilter where
-  pub sub {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {l : Filter α}
-      (hf : IsMinFilter f l a) (hg : IsMaxFilter g l a)
-      → IsMinFilter (λ x. f x - g x) l a
-  sub {f} {g} {a} {l} hf hg =
-      subst (λ h. IsMinFilter h l a) (sym (fun_ext λ x. sub-eq-add-neg (f x) (g x)))
-        (add hf (IsMaxFilter.neg hg))
-
-pub mod IsMaxFilter where
-  pub sub {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {l : Filter α}
-      (hf : IsMaxFilter f l a) (hg : IsMinFilter g l a)
-      → IsMaxFilter (λ x. f x - g x) l a
-  sub {f} {g} hf hg = rw (fun_ext λ x. sub-eq-add-neg (f x) (g x)) (add hf (IsMinFilter.neg hg))
-
-pub mod IsMinOn where
-  pub sub {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {s : Set α}
-      (hf : IsMinOn f s a) (hg : IsMaxOn g s a)
-      → IsMinOn (λ x. f x - g x) s a
-  sub {f} {g} hf hg = rw (fun_ext λ x. sub-eq-add-neg (f x) (g x)) (add hf (IsMaxOn.neg hg))
-
-pub mod IsMaxOn where
-  pub sub {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃gβ : AddCommGroup β⦄
-      ⦃oβ : PartialOrder β⦄ ⦃oamβ : IsOrderedAddMonoid β⦄ {f g : α → β} {a : α} {s : Set α}
-      (hf : IsMaxOn f s a) (hg : IsMinOn g s a)
-      → IsMaxOn (λ x. f x - g x) s a
-  sub {f} {g} hf hg = rw (fun_ext λ x. sub-eq-add-neg (f x) (g x)) (add hf (IsMinOn.neg hg))
-
--- ### Pointwise `sup`/`inf`
-
-pub mod IsMinFilter where
-  pub sup {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (hf : IsMinFilter f l a) (hg : IsMinFilter g l a)
-      → IsMinFilter (λ x. f x ⊔ g x) l a
-  unfolding Relator.LiftFunᵖ
-  sup hf hg = bicomp_mono (in_all₃ λ _ _ hx. in_all₃ λ _ _. sup-le-sup hx) hf hg
-
-pub mod IsMaxFilter where
-  pub sup {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (hf : IsMaxFilter f l a) (hg : IsMaxFilter g l a)
-      → IsMaxFilter (λ x. f x ⊔ g x) l a
-  unfolding Relator.LiftFunᵖ
-  sup hf hg = bicomp_mono (in_all₃ λ _ _ hx. in_all₃ λ _ _. sup-le-sup hx) hf hg
-
-pub mod IsMinOn where
-  pub sup {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄ {f g : α → β}
-      {a : α} {s : Set α} (hf : IsMinOn f s a) (hg : IsMinOn g s a)
-      → IsMinOn (λ x. f x ⊔ g x) s a
-  unfolding IsMinOnᵖ
-  sup hf hg = grind IsMinFilter.sup
-
-pub mod IsMaxOn where
-  pub sup {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄ {f g : α → β}
-      {a : α} {s : Set α} (hf : IsMaxOn f s a) (hg : IsMaxOn g s a)
-      → IsMaxOn (λ x. f x ⊔ g x) s a
-  unfolding IsMaxOnᵖ
-  sup hf hg = grind IsMaxFilter.sup
-
-pub mod IsMinFilter where
-  pub inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (hf : IsMinFilter f l a) (hg : IsMinFilter g l a)
-      → IsMinFilter (λ x. f x ⊓ g x) l a
-  unfolding Relator.LiftFunᵖ
-  inf hf hg = bicomp_mono (in_all₃ λ _ _ hx. in_all₃ λ _ _. inf-le-inf hx) hf hg
-
-pub mod IsMaxFilter where
-  pub inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (hf : IsMaxFilter f l a) (hg : IsMaxFilter g l a)
-      → IsMaxFilter (λ x. f x ⊓ g x) l a
-  unfolding Relator.LiftFunᵖ
-  inf hf hg = bicomp_mono (in_all₃ λ _ _ hx. in_all₃ λ _ _. inf-le-inf hx) hf hg
-
-pub mod IsMinOn where
-  pub inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄ {f g : α → β}
-      {a : α} {s : Set α} (hf : IsMinOn f s a) (hg : IsMinOn g s a)
-      → IsMinOn (λ x. f x ⊓ g x) s a
-  unfolding IsMinOnᵖ
-  inf hf hg = grind IsMinFilter.inf
-
-pub mod IsMaxOn where
-  pub inf {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄ {f g : α → β}
-      {a : α} {s : Set α} (hf : IsMaxOn f s a) (hg : IsMaxOn g s a)
-      → IsMaxOn (λ x. f x ⊓ g x) s a
-  unfolding IsMaxOnᵖ
-  inf hf hg = grind IsMaxFilter.inf
-
--- ### Pointwise `min`/`max`
-
-pub mod IsMinFilter where
-  pub min {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (hf : IsMinFilter f l a) (hg : IsMinFilter g l a)
-      → IsMinFilter (λ x. f x ⊓ g x) l a
-  unfolding Relator.LiftFunᵖ
-  min hf hg = bicomp_mono (in_all₃ λ x x' hx. in_all₃ λ y y'. min-le-min hx) hf hg
-
-pub mod IsMaxFilter where
-  pub min {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (hf : IsMaxFilter f l a) (hg : IsMaxFilter g l a)
-      → IsMaxFilter (λ x. f x ⊓ g x) l a
-  unfolding Relator.LiftFunᵖ
-  min hf hg = bicomp_mono (in_all₃ λ x x' hx. in_all₃ λ y y'. min-le-min hx) hf hg
-
-pub mod IsMinOn where
-  pub min {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
-      {a : α} {s : Set α} (hf : IsMinOn f s a) (hg : IsMinOn g s a)
-      → IsMinOn (λ x. f x ⊓ g x) s a
-  unfolding IsMinOnᵖ
-  min hf hg = IsMinFilter.min hf hg
-
-pub mod IsMaxOn where
-  pub min {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
-      {a : α} {s : Set α} (hf : IsMaxOn f s a) (hg : IsMaxOn g s a)
-      → IsMaxOn (λ x. f x ⊓ g x) s a
-  unfolding IsMaxOnᵖ
-  min hf hg = IsMaxFilter.min hf hg
-
-pub mod IsMinFilter where
-  pub max {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (hf : IsMinFilter f l a) (hg : IsMinFilter g l a)
-      → IsMinFilter (λ x. f x ⊔ g x) l a
-  unfolding Relator.LiftFunᵖ
-  max hf hg = bicomp_mono (in_all₃ λ x x' hx. in_all₃ λ y y'. max-le-max hx) hf hg
-
-pub mod IsMaxFilter where
-  pub max {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (hf : IsMaxFilter f l a) (hg : IsMaxFilter g l a)
-      → IsMaxFilter (λ x. f x ⊔ g x) l a
-  unfolding Relator.LiftFunᵖ
-  max hf hg = bicomp_mono (in_all₃ λ x x' hx. in_all₃ λ y y'. max-le-max hx) hf hg
-
-pub mod IsMinOn where
-  pub max {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : LinearOrder β⦄ {f g : α → β}
-      {a : α} {s : Set α} (hf : IsMinOn f s a) (hg : IsMinOn g s a)
-      → IsMinOn (λ x. f x ⊔ g x) s a
-  unfolding IsMinOnᵖ
-  max hf hg = IsMinFilter.max hf hg
-
-pub mod IsMaxOn where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub max :
-        ⦃oβ : LinearOrder β⦄ {f g : α → β} {a : α} {s : Set α} (hf : IsMaxOn f s a)
-        (hg : IsMaxOn g s a)
-        → IsMaxOn (λ x. f x ⊔ g x) s a
-    unfolding IsMaxOnᵖ
-    max hf hg = IsMaxFilter.max hf hg
-
-    -- ### Extrema from monotonicity and antitonicity
-
-    -- If `f` is monotone on `Ioc a b` and antitone on `Ico b c`, then the maximum of `f` on
-    -- `Ioo a c` is attained at `b`.
-    pub Ioo_of_mono_anti :
-        ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄ {a b c : α} {f : α → β}
-        (h₀ : MonotoneOn f (Set.Ioc a b)) (h₁ : AntitoneOn f (Set.Ico b c))
-        → IsMaxOn f (Set.Ioo a c) b
-    unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Ico Set.Ioc Set.Ioo Set.Subsetᵖ
-        Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
-    Ioo_of_mono_anti {b} h₀ h₁ = dec (
-        Set.Subset.fold λ x hx.
-          by_em (x ≤ b)
-            (λ g.
-              MonotoneOn.unfold h₀ x (in_and (hx ⬝₀) g) b
-                (Set.right_mem-Ioc.1 (lt_of_le_of_lt' g (hx ⬝₀))) g)
-            λ n.
-              AntitoneOn.unfold h₁ b (Set.left_mem-Ico.1 (lt_trans (not-le.0 n) (hx ⬝₁))) x
-                (in_and (le_of_lt {α = α} (not-le.0 n)) (hx ⬝₁)) (le_of_lt {α = α} (not-le.0 n)))
-
-pub mod IsMinOn where
-  -- If `f` is antitone on `Ioc a b` and monotone on `Ico b c`, then the minimum of `f` on
-  -- `Ioo a c` is attained at `b`.
-  pub Ioo_of_anti_mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b c : α} {f : α → β} (h₀ : AntitoneOn f (Set.Ioc a b)) (h₁ : MonotoneOn f (Set.Ico b c))
-      → IsMinOn f (Set.Ioo a c) b
-  unfolding AntitoneOnᵖ IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ MonotoneOnᵖ ◌≤ᵖ◌
-  Ioo_of_anti_mono {β} ⦃oβ⦄ h₀ h₁ =
-      unfold OrderDual in IsMaxOn.Ioo_of_mono_anti ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ h₀ h₁
-
-pub mod IsMaxOn where
-  -- If `f` is monotone on `Icc a b` and antitone on `Ico b c`, then the maximum of `f` on
-  -- `Ico a c` is attained at `b`.
-  pub Ico_of_mono_anti {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b c : α} {f : α → β} (h₀ : MonotoneOn f (Set.Icc a b)) (h₁ : AntitoneOn f (Set.Ico b c))
-      → IsMaxOn f (Set.Ico a c) b
-  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Icc Set.Ico Set.Subsetᵖ
-      Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
-  Ico_of_mono_anti {α} {b} h₀ h₁ = dec (
-      Set.Subset.fold λ x hx.
-        by_em (x ≤ b)
-          (λ g.
-            MonotoneOn.unfold h₀ x (in_and (hx ⬝₀) g) b
-              ((Set.right_mem-Icc {α = α}).1 (le_trans {α = α} (hx ⬝₀) g)) g)
-          λ n.
-            AntitoneOn.unfold h₁ b (Set.left_mem-Ico.1 (lt_trans (not-le.0 n) (hx ⬝₁))) x
-              (in_and (le_of_lt {α = α} (not-le.0 n)) (hx ⬝₁)) (le_of_lt {α = α} (not-le.0 n)))
-
-pub mod IsMinOn where
-  -- If `f` is antitone on `Icc a b` and monotone on `Ico b c`, then the minimum of `f` on
-  -- `Ico a c` is attained at `b`.
-  pub Ico_of_anti_mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b c : α} {f : α → β} (h₀ : AntitoneOn f (Set.Icc a b)) (h₁ : MonotoneOn f (Set.Ico b c))
-      → IsMinOn f (Set.Ico a c) b
-  unfolding AntitoneOnᵖ IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ MonotoneOnᵖ ◌≤ᵖ◌
-  Ico_of_anti_mono {β} ⦃oβ⦄ h₀ h₁ =
-      unfold OrderDual in IsMaxOn.Ico_of_mono_anti ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ h₀ h₁
-
-pub mod IsMaxOn where
-  -- If `f` is monotone on `Ioc a b` and antitone on `Icc b c`, then the maximum of `f` on
-  -- `Ioc a c` is attained at `b`.
-  pub Ioc_of_mono_anti {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b c : α} {f : α → β} (h₀ : MonotoneOn f (Set.Ioc a b)) (h₁ : AntitoneOn f (Set.Icc b c))
-      → IsMaxOn f (Set.Ioc a c) b
-  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Icc Set.Ioc Set.Subsetᵖ
-      Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌ ◌≤ᵖ◌
-  Ioc_of_mono_anti {α} {b} h₀ h₁ = dec (
-      Set.Subset.fold λ x hx.
-        by_em (x ≤ b)
-          (λ g.
-            MonotoneOn.unfold h₀ x (in_and (hx ⬝₀) g) b
-              (Set.right_mem-Ioc.1 (lt_of_le_of_lt' g (hx ⬝₀))) g)
-          λ n.
-            AntitoneOn.unfold h₁ b
-              ((Set.left_mem-Icc {α = α}).1
-                (le_trans {α = α} (le_of_lt {α = α} (not-le.0 n)) (hx ⬝₁)))
-              x (in_and (le_of_lt {α = α} (not-le.0 n)) (hx ⬝₁)) (le_of_lt {α = α} (not-le.0 n)))
-
-pub mod IsMinOn where
-  -- If `f` is antitone on `Ioc a b` and monotone on `Icc b c`, then the minimum of `f` on
-  -- `Ioc a c` is attained at `b`.
-  pub Ioc_of_anti_mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b c : α} {f : α → β} (h₀ : AntitoneOn f (Set.Ioc a b)) (h₁ : MonotoneOn f (Set.Icc b c))
-      → IsMinOn f (Set.Ioc a c) b
-  unfolding AntitoneOnᵖ IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ MonotoneOnᵖ ◌≤ᵖ◌
-  Ioc_of_anti_mono {β} ⦃oβ⦄ h₀ h₁ =
-      unfold OrderDual in IsMaxOn.Ioc_of_mono_anti ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ h₀ h₁
-
-pub mod IsMaxOn where
-  -- If `f` is monotone on `Icc a b` and antitone on `Icc b c`, then the maximum of `f` on
-  -- `Icc a c` is attained at `b`.
-  pub Icc_of_mono_anti {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b c : α} {f : α → β} (h₀ : MonotoneOn f (Set.Icc a b)) (h₁ : AntitoneOn f (Set.Icc b c))
-      → IsMaxOn f (Set.Icc a c) b
-  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Icc Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌
-      ◌∧ᵖ◌ ◌≤ᵖ◌
-  Icc_of_mono_anti {α} {b} h₀ h₁ = dec (
-      Set.Subset.fold λ x hx.
-        by_em (x ≤ b)
-          (λ g.
-            MonotoneOn.unfold h₀ x (in_and (hx ⬝₀) g) b
-              ((Set.right_mem-Icc {α = α}).1 (le_trans {α = α} (hx ⬝₀) g)) g)
-          λ n.
-            AntitoneOn.unfold h₁ b
-              ((Set.left_mem-Icc {α = α}).1
-                (le_trans {α = α} (le_of_lt {α = α} (not-le.0 n)) (hx ⬝₁)))
-              x (in_and (le_of_lt {α = α} (not-le.0 n)) (hx ⬝₁)) (le_of_lt {α = α} (not-le.0 n)))
-
-pub mod IsMinOn where
-  -- If `f` is antitone on `Icc a b` and monotone on `Icc b c`, then the minimum of `f` on
-  -- `Icc a c` is attained at `b`.
-  pub Icc_of_anti_mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b c : α} {f : α → β} (h₀ : AntitoneOn f (Set.Icc a b)) (h₁ : MonotoneOn f (Set.Icc b c))
-      → IsMinOn f (Set.Icc a c) b
-  unfolding AntitoneOnᵖ IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ MonotoneOnᵖ ◌≤ᵖ◌
-  Icc_of_anti_mono {β} ⦃oβ⦄ h₀ h₁ =
-      unfold OrderDual in IsMaxOn.Icc_of_mono_anti ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ h₀ h₁
-
-pub mod IsMaxOn where
-  -- If `f` is monotone on `Ioc a b` and antitone on `Ici b`, then the maximum of `f` on `Ioi a` is
-  -- attained at `b`.
-  pub Ioi_of_mono_anti {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b : α} {f : α → β} (h₀ : MonotoneOn f (Set.Ioc a b)) (h₁ : AntitoneOn f (Set.Ici b))
-      → IsMaxOn f (Set.Ioi a) b
-  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Ici Set.Ioc Set.Ioi Set.Unwrapᵖ
-      ◌∈ᵖ◌ ◌≤ᵖ◌
-  Ioi_of_mono_anti {α} {b} h₀ h₁ = dec (
-      Set.Subset.fold λ x hx.
-        by_em (x ≤ b)
-          (λ g.
-            MonotoneOn.unfold h₀ x (in_and hx g) b (Set.right_mem-Ioc.1 (lt_of_le_of_lt' g hx)) g)
-          λ n.
-            AntitoneOn.unfold h₁ b (Set.self_mem-Ici {α = α}) x (le_of_lt {α = α} (not-le.0 n))
-              (le_of_lt {α = α} (not-le.0 n)))
-
-pub mod IsMinOn where
-  -- If `f` is antitone on `Ioc a b` and monotone on `Ici b`, then the minimum of `f` on `Ioi a` is
-  -- attained at `b`.
-  pub Ioi_of_anti_mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b : α} {f : α → β} (h₀ : AntitoneOn f (Set.Ioc a b)) (h₁ : MonotoneOn f (Set.Ici b))
-      → IsMinOn f (Set.Ioi a) b
-  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Ici Set.Ioc Set.Ioi
-      Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Ioi_of_anti_mono {α} {b} h₀ h₁ = in_all₂ λ x hx.
-      by_em (x ≤ b)
-        (λ g. AntitoneOn.unfold h₀ x (in_and hx g) b (in_and (lt_of_lt_of_le hx g) (le_refl b)) g)
-        λ g.
-          let l = le_of_lt {α = α} (not-le.0 g) in
-          MonotoneOn.unfold h₁ b (Set.self_mem-Ici {α = α}) x l l
-
-pub mod IsMaxOn where
-  -- If `f` is monotone on `Icc a b` and antitone on `Ici b`, then the maximum of `f` on `Ici a` is
-  -- attained at `b`.
-  pub Ici_of_mono_anti {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b : α} {f : α → β} (h₀ : MonotoneOn f (Set.Icc a b)) (h₁ : AntitoneOn f (Set.Ici b))
-      → IsMaxOn f (Set.Ici a) b
-  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set Set.Icc Set.Ici Set.Subsetᵖ ∀ᵖ
-      ◌∈ᵖ◌ ◌≤ᵖ◌
-  Ici_of_mono_anti {α} {b} h₀ h₁ = in_all₂ λ x hx.
-      by_em (x ≤ b)
-        (λ g.
-          MonotoneOn.unfold h₀ x (in_and hx g) b
-            ((Set.right_mem-Icc {α = α}).1 (le_trans {α = α} hx g)) g)
-        λ g.
-          let l = le_of_lt {α = α} (not-le.0 g) in
-          AntitoneOn.unfold h₁ b (Set.self_mem-Ici {α = α}) x l l
-
-pub mod IsMinOn where
-  -- If `f` is antitone on `Icc a b` and monotone on `Ici b`, then the minimum of `f` on `Ici a` is
-  -- attained at `b`.
-  pub Ici_of_anti_mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b : α} {f : α → β} (h₀ : AntitoneOn f (Set.Icc a b)) (h₁ : MonotoneOn f (Set.Ici b))
-      → IsMinOn f (Set.Ici a) b
-  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Icc Set.Ici Set.Subsetᵖ ∀ᵖ
-      ◌∈ᵖ◌ ◌≤ᵖ◌
-  Ici_of_anti_mono {α} {b} h₀ h₁ = in_all₂ λ x hx.
-      by_em (x ≤ b)
-        (λ g.
-          AntitoneOn.unfold h₀ x (in_and hx g) b
-            ((Set.right_mem-Icc {α = α}).1 (le_trans {α = α} hx g)) g)
-        λ g.
-          let l = le_of_lt {α = α} (not-le.0 g) in
-          MonotoneOn.unfold h₁ b (Set.self_mem-Ici {α = α}) x l l
-
-pub mod IsMaxOn where
-  -- If `f` is monotone on `Iic b` and antitone on `Ico b a`, then the maximum of `f` on `Iio a`
-  -- is attained at `b`.
-  pub Iio_of_mono_anti {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b : α} {f : α → β} (h₀ : MonotoneOn f (Set.Iic b)) (h₁ : AntitoneOn f (Set.Ico b a))
-      → IsMaxOn f (Set.Iio a) b
-  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set Set.Ico Set.Iic Set.Iio
-      Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Iio_of_mono_anti {α} {b} h₀ h₁ = in_all₂ λ x hx.
-      by_em (x ≤ b) (λ g. MonotoneOn.unfold h₀ x g b (Set.self_mem-Iic {α = α}) g)
-        λ g.
-          let l = le_of_lt {α = α} (not-le.0 g) in
-          AntitoneOn.unfold h₁ b (Set.left_mem-Ico.1 (lt_trans (not-le.0 g) hx)) x (in_and l hx) l
-
-pub mod IsMinOn where
-  -- If `f` is antitone on `Iic b` and monotone on `Ico b a`, then the minimum of `f` on `Iio a`
-  -- is attained at `b`.
-  pub Iio_of_anti_mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b : α} {f : α → β} (h₀ : AntitoneOn f (Set.Iic b)) (h₁ : MonotoneOn f (Set.Ico b a))
-      → IsMinOn f (Set.Iio a) b
-  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Ico Set.Iic Set.Iio
-      Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Iio_of_anti_mono {α} {b} h₀ h₁ = in_all₂ λ x hx.
-      by_em (x ≤ b) (λ g. AntitoneOn.unfold h₀ x g b (Set.self_mem-Iic {α = α}) g)
-        λ g.
-          let l = le_of_lt {α = α} (not-le.0 g) in
-          MonotoneOn.unfold h₁ b (Set.left_mem-Ico.1 (lt_trans (not-le.0 g) hx)) x (in_and l hx) l
-
-pub mod IsMaxOn where
-  -- If `f` is monotone on `Iic b` and antitone on `Icc b a`, then the maximum of `f` on `Iic a`
-  -- is attained at `b`.
-  pub Iic_of_mono_anti {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b : α} {f : α → β} (h₀ : MonotoneOn f (Set.Iic b)) (h₁ : AntitoneOn f (Set.Icc b a))
-      → IsMaxOn f (Set.Iic a) b
-  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set Set.Icc Set.Iic Set.Subsetᵖ ∀ᵖ
-      ◌∈ᵖ◌ ◌≤ᵖ◌
-  Iic_of_mono_anti {α} {b} h₀ h₁ = in_all₂ λ x hx.
-      by_em (x ≤ b) (λ g. MonotoneOn.unfold h₀ x g b (Set.self_mem-Iic {α = α}) g)
-        λ g.
-          let l = le_of_lt {α = α} (not-le.0 g) in
-          AntitoneOn.unfold h₁ b ((Set.left_mem-Icc {α = α}).1 (le_trans {α = α} l hx)) x
-            (in_and l hx) l
-
-pub mod IsMinOn where
-  -- If `f` is antitone on `Iic b` and monotone on `Icc b a`, then the minimum of `f` on `Iic a`
-  -- is attained at `b`.
-  pub Iic_of_anti_mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {a b : α} {f : α → β} (h₀ : AntitoneOn f (Set.Iic b)) (h₁ : MonotoneOn f (Set.Icc b a))
-      → IsMinOn f (Set.Iic a) b
-  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Icc Set.Iic Set.Subsetᵖ ∀ᵖ
-      ◌∈ᵖ◌ ◌≤ᵖ◌
-  Iic_of_anti_mono {α} {b} h₀ h₁ = in_all₂ λ x hx.
-      by_em (x ≤ b) (λ g. AntitoneOn.unfold h₀ x g b (Set.self_mem-Iic {α = α}) g)
-        λ g.
-          let l = le_of_lt {α = α} (not-le.0 g) in
-          MonotoneOn.unfold h₁ b ((Set.left_mem-Icc {α = α}).1 (le_trans {α = α} l hx)) x
-            (in_and l hx) l
-
-pub mod IsMaxOn where
-  -- If `f` is monotone on `Iic b` and antitone on `Ici b`, then the maximum of `f` is attained
-  -- at `b`.
-  pub univ_of_mono_anti {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {b : α} {f : α → β} (h₀ : MonotoneOn f (Set.Iic b)) (h₁ : AntitoneOn f (Set.Ici b))
-      → IsMaxOn f Set.univ b
-  univ_of_mono_anti {b} h₀ h₁ = iff.1 λ x _.
-      or_elim (le_total x b)
-        (λ h. MonotoneOn.unfold h₀ x (Set.mem-Iic.1 h) b (Set.mem-Iic.1 (Std.le_refl b)) h)
-        λ h. AntitoneOn.unfold h₁ b (Set.mem-Ici.1 (Std.le_refl b)) x (Set.mem-Ici.1 h) h
-
-pub mod IsMinOn where
-  -- If `f` is antitone on `Iic b` and monotone on `Ici b`, then the minimum of `f` is attained
-  -- at `b`.
-  pub univ_of_anti_mono {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : LinearOrder α⦄ ⦃oβ : Preorder β⦄
-      {b : α} {f : α → β} (h₀ : AntitoneOn f (Set.Iic b)) (h₁ : MonotoneOn f (Set.Ici b))
-      → IsMinOn f Set.univ b
-  unfolding Eventuallyᵖ Filter.principal IsMinFilterᵖ IsMinOnᵖ Set Set.Ici Set.Iic Set.Subsetᵖ ∀ᵖ
-      ◌∈ᵖ◌ ◌≤ᵖ◌
-  univ_of_anti_mono {α} {b} h₀ h₁ = in_all₂ λ x hx.
-      by_em (x ≤ b) (λ g. AntitoneOn.unfold h₀ x g b (Set.self_mem-Iic {α = α}) g)
-        λ g.
-          let l = le_of_lt {α = α} (not-le.0 g) in
-          MonotoneOn.unfold h₁ b (Set.self_mem-Ici {α = α}) x l l
-
--- ### Relation with `eventually` comparisons of two functions
-
-pub mod EventuallyLe where
-  pub is_max_filter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (hle : g ≤ᶠ⟨ l ⟩ f) (hfga : f a ≡ g a) (h : IsMaxFilter f l a)
-      → IsMaxFilter g l a
-  unfolding EventuallyLeᵖ IsMaxFilterᵖ
-  is_max_filter {g} hle hfga h =
-      Eventually.mp hle
-        (Eventually.mono h λ x hf. in_all λ hgf. subst (λ y. g x ≤ y) hfga (le_trans hgf hf))
-
-pub mod IsMaxFilter where
-  pub congr {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (h : IsMaxFilter f l a) (heq : f =ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a)
-      → IsMaxFilter g l a
-  congr h heq hfga = search (EventuallyLe.is_max_filter, EventuallyEq.le, EventuallyEq.symm)
-
-pub mod EventuallyEq where
-  pub IsMaxFilter-iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (heq : f =ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a)
-      → IsMaxFilter f l a ↔ IsMaxFilter g l a
-  IsMaxFilter-iff heq hfga = grind (IsMaxFilter.congr, symm)
-
-pub mod EventuallyLe where
-  pub is_min_filter {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (hle : f ≤ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a) (h : IsMinFilter f l a)
-      → IsMinFilter g l a
-  unfolding EventuallyLeᵖ IsMaxFilterᵖ IsMinFilterᵖ ◌≤ᵖ◌
-  is_min_filter {β} ⦃oβ⦄ hle hfga h =
-      unfold OrderDual in is_max_filter ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ hle hfga h
-
-pub mod IsMinFilter where
-  pub congr {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (h : IsMinFilter f l a) (heq : f =ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a)
-      → IsMinFilter g l a
-  congr h heq hfga = search (EventuallyLe.is_min_filter, EventuallyEq.le)
-
-pub mod EventuallyEq where
-  pub IsMinFilter-iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (heq : f =ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a)
-      → IsMinFilter f l a ↔ IsMinFilter g l a
-  IsMinFilter-iff heq hfga = grind (IsMinFilter.congr, symm)
-
-pub mod IsExtrFilter where
-  pub congr {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (h : IsExtrFilter f l a) (heq : f =ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a)
-      → IsExtrFilter g l a
-  congr h heq hfga = fold (
-      Or.imp (EventuallyEq.IsMinFilter-iff heq hfga).0 (EventuallyEq.IsMaxFilter-iff heq hfga).0
-        («unfold» h))
-
-pub mod EventuallyEq where
-  pub IsExtrFilter-iff {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f g : α → β}
-      {a : α} {l : Filter α} (heq : f =ᶠ⟨ l ⟩ g) (hfga : f a ≡ g a)
-      → IsExtrFilter f l a ↔ IsExtrFilter g l a
-  IsExtrFilter-iff heq hfga = grind (IsExtrFilter.congr, symm)
-
--- ### `IsMaxOn`/`IsMinOn` and indexed suprema/infima
-
-pub mod IsMaxOn where
-  pub i_sup-eq {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃oα : ConditionallyCompleteLinearOrder α⦄ {f : β → α} {s : Set β} {x₀ : β} (hx₀ : x₀ ∈ s)
-      (h : IsMaxOn f s x₀)
-      → ⨆ (λ (x : ↥ s). f x.0) ≡ f x₀
-  unfolding IsMaxFilterᵖ IsMaxOnᵖ
-  i_sup-eq {f} {s} {x₀} hx₀ h =
-      ci_sup-eq_of_forall_le_of_forall_lt_exists_gt ⦃neι = Nonempty.intro (x₀, hx₀)⦄
-        (λ x.
-          let k : ∀ᶠ (𝓟 s) (λ y. f y ≤ᵖ f x₀) = h in
-          Eventually.principal.0 k x.0 (Subtype.property x))
-        λ w hw. ∣ ((x₀, hx₀), hw) ∣₁
-
-pub mod IsMinOn where
-  pub i_inf-eq {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄
-      ⦃oα : ConditionallyCompleteLinearOrder α⦄ {f : β → α} {s : Set β} {x₀ : β} (hx₀ : x₀ ∈ s)
-      (h : IsMinOn f s x₀)
-      → ⨅ (λ (x : ↥ s). f x.0) ≡ f x₀
-  unfolding IsMaxFilterᵖ IsMaxOnᵖ IsMinFilterᵖ IsMinOnᵖ OrderDual Set i_inf i_sup ◌≤ᵖ◌
-  i_inf-eq {α} ⦃oα⦄ hx₀ h =
-      IsMaxOn.i_sup-eq ⦃oα = OrderDual.conditionally_complete_linear_order α ⦃oα = oα⦄⦄ hx₀ h
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeSup β⦄
-    ⦃oβ : OrderBot β⦄ where
-  -- ### Value of `Finset.sup` / `Finset.inf`
-
-  pub sup-eq_of_IsMaxOn :
-      {D : α → β} {s : Finset α} {a : α} (hmem : a ∈ s) (hmax : IsMaxOn D ⟦ s ⟧ a)
-      → Finset.sup s D ≡ D a
-  unfolding Set ◌∈ᵖ◌
-  sup-eq_of_IsMaxOn hmem hmax =
-      le_antisymm (Finset.sup-le (IsMaxOn.iff.0 hmax)) (Finset.le-sup hmem)
-
-  pub sup-eq_of_max :
-      ⦃neα : Nonempty α⦄ {D : α → β} {s : Finset α} {b : β} (hb : b ∈ Set.range D)
-      (hmem : Function.inv_fun D b ∈ s) (hmax : (a : α) → a ∈ s → D a ≤ b)
-      → Finset.sup s D ≡ b
-  unfolding Eventuallyᵖ Filter.principal IsMaxFilterᵖ IsMaxOnᵖ Set.Subsetᵖ Set.Unwrapᵖ Set.range
-      ◌∈ᵖ◌ ◌≤ᵖ◌
-  sup-eq_of_max {D} {b} hb hmem hmax =
-      let hb' : ∃ λ y. D y ≡ b = dec hb in
-      obtain hb' λ a e.
-        let k : D (Function.inv_fun D b) ≡ b = rw (← e) (Function.apply_inv_fun_apply {f = D}) in
-        sup-eq_of_IsMaxOn hmem (Set.Subset.fold λ x hx. rw k (hmax x (Finset.mem-coe.0 hx))) ∙ k
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃lβ : SemilatticeInf β⦄
-    ⦃oβ : OrderTop β⦄ where
-  pub inf-eq_of_IsMinOn :
-      {D : α → β} {s : Finset α} {a : α} (hmem : a ∈ s) (hmax : IsMinOn D ⟦ s ⟧ a)
-      → Finset.inf s D ≡ D a
-  unfolding Set ◌∈ᵖ◌
-  inf-eq_of_IsMinOn hmem hmax =
-      le_antisymm (Finset.inf-le hmem) (Finset.le-inf (IsMinOn.iff.0 hmax))
-
-  pub inf-eq_of_min :
-      ⦃neα : Nonempty α⦄ {D : α → β} {s : Finset α} {b : β} (hb : b ∈ Set.range D)
-      (hmem : Function.inv_fun D b ∈ s) (hmin : (a : α) → a ∈ s → b ≤ D a)
-      → Finset.inf s D ≡ b
-  unfolding Finset.inf Finset.sup ◌≤ᵖ◌
-  inf-eq_of_min hb hmem hmin =
-      unfold OrderDual in sup-eq_of_max ⦃oβ = OrderDual.order_bot β ⦃leα = _⦄⦄ hb hmem hmin

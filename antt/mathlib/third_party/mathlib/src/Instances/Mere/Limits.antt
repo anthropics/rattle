@@ -1,8 +1,494 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        {B : Type ℓ} {bicB : Bicategory {ℓ, κ, μ} B} → Mere (Bicategory.Strict bicB)
+        {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄
+        {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞}
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞}
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : MorphismProperty (𝒞 ˢᵗ)}
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : MorphismProperty (𝒞 ˢᵗ)}
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : MorphismProperty (𝒞 ˢᵗ)}
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞} → Mere (Precoverage.HasIsos J)
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+        {C : Type ℓ₁} ⦃cC : Coded C⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+        {F : 𝒞 ⥤ ℋ}
+        {F : 𝒞 ⥤ ℋ}
+        {L : 𝒞 ⥤ 𝒟} {F : 𝒞 ⥤ ℋ} {α : L ⋙ F' ⟹ F}
+        {R : Type ℓ₁} ⦃sR : Semiring R⦄ {C : Type ℓ₂} {D : Type ℓ₃} ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄
+        {S : ShortComplex 𝒞}
+        → Mere (Functor.Additive F)
+        → Mere (Functor.EssSurj F)
+        → Mere (Functor.Faithful F)
+        → Mere (Functor.Final F)
+        → Mere (Functor.Full F)
+        → Mere (Functor.HasLeftKanExtension L F)
+        → Mere (Functor.HasRightKanExtension L F)
+        → Mere (Functor.Initial F)
+        → Mere (Functor.IsLocalization L W)
+        → Mere (Functor.IsRightKanExtension F' α)
+        → Mere (Functor.Linear R F)
+        → Mere (Functor.PreservesEpimorphisms F)
+        → Mere (Functor.PreservesHomology F)
+        → Mere (Functor.PreservesMonomorphisms F)
+        → Mere (Functor.PreservesZeroMorphisms F)
+        → Mere (Functor.ReflectsIsomorphisms F)
+        → Mere (MorphismProperty.HasFactorization W₁ W₂)
+        → Mere (MorphismProperty.HasOfPostcompProperty W W')
+        → Mere (MorphismProperty.HasTwoOutOfThreeProperty W)
+        → Mere (MorphismProperty.IsStableUnderBaseChange P)
+        → Mere (MorphismProperty.IsStableUnderCobaseChange P)
+        → Mere (MorphismProperty.IsStableUnderRetracts P)
+        → Mere (NatTrans.CommShift τ A)
+        → Mere (ObjectProperty.IsClosedUnderIsomorphisms 𝒞 P)
+        → Mere (Precoverage.HasPullbacks J)
+        → Mere (Precoverage.IsStableUnderBaseChange J)
+        → Mere (Precoverage.IsStableUnderComposition J)
+        → Mere (ShortComplex.HasLeftHomology S)
+        → Mere (WeierstrassCurve.IsElliptic W)
+        ⦃csF₁A : Functor.CommShift F₁ A⦄ ⦃csF₂A : Functor.CommShift F₂ A⦄
+        ⦃linRC : Root.Linear R 𝒞⦄ ⦃linRD : Root.Linear R 𝒟⦄ {F : 𝒞 ⥤ 𝒟}
+        ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄ ⦃shiftDA : HasShift A 𝒟⦄
+        ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄ {F : 𝒞 ⥤ 𝒟}
+        ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
+        ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ {F : 𝒞 ⥤ 𝒟}
+        ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃ℋ : Category {ℓ₂, ℓ₅} H⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ {F' : 𝒟 ⥤ ℋ}
+        ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃ℋ : Category {ℓ₂, ℓ₅} H⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ {L : 𝒞 ⥤ 𝒟}
+        ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃ℋ : Category {ℓ₂, ℓ₅} H⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ {L : 𝒞 ⥤ 𝒟}
+        ⦃𝒟 : Category {κ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {W : MorphismProperty (𝒞 ˢᵗ)}
+        ⦃𝒟 : Category {κ, ν} D⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ {F : 𝒞 ⥤ 𝒟}
+        ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+        ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+        ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ {F₁ F₂ : 𝒞 ⥤ 𝒟} {τ : F₁ ⟹ F₂} {A : Type ℓ₅} ⦃cA : Coded A⦄
+        ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄ ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄
+      HasFactorization
+      HasHomology
+      HasIsos, HasPullbacks, IsStableUnderBaseChange, IsStableUnderComposition
+      HasLeftKanExtension, HasRightKanExtension, IsRightKanExtension
+      HasOfPostcompProperty, HasTwoOutOfThreeProperty
+      IsClosedUnderIsomorphisms
+      IsStableUnderBaseChange, IsStableUnderCobaseChange
+      IsStableUnderRetracts
+      PreservesEpimorphisms, PreservesMonomorphisms
+      {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (HasStrongEpiMonoFactorizations 𝒞)
+      {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} ⦃paC : Preadditive 𝒞⦄ ⦃monC : MonoidalCategory 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasColimitsOfSize {ℓ, κ, μ, ν} 𝒞)
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasFiniteColimits 𝒞)
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasFiniteCoproducts 𝒞)
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasFiniteLimits 𝒞)
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasFiniteProducts 𝒞)
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasLimitsOfSize {ℓ, κ, μ, ν} 𝒞)
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y}
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} → Mere (HasImage f)
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X} → Mere (EffectiveEpi f)
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} {B : C} {X : α → C}
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ {M N : C} ⦃moM : MonObj 𝒞 M⦄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
+      {f : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ L} ⦃homK : (i : ι) → HomologicalComplex.HasHomology K i⦄
+      {F : 𝒞 ⥤ 𝒟}
+      {F : 𝒞 ⥤ 𝒟}
+      {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z}
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
+      {π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B}
+      → Mere (CategoryWithHomology 𝒞)
+      → Mere (CommSq f g h i)
+      → Mere (EffectiveEpiFamily X π)
+      → Mere (HasBinaryBiproducts 𝒞)
+      → Mere (HasCokernels 𝒞)
+      → Mere (HasFilteredColimitsOfSize {ℓ, κ, μ, ν} 𝒞)
+      → Mere (HasFiniteBiproducts 𝒞)
+      → Mere (HasKernels 𝒞)
+      → Mere (IsMonHom f)
+      → Mere (IsNormalEpiCategory 𝒞)
+      → Mere (IsNormalMonoCategory 𝒞)
+      → Mere (MonoidalPreadditive 𝒞)
+      → Mere (PreservesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F)
+      → Mere (PreservesFilteredColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F)
+      → Mere (PreservesFiniteColimits F)
+      → Mere (PreservesFiniteCoproducts F)
+      → Mere (PreservesFiniteLimits F)
+      → Mere (PreservesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F)
+      → Mere (QuasiIso f)
+      → Mere (ReflectsColimit K F)
+      → Mere (ReflectsLimit K F)
+      → Mere (ReflectsLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F)
+      → Mere (WellPowered {ℓ, κ, μ} 𝒞)
+      ⦃homL : (i : ι) → HomologicalComplex.HasHomology L i⦄
+      ⦃moN : MonObj 𝒞 N⦄ {f : M ⟶⟨ 𝒞 ⟩ N}
+      ⦃zmC : HasZeroMorphisms 𝒞⦄ {c : ComplexShape ι} {K L : HomologicalComplex 𝒞 c}
+      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {F : 𝒞 ⥤ 𝒟}
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {F : 𝒞 ⥤ 𝒟}
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {F : 𝒞 ⥤ 𝒟}
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {F : 𝒞 ⥤ 𝒟}
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ {K : 𝒥 ⥤ 𝒞}
+      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ {K : 𝒥 ⥤ 𝒞}
+    additive_categories, limits, module_categories, monoidal_categories
+    HasImage, HasImages, HasStrongEpiMonoFactorizations
+    instance pub mere {ℓ κ μ ν} :
+    instance pub mere {ℓ κ μ ν} :
+    instance pub mere {ℓ κ μ ν} :
+    instance pub mere {ℓ κ μ ν} :
+    instance pub mere {ℓ κ μ ν} :
+    instance pub mere {ℓ κ μ ν} :
+    instance pub mere {ℓ κ μ ν} :
+    instance pub mere {ℓ κ μ ν} :
+    instance pub mere {ℓ κ μ ν} :
+    instance pub mere {ℓ κ μ ν} :
+    instance pub mere {ℓ κ μ ν} :
+    instance pub mere {ℓ κ μ ν} :
+    instance pub mere {ℓ κ μ} :
+    instance pub mere {ℓ κ} :
+    instance pub mere {ℓ κ} :
+    instance pub mere {ℓ κ} :
+    instance pub mere {ℓ κ} :
+    instance pub mere {ℓ κ} :
+    instance pub mere {ℓ κ} :
+    instance pub mere {ℓ κ} :
+    instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
+    instance pub mere {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞}
+    instance pub mere {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
+    instance pub mere {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W W' : MorphismProperty (𝒞 ˢᵗ)}
+    instance pub mere {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)}
+    instance pub mere {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R}
+    instance pub mere {ℓ} : {X : SSet {ℓ}} {d : ℕ} → Mere (SSet.HasDimensionLt X d)
+    instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+    instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+    instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+    instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    IsNormalEpiCategory, IsNormalMonoCategory
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mere as MorphismProperty-HasOfPostcompProperty-mere
+    mere as MorphismProperty-HasTwoOutOfThreeProperty-mere
+    mere as MorphismProperty-IsStableUnderBaseChange-mere
+    mere as MorphismProperty-IsStableUnderCobaseChange-mere
+    mere as MorphismProperty-IsStableUnderRetracts-mere
+    mere as ObjectProperty-IsClosedUnderIsomorphisms-mere
+    PreservesColimitsOfSize, PreservesLimitsOfSize, ReflectsColimit, ReflectsLimit,
+    PreservesFiniteColimits, PreservesFiniteCoproducts, PreservesFiniteLimits
+    ReflectsLimitsOfSize
+  instance pub mere {ℓ κ μ ν} :
+  instance pub mere {ℓ κ μ ν} :
+  instance pub mere {ℓ κ μ ν} :
+  instance pub mere {ℓ κ μ ν} :
+  instance pub mere {ℓ κ μ ν} :
+  instance pub mere {ℓ κ μ ν} : {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C}
+  instance pub mere {ℓ κ μ} :
+  instance pub mere {ℓ κ μ} :
+  instance pub mere {ℓ κ μ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (EnoughInjectives 𝒞)
+  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (EnoughProjectives 𝒞)
+  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (HasImages 𝒞)
+  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (HasSeparator 𝒞)
+  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (IsCofilteredOrEmpty 𝒞)
+  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (IsFilteredOrEmpty 𝒞)
+  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  mere = Root.mere λ x _ _. x
+  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
+  pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex use HasLeftHomology
+  pub from mathlib.Algebra.Homology.ShortComplex.PreservesHomology.Functor use PreservesHomology
+  pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use IsElliptic
+  pub from mathlib.AlgebraicTopology.SimplicialSet.Dimension.SSet use HasDimensionLt
+  pub from mathlib.CategoryTheory.Bicategory.Strict.Basic.Bicategory use Strict
+  pub from mathlib.CategoryTheory.EssentialImage.Functor use EssSurj
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full
+  pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor use
+  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
+  pub from mathlib.CategoryTheory.Limits.Final.Functor use Final, Initial
+  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use PreservesZeroMorphisms
+  pub from mathlib.CategoryTheory.Linear.Basic use Linear
+  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear
+  pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
+  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
+  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
+  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
+  pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use
+  pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
+  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
+  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use CommShift
+  pub from mathlib.CategoryTheory.Shift.CommShift.NatTrans use CommShift
+  pub from mathlib.CategoryTheory.Sites.Precoverage.Precoverage use
+  pub from mathlib.Prelude.Base use mere
+  pub mod Additive where
+  pub mod CommShift where
+  pub mod EssSurj where
+  pub mod Faithful where
+  pub mod Final where
+  pub mod Full where
+  pub mod HasDimensionLt where
+  pub mod HasFactorization where
+  pub mod HasIsos where
+  pub mod HasLeftHomology where
+  pub mod HasLeftKanExtension where
+  pub mod HasOfPostcompProperty where
+  pub mod HasPullbacks where
+  pub mod HasRightKanExtension where
+  pub mod HasTwoOutOfThreeProperty where
+  pub mod Initial where
+  pub mod IsClosedUnderIsomorphisms where
+  pub mod IsElliptic where
+  pub mod IsLocalization where
+  pub mod IsRightKanExtension where
+  pub mod IsStableUnderBaseChange where
+  pub mod IsStableUnderBaseChange where
+  pub mod IsStableUnderCobaseChange where
+  pub mod IsStableUnderComposition where
+  pub mod IsStableUnderRetracts where
+  pub mod Linear where
+  pub mod PreservesEpimorphisms where
+  pub mod PreservesHomology where
+  pub mod PreservesMonomorphisms where
+  pub mod PreservesZeroMorphisms where
+  pub mod ReflectsIsomorphisms where
+  pub mod Strict where
 -- `Mere` for the records of proofs of category theory whose own files have none.
+-- Copyright 2026 Anthropic PBC
+-- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+-- SPDX-License-Identifier: Apache-2.0
 from mathlib.Algebra.Group.Monoid use AddMonoid
 from mathlib.Algebra.Homology.ComplexShape use ComplexShape
 from mathlib.Algebra.Homology.HomologicalComplex use HomologicalComplex, HomologicalComplexᶜ
@@ -24,20 +510,15 @@ from mathlib.CategoryTheory.Generator.Basic use HasSeparator
 from mathlib.CategoryTheory.Limits.Filtered use HasFilteredColimitsOfSize
 from mathlib.CategoryTheory.Limits.HasLimits use HasColimitsOfSize, HasLimitsOfSize
 from mathlib.CategoryTheory.Limits.Preserves.Basic use
-    PreservesColimitsOfSize, PreservesLimitsOfSize, ReflectsColimit, ReflectsLimit,
-    ReflectsLimitsOfSize
 from mathlib.CategoryTheory.Limits.Preserves.Filtered use PreservesFilteredColimitsOfSize
 from mathlib.CategoryTheory.Limits.Preserves.Finite use
-    PreservesFiniteColimits, PreservesFiniteCoproducts, PreservesFiniteLimits
 from mathlib.CategoryTheory.Limits.Shapes.BinaryBiproducts use HasBinaryBiproducts
 from mathlib.CategoryTheory.Limits.Shapes.Biproducts use HasFiniteBiproducts
 from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use HasFiniteColimits, HasFiniteLimits
 from mathlib.CategoryTheory.Limits.Shapes.FiniteProducts use HasFiniteCoproducts, HasFiniteProducts
 from mathlib.CategoryTheory.Limits.Shapes.Images use
-    HasImage, HasImages, HasStrongEpiMonoFactorizations
 from mathlib.CategoryTheory.Limits.Shapes.Kernels use HasCokernels, HasKernels
 from mathlib.CategoryTheory.Limits.Shapes.NormalMono.Basic use
-    IsNormalEpiCategory, IsNormalMonoCategory
 from mathlib.CategoryTheory.Limits.Shapes.ZeroMorphisms use HasZeroMorphisms
 from mathlib.CategoryTheory.Linear.Basic use Linear
 from mathlib.CategoryTheory.Monoidal.Category use MonoidalCategory
@@ -53,619 +534,138 @@ from mathlib.CategoryTheory.Sites.Precoverage use Precoverage
 from mathlib.CategoryTheory.Subobject.WellPowered use WellPowered
 from mathlib.Instances.Category use all_categories
 from mathlib.Instances.Parts.Limits use
-    additive_categories, limits, module_categories, monoidal_categories
 from mathlib.Prelude.Base use Coded, Mere, mere, ℕ
-pub mod Bicategory where
-  pub from mathlib.CategoryTheory.Bicategory.Strict.Basic.Bicategory use Strict
-pub mod Functor where
-  pub from mathlib.Algebra.Homology.ShortComplex.PreservesHomology.Functor use PreservesHomology
-  pub from mathlib.CategoryTheory.EssentialImage.Functor use EssSurj
-  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use
-      PreservesEpimorphisms, PreservesMonomorphisms
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful, Full
-  pub from mathlib.CategoryTheory.Functor.KanExtension.Basic.Functor use
-      HasLeftKanExtension, HasRightKanExtension, IsRightKanExtension
-  pub from mathlib.CategoryTheory.Functor.ReflectsIso.Basic.Functor use ReflectsIsomorphisms
-  pub from mathlib.CategoryTheory.Limits.Final.Functor use Final, Initial
-  pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use PreservesZeroMorphisms
-  pub from mathlib.CategoryTheory.Linear.LinearFunctor.Functor use Linear
-  pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
-  pub from mathlib.CategoryTheory.Preadditive.AdditiveFunctor.Functor use Additive
-  pub from mathlib.CategoryTheory.Shift.CommShift.Functor use CommShift
 mod HomologicalComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.HomologicalComplex.HomologicalComplex use
-      HasHomology
 mod Root where
-  pub from mathlib.Prelude.Base use mere
-  pub from mathlib.CategoryTheory.Linear.Basic use Linear
-pub mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Composition.MorphismProperty use
-      HasOfPostcompProperty, HasTwoOutOfThreeProperty
-  pub from mathlib.CategoryTheory.MorphismProperty.Factorization.MorphismProperty use
-      HasFactorization
-  pub from mathlib.CategoryTheory.MorphismProperty.Limits.MorphismProperty use
-      IsStableUnderBaseChange, IsStableUnderCobaseChange
-  pub from mathlib.CategoryTheory.MorphismProperty.Retract.MorphismProperty use
-      IsStableUnderRetracts
-pub mod NatTrans where
-  pub from mathlib.CategoryTheory.Shift.CommShift.NatTrans use CommShift
-pub mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.ClosedUnderIsomorphisms.ObjectProperty use
-      IsClosedUnderIsomorphisms
-pub mod Precoverage where
-  pub from mathlib.CategoryTheory.Sites.Precoverage.Precoverage use
-      HasIsos, HasPullbacks, IsStableUnderBaseChange, IsStableUnderComposition
-pub mod SSet where
-  pub from mathlib.AlgebraicTopology.SimplicialSet.Dimension.SSet use HasDimensionLt
-pub mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.LeftHomology.ShortComplex use HasLeftHomology
-pub mod WeierstrassCurve where
-  pub from mathlib.AlgebraicGeometry.EllipticCurve.Weierstrass.WeierstrassCurve use IsElliptic
-
-pub mod QuasiIso where
-  instance pub mere {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {C : Type κ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {κ, μ} C⦄
-      ⦃zmC : HasZeroMorphisms 𝒞⦄ {c : ComplexShape ι} {K L : HomologicalComplex 𝒞 c}
-      {f : K ⟶⟨ HomologicalComplexᶜ 𝒞 c ⟩ L} ⦃homK : (i : ι) → HomologicalComplex.HasHomology K i⦄
-      ⦃homL : (i : ι) → HomologicalComplex.HasHomology L i⦄
-      → Mere (QuasiIso f)
-  mere = Root.mere λ x _ _. x
-
-pub from QuasiIso use mere as QuasiIso-mere
-
-pub mod CategoryWithHomology where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
-      → Mere (CategoryWithHomology 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from CategoryWithHomology use mere as CategoryWithHomology-mere
-
-pub mod ShortComplex where
-  pub mod HasLeftHomology where
-    instance pub mere {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄
-        {S : ShortComplex 𝒞}
-        → Mere (ShortComplex.HasLeftHomology S)
-    mere = Root.mere λ x _ _. x
-
-pub from ShortComplex.HasLeftHomology use mere as ShortComplex-HasLeftHomology-mere
-
-pub mod Functor where
-  pub mod PreservesHomology where
-    instance pub mere {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ {F : 𝒞 ⥤ 𝒟}
-        ⦃pzmF : Functor.PreservesZeroMorphisms F⦄
-        → Mere (Functor.PreservesHomology F)
-    mere = Root.mere λ x _ _. x
-
-pub from Functor.PreservesHomology use mere as Functor-PreservesHomology-mere
-
-pub mod WeierstrassCurve where
-  pub mod IsElliptic where
-    instance pub mere {ℓ} : {R : Type ℓ} ⦃rR : CommRing R⦄ {W : WeierstrassCurve R}
-        → Mere (WeierstrassCurve.IsElliptic W)
-    mere = Root.mere λ x _ _. x
-
-pub from WeierstrassCurve.IsElliptic use mere as WeierstrassCurve-IsElliptic-mere
-
-pub mod SSet where
-  pub mod HasDimensionLt where
-    instance pub mere {ℓ} : {X : SSet {ℓ}} {d : ℕ} → Mere (SSet.HasDimensionLt X d)
-    mere = Root.mere λ x _ _. x
-
-pub from SSet.HasDimensionLt use mere as SSet-HasDimensionLt-mere
-
-pub mod Bicategory where
-  pub mod Strict where
-    instance pub mere {ℓ κ μ} :
-        {B : Type ℓ} {bicB : Bicategory {ℓ, κ, μ} B} → Mere (Bicategory.Strict bicB)
-    mere = Root.mere λ x _ _. x
-
 pub from Bicategory.Strict use mere as Bicategory-Strict-mere
-
-pub mod CommSq where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W X Y Z : C} {f : W ⟶⟨ 𝒞 ⟩ X} {g : W ⟶⟨ 𝒞 ⟩ Y}
-      {h : X ⟶⟨ 𝒞 ⟩ Z} {i : Y ⟶⟨ 𝒞 ⟩ Z}
-      → Mere (CommSq f g h i)
-  mere = Root.mere λ x _ _. x
-
+pub from CategoryWithHomology use mere as CategoryWithHomology-mere
 pub from CommSq use mere as CommSq-mere
-
-pub mod EffectiveEpi where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : Y ⟶⟨ 𝒞 ⟩ X} → Mere (EffectiveEpi f)
-  mere = Root.mere λ x _ _. x
-
 pub from EffectiveEpi use mere as EffectiveEpi-mere
-
-pub mod EffectiveEpiFamily where
-  instance pub mere {ℓ κ μ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {α : Type μ} {B : C} {X : α → C}
-      {π : (a : α) → X a ⟶⟨ 𝒞 ⟩ B}
-      → Mere (EffectiveEpiFamily X π)
-  mere = Root.mere λ x _ _. x
-
 pub from EffectiveEpiFamily use mere as EffectiveEpiFamily-mere
-
-pub mod Functor where
-  pub mod EssSurj where
-    instance pub mere {ℓ κ μ ν} :
-        {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-        → Mere (Functor.EssSurj F)
-    mere = Root.mere λ x _ _. x
-
-pub from Functor.EssSurj use mere as Functor-EssSurj-mere
-
-pub mod IsFilteredOrEmpty where
-  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (IsFilteredOrEmpty 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from IsFilteredOrEmpty use mere as IsFilteredOrEmpty-mere
-
-pub mod IsCofilteredOrEmpty where
-  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (IsCofilteredOrEmpty 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from IsCofilteredOrEmpty use mere as IsCofilteredOrEmpty-mere
-
-pub mod Functor where
-  pub mod PreservesMonomorphisms where
-    instance pub mere {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-        → Mere (Functor.PreservesMonomorphisms F)
-    mere = Root.mere λ x _ _. x
-
-  pub mod PreservesEpimorphisms where
-    instance pub mere {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-        → Mere (Functor.PreservesEpimorphisms F)
-    mere = Root.mere λ x _ _. x
-
-  pub mod Full where
-    instance pub mere {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-        → Mere (Functor.Full F)
-    mere = Root.mere λ x _ _. x
-
-  pub mod Faithful where
-    instance pub mere {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-        → Mere (Functor.Faithful F)
-    mere = Root.mere λ x _ _. x
-
-  pub mod IsRightKanExtension where
-    instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-        ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃ℋ : Category {ℓ₂, ℓ₅} H⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ {F' : 𝒟 ⥤ ℋ}
-        {L : 𝒞 ⥤ 𝒟} {F : 𝒞 ⥤ ℋ} {α : L ⋙ F' ⟹ F}
-        → Mere (Functor.IsRightKanExtension F' α)
-    mere = Root.mere λ x _ _. x
-
-  pub mod HasRightKanExtension where
-    instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-        ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃ℋ : Category {ℓ₂, ℓ₅} H⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ {L : 𝒞 ⥤ 𝒟}
-        {F : 𝒞 ⥤ ℋ}
-        → Mere (Functor.HasRightKanExtension L F)
-    mere = Root.mere λ x _ _. x
-
-  pub mod HasLeftKanExtension where
-    instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ {H : Type ℓ₂} ⦃cH : Coded H⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-        ⦃𝒞 : Category {ℓ₁, ℓ₄} C⦄ ⦃ℋ : Category {ℓ₂, ℓ₅} H⦄ ⦃𝒟 : Category {ℓ₃, ℓ₆} D⦄ {L : 𝒞 ⥤ 𝒟}
-        {F : 𝒞 ⥤ ℋ}
-        → Mere (Functor.HasLeftKanExtension L F)
-    mere = Root.mere λ x _ _. x
-
-  pub mod ReflectsIsomorphisms where
-    instance pub mere {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-        → Mere (Functor.ReflectsIsomorphisms F)
-    mere = Root.mere λ x _ _. x
-
-pub from Functor.PreservesMonomorphisms use mere as Functor-PreservesMonomorphisms-mere
-pub from Functor.PreservesEpimorphisms use mere as Functor-PreservesEpimorphisms-mere
-pub from Functor.Full use mere as Functor-Full-mere
-pub from Functor.Faithful use mere as Functor-Faithful-mere
-pub from Functor.IsRightKanExtension use mere as Functor-IsRightKanExtension-mere
-pub from Functor.HasRightKanExtension use mere as Functor-HasRightKanExtension-mere
-pub from Functor.HasLeftKanExtension use mere as Functor-HasLeftKanExtension-mere
-pub from Functor.ReflectsIsomorphisms use mere as Functor-ReflectsIsomorphisms-mere
-
-pub mod HasSeparator where
-  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (HasSeparator 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasSeparator use mere as HasSeparator-mere
-
-pub mod HasFilteredColimitsOfSize where
-  instance pub mere {ℓ κ μ ν} : {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C}
-      → Mere (HasFilteredColimitsOfSize {ℓ, κ, μ, ν} 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasFilteredColimitsOfSize use mere as HasFilteredColimitsOfSize-mere
-
-pub mod Functor where
-  pub mod Final where
-    instance pub mere {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-        → Mere (Functor.Final F)
-    mere = Root.mere λ x _ _. x
-
-  pub mod Initial where
-    instance pub mere {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-        → Mere (Functor.Initial F)
-    mere = Root.mere λ x _ _. x
-
-pub from Functor.Final use mere as Functor-Final-mere
-pub from Functor.Initial use mere as Functor-Initial-mere
-
-pub mod HasLimitsOfSize where
-  instance pub mere {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasLimitsOfSize {ℓ, κ, μ, ν} 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasLimitsOfSize use mere as HasLimitsOfSize-mere
-
-pub mod HasColimitsOfSize where
-  instance pub mere {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasColimitsOfSize {ℓ, κ, μ, ν} 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasColimitsOfSize use mere as HasColimitsOfSize-mere
-
-pub mod PreservesLimitsOfSize where
-  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {F : 𝒞 ⥤ 𝒟}
-      → Mere (PreservesLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F)
-  mere = Root.mere λ x _ _. x
-
-pub from PreservesLimitsOfSize use mere as PreservesLimitsOfSize-mere
-
-pub mod PreservesColimitsOfSize where
-  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {F : 𝒞 ⥤ 𝒟}
-      → Mere (PreservesColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F)
-  mere = Root.mere λ x _ _. x
-
-pub from PreservesColimitsOfSize use mere as PreservesColimitsOfSize-mere
-
-pub mod ReflectsLimit where
-  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ {K : 𝒥 ⥤ 𝒞}
-      {F : 𝒞 ⥤ 𝒟}
-      → Mere (ReflectsLimit K F)
-  mere = Root.mere λ x _ _. x
-
-pub from ReflectsLimit use mere as ReflectsLimit-mere
-
-pub mod ReflectsColimit where
-  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : Type ℓ₅} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {ℓ₅, ℓ₆} J⦄ {K : 𝒥 ⥤ 𝒞}
-      {F : 𝒞 ⥤ 𝒟}
-      → Mere (ReflectsColimit K F)
-  mere = Root.mere λ x _ _. x
-
-pub from ReflectsColimit use mere as ReflectsColimit-mere
-
-pub mod ReflectsLimitsOfSize where
-  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {F : 𝒞 ⥤ 𝒟}
-      → Mere (ReflectsLimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F)
-  mere = Root.mere λ x _ _. x
-
-pub from ReflectsLimitsOfSize use mere as ReflectsLimitsOfSize-mere
-
-pub mod PreservesFilteredColimitsOfSize where
-  instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-      {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {F : 𝒞 ⥤ 𝒟}
-      → Mere (PreservesFilteredColimitsOfSize {ℓ₁, ℓ₂, ℓ₃, ℓ₄, ℓ₅, ℓ₆} F)
-  mere = Root.mere λ x _ _. x
-
-pub from PreservesFilteredColimitsOfSize use mere as PreservesFilteredColimitsOfSize-mere
-
-pub mod PreservesFiniteLimits where
-  instance pub mere {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-      → Mere (PreservesFiniteLimits F)
-  mere = Root.mere λ x _ _. x
-
-pub from PreservesFiniteLimits use mere as PreservesFiniteLimits-mere
-
-pub mod PreservesFiniteColimits where
-  instance pub mere {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-      → Mere (PreservesFiniteColimits F)
-  mere = Root.mere λ x _ _. x
-
-pub from PreservesFiniteColimits use mere as PreservesFiniteColimits-mere
-
-pub mod PreservesFiniteCoproducts where
-  instance pub mere {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {F : 𝒞 ⥤ 𝒟}
-      → Mere (PreservesFiniteCoproducts F)
-  mere = Root.mere λ x _ _. x
-
-pub from PreservesFiniteCoproducts use mere as PreservesFiniteCoproducts-mere
-
-pub mod Functor where
-  pub mod PreservesZeroMorphisms where
-    instance pub mere {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃𝒟 : Category {μ, ν} D⦄
-        ⦃zmC : HasZeroMorphisms 𝒞⦄ ⦃zmD : HasZeroMorphisms 𝒟⦄ {F : 𝒞 ⥤ 𝒟}
-        → Mere (Functor.PreservesZeroMorphisms F)
-    mere = Root.mere λ x _ _. x
-
-pub from Functor.PreservesZeroMorphisms use mere as Functor-PreservesZeroMorphisms-mere
-
-pub mod HasBinaryBiproducts where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
-      → Mere (HasBinaryBiproducts 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasBinaryBiproducts use mere as HasBinaryBiproducts-mere
-
-pub mod HasFiniteBiproducts where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
-      → Mere (HasFiniteBiproducts 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasFiniteBiproducts use mere as HasFiniteBiproducts-mere
-
-pub mod HasFiniteLimits where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasFiniteLimits 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasFiniteLimits use mere as HasFiniteLimits-mere
-
-pub mod HasFiniteColimits where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasFiniteColimits 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasFiniteColimits use mere as HasFiniteColimits-mere
-
-pub mod HasFiniteProducts where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasFiniteProducts 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasFiniteProducts use mere as HasFiniteProducts-mere
-
-pub mod HasFiniteCoproducts where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (HasFiniteCoproducts 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasFiniteCoproducts use mere as HasFiniteCoproducts-mere
-
-pub mod HasImage where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : C} {f : X ⟶⟨ 𝒞 ⟩ Y} → Mere (HasImage f)
-  mere = Root.mere λ x _ _. x
-
-pub from HasImage use mere as HasImage-mere
-
-pub mod HasImages where
-  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (HasImages 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasImages use mere as HasImages-mere
-
-pub mod HasStrongEpiMonoFactorizations where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (HasStrongEpiMonoFactorizations 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasStrongEpiMonoFactorizations use mere as HasStrongEpiMonoFactorizations-mere
-
-pub mod HasKernels where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
-      → Mere (HasKernels 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasKernels use mere as HasKernels-mere
-
-pub mod HasCokernels where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
-      → Mere (HasCokernels 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from HasCokernels use mere as HasCokernels-mere
-
-pub mod IsNormalMonoCategory where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
-      → Mere (IsNormalMonoCategory 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from IsNormalMonoCategory use mere as IsNormalMonoCategory-mere
-
-pub mod IsNormalEpiCategory where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃zmC : HasZeroMorphisms 𝒞⦄
-      → Mere (IsNormalEpiCategory 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from IsNormalEpiCategory use mere as IsNormalEpiCategory-mere
-
-pub mod Functor where
-  pub mod Linear where
-    instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {R : Type ℓ₁} ⦃sR : Semiring R⦄ {C : Type ℓ₂} {D : Type ℓ₃} ⦃𝒞 : Category {ℓ₂, ℓ₄} C⦄
-        ⦃𝒟 : Category {ℓ₃, ℓ₅} D⦄ ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄
-        ⦃linRC : Root.Linear R 𝒞⦄ ⦃linRD : Root.Linear R 𝒟⦄ {F : 𝒞 ⥤ 𝒟}
-        → Mere (Functor.Linear R F)
-    mere = Root.mere λ x _ _. x
-
-  pub mod IsLocalization where
-    instance pub mere {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {W : MorphismProperty (𝒞 ˢᵗ)}
-        → Mere (Functor.IsLocalization L W)
-    mere = Root.mere λ x _ _. x
-
-pub from Functor.Linear use mere as Functor-Linear-mere
-pub from Functor.IsLocalization use mere as Functor-IsLocalization-mere
-
-pub mod IsMonHom where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ {M N : C} ⦃moM : MonObj 𝒞 M⦄
-      ⦃moN : MonObj 𝒞 N⦄ {f : M ⟶⟨ 𝒞 ⟩ N}
-      → Mere (IsMonHom f)
-  mere = Root.mere λ x _ _. x
-
-pub from IsMonHom use mere as IsMonHom-mere
-
-pub mod MonoidalPreadditive where
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} ⦃paC : Preadditive 𝒞⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      → Mere (MonoidalPreadditive 𝒞)
-  mere = Root.mere λ x _ _. x
-
-pub from MonoidalPreadditive use mere as MonoidalPreadditive-mere
-
-pub mod MorphismProperty where
-  pub mod HasOfPostcompProperty where
-    instance pub mere {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W W' : MorphismProperty (𝒞 ˢᵗ)}
-        → Mere (MorphismProperty.HasOfPostcompProperty W W')
-    mere = Root.mere λ x _ _. x
-
-  pub mod HasTwoOutOfThreeProperty where
-    instance pub mere {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
-        → Mere (MorphismProperty.HasTwoOutOfThreeProperty W)
-    mere = Root.mere λ x _ _. x
-
-  pub mod HasFactorization where
-    instance pub mere {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W₁ W₂ : MorphismProperty (𝒞 ˢᵗ)}
-        → Mere (MorphismProperty.HasFactorization W₁ W₂)
-    mere = Root.mere λ x _ _. x
-
-  pub mod IsStableUnderBaseChange where
-    instance pub mere {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : MorphismProperty (𝒞 ˢᵗ)}
-        → Mere (MorphismProperty.IsStableUnderBaseChange P)
-    mere = Root.mere λ x _ _. x
-
-  pub mod IsStableUnderCobaseChange where
-    instance pub mere {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : MorphismProperty (𝒞 ˢᵗ)}
-        → Mere (MorphismProperty.IsStableUnderCobaseChange P)
-    mere = Root.mere λ x _ _. x
-
-  pub mod IsStableUnderRetracts where
-    instance pub mere {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {P : MorphismProperty (𝒞 ˢᵗ)}
-        → Mere (MorphismProperty.IsStableUnderRetracts P)
-    mere = Root.mere λ x _ _. x
-
-pub from MorphismProperty.HasOfPostcompProperty use
-    mere as MorphismProperty-HasOfPostcompProperty-mere
-pub from MorphismProperty.HasTwoOutOfThreeProperty use
-    mere as MorphismProperty-HasTwoOutOfThreeProperty-mere
-pub from MorphismProperty.HasFactorization use mere as MorphismProperty-HasFactorization-mere
-pub from MorphismProperty.IsStableUnderBaseChange use
-    mere as MorphismProperty-IsStableUnderBaseChange-mere
-pub from MorphismProperty.IsStableUnderCobaseChange use
-    mere as MorphismProperty-IsStableUnderCobaseChange-mere
-pub from MorphismProperty.IsStableUnderRetracts use
-    mere as MorphismProperty-IsStableUnderRetracts-mere
-
-pub mod ObjectProperty where
-  pub mod IsClosedUnderIsomorphisms where
-    instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} {P : ObjectProperty (𝒞 ˢᵗ)}
-        → Mere (ObjectProperty.IsClosedUnderIsomorphisms 𝒞 P)
-    mere = Root.mere λ x _ _. x
-
-pub from ObjectProperty.IsClosedUnderIsomorphisms use
-    mere as ObjectProperty-IsClosedUnderIsomorphisms-mere
-
-pub mod Functor where
-  pub mod Additive where
-    instance pub mere {ℓ κ μ ν} :
-        {C : Type ℓ} {D : Type κ} ⦃𝒞 : Category {ℓ, μ} C⦄ ⦃𝒟 : Category {κ, ν} D⦄
-        ⦃paC : Preadditive 𝒞⦄ ⦃paD : Preadditive 𝒟⦄ {F : 𝒞 ⥤ 𝒟}
-        → Mere (Functor.Additive F)
-    mere = Root.mere λ x _ _. x
-
-pub from Functor.Additive use mere as Functor-Additive-mere
-
-pub mod EnoughInjectives where
-  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (EnoughInjectives 𝒞)
-  mere = Root.mere λ x _ _. x
-
 pub from EnoughInjectives use mere as EnoughInjectives-mere
-
-pub mod EnoughProjectives where
-  instance pub mere {ℓ κ} : {C : Type ℓ} {𝒞 : Category {ℓ, κ} C} → Mere (EnoughProjectives 𝒞)
-  mere = Root.mere λ x _ _. x
-
 pub from EnoughProjectives use mere as EnoughProjectives-mere
-
-pub mod NatTrans where
-  pub mod CommShift where
-    instance pub mere {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
-        ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ {F₁ F₂ : 𝒞 ⥤ 𝒟} {τ : F₁ ⟹ F₂} {A : Type ℓ₅} ⦃cA : Coded A⦄
-        ⦃mA : AddMonoid A⦄ ⦃shiftCA : HasShift A 𝒞⦄ ⦃shiftDA : HasShift A 𝒟⦄
-        ⦃csF₁A : Functor.CommShift F₁ A⦄ ⦃csF₂A : Functor.CommShift F₂ A⦄
-        → Mere (NatTrans.CommShift τ A)
-    mere = Root.mere λ x _ _. x
-
+pub from Functor.Additive use mere as Functor-Additive-mere
+pub from Functor.EssSurj use mere as Functor-EssSurj-mere
+pub from Functor.Faithful use mere as Functor-Faithful-mere
+pub from Functor.Final use mere as Functor-Final-mere
+pub from Functor.Full use mere as Functor-Full-mere
+pub from Functor.HasLeftKanExtension use mere as Functor-HasLeftKanExtension-mere
+pub from Functor.HasRightKanExtension use mere as Functor-HasRightKanExtension-mere
+pub from Functor.Initial use mere as Functor-Initial-mere
+pub from Functor.IsLocalization use mere as Functor-IsLocalization-mere
+pub from Functor.IsRightKanExtension use mere as Functor-IsRightKanExtension-mere
+pub from Functor.Linear use mere as Functor-Linear-mere
+pub from Functor.PreservesEpimorphisms use mere as Functor-PreservesEpimorphisms-mere
+pub from Functor.PreservesHomology use mere as Functor-PreservesHomology-mere
+pub from Functor.PreservesMonomorphisms use mere as Functor-PreservesMonomorphisms-mere
+pub from Functor.PreservesZeroMorphisms use mere as Functor-PreservesZeroMorphisms-mere
+pub from Functor.ReflectsIsomorphisms use mere as Functor-ReflectsIsomorphisms-mere
+pub from HasBinaryBiproducts use mere as HasBinaryBiproducts-mere
+pub from HasCokernels use mere as HasCokernels-mere
+pub from HasColimitsOfSize use mere as HasColimitsOfSize-mere
+pub from HasFilteredColimitsOfSize use mere as HasFilteredColimitsOfSize-mere
+pub from HasFiniteBiproducts use mere as HasFiniteBiproducts-mere
+pub from HasFiniteColimits use mere as HasFiniteColimits-mere
+pub from HasFiniteCoproducts use mere as HasFiniteCoproducts-mere
+pub from HasFiniteLimits use mere as HasFiniteLimits-mere
+pub from HasFiniteProducts use mere as HasFiniteProducts-mere
+pub from HasImage use mere as HasImage-mere
+pub from HasImages use mere as HasImages-mere
+pub from HasKernels use mere as HasKernels-mere
+pub from HasLimitsOfSize use mere as HasLimitsOfSize-mere
+pub from HasSeparator use mere as HasSeparator-mere
+pub from HasStrongEpiMonoFactorizations use mere as HasStrongEpiMonoFactorizations-mere
+pub from IsCofilteredOrEmpty use mere as IsCofilteredOrEmpty-mere
+pub from IsFilteredOrEmpty use mere as IsFilteredOrEmpty-mere
+pub from IsMonHom use mere as IsMonHom-mere
+pub from IsNormalEpiCategory use mere as IsNormalEpiCategory-mere
+pub from IsNormalMonoCategory use mere as IsNormalMonoCategory-mere
+pub from MonoidalPreadditive use mere as MonoidalPreadditive-mere
+pub from MorphismProperty.HasFactorization use mere as MorphismProperty-HasFactorization-mere
+pub from MorphismProperty.HasOfPostcompProperty use
+pub from MorphismProperty.HasTwoOutOfThreeProperty use
+pub from MorphismProperty.IsStableUnderBaseChange use
+pub from MorphismProperty.IsStableUnderCobaseChange use
+pub from MorphismProperty.IsStableUnderRetracts use
 pub from NatTrans.CommShift use mere as NatTrans-CommShift-mere
-
-pub mod Precoverage where
-  pub mod HasIsos where
-    instance pub mere {ℓ κ} :
-        {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞} → Mere (Precoverage.HasIsos J)
-    mere = Root.mere λ x _ _. x
-
-  pub mod IsStableUnderBaseChange where
-    instance pub mere {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞}
-        → Mere (Precoverage.IsStableUnderBaseChange J)
-    mere = Root.mere λ x _ _. x
-
-  pub mod IsStableUnderComposition where
-    instance pub mere {ℓ κ} : {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞}
-        → Mere (Precoverage.IsStableUnderComposition J)
-    mere = Root.mere λ x _ _. x
-
-  pub mod HasPullbacks where
-    instance pub mere {ℓ κ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : Precoverage 𝒞}
-        → Mere (Precoverage.HasPullbacks J)
-    mere = Root.mere λ x _ _. x
-
+pub from ObjectProperty.IsClosedUnderIsomorphisms use
 pub from Precoverage.HasIsos use mere as Precoverage-HasIsos-mere
+pub from Precoverage.HasPullbacks use mere as Precoverage-HasPullbacks-mere
 pub from Precoverage.IsStableUnderBaseChange use mere as Precoverage-IsStableUnderBaseChange-mere
 pub from Precoverage.IsStableUnderComposition use mere as Precoverage-IsStableUnderComposition-mere
-pub from Precoverage.HasPullbacks use mere as Precoverage-HasPullbacks-mere
-
-pub mod WellPowered where
-  instance pub mere {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃lsC : LocallySmall {ℓ, κ, μ} 𝒞⦄
-      → Mere (WellPowered {ℓ, κ, μ} 𝒞)
-  mere = Root.mere λ x _ _. x
-
+pub from PreservesColimitsOfSize use mere as PreservesColimitsOfSize-mere
+pub from PreservesFilteredColimitsOfSize use mere as PreservesFilteredColimitsOfSize-mere
+pub from PreservesFiniteColimits use mere as PreservesFiniteColimits-mere
+pub from PreservesFiniteCoproducts use mere as PreservesFiniteCoproducts-mere
+pub from PreservesFiniteLimits use mere as PreservesFiniteLimits-mere
+pub from PreservesLimitsOfSize use mere as PreservesLimitsOfSize-mere
+pub from QuasiIso use mere as QuasiIso-mere
+pub from ReflectsColimit use mere as ReflectsColimit-mere
+pub from ReflectsLimit use mere as ReflectsLimit-mere
+pub from ReflectsLimitsOfSize use mere as ReflectsLimitsOfSize-mere
+pub from ShortComplex.HasLeftHomology use mere as ShortComplex-HasLeftHomology-mere
+pub from SSet.HasDimensionLt use mere as SSet-HasDimensionLt-mere
+pub from WeierstrassCurve.IsElliptic use mere as WeierstrassCurve-IsElliptic-mere
 pub from WellPowered use mere as WellPowered-mere
+pub mod Bicategory where
+pub mod Bicategory where
+pub mod CategoryWithHomology where
+pub mod CommSq where
+pub mod EffectiveEpi where
+pub mod EffectiveEpiFamily where
+pub mod EnoughInjectives where
+pub mod EnoughProjectives where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod Functor where
+pub mod HasBinaryBiproducts where
+pub mod HasCokernels where
+pub mod HasColimitsOfSize where
+pub mod HasFilteredColimitsOfSize where
+pub mod HasFiniteBiproducts where
+pub mod HasFiniteColimits where
+pub mod HasFiniteCoproducts where
+pub mod HasFiniteLimits where
+pub mod HasFiniteProducts where
+pub mod HasImage where
+pub mod HasImages where
+pub mod HasKernels where
+pub mod HasLimitsOfSize where
+pub mod HasSeparator where
+pub mod HasStrongEpiMonoFactorizations where
+pub mod IsCofilteredOrEmpty where
+pub mod IsFilteredOrEmpty where
+pub mod IsMonHom where
+pub mod IsNormalEpiCategory where
+pub mod IsNormalMonoCategory where
+pub mod MonoidalPreadditive where
+pub mod MorphismProperty where
+pub mod MorphismProperty where
+pub mod NatTrans where
+pub mod NatTrans where
+pub mod ObjectProperty where
+pub mod ObjectProperty where
+pub mod Precoverage where
+pub mod Precoverage where
+pub mod PreservesColimitsOfSize where
+pub mod PreservesFilteredColimitsOfSize where
+pub mod PreservesFiniteColimits where
+pub mod PreservesFiniteCoproducts where
+pub mod PreservesFiniteLimits where
+pub mod PreservesLimitsOfSize where
+pub mod QuasiIso where
+pub mod ReflectsColimit where
+pub mod ReflectsLimit where
+pub mod ReflectsLimitsOfSize where
+pub mod ShortComplex where
+pub mod ShortComplex where
+pub mod SSet where
+pub mod SSet where
+pub mod WeierstrassCurve where
+pub mod WeierstrassCurve where
+pub mod WellPowered where

@@ -1,9 +1,33 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- Reading an object's blocks one at a time. `lemmas/Stored.antt` shows that all of them together
+
+
+
+
+
+
+
+
+      (read_file (little_endian w32) (last 12 file))
+    and_then (λ n. option_map (λ it. (it, all_but_last n rest)) (read_file index (last n rest)))
+    Format (List Definition) → (blocks : Bytes) → Place → Option (List Definition)
+    Format (List Definition) → (checksum block : Bytes) → Option (List Definition)
+    if bytes_eq (last 8 block) checksum then read_file batch block else None
+    let rest = all_but_last 12 file in
+    read_if_sum batch place.checksum (take place.len (drop place.start blocks))
+    record { start = start; len = n; checksum = take 8 checksums }
+    ∷ places (start + n) lengths (drop 8 checksums)
 -- are what `File` reads.
-
+-- Copyright 2026 Anthropic PBC
+-- Reading an object's blocks one at a time. `lemmas/Stored.antt` shows that all of them together
+-- SPDX-License-Identifier: Apache-2.0
+-- The index, and the bytes of the blocks.
+-- These bytes are those of `whole` from that offset on.
+abbrev pub IsPartOf : (whole : Bytes) (from : ℕ) → Bytes → Type 0
+abbrev pub IsWithin : Place → (from : ℕ) → Bytes → Type 0
+abbrev pub places : (start : ℕ) (lengths : List ℕ) (checksums : Bytes) → List Place
+abbrev pub places_in : Index → List Place
+abbrev pub read_block :
+from native.List use drop, length, take
 from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
 from Rattle.base.specs.Text use Bytes
 from Rattle.encoding.specs.File use read_file
@@ -16,40 +40,16 @@ from Rattle.std_lemmas.specs.Comparisons use bytes_eq
 from RattleLemmas.Options use and_then
 from RattleLemmas.Tests use if◌then◌else◌
 from RattleLemmas.Widths use w32
-from native.List use drop, length, take
 from std.List use List, [], ◌∷◌
 from std.Option use Option, map as option_map, none as None, some as Some
 from std.Path use ◌≡◌
-
-abbrev pub places : (start : ℕ) (lengths : List ℕ) (checksums : Bytes) → List Place
+IsPartOf whole from bytes = bytes ≡ take (length bytes) (drop from whole)
+IsWithin place from bytes = (from ≤ place.start) × (place.start + place.len ≤ from + length bytes)
+open_object index file =
 places _ [] _ = []
 places start (n ∷ lengths) checksums =
-    record { start = start; len = n; checksum = take 8 checksums }
-    ∷ places (start + n) lengths (drop 8 checksums)
-
-abbrev pub places_in : Index → List Place
 places_in index = places 0 index.lengths index.checksums
-
-unfoldable pub read_if_sum :
-    Format (List Definition) → (checksum block : Bytes) → Option (List Definition)
-read_if_sum batch checksum block =
-    if bytes_eq (last 8 block) checksum then read_file batch block else None
-
-abbrev pub read_block :
-    Format (List Definition) → (blocks : Bytes) → Place → Option (List Definition)
 read_block batch blocks place =
-    read_if_sum batch place.checksum (take place.len (drop place.start blocks))
-
--- These bytes are those of `whole` from that offset on.
-abbrev pub IsPartOf : (whole : Bytes) (from : ℕ) → Bytes → Type 0
-IsPartOf whole from bytes = bytes ≡ take (length bytes) (drop from whole)
-
-abbrev pub IsWithin : Place → (from : ℕ) → Bytes → Type 0
-IsWithin place from bytes = (from ≤ place.start) × (place.start + place.len ≤ from + length bytes)
-
--- The index, and the bytes of the blocks.
+read_if_sum batch checksum block =
 unfoldable pub open_object : Format Index → Bytes → Option (Index × Bytes)
-open_object index file =
-    let rest = all_but_last 12 file in
-    and_then (λ n. option_map (λ it. (it, all_but_last n rest)) (read_file index (last n rest)))
-      (read_file (little_endian w32) (last 12 file))
+unfoldable pub read_if_sum :

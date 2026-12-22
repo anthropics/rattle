@@ -1,1722 +1,1722 @@
--- Copyright (c) 2024 Jz Pan. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jz Pan
--- Modified by Anthropic, 2026-12-13
---
--- # Linearly disjoint fields
---
--- This file contains basics about the linearly disjoint fields.
--- We adapt the definitions in <https://en.wikipedia.org/wiki/Linearly_disjoint>.
--- See the file `mathlib.LinearAlgebra.LinearDisjoint`
--- and `mathlib.RingTheory.LinearDisjoint` for details.
---
--- ## Main definitions
---
--- - `IntermediateField.LinearDisjoint`: an intermediate field `A` of E / F
---   and an abstract field `L` between E / F
---   (as a special case, two intermediate fields) are linearly disjoint over `F`
---   if they are linearly disjoint as subalgebras (`Subalgebra.LinearDisjoint`).
---
--- ## Implementation notes
---
--- `Subalgebra.LinearDisjoint` is stated for two subalgebras. `IntermediateField.LinearDisjoint` is
--- stated for one intermediate field and one abstract field (see
--- `IntermediateField.LinearDisjoint.iff'` for the statement for two intermediate fields).
---
--- ## Main results
---
--- ### Equivalent characterization of linear disjointness
---
--- - `IntermediateField.LinearDisjoint.LinearIndependent-left`:
---   if `A` and `L` are linearly disjoint, then any `F`-linearly independent family on `A` remains
---   linearly independent over `L`.
---
--- - `IntermediateField.LinearDisjoint.of_Basis_left`:
---   conversely, if there exists an `F`-basis of `A` which remains linearly independent over `L`
---   then `A` and `L` are linearly disjoint.
---
--- - `IntermediateField.LinearDisjoint.LinearIndependent-right`:
---   `IntermediateField.LinearDisjoint.LinearIndependent-right'`:
---   if `A` and `L` are linearly disjoint, then any `F`-linearly independent family on `L` remains
---   linearly independent over `A`.
---
--- - `IntermediateField.LinearDisjoint.of_Basis_right`:
---   `IntermediateField.LinearDisjoint.of_Basis_right'`:
---   conversely, if there exists an `F`-basis of `L` which remains linearly independent over `A`
---   then `A` and `L` are linearly disjoint.
---
--- - `IntermediateField.LinearDisjoint.LinearIndependent-mul`:
---   `IntermediateField.LinearDisjoint.LinearIndependent-mul'`:
---   if `A` and `L` are linearly disjoint, then for any family of
---   `F`-linearly independent elements { a_i } of `A`, and any family of
---   `F`-linearly independent elements { b_j } of `L`, the family { a_i * b_j } in `S` is
---   also `F`-linearly independent.
---
--- - `IntermediateField.LinearDisjoint.of_Basis-mul`:
---   `IntermediateField.LinearDisjoint.of_Basis-mul'`:
---   conversely, if { a_i } is an `F`-basis of `A`, if { b_j } is an `F`-basis of `L`
---   such that the family { a_i * b_j } in `E` is `F`-linearly independent
---   then `A` and `L` are linearly disjoint.
---
--- ### Equivalent characterization by `IsDomain` or `IsField` of tensor product
---
--- The following results are related to the equivalent characterizations in
--- <https://mathoverflow.net/questions/8324>.
---
--- - `IntermediateField.LinearDisjoint.is_domain'`
---   `IntermediateField.LinearDisjoint.exists_Field_of_IsDomain`:
---   if `A` and `B` are field extensions of `F`, then `A ⊗⟨ F ⟩ B`
---   is a domain if and only if there exists a field extension of `F` that `A` and `B`
---   embed into with linearly disjoint images.
---
--- - `IntermediateField.LinearDisjoint.IsField-of_forall`
---   `IntermediateField.LinearDisjoint.of_IsField'`:
---   if `A` and `B` are field extensions of `F`, then `A ⊗⟨ F ⟩ B`
---   is a field if and only if for any field extension of `F` that `A` and `B` embed into, their
---   images are linearly disjoint.
---
--- - `Algebra.TensorProduct.IsField-of_IsAlgebraic`:
---   if `E` and `K` are field extensions of `F`, one of them is algebraic, and
---   `E ⊗⟨ F ⟩ K` is a domain, then `E ⊗⟨ F ⟩ K` is also a field.
---   See `Algebra.TensorProduct.IsAlgebraic-of_IsField` for its converse (in an earlier file).
---
--- - `IntermediateField.LinearDisjoint.IsField-of_IsAlgebraic`
---   `IntermediateField.LinearDisjoint.IsField-of_IsAlgebraic'`:
---   if `A` and `B` are field extensions of `F`, one of them is algebraic, such that they are
---   linearly disjoint (more generally, if there exists a field extension of `F` that they embed
---   into with linearly disjoint images), then `A ⊗⟨ F ⟩ B` is a field.
---
--- ### Other main results
---
--- - `IntermediateField.LinearDisjoint.symm`, `IntermediateField.LinearDisjoint.comm`:
---   linear disjointness is symmetric.
---
--- - `IntermediateField.LinearDisjoint.map`:
---   linear disjointness is preserved by algebra homomorphism.
---
--- - `IntermediateField.LinearDisjoint.rank-sup`
---   `IntermediateField.LinearDisjoint.finrank-sup`:
---   if `A` and `B` are linearly disjoint
---   then the rank of `A ⊔ B` is equal to the product of the rank of `A` and `B`.
---
--- - `IntermediateField.LinearDisjoint.of_finrank-sup`:
---   conversely, if `A` and `B` are finite extensions
---   such that rank of `A ⊔ B` is equal to the product of the rank of `A` and `B`
---   then `A` and `B` are linearly disjoint.
---
--- - `IntermediateField.LinearDisjoint.of_finrank-Coprime`:
---   if the rank of `A` and `B` are coprime
---   then `A` and `B` are linearly disjoint.
---
--- - `IntermediateField.LinearDisjoint.inf-eq-bot`:
---   if `A` and `B` are linearly disjoint, then they are disjoint.
---
--- - `IntermediateField.LinearDisjoint.AlgEquiv-of_IsAlgebraic`:
---   linear disjointness is preserved by isomorphisms, provided that one of the field is algebraic.
---
--- ## Tags
---
--- linearly disjoint, linearly independent, tensor product
 
-from mathlib.Algebra.Algebra.Subalgebra.Basic use
-    Subalgebra, Subalgebra-algebra, Subalgebra-coded, Subalgebra-is_scalar_tower_subtype_mem,
-    Subalgebra-module_left, Subalgebra-set_like, Subalgebra-set_like-coe, Subalgebra-set_like-sort,
-    Subalgebra-subsemiring_class, Subalgebra-to_algebra, Subalgebra-to_comm_ring,
-    Subalgebra-to_comm_semiring, Subalgebra-to_ring, Subalgebra-to_semiring
-from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
-from mathlib.Algebra.Field.Subfield.Defs use
-    Subfield-coded, Subfield-set_like, Subfield-set_like-sort, Subfield-subfield_class,
-    SubfieldClass-has_nn_rat_cast, SubfieldClass-has_rat_cast, SubfieldClass-has_smul_nn_rat,
-    SubfieldClass-has_smul_rat, SubfieldClass-to_division_ring, SubfieldClass-to_inv_mem_class,
-    SubfieldClass-to_subgroup_class
-use mathlib.Algebra.Group.Defs.AddCommGroup
-use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
-use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
-from mathlib.Algebra.Group.Subgroup.Defs use InvMemClass-inv, SubgroupClass-div
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Algebra.Ring.Subring.Defs use SubringClass-to_neg_mem_class
-from mathlib.Base.Codes use V⁰-coded
-from mathlib.Base.Notation use
-    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
-    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
-from mathlib.Base.Rat.Fraction use Frac-coded
-from mathlib.Base.Solve use Below-encodes, Below-mere
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Core.Subtype
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.Rat.Init use NnRat-coded
-from mathlib.FieldTheory.Galois.Basic use IsGalois, IsGalois-to_normal
-use mathlib.FieldTheory.Galois.Basic.IsGalois
-from mathlib.FieldTheory.IntermediateField.Adjoin.Basic use IntermediateField-finite_dimensional_sup
-from mathlib.FieldTheory.IntermediateField.Algebraic use
-    IntermediateField-finite_dimensional_left, IntermediateField-finite_dimensional_right,
-    IntermediateField-is_algebraic_tower_bot
-from mathlib.FieldTheory.IntermediateField.Basic use
-    IntermediateField, IntermediateField-has_module_subtype_mem, IntermediateField-is_scalar_tower,
-    IntermediateField-module', IntermediateField-module_subtype_mem
-use mathlib.FieldTheory.IntermediateField.Basic.Subfield
-from mathlib.Instances.Parts.Commutative use
-    algebras, basics, cardinals, commutative_algebra, direct_sums, domains, fields, finsupps,
-    lattices, monoid_homs, ring_homs, sets, subrings
-from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
-use mathlib.LinearAlgebra.Basis.Defs.Basis
-from mathlib.LinearAlgebra.Dimension.Basic use rank-eq_of_equiv-equiv
-use mathlib.LinearAlgebra.Dimension.Basic.LinearMap
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.Dimension.Free use rank-mul-rank
-from mathlib.LinearAlgebra.FiniteDimensional.Basic use
-    FiniteDimensional-finite_dimensional_subalgebra
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-use mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent
-from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
-use mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct
-use mathlib.Logic.Function.Defs.Bijective
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                        DFunLike.coe Subsemiring.subtype in
+                                      refl)
+                                    DFunLike.coe Subsemiring.subtype in
+                                  refl)
+                                  ∙ (unfold Algebra.cast_subalgebra_hom Algebra.of_subsemiring-cast
+                                  ∙ hy
+                                  ∙ hz) ∣₁)))
+                                AlgHom.mem-range_self (IsScalarTower.to_alg_hom F L E) y),
+                                sym (IsScalarTower.to_alg_hom_apply F L E y)
+                                ∙ hy) ∣₁),
+                                ∙ IsScalarTower.to_alg_hom_apply F L E y
+                                ⦃algRB = _⦄ ea).0
+                                ⦃algRB = _⦄ eb).0
+                              (AlgEquiv.IsAlgebraic-iff ⦃rB = Subalgebra.to_ring ⦃rA = rr⦄ ga⦄
+                              (AlgEquiv.IsAlgebraic-iff ⦃rB = Subalgebra.to_ring ⦃rA = rr⦄ gb⦄
+                              (unfold Algebra.cast_subalgebra_hom Algebra.of_subsemiring-cast
+                              halg)))))))
+                              λ y hy. ∣ (y,
+                            obtain ((AlgHom.mem-range (IsScalarTower.to_alg_hom F L E)).0 z.1)
+                            Or.imp
+                            ∣ ((⟦ IsScalarTower.to_alg_hom F L E ⟧ y,
+                            ⦃actMα = (to_module ⦃sA = _⦄ ⦃algRA = sa⦄).to_mul_action⦄⦄
+                          (AlgEquiv.to_alg_hom e₂) a b
+                          (AlgEquiv.to_alg_hom_apply e₂ b)))
+                          IntermediateField.sup-to_subalgebra_of_IsAlgebraic ra rb (
+                          obtain (Set.mem-range.0 h) λ y hy.
+                          obtain (Set.mem-range.0 h) λ z hz.
+                          ⦃algRA = Subalgebra.to_algebra A.to_subalgebra⦄ _)))))
+                          ⦃sD = _⦄ ⦃algRD = _⦄ ea eb)
+                          ⦃sR = Subalgebra.to_comm_semiring A.to_subalgebra⦄
+                          ⦃stR' = IsScalarTower.left F
+                        (congr ⦃sC = _⦄ ⦃algRC = sa⦄ ⦃algSC = sa⦄
+                        (mathlib.Core.Core.Or.symm halg))
+                        (restrict_restrict_alg_equiv_map_hom-Surjective A B h₂)))
+                        (Subalgebra.LinearDisjoint.mul_map H))
+                        Algebra.adjoin-to_subsemiring _
+                        AlgEquiv.of_left_inverse AlgHom.cod_restrict Algebra.of_subsemiring-cast
+                        DFunLike.coe Subsemiring.subtype in
+                        in_eq (sym (
+                        RingEquiv.subsemiring_congr Set.equiv_of_eq in
+                        subset-adjoin L ⟦ A ⟧)))
+                        subset-adjoin L ⟦ A ⟧)))
+                        subset-adjoin L ⟦ A ⟧)))
+                        λ h. Set.mem-range.1 (
+                        ⦃algRA = Subalgebra.algebra S⦄⦄)
+                        ⦃i = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring S⦄⦄⦄
+                      (adjoin-IntermediateField-to_subalgebra_of_IsAlgebraic L A
+                      (AlgEquiv.trans ⦃sA₂ = _⦄ ⦃sA₃ = _⦄ ⦃algRA₂ = _⦄ ⦃algRA₃ = _⦄
+                      (Subalgebra.equiv_of_eq (ga ⊔ gb) s.to_subalgebra (
+                      (λ h. Set.mem-range.1 (
+                      (⟦ AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E) ⟧ r) m.0)
+                      Equiv.trans RingEquiv.subsemiring_congr Set.equiv_of_eq in
+                      in_and (restrict_restrict_alg_equiv_map_hom-Injective A B h₁)
+                      refl)
+                      refl)
+                      subset-adjoin L ⟦ A ⟧))
+                      subset-adjoin L ⟦ A ⟧))
+                      subset-adjoin L ⟦ A ⟧))
+                      unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                      unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                      unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                      ∙ Algebra.TensorProduct.map-tmul (AlgEquiv.to_alg_hom e₁)
+                      ∙ ap₂ (λ p q. p ⊗ₜ⟨ F ⟩ q) (AlgEquiv.to_alg_hom_apply e₁ a)
+                      ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄
+                      ⦃i = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄⦄
+                      ⦃i = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄⦄
+                      ⦃mM = AddCommGroup.to_add_comm_monoid
+                      ⦃modKV = _⦄⦄⦄)
+                      ⦃modRM = Algebra.to_module ⦃sA = Subalgebra.to_semiring S⦄
+                    (Algebra.TensorProduct.congr_apply e₁ e₂ (a ⊗ₜ⟨ F ⟩ b)
+                    (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E))))
+                    (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E)))))
+                    (Set.ext λ x.
+                    (↥ AlgHom.range (IsScalarTower.to_alg_hom F L E))
+                    (↥ AlgHom.range (IsScalarTower.to_alg_hom F L E))
+                    (↥ AlgHom.range (IsScalarTower.to_alg_hom F L E))
+                    Algebra.adjoin-to_subsemiring (↥ AlgHom.range (IsScalarTower.to_alg_hom F L E)))
+                    Algebra.adjoin-to_subsemiring L,
+                    Algebra.smul_def
+                    AlgEquiv.trans ⦃sA₂ = _⦄ ⦃sA₃ = _⦄ ⦃algRA₂ = _⦄ ⦃algRA₃ = _⦄
+                    ap (λ S. S.to_subsemiring)
+                    Equiv.of_bijective _ (
+                    extend_scalars {F = A} {E = restrict_scalars F (adjoin L ⟦ A ⟧)}
+                    extend_scalars {F = A} {E = restrict_scalars F (adjoin L ⟦ A ⟧)}
+                    extend_scalars {F = A} {E = restrict_scalars F (adjoin L ⟦ A ⟧)}
+                    finrank F (↥ S)
+                    hc r m)
+                    h₂)
+                    let a = IsScalarTower.to_alg_hom_apply F L E y in (λ e. a ∙ e, λ e. sym a ∙ e))
+                    refl)
+                    sym (IsScalarTower.to_alg_hom_apply F L E r)
+                    unfold DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
+                    unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                    unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                    unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                    {B = AlgHom.field_range ⦃fL' = i⦄ ⦃algKL' = j⦄ fb})
+                    ∙ Algebra.adjoin-to_subsemiring L _
+                    ∙ ap Subsemiring.closure (Set.union_comm _ _ ∙ ap₂ Set.union hA hL)
+                    ∙ ap₂ ◌+◌ (AlgEquiv.to_alg_hom_apply c x) (AlgEquiv.to_alg_hom_apply c y))
+                    ∙ map-add ⦃flF = _⦄ ⦃ahF = AlgHom.add_hom_class⦄ (AlgEquiv.to_alg_hom c) x y
+                    ∙ sym (
+                    ∙ unfold AlgEquiv.of_injective AlgEquiv.of_injective_field
+                    ⟦ (Subalgebra.to_algebra {α = E} A.to_subalgebra).algebra_map ⟧
+                    ⟦ A.to_subalgebra ⟧
+                    ⟦ A.to_subalgebra ⟧).to_subsemiring
+                    ⟦ AlgHom.range (IsScalarTower.to_alg_hom F L E) ⟧)⦄⦄
+                    ⦃algRA = _⦄ ⟦ A.to_subalgebra ⟧)⦄⦄
+                    ⦃algRA₂ = Subalgebra.algebra (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄
+                    ⦃finRA = finite_dimensional_left B⦄⦄)
+                    ⦃finRA = finite_dimensional_left B⦄⦄)
+                    ⦃freeRM = Module.Free.of_division_ring F (↥ A.to_subalgebra)
+                    ⦃gV = Ring.to_add_comm_group
+                    ⦃gV = Ring.to_add_comm_group
+                    ⦃modKV = _⦄⦄
+                    ⦃modKV = _⦄⦄⦄
+                  (Algebra.adjoin (↥ AlgHom.range (IsScalarTower.to_alg_hom F L E)) ⦃sR = _⦄
+                  (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom _ _ _))))
+                  (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E))))
+                  (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E)))))
+                  (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E))).to_linear_map
+                  (AlgEquiv.to_mul_equiv ⦃sB = _⦄ ⦃algRB = _⦄ (
+                  (ap₂ (λ s t. Subsemiring.closure (s ∪ t))
+                  (Field.to_is_field (↥ s) ⦃fR = IntermediateField.to_field s⦄)
+                  (iff' ⦃fE = i⦄ ⦃algFE = j⦄ {A = AlgHom.field_range ⦃fL' = i⦄ ⦃algKL' = j⦄ fa}
+                  (Iff.symm (AlgHom.mem-range _)))
+                  (IsScalarTower.to_alg_hom F L' L)}
+                  (of_inf-eq-bot_aux ⦃algFE = _⦄ ⦃fdFE = finite_dimensional_sup A B⦄ ⦃galFE = g⦄ h₁
+                  (sup-to_subalgebra_of_left A B))
+                  (sym (AlgEquiv.to_alg_hom_apply c (x + y))
+                  (λ (S : Subalgebra F E).
+                  (↥ AlgHom.range (IsScalarTower.to_alg_hom F L E))
+                  (∃_congr λ y.
+                  (∣ ((x, (mem-to_subalgebra B x).0 h), refl) ∣₁)) in
+                  Algebra.adjoin (↥ A.to_subalgebra) ⦃sR = _⦄ ⦃algRA = _⦄
+                  AlgEquiv.symm ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄
+                  AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄
+                  ap (λ w. ⟦ Subalgebra.mul_map S₁ S₂ ⟧ w)
+                  extend_scalars {F = A} {E = restrict_scalars F (adjoin L ⟦ A ⟧)}
+                  extend_scalars {F = A} {E = restrict_scalars F (adjoin L ⟦ A ⟧)}
+                  extend_scalars {F = A} {E = restrict_scalars F (adjoin L ⟦ A ⟧)}
+                  fun_ext⁻ (Ideal.Quotient.mkₐ-eq-mk F M) a
+                  H))
+                  incl))
+                  j1))
+                  LinearDisjoint (IntermediateField.map ⦃algKL = _⦄ incl (restrict a)) (↥ Y))
+                  obtain (Set.mem-range.0 h) λ y hy. subst (λ z. z ∈ ⟦ A ⟧) (sym (hm y) ∙ hy) y.1)
+                  RingEquiv.subsemiring_congr (in_eq (
+                  Subfield.to_intermediate_field in
+                  Subtype.ext
+                  unfold AddEquiv.refl AddEquiv.trans Equiv.refl Equiv.subtype_equiv_prop
+                  λ y hy. subst (λ z. z ∈ B.to_subalgebra) hy ((mem-to_subalgebra B y.0).1 y.1),
+                  ↥ (
+                  ↥ (
+                  ↥ (
+                  ∙ e
+                  ∙ sym (Algebra.TensorProduct.tmul-mul-tmul a 𝟙 𝟙 b))
+                  ∙ sym (fun_ext⁻ (Ideal.Quotient.mkₐ-eq-mk F M) b)))
+                  ⟦ A.to_subalgebra ⟧).to_subsemiring
+                  ⦃algKL' = Algebra.IsAlgebraic.of_finite F (↥ B) ⦃rA = _⦄ ⦃algRA = _⦄
+                  ⦃algKL' = Algebra.IsAlgebraic.of_finite F (↥ B) ⦃rA = _⦄ ⦃algRA = _⦄
+                  ⦃algRA = _⦄
+                  ⦃algRA₂ = Subalgebra.algebra (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄
+                  ⦃algRA₂ = Subalgebra.algebra (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄
+                  ⦃algRB = Subalgebra.algebra _⦄ (Subalgebra.inclusion h))
+                  ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
+                  ⦃freeRM = Module.Free.of_division_ring F _
+                  ⦃freeRS = Module.Free.of_division_ring F
+                  ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄
+                  ⦃i = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄⦄
+                  ⦃i = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄⦄
+                  ⦃modKV = _⦄⦄⦄
+                  ⦃rR = Subalgebra.to_comm_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄
+                ((iff' {A = AlgHom.field_range (fa π)}).0 (H ⟨ K ⟩ fK aK (fa π) (fb π)))))
+                (AddMonoidHom.id E) (AlgEquiv.surjective ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄ f) (λ m h. h)
+                (adjoin L ⟦ A ⟧).to_subalgebra.to_subsemiring
+                (Algebra.TensorProduct.include_left {R = F} {S = F} {A = A} {B = B}) a
+                (Algebra.TensorProduct.include_left_apply {R = F} {S = F} {A = A} {B = B} a)
+                (AlgEquiv.of_injective fa (RingHom.injective fa.to_ring_hom))
+                (AlgEquiv.of_injective fb (RingHom.injective fb.to_ring_hom)))))))
+                (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom _ _ _))))
+                (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E))).to_linear_map
+                (AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄
+                (AlgHom.field_range-to_subalgebra (fb π))
+                (AlgHom.mem-range ⦃sA = _⦄ ⦃algRA = _⦄ s).1
+                (AlgHom.range (IsScalarTower.to_alg_hom F L E))
+                (AlgHom.to_linear_map ⦃sA = _⦄ ⦃sB = _⦄ ⦃algRA = Subalgebra.algebra _⦄
+                (ap₂ (λ p q. p ⊗ₜ⟨ F ⟩ q) (sym (mul-one a)) (sym (one-mul b))
+                (fa : A →ₐ⟨ F ⟩ K.carrier) (fb : B →ₐ⟨ F ⟩ K.carrier)
+                (IsScalarTower.algebra_map_apply L' L E))
+                (IsScalarTower.to_alg_hom F L E)))
+                (LinearEquiv.ker ⦃mM₂ = _⦄ ⦃module_M₂ = _⦄ (
+                (map ⦃algFE = _⦄
+                (restrict_alg_equiv a) in
+                (RingEquiv.to_add_equiv ⦃mulR = _⦄ ⦃mulS = _⦄ ⦃addR = _⦄ ⦃addS = _⦄ (
+                (Subalgebra.inclusion-Injective h)))
+                (λ (Y : IntermediateField F E).
+                (λ r m.
+                * Cardinal.lift {κ, μ} (Module.rank (↥ (adjoin L ⟦ A ⟧)) E)
+                * Cardinal.lift {κ, μ} (Module.rank (↥ (adjoin L ⟦ A ⟧)) E)
+                * Cardinal.lift {κ, μ} (Module.rank (↥ (adjoin L ⟦ A ⟧)) E)
+                AddEquiv.trans (RingEquiv.to_add_equiv (RingEquiv.subsemiring_congr (in_eq heq)))
+                Algebra.smul_def r m.0
+                Algebra.smul_def)
+                AlgEquiv.to_linear_equiv ⦃sA₁ = _⦄ ⦃algRA₁ = _⦄ (
+                AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄
+                AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄
+                AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄
+                ap
+                ap (λ w. ⟦ m ⟧ w)
+                Bijective.id
+                ha)
+                hB
+                id
+                Iff.trans
+                Injective.fold λ a b e. Injective.unfold (gen (Ideal.Quotient.mkₐ F M)) a b (
+                let ea = AlgEquiv.of_injective fa p in
+                let eb = AlgEquiv.of_injective fb q in
+                let ga = AlgHom.range fa in
+                let gb = AlgHom.range fb in
+                let instance a = w'' in
+                let ra = AlgHom.field_range fa in
+                let rb = AlgHom.field_range fb in
+                let rr = Field.to_division_ring.to_ring in
+                let s = ra ⊔ rb in
+                let sa = Subalgebra.algebra ga in
+                LinearDisjoint (AlgHom.field_range fa) (↥ (AlgHom.field_range fb))
+                Module.rank (↥ A) (
+                Module.rank (↥ A) (
+                Module.rank (↥ A) (
+                Module.rank (↥ A) (↥ extend_scalars hle) * Module.rank (↥ adjoin L ⟦ A ⟧) E
+                MulEquiv.is_field ⦃sB = _⦄
+                obtain ((AlgHom.mem-range ⦃sA = _⦄ ⦃algRA = _⦄ s).0 h)
+                refl
+                rw (adjoin-IntermediateField-to_subalgebra_of_IsAlgebraic L A (Root.Or.symm halg),
+                Subtype.ext
+                sup-to_subalgebra_of_IsAlgebraic_right A B
+                sup-to_subalgebra_of_IsAlgebraic_right A B
+                sym (IsGalois.card-aut-eq-finrank (↥ B) E)
+                unfold extend_scalars restrict_scalars Subfield.extend_scalars
+                {φ₂ = AlgHom.comp (IsScalarTower.to_alg_hom F L E)
+                λ h.
+                → LinearDisjoint (AlgHom.field_range fa) (↥ (AlgHom.field_range fb)))
+                → r • m.0 ≡ ⟦ AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E) ⟧ r • m.0
+                → ⟦ (Subalgebra.to_algebra {α = E} A.to_subalgebra).algebra_map ⟧ y ≡ y.0
+                ↔_mpr
+                ↥ (
+                ↥ (
+                ↥ (
+                ↥ (Algebra.adjoin
+                ∙ ap (◌* m.0) (
+                ∙ IsGalois.card-aut-eq-finrank F (↥ A)))
+                ∙ map-add ⦃flF = _⦄ ⦃ahF = AlgHom.add_hom_class⦄ m (⟦ c ⟧ x) (⟦ c ⟧ y))
+                ∙ Nat.card_congr (
+                ∙ sym (
+                ≃+ ↥ Algebra.adjoin
+                ≡ (Algebra.adjoin
+                ≡ Module.rank (↥ A) E
+                ≡ Set.range {ι = ↥ A.to_subalgebra}
+                ⟦ A ⟧
+                ⦃algRA₂ = Subalgebra.algebra (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄
+                ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
+                ⦃freeRM = Module.Free.of_division_ring F (↥ A.to_subalgebra)
+                ⦃gM' = Ring.to_add_comm_group
+                ⦃gV = Ring.to_add_comm_group
+                ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄
+                ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄
+                ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄⦄
+                ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄⦄
+                ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄⦄
+                ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring B.to_subalgebra⦄⦄
+                ⦃i = Subalgebra.to_ring
+                ⦃i = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄⦄
+                ⦃i = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄⦄
+                ⦃i = Subalgebra.to_ring ⦃rR = Subalgebra.to_comm_ring A.to_subalgebra⦄ ⦃algRA = _⦄ (
+                ⦃i = to_field (AlgHom.field_range (IsScalarTower.to_alg_hom F L E))⦄⦄
+                ⦃modKV = _⦄⦄ in
+                ⦃modKV = _⦄⦄⦄
+                ⦃modKV = _⦄⦄⦄)
+                ⦃modRM' = _⦄ hb
+              ((iff (AlgHom.field_range (IsScalarTower.to_alg_hom F L E)) L').0 H)
+              ((iff' {A = AlgHom.field_range fa}).0 H))
+              ((iff' ⦃algFE = algFE⦄ {A = A} {B = B}).0 H) H' b i
+              ((iff' ⦃algFE = algFE⦄ {A = A} {B = B}).0 H) H' b i
+              (AddEquiv.trans j0 (
+              (AlgEquiv.bijective (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E)))
+              (AlgEquiv.of_injective f unfold DFunLike.coe in RingHom.injective f.to_ring_hom) in
+              (AlgEquiv.of_injective_field (fb π)) (ha π) (hb π) (mul_inj π)
+              (AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄
+              (AlgHom.ext {R = F} {φ₁ = IsScalarTower.to_alg_hom F L' E}
+              (AlgHom.field_range-to_subalgebra (fa π))
+              (AlgHom.range (IsScalarTower.to_alg_hom F L E))
+              (AlgHom.range (IsScalarTower.to_alg_hom F L E)) a
+              (AlgHom.range-comp-le-range (IsScalarTower.to_alg_hom F L' L)
+              (ap Cardinal.lift key)
+              (Basis.map ⦃mM' = _⦄ ⦃modRM' = _⦄ b (
+              (i : Algebra F K.carrier)
+              (Injective.unfold hm (⟦ c ⟧ x) (⟦ c ⟧ y) (sym (hh π m c ht x) ∙ e ∙ hh π m c ht y))
+              (IsScalarTower.algebra_map_apply L E K))
+              (IsScalarTower.to_alg_hom F E K) (RingHom.injective (algebra_map E K)))))
+              (LinearEquiv.finrank-eq ⦃mN = _⦄ ⦃modRN = _⦄ (
+              (LinearEquiv.ker ⦃mM₂ = _⦄ ⦃module_M₂ = _⦄ (
+              (LinearIndependent.map'
+              (LinearIndependent.map_of_Surjective_injective ⦃sR' = _⦄ ⦃modR'M' = _⦄ H ⟦ f ⟧
+              (RingHom.injective (IsScalarTower.to_alg_hom F E K).to_ring_hom) in
+              (Subalgebra.LinearDisjoint.LinearIndependent-left_of_Flat H
+              (subst
+              (subst (Subalgebra.LinearDisjoint (AlgHom.field_range (fa π)).to_subalgebra)
+              (λ r h. (map-eq-zero (algebra_map L E)).0 (ap (λ x. x.0) h)) (λ m h. h)
+              (λ r m.
+              (↔_mp (iff' ⦃algFE = algFE⦄ {A = A} {B = B}) H) H' b x i
+              (↥ A ⊗⟨ F ⟩ L)
+              Algebra.TensorProduct.congr
+              AlgEquiv.of_injective_apply (fa π) (AlgEquiv.of_injective_field-Injective (fa π)) a)
+              AlgEquiv.of_injective_apply (fb π) (AlgEquiv.of_injective_field-Injective (fb π)) b)
+              AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄
+              ap (λ w. ⟦ π ⟧ w)
+              H)
+              H)
+              IsGalois.of_AlgEquiv ⦃algFE' = _⦄ ⦃algFE = _⦄ ⦃galFE = galFE⦄
+              let instance w = w' in
+              let instance x'' = x in
+              lift-inf F (A ⊔ B) (restrict a) (restrict b)
+              lift-sup F (A ⊔ B) (restrict a) (restrict b)
+              LinearMap.rank-le_of_Injective ⦃mM = _⦄ ⦃modRM = _⦄ ⦃mM₁ = _⦄ ⦃modRM₁ = _⦄
+              obtain₃ h λ w'' fa fb (p, (q, H)).
+              rank-eq_of_equiv-equiv ⦃sR = _⦄ ⦃mM = _⦄ ⦃modRM = _⦄ ⦃sR' = _⦄ ⦃mM₁ = _⦄ ⦃modR'M₁ = _⦄
+              RingHom.injective (AlgHom-to_ring_hom (IsScalarTower.to_alg_hom F L E))
+              unfold DFunLike.coe RingHomClass.to_ring_hom in
+              witness₃ j fa fb (
+              {A = A.to_subalgebra} {B = B.to_subalgebra}
+              {B = AlgHom.range (IsScalarTower.to_alg_hom F L E)} H (IsScalarTower.to_alg_hom F E K)
+              {B = B.to_subalgebra} (↔_mp (iff' ⦃algFE = algFE⦄ {A = A} {B = B}) H) H' b
+              {B = B.to_subalgebra} (↔_mp (iff' ⦃algFE = algFE⦄ {A = A} {B = B}) H) H' b
+              {B = B.to_subalgebra} (↔_mp (iff' ⦃algFE = algFE⦄ {A = A} {B = B}) H) H' b x i
+              {φ₂ = AlgHom.comp (IsScalarTower.to_alg_hom F E K) (IsScalarTower.to_alg_hom F L E)}
+              λ (fa : A →ₐ⟨ F ⟩ K.carrier) (fb : B →ₐ⟨ F ⟩ K.carrier).
+              λ h.
+              λ r m. refl ∙ sym (Algebra.smul_def r m)
+              → let instance j = i in
+              ∙ ap IntermediateField.to_subalgebra h₂
+              ∙ ap IntermediateField.to_subalgebra h₂
+              ∙ ap₂ ◌⊓◌ (lift-restrict a) (lift-restrict b)
+              ∙ ap₂ ◌⊔◌ (lift-restrict a) (lift-restrict b)
+              ∙ h
+              ∙ H))
+              ∙ map-mul ⦃flF = _⦄ ⦃mhF = AlgHom.mul_hom_class⦄ π (a ⊗ₜ⟨ F ⟩ 𝟙) (𝟙 ⊗ₜ⟨ F ⟩ b)
+              ∙ Subalgebra.LinearDisjoint.adjoin-rank-eq-rank_right H
+              ∙ sym (
+              ∙ sym (ap₂ ◌*◌ (h₁ a) (h₂ b))
+              ∙ sym (lift-bot F (A ⊔ B))) in
+              ∙ sym (lift-top F (A ⊔ B))) in
+              ∙ sym (Subalgebra.mul_map-tmul S₁ S₂ (⟦ e₁ ⟧ a) (⟦ e₂ ⟧ b))
+              ∙ top-to_subalgebra)
+              ∙ top-to_subalgebra)
+              ≃ₐ⟨ F ⟩ (↥ A.to_subalgebra ⊗⟨ F ⟩ ↥ (AlgHom.range (IsScalarTower.to_alg_hom F L E)))
+              ≡ Cardinal.lift {κ, μ} (Module.rank (↥ A) E)
+              ≡ Cardinal.lift {κ, μ} (Module.rank (↥ A) E)
+              ≡ Cardinal.lift {κ, μ} (Module.rank (↥ A) E)
+              ≡ Cardinal.lift {μ, κ} (Module.rank F L)
+              ≡ Cardinal.lift {μ, κ} (Module.rank F L)
+              ≡ Cardinal.lift {μ, κ} (Module.rank F L)
+              ≡ Module.rank F L
+              ≡ Module.rank F L
+              ≡ Module.rank F L
+              ≡ ⟦ algebra_map F E ⟧ (⟦ ⟦ b.repr ⟧ x ⟧ i)
+              ≡ ⟦ algebra_map F E ⟧ (⟦ ⟦ b.repr ⟧ x ⟧ i)
+              ⟦ AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E) ⟧ (AddMonoidHom.id E)
+              ⦃algRS = a⦄ ⦃algSA = a'⦄ ⦃stR = is_scalar_tower_mid' B⦄ in
+              ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
+              ⦃freeRM = Module.Free.of_division_ring F (↥ A.to_subalgebra)
+              ⦃freeRM = Module.Free.of_division_ring F (↥ A.to_subalgebra)
+              ⦃freeRM = Module.Free.of_division_ring F (↥ A.to_subalgebra)
+              ⦃freeRM = Module.Free.of_division_ring F _
+              ⦃freeRM = Module.Free.of_division_ring F _
+              ⦃freeRS = Module.Free.of_division_ring F _
+              ⦃freeRS' = Module.Free.of_division_ring F _
+              ⦃gM' = Ring.to_add_comm_group
+              ⦃gV = Ring.to_add_comm_group
+              ⦃gV = Ring.to_add_comm_group
+              ⦃gV = Ring.to_add_comm_group
+              ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄
+              ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄
+              ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring B.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄
+              ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring B.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄
+              ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring B.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄
+              ⦃modKV = _⦄⦄
+              ⦃modKV = _⦄⦄
+              ⦃modKV = _⦄⦄
+              ⦃modRM' = _⦄ hb
+              ⦃rK = Field.to_division_ring
+              ⦃rK = Field.to_division_ring ⦃i = to_field A⦄⦄
+              ⦃rR = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄ ⦃modRM = _⦄
+            ((iff (AlgHom.field_range (IsScalarTower.to_alg_hom F L E)) L').0 H))
+            (AlgEquiv.to_mul_equiv e)
+            (AlgHom.ext {R = F} {φ₁ = IsScalarTower.to_alg_hom F L K}
+            (AlgHom.range (IsScalarTower.to_alg_hom F L E)))
+            (Basis.map ⦃mM' = _⦄ ⦃modRM' = _⦄ b (
+            (cop (sym (finrank-eq-finrank-Subalgebra A))
+            (e₂ : B ≃ₐ⟨ F ⟩ ↥ S₂) (h₁ : (a : A) → (⟦ e₁ ⟧ a).0 ≡ ⟦ π ⟧ (a ⊗ₜ⟨ F ⟩ 𝟙))
+            (H : LinearIndependent (↥ A) (⟦ algebra_map L E ⟧ ∘ ⟦ b ⟧ᵇ))
+            (H : LinearIndependent L (⟦ val A ⟧ ∘ ⟦ a ⟧ᵇ))
+            (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
+            (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
+            (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
+            (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
+            (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
+            (hm : Injective ⟦ m ⟧)
+            (hm : Injective ⟦ Subalgebra.mul_map S₁ S₂ ⟧)
+            (ht : (a : A) (b : B) → ⟦ π ⟧ (a ⊗ₜ⟨ F ⟩ b) ≡ ⟦ m ⟧ (⟦ c ⟧ (a ⊗ₜ⟨ F ⟩ b)))
+            (ht : (a : A) (b : B) → ⟦ π ⟧ (a ⊗ₜ⟨ F ⟩ b) ≡ ⟦ m ⟧ (⟦ c ⟧ (a ⊗ₜ⟨ F ⟩ b)))
+            (h₂ : (b : B) → (⟦ e₂ ⟧ b).0 ≡ ⟦ π ⟧ (𝟙 ⊗ₜ⟨ F ⟩ b))
+            (i : Field K.carrier)
+            (iff_by (ap (Subalgebra.LinearDisjointᵖ A.to_subalgebra) e))
+            (Injective.fold (Injective.unfold (RingHom.injective f.to_ring_hom))))
+            (LinearIndependent.map'
+            (MulEquiv.is_field H' (AlgEquiv.to_mul_equiv (AlgEquiv.symm e)))
+            (RingHom.injective (algebra_map F A)) (RingHom.injective (algebra_map F B)))
+            (RingHom.injective _) (RingHom.injective _))
+            (RingHom.injective fb.to_ring_hom)
+            (rw (AlgHom.field_range-to_subalgebra fa, AlgHom.field_range-to_subalgebra fb) at
+            (rw (← AlgHom.range-comp) at this)
+            (simp
+            (Subalgebra.LinearDisjoint.inf-eq-bot ((iff' {A = A}).0 H))
+            (Subalgebra.LinearDisjoint.of_Basis-mul A.to_subalgebra B.to_subalgebra a b H)
+            (sym (
+            (sym (
+            (sym (
+            (unfold AlgEquiv.of_injective_field in
+            (unfold AlgEquiv.of_injective_field in
+            (x : A ⊗⟨ F ⟩ B)
+            (λ h.
+            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K)
+            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K)
+            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K)
+            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K)
+            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K)
+            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K) (a : A)
+            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K) (b : B)
+            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K) (m : C →ₐ⟨ F ⟩ K) (c : A ⊗⟨ F ⟩ B ≃ₐ⟨ F ⟩ C)
+            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K) (m : C →ₐ⟨ F ⟩ K) (c : A ⊗⟨ F ⟩ B ≃ₐ⟨ F ⟩ C)
+            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K) (S₁ S₂ : Subalgebra F K) (e₁ : A ≃ₐ⟨ F ⟩ ↥ S₁)
+            adjoin-rank-eq-rank_left_of_IsAlgebraic (or_inl algFE')
+            adjoin-rank-eq-rank_left_of_IsAlgebraic (or_inr algFL')
+            adjoin-rank-eq-rank_right_of_IsAlgebraic (or_inl algFE')
+            adjoin-rank-eq-rank_right_of_IsAlgebraic (or_inr algFL')
+            Algebra.TensorProduct.congr (AlgEquiv.refl {R = F} {A₁ = ↥ A.to_subalgebra})
+            AlgEquiv.to_linear_equiv AlgHom.cod_restrict Basis.map DFunLike.coe Equiv.trans
+            AlgEquiv.to_linear_equiv AlgHom.cod_restrict DFunLike.coe IsScalarTower.to_alg_hom
+            AlgEquiv.to_mul_equiv (AlgEquiv.symm (
+            AlgHom.cod_restrict DFunLike.coe val IsScalarTower.to_alg_hom RingHomClass.to_ring_hom
+            AlgHom.cod_restrict DFunLike.coe val IsScalarTower.to_alg_hom RingHomClass.to_ring_hom
+            AlgHom.comp (IsScalarTower.to_alg_hom F E K) (IsScalarTower.to_alg_hom F L E)
+            AlgHom.comp (IsScalarTower.to_alg_hom F E K) (IsScalarTower.to_alg_hom F L' E)
+            ap (λ X. finrank F (↥ X)) h₁
+            ap Cardinal.lift (
+            H)
+            ha
+            hA :
+            hA = Set.ext λ x. (λ h. Set.mem-range.1 (∣ ((x, h), hm (x, h)) ∣₁),
+            ha hb
+            hb
+            hc : (r : L) (m : ↥ adjoin L ⟦ A ⟧)
+            hc r m =
+            heq :
+            heq =
+            hL : Set.range ⟦ algebra_map L E ⟧ ≡ ⟦ AlgHom.range (IsScalarTower.to_alg_hom F L E) ⟧
+            hL = Set.ext λ x. Iff.trans Set.mem-range (
+            hle : A ≤ restrict_scalars F (adjoin L ⟦ A ⟧)
+            hle = unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in subset-adjoin L ⟦ A ⟧
+            hm : (y : ↥ A.to_subalgebra)
+            hm y = unfold Algebra.of_subsemiring-cast DFunLike.coe Subsemiring.subtype in refl
+            Injective.unfold (AlgEquiv.injective c) x y
+            IsScalarTower.to_alg_hom F (↥ B) E ⦃sS = (Field.to_semifield ⦃fK = l⦄).to_comm_semiring⦄
+            IsScalarTower.to_alg_hom LinearEquiv.trans RingHomClass.to_ring_hom SetLike.coe
+            j0 : ↥ adjoin L ⟦ A ⟧ ≃+ ↥ (adjoin L ⟦ A ⟧).to_subalgebra.to_subsemiring
+            j0 = unfold SetLike.coe ◌∈ᵖ◌ in AddEquiv.refl _ ⦃addM = _⦄
+            j1 :
+            j1 = unfold SetLike.coe ◌∈ᵖ◌ in AddEquiv.refl _ ⦃addM = _⦄
+            key :
+            key = rw (← same) (rank-mul-rank (↥ A) (↥ extend_scalars hle) E)
+            key π (Subalgebra.mul_map S₁ S₂) (Algebra.TensorProduct.congr e₁ e₂) hm λ a b.
+            le_trans (ge_of_eq e) (
+            let a = le-sup_left in
+            let b = le-sup_right in
+            let f = AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E) in
+            let g =
+            let hA : IntermediateField.map incl (restrict a) ≡ A = lift-restrict a in
+            let hB : IntermediateField.map incl (restrict b) ≡ B = lift-restrict b in
+            let h₁ : restrict a ⊔ restrict b ≡ ⊤ = (lift_inj _ _).0 (
+            let h₂ : restrict a ⊓ restrict b ≡ ⊥ₒ = (lift_inj _ _).0 (
+            let incl = val (A ⊔ B) in
+            let instance cK = K.coded in
+            let instance cL = L.coded in
+            let instance x' = x in
+            lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic (or_inl algFE')
+            lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic (or_inr algFL')
+            lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic (or_inl algFE')
+            lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic (or_inr algFL')
+            LinearIndependent.map_of_injective_injective
+            map-add ⦃flF = _⦄ ⦃ahF = AlgHom.add_hom_class⦄ π x y
+            Module.finrank-mul-finrank F (↥ A) E
+            rank-eq_of_equiv-equiv ⟦ AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E) ⟧
+            rank_right_mul-adjoin-rank-eq_of_IsAlgebraic (or_inl algFE')
+            rank_right_mul-adjoin-rank-eq_of_IsAlgebraic (or_inr algFL')
+            RingHomClass.to_ring_hom SetLike.coe Subalgebra.val ◌∈ᵖ◌
+            rw (← lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic H halg, ← Cardinal.lift-mul)
+            same : Module.rank (↥ extend_scalars hle) E ≡ Module.rank (↥ adjoin L ⟦ A ⟧) E
+            same =
+            SetLike.coe ◌∈ᵖ◌
+            SetLike.coe ◌∈ᵖ◌
+            simp Cardinal.lift-id at (lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic H halg)
+            simp Cardinal.lift-id at (lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic H halg)
+            Subalgebra.LinearDisjoint.algebra_map-basis_of_basis_right-repr_apply
+            Subalgebra.LinearDisjoint.algebra_map-basis_of_basis_right_apply
+            Subalgebra.LinearDisjoint.basis_of_basis_left {A = A.to_subalgebra}
+            Subalgebra.LinearDisjoint.basis_of_basis_left-repr_apply {A = A.to_subalgebra}
+            Subalgebra.LinearDisjoint.basis_of_basis_left_apply
+            Subalgebra.LinearDisjoint.basis_of_basis_right {A = A.to_subalgebra}
+            Subalgebra.LinearDisjoint.LinearIndependent-right_of_Flat H
+            Subalgebra.LinearDisjoint.map
+            Subalgebra.LinearDisjoint.map {A = A.to_subalgebra}
+            Subalgebra.LinearDisjoint.of_Basis_left A.to_subalgebra
+            Subalgebra.LinearDisjoint.of_Basis_right _ _
+            Subalgebra.LinearDisjoint.rank-sup_of_Free ((iff' {A = A}).0 H)
+            Subalgebra.val ◌∈ᵖ◌
+            Subfield.to_intermediate_field
+            subst (λ (X : IntermediateField F E). LinearDisjoint X (↥ B)) hA
+            subst (λ s. Subalgebra.LinearDisjoint s (AlgHom.range (fb π)))
+            sym (Ideal.mk-ker {I = M})
+            tg π (AlgHom.range (fa π)) (AlgHom.range (fb π)) (AlgEquiv.of_injective_field (fa π))
+            {A : IntermediateField F E} (H : LinearDisjoint A L) {ι : Type ν} ⦃cι : Coded ι⦄
+            {A : IntermediateField F E} (H : LinearDisjoint A L) {ι : Type ν} ⦃cι : Coded ι⦄
+            {a : ι → ↥ A} (ha : LinearIndependent F a)
+            {b : ι → L} (hb : LinearIndependent F b)
+            {B = AlgHom.range (IsScalarTower.to_alg_hom F L E)} H
+            {B' = AlgHom.range (IsScalarTower.to_alg_hom F L' E)}
+            {C : Type (κ ⊔ μ)} ⦃cC : Coded C⦄ ⦃sC : Semiring C⦄ ⦃aC : Algebra F C⦄
+            {C : Type (κ ⊔ μ)} ⦃cC : Coded C⦄ ⦃sC : Semiring C⦄ ⦃aC : Algebra F C⦄
+            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
+            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
+            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
+            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
+            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
+            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
+            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
+            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
+            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃sK : Semiring K⦄ ⦃aK : Algebra F K⦄
+            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃sK : Semiring K⦄ ⦃aK : Algebra F K⦄
+            {ι : Type ν} ⦃cι : Coded ι⦄ {A : IntermediateField F E} (a : Basis ι F (↥ A))
+            {ι : Type ν} ⦃cι : Coded ι⦄ {A : IntermediateField F E} (b : Basis ι F L)
+            λ (x : Algebra F K.carrier).
+            λ i h. obtain₃ h λ j fa fb (_, (_, H)). witness₂ K i (
+            λ w' h.
+            → (⟦ AlgEquiv.of_injective_field (fa π) ⟧ a).0 ≡ ⟦ π ⟧ (a ⊗ₜ⟨ F ⟩ 𝟙)
+            → (⟦ AlgEquiv.of_injective_field (fb π) ⟧ b).0 ≡ ⟦ π ⟧ (𝟙 ⊗ₜ⟨ F ⟩ b)
+            → A →ₐ⟨ F ⟩ K
+            → B →ₐ⟨ F ⟩ K
+            → Cardinal.lift {κ, μ} (
+            → Cardinal.lift {κ, μ} (
+            → Cardinal.lift {κ, μ} (
+            → Cardinal.lift {μ, κ} (Module.rank F L)
+            → Cardinal.lift {μ, κ} (Module.rank F L)
+            → Cardinal.lift {μ, κ} (Module.rank F L)
+            → Injective ⟦ mu π ⟧
+            → Injective ⟦ π ⟧
+            → Injective ⟦ π ⟧
+            → Injective ⟦ π ⟧
+            → let instance i' = i in
+            → LinearDisjoint A L
+            → LinearDisjoint A L
+            → LinearIndependent (↥ A) (⟦ algebra_map L E ⟧ ∘ b)
+            → LinearIndependent L (⟦ val A ⟧ ∘ a)
+            → Module.rank (↥ A) (
+            → Module.rank (↥ A) (
+            → Module.rank (↥ A) (
+            → Module.rank F L * Module.rank (↥ (adjoin L ⟦ A ⟧)) E ≡ Module.rank (↥ A) E
+            → Module.rank F L * Module.rank (↥ (adjoin L ⟦ A ⟧)) E ≡ Module.rank (↥ A) E
+            → Module.rank F L * Module.rank (↥ (adjoin L ⟦ A ⟧)) E ≡ Module.rank (↥ A) E
+            → Module.rank L (↥ (adjoin L ⟦ A ⟧)) ≡ Module.rank F (↥ A)
+            → Module.rank L (↥ (adjoin L ⟦ A ⟧)) ≡ Module.rank F (↥ A)
+            → Module.rank L (↥ (adjoin L ⟦ A ⟧)) ≡ Module.rank F (↥ A)
+            → ↥ AlgHom.range (fa π) ⊗⟨ F ⟩ ↥ AlgHom.range (fb π) →ₐ⟨ F ⟩ K
+            → ⟦ algebra_map (↥ A) E ⟧ (⟦ ⟦ (basis_of_basis_right b).repr ⟧ x.0 ⟧ i)
+            → ⟦ algebra_map (↥ B) E ⟧ (⟦ ⟦ (basis_of_basis_left b).repr ⟧ x.0 ⟧ i)
+            → ⟦ basis_of_basis_left b ⟧ᵇ i ≡ ⟦ algebra_map (↥ A) E ⟧ (⟦ b ⟧ᵇ i)
+            → ⟦ basis_of_basis_right b ⟧ᵇ i ≡ ⟦ algebra_map (↥ B) E ⟧ (⟦ b ⟧ᵇ i)
+            → ⟦ π ⟧ x ≡ ⟦ m ⟧ (⟦ c ⟧ x)
+            ↔ LinearDisjoint (AlgHom.field_range (IsScalarTower.to_alg_hom F L' E)) L
+            ↔ Subalgebra.LinearDisjoint A.to_subalgebra
+            ∙ (RingHom.Injective-iff_ker-eq-bot (Ideal.Quotient.mk M)).0 (
+            ∙ AlgHom.comp_apply π
+            ∙ AlgHom.comp_apply π (Algebra.TensorProduct.include_right {R = F} {A = A} {B = B}) b
+            ∙ ap (λ w. ⟦ π ⟧ w)
+            ∙ ap (λ w. ⟦ π ⟧ w) (Algebra.TensorProduct.include_right_apply {B = B} b)
+            ∙ ap (λ X. finrank F (↥ X)) (sym h₂)
+            ∙ ap (◌* finrank F (↥ B)) (
+            ∙ ap₂ ◌+◌ hx hy
+            ∙ finrank-sup h₁ in
+            ∙ finrank-top'
+            ∙ LinearEquiv.lift-rank-eq ⦃mM = _⦄ ⦃modRM = _⦄ (
+            ∙ mul_comm _ (finrank (↥ B) E)
+            ∙ Subalgebra.LinearDisjoint.adjoin-rank-eq-rank_left H
+            ∙ sym (
+            ∙ sym (Module.finrank-mul-finrank F (↥ B) E)
+            ∙ sym finrank-top'
+            ∙ unfold SetLike.coe ◌∈ᵖ◌ in refl
+            ≡ IsScalarTower.to_alg_hom F L K
+            ≡ IsScalarTower.to_alg_hom F L' K
+            ⦃algFE' : Algebra.IsAlgebraic F (↥ A)⦄
+            ⦃algFE' : Algebra.IsAlgebraic F (↥ A)⦄
+            ⦃algFE' : Algebra.IsAlgebraic F (↥ A)⦄
+            ⦃algFL' : Algebra.IsAlgebraic F L⦄
+            ⦃algFL' : Algebra.IsAlgebraic F L⦄
+            ⦃finRS = finite_dimensional_left B⦄ x
+            ⦃finRS = finite_dimensional_left B⦄ x
+            ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
+            ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
+            ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
+            ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
+            ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
+            ⦃freeRS = Module.Free.of_division_ring _ _
+            ⦃freeRS = Module.Free.of_division_ring F (↥ B)
+            ⦃freeRS = Module.Free.of_division_ring F (↥ B)
+            ⦃freeRS = Module.Free.of_division_ring F _
+            ⦃freeRS' = Module.Free.of_division_ring _ _
+            ⦃freeRS' = Module.Free.of_division_ring F _
+            ⦃freeSA = Module.Free.of_division_ring _ _
+            ⦃freeSB = Module.Free.of_division_ring _ _
+          (a : Basis κ F (↥ A)) (b : Basis ι F (↥ B))
+          (A : IntermediateField F E) (L : Type μ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
+          (AlgEquiv.to_mul_equiv (AlgEquiv.symm (Algebra.TensorProduct.congr f1 f2))))
+          (h : A' ≤ A)
+          (H : finrank F (↥ (A ⊔ B)) ≡ finrank F (↥ A) * finrank F (↥ B))
+          (H : LinearDisjoint (AlgHom.field_range (IsScalarTower.to_alg_hom F L E)) L')
+          (H : LinearDisjoint (AlgHom.field_range fa) (↥ (AlgHom.field_range fb)))
+          (H : LinearDisjoint (AlgHom.field_range fa) (↥ (AlgHom.field_range fb)))
+          (H : LinearDisjoint A L) where
+          (H : LinearDisjoint A L) where
+          (H : LinearIndependent (↥ A) (⟦ val B ⟧ ∘ ⟦ b ⟧ᵇ))
+          (H : LinearIndependent F λ (i : κ × ι). (⟦ a ⟧ᵇ i.0).0 * (⟦ b ⟧ᵇ i.1).0)
+          (H : LinearIndependent F λ (i : κ × ι). (⟦ a ⟧ᵇ i.0).0 * ⟦ algebra_map L E ⟧ (⟦ b ⟧ᵇ i.1))
+          (H : Nat.Coprime (finrank F (↥ A)) (finrank F L))
+          (h : Subalgebra.LinearDisjoint A.to_subalgebra
+          (H' : A.to_subalgebra ⊔ B.to_subalgebra ≐ ⊤) {ι : Type μ} ⦃cι : Coded ι⦄ where
+          (hA : A' ≤ A) (L' : Type ν) ⦃cL' : Coded L'⦄ ⦃fL' : Field L'⦄ ⦃algFL' : Algebra F L'⦄
+          (ha : LinearIndependent F a) (hb : LinearIndependent F b)
+          (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
+          (halg : Algebra.IsAlgebraic F A ∨₁ Algebra.IsAlgebraic F B)
+          (hB : B' ≤ B)
+          (hb : LinearIndependent F b)
+          (h₁ : A ⊔ B ≡ ⊤) (h₂ : A ⊓ B ≡ ⊥ₒ)
+          (h₁ : LinearDisjoint A (↥ B)) (h₂ : A ⊔ B ≡ ⊤)
+          (h₁ : LinearDisjoint A (↥ B)) (h₂ : A ⊔ B ≡ ⊤)
+          (iff' {A = A}).1
+          (K : Type ν) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algLK : Algebra L K⦄
+          (L' : Type ν) ⦃cL' : Coded L'⦄ ⦃fL' : Field L'⦄ ⦃algFL' : Algebra F L'⦄
+          (mul_right_inj' (ne_of_gt Module.finrank-pos)).0 e
+          (rw AlgHom.field_range-to_subalgebra at (
+          (Subalgebra.LinearDisjoint.exists_Field_of_IsDomain_of_Injective F A B
+          (Subalgebra.LinearDisjoint.exists_Field_of_IsDomain_of_Injective F E K
+          Algebra.TensorProduct.IsField-of_IsAlgebraic F _ L ⦃domFE = is_domain H⦄ halg
+          Algebra.TensorProduct.IsField-of_IsAlgebraic F A B ⦃domFE = is_domain' H⦄ halg
+          AlgEquiv.to_linear_equiv AlgHom.cod_restrict Basis.map DFunLike.coe Equiv.trans
+          AlgEquiv.to_linear_equiv AlgHom.cod_restrict DFunLike.coe IsScalarTower.to_alg_hom
+          cop : {a b c d : ℕ} → a ≡ c → b ≡ d → Nat.Coprime a b → Nat.Coprime c d
+          cop p q h = rw (← p, ← q) h
+          e :
+          e = Algebra.TensorProduct.congr f g
+          f : ↥ A ≃ₐ⟨ F ⟩ ↥ A.to_subalgebra
+          f = unfold SetLike.coe ◌∈ᵖ◌ in AlgEquiv.refl ⦃sA₁ = _⦄ ⦃algRA₁ = _⦄
+          g : L ≃ₐ⟨ F ⟩ ↥ AlgHom.range (IsScalarTower.to_alg_hom F L E)
+          g = AlgEquiv.of_injective _ inj
+          Iff.trans (iff A (↥ B) ⦃fL = l⦄ ⦃algFL = a⦄ ⦃algLE = a'⦄ ⦃stF = is_scalar_tower_mid' B⦄)
+          inj : Injective ⟦ IsScalarTower.to_alg_hom F L E ⟧
+          inj =
+          Injective.unfold to_subalgebra-Injective _ _
+          IsScalarTower.to_alg_hom LinearEquiv.trans RingHomClass.to_ring_hom SetLike.coe ◌∈ᵖ◌
+          le_antisymm (rank-sup-le A B) (
+          let e : AlgHom.range ⦃sA = _⦄ ⦃algRA = _⦄ s ≡ B.to_subalgebra = Subalgebra.ext λ x.
+          let e : finrank F (↥ A) * finrank (↥ A) E ≡ finrank F (↥ A) * finrank F (↥ B) =
+          let e =
+          let e =
+          let f = IsScalarTower.to_alg_hom F L E in
+          let h = le-sup-to_subalgebra A B in
+          let H' : IsField (↥ A.to_subalgebra ⊗⟨ F ⟩ L) = unfold SetLike.coe ◌∈ᵖ◌ in H in
+          let instance a = algebra' B in
+          let instance a' = algebra_subtype_mem B in
+          let instance cK = K.coded in
+          let instance g = IsGalois.sup_right A B h₁ in
+          let instance l = to_field B in
+          let s =
+          let this =
+          MulEquiv.is_domain _ ⦃domB = Subalgebra.LinearDisjoint.is_domain H⦄
+          MulEquiv.is_field H (
+          of_finrank-sup (
+          RingHomClass.to_ring_hom
+          RingHomClass.to_ring_hom SetLike.coe ◌∈ᵖ◌
+          simp
+          Subalgebra.LinearDisjoint.IsDomain-of_Injective (RingHom.injective fa.to_ring_hom)
+          Subalgebra.LinearDisjoint.LinearIndependent-mul_of_Flat_left ((iff' {A = A}).0 H)
+          Subalgebra.LinearDisjoint.LinearIndependent-mul_of_Flat_left H
+          Subalgebra.LinearDisjoint.LinearIndependent-right_of_Flat ((iff' {A = A}).0 H)
+          Subalgebra.LinearDisjoint.map ((iff' {A = A}).0 H) f
+          Subalgebra.LinearDisjoint.norm-algebra_map ((iff' {A = A} {B = B}).0 h₁)
+          Subalgebra.LinearDisjoint.of_Basis-mul _ _ a
+          Subalgebra.LinearDisjoint.of_finrank-Coprime_of_Free
+          Subalgebra.LinearDisjoint.of_finrank-sup_of_Free
+          Subalgebra.LinearDisjoint.of_IsField
+          Subalgebra.LinearDisjoint.of_le_left_of_Flat H h
+          Subalgebra.LinearDisjoint.of_le_right_of_Flat ((iff' {A = A}).0 H) h
+          Subalgebra.LinearDisjoint.of_le_right_of_Flat ⦃algRS = algFE⦄ {A = A.to_subalgebra}
+          Subalgebra.LinearDisjoint.symm
+          Subalgebra.LinearDisjoint.trace-algebra_map ((iff' {A = A} {B = B}).0 h₁)
+          Subsemiring.subtype ◌∈ᵖ◌
+          where
+          where
+          where
+          {A : IntermediateField F E} (a : Basis κ F (↥ A)) (b : Basis ι F L)
+          {A : Type μ} ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃fA : Field A⦄
+          {A : Type μ} ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃fA : Field A⦄
+          {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B)) {K : Type μ} ⦃cK : Coded K⦄
+          {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B)) {ι : Type μ} ⦃cι : Coded ι⦄
+          {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B)) {κ : Type ℓ₃} ⦃cκ : Coded κ⦄
+          {A B : IntermediateField F E} ⦃fdFE : FiniteDimensional F (↥ A)⦄
+          {A B : IntermediateField F E} ⦃finFE : Module.Finite F (↥ A)⦄
+          {A B : IntermediateField F E} ⦃finFE : Module.Finite F (↥ B)⦄
+          {A B A' B' : IntermediateField F E} (H : LinearDisjoint A (↥ B)) (hA : A' ≤ A)
+          {b : ι → ↥ B} (hb : LinearIndependent F b)
+          {fb : B →ₐ⟨ F ⟩ E}
+          {fb : B →ₐ⟨ F ⟩ E}
+          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+          {L : Type ℓ₃} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+          {L : Type ℓ₃} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+          {ι : Type μ} ⦃cι : Coded ι⦄ {A B : IntermediateField F E} (b : Basis ι F (↥ B))
+          {ι : Type ℓ₄} ⦃cι : Coded ι⦄ {a : κ → ↥ A} {b : ι → ↥ B} (ha : LinearIndependent F a)
+          {κ : Type ℓ₃} ⦃cκ : Coded κ⦄ {ι : Type ℓ₄} ⦃cι : Coded ι⦄ {A B : IntermediateField F E}
+          {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄ {a : κ → ↥ A} {b : ι → L}
+          λ K.
+          λ L.
+          λ M hM. not_imp_not.0 (Ring.ne-bot_of_IsMaximal_of_not-IsField hM) (main M ⦃hM = hM⦄)
+          → finrank (↥ A) E ≡ finrank F (↥ B)
+          → finrank (↥ B) E ≡ finrank F (↥ A)
+          → finrank F (↥ (A ⊔ B)) ≡ finrank F (↥ A) * finrank F (↥ B)
+          → IsDomain (A ⊗⟨ F ⟩ B)
+          → IsDomain (↥ A ⊗⟨ F ⟩ L)
+          → IsField (A ⊗⟨ F ⟩ B)
+          → IsField (↥ A ⊗⟨ F ⟩ L)
+          → let instance cK = K.coded in
+          → LinearDisjoint (AlgHom.field_range (IsScalarTower.to_alg_hom F L E)) L'
+          → LinearDisjoint (AlgHom.field_range (IsScalarTower.to_alg_hom F L' E)) L
+          → LinearDisjoint (IntermediateField.map (IsScalarTower.to_alg_hom F E K) A) L
+          → LinearDisjoint (IntermediateField.map f A) (↥ (IntermediateField.map f B))
+          → LinearDisjoint A (↥ B')
+          → LinearDisjoint A (↥ B)
+          → LinearDisjoint A (↥ B)
+          → LinearDisjoint A (↥ B)
+          → LinearDisjoint A (↥ B)
+          → LinearDisjoint A (↥ B) ↔ Subalgebra.LinearDisjoint A.to_subalgebra B.to_subalgebra
+          → LinearDisjoint A L
+          → LinearDisjoint A L
+          → LinearDisjoint A L
+          → LinearDisjoint A L
+          → LinearDisjoint A L
+          → LinearDisjoint A L'
+          → LinearDisjoint A' (↥ B')
+          → LinearDisjoint A' L
+          → LinearDisjoint A' L'
+          → LinearIndependent (↥ A) (⟦ val B ⟧ ∘ b)
+          → LinearIndependent F λ (i : κ × ι). (a i.0).0 * (b i.1).0
+          → LinearIndependent F λ (i : κ × ι). (a i.0).0 * ⟦ algebra_map L E ⟧ (b i.1)
+          → Module.rank F (↥ (A ⊔ B)) ≡ Module.rank F (↥ A) * Module.rank F (↥ B)
+          → Subalgebra.LinearDisjoint A.to_subalgebra
+          ∃₄ λ (x : Field K.carrier).
+          ≡ ⟦ algebra_map F (↥ A) ⟧ (⟦ Algebra.norm F {S = ↥ B} ⟧ x)
+          ≡ ⟦ algebra_map F (↥ A) ⟧ (⟦ Algebra.trace F (↥ B) ⟧ x)
+          ⟦ Algebra.norm (↥ A) {S = E} ⟧ (⟦ algebra_map (↥ B) E ⟧ x)
+          ⟦ Algebra.trace (↥ A) E ⟧ (⟦ algebra_map (↥ B) E ⟧ x)
+          ⦃algFA : Algebra F A⦄ ⦃fB : Field B⦄ ⦃algFB : Algebra F B⦄ {fa : A →ₐ⟨ F ⟩ E}
+          ⦃algFA : Algebra F A⦄ ⦃fB : Field B⦄ ⦃algFB : Algebra F B⦄ {fa : A →ₐ⟨ F ⟩ E}
+          ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄
+          ⦃algFL' : Algebra F L'⦄ ⦃algL'E : Algebra L' E⦄ ⦃stF' : IsScalarTower F L' E⦄
+          ⦃algFL' : Algebra F L'⦄ ⦃algL'E : Algebra L' E⦄ ⦃stF' : IsScalarTower F L' E⦄
+          ⦃algL'L : Algebra L' L⦄ ⦃stF' : IsScalarTower F L' L⦄ ⦃algL'E : Algebra L' E⦄
+          ⦃algL'L : Algebra L' L⦄ ⦃stF' : IsScalarTower F L' L⦄ ⦃algL'E : Algebra L' E⦄
+          ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ where
+          ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ where
+          ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E}
+          ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E}
+          ⦃fdFE : FiniteDimensional F (↥ A)⦄ ⦃fdFE' : FiniteDimensional F (↥ B)⦄ where
+          ⦃fdFE : FiniteDimensional F E⦄ {A B : IntermediateField F E} ⦃galFE : IsGalois F (↥ A)⦄
+          ⦃fdFE' : FiniteDimensional F (↥ B)⦄
+          ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ (f : E →ₐ⟨ F ⟩ K)
+          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E}
+          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : IsField (↥ A ⊗⟨ F ⟩ L))
+          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : LinearDisjoint A L)
+          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : LinearDisjoint A L)
+          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : LinearDisjoint A L)
+          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : LinearDisjoint A L)
+          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : LinearDisjoint A L)
+          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : LinearDisjoint A L) where
+          ⦃stF : IsScalarTower F L E⦄ {A A' : IntermediateField F E} (H : LinearDisjoint A L)
+          ⦃stF : IsScalarTower F L E⦄ {A A' : IntermediateField F E} (H : LinearDisjoint A L)
+          ⦃stF : IsScalarTower F L E⦄ {L' : Type ν} ⦃cL' : Coded L'⦄ ⦃fL' : Field L'⦄
+          ⦃stF : IsScalarTower F L E⦄ {L' : Type ν} ⦃cL' : Coded L'⦄ ⦃fL' : Field L'⦄
+          ⦃stF : IsScalarTower F L E⦄ {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
+          ⦃stF' : IsScalarTower F L K⦄ ⦃algEK : Algebra E K⦄ ⦃stF'' : IsScalarTower F E K⦄
+          ⦃stF'' : IsScalarTower F L' E⦄ ⦃stL' : IsScalarTower L' L E⦄
+          ⦃stF'' : IsScalarTower F L' E⦄ ⦃stL' : IsScalarTower L' L E⦄
+          ⦃stL : IsScalarTower L E K⦄
+        (B : Type μ) ⦃cB : Coded B⦄ ⦃fB : Field B⦄ ⦃algFA : Algebra F A⦄ ⦃algFB : Algebra F B⦄
+        (B : Type μ) ⦃cB : Coded B⦄ ⦃fB : Field B⦄ ⦃algFA : Algebra F A⦄ ⦃algFB : Algebra F B⦄
+        (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
+        (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
+        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃fA : Field A⦄
+        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃fA : Field A⦄
+        (fa : A →ₐ⟨ F ⟩ K) (fb : B →ₐ⟨ F ⟩ K)
+        (H : (K : U {κ ⊔ μ})
+        (H : IsField (A ⊗⟨ F ⟩ B)) {K : Type ν} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
+        (H : LinearDisjoint (AlgHom.field_range (IsScalarTower.to_alg_hom F L E)) L') (K : Type ℓ₅)
+        (H : LinearDisjoint A L) {E' : Type ℓ₄} ⦃cE' : Coded E'⦄ ⦃fE' : Field E'⦄
+        (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
+        -- [L : F] * [E : L(A)] = [E : A].
+        -- [L(A) : A] = [L : F]. Note that L(A) is not naturally an `A`-algebra, so this result is
+        -- `A ⊔ B ≡ ⊤` in many cases, see `IntermediateField.sup-to_subalgebra_of_IsAlgebraic_right`
+        -- `A ⊔ B ≡ ⊤` in many cases, see `IntermediateField.sup-to_subalgebra_of_IsAlgebraic_right`
+        -- `A.to_subalgebra ⊔ B.to_subalgebra ≡ ⊤`, then any `F`-basis of `A` is also a `B`-basis of
+        -- `A.to_subalgebra ⊔ B.to_subalgebra ≡ ⊤`, then any `F`-basis of `B` is also an `A`-basis
+        -- `A` and `B` are linearly disjoint over `F`.
+        -- `A` and `L` are linearly disjoint.
+        -- `A` and `L` are linearly disjoint.
+        -- `E`. Note that the condition `A.to_subalgebra ⊔ B.to_subalgebra ≡ ⊤` is equivalent to
+        -- `lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic`.
+        -- `lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic`.
+        -- and similar results.
+        -- and similar results.
+        -- If `A` and `B` are finite extensions of `F`, with A/F Galois, such that A ⊓ B = F, then
+        -- If `A` and `B` are linearly disjoint and such that
+        -- If `A` and `B` are linearly disjoint and such that
+        -- If `A` and `L` are linearly disjoint over `F`, one of them is algebraic,
+        -- If `A` and `L` are linearly disjoint over `F`, one of them is algebraic, then
+        -- If `A` and `L` are linearly disjoint, then any `F`-linearly independent family on `A`
+        -- If `A` and `L` are linearly disjoint, then any `F`-linearly independent family on `L`
+        -- If `A` is an intermediate field of E / F, `L` is an abstract field between E / F,
+        -- If there exists an `F`-basis of `A` which remains linearly independent over `L`, then
+        -- If there exists an `F`-basis of `L` which remains linearly independent over `A`, then
+        -- of `E`. Note that the condition `A.to_subalgebra ⊔ B.to_subalgebra ≡ ⊤` is equivalent to
+        -- remains linearly independent over `A`.
+        -- remains linearly independent over `L`.
+        -- stated in a cumbersome way.
+        -- such that they are linearly disjoint over `F`, and one of them is algebraic, then
+        -- The same-universe version of
+        -- The same-universe version of
+        -- then [L(A) : L] = [A : F].
+        adjoin-rank-eq-rank_left_of_IsAlgebraic halg =
+        adjoin-rank-eq-rank_left_of_IsAlgebraic_left ⦃algFE'⦄ =
+        adjoin-rank-eq-rank_left_of_IsAlgebraic_right ⦃algFL'⦄ =
+        adjoin-rank-eq-rank_right_of_IsAlgebraic halg =
+        adjoin-rank-eq-rank_right_of_IsAlgebraic_left ⦃algFE'⦄ =
+        adjoin-rank-eq-rank_right_of_IsAlgebraic_right ⦃algFL'⦄ =
+        algebra_map-basis_of_basis_right-repr_apply b x i =
+        algebra_map-basis_of_basis_right-repr_apply, algebra_map-basis_of_basis_right_apply,
+        basis_of_basis_left b =
+        basis_of_basis_left, basis_of_basis_left-repr_apply, basis_of_basis_left_apply,
+        basis_of_basis_left-repr_apply b x i =
+        basis_of_basis_left_apply b i =
+        basis_of_basis_right b =
+        basis_of_basis_right, bot_left, bot_right, exists_Field_of_IsDomain_of_Injective,
+        basis_of_basis_right_apply b i =
+        congr, congr_apply, map-tmul
+        e₁ :
+        e₁ = AlgHom.ext λ x. sym (IsScalarTower.algebra_map_apply L E K x)
+        e₂ :
+        e₂ = AlgHom.ext λ x. sym (IsScalarTower.algebra_map_apply L' E K x)
+        fa :
+        fa π = AlgHom.comp π Algebra.TensorProduct.include_left
+        fb :
+        fb π = AlgHom.comp π Algebra.TensorProduct.include_right
+        gen :
+        gen π =
+        ha :
+        ha π a =
+        hb :
+        hb π b =
+        hh :
+        hh π m c ht x = TensorProduct.induction_on x ht λ x y hx hy.
+        iff_inf-eq-bot = (inf-eq-bot, of_inf-eq-bot)
+        iff_Injective, inf-eq-bot, is_domain, map, mul_map, norm-algebra_map, of_Basis-mul,
+        include_left, include_left_apply, include_right, include_right_apply, tmul-mul-tmul
+        IsDomain-of_Injective, LinearIndependent-left_of_Flat, LinearIndependent-mul_of_Flat_left,
+        key :
+        key π m c hm ht = Injective.fold λ x y e.
+        lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic halg =
+        lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic_left ⦃algFE'⦄ =
+        lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic_right ⦃algFL'⦄ =
+        lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic halg =
+        lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic_left ⦃algFE'⦄ =
+        lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic_right ⦃algFL'⦄ =
+        LinearIndependent-left H ha =
+        LinearIndependent-right' {A} H hb =
+        LinearIndependent-right_of_Flat, adjoin-rank-eq-rank_left, adjoin-rank-eq-rank_right,
+        main : (M : Ideal (A ⊗⟨ F ⟩ B)) ⦃hM : Ideal.IsMaximal M⦄ → M ≡ ⊥ₒ
+        main M =
+        mu :
+        mu π = Subalgebra.mul_map (AlgHom.range (fa π)) (AlgHom.range (fb π))
+        mul_inj :
+        mul_inj {K} ⦃fK⦄ ⦃aK⦄ π = Subalgebra.LinearDisjoint.iff_Injective.0 (
+        MulEquiv.is_field (IsField-of_IsAlgebraic H halg)
+        obtain (Ideal.exists_IsMaximal (A ⊗⟨ F ⟩ B))
+        obtain₂
+        obtain₂
+        of_Basis_left {A} a H =
+        of_Basis_left, of_Basis_right, of_IsField, of_finrank-Coprime_of_Free,
+        of_Basis_right' b H = dec (
+        of_finrank-sup_of_Free, of_le_left_of_Flat, of_le_right_of_Flat, rank-sup_of_Free, symm,
+        of_inf-eq-bot h =
+        pub adjoin-rank-eq-rank_left_of_IsAlgebraic :
+        pub adjoin-rank-eq-rank_left_of_IsAlgebraic_left : ⦃algFE' : Algebra.IsAlgebraic F (↥ A)⦄
+        pub adjoin-rank-eq-rank_left_of_IsAlgebraic_right : ⦃algFL' : Algebra.IsAlgebraic F L⦄
+        pub adjoin-rank-eq-rank_right_of_IsAlgebraic :
+        pub adjoin-rank-eq-rank_right_of_IsAlgebraic_left : ⦃algFE' : Algebra.IsAlgebraic F (↥ A)⦄
+        pub adjoin-rank-eq-rank_right_of_IsAlgebraic_right : ⦃algFL' : Algebra.IsAlgebraic F L⦄
+        pub algebra_map-basis_of_basis_right-repr_apply : (b : Basis ι F (↥ B)) (x : ↥ B) (i : ι)
+        pub basis_of_basis_left-repr_apply : (b : Basis ι F (↥ A)) (x : ↥ A) (i : ι)
+        pub basis_of_basis_left_apply : (b : Basis ι F (↥ A)) (i : ι)
+        pub basis_of_basis_right_apply : (b : Basis ι F (↥ B)) (i : ι)
+        pub iff_inf-eq-bot : LinearDisjoint A (↥ B) ↔ A ⊓ B ≡ ⊥ₒ
+        pub lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic :
+        pub lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic_left :
+        pub lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic_right :
+        pub lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic :
+        pub lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic_left :
+        pub lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic_right :
+        pub LinearIndependent-left {ν} :
+        pub LinearIndependent-right' {ν} :
+        pub of_Basis_left {ν} :
+        pub of_Basis_right' {ν} :
+        pub of_inf-eq-bot : (h : A ⊓ B ≡ ⊥ₒ) → LinearDisjoint A (↥ B)
+        pub rank_right_mul-adjoin-rank-eq_of_IsAlgebraic :
+        pub rank_right_mul-adjoin-rank-eq_of_IsAlgebraic_left :
+        pub rank_right_mul-adjoin-rank-eq_of_IsAlgebraic_right : ⦃algFL' : Algebra.IsAlgebraic F L⦄
+        rank_right_mul-adjoin-rank-eq_of_IsAlgebraic halg =
+        rank_right_mul-adjoin-rank-eq_of_IsAlgebraic_left ⦃algFE'⦄ =
+        rank_right_mul-adjoin-rank-eq_of_IsAlgebraic_right ⦃algFL'⦄ =
+        rw (AlgHom.field_range-to_subalgebra, ← e₁, ← e₂, AlgHom.range-comp, AlgHom.range-comp)
+        Subalgebra.LinearDisjoint.bot_left (AlgHom.range (IsScalarTower.to_alg_hom F L E))
+        Subalgebra.LinearDisjoint.of_IsField (
+        Subalgebra.LinearDisjointᵖ A.to_subalgebra (AlgHom.range (IsScalarTower.to_alg_hom F L E))
+        tg :
+        tg π S₁ S₂ e₁ e₂ h₁ h₂ hm =
+        trace-algebra_map
+        unfoldable pub basis_of_basis_left : (b : Basis ι F (↥ A)) → Basis ι (↥ B) E
+        unfoldable pub basis_of_basis_right : (b : Basis ι F (↥ B)) → Basis ι (↥ A) E
+        unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
+        unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
+        unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
+        unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
+        unfolding basis_of_basis_left Subsemiring.of_class
+        unfolding basis_of_basis_left Subsemiring.of_class
+        unfolding basis_of_basis_right Subsemiring.of_class
+        unfolding basis_of_basis_right Subsemiring.of_class
+        unfolding extend_scalars restrict_scalars IsScalarTower.to_alg_hom Subfield.extend_scalars
+        unfolding IsScalarTower.to_alg_hom RingHomClass.to_ring_hom SetLike.coe
+        unfolding lift
+        unfolding SetLike.coe ◌∈ᵖ◌
+        unfolding SetLike.coe ◌∈ᵖ◌
+        where
+        where
+        {A B : IntermediateField F E} (h₁ : LinearDisjoint A (↥ B)) (h₂ : A ⊔ B ≡ ⊤) (x : ↥ B) where
+        {B : Type μ} ⦃cB : Coded B⦄ ⦃fB : Field B⦄ ⦃algFA : Algebra F A⦄ ⦃algFB : Algebra F B⦄
+        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fA : Field A⦄
+        {F : Type ℓ₁} ⦃cF : Coded F⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
+        {F : Type ℓ₁} ⦃cF : Coded F⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
+        → IsField (A ⊗⟨ F ⟩ B)
+        → IsField (E ⊗⟨ F ⟩ K)
+        → LinearDisjoint (AlgHom.field_range (IsScalarTower.to_alg_hom F L K)) L'
+        → LinearDisjoint (AlgHom.field_range fa) (↥ (AlgHom.field_range fb))
+        → LinearDisjoint B L'
+        → LinearDisjoint {F = F} {E = E} ⊥ₒ L
+        → ∃ λ (K : U {κ ⊔ μ}).
+        ⦃algEK : Algebra E K⦄ ⦃stF'''' : IsScalarTower F E K⦄ ⦃stL : IsScalarTower L E K⦄
+        ⦃algFE : Algebra F E⦄ (K : Type μ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
+        ⦃algFE : Algebra F E⦄ (L : Type μ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
+        ⦃algFE : Algebra F E⦄ {L : Type ℓ₃} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
+        ⦃algFE : Algebra F E⦄ {L : Type ℓ₃} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
+        ⦃algFE' : Algebra F E'⦄ (B : IntermediateField F E') (L' : Type ℓ₅) ⦃cL' : Coded L'⦄
+        ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄
+        ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E}
+        ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ {L' : Type ℓ₄} ⦃cL' : Coded L'⦄
+        ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algLK : Algebra L K⦄
+        ⦃domFA : IsDomain (A ⊗⟨ F ⟩ B)⦄
+        ⦃domFE : IsDomain (E ⊗⟨ F ⟩ K)⦄ (halg : IsAlgebraic F E ∨₁ IsAlgebraic F K)
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (A : IntermediateField F E) where
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (A : IntermediateField F E) {L : Type μ} ⦃cL : Coded L⦄
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
+        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ ⦃fdFE : FiniteDimensional F E⦄
+        ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ where
+        ⦃fL' : Field L'⦄ ⦃algFL' : Algebra F L'⦄ ⦃algL'E : Algebra L' E⦄
+        ⦃fL' : Field L'⦄ ⦃algFL' : Algebra F L'⦄ ⦃algL'E' : Algebra L' E'⦄
+        ⦃stF' : IsScalarTower F L' E'⦄ (f1 : ↥ A ≃ₐ⟨ F ⟩ ↥ B) (f2 : L ≃ₐ⟨ F ⟩ L')
+        ⦃stF' : IsScalarTower F L' E⦄
+        ⦃stF'' : IsScalarTower F L K⦄ ⦃algL'K : Algebra L' K⦄ ⦃stF''' : IsScalarTower F L' K⦄
+        ⦃stL' : IsScalarTower L' E K⦄
+      -- `A ⊔ B` is equal to the product of that of `A` and `B`.
+      -- `A ⊗⟨ F ⟩ B` is a field.
+      -- `A` and `B` are linearly disjoint.
+      -- `A` and `B` embed into with linearly disjoint images, then `A ⊗⟨ F ⟩ B` is a domain.
+      -- are linearly independent over `F`.
+      -- are linearly independent over `F`.
+      -- by algebra homomorphisms.
+      -- exists a field `E` that `A` and `B` embeds into with linearly disjoint images, then
+      -- If `A ⊗⟨ F ⟩ L` is a field, then `A` and `L` are linearly disjoint over `F`.
+      -- If `A` and `A` itself are linearly disjoint over `F`, then it is equal to `F`.
+      -- If `A` and `B` are field extensions of `F`, one of them is algebraic, such that there
+      -- If `A` and `B` are field extensions of `F`, there exists a field extension `E` of `F` that
+      -- If `A` and `B` are finite extensions of `F`,
+      -- If `A` and `B` are linearly disjoint over `F` and `A ⊔ B ≡ ⊤`, then the `finrank` of `E`
+      -- If `A` and `B` are linearly disjoint over `F` and `A ⊔ B ≡ ⊤`, then the `finrank` of `E`
+      -- If `A` and `B` are linearly disjoint over `F`, then the
+      -- If `A` and `B` are linearly disjoint over `F`, then the `finrank` of
+      -- If `A` and `B` are linearly disjoint over `F`, then their intersection is equal to `F`.
+      -- If `A` and `B` are linearly disjoint, `A'` and `B'` are contained in `A` and `B`,
+      -- If `A` and `B` are linearly disjoint, then `norm` and `algebra_map` commutes.
+      -- If `A` and `B` are linearly disjoint, then `trace` and `algebra_map` commutes.
+      -- If `A` and `B` are linearly disjoint, then any `F`-linearly independent family on `B`
+      -- If `A` and `B` are linearly disjoint, then for any `F`-linearly independent families
+      -- If `A` and `L` are linearly disjoint over `F` and one of them is algebraic,
+      -- If `A` and `L` are linearly disjoint over `F`, then `A ⊗⟨ F ⟩ L` is a domain.
+      -- If `A` and `L` are linearly disjoint, then for any `F`-linearly independent families
+      -- If `A` and `L` have coprime degree over `F`, then they are linearly disjoint.
+      -- If there are `F`-bases { u_i }, { v_j } of `A`, `B`, such that the products
+      -- If there are `F`-bases { u_i }, { v_j } of `A`, `L`, such that the products
+      -- If there exists an `F`-basis of `B` which remains linearly independent over `A`, then
+      -- Linear disjointness is symmetric.
+      -- Linear disjointness is symmetric.
+      -- Linear disjointness is symmetric.
+      -- Linear disjointness is symmetric.
+      -- Linear disjointness of an intermediate field with a tower of field embeddings is preserved
+      -- Linear disjointness of intermediate fields is preserved by algebra homomorphisms.
+      -- over `A` is equal to the `finrank` of `B` over `F`.
+      -- over `B` is equal to the `finrank` of `A` over `F`.
+      -- rank of `A ⊔ B` is equal to the product of that of `A` and `B`.
+      -- remains linearly independent over `A`.
+      -- respectively, then `A'` and `B'` are also linearly disjoint.
+      -- see `IntermediateField.LinearDisjoint.iff_inf-eq-bot`.
+      -- Similar to `of_le_right` but this is for abstract fields.
+      -- Similar to `of_le` but this is for abstract fields.
+      -- such that rank of `A ⊔ B` is equal to the product of the rank of `A` and `B`,
+      -- then `A ⊗⟨ F ⟩ L` is a field.
+      -- then `A` and `B` are linearly disjoint.
+      -- they are linearly disjoint as subalgebras.
+      -- This is actually an equivalence if A/F and B/F are finite dimensional, and A/F is Galois,
+      -- Two intermediate fields are linearly disjoint if and only if
+      -- { u_i * v_j } are linearly independent over `F`, then `A` and `B` are linearly disjoint.
+      -- { u_i * v_j } are linearly independent over `F`, then `A` and `L` are linearly disjoint.
+      -- { u_i }, { v_j } of `A`, `B`, the products { u_i * v_j }
+      -- { u_i }, { v_j } of `A`, `L`, the products { u_i * v_j }
+      adjoin, lift-bot, lift-inf, lift-sup, lift-top, subset-adjoin, top-to_subalgebra
+      adjoin-IntermediateField-to_subalgebra_of_IsAlgebraic, le-sup-to_subalgebra,
+      algebra', algebra_subtype_mem, is_scalar_tower_mid', lift-restrict, lift_inj,
+      algebra'-cast, algebra_subtype_mem-cast, copy, extend_scalars, lift, map, restrict_scalars,
+      algebra, equiv_of_eq, ext, inclusion, inclusion-Injective, to_algebra, to_comm_ring,
+      bijective, injective, refl, surjective, symm, to_alg_hom, to_alg_hom_apply, to_mul_equiv,
+      bot_right = (iff' {A = A}).1 (Subalgebra.LinearDisjoint.bot_right _)
+      comm = search symm
+      comm' = (symm', symm')
+      eq-bot_of_self {A} H = sym (inf_idem A) ∙ inf-eq-bot H
+      finite_dimensional_left, finrank-eq-finrank-Subalgebra
+      finite_dimensional_sup, finrank-top'
+      finrank-sup H = ap (DFunLike.coe Cardinal.to_nat) (rank-sup H) ∙ map-mul Cardinal.to_nat _ _
+      finrank_left_eq-finrank {A} {B} h₁ h₂ =
+      finrank_right_eq-finrank {A} {B} h₁ h₂ = finrank_left_eq-finrank (symm h₁) (sup_comm B A ∙ h₂)
+      fold h = h
+      iff A L = grind
+      iff' {A} {B} =
+      inf-eq-bot {A} H =
+      is_domain {L} {A} H =
+      is_domain' {fa} {fb} H =
+      IsField-of_IsAlgebraic {L} H halg =
+      IsField-of_IsAlgebraic' {A} {B} H halg =
+      LinearIndependent-mul {A} H ha hb =
+      LinearIndependent-mul' {L} {A} H ha hb =
+      LinearIndependent-right {A} H hb =
+      map {A} H f = (iff' {A = IntermediateField.map f A}).1 (
+      map' {L} {A} H K =
+      mem-range, mem-range_self, range, range-comp, range-comp-le-range
+      mem-to_subalgebra, restrict, restrict_alg_equiv, to_field, to_subalgebra-Injective
+      mod _ {A B : IntermediateField F E} ⦃galFE : IsGalois F (↥ A)⦄
+      mod _ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
+      mod _ {μ} {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B))
+      mod _ {μ} {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
+      mod _ {μ} {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
+      mod _ {μ} {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
+      mod _ {μ} {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
+      norm-algebra_map =
+      of_Basis-mul {A} {B} a b H =
+      of_Basis-mul' a b H = dec (
+      of_Basis_right {A} b H = (iff' {A = A}).1 (Subalgebra.LinearDisjoint.of_Basis_right _ _ b H)
+      of_finrank-Coprime {L} {A} H =
+      of_finrank-sup {A} {B} H = (iff' {A = A}).1 (
+      of_inf-eq-bot_aux :
+      of_inf-eq-bot_aux {A} {B} h₁ h₂ =
+      of_injective, of_injective_field, of_left_inverse
+      of_injective_apply, of_injective_field-Injective
+      of_IsField {L} {A} H =
+      of_le {A'} H hA hB = of_le_right {A = A'} (of_le_left H hA) hB
+      of_le' {A'} H hA L' = of_le_right' {A = A'} (of_le_left H hA) L'
+      of_le_left {L} H h =
+      of_le_right {A} H h = (iff' {A = A}).1 (
+      of_le_right' {L} {A} H L' =
+      pub bot_right : LinearDisjoint A (↥ (⊥ₒ {α = IntermediateField F E}))
+      pub comm : {A B : IntermediateField F E} → LinearDisjoint A (↥ B) ↔ LinearDisjoint B (↥ A)
+      pub comm' {μ ν} :
+      pub eq-bot_of_self : {A : IntermediateField F E} (H : LinearDisjoint A (↥ A)) → A ≡ ⊥ₒ
+      pub finrank-sup : {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B))
+      pub finrank_left_eq-finrank :
+      pub finrank_right_eq-finrank :
+      pub fold :
+      pub iff {μ} :
+      pub iff' : {A B : IntermediateField F E}
+      pub inf-eq-bot : {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B)) → A ⊓ B ≡ ⊥ₒ
+      pub is_domain {μ} :
+      pub is_domain' {μ ν} :
+      pub IsField-of_IsAlgebraic {μ} :
+      pub IsField-of_IsAlgebraic' {μ ν} :
+      pub LinearIndependent-mul {ℓ₃ ℓ₄} :
+      pub LinearIndependent-mul' {ℓ₃ ℓ₄ ℓ₅} :
+      pub LinearIndependent-right {μ} :
+      pub map {μ} :
+      pub map' {μ ν} :
+      pub norm-algebra_map :
+      pub of_Basis-mul {ℓ₃ ℓ₄} :
+      pub of_Basis-mul' {ℓ₃ ℓ₄ ℓ₅} :
+      pub of_Basis_right {μ} :
+      pub of_finrank-Coprime {μ} :
+      pub of_finrank-sup :
+      pub of_IsField {μ} :
+      pub of_le :
+      pub of_le' {μ ν} :
+      pub of_le_left {μ} :
+      pub of_le_right : {A B B' : IntermediateField F E} (H : LinearDisjoint A (↥ B)) (h : B' ≤ B)
+      pub of_le_right' {μ ν} :
+      pub rank-sup : {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B))
+      pub self_right : LinearDisjoint A F
+      pub symm : {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B)) → LinearDisjoint B (↥ A)
+      pub symm' {μ ν} :
+      pub trace-algebra_map :
+      pub «unfold» : (h : LinearDisjoint A L)
+      rank-sup {A} {B} H =
+      rank-sup-le
+      restrict_restrict_alg_equiv_map_hom-Injective, restrict_restrict_alg_equiv_map_hom-Surjective
+      self_right = (iff A F).1 (Subalgebra.LinearDisjoint.bot_right _)
+      sup-to_subalgebra_of_IsAlgebraic, sup-to_subalgebra_of_IsAlgebraic_right,
+      sup-to_subalgebra_of_left
+      symm {A} {B} H = (iff' {A = B}).1 (Subalgebra.LinearDisjoint.symm ((iff' {A = A}).0 H))
+      symm' {L} {L'} H = (iff (AlgHom.field_range (IsScalarTower.to_alg_hom F L' E)) L).1 (
+      to_comm_semiring, to_ring, to_semiring
+      trace-algebra_map =
+      trans
+      unfolding Algebra.gi copy gi Subalgebra.copy
+      unfolding Algebra.of_id IsScalarTower.to_alg_hom
+      unfolding Algebra.of_subsemiring-cast algebra'-cast algebra_subtype_mem-cast
+      unfolding Algebra.of_subsemiring-cast algebra'-cast algebra_subtype_mem-cast
+      unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
+      unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
+      unfolding AlgHom.comp DFunLike.coe IntermediateField.map IsScalarTower.to_alg_hom
+      unfolding AlgHom.comp DFunLike.coe IsScalarTower.to_alg_hom RingHomClass.to_ring_hom
+      unfolding AlgHom.field_range
+      unfolding AlgHom.field_range SetLike.coe ◌∈ᵖ◌
+      unfolding AlgHom.to_linear_map DFunLike.coe SetLike.coe ◌∈ᵖ◌
+      unfolding Bijectiveᵖ
+      unfolding DFunLike.coe
+      unfolding DFunLike.coe IntermediateField.map
+      unfolding DFunLike.coe IsScalarTower.to_alg_hom SetLike.coe Subsemiring.of_class
+      unfolding finrank
+      unfolding SetLike.coe ◌∈ᵖ◌
+      unfolding SetLike.coe ◌∈ᵖ◌
+      unfolding SetLike.coe ◌∈ᵖ◌
+      unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+      unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+      unfolding val SetLike.coe ◌∈ᵖ◌
+      unfolding val ◌∈ᵖ◌
+      val
+      where
+      where
+      «unfold» h = h
+      ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (A : IntermediateField F E) (L : Type μ) ⦃cL : Coded L⦄
+      ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ where
+    -- (`Subalgebra.LinearDisjoint`).
+    -- `E ⊗⟨ F ⟩ K` is a domain, then `E ⊗⟨ F ⟩ K` is also a field. It is a corollary of
+    -- `IntermediateField.sup-to_subalgebra_of_IsAlgebraic`.
+    -- `Subalgebra.LinearDisjoint.exists_Field_of_IsDomain_of_Injective` and
+    -- exists a field extension of `F` that `A` and `B` embed into with linearly disjoint images.
+    -- field extension of `F` that `A` and `B` embed into, their images are linearly disjoint.
+    -- If `A` and `B` are field extensions of `F`, such that `A ⊗⟨ F ⟩ B` is a domain, then there
+    -- If `A` and `B` are field extensions of `F`, such that `A ⊗⟨ F ⟩ B` is a field, then for any
+    -- If `A` and `L` are linearly disjoint, one of them is algebraic, then for any `B` and `L'`
+    -- If `A` is an intermediate field of E / F, and E / L / F is a field extension tower,
+    -- If `E` and `K` are field extensions of `F`, one of them is algebraic, such that
+    -- If for any field extension `K` of `F` that `A` and `B` embed into, their images are
+    -- isomorphic to `A` and `L` respectively, `B` and `L'` are also linearly disjoint.
+    -- Linear disjointness is preserved by algebra homomorphism.
+    -- linearly disjoint, then `A ⊗⟨ F ⟩ B` is a field. (In the proof we choose `K` to be the
+    -- quotient of `A ⊗⟨ F ⟩ B` by a maximal ideal.)
+    -- See `Algebra.TensorProduct.IsAlgebraic-of_IsField` for its converse (in an earlier file).
+    -- then `A` and `L` are linearly disjoint, if they are linearly disjoint as subalgebras of `E`
+    abbrev pub LinearDisjoint : Type 0
+    abbrev pub LinearDisjointᵖ : Ω
+    Add-coded, Coded, Div-coded, El, IntCast-coded, Inv-coded, Le-coded, Lt-coded, Max-coded,
     AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddGroupWithOne-to_add_group,
     AddMonoid-to_zero, AddMonoidWithOne-to_add_monoid, AddSubgroupClass-has_zsmul,
     AddSubgroupClass-sub, AddSubmonoidClass-has_nsmul, AddSubmonoidClass-to_add_comm_monoid,
+    algebras, basics, cardinals, commutative_algebra, direct_sums, domains, fields, finsupps,
     AlgEquiv-aut, AlgEquiv-coded, AlgEquiv-equiv_like, AlgEquiv-fun_like, AlgEquiv-fun_like-coe,
+    AlgEquiv-of_IsAlgebraic H B L' f1 f2 halg = of_IsField (
     AlgEquiv-ring_equiv_class, AlgEquiv-ring_hom_class, AlgHom-coded, AlgHom-fun_like-coe,
     AlgHom-to_ring_hom, Algebra, Algebra-id, Algebra-to_module, Algebra-to_smul, CommMagma-to_mul,
+    Append-coded, Dvd-coded, EmptyCollection-coded, HasSSubset-coded, HasSubset-coded, Insert-coded,
+    Bijectiveᵖ, BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
+    bot_left F E L =
     CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_comm_monoid,
     CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring,
+    CompleteLattice-to_bounded_order, CompleteLattice-to_conditionally_complete_lattice,
+    CompleteLattice-to_lattice, ConditionallyCompleteLattice-to_lattice, Injective, Nat-preorder,
     DistribMulAction-to_mul_action, DivInvMonoid-to_monoid, DivisionRing-to_div_inv_monoid,
     DivisionRing-to_division_semiring, DivisionRing-to_nn_rat_cast, DivisionRing-to_rat_cast,
     DivisionRing-to_ring, Field, Field-to_comm_ring, HasQuotient-Quotient-coded, Ideal,
+    exists_Field_of_IsDomain F A B =
+    FiniteDimensional-finite_dimensional_subalgebra
     Ideal-is_two_sided, Int-has_nat_cast, InvOneClass-to_inv,
+    Ideal-Quotient-comm_ring_to_ring, Ideal-Quotient-comm_semiring, Ideal-Quotient-one,
+    Ideal-Quotient-semiring, Ideal-has_quotient
+    Inter-coded, Membership-coded, Mod-coded, Pow-coded, Singleton-coded, Union-coded
+    IntermediateField, IntermediateField-has_module_subtype_mem, IntermediateField-is_scalar_tower,
+    IntermediateField-finite_dimensional_left, IntermediateField-finite_dimensional_right,
+    IntermediateField-is_algebraic_tower_bot
+    IntermediateField-module', IntermediateField-module_subtype_mem
+    IntermediateField.LinearDisjoint.basis_of_basis_right_apply)
+    IntermediateField.LinearDisjoint.iff_inf-eq-bot,
     IsCancelMulZero-to_is_right_cancel_mul_zero, IsDomain, IsField, IsField-mere, IsScalarTower,
+    IsField-of_forall F A B H =
+    IsField-of_IsAlgebraic F E K halg =
     IsScalarTower-to_smul_comm_class, LinearMap-fun_like-coe, Module-to_distrib_mul_action,
+    lattices, monoid_homs, ring_homs, sets, subrings
+    le-sup_right, le_antisymm, le_trans, ne_of_gt, not_imp_not, sup_comm, ⊤, ⊥ₒ, ◌∘◌
+    LinearDisjoint = El LinearDisjointᵖ
+    LinearDisjointᵖ =
+    map'' {F} {E} {L} {L'} H K = (iff (AlgHom.field_range (IsScalarTower.to_alg_hom F L K)) L').1 (
+    Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded, SDiff-coded, SMul-coded,
+    mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+    mod _ {ℓ₁ ℓ₂} {F : Type ℓ₁} ⦃cF : Coded F⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+    Module-FaithfullyFlat-l_tensor_nontrivial, Module-FaithfullyFlat-of_nontrivial_of_free,
+    Module-FaithfullyFlat-to_flat
     Monoid-to_mul, Monoid-to_mul_one_class, Monoid-to_one, MonoidHomClass-to_mul_hom_class,
+    mul_right_inj', one-mul, ◌→ₐ⟨◌⟩◌, ◌≃+◌, ◌≃ₐ⟨◌⟩◌, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
     Nat-comm_semiring, Nat-has_mul, Nat-is_cancel_mul_zero, Nat-mul_zero_class,
     Nat-mul_zero_one_class, NegMemClass-neg, NegZeroClass-to_neg, NnRat-smul_division_semiring,
     NonAssocCommRing-to_non_assoc_ring, NonAssocSemiring-to_mul_zero_one_class,
     NonAssocSemiring-to_non_unital_non_assoc_semiring,
     NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
     NonUnitalNonAssocSemiring-to_distrib, Rat-smul_division_ring, Ring-to_add_comm_group,
-    Ring-to_int_cast, Semifield-to_comm_semiring, Semiring, Semiring-to_add_comm_monoid,
-    Semiring-to_nat_cast, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_sub_neg_monoid,
-    SubgroupClass-has_zpow, Submodule-has_bot, TensorProduct-coded, TensorProduct-is_scalar_tower,
-    TensorProduct-is_scalar_tower_left, algebra_map, map-add, map-mul, mul-one, mul_comm,
-    mul_right_inj', one-mul, ◌→ₐ⟨◌⟩◌, ◌≃+◌, ◌≃ₐ⟨◌⟩◌, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌
-from mathlib.Prelude.Base use
-    Add-coded, Coded, Div-coded, El, IntCast-coded, Inv-coded, Le-coded, Lt-coded, Max-coded,
-    Min-coded, Mul-coded, NatCast-coded, Neg-coded, OfNat-coded, One-coded, SDiff-coded, SMul-coded,
-    Sub-coded, U, VAdd-coded, Zero-coded, ap, ap₂, dec, fun_ext⁻, iff_by, in_and, in_eq, obtain,
     obtain₂, obtain₃, or_inl, or_inr, refl, subst, sym, witness₂, witness₃, Ω, ℕ, ↔_mp, ↔_mpr, ∃,
-    ∃_congr, ∃₄, 𝟙, ↥◌, ◌*◌, ◌+◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌,
-    ◌⊔◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    Bijectiveᵖ, BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    CompleteLattice-to_bounded_order, CompleteLattice-to_conditionally_complete_lattice,
-    CompleteLattice-to_lattice, ConditionallyCompleteLattice-to_lattice, Injective, Nat-preorder,
+    of_IsField' H fa fb = (iff' {A = AlgHom.field_range fa}).1 (
     OrderBot-to_bot, OrderTop-to_top, SemilatticeInf-to_min, ge_of_eq, id, inf_idem, le-sup_left,
-    le-sup_right, le_antisymm, le_trans, ne_of_gt, not_imp_not, sup_comm, ⊤, ⊥ₒ, ◌∘◌
-from mathlib.RingTheory.Algebraic.Defs use Algebra-IsAlgebraic-encodes
-from mathlib.RingTheory.Algebraic.Integral use Algebra-IsAlgebraic-of_finite
-from mathlib.RingTheory.Flat.FaithfullyFlat.Basic use
-    Module-FaithfullyFlat-l_tensor_nontrivial, Module-FaithfullyFlat-of_nontrivial_of_free,
-    Module-FaithfullyFlat-to_flat
-from mathlib.RingTheory.Ideal.Quotient.Basic use Ideal-Quotient-field
-from mathlib.RingTheory.Ideal.Quotient.Defs use
-    Ideal-Quotient-comm_ring_to_ring, Ideal-Quotient-comm_semiring, Ideal-Quotient-one,
-    Ideal-Quotient-semiring, Ideal-has_quotient
-use std.Logic.Iff
-use std.Logic.Or
-mod AlgEquiv where
-  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use
-      bijective, injective, refl, surjective, symm, to_alg_hom, to_alg_hom_apply, to_mul_equiv,
-      trans
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgEquiv use
-      of_injective_apply, of_injective_field-Injective
-  pub from mathlib.RingTheory.Algebraic.Basic.AlgEquiv use IsAlgebraic-iff
-  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use to_linear_equiv
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgEquiv use
-      of_injective, of_injective_field, of_left_inverse
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp_apply, ext
-  pub from mathlib.Algebra.Algebra.NonUnitalHom.AlgHom use add_hom_class, mul_hom_class
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use
-      mem-range, mem-range_self, range, range-comp, range-comp-le-range
-  pub from mathlib.FieldTheory.IntermediateField.Basic.AlgHom use field_range-to_subalgebra
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, to_linear_map
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use cod_restrict
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.AlgHom use field_range
-
-pub mod Algebra where
-  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def, to_module
-  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, adjoin-to_subsemiring
-  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
-  pub from mathlib.RingTheory.Norm.Defs.Algebra use norm
-  pub from mathlib.RingTheory.Trace.Defs.Algebra use trace
-  unfoldable pub from mathlib.Algebra.Algebra.BasicCasts.Algebra use of_subsemiring-cast
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Algebra use cast_subalgebra_hom
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use gi
-
-  pub mod IsAlgebraic where
+    pub AlgEquiv-of_IsAlgebraic {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    pub bot_left {ℓ κ μ} :
+    pub exists_Field_of_IsDomain {ℓ κ μ} :
+    pub from mathlib.Core.Core.Or use symm
+    pub from mathlib.LinearAlgebra.Basis.VectorSpace.Module.Free use of_division_ring
     pub from mathlib.RingTheory.Algebraic.Integral.Algebra.IsAlgebraic use of_finite
-
-  pub mod TensorProduct where
-    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
-        include_left, include_left_apply, include_right, include_right_apply, tmul-mul-tmul
-    pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
-        congr, congr_apply, map-tmul
-
-mod Cardinal where
-  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift, lift-id
-  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift-mul
-  pub from mathlib.SetTheory.Cardinal.ToNat.Cardinal use to_nat
-
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-
-mod Field where
-  pub from mathlib.Algebra.Field.Defs.Field use to_division_ring, to_semifield
-  pub from mathlib.Algebra.Field.IsField.Field use to_is_field
-
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal, exists_IsMaximal
-  pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use mk-ker
-
-  pub mod Quotient where
+    pub from mathlib.RingTheory.Flat.Basic.Module.Flat use of_free
     pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use mk
     pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use mkₐ, mkₐ-eq-mk
-
-pub mod IntermediateField where
-  pub from mathlib.FieldTheory.Galois.Basic.IntermediateField use
-      restrict_restrict_alg_equiv_map_hom-Injective, restrict_restrict_alg_equiv_map_hom-Surjective
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra.IntermediateField use
-      adjoin-IntermediateField-to_subalgebra_of_IsAlgebraic, le-sup-to_subalgebra,
-      sup-to_subalgebra_of_IsAlgebraic, sup-to_subalgebra_of_IsAlgebraic_right,
-      sup-to_subalgebra_of_left
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField use
-      finite_dimensional_sup, finrank-top'
-  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
-      adjoin, lift-bot, lift-inf, lift-sup, lift-top, subset-adjoin, top-to_subalgebra
-  pub from mathlib.FieldTheory.IntermediateField.Algebraic.IntermediateField use
-      finite_dimensional_left, finrank-eq-finrank-Subalgebra
-  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra', algebra_subtype_mem, is_scalar_tower_mid', lift-restrict, lift_inj,
-      mem-to_subalgebra, restrict, restrict_alg_equiv, to_field, to_subalgebra-Injective
-  pub from mathlib.RingTheory.AlgebraicIndependent.RankAndCardinality.IntermediateField use
-      rank-sup-le
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use gi
-  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
-      algebra'-cast, algebra_subtype_mem-cast, copy, extend_scalars, lift, map, restrict_scalars,
-      val
-
-mod IsScalarTower where
+    pub from mathlib.RingTheory.LinearDisjoint.Subalgebra.LinearDisjoint use
+    pub from mathlib.RingTheory.TensorProduct.Basic.Algebra.TensorProduct use
+    pub from mathlib.RingTheory.TensorProduct.Maps.Algebra.TensorProduct use
+    pub IsField-of_forall {ℓ κ μ} :
+    pub IsField-of_IsAlgebraic {ℓ κ μ} :
+    pub map'' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+    pub of_IsField' {ℓ κ μ ν} :
+    Ring-to_int_cast, Semifield-to_comm_semiring, Semiring, Semiring-to_add_comm_monoid,
+    Semiring-to_nat_cast, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_sub_neg_monoid,
+    Sub-coded, U, VAdd-coded, Zero-coded, ap, ap₂, dec, fun_ext⁻, iff_by, in_and, in_eq, obtain,
+    Subalgebra, Subalgebra-algebra, Subalgebra-coded, Subalgebra-is_scalar_tower_subtype_mem,
+    Subalgebra-module_left, Subalgebra-set_like, Subalgebra-set_like-coe, Subalgebra-set_like-sort,
+    Subalgebra-subsemiring_class, Subalgebra-to_algebra, Subalgebra-to_comm_ring,
+    Subalgebra-to_comm_semiring, Subalgebra-to_ring, Subalgebra-to_semiring
+    Subfield-coded, Subfield-set_like, Subfield-set_like-sort, Subfield-subfield_class,
+    SubfieldClass-has_nn_rat_cast, SubfieldClass-has_rat_cast, SubfieldClass-has_smul_nn_rat,
+    SubfieldClass-has_smul_rat, SubfieldClass-to_division_ring, SubfieldClass-to_inv_mem_class,
+    SubfieldClass-to_subgroup_class
+    SubgroupClass-has_zpow, Submodule-has_bot, TensorProduct-coded, TensorProduct-is_scalar_tower,
+    TensorProduct-is_scalar_tower_left, algebra_map, map-add, map-mul, mul-one, mul_comm,
+    unfolding AlgHom.comp DFunLike.coe IsScalarTower.to_alg_hom RingHomClass.to_ring_hom
+    unfolding AlgHom.field_range
+    unfolding AlgHom.field_range DFunLike.coe
+    unfolding AlgHom.field_range SetLike.coe ◌∈ᵖ◌
+    ∃_congr, ∃₄, 𝟙, ↥◌, ◌*◌, ◌+◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∨₁◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌,
+    ◌⊔◌, ⟦◌⟧, ⟨◌⟩
+  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
+  pub from mathlib.Algebra.Algebra.Defs.Algebra use smul_def, to_module
+  pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp_apply, ext
   pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom_apply
+  pub from mathlib.Algebra.Algebra.NonUnitalHom.AlgHom use add_hom_class, mul_hom_class
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgEquiv use
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use
+  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
+  pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use adjoin, adjoin-to_subsemiring
   pub from mathlib.Algebra.Algebra.Tower.IsScalarTower use algebra_map_apply
-  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use left
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom
-
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearEquiv use ker
-  pub from mathlib.LinearAlgebra.Dimension.Basic.LinearEquiv use lift-rank-eq
-  pub from mathlib.LinearAlgebra.Dimension.Finrank.LinearEquiv use finrank-eq
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-
-mod Module where
-  pub from mathlib.LinearAlgebra.Dimension.Basic.Module use rank
-  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos
-  pub from mathlib.LinearAlgebra.Dimension.Free.Module use finrank-mul-finrank
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-
-  pub mod Flat where
-    pub from mathlib.RingTheory.Flat.Basic.Module.Flat use of_free
-
-  pub mod Free where
-    pub from mathlib.LinearAlgebra.Basis.VectorSpace.Module.Free use of_division_ring
-
-mod MulEquiv where
-  pub from mathlib.Algebra.Field.Equiv.MulEquiv use is_field
-  pub from mathlib.Algebra.Ring.Equiv.MulEquiv use is_domain
-
-mod Nat where
   pub from mathlib.Algebra.Arithmetic.NatCoprime use Coprime
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card_congr
-
-mod Ring where
+  pub from mathlib.Algebra.Field.Defs.Field use to_division_ring, to_semifield
+  pub from mathlib.Algebra.Field.Equiv.MulEquiv use is_field
+  pub from mathlib.Algebra.Field.IsField.Field use to_is_field
+  pub from mathlib.Algebra.Group.Action.Defs.IsScalarTower use left
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearEquiv use ker
   pub from mathlib.Algebra.Ring.Defs.Ring use to_add_comm_group
-  pub from mathlib.RingTheory.Ideal.Basic.Ring use ne-bot_of_IsMaximal_of_not-IsField
-
-mod RingEquiv where
+  pub from mathlib.Algebra.Ring.Equiv.MulEquiv use is_domain
   pub from mathlib.Algebra.Ring.Equiv.RingEquiv use to_add_equiv
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingEquiv use subsemiring_congr
-
-mod RingHom where
-  pub from mathlib.RingTheory.Ideal.Maps.RingHom use Injective-iff_ker-eq-bot
-  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
-
-mod Set where
+  pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use closure
   pub from mathlib.Data.Set.Basic.Set use union_comm
   pub from mathlib.Data.Set.Defs.Set use ext, union
   pub from mathlib.Data.Set.Operations.Set use mem-range, range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
-
-mod Subalgebra where
-  pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use
-      algebra, equiv_of_eq, ext, inclusion, inclusion-Injective, to_algebra, to_comm_ring,
-      to_comm_semiring, to_ring, to_semiring
+  pub from mathlib.FieldTheory.Galois.Basic.IntermediateField use
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Algebra.IntermediateField use
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.IntermediateField use
+  pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use
+  pub from mathlib.FieldTheory.IntermediateField.Algebraic.IntermediateField use
+  pub from mathlib.FieldTheory.IntermediateField.Basic.AlgHom use field_range-to_subalgebra
+  pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
+  pub from mathlib.LinearAlgebra.Dimension.Basic.LinearEquiv use lift-rank-eq
+  pub from mathlib.LinearAlgebra.Dimension.Basic.Module use rank
+  pub from mathlib.LinearAlgebra.Dimension.Finite.Module use finrank-pos
+  pub from mathlib.LinearAlgebra.Dimension.Finrank.LinearEquiv use finrank-eq
+  pub from mathlib.LinearAlgebra.Dimension.Free.Module use finrank-mul-finrank
   pub from mathlib.LinearAlgebra.TensorProduct.Subalgebra.Subalgebra use mul_map, mul_map-tmul
+  pub from mathlib.Logic.Equiv.Defs.Equiv use of_bijective
+  pub from mathlib.RingTheory.Algebraic.Basic.AlgEquiv use IsAlgebraic-iff
+  pub from mathlib.RingTheory.Algebraic.Defs.Algebra use IsAlgebraic
+  pub from mathlib.RingTheory.AlgebraicIndependent.RankAndCardinality.IntermediateField use
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+  pub from mathlib.RingTheory.Ideal.Basic.Ring use ne-bot_of_IsMaximal_of_not-IsField
+  pub from mathlib.RingTheory.Ideal.Maps.RingHom use Injective-iff_ker-eq-bot
+  pub from mathlib.RingTheory.Ideal.Maximal.Ideal use IsMaximal, exists_IsMaximal
+  pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use mk-ker
   pub from mathlib.RingTheory.LinearDisjoint.Subalgebra use LinearDisjoint, LinearDisjointᵖ
-  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use copy, val
-
+  pub from mathlib.RingTheory.Norm.Defs.Algebra use norm
+  pub from mathlib.RingTheory.SimpleRing.Basic.RingHom use injective
+  pub from mathlib.RingTheory.Trace.Defs.Algebra use trace
+  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift, lift-id
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use card_congr
+  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift-mul
+  pub from mathlib.SetTheory.Cardinal.ToNat.Cardinal use to_nat
+  pub mod Flat where
+  pub mod Free where
+  pub mod IsAlgebraic where
   pub mod LinearDisjoint where
-    pub from mathlib.RingTheory.LinearDisjoint.Subalgebra.LinearDisjoint use
-        IsDomain-of_Injective, LinearIndependent-left_of_Flat, LinearIndependent-mul_of_Flat_left,
-        LinearIndependent-right_of_Flat, adjoin-rank-eq-rank_left, adjoin-rank-eq-rank_right,
-        algebra_map-basis_of_basis_right-repr_apply, algebra_map-basis_of_basis_right_apply,
-        basis_of_basis_left, basis_of_basis_left-repr_apply, basis_of_basis_left_apply,
-        basis_of_basis_right, bot_left, bot_right, exists_Field_of_IsDomain_of_Injective,
-        iff_Injective, inf-eq-bot, is_domain, map, mul_map, norm-algebra_map, of_Basis-mul,
-        of_Basis_left, of_Basis_right, of_IsField, of_finrank-Coprime_of_Free,
-        of_finrank-sup_of_Free, of_le_left_of_Flat, of_le_right_of_Flat, rank-sup_of_Free, symm,
-        trace-algebra_map
-
-mod Subsemiring where
-  pub from mathlib.Algebra.Ring.Subsemiring.Basic.Subsemiring use closure
-  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use of_class, subtype
-
-mod Root where
+  pub mod LinearDisjoint where
+  pub mod LinearDisjoint where
   pub mod Or where
-    pub from mathlib.Core.Core.Or use symm
-
-pub mod IntermediateField where
-  mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-      ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (A : IntermediateField F E) (L : Type μ) ⦃cL : Coded L⦄
-      ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ where
-    abbrev pub LinearDisjointᵖ : Ω
-    LinearDisjointᵖ =
-        Subalgebra.LinearDisjointᵖ A.to_subalgebra (AlgHom.range (IsScalarTower.to_alg_hom F L E))
-
-    -- If `A` is an intermediate field of E / F, and E / L / F is a field extension tower,
-    -- then `A` and `L` are linearly disjoint, if they are linearly disjoint as subalgebras of `E`
-    -- (`Subalgebra.LinearDisjoint`).
-    abbrev pub LinearDisjoint : Type 0
-    LinearDisjoint = El LinearDisjointᵖ
-
-  pub mod LinearDisjoint where
-    mod _ {ℓ κ μ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (A : IntermediateField F E) {L : Type μ} ⦃cL : Coded L⦄
-        ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ where
-      pub fold :
-          (h : Subalgebra.LinearDisjoint A.to_subalgebra
-            (AlgHom.range (IsScalarTower.to_alg_hom F L E)))
-          → LinearDisjoint A L
-      fold h = h
-
-      pub «unfold» : (h : LinearDisjoint A L)
-          → Subalgebra.LinearDisjoint A.to_subalgebra
-              (AlgHom.range (IsScalarTower.to_alg_hom F L E))
-      «unfold» h = h
-
-    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
-      pub iff {μ} :
-          (A : IntermediateField F E) (L : Type μ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄
-          ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄
-          → LinearDisjoint A L
-            ↔ Subalgebra.LinearDisjoint A.to_subalgebra
-                (AlgHom.range (IsScalarTower.to_alg_hom F L E))
-      iff A L = grind
-
-      -- Two intermediate fields are linearly disjoint if and only if
-      -- they are linearly disjoint as subalgebras.
-      pub iff' : {A B : IntermediateField F E}
-          → LinearDisjoint A (↥ B) ↔ Subalgebra.LinearDisjoint A.to_subalgebra B.to_subalgebra
-      unfolding DFunLike.coe IsScalarTower.to_alg_hom SetLike.coe Subsemiring.of_class
-          Subsemiring.subtype ◌∈ᵖ◌
-      iff' {A} {B} =
-          let instance l = to_field B in
-          let instance a = algebra' B in
-          let instance a' = algebra_subtype_mem B in
-          let s =
-            IsScalarTower.to_alg_hom F (↥ B) E ⦃sS = (Field.to_semifield ⦃fK = l⦄).to_comm_semiring⦄
-              ⦃algRS = a⦄ ⦃algSA = a'⦄ ⦃stR = is_scalar_tower_mid' B⦄ in
-          let e : AlgHom.range ⦃sA = _⦄ ⦃algRA = _⦄ s ≡ B.to_subalgebra = Subalgebra.ext λ x.
-            (λ h.
-                obtain ((AlgHom.mem-range ⦃sA = _⦄ ⦃algRA = _⦄ s).0 h)
-                  λ y hy. subst (λ z. z ∈ B.to_subalgebra) hy ((mem-to_subalgebra B y.0).1 y.1),
-              λ h.
-                (AlgHom.mem-range ⦃sA = _⦄ ⦃algRA = _⦄ s).1
-                  (∣ ((x, (mem-to_subalgebra B x).0 h), refl) ∣₁)) in
-          Iff.trans (iff A (↥ B) ⦃fL = l⦄ ⦃algFL = a⦄ ⦃algLE = a'⦄ ⦃stF = is_scalar_tower_mid' B⦄)
-            (iff_by (ap (Subalgebra.LinearDisjointᵖ A.to_subalgebra) e))
-
-      -- Linear disjointness is symmetric.
-      pub symm : {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B)) → LinearDisjoint B (↥ A)
-      symm {A} {B} H = (iff' {A = B}).1 (Subalgebra.LinearDisjoint.symm ((iff' {A = A}).0 H))
-
-      -- Linear disjointness is symmetric.
-      pub comm : {A B : IntermediateField F E} → LinearDisjoint A (↥ B) ↔ LinearDisjoint B (↥ A)
-      comm = search symm
-
-      -- Linear disjointness is symmetric.
-      pub symm' {μ ν} :
-          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {L' : Type ν} ⦃cL' : Coded L'⦄ ⦃fL' : Field L'⦄
-          ⦃algFL' : Algebra F L'⦄ ⦃algL'E : Algebra L' E⦄ ⦃stF' : IsScalarTower F L' E⦄
-          (H : LinearDisjoint (AlgHom.field_range (IsScalarTower.to_alg_hom F L E)) L')
-          → LinearDisjoint (AlgHom.field_range (IsScalarTower.to_alg_hom F L' E)) L
-      unfolding AlgHom.field_range
-      symm' {L} {L'} H = (iff (AlgHom.field_range (IsScalarTower.to_alg_hom F L' E)) L).1 (
-          Subalgebra.LinearDisjoint.symm
-            ((iff (AlgHom.field_range (IsScalarTower.to_alg_hom F L E)) L').0 H))
-
-      -- Linear disjointness is symmetric.
-      pub comm' {μ ν} :
-          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {L' : Type ν} ⦃cL' : Coded L'⦄ ⦃fL' : Field L'⦄
-          ⦃algFL' : Algebra F L'⦄ ⦃algL'E : Algebra L' E⦄ ⦃stF' : IsScalarTower F L' E⦄
-          → LinearDisjoint (AlgHom.field_range (IsScalarTower.to_alg_hom F L E)) L'
-            ↔ LinearDisjoint (AlgHom.field_range (IsScalarTower.to_alg_hom F L' E)) L
-      comm' = (symm', symm')
-
-    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
-      -- Linear disjointness of intermediate fields is preserved by algebra homomorphisms.
-      pub map {μ} :
-          {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B)) {K : Type μ} ⦃cK : Coded K⦄
-          ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ (f : E →ₐ⟨ F ⟩ K)
-          → LinearDisjoint (IntermediateField.map f A) (↥ (IntermediateField.map f B))
-      unfolding DFunLike.coe IntermediateField.map
-      map {A} H f = (iff' {A = IntermediateField.map f A}).1 (
-          Subalgebra.LinearDisjoint.map ((iff' {A = A}).0 H) f
-            (Injective.fold (Injective.unfold (RingHom.injective f.to_ring_hom))))
-
-      -- Linear disjointness of an intermediate field with a tower of field embeddings is preserved
-      -- by algebra homomorphisms.
-      pub map' {μ ν} :
-          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : LinearDisjoint A L)
-          (K : Type ν) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algLK : Algebra L K⦄
-          ⦃stF' : IsScalarTower F L K⦄ ⦃algEK : Algebra E K⦄ ⦃stF'' : IsScalarTower F E K⦄
-          ⦃stL : IsScalarTower L E K⦄
-          → LinearDisjoint (IntermediateField.map (IsScalarTower.to_alg_hom F E K) A) L
-      unfolding AlgHom.comp DFunLike.coe IntermediateField.map IsScalarTower.to_alg_hom
-          RingHomClass.to_ring_hom
-      map' {L} {A} H K =
-          let this =
-            Subalgebra.LinearDisjoint.map {A = A.to_subalgebra}
-              {B = AlgHom.range (IsScalarTower.to_alg_hom F L E)} H (IsScalarTower.to_alg_hom F E K)
-              (RingHom.injective (IsScalarTower.to_alg_hom F E K).to_ring_hom) in
-          simp
-            (AlgHom.ext {R = F} {φ₁ = IsScalarTower.to_alg_hom F L K}
-              {φ₂ = AlgHom.comp (IsScalarTower.to_alg_hom F E K) (IsScalarTower.to_alg_hom F L E)}
-              (IsScalarTower.algebra_map_apply L E K))
-            (rw (← AlgHom.range-comp) at this)
-
-    -- Linear disjointness is preserved by algebra homomorphism.
-    pub map'' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {F : Type ℓ₁} ⦃cF : Coded F⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-        ⦃algFE : Algebra F E⦄ {L : Type ℓ₃} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
-        ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ {L' : Type ℓ₄} ⦃cL' : Coded L'⦄
-        ⦃fL' : Field L'⦄ ⦃algFL' : Algebra F L'⦄ ⦃algL'E : Algebra L' E⦄
-        ⦃stF' : IsScalarTower F L' E⦄
-        (H : LinearDisjoint (AlgHom.field_range (IsScalarTower.to_alg_hom F L E)) L') (K : Type ℓ₅)
-        ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄ ⦃algLK : Algebra L K⦄
-        ⦃stF'' : IsScalarTower F L K⦄ ⦃algL'K : Algebra L' K⦄ ⦃stF''' : IsScalarTower F L' K⦄
-        ⦃algEK : Algebra E K⦄ ⦃stF'''' : IsScalarTower F E K⦄ ⦃stL : IsScalarTower L E K⦄
-        ⦃stL' : IsScalarTower L' E K⦄
-        → LinearDisjoint (AlgHom.field_range (IsScalarTower.to_alg_hom F L K)) L'
-    unfolding AlgHom.comp DFunLike.coe IsScalarTower.to_alg_hom RingHomClass.to_ring_hom
-    map'' {F} {E} {L} {L'} H K = (iff (AlgHom.field_range (IsScalarTower.to_alg_hom F L K)) L').1 (
-        rw (AlgHom.field_range-to_subalgebra, ← e₁, ← e₂, AlgHom.range-comp, AlgHom.range-comp)
-          (rw AlgHom.field_range-to_subalgebra at (
-            Subalgebra.LinearDisjoint.map
-              ((iff (AlgHom.field_range (IsScalarTower.to_alg_hom F L E)) L').0 H)
-              (IsScalarTower.to_alg_hom F E K) (RingHom.injective (algebra_map E K)))))
-      where
-        e₁ :
-            AlgHom.comp (IsScalarTower.to_alg_hom F E K) (IsScalarTower.to_alg_hom F L E)
-            ≡ IsScalarTower.to_alg_hom F L K
-        e₁ = AlgHom.ext λ x. sym (IsScalarTower.algebra_map_apply L E K x)
-
-        e₂ :
-            AlgHom.comp (IsScalarTower.to_alg_hom F E K) (IsScalarTower.to_alg_hom F L' E)
-            ≡ IsScalarTower.to_alg_hom F L' K
-        e₂ = AlgHom.ext λ x. sym (IsScalarTower.algebra_map_apply L' E K x)
-
-    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ (A : IntermediateField F E) where
-      pub self_right : LinearDisjoint A F
-      unfolding Algebra.of_id IsScalarTower.to_alg_hom
-      self_right = (iff A F).1 (Subalgebra.LinearDisjoint.bot_right _)
-
-      pub bot_right : LinearDisjoint A (↥ (⊥ₒ {α = IntermediateField F E}))
-      bot_right = (iff' {A = A}).1 (Subalgebra.LinearDisjoint.bot_right _)
-
-    pub bot_left {ℓ κ μ} :
-        (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-        ⦃algFE : Algebra F E⦄ (L : Type μ) ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
-        ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄
-        → LinearDisjoint {F = F} {E = E} ⊥ₒ L
-    bot_left F E L =
-        Subalgebra.LinearDisjoint.bot_left (AlgHom.range (IsScalarTower.to_alg_hom F L E))
-
-    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
-      mod _ {μ} {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
-          ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ where
-        -- If `A` and `L` are linearly disjoint, then any `F`-linearly independent family on `A`
-        -- remains linearly independent over `L`.
-        pub LinearIndependent-left {ν} :
-            {A : IntermediateField F E} (H : LinearDisjoint A L) {ι : Type ν} ⦃cι : Coded ι⦄
-            {a : ι → ↥ A} (ha : LinearIndependent F a)
-            → LinearIndependent L (⟦ val A ⟧ ∘ a)
-        unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
-            AlgHom.cod_restrict DFunLike.coe val IsScalarTower.to_alg_hom RingHomClass.to_ring_hom
-            SetLike.coe ◌∈ᵖ◌
-        LinearIndependent-left H ha =
-            LinearIndependent.map_of_injective_injective
-              ⦃rR = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄ ⦃modRM = _⦄
-              (Subalgebra.LinearDisjoint.LinearIndependent-left_of_Flat H
-                ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
-                  ⦃freeRM = Module.Free.of_division_ring F _
-                    ⦃gV = Ring.to_add_comm_group
-                      ⦃i = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄⦄
-                    ⦃modKV = _⦄⦄⦄
-                ha)
-              ⟦ AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E) ⟧ (AddMonoidHom.id E)
-              (λ r h. (map-eq-zero (algebra_map L E)).0 (ap (λ x. x.0) h)) (λ m h. h)
-              λ r m. refl ∙ sym (Algebra.smul_def r m)
-
-        -- If there exists an `F`-basis of `A` which remains linearly independent over `L`, then
-        -- `A` and `L` are linearly disjoint.
-        pub of_Basis_left {ν} :
-            {ι : Type ν} ⦃cι : Coded ι⦄ {A : IntermediateField F E} (a : Basis ι F (↥ A))
-            (H : LinearIndependent L (⟦ val A ⟧ ∘ ⟦ a ⟧ᵇ))
-            → LinearDisjoint A L
-        unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
-            AlgHom.cod_restrict DFunLike.coe val IsScalarTower.to_alg_hom RingHomClass.to_ring_hom
-            SetLike.coe ◌∈ᵖ◌
-        of_Basis_left {A} a H =
-            let f = AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E) in
-            Subalgebra.LinearDisjoint.of_Basis_left A.to_subalgebra
-              (AlgHom.range (IsScalarTower.to_alg_hom F L E)) a
-              (LinearIndependent.map_of_Surjective_injective ⦃sR' = _⦄ ⦃modR'M' = _⦄ H ⟦ f ⟧
-                (AddMonoidHom.id E) (AlgEquiv.surjective ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄ f) (λ m h. h)
-                Algebra.smul_def)
-
-      -- If `A` and `B` are linearly disjoint, then any `F`-linearly independent family on `B`
-      -- remains linearly independent over `A`.
-      pub LinearIndependent-right {μ} :
-          {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B)) {ι : Type μ} ⦃cι : Coded ι⦄
-          {b : ι → ↥ B} (hb : LinearIndependent F b)
-          → LinearIndependent (↥ A) (⟦ val B ⟧ ∘ b)
-      unfolding val ◌∈ᵖ◌
-      LinearIndependent-right {A} H hb =
-          Subalgebra.LinearDisjoint.LinearIndependent-right_of_Flat ((iff' {A = A}).0 H)
-            ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
-              ⦃freeRM = Module.Free.of_division_ring F (↥ A.to_subalgebra)
-                ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄⦄
-            hb
-
-      mod _ {μ} {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B))
-          (H' : A.to_subalgebra ⊔ B.to_subalgebra ≐ ⊤) {ι : Type μ} ⦃cι : Coded ι⦄ where
-        -- If `A` and `B` are linearly disjoint and such that
-        -- `A.to_subalgebra ⊔ B.to_subalgebra ≡ ⊤`, then any `F`-basis of `B` is also an `A`-basis
-        -- of `E`. Note that the condition `A.to_subalgebra ⊔ B.to_subalgebra ≡ ⊤` is equivalent to
-        -- `A ⊔ B ≡ ⊤` in many cases, see `IntermediateField.sup-to_subalgebra_of_IsAlgebraic_right`
-        -- and similar results.
-        unfoldable pub basis_of_basis_right : (b : Basis ι F (↥ B)) → Basis ι (↥ A) E
-        unfolding SetLike.coe ◌∈ᵖ◌
-        basis_of_basis_right b =
-            Subalgebra.LinearDisjoint.basis_of_basis_right {A = A.to_subalgebra}
-              {B = B.to_subalgebra} (↔_mp (iff' ⦃algFE = algFE⦄ {A = A} {B = B}) H) H' b
-
-        pub basis_of_basis_right_apply : (b : Basis ι F (↥ B)) (i : ι)
-            → ⟦ basis_of_basis_right b ⟧ᵇ i ≡ ⟦ algebra_map (↥ B) E ⟧ (⟦ b ⟧ᵇ i)
-        unfolding basis_of_basis_right Subsemiring.of_class
-        basis_of_basis_right_apply b i =
-            Subalgebra.LinearDisjoint.algebra_map-basis_of_basis_right_apply
-              ((iff' ⦃algFE = algFE⦄ {A = A} {B = B}).0 H) H' b i
-
-        pub algebra_map-basis_of_basis_right-repr_apply : (b : Basis ι F (↥ B)) (x : ↥ B) (i : ι)
-            → ⟦ algebra_map (↥ A) E ⟧ (⟦ ⟦ (basis_of_basis_right b).repr ⟧ x.0 ⟧ i)
-              ≡ ⟦ algebra_map F E ⟧ (⟦ ⟦ b.repr ⟧ x ⟧ i)
-        unfolding basis_of_basis_right Subsemiring.of_class
-        algebra_map-basis_of_basis_right-repr_apply b x i =
-            Subalgebra.LinearDisjoint.algebra_map-basis_of_basis_right-repr_apply
-              {A = A.to_subalgebra} {B = B.to_subalgebra}
-              (↔_mp (iff' ⦃algFE = algFE⦄ {A = A} {B = B}) H) H' b x i
-
-        -- If `A` and `B` are linearly disjoint and such that
-        -- `A.to_subalgebra ⊔ B.to_subalgebra ≡ ⊤`, then any `F`-basis of `A` is also a `B`-basis of
-        -- `E`. Note that the condition `A.to_subalgebra ⊔ B.to_subalgebra ≡ ⊤` is equivalent to
-        -- `A ⊔ B ≡ ⊤` in many cases, see `IntermediateField.sup-to_subalgebra_of_IsAlgebraic_right`
-        -- and similar results.
-        unfoldable pub basis_of_basis_left : (b : Basis ι F (↥ A)) → Basis ι (↥ B) E
-        unfolding SetLike.coe ◌∈ᵖ◌
-        basis_of_basis_left b =
-            Subalgebra.LinearDisjoint.basis_of_basis_left {A = A.to_subalgebra}
-              {B = B.to_subalgebra} (↔_mp (iff' ⦃algFE = algFE⦄ {A = A} {B = B}) H) H' b
-
-        pub basis_of_basis_left_apply : (b : Basis ι F (↥ A)) (i : ι)
-            → ⟦ basis_of_basis_left b ⟧ᵇ i ≡ ⟦ algebra_map (↥ A) E ⟧ (⟦ b ⟧ᵇ i)
-        unfolding basis_of_basis_left Subsemiring.of_class
-        basis_of_basis_left_apply b i =
-            Subalgebra.LinearDisjoint.basis_of_basis_left_apply
-              ((iff' ⦃algFE = algFE⦄ {A = A} {B = B}).0 H) H' b i
-
-        pub basis_of_basis_left-repr_apply : (b : Basis ι F (↥ A)) (x : ↥ A) (i : ι)
-            → ⟦ algebra_map (↥ B) E ⟧ (⟦ ⟦ (basis_of_basis_left b).repr ⟧ x.0 ⟧ i)
-              ≡ ⟦ algebra_map F E ⟧ (⟦ ⟦ b.repr ⟧ x ⟧ i)
-        unfolding basis_of_basis_left Subsemiring.of_class
-        basis_of_basis_left-repr_apply b x i =
-            Subalgebra.LinearDisjoint.basis_of_basis_left-repr_apply {A = A.to_subalgebra}
-              {B = B.to_subalgebra} (↔_mp (iff' ⦃algFE = algFE⦄ {A = A} {B = B}) H) H' b x i
-
-      -- If there exists an `F`-basis of `B` which remains linearly independent over `A`, then
-      -- `A` and `B` are linearly disjoint.
-      pub of_Basis_right {μ} :
-          {ι : Type μ} ⦃cι : Coded ι⦄ {A B : IntermediateField F E} (b : Basis ι F (↥ B))
-          (H : LinearIndependent (↥ A) (⟦ val B ⟧ ∘ ⟦ b ⟧ᵇ))
-          → LinearDisjoint A (↥ B)
-      unfolding val SetLike.coe ◌∈ᵖ◌
-      of_Basis_right {A} b H = (iff' {A = A}).1 (Subalgebra.LinearDisjoint.of_Basis_right _ _ b H)
-
-      mod _ {μ} {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
-          ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ where
-        -- If `A` and `L` are linearly disjoint, then any `F`-linearly independent family on `L`
-        -- remains linearly independent over `A`.
-        pub LinearIndependent-right' {ν} :
-            {A : IntermediateField F E} (H : LinearDisjoint A L) {ι : Type ν} ⦃cι : Coded ι⦄
-            {b : ι → L} (hb : LinearIndependent F b)
-            → LinearIndependent (↥ A) (⟦ algebra_map L E ⟧ ∘ b)
-        unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
-            AlgEquiv.to_linear_equiv AlgHom.cod_restrict DFunLike.coe IsScalarTower.to_alg_hom
-            RingHomClass.to_ring_hom SetLike.coe Subalgebra.val ◌∈ᵖ◌
-        LinearIndependent-right' {A} H hb =
-            Subalgebra.LinearDisjoint.LinearIndependent-right_of_Flat H
-              ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
-                ⦃freeRM = Module.Free.of_division_ring F (↥ A.to_subalgebra)
-                  ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄
-                  ⦃modKV = _⦄⦄⦄
-              (LinearIndependent.map'
-                ⦃gM' = Ring.to_add_comm_group
-                  ⦃i = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄⦄
-                ⦃modRM' = _⦄ hb
-                (AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄
-                  ⦃algRA₂ = Subalgebra.algebra (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄
-                  (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E))).to_linear_map
-                (LinearEquiv.ker ⦃mM₂ = _⦄ ⦃module_M₂ = _⦄ (
-                  AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄
-                    ⦃algRA₂ = Subalgebra.algebra (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄
-                    (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E)))))
-
-        -- If there exists an `F`-basis of `L` which remains linearly independent over `A`, then
-        -- `A` and `L` are linearly disjoint.
-        pub of_Basis_right' {ν} :
-            {ι : Type ν} ⦃cι : Coded ι⦄ {A : IntermediateField F E} (b : Basis ι F L)
-            (H : LinearIndependent (↥ A) (⟦ algebra_map L E ⟧ ∘ ⟦ b ⟧ᵇ))
-            → LinearDisjoint A L
-        unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
-            AlgEquiv.to_linear_equiv AlgHom.cod_restrict Basis.map DFunLike.coe Equiv.trans
-            IsScalarTower.to_alg_hom LinearEquiv.trans RingHomClass.to_ring_hom SetLike.coe
-            Subalgebra.val ◌∈ᵖ◌
-        of_Basis_right' b H = dec (
-            Subalgebra.LinearDisjoint.of_Basis_right _ _
-              (Basis.map ⦃mM' = _⦄ ⦃modRM' = _⦄ b (
-                AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄
-                  (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom _ _ _))))
-              H)
-
-    mod _ {ℓ₁ ℓ₂} {F : Type ℓ₁} ⦃cF : Coded F⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
-      -- If `A` and `B` are linearly disjoint, then for any `F`-linearly independent families
-      -- { u_i }, { v_j } of `A`, `B`, the products { u_i * v_j }
-      -- are linearly independent over `F`.
-      pub LinearIndependent-mul {ℓ₃ ℓ₄} :
-          {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B)) {κ : Type ℓ₃} ⦃cκ : Coded κ⦄
-          {ι : Type ℓ₄} ⦃cι : Coded ι⦄ {a : κ → ↥ A} {b : ι → ↥ B} (ha : LinearIndependent F a)
-          (hb : LinearIndependent F b)
-          → LinearIndependent F λ (i : κ × ι). (a i.0).0 * (b i.1).0
-      unfolding SetLike.coe ◌∈ᵖ◌
-      LinearIndependent-mul {A} H ha hb =
-          Subalgebra.LinearDisjoint.LinearIndependent-mul_of_Flat_left ((iff' {A = A}).0 H)
-            ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
-              ⦃freeRM = Module.Free.of_division_ring F (↥ A.to_subalgebra)
-                ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄⦄
-            ha hb
-
-      -- If `A` and `L` are linearly disjoint, then for any `F`-linearly independent families
-      -- { u_i }, { v_j } of `A`, `L`, the products { u_i * v_j }
-      -- are linearly independent over `F`.
-      pub LinearIndependent-mul' {ℓ₃ ℓ₄ ℓ₅} :
-          {L : Type ℓ₃} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : LinearDisjoint A L)
-          {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄ {a : κ → ↥ A} {b : ι → L}
-          (ha : LinearIndependent F a) (hb : LinearIndependent F b)
-          → LinearIndependent F λ (i : κ × ι). (a i.0).0 * ⟦ algebra_map L E ⟧ (b i.1)
-      unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
-          AlgEquiv.to_linear_equiv AlgHom.cod_restrict DFunLike.coe IsScalarTower.to_alg_hom
-          RingHomClass.to_ring_hom SetLike.coe ◌∈ᵖ◌
-      LinearIndependent-mul' {L} {A} H ha hb =
-          Subalgebra.LinearDisjoint.LinearIndependent-mul_of_Flat_left H
-            ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
-              ⦃freeRM = Module.Free.of_division_ring F (↥ A.to_subalgebra)
-                ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄⦄
-            ha
-            (LinearIndependent.map'
-              ⦃gM' = Ring.to_add_comm_group
-                ⦃i = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄⦄
-              ⦃modRM' = _⦄ hb
-              (AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄
-                ⦃algRA₂ = Subalgebra.algebra (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄
-                (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E))).to_linear_map
-              (LinearEquiv.ker ⦃mM₂ = _⦄ ⦃module_M₂ = _⦄ (
-                AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄
-                  ⦃algRA₂ = Subalgebra.algebra (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄
-                  (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E)))))
-
-      -- If there are `F`-bases { u_i }, { v_j } of `A`, `B`, such that the products
-      -- { u_i * v_j } are linearly independent over `F`, then `A` and `B` are linearly disjoint.
-      pub of_Basis-mul {ℓ₃ ℓ₄} :
-          {κ : Type ℓ₃} ⦃cκ : Coded κ⦄ {ι : Type ℓ₄} ⦃cι : Coded ι⦄ {A B : IntermediateField F E}
-          (a : Basis κ F (↥ A)) (b : Basis ι F (↥ B))
-          (H : LinearIndependent F λ (i : κ × ι). (⟦ a ⟧ᵇ i.0).0 * (⟦ b ⟧ᵇ i.1).0)
-          → LinearDisjoint A (↥ B)
-      unfolding SetLike.coe ◌∈ᵖ◌
-      of_Basis-mul {A} {B} a b H =
-          (iff' {A = A}).1
-            (Subalgebra.LinearDisjoint.of_Basis-mul A.to_subalgebra B.to_subalgebra a b H)
-
-      -- If there are `F`-bases { u_i }, { v_j } of `A`, `L`, such that the products
-      -- { u_i * v_j } are linearly independent over `F`, then `A` and `L` are linearly disjoint.
-      pub of_Basis-mul' {ℓ₃ ℓ₄ ℓ₅} :
-          {L : Type ℓ₃} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-          {A : IntermediateField F E} (a : Basis κ F (↥ A)) (b : Basis ι F L)
-          (H : LinearIndependent F λ (i : κ × ι). (⟦ a ⟧ᵇ i.0).0 * ⟦ algebra_map L E ⟧ (⟦ b ⟧ᵇ i.1))
-          → LinearDisjoint A L
-      unfolding AlgEquiv.of_injective AlgEquiv.of_injective_field AlgEquiv.of_left_inverse
-          AlgEquiv.to_linear_equiv AlgHom.cod_restrict Basis.map DFunLike.coe Equiv.trans
-          IsScalarTower.to_alg_hom LinearEquiv.trans RingHomClass.to_ring_hom SetLike.coe ◌∈ᵖ◌
-      of_Basis-mul' a b H = dec (
-          Subalgebra.LinearDisjoint.of_Basis-mul _ _ a
-            (Basis.map ⦃mM' = _⦄ ⦃modRM' = _⦄ b (
-              AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄
-                (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom _ _ _))))
-            H)
-
-    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
-      pub of_le_left {μ} :
-          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {A A' : IntermediateField F E} (H : LinearDisjoint A L)
-          (h : A' ≤ A)
-          → LinearDisjoint A' L
-      unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      of_le_left {L} H h =
-          Subalgebra.LinearDisjoint.of_le_left_of_Flat H h
-            ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
-              ⦃freeRM = Module.Free.of_division_ring F _
-                ⦃gV = Ring.to_add_comm_group
-                  ⦃i = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄⦄
-                ⦃modKV = _⦄⦄⦄
-
-      pub of_le_right : {A B B' : IntermediateField F E} (H : LinearDisjoint A (↥ B)) (h : B' ≤ B)
-          → LinearDisjoint A (↥ B')
-      unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      of_le_right {A} H h = (iff' {A = A}).1 (
-          Subalgebra.LinearDisjoint.of_le_right_of_Flat ((iff' {A = A}).0 H) h
-            ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
-              ⦃freeRM = Module.Free.of_division_ring F _
-                ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄
-                ⦃modKV = _⦄⦄⦄)
-
-      -- Similar to `of_le_right` but this is for abstract fields.
-      pub of_le_right' {μ ν} :
-          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : LinearDisjoint A L)
-          (L' : Type ν) ⦃cL' : Coded L'⦄ ⦃fL' : Field L'⦄ ⦃algFL' : Algebra F L'⦄
-          ⦃algL'L : Algebra L' L⦄ ⦃stF' : IsScalarTower F L' L⦄ ⦃algL'E : Algebra L' E⦄
-          ⦃stF'' : IsScalarTower F L' E⦄ ⦃stL' : IsScalarTower L' L E⦄
-          → LinearDisjoint A L'
-      unfolding AlgHom.comp DFunLike.coe IsScalarTower.to_alg_hom RingHomClass.to_ring_hom
-      of_le_right' {L} {A} H L' =
-          Subalgebra.LinearDisjoint.of_le_right_of_Flat ⦃algRS = algFE⦄ {A = A.to_subalgebra}
-            {B = AlgHom.range (IsScalarTower.to_alg_hom F L E)} H
-            {B' = AlgHom.range (IsScalarTower.to_alg_hom F L' E)}
-            (simp
-              (AlgHom.ext {R = F} {φ₁ = IsScalarTower.to_alg_hom F L' E}
-                {φ₂ = AlgHom.comp (IsScalarTower.to_alg_hom F L E)
-                  (IsScalarTower.to_alg_hom F L' L)}
-                (IsScalarTower.algebra_map_apply L' L E))
-              (AlgHom.range-comp-le-range (IsScalarTower.to_alg_hom F L' L)
-                (IsScalarTower.to_alg_hom F L E)))
-
-      -- If `A` and `B` are linearly disjoint, `A'` and `B'` are contained in `A` and `B`,
-      -- respectively, then `A'` and `B'` are also linearly disjoint.
-      pub of_le :
-          {A B A' B' : IntermediateField F E} (H : LinearDisjoint A (↥ B)) (hA : A' ≤ A)
-          (hB : B' ≤ B)
-          → LinearDisjoint A' (↥ B')
-      of_le {A'} H hA hB = of_le_right {A = A'} (of_le_left H hA) hB
-
-      -- Similar to `of_le` but this is for abstract fields.
-      pub of_le' {μ ν} :
-          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {A A' : IntermediateField F E} (H : LinearDisjoint A L)
-          (hA : A' ≤ A) (L' : Type ν) ⦃cL' : Coded L'⦄ ⦃fL' : Field L'⦄ ⦃algFL' : Algebra F L'⦄
-          ⦃algL'L : Algebra L' L⦄ ⦃stF' : IsScalarTower F L' L⦄ ⦃algL'E : Algebra L' E⦄
-          ⦃stF'' : IsScalarTower F L' E⦄ ⦃stL' : IsScalarTower L' L E⦄
-          → LinearDisjoint A' L'
-      of_le' {A'} H hA L' = of_le_right' {A = A'} (of_le_left H hA) L'
-
-      -- If `A` and `B` are linearly disjoint over `F`, then their intersection is equal to `F`.
-      -- This is actually an equivalence if A/F and B/F are finite dimensional, and A/F is Galois,
-      -- see `IntermediateField.LinearDisjoint.iff_inf-eq-bot`.
-      pub inf-eq-bot : {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B)) → A ⊓ B ≡ ⊥ₒ
-      unfolding Algebra.gi copy gi Subalgebra.copy
-      inf-eq-bot {A} H =
-          Injective.unfold to_subalgebra-Injective _ _
-            (Subalgebra.LinearDisjoint.inf-eq-bot ((iff' {A = A}).0 H))
-
-      -- If `A` and `A` itself are linearly disjoint over `F`, then it is equal to `F`.
-      pub eq-bot_of_self : {A : IntermediateField F E} (H : LinearDisjoint A (↥ A)) → A ≡ ⊥ₒ
-      eq-bot_of_self {A} H = sym (inf_idem A) ∙ inf-eq-bot H
-
-      -- If `A` and `B` are linearly disjoint over `F`, then the
-      -- rank of `A ⊔ B` is equal to the product of that of `A` and `B`.
-      pub rank-sup : {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B))
-          → Module.rank F (↥ (A ⊔ B)) ≡ Module.rank F (↥ A) * Module.rank F (↥ B)
-      unfolding AlgHom.to_linear_map DFunLike.coe SetLike.coe ◌∈ᵖ◌
-      rank-sup {A} {B} H =
-          let h = le-sup-to_subalgebra A B in
-          let e =
-            Subalgebra.LinearDisjoint.rank-sup_of_Free ((iff' {A = A}).0 H)
-              ⦃freeRS = Module.Free.of_division_ring F _
-                ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄
-              ⦃freeRS' = Module.Free.of_division_ring F _
-                ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring B.to_subalgebra⦄⦄
-                ⦃modKV = _⦄⦄ in
-          le_antisymm (rank-sup-le A B) (
-            le_trans (ge_of_eq e) (
-              LinearMap.rank-le_of_Injective ⦃mM = _⦄ ⦃modRM = _⦄ ⦃mM₁ = _⦄ ⦃modRM₁ = _⦄
-                (AlgHom.to_linear_map ⦃sA = _⦄ ⦃sB = _⦄ ⦃algRA = Subalgebra.algebra _⦄
-                  ⦃algRB = Subalgebra.algebra _⦄ (Subalgebra.inclusion h))
-                (Subalgebra.inclusion-Injective h)))
-
-      -- If `A` and `B` are linearly disjoint over `F`, then the `finrank` of
-      -- `A ⊔ B` is equal to the product of that of `A` and `B`.
-      pub finrank-sup : {A B : IntermediateField F E} (H : LinearDisjoint A (↥ B))
-          → finrank F (↥ (A ⊔ B)) ≡ finrank F (↥ A) * finrank F (↥ B)
-      unfolding finrank
-      finrank-sup H = ap (DFunLike.coe Cardinal.to_nat) (rank-sup H) ∙ map-mul Cardinal.to_nat _ _
-
-      -- If `A` and `B` are finite extensions of `F`,
-      -- such that rank of `A ⊔ B` is equal to the product of the rank of `A` and `B`,
-      -- then `A` and `B` are linearly disjoint.
-      pub of_finrank-sup :
-          {A B : IntermediateField F E} ⦃fdFE : FiniteDimensional F (↥ A)⦄
-          ⦃fdFE' : FiniteDimensional F (↥ B)⦄
-          (H : finrank F (↥ (A ⊔ B)) ≡ finrank F (↥ A) * finrank F (↥ B))
-          → LinearDisjoint A (↥ B)
-      unfolding SetLike.coe ◌∈ᵖ◌
-      of_finrank-sup {A} {B} H = (iff' {A = A}).1 (
-          Subalgebra.LinearDisjoint.of_finrank-sup_of_Free
-            ⦃freeRS = Module.Free.of_division_ring F _
-              ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄
-            ⦃freeRS' = Module.Free.of_division_ring F _
-              ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring B.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄
-            (sym (
-                ap
-                  (λ (S : Subalgebra F E).
-                    finrank F (↥ S)
-                      ⦃mM = AddCommGroup.to_add_comm_monoid
-                        ⦃i = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring S⦄⦄⦄
-                      ⦃modRM = Algebra.to_module ⦃sA = Subalgebra.to_semiring S⦄
-                        ⦃algRA = Subalgebra.algebra S⦄⦄)
-                  (sup-to_subalgebra_of_left A B))
-              ∙ H))
-
-      -- If `A` and `B` are linearly disjoint over `F` and `A ⊔ B ≡ ⊤`, then the `finrank` of `E`
-      -- over `A` is equal to the `finrank` of `B` over `F`.
-      pub finrank_left_eq-finrank :
-          {A B : IntermediateField F E} ⦃finFE : Module.Finite F (↥ A)⦄
-          (h₁ : LinearDisjoint A (↥ B)) (h₂ : A ⊔ B ≡ ⊤)
-          → finrank (↥ A) E ≡ finrank F (↥ B)
-      finrank_left_eq-finrank {A} {B} h₁ h₂ =
-          let e : finrank F (↥ A) * finrank (↥ A) E ≡ finrank F (↥ A) * finrank F (↥ B) =
-            Module.finrank-mul-finrank F (↥ A) E
-            ∙ sym finrank-top'
-            ∙ ap (λ X. finrank F (↥ X)) (sym h₂)
-            ∙ finrank-sup h₁ in
-          (mul_right_inj' (ne_of_gt Module.finrank-pos)).0 e
-
-      -- If `A` and `B` are linearly disjoint over `F` and `A ⊔ B ≡ ⊤`, then the `finrank` of `E`
-      -- over `B` is equal to the `finrank` of `A` over `F`.
-      pub finrank_right_eq-finrank :
-          {A B : IntermediateField F E} ⦃finFE : Module.Finite F (↥ B)⦄
-          (h₁ : LinearDisjoint A (↥ B)) (h₂ : A ⊔ B ≡ ⊤)
-          → finrank (↥ B) E ≡ finrank F (↥ A)
-      finrank_right_eq-finrank {A} {B} h₁ h₂ = finrank_left_eq-finrank (symm h₁) (sup_comm B A ∙ h₂)
-
-      of_inf-eq-bot_aux :
-          ⦃fdFE : FiniteDimensional F E⦄ {A B : IntermediateField F E} ⦃galFE : IsGalois F (↥ A)⦄
-          (h₁ : A ⊔ B ≡ ⊤) (h₂ : A ⊓ B ≡ ⊥ₒ)
-          → LinearDisjoint A (↥ B)
-      unfolding Bijectiveᵖ
-      of_inf-eq-bot_aux {A} {B} h₁ h₂ =
-          let instance g = IsGalois.sup_right A B h₁ in
-          of_finrank-sup (
-            ap (λ X. finrank F (↥ X)) h₁
-            ∙ finrank-top'
-            ∙ sym (Module.finrank-mul-finrank F (↥ B) E)
-            ∙ mul_comm _ (finrank (↥ B) E)
-            ∙ ap (◌* finrank F (↥ B)) (
-                sym (IsGalois.card-aut-eq-finrank (↥ B) E)
-                ∙ Nat.card_congr (
-                    Equiv.of_bijective _ (
-                      in_and (restrict_restrict_alg_equiv_map_hom-Injective A B h₁)
-                        (restrict_restrict_alg_equiv_map_hom-Surjective A B h₂)))
-                ∙ IsGalois.card-aut-eq-finrank F (↥ A)))
-
-    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
-      mod _ {A B : IntermediateField F E} ⦃galFE : IsGalois F (↥ A)⦄
-          ⦃fdFE : FiniteDimensional F (↥ A)⦄ ⦃fdFE' : FiniteDimensional F (↥ B)⦄ where
-        -- If `A` and `B` are finite extensions of `F`, with A/F Galois, such that A ⊓ B = F, then
-        -- `A` and `B` are linearly disjoint over `F`.
-        pub of_inf-eq-bot : (h : A ⊓ B ≡ ⊥ₒ) → LinearDisjoint A (↥ B)
-        unfolding lift
-        of_inf-eq-bot h =
-            let incl = val (A ⊔ B) in
-            let a = le-sup_left in
-            let b = le-sup_right in
-            let hA : IntermediateField.map incl (restrict a) ≡ A = lift-restrict a in
-            let hB : IntermediateField.map incl (restrict b) ≡ B = lift-restrict b in
-            let h₁ : restrict a ⊔ restrict b ≡ ⊤ = (lift_inj _ _).0 (
-              lift-sup F (A ⊔ B) (restrict a) (restrict b)
-              ∙ ap₂ ◌⊔◌ (lift-restrict a) (lift-restrict b)
-              ∙ sym (lift-top F (A ⊔ B))) in
-            let h₂ : restrict a ⊓ restrict b ≡ ⊥ₒ = (lift_inj _ _).0 (
-              lift-inf F (A ⊔ B) (restrict a) (restrict b)
-              ∙ ap₂ ◌⊓◌ (lift-restrict a) (lift-restrict b)
-              ∙ h
-              ∙ sym (lift-bot F (A ⊔ B))) in
-            let g =
-              IsGalois.of_AlgEquiv ⦃algFE' = _⦄ ⦃algFE = _⦄ ⦃galFE = galFE⦄
-                (restrict_alg_equiv a) in
-            subst (λ (X : IntermediateField F E). LinearDisjoint X (↥ B)) hA
-              (subst
-                (λ (Y : IntermediateField F E).
-                  LinearDisjoint (IntermediateField.map ⦃algKL = _⦄ incl (restrict a)) (↥ Y))
-                hB
-                (map ⦃algFE = _⦄
-                  (of_inf-eq-bot_aux ⦃algFE = _⦄ ⦃fdFE = finite_dimensional_sup A B⦄ ⦃galFE = g⦄ h₁
-                    h₂)
-                  incl))
-
-        pub iff_inf-eq-bot : LinearDisjoint A (↥ B) ↔ A ⊓ B ≡ ⊥ₒ
-        iff_inf-eq-bot = (inf-eq-bot, of_inf-eq-bot)
-
-      mod _ {μ} {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
-          ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E}
-          (H : LinearDisjoint A L) where
-        -- If `A` and `L` are linearly disjoint over `F`, one of them is algebraic,
-        -- then [L(A) : L] = [A : F].
-        pub adjoin-rank-eq-rank_left_of_IsAlgebraic :
-            (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
-            → Module.rank L (↥ (adjoin L ⟦ A ⟧)) ≡ Module.rank F (↥ A)
-        unfolding IsScalarTower.to_alg_hom RingHomClass.to_ring_hom SetLike.coe
-        adjoin-rank-eq-rank_left_of_IsAlgebraic halg =
-            rank-eq_of_equiv-equiv ⟦ AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E) ⟧
-              (AddEquiv.trans j0 (
-                AddEquiv.trans (RingEquiv.to_add_equiv (RingEquiv.subsemiring_congr (in_eq heq)))
-                  j1))
-              (AlgEquiv.bijective (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E)))
-              (λ r m.
-                Subtype.ext
-                  unfold AddEquiv.refl AddEquiv.trans Equiv.refl Equiv.subtype_equiv_prop
-                      Equiv.trans RingEquiv.subsemiring_congr Set.equiv_of_eq in
-                    hc r m)
-            ∙ Subalgebra.LinearDisjoint.adjoin-rank-eq-rank_left H
-            ∙ unfold SetLike.coe ◌∈ᵖ◌ in refl
-          where
-            heq :
-                (adjoin L ⟦ A ⟧).to_subalgebra.to_subsemiring
-                ≡ (Algebra.adjoin
-                    (↥ AlgHom.range (IsScalarTower.to_alg_hom F L E))
-                    ⟦ A.to_subalgebra ⟧).to_subsemiring
-            heq =
-                rw (adjoin-IntermediateField-to_subalgebra_of_IsAlgebraic L A (Root.Or.symm halg),
-                    Algebra.adjoin-to_subsemiring L,
-                    Algebra.adjoin-to_subsemiring (↥ AlgHom.range (IsScalarTower.to_alg_hom F L E)))
-                  (ap₂ (λ s t. Subsemiring.closure (s ∪ t))
-                    (Set.ext λ x.
-                      (λ h. Set.mem-range.1 (
-                          obtain (Set.mem-range.0 h) λ y hy.
-                            ∣ ((⟦ IsScalarTower.to_alg_hom F L E ⟧ y,
-                                AlgHom.mem-range_self (IsScalarTower.to_alg_hom F L E) y),
-                              (unfold Algebra.cast_subalgebra_hom Algebra.of_subsemiring-cast
-                                    DFunLike.coe Subsemiring.subtype in
-                                  refl)
-                                ∙ IsScalarTower.to_alg_hom_apply F L E y
-                                ∙ hy) ∣₁),
-                        λ h. Set.mem-range.1 (
-                          obtain (Set.mem-range.0 h) λ z hz.
-                            obtain ((AlgHom.mem-range (IsScalarTower.to_alg_hom F L E)).0 z.1)
-                              λ y hy. ∣ (y,
-                                sym (IsScalarTower.to_alg_hom_apply F L E y)
-                                  ∙ hy
-                                  ∙ (unfold Algebra.cast_subalgebra_hom Algebra.of_subsemiring-cast
-                                        DFunLike.coe Subsemiring.subtype in
-                                      refl)
-                                  ∙ hz) ∣₁)))
-                    refl)
-
-            j0 : ↥ adjoin L ⟦ A ⟧ ≃+ ↥ (adjoin L ⟦ A ⟧).to_subalgebra.to_subsemiring
-            j0 = unfold SetLike.coe ◌∈ᵖ◌ in AddEquiv.refl _ ⦃addM = _⦄
-
-            j1 :
-                ↥ (Algebra.adjoin
-                  (↥ AlgHom.range (IsScalarTower.to_alg_hom F L E))
-                  ⟦ A.to_subalgebra ⟧).to_subsemiring
-                ≃+ ↥ Algebra.adjoin
-                    (↥ AlgHom.range (IsScalarTower.to_alg_hom F L E))
-                    ⟦ A.to_subalgebra ⟧
-            j1 = unfold SetLike.coe ◌∈ᵖ◌ in AddEquiv.refl _ ⦃addM = _⦄
-
-            hc : (r : L) (m : ↥ adjoin L ⟦ A ⟧)
-                → r • m.0 ≡ ⟦ AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E) ⟧ r • m.0
-            hc r m =
-                Algebra.smul_def r m.0
-                ∙ ap (◌* m.0) (
-                    sym (IsScalarTower.to_alg_hom_apply F L E r)
-                    ∙ unfold AlgEquiv.of_injective AlgEquiv.of_injective_field
-                        AlgEquiv.of_left_inverse AlgHom.cod_restrict Algebra.of_subsemiring-cast
-                        DFunLike.coe Subsemiring.subtype in
-                      refl)
-                ∙ sym (
-                    Algebra.smul_def
-                      (⟦ AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E) ⟧ r) m.0)
-
-        pub adjoin-rank-eq-rank_left_of_IsAlgebraic_left : ⦃algFE' : Algebra.IsAlgebraic F (↥ A)⦄
-            → Module.rank L (↥ (adjoin L ⟦ A ⟧)) ≡ Module.rank F (↥ A)
-        adjoin-rank-eq-rank_left_of_IsAlgebraic_left ⦃algFE'⦄ =
-            adjoin-rank-eq-rank_left_of_IsAlgebraic (or_inl algFE')
-
-        pub adjoin-rank-eq-rank_left_of_IsAlgebraic_right : ⦃algFL' : Algebra.IsAlgebraic F L⦄
-            → Module.rank L (↥ (adjoin L ⟦ A ⟧)) ≡ Module.rank F (↥ A)
-        adjoin-rank-eq-rank_left_of_IsAlgebraic_right ⦃algFL'⦄ =
-            adjoin-rank-eq-rank_left_of_IsAlgebraic (or_inr algFL')
-
-        -- If `A` and `L` are linearly disjoint over `F`, one of them is algebraic, then
-        -- [L(A) : A] = [L : F]. Note that L(A) is not naturally an `A`-algebra, so this result is
-        -- stated in a cumbersome way.
-        pub lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic :
-            (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
-            → Cardinal.lift {κ, μ} (
-                Module.rank (↥ A) (
-                  ↥ (
-                    extend_scalars {F = A} {E = restrict_scalars F (adjoin L ⟦ A ⟧)}
-                      unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                        subset-adjoin L ⟦ A ⟧)))
-              ≡ Cardinal.lift {μ, κ} (Module.rank F L)
-        unfolding extend_scalars restrict_scalars IsScalarTower.to_alg_hom Subfield.extend_scalars
-            Subfield.to_intermediate_field
-        lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic halg =
-            ap Cardinal.lift (
-              rank-eq_of_equiv-equiv ⦃sR = _⦄ ⦃mM = _⦄ ⦃modRM = _⦄ ⦃sR' = _⦄ ⦃mM₁ = _⦄ ⦃modR'M₁ = _⦄
-                id
-                (RingEquiv.to_add_equiv ⦃mulR = _⦄ ⦃mulS = _⦄ ⦃addR = _⦄ ⦃addS = _⦄ (
-                  RingEquiv.subsemiring_congr (in_eq (
-                    ap (λ S. S.to_subsemiring)
-                      (adjoin-IntermediateField-to_subalgebra_of_IsAlgebraic L A
-                        (mathlib.Core.Core.Or.symm halg))
-                    ∙ Algebra.adjoin-to_subsemiring L _
-                    ∙ ap Subsemiring.closure (Set.union_comm _ _ ∙ ap₂ Set.union hA hL)
-                    ∙ sym (
-                        Algebra.adjoin-to_subsemiring _
-                          ⦃sR = Subalgebra.to_comm_semiring A.to_subalgebra⦄
-                          ⦃algRA = Subalgebra.to_algebra A.to_subalgebra⦄ _)))))
-                Bijective.id
-                (λ r m.
-                  Subtype.ext
-                    unfold DFunLike.coe Equiv.refl Equiv.subtype_equiv Equiv.subtype_equiv_prop
-                        RingEquiv.subsemiring_congr Set.equiv_of_eq in
-                      refl)
-              ∙ Subalgebra.LinearDisjoint.adjoin-rank-eq-rank_right H
-                  ⦃freeRS = Module.Free.of_division_ring F
-                    (↥ AlgHom.range (IsScalarTower.to_alg_hom F L E))
-                    ⦃gV = Ring.to_add_comm_group
-                      ⦃i = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄⦄
-                    ⦃modKV = _⦄⦄
-                  ⦃flatRS = Module.Flat.of_free ⦃mM = _⦄ ⦃modRM = _⦄
-                    ⦃freeRM = Module.Free.of_division_ring F (↥ A.to_subalgebra)
-                      ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄
-                      ⦃modKV = _⦄⦄⦄)
-            ∙ LinearEquiv.lift-rank-eq ⦃mM = _⦄ ⦃modRM = _⦄ (
-                AlgEquiv.to_linear_equiv ⦃sA₁ = _⦄ ⦃algRA₁ = _⦄ (
-                  AlgEquiv.symm ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄
-                    (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E))))
-          where
-            hm : (y : ↥ A.to_subalgebra)
-                → ⟦ (Subalgebra.to_algebra {α = E} A.to_subalgebra).algebra_map ⟧ y ≡ y.0
-            hm y = unfold Algebra.of_subsemiring-cast DFunLike.coe Subsemiring.subtype in refl
-
-            hA :
-                ⟦ A ⟧
-                ≡ Set.range {ι = ↥ A.to_subalgebra}
-                    ⟦ (Subalgebra.to_algebra {α = E} A.to_subalgebra).algebra_map ⟧
-            hA = Set.ext λ x. (λ h. Set.mem-range.1 (∣ ((x, h), hm (x, h)) ∣₁),
-                λ h.
-                  obtain (Set.mem-range.0 h) λ y hy. subst (λ z. z ∈ ⟦ A ⟧) (sym (hm y) ∙ hy) y.1)
-
-            hL : Set.range ⟦ algebra_map L E ⟧ ≡ ⟦ AlgHom.range (IsScalarTower.to_alg_hom F L E) ⟧
-            hL = Set.ext λ x. Iff.trans Set.mem-range (
-                Iff.trans
-                  (∃_congr λ y.
-                    let a = IsScalarTower.to_alg_hom_apply F L E y in (λ e. a ∙ e, λ e. sym a ∙ e))
-                  (Iff.symm (AlgHom.mem-range _)))
-
-        pub lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic_left :
-            ⦃algFE' : Algebra.IsAlgebraic F (↥ A)⦄
-            → Cardinal.lift {κ, μ} (
-                Module.rank (↥ A) (
-                  ↥ (
-                    extend_scalars {F = A} {E = restrict_scalars F (adjoin L ⟦ A ⟧)}
-                      unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                        subset-adjoin L ⟦ A ⟧)))
-              ≡ Cardinal.lift {μ, κ} (Module.rank F L)
-        lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic_left ⦃algFE'⦄ =
-            lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic (or_inl algFE')
-
-        pub lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic_right :
-            ⦃algFL' : Algebra.IsAlgebraic F L⦄
-            → Cardinal.lift {κ, μ} (
-                Module.rank (↥ A) (
-                  ↥ (
-                    extend_scalars {F = A} {E = restrict_scalars F (adjoin L ⟦ A ⟧)}
-                      unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                        subset-adjoin L ⟦ A ⟧)))
-              ≡ Cardinal.lift {μ, κ} (Module.rank F L)
-        lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic_right ⦃algFL'⦄ =
-            lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic (or_inr algFL')
-
-    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
-      mod _ {μ} {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
-          ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E}
-          (H : LinearDisjoint A L) where
-        -- If `A` is an intermediate field of E / F, `L` is an abstract field between E / F,
-        -- such that they are linearly disjoint over `F`, and one of them is algebraic, then
-        -- [L : F] * [E : L(A)] = [E : A].
-        pub lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic :
-            (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
-            → Cardinal.lift {μ, κ} (Module.rank F L)
-                * Cardinal.lift {κ, μ} (Module.rank (↥ (adjoin L ⟦ A ⟧)) E)
-              ≡ Cardinal.lift {κ, μ} (Module.rank (↥ A) E)
-        lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic halg =
-            rw (← lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic H halg, ← Cardinal.lift-mul)
-              (ap Cardinal.lift key)
-          where
-            hle : A ≤ restrict_scalars F (adjoin L ⟦ A ⟧)
-            hle = unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in subset-adjoin L ⟦ A ⟧
-
-            same : Module.rank (↥ extend_scalars hle) E ≡ Module.rank (↥ adjoin L ⟦ A ⟧) E
-            same =
-                unfold extend_scalars restrict_scalars Subfield.extend_scalars
-                  Subfield.to_intermediate_field in
-                refl
-
-            key :
-                Module.rank (↥ A) (↥ extend_scalars hle) * Module.rank (↥ adjoin L ⟦ A ⟧) E
-                ≡ Module.rank (↥ A) E
-            key = rw (← same) (rank-mul-rank (↥ A) (↥ extend_scalars hle) E)
-
-        pub lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic_left :
-            ⦃algFE' : Algebra.IsAlgebraic F (↥ A)⦄
-            → Cardinal.lift {μ, κ} (Module.rank F L)
-                * Cardinal.lift {κ, μ} (Module.rank (↥ (adjoin L ⟦ A ⟧)) E)
-              ≡ Cardinal.lift {κ, μ} (Module.rank (↥ A) E)
-        lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic_left ⦃algFE'⦄ =
-            lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic (or_inl algFE')
-
-        pub lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic_right :
-            ⦃algFL' : Algebra.IsAlgebraic F L⦄
-            → Cardinal.lift {μ, κ} (Module.rank F L)
-                * Cardinal.lift {κ, μ} (Module.rank (↥ (adjoin L ⟦ A ⟧)) E)
-              ≡ Cardinal.lift {κ, μ} (Module.rank (↥ A) E)
-        lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic_right ⦃algFL'⦄ =
-            lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic (or_inr algFL')
-
-      mod _ {L : Type κ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : LinearDisjoint A L) where
-        -- The same-universe version of
-        -- `lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic`.
-        pub adjoin-rank-eq-rank_right_of_IsAlgebraic :
-            (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
-            → Module.rank (↥ A) (
-                ↥ (
-                  extend_scalars {F = A} {E = restrict_scalars F (adjoin L ⟦ A ⟧)}
-                    unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                      subset-adjoin L ⟦ A ⟧))
-              ≡ Module.rank F L
-        adjoin-rank-eq-rank_right_of_IsAlgebraic halg =
-            simp Cardinal.lift-id at (lift-adjoin-rank-eq-lift-rank_right_of_IsAlgebraic H halg)
-
-        pub adjoin-rank-eq-rank_right_of_IsAlgebraic_left : ⦃algFE' : Algebra.IsAlgebraic F (↥ A)⦄
-            → Module.rank (↥ A) (
-                ↥ (
-                  extend_scalars {F = A} {E = restrict_scalars F (adjoin L ⟦ A ⟧)}
-                    unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                      subset-adjoin L ⟦ A ⟧))
-              ≡ Module.rank F L
-        adjoin-rank-eq-rank_right_of_IsAlgebraic_left ⦃algFE'⦄ =
-            adjoin-rank-eq-rank_right_of_IsAlgebraic (or_inl algFE')
-
-        pub adjoin-rank-eq-rank_right_of_IsAlgebraic_right : ⦃algFL' : Algebra.IsAlgebraic F L⦄
-            → Module.rank (↥ A) (
-                ↥ (
-                  extend_scalars {F = A} {E = restrict_scalars F (adjoin L ⟦ A ⟧)}
-                    unfold restrict_scalars Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                      subset-adjoin L ⟦ A ⟧))
-              ≡ Module.rank F L
-        adjoin-rank-eq-rank_right_of_IsAlgebraic_right ⦃algFL'⦄ =
-            adjoin-rank-eq-rank_right_of_IsAlgebraic (or_inr algFL')
-
-        -- The same-universe version of
-        -- `lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic`.
-        pub rank_right_mul-adjoin-rank-eq_of_IsAlgebraic :
-            (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
-            → Module.rank F L * Module.rank (↥ (adjoin L ⟦ A ⟧)) E ≡ Module.rank (↥ A) E
-        rank_right_mul-adjoin-rank-eq_of_IsAlgebraic halg =
-            simp Cardinal.lift-id at (lift-rank_right_mul-lift-adjoin-rank-eq_of_IsAlgebraic H halg)
-
-        pub rank_right_mul-adjoin-rank-eq_of_IsAlgebraic_left :
-            ⦃algFE' : Algebra.IsAlgebraic F (↥ A)⦄
-            → Module.rank F L * Module.rank (↥ (adjoin L ⟦ A ⟧)) E ≡ Module.rank (↥ A) E
-        rank_right_mul-adjoin-rank-eq_of_IsAlgebraic_left ⦃algFE'⦄ =
-            rank_right_mul-adjoin-rank-eq_of_IsAlgebraic (or_inl algFE')
-
-        pub rank_right_mul-adjoin-rank-eq_of_IsAlgebraic_right : ⦃algFL' : Algebra.IsAlgebraic F L⦄
-            → Module.rank F L * Module.rank (↥ (adjoin L ⟦ A ⟧)) E ≡ Module.rank (↥ A) E
-        rank_right_mul-adjoin-rank-eq_of_IsAlgebraic_right ⦃algFL'⦄ =
-            rank_right_mul-adjoin-rank-eq_of_IsAlgebraic (or_inr algFL')
-
-      -- If `A` and `L` have coprime degree over `F`, then they are linearly disjoint.
-      pub of_finrank-Coprime {μ} :
-          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E}
-          (H : Nat.Coprime (finrank F (↥ A)) (finrank F L))
-          → LinearDisjoint A L
-      unfolding AlgHom.field_range SetLike.coe ◌∈ᵖ◌
-      of_finrank-Coprime {L} {A} H =
-          Subalgebra.LinearDisjoint.of_finrank-Coprime_of_Free
-            ⦃freeRS = Module.Free.of_division_ring _ _
-              ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring A.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄
-            ⦃freeRS' = Module.Free.of_division_ring _ _
-              ⦃gV = Ring.to_add_comm_group
-                ⦃i = Subalgebra.to_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄⦄
-              ⦃modKV = _⦄⦄
-            ⦃freeSA = Module.Free.of_division_ring _ _
-              ⦃rK = Field.to_division_ring ⦃i = to_field A⦄⦄
-              ⦃gV = Ring.to_add_comm_group
-                ⦃i = Subalgebra.to_ring ⦃rR = Subalgebra.to_comm_ring A.to_subalgebra⦄ ⦃algRA = _⦄ (
-                  Algebra.adjoin (↥ A.to_subalgebra) ⦃sR = _⦄ ⦃algRA = _⦄
-                    ⟦ AlgHom.range (IsScalarTower.to_alg_hom F L E) ⟧)⦄⦄
-              ⦃modKV = _⦄⦄
-            ⦃freeSB = Module.Free.of_division_ring _ _
-              ⦃rK = Field.to_division_ring
-                ⦃i = to_field (AlgHom.field_range (IsScalarTower.to_alg_hom F L E))⦄⦄
-              ⦃gV = Ring.to_add_comm_group
-                ⦃i = Subalgebra.to_ring
-                  ⦃rR = Subalgebra.to_comm_ring (AlgHom.range (IsScalarTower.to_alg_hom F L E))⦄
-                  ⦃algRA = _⦄
-                  (Algebra.adjoin (↥ AlgHom.range (IsScalarTower.to_alg_hom F L E)) ⦃sR = _⦄
-                    ⦃algRA = _⦄ ⟦ A.to_subalgebra ⟧)⦄⦄
-              ⦃modKV = _⦄⦄
-            (cop (sym (finrank-eq-finrank-Subalgebra A))
-              (LinearEquiv.finrank-eq ⦃mN = _⦄ ⦃modRN = _⦄ (
-                AlgEquiv.to_linear_equiv ⦃sA₂ = _⦄ ⦃algRA₂ = _⦄
-                  (AlgEquiv.of_injective_field (IsScalarTower.to_alg_hom F L E))))
-              H)
-        where
-          cop : {a b c d : ℕ} → a ≡ c → b ≡ d → Nat.Coprime a b → Nat.Coprime c d
-          cop p q h = rw (← p, ← q) h
-
-      -- If `A` and `L` are linearly disjoint over `F`, then `A ⊗⟨ F ⟩ L` is a domain.
-      pub is_domain {μ} :
-          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : LinearDisjoint A L)
-          → IsDomain (↥ A ⊗⟨ F ⟩ L)
-      is_domain {L} {A} H =
-          MulEquiv.is_domain _ ⦃domB = Subalgebra.LinearDisjoint.is_domain H⦄
-            (AlgEquiv.to_mul_equiv e)
-        where
-          inj : Injective ⟦ IsScalarTower.to_alg_hom F L E ⟧
-          inj =
-              unfold DFunLike.coe RingHomClass.to_ring_hom in
-              RingHom.injective (AlgHom-to_ring_hom (IsScalarTower.to_alg_hom F L E))
-
-          f : ↥ A ≃ₐ⟨ F ⟩ ↥ A.to_subalgebra
-          f = unfold SetLike.coe ◌∈ᵖ◌ in AlgEquiv.refl ⦃sA₁ = _⦄ ⦃algRA₁ = _⦄
-
-          g : L ≃ₐ⟨ F ⟩ ↥ AlgHom.range (IsScalarTower.to_alg_hom F L E)
-          g = AlgEquiv.of_injective _ inj
-
-          e :
-              (↥ A ⊗⟨ F ⟩ L)
-              ≃ₐ⟨ F ⟩ (↥ A.to_subalgebra ⊗⟨ F ⟩ ↥ (AlgHom.range (IsScalarTower.to_alg_hom F L E)))
-          e = Algebra.TensorProduct.congr f g
-
-      -- If `A` and `B` are field extensions of `F`, there exists a field extension `E` of `F` that
-      -- `A` and `B` embed into with linearly disjoint images, then `A ⊗⟨ F ⟩ B` is a domain.
-      pub is_domain' {μ ν} :
-          {A : Type μ} ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃fA : Field A⦄
-          ⦃algFA : Algebra F A⦄ ⦃fB : Field B⦄ ⦃algFB : Algebra F B⦄ {fa : A →ₐ⟨ F ⟩ E}
-          {fb : B →ₐ⟨ F ⟩ E}
-          (H : LinearDisjoint (AlgHom.field_range fa) (↥ (AlgHom.field_range fb)))
-          → IsDomain (A ⊗⟨ F ⟩ B)
-      unfolding DFunLike.coe
-      is_domain' {fa} {fb} H =
-          Subalgebra.LinearDisjoint.IsDomain-of_Injective (RingHom.injective fa.to_ring_hom)
-            (RingHom.injective fb.to_ring_hom)
-            (rw (AlgHom.field_range-to_subalgebra fa, AlgHom.field_range-to_subalgebra fb) at
-              ((iff' {A = AlgHom.field_range fa}).0 H))
-
-      -- If `A ⊗⟨ F ⟩ L` is a field, then `A` and `L` are linearly disjoint over `F`.
-      pub of_IsField {μ} :
-          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : IsField (↥ A ⊗⟨ F ⟩ L))
-          → LinearDisjoint A L
-      of_IsField {L} {A} H =
-          let f = IsScalarTower.to_alg_hom F L E in
-          let H' : IsField (↥ A.to_subalgebra ⊗⟨ F ⟩ L) = unfold SetLike.coe ◌∈ᵖ◌ in H in
-          let e =
-            Algebra.TensorProduct.congr (AlgEquiv.refl {R = F} {A₁ = ↥ A.to_subalgebra})
-              (AlgEquiv.of_injective f unfold DFunLike.coe in RingHom.injective f.to_ring_hom) in
-          Subalgebra.LinearDisjoint.of_IsField
-            (MulEquiv.is_field H' (AlgEquiv.to_mul_equiv (AlgEquiv.symm e)))
-
-    -- If `A` and `B` are field extensions of `F`, such that `A ⊗⟨ F ⟩ B` is a field, then for any
-    -- field extension of `F` that `A` and `B` embed into, their images are linearly disjoint.
-    pub of_IsField' {ℓ κ μ ν} :
-        {F : Type ℓ} ⦃cF : Coded F⦄ ⦃fF : Field F⦄ {A : Type κ} ⦃cA : Coded A⦄ ⦃fA : Field A⦄
-        {B : Type μ} ⦃cB : Coded B⦄ ⦃fB : Field B⦄ ⦃algFA : Algebra F A⦄ ⦃algFB : Algebra F B⦄
-        (H : IsField (A ⊗⟨ F ⟩ B)) {K : Type ν} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
-        (fa : A →ₐ⟨ F ⟩ K) (fb : B →ₐ⟨ F ⟩ K)
-        → LinearDisjoint (AlgHom.field_range fa) (↥ (AlgHom.field_range fb))
-    unfolding AlgHom.field_range DFunLike.coe
-    of_IsField' H fa fb = (iff' {A = AlgHom.field_range fa}).1 (
-        Subalgebra.LinearDisjoint.of_IsField (
-          MulEquiv.is_field H (
-            AlgEquiv.to_mul_equiv (AlgEquiv.symm (
-              Algebra.TensorProduct.congr
-                (AlgEquiv.of_injective fa (RingHom.injective fa.to_ring_hom))
-                (AlgEquiv.of_injective fb (RingHom.injective fb.to_ring_hom)))))))
-
-    -- If `A` and `B` are field extensions of `F`, such that `A ⊗⟨ F ⟩ B` is a domain, then there
-    -- exists a field extension of `F` that `A` and `B` embed into with linearly disjoint images.
-    pub exists_Field_of_IsDomain {ℓ κ μ} :
-        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃fA : Field A⦄
-        (B : Type μ) ⦃cB : Coded B⦄ ⦃fB : Field B⦄ ⦃algFA : Algebra F A⦄ ⦃algFB : Algebra F B⦄
-        ⦃domFA : IsDomain (A ⊗⟨ F ⟩ B)⦄
-        → ∃ λ (K : U {κ ⊔ μ}).
-          let instance cK = K.coded in
-          ∃₄ λ (x : Field K.carrier).
-            let instance x' = x in
-            λ (x : Algebra F K.carrier).
-              let instance x'' = x in
-              λ (fa : A →ₐ⟨ F ⟩ K.carrier) (fb : B →ₐ⟨ F ⟩ K.carrier).
-                LinearDisjoint (AlgHom.field_range fa) (↥ (AlgHom.field_range fb))
-    unfolding AlgHom.field_range
-    exists_Field_of_IsDomain F A B =
-        obtain₂
-          (Subalgebra.LinearDisjoint.exists_Field_of_IsDomain_of_Injective F A B
-            (RingHom.injective (algebra_map F A)) (RingHom.injective (algebra_map F B)))
-          λ K.
-            let instance cK = K.coded in
-            λ i h. obtain₃ h λ j fa fb (_, (_, H)). witness₂ K i (
-              witness₃ j fa fb (
-                ↔_mpr
-                  (iff' ⦃fE = i⦄ ⦃algFE = j⦄ {A = AlgHom.field_range ⦃fL' = i⦄ ⦃algKL' = j⦄ fa}
-                    {B = AlgHom.field_range ⦃fL' = i⦄ ⦃algKL' = j⦄ fb})
-                  H))
-
-    -- If for any field extension `K` of `F` that `A` and `B` embed into, their images are
-    -- linearly disjoint, then `A ⊗⟨ F ⟩ B` is a field. (In the proof we choose `K` to be the
-    -- quotient of `A ⊗⟨ F ⟩ B` by a maximal ideal.)
-    pub IsField-of_forall {ℓ κ μ} :
-        (F : Type ℓ) ⦃cF : Coded F⦄ ⦃fF : Field F⦄ (A : Type κ) ⦃cA : Coded A⦄ ⦃fA : Field A⦄
-        (B : Type μ) ⦃cB : Coded B⦄ ⦃fB : Field B⦄ ⦃algFA : Algebra F A⦄ ⦃algFB : Algebra F B⦄
-        (H : (K : U {κ ⊔ μ})
-          → let instance cK = K.coded in
-            (i : Field K.carrier)
-            → let instance i' = i in
-              (i : Algebra F K.carrier)
-              → let instance j = i in
-                (fa : A →ₐ⟨ F ⟩ K.carrier) (fb : B →ₐ⟨ F ⟩ K.carrier)
-                → LinearDisjoint (AlgHom.field_range fa) (↥ (AlgHom.field_range fb)))
-        → IsField (A ⊗⟨ F ⟩ B)
-    IsField-of_forall F A B H =
-        obtain (Ideal.exists_IsMaximal (A ⊗⟨ F ⟩ B))
-          λ M hM. not_imp_not.0 (Ring.ne-bot_of_IsMaximal_of_not-IsField hM) (main M ⦃hM = hM⦄)
-      where
-        hh :
-            {C : Type (κ ⊔ μ)} ⦃cC : Coded C⦄ ⦃sC : Semiring C⦄ ⦃aC : Algebra F C⦄
-            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃sK : Semiring K⦄ ⦃aK : Algebra F K⦄
-            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K) (m : C →ₐ⟨ F ⟩ K) (c : A ⊗⟨ F ⟩ B ≃ₐ⟨ F ⟩ C)
-            (ht : (a : A) (b : B) → ⟦ π ⟧ (a ⊗ₜ⟨ F ⟩ b) ≡ ⟦ m ⟧ (⟦ c ⟧ (a ⊗ₜ⟨ F ⟩ b)))
-            (x : A ⊗⟨ F ⟩ B)
-            → ⟦ π ⟧ x ≡ ⟦ m ⟧ (⟦ c ⟧ x)
-        hh π m c ht x = TensorProduct.induction_on x ht λ x y hx hy.
-            map-add ⦃flF = _⦄ ⦃ahF = AlgHom.add_hom_class⦄ π x y
-            ∙ ap₂ ◌+◌ hx hy
-            ∙ sym (
-                ap (λ w. ⟦ m ⟧ w)
-                  (sym (AlgEquiv.to_alg_hom_apply c (x + y))
-                    ∙ map-add ⦃flF = _⦄ ⦃ahF = AlgHom.add_hom_class⦄ (AlgEquiv.to_alg_hom c) x y
-                    ∙ ap₂ ◌+◌ (AlgEquiv.to_alg_hom_apply c x) (AlgEquiv.to_alg_hom_apply c y))
-                ∙ map-add ⦃flF = _⦄ ⦃ahF = AlgHom.add_hom_class⦄ m (⟦ c ⟧ x) (⟦ c ⟧ y))
-
-        key :
-            {C : Type (κ ⊔ μ)} ⦃cC : Coded C⦄ ⦃sC : Semiring C⦄ ⦃aC : Algebra F C⦄
-            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃sK : Semiring K⦄ ⦃aK : Algebra F K⦄
-            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K) (m : C →ₐ⟨ F ⟩ K) (c : A ⊗⟨ F ⟩ B ≃ₐ⟨ F ⟩ C)
-            (hm : Injective ⟦ m ⟧)
-            (ht : (a : A) (b : B) → ⟦ π ⟧ (a ⊗ₜ⟨ F ⟩ b) ≡ ⟦ m ⟧ (⟦ c ⟧ (a ⊗ₜ⟨ F ⟩ b)))
-            → Injective ⟦ π ⟧
-        key π m c hm ht = Injective.fold λ x y e.
-            Injective.unfold (AlgEquiv.injective c) x y
-              (Injective.unfold hm (⟦ c ⟧ x) (⟦ c ⟧ y) (sym (hh π m c ht x) ∙ e ∙ hh π m c ht y))
-
-        tg :
-            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
-            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K) (S₁ S₂ : Subalgebra F K) (e₁ : A ≃ₐ⟨ F ⟩ ↥ S₁)
-            (e₂ : B ≃ₐ⟨ F ⟩ ↥ S₂) (h₁ : (a : A) → (⟦ e₁ ⟧ a).0 ≡ ⟦ π ⟧ (a ⊗ₜ⟨ F ⟩ 𝟙))
-            (h₂ : (b : B) → (⟦ e₂ ⟧ b).0 ≡ ⟦ π ⟧ (𝟙 ⊗ₜ⟨ F ⟩ b))
-            (hm : Injective ⟦ Subalgebra.mul_map S₁ S₂ ⟧)
-            → Injective ⟦ π ⟧
-        tg π S₁ S₂ e₁ e₂ h₁ h₂ hm =
-            key π (Subalgebra.mul_map S₁ S₂) (Algebra.TensorProduct.congr e₁ e₂) hm λ a b.
-              ap (λ w. ⟦ π ⟧ w)
-                (ap₂ (λ p q. p ⊗ₜ⟨ F ⟩ q) (sym (mul-one a)) (sym (one-mul b))
-                  ∙ sym (Algebra.TensorProduct.tmul-mul-tmul a 𝟙 𝟙 b))
-              ∙ map-mul ⦃flF = _⦄ ⦃mhF = AlgHom.mul_hom_class⦄ π (a ⊗ₜ⟨ F ⟩ 𝟙) (𝟙 ⊗ₜ⟨ F ⟩ b)
-              ∙ sym (ap₂ ◌*◌ (h₁ a) (h₂ b))
-              ∙ sym (Subalgebra.mul_map-tmul S₁ S₂ (⟦ e₁ ⟧ a) (⟦ e₂ ⟧ b))
-              ∙ sym (
-                  ap (λ w. ⟦ Subalgebra.mul_map S₁ S₂ ⟧ w)
-                    (Algebra.TensorProduct.congr_apply e₁ e₂ (a ⊗ₜ⟨ F ⟩ b)
-                      ∙ Algebra.TensorProduct.map-tmul (AlgEquiv.to_alg_hom e₁)
-                          (AlgEquiv.to_alg_hom e₂) a b
-                      ∙ ap₂ (λ p q. p ⊗ₜ⟨ F ⟩ q) (AlgEquiv.to_alg_hom_apply e₁ a)
-                          (AlgEquiv.to_alg_hom_apply e₂ b)))
-
-        fa :
-            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
-            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K)
-            → A →ₐ⟨ F ⟩ K
-        fa π = AlgHom.comp π Algebra.TensorProduct.include_left
-
-        fb :
-            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
-            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K)
-            → B →ₐ⟨ F ⟩ K
-        fb π = AlgHom.comp π Algebra.TensorProduct.include_right
-
-        mu :
-            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
-            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K)
-            → ↥ AlgHom.range (fa π) ⊗⟨ F ⟩ ↥ AlgHom.range (fb π) →ₐ⟨ F ⟩ K
-        mu π = Subalgebra.mul_map (AlgHom.range (fa π)) (AlgHom.range (fb π))
-
-        mul_inj :
-            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
-            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K)
-            → Injective ⟦ mu π ⟧
-        mul_inj {K} ⦃fK⦄ ⦃aK⦄ π = Subalgebra.LinearDisjoint.iff_Injective.0 (
-            subst (λ s. Subalgebra.LinearDisjoint s (AlgHom.range (fb π)))
-              (AlgHom.field_range-to_subalgebra (fa π))
-              (subst (Subalgebra.LinearDisjoint (AlgHom.field_range (fa π)).to_subalgebra)
-                (AlgHom.field_range-to_subalgebra (fb π))
-                ((iff' {A = AlgHom.field_range (fa π)}).0 (H ⟨ K ⟩ fK aK (fa π) (fb π)))))
-
-        ha :
-            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
-            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K) (a : A)
-            → (⟦ AlgEquiv.of_injective_field (fa π) ⟧ a).0 ≡ ⟦ π ⟧ (a ⊗ₜ⟨ F ⟩ 𝟙)
-        ha π a =
-            (unfold AlgEquiv.of_injective_field in
-              AlgEquiv.of_injective_apply (fa π) (AlgEquiv.of_injective_field-Injective (fa π)) a)
-            ∙ AlgHom.comp_apply π
-                (Algebra.TensorProduct.include_left {R = F} {S = F} {A = A} {B = B}) a
-            ∙ ap (λ w. ⟦ π ⟧ w)
-                (Algebra.TensorProduct.include_left_apply {R = F} {S = F} {A = A} {B = B} a)
-
-        hb :
-            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
-            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K) (b : B)
-            → (⟦ AlgEquiv.of_injective_field (fb π) ⟧ b).0 ≡ ⟦ π ⟧ (𝟙 ⊗ₜ⟨ F ⟩ b)
-        hb π b =
-            (unfold AlgEquiv.of_injective_field in
-              AlgEquiv.of_injective_apply (fb π) (AlgEquiv.of_injective_field-Injective (fb π)) b)
-            ∙ AlgHom.comp_apply π (Algebra.TensorProduct.include_right {R = F} {A = A} {B = B}) b
-            ∙ ap (λ w. ⟦ π ⟧ w) (Algebra.TensorProduct.include_right_apply {B = B} b)
-
-        gen :
-            {K : Type (κ ⊔ μ)} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃aK : Algebra F K⦄
-            (π : A ⊗⟨ F ⟩ B →ₐ⟨ F ⟩ K)
-            → Injective ⟦ π ⟧
-        gen π =
-            tg π (AlgHom.range (fa π)) (AlgHom.range (fb π)) (AlgEquiv.of_injective_field (fa π))
-              (AlgEquiv.of_injective_field (fb π)) (ha π) (hb π) (mul_inj π)
-
-        main : (M : Ideal (A ⊗⟨ F ⟩ B)) ⦃hM : Ideal.IsMaximal M⦄ → M ≡ ⊥ₒ
-        main M =
-            sym (Ideal.mk-ker {I = M})
-            ∙ (RingHom.Injective-iff_ker-eq-bot (Ideal.Quotient.mk M)).0 (
-                Injective.fold λ a b e. Injective.unfold (gen (Ideal.Quotient.mkₐ F M)) a b (
-                  fun_ext⁻ (Ideal.Quotient.mkₐ-eq-mk F M) a
-                  ∙ e
-                  ∙ sym (fun_ext⁻ (Ideal.Quotient.mkₐ-eq-mk F M) b)))
-
-pub mod Algebra where
+  pub mod Quotient where
   pub mod TensorProduct where
-    -- If `E` and `K` are field extensions of `F`, one of them is algebraic, such that
-    -- `E ⊗⟨ F ⟩ K` is a domain, then `E ⊗⟨ F ⟩ K` is also a field. It is a corollary of
-    -- `Subalgebra.LinearDisjoint.exists_Field_of_IsDomain_of_Injective` and
-    -- `IntermediateField.sup-to_subalgebra_of_IsAlgebraic`.
-    -- See `Algebra.TensorProduct.IsAlgebraic-of_IsField` for its converse (in an earlier file).
-    pub IsField-of_IsAlgebraic {ℓ κ μ} :
-        (F : Type ℓ) ⦃cF : Coded F⦄ (E : Type κ) ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-        ⦃algFE : Algebra F E⦄ (K : Type μ) ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algFK : Algebra F K⦄
-        ⦃domFE : IsDomain (E ⊗⟨ F ⟩ K)⦄ (halg : IsAlgebraic F E ∨₁ IsAlgebraic F K)
-        → IsField (E ⊗⟨ F ⟩ K)
-    unfolding AlgHom.field_range SetLike.coe ◌∈ᵖ◌
-    IsField-of_IsAlgebraic F E K halg =
-        obtain₂
-          (Subalgebra.LinearDisjoint.exists_Field_of_IsDomain_of_Injective F E K
-            (RingHom.injective _) (RingHom.injective _))
-          λ L.
-            let instance cL = L.coded in
-            λ w' h.
-              let instance w = w' in
-              obtain₃ h λ w'' fa fb (p, (q, H)).
-                let instance a = w'' in
-                let ea = AlgEquiv.of_injective fa p in
-                let eb = AlgEquiv.of_injective fb q in
-                let rr = Field.to_division_ring.to_ring in
-                let ga = AlgHom.range fa in
-                let gb = AlgHom.range fb in
-                let sa = Subalgebra.algebra ga in
-                let ra = AlgHom.field_range fa in
-                let rb = AlgHom.field_range fb in
-                let s = ra ⊔ rb in
-                MulEquiv.is_field ⦃sB = _⦄
-                  (Field.to_is_field (↥ s) ⦃fR = IntermediateField.to_field s⦄)
-                  (AlgEquiv.to_mul_equiv ⦃sB = _⦄ ⦃algRB = _⦄ (
-                    AlgEquiv.trans ⦃sA₂ = _⦄ ⦃sA₃ = _⦄ ⦃algRA₂ = _⦄ ⦃algRA₃ = _⦄
-                      (AlgEquiv.trans ⦃sA₂ = _⦄ ⦃sA₃ = _⦄ ⦃algRA₂ = _⦄ ⦃algRA₃ = _⦄
-                        (congr ⦃sC = _⦄ ⦃algRC = sa⦄ ⦃algSC = sa⦄
-                          ⦃stR' = IsScalarTower.left F
-                            ⦃actMα = (to_module ⦃sA = _⦄ ⦃algRA = sa⦄).to_mul_action⦄⦄
-                          ⦃sD = _⦄ ⦃algRD = _⦄ ea eb)
-                        (Subalgebra.LinearDisjoint.mul_map H))
-                      (Subalgebra.equiv_of_eq (ga ⊔ gb) s.to_subalgebra (
-                        in_eq (sym (
-                          IntermediateField.sup-to_subalgebra_of_IsAlgebraic ra rb (
-                            Or.imp
-                              (AlgEquiv.IsAlgebraic-iff ⦃rB = Subalgebra.to_ring ⦃rA = rr⦄ ga⦄
-                                ⦃algRB = _⦄ ea).0
-                              (AlgEquiv.IsAlgebraic-iff ⦃rB = Subalgebra.to_ring ⦃rA = rr⦄ gb⦄
-                                ⦃algRB = _⦄ eb).0
-                              halg)))))))
-
-pub mod IntermediateField where
-  pub mod LinearDisjoint where
-    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ where
-      -- If `A` and `L` are linearly disjoint over `F` and one of them is algebraic,
-      -- then `A ⊗⟨ F ⟩ L` is a field.
-      pub IsField-of_IsAlgebraic {μ} :
-          {L : Type μ} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄ ⦃algLE : Algebra L E⦄
-          ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E} (H : LinearDisjoint A L)
-          (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
-          → IsField (↥ A ⊗⟨ F ⟩ L)
-      IsField-of_IsAlgebraic {L} H halg =
-          Algebra.TensorProduct.IsField-of_IsAlgebraic F _ L ⦃domFE = is_domain H⦄ halg
-
-      -- If `A` and `B` are field extensions of `F`, one of them is algebraic, such that there
-      -- exists a field `E` that `A` and `B` embeds into with linearly disjoint images, then
-      -- `A ⊗⟨ F ⟩ B` is a field.
-      pub IsField-of_IsAlgebraic' {μ ν} :
-          {A : Type μ} ⦃cA : Coded A⦄ {B : Type ν} ⦃cB : Coded B⦄ ⦃fA : Field A⦄
-          ⦃algFA : Algebra F A⦄ ⦃fB : Field B⦄ ⦃algFB : Algebra F B⦄ {fa : A →ₐ⟨ F ⟩ E}
-          {fb : B →ₐ⟨ F ⟩ E}
-          (H : LinearDisjoint (AlgHom.field_range fa) (↥ (AlgHom.field_range fb)))
-          (halg : Algebra.IsAlgebraic F A ∨₁ Algebra.IsAlgebraic F B)
-          → IsField (A ⊗⟨ F ⟩ B)
-      IsField-of_IsAlgebraic' {A} {B} H halg =
-          Algebra.TensorProduct.IsField-of_IsAlgebraic F A B ⦃domFE = is_domain' H⦄ halg
-
-    -- If `A` and `L` are linearly disjoint, one of them is algebraic, then for any `B` and `L'`
-    -- isomorphic to `A` and `L` respectively, `B` and `L'` are also linearly disjoint.
-    pub AlgEquiv-of_IsAlgebraic {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-        {F : Type ℓ₁} ⦃cF : Coded F⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃fF : Field F⦄ ⦃fE : Field E⦄
-        ⦃algFE : Algebra F E⦄ {L : Type ℓ₃} ⦃cL : Coded L⦄ ⦃fL : Field L⦄ ⦃algFL : Algebra F L⦄
-        ⦃algLE : Algebra L E⦄ ⦃stF : IsScalarTower F L E⦄ {A : IntermediateField F E}
-        (H : LinearDisjoint A L) {E' : Type ℓ₄} ⦃cE' : Coded E'⦄ ⦃fE' : Field E'⦄
-        ⦃algFE' : Algebra F E'⦄ (B : IntermediateField F E') (L' : Type ℓ₅) ⦃cL' : Coded L'⦄
-        ⦃fL' : Field L'⦄ ⦃algFL' : Algebra F L'⦄ ⦃algL'E' : Algebra L' E'⦄
-        ⦃stF' : IsScalarTower F L' E'⦄ (f1 : ↥ A ≃ₐ⟨ F ⟩ ↥ B) (f2 : L ≃ₐ⟨ F ⟩ L')
-        (halg : Algebra.IsAlgebraic F (↥ A) ∨₁ Algebra.IsAlgebraic F L)
-        → LinearDisjoint B L'
-    AlgEquiv-of_IsAlgebraic H B L' f1 f2 halg = of_IsField (
-        MulEquiv.is_field (IsField-of_IsAlgebraic H halg)
-          (AlgEquiv.to_mul_equiv (AlgEquiv.symm (Algebra.TensorProduct.congr f1 f2))))
-
-    mod _ {ℓ κ} {F : Type ℓ} ⦃cF : Coded F⦄ {E : Type κ} ⦃cE : Coded E⦄ ⦃fF : Field F⦄
-        ⦃fE : Field E⦄ ⦃algFE : Algebra F E⦄ ⦃fdFE : FiniteDimensional F E⦄
-        {A B : IntermediateField F E} (h₁ : LinearDisjoint A (↥ B)) (h₂ : A ⊔ B ≡ ⊤) (x : ↥ B) where
-      -- If `A` and `B` are linearly disjoint, then `trace` and `algebra_map` commutes.
-      pub trace-algebra_map :
-          ⟦ Algebra.trace (↥ A) E ⟧ (⟦ algebra_map (↥ B) E ⟧ x)
-          ≡ ⟦ algebra_map F (↥ A) ⟧ (⟦ Algebra.trace F (↥ B) ⟧ x)
-      unfolding Algebra.of_subsemiring-cast algebra'-cast algebra_subtype_mem-cast
-      trace-algebra_map =
-          Subalgebra.LinearDisjoint.trace-algebra_map ((iff' {A = A} {B = B}).0 h₁)
-            (sym (
-                sup-to_subalgebra_of_IsAlgebraic_right A B
-                  ⦃algKL' = Algebra.IsAlgebraic.of_finite F (↥ B) ⦃rA = _⦄ ⦃algRA = _⦄
-                    ⦃finRA = finite_dimensional_left B⦄⦄)
-              ∙ ap IntermediateField.to_subalgebra h₂
-              ∙ top-to_subalgebra)
-            ⦃freeRS = Module.Free.of_division_ring F (↥ B)
-              ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring B.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄
-            ⦃finRS = finite_dimensional_left B⦄ x
-
-      -- If `A` and `B` are linearly disjoint, then `norm` and `algebra_map` commutes.
-      pub norm-algebra_map :
-          ⟦ Algebra.norm (↥ A) {S = E} ⟧ (⟦ algebra_map (↥ B) E ⟧ x)
-          ≡ ⟦ algebra_map F (↥ A) ⟧ (⟦ Algebra.norm F {S = ↥ B} ⟧ x)
-      unfolding Algebra.of_subsemiring-cast algebra'-cast algebra_subtype_mem-cast
-      norm-algebra_map =
-          Subalgebra.LinearDisjoint.norm-algebra_map ((iff' {A = A} {B = B}).0 h₁)
-            (sym (
-                sup-to_subalgebra_of_IsAlgebraic_right A B
-                  ⦃algKL' = Algebra.IsAlgebraic.of_finite F (↥ B) ⦃rA = _⦄ ⦃algRA = _⦄
-                    ⦃finRA = finite_dimensional_left B⦄⦄)
-              ∙ ap IntermediateField.to_subalgebra h₂
-              ∙ top-to_subalgebra)
-            ⦃freeRS = Module.Free.of_division_ring F (↥ B)
-              ⦃gV = Ring.to_add_comm_group ⦃i = Subalgebra.to_ring B.to_subalgebra⦄⦄ ⦃modKV = _⦄⦄
-            ⦃finRS = finite_dimensional_left B⦄ x
-
+  pub mod TensorProduct where
+  unfoldable pub from mathlib.Algebra.Algebra.BasicCasts.Algebra use of_subsemiring-cast
+  unfoldable pub from mathlib.Algebra.Algebra.Equiv.AlgEquiv use to_linear_equiv
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, to_linear_map
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.IsScalarTower use to_alg_hom
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Algebra use cast_subalgebra_hom
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgEquiv use
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.AlgHom use cod_restrict
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Basic.Subalgebra use copy, val
+  unfoldable pub from mathlib.Algebra.Algebra.Subalgebra.Lattice.Algebra use gi
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Basic.RingEquiv use subsemiring_congr
+  unfoldable pub from mathlib.Algebra.Ring.Subsemiring.Defs.Subsemiring use of_class, subtype
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Defs.IntermediateField use gi
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.AlgHom use field_range
+  unfoldable pub from mathlib.FieldTheory.IntermediateField.Basic.IntermediateField use
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use subtype_equiv, subtype_equiv_prop
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+  unfoldable pub from mathlib.Logic.Equiv.Set.Set use equiv_of_eq
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   (as a special case, two intermediate fields) are linearly disjoint over `F`
+--   `E ⊗⟨ F ⟩ K` is a domain, then `E ⊗⟨ F ⟩ K` is also a field.
+--   `F`-linearly independent elements { a_i } of `A`, and any family of
+--   `F`-linearly independent elements { b_j } of `L`, the family { a_i * b_j } in `S` is
+--   `IntermediateField.LinearDisjoint.exists_Field_of_IsDomain`:
+--   `IntermediateField.LinearDisjoint.finrank-sup`:
+--   `IntermediateField.LinearDisjoint.IsField-of_IsAlgebraic'`:
+--   `IntermediateField.LinearDisjoint.LinearIndependent-mul'`:
+--   `IntermediateField.LinearDisjoint.LinearIndependent-right'`:
+--   `IntermediateField.LinearDisjoint.of_Basis-mul'`:
+--   `IntermediateField.LinearDisjoint.of_Basis_right'`:
+--   `IntermediateField.LinearDisjoint.of_IsField'`:
+--   also `F`-linearly independent.
+--   and an abstract field `L` between E / F
+--   conversely, if `A` and `B` are finite extensions
+--   conversely, if there exists an `F`-basis of `A` which remains linearly independent over `L`
+--   conversely, if there exists an `F`-basis of `L` which remains linearly independent over `A`
+--   conversely, if { a_i } is an `F`-basis of `A`, if { b_j } is an `F`-basis of `L`
+--   embed into with linearly disjoint images.
+--   if `A` and `B` are field extensions of `F`, one of them is algebraic, such that they are
+--   if `A` and `B` are field extensions of `F`, then `A ⊗⟨ F ⟩ B`
+--   if `A` and `B` are field extensions of `F`, then `A ⊗⟨ F ⟩ B`
+--   if `A` and `B` are linearly disjoint
+--   if `A` and `B` are linearly disjoint, then they are disjoint.
+--   if `A` and `L` are linearly disjoint, then any `F`-linearly independent family on `A` remains
+--   if `A` and `L` are linearly disjoint, then any `F`-linearly independent family on `L` remains
+--   if `A` and `L` are linearly disjoint, then for any family of
+--   if `E` and `K` are field extensions of `F`, one of them is algebraic, and
+--   if the rank of `A` and `B` are coprime
+--   if they are linearly disjoint as subalgebras (`Subalgebra.LinearDisjoint`).
+--   images are linearly disjoint.
+--   into with linearly disjoint images), then `A ⊗⟨ F ⟩ B` is a field.
+--   is a domain if and only if there exists a field extension of `F` that `A` and `B`
+--   is a field if and only if for any field extension of `F` that `A` and `B` embed into, their
+--   linear disjointness is preserved by algebra homomorphism.
+--   linear disjointness is preserved by isomorphisms, provided that one of the field is algebraic.
+--   linear disjointness is symmetric.
+--   linearly disjoint (more generally, if there exists a field extension of `F` that they embed
+--   linearly independent over `A`.
+--   linearly independent over `L`.
+--   See `Algebra.TensorProduct.IsAlgebraic-of_IsField` for its converse (in an earlier file).
+--   such that rank of `A ⊔ B` is equal to the product of the rank of `A` and `B`
+--   such that the family { a_i * b_j } in `E` is `F`-linearly independent
+--   then `A` and `B` are linearly disjoint.
+--   then `A` and `B` are linearly disjoint.
+--   then `A` and `L` are linearly disjoint.
+--   then `A` and `L` are linearly disjoint.
+--   then `A` and `L` are linearly disjoint.
+--   then the rank of `A ⊔ B` is equal to the product of the rank of `A` and `B`.
+-- # Linearly disjoint fields
+-- ## Implementation notes
+-- ## Main definitions
+-- ## Main results
+-- ## Tags
+-- ### Equivalent characterization by `IsDomain` or `IsField` of tensor product
+-- ### Equivalent characterization of linear disjointness
+-- ### Other main results
+-- - `Algebra.TensorProduct.IsField-of_IsAlgebraic`:
+-- - `IntermediateField.LinearDisjoint.AlgEquiv-of_IsAlgebraic`:
+-- - `IntermediateField.LinearDisjoint.inf-eq-bot`:
+-- - `IntermediateField.LinearDisjoint.is_domain'`
+-- - `IntermediateField.LinearDisjoint.IsField-of_forall`
+-- - `IntermediateField.LinearDisjoint.IsField-of_IsAlgebraic`
+-- - `IntermediateField.LinearDisjoint.LinearIndependent-left`:
+-- - `IntermediateField.LinearDisjoint.LinearIndependent-mul`:
+-- - `IntermediateField.LinearDisjoint.LinearIndependent-right`:
+-- - `IntermediateField.LinearDisjoint.map`:
+-- - `IntermediateField.LinearDisjoint.of_Basis-mul`:
+-- - `IntermediateField.LinearDisjoint.of_Basis_left`:
+-- - `IntermediateField.LinearDisjoint.of_Basis_right`:
+-- - `IntermediateField.LinearDisjoint.of_finrank-Coprime`:
+-- - `IntermediateField.LinearDisjoint.of_finrank-sup`:
+-- - `IntermediateField.LinearDisjoint.rank-sup`
+-- - `IntermediateField.LinearDisjoint.symm`, `IntermediateField.LinearDisjoint.comm`:
+-- - `IntermediateField.LinearDisjoint`: an intermediate field `A` of E / F
+-- <https://mathoverflow.net/questions/8324>.
+-- `IntermediateField.LinearDisjoint.iff'` for the statement for two intermediate fields).
+-- `Subalgebra.LinearDisjoint` is stated for two subalgebras. `IntermediateField.LinearDisjoint` is
+-- and `mathlib.RingTheory.LinearDisjoint` for details.
+-- Authors: Jz Pan
+-- Copyright (c) 2024 Jz Pan. All rights reserved.
+-- linearly disjoint, linearly independent, tensor product
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- See the file `mathlib.LinearAlgebra.LinearDisjoint`
+-- stated for one intermediate field and one abstract field (see
+-- The following results are related to the equivalent characterizations in
+-- This file contains basics about the linearly disjoint fields.
+-- We adapt the definitions in <https://en.wikipedia.org/wiki/Linearly_disjoint>.
 -- ── rulesets
+from mathlib.Algebra.Algebra.Subalgebra.Basic use
+from mathlib.Algebra.Algebra.Subalgebra.Lattice use Algebra-complete_lattice_subalgebra
+from mathlib.Algebra.Field.Subfield.Defs use
+from mathlib.Algebra.Group.Subgroup.Defs use InvMemClass-inv, SubgroupClass-div
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Ring.Subring.Defs use SubringClass-to_neg_mem_class
+from mathlib.Base.Codes use V⁰-coded
+from mathlib.Base.Notation use
+from mathlib.Base.Rat.Fraction use Frac-coded
+from mathlib.Base.Solve use Below-encodes, Below-mere
+from mathlib.Data.Rat.Init use NnRat-coded
+from mathlib.FieldTheory.Galois.Basic use IsGalois, IsGalois-to_normal
+from mathlib.FieldTheory.IntermediateField.Adjoin.Basic use IntermediateField-finite_dimensional_sup
+from mathlib.FieldTheory.IntermediateField.Algebraic use
+from mathlib.FieldTheory.IntermediateField.Basic use
+from mathlib.Instances.Parts.Commutative use
+from mathlib.LinearAlgebra.Basis.Defs use Basis, ⟦◌⟧ᵇ
+from mathlib.LinearAlgebra.Dimension.Basic use rank-eq_of_equiv-equiv
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.Dimension.Free use rank-mul-rank
+from mathlib.LinearAlgebra.FiniteDimensional.Basic use
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.LinearAlgebra.LinearIndependent.Defs use LinearIndependent
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.RingTheory.Algebraic.Defs use Algebra-IsAlgebraic-encodes
+from mathlib.RingTheory.Algebraic.Integral use Algebra-IsAlgebraic-of_finite
+from mathlib.RingTheory.Flat.FaithfullyFlat.Basic use
+from mathlib.RingTheory.Ideal.Quotient.Basic use Ideal-Quotient-field
+from mathlib.RingTheory.Ideal.Quotient.Defs use
+mod AlgEquiv where
+mod AlgHom where
+mod Cardinal where
+mod Equiv where
+mod Field where
+mod Ideal where
+mod IsScalarTower where
+mod LinearEquiv where
+mod Module where
+mod MulEquiv where
+mod Nat where
+mod Ring where
+mod RingEquiv where
+mod RingHom where
+mod Root where
+mod Set where
+mod Subalgebra where
+mod Subsemiring where
+pub mod Algebra where
+pub mod Algebra where
+pub mod IntermediateField where
+pub mod IntermediateField where
+pub mod IntermediateField where
 pub ruleset simps = (IntermediateField.LinearDisjoint.basis_of_basis_left_apply,
-    IntermediateField.LinearDisjoint.iff_inf-eq-bot,
-    IntermediateField.LinearDisjoint.basis_of_basis_right_apply)
+use mathlib.Algebra.Group.Defs.AddCommGroup
+use mathlib.Algebra.Group.Equiv.Defs.AddEquiv
+use mathlib.Algebra.Group.Hom.Defs.AddMonoidHom
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Core.Subtype
+use mathlib.Core.Data.Function.Injective
+use mathlib.FieldTheory.Galois.Basic.IsGalois
+use mathlib.FieldTheory.IntermediateField.Basic.Subfield
+use mathlib.LinearAlgebra.Basis.Defs.Basis
+use mathlib.LinearAlgebra.Dimension.Basic.LinearMap
+use mathlib.LinearAlgebra.LinearIndependent.Basic.LinearIndependent
+use mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct
+use mathlib.Logic.Function.Defs.Bijective
+use std.Logic.Iff
+use std.Logic.Or

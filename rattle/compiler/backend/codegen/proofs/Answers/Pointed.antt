@@ -1,117 +1,117 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              rw (it.is, pointed_by_body, pointed_by_body, gather-append id_in, append_assoc)
+          grind (usual, elements))
+          grind (usual, elements))
+          | inl it ↦ rw (it.is, pointed_by_body)
+          | inr (inl it) ↦
+          | inr (inr (inl it)) ↦ rw (it.is, pointed_by_arms)
+          | inr (inr (inr (inl it))) ↦ rw (it.is, pointed_by_body)
+          | inr (inr (inr (inr it))) ↦ rw (it.is, pointed_by_body)
+        (elim way.in-WithStorage.is [
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+        ])
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
+      (appends_both known.add_part.ensures.value rest))
+      first_of
+      first_of
+      rw (way.end-out, way.enter.ensures.value)
+    appends_both, collects_functions, collects_marks, ids_of-append, pointed_by_arms,
+    goal.pointed-add_methods-loop-methods-preserved-goal
+    let bytes = rw known.in-Some.is at known.as_bytes-_text.ensures.value in
+    pointed_by_body
+    rw (known.in-Aggregate.is, bytes) (has_no_marks known.in-Some.field-0.now)
+    rw (known.new-walk.ensures.value, pointed_by_body, append-nil)
+    rw (rw known.in-Some.is at known.next.ensures.value.lower, ids_of-append)
+    | inl way_2 ↦
+    | inr way_2 ↦
+    λ _ all. rw (known.parts-parts.ensures.value, in_parts collects_functions) at all
+    λ _ all. rw (known.parts-parts.ensures.value, in_parts collects_marks) at all
+  ]
+  | inl way ↦
+  | inr (inl way) ↦
+  | inr (inr (inl way)) ↦
+  | inr (inr (inr way)) ↦ elim way.match-statement.branch [
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Pointed {𝓁} ⦃this_target : ThisTarget⦄ where
+]
 from Prim.Native.Nat use ℕ, ◌-◌
-use Rattle.codegen.crate.needs {𝓁} as goal
 from Rattle.codegen.specs.Internal.Fills use marks_in
 from Rattle.codegen.specs.Internal.Pointed use id_in
 from Rattle.codegen.specs.Lemmas.Parts.Pointed use
-    appends_both, collects_functions, collects_marks, ids_of-append, pointed_by_arms,
-    pointed_by_body
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 from Rattle.mir.specs.Constants use byte_constants
 from Rattle.mir.specs.Lemmas.Collecting use in_parts
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
 from RattleLists.Members use gather-append
 from std.List use List, [], append-nil, append_assoc, ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl, ◌≡◌
-
-pub pointed-add_body-loop-walk-init : goal.pointed-add_body-loop-walk-init-goal
-pointed-add_body-loop-walk-init known =
-    rw (known.new-walk.ensures.value, pointed_by_body, append-nil)
-
-pub pointed-add_body-returns : goal.pointed-add_body-returns-goal
-pointed-add_body-returns known = search bounds
-
-pub pointed-add_callee-returns : goal.pointed-add_callee-returns-goal
-pointed-add_callee-returns known = grind (usual, common_steps)
-
-pub pointed-add_constant-loop-parts-init : goal.pointed-add_constant-loop-parts-init-goal
-pointed-add_constant-loop-parts-init known =
-    λ _ all. rw (known.parts-parts.ensures.value, in_parts collects_functions) at all
-
-pub pointed-add_constant-loop-parts-preserved : goal.pointed-add_constant-loop-parts-preserved-goal
-pointed-add_constant-loop-parts-preserved known = λ new rest. known.loop-parts.invariant new (
-    rw (rw known.in-Some.is at known.next.ensures.value.lower, ids_of-append)
-      (appends_both known.add_part.ensures.value rest))
-
-pub pointed-add_constant-returns : goal.pointed-add_constant-returns-goal
-pointed-add_constant-returns known = search bounds
-
-pub pointed-add_head-returns : goal.pointed-add_head-returns-goal
-pointed-add_head-returns known = search bounds
-
-pub pointed-add_heads-loop-terms-preserved : goal.pointed-add_heads-loop-terms-preserved-goal
-pointed-add_heads-loop-terms-preserved known = grind (usual, common_steps)
-
-pub pointed-add_heads-returns : goal.pointed-add_heads-returns-goal
-pointed-add_heads-returns known = search bounds
-
-pub pointed-add_methods-loop-methods-preserved :
-    goal.pointed-add_methods-loop-methods-preserved-goal
-pointed-add_methods-loop-methods-preserved known = grind (usual, common_steps)
-
-pub pointed-add_methods-returns : goal.pointed-add_methods-returns-goal
-pointed-add_methods-returns known = search bounds
-
-pub pointed-add_name-returns : goal.pointed-add_name-returns-goal
-pointed-add_name-returns known = search bounds
-
-pub pointed-add_part-returns : goal.pointed-add_part-returns-goal
-pointed-add_part-returns known = search bounds
-
-pub pointed-add_statement-returns : goal.pointed-add_statement-returns-goal
-pointed-add_statement-returns known = elim known.after-match-statement.branch [
-  | inl way ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr (inl way) ↦
-      first_of
-        (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-  | inr (inr (inl way)) ↦
-      rw (way.end-out, way.enter.ensures.value)
-        (elim way.in-WithStorage.is [
-          | inl it ↦ rw (it.is, pointed_by_body)
-          | inr (inl it) ↦
-              rw (it.is, pointed_by_body, pointed_by_body, gather-append id_in, append_assoc)
-          | inr (inr (inl it)) ↦ rw (it.is, pointed_by_arms)
-          | inr (inr (inr (inl it))) ↦ rw (it.is, pointed_by_body)
-          | inr (inr (inr (inr it))) ↦ rw (it.is, pointed_by_body)
-        ])
-  | inr (inr (inr way)) ↦ elim way.match-statement.branch [
-    | inl way_2 ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-    | inr way_2 ↦
-        first_of (grind_qf, grind usual, search bounds, grind (usual, common_steps),
-          grind (usual, elements))
-  ]
-]
-
-pub pointed-add_static_heads-returns : goal.pointed-add_static_heads-returns-goal
-pointed-add_static_heads-returns known = search bounds
-
+has_no_marks (_ ∷ rest) = has_no_marks rest
 has_no_marks : (bytes : List ℕ) → marks_in (byte_constants bytes) ≡ []
 has_no_marks [] = refl
-has_no_marks (_ ∷ rest) = has_no_marks rest
-
-pub pointed-is_text-returns : goal.pointed-is_text-returns-goal
+mod Pointed {𝓁} ⦃this_target : ThisTarget⦄ where
+pointed-add_body-loop-walk-init known =
+pointed-add_body-returns known = search bounds
+pointed-add_callee-returns known = grind (usual, common_steps)
+pointed-add_constant-loop-parts-init known =
+pointed-add_constant-loop-parts-preserved known = λ new rest. known.loop-parts.invariant new (
+pointed-add_constant-returns known = search bounds
+pointed-add_head-returns known = search bounds
+pointed-add_heads-loop-terms-preserved known = grind (usual, common_steps)
+pointed-add_heads-returns known = search bounds
+pointed-add_methods-loop-methods-preserved known = grind (usual, common_steps)
+pointed-add_methods-returns known = search bounds
+pointed-add_name-returns known = search bounds
+pointed-add_part-returns known = search bounds
+pointed-add_statement-returns known = elim known.after-match-statement.branch [
+pointed-add_static_heads-returns known = search bounds
 pointed-is_text-returns known = λ _.
-    let bytes = rw known.in-Some.is at known.as_bytes-_text.ensures.value in
-    rw (known.in-Aggregate.is, bytes) (has_no_marks known.in-Some.field-0.now)
-
-pub pointed-mark_part-returns : goal.pointed-mark_part-returns-goal
 pointed-mark_part-returns known = search bounds
-
-pub pointed-mark_tables-loop-parts-init : goal.pointed-mark_tables-loop-parts-init-goal
 pointed-mark_tables-loop-parts-init known =
-    λ _ all. rw (known.parts-parts.ensures.value, in_parts collects_marks) at all
-
-pub pointed-mark_tables-loop-parts-preserved : goal.pointed-mark_tables-loop-parts-preserved-goal
 pointed-mark_tables-loop-parts-preserved known = grind (usual, common_steps)
-
-pub pointed-mark_tables-returns : goal.pointed-mark_tables-returns-goal
 pointed-mark_tables-returns known = search bounds
+pub pointed-add_body-loop-walk-init : goal.pointed-add_body-loop-walk-init-goal
+pub pointed-add_body-returns : goal.pointed-add_body-returns-goal
+pub pointed-add_callee-returns : goal.pointed-add_callee-returns-goal
+pub pointed-add_constant-loop-parts-init : goal.pointed-add_constant-loop-parts-init-goal
+pub pointed-add_constant-loop-parts-preserved : goal.pointed-add_constant-loop-parts-preserved-goal
+pub pointed-add_constant-returns : goal.pointed-add_constant-returns-goal
+pub pointed-add_head-returns : goal.pointed-add_head-returns-goal
+pub pointed-add_heads-loop-terms-preserved : goal.pointed-add_heads-loop-terms-preserved-goal
+pub pointed-add_heads-returns : goal.pointed-add_heads-returns-goal
+pub pointed-add_methods-loop-methods-preserved :
+pub pointed-add_methods-returns : goal.pointed-add_methods-returns-goal
+pub pointed-add_name-returns : goal.pointed-add_name-returns-goal
+pub pointed-add_part-returns : goal.pointed-add_part-returns-goal
+pub pointed-add_statement-returns : goal.pointed-add_statement-returns-goal
+pub pointed-add_static_heads-returns : goal.pointed-add_static_heads-returns-goal
+pub pointed-is_text-returns : goal.pointed-is_text-returns-goal
+pub pointed-mark_part-returns : goal.pointed-mark_part-returns-goal
+pub pointed-mark_tables-loop-parts-init : goal.pointed-mark_tables-loop-parts-init-goal
+pub pointed-mark_tables-loop-parts-preserved : goal.pointed-mark_tables-loop-parts-preserved-goal
+pub pointed-mark_tables-returns : goal.pointed-mark_tables-returns-goal
+use Rattle.codegen.crate.needs {𝓁} as goal

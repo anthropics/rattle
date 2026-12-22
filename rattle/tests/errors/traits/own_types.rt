@@ -1,25 +1,25 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-// Each error names its cause, and not what waits for that.
 
-trait Pair {
+
+
+
+
+
+    type First = Option<Self::Second>;
+    type First = Option<Self::Second>;
     type First;
-    type Second;
-}
-
-struct Ahead<I: Iterator>(I);
-
-impl Pair for u8 {
-    type First = Option<Self::Second>;
     type Second = Ahead<u8>;
-}
-
-impl Pair for u16 {
-    type First = Option<Self::Second>;
     type Second = Missing;
-}
-
-trait Marked {}
-
+    type Second;
+// Copyright 2026 Anthropic PBC
+// Each error names its cause, and not what waits for that.
+// SPDX-License-Identifier: Apache-2.0
+impl Pair for u16 {
+impl Pair for u8 {
 impl<I> Marked for Ahead<I> where Self: Pair {}
+struct Ahead<I: Iterator>(I);
+trait Marked {}
+trait Pair {
+}
+}
+}

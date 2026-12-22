@@ -1,112 +1,112 @@
+
+
+
+
+
+
+
+
+
+
+
+                block,
+                left: self.left - 1,
+                nth: 0,
+                value,
+                ways,
+            (g : Graph)
+            from: g.pred(join.block, join.nth),
+            IfSome result λ _. work self.new.joins self.new.left < work self.old.joins self.old.left
+            joins: FixedStack::new(),
+            left: N,
+            self.joins.push(Join {
+            self.joins.push(Join { nth, ..join });
+            to: join.block,
+            value: join.value,
+            });
+            → AreIn g self.new.joins
+            → AreIn g self.old.joins
+            → InOrder g block.id
+            → ways ≤ len_at g block.id
+        Climb {
+        ensures ends { IfSome result λ it. InOrder g.now it.from.id × InOrder g.now it.to.id }
+        ensures kept {
+        ensures kept { AreIn g.now self.new.joins }
+        ensures shrinks {
+        ensures shrinks { work self.new.joins self.new.left ≤ work self.old.joins self.old.left }
+        ensures { result.joins ≡ [] }
+        ensures { T result → 0 < self.now.left }
+        if nth < join.ways {
+        if ways > 0 {
+        let edge = Edge {
+        let join = self.joins.pop()?;
+        let nth = join.nth + 1;
+        requires { 0 < self.old.left }
+        requires { Linked g.now × AreIn g.now self.old.joins }
+        self.left = 0;
+        self.left = join.left;
+        self.left > 0
+        Some(edge)
+        }
+        }
+        }
+        }
+        }
+        };
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    /// How many joins may be entered above the last edge. It is 0 once one has been.
+    /// How many joins may be entered above this one.
+    /// The first `ways` edges into the block come next.
+    /// What `to` was entered with.
+    block: Label,
+    ghost fits: { Fits N joins left },
+    joins: FixedStack<Join<V>, N>,
+    left: usize,
+    left: usize,
+    nth: u32,
+    pub fn enter(&mut self, block: Label, ways: u32, value: V)
+    pub fn may_enter(&self) -> bool
+    pub fn new() -> Self
+    pub fn next(&mut self, g: &Graph) -> Option<Edge<V>>
+    pub from: Label,
+    pub to: Label,
+    pub value: V,
+    value: V,
+    ways: u32,
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A walk up the edges into blocks, through a few joins.
-
+/// A block whose edges from `nth` up to `ways` are still to come.
+/// Gives each edge before those above it, with at most `N` joins entered one above another. A loop
+/// over it has `work` as its measure.
 ghost { from Rattle.mid_flow.specs.Flow use Linked, len_at };
 ghost { from Rattle.mid_flow.specs.Tree use InOrder };
 ghost { from Rattle.mid_flow.types use graph-Graph as Graph };
 ghost { from Rattle.simplify.specs.Bounds.Climbing use AreIn, Fits, work };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use Passes as T };
-
+impl<V: Copy, const N: usize> Climb<V, N> {
+pub struct Climb<V: Copy, const N: usize> {
+pub struct Edge<V: Copy> {
+pub struct Join<V: Copy> {
 use ids::Label;
 use mid_flow::graph::Graph;
 use shallow::FixedStack;
-
-/// A block whose edges from `nth` up to `ways` are still to come.
-#[derive(Clone, Copy)]
-pub struct Join<V: Copy> {
-    block: Label,
-    nth: u32,
-    ways: u32,
-    /// How many joins may be entered above this one.
-    left: usize,
-    value: V,
 }
-
-#[derive(Clone, Copy)]
-pub struct Edge<V: Copy> {
-    pub from: Label,
-    pub to: Label,
-    /// What `to` was entered with.
-    pub value: V,
 }
-
-/// Gives each edge before those above it, with at most `N` joins entered one above another. A loop
-/// over it has `work` as its measure.
-#[derive(Drop)]
-pub struct Climb<V: Copy, const N: usize> {
-    joins: FixedStack<Join<V>, N>,
-    /// How many joins may be entered above the last edge. It is 0 once one has been.
-    left: usize,
-
-    ghost fits: { Fits N joins left },
 }
-
-impl<V: Copy, const N: usize> Climb<V, N> {
-    #[inline]
-    pub fn new() -> Self
-        ensures { result.joins ≡ [] }
-    {
-        Climb {
-            joins: FixedStack::new(),
-            left: N,
-        }
-    }
-
-    #[inline]
-    pub fn may_enter(&self) -> bool
-        ensures { T result → 0 < self.now.left }
-    {
-        self.left > 0
-    }
-
-    /// The first `ways` edges into the block come next.
-    #[inline]
-    pub fn enter(&mut self, block: Label, ways: u32, value: V)
-        requires { 0 < self.old.left }
-        ensures kept {
-            (g : Graph)
-            → AreIn g self.old.joins
-            → InOrder g block.id
-            → ways ≤ len_at g block.id
-            → AreIn g self.new.joins
-        }
-        ensures shrinks { work self.new.joins self.new.left ≤ work self.old.joins self.old.left }
-    {
-        if ways > 0 {
-            self.joins.push(Join {
-                block,
-                nth: 0,
-                ways,
-                left: self.left - 1,
-                value,
-            });
-        }
-        self.left = 0;
-    }
-
-    #[inline]
-    pub fn next(&mut self, g: &Graph) -> Option<Edge<V>>
-        requires { Linked g.now × AreIn g.now self.old.joins }
-        ensures kept { AreIn g.now self.new.joins }
-        ensures ends { IfSome result λ it. InOrder g.now it.from.id × InOrder g.now it.to.id }
-        ensures shrinks {
-            IfSome result λ _. work self.new.joins self.new.left < work self.old.joins self.old.left
-        }
-    {
-        let join = self.joins.pop()?;
-        let edge = Edge {
-            from: g.pred(join.block, join.nth),
-            to: join.block,
-            value: join.value,
-        };
-        self.left = join.left;
-        let nth = join.nth + 1;
-        if nth < join.ways {
-            self.joins.push(Join { nth, ..join });
-        }
-        Some(edge)
-    }
 }

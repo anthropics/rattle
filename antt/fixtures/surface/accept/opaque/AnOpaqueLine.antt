@@ -1,35 +1,35 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- docs/elaborator/s4 §4.14; docs/kernel/cubical.md, the cubical subtype: a seal is a subtype `A [ψ ↦ u]`, and its base may be a pretype.
+
+
+
+
+
+
+
+  suc : ℕ → ℕ
+  zero : ℕ
 --   cube        is opaque at the type of lines, an extension type with no face
 --   line        is opaque at `(i : 𝕀) → ℕ`, a pretype
---   part        is opaque at a partial element's type
 --   line-at     unfolds `line`, and computes with it at a dimension
+--   part        is opaque at a partial element's type
 --   stuck       elsewhere two mentions at one dimension are equal, and that is all
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-infix 4 ◌≡◌
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
-
+-- Copyright 2026 Anthropic PBC
+-- docs/elaborator/s4 §4.14; docs/kernel/cubical.md, the cubical subtype: a seal is a subtype `A [ψ ↦ u]`, and its base may be a pretype.
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+abbrev line-at : (i : 𝕀) → line i ≡ zero
 abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
-
+abbrev stuck : (i : 𝕀) → line i ≡ line i
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
 cube : (i : 𝕀) → ℕ [ ]
 cube i = zero
-
+data ℕ : Type 0 where
+infix 4 ◌≡◌
 line : (i : 𝕀) → ℕ
 line i = zero
-
+line-at i = refl
 part : (φ : 𝔽) → [ φ ] → ℕ
 part φ = [ φ ↦ zero ]
-
-abbrev line-at : (i : 𝕀) → line i ≡ zero
-unfolding line
-line-at i = refl
-
-abbrev stuck : (i : 𝕀) → line i ≡ line i
+refl {a = a} = λ _. a
 stuck i = refl
+unfolding line
+◌≡◌ {A = A} a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]

@@ -1,69 +1,820 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl
--- Modified by Anthropic, 2026-12-13
---
--- # Interaction of big operators with piecewise functions
---
--- This file proves lemmas on the sum and product of piecewise functions, including `ite` and
--- `dite`.
 
-from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈, ∏◌, ∑◌
-from mathlib.Algebra.Divisibility.Basic use dvd-mul_right
-from mathlib.Algebra.Group.Basic use ite-smul, pow-ite
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid,
-    CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid-to_mul_one_class,
-    Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, NSMul-to_smul, add-zero, mul-one, one-mul,
-    one-nsmul, pow-one, pow-zero, zero-add, zero-nsmul
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid, Nat-mul_one_class
-from mathlib.Algebra.Group.Semigroup use
-    CommSemigroup-to_comm_magma, IsRightCancelAdd, IsRightCancelMul, add_comm, add_left_inj,
-    mul_comm, mul_left_inj
-use mathlib.Algebra.Notation.Pi.Basic.Pi
-use mathlib.Basic.IsEmpty.Defs.IsEmpty
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.ByCases use apply_ite
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Core use dite-eq_left, dite-eq_right, ite-eq_left, ite-eq_right
-use mathlib.Core.Grind.Lemmas.Grind
-from mathlib.Core.Prelude use
-    DecidableEq, DecidablePred, Not-decidable, decide, dite, infer_instance, if◌then◌else◌, ⟮◌，◌⟯
-from mathlib.Core.SimpLemmas use
-    dite-eq_right_of_eq-false, implies_congr, ite_congr, ite_self, not-true-eq-false
-from mathlib.Data.Finset.BooleanAlgebra use Finset-boolean_algebra
-from mathlib.Data.Finset.Card use ♯◌
-from mathlib.Data.Finset.Defs use
-    Finset, Finset-coded, Finset-decidable_exists_and_finset_coe, Finset-decidable_mem,
-    Finset-set_like, Finset-set_like-coe, Finset-set_like-sort
-from mathlib.Data.Finset.Insert use ｛◌｝ᶠ
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_inter
-from mathlib.Data.Finset.SDiff use Finset-has_sdiff
-from mathlib.Data.Fintype.Defs use Fintype, Fintype-decidable_exists_fintype
-from mathlib.Data.Fintype.Sets use Finset-Subtype-fintype
-from mathlib.Data.Set.Defs use Set-has_membership
-from mathlib.Instances.Parts.Algebra use basics, semirings
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_compl
-from mathlib.Order.Notation use ◌ᶜ
-from mathlib.Prelude.Base use
-    Coded, El, Existsᵖ, L-move, P-line, ap, ap₂, by_em, dec, enc, eq_code, fun_ext, in_and, in_eq,
-    in_ex, in_not, in_refl, in_true, law, obtain, out_and, out_eq, out_ex, out_false, out_not,
-    propext, refl, rfl, subst, sym, Ω, ℕ#, ↔_mp, ∃ᵖ, ≡ᵖ_elim, ≡ᵖ_intro, 𝟘, 𝟙, ¬ᵖ◌, ↥◌, ◌*◌, ◌+◌,
-    ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from std.Logic use ◌≢◌
-mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use symm
-  pub from mathlib.Base.Primitives.Eq use ndrec, rec_refl
-pub mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    {e = g x.0}))
+                    {e = g x.0}))
+                    {t = f x.0} {e = g x.0}))
+                    {t = f x.0} {e = g x.0}))
+                    λ ha. ((mem-sdiff {t = ｛ i ｝ᶠ}).0 ha).0))
+                    λ ha. ((mem-sdiff {t = ｛ i ｝ᶠ}).0 ha).0))
+                  (λ ha. mem-sdiff.1 (ha, λ e. n (subst (λ z. z ∈ s) (mem-singleton.0 e) ha)),
+                  (λ ha. mem-sdiff.1 (ha, λ e. n (subst (λ z. z ∈ s) (mem-singleton.0 e) ha)),
+                  dite-eq_left ((mem-filter {p = p} {s = s}).0 (dec x.1)).1 {t = f x.0}
+                  dite-eq_left ((mem-filter {p = p} {s = s}).0 (dec x.1)).1 {t = f x.0}
+                  dite-eq_right (out_not ((mem-filter ⦃dp = dιp⦄ {s = s}).0 (dec x.1)).1)
+                  dite-eq_right (out_not ((mem-filter ⦃dp = dιp⦄ {s = s}).0 (dec x.1)).1)
+                  if a ∈ᵖ s then x' else 𝟘)
+                  if a ∈ᵖ s then x' else 𝟙)
+                  if a ∈ᵖ s then x'' else 𝟘)
+                  if a ∈ᵖ s then x'' else 𝟙)
+                  let x' : M a = Eq.rec_refl ι cι a (λ x _. M x) (f a) in_refl i in
+                  let x' : M a = Eq.rec_refl ι cι a (λ x _. M x) (f a) in_refl i in
+                  let x'' : M = Eq.rec_refl ι cι a (λ _ _. M) x in_refl i in
+                  let x'' : M = Eq.rec_refl ι cι a (λ _ _. M) x in_refl i in
+                (ext λ a.
+                (ext λ a.
+                (λ i.
+                (λ i.
+                (λ i.
+                (λ i.
+                ap h (
+                ap h (
+                decide = decide (∃ᵖ λ (a : ι). a ∈ᵖ ⟦ s ⟧ ∧ᵖ p a);
+                decide = decide (∃ᵖ λ (a : ι). a ∈ᵖ ⟦ s ⟧ ∧ᵖ p a);
+                i in
+                i in
+                i in
+                i in
+                reflects_decide' = unfold ◌∈ᵖ◌ in decidable_exists_and_finset_coe.reflects_decide';
+                reflects_decide' = unfold ◌∈ᵖ◌ in decidable_exists_and_finset_coe.reflects_decide';
+                {e = λ x'. 𝟘})
+                {e = λ x'. 𝟙})
+                {e = λ x. 𝟘})
+                {e = λ x. 𝟙})
+                λ j hj hji. ite-eq_right (λ hpj. hji (h j hj i hm hpj (out_and hi).1)) {t = a} in
+                λ j hj hji. ite-eq_right (λ hpj. hji (h j hj i hm hpj (out_and hi).1)) {t = a} in
+                λ x _. refl)
+                λ x _. refl)
+              (eq_code ι cι i i (≡ᵖ_intro ι i i (Eq.symm (≡ᵖ_elim ι cι i i (≡ᵖ_intro ι i i rfl))))))
+              (eq_code ι cι i i (≡ᵖ_intro ι i i (Eq.symm (≡ᵖ_elim ι cι i i (≡ᵖ_intro ι i i rfl))))))
+              (fun_ext λ i. propext (λ q. (out_and q).1, in_and (enc (Finset.mem-univ i)))))
+              (fun_ext λ i. propext (λ q. (out_and q).1, in_and (enc (Finset.mem-univ i)))))
+              (prod-eq-one λ j hj. ite-eq_right (λ pj. n (in_ex j (in_and hj pj))) {t = a})
+              (prod-inter-mul-prod-sdiff s ｛ i ｝ᶠ f)))
+              (prod_congr
+              (propext (λ q. absurd (h a ha q), λ e. absurd (out_false e)))
+              (propext (λ x. absurd (h a ha x), λ b. absurd (out_false b)))
+              (sum-eq-zero λ j hj. ite-eq_right (λ pj. n (in_ex j (in_and hj pj))) {t = a})
+              (sum-inter-add-sum-sdiff s ｛ i ｝ᶠ f)))
+              (sum_congr
+              (sym e) λ h. sym (ap (λ u'. prod u' f) (univ-eq-attach s))
+              (sym e) λ h. sym (ap (λ u'. sum u' f) (univ-eq-attach s))
+              (λ hn. absurd (hn h))
+              (λ hn. absurd (hn h))
+              (λ n. absurd (n hc))
+              (λ n. absurd (n hc))
+              (∃ᵖ λ (i : ι). i ∈ᵖ s ∧ᵖ p i)
+              (∃ᵖ λ (i : ι). i ∈ᵖ s ∧ᵖ p i)
+              a 𝟘
+              a 𝟙
+              dite (a ≡ᵖ x) (λ h. Eq.ndrec {motive = M} (f x) (in_eq (sym (out_eq h)))) λ _. 𝟘)
+              dite (a ≡ᵖ x) (λ h. Eq.ndrec {motive = M} (f x) (in_eq (sym (out_eq h)))) λ _. 𝟙)
+              dite (i ≡ᵖ j) (λ h. Eq.ndrec {motive = M} (f j) (in_eq (sym (out_eq h)))) λ _. 𝟘)
+              dite (i ≡ᵖ j) (λ h. Eq.ndrec {motive = M} (f j) (in_eq (sym (out_eq h)))) λ _. 𝟙)
+              dite-eq_right (λ e. n (subst (λ y. El (y ∈ᵖ s)) (out_eq e) hx)) {t = b x}
+              dite-eq_right (λ e. n (subst (λ y. El (y ∈ᵖ s)) (out_eq e) hx)) {t = b x}
+              dite-eq_right (λ e. n (subst (λ z. El (z ∈ᵖ s)) (sym (out_eq e)) hc)) {t = b c}
+              dite-eq_right (λ e. n (subst (λ z. El (z ∈ᵖ s)) (sym (out_eq e)) hc)) {t = b c}
+              h (g x.0 unfold law in (↔_mp (mem-filter ⦃dp = dιp⦄) x.1).1)
+              h (g x.0 unfold law in (↔_mp (mem-filter ⦃dp = dιp⦄) x.1).1)
+              let h0 : (j : ι) → j ∈ s → j ≢ i → (if p j then a else 𝟘) ≡ 𝟘 =
+              let h0 : (j : ι) → j ∈ s → j ≢ i → (if p j then a else 𝟙) ≡ 𝟙 =
+              let hm : i ∈ s = (out_and hi).0 in
+              let hm : i ∈ s = (out_and hi).0 in
+              P-line (M a)
+              P-line (M a)
+              P-line M
+              P-line M
+              refl
+              refl
+              rw (prod-eq-single_of_mem i hm h0, ite-eq_left (out_and hi).1)))
+              rw (sum-eq-single_of_mem i hm h0, ite-eq_left (out_and hi).1)))
+              }⦄
+              }⦄
+              λ x hx. let h = (mem-sdiff ⦃dα = d⦄).0 hx in hfg x h.0 λ e. h.1 (mem-singleton.1 e))
+              λ x hx. let h = (mem-sdiff ⦃dα = d⦄).0 hx in hfg x h.0 λ e. h.1 (mem-singleton.1 e))
+              ∙ prod_congr refl λ x _.
+              ∙ prod_congr refl λ x _. ap h (
+              ∙ sum_congr refl λ x _.
+              ∙ sum_congr refl λ x _. ap h (
+              ⦃dc = record {
+              ⦃dc = record {
+            (ap (Existsᵖ ι) {y = p}
+            (ap (Existsᵖ ι) {y = p}
+            (prod-attach (filter (λ x. ¬ᵖ p x) s) λ x. h (g x))
+            (sum-attach (filter (λ x. ¬ᵖ p x) s) λ x. h (g x))
+            (sym (prod-attach (filter (λ x. ¬ᵖ p x) ⦃dp = dιp⦄ s) λ x. h (dite (p x) (f x) (g x)))
+            (sym (prod-attach (filter p s) λ x. h (dite (p x) (f x) (g x)))
+            (sym (sum-attach (filter (λ x. ¬ᵖ p x) ⦃dp = dιp⦄ s) λ x. h (dite (p x) (f x) (g x)))
+            (sym (sum-attach (filter p s) λ x. h (dite (p x) (f x) (g x)))
+            (λ _. refl) λ _. refl
+            (λ _. refl) λ _. refl
+            * ∏ λ (x : ↥ (filter (λ x. ¬ᵖ p x) s)). g x.0 unfold law in (↔_mp mem-filter x.1).1
+            * ∏ λ (x : ↥ (filter (λ x. ¬ᵖ p x) ⦃dp = dιp⦄ s)).
+            + ∑ λ (x : ↥ (filter (λ x. ¬ᵖ p x) s)). g x.0 unfold law in (↔_mp mem-filter x.1).1
+            + ∑ λ (x : ↥ (filter (λ x. ¬ᵖ p x) ⦃dp = dιp⦄ s)).
+            cι.inj i i
+            cι.inj i i
+            dite-eq_right_of_eq-false {dc = infer_instance}
+            dite-eq_right_of_eq-false {dc = infer_instance}
+            Grind.dite-cond-eq-true' {dc = infer_instance} (propext (λ _. in_true, λ _. h a ha))
+            Grind.dite-cond-eq-true' {dc = infer_instance} (propext (λ _. in_true, λ _. h a ha))
+            let x : M a =
+            let x : M a =
+            let x : M i = Eq.rec_refl ι cι i (λ x _. M x) (f i) in_refl j in
+            let x : M i = Eq.rec_refl ι cι i (λ x _. M x) (f i) in_refl j in
+            let x' : M =
+            let x' : M =
+            obtain (out_ex e) λ i hi.
+            obtain (out_ex e) λ i hi.
+            prod-eq-mul-prod-sdiff-singleton_of_mem ⦃dι = d⦄ hi g,
+            prod-eq-one λ c hc.
+            prod-eq-one λ x hx.
+            prod-eq-single a (λ c _ hne. dite-eq_right {h = dι a c} λ e. hne (sym (out_eq e)))
+            prod-eq-single a (λ x hx ne. dite-eq_right {h = dι x a} λ e. ne (out_eq e))
+            prod_congr refl
+            rw (h n, one-mul)
+            rw (h n, zero-add)
+            rw (inter-singleton_of_mem hs, prod-singleton f i) at
+            rw (inter-singleton_of_mem hs, sum-singleton f i) at
+            rw (ite-eq_right n)
+            rw (ite-eq_right n)
+            subst (λ u'. (h : (x : ↥ u') → El (x.0 ∈ᵖ s)) → ∏∈ (attach s) f ≡ ∏ λ x. f (x.0, h x))
+            subst (λ u'. (h : (x : ↥ u') → El (x.0 ∈ᵖ s)) → ∑∈ (attach s) f ≡ ∑ λ x. f (x.0, h x))
+            sum-eq-add-sum-sdiff-singleton_of_mem ⦃dι = d⦄ hi g,
+            sum-eq-single a (λ c _ hne. dite-eq_right {h = dι a c} λ e. hne (sym (out_eq e)))
+            sum-eq-single a (λ x hx ne. dite-eq_right {h = dι x a} λ e. ne (out_eq e))
+            sum-eq-zero λ c hc.
+            sum-eq-zero λ x hx.
+            sum_congr refl
+            → ∏∈ (attach s) f ≡ ∏ λ x. f (x.0, h x)
+            → ∑∈ (attach s) f ≡ ∑ λ x. f (x.0, h x)
+            ∏ (λ (j : ι).
+            ∏∈ s (λ x''. dite (x'' ≡ᵖ a) (λ h. Eq.ndrec x (in_eq (sym (out_eq h)))) λ _. 𝟙) ≡ᵖ x')
+            ∏∈ s (λ x.
+            ∑ (λ (j : ι).
+            ∑∈ s (λ x''. dite (x'' ≡ᵖ a) (λ h. Eq.ndrec x (in_eq (sym (out_eq h)))) λ _. 𝟘) ≡ᵖ x')
+            ∑∈ s (λ x.
+            ∙ dite-eq_left in_refl {t = b a} {e = λ x. 𝟘}))
+            ∙ dite-eq_left in_refl {t = b a} {e = λ x. 𝟘}))
+            ∙ dite-eq_left in_refl {t = b a} {e = λ x. 𝟙}))
+            ∙ dite-eq_left in_refl {t = b a} {e = λ x. 𝟙}))
+            ≡ᵖ x)
+            ≡ᵖ x)
+            ≡ᵖ x)
+            ≡ᵖ x)
+          (add_left_inj _)
+          (dvd-mul_right _ _)
+          (in_eq (prod-dite-eq i λ j h. Eq.ndrec {motive = M} (f j) (in_eq (sym (out_eq h))))))
+          (in_eq (prod-dite-eq s a λ a' h. Eq.ndrec {motive = M} (f a') (in_eq (sym (out_eq h))))))
+          (in_eq (prod-dite-eq' s a λ _ h. Eq.ndrec x (in_eq (sym (out_eq h))))))
+          (in_eq (sum-dite-eq i λ j h. Eq.ndrec {motive = M} (f j) (in_eq (sym (out_eq h))))))
+          (in_eq (sum-dite-eq s a λ a' h. Eq.ndrec {motive = M} (f a') (in_eq (sym (out_eq h))))))
+          (in_eq (sum-dite-eq' s a λ _ h. Eq.ndrec x (in_eq (sym (out_eq h))))))
+          (mul_left_inj _)
+          (prod-eq-mul-prod-sdiff-singleton, IsEmpty.forall_iff, not-true-eq-false, implies_congr)
+          (λ _ _. refl)
+          (λ _ _. refl)
+          (λ a ha. refl)
+          (λ a ha. refl) (λ a ha. Subtype.coe_eta a _)
+          (λ e. rw (ite-eq_left e) (
+          (λ e. rw (ite-eq_left e) (
+          (λ h. rw (ite-eq_left h) (
+          (λ h. rw (ite-eq_left h) (
+          (λ hc. rw (ite-eq_left hc) (
+          (λ hc. rw (ite-eq_left hc) (
+          (λ hs. sym (
+          (λ hs. sym (
+          (λ i.
+          (λ i.
+          (λ i.
+          (λ i.
+          (λ j.
+          (λ j.
+          (λ x. ((mem-filter {p = λ x. x ∈ᵖ s} {s = univ}).0 (dec x.1)).1)
+          (λ x. ((mem-filter {p = λ x. x ∈ᵖ s} {s = univ}).0 (dec x.1)).1)
+          ite-smul (a ≡ᵖ x) (f x) (ℕ# 1) 0
+          pow-ite (a ≡ᵖ x) (f x) (ℕ# 1) 0 ∙ ite_congr refl (λ _. pow-one (f x)) λ _. pow-zero (f x))
+          λ a ha.
+          λ a ha.
+          λ a ha.
+          λ a ha.
+          λ n.
+          λ n.
+          λ n.
+          λ n.
+          λ n. rw (ite-eq_right n) (
+          λ n. rw (ite-eq_right n) (
+          λ n. rw (ite-eq_right n) (
+          λ n. rw (ite-eq_right n) (
+          ∙ ite_congr refl (λ _. one-nsmul (f x)) λ _. zero-nsmul (f x))
+          ≡ if◌then◌else◌
+          ≡ if◌then◌else◌
+          ≡ ∏ (λ (x : ↥ (filter p s)). f x.0 unfold law in (↔_mp mem-filter x.1).1)
+          ≡ ∏ (λ (x : ↥ (filter p s)). h (f x.0 unfold law in (↔_mp mem-filter x.1).1))
+          ≡ ∏∈ (filter p s) (λ x. h (f x)) * ∏∈ (filter (λ x. ¬ᵖ p x) s) λ x. h (g x)
+          ≡ ∑ (λ (x : ↥ (filter p s)). f x.0 unfold law in (↔_mp mem-filter x.1).1)
+          ≡ ∑ (λ (x : ↥ (filter p s)). h (f x.0 unfold law in (↔_mp mem-filter x.1).1))
+          ≡ ∑∈ (filter p s) (λ x. h (f x)) + ∑∈ (filter (λ x. ¬ᵖ p x) s) λ x. h (g x)
+        (b : M)
+        (b : M)
+        (b : M)
+        (b : M)
+        (f : (j : ι) → i ≐ j → M)
+        (f : (j : ι) → j ≐ i → M)
+        (f : (x : ι) → El (p x) → M) (g : (x : ι) → El (¬ᵖ p x) → M)
+        (f : (x : ι) → El (p x) → M) (g : (x : ι) → El (¬ᵖ p x) → M)
+        (g : (i : ι) → El (¬ᵖ p i) → M)
+        (g : (i : ι) → El (¬ᵖ p i) → M)
+        (g : (i : ι) → El (¬ᵖ p i) → M)
+        (g : (i : ι) → El (¬ᵖ p i) → M)
+        (g : (x : ι) → El (¬ᵖ p x) → γ) (h : γ → M)
+        (g : (x : ι) → El (¬ᵖ p x) → γ) (h : γ → M)
+        (h : (i : ι) → i ∈ s → (j : ι) → j ∈ s → El (p i) → El (p j) → i ≡ j) (a : M)
+        (h : (i : ι) → i ∈ s → (j : ι) → j ∈ s → El (p i) → El (p j) → i ≡ j) (a : M)
+        (h : (i : ι) → i ∈ s → El (p i)) (f : (i : ι) → El (p i) → M)
+        (h : (i : ι) → i ∈ s → El (p i)) (f : (i : ι) → El (p i) → M)
+        (h : (i : ι) → i ∈ s → ¬ El (p i)) (f : (i : ι) → El (p i) → M)
+        (h : (i : ι) → i ∈ s → ¬ El (p i)) (f : (i : ι) → El (p i) → M)
+        (h : (i j : ι) → El (p i) → El (p j) → i ≡ j) (a : M)
+        (h : (i j : ι) → El (p i) → El (p j) → i ≡ j) (a : M)
+        (h : (x : ι) → x ∈ s → El (p x)) (f g : ι → M)
+        (h : (x : ι) → x ∈ s → El (p x)) (f g : ι → M)
+        (h : (x : ι) → x ∈ s → ¬ El (p x)) (f g : ι → M)
+        (h : (x : ι) → x ∈ s → ¬ El (p x)) (f g : ι → M)
+        (h : i ∉ s → f i ≡ 𝟘)
+        (h : i ∉ s → f i ≡ 𝟙)
+        (hi : i ∈ s) (hfg : (j : ι) → j ∈ s → j ≢ i → f j ≡ g j)
+        (hi : i ∈ s) (hfg : (j : ι) → j ∈ s → j ≢ i → f j ≡ g j)
+        by_em (El (a ∈ᵖ s))
+        by_em (El (a ∈ᵖ s))
+        by_em (El (a ∈ᵖ s))
+        by_em (El (a ∈ᵖ s))
+        by_em (El (Existsᵖ ι λ i. (Membership.memᵖ s i) ∧ᵖ p i))
+        by_em (El (Existsᵖ ι λ i. (Membership.memᵖ s i) ∧ᵖ p i))
+        by_em (i ∈ s)
+        by_em (i ∈ s)
+        Finset.prod-ite-one Finset.univ p (λ i _ j _. h i j) a
+        Finset.sum-ite-zero Finset.univ p (λ i _ j _. h i j) a
+        grind
+        grind (Finset.prod-eq-mul-prod-sdiff-singleton_of_mem, Finset.mem-univ)
+        grind (sum-eq-add-sum-sdiff-singleton, IsEmpty.forall_iff, not-true-eq-false, implies_congr)
+        helper (filter (λ x. x ∈ᵖ s) univ) (filter-mem-eq_of_subset (subset-univ s))
+        helper (filter (λ x. x ∈ᵖ s) univ) (filter-mem-eq_of_subset (subset-univ s))
+        helper : (t : Finset ι) (e : t ≡ s) (h : (x : ↥ t) → El (x.0 ∈ᵖ s))
+        helper : (t : Finset ι) (e : t ≡ s) (h : (x : ↥ t) → El (x.0 ∈ᵖ s))
+        helper t e =
+        helper t e =
+        inter-singleton_of_mem h, prod-const, card-singleton, pow-one)
+        inter-singleton_of_mem h, sum-const, card-singleton, one-nsmul)
+        k : (j : ι) (p : Id ι i j) → J ι i (λ x e. M) a j p ≡ a
+        k : (j : ι) (p : Id ι i j) → J ι i (λ x e. M) a j p ≡ a
+        k j p = J ι i (λ x e. J ι i (λ x' e'. M) a x e ≡ a) refl j p
+        k j p = J ι i (λ x e. J ι i (λ x' e'. M) a x e ≡ a) refl j p
+        L-move
+        L-move
+        L-move
+        L-move
+        L-move
+        L-move
+        let d : DecidableEq ι = λ a b. Classical.prop_decidable _ in
+        let d : DecidableEq ι = λ a b. Classical.prop_decidable _ in
+        prod-dite-eq' i _
+        prod-dite_of_false {s = s} h (λ x _. f x) (λ x _. g x) ∙ prod-attach s g
+        prod-dite_of_true {s = s} h (λ x _. f x) (λ x _. g x) ∙ prod-attach s f
+        prod_apply_dite (λ x _. f x) (λ x _. g x) h
+        prod_bij' (λ x hx. (x, hx)) (λ x _. x.0) (λ a ha. mem-univ _) (λ a ha. a.1) (λ a ha. refl)
+        prod_bij' (λ x hx. ⟮ x ， hx ⟯) (λ x _. x.0) (λ a ha. mem-univ _) (λ a ha. SetLike.coe-mem a)
+        prod_congr refl (λ x _.
+        prod_congr refl (λ x _. apply_ite k (p x) (f x) (g x))
+        prod_congr refl (λ x _. apply_ite k (p x) (f x) (g x))
+        prod_congr refl λ j hj. Function.update_of_ne (λ e. h (subst (λ y. y ∈ s) e hj)) b f
+        rw (prod-eq-mul-prod-sdiff-singleton_of_mem h f, mul_comm (f i))
+        rw (prod-eq-mul-prod-sdiff-singleton_of_mem ⦃dι = d⦄ hi f,
+        rw (prod-eq-mul-prod-sdiff-singleton_of_mem ⦃dι = λ x y. Classical.prop_decidable _⦄ ha f)
+        rw (sum-eq-add-sum-sdiff-singleton_of_mem h f, add_comm (f i))
+        rw (sum-eq-add-sum-sdiff-singleton_of_mem ⦃dι = d⦄ hi f,
+        sum-dite-eq' i _
+        sum-dite_of_false {s = s} h (λ i _. f i) (λ i _. g i) ∙ sum-attach s g
+        sum-dite_of_true {s = s} h (λ x _. f x) (λ x _. g x) ∙ sum-attach s f
+        sum_apply_dite (λ x _. f x) (λ x _. g x) h
+        sum_bij' Subtype.mk (λ x _. x.0) (λ a _. mem-univ _) (λ a _. a.1) (λ _ _. refl)
+        sum_bij' Subtype.mk (λ x _. x.0) (λ a _. mem-univ _) (λ a _. a.1) (λ _ _. refl)
+        sum_congr refl (λ x _.
+        sum_congr refl (λ x _. apply_ite k (p x) (f x) (g x))
+        sum_congr refl (λ x _. apply_ite k (p x) (f x) (g x))
+        sum_congr refl λ j hj. Function.update_of_ne (λ e. h (subst (λ y. y ∈ s) e hj)) b f
+        sym (prod-filter-mul-prod-filter-not s p ⦃dp' = dιp⦄ λ x. h (dite (p x) (f x) (g x)))
+        sym (prod-piecewise s t f f) ∙ prod_congr refl λ x _. ite_self (f x)
+        sym (sum-filter-add-sum-filter-not s p ⦃dp' = dιp⦄ λ x. h (dite (p x) (f x) (g x)))
+        sym (sum-piecewise s t f f) ∙ sum_congr refl λ x _. ite_self (f x)
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
+        → ∏ (λ (i : ι). if i ∈ᵖ s then f i else 𝟙) ≡ ∏∈ s f
+        → ∏ (λ (i : ι). if p i then a else 𝟙) ≡ (if ∃ᵖ (λ (i : ι). p i) then a else 𝟙)
+        → ∏ (λ (j : ι). dite (i ≡ᵖ j) (f j) λ _. 𝟙) ≡ f i in_refl
+        → ∏ (λ (j : ι). dite (j ≡ᵖ i) (f j) λ _. 𝟙) ≡ f i in_refl
+        → ∏ (λ (j : ι). if i ≡ᵖ j then f j else 𝟙) ≡ f i
+        → ∏ (λ (j : ι). if j ≡ᵖ i then f j else 𝟙) ≡ f i
+        → ∏ (λ (j : ι). Pi.mul_single i a j) ≡ a
+        → ∏ (λ (j : ι). Pi.mul_single {M = M} j (f j) i) ≡ f i
+        → ∏ f ≡ f a * ∏∈ (｛ a ｝ᶠ ᶜ) f
+        → ∏ f ≡ ∏∈ (｛ a ｝ᶠ ᶜ) f * f a
+        → ∏∈ (attach s) f ≡ ∏ λ (i : ι). dite (i ∈ᵖ s) (λ h. f (i, h)) λ _. 𝟙
+        → ∏∈ (s ∩ t) f * ∏∈ (s ∖ t) f ≡ ∏∈ s f
+        → ∏∈ s (λ a'. Pi.mul_single a x a') ≡ (if a ∈ᵖ s then x else 𝟙)
+        → ∏∈ s (λ a'. Pi.mul_single {M = M} a' (f a') a) ≡ (if a ∈ᵖ s then f a else 𝟙)
+        → ∏∈ s (λ i. dite (p i) (f i) (g i)) ≡ ∏ λ (i : ↥ s). f i.0 (h i.0 i.1)
+        → ∏∈ s (λ i. dite (p i) (f i) (g i)) ≡ ∏ λ (i : ↥ s). g i.0 (in_not (h i.0 i.1))
+        → ∏∈ s (λ i. if i ∈ᵖ t then f i else 𝟙) ≡ ∏∈ (s ∩ t) f
+        → ∏∈ s (λ i. if p i then a else 𝟙)
+        → ∏∈ s (λ x. dite (a ≡ᵖ x) (b x) λ _. 𝟙) ≡ (if a ∈ᵖ s then b a in_refl else 𝟙)
+        → ∏∈ s (λ x. dite (p x) (f x) (g x))
+        → ∏∈ s (λ x. dite (x ≡ᵖ a) (b x) λ _. 𝟙) ≡ (if a ∈ᵖ s then b a in_refl else 𝟙)
+        → ∏∈ s (λ x. f x ^ (if a ≡ᵖ x then ℕ# 1 else 0)) ≡ (if a ∈ᵖ s then f a else 𝟙)
+        → ∏∈ s (λ x. Function.update f i b x) ≡ b * ∏∈ (s ∖ ｛ i ｝ᶠ) f
+        → ∏∈ s (λ x. Function.update f i b x) ≡ ∏∈ s f
+        → ∏∈ s (λ x. h (dite (p x) (f x) (g x)))
+        → ∏∈ s (λ x. h (if p x then f x else g x))
+        → ∏∈ s (λ x. if a ≡ᵖ x then b x else 𝟙) ≡ (if a ∈ᵖ s then b a else 𝟙)
+        → ∏∈ s (λ x. if a ≡ᵖ x then b x else 𝟙) ≡ b a
+        → ∏∈ s (λ x. if p x then f x else g x) ≡ ∏∈ (filter p s) f * ∏∈ (filter (λ x. ¬ᵖ p x) s) g
+        → ∏∈ s (λ x. if p x then f x else g x) ≡ ∏∈ s f
+        → ∏∈ s (λ x. if p x then f x else g x) ≡ ∏∈ s g
+        → ∏∈ s (λ x. if x ≡ᵖ a then b x else 𝟙) ≡ (if a ∈ᵖ s then b a else 𝟙)
+        → ∏∈ s (λ x. if x ≡ᵖ a then b x else 𝟙) ≡ b a
+        → ∏∈ s (λ x. k (if p x then f x else g x)) ≡ ∏∈ s λ x. k (f x)
+        → ∏∈ s (λ x. k (if p x then f x else g x)) ≡ ∏∈ s λ x. k (g x)
+        → ∏∈ s (λ x. piecewise t f g x) ≡ ∏∈ (s ∩ t) f * ∏∈ (s ∖ t) g
+        → ∏∈ s f ≡ f i * ∏∈ (s ∖ ｛ i ｝ᶠ) f
+        → ∏∈ s f ≡ f i * ∏∈ (s ∖ ｛ i ｝ᶠ) f
+        → ∏∈ s f ≡ ∏∈ (s ∖ ｛ i ｝ᶠ) f * f i
+        → ∏∈ s f ≡ ∏∈ s g ↔ f i ≡ g i
+        → ∑ (Pi.single₁ i a) ≡ a
+        → ∑ (λ (i : ι). if i ∈ᵖ s then f i else 𝟘) ≡ ∑∈ s f
+        → ∑ (λ (i : ι). if p i then a else 𝟘) ≡ (if ∃ᵖ (λ (i : ι). p i) then a else 𝟘)
+        → ∑ (λ (j : ι). dite (i ≡ᵖ j) (f j) λ _. 𝟘) ≡ f i in_refl
+        → ∑ (λ (j : ι). dite (j ≡ᵖ i) (f j) λ _. 𝟘) ≡ f i in_refl
+        → ∑ (λ (j : ι). if i ≡ᵖ j then f j else 𝟘) ≡ f i
+        → ∑ (λ (j : ι). if j ≡ᵖ i then f j else 𝟘) ≡ f i
+        → ∑ (λ (j : ι). Pi.single {M = M} j (f j) i) ≡ f i
+        → ∑ f ≡ f a + ∑∈ (｛ a ｝ᶠ ᶜ) f
+        → ∑ f ≡ ∑∈ (｛ a ｝ᶠ ᶜ) f + f a
+        → ∑∈ (attach s) f ≡ ∑ λ (i : ι). dite (i ∈ᵖ s) (λ h. f (i, h)) λ _. 𝟘
+        → ∑∈ (s ∩ t) f + ∑∈ (s ∖ t) f ≡ ∑∈ s f
+        → ∑∈ s (Pi.single₁ a x) ≡ (if a ∈ᵖ s then x else 𝟘)
+        → ∑∈ s (λ a'. Pi.single {M = M} a' (f a') a) ≡ (if a ∈ᵖ s then f a else 𝟘)
+        → ∑∈ s (λ i. dite (p i) (f i) (g i)) ≡ ∑ λ (i : ↥ s). f i.0 (h i.0 i.1)
+        → ∑∈ s (λ i. dite (p i) (f i) (g i)) ≡ ∑ λ (i : ↥ s). g i.0 (in_not (h i.0 i.1))
+        → ∑∈ s (λ i. if i ∈ᵖ t then f i else 𝟘) ≡ ∑∈ (s ∩ t) f
+        → ∑∈ s (λ i. if p i then a else 𝟘)
+        → ∑∈ s (λ x. (if a ≡ᵖ x then ℕ# 1 else 0) • f x) ≡ (if a ∈ᵖ s then f a else 𝟘)
+        → ∑∈ s (λ x. dite (a ≡ᵖ x) (b x) λ _. 𝟘) ≡ (if a ∈ᵖ s then b a in_refl else 𝟘)
+        → ∑∈ s (λ x. dite (p x) (f x) (g x))
+        → ∑∈ s (λ x. dite (x ≡ᵖ a) (b x) λ _. 𝟘) ≡ (if a ∈ᵖ s then b a in_refl else 𝟘)
+        → ∑∈ s (λ x. Function.update f i b x) ≡ b + ∑∈ (s ∖ ｛ i ｝ᶠ) f
+        → ∑∈ s (λ x. Function.update f i b x) ≡ ∑∈ s f
+        → ∑∈ s (λ x. h (dite (p x) (f x) (g x)))
+        → ∑∈ s (λ x. h (if p x then f x else g x))
+        → ∑∈ s (λ x. if a ≡ᵖ x then b x else 𝟘) ≡ (if a ∈ᵖ s then b a else 𝟘)
+        → ∑∈ s (λ x. if a ≡ᵖ x then b x else 𝟘) ≡ b a
+        → ∑∈ s (λ x. if p x then f x else g x) ≡ ∑∈ (filter p s) f + ∑∈ (filter (λ x. ¬ᵖ p x) s) g
+        → ∑∈ s (λ x. if p x then f x else g x) ≡ ∑∈ s f
+        → ∑∈ s (λ x. if p x then f x else g x) ≡ ∑∈ s g
+        → ∑∈ s (λ x. if x ≡ᵖ a then b x else 𝟘) ≡ (if a ∈ᵖ s then b a else 𝟘)
+        → ∑∈ s (λ x. if x ≡ᵖ a then b x else 𝟘) ≡ b a
+        → ∑∈ s (λ x. k (if p x then f x else g x)) ≡ ∑∈ s λ x. k (f x)
+        → ∑∈ s (λ x. k (if p x then f x else g x)) ≡ ∑∈ s λ x. k (g x)
+        → ∑∈ s (λ x. piecewise t f g x) ≡ ∑∈ (s ∩ t) f + ∑∈ (s ∖ t) g
+        → ∑∈ s f ≡ f i + ∑∈ (s ∖ ｛ i ｝ᶠ) f
+        → ∑∈ s f ≡ f i + ∑∈ (s ∖ ｛ i ｝ᶠ) f
+        → ∑∈ s f ≡ ∑∈ (s ∖ ｛ i ｝ᶠ) f + f i
+        → ∑∈ s f ≡ ∑∈ s g ↔ f i ≡ g i
+        ∙ ap₂ (λ a b. a * b) (prod-attach (filter p s) λ x. h (f x))
+        ∙ ap₂ (λ a b. a + b) (sum-attach (filter p s) λ x. h (f x))
+        ∙ ap₂ ◌*◌
+        ∙ ap₂ ◌+◌
+        ∙ ite_congr
+        ∙ ite_congr
+        ∙ k i (
+        ∙ k i (
+        ∙ prod-ite-eq s a f
+        ∙ prod-ite_of_false h (λ x. k (f x)) λ x. k (g x)
+        ∙ prod-ite_of_true h (λ x. k (f x)) λ x. k (g x)
+        ∙ sum-ite-eq s a f
+        ∙ sum-ite_of_false h (λ x. k (f x)) λ x. k (g x)
+        ∙ sum-ite_of_true h (λ x. k (f x)) λ x. k (g x)
+        ∙ sym (prod-dite (λ i h. f (i, h)) (λ _ _. 𝟙) ∙ rw (prod-const-one, mul-one {M = M}) refl)
+        ∙ sym (sum-dite (λ i h. f (i, h)) (λ _ _. 𝟘) ∙ rw (sum-const-zero, add-zero {M = M}) refl)
+        ⦃dp : DecidablePred p⦄ (f g : ι → γ) (h : γ → M)
+        ⦃dp : DecidablePred p⦄ (f g : ι → γ) (h : γ → M)
+        ⦃dp : DecidablePred p⦄ (f g : ι → γ) (k : γ → M) (h : (x : ι) → x ∈ s → El (p x))
+        ⦃dp : DecidablePred p⦄ (f g : ι → γ) (k : γ → M) (h : (x : ι) → x ∈ s → El (p x))
+        ⦃dp : DecidablePred p⦄ (f g : ι → γ) (k : γ → M) (h : (x : ι) → x ∈ s → ¬ El (p x))
+        ⦃dp : DecidablePred p⦄ (f g : ι → γ) (k : γ → M) (h : (x : ι) → x ∈ s → ¬ El (p x))
+        ⦃dp : DecidablePred p⦄ ⦃dιp : DecidablePred λ (x : ι). ¬ᵖ p x⦄ (f : (x : ι) → El (p x) → γ)
+        ⦃dp : DecidablePred p⦄ ⦃dιp : DecidablePred λ (x : ι). ¬ᵖ p x⦄ (f : (x : ι) → El (p x) → γ)
+        ⦃dιs : DecidablePred λ (x : ι). x ∈ᵖ s⦄
+        ⦃dιs : DecidablePred λ (x : ι). x ∈ᵖ s⦄
+        ⦃mM : (a : ι) → AddCommMonoid (M a)⦄ (a : ι) (f : (a : ι) → M a) (s : Finset ι)
+        ⦃mM : (a : ι) → CommMonoid (M a)⦄ (a : ι) (f : (a : ι) → M a) (s : Finset ι)
+        ⦃mM : AddCommMonoid M⦄ (s : Finset ι) (p : ι → Ω) ⦃dp : DecidablePred p⦄
+        ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
+        ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
+        ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
+        ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
+        ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
+        ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄ (f g : ι → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : (x : ι) → a ≐ x → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : (x : ι) → x ≐ a → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M) (h : a ∈ s)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M) (h : a ∈ s)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (f : ι → M) (a : ι)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f : ι → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} (i : ι) (f : ι → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∈ s) (f : ι → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∈ s) (f : ι → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∈ s) (f : ι → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∉ s) (f : ι → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ (a : ι) (f : ι → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ (a : ι) (f : ι → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ (p : ι → Ω) ⦃dp : DecidablePred p⦄
+        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ (s : Finset ι) (f : ↥ s → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι)
+        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι)
+        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (a : M)
+        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (f : ι → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (f : ι → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (f : ι → M)
+        ⦃mM : AddCommMonoid M⦄ ⦃rcaM : IsRightCancelAdd M⦄ {s : Finset ι} {f g : ι → M} {i : ι}
+        ⦃mM : CommMonoid M⦄ (f : ι → M) {a : ι} {s : Finset ι} (ha : a ∈ s) → f a ∣ ∏∈ s f
+        ⦃mM : CommMonoid M⦄ (s : Finset ι) (p : ι → Ω) ⦃dp : DecidablePred p⦄
+        ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
+        ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
+        ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
+        ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
+        ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
+        ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄ (f g : ι → M)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (a : ι) (x : M) (s : Finset ι)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : (x : ι) → a ≐ x → M)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : (x : ι) → x ≐ a → M)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M) (h : a ∈ s)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M) (h : a ∈ s)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f : ι → M)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} (i : ι) (f : ι → M)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∈ s) (f : ι → M)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∈ s) (f : ι → M)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∈ s) (f : ι → M)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∉ s) (f : ι → M)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ (a : ι) (f : ι → M)
+        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ (a : ι) (f : ι → M)
+        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ (p : ι → Ω) ⦃dp : DecidablePred p⦄
+        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ (s : Finset ι) (f : ↥ s → M)
+        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (a : M)
+        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (f : (j : ι) → i ≐ j → M)
+        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (f : (j : ι) → j ≐ i → M)
+        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (f : ι → M)
+        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (f : ι → M)
+        ⦃mM : CommMonoid M⦄ ⦃rcmM : IsRightCancelMul M⦄ {s : Finset ι} {f g : ι → M} {i : ι}
+      prod, prod-const-one, prod_bij', sum, sum-const-zero, sum_bij'
       prod-attach, prod-const, prod-eq-one, prod-eq-single, prod-eq-single_of_mem, prod-filter,
       prod-filter-mul-prod-filter-not, prod-singleton, prod_congr, sum-attach, sum-const,
       sum-eq-single, sum-eq-single_of_mem, sum-eq-zero, sum-filter, sum-filter-add-sum-filter-not,
       sum-singleton, sum_congr
+      where
+      where
+      where
+      where
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ (p : ι → Ω) ⦃dp : DecidablePred p⦄ (s : Finset ι)
+      → ♯ (filter p s) ≡ ∑∈ s λ i. if p i then 1 else 0
+      ⦃cM : (a : ι) → Coded (M a)⦄ where
+      ⦃dι : DecidableEq ι⦄ where
+    --
+    --
+    -- `𝟘`.
+    -- A product taken over a conditional whose condition is an equality test on the index and whose
+    -- A sum taken over a conditional whose condition is an equality
+    -- alternative is `𝟙` has value either the term at that index or `𝟙`.
+    -- See also `Finset.prod-dite-eq'`.
+    -- See also `Finset.prod-dite-eq`.
+    -- See also `Finset.prod-ite-eq'`.
+    -- See also `Finset.prod-ite-eq`.
+    -- See also `Finset.prod-ite-zero`.
+    -- See also `Finset.prod-pi-mul_single'`.
+    -- See also `Finset.prod-pi-mul_single`.
+    -- See also `Finset.sum-dite-eq'`.
+    -- See also `Finset.sum-dite-eq`.
+    -- See also `Finset.sum-ite-eq'`.
+    -- See also `Finset.sum-ite-eq`.
+    -- See also `Finset.sum-pi-single'`.
+    -- See also `Finset.sum-pi-single`.
+    -- See also `Finset.sum_boole`.
+    -- test on the index and whose alternative is `𝟘` has value either the term at that index or
+    -- The difference with `prod-ite-eq_of_mem` is that the arguments to `Eq` are swapped.
+    -- The difference with `prod-ite-eq` is that the arguments to `Eq` are swapped.
+    -- The difference with `sum-ite-eq_of_mem` is that the arguments to `Eq` are swapped.
+    -- The difference with `sum-ite-eq` is that the arguments to `Eq` are swapped.
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddZero-to_add, AddZero-to_zero, CommMonoid,
+    Coded, El, Existsᵖ, L-move, P-line, ap, ap₂, by_em, dec, enc, eq_code, fun_ext, in_and, in_eq,
+    CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid-to_mul_one_class,
+    CommSemigroup-to_comm_magma, IsRightCancelAdd, IsRightCancelMul, add_comm, add_left_inj,
+    DecidableEq, DecidablePred, Not-decidable, decide, dite, infer_instance, if◌then◌else◌, ⟮◌，◌⟯
+    dite-eq_right_of_eq-false, implies_congr, ite_congr, ite_self, not-true-eq-false
+    dvd-prod_of_mem f ha =
+    Finset, Finset-coded, Finset-decidable_exists_and_finset_coe, Finset-decidable_mem,
+    Finset-set_like, Finset-set_like-coe, Finset-set_like-sort
+    Finset.prod-ite-eq, Finset.prod-dite-eq', Finset.sum-dite-eq, Finset.sum-pi-single,
+    Finset.prod-pi-mul_single, Finset.prod-pi-mul_single', Finset.prod-ite-mem)
+    Finset.sum-ite-eq, Finset.sum-pi-single', Finset.sum-ite-mem, Finset.prod-ite-eq',
+    in_ex, in_not, in_refl, in_true, law, obtain, out_and, out_eq, out_ex, out_false, out_not,
+    Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one, NSMul-to_smul, add-zero, mul-one, one-mul,
+    mul_comm, mul_left_inj
+    one-nsmul, pow-one, pow-zero, zero-add, zero-nsmul
+    prod-attach-eq-prod-dite s f =
+    prod-dite f g = prod_apply_dite f g λ x. x
+    prod-dite-eq i f = rw (Finset.prod-dite-eq Finset.univ i f, ite-eq_left (Finset.mem-univ i))
+    prod-dite-eq ⦃dι⦄ s a b =
+    prod-dite-eq' i f = rw (Finset.prod-dite-eq' Finset.univ i f, ite-eq_left (Finset.mem-univ i))
+    prod-dite-eq' ⦃dι⦄ s a b =
+    prod-dite_of_false h f g =
+    prod-dite_of_true h f g =
+    prod-eq-mul-prod-compl a f =
+    prod-eq-mul-prod-sdiff-singleton {s} i f h =
+    prod-eq-mul-prod-sdiff-singleton_of_mem h f =
+    prod-eq-prod-compl-mul a f = grind (Finset.prod-eq-prod-sdiff-singleton-mul, Finset.mem-univ)
+    prod-eq-prod-sdiff-singleton-mul {i} h f =
+    prod-eq-prod_iff_single {f} {g} hi hfg =
+    prod-inter-mul-prod-sdiff s t f =
+    prod-ite f g = prod_apply_ite f g λ x. x
+    prod-ite-eq i f = rw (Finset.prod-ite-eq Finset.univ i f, ite-eq_left (Finset.mem-univ i))
+    prod-ite-eq s a b = prod-dite-eq _ _ _
+    prod-ite-eq' i f = rw (Finset.prod-ite-eq' Finset.univ i f, ite-eq_left (Finset.mem-univ i))
+    prod-ite-eq' s a b = prod-dite-eq' _ _ _
+    prod-ite-eq-ite_exists p h a =
+    prod-ite-eq_of_mem s a b h = rw (prod-ite-eq s a b, ite-eq_left h)
+    prod-ite-eq_of_mem' s a b h = rw (prod-ite-eq' s a b, ite-eq_left h)
+    prod-ite-mem s f = rw (Finset.prod-ite-mem Finset.univ s f, Finset.univ-inter s)
+    prod-ite-mem s t f = rw (← prod-filter (λ i. i ∈ᵖ t) f, filter-mem-eq-inter)
+    prod-ite-one s p h a =
+    prod-ite_of_false {s} h f g =
+    prod-ite_of_true {s} h f g =
+    prod-pi-mul_single a f s = dec (
+    prod-pi-mul_single i f = dec (
+    prod-pi-mul_single' a x s = dec (
+    prod-pi-mul_single' i a =
+    prod-piecewise s t f g = rw (prod-ite f g, filter-mem-eq-inter, ← sdiff-eq-filter s t)
+    prod-pow_boole s f a =
+    prod-update_of_mem {i} h f b = rw (update-eq-piecewise f i b, prod-piecewise,
+    prod-update_of_not_mem {s} h f b =
+    prod_apply_dite {s} {p} ⦃dιp⦄ f g h =
+    prod_apply_ite {s} {p} f g h =
+    prod_apply_ite_of_false {p} f g k h =
+    prod_apply_ite_of_true {p} f g k h =
+    propext, refl, rfl, subst, sym, Ω, ℕ#, ↔_mp, ∃ᵖ, ≡ᵖ_elim, ≡ᵖ_intro, 𝟘, 𝟙, ¬ᵖ◌, ↥◌, ◌*◌, ◌+◌,
+    pub dvd-prod_of_mem :
+    pub prod-attach-eq-prod-dite :
+    pub prod-dite :
+    pub prod-dite-eq :
+    pub prod-dite-eq :
+    pub prod-dite-eq' :
+    pub prod-dite-eq' :
+    pub prod-dite_of_false :
+    pub prod-dite_of_true :
+    pub prod-eq-mul-prod-compl :
+    pub prod-eq-mul-prod-sdiff-singleton :
+    pub prod-eq-mul-prod-sdiff-singleton_of_mem :
+    pub prod-eq-prod-compl-mul :
+    pub prod-eq-prod-sdiff-singleton-mul :
+    pub prod-eq-prod_iff_single :
+    pub prod-inter-mul-prod-sdiff :
+    pub prod-ite :
+    pub prod-ite-eq : ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M)
+    pub prod-ite-eq : ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (f : ι → M)
+    pub prod-ite-eq' :
+    pub prod-ite-eq' : ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M)
+    pub prod-ite-eq-ite_exists :
+    pub prod-ite-eq_of_mem :
+    pub prod-ite-eq_of_mem' :
+    pub prod-ite-mem :
+    pub prod-ite-mem : ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f : ι → M)
+    pub prod-ite-one :
+    pub prod-ite_of_false :
+    pub prod-ite_of_true :
+    pub prod-pi-mul_single :
+    pub prod-pi-mul_single : ⦃mM : (i : ι) → CommMonoid (M i)⦄ (i : ι) (f : (i : ι) → M i)
+    pub prod-pi-mul_single' :
+    pub prod-pi-mul_single' :
+    pub prod-piecewise : ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f g : ι → M)
+    pub prod-pow_boole : ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (f : ι → M) (a : ι)
+    pub prod-update_of_mem :
+    pub prod-update_of_not_mem :
+    pub prod_apply_dite {μ} :
+    pub prod_apply_ite {μ} :
+    pub prod_apply_ite_of_false {μ} :
+    pub prod_apply_ite_of_true {μ} :
+    pub sum-attach-eq-sum-dite :
+    pub sum-dite :
+    pub sum-dite-eq :
+    pub sum-dite-eq :
+    pub sum-dite-eq' :
+    pub sum-dite-eq' :
+    pub sum-dite_of_false :
+    pub sum-dite_of_true :
+    pub sum-eq-add-sum-compl :
+    pub sum-eq-add-sum-sdiff-singleton :
+    pub sum-eq-add-sum-sdiff-singleton_of_mem :
+    pub sum-eq-sum-compl-add :
+    pub sum-eq-sum-sdiff-singleton-add :
+    pub sum-eq-sum_iff_single :
+    pub sum-inter-add-sum-sdiff :
+    pub sum-ite :
+    pub sum-ite-eq :
+    pub sum-ite-eq : ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M)
+    pub sum-ite-eq' :
+    pub sum-ite-eq' : ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M)
+    pub sum-ite-eq-ite_exists :
+    pub sum-ite-eq_of_mem :
+    pub sum-ite-eq_of_mem' :
+    pub sum-ite-mem :
+    pub sum-ite-mem : ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f : ι → M)
+    pub sum-ite-zero :
+    pub sum-ite_of_false :
+    pub sum-ite_of_true :
+    pub sum-pi-single :
+    pub sum-pi-single : ⦃mM : (i : ι) → AddCommMonoid (M i)⦄ (i : ι) (f : (i : ι) → M i)
+    pub sum-pi-single' :
+    pub sum-pi-single' : ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (a : ι) (x : M) (s : Finset ι)
+    pub sum-piecewise : ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f g : ι → M)
+    pub sum-update_of_mem :
+    pub sum-update_of_not_mem :
+    pub sum_apply_dite {μ} :
+    pub sum_apply_ite {μ} :
+    pub sum_apply_ite_of_false {μ} :
+    pub sum_apply_ite_of_true {μ} :
+    pub sum_boole_nsmul :
+    sum-attach-eq-sum-dite s f =
+    sum-dite f g = sum_apply_dite f g λ x. x
+    sum-dite-eq i f = rw (Finset.sum-dite-eq Finset.univ i f, ite-eq_left (Finset.mem-univ i)) refl
+    sum-dite-eq ⦃dι⦄ s a b =
+    sum-dite-eq' i f = rw (Finset.sum-dite-eq' Finset.univ i f, ite-eq_left (Finset.mem-univ i))
+    sum-dite-eq' ⦃dι⦄ s a b =
+    sum-dite_of_false h f g =
+    sum-dite_of_true h f g =
+    sum-eq-add-sum-compl a f = grind (Finset.sum-eq-add-sum-sdiff-singleton_of_mem, Finset.mem-univ)
+    sum-eq-add-sum-sdiff-singleton {s} i f h =
+    sum-eq-add-sum-sdiff-singleton_of_mem h f =
+    sum-eq-sum-compl-add a f = grind (Finset.sum-eq-sum-sdiff-singleton-add, Finset.mem-univ)
+    sum-eq-sum-sdiff-singleton-add {i} h f =
+    sum-eq-sum_iff_single {f} {g} hi hfg =
+    sum-inter-add-sum-sdiff s t f =
+    sum-ite f g = sum_apply_ite f g λ x. x
+    sum-ite-eq i f = Finset.sum-ite-eq Finset.univ i f ∙ ite-eq_left (Finset.mem-univ i) {e = 𝟘}
+    sum-ite-eq s a b = sum-dite-eq _ _ _
+    sum-ite-eq' i f = rw (Finset.sum-ite-eq' Finset.univ i f, ite-eq_left (Finset.mem-univ i))
+    sum-ite-eq' s a b = sum-dite-eq' _ _ _
+    sum-ite-eq-ite_exists p h a =
+    sum-ite-eq_of_mem s a b h = sum-ite-eq s a b ∙ ite-eq_left h {e = 𝟘}
+    sum-ite-eq_of_mem' s a b h = rw (sum-ite-eq' s a b, ite-eq_left h)
+    sum-ite-mem s f = rw (Finset.sum-ite-mem Finset.univ s f, Finset.univ-inter s)
+    sum-ite-mem s t f = rw (← sum-filter (λ i. i ∈ᵖ t) f, filter-mem-eq-inter)
+    sum-ite-zero s p h a =
+    sum-ite_of_false {s} h f g =
+    sum-ite_of_true {s} h f g =
+    sum-pi-single a f s = dec (
+    sum-pi-single i f = dec (
+    sum-pi-single' a x s = dec (
+    sum-pi-single' i a =
+    sum-piecewise s t f g = rw (sum-ite f g, filter-mem-eq-inter, ← sdiff-eq-filter s t)
+    sum-update_of_mem {i} h f b = rw (update-eq-piecewise f i b, sum-piecewise,
+    sum-update_of_not_mem {s} h f b =
+    sum_apply_dite {s} {p} ⦃dιp⦄ f g h =
+    sum_apply_ite {s} {p} f g h =
+    sum_apply_ite_of_false {p} f g k h =
+    sum_apply_ite_of_true {p} f g k h =
+    sum_boole_nsmul s f a =
+    unfolding attach univ
+    unfolding attach univ
+    unfolding attach univ
+    unfolding attach univ
+    unfolding Function.update Pi.mul_single
+    unfolding Function.update Pi.mul_single
+    unfolding Function.update Pi.mul_single
+    unfolding Function.update Pi.mul_single
+    unfolding Function.update Pi.single
+    unfolding Function.update Pi.single
+    unfolding Function.update Pi.single
+    unfolding Function.update Pi.single
+    unfolding piecewise
+    unfolding piecewise
+    unfolding piecewise
+    unfolding piecewise
+    unfolding univ
+    unfolding univ
+    unfolding univ
+    unfolding univ
+    ◌^◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∣◌, ◌∧ᵖ◌, ◌∩◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+  card-filter p s = simp (sum-ite, sum-const, sum-const-zero, mul-one)
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ {M : ι → Type κ}
+  pub card-filter {ℓ} :
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
   pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use
-      prod, prod-const-one, prod_bij', sum, sum-const-zero, sum_bij'
+  pub from mathlib.Base.Exact.Aliases.Eq use symm
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+  pub from mathlib.Base.Primitives.Eq use ndrec, rec_refl
+  pub from mathlib.Core.Prelude.Subtype use mk
   pub from mathlib.Data.Finset.Basic.Finset use filter-mem-eq-inter, sdiff-eq-filter
   pub from mathlib.Data.Finset.BooleanAlgebra.Finset use univ-inter
   pub from mathlib.Data.Finset.Card.Finset use card-singleton
@@ -75,808 +826,57 @@ pub mod Finset where
   pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff
   pub from mathlib.Data.Fintype.Defs.Finset use mem-univ, subset-univ
   pub from mathlib.Data.Fintype.Sets.Finset use univ-eq-attach
+  pub from mathlib.Data.Subtype.Subtype use coe_eta
   unfoldable pub from mathlib.Data.Finset.Attach.Finset use attach
   unfoldable pub from mathlib.Data.Finset.Piecewise.Finset use piecewise
   unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-mod Subtype where
-  pub from mathlib.Core.Prelude.Subtype use mk
-  pub from mathlib.Data.Subtype.Subtype use coe_eta
-
-pub mod Finset where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub prod_apply_dite {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
-        ⦃dp : DecidablePred p⦄ ⦃dιp : DecidablePred λ (x : ι). ¬ᵖ p x⦄ (f : (x : ι) → El (p x) → γ)
-        (g : (x : ι) → El (¬ᵖ p x) → γ) (h : γ → M)
-        → ∏∈ s (λ x. h (dite (p x) (f x) (g x)))
-          ≡ ∏ (λ (x : ↥ (filter p s)). h (f x.0 unfold law in (↔_mp mem-filter x.1).1))
-            * ∏ λ (x : ↥ (filter (λ x. ¬ᵖ p x) ⦃dp = dιp⦄ s)).
-              h (g x.0 unfold law in (↔_mp (mem-filter ⦃dp = dιp⦄) x.1).1)
-    unfolding univ
-    prod_apply_dite {s} {p} ⦃dιp⦄ f g h =
-        sym (prod-filter-mul-prod-filter-not s p ⦃dp' = dιp⦄ λ x. h (dite (p x) (f x) (g x)))
-        ∙ ap₂ ◌*◌
-            (sym (prod-attach (filter p s) λ x. h (dite (p x) (f x) (g x)))
-              ∙ prod_congr refl λ x _.
-                ap h (
-                  dite-eq_left ((mem-filter {p = p} {s = s}).0 (dec x.1)).1 {t = f x.0}
-                    {e = g x.0}))
-            (sym (prod-attach (filter (λ x. ¬ᵖ p x) ⦃dp = dιp⦄ s) λ x. h (dite (p x) (f x) (g x)))
-              ∙ prod_congr refl λ x _. ap h (
-                  dite-eq_right (out_not ((mem-filter ⦃dp = dιp⦄ {s = s}).0 (dec x.1)).1)
-                    {t = f x.0} {e = g x.0}))
-
-    pub sum_apply_dite {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
-        ⦃dp : DecidablePred p⦄ ⦃dιp : DecidablePred λ (x : ι). ¬ᵖ p x⦄ (f : (x : ι) → El (p x) → γ)
-        (g : (x : ι) → El (¬ᵖ p x) → γ) (h : γ → M)
-        → ∑∈ s (λ x. h (dite (p x) (f x) (g x)))
-          ≡ ∑ (λ (x : ↥ (filter p s)). h (f x.0 unfold law in (↔_mp mem-filter x.1).1))
-            + ∑ λ (x : ↥ (filter (λ x. ¬ᵖ p x) ⦃dp = dιp⦄ s)).
-              h (g x.0 unfold law in (↔_mp (mem-filter ⦃dp = dιp⦄) x.1).1)
-    unfolding univ
-    sum_apply_dite {s} {p} ⦃dιp⦄ f g h =
-        sym (sum-filter-add-sum-filter-not s p ⦃dp' = dιp⦄ λ x. h (dite (p x) (f x) (g x)))
-        ∙ ap₂ ◌+◌
-            (sym (sum-attach (filter p s) λ x. h (dite (p x) (f x) (g x)))
-              ∙ sum_congr refl λ x _.
-                ap h (
-                  dite-eq_left ((mem-filter {p = p} {s = s}).0 (dec x.1)).1 {t = f x.0}
-                    {e = g x.0}))
-            (sym (sum-attach (filter (λ x. ¬ᵖ p x) ⦃dp = dιp⦄ s) λ x. h (dite (p x) (f x) (g x)))
-              ∙ sum_congr refl λ x _. ap h (
-                  dite-eq_right (out_not ((mem-filter ⦃dp = dιp⦄ {s = s}).0 (dec x.1)).1)
-                    {t = f x.0} {e = g x.0}))
-
-    pub prod_apply_ite {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
-        ⦃dp : DecidablePred p⦄ (f g : ι → γ) (h : γ → M)
-        → ∏∈ s (λ x. h (if p x then f x else g x))
-          ≡ ∏∈ (filter p s) (λ x. h (f x)) * ∏∈ (filter (λ x. ¬ᵖ p x) s) λ x. h (g x)
-    unfolding univ
-    prod_apply_ite {s} {p} f g h =
-        prod_apply_dite (λ x _. f x) (λ x _. g x) h
-        ∙ ap₂ (λ a b. a * b) (prod-attach (filter p s) λ x. h (f x))
-            (prod-attach (filter (λ x. ¬ᵖ p x) s) λ x. h (g x))
-
-    pub sum_apply_ite {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
-        ⦃dp : DecidablePred p⦄ (f g : ι → γ) (h : γ → M)
-        → ∑∈ s (λ x. h (if p x then f x else g x))
-          ≡ ∑∈ (filter p s) (λ x. h (f x)) + ∑∈ (filter (λ x. ¬ᵖ p x) s) λ x. h (g x)
-    unfolding univ
-    sum_apply_ite {s} {p} f g h =
-        sum_apply_dite (λ x _. f x) (λ x _. g x) h
-        ∙ ap₂ (λ a b. a + b) (sum-attach (filter p s) λ x. h (f x))
-            (sum-attach (filter (λ x. ¬ᵖ p x) s) λ x. h (g x))
-
-    pub sum-dite :
-        ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
-        (f : (x : ι) → El (p x) → M) (g : (x : ι) → El (¬ᵖ p x) → M)
-        → ∑∈ s (λ x. dite (p x) (f x) (g x))
-          ≡ ∑ (λ (x : ↥ (filter p s)). f x.0 unfold law in (↔_mp mem-filter x.1).1)
-            + ∑ λ (x : ↥ (filter (λ x. ¬ᵖ p x) s)). g x.0 unfold law in (↔_mp mem-filter x.1).1
-    sum-dite f g = sum_apply_dite f g λ x. x
-
-    pub prod-dite :
-        ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
-        (f : (x : ι) → El (p x) → M) (g : (x : ι) → El (¬ᵖ p x) → M)
-        → ∏∈ s (λ x. dite (p x) (f x) (g x))
-          ≡ ∏ (λ (x : ↥ (filter p s)). f x.0 unfold law in (↔_mp mem-filter x.1).1)
-            * ∏ λ (x : ↥ (filter (λ x. ¬ᵖ p x) s)). g x.0 unfold law in (↔_mp mem-filter x.1).1
-    prod-dite f g = prod_apply_dite f g λ x. x
-
-    pub prod-ite :
-        ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄ (f g : ι → M)
-        → ∏∈ s (λ x. if p x then f x else g x) ≡ ∏∈ (filter p s) f * ∏∈ (filter (λ x. ¬ᵖ p x) s) g
-    prod-ite f g = prod_apply_ite f g λ x. x
-
-    pub sum-ite :
-        ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄ (f g : ι → M)
-        → ∑∈ s (λ x. if p x then f x else g x) ≡ ∑∈ (filter p s) f + ∑∈ (filter (λ x. ¬ᵖ p x) s) g
-    sum-ite f g = sum_apply_ite f g λ x. x
-
-    pub prod-dite_of_false :
-        ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
-        (h : (i : ι) → i ∈ s → ¬ El (p i)) (f : (i : ι) → El (p i) → M)
-        (g : (i : ι) → El (¬ᵖ p i) → M)
-        → ∏∈ s (λ i. dite (p i) (f i) (g i)) ≡ ∏ λ (i : ↥ s). g i.0 (in_not (h i.0 i.1))
-    prod-dite_of_false h f g =
-        prod_bij' (λ x hx. ⟮ x ， hx ⟯) (λ x _. x.0) (λ a ha. mem-univ _) (λ a ha. SetLike.coe-mem a)
-          (λ a ha. refl) (λ a ha. Subtype.coe_eta a _)
-          λ a ha.
-            dite-eq_right_of_eq-false {dc = infer_instance}
-              (propext (λ q. absurd (h a ha q), λ e. absurd (out_false e)))
-
-    pub sum-dite_of_false :
-        ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
-        (h : (i : ι) → i ∈ s → ¬ El (p i)) (f : (i : ι) → El (p i) → M)
-        (g : (i : ι) → El (¬ᵖ p i) → M)
-        → ∑∈ s (λ i. dite (p i) (f i) (g i)) ≡ ∑ λ (i : ↥ s). g i.0 (in_not (h i.0 i.1))
-    sum-dite_of_false h f g =
-        sum_bij' Subtype.mk (λ x _. x.0) (λ a _. mem-univ _) (λ a _. a.1) (λ _ _. refl)
-          (λ _ _. refl)
-          λ a ha.
-            dite-eq_right_of_eq-false {dc = infer_instance}
-              (propext (λ x. absurd (h a ha x), λ b. absurd (out_false b)))
-
-    pub prod-ite_of_false :
-        ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
-        (h : (x : ι) → x ∈ s → ¬ El (p x)) (f g : ι → M)
-        → ∏∈ s (λ x. if p x then f x else g x) ≡ ∏∈ s g
-    unfolding attach univ
-    prod-ite_of_false {s} h f g =
-        prod-dite_of_false {s = s} h (λ x _. f x) (λ x _. g x) ∙ prod-attach s g
-
-    pub sum-ite_of_false :
-        ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
-        (h : (x : ι) → x ∈ s → ¬ El (p x)) (f g : ι → M)
-        → ∑∈ s (λ x. if p x then f x else g x) ≡ ∑∈ s g
-    unfolding attach univ
-    sum-ite_of_false {s} h f g =
-        sum-dite_of_false {s = s} h (λ i _. f i) (λ i _. g i) ∙ sum-attach s g
-
-    pub prod-dite_of_true :
-        ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
-        (h : (i : ι) → i ∈ s → El (p i)) (f : (i : ι) → El (p i) → M)
-        (g : (i : ι) → El (¬ᵖ p i) → M)
-        → ∏∈ s (λ i. dite (p i) (f i) (g i)) ≡ ∏ λ (i : ↥ s). f i.0 (h i.0 i.1)
-    prod-dite_of_true h f g =
-        prod_bij' (λ x hx. (x, hx)) (λ x _. x.0) (λ a ha. mem-univ _) (λ a ha. a.1) (λ a ha. refl)
-          (λ a ha. refl)
-          λ a ha.
-            Grind.dite-cond-eq-true' {dc = infer_instance} (propext (λ _. in_true, λ _. h a ha))
-              refl
-
-    pub sum-dite_of_true :
-        ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
-        (h : (i : ι) → i ∈ s → El (p i)) (f : (i : ι) → El (p i) → M)
-        (g : (i : ι) → El (¬ᵖ p i) → M)
-        → ∑∈ s (λ i. dite (p i) (f i) (g i)) ≡ ∑ λ (i : ↥ s). f i.0 (h i.0 i.1)
-    sum-dite_of_true h f g =
-        sum_bij' Subtype.mk (λ x _. x.0) (λ a _. mem-univ _) (λ a _. a.1) (λ _ _. refl)
-          (λ _ _. refl)
-          λ a ha.
-            Grind.dite-cond-eq-true' {dc = infer_instance} (propext (λ _. in_true, λ _. h a ha))
-              refl
-
-    pub prod-ite_of_true :
-        ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
-        (h : (x : ι) → x ∈ s → El (p x)) (f g : ι → M)
-        → ∏∈ s (λ x. if p x then f x else g x) ≡ ∏∈ s f
-    unfolding attach univ
-    prod-ite_of_true {s} h f g =
-        prod-dite_of_true {s = s} h (λ x _. f x) (λ x _. g x) ∙ prod-attach s f
-
-    pub sum-ite_of_true :
-        ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω} ⦃dp : DecidablePred p⦄
-        (h : (x : ι) → x ∈ s → El (p x)) (f g : ι → M)
-        → ∑∈ s (λ x. if p x then f x else g x) ≡ ∑∈ s f
-    unfolding attach univ
-    sum-ite_of_true {s} h f g =
-        sum-dite_of_true {s = s} h (λ x _. f x) (λ x _. g x) ∙ sum-attach s f
-
-    pub prod_apply_ite_of_false {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
-        ⦃dp : DecidablePred p⦄ (f g : ι → γ) (k : γ → M) (h : (x : ι) → x ∈ s → ¬ El (p x))
-        → ∏∈ s (λ x. k (if p x then f x else g x)) ≡ ∏∈ s λ x. k (g x)
-    prod_apply_ite_of_false {p} f g k h =
-        prod_congr refl (λ x _. apply_ite k (p x) (f x) (g x))
-        ∙ prod-ite_of_false h (λ x. k (f x)) λ x. k (g x)
-
-    pub sum_apply_ite_of_false {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
-        ⦃dp : DecidablePred p⦄ (f g : ι → γ) (k : γ → M) (h : (x : ι) → x ∈ s → ¬ El (p x))
-        → ∑∈ s (λ x. k (if p x then f x else g x)) ≡ ∑∈ s λ x. k (g x)
-    sum_apply_ite_of_false {p} f g k h =
-        sum_congr refl (λ x _. apply_ite k (p x) (f x) (g x))
-        ∙ sum-ite_of_false h (λ x. k (f x)) λ x. k (g x)
-
-    pub prod_apply_ite_of_true {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : CommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
-        ⦃dp : DecidablePred p⦄ (f g : ι → γ) (k : γ → M) (h : (x : ι) → x ∈ s → El (p x))
-        → ∏∈ s (λ x. k (if p x then f x else g x)) ≡ ∏∈ s λ x. k (f x)
-    prod_apply_ite_of_true {p} f g k h =
-        prod_congr refl (λ x _. apply_ite k (p x) (f x) (g x))
-        ∙ prod-ite_of_true h (λ x. k (f x)) λ x. k (g x)
-
-    pub sum_apply_ite_of_true {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃mM : AddCommMonoid M⦄ {s : Finset ι} {p : ι → Ω}
-        ⦃dp : DecidablePred p⦄ (f g : ι → γ) (k : γ → M) (h : (x : ι) → x ∈ s → El (p x))
-        → ∑∈ s (λ x. k (if p x then f x else g x)) ≡ ∑∈ s λ x. k (f x)
-    sum_apply_ite_of_true {p} f g k h =
-        sum_congr refl (λ x _. apply_ite k (p x) (f x) (g x))
-        ∙ sum-ite_of_true h (λ x. k (f x)) λ x. k (g x)
-
-    pub sum-ite-mem : ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f : ι → M)
-        → ∑∈ s (λ i. if i ∈ᵖ t then f i else 𝟘) ≡ ∑∈ (s ∩ t) f
-    sum-ite-mem s t f = rw (← sum-filter (λ i. i ∈ᵖ t) f, filter-mem-eq-inter)
-
-    pub prod-ite-mem : ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f : ι → M)
-        → ∏∈ s (λ i. if i ∈ᵖ t then f i else 𝟙) ≡ ∏∈ (s ∩ t) f
-    prod-ite-mem s t f = rw (← prod-filter (λ i. i ∈ᵖ t) f, filter-mem-eq-inter)
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub sum-attach-eq-sum-dite :
-        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ (s : Finset ι) (f : ↥ s → M)
-        ⦃dιs : DecidablePred λ (x : ι). x ∈ᵖ s⦄
-        → ∑∈ (attach s) f ≡ ∑ λ (i : ι). dite (i ∈ᵖ s) (λ h. f (i, h)) λ _. 𝟘
-    sum-attach-eq-sum-dite s f =
-        helper (filter (λ x. x ∈ᵖ s) univ) (filter-mem-eq_of_subset (subset-univ s))
-          (λ x. ((mem-filter {p = λ x. x ∈ᵖ s} {s = univ}).0 (dec x.1)).1)
-        ∙ sym (sum-dite (λ i h. f (i, h)) (λ _ _. 𝟘) ∙ rw (sum-const-zero, add-zero {M = M}) refl)
-      where
-        helper : (t : Finset ι) (e : t ≡ s) (h : (x : ↥ t) → El (x.0 ∈ᵖ s))
-            → ∑∈ (attach s) f ≡ ∑ λ x. f (x.0, h x)
-        helper t e =
-            subst (λ u'. (h : (x : ↥ u') → El (x.0 ∈ᵖ s)) → ∑∈ (attach s) f ≡ ∑ λ x. f (x.0, h x))
-              (sym e) λ h. sym (ap (λ u'. sum u' f) (univ-eq-attach s))
-
-    pub prod-attach-eq-prod-dite :
-        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ (s : Finset ι) (f : ↥ s → M)
-        ⦃dιs : DecidablePred λ (x : ι). x ∈ᵖ s⦄
-        → ∏∈ (attach s) f ≡ ∏ λ (i : ι). dite (i ∈ᵖ s) (λ h. f (i, h)) λ _. 𝟙
-    prod-attach-eq-prod-dite s f =
-        helper (filter (λ x. x ∈ᵖ s) univ) (filter-mem-eq_of_subset (subset-univ s))
-          (λ x. ((mem-filter {p = λ x. x ∈ᵖ s} {s = univ}).0 (dec x.1)).1)
-        ∙ sym (prod-dite (λ i h. f (i, h)) (λ _ _. 𝟙) ∙ rw (prod-const-one, mul-one {M = M}) refl)
-      where
-        helper : (t : Finset ι) (e : t ≡ s) (h : (x : ↥ t) → El (x.0 ∈ᵖ s))
-            → ∏∈ (attach s) f ≡ ∏ λ x. f (x.0, h x)
-        helper t e =
-            subst (λ u'. (h : (x : ↥ u') → El (x.0 ∈ᵖ s)) → ∏∈ (attach s) f ≡ ∏ λ x. f (x.0, h x))
-              (sym e) λ h. sym (ap (λ u'. prod u' f) (univ-eq-attach s))
-
-    pub prod-dite-eq :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : (x : ι) → a ≐ x → M)
-        → ∏∈ s (λ x. dite (a ≡ᵖ x) (b x) λ _. 𝟙) ≡ (if a ∈ᵖ s then b a in_refl else 𝟙)
-    prod-dite-eq ⦃dι⦄ s a b =
-        by_em (El (a ∈ᵖ s))
-          (λ h. rw (ite-eq_left h) (
-            prod-eq-single a (λ c _ hne. dite-eq_right {h = dι a c} λ e. hne (sym (out_eq e)))
-              (λ hn. absurd (hn h))
-            ∙ dite-eq_left in_refl {t = b a} {e = λ x. 𝟙}))
-          λ n. rw (ite-eq_right n) (
-            prod-eq-one λ c hc.
-              dite-eq_right (λ e. n (subst (λ z. El (z ∈ᵖ s)) (sym (out_eq e)) hc)) {t = b c}
-                {e = λ x. 𝟙})
-
-    pub sum-dite-eq :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : (x : ι) → a ≐ x → M)
-        → ∑∈ s (λ x. dite (a ≡ᵖ x) (b x) λ _. 𝟘) ≡ (if a ∈ᵖ s then b a in_refl else 𝟘)
-    sum-dite-eq ⦃dι⦄ s a b =
-        by_em (El (a ∈ᵖ s))
-          (λ h. rw (ite-eq_left h) (
-            sum-eq-single a (λ c _ hne. dite-eq_right {h = dι a c} λ e. hne (sym (out_eq e)))
-              (λ hn. absurd (hn h))
-            ∙ dite-eq_left in_refl {t = b a} {e = λ x. 𝟘}))
-          λ n. rw (ite-eq_right n) (
-            sum-eq-zero λ c hc.
-              dite-eq_right (λ e. n (subst (λ z. El (z ∈ᵖ s)) (sym (out_eq e)) hc)) {t = b c}
-                {e = λ x. 𝟘})
-
-    pub sum-dite-eq' :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : (x : ι) → x ≐ a → M)
-        → ∑∈ s (λ x. dite (x ≡ᵖ a) (b x) λ _. 𝟘) ≡ (if a ∈ᵖ s then b a in_refl else 𝟘)
-    sum-dite-eq' ⦃dι⦄ s a b =
-        by_em (El (a ∈ᵖ s))
-          (λ hc. rw (ite-eq_left hc) (
-            sum-eq-single a (λ x hx ne. dite-eq_right {h = dι x a} λ e. ne (out_eq e))
-              (λ n. absurd (n hc))
-            ∙ dite-eq_left in_refl {t = b a} {e = λ x. 𝟘}))
-          λ n. rw (ite-eq_right n) (
-            sum-eq-zero λ x hx.
-              dite-eq_right (λ e. n (subst (λ y. El (y ∈ᵖ s)) (out_eq e) hx)) {t = b x}
-                {e = λ x'. 𝟘})
-
-    pub prod-dite-eq' :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : (x : ι) → x ≐ a → M)
-        → ∏∈ s (λ x. dite (x ≡ᵖ a) (b x) λ _. 𝟙) ≡ (if a ∈ᵖ s then b a in_refl else 𝟙)
-    prod-dite-eq' ⦃dι⦄ s a b =
-        by_em (El (a ∈ᵖ s))
-          (λ hc. rw (ite-eq_left hc) (
-            prod-eq-single a (λ x hx ne. dite-eq_right {h = dι x a} λ e. ne (out_eq e))
-              (λ n. absurd (n hc))
-            ∙ dite-eq_left in_refl {t = b a} {e = λ x. 𝟙}))
-          λ n. rw (ite-eq_right n) (
-            prod-eq-one λ x hx.
-              dite-eq_right (λ e. n (subst (λ y. El (y ∈ᵖ s)) (out_eq e) hx)) {t = b x}
-                {e = λ x'. 𝟙})
-
-    pub prod-ite-eq : ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M)
-        → ∏∈ s (λ x. if a ≡ᵖ x then b x else 𝟙) ≡ (if a ∈ᵖ s then b a else 𝟙)
-    prod-ite-eq s a b = prod-dite-eq _ _ _
-
-    pub sum-ite-eq : ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M)
-        → ∑∈ s (λ x. if a ≡ᵖ x then b x else 𝟘) ≡ (if a ∈ᵖ s then b a else 𝟘)
-    sum-ite-eq s a b = sum-dite-eq _ _ _
-
-    -- A product taken over a conditional whose condition is an equality test on the index and whose
-    -- alternative is `𝟙` has value either the term at that index or `𝟙`.
-    --
-    -- The difference with `prod-ite-eq` is that the arguments to `Eq` are swapped.
-    pub prod-ite-eq' : ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M)
-        → ∏∈ s (λ x. if x ≡ᵖ a then b x else 𝟙) ≡ (if a ∈ᵖ s then b a else 𝟙)
-    prod-ite-eq' s a b = prod-dite-eq' _ _ _
-
-    -- A sum taken over a conditional whose condition is an equality
-    -- test on the index and whose alternative is `𝟘` has value either the term at that index or
-    -- `𝟘`.
-    --
-    -- The difference with `sum-ite-eq` is that the arguments to `Eq` are swapped.
-    pub sum-ite-eq' : ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M)
-        → ∑∈ s (λ x. if x ≡ᵖ a then b x else 𝟘) ≡ (if a ∈ᵖ s then b a else 𝟘)
-    sum-ite-eq' s a b = sum-dite-eq' _ _ _
-
-    pub sum-ite-eq_of_mem :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M) (h : a ∈ s)
-        → ∑∈ s (λ x. if a ≡ᵖ x then b x else 𝟘) ≡ b a
-    sum-ite-eq_of_mem s a b h = sum-ite-eq s a b ∙ ite-eq_left h {e = 𝟘}
-
-    pub prod-ite-eq_of_mem :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M) (h : a ∈ s)
-        → ∏∈ s (λ x. if a ≡ᵖ x then b x else 𝟙) ≡ b a
-    prod-ite-eq_of_mem s a b h = rw (prod-ite-eq s a b, ite-eq_left h)
-
-    -- The difference with `prod-ite-eq_of_mem` is that the arguments to `Eq` are swapped.
-    pub prod-ite-eq_of_mem' :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M) (h : a ∈ s)
-        → ∏∈ s (λ x. if x ≡ᵖ a then b x else 𝟙) ≡ b a
-    prod-ite-eq_of_mem' s a b h = rw (prod-ite-eq' s a b, ite-eq_left h)
-
-    -- The difference with `sum-ite-eq_of_mem` is that the arguments to `Eq` are swapped.
-    pub sum-ite-eq_of_mem' :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (a : ι) (b : ι → M) (h : a ∈ s)
-        → ∑∈ s (λ x. if x ≡ᵖ a then b x else 𝟘) ≡ b a
-    sum-ite-eq_of_mem' s a b h = rw (sum-ite-eq' s a b, ite-eq_left h)
-
-    pub sum-pi-single' : ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (a : ι) (x : M) (s : Finset ι)
-        → ∑∈ s (Pi.single₁ a x) ≡ (if a ∈ᵖ s then x else 𝟘)
-    unfolding Function.update Pi.single
-    sum-pi-single' a x s = dec (
-        L-move
-          (λ i.
-            let x' : M =
-              P-line M
-                (λ i.
-                  let x'' : M = Eq.rec_refl ι cι a (λ _ _. M) x in_refl i in
-                  if a ∈ᵖ s then x'' else 𝟘)
-                i in
-            ∑∈ s (λ x''. dite (x'' ≡ᵖ a) (λ h. Eq.ndrec x (in_eq (sym (out_eq h)))) λ _. 𝟘) ≡ᵖ x')
-          (in_eq (sum-dite-eq' s a λ _ h. Eq.ndrec x (in_eq (sym (out_eq h))))))
-
-    pub prod-pi-mul_single' :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (a : ι) (x : M) (s : Finset ι)
-        → ∏∈ s (λ a'. Pi.mul_single a x a') ≡ (if a ∈ᵖ s then x else 𝟙)
-    unfolding Function.update Pi.mul_single
-    prod-pi-mul_single' a x s = dec (
-        L-move
-          (λ i.
-            let x' : M =
-              P-line M
-                (λ i.
-                  let x'' : M = Eq.rec_refl ι cι a (λ _ _. M) x in_refl i in
-                  if a ∈ᵖ s then x'' else 𝟙)
-                i in
-            ∏∈ s (λ x''. dite (x'' ≡ᵖ a) (λ h. Eq.ndrec x (in_eq (sym (out_eq h)))) λ _. 𝟙) ≡ᵖ x')
-          (in_eq (prod-dite-eq' s a λ _ h. Eq.ndrec x (in_eq (sym (out_eq h))))))
-
-    pub prod-piecewise : ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f g : ι → M)
-        → ∏∈ s (λ x. piecewise t f g x) ≡ ∏∈ (s ∩ t) f * ∏∈ (s ∖ t) g
-    unfolding piecewise
-    prod-piecewise s t f g = rw (prod-ite f g, filter-mem-eq-inter, ← sdiff-eq-filter s t)
-
-    pub sum-piecewise : ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f g : ι → M)
-        → ∑∈ s (λ x. piecewise t f g x) ≡ ∑∈ (s ∩ t) f + ∑∈ (s ∖ t) g
-    unfolding piecewise
-    sum-piecewise s t f g = rw (sum-ite f g, filter-mem-eq-inter, ← sdiff-eq-filter s t)
-
-    pub prod-inter-mul-prod-sdiff :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f : ι → M)
-        → ∏∈ (s ∩ t) f * ∏∈ (s ∖ t) f ≡ ∏∈ s f
-    unfolding piecewise
-    prod-inter-mul-prod-sdiff s t f =
-        sym (prod-piecewise s t f f) ∙ prod_congr refl λ x _. ite_self (f x)
-
-    pub sum-inter-add-sum-sdiff :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s t : Finset ι) (f : ι → M)
-        → ∑∈ (s ∩ t) f + ∑∈ (s ∖ t) f ≡ ∑∈ s f
-    unfolding piecewise
-    sum-inter-add-sum-sdiff s t f =
-        sym (sum-piecewise s t f f) ∙ sum_congr refl λ x _. ite_self (f x)
-
-    pub prod-eq-mul-prod-sdiff-singleton :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} (i : ι) (f : ι → M)
-        (h : i ∉ s → f i ≡ 𝟙)
-        → ∏∈ s f ≡ f i * ∏∈ (s ∖ ｛ i ｝ᶠ) f
-    prod-eq-mul-prod-sdiff-singleton {s} i f h =
-        by_em (i ∈ s)
-          (λ hs. sym (
-            rw (inter-singleton_of_mem hs, prod-singleton f i) at
-              (prod-inter-mul-prod-sdiff s ｛ i ｝ᶠ f)))
-          λ n.
-            rw (h n, one-mul)
-              (prod_congr
-                (ext λ a.
-                  (λ ha. mem-sdiff.1 (ha, λ e. n (subst (λ z. z ∈ s) (mem-singleton.0 e) ha)),
-                    λ ha. ((mem-sdiff {t = ｛ i ｝ᶠ}).0 ha).0))
-                λ x _. refl)
-
-    pub sum-eq-add-sum-sdiff-singleton :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} (i : ι) (f : ι → M)
-        (h : i ∉ s → f i ≡ 𝟘)
-        → ∑∈ s f ≡ f i + ∑∈ (s ∖ ｛ i ｝ᶠ) f
-    sum-eq-add-sum-sdiff-singleton {s} i f h =
-        by_em (i ∈ s)
-          (λ hs. sym (
-            rw (inter-singleton_of_mem hs, sum-singleton f i) at
-              (sum-inter-add-sum-sdiff s ｛ i ｝ᶠ f)))
-          λ n.
-            rw (h n, zero-add)
-              (sum_congr
-                (ext λ a.
-                  (λ ha. mem-sdiff.1 (ha, λ e. n (subst (λ z. z ∈ s) (mem-singleton.0 e) ha)),
-                    λ ha. ((mem-sdiff {t = ｛ i ｝ᶠ}).0 ha).0))
-                λ x _. refl)
-
-    pub prod-eq-mul-prod-sdiff-singleton_of_mem :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∈ s) (f : ι → M)
-        → ∏∈ s f ≡ f i * ∏∈ (s ∖ ｛ i ｝ᶠ) f
-    prod-eq-mul-prod-sdiff-singleton_of_mem h f =
-        grind
-          (prod-eq-mul-prod-sdiff-singleton, IsEmpty.forall_iff, not-true-eq-false, implies_congr)
-
-    pub sum-eq-add-sum-sdiff-singleton_of_mem :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∈ s) (f : ι → M)
-        → ∑∈ s f ≡ f i + ∑∈ (s ∖ ｛ i ｝ᶠ) f
-    sum-eq-add-sum-sdiff-singleton_of_mem h f =
-        grind (sum-eq-add-sum-sdiff-singleton, IsEmpty.forall_iff, not-true-eq-false, implies_congr)
-
-    pub prod-eq-prod-sdiff-singleton-mul :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∈ s) (f : ι → M)
-        → ∏∈ s f ≡ ∏∈ (s ∖ ｛ i ｝ᶠ) f * f i
-    prod-eq-prod-sdiff-singleton-mul {i} h f =
-        rw (prod-eq-mul-prod-sdiff-singleton_of_mem h f, mul_comm (f i))
-
-    pub sum-eq-sum-sdiff-singleton-add :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∈ s) (f : ι → M)
-        → ∑∈ s f ≡ ∑∈ (s ∖ ｛ i ｝ᶠ) f + f i
-    sum-eq-sum-sdiff-singleton-add {i} h f =
-        rw (sum-eq-add-sum-sdiff-singleton_of_mem h f, add_comm (f i))
-
-pub mod Fintype where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub prod-eq-mul-prod-compl :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ (a : ι) (f : ι → M)
-        → ∏ f ≡ f a * ∏∈ (｛ a ｝ᶠ ᶜ) f
-    prod-eq-mul-prod-compl a f =
-        grind (Finset.prod-eq-mul-prod-sdiff-singleton_of_mem, Finset.mem-univ)
-
-    pub sum-eq-add-sum-compl :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ (a : ι) (f : ι → M)
-        → ∑ f ≡ f a + ∑∈ (｛ a ｝ᶠ ᶜ) f
-    sum-eq-add-sum-compl a f = grind (Finset.sum-eq-add-sum-sdiff-singleton_of_mem, Finset.mem-univ)
-
-    pub prod-eq-prod-compl-mul :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ (a : ι) (f : ι → M)
-        → ∏ f ≡ ∏∈ (｛ a ｝ᶠ ᶜ) f * f a
-    prod-eq-prod-compl-mul a f = grind (Finset.prod-eq-prod-sdiff-singleton-mul, Finset.mem-univ)
-
-    pub sum-eq-sum-compl-add :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ ⦃ftι : Fintype ι⦄ (a : ι) (f : ι → M)
-        → ∑ f ≡ ∑∈ (｛ a ｝ᶠ ᶜ) f + f a
-    sum-eq-sum-compl-add a f = grind (Finset.sum-eq-sum-sdiff-singleton-add, Finset.mem-univ)
-
-pub mod Finset where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : ι → Type κ} ⦃cM : (a : ι) → Coded (M a)⦄
-      ⦃dι : DecidableEq ι⦄ where
-    pub sum-pi-single :
-        ⦃mM : (a : ι) → AddCommMonoid (M a)⦄ (a : ι) (f : (a : ι) → M a) (s : Finset ι)
-        → ∑∈ s (λ a'. Pi.single {M = M} a' (f a') a) ≡ (if a ∈ᵖ s then f a else 𝟘)
-    unfolding Function.update Pi.single
-    sum-pi-single a f s = dec (
-        L-move
-          (λ i.
-            let x : M a =
-              P-line (M a)
-                (λ i.
-                  let x' : M a = Eq.rec_refl ι cι a (λ x _. M x) (f a) in_refl i in
-                  if a ∈ᵖ s then x' else 𝟘)
-                i in
-            ∑∈ s (λ x.
-              dite (a ≡ᵖ x) (λ h. Eq.ndrec {motive = M} (f x) (in_eq (sym (out_eq h)))) λ _. 𝟘)
-            ≡ᵖ x)
-          (in_eq (sum-dite-eq s a λ a' h. Eq.ndrec {motive = M} (f a') (in_eq (sym (out_eq h))))))
-
-    pub prod-pi-mul_single :
-        ⦃mM : (a : ι) → CommMonoid (M a)⦄ (a : ι) (f : (a : ι) → M a) (s : Finset ι)
-        → ∏∈ s (λ a'. Pi.mul_single {M = M} a' (f a') a) ≡ (if a ∈ᵖ s then f a else 𝟙)
-    unfolding Function.update Pi.mul_single
-    prod-pi-mul_single a f s = dec (
-        L-move
-          (λ i.
-            let x : M a =
-              P-line (M a)
-                (λ i.
-                  let x' : M a = Eq.rec_refl ι cι a (λ x _. M x) (f a) in_refl i in
-                  if a ∈ᵖ s then x' else 𝟙)
-                i in
-            ∏∈ s (λ x.
-              dite (a ≡ᵖ x) (λ h. Eq.ndrec {motive = M} (f x) (in_eq (sym (out_eq h)))) λ _. 𝟙)
-            ≡ᵖ x)
-          (in_eq (prod-dite-eq s a λ a' h. Eq.ndrec {motive = M} (f a') (in_eq (sym (out_eq h))))))
-
-  pub card-filter {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ (p : ι → Ω) ⦃dp : DecidablePred p⦄ (s : Finset ι)
-      → ♯ (filter p s) ≡ ∑∈ s λ i. if p i then 1 else 0
-  card-filter p s = simp (sum-ite, sum-const, sum-const-zero, mul-one)
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub dvd-prod_of_mem :
-        ⦃mM : CommMonoid M⦄ (f : ι → M) {a : ι} {s : Finset ι} (ha : a ∈ s) → f a ∣ ∏∈ s f
-    dvd-prod_of_mem f ha =
-        rw (prod-eq-mul-prod-sdiff-singleton_of_mem ⦃dι = λ x y. Classical.prop_decidable _⦄ ha f)
-          (dvd-mul_right _ _)
-
-    pub prod-update_of_not_mem :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∉ s) (f : ι → M)
-        (b : M)
-        → ∏∈ s (λ x. Function.update f i b x) ≡ ∏∈ s f
-    prod-update_of_not_mem {s} h f b =
-        prod_congr refl λ j hj. Function.update_of_ne (λ e. h (subst (λ y. y ∈ s) e hj)) b f
-
-    pub sum-update_of_not_mem :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∉ s) (f : ι → M)
-        (b : M)
-        → ∑∈ s (λ x. Function.update f i b x) ≡ ∑∈ s f
-    sum-update_of_not_mem {s} h f b =
-        sum_congr refl λ j hj. Function.update_of_ne (λ e. h (subst (λ y. y ∈ s) e hj)) b f
-
-    pub prod-update_of_mem :
-        ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∈ s) (f : ι → M)
-        (b : M)
-        → ∏∈ s (λ x. Function.update f i b x) ≡ b * ∏∈ (s ∖ ｛ i ｝ᶠ) f
-    prod-update_of_mem {i} h f b = rw (update-eq-piecewise f i b, prod-piecewise,
-        inter-singleton_of_mem h, prod-const, card-singleton, pow-one)
-
-    pub sum-update_of_mem :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι} {i : ι} (h : i ∈ s) (f : ι → M)
-        (b : M)
-        → ∑∈ s (λ x. Function.update f i b x) ≡ b + ∑∈ (s ∖ ｛ i ｝ᶠ) f
-    sum-update_of_mem {i} h f b = rw (update-eq-piecewise f i b, sum-piecewise,
-        inter-singleton_of_mem h, sum-const, card-singleton, one-nsmul)
-
-    -- See also `Finset.prod-ite-zero`.
-    pub prod-ite-one :
-        ⦃mM : CommMonoid M⦄ (s : Finset ι) (p : ι → Ω) ⦃dp : DecidablePred p⦄
-        (h : (i : ι) → i ∈ s → (j : ι) → j ∈ s → El (p i) → El (p j) → i ≡ j) (a : M)
-        → ∏∈ s (λ i. if p i then a else 𝟙)
-          ≡ if◌then◌else◌
-              (∃ᵖ λ (i : ι). i ∈ᵖ s ∧ᵖ p i)
-              ⦃dc = record {
-                decide = decide (∃ᵖ λ (a : ι). a ∈ᵖ ⟦ s ⟧ ∧ᵖ p a);
-                reflects_decide' = unfold ◌∈ᵖ◌ in decidable_exists_and_finset_coe.reflects_decide';
-              }⦄
-              a 𝟙
-    prod-ite-one s p h a =
-        by_em (El (Existsᵖ ι λ i. (Membership.memᵖ s i) ∧ᵖ p i))
-          (λ e. rw (ite-eq_left e) (
-            obtain (out_ex e) λ i hi.
-              let hm : i ∈ s = (out_and hi).0 in
-              let h0 : (j : ι) → j ∈ s → j ≢ i → (if p j then a else 𝟙) ≡ 𝟙 =
-                λ j hj hji. ite-eq_right (λ hpj. hji (h j hj i hm hpj (out_and hi).1)) {t = a} in
-              rw (prod-eq-single_of_mem i hm h0, ite-eq_left (out_and hi).1)))
-          λ n.
-            rw (ite-eq_right n)
-              (prod-eq-one λ j hj. ite-eq_right (λ pj. n (in_ex j (in_and hj pj))) {t = a})
-
-    -- See also `Finset.sum_boole`.
-    pub sum-ite-zero :
-        ⦃mM : AddCommMonoid M⦄ (s : Finset ι) (p : ι → Ω) ⦃dp : DecidablePred p⦄
-        (h : (i : ι) → i ∈ s → (j : ι) → j ∈ s → El (p i) → El (p j) → i ≡ j) (a : M)
-        → ∑∈ s (λ i. if p i then a else 𝟘)
-          ≡ if◌then◌else◌
-              (∃ᵖ λ (i : ι). i ∈ᵖ s ∧ᵖ p i)
-              ⦃dc = record {
-                decide = decide (∃ᵖ λ (a : ι). a ∈ᵖ ⟦ s ⟧ ∧ᵖ p a);
-                reflects_decide' = unfold ◌∈ᵖ◌ in decidable_exists_and_finset_coe.reflects_decide';
-              }⦄
-              a 𝟘
-    sum-ite-zero s p h a =
-        by_em (El (Existsᵖ ι λ i. (Membership.memᵖ s i) ∧ᵖ p i))
-          (λ e. rw (ite-eq_left e) (
-            obtain (out_ex e) λ i hi.
-              let hm : i ∈ s = (out_and hi).0 in
-              let h0 : (j : ι) → j ∈ s → j ≢ i → (if p j then a else 𝟘) ≡ 𝟘 =
-                λ j hj hji. ite-eq_right (λ hpj. hji (h j hj i hm hpj (out_and hi).1)) {t = a} in
-              rw (sum-eq-single_of_mem i hm h0, ite-eq_left (out_and hi).1)))
-          λ n.
-            rw (ite-eq_right n)
-              (sum-eq-zero λ j hj. ite-eq_right (λ pj. n (in_ex j (in_and hj pj))) {t = a})
-
-    pub prod-pow_boole : ⦃mM : CommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (f : ι → M) (a : ι)
-        → ∏∈ s (λ x. f x ^ (if a ≡ᵖ x then ℕ# 1 else 0)) ≡ (if a ∈ᵖ s then f a else 𝟙)
-    prod-pow_boole s f a =
-        prod_congr refl (λ x _.
-          pow-ite (a ≡ᵖ x) (f x) (ℕ# 1) 0 ∙ ite_congr refl (λ _. pow-one (f x)) λ _. pow-zero (f x))
-        ∙ prod-ite-eq s a f
-
-    pub sum_boole_nsmul :
-        ⦃mM : AddCommMonoid M⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (f : ι → M) (a : ι)
-        → ∑∈ s (λ x. (if a ≡ᵖ x then ℕ# 1 else 0) • f x) ≡ (if a ∈ᵖ s then f a else 𝟘)
-    sum_boole_nsmul s f a =
-        sum_congr refl (λ x _.
-          ite-smul (a ≡ᵖ x) (f x) (ℕ# 1) 0
-          ∙ ite_congr refl (λ _. one-nsmul (f x)) λ _. zero-nsmul (f x))
-        ∙ sum-ite-eq s a f
-
-    pub sum-eq-sum_iff_single :
-        ⦃mM : AddCommMonoid M⦄ ⦃rcaM : IsRightCancelAdd M⦄ {s : Finset ι} {f g : ι → M} {i : ι}
-        (hi : i ∈ s) (hfg : (j : ι) → j ∈ s → j ≢ i → f j ≡ g j)
-        → ∑∈ s f ≡ ∑∈ s g ↔ f i ≡ g i
-    sum-eq-sum_iff_single {f} {g} hi hfg =
-        let d : DecidableEq ι = λ a b. Classical.prop_decidable _ in
-        rw (sum-eq-add-sum-sdiff-singleton_of_mem ⦃dι = d⦄ hi f,
-            sum-eq-add-sum-sdiff-singleton_of_mem ⦃dι = d⦄ hi g,
-            sum_congr refl
-              λ x hx. let h = (mem-sdiff ⦃dα = d⦄).0 hx in hfg x h.0 λ e. h.1 (mem-singleton.1 e))
-          (add_left_inj _)
-
-    pub prod-eq-prod_iff_single :
-        ⦃mM : CommMonoid M⦄ ⦃rcmM : IsRightCancelMul M⦄ {s : Finset ι} {f g : ι → M} {i : ι}
-        (hi : i ∈ s) (hfg : (j : ι) → j ∈ s → j ≢ i → f j ≡ g j)
-        → ∏∈ s f ≡ ∏∈ s g ↔ f i ≡ g i
-    prod-eq-prod_iff_single {f} {g} hi hfg =
-        let d : DecidableEq ι = λ a b. Classical.prop_decidable _ in
-        rw (prod-eq-mul-prod-sdiff-singleton_of_mem ⦃dι = d⦄ hi f,
-            prod-eq-mul-prod-sdiff-singleton_of_mem ⦃dι = d⦄ hi g,
-            prod_congr refl
-              λ x hx. let h = (mem-sdiff ⦃dα = d⦄).0 hx in hfg x h.0 λ e. h.1 (mem-singleton.1 e))
-          (mul_left_inj _)
-
-pub mod Fintype where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub prod-ite-eq-ite_exists :
-        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ (p : ι → Ω) ⦃dp : DecidablePred p⦄
-        (h : (i j : ι) → El (p i) → El (p j) → i ≡ j) (a : M)
-        → ∏ (λ (i : ι). if p i then a else 𝟙) ≡ (if ∃ᵖ (λ (i : ι). p i) then a else 𝟙)
-    prod-ite-eq-ite_exists p h a =
-        Finset.prod-ite-one Finset.univ p (λ i _ j _. h i j) a
-        ∙ ite_congr
-            (ap (Existsᵖ ι) {y = p}
-              (fun_ext λ i. propext (λ q. (out_and q).1, in_and (enc (Finset.mem-univ i)))))
-            (λ _. refl) λ _. refl
-
-    pub sum-ite-eq-ite_exists :
-        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ (p : ι → Ω) ⦃dp : DecidablePred p⦄
-        (h : (i j : ι) → El (p i) → El (p j) → i ≡ j) (a : M)
-        → ∑ (λ (i : ι). if p i then a else 𝟘) ≡ (if ∃ᵖ (λ (i : ι). p i) then a else 𝟘)
-    sum-ite-eq-ite_exists p h a =
-        Finset.sum-ite-zero Finset.univ p (λ i _ j _. h i j) a
-        ∙ ite_congr
-            (ap (Existsᵖ ι) {y = p}
-              (fun_ext λ i. propext (λ q. (out_and q).1, in_and (enc (Finset.mem-univ i)))))
-            (λ _. refl) λ _. refl
-
-    pub sum-ite-mem :
-        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (f : ι → M)
-        → ∑ (λ (i : ι). if i ∈ᵖ s then f i else 𝟘) ≡ ∑∈ s f
-    sum-ite-mem s f = rw (Finset.sum-ite-mem Finset.univ s f, Finset.univ-inter s)
-
-    pub prod-ite-mem :
-        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (s : Finset ι) (f : ι → M)
-        → ∏ (λ (i : ι). if i ∈ᵖ s then f i else 𝟙) ≡ ∏∈ s f
-    prod-ite-mem s f = rw (Finset.prod-ite-mem Finset.univ s f, Finset.univ-inter s)
-
-    -- See also `Finset.prod-dite-eq`.
-    pub prod-dite-eq :
-        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (f : (j : ι) → i ≐ j → M)
-        → ∏ (λ (j : ι). dite (i ≡ᵖ j) (f j) λ _. 𝟙) ≡ f i in_refl
-    prod-dite-eq i f = rw (Finset.prod-dite-eq Finset.univ i f, ite-eq_left (Finset.mem-univ i))
-
-    -- See also `Finset.sum-dite-eq`.
-    pub sum-dite-eq :
-        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι)
-        (f : (j : ι) → i ≐ j → M)
-        → ∑ (λ (j : ι). dite (i ≡ᵖ j) (f j) λ _. 𝟘) ≡ f i in_refl
-    sum-dite-eq i f = rw (Finset.sum-dite-eq Finset.univ i f, ite-eq_left (Finset.mem-univ i)) refl
-
-    -- See also `Finset.prod-dite-eq'`.
-    pub prod-dite-eq' :
-        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (f : (j : ι) → j ≐ i → M)
-        → ∏ (λ (j : ι). dite (j ≡ᵖ i) (f j) λ _. 𝟙) ≡ f i in_refl
-    prod-dite-eq' i f = rw (Finset.prod-dite-eq' Finset.univ i f, ite-eq_left (Finset.mem-univ i))
-
-    -- See also `Finset.sum-dite-eq'`.
-    pub sum-dite-eq' :
-        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι)
-        (f : (j : ι) → j ≐ i → M)
-        → ∑ (λ (j : ι). dite (j ≡ᵖ i) (f j) λ _. 𝟘) ≡ f i in_refl
-    sum-dite-eq' i f = rw (Finset.sum-dite-eq' Finset.univ i f, ite-eq_left (Finset.mem-univ i))
-
-    -- See also `Finset.prod-ite-eq`.
-    pub prod-ite-eq : ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (f : ι → M)
-        → ∏ (λ (j : ι). if i ≡ᵖ j then f j else 𝟙) ≡ f i
-    prod-ite-eq i f = rw (Finset.prod-ite-eq Finset.univ i f, ite-eq_left (Finset.mem-univ i))
-
-    -- See also `Finset.sum-ite-eq`.
-    pub sum-ite-eq :
-        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (f : ι → M)
-        → ∑ (λ (j : ι). if i ≡ᵖ j then f j else 𝟘) ≡ f i
-    sum-ite-eq i f = Finset.sum-ite-eq Finset.univ i f ∙ ite-eq_left (Finset.mem-univ i) {e = 𝟘}
-
-    -- See also `Finset.prod-ite-eq'`.
-    pub prod-ite-eq' :
-        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (f : ι → M)
-        → ∏ (λ (j : ι). if j ≡ᵖ i then f j else 𝟙) ≡ f i
-    prod-ite-eq' i f = rw (Finset.prod-ite-eq' Finset.univ i f, ite-eq_left (Finset.mem-univ i))
-
-    -- See also `Finset.sum-ite-eq'`.
-    pub sum-ite-eq' :
-        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (f : ι → M)
-        → ∑ (λ (j : ι). if j ≡ᵖ i then f j else 𝟘) ≡ f i
-    sum-ite-eq' i f = rw (Finset.sum-ite-eq' Finset.univ i f, ite-eq_left (Finset.mem-univ i))
-
-    -- See also `Finset.prod-pi-mul_single'`.
-    pub prod-pi-mul_single' :
-        ⦃mM : CommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (a : M)
-        → ∏ (λ (j : ι). Pi.mul_single i a j) ≡ a
-    unfolding Function.update Pi.mul_single
-    prod-pi-mul_single' i a =
-        prod-dite-eq' i _
-        ∙ k i (
-            cι.inj i i
-              (eq_code ι cι i i (≡ᵖ_intro ι i i (Eq.symm (≡ᵖ_elim ι cι i i (≡ᵖ_intro ι i i rfl))))))
-      where
-        k : (j : ι) (p : Id ι i j) → J ι i (λ x e. M) a j p ≡ a
-        k j p = J ι i (λ x e. J ι i (λ x' e'. M) a x e ≡ a) refl j p
-
-    -- See also `Finset.sum-pi-single'`.
-    pub sum-pi-single' :
-        ⦃mM : AddCommMonoid M⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ (i : ι) (a : M)
-        → ∑ (Pi.single₁ i a) ≡ a
-    unfolding Function.update Pi.single
-    sum-pi-single' i a =
-        sum-dite-eq' i _
-        ∙ k i (
-            cι.inj i i
-              (eq_code ι cι i i (≡ᵖ_intro ι i i (Eq.symm (≡ᵖ_elim ι cι i i (≡ᵖ_intro ι i i rfl))))))
-      where
-        k : (j : ι) (p : Id ι i j) → J ι i (λ x e. M) a j p ≡ a
-        k j p = J ι i (λ x e. J ι i (λ x' e'. M) a x e ≡ a) refl j p
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ ⦃dι : DecidableEq ι⦄ {M : ι → Type κ}
-      ⦃cM : (a : ι) → Coded (M a)⦄ where
-    -- See also `Finset.prod-pi-mul_single`.
-    pub prod-pi-mul_single : ⦃mM : (i : ι) → CommMonoid (M i)⦄ (i : ι) (f : (i : ι) → M i)
-        → ∏ (λ (j : ι). Pi.mul_single {M = M} j (f j) i) ≡ f i
-    unfolding Function.update Pi.mul_single
-    prod-pi-mul_single i f = dec (
-        L-move
-          (λ j.
-            let x : M i = Eq.rec_refl ι cι i (λ x _. M x) (f i) in_refl j in
-            ∏ (λ (j : ι).
-              dite (i ≡ᵖ j) (λ h. Eq.ndrec {motive = M} (f j) (in_eq (sym (out_eq h)))) λ _. 𝟙)
-            ≡ᵖ x)
-          (in_eq (prod-dite-eq i λ j h. Eq.ndrec {motive = M} (f j) (in_eq (sym (out_eq h))))))
-
-    -- See also `Finset.sum-pi-single`.
-    pub sum-pi-single : ⦃mM : (i : ι) → AddCommMonoid (M i)⦄ (i : ι) (f : (i : ι) → M i)
-        → ∑ (λ (j : ι). Pi.single {M = M} j (f j) i) ≡ f i
-    unfolding Function.update Pi.single
-    sum-pi-single i f = dec (
-        L-move
-          (λ j.
-            let x : M i = Eq.rec_refl ι cι i (λ x _. M x) (f i) in_refl j in
-            ∑ (λ (j : ι).
-              dite (i ≡ᵖ j) (λ h. Eq.ndrec {motive = M} (f j) (in_eq (sym (out_eq h)))) λ _. 𝟘)
-            ≡ᵖ x)
-          (in_eq (sum-dite-eq i λ j h. Eq.ndrec {motive = M} (f j) (in_eq (sym (out_eq h))))))
-
+--
+--
+-- # Interaction of big operators with piecewise functions
+-- `dite`.
+-- Authors: Johannes Hölzl
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file proves lemmas on the sum and product of piecewise functions, including `ite` and
 -- ── rulesets
+from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈, ∑∈, ∏◌, ∑◌
+from mathlib.Algebra.Divisibility.Basic use dvd-mul_right
+from mathlib.Algebra.Group.Basic use ite-smul, pow-ite
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid, Nat-mul_one_class
+from mathlib.Algebra.Group.Semigroup use
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Core.ByCases use apply_ite
+from mathlib.Core.Core use dite-eq_left, dite-eq_right, ite-eq_left, ite-eq_right
+from mathlib.Core.Prelude use
+from mathlib.Core.SimpLemmas use
+from mathlib.Data.Finset.BooleanAlgebra use Finset-boolean_algebra
+from mathlib.Data.Finset.Card use ♯◌
+from mathlib.Data.Finset.Defs use
+from mathlib.Data.Finset.Insert use ｛◌｝ᶠ
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_inter
+from mathlib.Data.Finset.SDiff use Finset-has_sdiff
+from mathlib.Data.Fintype.Defs use Fintype, Fintype-decidable_exists_fintype
+from mathlib.Data.Fintype.Sets use Finset-Subtype-fintype
+from mathlib.Data.Set.Defs use Set-has_membership
+from mathlib.Instances.Parts.Algebra use basics, semirings
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_compl
+from mathlib.Order.Notation use ◌ᶜ
+from mathlib.Prelude.Base use
+from std.Logic use ◌≢◌
+mod Eq where
+mod Membership where
+mod Subtype where
+pub mod Finset where
+pub mod Finset where
+pub mod Finset where
+pub mod Fintype where
+pub mod Fintype where
 pub ruleset simps = (Finset.sum-dite-eq', Finset.sum-ite-eq', Finset.prod-dite-eq,
-    Finset.prod-ite-eq, Finset.prod-dite-eq', Finset.sum-dite-eq, Finset.sum-pi-single,
-    Finset.sum-ite-eq, Finset.sum-pi-single', Finset.sum-ite-mem, Finset.prod-ite-eq',
-    Finset.prod-pi-mul_single, Finset.prod-pi-mul_single', Finset.prod-ite-mem)
+use mathlib.Algebra.Notation.Pi.Basic.Pi
+use mathlib.Basic.IsEmpty.Defs.IsEmpty
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Grind.Lemmas.Grind
+use mathlib.Logic.Function.Basic.Function

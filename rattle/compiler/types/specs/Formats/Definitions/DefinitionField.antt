@@ -1,6 +1,21 @@
+
+
+    is_pinned = is_pinned;
+    name = name;
+    position = position;
+    ty = ty;
+    visibility = visibility;
+  is_pinned ← format_of_bool
+  name ← text
+  position ← compact w32
+  return (record {
+  ty ← format_of_Ty
+  visibility ← format_of_Visibility
+  })
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub format : Format Of-Field
+format = do
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
 from Rattle.encoding.specs.Formats.Bool use format as format_of_bool
 from Rattle.encoding.specs.Primitives use compact, text
@@ -9,18 +24,3 @@ from Rattle.types.specs.Formats.TableTy use format as format_of_Ty
 from Rattle.types.types use definition-Field as Of-Field
 from RattleLemmas.Widths use w32
 from std.List use [], ◌∷◌
-
-abbrev pub format : Format Of-Field
-format = do
-  name ← text
-  position ← compact w32
-  visibility ← format_of_Visibility
-  is_pinned ← format_of_bool
-  ty ← format_of_Ty
-  return (record {
-    name = name;
-    position = position;
-    visibility = visibility;
-    is_pinned = is_pinned;
-    ty = ty;
-  })

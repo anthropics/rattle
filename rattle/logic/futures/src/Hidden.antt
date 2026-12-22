@@ -1,8 +1,62 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        (fgiven (has_finished m ≡ true) (ffinished last p))
+      (last : ℕ) (suspended : Pointer → (arguments : Model) → Formula) → Pointer → States
+      feither (fgiven (IsUnfinished m) (suspended p (arguments_in m)))
+      fin_state (tag_address frame p) state
+      ⋆ fsome ((slots : Slots) × (any_in_use slots ≡ false)) λ z. fframe frame p z.0
+    {Arguments : Type 0} → (Ends → Model → Arguments) → Ends → Model → AsyncValue Arguments
+  -- Until it finishes, it owns the context at its start or at one of its `await`s.
+  abbrev pub ffinished : (state : ℕ) → Pointer → Formula
+  abbrev pub future_states :
+  ffinished state p =
+  future_states last suspended p m =
+-- ---- What it owns
+-- `Poll` is `Pending` and then `Ready`.
+-- A future's model is whether it has finished, and the arguments that it was made from.
+-- A token belongs to one poll, so a state has this in its place.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The lifetimes that the body has begun, and then those that it has ended.
 -- The type that an `async fn` hides. Only its own crate sees it.
-mod Hidden {𝓁} where
+abbrev pub arguments_in : Model → Model
+abbrev pub decode_future :
+abbrev pub fall_alive : List Live → Formula
+abbrev pub fall_dead : List ℕ → Formula
+abbrev pub finished : (arguments : Model) → Model
+abbrev pub fvariable_of : {C : Cell} → Form C → Loans → Later → Atoms → Formula
+abbrev pub has_finished : Model → Bool
+abbrev pub IsUnfinished : Model → Type 0
+abbrev pub no_token : Token
+abbrev pub pending : Model
+abbrev pub pending_value : (poll : Concrete) → Value
+abbrev pub ready : (output : Model) → Model
+abbrev pub ready_value : (poll : Concrete) (output : Value) → Value
+abbrev pub unfinished : (arguments : Model) → Model
+arguments_in = right_of
+decode_future decode π m = async_value (has_finished m) (decode π (arguments_in m))
+fall_alive (it ∷ rest) = fatom (is_atom_alive it.1 entire) ⋆ fall_alive rest
+fall_alive [] = ftrue
+fall_dead (a ∷ rest) = fdead [ a ] ⋆ fall_dead rest
+fall_dead [] = ftrue
+finished = pair (number 1)
+from native.Bool use eqb
 from Prim.Native.Nat use ℕ
 from RattleCoroutines.Frames {𝓁} use Slots, any_in_use, fframe, tag_address
 from RattleCoroutines.Suspending {𝓁} use States, fin_state
@@ -19,71 +73,17 @@ from RattleTyping.Context {𝓁} use outermost
 from RattleTyping.Holder {𝓁} use Cell, Form, fholding
 from RattleTyping.Loans {𝓁} use Atoms, Live, Loans
 from RattleTyping.Values {𝓁} use Later, fforeseen
-from native.Bool use eqb
 from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
-
--- `Poll` is `Pending` and then `Ready`.
-abbrev pub pending : Model
-pending = pair (number 0) nil
-
-abbrev pub ready : (output : Model) → Model
-ready output = pair (number 1) (pair output nil)
-
-abbrev pub pending_value : (poll : Concrete) → Value
-pending_value poll = aggregate poll 0 no_values
-
-abbrev pub ready_value : (poll : Concrete) (output : Value) → Value
-ready_value poll output = aggregate poll 1 (next_value output no_values)
-
--- A future's model is whether it has finished, and the arguments that it was made from.
-abbrev pub unfinished : (arguments : Model) → Model
-unfinished = pair (number 0)
-
-abbrev pub finished : (arguments : Model) → Model
-finished = pair (number 1)
-
-abbrev pub arguments_in : Model → Model
-arguments_in = right_of
-
-abbrev pub has_finished : Model → Bool
-has_finished m = eqb (number_of (left_of m)) 1
-
-abbrev pub IsUnfinished : Model → Type 0
-IsUnfinished m = has_finished m ≡ false
-
-abbrev pub decode_future :
-    {Arguments : Type 0} → (Ends → Model → Arguments) → Ends → Model → AsyncValue Arguments
-decode_future decode π m = async_value (has_finished m) (decode π (arguments_in m))
-
--- ---- What it owns
-
--- A token belongs to one poll, so a state has this in its place.
-abbrev pub no_token : Token
-no_token = record { lifetime = []; portions = λ _. entire }
-
--- The lifetimes that the body has begun, and then those that it has ended.
-abbrev pub fall_alive : List Live → Formula
-fall_alive [] = ftrue
-fall_alive (it ∷ rest) = fatom (is_atom_alive it.1 entire) ⋆ fall_alive rest
-
-abbrev pub fall_dead : List ℕ → Formula
-fall_dead [] = ftrue
-fall_dead (a ∷ rest) = fdead [ a ] ⋆ fall_dead rest
-
-abbrev pub fvariable_of : {C : Cell} → Form C → Loans → Later → Atoms → Formula
 fvariable_of form L v E = fholding form E outermost L v ⋆ fforeseen outermost v
-
+has_finished m = eqb (number_of (left_of m)) 1
+IsUnfinished m = has_finished m ≡ false
 mod _ ⦃D : Declarations⦄ (frame : Concrete) where
-  abbrev pub ffinished : (state : ℕ) → Pointer → Formula
-  ffinished state p =
-      fin_state (tag_address frame p) state
-      ⋆ fsome ((slots : Slots) × (any_in_use slots ≡ false)) λ z. fframe frame p z.0
-
-  -- Until it finishes, it owns the context at its start or at one of its `await`s.
-  abbrev pub future_states :
-      (last : ℕ) (suspended : Pointer → (arguments : Model) → Formula) → Pointer → States
-  future_states last suspended p m =
-      feither (fgiven (IsUnfinished m) (suspended p (arguments_in m)))
-        (fgiven (has_finished m ≡ true) (ffinished last p))
+mod Hidden {𝓁} where
+no_token = record { lifetime = []; portions = λ _. entire }
+pending = pair (number 0) nil
+pending_value poll = aggregate poll 0 no_values
+ready output = pair (number 1) (pair output nil)
+ready_value poll output = aggregate poll 1 (next_value output no_values)
+unfinished = pair (number 0)

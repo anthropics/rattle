@@ -1,822 +1,822 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # The pseudofunctors which send a commutative ring to its category of modules
---
--- In this file, we construct the pseudofunctors
--- `CommRingCat.module_cat_restrict_scalars_pseudofunctor` and
--- `RingCat.module_cat_restrict_scalars_pseudofunctor` which send a (commutative) ring
--- to its category of modules: the contravariant functoriality is given
--- by the restriction of scalars functors.
---
--- We also define a pseudofunctor
--- `CommRingCat.module_cat_extend_scalars_pseudofunctor`: the covariant functoriality
--- is given by the extension of scalars functors.
 
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module,
-    ModuleCat-module_category
-use mathlib.Algebra.Category.ModuleCat.Basic.LinearEquiv
-from mathlib.Algebra.Category.Ring.Basic use
-    CommRingCat, CommRingCat-carrier-coded, CommRingCat-carrier-type, CommRingCat-category,
-    CommRingCat-coded, CommRingCat-comm_ring_obj_forget_ring_hom_carrier, RingCat,
-    RingCat-carrier-coded, RingCat-carrier-type, RingCat-category, RingCat-coded,
-    RingCat-ring_obj_forget_ring_hom_carrier
-from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring,
-    Semiring-to_non_assoc_semiring
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Opposite use ◌ᵒᵖ
-from mathlib.CategoryTheory.Bicategory.Basic use
-    Bicategory-hom_category, Homᶜ, αᵇ⟨◌⟩, λᵇ⟨◌⟩, ρᵇ⟨◌⟩, ◌≅ᵇ⟨◌⟩◌, ◌≫ᵇ⟨◌⟩◌, ◌▷ᵇ◌, ◌◁ᵇ◌, ◌⟶ᵇ⟨◌⟩◌, 𝟙ᵇ⟨◌⟩
-use mathlib.CategoryTheory.Bicategory.Functor.LocallyDiscrete.LocallyDiscrete
-from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor use
-    Pseudofunctor, Pseudofunctor-map_comp
-from mathlib.CategoryTheory.Bicategory.LocallyDiscrete use
-    LocallyDiscrete, LocallyDiscrete-coded, LocallyDiscreteᵇ, locally_discrete_bicategory
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Category.Cat use Cat-Hom-quiver, Cat-bicategory, Cat-coded, Cat-str
-use mathlib.CategoryTheory.Category.Cat.Cat
-use mathlib.CategoryTheory.Category.Cat.Functor
-use mathlib.CategoryTheory.Category.Cat.Quiver
-from mathlib.CategoryTheory.ConcreteCategory.Bundled use Bundled-α, Bundled-α-coded, ↥ᴮ◌
-use mathlib.CategoryTheory.ConcreteCategory.Bundled.Bundled
-from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl
-from mathlib.Combinatorics.Quiver.Prefunctor use ◌$q◌
-use mathlib.Core.Core.Eq
-from mathlib.Instances.Parts.Category use categories, encodings
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use fun_ext, in_eq, in_refl, law, refl, sym, ⇓, ↥₁◌, ◌∙◌, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Category use
-    CategoryStruct-comp, CategoryStruct-id, 𝟙ˡ, 𝟙ᶜ, 𝟭, ⌜◌⌝, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵘⁿᵒᵖ₁, ◌≅ₛ◌, ◌≫◌, ◌⋙◌, ◌⟶◌
-mod AddEquiv where
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use refl
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.AddEquiv use to_linear_equiv
 
-pub mod CommRingCat where
-  pub from mathlib.Algebra.Category.ModuleCat.PseudofunctorCasts.CommRingCat use
-      module_cat_extend_scalars_pseudofunctor-map_comp-cast,
-      module_cat_extend_scalars_pseudofunctor-map_comp-cast_functor_cat_of,
-      module_cat_extend_scalars_pseudofunctor-map_comp-cast_iso_mk,
-      module_cat_extend_scalars_pseudofunctor-map_id-cast,
-      module_cat_extend_scalars_pseudofunctor-map_id-cast_functor_cat_of,
-      module_cat_extend_scalars_pseudofunctor-map_id-cast_iso_mk,
-      module_cat_restrict_scalars_pseudofunctor-map_comp-cast,
-      module_cat_restrict_scalars_pseudofunctor-map_comp-cast_functor_cat_of,
-      module_cat_restrict_scalars_pseudofunctor-map_comp-cast_iso_mk,
-      module_cat_restrict_scalars_pseudofunctor-map_id-cast,
-      module_cat_restrict_scalars_pseudofunctor-map_id-cast_functor_cat_of,
-      module_cat_restrict_scalars_pseudofunctor-map_id-cast_functor_iso
-  pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat use carrier_coded
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.PseudofunctorCasts.CommRingCat use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    (Hom.hom (⇓ ((⇓ a₅).as' ᵘⁿᵒᵖ₁)))))).to_functor))
+                    (Hom.hom (⇓ ((⇓ a₅).as' ᵘⁿᵒᵖ₁)))))).to_functor))
+                    (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁))))))).inv
+                    (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁))))))).inv
+                    (Hom.hom (⇓ (g ≫ h))))))).inv
+                    (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁)))
+                    (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁)))
+                    (Hom.hom (⇓ f))
+                    (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ g)) (Hom.hom (⇓ h)))))).inv
+                  (Hom.hom (⇓ ((g ≫ h) ᵘⁿᵒᵖ₁)))
+                  (Hom.hom (⇓ ((g ≫ h) ᵘⁿᵒᵖ₁)))
+                  (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))))
+                  (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))))
+                  (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))))).hom
+                  (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))))).hom
+                  (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))))).inv
+                  (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))))).inv
+                  (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁)))
+                  (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁)))
+                  (ModuleCat.extend_scalars {ℓ, ℓ, ℓ} (Hom.hom (⇓ (⇓ a₅).as'))))).to_functor))
+                  (ModuleCat.extend_scalars_comp {ℓ, ℓ}
+                  (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ f)) (Hom.hom (⇓ g)))))).hom
+                  (ModuleCat.extend_scalars_id {ℓ, ℓ} (↥₁ b₁))))).hom
+                  module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp {a₄ = g} {a₅ = h}
+                  ModuleCat.restrict_scalars {ℓ, ℓ, κ}
+                  ModuleCat.restrict_scalars {ℓ, ℓ, κ}
+                  ModuleCat.restrict_scalars_comp
+                  ModuleCat.restrict_scalars_comp
+                  {a₅ = g ≫ h}
+                (Cat.of ⌜ ModuleCat (↥₁ b₁) ⌝) ˢᵗ⦄
+                (Hom.hom (⇓ ((f ≫ g) ᵘⁿᵒᵖ₁))))))).hom
+                (Hom.hom (⇓ ((f ≫ g) ᵘⁿᵒᵖ₁))))))).hom
+                (Hom.hom (⇓ ((𝟙ˡ b₀) ᵘⁿᵒᵖ₁))))))).hom
+                (Hom.hom (⇓ ((𝟙ˡ b₀) ᵘⁿᵒᵖ₁))))))).hom
+                (Hom.hom (⇓ ((𝟙ˡ b₁) ᵘⁿᵒᵖ₁)))
+                (Hom.hom (⇓ ((𝟙ˡ b₁) ᵘⁿᵒᵖ₁)))
+                (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))
+                (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))
+                (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))))).hom
+                (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))))).hom
+                (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁)))
+                (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁)))
+                (ModuleCat.extend_scalars {ℓ, ℓ, ℓ} (Hom.hom (⇓ (⇓ a₄).as'))))).to_functor
+                (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ (f ≫ g))) (Hom.hom (⇓ h)))))).hom
+                (ModuleCat.extend_scalars_id {ℓ, ℓ} (↥₁ b₀))))).hom
+                (ModuleCat.restrict_scalars {ℓ, ℓ, κ} (Hom.hom (⇓ ((⇓ a₄).as' ᵘⁿᵒᵖ₁)))))).to_functor
+                (ModuleCat.restrict_scalars {ℓ, ℓ, κ} (Hom.hom (⇓ ((⇓ a₄).as' ᵘⁿᵒᵖ₁)))))).to_functor
+                (↥₁ b₀.unop))))).hom
+                Cat.Hom.iso_mk (
+                module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp {a₄ = f}
+                module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp {a₄ = f} {a₅ = g}
+                module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_id
+                module_cat_restrict_scalars_pseudofunctor-cast_comp (
+                module_cat_restrict_scalars_pseudofunctor-cast_comp_iso (
+                module_cat_restrict_scalars_pseudofunctor-cast_id_iso (
+                module_cat_restrict_scalars_pseudofunctor-cast_restrict_scalars_id (
+                ModuleCat.restrict_scalars_comp
+                ModuleCat.restrict_scalars_comp
+                ModuleCat.restrict_scalars_comp
+                ModuleCat.restrict_scalars_comp
+                ModuleCat.restrict_scalars_comp {ℓ, ℓ, ℓ, κ} (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁)))
+                ModuleCat.restrict_scalars_comp {ℓ, ℓ, ℓ, κ} (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁)))
+                ModuleCat.restrict_scalars_id (↥₁ b₁.unop))))).hom
+                ModuleCat.restrict_scalars_id (↥₁ b₁.unop))))).hom
+              (Cat.of (ModuleCat.module_category (↥₁ b₀.unop)))
+              (Cat.of (ModuleCat.module_category (↥₁ b₀.unop)))
+              (Cat.of (ModuleCat.module_category (↥₁ b₀.unop)))
+              (Cat.of (ModuleCat.module_category (↥₁ b₀.unop)))
+              (Cat.of (ModuleCat.module_category (↥₁ b₀.unop)))
+              (Cat.of (ModuleCat.module_category (↥₁ b₀.unop)))
+              (Cat.of (ModuleCat.module_category (↥₁ b₁.unop)))) ˢᵗ)
+              (Cat.of (ModuleCat.module_category (↥₁ b₁.unop)))) ˢᵗ)
+              (Cat.of (ModuleCat.module_category (↥₁ b₁.unop)))) ˢᵗ)
+              (Cat.of (ModuleCat.module_category (↥₁ b₁.unop)))) ˢᵗ)
+              (Cat.of (ModuleCat.module_category (↥₁ b₃.unop)))) ˢᵗ)
+              (Cat.of (ModuleCat.module_category (↥₁ b₃.unop)))) ˢᵗ)
+              (Cat.of ⌜ ModuleCat (↥₁ b₁) ⌝) ˢᵗ⦄
+              (Cat.of ⌜ ModuleCat {ℓ, ℓ} (↥₁ b₀) ⌝)
+              (Cat.of ⌜ ModuleCat {ℓ, ℓ} (↥₁ b₃) ⌝)) ˢᵗ)
+              (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))
+              (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f)))) =
+              (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))).hom
+              (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))).hom
+              (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ g))))
+              (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ h))))).hom
+              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))
+              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))
+              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))).hom
+              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))).hom
+              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))).hom
+              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))).hom
+              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁)))))
+              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁)))))
+              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁)))))).hom
+              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁)))))).hom
+              (Hom.hom (⇓ ((⇓ x).as' ᵘⁿᵒᵖ₁))))))
+              (Hom.hom (⇓ ((⇓ x).as' ᵘⁿᵒᵖ₁))))))
+              (Hom.hom (⇓ ((⇓ y).as' ᵘⁿᵒᵖ₁)))
+              (Hom.hom (⇓ ((⇓ y).as' ᵘⁿᵒᵖ₁)))
+              (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ (𝟙ˡ b₀))) (Hom.hom (⇓ f)))))).hom
+              (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ f)) (Hom.hom (⇓ (𝟙ˡ b₁))))))).hom
+              (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ f)) (Hom.hom (⇓ g))))))
+              (ModuleCat.restrict_scalars_id {ℓ, κ} (↥₁ R.unop)))))
+              (ModuleCat.restrict_scalars_id {ℓ, κ} (↥₁ R.unop)))))
+              (λ (R : CommRingCat). Cat.of ⦃cC = ModuleCat.coded⦄ (⌜◌⌝ (ModuleCat (↥₁ R)) ⦃i = _⦄))
+              (λ _ _ f. Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))
+              (λ _ _ f. Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))
+              (λ _ _ f. Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))
+              (λ _ _ f. Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f)))) f)
+              (λ R. Cat.of ⌜ ModuleCat (↥₁ R) ⌝)
+              (λ R. Cat.of ⌜ ModuleCat (↥₁ R) ⌝)
+              (λ R. Cat.of ⌜ ModuleCat {ℓ, ℓ} (↥₁ R) ⌝)
+              (𝟭 (Cat.str (Cat.of (ModuleCat.module_category {ℓ, κ} (↥₁ a.as'.unop))))))
+              (𝟭 ⌜ ↥ᴮ (Cat.of ⌜ ModuleCat {ℓ, ℓ} (↥₁ a.as') ⌝) ⌝))
+              Cat.Hom.iso_mk (
+              Cat.Hom.iso_mk (
+              f g h)
+              f)
+              f)
+              module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp {a₄ = f ≫ g} {a₅ = h}
+              module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_id
+              module_cat_restrict_scalars_pseudofunctor-cast_comp (
+              module_cat_restrict_scalars_pseudofunctor-cast_comp (
+              module_cat_restrict_scalars_pseudofunctor-cast_comp {ℓ, κ} {a₄ = f} {a₅ = g} (
+              module_cat_restrict_scalars_pseudofunctor-cast_comp_iso (
+              module_cat_restrict_scalars_pseudofunctor-cast_comp_iso (
+              module_cat_restrict_scalars_pseudofunctor-cast_comp_iso {ℓ, κ} {a₄ = f} {a₅ = g} (
+              module_cat_restrict_scalars_pseudofunctor-cast_id_iso (ModuleCat.restrict_scalars_id
+              module_cat_restrict_scalars_pseudofunctor-cast_restrict_scalars_id (
+              ModuleCat.restrict_scalars_comp
+              ModuleCat.restrict_scalars_comp
+              ModuleCat.restrict_scalars_comp
+              ModuleCat.restrict_scalars_comp
+              ModuleCat.restrict_scalars_comp
+              ModuleCat.restrict_scalars_comp
+              ModuleCat.restrict_scalars_id (↥₁ b₀.unop))))).hom
+              ⦃catC = Homᶜ Cat.bicategory (Cat.of ⌜ ModuleCat (↥₁ b₀) ⌝)
+              ⦃cM = ModuleCat.carrier_coded ⦃cR = carrier_coded b₀.unop⦄ X⦄
+              ⦃cM₃ = ModuleCat.carrier_coded ⦃cR = carrier_coded b₀.unop⦄ X⦄ ⦃sR = _⦄ ⦃sS = _⦄
+              ⦃mM = _⦄ ⦃mM₃ = _⦄ ⦃modRM = _⦄ ⦃modSM₃ = _⦄ λ x. refl)))
+            ((Homᶜ Cat.bicategory
+            ((Homᶜ Cat.bicategory
+            ((Homᶜ Cat.bicategory
+            ((Homᶜ Cat.bicategory
+            ((Homᶜ Cat.bicategory
+            ((Homᶜ Cat.bicategory
+            ((Homᶜ Cat.bicategory
+            ((Homᶜ Cat.bicategory (Cat.of ⌜ ModuleCat (↥₁ b₀) ⌝) (Cat.of ⌜ ModuleCat (↥₁ b₁) ⌝)) ˢᵗ)
+            ((Homᶜ Cat.bicategory (Cat.of ⌜ ModuleCat (↥₁ b₀) ⌝) (Cat.of ⌜ ModuleCat (↥₁ b₁) ⌝)) ˢᵗ)
+            (Cat.Hom.iso_mk (
+            (Cat.of ⌜ ModuleCat (↥₁ b₁) ⌝) ˢᵗ⦄
+            (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f)))) in_refl))
+            (Homᶜ Cat.bicategory (Cat.of ⌜ ModuleCat (↥₁ b₀) ⌝) (Cat.of ⌜ ModuleCat (↥₁ b₁) ⌝) ˢᵗ)
+            (LocallyDiscrete.mk_pseudofunctor-map-comp-id ⦃bicC = Cat.bicategory⦄
+            (LocallyDiscrete.mk_pseudofunctor-map-comp-id ⦃bicC = Cat.bicategory⦄
+            (LocallyDiscrete.mk_pseudofunctor-map-comp_assoc ⦃bicC = Cat.bicategory {ℓ + 1, ℓ}⦄
+            (LocallyDiscrete.mk_pseudofunctor-map-id-comp ⦃bicC = Cat.bicategory⦄
+            (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor $q a₅)
+            (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor $q a₅)
+            (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ (⇓ x).as')) (Hom.hom (⇓ (⇓ y).as')))))
+            (ModuleCat.extend_scalars_id {ℓ, ℓ} (↥₁ R)))))
+            (ModuleCat.extend_scalars_id {ℓ, ℓ} (↥₁ x.as'))))
+            (⇓ (Functor.to_cat_hom
+            (⇓ (Functor.to_cat_hom
+            (⇓ (Functor.to_cat_hom
+            Cat.bicategory-cast_hom_self Cat.bicategory-cast_left_unitor
+            Cat.bicategory-cast_left_unitor_iso Cat.bicategory-cast_whisker_right
+            Cat.bicategory-cast_right_unitor_iso Cat.bicategory-cast_whisker_left
+            Cat.bicategory-cast_whisker_left
+            Cat.bicategory-cast_whisker_left
+            Cat.bicategory-cast_whisker_left Cat.bicategory-cast_whisker_right
+            Cat.bicategory-cast_whisker_left Functor.cast_to_cat_of LinearMap.cast_to_module_cat_of
+            Cat.bicategory-cast_whisker_left Functor.cast_to_cat_of LinearMap.cast_to_module_cat_of
+            Cat.bicategory-cast_whisker_right
+            Cat.bicategory-cast_whisker_right Functor.cast_to_cat_of LinearMap.cast_to_module_cat_of
+            Cat.Hom.category-cast_comp_hom Cat.Hom.category-cast_comp_nat_trans
+            Cat.Hom.category-cast_id_hom Cat.Hom.category-cast_id_nat_trans
+            Cat.Hom.iso_mk (
+            Cat.Hom.iso_mk (
+            Cat.Hom.iso_mk (module_cat_restrict_scalars_pseudofunctor-cast_comp (
+            Cat.Hom.iso_mk (module_cat_restrict_scalars_pseudofunctor-cast_comp (
+            Cat.Hom.iso_mk (module_cat_restrict_scalars_pseudofunctor-cast_comp (
+            Cat.Hom.iso_mk (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso (
+            Cat.Hom.iso_mk (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso (
+            Cat.Hom.iso_mk (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso (
+            eq_to_hom in
+            Functor.cast_bundled_from_cat_of Functor.cast_to_cat_of
+            Functor.cast_bundled_from_cat_of Functor.cast_to_cat_of
+            Functor.cast_to_cat_of LinearMap.cast_to_module_cat_of
+            Functor.cast_to_cat_of LinearMap.cast_to_module_cat_of
+            Functor.cast_to_cat_of ModuleCat.extend_scalars-id-comp-cast NatTrans.to_cat_hom₂-cast
+            LinearMap.cast_to_module_cat_of ModuleCat.RestrictScalars.map'-cast
+            LinearMap.ext ⦃cR = carrier_coded b₃.unop⦄ ⦃cS = carrier_coded b₃.unop⦄
+            module_cat_extend_scalars_pseudofunctor-cast
+            module_cat_extend_scalars_pseudofunctor-cast
+            module_cat_extend_scalars_pseudofunctor-cast
+            module_cat_extend_scalars_pseudofunctor-cast_comp_functor
+            module_cat_extend_scalars_pseudofunctor-cast_comp_functor
+            module_cat_extend_scalars_pseudofunctor-cast_comp_functor
+            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp
+            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp
+            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp
+            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp
+            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp
+            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp {a₄ = f} {a₅ = g}
+            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_id
+            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_id
+            module_cat_extend_scalars_pseudofunctor-cast_id_functor
+            module_cat_extend_scalars_pseudofunctor-cast_id_functor
+            module_cat_extend_scalars_pseudofunctor-cast_map_id_iso Eq.mpr
+            module_cat_extend_scalars_pseudofunctor-cast_map_id_iso Functor.cast_bundled_from_cat_of
+            module_cat_extend_scalars_pseudofunctor-map_id-cast_functor_cat_of {a = a}
+            module_cat_restrict_scalars_pseudofunctor-cast_comp
+            module_cat_restrict_scalars_pseudofunctor-cast_comp
+            module_cat_restrict_scalars_pseudofunctor-cast_comp Functor.cast_to_cat_of
+            module_cat_restrict_scalars_pseudofunctor-cast_comp_functor
+            module_cat_restrict_scalars_pseudofunctor-cast_comp_functor
+            module_cat_restrict_scalars_pseudofunctor-cast_comp_functor
+            module_cat_restrict_scalars_pseudofunctor-cast_comp_iso
+            module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory
+            module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory
+            module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory
+            module_cat_restrict_scalars_pseudofunctor-cast_endofunctor
+            module_cat_restrict_scalars_pseudofunctor-cast_endofunctor
+            module_cat_restrict_scalars_pseudofunctor-cast_functor
+            module_cat_restrict_scalars_pseudofunctor-cast_functor
+            module_cat_restrict_scalars_pseudofunctor-cast_functor in
+            module_cat_restrict_scalars_pseudofunctor-cast_id_functor
+            module_cat_restrict_scalars_pseudofunctor-cast_id_functor
+            module_cat_restrict_scalars_pseudofunctor-cast_id_iso
+            module_cat_restrict_scalars_pseudofunctor-cast_id_iso
+            module_cat_restrict_scalars_pseudofunctor-cast_id_iso {ℓ, κ} {a = R}
+            module_cat_restrict_scalars_pseudofunctor-cast_id_iso_bicategory in
+            module_cat_restrict_scalars_pseudofunctor-cast_id_iso_bicategory in
+            module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso
+            module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso
+            module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso
+            module_cat_restrict_scalars_pseudofunctor-cast_map_id_iso
+            module_cat_restrict_scalars_pseudofunctor-cast_map_id_iso
+            module_cat_restrict_scalars_pseudofunctor-cast_restrict_scalars_id
+            module_cat_restrict_scalars_pseudofunctor-cast_restrict_scalars_id
+            module_cat_restrict_scalars_pseudofunctor-cast_restrict_scalars_id {ℓ, κ} {a = R}
+            module_cat_restrict_scalars_pseudofunctor-map_id-cast_functor_cat_of {a = a}
+            ModuleCat.extend_scalars-comp-id-cast NatTrans.to_cat_hom₂-cast Quiver.Hom-cast_cat
+            ModuleCat.extend_scalars_assoc'-cast NatTrans.to_cat_hom₂-cast Quiver.Hom-cast_cat in
+            ModuleCat.restrict_scalars_comp
+            ModuleCat.restrict_scalars_comp
+            ModuleCat.restrict_scalars_comp'_app-cast ModuleCat.restrict_scalars_comp'_app-cast_iso
+            ModuleCat.restrict_scalars_comp'_app-cast ModuleCat.restrict_scalars_comp'_app-cast_iso
+            ModuleCat.restrict_scalars_comp'_app-cast ModuleCat.restrict_scalars_comp'_app-cast_iso
+            ModuleCat.restrict_scalars_comp'_app-cast ModuleCat.restrict_scalars_comp'_app-cast_iso
+            ModuleCat.restrict_scalars_comp'_app-cast ModuleCat.restrict_scalars_comp'_app-cast_iso
+            ModuleCat.restrict_scalars_comp'_app-cast_iso NatTrans.to_cat_hom₂-cast
+            ModuleCat.restrict_scalars_id'_app-cast ModuleCat.restrict_scalars_id'_app-cast_iso
+            ModuleCat.restrict_scalars_id'_app-cast ModuleCat.restrict_scalars_id'_app-cast_iso
+            ModuleCat.restrict_scalars_id'_app-cast ModuleCat.restrict_scalars_id'_app-cast_iso
+            ModuleCat.restrict_scalars_id'_app-cast ModuleCat.restrict_scalars_id'_app-cast_iso
+            ModuleCat.restrict_scalars_id'_app-cast_linear_equiv NatTrans.to_cat_hom₂-cast
+            ModuleCat.restrict_scalars_id'_app-cast_linear_equiv NatTrans.to_cat_hom₂-cast
+            ModuleCat.restrict_scalars_id'_app-cast_linear_equiv NatTrans.to_cat_hom₂-cast
+            ModuleCat.restrict_scalars_id'_app-cast_linear_equiv NatTrans.to_cat_hom₂-cast
+            ModuleCat.RestrictScalars.map'-cast ModuleCat.RestrictScalars.map'-cast_hom
+            ModuleCat.RestrictScalars.map'-cast ModuleCat.RestrictScalars.map'-cast_hom
+            ModuleCat.RestrictScalars.map'-cast ModuleCat.RestrictScalars.map'-cast_hom
+            ModuleCat.RestrictScalars.map'-cast ModuleCat.RestrictScalars.map'-cast_hom
+            ModuleCat.RestrictScalars.map'-cast_hom ModuleCat.restrict_scalars_comp'_app-cast
+            NatTrans.to_cat_hom₂-cast Quiver.Hom-cast_cat
+            Quiver.Hom-cast_cat in
+            Quiver.Hom-cast_cat in
+            Quiver.Hom-cast_cat in
+            Quiver.Hom-cast_cat in
+            Quiver.Hom-cast_cat module_cat_restrict_scalars_pseudofunctor-cast_comp_iso
+            Quiver.Hom-cast_cat module_cat_restrict_scalars_pseudofunctor-cast_comp_iso
+            unfold law in in_eq (rw (Category.assoc f g h))
+            unfold law in in_eq (rw (Category.assoc f g h))
+            unfold law in in_eq (rw (Category.comp-id f))
+            unfold law in in_eq (rw (Category.comp-id f))
+            unfold law in in_eq (rw (Category.id-comp f))
+            unfold law in in_eq (rw (Category.id-comp f))
+            {a₅ = g}
+            ⋙ (⇓ (Functor.to_cat_hom
+            ⋙ (⇓ (Functor.to_cat_hom (
+            ⋙ (⇓ (Functor.to_cat_hom (
+            ▷ᵇ Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f)))
+            ▷ᵇ Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ h)))
+            ▷ᵇ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
+            ▷ᵇ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
+            ▷ᵇ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁))))
+            ▷ᵇ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁))))
+            ◁ᵇ (module_cat_extend_scalars_pseudofunctor-cast {a₄ = g} {a₅ = h} (
+            ◁ᵇ (module_cat_extend_scalars_pseudofunctor-cast_map_id_iso (Cat.Hom.iso_mk (
+            ◁ᵇ (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory (Cat.Hom.iso_mk (
+            ◁ᵇ (module_cat_restrict_scalars_pseudofunctor-cast_id_iso_bicategory (Cat.Hom.iso_mk (
+            ◁ᵇ (module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso (Cat.Hom.iso_mk (
+            ◁ᵇ (module_cat_restrict_scalars_pseudofunctor-cast_map_id_iso (Cat.Hom.iso_mk (
+            ⦃catC = Homᶜ Cat.bicategory (Cat.of ⌜ ModuleCat (↥₁ b₀) ⌝)
+          $q (a₄ ≫ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat ⌝ ᵒᵖᶜ) ⟩ a₅)
+          $q (a₄ ≫ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat ⌝ ᵒᵖᶜ) ⟩ a₅)
+          $q (a₄ ≫ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat ⌝ ⟩ a₅)
+          $q 𝟙ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat {ℓ} ⌝ ᵒᵖᶜ) ⟩ a
+          $q 𝟙ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat {ℓ} ⌝ ᵒᵖᶜ) ⟩ a
+          $q 𝟙ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat {ℓ} ⌝ ⟩ a
+          (((⇓ a₄).as' ≫ (⇓ a₅).as') ᵘⁿᵒᵖ₁))))
+          (((⇓ a₄).as' ≫ (⇓ a₅).as') ᵘⁿᵒᵖ₁))))
+          (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))}
+          (module_cat_extend_scalars_pseudofunctor.map_id x)
+          (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor $q a₄
+          (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor $q a₄
+          (module_cat_restrict_scalars_pseudofunctor.map_id x)
+          (module_cat_restrict_scalars_pseudofunctor.map_id x)
+          (Pseudofunctor-map_comp module_cat_extend_scalars_pseudofunctor x y)
+          (Pseudofunctor-map_comp module_cat_restrict_scalars_pseudofunctor x y)
+          (Pseudofunctor-map_comp module_cat_restrict_scalars_pseudofunctor x y)
+          Cat.Hom.iso_mk (
+          Cat.Hom.iso_mk (
+          Cat.Hom.iso_mk (
+          e)
+          eq_to_hom_refl
+          h)
+          h)
+          let h = ModuleCat.extend_scalars-comp-id {ℓ, ℓ} (Hom.hom (⇓ f)) in
+          module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_id
+          module_cat_extend_scalars_pseudofunctor-map_comp-cast
+          module_cat_extend_scalars_pseudofunctor-map_comp-cast_functor_cat_of (
+          module_cat_extend_scalars_pseudofunctor-map_id-cast
+          module_cat_extend_scalars_pseudofunctor.to_prefunctor $q a₄
+          module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory {ℓ, κ} {a₄ = f}
+          module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso {ℓ, κ} {a₄ = f} {a₅ = g} (
+          module_cat_restrict_scalars_pseudofunctor-map_comp-cast (
+          module_cat_restrict_scalars_pseudofunctor-map_comp-cast_comp_iso (
+          module_cat_restrict_scalars_pseudofunctor-map_comp-cast_functor_cat_of (
+          module_cat_restrict_scalars_pseudofunctor-map_id-cast_functor_iso (
+          module_cat_restrict_scalars_pseudofunctor-map_id-cast_id_iso (
+          ModuleCat.hom_ext ⦃cR = carrier_coded b₃.unop⦄ (
+          ModuleCat.restrict_scalars_id (↥₁ x.as'.unop))))
+          ModuleCat.restrict_scalars_id (↥₁ x.as'.unop))))
+          refl))
+          refl))
+          refl))
+          refl))
+          refl))
+          unfold Bundled-α Bundled.str-cast Cat.Hom.cast_functor_bundled_str Cat.Hom.category-cast
+          unfold Cat.bicategory-cast_associator Cat.bicategory-cast_associator_iso
+          unfold Cat.bicategory-cast_associator Cat.bicategory-cast_associator_iso
+          unfold Cat.bicategory-cast_associator Cat.bicategory-cast_associator_iso
+          unfold Cat.bicategory-cast_hom_self Cat.bicategory-cast_right_unitor
+          unfold Cat.bicategory-cast_left_unitor Cat.bicategory-cast_left_unitor_iso
+          unfold Cat.bicategory-cast_left_unitor Cat.bicategory-cast_left_unitor_iso
+          unfold Cat.bicategory-cast_right_unitor Cat.bicategory-cast_right_unitor_iso
+          unfold Cat.bicategory-cast_right_unitor Cat.bicategory-cast_right_unitor_iso
+          ≡ 𝟙ᶜ
+          ≫ (module_cat_extend_scalars_pseudofunctor-cast {a₄ = f} {a₅ = g ≫ h} (
+          ≫ (module_cat_extend_scalars_pseudofunctor-cast {a₄ = f} {a₅ = g} (
+          ≫ (module_cat_extend_scalars_pseudofunctor-cast_map_id_iso (Cat.Hom.iso_mk (
+          ≫ (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory (Cat.Hom.iso_mk (
+          ≫ (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory (Cat.Hom.iso_mk (
+          ≫ (module_cat_restrict_scalars_pseudofunctor-cast_id_iso_bicategory (Cat.Hom.iso_mk (
+          ≫ (module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso (Cat.Hom.iso_mk (
+          ≫ (module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso (Cat.Hom.iso_mk (
+          ≫ (module_cat_restrict_scalars_pseudofunctor-cast_map_id_iso (Cat.Hom.iso_mk (
+          ≫ (αᵇ⟨ Cat.bicategory {ℓ + 1, ℓ} ⟩
+          ≫ (αᵇ⟨ Cat.bicategory ⟩
+          ≫ (αᵇ⟨ Cat.bicategory ⟩
+          ≫ (λᵇ⟨ Cat.bicategory ⟩
+          ≫ (λᵇ⟨ Cat.bicategory ⟩
+          ≫ (λᵇ⟨ Cat.bicategory ⟩
+          ≫ (ρᵇ⟨ Cat.bicategory ⟩
+          ≫ (ρᵇ⟨ Cat.bicategory ⟩
+          ≫ (ρᵇ⟨ Cat.bicategory ⟩
+          ≫ Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f)))
+          ≫ Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f)))
+          ≫ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
+          ≫ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
+          ≫ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
+          ≫ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
+          ≫ᵇ⟨ Cat.bicategory ⟩
+          ≫ᵇ⟨ Cat.bicategory ⟩
+          ≫ᵇ⟨ Cat.bicategory ⟩ module_cat_extend_scalars_pseudofunctor.to_prefunctor $q a₅)
+          ⦃catC = Homᶜ Cat.bicategory (Cat.of ⌜ ModuleCat (↥₁ b₀) ⌝)
+          𝟙ᵇ⟨ Cat.bicategory ⟩ ((module_cat_extend_scalars_pseudofunctor {ℓ}).obj a))
+          𝟙ᵇ⟨ Cat.bicategory ⟩ ((module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).obj a))
+          𝟙ᵇ⟨ Cat.bicategory ⟩ ((module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).obj a))
+          𝟭 (Cat.str (Cat.of (ModuleCat.module_category {ℓ, κ} (↥₁ a.as'.unop))))))
+        (let h = ModuleCat.extend_scalars-id-comp {ℓ, ℓ} (Hom.hom (⇓ f)) in
+        (module_cat_extend_scalars_pseudofunctor-map₂-associator {ℓ})
+        (module_cat_extend_scalars_pseudofunctor-map₂_left_unitor {ℓ})
+        (module_cat_extend_scalars_pseudofunctor-map₂_right_unitor {ℓ})
+        (module_cat_restrict_scalars_pseudofunctor-map₂-associator {ℓ, κ})
+        (module_cat_restrict_scalars_pseudofunctor-map₂-associator {ℓ, κ})
+        (module_cat_restrict_scalars_pseudofunctor-map₂_left_unitor {ℓ, κ})
+        (module_cat_restrict_scalars_pseudofunctor-map₂_left_unitor {ℓ, κ})
+        (module_cat_restrict_scalars_pseudofunctor-map₂_right_unitor {ℓ, κ})
+        (module_cat_restrict_scalars_pseudofunctor-map₂_right_unitor {ℓ, κ})
+        (λ _ _ _ f g.
+        (λ _ _ _ f g.
+        (λ _ _ _ f g. module_cat_extend_scalars_pseudofunctor-cast {a₄ = f} {a₅ = g} (
+        (λ _ _ f. Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))
+        (λ _ _ f. Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))
+        (λ _ _ f. Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))
+        (λ R. module_cat_extend_scalars_pseudofunctor-cast_map_id_iso (Cat.Hom.iso_mk (
+        (λ R. module_cat_restrict_scalars_pseudofunctor-cast_id_iso_bicategory {ℓ, κ} {a = R} (
+        (λ R. module_cat_restrict_scalars_pseudofunctor-cast_map_id_iso {ℓ, κ} {a = R} (
+        Cat.Hom₂.ext (
+        Cat.Hom₂.ext (
+        eq_to_hom_refl _ in_refl in
+        fun_ext λ M.
+        fun_ext λ M.
+        fun_ext λ M.
+        fun_ext λ M.
+        fun_ext λ X.
+        fun_ext λ X.
+        map', map'-cast, map'-cast_hom
+        {η₂ = 𝟙ᶜ
+        ∙ sym e)
+        ∙ sym r)
+        ≅ᵇ⟨ Cat.bicategory {ℓ + 1, ℓ} ⟩
+        ≅ᵇ⟨ Cat.bicategory {ℓ ⊔ (κ + 1), κ} ⟩
+        ≅ᵇ⟨ Cat.bicategory {ℓ ⊔ (κ + 1), κ} ⟩
+        ≅ᵇ⟨ Cat.bicategory ⟩
+        ≅ᵇ⟨ Cat.bicategory ⟩
+        ≅ᵇ⟨ Cat.bicategory ⟩
+        ≅ₛ Functor.to_cat_hom (
+        ≅ₛ Functor.to_cat_hom (
+        ≅ₛ Functor.to_cat_hom (
+        ≅ₛ Functor.to_cat_hom (
+        ≅ₛ Functor.to_cat_hom (module_cat_restrict_scalars_pseudofunctor-map_comp-cast_cat_functor (
+        ≅ₛ Functor.to_cat_hom (module_cat_restrict_scalars_pseudofunctor-map_id-cast_cat_functor (
+        ≐ eq_to_hom
+        ≐ eq_to_hom
+        ≐ eq_to_hom
+        ≐ eq_to_hom
+        ≐ eq_to_hom
+        ≐ eq_to_hom
+        ≐ eq_to_hom
+        ≐ eq_to_hom
+        ≐ eq_to_hom
+        ≡ Cat.of (ModuleCat.module_category (↥₁ b.as'.unop))
+        ≡ Cat.of (ModuleCat.module_category (↥₁ b.as'.unop))
+        ≡ Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ (⇓ f).as')))
+        ≡ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ ((⇓ f).as' ᵘⁿᵒᵖ₁))))
+        ≡ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ ((⇓ f).as' ᵘⁿᵒᵖ₁))))
+        ≡ module_cat_extend_scalars_pseudofunctor-map_comp-cast_iso_mk (Cat.Hom.iso_mk (
+        ≡ module_cat_extend_scalars_pseudofunctor-map_id-cast_iso_mk (Cat.Hom.iso_mk (
+        ≡ module_cat_restrict_scalars_pseudofunctor-map_comp-cast (Cat.Hom.iso_mk (
+        ≡ module_cat_restrict_scalars_pseudofunctor-map_comp-cast_iso_mk (Cat.Hom.iso_mk (
+        ≡ module_cat_restrict_scalars_pseudofunctor-map_id-cast (Cat.Hom.iso_mk (
+        ≡ module_cat_restrict_scalars_pseudofunctor-map_id-cast (Cat.Hom.iso_mk (
+      (b : LocallyDiscrete ((CommRingCat {ℓ}) ᵒᵖ))
+      (b₀ b₁ : (CommRingCat {ℓ}) ᵒᵖ) (f : b₀ ⟶ b₁)
+      (b₀ b₁ : (CommRingCat {ℓ}) ᵒᵖ) (f : b₀ ⟶ b₁)
+      (b₀ b₁ : (RingCat {ℓ}) ᵒᵖ) (f : b₀ ⟶ b₁)
+      (b₀ b₁ : (RingCat {ℓ}) ᵒᵖ) (f : b₀ ⟶ b₁)
+      (b₀ b₁ : CommRingCat {ℓ}) (f : b₀ ⟶ b₁)
+      (b₀ b₁ : CommRingCat {ℓ}) (f : b₀ ⟶ b₁)
+      (b₀ b₁ b₂ b₃ : (CommRingCat {ℓ}) ᵒᵖ) (f : b₀ ⟶ b₁) (g : b₁ ⟶ b₂) (h : b₂ ⟶ b₃)
+      (b₀ b₁ b₂ b₃ : (RingCat {ℓ}) ᵒᵖ) (f : b₀ ⟶ b₁) (g : b₁ ⟶ b₂) (h : b₂ ⟶ b₃)
+      (b₀ b₁ b₂ b₃ : CommRingCat {ℓ}) (f : b₀ ⟶ b₁) (g : b₁ ⟶ b₂) (h : b₂ ⟶ b₃)
+      (f : X ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat ⌝ ᵒᵖᶜ) ⟩ Y)
+      (x : (module_cat_extend_scalars_pseudofunctor {ℓ}).to_prefunctor
+      (x : (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor
+      (x : (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor
+      (x : (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor
+      (x : (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor
+      (x : a ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat ⌝ ᵒᵖᶜ) ⟩ b)
+      (x : a ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat ⌝ ᵒᵖᶜ) ⟩ b)
+      (x : LocallyDiscrete ((CommRingCat {ℓ}) ᵒᵖ))
+      (x : LocallyDiscrete ((RingCat {ℓ}) ᵒᵖ))
+      (x : module_cat_extend_scalars_pseudofunctor.to_prefunctor
+      (y : b ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat ⌝ ᵒᵖᶜ) ⟩ c)
+      (y : b ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat ⌝ ᵒᵖᶜ) ⟩ c)
+      (y : b ⟶ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat ⌝ ⟩ c)
+      carrier_coded, coded, hom_ext, module_category
+      Cat.Hom₂.ext
+      Cat.Hom₂.ext (NatTrans.ext' (
+      Cat.Hom₂.ext (NatTrans.ext' (
+      Cat.Hom₂.ext (NatTrans.ext' (
+      Cat.Hom₂.ext (NatTrans.ext' (
+      Cat.Hom₂.ext (NatTrans.ext' (
+      Cat.Hom₂.ext (NatTrans.ext' (
+      CategoryStruct-id DFunLike.coe Eq.mpr Equiv.refl LinearEquiv.to_module_iso
+      CategoryStruct-id DFunLike.coe LinearEquiv.to_module_iso ModuleCat.restrict_scalars_comp'
+      CategoryStruct-id DFunLike.coe LinearEquiv.to_module_iso ModuleCat.RestrictScalars.map'
+      CategoryStruct-id DFunLike.coe LinearEquiv.to_module_iso ModuleCat.RestrictScalars.map'
+      CategoryStruct-id DFunLike.coe LinearEquiv.to_module_iso ModuleCat.RestrictScalars.map'
+      CategoryStruct-id DFunLike.coe LinearEquiv.to_module_iso ModuleCat.RestrictScalars.map'
+      eq_to_hom law
+      extend_scalars, extend_scalars-comp-id, extend_scalars-id-comp, extend_scalars_assoc',
+      extend_scalars-comp-id-cast, extend_scalars-id-comp-cast, extend_scalars_assoc'-cast,
+      extend_scalars_comp, extend_scalars_id, restrict_scalars, restrict_scalars_comp,
+      in_eq (
+      in_eq (
+      let e : eq_to_hom
+      let e = ModuleCat.extend_scalars_assoc' (Hom.hom (⇓ f)) (Hom.hom (⇓ g)) (Hom.hom (⇓ h)) in
+      let r = eq_to_hom_refl X in_refl in
+      let X = Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ ((f ≫ g) ≫ h)))) in
+      LocallyDiscrete.mk_pseudofunctor (λ R. Cat.of (ModuleCat.module_category {ℓ, κ} (↥₁ R.unop)))
+      LocallyDiscrete.mk_pseudofunctor (λ R. Cat.of (ModuleCat.module_category {ℓ, κ} (↥₁ R.unop)))
+      LocallyDiscrete.mk_pseudofunctor (λ R. Cat.of ⌜ ModuleCat {ℓ, ℓ} (↥₁ R) ⌝)
       module_cat_extend_scalars_pseudofunctor-cast,
       module_cat_extend_scalars_pseudofunctor-cast_comp_functor,
       module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp,
       module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_id,
       module_cat_extend_scalars_pseudofunctor-cast_id_functor,
       module_cat_extend_scalars_pseudofunctor-cast_map_id_iso,
+      module_cat_extend_scalars_pseudofunctor-map_comp-cast,
+      module_cat_extend_scalars_pseudofunctor-map_comp-cast_functor_cat_of,
+      module_cat_extend_scalars_pseudofunctor-map_comp-cast_iso_mk,
+      module_cat_extend_scalars_pseudofunctor-map_id-cast,
+      module_cat_extend_scalars_pseudofunctor-map_id-cast_functor_cat_of,
+      module_cat_extend_scalars_pseudofunctor-map_id-cast_iso_mk,
       module_cat_restrict_scalars_pseudofunctor-cast_comp,
       module_cat_restrict_scalars_pseudofunctor-cast_comp_functor,
-      module_cat_restrict_scalars_pseudofunctor-cast_id_functor,
-      module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso,
-      module_cat_restrict_scalars_pseudofunctor-cast_map_id_iso,
-      module_cat_restrict_scalars_pseudofunctor-cast_restrict_scalars_id
-
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat.Hom use hom
-
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
-
-mod ModuleCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      carrier_coded, coded, hom_ext, module_category
-  pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use
-      extend_scalars, extend_scalars-comp-id, extend_scalars-id-comp, extend_scalars_assoc',
-      extend_scalars_comp, extend_scalars_id, restrict_scalars, restrict_scalars_comp,
-      restrict_scalars_id
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use
-      extend_scalars-comp-id-cast, extend_scalars-id-comp-cast, extend_scalars_assoc'-cast,
-      restrict_scalars_comp', restrict_scalars_comp'_app, restrict_scalars_comp'_app-cast,
-      restrict_scalars_comp'_app-cast_iso, restrict_scalars_id', restrict_scalars_id'_app,
-      restrict_scalars_id'_app-cast, restrict_scalars_id'_app-cast_iso,
-      restrict_scalars_id'_app-cast_linear_equiv
-
-  pub mod RestrictScalars where
-    unfoldable pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat.RestrictScalars use
-        map', map'-cast, map'-cast_hom
-
-mod NatTrans where
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
-  unfoldable pub from mathlib.CategoryTheory.Category.Cat.NatTrans use to_cat_hom₂, to_cat_hom₂-cast
-
-pub mod RingCat where
-  pub from mathlib.Algebra.Category.ModuleCat.PseudofunctorCasts.RingCat use
-      module_cat_restrict_scalars_pseudofunctor-map_comp-cast,
-      module_cat_restrict_scalars_pseudofunctor-map_comp-cast_cat_functor,
-      module_cat_restrict_scalars_pseudofunctor-map_comp-cast_comp_iso,
-      module_cat_restrict_scalars_pseudofunctor-map_id-cast,
-      module_cat_restrict_scalars_pseudofunctor-map_id-cast_cat_functor,
-      module_cat_restrict_scalars_pseudofunctor-map_id-cast_id_iso
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.PseudofunctorCasts.RingCat use
       module_cat_restrict_scalars_pseudofunctor-cast_comp_iso,
       module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory,
       module_cat_restrict_scalars_pseudofunctor-cast_endofunctor,
       module_cat_restrict_scalars_pseudofunctor-cast_functor,
+      module_cat_restrict_scalars_pseudofunctor-cast_id_functor,
       module_cat_restrict_scalars_pseudofunctor-cast_id_iso,
       module_cat_restrict_scalars_pseudofunctor-cast_id_iso_bicategory
-
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.Ring.Basic.RingCat.Hom use hom
-
-pub mod CommRingCat where
-  pub module_cat_restrict_scalars_pseudofunctor-map₂-associator {ℓ κ} :
-      (b₀ b₁ b₂ b₃ : (CommRingCat {ℓ}) ᵒᵖ) (f : b₀ ⟶ b₁) (g : b₁ ⟶ b₂) (h : b₂ ⟶ b₃)
-      → (module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso {ℓ, κ} (
-            Cat.Hom.iso_mk (module_cat_restrict_scalars_pseudofunctor-cast_comp (
-              ModuleCat.restrict_scalars_comp
-                (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁)))
-                (Hom.hom (⇓ ((f ≫ g) ᵘⁿᵒᵖ₁))))))).hom
-          ≫ (module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso (Cat.Hom.iso_mk (
-              module_cat_restrict_scalars_pseudofunctor-cast_comp (
-                ModuleCat.restrict_scalars_comp
-                  (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁)))
-                  (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))))).hom
-            ▷ᵇ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁))))
-          ≫ (αᵇ⟨ Cat.bicategory ⟩
-              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))
-              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁)))))
-              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁)))))).hom
-          ≫ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
-            ◁ᵇ (module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso (Cat.Hom.iso_mk (
-                module_cat_restrict_scalars_pseudofunctor-cast_comp (
-                  ModuleCat.restrict_scalars_comp
-                    (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁)))
-                    (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁))))))).inv
-          ≫ (module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso (Cat.Hom.iso_mk (
-              module_cat_restrict_scalars_pseudofunctor-cast_comp (
-                ModuleCat.restrict_scalars_comp
-                  (Hom.hom (⇓ ((g ≫ h) ᵘⁿᵒᵖ₁)))
-                  (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))))).inv
-        ≐ eq_to_hom
-            ((Homᶜ Cat.bicategory
-              (Cat.of (ModuleCat.module_category (↥₁ b₀.unop)))
-              (Cat.of (ModuleCat.module_category (↥₁ b₃.unop)))) ˢᵗ)
-            unfold law in in_eq (rw (Category.assoc f g h))
-  unfolding AddEquiv.refl AddEquiv.to_linear_equiv Cat.Hom.iso_mk CategoryStruct-comp
-      CategoryStruct-id DFunLike.coe Eq.mpr Equiv.refl LinearEquiv.to_module_iso
-      ModuleCat.RestrictScalars.map' ModuleCat.restrict_scalars_comp'
-      ModuleCat.restrict_scalars_comp'_app NatTrans.to_cat_hom₂ eq_to_hom
-  module_cat_restrict_scalars_pseudofunctor-map₂-associator b₀ b₁ b₂ b₃ f g h = in_eq (
-      Cat.Hom₂.ext (NatTrans.ext' (
-        fun_ext λ X.
-          unfold Cat.bicategory-cast_associator Cat.bicategory-cast_associator_iso
-            Cat.bicategory-cast_whisker_left
-            module_cat_restrict_scalars_pseudofunctor-cast_comp_functor
-            module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso
-            module_cat_restrict_scalars_pseudofunctor-cast_comp Functor.cast_to_cat_of
-            LinearMap.cast_to_module_cat_of ModuleCat.RestrictScalars.map'-cast
-            ModuleCat.RestrictScalars.map'-cast_hom ModuleCat.restrict_scalars_comp'_app-cast
-            ModuleCat.restrict_scalars_comp'_app-cast_iso NatTrans.to_cat_hom₂-cast
-            Quiver.Hom-cast_cat in
-          ModuleCat.hom_ext ⦃cR = carrier_coded b₃.unop⦄ (
-            LinearMap.ext ⦃cR = carrier_coded b₃.unop⦄ ⦃cS = carrier_coded b₃.unop⦄
-              ⦃cM = ModuleCat.carrier_coded ⦃cR = carrier_coded b₀.unop⦄ X⦄
-              ⦃cM₃ = ModuleCat.carrier_coded ⦃cR = carrier_coded b₀.unop⦄ X⦄ ⦃sR = _⦄ ⦃sS = _⦄
-              ⦃mM = _⦄ ⦃mM₃ = _⦄ ⦃modRM = _⦄ ⦃modSM₃ = _⦄ λ x. refl)))
-      ∙ sym (eq_to_hom_refl _ in_refl))
-
-  pub module_cat_restrict_scalars_pseudofunctor-map₂_left_unitor {ℓ κ} :
-      (b₀ b₁ : (CommRingCat {ℓ}) ᵒᵖ) (f : b₀ ⟶ b₁)
-      → (module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso {ℓ, κ} (
-            Cat.Hom.iso_mk (module_cat_restrict_scalars_pseudofunctor-cast_comp (
-              ModuleCat.restrict_scalars_comp
-                (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))
-                (Hom.hom (⇓ ((𝟙ˡ b₀) ᵘⁿᵒᵖ₁))))))).hom
-          ≫ (module_cat_restrict_scalars_pseudofunctor-cast_map_id_iso (Cat.Hom.iso_mk (
-              module_cat_restrict_scalars_pseudofunctor-cast_restrict_scalars_id (
-              ModuleCat.restrict_scalars_id (↥₁ b₀.unop))))).hom
-            ▷ᵇ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
-          ≫ (λᵇ⟨ Cat.bicategory ⟩
-              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))).hom
-        ≐ eq_to_hom
-            ((Homᶜ Cat.bicategory
-              (Cat.of (ModuleCat.module_category (↥₁ b₀.unop)))
-              (Cat.of (ModuleCat.module_category (↥₁ b₁.unop)))) ˢᵗ)
-            unfold law in in_eq (rw (Category.id-comp f))
-  unfolding AddEquiv.refl AddEquiv.to_linear_equiv Cat.Hom.iso_mk CategoryStruct-comp
-      CategoryStruct-id DFunLike.coe LinearEquiv.to_module_iso ModuleCat.RestrictScalars.map'
+      module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso,
+      module_cat_restrict_scalars_pseudofunctor-cast_map_id_iso,
+      module_cat_restrict_scalars_pseudofunctor-cast_restrict_scalars_id
+      module_cat_restrict_scalars_pseudofunctor-map_comp-cast,
+      module_cat_restrict_scalars_pseudofunctor-map_comp-cast,
+      module_cat_restrict_scalars_pseudofunctor-map_comp-cast_cat_functor,
+      module_cat_restrict_scalars_pseudofunctor-map_comp-cast_comp_iso,
+      module_cat_restrict_scalars_pseudofunctor-map_comp-cast_functor_cat_of,
+      module_cat_restrict_scalars_pseudofunctor-map_comp-cast_iso_mk,
+      module_cat_restrict_scalars_pseudofunctor-map_id-cast,
+      module_cat_restrict_scalars_pseudofunctor-map_id-cast,
+      module_cat_restrict_scalars_pseudofunctor-map_id-cast_cat_functor,
+      module_cat_restrict_scalars_pseudofunctor-map_id-cast_functor_cat_of,
+      module_cat_restrict_scalars_pseudofunctor-map_id-cast_functor_iso
+      module_cat_restrict_scalars_pseudofunctor-map_id-cast_id_iso
       ModuleCat.restrict_scalars_comp' ModuleCat.restrict_scalars_comp'_app
-      ModuleCat.restrict_scalars_id' ModuleCat.restrict_scalars_id'_app NatTrans.to_cat_hom₂
-  module_cat_restrict_scalars_pseudofunctor-map₂_left_unitor b₀ b₁ f = in_eq (
-      Cat.Hom₂.ext (NatTrans.ext' (
-        fun_ext λ M.
-          unfold Cat.bicategory-cast_left_unitor Cat.bicategory-cast_left_unitor_iso
-            Cat.bicategory-cast_whisker_right
-            module_cat_restrict_scalars_pseudofunctor-cast_comp_functor
-            module_cat_restrict_scalars_pseudofunctor-cast_id_functor
-            module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso
-            module_cat_restrict_scalars_pseudofunctor-cast_map_id_iso
-            module_cat_restrict_scalars_pseudofunctor-cast_comp
-            module_cat_restrict_scalars_pseudofunctor-cast_restrict_scalars_id
-            Functor.cast_to_cat_of LinearMap.cast_to_module_cat_of
-            ModuleCat.RestrictScalars.map'-cast ModuleCat.RestrictScalars.map'-cast_hom
-            ModuleCat.restrict_scalars_comp'_app-cast ModuleCat.restrict_scalars_comp'_app-cast_iso
-            ModuleCat.restrict_scalars_id'_app-cast ModuleCat.restrict_scalars_id'_app-cast_iso
-            ModuleCat.restrict_scalars_id'_app-cast_linear_equiv NatTrans.to_cat_hom₂-cast
-            Quiver.Hom-cast_cat in
-          refl))
-      ∙ sym (eq_to_hom_refl _ in_refl))
-
-  pub module_cat_restrict_scalars_pseudofunctor-map₂_right_unitor {ℓ κ} :
-      (b₀ b₁ : (CommRingCat {ℓ}) ᵒᵖ) (f : b₀ ⟶ b₁)
-      → (module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso {ℓ, κ} (
-            Cat.Hom.iso_mk (module_cat_restrict_scalars_pseudofunctor-cast_comp (
-              ModuleCat.restrict_scalars_comp
-                (Hom.hom (⇓ ((𝟙ˡ b₁) ᵘⁿᵒᵖ₁)))
-                (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))))).hom
-          ≫ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
-            ◁ᵇ (module_cat_restrict_scalars_pseudofunctor-cast_map_id_iso (Cat.Hom.iso_mk (
-                module_cat_restrict_scalars_pseudofunctor-cast_restrict_scalars_id (
-                ModuleCat.restrict_scalars_id (↥₁ b₁.unop))))).hom
-          ≫ (ρᵇ⟨ Cat.bicategory ⟩
-              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))).hom
-        ≐ eq_to_hom
-            ((Homᶜ Cat.bicategory
-              (Cat.of (ModuleCat.module_category (↥₁ b₀.unop)))
-              (Cat.of (ModuleCat.module_category (↥₁ b₁.unop)))) ˢᵗ)
-            unfold law in in_eq (rw (Category.comp-id f))
-  unfolding AddEquiv.refl AddEquiv.to_linear_equiv Cat.Hom.iso_mk CategoryStruct-comp
-      CategoryStruct-id DFunLike.coe LinearEquiv.to_module_iso ModuleCat.RestrictScalars.map'
       ModuleCat.restrict_scalars_comp' ModuleCat.restrict_scalars_comp'_app
-      ModuleCat.restrict_scalars_id' ModuleCat.restrict_scalars_id'_app NatTrans.to_cat_hom₂
-  module_cat_restrict_scalars_pseudofunctor-map₂_right_unitor b₀ b₁ f = in_eq (
-      Cat.Hom₂.ext (NatTrans.ext' (
-        fun_ext λ M.
-          unfold Cat.bicategory-cast_right_unitor Cat.bicategory-cast_right_unitor_iso
-            Cat.bicategory-cast_whisker_left
-            module_cat_restrict_scalars_pseudofunctor-cast_comp_functor
-            module_cat_restrict_scalars_pseudofunctor-cast_id_functor
-            module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso
-            module_cat_restrict_scalars_pseudofunctor-cast_map_id_iso
-            module_cat_restrict_scalars_pseudofunctor-cast_comp
-            module_cat_restrict_scalars_pseudofunctor-cast_restrict_scalars_id
-            Functor.cast_to_cat_of LinearMap.cast_to_module_cat_of
-            ModuleCat.RestrictScalars.map'-cast ModuleCat.RestrictScalars.map'-cast_hom
-            ModuleCat.restrict_scalars_comp'_app-cast ModuleCat.restrict_scalars_comp'_app-cast_iso
-            ModuleCat.restrict_scalars_id'_app-cast ModuleCat.restrict_scalars_id'_app-cast_iso
-            ModuleCat.restrict_scalars_id'_app-cast_linear_equiv NatTrans.to_cat_hom₂-cast
-            Quiver.Hom-cast_cat in
-          refl))
-      ∙ sym (eq_to_hom_refl _ in_refl))
-
-  -- The pseudofunctor from `LocallyDiscrete (CommRingCat ᵒᵖ)` to `Cat` which sends
-  -- a commutative ring `R` to its category of modules. The functoriality is given by
-  -- the restriction of scalars.
-  abbrev pub module_cat_restrict_scalars_pseudofunctor {ℓ κ} :
-      Pseudofunctor (LocallyDiscreteᵇ (⌜ CommRingCat {ℓ} ⌝ ᵒᵖᶜ)) (Cat.bicategory {ℓ ⊔ (κ + 1), κ})
-  module_cat_restrict_scalars_pseudofunctor =
-      LocallyDiscrete.mk_pseudofunctor (λ R. Cat.of (ModuleCat.module_category {ℓ, κ} (↥₁ R.unop)))
-        (λ _ _ f. Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))
-        (λ R. module_cat_restrict_scalars_pseudofunctor-cast_map_id_iso {ℓ, κ} {a = R} (
-          Cat.Hom.iso_mk (
-            module_cat_restrict_scalars_pseudofunctor-cast_restrict_scalars_id {ℓ, κ} {a = R}
-              (ModuleCat.restrict_scalars_id {ℓ, κ} (↥₁ R.unop)))))
-        (λ _ _ _ f g.
-          module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso {ℓ, κ} {a₄ = f} {a₅ = g} (
-            Cat.Hom.iso_mk (
-              module_cat_restrict_scalars_pseudofunctor-cast_comp {ℓ, κ} {a₄ = f} {a₅ = g} (
-                ModuleCat.restrict_scalars_comp {ℓ, ℓ, ℓ, κ} (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁)))
-                  (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))))
-        (module_cat_restrict_scalars_pseudofunctor-map₂-associator {ℓ, κ})
-        (module_cat_restrict_scalars_pseudofunctor-map₂_left_unitor {ℓ, κ})
-        (module_cat_restrict_scalars_pseudofunctor-map₂_right_unitor {ℓ, κ})
-
-  pub module_cat_restrict_scalars_pseudofunctor-map {ℓ κ} :
-      {X Y : LocallyDiscrete ((CommRingCat {ℓ}) ᵒᵖ)}
-      (f : X ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat ⌝ ᵒᵖᶜ) ⟩ Y)
-      → (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor $q f
-        ≡ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ ((⇓ f).as' ᵘⁿᵒᵖ₁))))
-  module_cat_restrict_scalars_pseudofunctor-map f = refl
-
-  unfoldable abbrev pub module_cat_restrict_scalars_pseudofunctor-map_comp-cast_map_comp {ℓ κ} :
-      {a₁ a₂ a₃ : LocallyDiscrete ((CommRingCat {ℓ}) ᵒᵖ)}
-      {a₄ : a₁ ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat ⌝ ᵒᵖᶜ) ⟩ a₂}
-      {a₅ : a₂ ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat ⌝ ᵒᵖᶜ) ⟩ a₃}
-      (x : (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor
-          $q (a₄ ≫ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat ⌝ ᵒᵖᶜ) ⟩ a₅)
-        ≅ᵇ⟨ Cat.bicategory ⟩
-          (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor $q a₄
-          ≫ᵇ⟨ Cat.bicategory ⟩
-            (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor $q a₅)
-      → Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓
-          (((⇓ a₄).as' ≫ (⇓ a₅).as') ᵘⁿᵒᵖ₁))))
-        ≅ₛ Functor.to_cat_hom (
-          module_cat_restrict_scalars_pseudofunctor-map_comp-cast_functor_cat_of (
-            (⇓ (Functor.to_cat_hom
-                (ModuleCat.restrict_scalars {ℓ, ℓ, κ} (Hom.hom (⇓ ((⇓ a₄).as' ᵘⁿᵒᵖ₁)))))).to_functor
-            ⋙ (⇓ (Functor.to_cat_hom (
-                  ModuleCat.restrict_scalars {ℓ, ℓ, κ}
-                    (Hom.hom (⇓ ((⇓ a₅).as' ᵘⁿᵒᵖ₁)))))).to_functor))
-  unfolding Bundled-α CategoryStruct-comp
-  module_cat_restrict_scalars_pseudofunctor-map_comp-cast_map_comp x = x
-
-  pub module_cat_restrict_scalars_pseudofunctor-map_comp {ℓ κ} :
-      {a b c : LocallyDiscrete ((CommRingCat {ℓ}) ᵒᵖ)}
-      (x : a ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat ⌝ ᵒᵖᶜ) ⟩ b)
-      (y : b ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat ⌝ ᵒᵖᶜ) ⟩ c)
-      → module_cat_restrict_scalars_pseudofunctor-map_comp-cast_map_comp {ℓ, κ}
-          (Pseudofunctor-map_comp module_cat_restrict_scalars_pseudofunctor x y)
-        ≡ module_cat_restrict_scalars_pseudofunctor-map_comp-cast_iso_mk (Cat.Hom.iso_mk (
-          module_cat_restrict_scalars_pseudofunctor-map_comp-cast (
-            ModuleCat.restrict_scalars_comp
-              (Hom.hom (⇓ ((⇓ y).as' ᵘⁿᵒᵖ₁)))
-              (Hom.hom (⇓ ((⇓ x).as' ᵘⁿᵒᵖ₁))))))
-  unfolding Bundled-α CategoryStruct-comp
-  module_cat_restrict_scalars_pseudofunctor-map_comp x y = refl
-
-  unfoldable abbrev pub module_cat_restrict_scalars_pseudofunctor-map_id-cast_to_cat_hom_iso {ℓ κ} :
-      {a : LocallyDiscrete ((CommRingCat {ℓ}) ᵒᵖ)}
-      (x : (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor
-          $q 𝟙ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat {ℓ} ⌝ ᵒᵖᶜ) ⟩ a
-        ≅ᵇ⟨ Cat.bicategory {ℓ ⊔ (κ + 1), κ} ⟩
-          𝟙ᵇ⟨ Cat.bicategory ⟩ ((module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).obj a))
-      → Functor.to_cat_hom (ModuleCat.restrict_scalars {ℓ, ℓ, κ} (Hom.hom (⇓ ((𝟙ˡ a.as') ᵘⁿᵒᵖ₁))))
-        ≅ₛ Functor.to_cat_hom (
-            module_cat_restrict_scalars_pseudofunctor-map_id-cast_functor_cat_of {a = a}
-              (𝟭 (Cat.str (Cat.of (ModuleCat.module_category {ℓ, κ} (↥₁ a.as'.unop))))))
-  unfolding Bundled-α CategoryStruct-id
-  module_cat_restrict_scalars_pseudofunctor-map_id-cast_to_cat_hom_iso x = x
-
-  pub module_cat_restrict_scalars_pseudofunctor-map_id {ℓ κ} :
-      (x : LocallyDiscrete ((CommRingCat {ℓ}) ᵒᵖ))
-      → module_cat_restrict_scalars_pseudofunctor-map_id-cast_to_cat_hom_iso {ℓ, κ}
-          (module_cat_restrict_scalars_pseudofunctor.map_id x)
-        ≡ module_cat_restrict_scalars_pseudofunctor-map_id-cast (Cat.Hom.iso_mk (
-          module_cat_restrict_scalars_pseudofunctor-map_id-cast_functor_iso (
-          ModuleCat.restrict_scalars_id (↥₁ x.as'.unop))))
-  unfolding Bundled-α CategoryStruct-id
-  module_cat_restrict_scalars_pseudofunctor-map_id x = refl
-
-  pub module_cat_restrict_scalars_pseudofunctor-obj {ℓ κ} :
-      (b : LocallyDiscrete ((CommRingCat {ℓ}) ᵒᵖ))
-      → (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).obj b
-        ≡ Cat.of (ModuleCat.module_category (↥₁ b.as'.unop))
-  module_cat_restrict_scalars_pseudofunctor-obj b = refl
-
-pub mod RingCat where
-  pub module_cat_restrict_scalars_pseudofunctor-map₂-associator {ℓ κ} :
-      (b₀ b₁ b₂ b₃ : (RingCat {ℓ}) ᵒᵖ) (f : b₀ ⟶ b₁) (g : b₁ ⟶ b₂) (h : b₂ ⟶ b₃)
-      → (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory {ℓ, κ} (
-            Cat.Hom.iso_mk (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso (
-              ModuleCat.restrict_scalars_comp
-                (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁)))
-                (Hom.hom (⇓ ((f ≫ g) ᵘⁿᵒᵖ₁))))))).hom
-          ≫ (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory (Cat.Hom.iso_mk (
-              module_cat_restrict_scalars_pseudofunctor-cast_comp_iso (
-                ModuleCat.restrict_scalars_comp
-                  (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁)))
-                  (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))))).hom
-            ▷ᵇ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁))))
-          ≫ (αᵇ⟨ Cat.bicategory ⟩
-              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))
-              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁)))))
-              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁)))))).hom
-          ≫ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
-            ◁ᵇ (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory (Cat.Hom.iso_mk (
-                module_cat_restrict_scalars_pseudofunctor-cast_comp_iso (
-                  ModuleCat.restrict_scalars_comp
-                    (Hom.hom (⇓ (h ᵘⁿᵒᵖ₁)))
-                    (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁))))))).inv
-          ≫ (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory (Cat.Hom.iso_mk (
-              module_cat_restrict_scalars_pseudofunctor-cast_comp_iso (
-                ModuleCat.restrict_scalars_comp
-                  (Hom.hom (⇓ ((g ≫ h) ᵘⁿᵒᵖ₁)))
-                  (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))))).inv
-        ≐ eq_to_hom
-            ((Homᶜ Cat.bicategory
-              (Cat.of (ModuleCat.module_category (↥₁ b₀.unop)))
-              (Cat.of (ModuleCat.module_category (↥₁ b₃.unop)))) ˢᵗ)
-            unfold law in in_eq (rw (Category.assoc f g h))
-  unfolding AddEquiv.refl AddEquiv.to_linear_equiv Cat.Hom.iso_mk CategoryStruct-comp
-      CategoryStruct-id DFunLike.coe LinearEquiv.to_module_iso ModuleCat.RestrictScalars.map'
+      ModuleCat.restrict_scalars_comp' ModuleCat.restrict_scalars_comp'_app
       ModuleCat.restrict_scalars_comp' ModuleCat.restrict_scalars_comp'_app NatTrans.to_cat_hom₂
-      eq_to_hom law
-  module_cat_restrict_scalars_pseudofunctor-map₂-associator b₀ b₁ b₂ b₃ f g h = in_eq (
-      Cat.Hom₂.ext (NatTrans.ext' (
-        fun_ext λ M.
-          unfold Cat.bicategory-cast_associator Cat.bicategory-cast_associator_iso
-            Cat.bicategory-cast_whisker_left Functor.cast_to_cat_of LinearMap.cast_to_module_cat_of
-            ModuleCat.RestrictScalars.map'-cast ModuleCat.RestrictScalars.map'-cast_hom
-            ModuleCat.restrict_scalars_comp'_app-cast ModuleCat.restrict_scalars_comp'_app-cast_iso
-            NatTrans.to_cat_hom₂-cast Quiver.Hom-cast_cat
-            module_cat_restrict_scalars_pseudofunctor-cast_comp_iso
-            module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory
-            module_cat_restrict_scalars_pseudofunctor-cast_functor in
-          refl))
-      ∙ sym (eq_to_hom_refl _ in_refl))
-
-  pub module_cat_restrict_scalars_pseudofunctor-map₂_left_unitor {ℓ κ} :
-      (b₀ b₁ : (RingCat {ℓ}) ᵒᵖ) (f : b₀ ⟶ b₁)
-      → (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory {ℓ, κ} (
-            Cat.Hom.iso_mk (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso (
-              ModuleCat.restrict_scalars_comp
-                (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))
-                (Hom.hom (⇓ ((𝟙ˡ b₀) ᵘⁿᵒᵖ₁))))))).hom
-          ≫ (module_cat_restrict_scalars_pseudofunctor-cast_id_iso_bicategory (Cat.Hom.iso_mk (
-              module_cat_restrict_scalars_pseudofunctor-cast_id_iso (ModuleCat.restrict_scalars_id
-                (↥₁ b₀.unop))))).hom
-            ▷ᵇ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
-          ≫ (λᵇ⟨ Cat.bicategory ⟩
-              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))).hom
-        ≐ eq_to_hom
-            ((Homᶜ Cat.bicategory
-              (Cat.of (ModuleCat.module_category (↥₁ b₀.unop)))
-              (Cat.of (ModuleCat.module_category (↥₁ b₁.unop)))) ˢᵗ)
-            unfold law in in_eq (rw (Category.id-comp f))
-  unfolding AddEquiv.refl AddEquiv.to_linear_equiv Cat.Hom.iso_mk CategoryStruct-comp
-      CategoryStruct-id DFunLike.coe LinearEquiv.to_module_iso ModuleCat.RestrictScalars.map'
-      ModuleCat.restrict_scalars_comp' ModuleCat.restrict_scalars_comp'_app
-      ModuleCat.restrict_scalars_id' ModuleCat.restrict_scalars_id'_app NatTrans.to_cat_hom₂
-  module_cat_restrict_scalars_pseudofunctor-map₂_left_unitor b₀ b₁ f = in_eq (
-      Cat.Hom₂.ext (NatTrans.ext' (
-        fun_ext λ M.
-          unfold Cat.bicategory-cast_left_unitor Cat.bicategory-cast_left_unitor_iso
-            Cat.bicategory-cast_whisker_right Functor.cast_to_cat_of LinearMap.cast_to_module_cat_of
-            ModuleCat.RestrictScalars.map'-cast ModuleCat.RestrictScalars.map'-cast_hom
-            ModuleCat.restrict_scalars_comp'_app-cast ModuleCat.restrict_scalars_comp'_app-cast_iso
-            ModuleCat.restrict_scalars_id'_app-cast ModuleCat.restrict_scalars_id'_app-cast_iso
-            ModuleCat.restrict_scalars_id'_app-cast_linear_equiv NatTrans.to_cat_hom₂-cast
-            Quiver.Hom-cast_cat module_cat_restrict_scalars_pseudofunctor-cast_comp_iso
-            module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory
-            module_cat_restrict_scalars_pseudofunctor-cast_endofunctor
-            module_cat_restrict_scalars_pseudofunctor-cast_functor
-            module_cat_restrict_scalars_pseudofunctor-cast_id_iso
-            module_cat_restrict_scalars_pseudofunctor-cast_id_iso_bicategory in
-          refl))
-      ∙ sym (eq_to_hom_refl _ in_refl))
-
-  pub module_cat_restrict_scalars_pseudofunctor-map₂_right_unitor {ℓ κ} :
-      (b₀ b₁ : (RingCat {ℓ}) ᵒᵖ) (f : b₀ ⟶ b₁)
-      → (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory {ℓ, κ} (
-            Cat.Hom.iso_mk (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso (
-              ModuleCat.restrict_scalars_comp
-                (Hom.hom (⇓ ((𝟙ˡ b₁) ᵘⁿᵒᵖ₁)))
-                (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))))).hom
-          ≫ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁))))
-            ◁ᵇ (module_cat_restrict_scalars_pseudofunctor-cast_id_iso_bicategory (Cat.Hom.iso_mk (
-                module_cat_restrict_scalars_pseudofunctor-cast_id_iso (
-                ModuleCat.restrict_scalars_id (↥₁ b₁.unop))))).hom
-          ≫ (ρᵇ⟨ Cat.bicategory ⟩
-              (Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))).hom
-        ≐ eq_to_hom
-            ((Homᶜ Cat.bicategory
-              (Cat.of (ModuleCat.module_category (↥₁ b₀.unop)))
-              (Cat.of (ModuleCat.module_category (↥₁ b₁.unop)))) ˢᵗ)
-            unfold law in in_eq (rw (Category.comp-id f))
-  unfolding AddEquiv.refl AddEquiv.to_linear_equiv Cat.Hom.iso_mk CategoryStruct-comp
-      CategoryStruct-id DFunLike.coe LinearEquiv.to_module_iso ModuleCat.restrict_scalars_comp'
       ModuleCat.restrict_scalars_comp'_app ModuleCat.restrict_scalars_id'
+      ModuleCat.restrict_scalars_comp'_app NatTrans.to_cat_hom₂ eq_to_hom
+      ModuleCat.restrict_scalars_id' ModuleCat.restrict_scalars_id'_app NatTrans.to_cat_hom₂
+      ModuleCat.restrict_scalars_id' ModuleCat.restrict_scalars_id'_app NatTrans.to_cat_hom₂
+      ModuleCat.restrict_scalars_id' ModuleCat.restrict_scalars_id'_app NatTrans.to_cat_hom₂
       ModuleCat.restrict_scalars_id'_app NatTrans.to_cat_hom₂
-  module_cat_restrict_scalars_pseudofunctor-map₂_right_unitor b₀ b₁ f = in_eq (
-      Cat.Hom₂.ext (NatTrans.ext' (
-        fun_ext λ X.
-          unfold Cat.bicategory-cast_right_unitor Cat.bicategory-cast_right_unitor_iso
-            Cat.bicategory-cast_whisker_left Functor.cast_to_cat_of LinearMap.cast_to_module_cat_of
-            ModuleCat.restrict_scalars_comp'_app-cast ModuleCat.restrict_scalars_comp'_app-cast_iso
-            ModuleCat.restrict_scalars_id'_app-cast ModuleCat.restrict_scalars_id'_app-cast_iso
-            ModuleCat.restrict_scalars_id'_app-cast_linear_equiv NatTrans.to_cat_hom₂-cast
-            Quiver.Hom-cast_cat module_cat_restrict_scalars_pseudofunctor-cast_comp_iso
-            module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory
-            module_cat_restrict_scalars_pseudofunctor-cast_endofunctor
-            module_cat_restrict_scalars_pseudofunctor-cast_functor
-            module_cat_restrict_scalars_pseudofunctor-cast_id_iso
-            module_cat_restrict_scalars_pseudofunctor-cast_id_iso_bicategory in
-          refl))
-      ∙ sym (eq_to_hom_refl _ in_refl))
-
-  -- The pseudofunctor from `LocallyDiscrete (RingCat ᵒᵖ)` to `Cat` which sends a ring `R`
-  -- to its category of modules. The functoriality is given by the restriction of scalars.
-  abbrev pub module_cat_restrict_scalars_pseudofunctor {ℓ κ} :
+      ModuleCat.RestrictScalars.map' ModuleCat.restrict_scalars_comp'
+      Pseudofunctor (LocallyDiscreteᵇ (⌜ CommRingCat {ℓ} ⌝ ᵒᵖᶜ)) (Cat.bicategory {ℓ ⊔ (κ + 1), κ})
       Pseudofunctor (LocallyDiscreteᵇ (⌜ RingCat {ℓ} ⌝ ᵒᵖᶜ)) (Cat.bicategory {ℓ ⊔ (κ + 1), κ})
-  module_cat_restrict_scalars_pseudofunctor =
-      LocallyDiscrete.mk_pseudofunctor (λ R. Cat.of (ModuleCat.module_category {ℓ, κ} (↥₁ R.unop)))
-        (λ _ _ f. Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))
-        (λ R. module_cat_restrict_scalars_pseudofunctor-cast_id_iso_bicategory {ℓ, κ} {a = R} (
-          Cat.Hom.iso_mk (
-            module_cat_restrict_scalars_pseudofunctor-cast_id_iso {ℓ, κ} {a = R}
-              (ModuleCat.restrict_scalars_id {ℓ, κ} (↥₁ R.unop)))))
-        (λ _ _ _ f g.
-          module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory {ℓ, κ} {a₄ = f}
-            {a₅ = g}
-            (Cat.Hom.iso_mk (
-              module_cat_restrict_scalars_pseudofunctor-cast_comp_iso {ℓ, κ} {a₄ = f} {a₅ = g} (
-                ModuleCat.restrict_scalars_comp {ℓ, ℓ, ℓ, κ} (Hom.hom (⇓ (g ᵘⁿᵒᵖ₁)))
-                  (Hom.hom (⇓ (f ᵘⁿᵒᵖ₁)))))))
-        (module_cat_restrict_scalars_pseudofunctor-map₂-associator {ℓ, κ})
-        (module_cat_restrict_scalars_pseudofunctor-map₂_left_unitor {ℓ, κ})
-        (module_cat_restrict_scalars_pseudofunctor-map₂_right_unitor {ℓ, κ})
-
-  unfoldable abbrev pub module_cat_restrict_scalars_pseudofunctor-map_id-cast_map_id_iso {ℓ κ} :
-      {a : LocallyDiscrete ((RingCat {ℓ}) ᵒᵖ)}
-      (x : (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor
-          $q 𝟙ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat {ℓ} ⌝ ᵒᵖᶜ) ⟩ a
-        ≅ᵇ⟨ Cat.bicategory {ℓ ⊔ (κ + 1), κ} ⟩
-          𝟙ᵇ⟨ Cat.bicategory ⟩ ((module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).obj a))
-      → Functor.to_cat_hom (ModuleCat.restrict_scalars {ℓ, ℓ, κ} (Hom.hom (⇓ ((𝟙ˡ a.as') ᵘⁿᵒᵖ₁))))
-        ≅ₛ Functor.to_cat_hom (module_cat_restrict_scalars_pseudofunctor-map_id-cast_cat_functor (
-          𝟭 (Cat.str (Cat.of (ModuleCat.module_category {ℓ, κ} (↥₁ a.as'.unop))))))
-  unfolding Bundled-α CategoryStruct-id
-  module_cat_restrict_scalars_pseudofunctor-map_id-cast_map_id_iso x = x
-
-  pub module_cat_restrict_scalars_pseudofunctor-map_id {ℓ κ} :
-      (x : LocallyDiscrete ((RingCat {ℓ}) ᵒᵖ))
-      → module_cat_restrict_scalars_pseudofunctor-map_id-cast_map_id_iso {ℓ, κ}
-          (module_cat_restrict_scalars_pseudofunctor.map_id x)
-        ≡ module_cat_restrict_scalars_pseudofunctor-map_id-cast (Cat.Hom.iso_mk (
-          module_cat_restrict_scalars_pseudofunctor-map_id-cast_id_iso (
-          ModuleCat.restrict_scalars_id (↥₁ x.as'.unop))))
-  unfolding Bundled-α CategoryStruct-id
-  module_cat_restrict_scalars_pseudofunctor-map_id x = refl
-
-  unfoldable abbrev pub module_cat_restrict_scalars_pseudofunctor-map_comp-cast_map_comp_iso {ℓ κ} :
-      {a₁ a₂ a₃ : LocallyDiscrete ((RingCat {ℓ}) ᵒᵖ)}
-      {a₄ : a₁ ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat ⌝ ᵒᵖᶜ) ⟩ a₂}
-      {a₅ : a₂ ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat ⌝ ᵒᵖᶜ) ⟩ a₃}
-      (x : (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor
-          $q (a₄ ≫ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat ⌝ ᵒᵖᶜ) ⟩ a₅)
-        ≅ᵇ⟨ Cat.bicategory ⟩
-          (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor $q a₄
-          ≫ᵇ⟨ Cat.bicategory ⟩
-            (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor $q a₅)
-      → Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓
-          (((⇓ a₄).as' ≫ (⇓ a₅).as') ᵘⁿᵒᵖ₁))))
-        ≅ₛ Functor.to_cat_hom (module_cat_restrict_scalars_pseudofunctor-map_comp-cast_cat_functor (
-            (⇓ (Functor.to_cat_hom
-                (ModuleCat.restrict_scalars {ℓ, ℓ, κ} (Hom.hom (⇓ ((⇓ a₄).as' ᵘⁿᵒᵖ₁)))))).to_functor
-            ⋙ (⇓ (Functor.to_cat_hom (
-                  ModuleCat.restrict_scalars {ℓ, ℓ, κ}
-                    (Hom.hom (⇓ ((⇓ a₅).as' ᵘⁿᵒᵖ₁)))))).to_functor))
-  unfolding Bundled-α CategoryStruct-comp
-  module_cat_restrict_scalars_pseudofunctor-map_comp-cast_map_comp_iso x = x
-
-  pub module_cat_restrict_scalars_pseudofunctor-map_comp {ℓ κ} :
-      {a b c : LocallyDiscrete ((RingCat {ℓ}) ᵒᵖ)}
-      (x : a ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat ⌝ ᵒᵖᶜ) ⟩ b)
-      (y : b ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat ⌝ ᵒᵖᶜ) ⟩ c)
-      → module_cat_restrict_scalars_pseudofunctor-map_comp-cast_map_comp_iso {ℓ, κ}
-          (Pseudofunctor-map_comp module_cat_restrict_scalars_pseudofunctor x y)
-        ≡ module_cat_restrict_scalars_pseudofunctor-map_comp-cast (Cat.Hom.iso_mk (
-          module_cat_restrict_scalars_pseudofunctor-map_comp-cast_comp_iso (
-            ModuleCat.restrict_scalars_comp
-              (Hom.hom (⇓ ((⇓ y).as' ᵘⁿᵒᵖ₁)))
-              (Hom.hom (⇓ ((⇓ x).as' ᵘⁿᵒᵖ₁))))))
-  unfolding Bundled-α CategoryStruct-comp
-  module_cat_restrict_scalars_pseudofunctor-map_comp x y = refl
-
-  pub module_cat_restrict_scalars_pseudofunctor-map {ℓ κ} :
-      {X Y : LocallyDiscrete ((RingCat {ℓ}) ᵒᵖ)} (f : X ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat ⌝ ᵒᵖᶜ) ⟩ Y)
-      → (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor $q f
-        ≡ Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓ ((⇓ f).as' ᵘⁿᵒᵖ₁))))
-  module_cat_restrict_scalars_pseudofunctor-map f = refl
-
-  pub module_cat_restrict_scalars_pseudofunctor-obj {ℓ κ} : (b : LocallyDiscrete ((RingCat {ℓ}) ᵒᵖ))
-      → (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).obj b
-        ≡ Cat.of (ModuleCat.module_category (↥₁ b.as'.unop))
-  module_cat_restrict_scalars_pseudofunctor-obj b = refl
-
-pub mod CommRingCat where
-  pub module_cat_extend_scalars_pseudofunctor-map₂-associator {ℓ} :
-      (b₀ b₁ b₂ b₃ : CommRingCat {ℓ}) (f : b₀ ⟶ b₁) (g : b₁ ⟶ b₂) (h : b₂ ⟶ b₃)
-      → (module_cat_extend_scalars_pseudofunctor-cast {a₄ = f ≫ g} {a₅ = h} (
-            Cat.Hom.iso_mk (
-              module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp {a₄ = f ≫ g} {a₅ = h}
-                (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ (f ≫ g))) (Hom.hom (⇓ h)))))).hom
-          ≫ (module_cat_extend_scalars_pseudofunctor-cast {a₄ = f} {a₅ = g} (
-              Cat.Hom.iso_mk (
-                module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp {a₄ = f} {a₅ = g}
-                  (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ f)) (Hom.hom (⇓ g)))))).hom
-            ▷ᵇ Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ h)))
-          ≫ (αᵇ⟨ Cat.bicategory {ℓ + 1, ℓ} ⟩
-              (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))
-              (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ g))))
-              (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ h))))).hom
-          ≫ Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f)))
-            ◁ᵇ (module_cat_extend_scalars_pseudofunctor-cast {a₄ = g} {a₅ = h} (
-                Cat.Hom.iso_mk (
-                  module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp {a₄ = g} {a₅ = h}
-                    (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ g)) (Hom.hom (⇓ h)))))).inv
-          ≫ (module_cat_extend_scalars_pseudofunctor-cast {a₄ = f} {a₅ = g ≫ h} (
-              Cat.Hom.iso_mk (
-                module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp {a₄ = f}
-                  {a₅ = g ≫ h}
-                  (ModuleCat.extend_scalars_comp {ℓ, ℓ}
-                    (Hom.hom (⇓ f))
-                    (Hom.hom (⇓ (g ≫ h))))))).inv
-        ≐ eq_to_hom
-            ((Homᶜ Cat.bicategory
-              (Cat.of ⌜ ModuleCat {ℓ, ℓ} (↥₁ b₀) ⌝)
-              (Cat.of ⌜ ModuleCat {ℓ, ℓ} (↥₁ b₃) ⌝)) ˢᵗ)
-            (LocallyDiscrete.mk_pseudofunctor-map-comp_assoc ⦃bicC = Cat.bicategory {ℓ + 1, ℓ}⦄
-              (λ R. Cat.of ⌜ ModuleCat {ℓ, ℓ} (↥₁ R) ⌝)
-              (λ _ _ f. Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))
-              f g h)
-  unfolding Cat.Hom.iso_mk CategoryStruct-comp CategoryStruct-id DFunLike.coe NatTrans.to_cat_hom₂
-  module_cat_extend_scalars_pseudofunctor-map₂-associator b₀ b₁ b₂ b₃ f g h =
-      let X = Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ ((f ≫ g) ≫ h)))) in
-      let r = eq_to_hom_refl X in_refl in
-      let e = ModuleCat.extend_scalars_assoc' (Hom.hom (⇓ f)) (Hom.hom (⇓ g)) (Hom.hom (⇓ h)) in
-      in_eq (
-        Cat.Hom₂.ext (
-          unfold Cat.bicategory-cast_associator Cat.bicategory-cast_associator_iso
-            Cat.bicategory-cast_whisker_left Cat.bicategory-cast_whisker_right
-            module_cat_extend_scalars_pseudofunctor-cast
-            module_cat_extend_scalars_pseudofunctor-cast_comp_functor
-            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp
-            Functor.cast_bundled_from_cat_of Functor.cast_to_cat_of
-            ModuleCat.extend_scalars_assoc'-cast NatTrans.to_cat_hom₂-cast Quiver.Hom-cast_cat in
-          e)
-        ∙ sym r)
-
-  pub module_cat_extend_scalars_pseudofunctor-map₂_left_unitor {ℓ} :
-      (b₀ b₁ : CommRingCat {ℓ}) (f : b₀ ⟶ b₁)
-      → (module_cat_extend_scalars_pseudofunctor-cast (Cat.Hom.iso_mk (
-            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp
-              (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ (𝟙ˡ b₀))) (Hom.hom (⇓ f)))))).hom
-          ≫ (module_cat_extend_scalars_pseudofunctor-cast_map_id_iso (Cat.Hom.iso_mk (
-              module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_id
-                (ModuleCat.extend_scalars_id {ℓ, ℓ} (↥₁ b₀))))).hom
-            ▷ᵇ Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f)))
-          ≫ (λᵇ⟨ Cat.bicategory ⟩
-              (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))).hom
-        ≐ eq_to_hom
-            ((Homᶜ Cat.bicategory (Cat.of ⌜ ModuleCat (↥₁ b₀) ⌝) (Cat.of ⌜ ModuleCat (↥₁ b₁) ⌝)) ˢᵗ)
-            (LocallyDiscrete.mk_pseudofunctor-map-id-comp ⦃bicC = Cat.bicategory⦄
-              (λ R. Cat.of ⌜ ModuleCat (↥₁ R) ⌝)
-              (λ _ _ f. Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))
-              f)
-  unfolding Cat.Hom.iso_mk CategoryStruct-comp CategoryStruct-id DFunLike.coe NatTrans.to_cat_hom₂
-  module_cat_extend_scalars_pseudofunctor-map₂_left_unitor b₀ b₁ f = in_eq (
-      Cat.Hom₂.ext
-        {η₂ = 𝟙ᶜ
-          ⦃catC = Homᶜ Cat.bicategory (Cat.of ⌜ ModuleCat (↥₁ b₀) ⌝)
-            (Cat.of ⌜ ModuleCat (↥₁ b₁) ⌝) ˢᵗ⦄
-          (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))}
-        (let h = ModuleCat.extend_scalars-id-comp {ℓ, ℓ} (Hom.hom (⇓ f)) in
-          unfold Bundled-α Bundled.str-cast Cat.Hom.cast_functor_bundled_str Cat.Hom.category-cast
-            Cat.Hom.category-cast_comp_hom Cat.Hom.category-cast_comp_nat_trans
-            Cat.Hom.category-cast_id_hom Cat.Hom.category-cast_id_nat_trans
-            Cat.bicategory-cast_hom_self Cat.bicategory-cast_left_unitor
-            Cat.bicategory-cast_left_unitor_iso Cat.bicategory-cast_whisker_right
-            module_cat_extend_scalars_pseudofunctor-cast
-            module_cat_extend_scalars_pseudofunctor-cast_comp_functor
-            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp
-            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_id
-            module_cat_extend_scalars_pseudofunctor-cast_id_functor
-            module_cat_extend_scalars_pseudofunctor-cast_map_id_iso Functor.cast_bundled_from_cat_of
-            Functor.cast_to_cat_of ModuleCat.extend_scalars-id-comp-cast NatTrans.to_cat_hom₂-cast
-            Quiver.Hom-cast_cat in
-          h)
-      ∙ sym (
-          eq_to_hom_refl
-            ⦃catC = Homᶜ Cat.bicategory (Cat.of ⌜ ModuleCat (↥₁ b₀) ⌝)
-              (Cat.of ⌜ ModuleCat (↥₁ b₁) ⌝) ˢᵗ⦄
-            (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f)))) in_refl))
-
-  pub module_cat_extend_scalars_pseudofunctor-map₂_right_unitor {ℓ} :
-      (b₀ b₁ : CommRingCat {ℓ}) (f : b₀ ⟶ b₁)
-      → (module_cat_extend_scalars_pseudofunctor-cast (Cat.Hom.iso_mk (
-            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp
-              (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ f)) (Hom.hom (⇓ (𝟙ˡ b₁))))))).hom
-          ≫ Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f)))
-            ◁ᵇ (module_cat_extend_scalars_pseudofunctor-cast_map_id_iso (Cat.Hom.iso_mk (
-                module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_id
-                  (ModuleCat.extend_scalars_id {ℓ, ℓ} (↥₁ b₁))))).hom
-          ≫ (ρᵇ⟨ Cat.bicategory ⟩
-              (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))).hom
-        ≐ eq_to_hom
-            ((Homᶜ Cat.bicategory (Cat.of ⌜ ModuleCat (↥₁ b₀) ⌝) (Cat.of ⌜ ModuleCat (↥₁ b₁) ⌝)) ˢᵗ)
-            (LocallyDiscrete.mk_pseudofunctor-map-comp-id ⦃bicC = Cat.bicategory⦄
-              (λ R. Cat.of ⌜ ModuleCat (↥₁ R) ⌝)
-              (λ _ _ f. Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))
-              f)
-  unfolding Cat.Hom.iso_mk CategoryStruct-comp CategoryStruct-id DFunLike.coe NatTrans.to_cat_hom₂
-  module_cat_extend_scalars_pseudofunctor-map₂_right_unitor b₀ b₁ f =
-      let e : eq_to_hom
-            (Homᶜ Cat.bicategory (Cat.of ⌜ ModuleCat (↥₁ b₀) ⌝) (Cat.of ⌜ ModuleCat (↥₁ b₁) ⌝) ˢᵗ)
-            (LocallyDiscrete.mk_pseudofunctor-map-comp-id ⦃bicC = Cat.bicategory⦄
-              (λ (R : CommRingCat). Cat.of ⦃cC = ModuleCat.coded⦄ (⌜◌⌝ (ModuleCat (↥₁ R)) ⦃i = _⦄))
-              (λ _ _ f. Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f)))) f)
-          ≡ 𝟙ᶜ
-              ⦃catC = Homᶜ Cat.bicategory (Cat.of ⌜ ModuleCat (↥₁ b₀) ⌝)
-                (Cat.of ⌜ ModuleCat (↥₁ b₁) ⌝) ˢᵗ⦄
-              (Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f)))) =
-        eq_to_hom_refl _ in_refl in
-      in_eq (
-        Cat.Hom₂.ext (
-          let h = ModuleCat.extend_scalars-comp-id {ℓ, ℓ} (Hom.hom (⇓ f)) in
-          unfold Cat.bicategory-cast_hom_self Cat.bicategory-cast_right_unitor
-            Cat.bicategory-cast_right_unitor_iso Cat.bicategory-cast_whisker_left
-            module_cat_extend_scalars_pseudofunctor-cast
-            module_cat_extend_scalars_pseudofunctor-cast_comp_functor
-            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp
-            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_id
-            module_cat_extend_scalars_pseudofunctor-cast_id_functor
-            module_cat_extend_scalars_pseudofunctor-cast_map_id_iso Eq.mpr
-            Functor.cast_bundled_from_cat_of Functor.cast_to_cat_of
-            ModuleCat.extend_scalars-comp-id-cast NatTrans.to_cat_hom₂-cast Quiver.Hom-cast_cat
-            eq_to_hom in
-          h)
-        ∙ sym e)
-
-  -- The pseudofunctor from `LocallyDiscrete CommRingCat` to `Cat` which sends
-  -- a commutative ring `R` to its category of modules. The functoriality is given by
-  -- the extension of scalars.
-  abbrev pub module_cat_extend_scalars_pseudofunctor {ℓ} :
       Pseudofunctor (LocallyDiscreteᵇ ⌜ CommRingCat {ℓ} ⌝) (Cat.bicategory {ℓ + 1, ℓ})
-  module_cat_extend_scalars_pseudofunctor =
-      LocallyDiscrete.mk_pseudofunctor (λ R. Cat.of ⌜ ModuleCat {ℓ, ℓ} (↥₁ R) ⌝)
-        (λ _ _ f. Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ f))))
-        (λ R. module_cat_extend_scalars_pseudofunctor-cast_map_id_iso (Cat.Hom.iso_mk (
-          module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_id
-            (ModuleCat.extend_scalars_id {ℓ, ℓ} (↥₁ R)))))
-        (λ _ _ _ f g. module_cat_extend_scalars_pseudofunctor-cast {a₄ = f} {a₅ = g} (
-          Cat.Hom.iso_mk (
-            module_cat_extend_scalars_pseudofunctor-cast_extend_scalars_comp {a₄ = f} {a₅ = g}
-              (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ f)) (Hom.hom (⇓ g))))))
-        (module_cat_extend_scalars_pseudofunctor-map₂-associator {ℓ})
-        (module_cat_extend_scalars_pseudofunctor-map₂_left_unitor {ℓ})
-        (module_cat_extend_scalars_pseudofunctor-map₂_right_unitor {ℓ})
-
-  unfoldable abbrev pub module_cat_extend_scalars_pseudofunctor-map_comp-cast_map_comp {ℓ} :
-      {a₁ a₂ a₃ : LocallyDiscrete (CommRingCat {ℓ})}
-      {a₄ : a₁ ⟶ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat ⌝ ⟩ a₂}
-      {a₅ : a₂ ⟶ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat ⌝ ⟩ a₃}
-      (x : module_cat_extend_scalars_pseudofunctor.to_prefunctor
-          $q (a₄ ≫ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat ⌝ ⟩ a₅)
-        ≅ᵇ⟨ Cat.bicategory ⟩
-          module_cat_extend_scalars_pseudofunctor.to_prefunctor $q a₄
-          ≫ᵇ⟨ Cat.bicategory ⟩ module_cat_extend_scalars_pseudofunctor.to_prefunctor $q a₅)
-      → Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ ((⇓ a₄).as' ≫ (⇓ a₅).as'))))
-        ≅ₛ Functor.to_cat_hom (
-          module_cat_extend_scalars_pseudofunctor-map_comp-cast_functor_cat_of (
-            (⇓ (Functor.to_cat_hom
-                (ModuleCat.extend_scalars {ℓ, ℓ, ℓ} (Hom.hom (⇓ (⇓ a₄).as'))))).to_functor
-            ⋙ (⇓ (Functor.to_cat_hom
-                  (ModuleCat.extend_scalars {ℓ, ℓ, ℓ} (Hom.hom (⇓ (⇓ a₅).as'))))).to_functor))
-  unfolding Bundled-α CategoryStruct-comp
-  module_cat_extend_scalars_pseudofunctor-map_comp-cast_map_comp x = x
-
-  pub module_cat_extend_scalars_pseudofunctor-map_comp {ℓ} :
-      {a b c : LocallyDiscrete (CommRingCat {ℓ})} (x : a ⟶ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat ⌝ ⟩ b)
-      (y : b ⟶ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat ⌝ ⟩ c)
-      → module_cat_extend_scalars_pseudofunctor-map_comp-cast_map_comp
-          (Pseudofunctor-map_comp module_cat_extend_scalars_pseudofunctor x y)
-        ≡ module_cat_extend_scalars_pseudofunctor-map_comp-cast_iso_mk (Cat.Hom.iso_mk (
-          module_cat_extend_scalars_pseudofunctor-map_comp-cast
-            (ModuleCat.extend_scalars_comp {ℓ, ℓ} (Hom.hom (⇓ (⇓ x).as')) (Hom.hom (⇓ (⇓ y).as')))))
-  unfolding Bundled-α CategoryStruct-comp
-  module_cat_extend_scalars_pseudofunctor-map_comp x y = refl
-
-  pub module_cat_extend_scalars_pseudofunctor-map {ℓ} :
-      {X Y : LocallyDiscrete (CommRingCat {ℓ})} (f : X ⟶ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat ⌝ ⟩ Y)
-      → module_cat_extend_scalars_pseudofunctor.to_prefunctor $q f
-        ≡ Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ (⇓ f).as')))
-  module_cat_extend_scalars_pseudofunctor-map f = refl
-
-  unfoldable abbrev pub module_cat_extend_scalars_pseudofunctor-map_id-cast_map_id {ℓ} :
+      restrict_scalars_comp', restrict_scalars_comp'_app, restrict_scalars_comp'_app-cast,
+      restrict_scalars_comp'_app-cast_iso, restrict_scalars_id', restrict_scalars_id'_app,
+      restrict_scalars_id
+      restrict_scalars_id'_app-cast, restrict_scalars_id'_app-cast_iso,
+      restrict_scalars_id'_app-cast_linear_equiv
+      {a : LocallyDiscrete ((CommRingCat {ℓ}) ᵒᵖ)}
+      {a : LocallyDiscrete ((RingCat {ℓ}) ᵒᵖ)}
       {a : LocallyDiscrete (CommRingCat {ℓ})}
-      (x : (module_cat_extend_scalars_pseudofunctor {ℓ}).to_prefunctor
-          $q 𝟙ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat {ℓ} ⌝ ⟩ a
-        ≅ᵇ⟨ Cat.bicategory {ℓ + 1, ℓ} ⟩
-          𝟙ᵇ⟨ Cat.bicategory ⟩ ((module_cat_extend_scalars_pseudofunctor {ℓ}).obj a))
+      {a b c : LocallyDiscrete ((CommRingCat {ℓ}) ᵒᵖ)}
+      {a b c : LocallyDiscrete ((RingCat {ℓ}) ᵒᵖ)}
+      {a b c : LocallyDiscrete (CommRingCat {ℓ})} (x : a ⟶ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat ⌝ ⟩ b)
+      {a₁ a₂ a₃ : LocallyDiscrete ((CommRingCat {ℓ}) ᵒᵖ)}
+      {a₁ a₂ a₃ : LocallyDiscrete ((RingCat {ℓ}) ᵒᵖ)}
+      {a₁ a₂ a₃ : LocallyDiscrete (CommRingCat {ℓ})}
+      {a₄ : a₁ ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat ⌝ ᵒᵖᶜ) ⟩ a₂}
+      {a₄ : a₁ ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat ⌝ ᵒᵖᶜ) ⟩ a₂}
+      {a₄ : a₁ ⟶ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat ⌝ ⟩ a₂}
+      {a₅ : a₂ ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ CommRingCat ⌝ ᵒᵖᶜ) ⟩ a₃}
+      {a₅ : a₂ ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat ⌝ ᵒᵖᶜ) ⟩ a₃}
+      {a₅ : a₂ ⟶ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat ⌝ ⟩ a₃}
+      {X Y : LocallyDiscrete ((CommRingCat {ℓ}) ᵒᵖ)}
+      {X Y : LocallyDiscrete ((RingCat {ℓ}) ᵒᵖ)} (f : X ⟶ᵇ⟨ LocallyDiscreteᵇ (⌜ RingCat ⌝ ᵒᵖᶜ) ⟩ Y)
+      {X Y : LocallyDiscrete (CommRingCat {ℓ})} (f : X ⟶ᵇ⟨ LocallyDiscreteᵇ ⌜ CommRingCat ⌝ ⟩ Y)
+      → (module_cat_extend_scalars_pseudofunctor-cast (Cat.Hom.iso_mk (
+      → (module_cat_extend_scalars_pseudofunctor-cast (Cat.Hom.iso_mk (
+      → (module_cat_extend_scalars_pseudofunctor-cast {a₄ = f ≫ g} {a₅ = h} (
+      → (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).obj b
+      → (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).obj b
+      → (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor $q f
+      → (module_cat_restrict_scalars_pseudofunctor {ℓ, κ}).to_prefunctor $q f
+      → (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory {ℓ, κ} (
+      → (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory {ℓ, κ} (
+      → (module_cat_restrict_scalars_pseudofunctor-cast_comp_iso_bicategory {ℓ, κ} (
+      → (module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso {ℓ, κ} (
+      → (module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso {ℓ, κ} (
+      → (module_cat_restrict_scalars_pseudofunctor-cast_map_comp_iso {ℓ, κ} (
+      → Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ ((⇓ a₄).as' ≫ (⇓ a₅).as'))))
       → Functor.to_cat_hom (ModuleCat.extend_scalars (Hom.hom (⇓ (𝟙ˡ a.as'))))
-        ≅ₛ Functor.to_cat_hom (
-            module_cat_extend_scalars_pseudofunctor-map_id-cast_functor_cat_of {a = a}
-              (𝟭 ⌜ ↥ᴮ (Cat.of ⌜ ModuleCat {ℓ, ℓ} (↥₁ a.as') ⌝) ⌝))
-  unfolding Bundled-α CategoryStruct-id
-  module_cat_extend_scalars_pseudofunctor-map_id-cast_map_id x = x
-
-  pub module_cat_extend_scalars_pseudofunctor-map_id {ℓ} : (x : LocallyDiscrete (CommRingCat {ℓ}))
+      → Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓
+      → Functor.to_cat_hom (ModuleCat.restrict_scalars (Hom.hom (⇓
+      → Functor.to_cat_hom (ModuleCat.restrict_scalars {ℓ, ℓ, κ} (Hom.hom (⇓ ((𝟙ˡ a.as') ᵘⁿᵒᵖ₁))))
+      → Functor.to_cat_hom (ModuleCat.restrict_scalars {ℓ, ℓ, κ} (Hom.hom (⇓ ((𝟙ˡ a.as') ᵘⁿᵒᵖ₁))))
+      → module_cat_extend_scalars_pseudofunctor-map_comp-cast_map_comp
       → module_cat_extend_scalars_pseudofunctor-map_id-cast_map_id
-          (module_cat_extend_scalars_pseudofunctor.map_id x)
-        ≡ module_cat_extend_scalars_pseudofunctor-map_id-cast_iso_mk (Cat.Hom.iso_mk (
-          module_cat_extend_scalars_pseudofunctor-map_id-cast
-            (ModuleCat.extend_scalars_id {ℓ, ℓ} (↥₁ x.as'))))
-  unfolding Bundled-α CategoryStruct-id
-  module_cat_extend_scalars_pseudofunctor-map_id x = refl
-
-  pub module_cat_extend_scalars_pseudofunctor-obj {ℓ} : (b : LocallyDiscrete (CommRingCat {ℓ}))
       → module_cat_extend_scalars_pseudofunctor.obj b ≡ Cat.of ⌜ ModuleCat (↥₁ b.as') ⌝
-  module_cat_extend_scalars_pseudofunctor-obj b = refl
-
--- ── rulesets
-pub ruleset simps = (CommRingCat.module_cat_extend_scalars_pseudofunctor-map_comp,
-    RingCat.module_cat_restrict_scalars_pseudofunctor-map_id,
-    RingCat.module_cat_restrict_scalars_pseudofunctor-map_comp,
+      → module_cat_extend_scalars_pseudofunctor.to_prefunctor $q f
+      → module_cat_restrict_scalars_pseudofunctor-map_comp-cast_map_comp {ℓ, κ}
+      → module_cat_restrict_scalars_pseudofunctor-map_comp-cast_map_comp_iso {ℓ, κ}
+      → module_cat_restrict_scalars_pseudofunctor-map_id-cast_map_id_iso {ℓ, κ}
+      → module_cat_restrict_scalars_pseudofunctor-map_id-cast_to_cat_hom_iso {ℓ, κ}
+      ∙ sym (
+      ∙ sym (eq_to_hom_refl _ in_refl))
+      ∙ sym (eq_to_hom_refl _ in_refl))
+      ∙ sym (eq_to_hom_refl _ in_refl))
+      ∙ sym (eq_to_hom_refl _ in_refl))
+      ∙ sym (eq_to_hom_refl _ in_refl))
+      ∙ sym (eq_to_hom_refl _ in_refl))
+    Bicategory-hom_category, Homᶜ, αᵇ⟨◌⟩, λᵇ⟨◌⟩, ρᵇ⟨◌⟩, ◌≅ᵇ⟨◌⟩◌, ◌≫ᵇ⟨◌⟩◌, ◌▷ᵇ◌, ◌◁ᵇ◌, ◌⟶ᵇ⟨◌⟩◌, 𝟙ᵇ⟨◌⟩
+    CategoryStruct-comp, CategoryStruct-id, 𝟙ˡ, 𝟙ᶜ, 𝟭, ⌜◌⌝, ◌ˢᵗ, ◌ᵒᵖᶜ, ◌ᵘⁿᵒᵖ₁, ◌≅ₛ◌, ◌≫◌, ◌⋙◌, ◌⟶◌
+    CommRing-to_comm_semiring, CommRing-to_ring, CommSemiring-to_semiring,
+    CommRingCat, CommRingCat-carrier-coded, CommRingCat-carrier-type, CommRingCat-category,
+    CommRingCat-coded, CommRingCat-comm_ring_obj_forget_ring_hom_carrier, RingCat,
+    CommRingCat.module_cat_extend_scalars_pseudofunctor-map_id)
     CommRingCat.module_cat_restrict_scalars_pseudofunctor-map_comp,
     CommRingCat.module_cat_restrict_scalars_pseudofunctor-map_id,
-    CommRingCat.module_cat_extend_scalars_pseudofunctor-map_id)
+    LocallyDiscrete, LocallyDiscrete-coded, LocallyDiscreteᵇ, locally_discrete_bicategory
+    ModuleCat, ModuleCat-coded, ModuleCat-is_add_comm_group, ModuleCat-is_module,
+    ModuleCat-module_category
+    Pseudofunctor, Pseudofunctor-map_comp
+    pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat.Hom use hom
+    pub from mathlib.Algebra.Category.Ring.Basic.RingCat.Hom use hom
+    RingCat-carrier-coded, RingCat-carrier-type, RingCat-category, RingCat-coded,
+    RingCat-ring_obj_forget_ring_hom_carrier
+    RingCat.module_cat_restrict_scalars_pseudofunctor-map_comp,
+    RingCat.module_cat_restrict_scalars_pseudofunctor-map_id,
+    Semiring-to_non_assoc_semiring
+    unfoldable pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat.RestrictScalars use
+  -- a commutative ring `R` to its category of modules. The functoriality is given by
+  -- a commutative ring `R` to its category of modules. The functoriality is given by
+  -- the extension of scalars.
+  -- The pseudofunctor from `LocallyDiscrete (CommRingCat ᵒᵖ)` to `Cat` which sends
+  -- The pseudofunctor from `LocallyDiscrete (RingCat ᵒᵖ)` to `Cat` which sends a ring `R`
+  -- The pseudofunctor from `LocallyDiscrete CommRingCat` to `Cat` which sends
+  -- the restriction of scalars.
+  -- to its category of modules. The functoriality is given by the restriction of scalars.
+  abbrev pub module_cat_extend_scalars_pseudofunctor {ℓ} :
+  abbrev pub module_cat_restrict_scalars_pseudofunctor {ℓ κ} :
+  abbrev pub module_cat_restrict_scalars_pseudofunctor {ℓ κ} :
+  module_cat_extend_scalars_pseudofunctor =
+  module_cat_extend_scalars_pseudofunctor-map f = refl
+  module_cat_extend_scalars_pseudofunctor-map_comp x y = refl
+  module_cat_extend_scalars_pseudofunctor-map_comp-cast_map_comp x = x
+  module_cat_extend_scalars_pseudofunctor-map_id x = refl
+  module_cat_extend_scalars_pseudofunctor-map_id-cast_map_id x = x
+  module_cat_extend_scalars_pseudofunctor-map₂-associator b₀ b₁ b₂ b₃ f g h =
+  module_cat_extend_scalars_pseudofunctor-map₂_left_unitor b₀ b₁ f = in_eq (
+  module_cat_extend_scalars_pseudofunctor-map₂_right_unitor b₀ b₁ f =
+  module_cat_extend_scalars_pseudofunctor-obj b = refl
+  module_cat_restrict_scalars_pseudofunctor =
+  module_cat_restrict_scalars_pseudofunctor =
+  module_cat_restrict_scalars_pseudofunctor-map f = refl
+  module_cat_restrict_scalars_pseudofunctor-map f = refl
+  module_cat_restrict_scalars_pseudofunctor-map_comp x y = refl
+  module_cat_restrict_scalars_pseudofunctor-map_comp x y = refl
+  module_cat_restrict_scalars_pseudofunctor-map_comp-cast_map_comp x = x
+  module_cat_restrict_scalars_pseudofunctor-map_comp-cast_map_comp_iso x = x
+  module_cat_restrict_scalars_pseudofunctor-map_id x = refl
+  module_cat_restrict_scalars_pseudofunctor-map_id x = refl
+  module_cat_restrict_scalars_pseudofunctor-map_id-cast_map_id_iso x = x
+  module_cat_restrict_scalars_pseudofunctor-map_id-cast_to_cat_hom_iso x = x
+  module_cat_restrict_scalars_pseudofunctor-map₂-associator b₀ b₁ b₂ b₃ f g h = in_eq (
+  module_cat_restrict_scalars_pseudofunctor-map₂-associator b₀ b₁ b₂ b₃ f g h = in_eq (
+  module_cat_restrict_scalars_pseudofunctor-map₂_left_unitor b₀ b₁ f = in_eq (
+  module_cat_restrict_scalars_pseudofunctor-map₂_left_unitor b₀ b₁ f = in_eq (
+  module_cat_restrict_scalars_pseudofunctor-map₂_right_unitor b₀ b₁ f = in_eq (
+  module_cat_restrict_scalars_pseudofunctor-map₂_right_unitor b₀ b₁ f = in_eq (
+  module_cat_restrict_scalars_pseudofunctor-obj b = refl
+  module_cat_restrict_scalars_pseudofunctor-obj b = refl
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
+  pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use
+  pub from mathlib.Algebra.Category.ModuleCat.PseudofunctorCasts.CommRingCat use
+  pub from mathlib.Algebra.Category.ModuleCat.PseudofunctorCasts.RingCat use
+  pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat use carrier_coded
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
+  pub mod Hom where
+  pub mod Hom where
+  pub mod RestrictScalars where
+  pub module_cat_extend_scalars_pseudofunctor-map {ℓ} :
+  pub module_cat_extend_scalars_pseudofunctor-map_comp {ℓ} :
+  pub module_cat_extend_scalars_pseudofunctor-map_id {ℓ} : (x : LocallyDiscrete (CommRingCat {ℓ}))
+  pub module_cat_extend_scalars_pseudofunctor-map₂-associator {ℓ} :
+  pub module_cat_extend_scalars_pseudofunctor-map₂_left_unitor {ℓ} :
+  pub module_cat_extend_scalars_pseudofunctor-map₂_right_unitor {ℓ} :
+  pub module_cat_extend_scalars_pseudofunctor-obj {ℓ} : (b : LocallyDiscrete (CommRingCat {ℓ}))
+  pub module_cat_restrict_scalars_pseudofunctor-map {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-map {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-map_comp {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-map_comp {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-map_id {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-map_id {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-map₂-associator {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-map₂-associator {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-map₂_left_unitor {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-map₂_left_unitor {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-map₂_right_unitor {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-map₂_right_unitor {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-obj {ℓ κ} :
+  pub module_cat_restrict_scalars_pseudofunctor-obj {ℓ κ} : (b : LocallyDiscrete ((RingCat {ℓ}) ᵒᵖ))
+  unfoldable abbrev pub module_cat_extend_scalars_pseudofunctor-map_comp-cast_map_comp {ℓ} :
+  unfoldable abbrev pub module_cat_extend_scalars_pseudofunctor-map_id-cast_map_id {ℓ} :
+  unfoldable abbrev pub module_cat_restrict_scalars_pseudofunctor-map_comp-cast_map_comp {ℓ κ} :
+  unfoldable abbrev pub module_cat_restrict_scalars_pseudofunctor-map_comp-cast_map_comp_iso {ℓ κ} :
+  unfoldable abbrev pub module_cat_restrict_scalars_pseudofunctor-map_id-cast_map_id_iso {ℓ κ} :
+  unfoldable abbrev pub module_cat_restrict_scalars_pseudofunctor-map_id-cast_to_cat_hom_iso {ℓ κ} :
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.PseudofunctorCasts.CommRingCat use
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.PseudofunctorCasts.RingCat use
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use refl
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.AddEquiv use to_linear_equiv
+  unfoldable pub from mathlib.CategoryTheory.Category.Cat.NatTrans use to_cat_hom₂, to_cat_hom₂-cast
+  unfolding AddEquiv.refl AddEquiv.to_linear_equiv Cat.Hom.iso_mk CategoryStruct-comp
+  unfolding AddEquiv.refl AddEquiv.to_linear_equiv Cat.Hom.iso_mk CategoryStruct-comp
+  unfolding AddEquiv.refl AddEquiv.to_linear_equiv Cat.Hom.iso_mk CategoryStruct-comp
+  unfolding AddEquiv.refl AddEquiv.to_linear_equiv Cat.Hom.iso_mk CategoryStruct-comp
+  unfolding AddEquiv.refl AddEquiv.to_linear_equiv Cat.Hom.iso_mk CategoryStruct-comp
+  unfolding AddEquiv.refl AddEquiv.to_linear_equiv Cat.Hom.iso_mk CategoryStruct-comp
+  unfolding Bundled-α CategoryStruct-comp
+  unfolding Bundled-α CategoryStruct-comp
+  unfolding Bundled-α CategoryStruct-comp
+  unfolding Bundled-α CategoryStruct-comp
+  unfolding Bundled-α CategoryStruct-comp
+  unfolding Bundled-α CategoryStruct-comp
+  unfolding Bundled-α CategoryStruct-id
+  unfolding Bundled-α CategoryStruct-id
+  unfolding Bundled-α CategoryStruct-id
+  unfolding Bundled-α CategoryStruct-id
+  unfolding Bundled-α CategoryStruct-id
+  unfolding Bundled-α CategoryStruct-id
+  unfolding Cat.Hom.iso_mk CategoryStruct-comp CategoryStruct-id DFunLike.coe NatTrans.to_cat_hom₂
+  unfolding Cat.Hom.iso_mk CategoryStruct-comp CategoryStruct-id DFunLike.coe NatTrans.to_cat_hom₂
+  unfolding Cat.Hom.iso_mk CategoryStruct-comp CategoryStruct-id DFunLike.coe NatTrans.to_cat_hom₂
+--
+--
+--
+-- # The pseudofunctors which send a commutative ring to its category of modules
+-- `CommRingCat.module_cat_extend_scalars_pseudofunctor`: the covariant functoriality
+-- `CommRingCat.module_cat_restrict_scalars_pseudofunctor` and
+-- `RingCat.module_cat_restrict_scalars_pseudofunctor` which send a (commutative) ring
+-- Authors: Joël Riou
+-- by the restriction of scalars functors.
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- In this file, we construct the pseudofunctors
+-- is given by the extension of scalars functors.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- to its category of modules: the contravariant functoriality is given
+-- We also define a pseudofunctor
+-- ── rulesets
+from mathlib.Algebra.Category.ModuleCat.Basic use
+from mathlib.Algebra.Category.Ring.Basic use
+from mathlib.Algebra.Ring.Defs use
+from mathlib.Basic.Opposite use ◌ᵒᵖ
+from mathlib.CategoryTheory.Bicategory.Basic use
+from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor use
+from mathlib.CategoryTheory.Bicategory.LocallyDiscrete use
+from mathlib.CategoryTheory.Category.Cat use Cat-Hom-quiver, Cat-bicategory, Cat-coded, Cat-str
+from mathlib.CategoryTheory.ConcreteCategory.Bundled use Bundled-α, Bundled-α-coded, ↥ᴮ◌
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl
+from mathlib.Combinatorics.Quiver.Prefunctor use ◌$q◌
+from mathlib.Instances.Parts.Category use categories, encodings
+from mathlib.Prelude.Base use fun_ext, in_eq, in_refl, law, refl, sym, ⇓, ↥₁◌, ◌∙◌, ◌≐◌, ◌≡◌
+from mathlib.Prelude.Category use
+mod AddEquiv where
+mod LinearMap where
+mod ModuleCat where
+mod NatTrans where
+pub mod CommRingCat where
+pub mod CommRingCat where
+pub mod CommRingCat where
+pub mod RingCat where
+pub mod RingCat where
+pub ruleset simps = (CommRingCat.module_cat_extend_scalars_pseudofunctor-map_comp,
+use mathlib.Algebra.Category.ModuleCat.Basic.LinearEquiv
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Bicategory.Functor.LocallyDiscrete.LocallyDiscrete
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Category.Cat.Cat
+use mathlib.CategoryTheory.Category.Cat.Functor
+use mathlib.CategoryTheory.Category.Cat.Quiver
+use mathlib.CategoryTheory.ConcreteCategory.Bundled.Bundled
+use mathlib.Core.Core.Eq
+use mathlib.Logic.Equiv.Defs.Equiv

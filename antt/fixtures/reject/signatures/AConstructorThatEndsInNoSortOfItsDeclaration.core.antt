@@ -1,11 +1,11 @@
--- expect: reject [Parse] D
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+
+
+  c : ℕ
+  zero : ℕ
 -- A constructor's type ends in a sort of its own declaration (docs/kernel/signatures.md, the grammar's `ConTy`). ℕ is a sort of
 -- another.
-
-data ℕ : Type 0 where
-  zero : ℕ
-
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [Parse] D
+-- SPDX-License-Identifier: Apache-2.0
 data D : Type 0 where
-  c : ℕ
+data ℕ : Type 0 where

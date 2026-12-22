@@ -1,8 +1,104 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          (function_at replace_id [ concrete_of T, glue ])
+          (row_of (replace_contract κ T))
+          λ z. fown T z.0 v ⋆ ftracks g.0 z.1
+          λ z. fstreams P (g.0 ++ [ z.0 ]) g.1 false)
+        fsome ((next : ℕ) × (present (int_type u8) (a_byte next) ≡ v))
+        fsome ((result new : Model) × (result ≡ g.1) × (new ≡ g.2))
+      ((consumed produced : List ℕ) × ((next : ℕ) → P (consumed ++ [ next ]) produced)) (λ _. [])
+      ((consumed produced : List ℕ) × (next : ℕ) × P consumed (produced ++ [ next ]))
+      (P : Always) → StreamsDeclares (function_at write_id []) (row_of (write_contract P))
+      (λ _. []) (λ g. fpoints c whole g.0 g.1) λ g v. fgiven (g.1 ≡ v) (fpoints c whole g.0 g.2)
+      (λ _. safety) (λ _. []) (λ g. fstreams P g.0 g.1 false)
+      (λ _. κ) (λ g. fown (Mut κ T) (mut g.0 g.1) (ptr g.3) ⋆ fown T g.2 g.4)
+      (λ g. [ a_byte g.2 ]) (λ _. safety) (λ _. []) (λ g. fstreams P g.0 g.1 false)
+      (ℕ × (old value : Model) × Pointer × Value) (λ g. [ ptr g.3, g.4 ]) (λ _. any_caller at_once)
+      λ g _. fstreams P g.0 (g.1 ++ [ g.2 ]) false
+      λ g v.
+      λ g v. feither (fgiven (absent (int_type u8) ≡ v) (fstreams P g.0 g.1 true)) (
+      → CoreDeclares
+      → CoreDeclares (function_at replace_id [ c, glue ]) (row_of (raw_replace_contract c needs))
+    contract [ int_type u8 ] unit_type
+    contract [ reference, c ] c (Pointer × Value × Value) (λ g. [ ptr g.0, g.2 ]) (λ _. needs)
+    contract [ reference, concrete_of T ] (concrete_of T)
+    contract [] (maybe_of (int_type u8))
+    fsome (Transcript P consumed produced has_ended) λ z. ftrace (standard_streams P) z.events
+    → AreStandard (events ++ [ last ])
+    → AreStandard events
+    → IsStandard last
+  Allowed = λ events. AreStandard events × P (received events) (sent events);
+  files = [ 0, 1 ];
+  pub allowed : P consumed produced
+  pub ended : has_ended ≡ true → InputEnded events
+  pub events : List Event
+  pub standard : AreStandard events
+  pub was_read : received events ≡ consumed
+  pub was_written : sent events ≡ produced
+  raw_replace_declared : (c glue : Concrete) (needs : Needs)
+  read_declared : (P : Always) → StreamsDeclares (function_at read_id []) (row_of (read_contract P))
+  replace_declared : (κ : Lifetime) (T : Name) (glue : Concrete)
+  write_declared :
+-- ---- `read` and `write`, under a relation between the input and the output that always holds
+-- ---- `replace`
+-- Copyright 2026 Anthropic PBC
+-- Every function of the queue program claims only safety, on any thread that owes nothing.
+-- fn replace<'κ, T>(place: &'κ mut T, value: T) -> T ensures { result ≡ place.old ∧ place.new ≡ value }
+-- It makes no call, and doesn't abort.
+-- It reads file 0 or writes file 1.
+-- SPDX-License-Identifier: Apache-2.0
+-- The caller picks the reference's name, the two models, and the arguments.
 -- The contracts of core's `replace`, `read` and `write`.
-mod CoreInterface {𝓁} where
+-- The same function on a bare place. The caller picks the address, the old value and the new.
+-- These two are a crate of their own, since only they ask anything of the platform.
+a_byte n = int u8 (pos n)
+abbrev pub a_byte : ℕ → Value
+abbrev pub absent : Concrete → Value
+abbrev pub Always : Type 1
+abbrev pub AreStandard : List Event → Type 0
+abbrev pub at_once : Fold
+abbrev pub core_exports : Exports
+abbrev pub fstreams : Always → (consumed produced : List ℕ) (has_ended : Bool) → Formula
+abbrev pub function_at : (id : ℕ) → List Concrete → Callee
+abbrev pub IsStandard : Event → Type 0
+abbrev pub maybe_of : Concrete → Concrete
+abbrev pub present : Concrete → Value → Value
+abbrev pub raw_replace_contract : Concrete → Needs → Contract
+abbrev pub read_contract : Always → Contract
+abbrev pub replace_contract : Lifetime → Name → Contract
+abbrev pub safety : Needs
+abbrev pub standard_streams : Always → FileProtocol
+abbrev pub streams_exports : Exports
+abbrev pub write_contract : Always → Contract
+absent c = aggregate (maybe_of c) 0 no_values
+Always = (consumed produced : List ℕ) → Type 0
+AreStandard (event ∷ rest) = IsStandard event × AreStandard rest
+AreStandard [] = Unit {0}
+at_once = record (total_fold no_calls) { may_abort = false }
+core_exports = record no_exports { specs = one_triple_each CoreDeclares }
 from Prim.Native.Nat use ℕ
 from RattleAssertions.Shares use whole
 from RattleContracts.Crate {𝓁} use Exports, no_exports
@@ -34,123 +130,27 @@ from RattleTriples.Measure use no_calls
 from std.Bool use Bool, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ◌≡◌
-
-abbrev pub function_at : (id : ℕ) → List Concrete → Callee
+fstreams P consumed produced has_ended =
 function_at id generic_args = record { id = id; generic_args = generic_args }
-
--- Every function of the queue program claims only safety, on any thread that owes nothing.
-abbrev pub safety : Needs
-safety = any_caller partial_fold
-
-abbrev pub a_byte : ℕ → Value
-a_byte n = int u8 (pos n)
-
-abbrev pub maybe_of : Concrete → Concrete
-maybe_of c = instance_of option_type (next_arg c no_args)
-
-abbrev pub absent : Concrete → Value
-absent c = aggregate (maybe_of c) 0 no_values
-
-abbrev pub present : Concrete → Value → Value
-present c v = aggregate (maybe_of c) 1 (next_value v no_values)
-
--- ---- `replace`
-
--- It makes no call, and doesn't abort.
-abbrev pub at_once : Fold
-at_once = record (total_fold no_calls) { may_abort = false }
-
--- fn replace<'κ, T>(place: &'κ mut T, value: T) -> T ensures { result ≡ place.old ∧ place.new ≡ value }
--- The caller picks the reference's name, the two models, and the arguments.
-abbrev pub replace_contract : Lifetime → Name → Contract
-replace_contract κ T =
-    contract [ reference, concrete_of T ] (concrete_of T)
-      (ℕ × (old value : Model) × Pointer × Value) (λ g. [ ptr g.3, g.4 ]) (λ _. any_caller at_once)
-      (λ _. κ) (λ g. fown (Mut κ T) (mut g.0 g.1) (ptr g.3) ⋆ fown T g.2 g.4)
-      λ g v.
-        fsome ((result new : Model) × (result ≡ g.1) × (new ≡ g.2))
-          λ z. fown T z.0 v ⋆ ftracks g.0 z.1
-
--- The same function on a bare place. The caller picks the address, the old value and the new.
-abbrev pub raw_replace_contract : Concrete → Needs → Contract
-raw_replace_contract c needs =
-    contract [ reference, c ] c (Pointer × Value × Value) (λ g. [ ptr g.0, g.2 ]) (λ _. needs)
-      (λ _. []) (λ g. fpoints c whole g.0 g.1) λ g v. fgiven (g.1 ≡ v) (fpoints c whole g.0 g.2)
-
--- ---- `read` and `write`, under a relation between the input and the output that always holds
-
-abbrev pub Always : Type 1
-Always = (consumed produced : List ℕ) → Type 0
-
--- It reads file 0 or writes file 1.
-abbrev pub IsStandard : Event → Type 0
 IsStandard (input file _) = file ≡ 0
-IsStandard (read_error file _) = file ≡ 0
 IsStandard (output file _) = file ≡ 1
+IsStandard (read_error file _) = file ≡ 0
 IsStandard (write_error file _) = file ≡ 1
 IsStandard _ = ⊥
-
-abbrev pub AreStandard : List Event → Type 0
-AreStandard [] = Unit {0}
-AreStandard (event ∷ rest) = IsStandard event × AreStandard rest
-
-pub still_standard : (events : List Event) (last : Event)
-    → AreStandard events
-    → IsStandard last
-    → AreStandard (events ++ [ last ])
-still_standard [] last _ h = (h, tt)
-still_standard (_ ∷ rest) last earlier h = (earlier.0, still_standard rest last earlier.1 h)
-
-abbrev pub standard_streams : Always → FileProtocol
-standard_streams P = record {
-  files = [ 0, 1 ];
-  Allowed = λ events. AreStandard events × P (received events) (sent events);
-}
-
-pub record Transcript (P : Always) (consumed produced : List ℕ) (has_ended : Bool) : Type 0 where
-  pub events : List Event
-  pub standard : AreStandard events
-  pub was_read : received events ≡ consumed
-  pub was_written : sent events ≡ produced
-  pub allowed : P consumed produced
-  pub ended : has_ended ≡ true → InputEnded events
-
-abbrev pub fstreams : Always → (consumed produced : List ℕ) (has_ended : Bool) → Formula
-fstreams P consumed produced has_ended =
-    fsome (Transcript P consumed produced has_ended) λ z. ftrace (standard_streams P) z.events
-
-abbrev pub read_contract : Always → Contract
-read_contract P =
-    contract [] (maybe_of (int_type u8))
-      ((consumed produced : List ℕ) × ((next : ℕ) → P (consumed ++ [ next ]) produced)) (λ _. [])
-      (λ _. safety) (λ _. []) (λ g. fstreams P g.0 g.1 false)
-      λ g v. feither (fgiven (absent (int_type u8) ≡ v) (fstreams P g.0 g.1 true)) (
-        fsome ((next : ℕ) × (present (int_type u8) (a_byte next) ≡ v))
-          λ z. fstreams P (g.0 ++ [ z.0 ]) g.1 false)
-
-abbrev pub write_contract : Always → Contract
-write_contract P =
-    contract [ int_type u8 ] unit_type
-      ((consumed produced : List ℕ) × (next : ℕ) × P consumed (produced ++ [ next ]))
-      (λ g. [ a_byte g.2 ]) (λ _. safety) (λ _. []) (λ g. fstreams P g.0 g.1 false)
-      λ g _. fstreams P g.0 (g.1 ++ [ g.2 ]) false
-
+maybe_of c = instance_of option_type (next_arg c no_args)
+mod CoreInterface {𝓁} where
+present c v = aggregate (maybe_of c) 1 (next_value v no_values)
 pub data CoreDeclares : Callee → Row → Type (𝓁 + 1) where
-  replace_declared : (κ : Lifetime) (T : Name) (glue : Concrete)
-      → CoreDeclares
-          (function_at replace_id [ concrete_of T, glue ])
-          (row_of (replace_contract κ T))
-  raw_replace_declared : (c glue : Concrete) (needs : Needs)
-      → CoreDeclares (function_at replace_id [ c, glue ]) (row_of (raw_replace_contract c needs))
-
-abbrev pub core_exports : Exports
-core_exports = record no_exports { specs = one_triple_each CoreDeclares }
-
--- These two are a crate of their own, since only they ask anything of the platform.
 pub data StreamsDeclares : Callee → Row → Type (𝓁 + 1) where
-  read_declared : (P : Always) → StreamsDeclares (function_at read_id []) (row_of (read_contract P))
-  write_declared :
-      (P : Always) → StreamsDeclares (function_at write_id []) (row_of (write_contract P))
-
-abbrev pub streams_exports : Exports
+pub record Transcript (P : Always) (consumed produced : List ℕ) (has_ended : Bool) : Type 0 where
+pub still_standard : (events : List Event) (last : Event)
+raw_replace_contract c needs =
+read_contract P =
+replace_contract κ T =
+safety = any_caller partial_fold
+standard_streams P = record {
+still_standard (_ ∷ rest) last earlier h = (earlier.0, still_standard rest last earlier.1 h)
+still_standard [] last _ h = (h, tt)
 streams_exports = record no_exports { specs = one_triple_each StreamsDeclares }
+write_contract P =
+}

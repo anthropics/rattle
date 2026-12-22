@@ -1,11 +1,156 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                &[],
+                break;
+                build.errors.push_str(&errors);
+                CompilationConfig::default(),
+                EffortConfig::default(),
+                Mode::OneShot,
+                name,
+                self.bytes.append(&mut encoding::to_bytes(definition));
+                Vec::new(),
+            &[],
+            (0, 0) => text.replace("mod module", "pub mod module"),
+            (0, _) => upper_root(level, paths.len().saturating_sub(1)),
+            );
+            .codegen_interface(pool)
+            .interface(pool)
+            .map_err(|errors| format!("{errors:?}"))?;
+            .map_err(|errors| format!("{errors:?}"))?;
+            0 => format!("use bottom::module{index};\n"),
+            1 => format!("pub mod module{index};\n"),
+            _ => format!("pub use {below}::module{index};\n"),
+            _ => format!("{text}{HEADERS}"),
+            assert!(build.add_interfaces(&mut session, pool).is_ok());
+            assert!(session.load(&Disk, path.as_str(), pool).is_ok());
+            assert!(session.load(&files[level], root, pool).is_ok());
+            build.add_object(session, pool);
+            bytes: Vec::new(),
+            bytes: Vec::new(),
+            codegen_interfaces: library.codegen_interfaces.clone(),
+            codegen_interfaces: Vec::new(),
+            CompilationConfig::default(),
+            EffortConfig::default(),
+            Err(errors) => return self.errors.push_str(&format!("{errors:?}")),
+            errors: String::new(),
+            errors: String::new(),
+            for definition in batch.definitions() {
+            if let Err(errors) = build.add_interfaces(session, pool) {
+            interfaces: library.interfaces.clone(),
+            interfaces: Vec::new(),
+            let mut session = Session::new(
+            let path = format!("{folder}/{name}/src/lib.rt");
+            let session = sessions.get_mut(level).expect("each crate has a session");
+            mode,
+            name,
+            Ok(object) => object,
+            self.bytes.append(&mut encoding::to_bytes(import));
+            Vec::new(),
+            }
+            }
+        );
+        // A larger batch would often rerun a stale item by luck.
+        // The two modes end their batches in different places.
+        build
+        build
+        files.insert(paths[index].as_str(), text.into_bytes());
+        files: &[Memory],
+        for batch in object.batches() {
+        for import in object.imports() {
+        for level in 0..files.len() {
+        for name in LIBRARY {
+        let interface = session
+        let mut build = Build {
+        let mut build = Build {
+        let mut session = Session::new(
+        let object = match session.object(pool) {
+        let text = match (index, level) {
+        let text = read(&Disk, paths[index].as_str());
+        let unit = session
+        library: &Build,
+        Ok(())
+        pool: &Pool,
+        root: &str,
+        self.bytes.append(&mut encoding::to_bytes::<Unit>(&unit));
+        self.bytes.append(&mut interface.to_bytes());
+        self.codegen_interfaces.push(unit);
+        self.interfaces.push(interface);
+        session.batch_each_item();
+        session.set_codegen_interfaces(&self.codegen_interfaces);
+        session.set_interfaces(self.interfaces.clone());
+        sessions.push(session);
+        sessions: &mut [Session],
+        text.push_str(&match index.wrapping_add(level) % 3 {
+        }
+        }
+        }
+        }
+        });
+        };
+        };
+        };
+        };
+    #[unconfined]
+    ) -> Build {
+    codegen_interfaces: Vec<Arc<Unit>>,
+    files
+    fn add_interfaces(&mut self, session: &mut Session, pool: &Pool) -> Result<(), String> {
+    fn add_object(&mut self, session: &mut Session, pool: &Pool) {
+    for index in 0..modules {
+    for index in 0..paths.len() {
+    for name in NAMES {
+    interfaces: Vec<Interface>,
+    let below = if level == 1 { "bottom" } else { "middle" };
+    let bytes = files.read(path).expect("the file is readable");
+    let mut files = Memory::new();
+    let mut sessions = Vec::new();
+    let mut text = format!("pub use {below}::{{Error, Measure, mix}};\n");
+    pub fn new(
+    pub fn of_library(folder: &str, pool: &Pool) -> Build {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) errors: String,
+    sessions
+    String::from_utf8(bytes).ok().expect("the file is text")
+    text
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+#[unconfined]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! Makes three crates from one generated program. Each has some of its modules, and takes the others
 //! from the crates below it.
-
-use crate::edits::HEADERS;
+//! Makes three crates from one generated program. Each has some of its modules, and takes the others
+/// `paths` has the root first, and then the modules in order.
+/// Everything that a build makes, up to the first crate that has no interface.
+/// The crates in the library's folder, each after those that it needs.
+const LIBRARY: [&str; 7] = ["core", "os", "access", "heap", "global", "alloc", "std"];
+fn upper_root(level: usize, modules: usize) -> String {
+impl Build {
+pub const NAMES: [&str; 3] = ["bottom", "middle", "top"];
+pub fn files_of(level: usize, paths: &[String]) -> Memory {
+pub fn open(mode: Mode) -> Vec<Session> {
+pub fn read<F: Files>(files: &F, path: &str) -> String {
+pub struct Build {
 use codegen::Unit;
+use crate::edits::HEADERS;
 use driver::Session;
 use engine::Mode;
 use files::{Disk, Files, Memory};
@@ -13,154 +158,9 @@ use limits::{CompilationConfig, EffortConfig};
 use pool::Pool;
 use resolve::Interface;
 use std::sync::Arc;
-
-/// The crates in the library's folder, each after those that it needs.
-const LIBRARY: [&str; 7] = ["core", "os", "access", "heap", "global", "alloc", "std"];
-
-pub const NAMES: [&str; 3] = ["bottom", "middle", "top"];
-
-/// `paths` has the root first, and then the modules in order.
-#[unconfined]
-pub fn files_of(level: usize, paths: &[String]) -> Memory {
-    let mut files = Memory::new();
-    for index in 0..paths.len() {
-        let text = read(&Disk, paths[index].as_str());
-        let text = match (index, level) {
-            (0, 0) => text.replace("mod module", "pub mod module"),
-            (0, _) => upper_root(level, paths.len().saturating_sub(1)),
-            _ => format!("{text}{HEADERS}"),
-        };
-        files.insert(paths[index].as_str(), text.into_bytes());
-    }
-    files
 }
-
-fn upper_root(level: usize, modules: usize) -> String {
-    let below = if level == 1 { "bottom" } else { "middle" };
-    let mut text = format!("pub use {below}::{{Error, Measure, mix}};\n");
-    for index in 0..modules {
-        text.push_str(&match index.wrapping_add(level) % 3 {
-            0 => format!("use bottom::module{index};\n"),
-            1 => format!("pub mod module{index};\n"),
-            _ => format!("pub use {below}::module{index};\n"),
-        });
-    }
-    text
 }
-
-pub fn read<F: Files>(files: &F, path: &str) -> String {
-    let bytes = files.read(path).expect("the file is readable");
-    String::from_utf8(bytes).ok().expect("the file is text")
 }
-
-pub fn open(mode: Mode) -> Vec<Session> {
-    let mut sessions = Vec::new();
-    for name in NAMES {
-        // A larger batch would often rerun a stale item by luck.
-        let mut session = Session::new(
-            mode,
-            name,
-            CompilationConfig::default(),
-            EffortConfig::default(),
-            Vec::new(),
-            &[],
-        );
-        session.batch_each_item();
-        sessions.push(session);
-    }
-    sessions
 }
-
-/// Everything that a build makes, up to the first crate that has no interface.
-#[derive(Drop)]
-pub struct Build {
-    interfaces: Vec<Interface>,
-    codegen_interfaces: Vec<Arc<Unit>>,
-    pub(crate) bytes: Vec<u8>,
-    pub(crate) errors: String,
 }
-
-impl Build {
-    #[unconfined]
-    pub fn of_library(folder: &str, pool: &Pool) -> Build {
-        let mut build = Build {
-            interfaces: Vec::new(),
-            codegen_interfaces: Vec::new(),
-            bytes: Vec::new(),
-            errors: String::new(),
-        };
-        for name in LIBRARY {
-            let mut session = Session::new(
-                Mode::OneShot,
-                name,
-                CompilationConfig::default(),
-                EffortConfig::default(),
-                Vec::new(),
-                &[],
-            );
-            let path = format!("{folder}/{name}/src/lib.rt");
-            assert!(session.load(&Disk, path.as_str(), pool).is_ok());
-            assert!(build.add_interfaces(&mut session, pool).is_ok());
-        }
-        build
-    }
-
-    pub fn new(
-        library: &Build,
-        sessions: &mut [Session],
-        files: &[Memory],
-        root: &str,
-        pool: &Pool,
-    ) -> Build {
-        let mut build = Build {
-            interfaces: library.interfaces.clone(),
-            codegen_interfaces: library.codegen_interfaces.clone(),
-            bytes: Vec::new(),
-            errors: String::new(),
-        };
-        for level in 0..files.len() {
-            let session = sessions.get_mut(level).expect("each crate has a session");
-            assert!(session.load(&files[level], root, pool).is_ok());
-            if let Err(errors) = build.add_interfaces(session, pool) {
-                build.errors.push_str(&errors);
-                break;
-            }
-            build.add_object(session, pool);
-        }
-        build
-    }
-
-    fn add_interfaces(&mut self, session: &mut Session, pool: &Pool) -> Result<(), String> {
-        session.set_interfaces(self.interfaces.clone());
-        session.set_codegen_interfaces(&self.codegen_interfaces);
-        let interface = session
-            .interface(pool)
-            .map_err(|errors| format!("{errors:?}"))?;
-        self.bytes.append(&mut interface.to_bytes());
-        self.interfaces.push(interface);
-
-        let unit = session
-            .codegen_interface(pool)
-            .map_err(|errors| format!("{errors:?}"))?;
-        self.bytes.append(&mut encoding::to_bytes::<Unit>(&unit));
-        self.codegen_interfaces.push(unit);
-        Ok(())
-    }
-
-    fn add_object(&mut self, session: &mut Session, pool: &Pool) {
-        let object = match session.object(pool) {
-            Ok(object) => object,
-            Err(errors) => return self.errors.push_str(&format!("{errors:?}")),
-        };
-
-        // The two modes end their batches in different places.
-        for batch in object.batches() {
-            for definition in batch.definitions() {
-                self.bytes.append(&mut encoding::to_bytes(definition));
-            }
-        }
-        for import in object.imports() {
-            self.bytes.append(&mut encoding::to_bytes(import));
-        }
-    }
 }

@@ -1,57 +1,57 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- Likewise, of accept/clauses/AfterAnOpenPartThatMayLackItsTypeNoLaterPartIsAskedOf.
-data ZZ0 : Type 0 where
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  mk : ℕ → P
+  rfl : Eq A a a
+  suc : ℕ → ℕ
+  zero : ℕ
   zz0c : ZZ0
   zz1c : ZZ0
-
-data ZZI (a : ZZ0) : ZZ0 → Type 0 where
-  zzrf : ZZI a a
-
-zzdd : ZZ0 → ZZ0
-zzdd x = x
-
-abbrev zzidw : {A : Type 0} → ZZ0 → A → A
-zzidw zz0c x = x
-zzidw zz1c x = x
-
-abbrev zzsq : {A : Type 0} → {b : ZZ0} → A → ZZI b zz0c → A
-zzsq x p = x
-
-data ZZJ {A : Type 0} (a : A) : A → Type 0 where
   zzjr : ZZJ a a
-
+  zzrf : ZZI a a
+-- Copyright 2026 Anthropic PBC
+-- Likewise, of accept/clauses/AfterAnOpenPartThatMayLackItsTypeNoLaterPartIsAskedOf.
+-- SPDX-License-Identifier: Apache-2.0
+abbrev f : P → ((n : ℕ) × (w : F n) × G n w) → ℕ → ℕ
+abbrev F : ℕ → Type 0
+abbrev G : (n : ℕ) → F n → Type 0
+abbrev H : ℕ → Type 0
+abbrev zzidw : {A : Type 0} → ZZ0 → A → A
 abbrev zzsame : {A B : Type 0} → (b x : B) → A → ZZJ b x → A
-zzsame b x r p = r
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
+abbrev zzsq : {A : Type 0} → {b : ZZ0} → A → ZZI b zz0c → A
 data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
-
+data P : Type 0 where
+data ZZ0 : Type 0 where
+data ZZI (a : ZZ0) : ZZ0 → Type 0 where
+data ZZJ {A : Type 0} (a : A) : A → Type 0 where
+data ℕ : Type 0 where
 dd : ℕ → ℕ
 dd n = n
-
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
-
-abbrev H : ℕ → Type 0
-H zero = ℕ
-H (suc m) = ℕ
-
-abbrev G : (n : ℕ) → F n → Type 0
-G zero w = ℕ
-G (suc n) w = H w
-
-data P : Type 0 where
-  mk : ℕ → P
-
-abbrev f : P → ((n : ℕ) × (w : F n) × G n w) → ℕ → ℕ
-f (mk a) (zero , w , c) zero = zero
-f (mk a) (zero , w , c) (suc k) = zero
-f (mk a) (suc q , u , v) zero = zero
 f (mk a) (suc q , u , v) (suc k) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzm : ZZ0 = _ in zzsq {b = zzm} (let z0 : ℕ = unfold dd in zero in let h : ℕ → ℕ = λ x. _ in let r : ℕ = f (mk a) (zzidw zzm (zero , h , zero)) k in let e : Eq (ℕ → ℕ) h (λ x. zero) = rfl in r) zzrf
+f (mk a) (suc q , u , v) zero = zero
+f (mk a) (zero , w , c) (suc k) = zero
+f (mk a) (zero , w , c) zero = zero
+F (suc n) = ℕ
+F zero = ℕ → ℕ
+G (suc n) w = H w
+G zero w = ℕ
+H (suc m) = ℕ
+H zero = ℕ
+zzdd : ZZ0 → ZZ0
+zzdd x = x
+zzidw zz0c x = x
+zzidw zz1c x = x
+zzsame b x r p = r
+zzsq x p = x

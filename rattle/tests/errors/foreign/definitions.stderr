@@ -1,49 +1,49 @@
-error: an `extern` item can't be generic, except for a function's lifetimes
- --> definitions.rt:4:15
-  |
-4 | extern "C" fn generic<T>(value: *const T) {}
-  |               ^^^^^^^
 
-error: foreign code can't take or return this type
- --> definitions.rt:6:26
-  |
-6 | extern "C" fn text(text: String) {}
-  |                          ^^^^^^
 
-error: not supported yet: an `extern fn` whose ABI isn't "C"
- --> definitions.rt:8:8
-  |
-8 | extern "system" fn other() {}
-  |        ^^^^^^^^
 
-error: `main`, an `async fn` and a trait's method can't be `extern "C"`
-  --> definitions.rt:10:21
+
+
+
+
+
    |
-10 | async extern "C" fn later() {}
+   |
+   |
+   |
+   |
    |                     ^^^^^
-
-error: an export is written `#[unsafe(no_mangle)] extern "C" fn`
-  --> definitions.rt:13:4
-   |
-13 | fn plain() {}
-   |    ^^^^^
-
-error: this attribute has the wrong form
-  --> definitions.rt:15:3
-   |
-15 | #[unsafe(export_name = "two words")]
-   |   ^^^^^^
-
-error: `main`, an `async fn` and a trait's method can't be `extern "C"`
-  --> definitions.rt:19:19
-   |
-19 |     extern "C" fn handle();
    |                   ^^^^^^
-
-error: `main`, an `async fn` and a trait's method can't be `extern "C"`
-  --> definitions.rt:22:15
-   |
-22 | extern "C" fn main() {}
    |               ^^^^
-
+   |    ^^^^^
+   |   ^^^^^^
+  --> definitions.rt:10:21
+  --> definitions.rt:13:4
+  --> definitions.rt:15:3
+  --> definitions.rt:19:19
+  --> definitions.rt:22:15
+  |
+  |
+  |
+  |                          ^^^^^^
+  |               ^^^^^^^
+  |        ^^^^^^^^
+ --> definitions.rt:4:15
+ --> definitions.rt:6:26
+ --> definitions.rt:8:8
+10 | async extern "C" fn later() {}
+13 | fn plain() {}
+15 | #[unsafe(export_name = "two words")]
+19 |     extern "C" fn handle();
+22 | extern "C" fn main() {}
+4 | extern "C" fn generic<T>(value: *const T) {}
+6 | extern "C" fn text(text: String) {}
+8 | extern "system" fn other() {}
+error: `main`, an `async fn` and a trait's method can't be `extern "C"`
+error: `main`, an `async fn` and a trait's method can't be `extern "C"`
+error: `main`, an `async fn` and a trait's method can't be `extern "C"`
+error: an `extern` item can't be generic, except for a function's lifetimes
+error: an export is written `#[unsafe(no_mangle)] extern "C" fn`
+error: foreign code can't take or return this type
+error: not supported yet: an `extern fn` whose ABI isn't "C"
+error: this attribute has the wrong form
 found 8 errors

@@ -1,12 +1,373 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- The ghost state of a ticket lock for two threads, in one word.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              (choosing _ (behind z.0 z.1) itself))
+              (choosing _ (q, refl) itself ⨾ on_left _))
+              (choosing _ (q, refl) itself ⨾ on_left _))
+              (choosing _ (q, refl) itself ⨾ on_right _))
+              let mine = record e { name = i } in
+              mean (fqueued l guarded slot mine)
+              ∗ given (¬ (Tells news (is_kept (duty l e)))) (mean (fticket next (behind e i))))
+              ∗ mean (fticket now (served (behind e i)))
+              ∗ mean (fticket slot (served e))
+              ∗ mean (fticket slot mine)
+              ∗ mean guarded)
+              ∗ obligations me (duty l e ∷ O))
+              ∗ obligations me (duty l mine ∷ O))
+            (after_polling turn news e i)
+            (ap (λ (x : Ticket). x.is_served) is ∙ sym unserved))
+            (before_leaving me (l.slot turn) O e)
+            (carried (plus 2147483647 (word_of turn q)) ∗ mean (fseat l) ∗ obligations me O)
+            (carried (plus amount (word_of turn q)) ∗ Q (word_of turn q))
+            (choosing _ (not turn, one_in_line, (next_turn turn).1)
+            (choosing _ (turn, e, i, refl) itself ⨾ on_right _))
+            (choosing _ (turn, e, refl) itself ⨾ on_left _))
+            (give (subst (λ x. ¬ (Tells news (is_kept (duty_ahead x)))) is unheard)))
+            (heard news ∗ mean (fticket (l.slot (not turn)) (behind e i)))
+            (mean (ffree slot) ∗ mean (fseat l) ∗ obligations me O)
+            (mean (fhead l guarded slot head)
+            (mean (fqueue l guarded now next q)
+            (mean (fqueue l guarded now next q)
+            (mean (fqueue l guarded now next q) ∗ heard news ∗ mean (fticket next (behind e i)))
+            (mean (fqueue l guarded now next q) ∗ heard news ∗ mean (fticket now (behind e i)))
+            (mean (fstate l guarded turn q) ∗ before_leaving me (l.slot turn) O e)
+            (mean (fticket (l.slot (not turn)) (behind e i))))
+            (mono (first _) itself ⨾ same_ticket next (behind z.0 z.1) (behind e i))
+            begin [ "state", "mine" ]
+            exists λ i.
+            finish [ "both" ] (along (λ u. carried (plus amount u) ∗ Q u) z.2 ⨾ mono add_emp itself)
+            itself)
+            mean (fhead l guarded slot (served head))
+            mono (choosing _ (false, q, no_more false q) itself)
+            mono (choosing _ (now, q, no_more now q) itself)
+            mono (choosing _ (true, q, no_more true q) itself)
+            update [ "state", "mine" ] [ "both" ] (step z.0 z.1)
+            z ← obtain "state" (second _)
+            λ _. mean (fseat l) ∗ obligations me O
+            λ is. let clash : ◌≡◌ {A = ℕ} 0 1 = ap (λ (x : Ticket). x.is_served) is in absurd omega
+            ∗ mean (fticket slot (served mine))
+            ∗ mean guarded)
+          (ap (λ u. some (plus amount u)) (sym is) ∙ wrote)
+          (assoc' _ _ _ ⨾ mono (choosing _ (served head) itself) itself)
+          (assoc' _ _ _ ⨾ mono (choosing _ (served z.0, z.1) itself) itself)
+          (assoc' _ _ _ ⨾ mono itself (along (λ s. mean (ffree (l.slot s))) (next_turn turn).2))
+          (choosing _ (e, i) itself ⨾ same (mean (fstate l guarded turn two_in_line)))
+          (choosing _ e (mono alone itself) ⨾ same (mean (fstate l guarded turn one_in_line)))
+          (mono (along (λ x. mean (fticket slot x)) is) itself ⨾ rejoin _ _ _ _)
+          (mono (choosing _ (not turn, nobody, (next_turn turn).0) itself) itself)
+          (mono itself (mono (along (λ s. mean (ffree (l.slot s))) (next_turn turn).2) itself))
+          along (λ n. mean (cond (eqb n 0) guarded ftrue))
+          given (¬ (Tells news (is_kept (duty l e))))
+          learn [ "tail", "mine" ]
+          mean (fticket (l.slot (not turn)) (served (behind e i))) ∗ mean guarded
+          mean (fticket (l.slot (not z.0)) (behind z.1 z.2))
+          mean (fticket (l.slot z.0) (served z.1)) ∗ obligations me (duty l z.1 ∷ O) ∗ mean guarded)
+          mono
+          mono (choosing _ (turn, one_in_line, (one_more turn).0) itself)
+          mono (choosing _ (turn, two_in_line, (one_more turn).1) itself)
+          mono (choosing _ z itself)
+          mono (mono (first _ ⨾ second _ ⨾ first _) (second _ ⨾ first _) ⨾ rejoin _ _ _ _) itself
+          × (turn ≡ not (not turn))
+          × (word_of (not turn) one_in_line ≡ plus 2147483647 (word_of turn two_in_line))
+          × (word_of turn two_in_line ≡ plus 1 (word_of turn one_in_line))
+          λ _. by do
+          ∗ obligations me (duty l (behind z.1 z.2) ∷ O)
+          ⨾ exclusive _ _ _ _ _)
+        (exists λ (z : (q : Queue) × (v ≡ word_of turn q)).
+        (exists λ (z : (turn : Bool) × Ticket × (v ≡ word_of turn nobody)).
+        (mean (fticket slot (served e)) ∗ obligations me (duty l e ∷ O)) ∗ mean guarded
+        (turn : Bool) (q : Queue)
+        at_the_head (l.slot now) (l.slot turn) news e i q
+        entailed (mono (first _) (first _ ⨾ first _) ⨾ not_free (l.slot turn) (served e) ⨾ anything)
+        entailed (mono (first _) (second _) ⨾ not_free now (behind e i) ⨾ anything)
+        entailed (mono (for_each λ _. second _) (second _) ⨾ not_free next (behind e i) ⨾ anything)
+        entailed (mono (second _ ⨾ first _) (second _) ⨾ not_free next (behind e i) ⨾ anything)
+        mono (for_each λ _. second _) (first _ ⨾ first _) ⨾ not_free next (served e)
+        mono (second _ ⨾ first _) (first _ ⨾ first _)
+        mono (second _ ⨾ first _) (first _ ⨾ first _) ⨾ not_free next (served e)
+        or exists λ (z : (q : Queue) × (v ≡ word_of (not turn) q)).
+        or exists λ (z : (turn : Bool) × Ticket × ℕ × (v ≡ word_of turn one_in_line)).
+        still_behind (l.slot false) (l.slot true) news e i q
+        still_behind (l.slot true) (l.slot false) news e i q
+        trading τ P (Q v) (ticket_cargo l guarded) true v w (some (plus amount v))
+        → (n : ℕ) × (u32_of n ≡ v) × n < 4294967296 × (some (plus amount (u32_of n)) ≡ w)
+        → (v : Value) (w : Option Value) → HasType (int_type u32) v
+        → (word_of (not turn) nobody ≡ plus 2147483647 (word_of turn one_in_line))
+        → (word_of turn one_in_line ≡ plus 1 (word_of turn nobody))
+        → 0 ≡ mine.is_served
+        → Adds 0
+        → Adds 1 (mean (fseat l) ∗ obligations me O) (after_joining me O)
+        → Adds 2147483647
+        → Adds amount P Q
+        → Handles (ticket_cargo l guarded) τ true v w P (alive τ ∗ Q v)
+        → mean (fqueue l guarded now next q) ∗ before_leaving me next O e ⊢ never
+        → Update step_world
+        → Update step_world
+        → Update step_world
+        → Update step_world
+        → Update step_world (mean (ffree slot) ∗ mean (fseat l) ∗ obligations me O) (
+        → Update step_world (mean (fhead l guarded slot head) ∗ mean (fticket slot mine)) (
+        → Update step_world (mean (fstate l guarded turn q) ∗ P)
+        ▸ entailed (
+        ▸ entailed (
+        ▸ entailed (
+        ⨾ for_each
+        ⨾ same_ticket next (behind z.0 z.1) (served e)
+      (pair (number e.name_ahead) (number e.is_served))
+      (slot : ℕ) (e f : Ticket) → mean (fticket slot e) ∗ mean (fticket slot f) ⊢ truth (e ≡ f)
+      _ ← obtain "slot" itself
+      _ ← obtain "state" itself
+      begin [ "head", "mine" ]
+      begin [ "head", "mine", "owes" ]
+      begin [ "slot", "seat", "owes" ]
+      begin [ "state", "_", "mine" ]
+      begin [ "state", "_", "mine" ]
+      begin [ "state", "mine" ]
+      begin [ "state", "mine" ]
+      begin [ "state", "mine", "guarded" ]
+      begin [ "state", "mine", "guarded" ]
+      begin [ "state", "news", "mine" ]
+      begin [ "state", "seat", "_" ]
+      e ← obtain "state" itself
+      finish [ "head", "rest", "mine" ]
+      finish [ "head", "rest", "mine" ]
+      finish [ "queued", "mine", "owes" ] (choosing _ i itself)
+      finish [ "slot", "seat", "owes" ] (mono (choosing _ (encoded (served e)) itself) itself)
+      finish [ "state", "mine" ]
+      finish [ "state", "mine" ] (
+      finish [ "state", "mine" ] (
+      finish [ "state", "mine" ] (
+      finish [ "state", "ticket", "owes", "guarded" ] (
+      finish [ "theirs", "rest", "mine", "guarded" ] (assoc' _ _ _ ⨾ mono alone itself)
+      fsome (Ticket × ℕ) λ z. fhead now z.0 ⋆ fqueued next (behind z.0 z.1)
+      have [ "all" ] [ "queued", "mine" ] itself
+      have [ "all" ] [ "queued", "ticket", "owes" ] itself
+      have [ "guarded" ] [ "guarded" ] (
+      have [ "head" ] [ "theirs", "rest", "guarded" ] (assoc _ _ _)
+      have [ "head" ] [ "theirs", "seat", "promise" ] (first _)
+      have [ "head" ] [ "ticket", "seat", "promise" ] itself
+      have [ "head", "guarded", "tail" ] [ "state" ] (assoc' _ _ _)
+      have [ "head", "queued" ] [ "state" ]
+      have [ "mine" ] [ "mine" ] (along (λ x. mean (fticket slot (served x))) is)
+      have [ "next", "guarded", "slot" ] [ "state" ]
+      have [ "next", "slot", "guarded" ] [ "state" ]
+      have [ "owes" ] [ "owes", "promise" ] itself
+      have [ "promise" ] [ "promise" ] (along (λ x. promise (duty l x) false) is)
+      have [ "queued", "next" ] [ "state" ]
+      have [ "slot" ] [ "theirs", "mine" ] (halve _ _ _ _)
+      have [ "state" ] [ "head", "guarded", "tail" ] (assoc _ _ _)
+      have [ "state" ] [ "head", "next" ] itself
+      have [ "state" ] [ "head", "next" ] itself
+      have [ "state" ] [ "head", "next" ] itself
+      have [ "state" ] [ "head", "rest" ] itself
+      have [ "state" ] [ "head", "rest" ] itself
+      have [ "state" ] [ "now", "next", "guarded" ] itself
+      have [ "theirs", "mine" ] [ "slot" ]
+      have [ "theirs", "seat", "promise" ] [ "queued" ] itself
+      have [ "ticket", "seat", "promise" ] [ "head" ] itself
+      head ← obtain "state" itself
+      head ← obtain "state" itself
+      i ← obtain "all" itself
+      i ← obtain "all" itself
+      i ← obtain "owes" itself
+      is ←
+      is ← learn [ "theirs", "mine" ] (same_ticket slot head (served e))
+      is ← learn [ "theirs", "mine" ] (same_ticket slot head mine)
+      let e = record opening { name = i }
+      let opening : Ticket = record { name = 0; position = 0; name_ahead = 0; is_served = 1 }
+      refute [ "state", "seat" ] (
+      unheard ← obtain "promise" itself
+      update [ "head", "mine" ] [ "head", "mine" ] (serve now head (behind e i) refl)
+      update [ "head", "mine" ] [ "head", "mine" ] (serve now z.0 (behind e i) refl)
+      update [ "head", "mine" ] [ "slot", "mine" ] (hand_in me (l.slot turn) O head e)
+      update [ "head", "mine" ] [ "slot", "mine" ] (hand_in me (l.slot turn) O z.0 e)
+      update [ "news", "promise" ] [ "promise" ] (by_ledger (promise_unheard _ _ news))
+      update [ "next", "mine" ] [ "all" ] (issue me (l.slot (not turn)) O (behind e 0))
+      update [ "now", "mine" ] [ "all" ] (issue me (l.slot turn) O opening)
+      update [ "owes" ] [ "owes" ] (by_ledger (make_promise me O (in_line l e.position)))
+      update [ "owes", "promise" ] [ "owes" ] (by_ledger (withdraw_promise _ _ _))
+      update [ "slot" ] [ "slot" ] (basic (change _ _ _ (encoded (record e { name = i }))))
+      update [ "theirs", "mine" ] [ "theirs", "mine" ] (reset _ _ _ _ (encoded (served head)))
+      z ← obtain "state" itself
+      z ← obtain "state" itself
+      z ← obtain "state" itself
+    -- ---- Leaving
+    -- ---- Taking a ticket
+    -- ---- Waiting
+    -- For `on_word`, with `an_addition`.
+    abbrev duty_ahead : Ticket → Obligation
+    abbrev pub Adds : (amount : ℕ) → Assertion → (Value → Assertion) → Type (𝓁 + 1)
+    abbrev pub after_joining : (me : ℕ) → List Obligation → Value → Assertion
+    abbrev pub after_polling : (turn : Bool) → News → Ticket → ℕ → Value → Assertion
+    abbrev pub before_leaving : (me slot : ℕ) → List Obligation → Ticket → Assertion
+    abbrev pub carried : Value → Assertion
+    add_emp, alone, along, assoc, assoc', first, itself, mono, same, second, ◌⨾◌
+    adding amount τ P Q step v w _ (n, is, _, wrote) =
+    Adds amount P Q =
+    after_joining me O v =
+    after_polling turn news e i v =
+    at_the_head : (now next : ℕ) (news : News) (e : Ticket) (i : ℕ) (q : Queue)
+    at_the_head now next news e i nobody =
+    at_the_head now next news e i one_in_line = by do
+    at_the_head now next news e i two_in_line = by do
+    basic, begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
+    before_leaving me slot O e =
+    carried v = mean ((ticket_cargo l guarded).passed v)
+    duty_ahead e = obligation e.name_ahead (in_line l (elim e.position [ zero ↦ 0 | suc n ↦ n ]))
+    hand_in : (me slot : ℕ) (O : List Obligation) (head e : Ticket)
+    hand_in me slot O head e = by do
+    issue : (me slot : ℕ) (O : List Obligation) (e : Ticket)
+    issue me slot O e = by do
+    joins me O turn nobody = by do
+    joins me O turn one_in_line = by do
+    joins me O turn two_in_line = by do
+    kept = λ _. ftrue;
+    leaves me O e false false q = my_turn me O e false q
+    leaves me O e true true q = my_turn me O e true q
+    leaves me O e turn now q = entailed (not_my_turn me (l.slot now) (l.slot turn) O e q ⨾ anything)
+    my_turn : (me : ℕ) (O : List Obligation) (e : Ticket) (turn : Bool) (q : Queue)
+    my_turn me O e turn nobody =
+    my_turn me O e turn one_in_line = by do
+    my_turn me O e turn two_in_line = by do
+    next_turn : (turn : Bool)
+    next_turn false = (refl, refl, refl)
+    next_turn true = (refl, refl, refl)
+    no_more : (turn : Bool) (q : Queue) → word_of turn q ≡ plus 0 (word_of turn q)
+    no_more _ _ = refl
+    no_more false nobody = refl
+    no_more true nobody = refl
+    not_my_turn : (me now next : ℕ) (O : List Obligation) (e : Ticket) (q : Queue)
+    not_my_turn me now next O e nobody =
+    not_my_turn me now next O e one_in_line =
+    not_my_turn me now next O e two_in_line = for_each_beside _ _ λ z.
+    one_more : (turn : Bool)
+    one_more false = (refl, refl)
+    one_more true = (refl, refl)
+    pair (pair (number e.name) (number e.position))
+    passed = λ v. fsome ((turn : Bool) × (q : Queue) × (word_of turn q ≡ v)) λ z. fstate z.0 z.1;
+    polls false news e i false q =
+    polls true news e i true q =
+    polls turn news e i now q =
+    pub adding : (amount : ℕ) (τ : Token) (P : Assertion) (Q : Value → Assertion)
+    pub joins : (me : ℕ) (O : List Obligation)
+    pub leaves : (me : ℕ) (O : List Obligation) (e : Ticket) (turn : Bool)
+    pub polls : (turn : Bool) (news : News) (e : Ticket) (i : ℕ)
+    serve : (slot : ℕ) (head mine : Ticket)
+    serve slot head mine unserved = by do
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    still_behind : (now next : ℕ) (news : News) (e : Ticket) (i : ℕ) (q : Queue)
+    still_behind now next news e i nobody =
+    still_behind now next news e i one_in_line =
+    still_behind now next news e i two_in_line = by do
+  -- 1 once its holder has taken the data.
+  -- Ghost names. Each of the two users has half of the first.
+  abbrev pub fhead : (slot : ℕ) → Ticket → Formula
+  abbrev pub fqueue : (now next : ℕ) → Queue → Formula
+  abbrev pub fqueued : (slot : ℕ) → Ticket → Formula
+  abbrev pub fstate : (turn : Bool) → Queue → Formula
+  abbrev pub ticket_cargo : Cargo
+  by_ledger : {P Q : Assertion} → Update ledger P Q → Update step_world P Q
+  by_ledger e = in_left _ (ghost _ (on_ledger e))
+  fhead slot e = fqueued slot e ⋆ cond (eqb e.is_served 0) guarded ftrue
+  fqueue now next nobody = ffree now ⋆ ffree next ⋆ guarded
+  fqueue now next one_in_line = fsome Ticket λ e. fhead now e ⋆ ffree next
+  fqueue now next two_in_line =
+  fqueued slot e = fticket slot e ⋆ fseat l ⋆ fatom (has_promise (duty l e) false)
+  fstate turn = fqueue (l.slot turn) (l.slot (not turn))
+  is_served = 0;
+  is_served = number_of (right_of (right_of m));
+  mod _ (l : Lock) (guarded : Formula) where
+  name = name;
+  name = number_of (left_of (left_of m));
+  name_ahead = e.name;
+  name_ahead = number_of (left_of (right_of m));
+  nobody one_in_line two_in_line : Queue
+  not_free : (slot : ℕ) (e : Ticket) → mean (ffree slot) ∗ mean (fticket slot e) ⊢ never
+  not_free slot e = for_each_beside _ _ λ _. exclusive _ _ _ _ _
+  position = number_of (right_of (left_of m));
+  position = suc e.position;
+  pub is_served : ℕ
+  pub level : ℕ
+  pub name : ℕ
+  pub name_ahead : ℕ
+  pub position : ℕ
+  pub seats : ℕ
+  pub slot : (turn : Bool) → ℕ
+  same_ticket :
+  same_ticket slot e f = agree _ _ _ _ _ _ ⨾ for_each λ is. give (ap decoded is)
+  ticket_cargo = record {
+  }
 --
--- The top bit is the ticket being served, which wraps, and the rest counts the queue. Each ticket is
 -- an obligation, placed after the one ahead of it. None is ever made public, so taking the lock
+-- Copyright 2026 Anthropic PBC
 -- needs no credit, and a thread may do so forever.
-mod Protocol {𝓁} where
+-- SPDX-License-Identifier: Apache-2.0
+-- The ghost state of a ticket lock for two threads, in one word.
+-- The top bit is the ticket being served, which wraps, and the rest counts the queue. Each ticket is
+abbrev decoded : Model → Ticket
+abbrev pub behind : Ticket → (name : ℕ) → Ticket
+abbrev pub duty : Lock → Ticket → Obligation
+abbrev pub encoded : Ticket → Model
+abbrev pub ffree : (slot : ℕ) → Formula
+abbrev pub fseat : Lock → Formula
+abbrev pub fticket : (slot : ℕ) → Ticket → Formula
+abbrev pub in_line : Lock → (number_in_line : ℕ) → Futex
+abbrev pub plus : ℕ → Value → Value
+abbrev pub queue_length : Queue → ℕ
+abbrev pub served : Ticket → Ticket
+abbrev pub u32_of : ℕ → Value
+abbrev pub word_of : (turn : Bool) → Queue → Value
+behind e name = record {
+decoded m = record {
+duty l e = obligation e.name (in_line l e.position)
+encoded e =
+ffree slot = fsome Model (fvariable slot whole)
+from native.Bool use eqb
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌<◌
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
 from RattleAssertions.Derived {𝓁} use Update, never, ◌or◌
@@ -23,7 +384,6 @@ from RattleOwnership.Formula.Binders use fsome
 from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Model use Model, left_of, nil, number, number_of, pair, right_of
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Tokens use Token
 from RattleOwnership.Values use HasType, int_type
 from RattleOwnership.Word {𝓁} use Cargo
@@ -34,12 +394,10 @@ from RattleSep.Operations.Ledger {𝓁} use make_promise, promise_unheard, withd
 from RattleSep.Script {𝓁} use in_left, refute, ◌▸◌
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Proofs.SepAssertion {𝓁} use
-    add_emp, alone, along, assoc, assoc', first, itself, mono, same, second, ◌⨾◌
 from RattleSpecs.Proofs.SepDerived {𝓁} use on_left, on_right
 from RattleSpecs.Proofs.SepObtaining use obtain
 from RattleSpecs.Proofs.SepQuantifiers use choosing, for_each, for_each_beside, give
 from RattleSpecs.Proofs.SepScript {𝓁} use
-    basic, begin, by, entailed, finish, have, update, ◌>>=◌, ◌>>◌
 from RattleTriples.Memory {𝓁} use obligations
 from RattleTriples.Milestones {𝓁} use heard
 from RattleTriples.Obligations use Futex, News, Obligation, Tells, is_kept
@@ -48,384 +406,26 @@ from RattleTriples.State.Ledger {𝓁} use ledger, promise
 from RattleTypes.Rules.Borrows {𝓁} use ghost
 from RattleTypes.Rules.Loans {𝓁} use on_ledger
 from RattleTypes.Rules.Words {𝓁} use Handles, step_world
-from native.Bool use eqb
 from std.Bool use Bool, cond, false, not, true
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-
+fseat l = fvariable l.seats (half whole) nil
+fticket slot e = fvariable slot (half whole) (encoded e)
+in_line l n = record { address = 0; level = l.level; credits = 0; place = n; sole = none }
+mod _ (l : Lock) (guarded : Formula) where
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+mod Protocol {𝓁} where
+plus _ v = v
+plus amount (int _ (pos n)) = u32_of ((n + to_bits u32 (pos amount)) % 4294967296)
 pub data Queue : Type 0 where
-  nobody one_in_line two_in_line : Queue
-
-abbrev pub queue_length : Queue → ℕ
+pub record Lock : Type 0 where
+pub record Ticket : Type 0 where
 queue_length nobody = 0
 queue_length one_in_line = 1
 queue_length two_in_line = 2
-
-abbrev pub u32_of : ℕ → Value
-u32_of n = int u32 (pos n)
-
-abbrev pub word_of : (turn : Bool) → Queue → Value
-word_of turn q = u32_of (cond turn 2147483648 0 + queue_length q)
-
-abbrev pub plus : ℕ → Value → Value
-plus amount (int _ (pos n)) = u32_of ((n + to_bits u32 (pos amount)) % 4294967296)
-plus _ v = v
-
-pub record Lock : Type 0 where
-  pub level : ℕ
-  -- Ghost names. Each of the two users has half of the first.
-  pub seats : ℕ
-  pub slot : (turn : Bool) → ℕ
-
-pub record Ticket : Type 0 where
-  pub name : ℕ
-  pub position : ℕ
-  pub name_ahead : ℕ
-  -- 1 once its holder has taken the data.
-  pub is_served : ℕ
-
-abbrev pub encoded : Ticket → Model
-encoded e =
-    pair (pair (number e.name) (number e.position))
-      (pair (number e.name_ahead) (number e.is_served))
-
-abbrev decoded : Model → Ticket
-decoded m = record {
-  name = number_of (left_of (left_of m));
-  position = number_of (right_of (left_of m));
-  name_ahead = number_of (left_of (right_of m));
-  is_served = number_of (right_of (right_of m));
-}
-
-abbrev pub behind : Ticket → (name : ℕ) → Ticket
-behind e name = record {
-  name = name;
-  position = suc e.position;
-  name_ahead = e.name;
-  is_served = 0;
-}
-
-abbrev pub served : Ticket → Ticket
 served e = record e { is_served = 1 }
-
-abbrev pub in_line : Lock → (number_in_line : ℕ) → Futex
-in_line l n = record { address = 0; level = l.level; credits = 0; place = n; sole = none }
-
-abbrev pub duty : Lock → Ticket → Obligation
-duty l e = obligation e.name (in_line l e.position)
-
-abbrev pub fseat : Lock → Formula
-fseat l = fvariable l.seats (half whole) nil
-
-abbrev pub fticket : (slot : ℕ) → Ticket → Formula
-fticket slot e = fvariable slot (half whole) (encoded e)
-
-abbrev pub ffree : (slot : ℕ) → Formula
-ffree slot = fsome Model (fvariable slot whole)
-
-mod _ (l : Lock) (guarded : Formula) where
-  abbrev pub fqueued : (slot : ℕ) → Ticket → Formula
-  fqueued slot e = fticket slot e ⋆ fseat l ⋆ fatom (has_promise (duty l e) false)
-
-  abbrev pub fhead : (slot : ℕ) → Ticket → Formula
-  fhead slot e = fqueued slot e ⋆ cond (eqb e.is_served 0) guarded ftrue
-
-  abbrev pub fqueue : (now next : ℕ) → Queue → Formula
-  fqueue now next nobody = ffree now ⋆ ffree next ⋆ guarded
-  fqueue now next one_in_line = fsome Ticket λ e. fhead now e ⋆ ffree next
-  fqueue now next two_in_line =
-      fsome (Ticket × ℕ) λ z. fhead now z.0 ⋆ fqueued next (behind z.0 z.1)
-
-  abbrev pub fstate : (turn : Bool) → Queue → Formula
-  fstate turn = fqueue (l.slot turn) (l.slot (not turn))
-
-  abbrev pub ticket_cargo : Cargo
-  ticket_cargo = record {
-    passed = λ v. fsome ((turn : Bool) × (q : Queue) × (word_of turn q ≡ v)) λ z. fstate z.0 z.1;
-    kept = λ _. ftrue;
-  }
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  by_ledger : {P Q : Assertion} → Update ledger P Q → Update step_world P Q
-  by_ledger e = in_left _ (ghost _ (on_ledger e))
-
-  not_free : (slot : ℕ) (e : Ticket) → mean (ffree slot) ∗ mean (fticket slot e) ⊢ never
-  not_free slot e = for_each_beside _ _ λ _. exclusive _ _ _ _ _
-
-  same_ticket :
-      (slot : ℕ) (e f : Ticket) → mean (fticket slot e) ∗ mean (fticket slot f) ⊢ truth (e ≡ f)
-  same_ticket slot e f = agree _ _ _ _ _ _ ⨾ for_each λ is. give (ap decoded is)
-
-  mod _ (l : Lock) (guarded : Formula) where
-    abbrev pub carried : Value → Assertion
-    carried v = mean ((ticket_cargo l guarded).passed v)
-
-    abbrev pub Adds : (amount : ℕ) → Assertion → (Value → Assertion) → Type (𝓁 + 1)
-    Adds amount P Q =
-        (turn : Bool) (q : Queue)
-        → Update step_world (mean (fstate l guarded turn q) ∗ P)
-            (carried (plus amount (word_of turn q)) ∗ Q (word_of turn q))
-
-    -- For `on_word`, with `an_addition`.
-    pub adding : (amount : ℕ) (τ : Token) (P : Assertion) (Q : Value → Assertion)
-        → Adds amount P Q
-        → (v : Value) (w : Option Value) → HasType (int_type u32) v
-        → (n : ℕ) × (u32_of n ≡ v) × n < 4294967296 × (some (plus amount (u32_of n)) ≡ w)
-        → Handles (ticket_cargo l guarded) τ true v w P (alive τ ∗ Q v)
-    adding amount τ P Q step v w _ (n, is, _, wrote) =
-        trading τ P (Q v) (ticket_cargo l guarded) true v w (some (plus amount v))
-          (ap (λ u. some (plus amount u)) (sym is) ∙ wrote)
-          λ _. by do
-            begin [ "state", "mine" ]
-            z ← obtain "state" (second _)
-            update [ "state", "mine" ] [ "both" ] (step z.0 z.1)
-            finish [ "both" ] (along (λ u. carried (plus amount u) ∗ Q u) z.2 ⨾ mono add_emp itself)
-
-    -- ---- Taking a ticket
-
-    issue : (me slot : ℕ) (O : List Obligation) (e : Ticket)
-        → Update step_world (mean (ffree slot) ∗ mean (fseat l) ∗ obligations me O) (
-            exists λ i.
-              let mine = record e { name = i } in
-              mean (fqueued l guarded slot mine)
-              ∗ mean (fticket slot mine)
-              ∗ obligations me (duty l mine ∷ O))
-    issue me slot O e = by do
-      begin [ "slot", "seat", "owes" ]
-      _ ← obtain "slot" itself
-      update [ "owes" ] [ "owes" ] (by_ledger (make_promise me O (in_line l e.position)))
-      i ← obtain "owes" itself
-      have [ "owes" ] [ "owes", "promise" ] itself
-      update [ "slot" ] [ "slot" ] (basic (change _ _ _ (encoded (record e { name = i }))))
-      have [ "slot" ] [ "theirs", "mine" ] (halve _ _ _ _)
-      have [ "theirs", "seat", "promise" ] [ "queued" ] itself
-      finish [ "queued", "mine", "owes" ] (choosing _ i itself)
-
-    abbrev pub after_joining : (me : ℕ) → List Obligation → Value → Assertion
-    after_joining me O v =
-        (exists λ (z : (turn : Bool) × Ticket × (v ≡ word_of turn nobody)).
-          mean (fticket (l.slot z.0) (served z.1)) ∗ obligations me (duty l z.1 ∷ O) ∗ mean guarded)
-        or exists λ (z : (turn : Bool) × Ticket × ℕ × (v ≡ word_of turn one_in_line)).
-          mean (fticket (l.slot (not z.0)) (behind z.1 z.2))
-          ∗ obligations me (duty l (behind z.1 z.2) ∷ O)
-
-    one_more : (turn : Bool)
-        → (word_of turn one_in_line ≡ plus 1 (word_of turn nobody))
-          × (word_of turn two_in_line ≡ plus 1 (word_of turn one_in_line))
-    one_more true = (refl, refl)
-    one_more false = (refl, refl)
-
-    pub joins : (me : ℕ) (O : List Obligation)
-        → Adds 1 (mean (fseat l) ∗ obligations me O) (after_joining me O)
-    joins me O turn nobody = by do
-      begin [ "state", "mine" ]
-      have [ "state" ] [ "now", "next", "guarded" ] itself
-      let opening : Ticket = record { name = 0; position = 0; name_ahead = 0; is_served = 1 }
-      update [ "now", "mine" ] [ "all" ] (issue me (l.slot turn) O opening)
-      i ← obtain "all" itself
-      let e = record opening { name = i }
-      have [ "all" ] [ "queued", "ticket", "owes" ] itself
-      have [ "queued", "next" ] [ "state" ]
-          (choosing _ e (mono alone itself) ⨾ same (mean (fstate l guarded turn one_in_line)))
-      finish [ "state", "ticket", "owes", "guarded" ] (
-          mono (choosing _ (turn, one_in_line, (one_more turn).0) itself)
-            (choosing _ (turn, e, refl) itself ⨾ on_left _))
-    joins me O turn one_in_line = by do
-      begin [ "state", "mine" ]
-      e ← obtain "state" itself
-      have [ "state" ] [ "head", "next" ] itself
-      update [ "next", "mine" ] [ "all" ] (issue me (l.slot (not turn)) O (behind e 0))
-      i ← obtain "all" itself
-      have [ "all" ] [ "queued", "mine" ] itself
-      have [ "head", "queued" ] [ "state" ]
-          (choosing _ (e, i) itself ⨾ same (mean (fstate l guarded turn two_in_line)))
-      finish [ "state", "mine" ] (
-          mono (choosing _ (turn, two_in_line, (one_more turn).1) itself)
-            (choosing _ (turn, e, i, refl) itself ⨾ on_right _))
-    joins me O turn two_in_line = by do
-      begin [ "state", "seat", "_" ]
-      _ ← obtain "state" itself
-      refute [ "state", "seat" ] (
-          mono (mono (first _ ⨾ second _ ⨾ first _) (second _ ⨾ first _) ⨾ rejoin _ _ _ _) itself
-          ⨾ exclusive _ _ _ _ _)
-
-    -- ---- Waiting
-
-    abbrev duty_ahead : Ticket → Obligation
-    duty_ahead e = obligation e.name_ahead (in_line l (elim e.position [ zero ↦ 0 | suc n ↦ n ]))
-
-    still_behind : (now next : ℕ) (news : News) (e : Ticket) (i : ℕ) (q : Queue)
-        → Update step_world
-            (mean (fqueue l guarded now next q) ∗ heard news ∗ mean (fticket next (behind e i)))
-            (mean (fqueue l guarded now next q)
-              ∗ given (¬ (Tells news (is_kept (duty l e)))) (mean (fticket next (behind e i))))
-    still_behind now next news e i nobody =
-        entailed (mono (second _ ⨾ first _) (second _) ⨾ not_free next (behind e i) ⨾ anything)
-    still_behind now next news e i one_in_line =
-        entailed (mono (for_each λ _. second _) (second _) ⨾ not_free next (behind e i) ⨾ anything)
-    still_behind now next news e i two_in_line = by do
-      begin [ "state", "news", "mine" ]
-      z ← obtain "state" itself
-      have [ "state" ] [ "head", "guarded", "tail" ] (assoc _ _ _)
-      have [ "head" ] [ "ticket", "seat", "promise" ] itself
-      is ←
-          learn [ "tail", "mine" ]
-            (mono (first _) itself ⨾ same_ticket next (behind z.0 z.1) (behind e i))
-      update [ "news", "promise" ] [ "promise" ] (by_ledger (promise_unheard _ _ news))
-      unheard ← obtain "promise" itself
-      have [ "ticket", "seat", "promise" ] [ "head" ] itself
-      have [ "head", "guarded", "tail" ] [ "state" ] (assoc' _ _ _)
-      finish [ "state", "mine" ] (
-          mono (choosing _ z itself)
-            (give (subst (λ x. ¬ (Tells news (is_kept (duty_ahead x)))) is unheard)))
-
-    serve : (slot : ℕ) (head mine : Ticket)
-        → 0 ≡ mine.is_served
-        → Update step_world (mean (fhead l guarded slot head) ∗ mean (fticket slot mine)) (
-            mean (fhead l guarded slot (served head))
-            ∗ mean (fticket slot (served mine))
-            ∗ mean guarded)
-    serve slot head mine unserved = by do
-      begin [ "head", "mine" ]
-      have [ "head" ] [ "theirs", "rest", "guarded" ] (assoc _ _ _)
-      is ← learn [ "theirs", "mine" ] (same_ticket slot head mine)
-      update [ "theirs", "mine" ] [ "theirs", "mine" ] (reset _ _ _ _ (encoded (served head)))
-      have [ "mine" ] [ "mine" ] (along (λ x. mean (fticket slot (served x))) is)
-      have [ "guarded" ] [ "guarded" ] (
-          along (λ n. mean (cond (eqb n 0) guarded ftrue))
-            (ap (λ (x : Ticket). x.is_served) is ∙ sym unserved))
-      finish [ "theirs", "rest", "mine", "guarded" ] (assoc' _ _ _ ⨾ mono alone itself)
-
-    at_the_head : (now next : ℕ) (news : News) (e : Ticket) (i : ℕ) (q : Queue)
-        → Update step_world
-            (mean (fqueue l guarded now next q) ∗ heard news ∗ mean (fticket now (behind e i)))
-            (mean (fqueue l guarded now next q)
-              ∗ mean (fticket now (served (behind e i)))
-              ∗ mean guarded)
-    at_the_head now next news e i nobody =
-        entailed (mono (first _) (second _) ⨾ not_free now (behind e i) ⨾ anything)
-    at_the_head now next news e i one_in_line = by do
-      begin [ "state", "_", "mine" ]
-      head ← obtain "state" itself
-      have [ "state" ] [ "head", "rest" ] itself
-      update [ "head", "mine" ] [ "head", "mine" ] (serve now head (behind e i) refl)
-      finish [ "head", "rest", "mine" ]
-          (assoc' _ _ _ ⨾ mono (choosing _ (served head) itself) itself)
-    at_the_head now next news e i two_in_line = by do
-      begin [ "state", "_", "mine" ]
-      z ← obtain "state" itself
-      have [ "state" ] [ "head", "rest" ] itself
-      update [ "head", "mine" ] [ "head", "mine" ] (serve now z.0 (behind e i) refl)
-      finish [ "head", "rest", "mine" ]
-          (assoc' _ _ _ ⨾ mono (choosing _ (served z.0, z.1) itself) itself)
-
-    abbrev pub after_polling : (turn : Bool) → News → Ticket → ℕ → Value → Assertion
-    after_polling turn news e i v =
-        (exists λ (z : (q : Queue) × (v ≡ word_of turn q)).
-          given (¬ (Tells news (is_kept (duty l e))))
-            (mean (fticket (l.slot (not turn)) (behind e i))))
-        or exists λ (z : (q : Queue) × (v ≡ word_of (not turn) q)).
-          mean (fticket (l.slot (not turn)) (served (behind e i))) ∗ mean guarded
-
-    no_more : (turn : Bool) (q : Queue) → word_of turn q ≡ plus 0 (word_of turn q)
-    no_more true nobody = refl
-    no_more false nobody = refl
-    no_more _ _ = refl
-
-    pub polls : (turn : Bool) (news : News) (e : Ticket) (i : ℕ)
-        → Adds 0
-            (heard news ∗ mean (fticket (l.slot (not turn)) (behind e i)))
-            (after_polling turn news e i)
-    polls true news e i true q =
-        still_behind (l.slot true) (l.slot false) news e i q
-        ▸ entailed (
-            mono (choosing _ (true, q, no_more true q) itself)
-              (choosing _ (q, refl) itself ⨾ on_left _))
-    polls false news e i false q =
-        still_behind (l.slot false) (l.slot true) news e i q
-        ▸ entailed (
-            mono (choosing _ (false, q, no_more false q) itself)
-              (choosing _ (q, refl) itself ⨾ on_left _))
-    polls turn news e i now q =
-        at_the_head (l.slot now) (l.slot turn) news e i q
-        ▸ entailed (
-            mono (choosing _ (now, q, no_more now q) itself)
-              (choosing _ (q, refl) itself ⨾ on_right _))
-
-    -- ---- Leaving
-
-    abbrev pub before_leaving : (me slot : ℕ) → List Obligation → Ticket → Assertion
-    before_leaving me slot O e =
-        (mean (fticket slot (served e)) ∗ obligations me (duty l e ∷ O)) ∗ mean guarded
-
-    hand_in : (me slot : ℕ) (O : List Obligation) (head e : Ticket)
-        → Update step_world
-            (mean (fhead l guarded slot head)
-              ∗ mean (fticket slot (served e))
-              ∗ obligations me (duty l e ∷ O))
-            (mean (ffree slot) ∗ mean (fseat l) ∗ obligations me O)
-    hand_in me slot O head e = by do
-      begin [ "head", "mine", "owes" ]
-      have [ "head" ] [ "theirs", "seat", "promise" ] (first _)
-      is ← learn [ "theirs", "mine" ] (same_ticket slot head (served e))
-      have [ "promise" ] [ "promise" ] (along (λ x. promise (duty l x) false) is)
-      update [ "owes", "promise" ] [ "owes" ] (by_ledger (withdraw_promise _ _ _))
-      have [ "theirs", "mine" ] [ "slot" ]
-          (mono (along (λ x. mean (fticket slot x)) is) itself ⨾ rejoin _ _ _ _)
-      finish [ "slot", "seat", "owes" ] (mono (choosing _ (encoded (served e)) itself) itself)
-
-    not_my_turn : (me now next : ℕ) (O : List Obligation) (e : Ticket) (q : Queue)
-        → mean (fqueue l guarded now next q) ∗ before_leaving me next O e ⊢ never
-    not_my_turn me now next O e nobody =
-        mono (second _ ⨾ first _) (first _ ⨾ first _) ⨾ not_free next (served e)
-    not_my_turn me now next O e one_in_line =
-        mono (for_each λ _. second _) (first _ ⨾ first _) ⨾ not_free next (served e)
-    not_my_turn me now next O e two_in_line = for_each_beside _ _ λ z.
-        mono (second _ ⨾ first _) (first _ ⨾ first _)
-        ⨾ same_ticket next (behind z.0 z.1) (served e)
-        ⨾ for_each
-            λ is. let clash : ◌≡◌ {A = ℕ} 0 1 = ap (λ (x : Ticket). x.is_served) is in absurd omega
-
-    next_turn : (turn : Bool)
-        → (word_of (not turn) nobody ≡ plus 2147483647 (word_of turn one_in_line))
-          × (word_of (not turn) one_in_line ≡ plus 2147483647 (word_of turn two_in_line))
-          × (turn ≡ not (not turn))
-    next_turn true = (refl, refl, refl)
-    next_turn false = (refl, refl, refl)
-
-    my_turn : (me : ℕ) (O : List Obligation) (e : Ticket) (turn : Bool) (q : Queue)
-        → Update step_world
-            (mean (fstate l guarded turn q) ∗ before_leaving me (l.slot turn) O e)
-            (carried (plus 2147483647 (word_of turn q)) ∗ mean (fseat l) ∗ obligations me O)
-    my_turn me O e turn nobody =
-        entailed (mono (first _) (first _ ⨾ first _) ⨾ not_free (l.slot turn) (served e) ⨾ anything)
-    my_turn me O e turn one_in_line = by do
-      begin [ "state", "mine", "guarded" ]
-      head ← obtain "state" itself
-      have [ "state" ] [ "head", "next" ] itself
-      update [ "head", "mine" ] [ "slot", "mine" ] (hand_in me (l.slot turn) O head e)
-      have [ "next", "slot", "guarded" ] [ "state" ]
-          (mono itself (mono (along (λ s. mean (ffree (l.slot s))) (next_turn turn).2) itself))
-      finish [ "state", "mine" ]
-          (mono (choosing _ (not turn, nobody, (next_turn turn).0) itself) itself)
-    my_turn me O e turn two_in_line = by do
-      begin [ "state", "mine", "guarded" ]
-      z ← obtain "state" itself
-      have [ "state" ] [ "head", "next" ] itself
-      update [ "head", "mine" ] [ "slot", "mine" ] (hand_in me (l.slot turn) O z.0 e)
-      have [ "next", "guarded", "slot" ] [ "state" ]
-          (assoc' _ _ _ ⨾ mono itself (along (λ s. mean (ffree (l.slot s))) (next_turn turn).2))
-      finish [ "state", "mine" ] (
-          mono
-            (choosing _ (not turn, one_in_line, (next_turn turn).1)
-              (choosing _ (behind z.0 z.1) itself))
-            itself)
-
-    pub leaves : (me : ℕ) (O : List Obligation) (e : Ticket) (turn : Bool)
-        → Adds 2147483647
-            (before_leaving me (l.slot turn) O e)
-            λ _. mean (fseat l) ∗ obligations me O
-    leaves me O e true true q = my_turn me O e true q
-    leaves me O e false false q = my_turn me O e false q
-    leaves me O e turn now q = entailed (not_my_turn me (l.slot now) (l.slot turn) O e q ⨾ anything)
+u32_of n = int u32 (pos n)
+word_of turn q = u32_of (cond turn 2147483648 0 + queue_length q)
+}
+}

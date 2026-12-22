@@ -1,138 +1,1205 @@
--- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
--- Modified by Anthropic, 2026-12-13
---
--- # Banach open mapping theorem
---
--- This file contains the Banach open mapping theorem, i.e., the fact that a bijective
--- bounded linear map between Banach spaces has a bounded inverse.
 
-from mathlib.Algebra.Algebra.Spectrum.Basic use spectrum, spectrum-mem_iff
-from mathlib.Algebra.Field.Basic use Field-to_grind_field
-use mathlib.Algebra.Group.Units.Defs.IsUnit
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
-from mathlib.Algebra.Order.Archimedean.Defs use exists_Nat-gt
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomSurjective
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Analysis.Normed.Field.Basic.NormedField
-from mathlib.Analysis.Normed.Group.AddTorsor use
-    NormedAddTorsor, NormedAddTorsor-to_add_torsor, is_topological_add_torsor_normed
-from mathlib.Analysis.Normed.Group.InfiniteSum use norm-tsum-le-tsum-norm
-from mathlib.Analysis.Normed.Module.Seminorm.Norm use rescale_to_shell
-from mathlib.Analysis.Normed.MulAction use norm-smul
-use mathlib.Analysis.Normed.Operator as Up
-from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-to_seminormed_add_comm_group
-use mathlib.Analysis.Normed.Ring.Basic.RingHomIsometric
-from mathlib.Analysis.SpecificLimits.Basic use tsum_geometric_two
-from mathlib.Base.Real use Real
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.NnReal.Defs.NnReal
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-use mathlib.Core.Data.List.Basic.List
-from mathlib.Core.Grind.Ring.Basic use
-    Grind-CommRing-to_ring, Grind-Ring-to_semiring, Grind-Semiring-to_mul
-from mathlib.Core.Grind.Ring.Field use
-    Grind-Field-to_comm_ring, Grind-Field-to_div, Grind-Field-to_inv
-from mathlib.Instances.Parts.Analysis use
-    basics, direct_sums, naturals, nonneg_reals, normed_products, orders, pairs, real_line, sets,
-    topological_spaces
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
-use mathlib.Order.Basic.Gt
-from mathlib.Order.BoundedOrder.Lattice use sup-bot-eq
-use mathlib.Order.Disjoint.IsCompl
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                      at h1)
+                                                  ⨾ (rw (← e1, dist-eq-norm' (a + d • y) (⟦ f ⟧ u))
+                                                  ⨾ (rw (← e2, dist-eq-norm' a (⟦ f ⟧ v)) at h2))
+                                                (over_field ℝ
+                                                (reify terms) found tt)))
+                                                (rw (dist-zero_right u) at (Metric.mem-ball.0 hu)))
+                                                rw (dist-zero_right v) at (Metric.mem-ball.0 hv)))))
+                                              (le_of_lt
+                                              (le_of_lt (
+                                              (linarith
+                                              (norm-sub-le (⟦ f ⟧ u - (a + d • y)) (⟦ f ⟧ v - a))
+                                            (le_trans
+                                            add-le-add
+                                          (inv_nonneg.1 (norm_nonneg d))),
+                                          (le_trans (norm-sub-le u v) (
+                                          (mul_nonneg h0 (norm_nonneg y))))) ∣₁)) ∣₁
+                                          (norm_nonneg (u - v))
+                                          (rw (map-sub f u v, e)
+                                          map-smulₛₗ f (⟦ σ' ⟧ (d ⁻¹)) (u - v),
+                                          norm-smul (d ⁻¹) (⟦ f ⟧ (u - v) - d • y), norm-inv d, ← k)
+                                          RingHom.id_apply (d ⁻¹), j,
+                                          RingHomCompTriple.comp_apply {σ₁₃ = RingHom.id 𝕜'},
+                                          RingHomIsometric.norm-map {σ = σ'}, norm-inv d, ← q)
+                                        (mul-le-mul (rw (RingHomIsometric.norm-map {σ = σ}) at di)
+                                        (mul-le-mul_of_nonneg_left
+                                        (reify terms) found tt in
+                                        ← mul-smul (d ⁻¹) d y, inv-mul_cancel₀ hd, one-smul 𝕜' y) in
+                                        ≡ (ε / # 2) ⁻¹ * ‖ c ‖ * # 2 * ℕ↑ n * ‖ y ‖ =
+                                        ≡ d ⁻¹ • (⟦ f ⟧ (u - v) - d • y) =
+                                        ≡ ⟦ f ⟧ u - (a + d • y) - (⟦ f ⟧ v - a) =
+                                        ≡ 𝟙 / # 2 * ‖ y ‖ =
+                                      (rw (dist-eq-norm (⟦ f ⟧ (⟦ σ' ⟧ (d ⁻¹) • (u - v))) y,
+                                      by_abel (reify vectors) tt in
+                                      by_field (reify terms) tt in
+                                      field_simp (in_field ℝ ⨾ ne_of_gt (norm-pos_iff.1 hd))
+                                      rw (norm-smul (⟦ σ' ⟧ (d ⁻¹)) (u - v),
+                                      rw (smul-sub (d ⁻¹) (⟦ f ⟧ (u - v)) (d • y),
+                                    let e : ⟦ f ⟧ u - ⟦ f ⟧ v - d • y
+                                    let j : d ⁻¹ • ⟦ f ⟧ (u - v) - y
+                                    let k : ‖ d ‖ ⁻¹ * (# 2 * (‖ d ‖ * ‖ y ‖ / # 4))
+                                    let q : (ε / # 2) ⁻¹ * ‖ c ‖ * ‖ y ‖ * (ℕ↑ n + ℕ↑ n)
+                                    ∣ (⟦ σ' ⟧ (d ⁻¹) • (u - v),
+                                  (Metric.mem-closure_iff.0 (Set.mem_of_subset_of_mem H m2) _ δp)
+                                  λ _ (i2, h2). obtain ((Set.mem-image _ _ _).0 i2) λ v (hv, e2).
+                                (by_numbers (over_field ℝ) (reify terms) tt) in
+                                (lt_trans yl (half-lt_self ε0))) in
+                                obtain
+                              div-pos (mul-pos (norm-pos_iff.1 hd) (norm-pos_iff.1 hy))
+                              rw (dist-eq-norm (a + d • y) a, add-sub_cancel_left a (d • y))
+                              λ _ (i1, h1). obtain ((Set.mem-image _ _ _).0 i1) λ u (hu, e1).
+                            (half-pos ε0) hy)
+                            let m1 : a + d • y ∈ ball a ε = Metric.mem-ball.1 (
+                            let m2 : a ∈ ball a ε = Metric.mem-ball.1 (rw (dist_self a) ε0) in
+                            let δp : 𝟘 < ‖ d ‖ * ‖ y ‖ / # 4 =
+                            mul-zero ((ε / # 2) ⁻¹ * ‖ c ‖ * # 2 * ℕ↑ n))
+                            mul-zero {M₀ = ℝ} (𝟙 / # 2))
+                            obtain (Metric.mem-closure_iff.0 (Set.mem_of_subset_of_mem H m1) _ δp)
+                          (mul-div_cancel₀ ε (ne_of_gt Cpos))))) in
+                          (rescale_to_shell {c = ⟦ σ ⟧ c} (rw RingHomIsometric.norm-map hc)
+                          le_rfl)) ∣₁)
+                          le_rfl,
+                          λ d (hd, (yl, (_, di))).
+                        (rw (p, map-zero f, dist_self {α = F}, norm-zero {E = F},
+                        lt_of_lt_of_eq (mul-lt-mul_of_pos_left hz' Cpos)
+                        obtain
+                        rw (p, norm-zero {E = E}, norm-zero {E = F},
+                      (coprod_subtype_l_equiv_of_is_compl-ker-coprod-eq-bot f h hker)
+                      (coprod_subtype_l_equiv_of_is_compl-range-coprod-eq-top f h))
+                      (Finset.range n)
+                      (λ p. ∣ (𝟘,
+                      lt_of_le_of_lt pw.1 (
+                      λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0)
+                      λ hy.
+                      ⟦ f ⟧ (∑' λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0))))
+                    (ContinuousLinearEquiv.coe-of_bijective _
+                    (fsumeq n)
+                    (in_eq (simp (LinearMap.ker-eq-bot, coe-coe) (h ⬝₀)))
+                    (in_eq (simp (LinearMap.range-eq-top, coe-coe) (h ⬝₁)))),
+                    (Nat.cast_nonneg' n),
+                    (Summable.mul_right (C * ‖ y ‖) Summable.geometric_two))
+                    (sym (Function.iterate-succ_apply' (λ z. z - ⟦ f ⟧ (choice z).0) n y))
+                    (λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0) n)
+                    (∣ (x, (Metric.mem-ball.1 (rw (dist-zero_right x) hm), hx)) ∣₁))) ∣₁)
+                    (⟦ f ⟧ (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y)).0)
+                    map-add f x w ∙ rw (pw.0, fxy) (add-sub_cancel y z) in
+                    mul_assoc (𝟙 {α = ℝ} / # 2) ((𝟙 / # 2) ^ n) ‖ y ‖)
+                    or_elim (eq-or-ne y 𝟘)
+                    pow-succ' (𝟙 {α = ℝ} / # 2) n,
+                    rw (dist_self_add_left w x) (
+                    ∑∈
+                    𝓝 (
+                  (antilipschitz_anti_lipschitz_constant_of_Injective_of_IsClosed-range hf') x
+                  (coprod_subtype_l_equiv_of_is_compl h (in_eq hker)))).1
+                  (Finset.sum-range-succ
+                  (HasSum.Tendsto-sum_nat (Summable.has_sum su))) in
+                  (le_trans (hle _) (mul-le-mul_of_nonneg_left (hnle n) h0))
+                  (LinearMap.mem-range_self f.to_linear_map)
+                  (mul_nonneg (mul_nonneg h0 (by_numbers (over_field ℝ) (reify terms) tt))
+                  (rw (tsum-mul_right, tsum_geometric_two) fin))
+                  (Set.mem-image _ _ _).1
+                  (Summable.mul_right (C * ‖ y ‖) Summable.geometric_two)
+                  (Summable.tsum-le-tsum ule sNu
+                  (Tendsto.const-nhds {x = ‖ y ‖})) in
+                  (unfold Set ◌∈ᵖ◌ in in_ex x h) ‖ in
+                  (λ k. rw (sub-zero (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)) (hnle k)) L4) in
+                  ContinuousLinearEquiv.of_bijective f
+                  El ((dist (⟦ f ⟧ x) y' ≤ᵖ 𝟙 / # 2 * ‖ y' ‖) ∧ᵖ (‖ x ‖ ≤ᵖ C * ‖ y' ‖)) =
+                  let hz' : ‖ z - y ‖ < ε / C = rw (dist-eq-norm z y) at (Metric.mem-ball.0 hz) in
+                  let mem : x + w ∈ ball x ε = Metric.mem-ball.1 (
+                  let this : ⟦ f ⟧ (x + w) ≡ z =
+                  rw (← this) (Set.mem-image_of_mem ⟦ f ⟧ (hε' (x + w) mem)) in
+                  Tendsto φ at_top (
+                  λ y.
+                  ∥∥₁_map (hC y') λ (x, (h1, h2)). (x, in_and h1 h2) in
+                  ≡ y - ((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y
+                  ≤ (𝟙 / # 2) ^ n * (C * ‖ y ‖)
+                  𝟘)) in
+                (AntilipschitzWith.le-mul-dist
+                (Classical.choose (in_exists e), Classical.choose_spec (in_exists e))
+                (continuous f) (LinearMap.mem-range_self ⦃rhsτ₁₂ = irhipσσ'⦄ f.to_linear_map))
+                (coprod_subtype_l_equiv_of_is_compl h hker).to_linear_map
+                (fun_ext fsumeq)
+                (IsClosed.singleton ⦃tX = _⦄ ⦃t1X = Subtype.t1_space⦄)))
+                (Submodule.ker-subtype G i))
+                (Submodule.prod ⊤ ⊥ₒ)
+                (Tendsto.comp (Continuous.tendsto (continuous f) _)
+                (λ φ.
+                (𝓝 (⟦ f ⟧ (∑' λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0))) =
+                ap (λ w. ⟦ f ⟧ w)
+                ContinuousLinearEquiv.to_homeomorph ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃modR₁M₁ = _⦄
+                h.disjoint') ⟩
+                le_trans
+                let e : ∃ λ (x : E).
+                let h0 = mul_nonneg (le_of_lt (inv-pos_of_pos (half-pos ε0))) (norm_nonneg c) in
+                LinearEquiv.of_left_inverse (in_all λ _. in_refl)
+                obtain (hC (z - y)) λ w pw.
+                refl) ∣₁))
+                rw (Function.iterate-succ_apply' (λ z. z - ⟦ f ⟧ (choice z).0) n y,
+                rw this (Tendsto.comp (Continuous.tendsto continuous-snd (x, y)) hφ))))
+                Set.mem_of_subset_of_mem subset-closure (
+                squeeze_zero (λ k. norm_nonneg {E = F} _)
+                Summable.of_nonneg_of_le (λ n. norm_nonneg {E = E} _) ule
+                sup-bot-eq (Submodule.map f.to_linear_map ⊤), Submodule.map-top f.to_linear_map)
+                Tendsto.mul (Tendsto.pow-at_top-nhds-zero_of_lt-one h0 h1)
+                λ f h. rw (← h) (ContinuousLinearEquiv.bijective (ContinuousLinearEquiv.of_unit f)),
+                ‖ ∑' (λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0) ‖
+                → (x : E) × El ((dist (⟦ f ⟧ x) y' ≤ᵖ 𝟙 / # 2 * ‖ y' ‖) ∧ᵖ (‖ x ‖ ≤ᵖ C * ‖ y' ‖))
+                → ‖ (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y)).0 ‖
+                → ⟦ f ⟧ (
+                ∙ ap (λ g. g.to_linear_map)
+                ∙ ap (λ w. w + ⟦ f ⟧ (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y)).0)
+                ∙ ap (λ w. y - w)
+                ∙ coe-coprod _ _)
+                ∙ LinearMap.ker-eq-bot.1 hf)
+                ∙ map-add f _ _
+                ∙ sub-add y (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y)
+                ∣ ((ε / # 2) ⁻¹ * ‖ c ‖ * # 2 * ℕ↑ n,
+                ≡ y - 𝟘 =
+                ≤ (# 2 * C + 𝟙) * ‖ y ‖
+                ≪≫ₗ LinearEquiv.of_eq _ _ (in_eq (sym (graph-eq-range-prod g)))))
+                ⊥ₒ) in
+              (coe-coprod, LinearMap.range-coprod, Submodule.range-subtype, IsCompl.sup-eq-top h))
+              (Continuous.cod_restrict {s = ⟦ LinearMap.range ⦃rhsτ₁₂ = irhipσσ'⦄ f.to_linear_map ⟧}
+              (Continuous.fst continuous-Subtype-val)))))
+              (exists_NonlinearRightInverse_of_surjective {σ' = σ'} f (dec hsurj)))
+              (exists_NonlinearRightInverse_of_surjective {σ' = σ'} f (out_eq hsurj)))))
+              (feq ∙ sub-zero y, xin)) ∣₁
+              (in_eq (simp LinearMap.ker-eq-bot (h ⬝₀)))
+              (in_eq (simp LinearMap.range-eq-top (h ⬝₁))) in
+              (IsClosed-range hf (ContinuousLinearMap.uniform_continuous f)).is_open_compl';
+              (IsClosed.prod ⦃tY = _⦄ IsClosed.univ
+              (ker-cod_restrict f (LinearMap.range f.to_linear_map)
+              (LinearEquiv.symm (
+              (LinearMap.coprod-map-prod f.to_linear_map (Submodule.subtype_l G).to_linear_map ⊤
+              (LinearMap.ker (Submodule.subtype_l G).to_linear_map)
+              (LinearMap.range ⦃rhsτ₁₂ = irhipσσ'⦄ f.to_linear_map)⦄
+              (LinearMap.range ⦃rhsτ₁₂ = irhipσσ'⦄ f.to_linear_map)⦄
+              (LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄ f.to_linear_map)
+              (rw (dist-zero_right _, Root.map-zero, dist-zero_right _) at
+              (sym (ContinuousLinearEquiv.to_linear_map-to_continuous_linear_map _)
+              (y, unfold Set ◌∈ᵖ◌ in in_ex x h) ‖
+              (↔_mp (LinearMap.range-eq-top {f = f.to_linear_map}) (dec hsurj))))
+              * ‖ ⟮◌，◌⟯ {p = ◌∈ᵖ LinearMap.range f.to_linear_map} y
+              at
+              bound'' = λ y. Classical.choose_spec (in_exists (h y)) ⬝₁;
+              coe 1 0 (i. Disjoint (LinearMap.range f.to_linear_map) (Submodule.range-subtype G i))
+              Gt.gt-lt {α = Real} hC) ∣₁
+              let body : (z : F) → z ∈ ball y (ε / C) → z ∈ ⟦ f ⟧ '' s = λ z hz.
+              let hε = r.1 in
+              let hε' : (z : E) → z ∈ ball x ε → z ∈ s = unfold ◌≤ᵖ◌ in Set.Subset.unfold hε in
+              let this : ⟦ g ⟧ ∘ (λ a. a.0) ∘ φ ≡ (λ a. a.1) ∘ φ = fun_ext λ n. sym (dec (hφg n)) in
+              let εpos = r.0 in
+              nnnorm = (C, le_of_lt (Gt.gt-lt {α = Real} hC));
+              obtain (IsUnit.unfold a)
+              obtain (NormedField.exists_one-lt-norm 𝕜) λ c hc.
+              right_inv'' = λ y. Classical.choose_spec (in_exists (h y)) ⬝₀;
+              rw (zero-mul ‖ y ‖) at (
+              Submodule.prod (dec {P = LinearMap.ker f.to_linear_map ≡ ⊥ₒ} hker i)
+              subst
+              Tendsto.iff_norm-sub-Tendsto-zero.1 (
+              Tendsto.nhds_unique L1 (Tendsto.sub (Tendsto.const-nhds {x = y}) L3) in
+              to_fun = λ y. Classical.choose (in_exists (h y));
+              x in
+              λ _. refl)
+              λ y. ∥∥₁_map (hg y) λ (x, hx). (x, enc hx) in
+              ∣ (ContinuousLinearEquiv.to_unit (
+              ∣ (m,
+              ∣ (ε / C, (div-pos εpos Cpos, unfold ◌≤ᵖ◌ in Set.Subset.fold body)) ∣₁
+              ⦃cplE = CompleteSpace.coe_iff_IsComplete.1 (IsClosed.is_complete hg)⦄
+              ⦃rhipσσ' = rhipσσ'⦄ in
+            ((LinearMap.range-eq-top ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄).0 hsurj))
+            (continuous f) s)
+            (continuous f) s)
+            (continuous f) s)
+            (Continuous.congr ⦃tY = _⦄
+            (ContinuousLinearMap.mk e.to_linear_map (rw (← coe-coe) at h)) {σ' = σ'} (surjective e))
+            (coprod_subtype_l_equiv_of_is_compl-ker-coprod-eq-bot f h hker)
+            (coprod_subtype_l_equiv_of_is_compl-range-coprod-eq-top f h)
+            (equiv_range {f = f} hinj hclo)).1
+            (exists_NonlinearRightInverse_of_surjective {σ' = σ'} f (dec hsurj)))
+            (Homeomorph.IsClosed-image ⦃tX = _⦄ (
+            (Iff.trans (Iff.not IsUnit-iff_IsUnit-to_linear_map) (Iff.symm spectrum-mem_iff))
+            (LinearEquiv.of_injective f.to_linear_map hinj)
+            (simp (← LinearMap.range-eq-top) (rw (← closed_range_of_antilipschitz {f = f} hf) hd)))
+            (⟦ f ⟧ x, equiv_range_symm_apply-mem-range {σ' = σ'} x)
+            ap (λ g. Submodule.map g (Submodule.prod ⊤ ⊥ₒ))
+            choice : (y' : F)
+            choice y' =
+            ContinuousLinearEquiv.of_bijective {σ' = σ'} f
+            dec (Classical.choose_spec (enc
+            fin : ℝ# 2 * (C * ‖ y ‖) ≤ (# 2 * C + 𝟙) * ‖ y ‖
+            fin = linarith (over_field ℝ ⨾ norm_nonneg y) (reify terms) found tt
+            fsumeq (suc n) =
+            fsumeq : (n : ℕ)
+            fsumeq zero = map-zero f ∙ sym (sub_self y)
+            h0 : 𝟘 ≤ 𝟙 {α = ℝ} / # 2
+            h0 = by_numbers (over_field ℝ) (reify terms) tt
+            h1 : 𝟙 {α = ℝ} / # 2 < 𝟙
+            h1 = by_numbers (over_field ℝ) (reify terms) tt
+            hg ((λ a. a.0) ∘ φ) x y (Tendsto.comp (Continuous.tendsto continuous-fst (x, y)) hφ)
+            hg1 : (y' : F) → dist (⟦ f ⟧ (choice y').0) y' ≤ 𝟙 / # 2 * ‖ y' ‖
+            hg1 y' = (choice y').1 ⬝₀
+            hg2 : (y' : F) → ‖ (choice y').0 ‖ ≤ C * ‖ y' ‖
+            hg2 y' = (choice y').1 ⬝₁
+            hle : (y' : F) → ‖ y' - ⟦ f ⟧ (choice y').0 ‖ ≤ 𝟙 / # 2 * ‖ y' ‖
+            hle y' = rw (← dist-eq-norm y' (⟦ f ⟧ (choice y').0), dist_comm y') (hg1 y')
+            hnle (suc n) =
+            hnle : (n : ℕ) → ‖ ((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y ‖ ≤ (𝟙 / # 2) ^ n * ‖ y ‖
+            hnle zero = rw (pow-zero (𝟙 {α = ℝ} / # 2), one-mul ‖ y ‖) le_rfl
+            in_and (↔_mp (LinearMap.ker-eq-bot {f = f.to_linear_map}) (dec hinj))
+            let feq : ⟦ f ⟧ (∑' λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0)
+            let fxy = q.1 in
+            let h : (y : F) → ∃ λ (x : E). El (P y x) =
+            let hC = hCg.0 in
+            let hg = hCg.1 in
+            let L1 : Tendsto (λ (k : ℕ). y - ((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y) at_top
+            let L3 : Tendsto (λ (k : ℕ). ((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y) at_top (𝓝 𝟘) =
+            let L4 : Tendsto (λ (k : ℕ). (𝟙 / # 2) ^ k * ‖ y ‖) at_top (𝓝 𝟘) =
+            let P : F → E → Ω = λ y x. ⟦ f ⟧ x ≡ᵖ y ∧ᵖ ‖ x ‖ ≤ᵖ C * ‖ y ‖ in
+            let xs = q.0 in
+            LinearEquiv.to_continuous_linear_equiv_of_continuous
+            LinearMap.left_inverse_apply_of_inj
+            nonlinear_right_inverse_of_surjective-definition-RingHomSurjective
+            obtain (exists_Nat-gt ‖ x ‖) λ m hm. Set.mem-i_union.1 (
+            obtain (Metric.IsOpen-iff.0 hs x xs) λ ε r.
+            obtain (Metric.mem-nhds_iff.0 (mem-interior_iff_mem-nhds.0 ha)) λ ε (ε0, H).
+            re : (n : ℕ) → C * ((𝟙 / # 2) ^ n * ‖ y ‖) ≡ (𝟙 / # 2) ^ n * (C * ‖ y ‖)
+            re n = by_ring (reify terms) tt
+            rw (Submodule.map-bot (Submodule.subtype_l G).to_linear_map,
+            simp
+            sNu : Summableᵘ λ (n : ℕ). ‖ (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y)).0 ‖
+            sNu =
+            su : Summableᵘ λ (n : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y)).0
+            su = Summable.of_norm sNu
+            Submodule.prod (LinearMap.ker f.to_linear_map)
+            subst (λ z. ‖ z ‖ ≤ K * ‖ ⟦ f.to_linear_map ⟧ x ‖) (sym e)
+            ule : (n : ℕ)
+            ule n = le_trans (hg2 _) (rw (← re n) (mul-le-mul_of_nonneg_left (hnle n) C0))
+            xin :
+            xin = le_trans (norm-tsum-le-tsum-norm {E = E} sNu) (
+            {σ₂₁ = RingHom.id 𝕜} (equiv_range {f = f} hf hf'))) ∣₁
+            },
+            λ h. IsUnit.fold (
+            ‖ ⟦ LinearMap.left_inverse (range_restrict f).to_linear_map ⟧
+            → ((y : F) → ∃ λ (x : E). dist (⟦ f ⟧ x) y ≤ 𝟙 / # 2 * ‖ y ‖ × ‖ x ‖ ≤ C * ‖ y ‖)
+            → (y : F) → ∃ λ (x : E). ⟦ f ⟧ x ≡ y × ‖ x ‖ ≤ (# 2 * C + 𝟙) * ‖ y ‖
+            → C ≥ 𝟘
+            ∙ k)
+            ∙ Submodule.prod-bot ⟩
+            ∣ (_, ContinuousLinearEquiv.antilipschitz_with e) ∣₁),
+            ∣ (record {
+            ∣ (∑' λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0,
+            ≡ Submodule.map
+            ≡ ⊤
+            ≤ᵖ K
+            ⊥ₒ ∎)
+            ⦃cplF = equiv_range-complete_space_range {σ' = σ'} {f = f} hclo⦄
+            ⦃gF = Submodule.normed_add_comm_group
+            ⦃gF = Submodule.normed_add_comm_group {𝕜 = 𝕜} _⦄
+            ⦃n𝕜'F = Submodule.normed_space {𝕜 = 𝕜'} {R = 𝕜'}
+            ⦃n𝕜₂F = Submodule.normed_space {𝕜 = 𝕜} {R = 𝕜} _⦄ {σ₁₂ = RingHom.id 𝕜}
+          (ContinuousLinearMap.continuous f)
+          (ContinuousLinearMap.is_open_map
+          (exists_preimage-norm-le f {σ' = σ'}
+          (fsymm : NonlinearRightInverse f) (y : F) → ‖ fsymm.to_fun y ‖ ≤ ↑ℝ fsymm.nnnorm * ‖ y ‖
+          (G : Submodule 𝕜 F) (h : IsCompl (LinearMap.range f.to_linear_map) G)
+          (hG : IsClosed ⟦ G ⟧) (hker : LinearMap.ker f.to_linear_map ≡ ⊥ₒ)
+          (hker : LinearMap.ker f.to_linear_map ≐ ⊥ₒ)
+          (left_inverse_of_injective_of_is_closed_range-norm-le hf')
+          (LinearEquiv.of_bijective f.to_linear_map (
+          (SetLike.ext'_iff.1 (Dense.closure-eq (Surjective.dense_range (h ⬝₁))),
+          (λ a.
+          (↑ℝ (antilipschitz_constant_of_injective_of_is_closed_range hf'))
+          (∥∥₁_map (antilipschitz_of_Injective_of_IsClosed-range hf') λ (K, h). (K, h)))
+          C ≥ 𝟘 × ((y : F) → ∃ λ (x : E). dist (⟦ f ⟧ x) y ≤ 𝟙 / # 2 * ‖ y ‖ × ‖ x ‖ ≤ C * ‖ y ‖)
+          CompleteSpace (↥ (LinearMap.range f.to_linear_map))
+          ContinuousLinearEquiv.antilipschitz_with {𝕜 = 𝕜} {𝕜₂ = 𝕜}
+          ContinuousLinearEquiv.continuous (ContinuousLinearEquiv.symm (
+          ContinuousLinearEquiv.of_bijective (coprod f (Submodule.subtype_l G))
+          ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearEquiv.to_unit DFunLike.coe
+          ContinuousLinearEquiv.to_continuous_linear_map equiv_range ≡ range_restrict f
+          E ≃SL⟨ σ ， σ' ⟩ ↥ (LinearMap.range f.to_linear_map)
+          Eq.rec⁰ {motive = M} a (dec h)
+          Iff.trans spectrum-mem_iff
+          in_and (AntilipschitzWith.injective hf)
+          in_eq (
+          is_open_compl' =
+          IsOpenMap.preimage-closure-eq-closure-preimage (is_open_map f {σ' = σ'} hsurj)
+          IsOpenMap.preimage-frontier-eq-frontier-preimage (is_open_map f {σ' = σ'} hsurj)
+          IsOpenMap.preimage-interior-eq-interior-preimage (is_open_map f {σ' = σ'} hsurj)
+          IsSeqClosed.fold λ φ (x, y) hφg hφ. in_eq (
+          let a : El (M (⟦ f.to_linear_map ⟧ x) in_refl) =
+          let Cpos = p.0 in
+          let e =
+          let e =
+          let hC = p.1 in
+          let instance c = CompleteSpace.coe_iff_IsComplete.1 (IsClosed.is_complete hG) in
+          let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
+          let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
+          let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
+          let instance irhipσσ' = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
+          let k =
+          let K = ↑ℝ antilipschitz_constant_of_injective_of_is_closed_range hf' in
+          let M : (z : F) → El (⟦ f.to_linear_map ⟧ x ≡ᵖ z) → Ω = λ y h.
+          LinearEquiv.of_injective LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+          LinearEquiv.of_left_inverse
+          LinearEquiv.symm (equiv_range).to_linear_equiv
+          LinearEquiv.to_continuous_linear_equiv_of_continuous
+          LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.of_bijective
+          LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.of_injective
+          LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.of_injective
+          LinearMap.cod_restrict
+          LinearMap.cod_restrict Set.cod_restrict ◌∈ᵖ◌
+          LinearMap.ker (coprod f (Submodule.subtype_l G)).to_linear_map
+          LinearMap.range (coprod f (Submodule.subtype_l G)).to_linear_map ≐ ⊤
+          Metric.IsOpen-iff.1 λ y yfs. obtain ((Set.mem-image _ _ _).0 yfs) λ x q.
+          nonlinear_right_inverse_of_surjective ≡ Classical.choose (in_exists
+          obtain (Set.Nonempty.unfold hn) λ a ha.
+          refl
+          rw (range-eq-map-coprod_subtype_l_equiv_of_is_compl h (in_eq hker)) (
+          rw nonlinear_right_inverse_of_surjective_def (
+          s hs)
+          Submodule.subtype
+          sym (
+          where
+          {G : Submodule 𝕜 F} (h : IsCompl (LinearMap.range f.to_linear_map) G)
+          {G : Submodule 𝕜 F} (h : IsCompl (LinearMap.range f.to_linear_map) G)
+          × ∃ λ (c : ℝ≥0). AntilipschitzWith c ⟦ f ⟧
+          λ C hCg.
+          → (E × ↥ G) ≃L⟨ 𝕜 ⟩ F
+          → IsClosed ⟦ LinearMap.range f.to_linear_map ⟧
+          → LinearMap.ker (coprod f (Submodule.subtype_l G)).to_linear_map ≐ ⊥ₒ
+          → LinearMap.range f.to_linear_map
+          → Tendsto (⟦ g ⟧ ∘ u) at_top (𝓝 y)
+          → Tendsto (⟦ g ⟧ ∘ u) at_top (𝓝 y)
+          → Tendsto (⟦ g ⟧ ∘ u) at_top (𝓝 y)
+          → Tendsto (⟦ g ⟧ ∘ u) at_top (𝓝 y)
+          → Tendsto u at_top (𝓝 x)
+          → Tendsto u at_top (𝓝 x)
+          → Tendsto u at_top (𝓝 x)
+          → Tendsto u at_top (𝓝 x)
+          → y ≐ ⟦ g ⟧ x)
+          → y ≐ ⟦ g ⟧ x)
+          → y ≐ ⟦ g ⟧ x)
+          → y ≡ ⟦ g ⟧ x)
+          ∣ (# 2 * C + 𝟙, (linarith (over_field ℝ ⨾ C0) (reify terms) found tt, main C C0 hC)) ∣₁
+          ≐ ⊤) where
+          ≡ LinearEquiv.symm (LinearEquiv.of_injective f.to_linear_map unfold DFunLike.coe in hinj)
+          ≡ x
+          ≡ ⊤)
+          ≡⟨ (λ i.
+          ≡⟨ ker-coprod_of_Disjoint-range (
+          ≤ ↑ℝ (antilipschitz_constant_of_injective_of_is_closed_range hf') * ‖ x ‖
+          ⟦ equiv_range ⟧ ≡ ⟦ range_restrict f ⟧
+          ⦃cplFG : CompleteSpace (↥ G)⦄ (hker : LinearMap.ker f.to_linear_map ≐ ⊥ₒ)
+          ⦃cplFG : CompleteSpace (↥ G)⦄ (hker : LinearMap.ker f.to_linear_map ≐ ⊥ₒ)
+          𝟘 < nonlinear_right_inverse_of_surjective.nnnorm
+        (ContinuousLinearEquiv.symm_apply_eq ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₂M₂ = _⦄
+        (f : E →L⟨ 𝕜 ⟩ F) {G : Submodule 𝕜 F}
+        (f : E →SL⟨ σ ⟩ F)
+        (f : E →SL⟨ σ ⟩ F)
+        (h : IsCompl (LinearMap.range f.to_linear_map) G) where
+        (hclo : IsClosed (Set.range ⟦ f ⟧)) (x : E)
+        (hclo : IsClosed (Set.range ⟦ f ⟧)) where
+        (hf' : IsClosed (Set.range ⟦ f ⟧))
+        (hf' : IsClosed (Set.range ⟦ f ⟧)) (x : ↥ (LinearMap.range f.to_linear_map))
+        (hf' : IsClosed (Set.range ⟦ f ⟧)) → ℝ≥0
+        (hf' : IsClosed (Set.range ⟦ f ⟧)) → ↥ (LinearMap.range f.to_linear_map) →L⟨ 𝕜 ⟩ E
+        (hf' : IsClosed (Set.range ⟦ f ⟧)) → ∃ λ (K : ℝ≥0). AntilipschitzWith K ⟦ f ⟧
+        (hg : (u : ℕ → E) (x : E) (y : F)
+        (hg : (u : ℕ → E) (x : E) (y : F)
+        (hg : (u : ℕ → E) (x : E) (y : F)
+        (hg : (u : ℕ → E) (x : E) (y : F)
+        (hg : IsClosed ⟦ LinearMap.graph g ⟧) → (of_is_closed_graph hg).to_linear_map ≡ g
+        (hg : IsClosed ⟦ LinearMap.graph g ⟧) → ⟦ of_is_closed_graph hg ⟧ ≡ ⟦ g ⟧
+        (hsurj : LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄ f.to_linear_map
+        (hsurj : LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄ f.to_linear_map
+        (record { to_linear_map = f.linear; cont' = (Continuous-linear_iff {f = f}).1 hf })
+        A : ⋃ (λ (k : ℕ). closure (⟦ f ⟧ '' ball 𝟘 (ℕ↑ k))) ≡ Set.univ
+        A = Set.eq-univ_of_forall λ y. obtain (Surjective.unfold surj y) λ x hx.
+        AntilipschitzWith.comp ⦃metβ = _⦄ (AntilipschitzWith.Subtype-coe (Set.range ⟦ f ⟧)) (
+        Classical.choose (in_exists (antilipschitz_of_Injective_of_IsClosed-range hf'))
+        Classical.choose_spec (in_exists
+        CompleteSpace (↥ (LinearMap.range f.to_linear_map))
+        Continuous.comp continuous-Subtype-val (
+        ContinuousLinearMap.le-op_norm (to_continuous_linear_map (symm f));
+        IsClosed (Set.range ⟦ f ⟧) ↔ ∃ λ (K : ℝ≥0). AntilipschitzWith K ⟦ f ⟧
+        IsOpenMap.unfold
+        let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
+        LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_left_inverse
+        LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_left_inverse
+        LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_left_inverse
+        LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearMap.cod_restrict LinearMap.range
+        LinearEquiv.of_injective LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+        LinearEquiv.of_injective LinearMap.cod_restrict SetLike.coe Submodule.copy ◌∈ᵖ◌
+        LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
+        LinearEquiv.of_left_inverse LinearEquiv.trans cod_restrict prod Submodule.subtype
+        LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict Submodule.subtype
+        LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict Submodule.subtype
+        LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict Submodule.subtype
+        LinearEquiv.to_continuous_linear_equiv_of_continuous
+        LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.of_bijective
+        LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.of_eq
+        LinearMap.mk_continuous (LinearMap.left_inverse (range_restrict f).to_linear_map)
+        LinearMap.to_add_monoid_hom Set.range Submodule.copy Submodule.subtype norm
+        main : (C : ℝ)
+        main C C0 hC y =
+        Multiset.foldr Multiset.map Multiset.range Multiset.sum Nat.iterate
+        obtain
+        obtain (exists_approx_preimage-norm-le {σ' = σ'} surj) λ C (C0, hC).
+        obtain (exists_preimage-norm-le {σ' = σ'} surj) λ C p.
+        obtain (Nonempty.interior_of_i_union_of_IsClosed (λ k. IsClosed.closure) A) λ n hn.
+        obtain {P = λ x. ⟦ f.to_linear_map ⟧ x ≐ y} (out_ex unfold Set ◌∈ᵖ◌ in p) λ x h.
+        RingHomSurjective.inv_pair {σ₂ = σ'}
+        search (Up.Banach.ContinuousLinearMap.is_open_map, continuous, IsOpenMap.is_quotient_map)
+        simp LinearMap.mem-range (exists_apply_eq_apply ⟦ f ⟧ x)
+        Submodule.copy ◌∈ᵖ◌
+        Submodule.subtype
+        Submodule.subtype
+        Submodule.topological_closure (LinearMap.range f.to_linear_map)
+        unfold symm to_continuous_linear_map DFunLike.coe NnReal.mk NnReal.to_real nnnorm norm in
+        {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν}
+        {f : E →SL⟨ σ ⟩ F} (hclo : IsClosed (Set.range ⟦ f ⟧))
+        {f : E →SL⟨ σ ⟩ F} where
+        {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄
+        {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄
+        {σ : 𝕜 →+* 𝕜'} (f : E →SL⟨ σ ⟩ F) ⦃cplF : CompleteSpace F⦄ ⦃cplE : CompleteSpace E⦄
+        {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ {f : E →SL⟨ σ ⟩ F} (x : E)
+        {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ → RingHomSurjective σ
+        {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhiσ : RingHomIsometric σ⦄
+        {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhiσ : RingHomIsometric σ⦄
+        {σ' = RingHom.id 𝕜} ((linear-Surjective_iff f).1 surj))
+        {𝕜 : Type ℓ} {𝕜' : Type κ} ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+        }⦄
+        λ (hd, r). obtain r λ _ hf.
+        λ h. obtain h λ K hK. AntilipschitzWith.IsClosed-range hK (uniform_continuous f))
+        → (of_seq_closed_graph hg).to_linear_map ≡ g
+        → AntilipschitzWith (antilipschitz_constant_of_injective_of_is_closed_range hf') ⟦ f ⟧
+        → Coded (NonlinearRightInverse f)
+        → Continuous ⟦ g ⟧
+        → E →L⟨ 𝕜 ⟩ F
+        → Inhabited (NonlinearRightInverse (ContinuousLinearEquiv.to_continuous_linear_map f))
+        → IsOpenMap ⟦ f ⟧
+        → IsQuotientMap ⟦ f ⟧
+        → let instance i =
+        → ‖ ⟦ LinearMap.left_inverse (range_restrict f).to_linear_map ⟧ x ‖
+        → ∃ λ (C : ℝ).
+        → ∃ λ (C : ℝ). C > 𝟘 × ((y : F) → ∃ λ (x : E). ⟦ f ⟧ x ≡ y × ‖ x ‖ ≤ C * ‖ y ‖)
+        → ∃ λ (fsymm : NonlinearRightInverse f). 𝟘 < fsymm.nnnorm
+        → ⟦ ContinuousLinearEquiv.symm (equiv_range {σ' = σ'} hinj hclo) ⟧
+        → ⟦ f ⟧ x ∈ LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄ f.to_linear_map
+        → ⟦ of_seq_closed_graph hg ⟧ ≡ ⟦ g ⟧
+        ↔ Submodule.topological_closure
+        ≐ ⊤) where
+        ≡ LinearMap.range f.to_linear_map
+        ⟦ ContinuousLinearEquiv.symm to_continuous_linear_equiv_of_continuous ⟧ ≡ ⟦ symm e ⟧
+        ⟦ to_continuous_linear_equiv_of_continuous ⟧ ≡ ⟦ e ⟧
+        ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν}
+        ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄
+        ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄ {σ : 𝕜 →+* 𝕜'}
+        ⦃cplE : CompleteSpace E⦄ {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+        ⦃cplE : CompleteSpace E⦄ {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+        ⦃cplE : CompleteSpace E⦄ {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+        ⦃cplF : CompleteSpace F⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+        ⦃cplF : CompleteSpace F⦄ ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜}
+        ⦃cplF : CompleteSpace F⦄ ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜}
+        ⦃cplF : CompleteSpace F⦄ ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜}
+        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ}
+        ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+        ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+        ⦃hs = record {
+        ⦃n𝕜'F : NormedSpace 𝕜' F⦄ {σ : 𝕜 →+* 𝕜'} {f : E →SL⟨ σ ⟩ F}
+        ⦃n𝕜'F : NormedSpace 𝕜' F⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+        ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+        ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+        ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄ (f : E →L⟨ 𝕜 ⟩ F) where
+        ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ {f : E →SL⟨ σ ⟩ F} (hinj : Injective ⟦ f ⟧)
+        ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ {f : E →SL⟨ σ ⟩ F} (hinj : Injective ⟦ f ⟧)
+        ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄
+        ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄
+        ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄
+        ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄
+        ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄ (surj : Surjective ⟦ f ⟧)
+        ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄ (surj : Surjective ⟦ f ⟧)
+        ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄ (surj : Surjective ⟦ f ⟧)
+        ⦃rhiσ' : RingHomIsometric σ'⦄ (hsurj : Surjective ⟦ f ⟧) (s : Set F) where
+        ⦃rhiσ' : RingHomIsometric σ'⦄ (surj : Surjective ⟦ f ⟧)
+        ⦃rhiσ' : RingHomIsometric σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (f : E ≃SL⟨ σ ， σ' ⟩ F)
+      (e : E ≃ₛₗ⟨ σ ， σ' ⟩ F) (h : Continuous ⟦ e ⟧) where
+      (f : E →SL⟨ σ ⟩ F) (hinj : LinearMap.ker f.to_linear_map ≐ ⊥ₒ)
+      (f : P →ᵃ⟨ 𝕜 ， E ， F ⟩ Q) (hf : Continuous ⟦ f ⟧ᵃ) (surj : Surjective ⟦ f ⟧ᵃ)
+      (hf : AntilipschitzWith c ⟦ f ⟧)
+      (hsurj : LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄ f.to_linear_map
+      (λ h.
+      --
+      -- ### Applications of the Banach open mapping theorem
+      -- `ContinuousLinearEquiv`.
+      -- `ContinuousLinearMap.ClosedComplemented-range_of_IsCompl_of_ker-eq-bot`.
+      -- `f` viewed as a mere linear map.
+      -- A continuous linear endomorphism is a unit iff it's a unit viewed simply as a linear map,
+      -- A surjective continuous linear map between Banach spaces admits a (possibly nonlinear)
+      -- An injective continuous linear map with a closed range defines a continuous linear
+      -- controlled right inverse. In general, it is not possible to ensure that such a right
+      -- equivalence between its domain and its range.
+      -- Intermediate definition used to show
+      -- inverse is linear (take for instance the map from `E` to E/F where `F` is a closed subspace
+      -- inverse.)
+      -- of `E` without a closed complement. Then it doesn't have a continuous linear right
+      -- provided the space is complete.
+      -- The spectrum of a continuous linear map `f` over a Banach space is exactly the spectrum of
+      -- This is `ContinuousLinearMap.coprod f (Submodule.subtype_l G)` as a
+      apply_symm_apply, bijective, continuous, symm_apply_apply, symm_apply_eq,
+      bound fsymm y = search bound'
+      bound' s = s.bound''
+      ClosedComplemented-range_of_IsCompl_of_ker-eq-bot G h hG hker =
+      closure-preimage = sym (
+      cod_restrict
+      coe-coe, continuous, map-add, map-smulₛₗ, map-sub, map-zero, mk, uniform_continuous
+      coe-coe, image-eq-preimage_symm, surjective, symm
+      coe-coprod, coprod, ker-coprod_of_Disjoint-range
+      coe-equiv_range = refl
+      coe-LinearMap-equiv_range = refl
+      cont' = unfold DFunLike.coe in LinearMap.Continuous-of_IsClosed-graph g hg;
+      cont' = unfold DFunLike.coe in LinearMap.Continuous-of_seq_closed_graph g (recode hg);
+      continuous_inv_fun' = unfold DFunLike.coe in Continuous-symm;
+      continuous_to_fun' = unfold DFunLike.coe in h;
+      ContinuousLinearMap.is_open_map
+      coprod-map-prod, graph-eq-range-prod, range-coprod
+      coprod_subtype_l_equiv_of_is_compl {G} h hker =
+      coprod_subtype_l_equiv_of_is_compl-ker-coprod-eq-bot hker = in_eq (
+      coprod_subtype_l_equiv_of_is_compl-range-coprod-eq-top =
+      equiv_range =
+      equiv_range_symm_to_linear_equiv = refl
+      frontier-preimage = sym (
+      id
+      interior-preimage = sym (
+      is_quotient_map, preimage-closure-eq-closure-preimage, preimage-frontier-eq-frontier-preimage,
+      IsClosed-range, Subtype-coe, comp, injective, le-mul-dist
+      IsClosed.complete_space_coe
+      IsUnit-iff_Bijective {f} =
+      IsUnit-iff_IsUnit-to_linear_map = simp (IsUnit-iff_Bijective, Module.End.IsUnit.iff) Iff.rfl
+      ker-cod_restrict, range_restrict
+      left_inverse, left_inverse_apply_of_inj
+      let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
+      LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans
+      LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.of_bijective
+      LinearMap.cod_restrict LinearMap.range SetLike.coe Submodule.copy Submodule.subtype
+      mem-range, mem-range_self, range-eq-top
+      nonlinear_right_inverse_of_surjective = Classical.choose (in_exists
+      nonlinear_right_inverse_of_surjective-nnnorm-pos =
+      nonlinear_right_inverse_of_surjective_def = refl
+      of_bijective, of_eq, of_injective, of_left_inverse, of_top
+      of_unit, symm, to_continuous_linear_map, to_homeomorph, to_unit
+      preimage-interior-eq-interior-preimage
+      pub bound :
+      pub bound' : (s : NonlinearRightInverse f) (y : F) → ‖ s.to_fun y ‖ ≤ ↑ℝ s.nnnorm * ‖ y ‖
+      pub ClosedComplemented-range_of_IsCompl_of_ker-eq-bot :
+      pub closure-preimage : closure (⟦ f ⟧ ⁻¹' s) ≡ ⟦ f ⟧ ⁻¹' closure s
+      pub coe-equiv_range :
+      pub coe-LinearMap-equiv_range :
+      pub coprod_subtype_l_equiv_of_is_compl-ker-coprod-eq-bot :
+      pub coprod_subtype_l_equiv_of_is_compl-range-coprod-eq-top :
+      pub equiv_range_symm_to_linear_equiv :
+      pub from mathlib.Algebra.Module.Equiv.Basic.Module.End.IsUnit use iff
+      pub frontier-preimage : frontier (⟦ f ⟧ ⁻¹' s) ≡ ⟦ f ⟧ ⁻¹' frontier s
+      pub interior-preimage : interior (⟦ f ⟧ ⁻¹' s) ≡ ⟦ f ⟧ ⁻¹' interior s
+      pub IsUnit-iff_Bijective : {f : E →L⟨ 𝕜 ⟩ E} → IsUnit f ↔ Bijective ⟦ f ⟧
+      pub IsUnit-iff_IsUnit-to_linear_map : {f : E →L⟨ 𝕜 ⟩ E} → IsUnit f ↔ IsUnit f.to_linear_map
+      pub nonlinear_right_inverse_of_surjective-nnnorm-pos :
+      pub nonlinear_right_inverse_of_surjective_def :
+      pub range-eq-map-coprod_subtype_l_equiv_of_is_compl :
+      pub right_inv : (fsymm : NonlinearRightInverse f) (y : F) → ⟦ f ⟧ (fsymm.to_fun y) ≡ y
+      pub right_inv' : (s : NonlinearRightInverse f) (y : F) → ⟦ f ⟧ (s.to_fun y) ≡ y
+      pub spectrum-eq : {f : E →L⟨ 𝕜 ⟩ E} → spectrum 𝕜 f ≡ spectrum 𝕜 f.to_linear_map
+      range-eq-map-coprod_subtype_l_equiv_of_is_compl {G} h hker =
+      right_inv fsymm y = simp right_inv'
+      right_inv' s = recode s.right_inv''
+      spectrum-eq = Set.ext λ μ.
+      Submodule.topological_closure
+      subtype_l
+      to_linear_equiv = e;
+      to_linear_map = g;
+      to_linear_map = g;
+      to_linear_map-to_continuous_linear_map
+      unfoldable pub coprod_subtype_l_equiv_of_is_compl :
+      unfoldable pub equiv_range :
+      unfoldable pub nonlinear_right_inverse_of_surjective : NonlinearRightInverse f
+      unfolding Bijectiveᵖ ContinuousLinearEquiv.of_bijective ContinuousLinearEquiv.of_unit
+      unfolding ContinuousLinearEquiv.to_continuous_linear_map equiv_range cod_restrict DFunLike.coe
+      unfolding ContinuousLinearEquiv.to_homeomorph DFunLike.coe Submodule.map Submodule.prod ◌∈ᵖ◌
+      unfolding coprod_subtype_l_equiv_of_is_compl
+      unfolding DFunLike.coe
+      unfolding DFunLike.coe LinearEquiv.of_injective LinearEquiv.of_left_inverse
+      unfolding equiv_range cod_restrict DFunLike.coe
+      unfolding equiv_range LinearEquiv.to_continuous_linear_equiv_of_continuous
+      unfolding id DFunLike.coe
+      unfolding nonlinear_right_inverse_of_surjective
+      unfolding Submodule.subtype_l
+      unfolding Submodule.subtype_l
+      where
+      where
+      {F : Type μ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
+      {F : Type μ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
+      {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ ⦃metP : MetricSpace P⦄
+      {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ {f : E →SL⟨ σ ⟩ F} {c : ℝ≥0}
+      {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      → Bijective ⟦ f ⟧
+      → ContinuousLinearMap.NonlinearRightInverse (to_continuous_linear_map f)
+      → IsOpenMap ⟦ f ⟧ᵃ
+      → let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
+      → let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
+      ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄
+      ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄
+      ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+      ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+      ⦃cplF : CompleteSpace F⦄ (f : E →L⟨ 𝕜 ⟩ F) (hf : Injective ⟦ f ⟧) where
+      ⦃cplF : CompleteSpace F⦄ (g : E →ₗ⟨ 𝕜 ⟩ F) where
+      ⦃cplF : CompleteSpace F⦄ where
+      ⦃cplF : CompleteSpace F⦄ {g : E →ₗ⟨ 𝕜 ⟩ F} where
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ where
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ}
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ}
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ}
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ}
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ}
+      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃gF : NormedAddCommGroup F⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄ {F : Type ℓ₃}
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄ where
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄ {σ : 𝕜 →+* 𝕜'} (f : E →SL⟨ σ ⟩ F)
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄ ⦃cplF : CompleteSpace F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄ ⦃cplF : CompleteSpace F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplE : CompleteSpace E⦄
+      ⦃natEP : NormedAddTorsor E P⦄ ⦃metQ : MetricSpace Q⦄ ⦃natFQ : NormedAddTorsor F Q⦄
+      ⦃n𝕜'F : NormedSpace 𝕜' F⦄ {σ : 𝕜 →+* 𝕜'} (f : E →SL⟨ σ ⟩ F) : Type (μ ⊔ ν) where
+      ⦃n𝕜'F : NormedSpace 𝕜' F⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
+      ⦃n𝕜'F : NormedSpace 𝕜' F⦄ ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜}
+      ⦃n𝕜'F : NormedSpace 𝕜' F⦄ ⦃cplE : CompleteSpace E⦄ ⦃cplF : CompleteSpace F⦄ {σ : 𝕜 →+* 𝕜'}
+      ⦃n𝕜'F : NormedSpace 𝕜' F⦄ ⦃cplE : CompleteSpace E⦄ ⦃cplF : CompleteSpace F⦄ {σ : 𝕜 →+* 𝕜'}
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃rhipσσ' : RingHomInvPair σ σ'⦄ {f : E →SL⟨ σ ⟩ F} {c : ℝ≥0} (hf : AntilipschitzWith c ⟦ f ⟧)
+      ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄ (f : E →SL⟨ σ ⟩ F)
+      ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+      ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
+      ⦃rhiσ' : RingHomIsometric σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (f : E ≃SL⟨ σ ， σ' ⟩ F)
+    -- ### Proof of the Banach open mapping theorem
+    -- (assuming `E` and `F` are Banach spaces).
+    -- **closed graph theorem**.
+    -- `f` is anti-Lipschitz.
+    -- A choice of anti-Lipschitz constant for `f : E →L⟨ 𝕜 ⟩ F` injective with closed range
+    -- A choice of continuous left inverse of an injective continuous linear map with closed range:
+    -- A useful form of the **closed graph theorem** : let `f` be a linear map between two Banach
+    -- An injective bounded linear operator between Banach spaces has closed range
+    -- any point has a preimage with controlled norm.
+    -- Associating to a linear equivalence between Banach spaces a continuous linear equivalence
+    -- by Baire's theorem, there exists a ball in `E` whose image closure has nonempty interior.
+    -- closed range condition.
+    -- Convert a bijective continuous linear map `f : E →SL⟨ σ ⟩ F` from a Banach space to a normed
+    -- First step of the proof of the Banach open mapping theorem (using completeness of `F`):
+    -- For further use, we will only need such an element whose image
+    -- If `f : E →L⟨ 𝕜 ⟩ F` is injective with closed range (and `E` and `F` are Banach spaces),
+    -- If a bounded linear map is a bijection, then its inverse is also a bounded linear map.
+    -- iff it is anti-Lipschitz.
+    -- images of elements of norm at most `C * ‖ y ‖`.
+    -- is continuous.
+    -- is within distance ‖y‖/2 of `y`, to apply an iterative process.
+    -- of `LinearMap.left_inverse` never matters, and continuity of the inverse follows from the
+    -- open.
+    -- Rescaling everything, it follows that any `y ∈ F` is arbitrarily well approached by
+    -- space to a continuous linear equivalence.
+    -- spaces. To show that `f` is continuous, it suffices to show that for any convergent sequence
+    -- that the inverse map is also continuous.
+    -- The **closed graph theorem** : a linear map between two Banach spaces whose graph is closed
+    -- The Banach open mapping theorem: a surjective bounded linear map between Banach spaces is
+    -- The Banach open mapping theorem: if a bounded linear map between Banach spaces is onto, then
+    -- The bound `C` so that `‖ inverse x ‖ ≤ C * ‖ x ‖` for all `x`.
+    -- The underlying function.
+    -- this is `LinearMap.left_inverse` as a continuous linear map; by injectivity, the junk value
+    -- Upgrade a `LinearMap` to a `ContinuousLinearMap` using a variation on the
+    -- Upgrade a `LinearMap` to a `ContinuousLinearMap` using the **closed graph theorem**.
+    -- uₙ → x, if f uₙ → y then `y ≡ f x`.
+    -- when the direct map is continuous, thanks to the Banach open mapping theorem that ensures
+    add-sub_cancel_left, distrib_of_semiring, div-pos, half-lt_self, half-pos, inv-mul_cancel₀,
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
     AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
     AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
     AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
     AddMonoidHomClass-to_zero_hom_class, AddZero-to_zero, AddZeroClass-to_add_zero,
+    antilipschitz_anti_lipschitz_constant_of_Injective_of_IsClosed-range hf' =
+    antilipschitz_constant_of_injective_of_is_closed_range hf' =
+    antilipschitz_of_Injective_of_IsClosed-range hf' = ∣ (_,
+    basics, direct_sums, naturals, nonneg_reals, normed_products, orders, pairs, real_line, sets,
+    Bijective, Bijectiveᵖ, CompleteLattice-to_bounded_order,
+    bound'' =
+    coded = hlevel (codes, NnReal.coded)
+    coded as ContinuousLinearMap-NonlinearRightInverse-coded
+    Coded, El, ap, codes, dec, enc, fun_ext, in_all, in_and, in_eq, in_ex, in_exists, in_refl,
+    coe-of_bijective = refl
+    coe-of_is_closed_graph hg = refl
+    coe-of_seq_closed_graph hg = refl
+    coe_fn-of_bijective = refl
+    coe_fn-of_is_closed_graph hg = refl
+    coe_fn-of_seq_closed_graph hg = refl
+    coe_fn-to_continuous_linear_equiv_of_continuous = refl
+    coe_fn-to_continuous_linear_equiv_of_continuous_symm = refl
     CommGroupWithZero-to_division_comm_monoid, CommMonoid-to_monoid, CommRing-to_comm_monoid,
     CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-to_mul,
+    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
+    CompleteSpace, CompleteSpace-prod, Continuous, ContinuousLinearMap-add_monoid_hom_class,
+    continuous-fst, continuous-snd, dist, dist_comm, dist_self, frontier, interior,
+    Continuous-of_IsClosed-graph hg = Continuous.snd (
+    Continuous-of_seq_closed_graph hg = Continuous-of_IsClosed-graph (IsSeqClosed.is_closed (
+    Continuous-symm = ↔_mpr Continuous.def λ s hs. rw (← image-eq-preimage_symm) (
+    ContinuousLinearEquiv-equiv_like-coe, ◌≃L⟨◌⟩◌, ◌≃SL⟨◌，◌⟩◌
+    ContinuousLinearEquiv.of_bijective_apply_symm_apply,
+    ContinuousLinearEquiv.of_bijective_symm_apply_apply,
+    ContinuousLinearMap-algebra, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like,
+    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-ring, DenseRangeᵖ,
+    ContinuousLinearMap.coe-LinearMap-equiv_range, ContinuousLinearMap.coe_fn-of_is_closed_graph,
+    ContinuousLinearMap.coe_fn-of_seq_closed_graph,
+    ContinuousLinearMap.equiv_range_symm_apply, ContinuousLinearEquiv.coe_fn-of_bijective,
+    ContinuousLinearMap.equiv_range_symm_to_linear_equiv,
+    ContinuousLinearMap.NonlinearRightInverse.right_inv)
+    Disjoint, DistribLattice-to_lattice, EquivLike-to_fun_like, Inhabited, Injective, IsCompl,
+    dist-eq-norm, dist-eq-norm', dist-zero_right, dist_self_add_left, nnnorm, norm, norm-inv,
     DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
     DistribSMul-to_smul_zero_class, DivInvMonoid-to_div, DivisionCommMonoid-to_division_monoid,
     DivisionMonoid-to_div_inv_one_monoid, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    EMetric-is_countably_generated_uniformity, EMetricSpace-metrizable_space,
+    EMetricSpace-to_pseudo_emetric_space, IsClosed, IsOpenMap, IsQuotientMap,
+    equiv_range-complete_space_range hclo = IsClosed.complete_space_coe ⦃hs = hclo⦄
+    equiv_range_symm_apply {f} hinj hclo x =
+    equiv_range_symm_apply-mem-range {f} x =
+    exists_apply_eq_apply, le_of_lt, le_rfl, le_trans, lt_of_le_of_lt, lt_trans, ne_of_gt,
+    exists_approx_preimage-norm-le {σ'} surj =
+    exists_NonlinearRightInverse_of_surjective {E} {F} {σ'} f hsurj =
+    exists_preimage-norm-le {σ'} surj =
     Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
     FloorSemiring-char_zero, Int-has_nat_cast, IsOrderedAddMonoid-to_add_left_mono,
+    Grind-CommRing-to_ring, Grind-Ring-to_semiring, Grind-Semiring-to_mul
+    Grind-Field-to_comm_ring, Grind-Field-to_div, Grind-Field-to_inv
+    inhabited as ContinuousLinearMap-NonlinearRightInverse-inhabited
+    inhabited f = record { default = ContinuousLinearEquiv.to_nonlinear_right_inverse f }
+    instance abbrev pub inhabited {ℓ κ μ ν} :
+    instance pub coded {ℓ κ μ ν} :
+    inv-pos_of_pos, inv_nonneg, map-zero, mul-div_cancel₀, mul-le-mul, mul-le-mul_of_nonneg_left,
+    is_open_compl' = (AntilipschitzWith.IsClosed-range hf (uniform_continuous f)).is_open_compl';
+    is_open_map {σ'} surj = IsOpenMap.fold λ s hs.
+    is_quotient_map surj =
+    IsClosed-range_iff_antilipschitz_of_Injective = (antilipschitz_of_Injective_of_IsClosed-range,
+    IsCompletelyMetrizableSpace-of_complete_space_metrizable,
+    IsCompletelyMetrizableSpace-to_is_completely_pseudo_metrizable_space
     IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_mul_pos_mono,
     IsOrderedRing-to_pos_mul_mono, IsScalarTower-left, IsStrictOrderedRing-to_is_ordered_ring,
     IsStrictOrderedRing-to_pos_mul_strict_mono, IsUnit, LinearMap-coded, LinearMap-fun_like-coe,
+    IsTopologicalAddGroup-to_continuous_add, IsTopologicalAddGroup-to_continuous_sub,
+    IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring-to_continuous_mul,
+    Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, LinearOrder-to_partial_order,
+    left_inverse_of_injective_of_is_closed_range hf' =
+    left_inverse_of_injective_of_is_closed_range-norm-le hf' = λ (y, p).
+    LinearEquiv.coe_fn-to_continuous_linear_equiv_of_continuous,
+    LinearEquiv.coe_fn-to_continuous_linear_equiv_of_continuous_symm,
+    lt_of_lt_of_eq, obtain, or_elim, out_eq, out_ex, recode, refl, subst, suc, sym, zero, Ω, ℕ,
+    mem-interior_iff_mem-nhds, squeeze_zero, subset-closure, ◌→L⟨◌⟩◌, ◌→SL⟨◌⟩◌, 𝓝◌
+    MetricSpace-to_emetric_space, OrderTopology-to_order_closed_topology,
+    mod _ {μ ν} {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    mod _ {μ ν} {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
+    mod _ {μ} ⦃cplE : CompleteSpace E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
+    mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+    mod _ ⦃cplE : CompleteSpace E⦄ where
+    mod _ ⦃cplF : CompleteSpace F⦄ ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜}
     Module-End-algebra, Module-End-monoid, Module-End-ring, Module-to_distrib_mul_action,
     Monoid-to_npow, Monoid-to_semigroup, MulAction-to_semigroup_action, MulZeroClass-to_mul,
+    mul-lt-mul_of_pos_left, mul-pos, mul-smul, mul-zero, mul_assoc, mul_nonneg,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-mul, one-smul, pow-succ',
     MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, NPow-to_pow, NegZeroClass-to_zero,
+    nnnorm = ‖ to_continuous_linear_map (symm f) ‖₊;
+    nonempty_of_inhabited, smul_of_mul, ⊤, ⊥ₒ, ⋃◌, ◌''◌, ◌⁻¹'◌, ◌∘◌, ⟮◌，◌⟯
+    nonlinear_right_inverse_of_surjective-definition-RingHomSurjective {σ'} =
+    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
     NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, PosMulReflectLe-to_pos_mul_reflect_lt,
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    norm-pos_iff, norm-sub-le, norm-zero, norm_nonneg, ℝ, ℝ#, ℝ≥0, ‖◌‖, ‖◌‖₊, ↑ℝ◌
+    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_normed_add_group,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_non_unital_normed_comm_ring,
+    NormedAddTorsor, NormedAddTorsor-to_add_torsor, is_topological_add_torsor_normed
+    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_norm,
+    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring, NormedSpace,
+    NormedSpace-to_is_bounded_smul, NormedSpace-to_module, NormedSpace-to_norm_smul_class,
+    of_bijective =
+    of_bijective_apply_symm_apply y = apply_symm_apply of_bijective y
+    of_bijective_symm_apply_apply x = symm_apply_apply of_bijective x
+    of_is_closed_graph hg = record {
+    of_seq_closed_graph hg = record {
     PosMulStrictMono-to_pos_mul_reflect_le, Ring-to_add_group_with_one, Ring-to_semiring,
+    pow-zero, smul-sub, smul_comm_class_self, sub-add, sub-zero, sub_self, zero-mul, ℕ↑, ∑∈, #◌,
+    PseudoEMetricSpace-pseudo_metrizable_space, PseudoEMetricSpace-to_uniform_space,
+    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_pseudo_emetric_space,
+    PseudoMetricSpace-to_uniform_space, PseudoMetrizableSpace-first_countable_topology,
+    pub antilipschitz_anti_lipschitz_constant_of_Injective_of_IsClosed-range :
+    pub antilipschitz_of_Injective_of_IsClosed-range :
+    pub bound'' : (y : F) → ‖ to_fun y ‖ ≤ ↑ℝ nnnorm * ‖ y ‖
+    pub coe-of_bijective : to_continuous_linear_map of_bijective ≡ f
+    pub coe-of_is_closed_graph :
+    pub coe-of_seq_closed_graph :
+    pub coe_fn-of_bijective : ⟦ of_bijective ⟧ ≡ ⟦ f ⟧
+    pub coe_fn-of_is_closed_graph :
+    pub coe_fn-of_seq_closed_graph :
+    pub coe_fn-to_continuous_linear_equiv_of_continuous :
+    pub coe_fn-to_continuous_linear_equiv_of_continuous_symm :
+    pub Continuous-of_IsClosed-graph : (hg : IsClosed ⟦ graph g ⟧) → Continuous ⟦ g ⟧
+    pub Continuous-of_seq_closed_graph :
+    pub Continuous-symm : Continuous ⟦ symm e ⟧
+    pub equiv_range-complete_space_range :
+    pub equiv_range_symm_apply :
+    pub equiv_range_symm_apply-mem-range :
+    pub exists_approx_preimage-norm-le :
+    pub exists_NonlinearRightInverse_of_surjective {μ ν} :
+    pub exists_preimage-norm-le :
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub is_open_map :
+    pub is_quotient_map :
+    pub IsClosed-range_iff_antilipschitz_of_Injective :
+    pub left_inverse_of_injective_of_is_closed_range-norm-le :
+    pub mod IsUnit where
+    pub nnnorm : ℝ≥0
+    pub nonlinear_right_inverse_of_surjective-definition-RingHomSurjective :
+    pub of_bijective_apply_symm_apply : (y : F) → ⟦ f ⟧ (⟦ symm of_bijective ⟧ y) ≡ y
+    pub of_bijective_symm_apply_apply : (x : E) → ⟦ symm of_bijective ⟧ (⟦ f ⟧ x) ≡ x
+    pub right_inv'' : (y : F) → ⟦ f ⟧ (to_fun y) ≐ y
+    pub to_fun : F → E
+    Real-div_inv_monoid, Real-field, Real-has_nat_cast, RingHomIsometric, RingHomIsometric-ids,
+    right_inv'' = unfold symm to_continuous_linear_map DFunLike.coe in recode (apply_symm_apply f);
     RingHom-fun_like-coe, RingHomInvPair, RingHomInvPair-ids, RingHomInvPair-triples₂,
     RingHomSurjective, RingHomSurjective-ids, SMulZeroClass-to_smul,
     Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
     SemigroupAction-to_smul, Semiring-to_monoid, Semiring-to_non_assoc_semiring,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, Submodule,
-    Submodule-add_comm_group, Submodule-add_comm_monoid, Submodule-coded,
-    Submodule-complete_lattice, Submodule-has_bot, Submodule-has_module, Submodule-has_top,
-    Submodule-order_bot, Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe,
-    Submodule-set_like-sort, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, Zero-nonempty, add-le-add, add-sub_cancel,
-    add-sub_cancel_left, distrib_of_semiring, div-pos, half-lt_self, half-pos, inv-mul_cancel₀,
-    inv-pos_of_pos, inv_nonneg, map-zero, mul-div_cancel₀, mul-le-mul, mul-le-mul_of_nonneg_left,
-    mul-lt-mul_of_pos_left, mul-pos, mul-smul, mul-zero, mul_assoc, mul_nonneg,
-    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-mul, one-smul, pow-succ',
-    pow-zero, smul-sub, smul_comm_class_self, sub-add, sub-zero, sub_self, zero-mul, ℕ↑, ∑∈, #◌,
-    ◌→+*◌, ◌→ₗ⟨◌⟩◌, ◌≃ₛₗ⟨◌，◌⟩◌, ◌≪≫ₗ◌
-from mathlib.Prelude.Analysis use
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedAddCommGroup,
-    NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_normed_add_group,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedCommRing-to_non_unital_normed_comm_ring,
-    NormedCommRing-to_seminormed_comm_ring, NormedField-to_field, NormedField-to_norm,
-    NormedField-to_normed_comm_ring, NormedField-to_normed_division_ring, NormedSpace,
-    NormedSpace-to_is_bounded_smul, NormedSpace-to_module, NormedSpace-to_norm_smul_class,
-    Real-div_inv_monoid, Real-field, Real-has_nat_cast, RingHomIsometric, RingHomIsometric-ids,
+    SemilatticeInf-to_partial_order, Set, Surjective, distrib_lattice_of_linear_order, eq-or-ne,
     SeminormedAddCommGroup-to_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
     SeminormedAddCommGroup-to_is_uniform_add_group, SeminormedAddCommGroup-to_norm,
     SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
     SeminormedAddGroup-to_nnnorm, SeminormedAddGroup-to_norm, SeminormedCommRing-to_seminormed_ring,
-    dist-eq-norm, dist-eq-norm', dist-zero_right, dist_self_add_left, nnnorm, norm, norm-inv,
-    norm-pos_iff, norm-sub-le, norm-zero, norm_nonneg, ℝ, ℝ#, ℝ≥0, ‖◌‖, ‖◌‖₊, ↑ℝ◌
-from mathlib.Prelude.Base use
-    Coded, El, ap, codes, dec, enc, fun_ext, in_all, in_and, in_eq, in_ex, in_exists, in_refl,
-    lt_of_lt_of_eq, obtain, or_elim, out_eq, out_ex, recode, refl, subst, suc, sym, zero, Ω, ℕ,
-    ↔_mp, ↔_mpr, ∃, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Bijective, Bijectiveᵖ, CompleteLattice-to_bounded_order,
-    CompleteLattice-to_conditionally_complete_lattice, ConditionallyCompleteLattice-to_lattice,
-    Disjoint, DistribLattice-to_lattice, EquivLike-to_fun_like, Inhabited, Injective, IsCompl,
-    Lattice-to_semilattice_inf, Lattice-to_semilattice_sup, LinearOrder-to_partial_order,
-    SemilatticeInf-to_partial_order, Set, Surjective, distrib_lattice_of_linear_order, eq-or-ne,
-    exists_apply_eq_apply, le_of_lt, le_rfl, le_trans, lt_of_le_of_lt, lt_trans, ne_of_gt,
-    nonempty_of_inhabited, smul_of_mul, ⊤, ⊥ₒ, ⋃◌, ◌''◌, ◌⁻¹'◌, ◌∘◌, ⟮◌，◌⟯
-from mathlib.Prelude.Topology use
-    CompleteSpace, CompleteSpace-prod, Continuous, ContinuousLinearMap-add_monoid_hom_class,
-    ContinuousLinearMap-algebra, ContinuousLinearMap-coded, ContinuousLinearMap-fun_like,
-    ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-ring, DenseRangeᵖ,
-    EMetric-is_countably_generated_uniformity, EMetricSpace-metrizable_space,
-    EMetricSpace-to_pseudo_emetric_space, IsClosed, IsOpenMap, IsQuotientMap,
-    IsTopologicalAddGroup-to_continuous_add, IsTopologicalAddGroup-to_continuous_sub,
-    IsTopologicalRing-to_is_topological_semiring, IsTopologicalSemiring-to_continuous_mul,
-    MetricSpace-to_emetric_space, OrderTopology-to_order_closed_topology,
-    PseudoEMetricSpace-pseudo_metrizable_space, PseudoEMetricSpace-to_uniform_space,
-    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_pseudo_emetric_space,
-    PseudoMetricSpace-to_uniform_space, PseudoMetrizableSpace-first_countable_topology,
+    Submodule-add_comm_group, Submodule-add_comm_monoid, Submodule-coded,
+    Submodule-complete_lattice, Submodule-has_bot, Submodule-has_module, Submodule-has_top,
+    Submodule-order_bot, Submodule-partial_order, Submodule-set_like, Submodule-set_like-coe,
+    Submodule-set_like-sort, SubtractionCommMonoid-to_subtraction_monoid,
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class, Submodule,
+    SubtractionMonoid-to_sub_neg_zero_monoid, Zero-nonempty, add-le-add, add-sub_cancel,
     Subtype-pseudo_emetric_space, Subtype-t1_space, T1Space-t0_space, Tendsto,
+    to_continuous_linear_equiv_of_continuous = record {
+    to_fun = f.inv_fun;
+    topological_spaces
     TopologicalSpace-first_countable_topology_prod, TopologicalSpace-t2_space_of_metrizable_space,
+    unfoldable pub antilipschitz_constant_of_injective_of_is_closed_range :
+    unfoldable pub left_inverse_of_injective_of_is_closed_range :
+    unfoldable pub of_bijective : E ≃SL⟨ σ ， σ' ⟩ F
+    unfoldable pub of_is_closed_graph : (hg : IsClosed ⟦ LinearMap.graph g ⟧) → E →L⟨ 𝕜 ⟩ F
+    unfoldable pub of_seq_closed_graph :
+    unfoldable pub to_continuous_linear_equiv_of_continuous : E ≃SL⟨ σ ， σ' ⟩ F
+    unfolding antilipschitz_constant_of_injective_of_is_closed_range
+    unfolding Bijectiveᵖ DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
+    unfolding cod_restrict DFunLike.coe LinearMap.cod_restrict LinearMap.range
+    unfolding ContinuousLinearEquiv.symm DFunLike.coe to_continuous_linear_equiv_of_continuous
+    unfolding ContinuousLinearEquiv.symm Equiv.trans Function.prod
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe
+    unfolding DFunLike.coe LinearMap.range Submodule.copy ◌∈ᵖ◌
+    unfolding DFunLike.coe NnReal.mk NnReal.to_real ◌<ᵖ◌
+    unfolding DFunLike.coe to_continuous_linear_equiv_of_continuous
+    unfolding equiv_range DFunLike.coe LinearEquiv.to_continuous_linear_equiv_of_continuous
+    unfolding equiv_range DFunLike.coe LinearEquiv.to_continuous_linear_equiv_of_continuous
+    unfolding Finset.range Finset.sum Int.computes List.foldr List.range List.range-loop
+    unfolding graph Set SetLike.coe ◌∈ᵖ◌
+    unfolding of_bijective DFunLike.coe LinearEquiv.to_continuous_linear_equiv_of_continuous
+    unfolding of_bijective DFunLike.coe LinearEquiv.to_continuous_linear_equiv_of_continuous
+    unfolding of_bijective DFunLike.coe LinearEquiv.to_continuous_linear_equiv_of_continuous
+    unfolding of_bijective to_continuous_linear_map DFunLike.coe
+    unfolding of_is_closed_graph
+    unfolding of_is_closed_graph DFunLike.coe
+    unfolding of_seq_closed_graph
+    unfolding of_seq_closed_graph DFunLike.coe
     UniformSpace-to_topological_space, at_top, ball, closure, continuous-Subtype-val,
-    continuous-fst, continuous-snd, dist, dist_comm, dist_self, frontier, interior,
-    mem-interior_iff_mem-nhds, squeeze_zero, subset-closure, ◌→L⟨◌⟩◌, ◌→SL⟨◌⟩◌, 𝓝◌
+    }
+    }
+    }
+    ↔_mp, ↔_mpr, ∃, ∥∥₁_map, 𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌^◌, ◌•◌, ◌⁻¹, ◌↔◌,
+    ◌→+*◌, ◌→ₗ⟨◌⟩◌, ◌≃ₛₗ⟨◌，◌⟩◌, ◌≪≫ₗ◌
+    ◌∈ᵖ◌, ◌∈◌, ◌∎, ◌∙◌, ◌∧ᵖ◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≡⟨◌⟩◌, ◌≤ᵖ◌, ◌≤◌, ◌≥◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+  -- `ContinuousLinearMap.NonlinearRightInverse` (which turns out to be linear).
+  -- A (possibly nonlinear) right inverse to a continuous linear map, which doesn't have to be
+  -- Given a continuous linear equivalence, the inverse is in particular an instance of
+  -- inverse in this sense, by Banach's open mapping theorem.
+  -- linear itself but which satisfies a bound `‖ inverse x ‖ ≤ C * ‖ x ‖`. A surjective continuous
+  -- linear map doesn't always have a continuous linear right inverse, but it always has a nonlinear
+  Bijective-iff_dense_range-and_antilipschitz {σ'} ⦃rhipσσ'⦄ f =
+  closed_range_of_antilipschitz {f} hf = SetLike.ext'_iff.1 (IsClosed.closure-eq (record {
+  CompleteSpace-range-clm {f} hf =
+  from NonlinearRightInverse use coded as NonlinearRightInverse-coded
+  from NonlinearRightInverse use inhabited as NonlinearRightInverse-inhabited
+  is_open_map {𝕜} f hf surj = (IsOpenMap-linear_iff {f = f}).0 (
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+  pub Bijective-iff_dense_range-and_antilipschitz {ℓ κ μ ν} :
+  pub closed_range_of_antilipschitz {ℓ κ μ ν} :
+  pub CompleteSpace-range-clm {ℓ κ μ ν} :
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-range-succ
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot
+  pub from mathlib.Algebra.Module.Submodule.Ker.Submodule use ker-subtype
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map-bot
+  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use
+  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-top, range-subtype
+  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use iff_norm-sub-Tendsto-zero
+  pub from mathlib.Analysis.Normed.Group.InfiniteSum.Summable use of_norm
+  pub from mathlib.Analysis.Normed.Group.Submodule.Submodule use normed_add_comm_group
+  pub from mathlib.Analysis.Normed.Module.Basic.Submodule use normed_space
+  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use le-op_norm
+  pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use mk_continuous
+  pub from mathlib.Analysis.Normed.Operator.NormedSpace.ContinuousLinearEquiv use antilipschitz_with
+  pub from mathlib.Analysis.SpecificLimits.Basic.Summable use geometric_two
+  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use pow-at_top-nhds-zero_of_lt-one
+  pub from mathlib.Base.Primitives.Eq use rec⁰
+  pub from mathlib.Core.Data.Function.Surjective use «unfold»
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast_nonneg'
+  pub from mathlib.Data.Set.Basic.Set use eq-univ_of_forall, mem_of_subset_of_mem
+  pub from mathlib.Data.Set.Defs.Set use ext, univ
+  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem
+  pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use linear-Surjective_iff
+  pub from mathlib.LinearAlgebra.Basis.VectorSpace.LinearMap use
+  pub from mathlib.LinearAlgebra.Prod.LinearMap use
+  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use prod-bot
+  pub from mathlib.Logic.Function.Iterate.Function use iterate-succ_apply'
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  pub from mathlib.Prelude.Algebra use map-zero
+  pub from mathlib.Topology.Algebra.Affine.AffineMap use Continuous-linear_iff, IsOpenMap-linear_iff
+  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
+  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use has_sum
+  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.Summable use of_nonneg_of_le
+  pub from mathlib.Topology.Algebra.InfiniteSum.Order.Summable use tsum-le-tsum
+  pub from mathlib.Topology.Algebra.InfiniteSum.Ring.Summable use mul_right
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.ContinuousLinearMap use
+  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
+  pub from mathlib.Topology.Basic.IsClosed use univ
+  pub from mathlib.Topology.Closure.IsClosed use closure, closure-eq
+  pub from mathlib.Topology.Constructions.Continuous use cod_restrict
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, snd
+  pub from mathlib.Topology.Constructions.SumProd.IsClosed use prod
+  pub from mathlib.Topology.Continuous.Continuous use comp, congr, def, tendsto
+  pub from mathlib.Topology.Continuous.Surjective use dense_range
+  pub from mathlib.Topology.Defs.Basic.IsOpenMap use fold, «unfold»
+  pub from mathlib.Topology.Maps.Basic.IsOpenMap use
+  pub from mathlib.Topology.MetricSpace.Antilipschitz.AntilipschitzWith use
+  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
+  pub from mathlib.Topology.Separation.Basic.IsClosed use singleton
+  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
+  pub from mathlib.Topology.UniformSpace.Cauchy.IsClosed use is_complete
+  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsClosed use complete_space_coe
+  pub is_open_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub mod End where
+  pub mod Nonempty where
+  pub mod NonlinearRightInverse where
+  pub mod NonlinearRightInverse where
+  pub mod Subset where
+  pub record NonlinearRightInverse {ℓ κ μ ν} {𝕜 : Type ℓ} {𝕜' : Type κ}
+  to_nonlinear_right_inverse f = record {
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
+  unfoldable pub from mathlib.Base.Int.Int use computes
+  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
+  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
+  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use cod_restrict
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use graph, prod
+  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.Submodule use prod
+  unfoldable pub from mathlib.Logic.Function.Defs.Function use prod
+  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
+  unfoldable pub from mathlib.Topology.Algebra.Module.Basic.Submodule use topological_closure
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.ContinuousLinearMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.Submodule use
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+  unfoldable pub to_nonlinear_right_inverse {ℓ κ μ ν} :
+  unfolding Bijectiveᵖ ContinuousLinearEquiv.of_bijective DFunLike.coe DenseRangeᵖ
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe LinearMap.range Submodule.copy Submodule.topological_closure
+  unfolding DFunLike.coe LinearMap.range Submodule.copy ◌∈ᵖ◌ ◌≤ᵖ◌
+  }
+  }))
+--
+--
+-- # Banach open mapping theorem
+-- Authors: Sébastien Gouëzel
+-- bounded linear map between Banach spaces has a bounded inverse.
+-- Copyright (c) 2019 Sébastien Gouëzel. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file contains the Banach open mapping theorem, i.e., the fact that a bijective
+-- ── rulesets
+from mathlib.Algebra.Algebra.Spectrum.Basic use spectrum, spectrum-mem_iff
+from mathlib.Algebra.Field.Basic use Field-to_grind_field
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
+from mathlib.Algebra.Order.Archimedean.Defs use exists_Nat-gt
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
+from mathlib.Analysis.Normed.Group.AddTorsor use
+from mathlib.Analysis.Normed.Group.InfiniteSum use norm-tsum-le-tsum-norm
+from mathlib.Analysis.Normed.Module.Seminorm.Norm use rescale_to_shell
+from mathlib.Analysis.Normed.MulAction use norm-smul
+from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-to_seminormed_add_comm_group
+from mathlib.Analysis.SpecificLimits.Basic use tsum_geometric_two
+from mathlib.Base.Real use Real
+from mathlib.Core.Grind.Ring.Basic use
+from mathlib.Core.Grind.Ring.Field use
+from mathlib.Instances.Parts.Analysis use
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use ◌→ᵃ⟨◌，◌，◌⟩◌, ⟦◌⟧ᵃ
+from mathlib.Logic.Function.Iterate use ◌^⟨◌⟩
+from mathlib.Order.BoundedOrder.Lattice use sup-bot-eq
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
 from mathlib.SolverAdapter.Abel use by_abel
 from mathlib.SolverAdapter.Clearing use field_simp
 from mathlib.SolverAdapter.Field use by_field
@@ -144,1142 +1211,75 @@ from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
 from mathlib.SolverAdapter.Vectors use vectors
 from mathlib.Topology.Algebra.InfiniteSum.Defs use Summableᵘ, ∑'◌
-use mathlib.Topology.Algebra.InfiniteSum.NatInt.HasSum
 from mathlib.Topology.Algebra.InfiniteSum.Ring use tsum-mul_right
 from mathlib.Topology.Algebra.Module.Equiv.Basic use
-    ContinuousLinearEquiv-equiv_like-coe, ◌≃L⟨◌⟩◌, ◌≃SL⟨◌，◌⟩◌
 from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
 from mathlib.Topology.Baire.CompleteMetrizable use BaireSpace-of_completely_pseudo_metrizable
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
+from mathlib.Topology.MetricSpace.Antilipschitz use AntilipschitzWith
+from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
+from mathlib.Topology.Metrizable.CompletelyMetrizable use
+from mathlib.Topology.UniformSpace.UniformEmbedding use IsClosed-complete_space_coe
+mod Continuous where
+mod Eq where
+mod Finset where
+mod Function where
+mod Int where
+mod IsClosed where
+mod IsOpenMap where
+mod Module where
+mod Multiset where
+mod Nat where
+mod Root where
+mod Set where
+mod Submodule where
+mod Summable where
+mod Surjective where
+mod Tendsto where
+pub from ContinuousLinearMap.NonlinearRightInverse use
+pub from ContinuousLinearMap.NonlinearRightInverse use
+pub mod AffineMap where
+pub mod AffineMap where
+pub mod AntilipschitzWith where
+pub mod AntilipschitzWith where
+pub mod ContinuousLinearEquiv where
+pub mod ContinuousLinearEquiv where
+pub mod ContinuousLinearEquiv where
+pub mod ContinuousLinearMap where
+pub mod ContinuousLinearMap where
+pub mod ContinuousLinearMap where
+pub mod ContinuousLinearMap where
+pub mod ContinuousLinearMap where
+pub mod ContinuousLinearMap where
+pub mod ContinuousLinearMap where
+pub mod ContinuousLinearMap where
+pub mod LinearEquiv where
+pub mod LinearEquiv where
+pub mod LinearMap where
+pub mod LinearMap where
+pub ruleset continuity_of_operator_banach = (LinearEquiv.Continuous-symm)
+pub ruleset simps = (ContinuousLinearMap.coe-equiv_range,
+use mathlib.Algebra.Group.Units.Defs.IsUnit
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomSurjective
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Analysis.Normed.Field.Basic.NormedField
+use mathlib.Analysis.Normed.Operator as Up
+use mathlib.Analysis.Normed.Ring.Basic.RingHomIsometric
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.NnReal.Defs.NnReal
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use mathlib.Core.Data.List.Basic.List
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Basic.Gt
+use mathlib.Order.Disjoint.IsCompl
+use mathlib.Topology.Algebra.InfiniteSum.NatInt.HasSum
 use mathlib.Topology.Baire.Lemmas.Nonempty
 use mathlib.Topology.Closure.Dense
 use mathlib.Topology.Defs.Sequences.IsSeqClosed
 use mathlib.Topology.Homeomorph.Defs.Homeomorph
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
-from mathlib.Topology.MetricSpace.Antilipschitz use AntilipschitzWith
-from mathlib.Topology.MetricSpace.Defs use MetricSpace, MetricSpace-to_pseudo_metric_space
 use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-from mathlib.Topology.Metrizable.CompletelyMetrizable use
-    IsCompletelyMetrizableSpace-of_complete_space_metrizable,
-    IsCompletelyMetrizableSpace-to_is_completely_pseudo_metrizable_space
 use mathlib.Topology.Separation.Basic.Subtype
-from mathlib.Topology.UniformSpace.UniformEmbedding use IsClosed-complete_space_coe
 use mathlib.Topology.UniformSpace.UniformEmbedding.CompleteSpace
 use std.Logic.Iff
-pub mod AffineMap where
-  pub from mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap use linear-Surjective_iff
-  pub from mathlib.Topology.Algebra.Affine.AffineMap use Continuous-linear_iff, IsOpenMap-linear_iff
-pub mod AntilipschitzWith where
-  pub from mathlib.Topology.MetricSpace.Antilipschitz.AntilipschitzWith use
-      IsClosed-range, Subtype-coe, comp, injective, le-mul-dist
-mod Continuous where
-  pub from mathlib.Topology.Constructions.Continuous use cod_restrict
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, snd
-  pub from mathlib.Topology.Continuous.Continuous use comp, congr, def, tendsto
-pub mod ContinuousLinearEquiv where
-  pub from mathlib.Analysis.Normed.Operator.NormedSpace.ContinuousLinearEquiv use antilipschitz_with
-  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
-      apply_symm_apply, bijective, continuous, symm_apply_apply, symm_apply_eq,
-      to_linear_map-to_continuous_linear_map
-  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
-      of_unit, symm, to_continuous_linear_map, to_homeomorph, to_unit
-pub mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use le-op_norm
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      coe-coe, continuous, map-add, map-smulₛₗ, map-sub, map-zero, mk, uniform_continuous
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
-      coe-coprod, coprod, ker-coprod_of_Disjoint-range
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.ContinuousLinearMap use
-      ker-cod_restrict, range_restrict
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use
-      id
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.ContinuousLinearMap use
-      cod_restrict
-mod Eq where
-  pub from mathlib.Base.Primitives.Eq use rec⁰
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum-range-succ
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum
-  unfoldable pub from mathlib.Data.Finset.Range.Finset use range
-mod Function where
-  pub from mathlib.Logic.Function.Iterate.Function use iterate-succ_apply'
-  unfoldable pub from mathlib.Logic.Function.Defs.Function use prod
-mod Int where
-  unfoldable pub from mathlib.Base.Int.Int use computes
-mod IsClosed where
-  pub from mathlib.Topology.Basic.IsClosed use univ
-  pub from mathlib.Topology.Closure.IsClosed use closure, closure-eq
-  pub from mathlib.Topology.Constructions.SumProd.IsClosed use prod
-  pub from mathlib.Topology.Separation.Basic.IsClosed use singleton
-  pub from mathlib.Topology.UniformSpace.Cauchy.IsClosed use is_complete
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsClosed use complete_space_coe
-mod IsOpenMap where
-  pub from mathlib.Topology.Defs.Basic.IsOpenMap use fold, «unfold»
-  pub from mathlib.Topology.Maps.Basic.IsOpenMap use
-      is_quotient_map, preimage-closure-eq-closure-preimage, preimage-frontier-eq-frontier-preimage,
-      preimage-interior-eq-interior-preimage
-pub mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use
-      coe-coe, image-eq-preimage_symm, surjective, symm
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use trans
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Equiv.LinearEquiv use
-      of_bijective, of_eq, of_injective, of_left_inverse, of_top
-pub mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-bot
-  pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use
-      mem-range, mem-range_self, range-eq-top
-  pub from mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearMap use mk_continuous
-  pub from mathlib.LinearAlgebra.Basis.VectorSpace.LinearMap use
-      left_inverse, left_inverse_apply_of_inj
-  pub from mathlib.LinearAlgebra.Prod.LinearMap use
-      coprod-map-prod, graph-eq-range-prod, range-coprod
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use cod_restrict
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Range.LinearMap use range
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use graph, prod
-
-mod Module where
-  pub mod End where
-    pub mod IsUnit where
-      pub from mathlib.Algebra.Module.Equiv.Basic.Module.End.IsUnit use iff
-
-mod Multiset where
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.Multiset.Defs.Multiset use sum
-  unfoldable pub from mathlib.Data.Multiset.MapFold.Multiset use foldr, map
-  unfoldable pub from mathlib.Data.Multiset.Range.Multiset use range
-
-mod Nat where
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use cast_nonneg'
-  unfoldable pub from mathlib.Logic.Function.Iterate.Nat use iterate
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_of_forall, mem_of_subset_of_mem
-  pub from mathlib.Data.Set.Defs.Set use ext, univ
-  pub from mathlib.Data.Set.Operations.Set use mem-image, mem-image_of_mem
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use cod_restrict
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Ker.Submodule use ker-subtype
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map-bot
-  pub from mathlib.Algebra.Module.Submodule.Range.Submodule use map-top, range-subtype
-  pub from mathlib.Analysis.Normed.Group.Submodule.Submodule use normed_add_comm_group
-  pub from mathlib.Analysis.Normed.Module.Basic.Submodule use normed_space
-  pub from mathlib.LinearAlgebra.Span.Basic.Submodule use prod-bot
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use copy
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Map.Submodule use map
-  unfoldable pub from mathlib.LinearAlgebra.Span.Basic.Submodule use prod
-  unfoldable pub from mathlib.Topology.Algebra.Module.Basic.Submodule use topological_closure
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Restrict.Submodule use
-      subtype_l
-
-mod Summable where
-  pub from mathlib.Analysis.Normed.Group.InfiniteSum.Summable use of_norm
-  pub from mathlib.Analysis.SpecificLimits.Basic.Summable use geometric_two
-  pub from mathlib.Topology.Algebra.InfiniteSum.Defs.Summable use has_sum
-  pub from mathlib.Topology.Algebra.InfiniteSum.EnnReal.Summable use of_nonneg_of_le
-  pub from mathlib.Topology.Algebra.InfiniteSum.Order.Summable use tsum-le-tsum
-  pub from mathlib.Topology.Algebra.InfiniteSum.Ring.Summable use mul_right
-
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use «unfold»
-  pub from mathlib.Topology.Continuous.Surjective use dense_range
-
-mod Tendsto where
-  pub from mathlib.Analysis.Normed.Group.Continuity.Tendsto use iff_norm-sub-Tendsto-zero
-  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use pow-at_top-nhds-zero_of_lt-one
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
-  pub from mathlib.Topology.Algebra.Group.Defs.Tendsto use sub
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use mul
-  pub from mathlib.Topology.Neighborhoods.Tendsto use const-nhds
-  pub from mathlib.Topology.Separation.Hausdorff.Tendsto use nhds_unique
-
-mod Root where
-  pub from mathlib.Prelude.Algebra use map-zero
-
-pub mod ContinuousLinearMap where
-  -- A (possibly nonlinear) right inverse to a continuous linear map, which doesn't have to be
-  -- linear itself but which satisfies a bound `‖ inverse x ‖ ≤ C * ‖ x ‖`. A surjective continuous
-  -- linear map doesn't always have a continuous linear right inverse, but it always has a nonlinear
-  -- inverse in this sense, by Banach's open mapping theorem.
-  pub record NonlinearRightInverse {ℓ κ μ ν} {𝕜 : Type ℓ} {𝕜' : Type κ}
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ}
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜'F : NormedSpace 𝕜' F⦄ {σ : 𝕜 →+* 𝕜'} (f : E →SL⟨ σ ⟩ F) : Type (μ ⊔ ν) where
-    -- The underlying function.
-    pub to_fun : F → E
-    -- The bound `C` so that `‖ inverse x ‖ ≤ C * ‖ x ‖` for all `x`.
-    pub nnnorm : ℝ≥0
-    pub bound'' : (y : F) → ‖ to_fun y ‖ ≤ ↑ℝ nnnorm * ‖ y ‖
-    pub right_inv'' : (y : F) → ⟦ f ⟧ (to_fun y) ≐ y
-
-  pub mod NonlinearRightInverse where
-    instance pub coded {ℓ κ μ ν} :
-        {𝕜 : Type ℓ} {𝕜' : Type κ} ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-        ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-        ⦃n𝕜'F : NormedSpace 𝕜' F⦄ {σ : 𝕜 →+* 𝕜'} {f : E →SL⟨ σ ⟩ F}
-        → Coded (NonlinearRightInverse f)
-    coded = hlevel (codes, NnReal.coded)
-
-    mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
-        ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ}
-        ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν}
-        ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄ {σ : 𝕜 →+* 𝕜'}
-        {f : E →SL⟨ σ ⟩ F} where
-      pub bound' : (s : NonlinearRightInverse f) (y : F) → ‖ s.to_fun y ‖ ≤ ↑ℝ s.nnnorm * ‖ y ‖
-      bound' s = s.bound''
-
-      pub right_inv' : (s : NonlinearRightInverse f) (y : F) → ⟦ f ⟧ (s.to_fun y) ≡ y
-      right_inv' s = recode s.right_inv''
-
-      pub right_inv : (fsymm : NonlinearRightInverse f) (y : F) → ⟦ f ⟧ (fsymm.to_fun y) ≡ y
-      right_inv fsymm y = simp right_inv'
-
-      pub bound :
-          (fsymm : NonlinearRightInverse f) (y : F) → ‖ fsymm.to_fun y ‖ ≤ ↑ℝ fsymm.nnnorm * ‖ y ‖
-      bound fsymm y = search bound'
-
-  from NonlinearRightInverse use coded as NonlinearRightInverse-coded
-
-pub from ContinuousLinearMap.NonlinearRightInverse use
-    coded as ContinuousLinearMap-NonlinearRightInverse-coded
-
-pub mod ContinuousLinearEquiv where
-  -- Given a continuous linear equivalence, the inverse is in particular an instance of
-  -- `ContinuousLinearMap.NonlinearRightInverse` (which turns out to be linear).
-  unfoldable pub to_nonlinear_right_inverse {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜'F : NormedSpace 𝕜' F⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
-      ⦃rhiσ' : RingHomIsometric σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (f : E ≃SL⟨ σ ， σ' ⟩ F)
-      → ContinuousLinearMap.NonlinearRightInverse (to_continuous_linear_map f)
-  to_nonlinear_right_inverse f = record {
-    to_fun = f.inv_fun;
-    nnnorm = ‖ to_continuous_linear_map (symm f) ‖₊;
-    bound'' =
-        unfold symm to_continuous_linear_map DFunLike.coe NnReal.mk NnReal.to_real nnnorm norm in
-        ContinuousLinearMap.le-op_norm (to_continuous_linear_map (symm f));
-    right_inv'' = unfold symm to_continuous_linear_map DFunLike.coe in recode (apply_symm_apply f);
-  }
-
-pub mod ContinuousLinearMap where
-  pub mod NonlinearRightInverse where
-    instance abbrev pub inhabited {ℓ κ μ ν} :
-        {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-        ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-        ⦃n𝕜'F : NormedSpace 𝕜' F⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
-        ⦃rhiσ' : RingHomIsometric σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ (f : E ≃SL⟨ σ ， σ' ⟩ F)
-        → Inhabited (NonlinearRightInverse (ContinuousLinearEquiv.to_continuous_linear_map f))
-    inhabited f = record { default = ContinuousLinearEquiv.to_nonlinear_right_inverse f }
-
-  from NonlinearRightInverse use inhabited as NonlinearRightInverse-inhabited
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄ {σ : 𝕜 →+* 𝕜'} (f : E →SL⟨ σ ⟩ F)
-      ⦃cplF : CompleteSpace F⦄ where
-    -- ### Proof of the Banach open mapping theorem
-
-    -- First step of the proof of the Banach open mapping theorem (using completeness of `F`):
-    -- by Baire's theorem, there exists a ball in `E` whose image closure has nonempty interior.
-    -- Rescaling everything, it follows that any `y ∈ F` is arbitrarily well approached by
-    -- images of elements of norm at most `C * ‖ y ‖`.
-    -- For further use, we will only need such an element whose image
-    -- is within distance ‖y‖/2 of `y`, to apply an iterative process.
-    pub exists_approx_preimage-norm-le :
-        {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhiσ : RingHomIsometric σ⦄
-        ⦃rhiσ' : RingHomIsometric σ'⦄ (surj : Surjective ⟦ f ⟧)
-        → ∃ λ (C : ℝ).
-          C ≥ 𝟘 × ((y : F) → ∃ λ (x : E). dist (⟦ f ⟧ x) y ≤ 𝟙 / # 2 * ‖ y ‖ × ‖ x ‖ ≤ C * ‖ y ‖)
-    exists_approx_preimage-norm-le {σ'} surj =
-        obtain (Nonempty.interior_of_i_union_of_IsClosed (λ k. IsClosed.closure) A) λ n hn.
-          obtain (Set.Nonempty.unfold hn) λ a ha.
-            obtain (Metric.mem-nhds_iff.0 (mem-interior_iff_mem-nhds.0 ha)) λ ε (ε0, H).
-              obtain (NormedField.exists_one-lt-norm 𝕜) λ c hc.
-                let h0 = mul_nonneg (le_of_lt (inv-pos_of_pos (half-pos ε0))) (norm_nonneg c) in
-                ∣ ((ε / # 2) ⁻¹ * ‖ c ‖ * # 2 * ℕ↑ n,
-                  (mul_nonneg (mul_nonneg h0 (by_numbers (over_field ℝ) (reify terms) tt))
-                    (Nat.cast_nonneg' n),
-                  λ y.
-                    or_elim (eq-or-ne y 𝟘)
-                      (λ p. ∣ (𝟘,
-                        (rw (p, map-zero f, dist_self {α = F}, norm-zero {E = F},
-                            mul-zero {M₀ = ℝ} (𝟙 / # 2))
-                          le_rfl,
-                        rw (p, norm-zero {E = E}, norm-zero {E = F},
-                            mul-zero ((ε / # 2) ⁻¹ * ‖ c ‖ * # 2 * ℕ↑ n))
-                          le_rfl)) ∣₁)
-                      λ hy.
-                        obtain
-                          (rescale_to_shell {c = ⟦ σ ⟧ c} (rw RingHomIsometric.norm-map hc)
-                            (half-pos ε0) hy)
-                          λ d (hd, (yl, (_, di))).
-                            let δp : 𝟘 < ‖ d ‖ * ‖ y ‖ / # 4 =
-                              div-pos (mul-pos (norm-pos_iff.1 hd) (norm-pos_iff.1 hy))
-                                (by_numbers (over_field ℝ) (reify terms) tt) in
-                            let m1 : a + d • y ∈ ball a ε = Metric.mem-ball.1 (
-                              rw (dist-eq-norm (a + d • y) a, add-sub_cancel_left a (d • y))
-                                (lt_trans yl (half-lt_self ε0))) in
-                            let m2 : a ∈ ball a ε = Metric.mem-ball.1 (rw (dist_self a) ε0) in
-                            obtain (Metric.mem-closure_iff.0 (Set.mem_of_subset_of_mem H m1) _ δp)
-                              λ _ (i1, h1). obtain ((Set.mem-image _ _ _).0 i1) λ u (hu, e1).
-                                obtain
-                                  (Metric.mem-closure_iff.0 (Set.mem_of_subset_of_mem H m2) _ δp)
-                                  λ _ (i2, h2). obtain ((Set.mem-image _ _ _).0 i2) λ v (hv, e2).
-                                    let e : ⟦ f ⟧ u - ⟦ f ⟧ v - d • y
-                                        ≡ ⟦ f ⟧ u - (a + d • y) - (⟦ f ⟧ v - a) =
-                                      by_abel (reify vectors) tt in
-                                    let j : d ⁻¹ • ⟦ f ⟧ (u - v) - y
-                                        ≡ d ⁻¹ • (⟦ f ⟧ (u - v) - d • y) =
-                                      rw (smul-sub (d ⁻¹) (⟦ f ⟧ (u - v)) (d • y),
-                                        ← mul-smul (d ⁻¹) d y, inv-mul_cancel₀ hd, one-smul 𝕜' y) in
-                                    let k : ‖ d ‖ ⁻¹ * (# 2 * (‖ d ‖ * ‖ y ‖ / # 4))
-                                        ≡ 𝟙 / # 2 * ‖ y ‖ =
-                                      field_simp (in_field ℝ ⨾ ne_of_gt (norm-pos_iff.1 hd))
-                                        (reify terms) found tt in
-                                    let q : (ε / # 2) ⁻¹ * ‖ c ‖ * ‖ y ‖ * (ℕ↑ n + ℕ↑ n)
-                                        ≡ (ε / # 2) ⁻¹ * ‖ c ‖ * # 2 * ℕ↑ n * ‖ y ‖ =
-                                      by_field (reify terms) tt in
-                                    ∣ (⟦ σ' ⟧ (d ⁻¹) • (u - v),
-                                      (rw (dist-eq-norm (⟦ f ⟧ (⟦ σ' ⟧ (d ⁻¹) • (u - v))) y,
-                                          map-smulₛₗ f (⟦ σ' ⟧ (d ⁻¹)) (u - v),
-                                          RingHomCompTriple.comp_apply {σ₁₃ = RingHom.id 𝕜'},
-                                          RingHom.id_apply (d ⁻¹), j,
-                                          norm-smul (d ⁻¹) (⟦ f ⟧ (u - v) - d • y), norm-inv d, ← k)
-                                        (mul-le-mul_of_nonneg_left
-                                          (rw (map-sub f u v, e)
-                                            (le_trans
-                                              (norm-sub-le (⟦ f ⟧ u - (a + d • y)) (⟦ f ⟧ v - a))
-                                              (linarith
-                                                (over_field ℝ
-                                                  ⨾ (rw (← e1, dist-eq-norm' (a + d • y) (⟦ f ⟧ u))
-                                                      at h1)
-                                                  ⨾ (rw (← e2, dist-eq-norm' a (⟦ f ⟧ v)) at h2))
-                                                (reify terms) found tt)))
-                                          (inv_nonneg.1 (norm_nonneg d))),
-                                      rw (norm-smul (⟦ σ' ⟧ (d ⁻¹)) (u - v),
-                                          RingHomIsometric.norm-map {σ = σ'}, norm-inv d, ← q)
-                                        (mul-le-mul (rw (RingHomIsometric.norm-map {σ = σ}) at di)
-                                          (le_trans (norm-sub-le u v) (
-                                            add-le-add
-                                              (le_of_lt
-                                                (rw (dist-zero_right u) at (Metric.mem-ball.0 hu)))
-                                              (le_of_lt (
-                                                rw (dist-zero_right v) at (Metric.mem-ball.0 hv)))))
-                                          (norm_nonneg (u - v))
-                                          (mul_nonneg h0 (norm_nonneg y))))) ∣₁)) ∣₁
-      where
-        A : ⋃ (λ (k : ℕ). closure (⟦ f ⟧ '' ball 𝟘 (ℕ↑ k))) ≡ Set.univ
-        A = Set.eq-univ_of_forall λ y. obtain (Surjective.unfold surj y) λ x hx.
-            obtain (exists_Nat-gt ‖ x ‖) λ m hm. Set.mem-i_union.1 (
-              ∣ (m,
-                Set.mem_of_subset_of_mem subset-closure (
-                  (Set.mem-image _ _ _).1
-                    (∣ (x, (Metric.mem-ball.1 (rw (dist-zero_right x) hm), hx)) ∣₁))) ∣₁)
-
-    -- The Banach open mapping theorem: if a bounded linear map between Banach spaces is onto, then
-    -- any point has a preimage with controlled norm.
-    pub exists_preimage-norm-le :
-        ⦃cplE : CompleteSpace E⦄ {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
-        ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄ (surj : Surjective ⟦ f ⟧)
-        → ∃ λ (C : ℝ). C > 𝟘 × ((y : F) → ∃ λ (x : E). ⟦ f ⟧ x ≡ y × ‖ x ‖ ≤ C * ‖ y ‖)
-    unfolding Finset.range Finset.sum Int.computes List.foldr List.range List.range-loop
-        Multiset.foldr Multiset.map Multiset.range Multiset.sum Nat.iterate
-    exists_preimage-norm-le {σ'} surj =
-        obtain (exists_approx_preimage-norm-le {σ' = σ'} surj) λ C (C0, hC).
-          ∣ (# 2 * C + 𝟙, (linarith (over_field ℝ ⨾ C0) (reify terms) found tt, main C C0 hC)) ∣₁
-      where
-        main : (C : ℝ)
-            → C ≥ 𝟘
-            → ((y : F) → ∃ λ (x : E). dist (⟦ f ⟧ x) y ≤ 𝟙 / # 2 * ‖ y ‖ × ‖ x ‖ ≤ C * ‖ y ‖)
-            → (y : F) → ∃ λ (x : E). ⟦ f ⟧ x ≡ y × ‖ x ‖ ≤ (# 2 * C + 𝟙) * ‖ y ‖
-        main C C0 hC y =
-            let L1 : Tendsto (λ (k : ℕ). y - ((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y) at_top
-                (𝓝 (⟦ f ⟧ (∑' λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0))) =
-              subst
-                (λ φ.
-                  Tendsto φ at_top (
-                    𝓝 (
-                      ⟦ f ⟧ (∑' λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0))))
-                (fun_ext fsumeq)
-                (Tendsto.comp (Continuous.tendsto (continuous f) _)
-                  (HasSum.Tendsto-sum_nat (Summable.has_sum su))) in
-            let L4 : Tendsto (λ (k : ℕ). (𝟙 / # 2) ^ k * ‖ y ‖) at_top (𝓝 𝟘) =
-              rw (zero-mul ‖ y ‖) at (
-                Tendsto.mul (Tendsto.pow-at_top-nhds-zero_of_lt-one h0 h1)
-                  (Tendsto.const-nhds {x = ‖ y ‖})) in
-            let L3 : Tendsto (λ (k : ℕ). ((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y) at_top (𝓝 𝟘) =
-              Tendsto.iff_norm-sub-Tendsto-zero.1 (
-                squeeze_zero (λ k. norm_nonneg {E = F} _)
-                  (λ k. rw (sub-zero (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)) (hnle k)) L4) in
-            let feq : ⟦ f ⟧ (∑' λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0)
-                ≡ y - 𝟘 =
-              Tendsto.nhds_unique L1 (Tendsto.sub (Tendsto.const-nhds {x = y}) L3) in
-            ∣ (∑' λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0,
-              (feq ∙ sub-zero y, xin)) ∣₁
-          where
-            choice : (y' : F)
-                → (x : E) × El ((dist (⟦ f ⟧ x) y' ≤ᵖ 𝟙 / # 2 * ‖ y' ‖) ∧ᵖ (‖ x ‖ ≤ᵖ C * ‖ y' ‖))
-            choice y' =
-                let e : ∃ λ (x : E).
-                  El ((dist (⟦ f ⟧ x) y' ≤ᵖ 𝟙 / # 2 * ‖ y' ‖) ∧ᵖ (‖ x ‖ ≤ᵖ C * ‖ y' ‖)) =
-                  ∥∥₁_map (hC y') λ (x, (h1, h2)). (x, in_and h1 h2) in
-                (Classical.choose (in_exists e), Classical.choose_spec (in_exists e))
-
-            hg1 : (y' : F) → dist (⟦ f ⟧ (choice y').0) y' ≤ 𝟙 / # 2 * ‖ y' ‖
-            hg1 y' = (choice y').1 ⬝₀
-
-            hg2 : (y' : F) → ‖ (choice y').0 ‖ ≤ C * ‖ y' ‖
-            hg2 y' = (choice y').1 ⬝₁
-
-            hle : (y' : F) → ‖ y' - ⟦ f ⟧ (choice y').0 ‖ ≤ 𝟙 / # 2 * ‖ y' ‖
-            hle y' = rw (← dist-eq-norm y' (⟦ f ⟧ (choice y').0), dist_comm y') (hg1 y')
-
-            h0 : 𝟘 ≤ 𝟙 {α = ℝ} / # 2
-            h0 = by_numbers (over_field ℝ) (reify terms) tt
-
-            h1 : 𝟙 {α = ℝ} / # 2 < 𝟙
-            h1 = by_numbers (over_field ℝ) (reify terms) tt
-
-            hnle : (n : ℕ) → ‖ ((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y ‖ ≤ (𝟙 / # 2) ^ n * ‖ y ‖
-            hnle zero = rw (pow-zero (𝟙 {α = ℝ} / # 2), one-mul ‖ y ‖) le_rfl
-            hnle (suc n) =
-                rw (Function.iterate-succ_apply' (λ z. z - ⟦ f ⟧ (choice z).0) n y,
-                    pow-succ' (𝟙 {α = ℝ} / # 2) n,
-                    mul_assoc (𝟙 {α = ℝ} / # 2) ((𝟙 / # 2) ^ n) ‖ y ‖)
-                  (le_trans (hle _) (mul-le-mul_of_nonneg_left (hnle n) h0))
-
-            re : (n : ℕ) → C * ((𝟙 / # 2) ^ n * ‖ y ‖) ≡ (𝟙 / # 2) ^ n * (C * ‖ y ‖)
-            re n = by_ring (reify terms) tt
-
-            ule : (n : ℕ)
-                → ‖ (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y)).0 ‖
-                  ≤ (𝟙 / # 2) ^ n * (C * ‖ y ‖)
-            ule n = le_trans (hg2 _) (rw (← re n) (mul-le-mul_of_nonneg_left (hnle n) C0))
-
-            sNu : Summableᵘ λ (n : ℕ). ‖ (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y)).0 ‖
-            sNu =
-                Summable.of_nonneg_of_le (λ n. norm_nonneg {E = E} _) ule
-                  (Summable.mul_right (C * ‖ y ‖) Summable.geometric_two)
-
-            su : Summableᵘ λ (n : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y)).0
-            su = Summable.of_norm sNu
-
-            fin : ℝ# 2 * (C * ‖ y ‖) ≤ (# 2 * C + 𝟙) * ‖ y ‖
-            fin = linarith (over_field ℝ ⨾ norm_nonneg y) (reify terms) found tt
-
-            xin :
-                ‖ ∑' (λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0) ‖
-                ≤ (# 2 * C + 𝟙) * ‖ y ‖
-            xin = le_trans (norm-tsum-le-tsum-norm {E = E} sNu) (
-                le_trans
-                  (Summable.tsum-le-tsum ule sNu
-                    (Summable.mul_right (C * ‖ y ‖) Summable.geometric_two))
-                  (rw (tsum-mul_right, tsum_geometric_two) fin))
-
-            fsumeq : (n : ℕ)
-                → ⟦ f ⟧ (
-                    ∑∈
-                      (Finset.range n)
-                      λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0)
-                  ≡ y - ((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y
-            fsumeq zero = map-zero f ∙ sym (sub_self y)
-            fsumeq (suc n) =
-                ap (λ w. ⟦ f ⟧ w)
-                  (Finset.sum-range-succ
-                    (λ (k : ℕ). (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ k ⟩) y)).0) n)
-                ∙ map-add f _ _
-                ∙ ap (λ w. w + ⟦ f ⟧ (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y)).0)
-                    (fsumeq n)
-                ∙ sub-add y (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y)
-                    (⟦ f ⟧ (choice (((λ z. z - ⟦ f ⟧ (choice z).0) ^⟨ n ⟩) y)).0)
-                ∙ ap (λ w. y - w)
-                    (sym (Function.iterate-succ_apply' (λ z. z - ⟦ f ⟧ (choice z).0) n y))
-
-    -- The Banach open mapping theorem: a surjective bounded linear map between Banach spaces is
-    -- open.
-    pub is_open_map :
-        ⦃cplE : CompleteSpace E⦄ {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
-        ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄ (surj : Surjective ⟦ f ⟧)
-        → IsOpenMap ⟦ f ⟧
-    is_open_map {σ'} surj = IsOpenMap.fold λ s hs.
-        obtain (exists_preimage-norm-le {σ' = σ'} surj) λ C p.
-          let Cpos = p.0 in
-          let hC = p.1 in
-          Metric.IsOpen-iff.1 λ y yfs. obtain ((Set.mem-image _ _ _).0 yfs) λ x q.
-            let xs = q.0 in
-            let fxy = q.1 in
-            obtain (Metric.IsOpen-iff.0 hs x xs) λ ε r.
-              let εpos = r.0 in
-              let hε = r.1 in
-              let hε' : (z : E) → z ∈ ball x ε → z ∈ s = unfold ◌≤ᵖ◌ in Set.Subset.unfold hε in
-              let body : (z : F) → z ∈ ball y (ε / C) → z ∈ ⟦ f ⟧ '' s = λ z hz.
-                obtain (hC (z - y)) λ w pw.
-                  let this : ⟦ f ⟧ (x + w) ≡ z =
-                    map-add f x w ∙ rw (pw.0, fxy) (add-sub_cancel y z) in
-                  let hz' : ‖ z - y ‖ < ε / C = rw (dist-eq-norm z y) at (Metric.mem-ball.0 hz) in
-                  let mem : x + w ∈ ball x ε = Metric.mem-ball.1 (
-                    rw (dist_self_add_left w x) (
-                      lt_of_le_of_lt pw.1 (
-                        lt_of_lt_of_eq (mul-lt-mul_of_pos_left hz' Cpos)
-                          (mul-div_cancel₀ ε (ne_of_gt Cpos))))) in
-                  rw (← this) (Set.mem-image_of_mem ⟦ f ⟧ (hε' (x + w) mem)) in
-              ∣ (ε / C, (div-pos εpos Cpos, unfold ◌≤ᵖ◌ in Set.Subset.fold body)) ∣₁
-
-    pub is_quotient_map :
-        ⦃cplE : CompleteSpace E⦄ {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
-        ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄ (surj : Surjective ⟦ f ⟧)
-        → IsQuotientMap ⟦ f ⟧
-    is_quotient_map surj =
-        search (Up.Banach.ContinuousLinearMap.is_open_map, continuous, IsOpenMap.is_quotient_map)
-
-pub from ContinuousLinearMap.NonlinearRightInverse use
-    inhabited as ContinuousLinearMap-NonlinearRightInverse-inhabited
-
-pub mod AffineMap where
-  pub is_open_map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄ {F : Type ℓ₃}
-      ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄
-      {P : Type ℓ₄} ⦃cP : Coded P⦄ {Q : Type ℓ₅} ⦃cQ : Coded Q⦄ ⦃metP : MetricSpace P⦄
-      ⦃natEP : NormedAddTorsor E P⦄ ⦃metQ : MetricSpace Q⦄ ⦃natFQ : NormedAddTorsor F Q⦄
-      (f : P →ᵃ⟨ 𝕜 ， E ， F ⟩ Q) (hf : Continuous ⟦ f ⟧ᵃ) (surj : Surjective ⟦ f ⟧ᵃ)
-      → IsOpenMap ⟦ f ⟧ᵃ
-  unfolding DFunLike.coe
-  is_open_map {𝕜} f hf surj = (IsOpenMap-linear_iff {f = f}).0 (
-      ContinuousLinearMap.is_open_map
-        (record { to_linear_map = f.linear; cont' = (Continuous-linear_iff {f = f}).1 hf })
-        {σ' = RingHom.id 𝕜} ((linear-Surjective_iff f).1 surj))
-
-pub mod ContinuousLinearMap where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ where
-    mod _ {μ ν} {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄
-        {σ : 𝕜 →+* 𝕜'} (f : E →SL⟨ σ ⟩ F) ⦃cplF : CompleteSpace F⦄ ⦃cplE : CompleteSpace E⦄
-        {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhiσ : RingHomIsometric σ⦄
-        ⦃rhiσ' : RingHomIsometric σ'⦄ (hsurj : Surjective ⟦ f ⟧) (s : Set F) where
-      -- ### Applications of the Banach open mapping theorem
-
-      pub interior-preimage : interior (⟦ f ⟧ ⁻¹' s) ≡ ⟦ f ⟧ ⁻¹' interior s
-      interior-preimage = sym (
-          IsOpenMap.preimage-interior-eq-interior-preimage (is_open_map f {σ' = σ'} hsurj)
-            (continuous f) s)
-
-      pub closure-preimage : closure (⟦ f ⟧ ⁻¹' s) ≡ ⟦ f ⟧ ⁻¹' closure s
-      closure-preimage = sym (
-          IsOpenMap.preimage-closure-eq-closure-preimage (is_open_map f {σ' = σ'} hsurj)
-            (continuous f) s)
-
-      pub frontier-preimage : frontier (⟦ f ⟧ ⁻¹' s) ≡ ⟦ f ⟧ ⁻¹' frontier s
-      frontier-preimage = sym (
-          IsOpenMap.preimage-frontier-eq-frontier-preimage (is_open_map f {σ' = σ'} hsurj)
-            (continuous f) s)
-
-    pub exists_NonlinearRightInverse_of_surjective {μ ν} :
-        {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν}
-        ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄
-        ⦃cplF : CompleteSpace F⦄ ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜}
-        ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄
-        (f : E →SL⟨ σ ⟩ F)
-        (hsurj : LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄ f.to_linear_map
-          ≡ ⊤)
-        → ∃ λ (fsymm : NonlinearRightInverse f). 𝟘 < fsymm.nnnorm
-    unfolding DFunLike.coe NnReal.mk NnReal.to_real ◌<ᵖ◌
-    exists_NonlinearRightInverse_of_surjective {E} {F} {σ'} f hsurj =
-        obtain
-          (exists_preimage-norm-le f {σ' = σ'}
-            ((LinearMap.range-eq-top ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄).0 hsurj))
-          λ C hCg.
-            let hC = hCg.0 in
-            let hg = hCg.1 in
-            let P : F → E → Ω = λ y x. ⟦ f ⟧ x ≡ᵖ y ∧ᵖ ‖ x ‖ ≤ᵖ C * ‖ y ‖ in
-            let h : (y : F) → ∃ λ (x : E). El (P y x) =
-              λ y. ∥∥₁_map (hg y) λ (x, hx). (x, enc hx) in
-            ∣ (record {
-              to_fun = λ y. Classical.choose (in_exists (h y));
-              nnnorm = (C, le_of_lt (Gt.gt-lt {α = Real} hC));
-              bound'' = λ y. Classical.choose_spec (in_exists (h y)) ⬝₁;
-              right_inv'' = λ y. Classical.choose_spec (in_exists (h y)) ⬝₀;
-            },
-              Gt.gt-lt {α = Real} hC) ∣₁
-
-    pub nonlinear_right_inverse_of_surjective-definition-RingHomSurjective :
-        {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ → RingHomSurjective σ
-    nonlinear_right_inverse_of_surjective-definition-RingHomSurjective {σ'} =
-        RingHomSurjective.inv_pair {σ₂ = σ'}
-
-    mod _ {μ ν} {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄
-        ⦃cplF : CompleteSpace F⦄ ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜}
-        ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄
-        (f : E →SL⟨ σ ⟩ F)
-        (hsurj : LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄ f.to_linear_map
-          ≐ ⊤) where
-      -- A surjective continuous linear map between Banach spaces admits a (possibly nonlinear)
-      -- controlled right inverse. In general, it is not possible to ensure that such a right
-      -- inverse is linear (take for instance the map from `E` to E/F where `F` is a closed subspace
-      -- of `E` without a closed complement. Then it doesn't have a continuous linear right
-      -- inverse.)
-      unfoldable pub nonlinear_right_inverse_of_surjective : NonlinearRightInverse f
-      nonlinear_right_inverse_of_surjective = Classical.choose (in_exists
-            (exists_NonlinearRightInverse_of_surjective {σ' = σ'} f (dec hsurj)))
-
-      pub nonlinear_right_inverse_of_surjective_def :
-          nonlinear_right_inverse_of_surjective ≡ Classical.choose (in_exists
-              (exists_NonlinearRightInverse_of_surjective {σ' = σ'} f (dec hsurj)))
-      unfolding nonlinear_right_inverse_of_surjective
-      nonlinear_right_inverse_of_surjective_def = refl
-
-      pub nonlinear_right_inverse_of_surjective-nnnorm-pos :
-          𝟘 < nonlinear_right_inverse_of_surjective.nnnorm
-      nonlinear_right_inverse_of_surjective-nnnorm-pos =
-          rw nonlinear_right_inverse_of_surjective_def (
-            dec (Classical.choose_spec (enc
-              (exists_NonlinearRightInverse_of_surjective {σ' = σ'} f (out_eq hsurj)))))
-
-pub mod LinearEquiv where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄ ⦃cplF : CompleteSpace F⦄
-      ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
-      ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
-      (e : E ≃ₛₗ⟨ σ ， σ' ⟩ F) (h : Continuous ⟦ e ⟧) where
-    -- If a bounded linear map is a bijection, then its inverse is also a bounded linear map.
-    pub Continuous-symm : Continuous ⟦ symm e ⟧
-    unfolding DFunLike.coe
-    Continuous-symm = ↔_mpr Continuous.def λ s hs. rw (← image-eq-preimage_symm) (
-        IsOpenMap.unfold
-          (ContinuousLinearMap.is_open_map
-            (ContinuousLinearMap.mk e.to_linear_map (rw (← coe-coe) at h)) {σ' = σ'} (surjective e))
-          s hs)
-
-    -- Associating to a linear equivalence between Banach spaces a continuous linear equivalence
-    -- when the direct map is continuous, thanks to the Banach open mapping theorem that ensures
-    -- that the inverse map is also continuous.
-    unfoldable pub to_continuous_linear_equiv_of_continuous : E ≃SL⟨ σ ， σ' ⟩ F
-    to_continuous_linear_equiv_of_continuous = record {
-      to_linear_equiv = e;
-      continuous_to_fun' = unfold DFunLike.coe in h;
-      continuous_inv_fun' = unfold DFunLike.coe in Continuous-symm;
-    }
-
-    pub coe_fn-to_continuous_linear_equiv_of_continuous :
-        ⟦ to_continuous_linear_equiv_of_continuous ⟧ ≡ ⟦ e ⟧
-    unfolding DFunLike.coe to_continuous_linear_equiv_of_continuous
-    coe_fn-to_continuous_linear_equiv_of_continuous = refl
-
-    pub coe_fn-to_continuous_linear_equiv_of_continuous_symm :
-        ⟦ ContinuousLinearEquiv.symm to_continuous_linear_equiv_of_continuous ⟧ ≡ ⟦ symm e ⟧
-    unfolding ContinuousLinearEquiv.symm DFunLike.coe to_continuous_linear_equiv_of_continuous
-    coe_fn-to_continuous_linear_equiv_of_continuous_symm = refl
-
-pub mod ContinuousLinearMap where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄ where
-    pub equiv_range-complete_space_range :
-        ⦃cplF : CompleteSpace F⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
-        {f : E →SL⟨ σ ⟩ F} (hclo : IsClosed (Set.range ⟦ f ⟧))
-        → let instance i =
-            nonlinear_right_inverse_of_surjective-definition-RingHomSurjective
-              ⦃rhipσσ' = rhipσσ'⦄ in
-          CompleteSpace (↥ (LinearMap.range f.to_linear_map))
-    unfolding DFunLike.coe LinearMap.range Submodule.copy ◌∈ᵖ◌
-    equiv_range-complete_space_range hclo = IsClosed.complete_space_coe ⦃hs = hclo⦄
-
-    mod _ ⦃cplF : CompleteSpace F⦄ ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜}
-        ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄
-        ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ {f : E →SL⟨ σ ⟩ F} (hinj : Injective ⟦ f ⟧)
-        (hclo : IsClosed (Set.range ⟦ f ⟧)) where
-      -- An injective continuous linear map with a closed range defines a continuous linear
-      -- equivalence between its domain and its range.
-      unfoldable pub equiv_range :
-          let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
-          E ≃SL⟨ σ ， σ' ⟩ ↥ (LinearMap.range f.to_linear_map)
-      unfolding DFunLike.coe LinearEquiv.of_injective LinearEquiv.of_left_inverse
-          LinearMap.cod_restrict Set.cod_restrict ◌∈ᵖ◌
-      equiv_range =
-          let instance irhipσσ' = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
-          LinearEquiv.to_continuous_linear_equiv_of_continuous
-            ⦃gF = Submodule.normed_add_comm_group
-              (LinearMap.range ⦃rhsτ₁₂ = irhipσσ'⦄ f.to_linear_map)⦄
-            ⦃n𝕜'F = Submodule.normed_space {𝕜 = 𝕜'} {R = 𝕜'}
-              (LinearMap.range ⦃rhsτ₁₂ = irhipσσ'⦄ f.to_linear_map)⦄
-            ⦃cplF = equiv_range-complete_space_range {σ' = σ'} {f = f} hclo⦄
-            (LinearEquiv.of_injective f.to_linear_map hinj)
-            (Continuous.congr ⦃tY = _⦄
-              (Continuous.cod_restrict {s = ⟦ LinearMap.range ⦃rhsτ₁₂ = irhipσσ'⦄ f.to_linear_map ⟧}
-                (continuous f) (LinearMap.mem-range_self ⦃rhsτ₁₂ = irhipσσ'⦄ f.to_linear_map))
-              λ _. refl)
-
-      pub coe-LinearMap-equiv_range :
-          let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
-          ContinuousLinearEquiv.to_continuous_linear_map equiv_range ≡ range_restrict f
-      unfolding ContinuousLinearEquiv.to_continuous_linear_map equiv_range cod_restrict DFunLike.coe
-          LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.of_injective
-          LinearMap.cod_restrict
-      coe-LinearMap-equiv_range = refl
-
-      pub coe-equiv_range :
-          let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
-          ⟦ equiv_range ⟧ ≡ ⟦ range_restrict f ⟧
-      unfolding equiv_range cod_restrict DFunLike.coe
-          LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.of_injective
-          LinearEquiv.of_left_inverse
-      coe-equiv_range = refl
-
-      pub equiv_range_symm_to_linear_equiv :
-          LinearEquiv.symm (equiv_range).to_linear_equiv
-          ≡ LinearEquiv.symm (LinearEquiv.of_injective f.to_linear_map unfold DFunLike.coe in hinj)
-      unfolding equiv_range LinearEquiv.to_continuous_linear_equiv_of_continuous
-      equiv_range_symm_to_linear_equiv = refl
-
-    pub equiv_range_symm_apply-mem-range :
-        {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ {f : E →SL⟨ σ ⟩ F} (x : E)
-        → ⟦ f ⟧ x ∈ LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄ f.to_linear_map
-    unfolding DFunLike.coe
-    equiv_range_symm_apply-mem-range {f} x =
-        simp LinearMap.mem-range (exists_apply_eq_apply ⟦ f ⟧ x)
-
-    pub equiv_range_symm_apply :
-        ⦃cplF : CompleteSpace F⦄ ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜}
-        ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄
-        ⦃rhipσ'σ : RingHomInvPair σ' σ⦄ {f : E →SL⟨ σ ⟩ F} (hinj : Injective ⟦ f ⟧)
-        (hclo : IsClosed (Set.range ⟦ f ⟧)) (x : E)
-        → ⟦ ContinuousLinearEquiv.symm (equiv_range {σ' = σ'} hinj hclo) ⟧
-            (⟦ f ⟧ x, equiv_range_symm_apply-mem-range {σ' = σ'} x)
-          ≡ x
-    unfolding equiv_range DFunLike.coe LinearEquiv.to_continuous_linear_equiv_of_continuous
-        LinearEquiv.of_injective LinearMap.cod_restrict SetLike.coe Submodule.copy ◌∈ᵖ◌
-    equiv_range_symm_apply {f} hinj hclo x =
-        (ContinuousLinearEquiv.symm_apply_eq ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₂M₂ = _⦄
-            (equiv_range {f = f} hinj hclo)).1
-          refl
-
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplE : CompleteSpace E⦄
-      ⦃cplF : CompleteSpace F⦄ (f : E →L⟨ 𝕜 ⟩ F) (hf : Injective ⟦ f ⟧) where
-    -- If `f : E →L⟨ 𝕜 ⟩ F` is injective with closed range (and `E` and `F` are Banach spaces),
-    -- `f` is anti-Lipschitz.
-    pub antilipschitz_of_Injective_of_IsClosed-range :
-        (hf' : IsClosed (Set.range ⟦ f ⟧)) → ∃ λ (K : ℝ≥0). AntilipschitzWith K ⟦ f ⟧
-    unfolding equiv_range DFunLike.coe LinearEquiv.to_continuous_linear_equiv_of_continuous
-        LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearMap.cod_restrict LinearMap.range
-        Submodule.copy ◌∈ᵖ◌
-    antilipschitz_of_Injective_of_IsClosed-range hf' = ∣ (_,
-        AntilipschitzWith.comp ⦃metβ = _⦄ (AntilipschitzWith.Subtype-coe (Set.range ⟦ f ⟧)) (
-          ContinuousLinearEquiv.antilipschitz_with {𝕜 = 𝕜} {𝕜₂ = 𝕜}
-            ⦃gF = Submodule.normed_add_comm_group {𝕜 = 𝕜} _⦄
-            ⦃n𝕜₂F = Submodule.normed_space {𝕜 = 𝕜} {R = 𝕜} _⦄ {σ₁₂ = RingHom.id 𝕜}
-            {σ₂₁ = RingHom.id 𝕜} (equiv_range {f = f} hf hf'))) ∣₁
-
-    -- A choice of anti-Lipschitz constant for `f : E →L⟨ 𝕜 ⟩ F` injective with closed range
-    -- (assuming `E` and `F` are Banach spaces).
-    unfoldable pub antilipschitz_constant_of_injective_of_is_closed_range :
-        (hf' : IsClosed (Set.range ⟦ f ⟧)) → ℝ≥0
-    antilipschitz_constant_of_injective_of_is_closed_range hf' =
-        Classical.choose (in_exists (antilipschitz_of_Injective_of_IsClosed-range hf'))
-
-    pub antilipschitz_anti_lipschitz_constant_of_Injective_of_IsClosed-range :
-        (hf' : IsClosed (Set.range ⟦ f ⟧))
-        → AntilipschitzWith (antilipschitz_constant_of_injective_of_is_closed_range hf') ⟦ f ⟧
-    unfolding antilipschitz_constant_of_injective_of_is_closed_range
-    antilipschitz_anti_lipschitz_constant_of_Injective_of_IsClosed-range hf' =
-        Classical.choose_spec (in_exists
-          (∥∥₁_map (antilipschitz_of_Injective_of_IsClosed-range hf') λ (K, h). (K, h)))
-
-    -- An injective bounded linear operator between Banach spaces has closed range
-    -- iff it is anti-Lipschitz.
-    pub IsClosed-range_iff_antilipschitz_of_Injective :
-        IsClosed (Set.range ⟦ f ⟧) ↔ ∃ λ (K : ℝ≥0). AntilipschitzWith K ⟦ f ⟧
-    IsClosed-range_iff_antilipschitz_of_Injective = (antilipschitz_of_Injective_of_IsClosed-range,
-        λ h. obtain h λ K hK. AntilipschitzWith.IsClosed-range hK (uniform_continuous f))
-
-    pub left_inverse_of_injective_of_is_closed_range-norm-le :
-        (hf' : IsClosed (Set.range ⟦ f ⟧)) (x : ↥ (LinearMap.range f.to_linear_map))
-        → ‖ ⟦ LinearMap.left_inverse (range_restrict f).to_linear_map ⟧ x ‖
-          ≤ ↑ℝ (antilipschitz_constant_of_injective_of_is_closed_range hf') * ‖ x ‖
-    unfolding cod_restrict DFunLike.coe LinearMap.cod_restrict LinearMap.range
-        LinearMap.to_add_monoid_hom Set.range Submodule.copy Submodule.subtype norm
-    left_inverse_of_injective_of_is_closed_range-norm-le hf' = λ (y, p).
-        obtain {P = λ x. ⟦ f.to_linear_map ⟧ x ≐ y} (out_ex unfold Set ◌∈ᵖ◌ in p) λ x h.
-          let K = ↑ℝ antilipschitz_constant_of_injective_of_is_closed_range hf' in
-          let M : (z : F) → El (⟦ f.to_linear_map ⟧ x ≡ᵖ z) → Ω = λ y h.
-            ‖ ⟦ LinearMap.left_inverse (range_restrict f).to_linear_map ⟧
-              (y, unfold Set ◌∈ᵖ◌ in in_ex x h) ‖
-            ≤ᵖ K
-              * ‖ ⟮◌，◌⟯ {p = ◌∈ᵖ LinearMap.range f.to_linear_map} y
-                  (unfold Set ◌∈ᵖ◌ in in_ex x h) ‖ in
-          let e =
-            LinearMap.left_inverse_apply_of_inj
-              (ker-cod_restrict f (LinearMap.range f.to_linear_map)
-                  (LinearMap.mem-range_self f.to_linear_map)
-                ∙ LinearMap.ker-eq-bot.1 hf)
-              x in
-          let a : El (M (⟦ f.to_linear_map ⟧ x) in_refl) =
-            subst (λ z. ‖ z ‖ ≤ K * ‖ ⟦ f.to_linear_map ⟧ x ‖) (sym e)
-              (rw (dist-zero_right _, Root.map-zero, dist-zero_right _) at
-                (AntilipschitzWith.le-mul-dist
-                  (antilipschitz_anti_lipschitz_constant_of_Injective_of_IsClosed-range hf') x
-                  𝟘)) in
-          Eq.rec⁰ {motive = M} a (dec h)
-
-    -- A choice of continuous left inverse of an injective continuous linear map with closed range:
-    -- this is `LinearMap.left_inverse` as a continuous linear map; by injectivity, the junk value
-    -- of `LinearMap.left_inverse` never matters, and continuity of the inverse follows from the
-    -- closed range condition.
-    unfoldable pub left_inverse_of_injective_of_is_closed_range :
-        (hf' : IsClosed (Set.range ⟦ f ⟧)) → ↥ (LinearMap.range f.to_linear_map) →L⟨ 𝕜 ⟩ E
-    left_inverse_of_injective_of_is_closed_range hf' =
-        LinearMap.mk_continuous (LinearMap.left_inverse (range_restrict f).to_linear_map)
-          (↑ℝ (antilipschitz_constant_of_injective_of_is_closed_range hf'))
-          (left_inverse_of_injective_of_is_closed_range-norm-le hf')
-
-pub mod ContinuousLinearEquiv where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜'F : NormedSpace 𝕜' F⦄ ⦃cplF : CompleteSpace F⦄
-      ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄
-      ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
-      (f : E →SL⟨ σ ⟩ F) (hinj : LinearMap.ker f.to_linear_map ≐ ⊥ₒ)
-      (hsurj : LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄ f.to_linear_map
-        ≐ ⊤) where
-    -- Convert a bijective continuous linear map `f : E →SL⟨ σ ⟩ F` from a Banach space to a normed
-    -- space to a continuous linear equivalence.
-    unfoldable pub of_bijective : E ≃SL⟨ σ ， σ' ⟩ F
-    unfolding Bijectiveᵖ DFunLike.coe LinearEquiv.of_bijective LinearEquiv.of_injective
-        LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
-        Submodule.subtype
-    of_bijective =
-        let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
-        LinearEquiv.to_continuous_linear_equiv_of_continuous
-          (LinearEquiv.of_bijective f.to_linear_map (
-            in_and (↔_mp (LinearMap.ker-eq-bot {f = f.to_linear_map}) (dec hinj))
-              (↔_mp (LinearMap.range-eq-top {f = f.to_linear_map}) (dec hsurj))))
-          (ContinuousLinearMap.continuous f)
-
-    pub coe_fn-of_bijective : ⟦ of_bijective ⟧ ≡ ⟦ f ⟧
-    unfolding of_bijective DFunLike.coe LinearEquiv.to_continuous_linear_equiv_of_continuous
-        LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_left_inverse
-        LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict Submodule.subtype
-    coe_fn-of_bijective = refl
-
-    pub coe-of_bijective : to_continuous_linear_map of_bijective ≡ f
-    unfolding of_bijective to_continuous_linear_map DFunLike.coe
-        LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.of_bijective
-        LinearEquiv.of_injective LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
-        Submodule.subtype
-    coe-of_bijective = refl
-
-    pub of_bijective_symm_apply_apply : (x : E) → ⟦ symm of_bijective ⟧ (⟦ f ⟧ x) ≡ x
-    unfolding of_bijective DFunLike.coe LinearEquiv.to_continuous_linear_equiv_of_continuous
-        LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_left_inverse
-        LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict Submodule.subtype
-    of_bijective_symm_apply_apply x = symm_apply_apply of_bijective x
-
-    pub of_bijective_apply_symm_apply : (y : F) → ⟦ f ⟧ (⟦ symm of_bijective ⟧ y) ≡ y
-    unfolding of_bijective DFunLike.coe LinearEquiv.to_continuous_linear_equiv_of_continuous
-        LinearEquiv.of_bijective LinearEquiv.of_injective LinearEquiv.of_left_inverse
-        LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict Submodule.subtype
-    of_bijective_apply_symm_apply y = apply_symm_apply of_bijective y
-
-pub mod ContinuousLinearMap where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ where
-    mod _ ⦃cplE : CompleteSpace E⦄ where
-      pub IsUnit-iff_Bijective : {f : E →L⟨ 𝕜 ⟩ E} → IsUnit f ↔ Bijective ⟦ f ⟧
-      unfolding Bijectiveᵖ ContinuousLinearEquiv.of_bijective ContinuousLinearEquiv.of_unit
-          ContinuousLinearEquiv.to_continuous_linear_map ContinuousLinearEquiv.to_unit DFunLike.coe
-          LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.of_bijective
-          LinearEquiv.of_injective LinearEquiv.of_top LinearEquiv.trans LinearMap.cod_restrict
-          Submodule.subtype
-      IsUnit-iff_Bijective {f} =
-          (λ a.
-              obtain (IsUnit.unfold a)
-                λ f h. rw (← h) (ContinuousLinearEquiv.bijective (ContinuousLinearEquiv.of_unit f)),
-            λ h. IsUnit.fold (
-              ∣ (ContinuousLinearEquiv.to_unit (
-                  ContinuousLinearEquiv.of_bijective f
-                    (in_eq (simp (LinearMap.ker-eq-bot, coe-coe) (h ⬝₀)))
-                    (in_eq (simp (LinearMap.range-eq-top, coe-coe) (h ⬝₁)))),
-                refl) ∣₁))
-
-      -- A continuous linear endomorphism is a unit iff it's a unit viewed simply as a linear map,
-      -- provided the space is complete.
-      pub IsUnit-iff_IsUnit-to_linear_map : {f : E →L⟨ 𝕜 ⟩ E} → IsUnit f ↔ IsUnit f.to_linear_map
-      unfolding DFunLike.coe
-      IsUnit-iff_IsUnit-to_linear_map = simp (IsUnit-iff_Bijective, Module.End.IsUnit.iff) Iff.rfl
-
-      -- The spectrum of a continuous linear map `f` over a Banach space is exactly the spectrum of
-      -- `f` viewed as a mere linear map.
-      pub spectrum-eq : {f : E →L⟨ 𝕜 ⟩ E} → spectrum 𝕜 f ≡ spectrum 𝕜 f.to_linear_map
-      unfolding id DFunLike.coe
-      spectrum-eq = Set.ext λ μ.
-          Iff.trans spectrum-mem_iff
-            (Iff.trans (Iff.not IsUnit-iff_IsUnit-to_linear_map) (Iff.symm spectrum-mem_iff))
-
-    mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-        (f : E →L⟨ 𝕜 ⟩ F) {G : Submodule 𝕜 F}
-        (h : IsCompl (LinearMap.range f.to_linear_map) G) where
-      pub coprod_subtype_l_equiv_of_is_compl-ker-coprod-eq-bot :
-          (hker : LinearMap.ker f.to_linear_map ≐ ⊥ₒ)
-          → LinearMap.ker (coprod f (Submodule.subtype_l G)).to_linear_map ≐ ⊥ₒ
-      unfolding Submodule.subtype_l
-      coprod_subtype_l_equiv_of_is_compl-ker-coprod-eq-bot hker = in_eq (
-          LinearMap.ker (coprod f (Submodule.subtype_l G)).to_linear_map
-          ≡⟨ ker-coprod_of_Disjoint-range (
-              coe 1 0 (i. Disjoint (LinearMap.range f.to_linear_map) (Submodule.range-subtype G i))
-                h.disjoint') ⟩
-            Submodule.prod (LinearMap.ker f.to_linear_map)
-              (LinearMap.ker (Submodule.subtype_l G).to_linear_map)
-          ≡⟨ (λ i.
-              Submodule.prod (dec {P = LinearMap.ker f.to_linear_map ≡ ⊥ₒ} hker i)
-                (Submodule.ker-subtype G i))
-            ∙ Submodule.prod-bot ⟩
-            ⊥ₒ ∎)
-
-      pub coprod_subtype_l_equiv_of_is_compl-range-coprod-eq-top :
-          LinearMap.range (coprod f (Submodule.subtype_l G)).to_linear_map ≐ ⊤
-      unfolding Submodule.subtype_l
-      coprod_subtype_l_equiv_of_is_compl-range-coprod-eq-top =
-          in_eq (
-            simp
-              (coe-coprod, LinearMap.range-coprod, Submodule.range-subtype, IsCompl.sup-eq-top h))
-
-    mod _ {μ} ⦃cplE : CompleteSpace E⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-        ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃cplF : CompleteSpace F⦄ (f : E →L⟨ 𝕜 ⟩ F) where
-      -- Intermediate definition used to show
-      -- `ContinuousLinearMap.ClosedComplemented-range_of_IsCompl_of_ker-eq-bot`.
-      --
-      -- This is `ContinuousLinearMap.coprod f (Submodule.subtype_l G)` as a
-      -- `ContinuousLinearEquiv`.
-      unfoldable pub coprod_subtype_l_equiv_of_is_compl :
-          {G : Submodule 𝕜 F} (h : IsCompl (LinearMap.range f.to_linear_map) G)
-          ⦃cplFG : CompleteSpace (↥ G)⦄ (hker : LinearMap.ker f.to_linear_map ≐ ⊥ₒ)
-          → (E × ↥ G) ≃L⟨ 𝕜 ⟩ F
-      coprod_subtype_l_equiv_of_is_compl {G} h hker =
-          ContinuousLinearEquiv.of_bijective (coprod f (Submodule.subtype_l G))
-            (coprod_subtype_l_equiv_of_is_compl-ker-coprod-eq-bot f h hker)
-            (coprod_subtype_l_equiv_of_is_compl-range-coprod-eq-top f h)
-
-      pub range-eq-map-coprod_subtype_l_equiv_of_is_compl :
-          {G : Submodule 𝕜 F} (h : IsCompl (LinearMap.range f.to_linear_map) G)
-          ⦃cplFG : CompleteSpace (↥ G)⦄ (hker : LinearMap.ker f.to_linear_map ≐ ⊥ₒ)
-          → LinearMap.range f.to_linear_map
-            ≡ Submodule.map
-                (coprod_subtype_l_equiv_of_is_compl h hker).to_linear_map
-                (Submodule.prod ⊤ ⊥ₒ)
-      unfolding coprod_subtype_l_equiv_of_is_compl
-      range-eq-map-coprod_subtype_l_equiv_of_is_compl {G} h hker =
-          let k =
-            rw (Submodule.map-bot (Submodule.subtype_l G).to_linear_map,
-                sup-bot-eq (Submodule.map f.to_linear_map ⊤), Submodule.map-top f.to_linear_map)
-              at
-              (LinearMap.coprod-map-prod f.to_linear_map (Submodule.subtype_l G).to_linear_map ⊤
-                ⊥ₒ) in
-          sym (
-            ap (λ g. Submodule.map g (Submodule.prod ⊤ ⊥ₒ))
-              (sym (ContinuousLinearEquiv.to_linear_map-to_continuous_linear_map _)
-                ∙ ap (λ g. g.to_linear_map)
-                    (ContinuousLinearEquiv.coe-of_bijective _
-                      (coprod_subtype_l_equiv_of_is_compl-ker-coprod-eq-bot f h hker)
-                      (coprod_subtype_l_equiv_of_is_compl-range-coprod-eq-top f h))
-                ∙ coe-coprod _ _)
-            ∙ k)
-
-      pub ClosedComplemented-range_of_IsCompl_of_ker-eq-bot :
-          (G : Submodule 𝕜 F) (h : IsCompl (LinearMap.range f.to_linear_map) G)
-          (hG : IsClosed ⟦ G ⟧) (hker : LinearMap.ker f.to_linear_map ≡ ⊥ₒ)
-          → IsClosed ⟦ LinearMap.range f.to_linear_map ⟧
-      unfolding ContinuousLinearEquiv.to_homeomorph DFunLike.coe Submodule.map Submodule.prod ◌∈ᵖ◌
-      ClosedComplemented-range_of_IsCompl_of_ker-eq-bot G h hG hker =
-          let instance c = CompleteSpace.coe_iff_IsComplete.1 (IsClosed.is_complete hG) in
-          rw (range-eq-map-coprod_subtype_l_equiv_of_is_compl h (in_eq hker)) (
-            (Homeomorph.IsClosed-image ⦃tX = _⦄ (
-                ContinuousLinearEquiv.to_homeomorph ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃modR₁M₁ = _⦄
-                  (coprod_subtype_l_equiv_of_is_compl h (in_eq hker)))).1
-              (IsClosed.prod ⦃tY = _⦄ IsClosed.univ
-                (IsClosed.singleton ⦃tX = _⦄ ⦃t1X = Subtype.t1_space⦄)))
-
-pub mod LinearMap where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄
-      {F : Type μ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃cplF : CompleteSpace F⦄ (g : E →ₗ⟨ 𝕜 ⟩ F) where
-    -- The **closed graph theorem** : a linear map between two Banach spaces whose graph is closed
-    -- is continuous.
-    pub Continuous-of_IsClosed-graph : (hg : IsClosed ⟦ graph g ⟧) → Continuous ⟦ g ⟧
-    unfolding ContinuousLinearEquiv.symm Equiv.trans Function.prod
-        LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.of_eq
-        LinearEquiv.of_left_inverse LinearEquiv.trans cod_restrict prod Submodule.subtype
-    Continuous-of_IsClosed-graph hg = Continuous.snd (
-        Continuous.comp continuous-Subtype-val (
-          ContinuousLinearEquiv.continuous (ContinuousLinearEquiv.symm (
-            LinearEquiv.to_continuous_linear_equiv_of_continuous
-              ⦃cplE = CompleteSpace.coe_iff_IsComplete.1 (IsClosed.is_complete hg)⦄
-              (LinearEquiv.symm (
-                LinearEquiv.of_left_inverse (in_all λ _. in_refl)
-                ≪≫ₗ LinearEquiv.of_eq _ _ (in_eq (sym (graph-eq-range-prod g)))))
-              (Continuous.fst continuous-Subtype-val)))))
-
-    -- A useful form of the **closed graph theorem** : let `f` be a linear map between two Banach
-    -- spaces. To show that `f` is continuous, it suffices to show that for any convergent sequence
-    -- uₙ → x, if f uₙ → y then `y ≡ f x`.
-    pub Continuous-of_seq_closed_graph :
-        (hg : (u : ℕ → E) (x : E) (y : F)
-          → Tendsto u at_top (𝓝 x)
-          → Tendsto (⟦ g ⟧ ∘ u) at_top (𝓝 y)
-          → y ≡ ⟦ g ⟧ x)
-        → Continuous ⟦ g ⟧
-    unfolding graph Set SetLike.coe ◌∈ᵖ◌
-    Continuous-of_seq_closed_graph hg = Continuous-of_IsClosed-graph (IsSeqClosed.is_closed (
-          IsSeqClosed.fold λ φ (x, y) hφg hφ. in_eq (
-            hg ((λ a. a.0) ∘ φ) x y (Tendsto.comp (Continuous.tendsto continuous-fst (x, y)) hφ)
-              let this : ⟦ g ⟧ ∘ (λ a. a.0) ∘ φ ≡ (λ a. a.1) ∘ φ = fun_ext λ n. sym (dec (hφg n)) in
-                rw this (Tendsto.comp (Continuous.tendsto continuous-snd (x, y)) hφ))))
-
-pub mod ContinuousLinearMap where
-  mod _ {ℓ κ μ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃cplE : CompleteSpace E⦄
-      {F : Type μ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃cplF : CompleteSpace F⦄ {g : E →ₗ⟨ 𝕜 ⟩ F} where
-    -- Upgrade a `LinearMap` to a `ContinuousLinearMap` using the **closed graph theorem**.
-    unfoldable pub of_is_closed_graph : (hg : IsClosed ⟦ LinearMap.graph g ⟧) → E →L⟨ 𝕜 ⟩ F
-    of_is_closed_graph hg = record {
-      to_linear_map = g;
-      cont' = unfold DFunLike.coe in LinearMap.Continuous-of_IsClosed-graph g hg;
-    }
-
-    pub coe_fn-of_is_closed_graph :
-        (hg : IsClosed ⟦ LinearMap.graph g ⟧) → ⟦ of_is_closed_graph hg ⟧ ≡ ⟦ g ⟧
-    unfolding of_is_closed_graph DFunLike.coe
-    coe_fn-of_is_closed_graph hg = refl
-
-    pub coe-of_is_closed_graph :
-        (hg : IsClosed ⟦ LinearMap.graph g ⟧) → (of_is_closed_graph hg).to_linear_map ≡ g
-    unfolding of_is_closed_graph
-    coe-of_is_closed_graph hg = refl
-
-    -- Upgrade a `LinearMap` to a `ContinuousLinearMap` using a variation on the
-    -- **closed graph theorem**.
-    unfoldable pub of_seq_closed_graph :
-        (hg : (u : ℕ → E) (x : E) (y : F)
-          → Tendsto u at_top (𝓝 x)
-          → Tendsto (⟦ g ⟧ ∘ u) at_top (𝓝 y)
-          → y ≐ ⟦ g ⟧ x)
-        → E →L⟨ 𝕜 ⟩ F
-    of_seq_closed_graph hg = record {
-      to_linear_map = g;
-      cont' = unfold DFunLike.coe in LinearMap.Continuous-of_seq_closed_graph g (recode hg);
-    }
-
-    pub coe_fn-of_seq_closed_graph :
-        (hg : (u : ℕ → E) (x : E) (y : F)
-          → Tendsto u at_top (𝓝 x)
-          → Tendsto (⟦ g ⟧ ∘ u) at_top (𝓝 y)
-          → y ≐ ⟦ g ⟧ x)
-        → ⟦ of_seq_closed_graph hg ⟧ ≡ ⟦ g ⟧
-    unfolding of_seq_closed_graph DFunLike.coe
-    coe_fn-of_seq_closed_graph hg = refl
-
-    pub coe-of_seq_closed_graph :
-        (hg : (u : ℕ → E) (x : E) (y : F)
-          → Tendsto u at_top (𝓝 x)
-          → Tendsto (⟦ g ⟧ ∘ u) at_top (𝓝 y)
-          → y ≐ ⟦ g ⟧ x)
-        → (of_seq_closed_graph hg).to_linear_map ≡ g
-    unfolding of_seq_closed_graph
-    coe-of_seq_closed_graph hg = refl
-
-  pub closed_range_of_antilipschitz {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜'F : NormedSpace 𝕜' F⦄ ⦃cplE : CompleteSpace E⦄ {σ : 𝕜 →+* 𝕜'} {σ' : 𝕜' →+* 𝕜}
-      ⦃rhipσσ' : RingHomInvPair σ σ'⦄ {f : E →SL⟨ σ ⟩ F} {c : ℝ≥0} (hf : AntilipschitzWith c ⟦ f ⟧)
-      → let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
-        Submodule.topological_closure (LinearMap.range f.to_linear_map)
-        ≡ LinearMap.range f.to_linear_map
-  unfolding DFunLike.coe LinearMap.range Submodule.copy Submodule.topological_closure
-  closed_range_of_antilipschitz {f} hf = SetLike.ext'_iff.1 (IsClosed.closure-eq (record {
-    is_open_compl' = (AntilipschitzWith.IsClosed-range hf (uniform_continuous f)).is_open_compl';
-  }))
-
-pub mod AntilipschitzWith where
-  pub CompleteSpace-range-clm {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜'F : NormedSpace 𝕜' F⦄ ⦃cplE : CompleteSpace E⦄ ⦃cplF : CompleteSpace F⦄ {σ : 𝕜 →+* 𝕜'}
-      {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ {f : E →SL⟨ σ ⟩ F} {c : ℝ≥0}
-      (hf : AntilipschitzWith c ⟦ f ⟧)
-      → let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
-        CompleteSpace (↥ (LinearMap.range f.to_linear_map))
-  unfolding DFunLike.coe LinearMap.range Submodule.copy ◌∈ᵖ◌ ◌≤ᵖ◌
-  CompleteSpace-range-clm {f} hf =
-      IsClosed.complete_space_coe
-        ⦃hs = record {
-          is_open_compl' =
-              (IsClosed-range hf (ContinuousLinearMap.uniform_continuous f)).is_open_compl';
-        }⦄
-
-pub mod ContinuousLinearMap where
-  pub Bijective-iff_dense_range-and_antilipschitz {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜' : Type κ} ⦃c𝕜' : Coded 𝕜'⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃f𝕜' : NontriviallyNormedField 𝕜'⦄ {E : Type μ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃n𝕜E : NormedSpace 𝕜 E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃n𝕜'F : NormedSpace 𝕜' F⦄ ⦃cplE : CompleteSpace E⦄ ⦃cplF : CompleteSpace F⦄ {σ : 𝕜 →+* 𝕜'}
-      {σ' : 𝕜' →+* 𝕜} ⦃rhipσσ' : RingHomInvPair σ σ'⦄ ⦃rhipσ'σ : RingHomInvPair σ' σ⦄
-      ⦃rhiσ : RingHomIsometric σ⦄ ⦃rhiσ' : RingHomIsometric σ'⦄ (f : E →SL⟨ σ ⟩ F)
-      → Bijective ⟦ f ⟧
-        ↔ Submodule.topological_closure
-              (LinearMap.range ⦃rhsτ₁₂ = RingHomSurjective.inv_pair {σ₂ = σ'}⦄ f.to_linear_map)
-            ≡ ⊤
-          × ∃ λ (c : ℝ≥0). AntilipschitzWith c ⟦ f ⟧
-  unfolding Bijectiveᵖ ContinuousLinearEquiv.of_bijective DFunLike.coe DenseRangeᵖ
-      LinearEquiv.to_continuous_linear_equiv_of_continuous LinearEquiv.of_bijective
-      LinearEquiv.of_injective LinearEquiv.of_left_inverse LinearEquiv.of_top LinearEquiv.trans
-      LinearMap.cod_restrict LinearMap.range SetLike.coe Submodule.copy Submodule.subtype
-      Submodule.topological_closure
-  Bijective-iff_dense_range-and_antilipschitz {σ'} ⦃rhipσσ'⦄ f =
-      let instance i = RingHomSurjective.inv_pair ⦃rhipσ₁σ₂ = rhipσσ'⦄ in
-      (λ h.
-          let e =
-            ContinuousLinearEquiv.of_bijective {σ' = σ'} f
-              (in_eq (simp LinearMap.ker-eq-bot (h ⬝₀)))
-              (in_eq (simp LinearMap.range-eq-top (h ⬝₁))) in
-          (SetLike.ext'_iff.1 (Dense.closure-eq (Surjective.dense_range (h ⬝₁))),
-            ∣ (_, ContinuousLinearEquiv.antilipschitz_with e) ∣₁),
-        λ (hd, r). obtain r λ _ hf.
-          in_and (AntilipschitzWith.injective hf)
-            (simp (← LinearMap.range-eq-top) (rw (← closed_range_of_antilipschitz {f = f} hf) hd)))
-
--- ── rulesets
-pub ruleset continuity_of_operator_banach = (LinearEquiv.Continuous-symm)
-
-pub ruleset simps = (ContinuousLinearMap.coe-equiv_range,
-    ContinuousLinearMap.equiv_range_symm_apply, ContinuousLinearEquiv.coe_fn-of_bijective,
-    ContinuousLinearEquiv.of_bijective_symm_apply_apply,
-    ContinuousLinearMap.coe-LinearMap-equiv_range, ContinuousLinearMap.coe_fn-of_is_closed_graph,
-    LinearEquiv.coe_fn-to_continuous_linear_equiv_of_continuous,
-    ContinuousLinearEquiv.of_bijective_apply_symm_apply,
-    ContinuousLinearMap.coe_fn-of_seq_closed_graph,
-    LinearEquiv.coe_fn-to_continuous_linear_equiv_of_continuous_symm,
-    ContinuousLinearMap.equiv_range_symm_to_linear_equiv,
-    ContinuousLinearMap.NonlinearRightInverse.right_inv)

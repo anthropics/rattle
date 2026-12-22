@@ -1,816 +1,816 @@
--- Copyright (c) 2024 Yuma Mizuno. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yuma Mizuno
--- Modified by Anthropic, 2026-12-13
---
--- # Existence of Kan extensions and Kan lifts in bicategories
---
--- We provide the class `Bicategory.HasLeftKanExtension f g`, which asserts that there exists a left
--- Kan extension of `g` along `f`. See `mathlib.CategoryTheory.Bicategory.Kan.IsKan` for the
--- definition of left Kan extensions. Under the assumption that
--- `Bicategory.HasLeftKanExtension f g`, we define the left Kan extension `Bicategory.lan f g` by
--- using the axiom of choice.
---
--- ## Main definitions
---
--- * `Bicategory.lan f g` is the left Kan extension of `g` along `f`, and is written f⁺ g in
---   comments.
--- * `Bicategory.lan_lift f g` is the left Kan lift of `g` along `f`, and is written f₊ g in
---   comments.
---
--- These notations are inspired by
--- [M. Kashiwara, P. Schapira, *Categories and Sheaves*][Kashiwara2006].
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    LeftLift.whisker (lan_lift_left_lift f g) h
+                  (IsKan.unique_up_to_iso (is_kan H) (lan_lift_is_kan f g ⦃lklfg = _⦄)) x h))
+                  (LeftLift.IsKan.unique_up_to_iso (lan_lift_is_kan f g) H) h (is_kan f g h)
+                  h))
+                  LeftExtension.whisker (lan_left_extension f g) h
+                  ≅⟨ StructuredArrowᶜ (h ≫ᵇ⟨ bicB ⟩ g) (postcomp x f) ⟩
+                  ≡ lan_lift_desc (LeftLift.whisker (lan_lift_left_lift f g) h)
+                (lan_comp_iso h).hom ≡ lan_desc (LeftExtension.whisker (lan_left_extension f g) h)
+                (lan_comp_iso h).inv
+                (lan_lift_comp_iso h).hom
+                (lan_lift_comp_iso h).inv
+                (LeftExtension.IsKan.unique_up_to_iso (lan_is_kan f g) H) h (is_kan f g h)
+                (LeftExtension.whisker (lan_left_extension ⦃bicB = bicB⦄ f g) h))
+                (LeftExtension.whisker (lan_left_extension ⦃bicB = bicB⦄ f g) h)))
+                (LeftLift.whisker (lan_lift_left_lift ⦃bicB = bicB⦄ f g) h)))
+                (StructuredArrow.iso_mk i (simp postcomp-map (in_eq w)))))
+                (StructuredArrow.iso_mk i (simp precomp-map (in_eq w)))))
+                (t : LeftLift ⦃bicB = bicB⦄ f g) (H : LeftLift-IsKan t) {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c)
+                Comma.right_iso IsInitial.unique_up_to_iso StructuredArrow.IsUniversal.desc
+                Comma.right_iso IsInitial.unique_up_to_iso StructuredArrow.IsUniversal.desc
+                IsInitial.unique_up_to_iso StructuredArrow.IsUniversal.desc
+                IsInitial.unique_up_to_iso StructuredArrow.IsUniversal.desc
+                IsInitial.unique_up_to_iso StructuredArrow.IsUniversal.desc
+                IsInitial.unique_up_to_iso StructuredArrow.IsUniversal.desc
+                lan_left_extension ⦃bicB = bicB⦄ f (g ≫ᵇ⟨ bicB ⟩ h)
+                lan_lift {ℓ, κ, μ} f (h ≫ᵇ⟨ bicB ⟩ g) ≅ᵇ⟨ bicB ⟩ h ≫ᵇ⟨ bicB ⟩ lan_lift {ℓ, κ, μ} f g
+                LeftExtension.IsKan.unique_up_to_iso (lan_is_kan f (g ≫ᵇ⟨ bicB ⟩ h)) (is_kan f g h)
+                LeftExtension.IsKan.unique_up_to_iso Comma.right_iso IsInitial.unique_up_to_iso
+                LeftExtension.whisker (lan_left_extension f g) h)
+                LeftLift.IsKan.unique_up_to_iso (lan_lift_is_kan f (h ≫ᵇ⟨ bicB ⟩ g)) (is_kan f g h)
+                LeftLift.IsKan.unique_up_to_iso Comma.right_iso IsInitial.unique_up_to_iso
+                LeftLift.IsKan.whisker_of_commute (lan_lift_left_lift f g) t
+                LeftLift.whisker (lan_lift_left_lift f g) h)
+                of_iso_abs_kan H
+                of_iso_abs_kan H (IsKan.unique_up_to_iso (is_kan H) (lan_is_kan f g ⦃lkefg = _⦄)) x
+                StructuredArrow.Hom.right (lan_lift_comp_iso_whisker h).inv
+                StructuredArrow.Hom.right lan_comp_iso_whisker.hom
+                StructuredArrow.Hom.right lan_comp_iso_whisker.inv
+                StructuredArrow.IsUniversal.desc
+                StructuredArrow.IsUniversal.desc
+                {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c) ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
+                {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c) ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
+                → lan_lift_left_lift ⦃bicB = bicB⦄ f (h ≫ᵇ⟨ bicB ⟩ g)
+                → LeftLift-IsKan (LeftLift.whisker t h)
+                → StructuredArrow.Hom.right (lan_lift_comp_iso_whisker h).hom
+                ≅⟨ StructuredArrowᶜ (g ≫ᵇ⟨ bicB ⟩ h) (precomp x f) ⟩
+                ≡ lan_desc (LeftExtension.whisker (lan_left_extension f g) h)
+                ≡ lan_lift_desc (LeftLift.whisker (lan_lift_left_lift f g) h)
+                ≡ LeftExtension.IsKan.desc (is_kan f g h) (lan_left_extension f (g ≫ᵇ⟨ bicB ⟩ h))
+                ≡ LeftExtension.IsKan.desc (is_kan f g h) (lan_left_extension f (g ≫ᵇ⟨ bicB ⟩ h))
+                ≡ LeftLift.IsKan.desc (is_kan f g h) (lan_lift_left_lift f (h ≫ᵇ⟨ bicB ⟩ g))
+                ≡ LeftLift.IsKan.desc (is_kan f g h) (lan_lift_left_lift f (h ≫ᵇ⟨ bicB ⟩ g))
+                ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
+              (H : LeftExtension-IsKan t) {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x)
+              LeftExtension.IsKan.of_iso_kan (lan_is_kan f (g ≫ᵇ⟨ bicB ⟩ h))
+              LeftExtension.IsKan.whisker_of_commute (lan_left_extension f g) t
+              LeftLift.IsKan.of_iso_kan (lan_lift_is_kan f (h ≫ᵇ⟨ bicB ⟩ g))
+              Nonempty.intro (
+              Nonempty.intro (
+              → lan {ℓ, κ, μ} f (g ≫ᵇ⟨ bicB ⟩ h) ≅ᵇ⟨ bicB ⟩ lan {ℓ, κ, μ} f g ≫ᵇ⟨ bicB ⟩ h
+              → LeftExtension-IsKan (LeftExtension.whisker t h)
+              ≅ᵇ⟨ bicB ⟩ h ≫ᵇ⟨ bicB ⟩ lan_lift {ℓ, κ, μ} f g)
+              ≅⟨ StructuredArrowᶜ (g ≫ᵇ⟨ bicB ⟩ h) (precomp x f) ⟩
+              ≅⟨ StructuredArrowᶜ (h ≫ᵇ⟨ bicB ⟩ g) (postcomp x f) ⟩
+              ≡ h ◁ᵇ lan_lift_unit f g ≫ (αᵇ⟨ bicB ⟩ h (lan_lift {ℓ, κ, μ} f g) f).inv)
+              ≡ lan_unit f g ▷ᵇ h ≫ (αᵇ⟨ bicB ⟩ f (lan {ℓ, κ, μ} f g) h).hom)
+              ⦃comf : CommuteWith {ℓ, κ, μ} f g h⦄
+              ⦃comf : CommuteWith {ℓ, κ, μ} f g h⦄ where
+              ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
+              ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄ where
+              ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄ where
+              ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄ where
+              ⦃lkefg : HasLeftKanExtension {ℓ, κ, μ} f g⦄ {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x)
+              ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ (t : LeftExtension ⦃bicB = bicB⦄ f g)
+            (commute : Nonempty (LeftExtension-IsKan
+            (commute : Nonempty (LeftLift-IsKan
+            (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : a ⟶ᵇ⟨ bicB ⟩ c)
+            (f : b ⟶ᵇ⟨ bicB ⟩ a) (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
+            (h : x ⟶ᵇ⟨ bicB ⟩ c) (H : LeftLift-IsKan (LeftLift.whisker t h))
+            (i : lan {ℓ, κ, μ} f (g ≫ᵇ⟨ bicB ⟩ h) ≅ᵇ⟨ bicB ⟩ lan {ℓ, κ, μ} f g ≫ᵇ⟨ bicB ⟩ h)
+            (i : lan_lift {ℓ, κ, μ} f (h ≫ᵇ⟨ bicB ⟩ g)
+            (i : LeftExtension.whisker t h
+            (i : LeftLift.whisker t h
+            (LeftExtension.whisker {g = g} (lan_left_extension ⦃bicB = bicB⦄ f g) h))
+            (LeftLift.whisker {g = g} (lan_lift_left_lift ⦃bicB = bicB⦄ f g) h))
+            (w : lan_lift_unit {ℓ, κ, μ} f (h ≫ᵇ⟨ bicB ⟩ g) ≫ i.hom ▷ᵇ f
+            (w : lan_unit {ℓ, κ, μ} f (g ≫ᵇ⟨ bicB ⟩ h) ≫ f ◁ᵇ i.hom
+            -- `f`.
+            -- along `f`, then `Bicategory.LeftLift.whisker t h` is a left Kan lift of `h ≫ g` along
+            -- If `h` commutes with `lan_lift f g` and `t` is another left Kan lift of `g`
+            -- of structured arrows.
+            -- structured arrows.
+            -- The 1-morphism `h` commutes with the left Kan lift `lan_lift f g`.
+            -- The isomorphism `lan f (g ≫ h) ≅ lan f g ≫ h` at the level of
+            -- The isomorphism `lan_lift f (h ≫ g) ≅ h ≫ lan_lift f g` at the level
+            is_kan_whisker t H h =
+            lan_comp_iso-hom = refl
+            lan_comp_iso-inv = refl
+            lan_comp_iso_whisker =
+            lan_comp_iso_whisker-hom_right = refl
+            lan_comp_iso_whisker-inv_right = refl
+            lan_lift_comp_iso = Comma.right_iso (lan_lift_comp_iso_whisker h)
+            lan_lift_comp_iso-hom = refl
+            lan_lift_comp_iso-inv = refl
+            lan_lift_comp_iso_whisker h =
+            lan_lift_comp_iso_whisker-hom_right h = refl
+            lan_lift_comp_iso_whisker-inv_right = refl
+            LanLift.CommuteWith.mk ⦃lklfg = _⦄ (
+            LeftExtension.IsKan.has_left_kan_extension (is_kan f g h)
+            pub lan_comp_iso-hom :
+            pub lan_comp_iso-inv :
+            pub lan_comp_iso_whisker-hom_right :
+            pub lan_comp_iso_whisker-inv_right :
+            pub lan_lift_comp_iso-hom :
+            pub lan_lift_comp_iso-inv :
+            pub lan_lift_comp_iso_whisker-hom_right :
+            pub lan_lift_comp_iso_whisker-inv_right :
+            unfoldable pub is_kan_whisker :
+            unfoldable pub lan_comp_iso_whisker :
+            unfoldable pub lan_lift_comp_iso :
+            unfoldable pub lan_lift_comp_iso_whisker :
+            unfolding lan_comp_iso lan_comp_iso_whisker lan_desc
+            unfolding lan_comp_iso lan_comp_iso_whisker LeftExtension.IsKan.unique_up_to_iso
+            unfolding lan_comp_iso_whisker lan_desc LeftExtension.IsKan.unique_up_to_iso
+            unfolding lan_comp_iso_whisker LeftExtension.IsKan.unique_up_to_iso
+            unfolding lan_lift_comp_iso lan_lift_comp_iso_whisker lan_lift_desc
+            unfolding lan_lift_comp_iso lan_lift_comp_iso_whisker LeftLift.IsKan.unique_up_to_iso
+            unfolding lan_lift_comp_iso_whisker lan_lift_desc LeftLift.IsKan.unique_up_to_iso
+            unfolding lan_lift_comp_iso_whisker LeftLift.IsKan.unique_up_to_iso
+            {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x) (H : LeftExtension-IsKan (LeftExtension.whisker t h))
+            {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c) ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
+            λ x h. Lan.CommuteWith.mk ⦃lkefg = _⦄ (
+            → CommuteWith {ℓ, κ, μ} f g h
+            → CommuteWith {ℓ, κ, μ} f g h
+            → CommuteWith ⦃bicB = bicB⦄ f g h
+            → CommuteWith ⦃bicB = bicB⦄ f g h
+            → CommuteWith ⦃bicB = bicB⦄ f g h
+            → CommuteWith ⦃bicB = bicB⦄ f g h
+            → HasLeftKanExtension ⦃bicB = bicB⦄ f (g ≫ᵇ⟨ bicB ⟩ h)
+            → HasLeftKanLift ⦃bicB = bicB⦄ f (h ≫ᵇ⟨ bicB ⟩ g)
+            → Nonempty (LeftExtension-IsKan
+            → Nonempty (LeftLift-IsKan (LeftLift.whisker (lan_lift_left_lift ⦃bicB = bicB⦄ f g) h))
+            ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
+            ⦃i : CommuteWith ⦃bicB = bicB⦄ f g h⦄
+            ⦃i : CommuteWith ⦃bicB = bicB⦄ f g h⦄
+            ⦃lkefg : HasLeftKanExtension {ℓ, κ, μ} f g⦄ {x : B} {h : c ⟶ᵇ⟨ bicB ⟩ x}
+            ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ (t : LeftExtension ⦃bicB = bicB⦄ f g)
+            ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x)
+            ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B} {h : c ⟶ᵇ⟨ bicB ⟩ x}
+            ⦃lkefg' : HasLeftKanExtension {ℓ, κ, μ} f (g ≫ᵇ⟨ bicB ⟩ h)⦄
+            ⦃lklfg : HasLeftKanLift {ℓ, κ, μ} f g⦄ {x : B} {h : x ⟶ᵇ⟨ bicB ⟩ c}
+            ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ (t : LeftLift ⦃bicB = bicB⦄ f g) {x : B}
+            ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B} {h : x ⟶ᵇ⟨ bicB ⟩ c}
+            ⦃lklfh : HasLeftKanLift {ℓ, κ, μ} f (h ≫ᵇ⟨ bicB ⟩ g)⦄
+            ⦃to_has_left_kan_extension = IsKan.has_left_kan_extension (is_kan H)⦄
+          (commute : (x : B) (h : c ⟶ᵇ⟨ bicB ⟩ x) → Lan.CommuteWith ⦃bicB = bicB⦄ f g h)
+          (commute : (x : B) (h : x ⟶ᵇ⟨ bicB ⟩ c) → LanLift.CommuteWith ⦃bicB = bicB⦄ f g h)
+          (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B}
+          (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B}
+          (h : c ⟶ᵇ⟨ bicB ⟩ x) ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
+          (H : LeftExtension-IsAbsKan t)
+          (H : LeftExtension-IsKan t)
+          (H : LeftLift-IsAbsKan t)
+          (H : LeftLift-IsKan t)
+          (h : x ⟶ᵇ⟨ bicB ⟩ c) ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
+          -- `f`, then `Bicategory.LeftExtension.whisker t h` is a left Kan extension of `g ≫ h`
+          -- along `f`.
+          -- If `h` commutes with `lan f g` and `t` is another left Kan extension of `g` along
+          -- The 1-morphism `h` commutes with the left Kan extension `lan f g`.
+          desc, fac, of_iso_kan, whisker_of_commute
+          desc, fac, of_iso_kan, whisker_of_commute
+          HasAbsLeftKanExtension.mk
+          HasAbsLeftKanLift.mk ⦃to_has_left_kan_lift = IsKan.has_left_kan_lift (is_kan H)⦄ λ x h.
+          is_kan, of_iso_abs_kan
+          is_kan, of_iso_abs_kan
+          is_kan_whisker t H h =
+          lan_comp_iso h = Comma.right_iso (lan_comp_iso_whisker h)
+          lan_lift_unit f g ≫ τ ▷ᵇ f ≡ᵖ LeftLift.unit s
+          lan_unit f g ≫ f ◁ᵇ τ ≡ᵖ LeftExtension.unit s
+          LeftExtension-IsKan {g = g ≫ᵇ⟨ bicB ⟩ h}
+          LeftLift-IsKan {g = h ≫ᵇ⟨ bicB ⟩ g}
+          mod _ ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x)
+          mod _ ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x)
+          mod _ ⦃lklfg : HasLeftKanLift {ℓ, κ, μ} f g⦄ {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c)
+          mod _ ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ where
+          mod _ ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c)
+          unfoldable pub is_kan_whisker :
+          unfoldable pub lan_comp_iso :
+          unique_up_to_iso
+          unique_up_to_iso
+          {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
+          {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
+          {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+          {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+          {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+          {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+          {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : a ⟶ᵇ⟨ bicB ⟩ c} where
+          {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : a ⟶ᵇ⟨ bicB ⟩ c} {t : LeftExtension ⦃bicB = bicB⦄ f g}
+          {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : a ⟶ᵇ⟨ bicB ⟩ c} {t : LeftExtension ⦃bicB = bicB⦄ f g}
+          {f : b ⟶ᵇ⟨ bicB ⟩ a} {g : c ⟶ᵇ⟨ bicB ⟩ a} where
+          {f : b ⟶ᵇ⟨ bicB ⟩ a} {g : c ⟶ᵇ⟨ bicB ⟩ a} {t : LeftLift ⦃bicB = bicB⦄ f g}
+          {f : b ⟶ᵇ⟨ bicB ⟩ a} {g : c ⟶ᵇ⟨ bicB ⟩ a} {t : LeftLift ⦃bicB = bicB⦄ f g}
+          {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B}
+          {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B}
+          {h : c ⟶ᵇ⟨ bicB ⟩ x} where
+          {h : x ⟶ᵇ⟨ bicB ⟩ c} where
+          → HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g
+          → HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g
+          → HasAbsLeftKanLift ⦃bicB = bicB⦄ f g
+          → HasAbsLeftKanLift ⦃bicB = bicB⦄ f g
+          → HasLeftKanExtension ⦃bicB = bicB⦄ f g
+          → HasLeftKanExtension ⦃bicB = bicB⦄ f g
+          → HasLeftKanLift ⦃bicB = bicB⦄ f g
+          → HasLeftKanLift ⦃bicB = bicB⦄ f g
+          → LeftExtension-IsKan (LeftExtension.whisker (lan_left_extension ⦃bicB = bicB⦄ f g) h)
+          → LeftLift-IsKan (LeftLift.whisker (lan_lift_left_lift ⦃bicB = bicB⦄ f g) h)
+          ⦃to_has_left_kan_extension : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
+          ⦃to_has_left_kan_lift : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
+        (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
+        (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
+        (f : b ⟶ᵇ⟨ bicB ⟩ a) (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
+        (f : b ⟶ᵇ⟨ bicB ⟩ a) (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B}
+        (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B}
+        (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c)
+        (h : c ⟶ᵇ⟨ bicB ⟩ x)
+        (h : c ⟶ᵇ⟨ bicB ⟩ x)
+        (h : x ⟶ᵇ⟨ bicB ⟩ c) : Type 0 where
+        (s : LeftExtension ⦃bicB = bicB⦄ f g)
+        (s : LeftExtension ⦃bicB = bicB⦄ f g)
+        (s : LeftLift ⦃bicB = bicB⦄ f g)
+        (s : LeftLift ⦃bicB = bicB⦄ f g)
+        (x : B) (h : c ⟶ᵇ⟨ bicB ⟩ x) → Lan.CommuteWith ⦃bicB = bicB⦄ f g h
+        (x : B) (h : x ⟶ᵇ⟨ bicB ⟩ c) → LanLift.CommuteWith ⦃bicB = bicB⦄ f g h
+        commute ⦃i⦄ = dec i.commute'
+        commute ⦃i⦄ = dec i.commute'
+        commute' = commute;
+        commute' = commute;
+        encodes = by_prf λ x _ _. x
+        encodes = by_prf λ x _ _. x
+        encodes as CommuteWith-encodes,
+        encodes as CommuteWith-encodes,
+        extension, unit, whisker
+        has_left_kan_extension_comp as CommuteWith-has_left_kan_extension_comp,
+        has_left_kan_extension_comp f g h =
+        has_left_kan_lift_comp as CommuteWith-has_left_kan_lift_comp, mere as CommuteWith-mere
+        has_left_kan_lift_comp f g h = LeftLift.IsKan.has_left_kan_lift (is_kan f g h)
+        instance abbrev pub encodes : Enc (CommuteWith ⦃bicB = bicB⦄ f g h)
+        instance abbrev pub encodes : Enc (CommuteWith ⦃bicB = bicB⦄ f g h)
+        instance pub has_left_kan_extension_comp :
+        instance pub has_left_kan_lift_comp :
+        instance pub mere : Mere (CommuteWith ⦃bicB = bicB⦄ f g h)
+        instance pub mere : Mere (CommuteWith ⦃bicB = bicB⦄ f g h)
+        let instance i = to_has_left_kan_extension in
+        let instance i = to_has_left_kan_lift in
+        mere = Root.mere λ x _ _. x
+        mere = Root.mere λ x _ _. x
+        mere as CommuteWith-mere
+        mk commute = record { commute' = commute }
+        mk commute = record { commute' = commute }
+        mod _ (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : a ⟶ᵇ⟨ bicB ⟩ c) where
+        mod _ (f : b ⟶ᵇ⟨ bicB ⟩ a) (g : c ⟶ᵇ⟨ bicB ⟩ a) where
+        of_IsKan-whisker t h H i = mk (Nonempty.intro (LeftExtension.IsKan.of_iso_kan H i))
+        of_IsKan-whisker t h H i = mk (Nonempty.intro (LeftLift.IsKan.of_iso_kan H i))
+        of_lan-comp-iso {h} i w = mk (Nonempty.intro (
+        of_lan_lift-comp-iso {h} i w = mk (Nonempty.intro (
+        pub commute :
+        pub commute :
+        pub mk :
+        pub mk :
+        pub of_IsKan-whisker :
+        pub of_IsKan-whisker :
+        pub of_lan-comp-iso :
+        pub of_lan_lift-comp-iso :
+        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' lan_lift_unit-desc h
+        to_has_left_kan_extension = to_has_left_kan_extension;
+        to_has_left_kan_lift = to_has_left_kan_lift;
+        unfolding lan_lift_unit
+        unfolding lan_unit
+        {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
+        {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
+        {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
+        {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
+        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
+        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
+        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
+        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
+        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
+        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
+        {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
+        {f : b ⟶ᵇ⟨ bicB ⟩ a} {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
+        {g : a ⟶ᵇ⟨ bicB ⟩ c} where
+        {g : a ⟶ᵇ⟨ bicB ⟩ c} where
+        {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃i : HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B}
+        {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃i : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
+        {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
+        {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
+        {g : c ⟶ᵇ⟨ bicB ⟩ a} where
+        {g : c ⟶ᵇ⟨ bicB ⟩ a} where
+        {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃i : HasAbsLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c)
+        {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃i : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
+        {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
+        {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
+        {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x) : Type 0 where
+        {Z : a ⟶ᵇ⟨ bicB ⟩ c} (h : f ≫ᵇ⟨ bicB ⟩ LeftExtension.extension s ⟹ᵇ⟨ bicB ⟩ Z)
+        {Z : c ⟶ᵇ⟨ bicB ⟩ a} (h : LeftLift.lift s ≫ᵇ⟨ bicB ⟩ f ⟹ᵇ⟨ bicB ⟩ Z)
+        → HasInitial (StructuredArrowᶜ g (postcomp ⦃bicB = bicB⦄ c f))
+        → HasInitial (StructuredArrowᶜ g (postcomp ⦃bicB = bicB⦄ c f))
+        → HasInitial (StructuredArrowᶜ g (precomp ⦃bicB = bicB⦄ c f))
+        → HasInitial (StructuredArrowᶜ g (precomp ⦃bicB = bicB⦄ c f))
+        → lan ⦃bicB = bicB⦄ f g ⟹ᵇ⟨ bicB ⟩ LeftExtension.extension s
+        → Lan.CommuteWith ⦃bicB = bicB⦄ f g h
+        → lan_lift ⦃bicB = bicB⦄ f g ⟹ᵇ⟨ bicB ⟩ LeftLift.lift s
+        → lan_lift_unit f g ≫ lan_lift_desc s ▷ᵇ f ≫ h ≡ LeftLift.unit s ≫ h
+        → lan_unit f g ≫ f ◁ᵇ lan_desc s ≫ h ≡ LeftExtension.unit s ≫ h
+        → LanLift.CommuteWith ⦃bicB = bicB⦄ f g h
+        → LeftExtension-IsKan (lan_left_extension ⦃bicB = bicB⦄ f g)
+        → LeftLift-IsKan (lan_lift_left_lift ⦃bicB = bicB⦄ f g)
+        → Ω
+        → Ω
+        → ∃! λ (τ : lan ⦃bicB = bicB⦄ f g ⟹ᵇ⟨ bicB ⟩ LeftExtension.extension s).
+        → ∃! λ (τ : lan_lift ⦃bicB = bicB⦄ f g ⟹ᵇ⟨ bicB ⟩ LeftLift.lift s).
+      (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : a ⟶ᵇ⟨ bicB ⟩ c) : Type (κ ⊔ μ) where
+      (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : a ⟶ᵇ⟨ bicB ⟩ c) : Type (ℓ ⊔ κ ⊔ μ) where
+      (f : b ⟶ᵇ⟨ bicB ⟩ a) (g : c ⟶ᵇ⟨ bicB ⟩ a) : Type (κ ⊔ μ) where
+      (f : b ⟶ᵇ⟨ bicB ⟩ a) (g : c ⟶ᵇ⟨ bicB ⟩ a) : Type (ℓ ⊔ κ ⊔ μ) where
+      (g : a ⟶ᵇ⟨ bicB ⟩ c)
+      (g : a ⟶ᵇ⟨ bicB ⟩ c)
+      (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
+      (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
+      (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
+      (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ where
+      (g : c ⟶ᵇ⟨ bicB ⟩ a)
+      (g : c ⟶ᵇ⟨ bicB ⟩ a)
+      (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
+      (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
+      (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
+      (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ where
+      (h : c ⟶ᵇ⟨ bicB ⟩ x)
+      (h : x ⟶ᵇ⟨ bicB ⟩ c)
+      (s : LeftExtension ⦃bicB = bicB⦄ f g) where
+      (s : LeftLift ⦃bicB = bicB⦄ f g) where
+      -- Evidence that `h` commutes with the left Kan extension `lan f g`.
+      -- Evidence that `h` commutes with the left Kan lift `lan_lift f g`.
+      encodes = by_prf λ x _ _. x
+      encodes = by_prf λ x _ _. x
+      encodes = by_prf λ x _ _. x
+      encodes = by_prf λ x _ _. x
+      encodes as HasAbsLeftKanExtension-encodes, mere as HasAbsLeftKanExtension-mere
+      encodes as HasLeftKanExtension-encodes, mere as HasLeftKanExtension-mere
+      encodes as Lan-CommuteWith-encodes,
+      encodes as LanLift-CommuteWith-encodes,
+      has_abs_left_kan_extension {f} {g} H =
+      has_abs_left_kan_lift {f} {g} H =
+      has_left_kan_extension H = HasLeftKanExtension.mk (IsInitial.has_initial H)
+      has_left_kan_extension_comp as Lan-CommuteWith-has_left_kan_extension_comp,
+      has_left_kan_lift H = HasLeftKanLift.mk' (IsInitial.has_initial H)
+      has_left_kan_lift_comp as LanLift-CommuteWith-has_left_kan_lift_comp,
+      instance abbrev pub encodes : Enc (HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g)
+      instance abbrev pub encodes : Enc (HasAbsLeftKanLift ⦃bicB = bicB⦄ f g)
+      instance abbrev pub encodes : Enc (HasLeftKanExtension ⦃bicB = bicB⦄ f g)
+      instance abbrev pub encodes : Enc (HasLeftKanLift ⦃bicB = bicB⦄ f g)
+      instance pub mere : Mere (HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g)
+      instance pub mere : Mere (HasAbsLeftKanLift ⦃bicB = bicB⦄ f g)
+      instance pub mere : Mere (HasLeftKanExtension ⦃bicB = bicB⦄ f g)
+      instance pub mere : Mere (HasLeftKanLift ⦃bicB = bicB⦄ f g)
+      is_kan f g h ⦃comf⦄ = Classical.choice comf.commute'
+      is_kan f g h ⦃comf⦄ = Classical.choice comf.commute'
+      IsAbsKan as LeftExtension-IsAbsKan, IsKan as LeftExtension-IsKan
+      IsAbsKan as LeftLift-IsAbsKan, IsKan as LeftLift-IsKan
+      mere = Root.mere λ x _ _. x
+      mere = Root.mere λ x _ _. x
+      mere = Root.mere λ x _ _. x
+      mere = Root.mere λ x _ _. x
+      mere as Lan-CommuteWith-mere
+      mere as LanLift-CommuteWith-mere
+      mk has_initial = record { has_initial' = has_initial }
+      mk ⦃to_has_left_kan_extension⦄ commute = record {
+      mk ⦃to_has_left_kan_lift⦄ commute = record {
+      mk' has_initial = record { has_initial' = has_initial }
+      mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
+      mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
+      mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+      mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+      mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} where
+      mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} where
+      postcomp, postcomp-map, precomp, precomp-map
+      pub commute' : Nonempty (
+      pub commute' : Nonempty (
+      pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftExtension.IsAbsKan use
+      pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftExtension.IsKan use
+      pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftLift.IsAbsKan use
+      pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftLift.IsKan use
+      pub has_abs_left_kan_extension {ℓ κ μ} :
+      pub has_abs_left_kan_lift {ℓ κ μ} :
+      pub has_left_kan_extension {ℓ κ μ} :
+      pub has_left_kan_lift {ℓ κ μ} :
+      pub mk :
+      pub mk :
+      pub mk : (has_initial : HasInitial (StructuredArrowᶜ g (precomp ⦃bicB = bicB⦄ c f)))
+      pub mk' : (has_initial : HasInitial (StructuredArrowᶜ g (postcomp ⦃bicB = bicB⦄ c f)))
+      unfoldable pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftExtension.IsKan use
+      unfoldable pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftLift.IsKan use
+      unfoldable pub is_kan {ℓ κ μ} :
+      unfoldable pub is_kan {ℓ κ μ} :
+      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
+      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
+      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
+      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
+      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
+      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
+      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
+      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
+      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
+      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
+      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
+      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
+      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
+      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
+      {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
+      {f : b ⟶ᵇ⟨ bicB ⟩ a} {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
+      {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃alkefg : Bicategory.HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B}
+      {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃i : HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g⦄
+      {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃alklfg : HasAbsLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B}
+      {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃i : HasAbsLeftKanLift ⦃bicB = bicB⦄ f g⦄
+      }
+      }
+      → Bicategory.Lan.CommuteWith ⦃bicB = bicB⦄ f g h
+      → g ⟹ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ lan ⦃bicB = bicB⦄ f g
+      → g ⟹ᵇ⟨ bicB ⟩ lan_lift ⦃bicB = bicB⦄ f g ≫ᵇ⟨ bicB ⟩ f
+      → HasLeftKanExtension ⦃bicB = bicB⦄ f g
+      → HasLeftKanLift ⦃bicB = bicB⦄ f g
+      → LanLift.CommuteWith ⦃bicB = bicB⦄ f g h
+      → LeftExtension.extension (lan_left_extension ⦃bicB = bicB⦄ f g) ≡ lan ⦃bicB = bicB⦄ f g
+      → LeftExtension.unit (lan_left_extension ⦃bicB = bicB⦄ f g) ≡ lan_unit f g
+      → LeftLift.lift (lan_lift_left_lift ⦃bicB = bicB⦄ f g) ≡ lan_lift ⦃bicB = bicB⦄ f g
+      → LeftLift.unit (lan_lift_left_lift ⦃bicB = bicB⦄ f g) ≡ lan_lift_unit f g
+      → Ω
+      → Ω
+      → Ω
+      → Ω
+    -- Evidence that `lan_left_extension f g` is a Kan extension.
+    -- Evidence that `lan_lift_left_lift f g` is a Kan lift.
+    -- The family of 2-morphisms out of the left Kan extension `lan f g`.
+    -- The family of 2-morphisms out of the left Kan lift `lan_lift f g`.
+    -- The left Kan extension of `g` along `f` at the level of structured arrows.
+    -- The left Kan extension of `g` along `f`.
+    -- The left Kan lift of `g` along `f` at the level of structured arrows.
+    -- The left Kan lift of `g` along `f`.
+    -- We say that a 1-morphism `h` commutes with the left Kan extension `lan f g` if the
+    -- We say that a 1-morphism `h` commutes with the left Kan lift `lan_lift f g` if the
+    -- whiskered left extension for `lan f g` by `h` is a Kan extension of `g ≫ h` along `f`.
+    -- whiskered left lift for `lan_lift f g` by `h` is a Kan lift of `h ≫ g` along `f`.
+    abbrev pub CommuteWithᵖ {ℓ κ μ} :
+    abbrev pub CommuteWithᵖ {ℓ κ μ} :
+    abbrev pub lan : b ⟶ᵇ⟨ bicB ⟩ c
+    abbrev pub lan_lift : c ⟶ᵇ⟨ bicB ⟩ b
+    Bicategory, Bicategory-hom_category, αᵇ⟨◌⟩, ◌≅ᵇ⟨◌⟩◌, ◌≫ᵇ⟨◌⟩◌, ◌▷ᵇ◌, ◌◁ᵇ◌, ◌⟶ᵇ⟨◌⟩◌, ◌⟹ᵇ⟨◌⟩◌
+    Bicategory.Lan.CommuteWith.lan_comp_iso-hom, Bicategory.lan_lift_is_kan-desc,
+    Bicategory.Lan.CommuteWith.lan_comp_iso-inv, Bicategory.lan_is_kan-desc,
+    Bicategory.Lan.CommuteWith.lan_comp_iso_whisker-hom_right,
+    Bicategory.lan_left_extension-unit, Bicategory.lan_lift_left_lift-unit,
+    Bicategory.lan_lift_unit-desc, Bicategory.lan_lift_unit-desc_assoc,
+    Bicategory.lan_unit-desc_assoc,
+    Bicategory.LanLift.CommuteWith.lan_lift_comp_iso-hom)
+    Bicategory.LanLift.CommuteWith.lan_lift_comp_iso-inv, Bicategory.lan_unit-desc,
+    Bicategory.LanLift.CommuteWith.lan_lift_comp_iso_whisker-hom_right,
+    Bicategory.LanLift.CommuteWith.lan_lift_comp_iso_whisker-inv_right,
+    Category-to_category_struct, Comma-coded, Discrete-coded, IsColimit-coded, Quiver-Hom-coded,
+    Coded, El-encodes, Enc, Mere, Nonempty, by_prf, dec, in_eq, refl, sym, Π_encodes, Ω, ≡_encodes,
+    commute ⦃i⦄ {x} h = i.commute' x h
+    commute ⦃i⦄ {x} h = i.commute' x h
+    commute_with as Bicategory-commute_with
+    CommuteWithᵖ ⦃bicB⦄ f g h = ⟪ CommuteWith ⦃bicB = bicB⦄ f g h ⟫
+    CommuteWithᵖ ⦃bicB⦄ f g h = ⟪ CommuteWith ⦃bicB = bicB⦄ f g h ⟫
+    discrete_category, ◌≅⟨◌⟩◌, ◌≫◌
+    encodes as Bicategory-HasAbsLeftKanExtension-encodes,
+    encodes as Bicategory-HasAbsLeftKanLift-encodes, mere as Bicategory-HasAbsLeftKanLift-mere
+    encodes as Bicategory-HasLeftKanExtension-encodes, mere as Bicategory-HasLeftKanExtension-mere
+    encodes as Bicategory-HasLeftKanLift-encodes, mere as Bicategory-HasLeftKanLift-mere
+    encodes as Bicategory-Lan-CommuteWith-encodes,
+    encodes as Bicategory-LanLift-CommuteWith-encodes,
+    exists_unique {f} {g} s = StructuredArrow.IsUniversal.exists_unique (lan_is_kan f g) s
+    exists_unique {f} {g} s = StructuredArrow.IsUniversal.exists_unique (lan_lift_is_kan f g) s
+    from CommuteWith use
+    from CommuteWith use
+    has_initial ⦃i⦄ = i.has_initial'
+    has_initial ⦃i⦄ = i.has_initial'
+    has_initial ⦃lkefg⦄ = lkefg.has_initial'
+    has_initial ⦃lklfg⦄ = lklfg.has_initial'
+    has_left_kan_extension_comp as Bicategory-Lan-CommuteWith-has_left_kan_extension_comp,
+    has_left_kan_lift_comp as Bicategory-LanLift-CommuteWith-has_left_kan_lift_comp,
+    HasAbsLeftKanExtension-to_has_left_kan_extension as Bicategory-HasAbsLeftKanExtension-to_has_left_kan_extension
+    HasAbsLeftKanLift-to_has_left_kan_lift as Bicategory-HasAbsLeftKanLift-to_has_left_kan_lift,
+    instance pub has_initial {ℓ κ μ} :
+    instance pub has_initial {ℓ κ μ} :
+    lan = LeftExtension.extension lan_left_extension
+    lan_desc {f} {g} s = LeftExtension.IsKan.desc (lan_is_kan f g) s
+    lan_is_kan f g = initial_is_initial (StructuredArrowᶜ g (precomp c f))
+    lan_is_kan-desc = refl
+    lan_left_extension = ⊥_ (StructuredArrowᶜ g (precomp c f))
+    lan_lift = LeftLift.lift lan_lift_left_lift
+    lan_lift_desc {f} {g} s = LeftLift.IsKan.desc (lan_lift_is_kan f g) s
+    lan_lift_is_kan f g = initial_is_initial (StructuredArrowᶜ g (postcomp c f))
+    lan_lift_is_kan-desc = refl
+    lan_lift_left_lift = ⊥_ (StructuredArrowᶜ g (postcomp c f))
+    lan_lift_unit-desc = LeftLift.IsKan.fac (lan_lift_is_kan f g) s
+    lan_lift_unit-desc_assoc h =
+    lan_unit-desc = LeftExtension.IsKan.fac (lan_is_kan f g) s
+    lan_unit-desc_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' lan_unit-desc h
+    mere as Bicategory-HasAbsLeftKanExtension-mere
+    mere as Bicategory-Lan-CommuteWith-mere
+    mere as Bicategory-LanLift-CommuteWith-mere
+    mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
+    mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
+    mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
+    mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
+    pub commute {ℓ κ μ} :
+    pub commute {ℓ κ μ} :
+    pub commute' :
+    pub commute' :
+    pub exists_unique {ℓ κ μ} :
+    pub exists_unique {ℓ κ μ} :
+    pub from mathlib.CategoryTheory.Bicategory.Extension.Bicategory.LeftExtension use
+    pub from mathlib.CategoryTheory.Bicategory.Extension.Bicategory.LeftLift use lift, unit, whisker
+    pub has_initial {ℓ κ μ} :
+    pub has_initial {ℓ κ μ} :
+    pub has_initial' : HasInitial (StructuredArrowᶜ g (postcomp ⦃bicB = bicB⦄ c f))
+    pub has_initial' : HasInitial (StructuredArrowᶜ g (precomp ⦃bicB = bicB⦄ c f))
+    pub lan_is_kan-desc : LeftExtension.IsKan.desc (lan_is_kan f g) s ≡ lan_desc s
+    pub lan_lift_is_kan-desc : LeftLift.IsKan.desc (lan_lift_is_kan f g) s ≡ lan_lift_desc s
+    pub lan_lift_unit-desc : lan_lift_unit f g ≫ lan_lift_desc s ▷ᵇ f ≡ LeftLift.unit s
+    pub lan_lift_unit-desc_assoc :
+    pub lan_unit-desc : lan_unit f g ≫ f ◁ᵇ lan_desc s ≡ LeftExtension.unit s
+    pub lan_unit-desc_assoc :
+    pub mod CommuteWith where
+    pub mod CommuteWith where
+    pub mod IsAbsKan where
+    pub mod IsAbsKan where
+    pub mod IsAbsKan where
+    pub mod IsAbsKan where
+    pub mod IsKan where
+    pub mod IsKan where
+    pub mod IsKan where
+    pub mod IsKan where
+    pub open to_has_left_kan_extension use *
+    pub open to_has_left_kan_lift use *
+    pub record CommuteWith {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+    pub record CommuteWith {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+    pub to_has_left_kan_extension : HasLeftKanExtension ⦃bicB = bicB⦄ f g
+    pub to_has_left_kan_lift : HasLeftKanLift ⦃bicB = bicB⦄ f g
+    StructuredArrow-category, StructuredArrowᶜ
+    unfoldable pub lan_desc :
+    unfoldable pub lan_is_kan :
+    unfoldable pub lan_left_extension : LeftExtension ⦃bicB = bicB⦄ f g
+    unfoldable pub lan_lift_desc :
+    unfoldable pub lan_lift_is_kan :
+    unfoldable pub lan_lift_left_lift : LeftLift ⦃bicB = bicB⦄ f g
+    unfolding lan_desc
+    unfolding lan_desc lan_unit
+    unfolding lan_left_extension
+    unfolding lan_lift_desc
+    unfolding lan_lift_desc lan_lift_unit
+    unfolding lan_lift_left_lift
+    unfolding lan_lift_unit
+    unfolding lan_unit
+    ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟪◌⟫
+  -- commutes with the left Kan extension `lan f g`.
+  -- commutes with the left Kan lift `lan_lift f g`.
+  -- The existence of a left Kan extension of `g` along `f`.
+  -- The existence of a left Kan lift of `g` along `f`.
+  -- The unit for the left Kan extension `lan f g`.
+  -- The unit for the left Kan lift `lan_lift f g`.
+  -- We say that there exists an absolute left Kan extension of `g` along `f` if any 1-morphism `h`
+  -- We say that there exists an absolute left Kan lift of `g` along `f` if any 1-morphism `h`
+  abbrev pub HasAbsLeftKanExtensionᵖ {ℓ κ μ} :
+  abbrev pub HasAbsLeftKanLiftᵖ {ℓ κ μ} :
+  abbrev pub HasLeftKanExtensionᵖ {ℓ κ μ} :
+  abbrev pub HasLeftKanLiftᵖ {ℓ κ μ} :
+  commute_with ⦃alklfg⦄ {x} h = alklfg.commute' x h
+  commute_with_lan ⦃alkefg⦄ {x} h = alkefg.commute' x h
+  from HasAbsLeftKanExtension use
+  from HasAbsLeftKanLift use encodes as HasAbsLeftKanLift-encodes, mere as HasAbsLeftKanLift-mere
+  from HasLeftKanExtension use
+  from HasLeftKanLift use encodes as HasLeftKanLift-encodes, mere as HasLeftKanLift-mere
+  from Lan.CommuteWith use
+  from LanLift.CommuteWith use
+  from LeftExtension use has_initial as LeftExtension-has_initial
+  from LeftLift use has_initial as LeftLift-has_initial
+  HasAbsLeftKanExtension-to_has_left_kan_extension ⦃i⦄ = i.to_has_left_kan_extension
+  HasAbsLeftKanExtensionᵖ ⦃bicB⦄ f g = ⟪ HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g ⟫
+  HasAbsLeftKanLift-to_has_left_kan_lift ⦃i⦄ = i.to_has_left_kan_lift
+  HasAbsLeftKanLiftᵖ ⦃bicB⦄ f g = ⟪ HasAbsLeftKanLift ⦃bicB = bicB⦄ f g ⟫
+  HasLeftKanExtensionᵖ ⦃bicB⦄ f g = ⟪ HasLeftKanExtension ⦃bicB = bicB⦄ f g ⟫
+  HasLeftKanLiftᵖ ⦃bicB⦄ f g = ⟪ HasLeftKanLift ⦃bicB = bicB⦄ f g ⟫
+  instance pub commute_with {ℓ κ μ} :
+  instance pub commute_with_lan {ℓ κ μ} :
+  instance pub HasAbsLeftKanExtension-to_has_left_kan_extension {ℓ κ μ} :
+  instance pub HasAbsLeftKanLift-to_has_left_kan_lift {ℓ κ μ} :
+  lan_left_extension-extension f g = refl
+  lan_left_extension-unit f g = refl
+  lan_lift_left_lift-lift f g = refl
+  lan_lift_left_lift-unit f g = refl
+  lan_lift_unit f g = LeftLift.unit (lan_lift_left_lift f g)
+  lan_unit f g = LeftExtension.unit (lan_left_extension f g)
+  mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
+  mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
+  mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} where
+  mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} where
+  mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+  mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+  pub from mathlib.Base.Primitives.Classical use choice
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.CategoryTheory.Bicategory.Basic.Bicategory use
+  pub from mathlib.CategoryTheory.Bicategory.Extension.Bicategory use LeftExtension, LeftLift
+  pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftExtension use
+  pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftLift use
+  pub from mathlib.CategoryTheory.Limits.Shapes.Terminal.IsInitial use has_initial
+  pub from mathlib.Prelude.Base use mere
+  pub lan_left_extension-extension {ℓ κ μ} :
+  pub lan_left_extension-unit {ℓ κ μ} :
+  pub lan_lift_left_lift-lift {ℓ κ μ} :
+  pub lan_lift_left_lift-unit {ℓ κ μ} :
+  pub mod HasAbsLeftKanExtension where
+  pub mod HasAbsLeftKanExtension where
+  pub mod HasAbsLeftKanLift where
+  pub mod HasAbsLeftKanLift where
+  pub mod HasLeftKanExtension where
+  pub mod HasLeftKanLift where
+  pub mod Lan where
+  pub mod LanLift where
+  pub mod LeftExtension where
+  pub mod LeftExtension where
+  pub mod LeftExtension where
+  pub mod LeftLift where
+  pub mod LeftLift where
+  pub mod LeftLift where
+  pub record HasAbsLeftKanExtension {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+  pub record HasAbsLeftKanLift {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+  pub record HasLeftKanExtension {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+  pub record HasLeftKanLift {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial use unique_up_to_iso
+  unfoldable pub lan_lift_unit {ℓ κ μ} :
+  unfoldable pub lan_unit {ℓ κ μ} :
+  unfolding lan_lift_unit
+  unfolding lan_unit
+--
+--
+--
+--
+--
+--   comments.
+--   comments.
+-- # Existence of Kan extensions and Kan lifts in bicategories
+-- ## Main definitions
+-- * `Bicategory.lan f g` is the left Kan extension of `g` along `f`, and is written f⁺ g in
+-- * `Bicategory.lan_lift f g` is the left Kan lift of `g` along `f`, and is written f₊ g in
+-- [M. Kashiwara, P. Schapira, *Categories and Sheaves*][Kashiwara2006].
+-- `Bicategory.HasLeftKanExtension f g`, we define the left Kan extension `Bicategory.lan f g` by
+-- Authors: Yuma Mizuno
+-- Copyright (c) 2024 Yuma Mizuno. All rights reserved.
+-- definition of left Kan extensions. Under the assumption that
+-- Kan extension of `g` along `f`. See `mathlib.CategoryTheory.Bicategory.Kan.IsKan` for the
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- These notations are inspired by
+-- using the axiom of choice.
+-- We provide the class `Bicategory.HasLeftKanExtension f g`, which asserts that there exists a left
+-- ── rulesets
 from mathlib.Basic.ExistsUnique use ∃!
 from mathlib.CategoryTheory.Bicategory.Basic use
-    Bicategory, Bicategory-hom_category, αᵇ⟨◌⟩, ◌≅ᵇ⟨◌⟩◌, ◌≫ᵇ⟨◌⟩◌, ◌▷ᵇ◌, ◌◁ᵇ◌, ◌⟶ᵇ⟨◌⟩◌, ◌⟹ᵇ⟨◌⟩◌
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Comma.Basic.Comma
 from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    StructuredArrow-category, StructuredArrowᶜ
-use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow
 from mathlib.CategoryTheory.Limits.Shapes.Terminal use HasInitial, initial_is_initial, ⊥_
 from mathlib.Core.Prelude use PEmpty-coded, PUnit-coded
 from mathlib.Prelude.Base use
-    Coded, El-encodes, Enc, Mere, Nonempty, by_prf, dec, in_eq, refl, sym, Π_encodes, Ω, ≡_encodes,
-    ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ⟪◌⟫
 from mathlib.Prelude.Category use
-    Category-to_category_struct, Comma-coded, Discrete-coded, IsColimit-coded, Quiver-Hom-coded,
-    discrete_category, ◌≅⟨◌⟩◌, ◌≫◌
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-
-pub mod Bicategory where
-  pub from mathlib.CategoryTheory.Bicategory.Basic.Bicategory use
-      postcomp, postcomp-map, precomp, precomp-map
-  pub from mathlib.CategoryTheory.Bicategory.Extension.Bicategory use LeftExtension, LeftLift
-  pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftExtension use
-      IsAbsKan as LeftExtension-IsAbsKan, IsKan as LeftExtension-IsKan
-  pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftLift use
-      IsAbsKan as LeftLift-IsAbsKan, IsKan as LeftLift-IsKan
-
-  pub mod LeftExtension where
-    pub from mathlib.CategoryTheory.Bicategory.Extension.Bicategory.LeftExtension use
-        extension, unit, whisker
-
-    pub mod IsAbsKan where
-      pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftExtension.IsAbsKan use
-          is_kan, of_iso_abs_kan
-
-    pub mod IsKan where
-      pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftExtension.IsKan use
-          desc, fac, of_iso_kan, whisker_of_commute
-      unfoldable pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftExtension.IsKan use
-          unique_up_to_iso
-
-  pub mod LeftLift where
-    pub from mathlib.CategoryTheory.Bicategory.Extension.Bicategory.LeftLift use lift, unit, whisker
-
-    pub mod IsAbsKan where
-      pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftLift.IsAbsKan use
-          is_kan, of_iso_abs_kan
-
-    pub mod IsKan where
-      pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftLift.IsKan use
-          desc, fac, of_iso_kan, whisker_of_commute
-      unfoldable pub from mathlib.CategoryTheory.Bicategory.Kan.IsKan.Bicategory.LeftLift.IsKan use
-          unique_up_to_iso
-
 mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-
 mod IsInitial where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Terminal.IsInitial use has_initial
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.IsTerminal.IsInitial use unique_up_to_iso
-
 mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
 mod Root where
-  pub from mathlib.Prelude.Base use mere
-
-pub mod Bicategory where
-  -- The existence of a left Kan extension of `g` along `f`.
-  pub record HasLeftKanExtension {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-      (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : a ⟶ᵇ⟨ bicB ⟩ c) : Type (κ ⊔ μ) where
-    pub has_initial' : HasInitial (StructuredArrowᶜ g (precomp ⦃bicB = bicB⦄ c f))
-
-  abbrev pub HasLeftKanExtensionᵖ {ℓ κ μ} :
-      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
-      (g : a ⟶ᵇ⟨ bicB ⟩ c)
-      → Ω
-  HasLeftKanExtensionᵖ ⦃bicB⦄ f g = ⟪ HasLeftKanExtension ⦃bicB = bicB⦄ f g ⟫
-
-  pub mod HasLeftKanExtension where
-    mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
-        {g : a ⟶ᵇ⟨ bicB ⟩ c} where
-      instance abbrev pub encodes : Enc (HasLeftKanExtension ⦃bicB = bicB⦄ f g)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (HasLeftKanExtension ⦃bicB = bicB⦄ f g)
-      mere = Root.mere λ x _ _. x
-
-      pub mk : (has_initial : HasInitial (StructuredArrowᶜ g (precomp ⦃bicB = bicB⦄ c f)))
-          → HasLeftKanExtension ⦃bicB = bicB⦄ f g
-      mk has_initial = record { has_initial' = has_initial }
-
-    pub has_initial {ℓ κ μ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
-        {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃i : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
-        → HasInitial (StructuredArrowᶜ g (precomp ⦃bicB = bicB⦄ c f))
-    has_initial ⦃i⦄ = i.has_initial'
-
-  from HasLeftKanExtension use
-      encodes as HasLeftKanExtension-encodes, mere as HasLeftKanExtension-mere
-
-  pub mod LeftExtension where
-    pub mod IsKan where
-      pub has_left_kan_extension {ℓ κ μ} :
-          {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-          {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : a ⟶ᵇ⟨ bicB ⟩ c} {t : LeftExtension ⦃bicB = bicB⦄ f g}
-          (H : LeftExtension-IsKan t)
-          → HasLeftKanExtension ⦃bicB = bicB⦄ f g
-      has_left_kan_extension H = HasLeftKanExtension.mk (IsInitial.has_initial H)
-
-    instance pub has_initial {ℓ κ μ} :
-        {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
-        {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
-        → HasInitial (StructuredArrowᶜ g (precomp ⦃bicB = bicB⦄ c f))
-    has_initial ⦃lkefg⦄ = lkefg.has_initial'
-
-  from LeftExtension use has_initial as LeftExtension-has_initial
-
-  mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
-      (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ where
-    -- The left Kan extension of `g` along `f` at the level of structured arrows.
-    unfoldable pub lan_left_extension : LeftExtension ⦃bicB = bicB⦄ f g
-    lan_left_extension = ⊥_ (StructuredArrowᶜ g (precomp c f))
-
-    -- The left Kan extension of `g` along `f`.
-    abbrev pub lan : b ⟶ᵇ⟨ bicB ⟩ c
-    lan = LeftExtension.extension lan_left_extension
-
-  pub lan_left_extension-extension {ℓ κ μ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
-      (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
-      → LeftExtension.extension (lan_left_extension ⦃bicB = bicB⦄ f g) ≡ lan ⦃bicB = bicB⦄ f g
-  lan_left_extension-extension f g = refl
-
-  -- The unit for the left Kan extension `lan f g`.
-  unfoldable pub lan_unit {ℓ κ μ} :
-      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
-      (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
-      → g ⟹ᵇ⟨ bicB ⟩ f ≫ᵇ⟨ bicB ⟩ lan ⦃bicB = bicB⦄ f g
-  lan_unit f g = LeftExtension.unit (lan_left_extension f g)
-
-  pub lan_left_extension-unit {ℓ κ μ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
-      (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
-      → LeftExtension.unit (lan_left_extension ⦃bicB = bicB⦄ f g) ≡ lan_unit f g
-  unfolding lan_unit
-  lan_left_extension-unit f g = refl
-
-  mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} where
-    -- Evidence that `lan_left_extension f g` is a Kan extension.
-    unfoldable pub lan_is_kan :
-        (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
-        → LeftExtension-IsKan (lan_left_extension ⦃bicB = bicB⦄ f g)
-    unfolding lan_left_extension
-    lan_is_kan f g = initial_is_initial (StructuredArrowᶜ g (precomp c f))
-
-    -- The family of 2-morphisms out of the left Kan extension `lan f g`.
-    unfoldable pub lan_desc :
-        {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
-        (s : LeftExtension ⦃bicB = bicB⦄ f g)
-        → lan ⦃bicB = bicB⦄ f g ⟹ᵇ⟨ bicB ⟩ LeftExtension.extension s
-    lan_desc {f} {g} s = LeftExtension.IsKan.desc (lan_is_kan f g) s
-
-  mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-      {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
-      (s : LeftExtension ⦃bicB = bicB⦄ f g) where
-    pub lan_unit-desc : lan_unit f g ≫ f ◁ᵇ lan_desc s ≡ LeftExtension.unit s
-    unfolding lan_desc lan_unit
-    lan_unit-desc = LeftExtension.IsKan.fac (lan_is_kan f g) s
-
-    pub lan_unit-desc_assoc :
-        {Z : a ⟶ᵇ⟨ bicB ⟩ c} (h : f ≫ᵇ⟨ bicB ⟩ LeftExtension.extension s ⟹ᵇ⟨ bicB ⟩ Z)
-        → lan_unit f g ≫ f ◁ᵇ lan_desc s ≫ h ≡ LeftExtension.unit s ≫ h
-    lan_unit-desc_assoc h = sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' lan_unit-desc h
-
-    pub lan_is_kan-desc : LeftExtension.IsKan.desc (lan_is_kan f g) s ≡ lan_desc s
-    unfolding lan_desc
-    lan_is_kan-desc = refl
-
-  pub mod Lan where
-    pub exists_unique {ℓ κ μ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
-        {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
-        (s : LeftExtension ⦃bicB = bicB⦄ f g)
-        → ∃! λ (τ : lan ⦃bicB = bicB⦄ f g ⟹ᵇ⟨ bicB ⟩ LeftExtension.extension s).
-          lan_unit f g ≫ f ◁ᵇ τ ≡ᵖ LeftExtension.unit s
-    unfolding lan_unit
-    exists_unique {f} {g} s = StructuredArrow.IsUniversal.exists_unique (lan_is_kan f g) s
-
-    -- We say that a 1-morphism `h` commutes with the left Kan extension `lan f g` if the
-    -- whiskered left extension for `lan f g` by `h` is a Kan extension of `g ≫ h` along `f`.
-    pub record CommuteWith {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-        (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
-        {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x) : Type 0 where
-      pub commute' : Nonempty (
-          LeftExtension-IsKan {g = g ≫ᵇ⟨ bicB ⟩ h}
-            (LeftExtension.whisker {g = g} (lan_left_extension ⦃bicB = bicB⦄ f g) h))
-
-    abbrev pub CommuteWithᵖ {ℓ κ μ} :
-        {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
-        (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B}
-        (h : c ⟶ᵇ⟨ bicB ⟩ x)
-        → Ω
-    CommuteWithᵖ ⦃bicB⦄ f g h = ⟪ CommuteWith ⦃bicB = bicB⦄ f g h ⟫
-
-    pub mod CommuteWith where
-      mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
-          {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B}
-          {h : c ⟶ᵇ⟨ bicB ⟩ x} where
-        instance abbrev pub encodes : Enc (CommuteWith ⦃bicB = bicB⦄ f g h)
-        encodes = by_prf λ x _ _. x
-
-        instance pub mere : Mere (CommuteWith ⦃bicB = bicB⦄ f g h)
-        mere = Root.mere λ x _ _. x
-
-        pub mk :
-            (commute : Nonempty (LeftExtension-IsKan
-                (LeftExtension.whisker (lan_left_extension ⦃bicB = bicB⦄ f g) h)))
-            → CommuteWith ⦃bicB = bicB⦄ f g h
-        mk commute = record { commute' = commute }
-
-      mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-          {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : a ⟶ᵇ⟨ bicB ⟩ c} where
-        pub commute :
-            ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B} {h : c ⟶ᵇ⟨ bicB ⟩ x}
-            ⦃i : CommuteWith ⦃bicB = bicB⦄ f g h⦄
-            → Nonempty (LeftExtension-IsKan
-                (LeftExtension.whisker (lan_left_extension ⦃bicB = bicB⦄ f g) h))
-        commute ⦃i⦄ = dec i.commute'
-
-        pub of_IsKan-whisker :
-            ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ (t : LeftExtension ⦃bicB = bicB⦄ f g)
-            {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x) (H : LeftExtension-IsKan (LeftExtension.whisker t h))
-            (i : LeftExtension.whisker t h
-              ≅⟨ StructuredArrowᶜ (g ≫ᵇ⟨ bicB ⟩ h) (precomp x f) ⟩
-                LeftExtension.whisker (lan_left_extension f g) h)
-            → CommuteWith ⦃bicB = bicB⦄ f g h
-        of_IsKan-whisker t h H i = mk (Nonempty.intro (LeftExtension.IsKan.of_iso_kan H i))
-
-        pub of_lan-comp-iso :
-            ⦃lkefg : HasLeftKanExtension {ℓ, κ, μ} f g⦄ {x : B} {h : c ⟶ᵇ⟨ bicB ⟩ x}
-            ⦃lkefg' : HasLeftKanExtension {ℓ, κ, μ} f (g ≫ᵇ⟨ bicB ⟩ h)⦄
-            (i : lan {ℓ, κ, μ} f (g ≫ᵇ⟨ bicB ⟩ h) ≅ᵇ⟨ bicB ⟩ lan {ℓ, κ, μ} f g ≫ᵇ⟨ bicB ⟩ h)
-            (w : lan_unit {ℓ, κ, μ} f (g ≫ᵇ⟨ bicB ⟩ h) ≫ f ◁ᵇ i.hom
-              ≡ lan_unit f g ▷ᵇ h ≫ (αᵇ⟨ bicB ⟩ f (lan {ℓ, κ, μ} f g) h).hom)
-            → CommuteWith {ℓ, κ, μ} f g h
-        unfolding lan_unit
-        of_lan-comp-iso {h} i w = mk (Nonempty.intro (
-              LeftExtension.IsKan.of_iso_kan (lan_is_kan f (g ≫ᵇ⟨ bicB ⟩ h))
-                (StructuredArrow.iso_mk i (simp precomp-map (in_eq w)))))
-
-      -- Evidence that `h` commutes with the left Kan extension `lan f g`.
-      unfoldable pub is_kan {ℓ κ μ} :
-          {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
-          (g : a ⟶ᵇ⟨ bicB ⟩ c) ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B}
-          (h : c ⟶ᵇ⟨ bicB ⟩ x) ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
-          → LeftExtension-IsKan (LeftExtension.whisker (lan_left_extension ⦃bicB = bicB⦄ f g) h)
-      is_kan f g h ⦃comf⦄ = Classical.choice comf.commute'
-
-      mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} where
-        instance pub has_left_kan_extension_comp :
-            (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : a ⟶ᵇ⟨ bicB ⟩ c)
-            ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x)
-            ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
-            → HasLeftKanExtension ⦃bicB = bicB⦄ f (g ≫ᵇ⟨ bicB ⟩ h)
-        has_left_kan_extension_comp f g h =
-            LeftExtension.IsKan.has_left_kan_extension (is_kan f g h)
-
-        mod _ (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : a ⟶ᵇ⟨ bicB ⟩ c) where
-          -- If `h` commutes with `lan f g` and `t` is another left Kan extension of `g` along
-          -- `f`, then `Bicategory.LeftExtension.whisker t h` is a left Kan extension of `g ≫ h`
-          -- along `f`.
-          unfoldable pub is_kan_whisker :
-              ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ (t : LeftExtension ⦃bicB = bicB⦄ f g)
-              (H : LeftExtension-IsKan t) {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x)
-              ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
-              → LeftExtension-IsKan (LeftExtension.whisker t h)
-          is_kan_whisker t H h =
-              LeftExtension.IsKan.whisker_of_commute (lan_left_extension f g) t
-                (LeftExtension.IsKan.unique_up_to_iso (lan_is_kan f g) H) h (is_kan f g h)
-
-          mod _ ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x)
-              ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄ where
-            -- The isomorphism `lan f (g ≫ h) ≅ lan f g ≫ h` at the level of
-            -- structured arrows.
-            unfoldable pub lan_comp_iso_whisker :
-                lan_left_extension ⦃bicB = bicB⦄ f (g ≫ᵇ⟨ bicB ⟩ h)
-                ≅⟨ StructuredArrowᶜ (g ≫ᵇ⟨ bicB ⟩ h) (precomp x f) ⟩
-                  LeftExtension.whisker (lan_left_extension f g) h
-            lan_comp_iso_whisker =
-                LeftExtension.IsKan.unique_up_to_iso (lan_is_kan f (g ≫ᵇ⟨ bicB ⟩ h)) (is_kan f g h)
-
-            pub lan_comp_iso_whisker-hom_right :
-                StructuredArrow.Hom.right lan_comp_iso_whisker.hom
-                ≡ lan_desc (LeftExtension.whisker (lan_left_extension f g) h)
-            unfolding lan_comp_iso_whisker lan_desc LeftExtension.IsKan.unique_up_to_iso
-                IsInitial.unique_up_to_iso StructuredArrow.IsUniversal.desc
-            lan_comp_iso_whisker-hom_right = refl
-
-            pub lan_comp_iso_whisker-inv_right :
-                StructuredArrow.Hom.right lan_comp_iso_whisker.inv
-                ≡ LeftExtension.IsKan.desc (is_kan f g h) (lan_left_extension f (g ≫ᵇ⟨ bicB ⟩ h))
-            unfolding lan_comp_iso_whisker LeftExtension.IsKan.unique_up_to_iso
-                IsInitial.unique_up_to_iso StructuredArrow.IsUniversal.desc
-            lan_comp_iso_whisker-inv_right = refl
-
-          -- The 1-morphism `h` commutes with the left Kan extension `lan f g`.
-          unfoldable pub lan_comp_iso :
-              ⦃lkefg : HasLeftKanExtension {ℓ, κ, μ} f g⦄ {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x)
-              ⦃comf : CommuteWith {ℓ, κ, μ} f g h⦄
-              → lan {ℓ, κ, μ} f (g ≫ᵇ⟨ bicB ⟩ h) ≅ᵇ⟨ bicB ⟩ lan {ℓ, κ, μ} f g ≫ᵇ⟨ bicB ⟩ h
-          lan_comp_iso h = Comma.right_iso (lan_comp_iso_whisker h)
-
-          mod _ ⦃lkefg : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B} (h : c ⟶ᵇ⟨ bicB ⟩ x)
-              ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄ where
-            pub lan_comp_iso-inv :
-                (lan_comp_iso h).inv
-                ≡ LeftExtension.IsKan.desc (is_kan f g h) (lan_left_extension f (g ≫ᵇ⟨ bicB ⟩ h))
-            unfolding lan_comp_iso lan_comp_iso_whisker LeftExtension.IsKan.unique_up_to_iso
-                Comma.right_iso IsInitial.unique_up_to_iso StructuredArrow.IsUniversal.desc
-            lan_comp_iso-inv = refl
-
-            pub lan_comp_iso-hom :
-                (lan_comp_iso h).hom ≡ lan_desc (LeftExtension.whisker (lan_left_extension f g) h)
-            unfolding lan_comp_iso lan_comp_iso_whisker lan_desc
-                LeftExtension.IsKan.unique_up_to_iso Comma.right_iso IsInitial.unique_up_to_iso
-                StructuredArrow.IsUniversal.desc
-            lan_comp_iso-hom = refl
-
-    from CommuteWith use
-        encodes as CommuteWith-encodes,
-        has_left_kan_extension_comp as CommuteWith-has_left_kan_extension_comp,
-        mere as CommuteWith-mere
-
-  from Lan.CommuteWith use
-      encodes as Lan-CommuteWith-encodes,
-      has_left_kan_extension_comp as Lan-CommuteWith-has_left_kan_extension_comp,
-      mere as Lan-CommuteWith-mere
-
-  -- We say that there exists an absolute left Kan extension of `g` along `f` if any 1-morphism `h`
-  -- commutes with the left Kan extension `lan f g`.
-  pub record HasAbsLeftKanExtension {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-      (f : a ⟶ᵇ⟨ bicB ⟩ b) (g : a ⟶ᵇ⟨ bicB ⟩ c) : Type (ℓ ⊔ κ ⊔ μ) where
-    pub to_has_left_kan_extension : HasLeftKanExtension ⦃bicB = bicB⦄ f g
-    pub open to_has_left_kan_extension use *
-    pub commute' :
-        let instance i = to_has_left_kan_extension in
-        (x : B) (h : c ⟶ᵇ⟨ bicB ⟩ x) → Lan.CommuteWith ⦃bicB = bicB⦄ f g h
-
-  abbrev pub HasAbsLeftKanExtensionᵖ {ℓ κ μ} :
-      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : a ⟶ᵇ⟨ bicB ⟩ b)
-      (g : a ⟶ᵇ⟨ bicB ⟩ c)
-      → Ω
-  HasAbsLeftKanExtensionᵖ ⦃bicB⦄ f g = ⟪ HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g ⟫
-
-  pub mod HasAbsLeftKanExtension where
-    mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
-        {g : a ⟶ᵇ⟨ bicB ⟩ c} where
-      instance abbrev pub encodes : Enc (HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          ⦃to_has_left_kan_extension : HasLeftKanExtension ⦃bicB = bicB⦄ f g⦄
-          (commute : (x : B) (h : c ⟶ᵇ⟨ bicB ⟩ x) → Lan.CommuteWith ⦃bicB = bicB⦄ f g h)
-          → HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g
-      mk ⦃to_has_left_kan_extension⦄ commute = record {
-        to_has_left_kan_extension = to_has_left_kan_extension;
-        commute' = commute;
-      }
-
-  from HasAbsLeftKanExtension use
-      encodes as HasAbsLeftKanExtension-encodes, mere as HasAbsLeftKanExtension-mere
-
-  instance pub HasAbsLeftKanExtension-to_has_left_kan_extension {ℓ κ μ} :
-      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
-      {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃i : HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g⦄
-      → HasLeftKanExtension ⦃bicB = bicB⦄ f g
-  HasAbsLeftKanExtension-to_has_left_kan_extension ⦃i⦄ = i.to_has_left_kan_extension
-
-  pub mod HasAbsLeftKanExtension where
-    pub commute {ℓ κ μ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
-        {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃i : HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B}
-        (h : c ⟶ᵇ⟨ bicB ⟩ x)
-        → Lan.CommuteWith ⦃bicB = bicB⦄ f g h
-    commute ⦃i⦄ {x} h = i.commute' x h
-
-pub from Bicategory.HasLeftKanExtension use
-    encodes as Bicategory-HasLeftKanExtension-encodes, mere as Bicategory-HasLeftKanExtension-mere
-pub from Bicategory.LeftExtension use has_initial as Bicategory-LeftExtension-has_initial
-pub from Bicategory.Lan.CommuteWith use
-    encodes as Bicategory-Lan-CommuteWith-encodes,
-    has_left_kan_extension_comp as Bicategory-Lan-CommuteWith-has_left_kan_extension_comp,
-    mere as Bicategory-Lan-CommuteWith-mere
+pub from Bicategory use
+pub from Bicategory use
+pub from Bicategory use commute_with_lan as Bicategory-commute_with_lan
+pub from Bicategory use commute_with_lan as Bicategory-commute_with_lan
 pub from Bicategory.HasAbsLeftKanExtension use
-    encodes as Bicategory-HasAbsLeftKanExtension-encodes,
-    mere as Bicategory-HasAbsLeftKanExtension-mere
-pub from Bicategory use
-    HasAbsLeftKanExtension-to_has_left_kan_extension as Bicategory-HasAbsLeftKanExtension-to_has_left_kan_extension
-
-pub mod Bicategory where
-  instance pub commute_with_lan {ℓ κ μ} :
-      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : a ⟶ᵇ⟨ bicB ⟩ b}
-      {g : a ⟶ᵇ⟨ bicB ⟩ c} ⦃alkefg : Bicategory.HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g⦄ {x : B}
-      (h : c ⟶ᵇ⟨ bicB ⟩ x)
-      → Bicategory.Lan.CommuteWith ⦃bicB = bicB⦄ f g h
-  commute_with_lan ⦃alkefg⦄ {x} h = alkefg.commute' x h
-
-pub from Bicategory use commute_with_lan as Bicategory-commute_with_lan
-pub from Bicategory use commute_with_lan as Bicategory-commute_with_lan
-
-pub mod Bicategory where
-  pub mod LeftExtension where
-    pub mod IsAbsKan where
-      pub has_abs_left_kan_extension {ℓ κ μ} :
-          {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-          {f : a ⟶ᵇ⟨ bicB ⟩ b} {g : a ⟶ᵇ⟨ bicB ⟩ c} {t : LeftExtension ⦃bicB = bicB⦄ f g}
-          (H : LeftExtension-IsAbsKan t)
-          → HasAbsLeftKanExtension ⦃bicB = bicB⦄ f g
-      has_abs_left_kan_extension {f} {g} H =
-          HasAbsLeftKanExtension.mk
-            ⦃to_has_left_kan_extension = IsKan.has_left_kan_extension (is_kan H)⦄
-            λ x h. Lan.CommuteWith.mk ⦃lkefg = _⦄ (
-              Nonempty.intro (
-                of_iso_abs_kan H (IsKan.unique_up_to_iso (is_kan H) (lan_is_kan f g ⦃lkefg = _⦄)) x
-                  h))
-
-  -- The existence of a left Kan lift of `g` along `f`.
-  pub record HasLeftKanLift {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-      (f : b ⟶ᵇ⟨ bicB ⟩ a) (g : c ⟶ᵇ⟨ bicB ⟩ a) : Type (κ ⊔ μ) where
-    pub has_initial' : HasInitial (StructuredArrowᶜ g (postcomp ⦃bicB = bicB⦄ c f))
-
-  abbrev pub HasLeftKanLiftᵖ {ℓ κ μ} :
-      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
-      (g : c ⟶ᵇ⟨ bicB ⟩ a)
-      → Ω
-  HasLeftKanLiftᵖ ⦃bicB⦄ f g = ⟪ HasLeftKanLift ⦃bicB = bicB⦄ f g ⟫
-
-  pub mod HasLeftKanLift where
-    mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
-        {g : c ⟶ᵇ⟨ bicB ⟩ a} where
-      instance abbrev pub encodes : Enc (HasLeftKanLift ⦃bicB = bicB⦄ f g)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (HasLeftKanLift ⦃bicB = bicB⦄ f g)
-      mere = Root.mere λ x _ _. x
-
-      pub mk' : (has_initial : HasInitial (StructuredArrowᶜ g (postcomp ⦃bicB = bicB⦄ c f)))
-          → HasLeftKanLift ⦃bicB = bicB⦄ f g
-      mk' has_initial = record { has_initial' = has_initial }
-
-    pub has_initial {ℓ κ μ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
-        {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃i : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
-        → HasInitial (StructuredArrowᶜ g (postcomp ⦃bicB = bicB⦄ c f))
-    has_initial ⦃i⦄ = i.has_initial'
-
-  from HasLeftKanLift use encodes as HasLeftKanLift-encodes, mere as HasLeftKanLift-mere
-
-  pub mod LeftLift where
-    pub mod IsKan where
-      pub has_left_kan_lift {ℓ κ μ} :
-          {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-          {f : b ⟶ᵇ⟨ bicB ⟩ a} {g : c ⟶ᵇ⟨ bicB ⟩ a} {t : LeftLift ⦃bicB = bicB⦄ f g}
-          (H : LeftLift-IsKan t)
-          → HasLeftKanLift ⦃bicB = bicB⦄ f g
-      has_left_kan_lift H = HasLeftKanLift.mk' (IsInitial.has_initial H)
-
-    instance pub has_initial {ℓ κ μ} :
-        {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
-        {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
-        → HasInitial (StructuredArrowᶜ g (postcomp ⦃bicB = bicB⦄ c f))
-    has_initial ⦃lklfg⦄ = lklfg.has_initial'
-
-  from LeftLift use has_initial as LeftLift-has_initial
-
-  mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
-      (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ where
-    -- The left Kan lift of `g` along `f` at the level of structured arrows.
-    unfoldable pub lan_lift_left_lift : LeftLift ⦃bicB = bicB⦄ f g
-    lan_lift_left_lift = ⊥_ (StructuredArrowᶜ g (postcomp c f))
-
-    -- The left Kan lift of `g` along `f`.
-    abbrev pub lan_lift : c ⟶ᵇ⟨ bicB ⟩ b
-    lan_lift = LeftLift.lift lan_lift_left_lift
-
-  pub lan_lift_left_lift-lift {ℓ κ μ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
-      (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
-      → LeftLift.lift (lan_lift_left_lift ⦃bicB = bicB⦄ f g) ≡ lan_lift ⦃bicB = bicB⦄ f g
-  lan_lift_left_lift-lift f g = refl
-
-  -- The unit for the left Kan lift `lan_lift f g`.
-  unfoldable pub lan_lift_unit {ℓ κ μ} :
-      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
-      (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
-      → g ⟹ᵇ⟨ bicB ⟩ lan_lift ⦃bicB = bicB⦄ f g ≫ᵇ⟨ bicB ⟩ f
-  lan_lift_unit f g = LeftLift.unit (lan_lift_left_lift f g)
-
-  pub lan_lift_left_lift-unit {ℓ κ μ} :
-      {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
-      (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
-      → LeftLift.unit (lan_lift_left_lift ⦃bicB = bicB⦄ f g) ≡ lan_lift_unit f g
-  unfolding lan_lift_unit
-  lan_lift_left_lift-unit f g = refl
-
-  mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} where
-    -- Evidence that `lan_lift_left_lift f g` is a Kan lift.
-    unfoldable pub lan_lift_is_kan :
-        (f : b ⟶ᵇ⟨ bicB ⟩ a) (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
-        → LeftLift-IsKan (lan_lift_left_lift ⦃bicB = bicB⦄ f g)
-    unfolding lan_lift_left_lift
-    lan_lift_is_kan f g = initial_is_initial (StructuredArrowᶜ g (postcomp c f))
-
-    -- The family of 2-morphisms out of the left Kan lift `lan_lift f g`.
-    unfoldable pub lan_lift_desc :
-        {f : b ⟶ᵇ⟨ bicB ⟩ a} {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
-        (s : LeftLift ⦃bicB = bicB⦄ f g)
-        → lan_lift ⦃bicB = bicB⦄ f g ⟹ᵇ⟨ bicB ⟩ LeftLift.lift s
-    lan_lift_desc {f} {g} s = LeftLift.IsKan.desc (lan_lift_is_kan f g) s
-
-  mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-      {f : b ⟶ᵇ⟨ bicB ⟩ a} {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
-      (s : LeftLift ⦃bicB = bicB⦄ f g) where
-    pub lan_lift_unit-desc : lan_lift_unit f g ≫ lan_lift_desc s ▷ᵇ f ≡ LeftLift.unit s
-    unfolding lan_lift_desc lan_lift_unit
-    lan_lift_unit-desc = LeftLift.IsKan.fac (lan_lift_is_kan f g) s
-
-    pub lan_lift_unit-desc_assoc :
-        {Z : c ⟶ᵇ⟨ bicB ⟩ a} (h : LeftLift.lift s ≫ᵇ⟨ bicB ⟩ f ⟹ᵇ⟨ bicB ⟩ Z)
-        → lan_lift_unit f g ≫ lan_lift_desc s ▷ᵇ f ≫ h ≡ LeftLift.unit s ≫ h
-    lan_lift_unit-desc_assoc h =
-        sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' lan_lift_unit-desc h
-
-    pub lan_lift_is_kan-desc : LeftLift.IsKan.desc (lan_lift_is_kan f g) s ≡ lan_lift_desc s
-    unfolding lan_lift_desc
-    lan_lift_is_kan-desc = refl
-
-  pub mod LanLift where
-    pub exists_unique {ℓ κ μ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
-        {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
-        (s : LeftLift ⦃bicB = bicB⦄ f g)
-        → ∃! λ (τ : lan_lift ⦃bicB = bicB⦄ f g ⟹ᵇ⟨ bicB ⟩ LeftLift.lift s).
-          lan_lift_unit f g ≫ τ ▷ᵇ f ≡ᵖ LeftLift.unit s
-    unfolding lan_lift_unit
-    exists_unique {f} {g} s = StructuredArrow.IsUniversal.exists_unique (lan_lift_is_kan f g) s
-
-    -- We say that a 1-morphism `h` commutes with the left Kan lift `lan_lift f g` if the
-    -- whiskered left lift for `lan_lift f g` by `h` is a Kan lift of `h ≫ g` along `f`.
-    pub record CommuteWith {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-        (f : b ⟶ᵇ⟨ bicB ⟩ a) (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B}
-        (h : x ⟶ᵇ⟨ bicB ⟩ c) : Type 0 where
-      pub commute' : Nonempty (
-          LeftLift-IsKan {g = h ≫ᵇ⟨ bicB ⟩ g}
-            (LeftLift.whisker {g = g} (lan_lift_left_lift ⦃bicB = bicB⦄ f g) h))
-
-    abbrev pub CommuteWithᵖ {ℓ κ μ} :
-        {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
-        (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c)
-        → Ω
-    CommuteWithᵖ ⦃bicB⦄ f g h = ⟪ CommuteWith ⦃bicB = bicB⦄ f g h ⟫
-
-    pub mod CommuteWith where
-      mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
-          {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B}
-          {h : x ⟶ᵇ⟨ bicB ⟩ c} where
-        instance abbrev pub encodes : Enc (CommuteWith ⦃bicB = bicB⦄ f g h)
-        encodes = by_prf λ x _ _. x
-
-        instance pub mere : Mere (CommuteWith ⦃bicB = bicB⦄ f g h)
-        mere = Root.mere λ x _ _. x
-
-        pub mk :
-            (commute : Nonempty (LeftLift-IsKan
-                (LeftLift.whisker (lan_lift_left_lift ⦃bicB = bicB⦄ f g) h)))
-            → CommuteWith ⦃bicB = bicB⦄ f g h
-        mk commute = record { commute' = commute }
-
-      mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-          {f : b ⟶ᵇ⟨ bicB ⟩ a} {g : c ⟶ᵇ⟨ bicB ⟩ a} where
-        pub commute :
-            ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B} {h : x ⟶ᵇ⟨ bicB ⟩ c}
-            ⦃i : CommuteWith ⦃bicB = bicB⦄ f g h⦄
-            → Nonempty (LeftLift-IsKan (LeftLift.whisker (lan_lift_left_lift ⦃bicB = bicB⦄ f g) h))
-        commute ⦃i⦄ = dec i.commute'
-
-        pub of_IsKan-whisker :
-            ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ (t : LeftLift ⦃bicB = bicB⦄ f g) {x : B}
-            (h : x ⟶ᵇ⟨ bicB ⟩ c) (H : LeftLift-IsKan (LeftLift.whisker t h))
-            (i : LeftLift.whisker t h
-              ≅⟨ StructuredArrowᶜ (h ≫ᵇ⟨ bicB ⟩ g) (postcomp x f) ⟩
-                LeftLift.whisker (lan_lift_left_lift f g) h)
-            → CommuteWith ⦃bicB = bicB⦄ f g h
-        of_IsKan-whisker t h H i = mk (Nonempty.intro (LeftLift.IsKan.of_iso_kan H i))
-
-        pub of_lan_lift-comp-iso :
-            ⦃lklfg : HasLeftKanLift {ℓ, κ, μ} f g⦄ {x : B} {h : x ⟶ᵇ⟨ bicB ⟩ c}
-            ⦃lklfh : HasLeftKanLift {ℓ, κ, μ} f (h ≫ᵇ⟨ bicB ⟩ g)⦄
-            (i : lan_lift {ℓ, κ, μ} f (h ≫ᵇ⟨ bicB ⟩ g)
-              ≅ᵇ⟨ bicB ⟩ h ≫ᵇ⟨ bicB ⟩ lan_lift {ℓ, κ, μ} f g)
-            (w : lan_lift_unit {ℓ, κ, μ} f (h ≫ᵇ⟨ bicB ⟩ g) ≫ i.hom ▷ᵇ f
-              ≡ h ◁ᵇ lan_lift_unit f g ≫ (αᵇ⟨ bicB ⟩ h (lan_lift {ℓ, κ, μ} f g) f).inv)
-            → CommuteWith {ℓ, κ, μ} f g h
-        unfolding lan_lift_unit
-        of_lan_lift-comp-iso {h} i w = mk (Nonempty.intro (
-              LeftLift.IsKan.of_iso_kan (lan_lift_is_kan f (h ≫ᵇ⟨ bicB ⟩ g))
-                (StructuredArrow.iso_mk i (simp postcomp-map (in_eq w)))))
-
-      -- Evidence that `h` commutes with the left Kan lift `lan_lift f g`.
-      unfoldable pub is_kan {ℓ κ μ} :
-          {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
-          (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B}
-          (h : x ⟶ᵇ⟨ bicB ⟩ c) ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
-          → LeftLift-IsKan (LeftLift.whisker (lan_lift_left_lift ⦃bicB = bicB⦄ f g) h)
-      is_kan f g h ⦃comf⦄ = Classical.choice comf.commute'
-
-      mod _ {ℓ κ μ} {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} where
-        instance pub has_left_kan_lift_comp :
-            (f : b ⟶ᵇ⟨ bicB ⟩ a) (g : c ⟶ᵇ⟨ bicB ⟩ a) ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
-            {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c) ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
-            → HasLeftKanLift ⦃bicB = bicB⦄ f (h ≫ᵇ⟨ bicB ⟩ g)
-        has_left_kan_lift_comp f g h = LeftLift.IsKan.has_left_kan_lift (is_kan f g h)
-
-        mod _ (f : b ⟶ᵇ⟨ bicB ⟩ a) (g : c ⟶ᵇ⟨ bicB ⟩ a) where
-          mod _ ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ where
-            -- If `h` commutes with `lan_lift f g` and `t` is another left Kan lift of `g`
-            -- along `f`, then `Bicategory.LeftLift.whisker t h` is a left Kan lift of `h ≫ g` along
-            -- `f`.
-            unfoldable pub is_kan_whisker :
-                (t : LeftLift ⦃bicB = bicB⦄ f g) (H : LeftLift-IsKan t) {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c)
-                ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
-                → LeftLift-IsKan (LeftLift.whisker t h)
-            is_kan_whisker t H h =
-                LeftLift.IsKan.whisker_of_commute (lan_lift_left_lift f g) t
-                  (LeftLift.IsKan.unique_up_to_iso (lan_lift_is_kan f g) H) h (is_kan f g h)
-
-            -- The isomorphism `lan_lift f (h ≫ g) ≅ h ≫ lan_lift f g` at the level
-            -- of structured arrows.
-            unfoldable pub lan_lift_comp_iso_whisker :
-                {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c) ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
-                → lan_lift_left_lift ⦃bicB = bicB⦄ f (h ≫ᵇ⟨ bicB ⟩ g)
-                  ≅⟨ StructuredArrowᶜ (h ≫ᵇ⟨ bicB ⟩ g) (postcomp x f) ⟩
-                    LeftLift.whisker (lan_lift_left_lift f g) h
-            lan_lift_comp_iso_whisker h =
-                LeftLift.IsKan.unique_up_to_iso (lan_lift_is_kan f (h ≫ᵇ⟨ bicB ⟩ g)) (is_kan f g h)
-
-            pub lan_lift_comp_iso_whisker-hom_right :
-                {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c) ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄
-                → StructuredArrow.Hom.right (lan_lift_comp_iso_whisker h).hom
-                  ≡ lan_lift_desc (LeftLift.whisker (lan_lift_left_lift f g) h)
-            unfolding lan_lift_comp_iso_whisker lan_lift_desc LeftLift.IsKan.unique_up_to_iso
-                IsInitial.unique_up_to_iso StructuredArrow.IsUniversal.desc
-            lan_lift_comp_iso_whisker-hom_right h = refl
-
-          mod _ ⦃lklfg : HasLeftKanLift {ℓ, κ, μ} f g⦄ {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c)
-              ⦃comf : CommuteWith {ℓ, κ, μ} f g h⦄ where
-            pub lan_lift_comp_iso_whisker-inv_right :
-                StructuredArrow.Hom.right (lan_lift_comp_iso_whisker h).inv
-                ≡ LeftLift.IsKan.desc (is_kan f g h) (lan_lift_left_lift f (h ≫ᵇ⟨ bicB ⟩ g))
-            unfolding lan_lift_comp_iso_whisker LeftLift.IsKan.unique_up_to_iso
-                IsInitial.unique_up_to_iso StructuredArrow.IsUniversal.desc
-            lan_lift_comp_iso_whisker-inv_right = refl
-
-            -- The 1-morphism `h` commutes with the left Kan lift `lan_lift f g`.
-            unfoldable pub lan_lift_comp_iso :
-                lan_lift {ℓ, κ, μ} f (h ≫ᵇ⟨ bicB ⟩ g) ≅ᵇ⟨ bicB ⟩ h ≫ᵇ⟨ bicB ⟩ lan_lift {ℓ, κ, μ} f g
-            lan_lift_comp_iso = Comma.right_iso (lan_lift_comp_iso_whisker h)
-
-          mod _ ⦃lklfg : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c)
-              ⦃comf : CommuteWith ⦃bicB = bicB⦄ f g h⦄ where
-            pub lan_lift_comp_iso-inv :
-                (lan_lift_comp_iso h).inv
-                ≡ LeftLift.IsKan.desc (is_kan f g h) (lan_lift_left_lift f (h ≫ᵇ⟨ bicB ⟩ g))
-            unfolding lan_lift_comp_iso lan_lift_comp_iso_whisker LeftLift.IsKan.unique_up_to_iso
-                Comma.right_iso IsInitial.unique_up_to_iso StructuredArrow.IsUniversal.desc
-            lan_lift_comp_iso-inv = refl
-
-            pub lan_lift_comp_iso-hom :
-                (lan_lift_comp_iso h).hom
-                ≡ lan_lift_desc (LeftLift.whisker (lan_lift_left_lift f g) h)
-            unfolding lan_lift_comp_iso lan_lift_comp_iso_whisker lan_lift_desc
-                LeftLift.IsKan.unique_up_to_iso Comma.right_iso IsInitial.unique_up_to_iso
-                StructuredArrow.IsUniversal.desc
-            lan_lift_comp_iso-hom = refl
-
-    from CommuteWith use
-        encodes as CommuteWith-encodes,
-        has_left_kan_lift_comp as CommuteWith-has_left_kan_lift_comp, mere as CommuteWith-mere
-
-  from LanLift.CommuteWith use
-      encodes as LanLift-CommuteWith-encodes,
-      has_left_kan_lift_comp as LanLift-CommuteWith-has_left_kan_lift_comp,
-      mere as LanLift-CommuteWith-mere
-
-  -- We say that there exists an absolute left Kan lift of `g` along `f` if any 1-morphism `h`
-  -- commutes with the left Kan lift `lan_lift f g`.
-  pub record HasAbsLeftKanLift {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-      (f : b ⟶ᵇ⟨ bicB ⟩ a) (g : c ⟶ᵇ⟨ bicB ⟩ a) : Type (ℓ ⊔ κ ⊔ μ) where
-    pub to_has_left_kan_lift : HasLeftKanLift ⦃bicB = bicB⦄ f g
-    pub open to_has_left_kan_lift use *
-    pub commute' :
-        let instance i = to_has_left_kan_lift in
-        (x : B) (h : x ⟶ᵇ⟨ bicB ⟩ c) → LanLift.CommuteWith ⦃bicB = bicB⦄ f g h
-
-  abbrev pub HasAbsLeftKanLiftᵖ {ℓ κ μ} :
-      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} (f : b ⟶ᵇ⟨ bicB ⟩ a)
-      (g : c ⟶ᵇ⟨ bicB ⟩ a)
-      → Ω
-  HasAbsLeftKanLiftᵖ ⦃bicB⦄ f g = ⟪ HasAbsLeftKanLift ⦃bicB = bicB⦄ f g ⟫
-
-  pub mod HasAbsLeftKanLift where
-    mod _ {ℓ κ μ} {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
-        {g : c ⟶ᵇ⟨ bicB ⟩ a} where
-      instance abbrev pub encodes : Enc (HasAbsLeftKanLift ⦃bicB = bicB⦄ f g)
-      encodes = by_prf λ x _ _. x
-
-      instance pub mere : Mere (HasAbsLeftKanLift ⦃bicB = bicB⦄ f g)
-      mere = Root.mere λ x _ _. x
-
-      pub mk :
-          ⦃to_has_left_kan_lift : HasLeftKanLift ⦃bicB = bicB⦄ f g⦄
-          (commute : (x : B) (h : x ⟶ᵇ⟨ bicB ⟩ c) → LanLift.CommuteWith ⦃bicB = bicB⦄ f g h)
-          → HasAbsLeftKanLift ⦃bicB = bicB⦄ f g
-      mk ⦃to_has_left_kan_lift⦄ commute = record {
-        to_has_left_kan_lift = to_has_left_kan_lift;
-        commute' = commute;
-      }
-
-  from HasAbsLeftKanLift use encodes as HasAbsLeftKanLift-encodes, mere as HasAbsLeftKanLift-mere
-
-  instance pub HasAbsLeftKanLift-to_has_left_kan_lift {ℓ κ μ} :
-      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
-      {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃i : HasAbsLeftKanLift ⦃bicB = bicB⦄ f g⦄
-      → HasLeftKanLift ⦃bicB = bicB⦄ f g
-  HasAbsLeftKanLift-to_has_left_kan_lift ⦃i⦄ = i.to_has_left_kan_lift
-
-  pub mod HasAbsLeftKanLift where
-    pub commute {ℓ κ μ} :
-        {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
-        {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃i : HasAbsLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B} (h : x ⟶ᵇ⟨ bicB ⟩ c)
-        → LanLift.CommuteWith ⦃bicB = bicB⦄ f g h
-    commute ⦃i⦄ {x} h = i.commute' x h
-
-  instance pub commute_with {ℓ κ μ} :
-      {B : Type ℓ} ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B} {f : b ⟶ᵇ⟨ bicB ⟩ a}
-      {g : c ⟶ᵇ⟨ bicB ⟩ a} ⦃alklfg : HasAbsLeftKanLift ⦃bicB = bicB⦄ f g⦄ {x : B}
-      (h : x ⟶ᵇ⟨ bicB ⟩ c)
-      → LanLift.CommuteWith ⦃bicB = bicB⦄ f g h
-  commute_with ⦃alklfg⦄ {x} h = alklfg.commute' x h
-
-  pub mod LeftLift where
-    pub mod IsAbsKan where
-      pub has_abs_left_kan_lift {ℓ κ μ} :
-          {B : Type ℓ} ⦃cB : Coded B⦄ ⦃bicB : Bicategory {ℓ, κ, μ} B⦄ {a b c : B}
-          {f : b ⟶ᵇ⟨ bicB ⟩ a} {g : c ⟶ᵇ⟨ bicB ⟩ a} {t : LeftLift ⦃bicB = bicB⦄ f g}
-          (H : LeftLift-IsAbsKan t)
-          → HasAbsLeftKanLift ⦃bicB = bicB⦄ f g
-      has_abs_left_kan_lift {f} {g} H =
-          HasAbsLeftKanLift.mk ⦃to_has_left_kan_lift = IsKan.has_left_kan_lift (is_kan H)⦄ λ x h.
-            LanLift.CommuteWith.mk ⦃lklfg = _⦄ (
-              Nonempty.intro (
-                of_iso_abs_kan H
-                  (IsKan.unique_up_to_iso (is_kan H) (lan_lift_is_kan f g ⦃lklfg = _⦄)) x h))
-
-pub from Bicategory.HasLeftKanLift use
-    encodes as Bicategory-HasLeftKanLift-encodes, mere as Bicategory-HasLeftKanLift-mere
-pub from Bicategory.LeftLift use has_initial as Bicategory-LeftLift-has_initial
-pub from Bicategory.LanLift.CommuteWith use
-    encodes as Bicategory-LanLift-CommuteWith-encodes,
-    has_left_kan_lift_comp as Bicategory-LanLift-CommuteWith-has_left_kan_lift_comp,
-    mere as Bicategory-LanLift-CommuteWith-mere
 pub from Bicategory.HasAbsLeftKanLift use
-    encodes as Bicategory-HasAbsLeftKanLift-encodes, mere as Bicategory-HasAbsLeftKanLift-mere
-pub from Bicategory use
-    HasAbsLeftKanLift-to_has_left_kan_lift as Bicategory-HasAbsLeftKanLift-to_has_left_kan_lift,
-    commute_with as Bicategory-commute_with
-
--- ── rulesets
+pub from Bicategory.HasLeftKanExtension use
+pub from Bicategory.HasLeftKanLift use
+pub from Bicategory.Lan.CommuteWith use
+pub from Bicategory.LanLift.CommuteWith use
+pub from Bicategory.LeftExtension use has_initial as Bicategory-LeftExtension-has_initial
+pub from Bicategory.LeftLift use has_initial as Bicategory-LeftLift-has_initial
+pub mod Bicategory where
+pub mod Bicategory where
+pub mod Bicategory where
+pub mod Bicategory where
 pub ruleset simps = (Bicategory.Lan.CommuteWith.lan_comp_iso_whisker-inv_right,
-    Bicategory.lan_lift_unit-desc, Bicategory.lan_lift_unit-desc_assoc,
-    Bicategory.lan_left_extension-unit, Bicategory.lan_lift_left_lift-unit,
-    Bicategory.Lan.CommuteWith.lan_comp_iso-inv, Bicategory.lan_is_kan-desc,
-    Bicategory.LanLift.CommuteWith.lan_lift_comp_iso-inv, Bicategory.lan_unit-desc,
-    Bicategory.lan_unit-desc_assoc,
-    Bicategory.LanLift.CommuteWith.lan_lift_comp_iso_whisker-hom_right,
-    Bicategory.LanLift.CommuteWith.lan_lift_comp_iso_whisker-inv_right,
-    Bicategory.Lan.CommuteWith.lan_comp_iso-hom, Bicategory.lan_lift_is_kan-desc,
-    Bicategory.Lan.CommuteWith.lan_comp_iso_whisker-hom_right,
-    Bicategory.LanLift.CommuteWith.lan_lift_comp_iso-hom)
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Comma.Basic.Comma
+use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc

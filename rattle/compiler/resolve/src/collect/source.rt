@@ -1,192 +1,192 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            configuration: None,
+            extension: Extension::Rt,
+            file,
+            has_calls,
+            index,
+            index: 0,
+            is_asked: false,
+            is_expansion: false,
+            is_left_out: false,
+            is_uncertain: false,
+            items = items.split_off(start.min(items.len()));
+            items.truncate(end);
+            module,
+            named: None,
+            parsed,
+            part: None,
+            source: ItemId::root(krate),
+            source: self.module,
+            surroundings: None,
+            text,
+        configuration.tests != Tests::Erased
+        FileId {
+        FileId {
+        if let Some((start, end)) = self.part {
+        items
+        let (text, file) = (parsed.source().as_str(), parsed.file());
+        let configuration = self.configuration.unwrap_or(&outer.settings.configuration);
+        let has_calls = file.has_calls();
+        let mut items = syntax::ItemIn::all(self.parsed);
+        self
+        self
+        self
+        self
+        self
+        self
+        self
+        self
+        self
+        self.configuration
+        self.configuration = Some(configuration);
+        self.extension
+        self.extension = extension;
+        self.file
+        self.has_calls && !item.calls().is_empty()
+        self.is_asked = is_asked;
+        self.is_expansion = true;
+        self.is_left_out = is_left_out;
+        self.is_uncertain = is_uncertain;
+        self.module
+        self.named = named;
+        self.part = Some((start, end));
+        self.part.is_some()
+        self.surroundings
+        self.surroundings = Some(surroundings);
+        self.text
+        self.text.len()
+        Source {
+        }
+        }
+        }
+        }
+    /// `module` is the id of the module that the file holds.
+    /// An expansion gets this file only by a `mod name;` with this `#[path]`, or with none.
+    /// If only some of the file's items count, the first of them and the one after the last.
+    /// If so, it is a part of the crate only if a macro leads to it.
+    /// If so, its `mod name;` declares nothing.
+    /// If so, the crate is a library of the harness, which has the allocator.
+    /// It decides the conditions that macros write. Only the root's is read.
+    /// It is the first source.
+    /// The `#[path]` that led to it.
+    /// What its `#[path]` says.
+    /// Whether it was read only because an expansion asked for it.
+    /// Whether one of its items has to be expanded before anything else reads it.
+    configuration: Option<&'s Configuration>,
+    parsed: &'s Arc<ParsedFile>,
+    part: Option<(usize, usize)>,
+    pub fn file(&self) -> &'s File<'s> {
+    pub fn module(&self) -> ItemId {
+    pub fn new(module: ItemId, parsed: &'s Arc<ParsedFile>) -> Self {
+    pub fn text(&self) -> &'s str {
+    pub fn with_asked(mut self, is_asked: bool) -> Self {
+    pub fn with_configuration(mut self, configuration: &'s Configuration) -> Self {
+    pub fn with_extension(mut self, extension: Extension) -> Self {
+    pub fn with_left_out(mut self, is_left_out: bool) -> Self {
+    pub fn with_named(mut self, named: Option<&'s str>) -> Self {
+    pub fn with_surroundings(mut self, surroundings: &'s Arc<Surroundings>) -> Self {
+    pub fn with_uncertain(mut self, is_uncertain: bool) -> Self {
+    pub name: String,
+    pub parent: ItemId,
+    pub path: Option<String>,
+    pub(crate) fn as_expansion(mut self) -> Self {
+    pub(crate) fn at(&self, index: usize) -> FileId {
+    pub(crate) fn byte_count(&self) -> usize {
+    pub(crate) fn configuration(&self) -> Option<&'s Configuration> {
+    pub(crate) fn extension(&self) -> Extension {
+    pub(crate) fn is_part(&self) -> bool {
+    pub(crate) fn items(&self) -> Vec<syntax::ItemIn<'s>> {
+    pub(crate) fn needs_expanding(&self, item: Item<'s>) -> bool {
+    pub(crate) fn root(krate: &str) -> FileId {
+    pub(crate) fn surroundings(&self) -> Option<&'s Arc<Surroundings>> {
+    pub(crate) fn with_only(mut self, start: usize, end: usize) -> Self {
+    pub(crate) index: usize,
+    pub(crate) is_uncertain: bool,
+    pub(crate) source: ItemId,
+    pub(super) extension: Extension,
+    pub(super) file: &'s File<'s>,
+    pub(super) fn is_tested(&self, outer: &Definitions) -> bool {
+    pub(super) has_calls: bool,
+    pub(super) is_asked: bool,
+    pub(super) is_expansion: bool,
+    pub(super) is_left_out: bool,
+    pub(super) module: ItemId,
+    pub(super) named: Option<&'s str>,
+    surroundings: Option<&'s Arc<Surroundings>>,
+    text: &'s str,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Drop, PartialEq)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A crate's files, as they are given to be collected.
-
-use crate::Definitions;
-use crate::collect::options::Extension;
-use crate::macros::whereabouts::Surroundings;
+/// A `mod name;` that a macro wrote, and whose file hasn't been read.
+/// A source's index, with its id, so that nobody has to look that up.
+/// One file of a crate.
+impl FileId {
+impl<'s> Source<'s> {
+pub struct Source<'s> {
+pub struct Unread {
+pub(crate) struct FileId {
 use base::ItemId;
+use crate::collect::options::Extension;
+use crate::Definitions;
+use crate::macros::whereabouts::Surroundings;
 use expansion::{Configuration, Tests};
 use std::sync::Arc;
 use syntax::{File, Item, ParsedFile};
-
-/// One file of a crate.
-#[derive(Clone, Copy)]
-pub struct Source<'s> {
-    pub(super) module: ItemId,
-    parsed: &'s Arc<ParsedFile>,
-    text: &'s str,
-    pub(super) file: &'s File<'s>,
-    pub(super) has_calls: bool,
-    pub(super) extension: Extension,
-    configuration: Option<&'s Configuration>,
-    pub(super) is_left_out: bool,
-    pub(crate) is_uncertain: bool,
-    /// The `#[path]` that led to it.
-    pub(super) named: Option<&'s str>,
-    /// Whether it was read only because an expansion asked for it.
-    pub(super) is_asked: bool,
-    pub(super) is_expansion: bool,
-    surroundings: Option<&'s Arc<Surroundings>>,
-    /// If only some of the file's items count, the first of them and the one after the last.
-    part: Option<(usize, usize)>,
 }
-
-/// A `mod name;` that a macro wrote, and whose file hasn't been read.
-#[derive(Clone, Drop, PartialEq)]
-pub struct Unread {
-    pub parent: ItemId,
-    pub name: String,
-    /// What its `#[path]` says.
-    pub path: Option<String>,
 }
-
-/// A source's index, with its id, so that nobody has to look that up.
-#[derive(Clone, Copy)]
-pub(crate) struct FileId {
-    pub(crate) index: usize,
-    pub(crate) source: ItemId,
 }
-
-impl FileId {
-    /// It is the first source.
-    pub(crate) fn root(krate: &str) -> FileId {
-        FileId {
-            index: 0,
-            source: ItemId::root(krate),
-        }
-    }
 }
-
-impl<'s> Source<'s> {
-    pub(crate) fn at(&self, index: usize) -> FileId {
-        FileId {
-            index,
-            source: self.module,
-        }
-    }
-
-    /// `module` is the id of the module that the file holds.
-    pub fn new(module: ItemId, parsed: &'s Arc<ParsedFile>) -> Self {
-        let (text, file) = (parsed.source().as_str(), parsed.file());
-        let has_calls = file.has_calls();
-        Source {
-            module,
-            parsed,
-            text,
-            file,
-            has_calls,
-            extension: Extension::Rt,
-            configuration: None,
-            is_left_out: false,
-            is_uncertain: false,
-            named: None,
-            is_asked: false,
-            is_expansion: false,
-            surroundings: None,
-            part: None,
-        }
-    }
-
-    pub fn with_extension(mut self, extension: Extension) -> Self {
-        self.extension = extension;
-        self
-    }
-
-    /// It decides the conditions that macros write. Only the root's is read.
-    pub fn with_configuration(mut self, configuration: &'s Configuration) -> Self {
-        self.configuration = Some(configuration);
-        self
-    }
-
-    /// If so, its `mod name;` declares nothing.
-    pub fn with_left_out(mut self, is_left_out: bool) -> Self {
-        self.is_left_out = is_left_out;
-        self
-    }
-
-    /// If so, it is a part of the crate only if a macro leads to it.
-    pub fn with_uncertain(mut self, is_uncertain: bool) -> Self {
-        self.is_uncertain = is_uncertain;
-        self
-    }
-
-    /// An expansion gets this file only by a `mod name;` with this `#[path]`, or with none.
-    pub fn with_named(mut self, named: Option<&'s str>) -> Self {
-        self.named = named;
-        self
-    }
-
-    pub fn with_asked(mut self, is_asked: bool) -> Self {
-        self.is_asked = is_asked;
-        self
-    }
-
-    pub(crate) fn as_expansion(mut self) -> Self {
-        self.is_expansion = true;
-        self
-    }
-
-    pub fn with_surroundings(mut self, surroundings: &'s Arc<Surroundings>) -> Self {
-        self.surroundings = Some(surroundings);
-        self
-    }
-
-    pub(crate) fn byte_count(&self) -> usize {
-        self.text.len()
-    }
-
-    pub(crate) fn surroundings(&self) -> Option<&'s Arc<Surroundings>> {
-        self.surroundings
-    }
-
-    pub(crate) fn configuration(&self) -> Option<&'s Configuration> {
-        self.configuration
-    }
-
-    /// If so, the crate is a library of the harness, which has the allocator.
-    pub(super) fn is_tested(&self, outer: &Definitions) -> bool {
-        let configuration = self.configuration.unwrap_or(&outer.settings.configuration);
-        configuration.tests != Tests::Erased
-    }
-
-    pub(crate) fn extension(&self) -> Extension {
-        self.extension
-    }
-
-    /// Whether one of its items has to be expanded before anything else reads it.
-    pub(crate) fn needs_expanding(&self, item: Item<'s>) -> bool {
-        self.has_calls && !item.calls().is_empty()
-    }
-
-    pub(crate) fn items(&self) -> Vec<syntax::ItemIn<'s>> {
-        let mut items = syntax::ItemIn::all(self.parsed);
-        if let Some((start, end)) = self.part {
-            items.truncate(end);
-            items = items.split_off(start.min(items.len()));
-        }
-        items
-    }
-
-    pub(crate) fn is_part(&self) -> bool {
-        self.part.is_some()
-    }
-
-    pub(crate) fn with_only(mut self, start: usize, end: usize) -> Self {
-        self.part = Some((start, end));
-        self
-    }
-
-    pub fn text(&self) -> &'s str {
-        self.text
-    }
-
-    pub fn file(&self) -> &'s File<'s> {
-        self.file
-    }
-
-    pub fn module(&self) -> ItemId {
-        self.module
-    }
 }

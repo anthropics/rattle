@@ -1,129 +1,32 @@
-// Modified by Anthropic, 2026-12-14
 
-//! How the library panics.
 
-use crate::intrinsics;
 
-#[system_call = "report"]
-unsafe fn report_bytes(start: *const u8, size: usize) -> isize;
 
-/// Where a call is. A function with `#[track_caller]` gets one as a last parameter that nobody writes,
-/// and passes it on to any other that it calls. It is public since each caller's code makes one.
-#[derive(Clone, Copy)]
-pub enum Location {
-    /// For a call in a crate that isn't unconfined.
-    Unknown,
-    /// The number has the line in its high half, and the column in the low one. Both count from 0.
-    At(&'static File, u64),
-}
 
-/// The length of a path and then its bytes, eight in a word from the low end. The compiler makes one
-/// static for each file, of `LOCATED_FILE_WORDS`. Lengths in types are literals, for tools that compute no constants.
-pub type File = [u64; 32];
 
-/// It has room for a path, two colons and two numbers of ten digits.
-#[derive(Clone, Copy)]
-pub struct LocationText {
-    bytes: [u8; 277],
-    len: usize,
-}
 
-impl Location {
-    /// It is like `src/main.rs:7:5`, or is empty.
-    pub const fn text(&self) -> LocationText {
-        let (mut bytes, mut len) = ([0; 277], 0);
-        if let Location::At(file, number) = *self {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            all
+            all.split_at(self.len).0
+            len = append(&mut bytes, len, path);
+            len = append_number(&mut bytes, len, (number & 0xffff_ffff) + 1);
+            len = append_number(&mut bytes, len, (number >> 32) + 1);
+            let path = whole.split_at(1).1.split_at(unpacked[0] as usize).0;
             let unpacked = bytes_of(file);
             let whole: &[u8] = &unpacked;
-            let path = whole.split_at(1).1.split_at(unpacked[0] as usize).0;
-            len = append(&mut bytes, len, path);
-            len = append_number(&mut bytes, len, (number >> 32) + 1);
-            len = append_number(&mut bytes, len, (number & 0xffff_ffff) + 1);
-        }
-        LocationText { bytes, len }
-    }
-}
-
-impl LocationText {
-    pub const fn as_bytes(&self) -> &[u8] {
-        let all: &[u8] = &self.bytes;
-        if self.len <= all.len() {
-            all.split_at(self.len).0
-        } else {
-            all
-        }
-    }
-}
-
-/// The compiler replaces a call of this by the location that it would pass. It isn't a `const fn`,
-/// since constants are computed before any location is known.
-pub fn caller() -> Location {
-    Location::Unknown
-}
-
-/// A constant that gets here has no value.
-#[inline]
-#[track_caller]
-const fn aborting_caller() -> Location {
-    caller()
-}
-
-#[inline(never)]
-#[track_caller]
-pub const fn abort(text: &str) -> !
-    ensures { ⊥ }
-    panics_only_if { ⊤ }
-{
-    abort_at(text, aborting_caller().text().as_bytes())
-}
-
-/// Prints the first 1,024 bytes of the message, and ends the program. Nothing that it calls may panic.
-/// The location is like `main.rs:15:9`, or is empty.
-#[inline(never)]
-pub const fn abort_at(text: &str, location: &[u8]) -> !
-    ensures { ⊥ }
-    panics_only_if { ⊤ }
-{
-    let mut buffer = [0; 1024];
-    let mut end = append(&mut buffer, 0, "panicked".as_bytes());
-    if location.len() == 0 {
-        end = append(&mut buffer, end, ": ".as_bytes());
-    } else {
-        end = append(&mut buffer, end, " at ".as_bytes());
-        end = append(&mut buffer, end, location);
-        end = append(&mut buffer, end, ":\n".as_bytes());
-    }
-    end = append(&mut buffer, end, text.as_bytes());
-    end = append(&mut buffer, end, "\n".as_bytes());
-
-    let whole: &[u8] = &buffer;
-    if 0 < end && end <= whole.len() {
-        report(whole.split_at(end).0);
-    }
-    crate::process::abort()
-}
-
-/// What a checked operator calls when it fails. A number costs each caller less than a text.
-#[lang = "failed_operator"]
-#[inline(never)]
-pub const fn failed_operator(reason: u8) -> !
-    ensures { ⊥ }
-    panics_only_if { ⊤ }
-{
-    abort_at(failure(reason), &[])
-}
-
-/// The same, where the operator has a location. It takes the parts, so that the call is one statement.
-#[inline(never)]
-pub const fn failed_operator_at(reason: u8, file: &'static File, number: u64) -> !
-    ensures { ⊥ }
-    panics_only_if { ⊤ }
-{
-    abort_at(failure(reason), Location::At(file, number).text().as_bytes())
-}
-
-const fn failure(reason: u8) -> &'static str {
-    match reason {
         0 => "attempt to add with overflow",
         1 => "attempt to subtract with overflow",
         2 => "attempt to multiply with overflow",
@@ -134,48 +37,145 @@ const fn failure(reason: u8) -> &'static str {
         7 => "attempt to negate with overflow",
         8 => "attempt to divide by zero",
         _ => "attempt to calculate the remainder with a divisor of zero",
-    }
-}
-
-const fn bytes_of(file: &File) -> [u8; 256] {
-    let (mut bytes, mut end, mut index) = ([0; 256], 0, 0);
-    while index < 32 {
-        end = append(&mut bytes, end, &file[index].to_le_bytes());
-        index += 1;
-    }
-    bytes
-}
-
-/// Appends a colon, and then the last ten digits.
-const fn append_number(buffer: &mut [u8], end: usize, mut number: u64) -> usize {
-    let (mut digits, mut start) = ([b':'; 11], 11);
-    while start > 1 && (number > 0 || start == 11) {
-        start -= 1;
-        digits[start] = b'0' + (number % 10) as u8;
-        number /= 10;
-    }
-
-    let all: &[u8] = &digits;
-    append(buffer, end, all.split_at(start - 1).1)
-}
-
-/// Copies as much as fits, and gives the new end.
-const fn append(buffer: &mut [u8], mut end: usize, bytes: &[u8]) -> usize {
-    let mut index = 0;
-    while index < bytes.len() && end < buffer.len() {
         buffer[end] = bytes[index];
-        index += 1;
+        digits[start] = b'0' + (number % 10) as u8;
         end += 1;
-    }
+        end = append(&mut buffer, end, " at ".as_bytes());
+        end = append(&mut buffer, end, ": ".as_bytes());
+        end = append(&mut buffer, end, ":\n".as_bytes());
+        end = append(&mut buffer, end, location);
+        end = append(&mut bytes, end, &file[index].to_le_bytes());
+        if let Location::At(file, number) = *self {
+        if self.len <= all.len() {
+        index += 1;
+        index += 1;
+        let (mut bytes, mut len) = ([0; 277], 0);
+        let all: &[u8] = &self.bytes;
+        LocationText { bytes, len }
+        number /= 10;
+        report(whole.split_at(end).0);
+        start -= 1;
+        }
+        }
+        } else {
+    /// For a call in a crate that isn't unconfined.
+    /// It is like `src/main.rs:7:5`, or is empty.
+    /// The number has the line in its high half, and the column in the low one. Both count from 0.
+    abort_at(failure(reason), &[])
+    abort_at(failure(reason), Location::At(file, number).text().as_bytes())
+    abort_at(text, aborting_caller().text().as_bytes())
+    append(buffer, end, all.split_at(start - 1).1)
+    At(&'static File, u64),
+    bytes
+    bytes: [u8; 277],
+    caller()
+    crate::process::abort()
     end
-}
-
-/// MIR's type checker wants the abort right after the call. Linux checks even an empty buffer's address.
-const fn report(bytes: &[u8]) -> !
-    requires { 0 < length bytes.now }
+    end = append(&mut buffer, end, "\n".as_bytes());
+    end = append(&mut buffer, end, text.as_bytes());
     ensures { ⊥ }
-    panics_only_if { ⊤ }
-{
-    unsafe { report_bytes(intrinsics::retype(bytes.start), bytes.len) };
+    ensures { ⊥ }
+    ensures { ⊥ }
+    ensures { ⊥ }
+    ensures { ⊥ }
+    if 0 < end && end <= whole.len() {
+    if location.len() == 0 {
     intrinsics::abort()
+    len: usize,
+    let (mut bytes, mut end, mut index) = ([0; 256], 0, 0);
+    let (mut digits, mut start) = ([b':'; 11], 11);
+    let all: &[u8] = &digits;
+    let mut buffer = [0; 1024];
+    let mut end = append(&mut buffer, 0, "panicked".as_bytes());
+    let mut index = 0;
+    let whole: &[u8] = &buffer;
+    Location::Unknown
+    match reason {
+    panics_only_if { ⊤ }
+    panics_only_if { ⊤ }
+    panics_only_if { ⊤ }
+    panics_only_if { ⊤ }
+    panics_only_if { ⊤ }
+    pub const fn as_bytes(&self) -> &[u8] {
+    pub const fn text(&self) -> LocationText {
+    requires { 0 < length bytes.now }
+    Unknown,
+    unsafe { report_bytes(intrinsics::retype(bytes.start), bytes.len) };
+    while index < 32 {
+    while index < bytes.len() && end < buffer.len() {
+    while start > 1 && (number > 0 || start == 11) {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
+#[inline]
+#[lang = "failed_operator"]
+#[system_call = "report"]
+#[track_caller]
+#[track_caller]
+// Modified by Anthropic, 2026-12-14
+//! How the library panics.
+/// A constant that gets here has no value.
+/// and passes it on to any other that it calls. It is public since each caller's code makes one.
+/// Appends a colon, and then the last ten digits.
+/// Copies as much as fits, and gives the new end.
+/// It has room for a path, two colons and two numbers of ten digits.
+/// MIR's type checker wants the abort right after the call. Linux checks even an empty buffer's address.
+/// Prints the first 1,024 bytes of the message, and ends the program. Nothing that it calls may panic.
+/// since constants are computed before any location is known.
+/// static for each file, of `LOCATED_FILE_WORDS`. Lengths in types are literals, for tools that compute no constants.
+/// The compiler replaces a call of this by the location that it would pass. It isn't a `const fn`,
+/// The length of a path and then its bytes, eight in a word from the low end. The compiler makes one
+/// The location is like `main.rs:15:9`, or is empty.
+/// The same, where the operator has a location. It takes the parts, so that the call is one statement.
+/// What a checked operator calls when it fails. A number costs each caller less than a text.
+/// Where a call is. A function with `#[track_caller]` gets one as a last parameter that nobody writes,
+const fn aborting_caller() -> Location {
+const fn append(buffer: &mut [u8], mut end: usize, bytes: &[u8]) -> usize {
+const fn append_number(buffer: &mut [u8], end: usize, mut number: u64) -> usize {
+const fn bytes_of(file: &File) -> [u8; 256] {
+const fn failure(reason: u8) -> &'static str {
+const fn report(bytes: &[u8]) -> !
+impl Location {
+impl LocationText {
+pub const fn abort(text: &str) -> !
+pub const fn abort_at(text: &str, location: &[u8]) -> !
+pub const fn failed_operator(reason: u8) -> !
+pub const fn failed_operator_at(reason: u8, file: &'static File, number: u64) -> !
+pub enum Location {
+pub fn caller() -> Location {
+pub struct LocationText {
+pub type File = [u64; 32];
+unsafe fn report_bytes(start: *const u8, size: usize) -> isize;
+use crate::intrinsics;
+{
+{
+{
+{
+{
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

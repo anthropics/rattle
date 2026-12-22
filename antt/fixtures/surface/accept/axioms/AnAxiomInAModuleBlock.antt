@@ -1,23 +1,23 @@
--- expect: accept-with-axioms
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- message: uses -> inside
--- message: out -> inside
--- message: beside ->
--- An axiom may stand in a `mod _` block, whose parameters then lead its type (docs/surface-syntax.md §2.2): inside the block it is
--- written without them, after the block with them. A definition of the same block that does not name it rests on none.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-mod _ (n : ℕ) where
-  axiom inside : Id ℕ n n
 
-  abbrev uses : Id ℕ n n
-  uses = inside
+
 
   abbrev beside : ℕ
+  abbrev uses : Id ℕ n n
+  axiom inside : Id ℕ n n
   beside = suc n
-
+  suc : ℕ → ℕ
+  uses = inside
+  zero : ℕ
+-- An axiom may stand in a `mod _` block, whose parameters then lead its type (docs/surface-syntax.md §2.2): inside the block it is
+-- Copyright 2026 Anthropic PBC
+-- expect: accept-with-axioms
+-- message: beside ->
+-- message: out -> inside
+-- message: uses -> inside
+-- SPDX-License-Identifier: Apache-2.0
+-- written without them, after the block with them. A definition of the same block that does not name it rests on none.
 abbrev out : Id ℕ zero zero
+data ℕ : Type 0 where
+mod _ (n : ℕ) where
 out = inside zero

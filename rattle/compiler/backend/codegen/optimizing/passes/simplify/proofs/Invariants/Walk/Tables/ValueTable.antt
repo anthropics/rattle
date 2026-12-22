@@ -1,57 +1,57 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod ValueTable {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.simplify.crate.given {𝓁} as goal
-from Rattle.simplify.specs.TheConstants use
-    walk-tables-value_table-ENTRIES as ENTRIES, walk-tables-value_table-HALF_LINK as HALF_LINK
-from Rattle.simplify.specs.Walk.Table use Below, Sized
-from Rattle.wide_limits.specs.TheConstants use VALUE_BITS
-from native.List use get_or
-from std.Path use ◌≡◌
 
-abbrev pub walk-tables-value_table-impl-Table-clear :
-    goal.walk-tables-value_table-impl-Table-clear-given {0}
-walk-tables-value_table-impl-Table-clear = record {
-  loop-self = λ now.
+
+
+
+          (0 < now.self.old.nbuckets)
+          × ((x : ℕ) → x < i-at → get_or now.self.old.buckets x 0 ≡ 0)
+          × (i-at ≤ now.self.old.nbuckets)
+          × (now.i-end ≡ now.self.old.nbuckets);
+          × (now.self.old.nbuckets ≤ ENTRIES)
+          × Sized now.self.old
+        λ i-at.
+        λ i-at. Unit;
       (j : ℕ) × (now.self.old.nbuckets ≡ 2 ^ j)
+      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
+      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
+      × (0 < now.self.old.nbuckets);
       × (6 ≤ j)
       × (j ≤ VALUE_BITS)
       × Sized now.self.old
-      × (0 < now.self.old.nbuckets);
-  loop-self-measure = λ now. ENTRIES - now.self.nbuckets;
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at.
-          (0 < now.self.old.nbuckets)
-          × (now.self.old.nbuckets ≤ ENTRIES)
-          × (i-at ≤ now.self.old.nbuckets)
-          × Sized now.self.old
-          × ((x : ℕ) → x < i-at → get_or now.self.old.buckets x 0 ≡ 0)
-          × (now.i-end ≡ now.self.old.nbuckets);
-}
-
-abbrev pub walk-tables-value_table-impl-Table-find_from :
+    goal.walk-tables-value_table-impl-Table-clear-given {0}
     goal.walk-tables-value_table-impl-Table-find_from-given {0}
-walk-tables-value_table-impl-Table-find_from = record {
-  loop-link = λ now. Below now.link now.self.now.nentries;
-  loop-link-measure = λ now. now.link % HALF_LINK;
-}
-
-abbrev pub walk-tables-value_table-impl-Table-first_valid :
     goal.walk-tables-value_table-impl-Table-first_valid-given {0}
-walk-tables-value_table-impl-Table-first_valid = record {
+    goal.walk-tables-value_table-impl-Table-holds-given {0}
+    walk-tables-value_table-ENTRIES as ENTRIES, walk-tables-value_table-HALF_LINK as HALF_LINK
+  loop-i = λ now.
+  loop-i = λ now.
+  loop-link = λ now. Below now.link now.self.now.nentries;
   loop-link = λ now. Below now.link now.self.now.nentries;
   loop-link-measure = λ now. now.link % HALF_LINK;
-}
-
+  loop-link-measure = λ now. now.link % HALF_LINK;
+  loop-self = λ now.
+  loop-self-measure = λ now. ENTRIES - now.self.nbuckets;
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub walk-tables-value_table-impl-Table-clear :
+abbrev pub walk-tables-value_table-impl-Table-find_from :
+abbrev pub walk-tables-value_table-impl-Table-first_valid :
 abbrev pub walk-tables-value_table-impl-Table-holds :
-    goal.walk-tables-value_table-impl-Table-holds-given {0}
+from native.List use get_or
+from Prim.Native.Nat use ℕ, ◌%◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.simplify.specs.TheConstants use
+from Rattle.simplify.specs.Walk.Table use Below, Sized
+from Rattle.wide_limits.specs.TheConstants use VALUE_BITS
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌≡◌
+mod ValueTable {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.simplify.crate.given {𝓁} as goal
+walk-tables-value_table-impl-Table-clear = record {
+walk-tables-value_table-impl-Table-find_from = record {
+walk-tables-value_table-impl-Table-first_valid = record {
 walk-tables-value_table-impl-Table-holds = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial (λ at. now.i-initial ≤ now.i-end → at ≤ now.i-end) now.i
-        λ i-at. Unit;
+}
+}
+}
 }

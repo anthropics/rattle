@@ -1,627 +1,627 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Which of the source's arms each statement is in.
-//!
-//! An `if let`, an `&&` or a guard becomes a *test*, which goes on if it holds and exits a block if not.
-//! So its first arm is the rest of that block, and its second is what follows the block.
 
-ghost {
-  from Rattle.body.specs.Ranges use
-    CanEnter, CanStart, CanWalk, HasPlace, HasPoint, StatementIn, targets_added
-};
-ghost { from Rattle.body.specs.Types.Function use Function };
-ghost {
-  from Rattle.derivation.specs.Handles.Names use
-    AreArms, AreEntries, AreFlows, HasArm, HasEntry, StayArms
-};
-ghost { from Rattle.derivation.specs.Handles.Reader use body_in };
-ghost { from RattleLemmas.Options use IfSome, MatchOption };
-ghost { from native.List use length as vec_len };
 
-use crate::names::subjects::Subjects;
-use crate::names::{joined, push_number};
-use crate::source::Reader;
-use base::{Id, IdVec};
-use body::{Body, Place, Point, Statement};
-use stack::{Machine, Step, run};
 
-#[derive(Clone, Copy)]
-pub(crate) enum Arm {
-    None,
-    /// Of a branch or a switch, counting from 0.
-    Nth(Point, usize),
-    /// Where a test that failed goes on.
-    Failed(Point),
-    /// Of an `await`.
-    Canceled(Point),
-    Unstarted,
-}
 
-impl Arm {
-    fn test(self) -> Option<Point>
-        ensures { (body : Function) → HasArm body self → IfSome result (HasPoint body) }
-    {
-        match self {
-            Arm::Nth(test, _) | Arm::Failed(test) => Some(test),
-            _ => None,
-        }
-    }
 
-    /// The macro whose call its test is in.
-    pub(crate) fn macro_around<'a>(self, source: &Reader<'a>) -> Option<&'a str>
-        requires { HasArm (body_in source.now) self }
-    {
-        source.macro_at(self.test()?)
-    }
-}
 
-#[derive(Clone, Copy)]
-struct Entry {
-    arm: Arm,
-    /// For a block, the first test that exits it.
-    first_test: Option<Point>,
-    /// For the condition of a loop.
-    tested_loop: Option<Point>,
-    /// For a test, the block that it exits.
-    exits: Option<Point>,
-}
 
-#[derive(Drop)]
-pub(crate) struct Arms {
-    entries: IdVec<Point, Entry>,
-    targets: Vec<Point>,
-}
 
-/// A body, from one of its statements on.
-#[derive(Clone, Copy)]
-struct Rest<'a> {
-    source: &'a Reader<'a>,
-    point: Point,
-    end: Point,
-    arm: Arm,
-    before_macro: Arm,
-}
 
-impl<'a> Rest<'a> {
-    fn of(source: &'a Reader<'a>, body: Body, outer: Arm) -> Self
-        ensures source { result.source.now ≡ source.now }
-        ensures body { (result.point.field-0 ≡ body.field-0.start) × (result.end.field-0 ≡ body.field-0.end) }
-        ensures arms { (result.arm ≡ outer) × (result.before_macro ≡ outer) }
-    {
-        Rest {
-            source,
-            point: body.start(),
-            end: body.end(),
-            arm: outer,
-            before_macro: outer,
-        }
-    }
-}
 
-/// The statement at the rest's point waits for one of its bodies.
-#[derive(Clone, Copy)]
-struct Waiting<'a> {
-    rest: Rest<'a>,
-    statement: &'a Statement,
-    next: Point,
-    index: usize,
-}
 
-/// A body gives the arm that its end is in.
-impl<'a> Machine<Rest<'a>> for Arms {
-    ghost { from Rattle.derivation.specs.Handles.Visits use visiting };
-    ghost { from Rattle.stack.specs.Machine use lifted };
 
-    type Frame = Waiting<'a>;
 
-    type Value = Arm;
 
-    ghost contract = { lifted visiting };
 
-    fn start(&mut self, mut rest: Rest<'a>) -> Step<Rest<'a>, Waiting<'a>, Arm> {
-        let source = rest.source;
-        while rest.point != rest.end {
-            let (statement, next) = source.function().step(rest.point, rest.end);
-            if !self.ends_with_call(source, rest.arm) {
-                rest.before_macro = rest.arm;
-            } else if source.macro_at(rest.point).is_none() {
-                rest.arm = rest.before_macro;
-            }
 
-            self.set_arm(source, rest.point, rest.arm);
-            if let Some((body, arm)) = self.enter(source, rest.point, statement, rest.arm) {
-                let waiting = Waiting {
-                    rest,
-                    statement,
-                    next,
-                    index: 0,
-                };
-                return Step::Call(Rest::of(source, body, arm), waiting);
-            }
-            rest.point = next;
-        }
-        Step::Done(rest.arm)
-    }
 
-    fn resume(&mut self, waiting: Waiting<'a>, last: Arm) -> Step<Rest<'a>, Waiting<'a>, Arm> {
-        let (rest, index) = (waiting.rest, waiting.index + 1);
-        let (source, point, statement) = (rest.source, rest.point, waiting.statement);
-        if let Some((body, arm)) = self.nth_arm(source, point, statement, index, rest.arm) {
-            return Step::Call(Rest::of(source, body, arm), Waiting { index, ..waiting });
-        }
-        Step::Tail(Rest {
-            arm: self.leave(source, point, statement, rest.arm, last),
-            point: waiting.next,
-            ..rest
-        })
-    }
-}
 
-impl Arms {
-    pub(crate) fn new(source: &Reader<'_>) -> Self
-        requires { CanStart (body_in source.now) }
-        ensures { AreEntries (body_in source.now) result.entries }
-    {
-        let count = source.function().on_cancel().end().index() as usize;
-        let mut arms = Arms {
-            entries: IdVec::from_vec(vec![
-                Entry {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
                     arm: Arm::None,
-                    first_test: None,
-                    tested_loop: None,
                     exits: None
-                };
-                count
-            ]),
-            targets: Vec::new(),
-        };
-        run(
-            &mut arms,
-            Rest::of(source, source.function().body(), Arm::None),
-        );
-        run(
-            &mut arms,
-            Rest::of(source, source.function().on_cancel(), Arm::Unstarted),
-        );
-        arms
-    }
-
-    pub(crate) fn around(&self, source: &Reader<'_>, point: Point) -> Arm
-        requires entries { AreEntries (body_in source.now) self.now.entries }
-        requires point { HasPoint (body_in source.now) point }
-        ensures { HasArm (body_in source.now) result }
-    {
-        self.entry(source, point).arm
-    }
-
-    pub(crate) fn first_test(&self, source: &Reader<'_>, block: Point) -> Option<Point>
-        requires entries { AreEntries (body_in source.now) self.now.entries }
-        requires block { HasPoint (body_in source.now) block }
-        ensures { IfSome result (HasPoint (body_in source.now)) }
-    {
-        self.entry(source, block).first_test
-    }
-
-    pub(crate) fn tested_loop(&self, source: &Reader<'_>, condition: Point) -> Option<Point>
-        requires entries { AreEntries (body_in source.now) self.now.entries }
-        requires condition { HasPoint (body_in source.now) condition }
-        ensures { IfSome result (HasPoint (body_in source.now)) }
-    {
-        self.entry(source, condition).tested_loop
-    }
-
-    fn set_arm(&mut self, source: &Reader<'_>, point: Point, arm: Arm)
-        requires arms { AreArms (body_in source.now) self.old }
-        requires point { HasPoint (body_in source.now) point }
-        requires value { HasArm (body_in source.now) arm }
-        ensures { StayArms (body_in source.now) self.old self.new }
-    {
-        let entry = Entry {
-            arm,
-            ..self.entry(source, point)
-        };
-        self.set(source, point, entry);
-    }
-
-    fn set_first_test(&mut self, source: &Reader<'_>, point: Point, test: Point)
-        requires arms { AreArms (body_in source.now) self.old }
-        requires point { HasPoint (body_in source.now) point }
-        requires value { HasPoint (body_in source.now) test }
-        ensures { StayArms (body_in source.now) self.old self.new }
-    {
-        let entry = Entry {
-            first_test: Some(test),
-            ..self.entry(source, point)
-        };
-        self.set(source, point, entry);
-    }
-
-    fn set_tested_loop(&mut self, source: &Reader<'_>, point: Point, its_loop: Point)
-        requires arms { AreArms (body_in source.now) self.old }
-        requires point { HasPoint (body_in source.now) point }
-        requires value { HasPoint (body_in source.now) its_loop }
-        ensures { StayArms (body_in source.now) self.old self.new }
-    {
-        let entry = Entry {
-            tested_loop: Some(its_loop),
-            ..self.entry(source, point)
-        };
-        self.set(source, point, entry);
-    }
-
-    fn set_exits(&mut self, source: &Reader<'_>, point: Point, target: Point)
-        requires arms { AreArms (body_in source.now) self.old }
-        requires point { HasPoint (body_in source.now) point }
-        requires value { HasPoint (body_in source.now) target }
-        ensures { StayArms (body_in source.now) self.old self.new }
-    {
-        let entry = Entry {
-            exits: Some(target),
-            ..self.entry(source, point)
-        };
-        self.set(source, point, entry);
-    }
-
-    #[inline]
-    fn entry(&self, _source: &Reader<'_>, point: Point) -> Entry
-        requires entries { AreEntries (body_in _source.now) self.now.entries }
-        requires point { HasPoint (body_in _source.now) point }
-        ensures { HasEntry (body_in _source.now) result }
-    {
-        *self.entries.at(Id::new(point.index()))
-    }
-
-    fn set(&mut self, _source: &Reader<'_>, point: Point, entry: Entry)
-        requires arms { AreArms (body_in _source.now) self.old }
-        requires point { HasPoint (body_in _source.now) point }
-        requires entry { HasEntry (body_in _source.now) entry }
-        ensures { StayArms (body_in _source.now) self.old self.new }
-    {
-        *self.entries.at_mut(Id::new(point.index())) = entry;
-    }
-
-    /// A macro's own `let else` names nothing after the call, but a macro that is the caller's condition does.
-    fn ends_with_call(&self, source: &Reader<'_>, arm: Arm) -> bool
-        requires entries { AreEntries (body_in source.now) self.now.entries }
-        requires arm { HasArm (body_in source.now) arm }
-    {
-        let Some(test) = arm.test() else {
-            return false;
-        };
-        let whole = self.entry(source, test).exits.unwrap_or(test);
-        source.macro_at(whole).is_some()
-    }
-
-    /// Gives a statement's first body, and the arm that it begins in.
-    fn enter(
-        &mut self,
-        source: &Reader<'_>,
-        point: Point,
-        statement: &Statement,
-        outer: Arm,
-    ) -> Option<(Body, Arm)>
-        requires arms { AreArms (body_in source.now) self.old }
-        requires point { HasPoint (body_in source.now) point }
-        requires has { StatementIn (body_in source.now) statement.now }
-        requires enters { CanEnter (body_in source.now) (vec_len self.old.targets) statement.now }
-        requires outer { HasArm (body_in source.now) outer }
-        ensures arms { AreArms (body_in source.now) self.new }
-        ensures inner {
-            MatchOption result (vec_len self.new.targets ≡ vec_len self.old.targets) λ it.
-              (vec_len self.new.targets ≡ vec_len self.old.targets + targets_added statement.now)
-              × CanWalk (body_in source.now) (vec_len self.new.targets) it.0
-              × HasArm (body_in source.now) it.1
-        }
-    {
-        match *statement {
-            Statement::Scope(_, body) => Some((body, outer)),
-            Statement::Branch(..) | Statement::Switch(..) => self.nth_arm(
-                source, point, statement, 0, outer,
-            ),
-            Statement::Block(body) => {
-                self.targets.push(point);
-                Some((body, outer))
-            }
-            Statement::Loop(body) => {
-                if let Some(condition) = self.condition_of(source, point, body) {
+                    first_test: None,
+                    index: 0,
+                    next,
+                    None
+                    None => String::from("in_default"),
+                    rest,
+                    return Arm::Failed(test);
+                    return last;
+                    return outer;
+                    self.set_first_test(source, target, point);
                     self.set_tested_loop(source, condition, point);
-                }
+                    Some(body.start())
+                    Some(key) => key_name(source, place, key as u64),
+                    statement,
+                    tested_loop: None,
+                "else",
+                "in_err",
+                "in_ok",
+                "then",
+                && !source.is_inside_operator(point)
+                &self.test_name(source, point, condition),
+                &self.test_name(source, point, condition),
+                *source.function().statement(body.start()),
+                // The block of an `||` ends with its last test.
+                Arm::Nth(point, 0)
+                count
+                Entry {
+                if !is_for_tests(source, target) {
+                if let Some(condition) = self.condition_of(source, point, body) {
+                if let Some(test) = self.first_test(source, point) {
+                if matches!(
+                if matches!(last, Arm::Nth(..)) && is_for_tests(source, point) {
+                inner.start()
+                last = Some(point);
+                let target = self.target(source, depth);
+                let waiting = Waiting {
+                None => match source.only_unlisted(place, source.function().arms(arms)) {
+                place, arms, position,
+                rest.arm = rest.before_macro;
+                rest.before_macro = rest.arm;
+                return self.leave_arms(source, point, statement, outer);
+                return Step::Call(Rest::of(source, body, arm), waiting);
+                self.of_question(source, place),
+                self.of_question(source, place),
+                self.set_exits(source, point, target);
+                self.targets.pop();
+                self.targets.pop();
+                self.targets.push(point);
                 self.targets.push(point);
                 Some((body, outer))
-            }
-            Statement::Await(_, on_cancel) => Some((on_cancel, Arm::Canceled(point))),
-            _ => None,
-        }
-    }
-
-    fn nth_arm(
-        &self,
-        source: &Reader<'_>,
-        point: Point,
-        statement: &Statement,
-        index: usize,
-        outer: Arm,
-    ) -> Option<(Body, Arm)>
-        requires entries { AreEntries (body_in source.now) self.now.entries }
-        requires point { HasPoint (body_in source.now) point }
-        requires has { StatementIn (body_in source.now) statement.now }
-        requires outer { HasArm (body_in source.now) outer }
-        ensures arm {
-            IfSome result λ it. HasArm (body_in source.now) it.1 × (targets_added statement.now ≡ 0)
-        }
-        ensures index { IfSome result λ _. index ≤ 4294967295 }
-        ensures body {
-            (targets : ℕ)
-            → CanEnter (body_in source.now) targets statement.now
-            → IfSome result λ it. CanWalk (body_in source.now) targets it.0
-        }
-    {
-        let body = arm_body(source, statement, index)?;
-        if self.tested_loop(source, point).is_some() {
-            Some((body, outer))
-        } else {
-            Some((body, Arm::Nth(point, index)))
-        }
-    }
-
-    /// Gives the arm that a statement's end is in. Its last body ends in `last`.
-    fn leave(
-        &mut self,
-        source: &Reader<'_>,
-        point: Point,
-        statement: &Statement,
-        outer: Arm,
-        last: Arm,
-    ) -> Arm
-        requires arms { AreArms (body_in source.now) self.old }
-        requires point { HasPoint (body_in source.now) point }
-        requires has { StatementIn (body_in source.now) statement.now }
-        requires own { targets_added statement.now ≤ vec_len self.old.targets }
-        requires enters {
-            CanEnter
+                Some((body, outer))
+                Some(key) => key_name(source, place, key),
+                Some(listed.get(index)?.body())
+                Some(otherwise)
+                source, point, statement, 0, outer,
+                source.function().end_of(point)
+                Statement::Loop(_)
+                }
+                }
+                }
+                }
+                }
+                } else if self.first_test(source, target).is_none() {
+                } else {
+                },
+                };
+                };
               (body_in source.now)
+              (vec_len self.new.targets ≡ vec_len self.old.targets + targets_added statement.now)
               (vec_len self.old.targets - targets_added statement.now)
               statement.now
-        }
-        requires outer { HasArm (body_in source.now) outer }
-        requires last { HasArm (body_in source.now) last }
-        ensures arms { AreArms (body_in source.now) self.new }
-        ensures targets {
-            vec_len self.new.targets + targets_added statement.now ≡ vec_len self.old.targets
-        }
-        ensures arm { HasArm (body_in source.now) result }
-    {
-        match *statement {
-            Statement::Scope(..) => return last,
-            Statement::Branch(..) | Statement::Switch(..) => {
-                return self.leave_arms(source, point, statement, outer);
-            }
-            Statement::Block(_) => {
-                self.targets.pop();
-                if let Some(test) = self.first_test(source, point) {
-                    return Arm::Failed(test);
-                }
-                // The block of an `||` ends with its last test.
-                if matches!(last, Arm::Nth(..)) && is_for_tests(source, point) {
-                    return last;
-                }
-            }
-            Statement::Loop(_) => {
-                self.targets.pop();
-            }
+              × CanWalk (body_in source.now) (vec_len self.new.targets) it.0
+              × HasArm (body_in source.now) it.1
+            &mut arms,
+            &mut arms,
+            (Statement::Branch(condition, ..), _) => joined(
+            (Statement::Branch(condition, ..), Some(0)) => joined(
+            (Statement::Switch(place, ..), _) if source.site_name(point) == "?" => joined(
+            (Statement::Switch(place, ..), None) => joined("else", self.of_place(source, place)),
+            (Statement::Switch(place, ..), Some(0)) if source.site_name(point) == "?" => joined(
+            (Statement::Switch(place, arms, _), Some(position)) => match source.first_key(
+            (targets : ℕ)
+            ) {
+            ) {
+            ),
+            ),
+            ),
+            ),
+            ),
+            ..rest
+            ..self.entry(source, point)
+            ..self.entry(source, point)
+            ..self.entry(source, point)
+            ..self.entry(source, point)
+            ]),
+            _ => None,
+            _ => None,
+            _ => outer,
+            _ => String::new(),
             _ => {}
-        }
-        outer
-    }
-
-    fn leave_arms(
-        &mut self,
-        source: &Reader<'_>,
-        point: Point,
-        statement: &Statement,
-        outer: Arm,
-    ) -> Arm
-        requires arms { AreArms (body_in source.now) self.old }
-        requires point { HasPoint (body_in source.now) point }
-        requires has { StatementIn (body_in source.now) statement.now }
-        requires enters { CanEnter (body_in source.now) (vec_len self.old.targets) statement.now }
-        requires outer { HasArm (body_in source.now) outer }
-        ensures arms { StayArms (body_in source.now) self.old self.new }
-        ensures arm { HasArm (body_in source.now) result }
-    {
-        let (Some(first), Some(second), None) = (
+            arm,
+            arm: outer,
+            arm: self.leave(source, point, statement, rest.arm, last),
+            Arm::Canceled(point) => return self.statement_name(source, point),
+            Arm::Failed(point) => (point, None),
+            Arm::None => return String::new(),
+            Arm::Nth(point, index) => (point, Some(index)),
+            Arm::Nth(test, _) | Arm::Failed(test) => Some(test),
+            Arm::Unstarted => return String::from("unstarted"),
             arm_body(source, statement, 0),
             arm_body(source, statement, 1),
             arm_body(source, statement, 2),
-        ) else {
+            before_macro: outer,
+            CanEnter
+            end: body.end(),
+            entries: IdVec::from_vec(vec![
+            exits: Some(target),
+            first_test: Some(test),
+            if !self.ends_with_call(source, rest.arm) {
+            if index == listed.len() {
+            if let Some((body, arm)) = self.enter(source, rest.point, statement, rest.arm) {
+            if matches!(statement, Statement::Branch(..) | Statement::Switch(..))
+            IfSome result λ it. HasArm (body_in source.now) it.1 × (targets_added statement.now ≡ 0)
+            let (statement, next) = source.function().step(rest.point, rest.end);
+            let listed = source.function().arms(arms);
+            let statement = *source.function().statement(point);
+            MatchOption result (vec_len self.new.targets ≡ vec_len self.old.targets) λ it.
+            point = if let Statement::Scope(_, inner) = statement {
+            point: body.start(),
+            point: waiting.next,
+            rest.point = next;
+            Rest::of(source, source.function().body(), Arm::None),
+            Rest::of(source, source.function().on_cancel(), Arm::Unstarted),
+            return *statement;
+            return false;
+            return None;
             return outer;
-        };
-        if self.tested_loop(source, point).is_some()
+            return outer;
+            return Step::Call(Rest::of(source, body, arm), Waiting { index, ..waiting });
+            self.set_arm(source, rest.point, rest.arm);
+            Some((body, Arm::Nth(point, index)))
+            Some((body, outer))
+            source,
+            Statement::Await(_, on_cancel) => Some((on_cancel, Arm::Canceled(point))),
+            Statement::Block(_) => {
+            Statement::Block(body) => {
+            Statement::Branch(..) | Statement::Switch(..) => self.nth_arm(
+            Statement::Branch(..) | Statement::Switch(..) => {
+            Statement::Exit(depth) => {
+            Statement::Loop(_) => {
+            Statement::Loop(body) => {
+            Statement::Scope(..) => return last,
+            Statement::Scope(_, body) => Some((body, outer)),
+            Statement::Unreachable => Arm::Nth(point, 0),
+            targets: Vec::new(),
+            tested_loop: Some(its_loop),
+            vec_len self.new.targets + targets_added statement.now ≡ vec_len self.old.targets
+            {
+            {
             || !first.is_empty()
             || second.start() == second.end()
-        {
-            return outer;
-        }
-
-        match last_statement(source, second) {
-            Statement::Exit(depth) => {
-                let target = self.target(source, depth);
-                if !is_for_tests(source, target) {
-                    return outer;
-                } else if self.first_test(source, target).is_none() {
-                    self.set_first_test(source, target, point);
-                }
-                self.set_exits(source, point, target);
-                Arm::Nth(point, 0)
             }
-            Statement::Unreachable => Arm::Nth(point, 0),
-            _ => outer,
-        }
-    }
-
-    fn target(&self, _source: &Reader<'_>, depth: u32) -> Point
-        requires arms { AreArms (body_in _source.now) self.now }
-        requires depth { depth < vec_len self.now.targets }
-        ensures { HasPoint (body_in _source.now) result }
-    {
-        self.targets[self.targets.len() - 1 - depth as usize]
-    }
-
-    /// The body of a `while` or a `for` is one branch or switch, unless its condition has several tests.
-    fn condition_of(&self, source: &Reader<'_>, its_loop: Point, body: Body) -> Option<Point>
-        requires arms { AreArms (body_in source.now) self.now }
-        requires its_loop { HasPoint (body_in source.now) its_loop }
-        ensures { IfSome result (HasPoint (body_in source.now)) }
-    {
-        let keyword = source.site_name(*self.targets.last()?);
-        if keyword != "while" && keyword != "for" {
-            return None;
-        }
-
-        let (mut point, mut last) = (body.start(), None);
-        while point.index() < source.function().end_of(its_loop).index() {
-            let statement = *source.function().statement(point);
-            if matches!(statement, Statement::Branch(..) | Statement::Switch(..))
-                && !source.is_inside_operator(point)
-            {
-                last = Some(point);
             }
-            point = if let Statement::Scope(_, inner) = statement {
-                inner.start()
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            } else if source.macro_at(rest.point).is_none() {
             } else {
-                source.function().end_of(point)
+            } else {
+            },
             };
-        }
-        last
-    }
-}
-
-/// The loop that a block is the end of.
-pub(crate) fn loop_in(source: &Reader<'_>, block: Point) -> Option<Point>
-    requires { HasPoint (body_in source.now) block }
-    ensures { IfSome result (HasPoint (body_in source.now)) }
-{
-    match *source.function().statement(block) {
-        Statement::Block(body) if body.start() != body.end() && source.label_at(block).is_none() =>
-            {
-                if matches!(
-                *source.function().statement(body.start()),
-                Statement::Loop(_)
-            ) {
-                    Some(body.start())
-                } else {
-                    None
-                }
-            }
-        _ => None,
-    }
-}
-
-/// Of a branch or a switch, whose `otherwise` is last.
-fn arm_body(source: &Reader<'_>, statement: &Statement, index: usize) -> Option<Body>
-    requires { StatementIn (body_in source.now) statement.now }
-    ensures arm { IfSome result λ _. targets_added statement.now ≡ 0 }
-    ensures index { IfSome result λ _. index ≤ 4294967295 }
-    ensures body {
+            → CanEnter (body_in source.now) targets statement.now
+            → IfSome result λ it. CanWalk (body_in source.now) targets it.0
+        && loop_in(source, target).is_none()
+        && source.label_at(target).is_none()
+        &mut self,
+        &mut self,
+        &mut self,
+        &self,
         (targets : ℕ)
-        → CanEnter (body_in source.now) targets statement.now
-        → IfSome result (CanWalk (body_in source.now) targets)
-    }
-{
-    match *statement {
+        (targets : ℕ)
+        ) else {
+        );
+        );
+        *self.entries.at(Id::new(point.index()))
+        *self.entries.at_mut(Id::new(point.index())) = entry;
+        _ => None,
+        _ => None,
+        arms
+        ensures arm {
+        ensures arm { HasArm (body_in source.now) result }
+        ensures arm { HasArm (body_in source.now) result }
+        ensures arms { (result.arm ≡ outer) × (result.before_macro ≡ outer) }
+        ensures arms { AreArms (body_in source.now) self.new }
+        ensures arms { AreArms (body_in source.now) self.new }
+        ensures arms { StayArms (body_in source.now) self.old self.new }
+        ensures body {
+        ensures body { (result.point.field-0 ≡ body.field-0.start) × (result.end.field-0 ≡ body.field-0.end) }
+        ensures index { IfSome result λ _. index ≤ 4294967295 }
+        ensures inner {
+        ensures source { result.source.now ≡ source.now }
+        ensures targets {
+        ensures { (body : Function) → HasArm body self → IfSome result (HasPoint body) }
+        ensures { AreEntries (body_in source.now) result.entries }
+        ensures { HasArm (body_in source.now) result }
+        ensures { HasEntry (body_in _source.now) result }
+        ensures { HasPoint (body_in _source.now) result }
+        ensures { IfSome result (HasPoint (body_in source.now)) }
+        ensures { IfSome result (HasPoint (body_in source.now)) }
+        ensures { IfSome result (HasPoint (body_in source.now)) }
+        ensures { StayArms (body_in _source.now) self.old self.new }
+        ensures { StayArms (body_in source.now) self.old self.new }
+        ensures { StayArms (body_in source.now) self.old self.new }
+        ensures { StayArms (body_in source.now) self.old self.new }
+        ensures { StayArms (body_in source.now) self.old self.new }
+        if keyword != "while" && keyword != "for" {
+        if let Some((body, arm)) = self.nth_arm(source, point, statement, index, rest.arm) {
+        if next == body.end() {
+        if self.tested_loop(source, point).is_some()
+        if self.tested_loop(source, point).is_some() {
+        index: usize,
+        last
+        last: Arm,
+        let (mut point, mut last) = (body.start(), None);
+        let (point, index) = match arm {
+        let (rest, index) = (waiting.rest, waiting.index + 1);
+        let (Some(first), Some(second), None) = (
+        let (source, point, statement) = (rest.source, rest.point, waiting.statement);
+        let (statement, next) = source.function().step(point, body.end());
+        let body = arm_body(source, statement, index)?;
+        let count = source.function().on_cancel().end().index() as usize;
+        let entry = Entry {
+        let entry = Entry {
+        let entry = Entry {
+        let entry = Entry {
+        let keyword = source.site_name(*self.targets.last()?);
+        let mut arms = Arms {
+        let Some(test) = arm.test() else {
+        let source = rest.source;
+        let whole = self.entry(source, test).exits.unwrap_or(test);
+        match (source.statement(point), index) {
+        match *statement {
+        match *statement {
+        match last_statement(source, second) {
+        match self {
+        outer
+        outer: Arm,
+        outer: Arm,
+        outer: Arm,
+        outer: Arm,
+        point = next;
+        point: Point,
+        point: Point,
+        point: Point,
+        point: Point,
+        requires arm { HasArm (body_in source.now) arm }
+        requires arm { HasArm (body_in source.now) arm }
+        requires arms { AreArms (body_in _source.now) self.now }
+        requires arms { AreArms (body_in _source.now) self.old }
+        requires arms { AreArms (body_in source.now) self.now }
+        requires arms { AreArms (body_in source.now) self.old }
+        requires arms { AreArms (body_in source.now) self.old }
+        requires arms { AreArms (body_in source.now) self.old }
+        requires arms { AreArms (body_in source.now) self.old }
+        requires arms { AreArms (body_in source.now) self.old }
+        requires arms { AreArms (body_in source.now) self.old }
+        requires arms { AreArms (body_in source.now) self.old }
+        requires block { HasPoint (body_in source.now) block }
+        requires condition { HasPoint (body_in source.now) condition }
+        requires depth { depth < vec_len self.now.targets }
+        requires enters {
+        requires enters { CanEnter (body_in source.now) (vec_len self.old.targets) statement.now }
+        requires enters { CanEnter (body_in source.now) (vec_len self.old.targets) statement.now }
+        requires entries { AreEntries (body_in _source.now) self.now.entries }
+        requires entries { AreEntries (body_in source.now) self.now.entries }
+        requires entries { AreEntries (body_in source.now) self.now.entries }
+        requires entries { AreEntries (body_in source.now) self.now.entries }
+        requires entries { AreEntries (body_in source.now) self.now.entries }
+        requires entries { AreEntries (body_in source.now) self.now.entries }
+        requires entry { HasEntry (body_in _source.now) entry }
+        requires fits { AreFlows (body_in source.now) self.now.flows }
+        requires has { StatementIn (body_in source.now) statement.now }
+        requires has { StatementIn (body_in source.now) statement.now }
+        requires has { StatementIn (body_in source.now) statement.now }
+        requires has { StatementIn (body_in source.now) statement.now }
+        requires its_loop { HasPoint (body_in source.now) its_loop }
+        requires last { HasArm (body_in source.now) last }
+        requires outer { HasArm (body_in source.now) outer }
+        requires outer { HasArm (body_in source.now) outer }
+        requires outer { HasArm (body_in source.now) outer }
+        requires outer { HasArm (body_in source.now) outer }
+        requires own { targets_added statement.now ≤ vec_len self.old.targets }
+        requires point { HasPoint (body_in _source.now) point }
+        requires point { HasPoint (body_in _source.now) point }
+        requires point { HasPoint (body_in source.now) point }
+        requires point { HasPoint (body_in source.now) point }
+        requires point { HasPoint (body_in source.now) point }
+        requires point { HasPoint (body_in source.now) point }
+        requires point { HasPoint (body_in source.now) point }
+        requires point { HasPoint (body_in source.now) point }
+        requires point { HasPoint (body_in source.now) point }
+        requires point { HasPoint (body_in source.now) point }
+        requires point { HasPoint (body_in source.now) point }
+        requires value { HasArm (body_in source.now) arm }
+        requires value { HasPoint (body_in source.now) its_loop }
+        requires value { HasPoint (body_in source.now) target }
+        requires value { HasPoint (body_in source.now) test }
+        requires { CanStart (body_in source.now) }
+        requires { HasArm (body_in source.now) self }
+        Rest {
+        return joined("in", variant.name());
+        run(
+        run(
+        self.entry(source, block).first_test
+        self.entry(source, condition).tested_loop
+        self.entry(source, point).arm
+        self.set(source, point, entry);
+        self.set(source, point, entry);
+        self.set(source, point, entry);
+        self.set(source, point, entry);
+        self.targets[self.targets.len() - 1 - depth as usize]
+        source.macro_at(self.test()?)
+        source.macro_at(whole).is_some()
+        source: &Reader<'_>,
+        source: &Reader<'_>,
+        source: &Reader<'_>,
+        source: &Reader<'_>,
+        statement: &Statement,
+        statement: &Statement,
+        statement: &Statement,
+        statement: &Statement,
+        Statement::Block(body) if body.start() != body.end() && source.label_at(block).is_none() =>
         Statement::Branch(_, on_true, on_false) => [on_true, on_false].get(index).copied(),
         Statement::Switch(_, arms, otherwise) => {
-            let listed = source.function().arms(arms);
-            if index == listed.len() {
-                Some(otherwise)
-            } else {
-                Some(listed.get(index)?.body())
-            }
+        Step::Done(rest.arm)
+        Step::Tail(Rest {
+        while point.index() < source.function().end_of(its_loop).index() {
+        while rest.point != rest.end {
+        {
         }
-        _ => None,
-    }
-}
-
-fn last_statement(source: &Reader<'_>, body: Body) -> Statement
-    requires some { ¬ (body.field-0.start ≡ body.field-0.end) }
-    requires walks { (targets : ℕ) × CanWalk (body_in source.now) targets body }
-    ensures {
-        (targets : ℕ)
-        → CanWalk (body_in source.now) targets body
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        })
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
         → CanEnter (body_in source.now) targets result
-    }
-{
+        → CanEnter (body_in source.now) targets statement.now
+        → CanWalk (body_in source.now) targets body
+        → IfSome result (CanWalk (body_in source.now) targets)
+    #[inline]
+    ) -> Arm
+    ) -> Arm
+    ) -> Option<(Body, Arm)>
+    ) -> Option<(Body, Arm)>
+    /// A macro's own `let else` names nothing after the call, but a macro that is the caller's condition does.
+    /// For a block, the first test that exits it.
+    /// For a test, the block that it exits.
+    /// For the condition of a loop.
+    /// Gives a statement's first body, and the arm that it begins in.
+    /// Gives the arm that a statement's end is in. Its last body ends in `last`.
+    /// Of a branch or a switch, counting from 0.
+    /// Of an `await`.
+    /// The body of a `while` or a `for` is one branch or switch, unless its condition has several tests.
+    /// The macro whose call its test is in.
+    /// Where a test that failed goes on.
+    AreArms, AreEntries, AreFlows, HasArm, HasEntry, StayArms
+    arm: Arm,
+    arm: Arm,
+    before_macro: Arm,
+    Canceled(Point),
+    CanEnter, CanStart, CanWalk, HasPlace, HasPoint, StatementIn, targets_added
+    end: Point,
+    ensures arm { IfSome result λ _. targets_added statement.now ≡ 0 }
+    ensures body {
+    ensures index { IfSome result λ _. index ≤ 4294967295 }
+    ensures {
+    ensures { IfSome result (HasPoint (body_in source.now)) }
+    entries: IdVec<Point, Entry>,
+    exits: Option<Point>,
+    Failed(Point),
+    first_test: Option<Point>,
+    fn condition_of(&self, source: &Reader<'_>, its_loop: Point, body: Body) -> Option<Point>
+    fn ends_with_call(&self, source: &Reader<'_>, arm: Arm) -> bool
+    fn enter(
+    fn entry(&self, _source: &Reader<'_>, point: Point) -> Entry
+    fn leave(
+    fn leave_arms(
+    fn nth_arm(
+    fn of(source: &'a Reader<'a>, body: Body, outer: Arm) -> Self
+    fn resume(&mut self, waiting: Waiting<'a>, last: Arm) -> Step<Rest<'a>, Waiting<'a>, Arm> {
+    fn set(&mut self, _source: &Reader<'_>, point: Point, entry: Entry)
+    fn set_arm(&mut self, source: &Reader<'_>, point: Point, arm: Arm)
+    fn set_exits(&mut self, source: &Reader<'_>, point: Point, target: Point)
+    fn set_first_test(&mut self, source: &Reader<'_>, point: Point, test: Point)
+    fn set_tested_loop(&mut self, source: &Reader<'_>, point: Point, its_loop: Point)
+    fn start(&mut self, mut rest: Rest<'a>) -> Step<Rest<'a>, Waiting<'a>, Arm> {
+    fn target(&self, _source: &Reader<'_>, depth: u32) -> Point
+    fn test(self) -> Option<Point>
+    ghost contract = { lifted visiting };
+    ghost { from Rattle.derivation.specs.Handles.Visits use visiting };
+    ghost { from Rattle.stack.specs.Machine use lifted };
+    if let Some(variant) = source.variant_of(place, key as usize) {
+    index: usize,
+    let mut name = String::from("in_");
     let mut point = body.start();
     loop {
-        let (statement, next) = source.function().step(point, body.end());
-        if next == body.end() {
-            return *statement;
-        }
-        point = next;
-    }
-}
-
-fn is_for_tests(source: &Reader<'_>, target: Point) -> bool
-    requires { HasPoint (body_in source.now) target }
-{
+    match *source.function().statement(block) {
+    match *statement {
     matches!(*source.function().statement(target), Statement::Block(_))
-        && source.label_at(target).is_none()
-        && loop_in(source, target).is_none()
-}
-
-impl Subjects {
-    pub(crate) fn arm_name(&self, source: &Reader<'_>, arm: Arm) -> String
-        requires fits { AreFlows (body_in source.now) self.now.flows }
-        requires arm { HasArm (body_in source.now) arm }
-    {
-        let (point, index) = match arm {
-            Arm::None => return String::new(),
-            Arm::Unstarted => return String::from("unstarted"),
-            Arm::Canceled(point) => return self.statement_name(source, point),
-            Arm::Nth(point, index) => (point, Some(index)),
-            Arm::Failed(point) => (point, None),
-        };
-
-        match (source.statement(point), index) {
-            (Statement::Branch(condition, ..), Some(0)) => joined(
-                "then",
-                &self.test_name(source, point, condition),
-            ),
-            (Statement::Branch(condition, ..), _) => joined(
-                "else",
-                &self.test_name(source, point, condition),
-            ),
-            (Statement::Switch(place, ..), None) => joined("else", self.of_place(source, place)),
-            (Statement::Switch(place, ..), Some(0)) if source.site_name(point) == "?" => joined(
-                "in_ok",
-                self.of_question(source, place),
-            ),
-            (Statement::Switch(place, ..), _) if source.site_name(point) == "?" => joined(
-                "in_err",
-                self.of_question(source, place),
-            ),
-            (Statement::Switch(place, arms, _), Some(position)) => match source.first_key(
-                place, arms, position,
-            ) {
-                Some(key) => key_name(source, place, key),
-                None => match source.only_unlisted(place, source.function().arms(arms)) {
-                    Some(key) => key_name(source, place, key as u64),
-                    None => String::from("in_default"),
-                },
-            },
-            _ => String::new(),
-        }
-    }
-}
-
-fn key_name(source: &Reader<'_>, place: Place, key: u64) -> String
-    requires { HasPlace (body_in source.now) place }
-{
-    if let Some(variant) = source.variant_of(place, key as usize) {
-        return joined("in", variant.name());
-    }
-    let mut name = String::from("in_");
-    push_number(&mut name, key);
     name
+    next: Point,
+    None,
+    Nth(Point, usize),
+    point: Point,
+    pub(crate) fn arm_name(&self, source: &Reader<'_>, arm: Arm) -> String
+    pub(crate) fn around(&self, source: &Reader<'_>, point: Point) -> Arm
+    pub(crate) fn first_test(&self, source: &Reader<'_>, block: Point) -> Option<Point>
+    pub(crate) fn macro_around<'a>(self, source: &Reader<'a>) -> Option<&'a str>
+    pub(crate) fn new(source: &Reader<'_>) -> Self
+    pub(crate) fn tested_loop(&self, source: &Reader<'_>, condition: Point) -> Option<Point>
+    push_number(&mut name, key);
+    requires some { ¬ (body.field-0.start ≡ body.field-0.end) }
+    requires walks { (targets : ℕ) × CanWalk (body_in source.now) targets body }
+    requires { HasPlace (body_in source.now) place }
+    requires { HasPoint (body_in source.now) block }
+    requires { HasPoint (body_in source.now) target }
+    requires { StatementIn (body_in source.now) statement.now }
+    rest: Rest<'a>,
+    source: &'a Reader<'a>,
+    statement: &'a Statement,
+    targets: Vec<Point>,
+    tested_loop: Option<Point>,
+    type Frame = Waiting<'a>;
+    type Value = Arm;
+    Unstarted,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.body.specs.Ranges use
+  from Rattle.derivation.specs.Handles.Names use
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//!
+//! An `if let`, an `&&` or a guard becomes a *test*, which goes on if it holds and exits a block if not.
+//! So its first arm is the rest of that block, and its second is what follows the block.
+//! Which of the source's arms each statement is in.
+/// A body gives the arm that its end is in.
+/// A body, from one of its statements on.
+/// Of a branch or a switch, whose `otherwise` is last.
+/// The loop that a block is the end of.
+/// The statement at the rest's point waits for one of its bodies.
+fn arm_body(source: &Reader<'_>, statement: &Statement, index: usize) -> Option<Body>
+fn is_for_tests(source: &Reader<'_>, target: Point) -> bool
+fn key_name(source: &Reader<'_>, place: Place, key: u64) -> String
+fn last_statement(source: &Reader<'_>, body: Body) -> Statement
+ghost {
+ghost {
+ghost { from native.List use length as vec_len };
+ghost { from Rattle.body.specs.Types.Function use Function };
+ghost { from Rattle.derivation.specs.Handles.Reader use body_in };
+ghost { from RattleLemmas.Options use IfSome, MatchOption };
+impl Arm {
+impl Arms {
+impl Subjects {
+impl<'a> Machine<Rest<'a>> for Arms {
+impl<'a> Rest<'a> {
+pub(crate) enum Arm {
+pub(crate) fn loop_in(source: &Reader<'_>, block: Point) -> Option<Point>
+pub(crate) struct Arms {
+struct Entry {
+struct Rest<'a> {
+struct Waiting<'a> {
+use base::{Id, IdVec};
+use body::{Body, Place, Point, Statement};
+use crate::names::subjects::Subjects;
+use crate::names::{joined, push_number};
+use crate::source::Reader;
+use stack::{Machine, Step, run};
+{
+{
+{
+{
+{
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};

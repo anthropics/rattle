@@ -1,8 +1,119 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        ((it.is_direct ≡ true) × IsDirect source.declarations definitions it f)
+        → AreInstances source instances
+        → HasCalled source.declarations called instances
+        → IsVersion source instances from.callee f
+        ⊎ ((it.is_direct ≡ false) × (f ≡ function_of it.shown.item))
+      (f : Function) : Type 1 where
+      has_thunk ≡ true
+      → (choices.tables.has_thunk id ≡ true → has_thunk ≡ true)
+      → (tables : Tables.Choices) → tables.needs (function_item id) ≡ some needs
+      → (tables.has_thunk id ≡ true) × (tables.has_descriptor id ≡ true)
+      → choices.tables.needs (function_item id) ≡ some needs
+      → Every (IsVersionItem source share.called definitions) share.versions
+      → HasCodeFor program whole it.shown.id f it.has_thunk
+      → HoldsFunction program choices whole id
+      → IsPartOf definitions whole
+      → program.declarations ≡ declarations
+      → program.functions it.shown.id ≡ some f
+      → Suits share.limits share.sources share.declarations source
+      → tables.has_globals (function_item id) ≡ false
+      → Tables.HoldsRecipe program tables whole (function_item id)
+    (f : Function) : Type 1 where
+    (generic : ℕ) : Type 0 where
+    (has_thunk : Bool) : Type 1 where
+    (id : FunctionId) (arguments : List GenericArg)
+    (source : Program) : Type 0 where
+    -- Otherwise the link looks for its code among that of the unchanged functions.
+    Every (λ (it : Entry). instances it.0 ≡ described declarations (function_of it.1)) called
+    pub code :
+    pub f : Function
+    pub from : HasOrigin source.declarations shown.id description origin
+    pub is_bound : IsBoundBy (function_of shown.item) f
+    pub is_version : (instances : Instances)
+    pub sleeps_apart : sleeps_apart f ≡ true
+    pub stands : Stands it.shown it.description it.origin f
+    → ¬ IsIn (FunctionRef.function id arguments) (body_names f.body)
+  -- `f` is the new function, which may have no written form.
+  -- Its MIR, or only a summary if it was compiled directly.
+  -- The instances that the versions may call, each with its description.
+  -- What was read.
+  pub are_linked : IsPartOf definitions whole
+  pub called : List Entry
+  pub callee : Callee
+  pub declarations : Declared
+  pub definitions : List Definition
+  pub description : Maybe Written-Function  -- of the callee that an instance stands for
+  pub descriptor : has_thunk ≡ true → DefinesDescriptor whole id
+  pub generics : f.generics ≡ shown.generics
+  pub has_code : (program : Program) (whole : List Definition)
+  pub has_declarations : Every (IsDeclaredBy source.declarations) declarations
+  pub has_id : callee.id ≡ generic
+  pub has_limits : source.declarations.limits ≡ limits
+  pub has_no_scope : mentions_in false f.body ≡ []
+  pub has_sources : Every (IsDefinedBy source) sources
+  pub has_statics : AreAmong declarations source.statics
+  pub has_thunk : Bool  -- and a descriptor, if it was compiled directly
+  pub header : HasHeader (function_of it.shown.item) f
+  pub holds : (choices : Choices)
+  pub is_closed : f.generics.parameter_count ≡ 0
+  pub is_direct : Bool
+  pub is_for_x86 : source.declarations.target ≡ x86_64
+  pub is_origin : origin_for declarations id description ≡ some callee
+  pub is_share : IsShare share definitions
+  pub limits : CompilationConfig
+  pub names : (name : ℕ) → IsIn name (in_function f) → IsIn name (in_function shown)
+  pub needs : Needs
+  pub needs_fit : needs.generics ≡ f.generics
+  pub origin : FunctionId
+  pub parameters : f.parameters ≡ shown.parameters
+  pub points_nowhere : PointsNowhere f
+  pub recipe :
+  pub record IsVersionItem (definitions : List Definition) (it : Version) : Type 1 where
+  pub record Stands (shown : Body) (description : Maybe Written-Function) (origin : FunctionId)
+  pub result : f.result ≡ shown.result
+  pub shown : Body
+  pub sources : List Entry
+  pub uses : ShowsUses (function_of it.shown.item) f
+  pub versions : List Version
+  pub within : (source : Program)
+-- A changed function.
 -- Copyright 2026 Anthropic PBC
+-- It holds for any program that has what was read, so a stale share is refused.
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The code is there, and reads no slot.
+-- The function names no more than is shown.
 -- What a build of some crates ensures of the functions that it changed. It can't see the rest.
-
+abbrev pub Body : Type 0
+abbrev pub Declared : Type 0
+abbrev pub Entry : Type 0
+abbrev pub HasCalled : Declarations → List Entry → Instances → Type 0
+abbrev pub IsDefinedBy : Program → Entry → Type 0
+abbrev pub origin_for : Declarations → (id : ℕ) → Maybe Written-Function → Option Callee
+abbrev pub PointsNowhere : Function → Type 0
+Body = Named Written-Function
+Declared = List (Named Declaration)
+Entry = FunctionId × Written-Function
 from Prim.Native.Nat use ℕ
 from Rattle.codegen.specs.Closed use body_names
 from Rattle.codegen.specs.Internal.Definitions use IsPartOf
@@ -15,7 +126,6 @@ from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
 from Rattle.mir.specs.Types.Items.ItemFunction use Function as Written-Function
 from Rattle.object.specs.Object use Definition
 from Rattle.specializer_passes.specs.Uses use ShowsUses
-use Rattle.table_linking.specs.Objects as Tables
 from Rattle.x64_linking.specs.Objects use Choices, DefinesDescriptor, HoldsFunction
 from RattleDenotation.Program use Program
 from RattleLanguage.Limits use CompilationConfig
@@ -36,130 +146,20 @@ from std.List use List, []
 from std.Logic use ◌⊎◌
 from std.Option use Option, Option as Maybe, none as None, some, some as Some
 from std.Path use ◌≡◌
-
-abbrev pub Body : Type 0
-Body = Named Written-Function
-
-abbrev pub Entry : Type 0
-Entry = FunctionId × Written-Function
-
-abbrev pub Declared : Type 0
-Declared = List (Named Declaration)
-
--- A changed function.
-pub record Version : Type 0 where
-  -- Its MIR, or only a summary if it was compiled directly.
-  pub shown : Body
-  pub description : Maybe Written-Function  -- of the callee that an instance stands for
-  pub origin : FunctionId
-  pub is_direct : Bool
-  pub has_thunk : Bool  -- and a descriptor, if it was compiled directly
-
-pub record Share : Type 0 where
-  -- What was read.
-  pub sources : List Entry
-  pub limits : CompilationConfig
-  pub declarations : Declared
-  pub versions : List Version
-  -- The instances that the versions may call, each with its description.
-  pub called : List Entry
-
-abbrev pub origin_for : Declarations → (id : ℕ) → Maybe Written-Function → Option Callee
-origin_for declarations _ (Some description) = described declarations (function_of description)
-origin_for _ id None = some (plain_callee id)
-
-pub record HasOrigin (declarations : Declarations) (id : ℕ) (description : Maybe Written-Function)
-    (generic : ℕ) : Type 0 where
-  pub callee : Callee
-  pub is_origin : origin_for declarations id description ≡ some callee
-  pub has_id : callee.id ≡ generic
-
--- The function names no more than is shown.
-pub record IsBoundBy (shown f : Function) : Type 0 where
-  pub names : (name : ℕ) → IsIn name (in_function f) → IsIn name (in_function shown)
-
-abbrev pub PointsNowhere : Function → Type 0
-PointsNowhere f =
-    (id : FunctionId) (arguments : List GenericArg)
-    → ¬ IsIn (FunctionRef.function id arguments) (body_names f.body)
-
--- The code is there, and reads no slot.
-pub record HasCodeFor (program : Program) (whole : List Definition) (id : FunctionId) (f : Function)
-    (has_thunk : Bool) : Type 1 where
-  pub needs : Needs
-  pub needs_fit : needs.generics ≡ f.generics
-  pub holds : (choices : Choices)
-      → choices.tables.needs (function_item id) ≡ some needs
-      → (choices.tables.has_thunk id ≡ true → has_thunk ≡ true)
-      → HoldsFunction program choices whole id
-  pub recipe :
-      has_thunk ≡ true
-      → (tables : Tables.Choices) → tables.needs (function_item id) ≡ some needs
-      → tables.has_globals (function_item id) ≡ false
-      → (tables.has_thunk id ≡ true) × (tables.has_descriptor id ≡ true)
-      → Tables.HoldsRecipe program tables whole (function_item id)
-  pub descriptor : has_thunk ≡ true → DefinesDescriptor whole id
-
-pub record HasHeader (shown f : Function) : Type 0 where
-  pub generics : f.generics ≡ shown.generics
-  pub parameters : f.parameters ≡ shown.parameters
-  pub result : f.result ≡ shown.result
-  pub is_closed : f.generics.parameter_count ≡ 0
-
-pub record IsDirect (declarations : Declarations) (definitions : List Definition) (it : Version)
-    (f : Function) : Type 1 where
-  pub header : HasHeader (function_of it.shown.item) f
-  pub points_nowhere : PointsNowhere f
-  pub has_no_scope : mentions_in false f.body ≡ []
-  pub uses : ShowsUses (function_of it.shown.item) f
-  pub has_code : (program : Program) (whole : List Definition)
-      → program.declarations ≡ declarations
-      → program.functions it.shown.id ≡ some f
-      → IsPartOf definitions whole
-      → HasCodeFor program whole it.shown.id f it.has_thunk
-
-abbrev pub IsDefinedBy : Program → Entry → Type 0
-IsDefinedBy program it = program.functions it.0 ≡ some (function_of it.1)
-
-abbrev pub HasCalled : Declarations → List Entry → Instances → Type 0
 HasCalled declarations called instances =
-    Every (λ (it : Entry). instances it.0 ≡ described declarations (function_of it.1)) called
-
-pub record Suits (limits : CompilationConfig) (sources : List Entry) (declarations : Declared)
-    (source : Program) : Type 0 where
-  pub is_for_x86 : source.declarations.target ≡ x86_64
-  pub has_limits : source.declarations.limits ≡ limits
-  pub has_sources : Every (IsDefinedBy source) sources
-  pub has_declarations : Every (IsDeclaredBy source.declarations) declarations
-  pub has_statics : AreAmong declarations source.statics
-
+IsDefinedBy program it = program.functions it.0 ≡ some (function_of it.1)
 mod _ (source : Program) (called : List Entry) where
-  -- `f` is the new function, which may have no written form.
-  pub record Stands (shown : Body) (description : Maybe Written-Function) (origin : FunctionId)
-      (f : Function) : Type 1 where
-    pub from : HasOrigin source.declarations shown.id description origin
-    pub is_version : (instances : Instances)
-        → AreInstances source instances
-        → HasCalled source.declarations called instances
-        → IsVersion source instances from.callee f
-    pub sleeps_apart : sleeps_apart f ≡ true
-    pub is_bound : IsBoundBy (function_of shown.item) f
-
-  pub record IsVersionItem (definitions : List Definition) (it : Version) : Type 1 where
-    pub f : Function
-    pub stands : Stands it.shown it.description it.origin f
-    -- Otherwise the link looks for its code among that of the unchanged functions.
-    pub code :
-        ((it.is_direct ≡ true) × IsDirect source.declarations definitions it f)
-        ⊎ ((it.is_direct ≡ false) × (f ≡ function_of it.shown.item))
-
--- It holds for any program that has what was read, so a stale share is refused.
-pub record IsShare (share : Share) (definitions : List Definition) : Type 1 where
-  pub within : (source : Program)
-      → Suits share.limits share.sources share.declarations source
-      → Every (IsVersionItem source share.called definitions) share.versions
-
+origin_for _ id None = some (plain_callee id)
+origin_for declarations _ (Some description) = described declarations (function_of description)
+PointsNowhere f =
+pub record HasCodeFor (program : Program) (whole : List Definition) (id : FunctionId) (f : Function)
+pub record HasHeader (shown f : Function) : Type 0 where
+pub record HasOrigin (declarations : Declarations) (id : ℕ) (description : Maybe Written-Function)
 pub record HasShare (whole : List Definition) (share : Share) : Type 1 where
-  pub definitions : List Definition
-  pub is_share : IsShare share definitions
-  pub are_linked : IsPartOf definitions whole
+pub record IsBoundBy (shown f : Function) : Type 0 where
+pub record IsDirect (declarations : Declarations) (definitions : List Definition) (it : Version)
+pub record IsShare (share : Share) (definitions : List Definition) : Type 1 where
+pub record Share : Type 0 where
+pub record Suits (limits : CompilationConfig) (sources : List Entry) (declarations : Declared)
+pub record Version : Type 0 where
+use Rattle.table_linking.specs.Objects as Tables

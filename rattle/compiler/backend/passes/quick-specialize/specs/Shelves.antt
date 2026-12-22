@@ -1,15 +1,63 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  abbrev pub DeclaresOwn : (id : ℕ) → Type 0
+  abbrev pub DefinesOwn : (id : ℕ) → Type 0
+  abbrev pub IsOwn : (id : ℕ) → Type 0
+  any_trait = 0;
+  declarations = declarations_of library;
+  DeclaresOwn = ContainsKey eqb library.own.now.declarations
+  DefinesOwn = ContainsKey eqb library.own.now.functions
+  foreign = no_foreign_code;
+  functions = λ _. none;
+  impls = λ id. declared_by as_impl (item_in library id);
+  IsOwn = HasEither library.own.now.functions library.own.now.declarations
+  limits = library.limits;
+  statics = [];
+  system_calls = λ _. none;
+  target = x86_64;
+  thread_locals = λ _. none;
+  types = λ id. declared_by as_type (item_in library id);
 -- Copyright 2026 Anthropic PBC
+-- It has no functions yet: the bodies that have been read are added to it.
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The one program that a library stands for: each id means the first item that has it.
-
+abbrev pub as_impl : Declaration → Option Impl
+abbrev pub as_type : Declaration → Option TypeDefinition
+abbrev pub declarations_of : Library → Declarations
+abbrev pub declared_by : {A : Type 0} → (Declaration → Option A) → Maybe Item → Option A
+abbrev pub first_item : List (Bor Shelf) → (id : ℕ) → Maybe Item
+abbrev pub IsFoundAs : Maybe (Bor Item) → Maybe Item → Type 0
+abbrev pub item_in : Library → (id : ℕ) → Maybe Item
+abbrev pub item_on : Shelf → (id : ℕ) → Maybe Item
+abbrev pub program_of : Library → Program
+as_impl (Declaration-variants.Impl it) = some (impl_of it)
+as_impl _ = none
+as_type (Declaration-variants.«Type» it) = some (type_definition_of it)
+as_type _ = none
+declarations_of library = record {
+declared_by _ None = none
+declared_by read (Some item) = read item.declaration
+first_item (shelf ∷ rest) id = or_else (item_on shelf.now id) (first_item rest id)
+first_item [] _ = None
+from native.Bool use eqb
 from Prim.Native.Nat use ℕ
 from Rattle.layout.specs.Types.Item use Item
 from Rattle.mir.specs.Items use impl_of, type_definition_of
 from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
 from Rattle.mir.types use item-Declaration as Declaration-variants
 from Rattle.specializer.specs.Keys use HasEither
-pub from Rattle.specializer.specs.Keys use AllAre
 from Rattle.specializer.types use library-Library as Library, library-Shelf as Shelf
 from Rattle.std_lemmas.specs.Maps use ContainsKey, get
 from RattleDenotation.Program use Program, no_foreign_code
@@ -18,62 +66,14 @@ from RattleLanguage.Target use x86_64
 from RattleLanguage.Types use Declarations
 from RattleLemmas.Options use MatchOption, or_else
 from RattleOwnership.References use RefValue as Bor
-from native.Bool use eqb
 from std.List use List, [], ◌∷◌
 from std.Option use Option, Option as Maybe, none, none as None, some, some as Some
 from std.Path use ◌≡◌
-
-abbrev pub item_on : Shelf → (id : ℕ) → Maybe Item
-item_on shelf = get eqb shelf.items
-
-abbrev pub first_item : List (Bor Shelf) → (id : ℕ) → Maybe Item
-first_item [] _ = None
-first_item (shelf ∷ rest) id = or_else (item_on shelf.now id) (first_item rest id)
-
-abbrev pub item_in : Library → (id : ℕ) → Maybe Item
-item_in library = first_item (library.own ∷ library.below)
-
-abbrev pub IsFoundAs : Maybe (Bor Item) → Maybe Item → Type 0
 IsFoundAs found item = MatchOption found (item ≡ None) λ it. item ≡ Some it.now
-
+item_in library = first_item (library.own ∷ library.below)
+item_on shelf = get eqb shelf.items
 mod _ (library : Library) where
-  abbrev pub DefinesOwn : (id : ℕ) → Type 0
-  DefinesOwn = ContainsKey eqb library.own.now.functions
-
-  abbrev pub DeclaresOwn : (id : ℕ) → Type 0
-  DeclaresOwn = ContainsKey eqb library.own.now.declarations
-
-  abbrev pub IsOwn : (id : ℕ) → Type 0
-  IsOwn = HasEither library.own.now.functions library.own.now.declarations
-
-abbrev pub as_type : Declaration → Option TypeDefinition
-as_type (Declaration-variants.«Type» it) = some (type_definition_of it)
-as_type _ = none
-
-abbrev pub as_impl : Declaration → Option Impl
-as_impl (Declaration-variants.Impl it) = some (impl_of it)
-as_impl _ = none
-
-abbrev pub declared_by : {A : Type 0} → (Declaration → Option A) → Maybe Item → Option A
-declared_by read (Some item) = read item.declaration
-declared_by _ None = none
-
-abbrev pub declarations_of : Library → Declarations
-declarations_of library = record {
-  target = x86_64;
-  limits = library.limits;
-  types = λ id. declared_by as_type (item_in library id);
-  impls = λ id. declared_by as_impl (item_in library id);
-  any_trait = 0;
-  thread_locals = λ _. none;
-}
-
--- It has no functions yet: the bodies that have been read are added to it.
-abbrev pub program_of : Library → Program
 program_of library = record {
-  declarations = declarations_of library;
-  functions = λ _. none;
-  statics = [];
-  system_calls = λ _. none;
-  foreign = no_foreign_code;
+pub from Rattle.specializer.specs.Keys use AllAre
+}
 }

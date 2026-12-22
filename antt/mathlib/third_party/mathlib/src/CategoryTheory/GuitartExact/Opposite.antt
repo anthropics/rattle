@@ -1,796 +1,796 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # The opposite of a Guitart exact square
---
--- A `2`-square is Guitart exact iff the opposite (transposed) `2`-square
--- is Guitart exact.
 
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
-    CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow-category, StructuredArrowᶜ
-use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow
-use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow
-use mathlib.CategoryTheory.Functor.Category.NatTrans
-from mathlib.CategoryTheory.Functor.TwoSquare use TwoSquare
-from mathlib.CategoryTheory.GuitartExact.Basic use
-    TwoSquare-guitart_exact_id, TwoSquare-guitart_exact_of_is_equivalence_of_is_iso
-from mathlib.CategoryTheory.GuitartExact.VerticalComposition use TwoSquare-GuitartExact-v_comp
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.PUnit
-from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, fun_ext, in_eq, in_refl, refl, subst, sym, Π_encodes, ⇓, ≡_encodes, ◌↔◌,
-    ◌∙◌, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Basic use Opposite-coded, PUnit-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
-from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, CategoryStruct-opposite, CategoryStruct-to_quiver, Comma-coded,
-    Discrete-coded, Functor-category, Functor-coded, IsIso, IsIso-id, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, discrete_category, is_equivalence_opposite_op_op,
-    is_equivalence_opposite_unop_unop, is_iso_functor_opposite_op, op-comp, op_op, unop_unop, 𝟙ᶜ,
-    𝟙ᶠ, 𝟭, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌
 
-mod CategoryTheory where
-  pub mod IsConnected where
-    pub from mathlib.CategoryTheory.IsConnected.CategoryTheory.IsConnected use
-        iff_of_Equivalence, op_iff_IsConnected
 
-mod Functor where
-  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-id
-  pub from mathlib.CategoryTheory.Opposites.Functor use is_equivalence_opposite_op, op
 
-mod Quiver where
-  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-op_inj, Hom-unop_inj
-  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-unop_ext
 
-pub mod TwoSquare where
-  pub from mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare use mk, op, v_comp, v_comp-app
-  pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare use
-      CostructuredArrowDownward, GuitartExact, StructuredArrowRightward,
-      costructured_arrow_rightward, guitart_exact_id, guitart_exact_of_is_equivalence_of_is_iso,
-      is_connected_costructured_arrow, structured_arrow_downward
 
-  pub mod CostructuredArrowDownward where
-    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.CostructuredArrowDownward use mk
 
-  pub mod GuitartExact where
-    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.GuitartExact use
-        iff_IsConnected-rightward
-    pub from mathlib.CategoryTheory.GuitartExact.VerticalComposition.TwoSquare.GuitartExact use
-        v_comp
 
-  pub mod StructuredArrowRightward where
-    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.StructuredArrowRightward use mk
 
-pub mod TwoSquare where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
-      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄ where
-    mod _ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
-        {X₃ : C₃ ᵒᵖ} {X₂ : C₂ ᵒᵖ}
-        (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂) where
-      pub structured_arrow_rightward_op_equivalence-functor-comm :
-          (f : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
-            {B = Functor.op R}
-            (op {R = R} {B = B} w)
-            {X₂ = X₃}
-            {X₃ = X₂}
-            g) ᵒᵖ)
-          → R $₁ f.unop.right.hom ᵘⁿᵒᵖ₁
-              ≫ (⇓ w).app f.unop.right.left.unop
-              ≫ B $₁ (CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁
-            ≐ g ᵘⁿᵒᵖ₁
-      structured_arrow_rightward_op_equivalence-functor-comm f = in_eq (
-          Injective.unfold Quiver.Hom-op_inj _ _ (
-            rw (op-comp, op-comp {X = R.obj (T.obj f.unop.right.left.unop)}, Category.assoc)
-              (CostructuredArrow.w f.unop.hom)))
 
-      pub structured_arrow_rightward_op_equivalence-functor-map_left_w :
-          {f f' : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
-            {B = Functor.op R}
-            (op {T = T} {L = L} {R = R} {B = B} w)
-            {X₂ = X₃}
-            {X₃ = X₂}
-            g) ᵒᵖ}
-          (φ : f
-            ⟶⟨ (StructuredArrowᶜ (CostructuredArrow.mk {Y = X₃} {S = Functor.op B} g) (
-                costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T}
-                  {R = Functor.op B} {B = Functor.op R}
-                  (op {T = T} {L = L} {R = R} {B = B} w)
-                  X₂)) ᵒᵖᶜ ⟩
-              f')
-          → (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
-                (g ᵘⁿᵒᵖ₁)
-                f.unop.right.left.unop
-                (f.unop.right.hom ᵘⁿᵒᵖ₁)
-                ((CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁)
-                (structured_arrow_rightward_op_equivalence-functor-comm f)).left.hom
-              ≫ T
-                $₁ (CostructuredArrow.Hom.left {T = X₂} (
-                    StructuredArrow.Hom.right {S = CostructuredArrow.mk {Y = X₃} g}
-                      (φ ᵘⁿᵒᵖ₁))) ᵘⁿᵒᵖ₁
-            ≐ StructuredArrow.hom
-                (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
-                  (g ᵘⁿᵒᵖ₁)
-                  f'.unop.right.left.unop
-                  (f'.unop.right.hom ᵘⁿᵒᵖ₁)
-                  ((CostructuredArrow.Hom.left f'.unop.hom) ᵘⁿᵒᵖ₁)
-                  (structured_arrow_rightward_op_equivalence-functor-comm f')).left
-      unfolding CategoryStruct-comp
-      structured_arrow_rightward_op_equivalence-functor-map_left_w φ =
-          in_eq (ap (λ x. x ᵘⁿᵒᵖ₁) (CostructuredArrow.w (StructuredArrow.Hom.right (φ ᵘⁿᵒᵖ₁))))
 
-      pub structured_arrow_rightward_op_equivalence-functor-map_w-comm :
-          {f : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
-            {B = Functor.op R}
-            (op {R = R} {B = B} w)
-            {X₂ = X₃}
-            {X₃ = X₂}
-            g) ᵒᵖ}
-          → R $₁ f.unop.right.hom ᵘⁿᵒᵖ₁
-              ≫ (⇓ w).app f.unop.right.left.unop
-              ≫ B $₁ (CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁
-            ≐ g ᵘⁿᵒᵖ₁
-      structured_arrow_rightward_op_equivalence-functor-map_w-comm {f} = in_eq (
-          Injective.unfold Quiver.Hom-op_inj _ (g ᵘⁿᵒᵖ₁) (
-            simp (op-comp {f = R $₁ f.unop.right.hom ᵘⁿᵒᵖ₁},
-                op-comp {g = B $₁ (CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁}, Category.assoc)
-              (CostructuredArrow.w f.unop.hom)))
 
-      pub structured_arrow_rightward_op_equivalence-functor-map_target_comm :
-          {f' : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
-            {B = Functor.op R}
-            (op {R = R} {B = B} w)
-            {X₂ = X₃}
-            {X₃ = X₂}
-            g) ᵒᵖ}
-          → R $₁ f'.unop.right.hom ᵘⁿᵒᵖ₁
-              ≫ (⇓ w).app f'.unop.right.left.unop
-              ≫ B $₁ (CostructuredArrow.Hom.left f'.unop.hom) ᵘⁿᵒᵖ₁
-            ≐ g ᵘⁿᵒᵖ₁
-      structured_arrow_rightward_op_equivalence-functor-map_target_comm {f'} = in_eq (
-          Injective.unfold Quiver.Hom-op_inj _ (g ᵘⁿᵒᵖ₁) (
-            simp (op-comp {f = R $₁ f'.unop.right.hom ᵘⁿᵒᵖ₁},
-                op-comp {g = B $₁ (CostructuredArrow.Hom.left f'.unop.hom) ᵘⁿᵒᵖ₁}, Category.assoc)
-              (CostructuredArrow.w f'.unop.hom)))
 
-      pub structured_arrow_rightward_op_equivalence-functor-map_left_comm :
-          {f f' : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
-            {B = Functor.op R}
-            (op {T = T} {L = L} {R = R} {B = B} w)
-            {X₂ = X₃}
-            {X₃ = X₂}
-            g) ᵒᵖ}
-          (φ : f
-            ⟶⟨ (StructuredArrowᶜ (CostructuredArrow.mk {Y = X₃} {S = Functor.op B} g) (
-                costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T}
-                  {R = Functor.op B} {B = Functor.op R}
-                  (op {T = T} {L = L} {R = R} {B = B} w)
-                  X₂)) ᵒᵖᶜ ⟩
-              f')
-          → (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
-                (g ᵘⁿᵒᵖ₁)
-                f.unop.right.left.unop
-                (f.unop.right.hom ᵘⁿᵒᵖ₁)
-                ((CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁)
-                (structured_arrow_rightward_op_equivalence-functor-map_w-comm {f = f})).left.hom
-              ≫ T
-                $₁ (CostructuredArrow.Hom.left {T = X₂} (
-                    StructuredArrow.Hom.right {S = CostructuredArrow.mk {Y = X₃} g}
-                      (φ ᵘⁿᵒᵖ₁))) ᵘⁿᵒᵖ₁
-            ≐ StructuredArrow.hom
-                (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
-                  (g ᵘⁿᵒᵖ₁)
-                  f'.unop.right.left.unop
-                  (f'.unop.right.hom ᵘⁿᵒᵖ₁)
-                  ((CostructuredArrow.Hom.left f'.unop.hom) ᵘⁿᵒᵖ₁)
-                  (structured_arrow_rightward_op_equivalence-functor-map_target_comm
-                    {f' = f'})).left
-      unfolding CategoryStruct-comp
-      structured_arrow_rightward_op_equivalence-functor-map_left_comm φ = in_eq (
-          Injective.unfold Quiver.Hom-op_inj _ _
-            (CostructuredArrow.w (StructuredArrow.Hom.right (φ ᵘⁿᵒᵖ₁))))
 
-      pub structured_arrow_rightward_op_equivalence-functor-map_w :
-          {f f' : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
-            {B = Functor.op R}
-            (op {T = T} {L = L} {R = R} {B = B} w)
-            {X₂ = X₃}
-            {X₃ = X₂}
-            g) ᵒᵖ}
-          (φ : f
-            ⟶⟨ (StructuredArrowᶜ (CostructuredArrow.mk {Y = X₃} {S = Functor.op B} g) (
-                costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T}
-                  {R = Functor.op B} {B = Functor.op R}
-                  (op {T = T} {L = L} {R = R} {B = B} w)
-                  X₂)) ᵒᵖᶜ ⟩
-              f')
-          → structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop
-                $₁ StructuredArrow.hom_mk
-                    {f = (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
-                      (g ᵘⁿᵒᵖ₁)
-                      f.unop.right.left.unop
-                      (f.unop.right.hom ᵘⁿᵒᵖ₁)
-                      ((CostructuredArrow.Hom.left {T = (Functor.op R).obj X₂} f.unop.hom) ᵘⁿᵒᵖ₁)
-                      (structured_arrow_rightward_op_equivalence-functor-map_w-comm {f = f})).left}
-                    ((CostructuredArrow.Hom.left {T = X₂} (
-                      StructuredArrow.Hom.right {S = CostructuredArrow.mk {Y = X₃} g}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          w₁ w' X)
+                        (v_comp-app {T = T} {L = a} {R = b} {B = fT} {L' = fL} {R'' = fR} {B'' = fB}
                         (φ ᵘⁿᵒᵖ₁))) ᵘⁿᵒᵖ₁)
-                    (structured_arrow_rightward_op_equivalence-functor-map_left_comm φ)
-              ≫ (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
-                  (g ᵘⁿᵒᵖ₁)
-                  f'.unop.right.left.unop
-                  (f'.unop.right.hom ᵘⁿᵒᵖ₁)
-                  ((CostructuredArrow.Hom.left {T = (Functor.op R).obj X₂} f'.unop.hom) ᵘⁿᵒᵖ₁)
-                  (structured_arrow_rightward_op_equivalence-functor-map_target_comm {f' = f'})).hom
-            ≐ CostructuredArrow.hom (
-                CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
-                  (g ᵘⁿᵒᵖ₁)
-                  f.unop.right.left.unop
-                  (f.unop.right.hom ᵘⁿᵒᵖ₁)
-                  ((CostructuredArrow.Hom.left {T = (Functor.op R).obj X₂} f.unop.hom) ᵘⁿᵒᵖ₁)
-                  (structured_arrow_rightward_op_equivalence-functor-map_w-comm {f = f}))
-      unfolding CategoryStruct-comp
-      structured_arrow_rightward_op_equivalence-functor-map_w φ = in_eq (
-          StructuredArrow.hom_ext _ _ (
-            ap (λ x. x ᵘⁿᵒᵖ₁)
-              (Functor.congr_map (CostructuredArrow.proj _ _) (StructuredArrow.w (φ ᵘⁿᵒᵖ₁)))))
-
-      -- Auxiliary definition for `TwoSquare.structured_arrow_rightward_op_equivalence`.
-      abbrev pub structured_arrow_rightward_op_equivalence-functor :
-          (StructuredArrowᶜ (CostructuredArrow.mk ⦃𝒞 = 𝒞₃ ᵒᵖᶜ⦄ {Y = X₃} {S = Functor.op B} g) (
-            costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
-              {B = Functor.op R}
-              (op {R = R} {B = B} w)
-              X₂)) ᵒᵖᶜ
-          ⥤ CostructuredArrowᶜ
-              (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
-              (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁))
-      structured_arrow_rightward_op_equivalence-functor = record {
-        obj = λ f.
-            CostructuredArrowDownward.mk {R = R} w (g ᵘⁿᵒᵖ₁) f.unop.right.left.unop
-              (f.unop.right.hom ᵘⁿᵒᵖ₁) (CostructuredArrow.Hom.left f.unop.hom ᵘⁿᵒᵖ₁)
-              (in_eq (
-                Injective.unfold Quiver.Hom-op_inj _ _ (
-                  rw (op-comp, op-comp {X = R.obj (T.obj f.unop.right.left.unop)}, Category.assoc)
-                    (CostructuredArrow.w f.unop.hom))));
-        map = λ _ _ φ.
-            CostructuredArrow.hom_mk
-              (StructuredArrow.hom_mk
-                (CostructuredArrow.Hom.left
-                  (StructuredArrow.Hom.right {S = CostructuredArrow.mk g} (φ ᵘⁿᵒᵖ₁)) ᵘⁿᵒᵖ₁)
-                (structured_arrow_rightward_op_equivalence-functor-map_left_w φ))
-              (structured_arrow_rightward_op_equivalence-functor-map_w φ);
-        map_id' = unfold CategoryStruct-comp CategoryStruct-id in λ _. in_refl;
-        map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
-      }
-
-      pub structured_arrow_rightward_op_equivalence-functor-obj-hom_right :
-          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
-          → (⇓ (structured_arrow_rightward_op_equivalence-functor.obj f).hom).right
-            ≡ (CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁
-      structured_arrow_rightward_op_equivalence-functor-obj-hom_right f = refl
-
-      pub structured_arrow_rightward_op_equivalence-functor-obj_left_left_as :
-          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
-          → (structured_arrow_rightward_op_equivalence-functor.obj f).left.left.as' ≡ PUnit.unit
-      structured_arrow_rightward_op_equivalence-functor-obj_left_left_as f = refl
-
-      pub structured_arrow_rightward_op_equivalence-functor-obj_left_right :
-          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
-          → (structured_arrow_rightward_op_equivalence-functor.obj f).left.right
-            ≡ f.unop.right.left.unop
-      structured_arrow_rightward_op_equivalence-functor-obj_left_right f = refl
-
-      pub structured_arrow_rightward_op_equivalence-functor-map_left_right :
-          {f f' : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ}
-          (φ : f
-            ⟶⟨ (StructuredArrowᶜ
-                (CostructuredArrow.mk g)
-                (costructured_arrow_rightward {B = Functor.op R} (op {R = R} {B = B} w) X₂)) ᵒᵖᶜ ⟩
-              f')
-          → (⇓ (⇓ (structured_arrow_rightward_op_equivalence-functor $₁ φ)).left).right
-            ≡ (CostructuredArrow.Hom.left (StructuredArrow.Hom.right (φ ᵘⁿᵒᵖ₁))) ᵘⁿᵒᵖ₁
-      structured_arrow_rightward_op_equivalence-functor-map_left_right φ = refl
-
-      pub structured_arrow_rightward_op_equivalence-functor-obj_left_hom :
-          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
-          → (structured_arrow_rightward_op_equivalence-functor.obj f).left.hom
-            ≡ f.unop.right.hom ᵘⁿᵒᵖ₁
-      structured_arrow_rightward_op_equivalence-functor-obj_left_hom f = refl
-
-      pub structured_arrow_rightward_op_equivalence-functor-obj_right_as :
-          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
-          → (structured_arrow_rightward_op_equivalence-functor.obj f).right.as' ≡ PUnit.unit
-      structured_arrow_rightward_op_equivalence-functor-obj_right_as f = refl
-
-      pub structured_arrow_rightward_op_equivalence-inverse-comm :
-          (f : CostructuredArrowDownward {R = R} {B = B} w {X₂ = X₂.unop} {X₃ = X₃.unop} (g ᵘⁿᵒᵖ₁))
-          → Functor.op B $₁ (StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁
-              ≫ (⇓ (op {T = T} {L = L} {R = R} {B = B} w)).app (f.left.right ᵒᵖ₀)
-              ≫ Functor.op R $₁ f.left.hom ᵒᵖ₁
-            ≐ g
-      structured_arrow_rightward_op_equivalence-inverse-comm f = in_eq (
-          Injective.unfold Quiver.Hom-unop_inj _ g
-            unfold CategoryStruct-comp in StructuredArrow.w f.hom)
-
-      pub structured_arrow_rightward_op_equivalence-inverse-map_right_w :
-          {f f' : CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} w {X₂ = X₂.unop}
-            {X₃ = X₃.unop}
-            (g ᵘⁿᵒᵖ₁)}
-          (φ : f
-            ⟶⟨ CostructuredArrowᶜ
-                (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
-                (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁)) ⟩
-              f')
-          → Functor.op T
-                $₁ (StructuredArrow.Hom.right {S = X₂.unop} (CostructuredArrow.Hom.left φ)) ᵒᵖ₁
-              ≫ (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
-                  {R = Functor.op B} {B = Functor.op R}
-                  (op {T = T} {L = L} {R = R} {B = B} w)
-                  g
-                  (f.left.right ᵒᵖ₀)
-                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁)
-                  (f.left.hom ᵒᵖ₁)
-                  (structured_arrow_rightward_op_equivalence-inverse-comm f)).right.hom
-            ≐ CostructuredArrow.hom
-                (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
-                  {R = Functor.op B} {B = Functor.op R}
-                  (op {T = T} {L = L} {R = R} {B = B} w)
-                  g
-                  (f'.left.right ᵒᵖ₀)
-                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f'.hom) ᵒᵖ₁)
-                  (f'.left.hom ᵒᵖ₁)
-                  (structured_arrow_rightward_op_equivalence-inverse-comm f')).right
-      unfolding CategoryStruct-comp
-      structured_arrow_rightward_op_equivalence-inverse-map_right_w φ = in_eq (
-          Injective.unfold Quiver.Hom-unop_inj _ _
-            (StructuredArrow.w (CostructuredArrow.Hom.left φ)))
-
-      pub structured_arrow_rightward_op_equivalence-inverse-map_w-comm :
-          {f : CostructuredArrowDownward {R = R} {B = B} w {X₂ = X₂.unop} {X₃ = X₃.unop} (g ᵘⁿᵒᵖ₁)}
-          → Functor.op B $₁ (StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁
-              ≫ (⇓ (op {T = T} {L = L} {R = R} {B = B} w)).app (f.left.right ᵒᵖ₀)
-              ≫ Functor.op R $₁ f.left.hom ᵒᵖ₁
-            ≐ g
-      unfolding CategoryStruct-comp
-      structured_arrow_rightward_op_equivalence-inverse-map_w-comm {f} =
-          in_eq (Injective.unfold Quiver.Hom-unop_inj _ g (StructuredArrow.w f.hom))
-
-      pub structured_arrow_rightward_op_equivalence-inverse-map_target_comm :
-          {f' : CostructuredArrowDownward {R = R} {B = B} w {X₂ = X₂.unop} {X₃ = X₃.unop} (g ᵘⁿᵒᵖ₁)}
-          → Functor.op B $₁ (StructuredArrow.Hom.right {S = R.obj X₂.unop} f'.hom) ᵒᵖ₁
-              ≫ (⇓ (op {T = T} {L = L} {R = R} {B = B} w)).app (f'.left.right ᵒᵖ₀)
-              ≫ Functor.op R $₁ f'.left.hom ᵒᵖ₁
-            ≐ g
-      unfolding CategoryStruct-comp
-      structured_arrow_rightward_op_equivalence-inverse-map_target_comm {f'} =
-          in_eq (Injective.unfold Quiver.Hom-unop_inj _ g (StructuredArrow.w f'.hom))
-
-      pub structured_arrow_rightward_op_equivalence-inverse-map_right_comm :
-          {f f' : CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} w {X₂ = X₂.unop}
-            {X₃ = X₃.unop}
-            (g ᵘⁿᵒᵖ₁)}
-          (φ : f
-            ⟶⟨ CostructuredArrowᶜ
-                (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
-                (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁)) ⟩
-              f')
-          → Functor.op T
-                $₁ (StructuredArrow.Hom.right {S = X₂.unop} (CostructuredArrow.Hom.left φ)) ᵒᵖ₁
-              ≫ (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
-                  {R = Functor.op B} {B = Functor.op R}
-                  (op {T = T} {L = L} {R = R} {B = B} w)
-                  g
-                  (f.left.right ᵒᵖ₀)
-                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁)
-                  (f.left.hom ᵒᵖ₁)
-                  (structured_arrow_rightward_op_equivalence-inverse-map_w-comm {f = f})).right.hom
-            ≐ CostructuredArrow.hom
-                (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
-                  {R = Functor.op B} {B = Functor.op R}
-                  (op {T = T} {L = L} {R = R} {B = B} w)
-                  g
-                  (f'.left.right ᵒᵖ₀)
-                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f'.hom) ᵒᵖ₁)
-                  (f'.left.hom ᵒᵖ₁)
-                  (structured_arrow_rightward_op_equivalence-inverse-map_target_comm
-                    {f' = f'})).right
-      unfolding CategoryStruct-comp
-      structured_arrow_rightward_op_equivalence-inverse-map_right_comm φ =
-          in_eq (ap ◌ᵒᵖ₁ (StructuredArrow.w (CostructuredArrow.Hom.left φ)))
-
-      pub structured_arrow_rightward_op_equivalence-inverse-map_w :
-          {f f' : CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} w {X₂ = X₂.unop}
-            {X₃ = X₃.unop}
-            (g ᵘⁿᵒᵖ₁)}
-          (φ : f
-            ⟶⟨ CostructuredArrowᶜ
-                (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
-                (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁)) ⟩
-              f')
-          → (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
-                {B = Functor.op R}
-                (op {T = T} {L = L} {R = R} {B = B} w)
-                g
-                (f'.left.right ᵒᵖ₀)
-                ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f'.hom) ᵒᵖ₁)
-                (f'.left.hom ᵒᵖ₁)
-                (structured_arrow_rightward_op_equivalence-inverse-map_target_comm {f' = f'})).hom
-              ≫ costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T}
-                  {R = Functor.op B} {B = Functor.op R}
-                  (op {T = T} {L = L} {R = R} {B = B} w)
-                  X₂
-                $₁ CostructuredArrow.hom_mk
-                    {f' = (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
-                      {R = Functor.op B} {B = Functor.op R}
-                      (op {T = T} {L = L} {R = R} {B = B} w)
-                      g
-                      (f.left.right ᵒᵖ₀)
+                        φ)) ᵒᵖ₁)
+                      ((CostructuredArrow.Hom.left {T = (Functor.op R).obj X₂} f.unop.hom) ᵘⁿᵒᵖ₁)
                       ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁)
                       (f.left.hom ᵒᵖ₁)
+                      (f.left.right ᵒᵖ₀)
+                      (f.unop.right.hom ᵘⁿᵒᵖ₁)
+                      (g ᵘⁿᵒᵖ₁)
+                      (op {T = T} {L = L} {R = R} {B = B} w)
+                      (structured_arrow_rightward_op_equivalence-functor-map_w-comm {f = f})).left}
                       (structured_arrow_rightward_op_equivalence-inverse-map_w-comm {f = f})).right}
-                    ((StructuredArrow.Hom.right {S = X₂.unop} (
+                      (φ ᵘⁿᵒᵖ₁))) ᵘⁿᵒᵖ₁
+                      (φ ᵘⁿᵒᵖ₁))) ᵘⁿᵒᵖ₁
                       CostructuredArrow.Hom.left {T = StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁)}
-                        φ)) ᵒᵖ₁)
-                    (structured_arrow_rightward_op_equivalence-inverse-map_right_comm φ)
-            ≐ StructuredArrow.hom (
-                StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
-                  {B = Functor.op R}
-                  (op {T = T} {L = L} {R = R} {B = B} w)
-                  g
-                  (f.left.right ᵒᵖ₀)
-                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁)
-                  (f.left.hom ᵒᵖ₁)
-                  (structured_arrow_rightward_op_equivalence-inverse-map_w-comm {f = f}))
-      unfolding CategoryStruct-comp
-      structured_arrow_rightward_op_equivalence-inverse-map_w φ = in_eq (
-          CostructuredArrow.hom_ext _ _ (
-            Quiver.Hom-unop_ext
-              (Functor.congr_map (StructuredArrow.proj _ _) (CostructuredArrow.w φ))))
-
-    mod _ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
-        {X₃ : C₃ ᵒᵖ} {X₂ : C₂ ᵒᵖ}
-        (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂) where
-      -- Auxiliary definition for `TwoSquare.structured_arrow_rightward_op_equivalence`.
-      abbrev pub structured_arrow_rightward_op_equivalence-inverse :
-          CostructuredArrowᶜ
-            (structured_arrow_downward {R = R} {B = B} w X₂.unop)
-            (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁))
-          ⥤ (StructuredArrowᶜ (CostructuredArrow.mk ⦃𝒞 = 𝒞₃ ᵒᵖᶜ⦄ {Y = X₃} {S = Functor.op B} g) (
-              costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
-                {B = Functor.op R}
-                (op {T = T} {L = L} {R = R} {B = B} w)
-                X₂)) ᵒᵖᶜ
-      structured_arrow_rightward_op_equivalence-inverse = record {
-        obj = λ f. record {
-          unop =
-              StructuredArrowRightward.mk {T = Functor.op L} {B = Functor.op R}
-                (op {L = L} {R = R} {B = B} w) g (f.left.right ᵒᵖ₀)
-                (StructuredArrow.Hom.right f.hom ᵒᵖ₁) (f.left.hom ᵒᵖ₁)
-                (structured_arrow_rightward_op_equivalence-inverse-comm {L = L} {R = R} w {X₃ = X₃}
-                  {X₂ = X₂} g f);
-        };
-        map = λ _ _ φ.
-            StructuredArrow.hom_mk
-              (CostructuredArrow.hom_mk {T = X₂}
-                (StructuredArrow.Hom.right
-                  (CostructuredArrow.Hom.left {T = StructuredArrow.mk (g ᵘⁿᵒᵖ₁)} φ) ᵒᵖ₁)
-                (structured_arrow_rightward_op_equivalence-inverse-map_right_w {R = R} w g φ))
-              (structured_arrow_rightward_op_equivalence-inverse-map_w {R = R} w {X₃ = X₃} {X₂ = X₂}
-                g φ) ᵒᵖ₁;
-        map_id' = unfold CategoryStruct-id in λ _. in_refl;
-        map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
-      }
-
-      pub structured_arrow_rightward_op_equivalence-inverse-map :
-          {f f' : CostructuredArrowDownward {R = R} w (g ᵘⁿᵒᵖ₁)}
-          (φ : f
-            ⟶⟨ CostructuredArrowᶜ
-                (structured_arrow_downward {R = R} w X₂.unop)
-                (StructuredArrow.mk (g ᵘⁿᵒᵖ₁)) ⟩
-              f')
-          → structured_arrow_rightward_op_equivalence-inverse $₁ φ
-            ≡ (StructuredArrow.hom_mk
-                (CostructuredArrow.hom_mk
-                  ((StructuredArrow.Hom.right (CostructuredArrow.Hom.left φ)) ᵒᵖ₁)
-                  (structured_arrow_rightward_op_equivalence-inverse-map_right_w {R = R} w g φ))
-                (structured_arrow_rightward_op_equivalence-inverse-map_w {R = R} w g φ)) ᵒᵖ₁
-      structured_arrow_rightward_op_equivalence-inverse-map φ = refl
-
-      pub structured_arrow_rightward_op_equivalence-inverse-obj :
-          (f : CostructuredArrowDownward {R = R} {B = B} w (g ᵘⁿᵒᵖ₁))
-          → structured_arrow_rightward_op_equivalence-inverse.obj f
-            ≡ (StructuredArrowRightward.mk {B = Functor.op R}
-                (op {R = R} {B = B} w)
-                g
-                (f.left.right ᵒᵖ₀)
-                ((StructuredArrow.Hom.right f.hom) ᵒᵖ₁)
-                (f.left.hom ᵒᵖ₁)
-                (structured_arrow_rightward_op_equivalence-inverse-comm {R = R} w g f)) ᵒᵖ₀
-      structured_arrow_rightward_op_equivalence-inverse-obj f = refl
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄
-      {α₃ : Type ℓ₃} ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ ⦃catα₁ : Category {ℓ₁, ℓ₅} α₁⦄
-      ⦃catα₂ : Category {ℓ₂, ℓ₆} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₇} α₃⦄ ⦃catα₄ : Category {ℓ₄, ℓ₈} α₄⦄
-      {a₁ : catα₁ ⥤ catα₂} {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄}
-      {a₅ : TwoSquare a₁ a₂ a₃ a₄} {a₆ : α₃ ᵒᵖ} {a₇ : α₂ ᵒᵖ}
-      {a₈ : (Functor.op a₄).obj a₆ ⟶⟨ catα₄ ᵒᵖᶜ ⟩ (Functor.op a₃).obj a₇} where
-    unfoldable abbrev pub structured_arrow_rightward_op_equivalence-cast :
-        (x : 𝟭 (
-            (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} {S = Functor.op a₄} a₈) (
-              costructured_arrow_rightward {L = Functor.op a₁} {R = Functor.op a₄}
-                {B = Functor.op a₃}
-                (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
-                a₇)) ᵒᵖᶜ)
-          ≅ᶠ 𝟭 (
-              (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} a₈) (
-                costructured_arrow_rightward {B = Functor.op a₃}
-                  (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
-                  a₇)) ᵒᵖᶜ))
-        → 𝟭 (
-            (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} {S = Functor.op a₄} a₈) (
-              costructured_arrow_rightward {L = Functor.op a₁} {R = Functor.op a₄}
-                {B = Functor.op a₃}
-                (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
-                a₇)) ᵒᵖᶜ)
-          ≅ᶠ structured_arrow_rightward_op_equivalence-functor {T = a₁} {L = a₂} {R = a₃} {B = a₄}
-              a₅ {X₃ = a₆} {X₂ = a₇} a₈
-            ⋙ structured_arrow_rightward_op_equivalence-inverse {L = a₂} {R = a₃} a₅ {X₃ = a₆}
-                {X₂ = a₇} a₈
-    unfolding CategoryStruct-id
-    structured_arrow_rightward_op_equivalence-cast x = x
-
-    unfoldable abbrev pub structured_arrow_rightward_op_equivalence-cast_counit_iso :
-        (x : structured_arrow_rightward_op_equivalence-inverse {T = a₁} {R = a₃} {B = a₄} a₅
-              {X₃ = a₆} {X₂ = a₇} a₈
-            ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {R = a₃} {B = a₄} a₅
-                {X₃ = a₆} {X₂ = a₇} a₈
-          ≅ᶠ structured_arrow_rightward_op_equivalence-inverse {T = a₁} {R = a₃} {B = a₄} a₅
-              {X₃ = a₆} {X₂ = a₇} a₈
-            ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {R = a₃} {B = a₄} a₅
-                {X₃ = a₆} {X₂ = a₇} a₈)
-        → structured_arrow_rightward_op_equivalence-inverse {T = a₁} {R = a₃} {B = a₄} a₅ {X₃ = a₆}
-              {X₂ = a₇} a₈
-            ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {R = a₃} {B = a₄} a₅
-                {X₃ = a₆} {X₂ = a₇} a₈
-          ≅ᶠ 𝟭 (
-              CostructuredArrowᶜ
-                (structured_arrow_downward {R = a₃} a₅ a₇.unop)
-                (StructuredArrow.mk {Y = a₆.unop} (a₈ ᵘⁿᵒᵖ₁)))
-    unfolding CategoryStruct-id
-    structured_arrow_rightward_op_equivalence-cast_counit_iso x = x
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
-      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
-      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B) {X₃ : C₃ ᵒᵖ}
-      {X₂ : C₂ ᵒᵖ} (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂) where
-    -- If `w : TwoSquare T L R B`, and `g : (Functor.op B).obj X₃ ⟶ (Functor.op R).obj X₂`, this is
-    -- the obvious equivalence of categories between the opposite of the category of rightward
-    -- structured arrows of the opposite square of `w` over `g` and
-    -- `TwoSquare.CostructuredArrowDownward w (Quiver.Hom-unop g)`.
-    unfoldable pub structured_arrow_rightward_op_equivalence :
-        (StructuredArrowᶜ (CostructuredArrow.mk {Y = X₃} g) (
-          costructured_arrow_rightward {T = Functor.op L} {R = Functor.op B} {B = Functor.op R}
-            (op {R = R} {B = B} w)
-            X₂)) ᵒᵖᶜ
-        ≌ CostructuredArrowᶜ
-            (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
-            (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁))
-    structured_arrow_rightward_op_equivalence = record {
-      functor = structured_arrow_rightward_op_equivalence-functor {R = R} w g;
-      inverse = structured_arrow_rightward_op_equivalence-inverse {L = L} {R = R} w g;
-      unit_iso =
-          structured_arrow_rightward_op_equivalence-cast {a₁ = T} {a₂ = L} {a₃ = R} {a₄ = B}
-            {a₅ = w} {a₆ = X₃} {a₇ = X₂} {a₈ = g} (Iso.refl _ (𝟭 _));
-      counit_iso =
-          structured_arrow_rightward_op_equivalence-cast_counit_iso {a₂ = L} {a₃ = R} {a₅ = w}
-            {a₆ = X₃} {a₇ = X₂} {a₈ = g}
-            (Iso.refl _ (
-              structured_arrow_rightward_op_equivalence-inverse {L = L} {R = R} w g
-              ⋙ structured_arrow_rightward_op_equivalence-functor {R = R} w g));
-      functor_unit_iso_comp' = unfold CategoryStruct-id in λ _. in_eq (Category.comp-id _);
-    }
-
-    pub structured_arrow_rightward_op_equivalence_inverse :
-        structured_arrow_rightward_op_equivalence.inverse
-        ≡ structured_arrow_rightward_op_equivalence-inverse {R = R} w g
-    unfolding structured_arrow_rightward_op_equivalence
-    structured_arrow_rightward_op_equivalence_inverse = refl
-
-  unfoldable abbrev pub structured_arrow_rightward_op_equivalence-unit_iso-cast
-        {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₃}
-      ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ ⦃catα₁ : Category {ℓ₁, ℓ₅} α₁⦄
-      ⦃catα₂ : Category {ℓ₂, ℓ₆} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₇} α₃⦄ ⦃catα₄ : Category {ℓ₄, ℓ₈} α₄⦄
-      {a₁ : catα₁ ⥤ catα₂} {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄}
-      {a₅ : TwoSquare a₁ a₂ a₃ a₄} {a₆ : α₃ ᵒᵖ} {a₇ : α₂ ᵒᵖ}
-      {a₈ : (Functor.op a₄).obj a₆ ⟶⟨ catα₄ ᵒᵖᶜ ⟩ (Functor.op a₃).obj a₇}
-      (x : 𝟭 (
-          (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} a₈) (
-            costructured_arrow_rightward {T = Functor.op a₂} {B = Functor.op a₃}
-              (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
-              a₇)) ᵒᵖᶜ)
-        ≅ᶠ (structured_arrow_rightward_op_equivalence {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
-            {X₃ = a₆} {X₂ = a₇} a₈).functor
-          ⋙ (structured_arrow_rightward_op_equivalence {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
-              {X₃ = a₆} {X₂ = a₇} a₈).inverse)
-      → 𝟭 (
-          (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} {S = Functor.op a₄} a₈) (
-            costructured_arrow_rightward {T = Functor.op a₂} {L = Functor.op a₁} {R = Functor.op a₄}
-              {B = Functor.op a₃}
-              (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
-              a₇)) ᵒᵖᶜ)
-        ≅ᶠ 𝟭 (
-            (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} a₈) (
-              costructured_arrow_rightward {T = Functor.op a₂} {B = Functor.op a₃}
-                (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
-                a₇)) ᵒᵖᶜ)
-  unfolding CategoryStruct-id structured_arrow_rightward_op_equivalence
-  structured_arrow_rightward_op_equivalence-unit_iso-cast x = x
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
-      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
-      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B) {X₃ : C₃ ᵒᵖ}
-      {X₂ : C₂ ᵒᵖ} (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂) where
-    pub structured_arrow_rightward_op_equivalence-unit_iso :
-        let S =
-          StructuredArrowᶜ
-            (CostructuredArrow.mk {Y = X₃} g)
-            (costructured_arrow_rightward {B = Functor.op R} (op {L = L} {R = R} {B = B} w) X₂) in
-        structured_arrow_rightward_op_equivalence-unit_iso-cast {a₁ = T} {a₂ = L} {a₃ = R} {a₄ = B}
-          {a₅ = w} {a₆ = X₃} {a₇ = X₂} {a₈ = g}
-          (structured_arrow_rightward_op_equivalence {L = L} {R = R} {B = B} w g).unit_iso
-        ≡ Iso.refl (S ᵒᵖᶜ ⥤ᶜ S ᵒᵖᶜ) (𝟭 (S ᵒᵖᶜ))
-    unfolding structured_arrow_rightward_op_equivalence-unit_iso-cast
-    structured_arrow_rightward_op_equivalence-unit_iso = refl
-
-    pub structured_arrow_rightward_op_equivalence_functor :
-        (structured_arrow_rightward_op_equivalence {R = R} w g).functor
-        ≡ structured_arrow_rightward_op_equivalence-functor {R = R} {B = B} w g
-    unfolding structured_arrow_rightward_op_equivalence
-    structured_arrow_rightward_op_equivalence_functor = refl
-
-  unfoldable abbrev pub structured_arrow_rightward_op_equivalence-counit_iso-cast
-        {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₃}
-      ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ ⦃catα₁ : Category {ℓ₁, ℓ₅} α₁⦄
-      ⦃catα₂ : Category {ℓ₂, ℓ₆} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₇} α₃⦄ ⦃catα₄ : Category {ℓ₄, ℓ₈} α₄⦄
-      {a₁ : catα₁ ⥤ catα₂} {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄}
-      {a₅ : TwoSquare a₁ a₂ a₃ a₄} {a₆ : α₃ ᵒᵖ} {a₇ : α₂ ᵒᵖ}
-      {a₈ : (Functor.op a₄).obj a₆ ⟶⟨ catα₄ ᵒᵖᶜ ⟩ (Functor.op a₃).obj a₇}
-      (x : (structured_arrow_rightward_op_equivalence {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
-            {X₃ = a₆} {X₂ = a₇} a₈).inverse
-          ⋙ (structured_arrow_rightward_op_equivalence {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
-              {X₃ = a₆} {X₂ = a₇} a₈).functor
-        ≅ᶠ 𝟭 (
-            CostructuredArrowᶜ
-              (structured_arrow_downward {L = a₂} {R = a₃} a₅ a₇.unop)
-              (StructuredArrow.mk {Y = a₆.unop} (a₈ ᵘⁿᵒᵖ₁))))
-      → structured_arrow_rightward_op_equivalence-inverse {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
-            {X₃ = a₆} {X₂ = a₇} a₈
-          ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
-              {X₃ = a₆} {X₂ = a₇} a₈
-        ≅ᶠ structured_arrow_rightward_op_equivalence-inverse {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
-            {X₃ = a₆} {X₂ = a₇} a₈
-          ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
-              {X₃ = a₆} {X₂ = a₇} a₈
-  unfolding CategoryStruct-id structured_arrow_rightward_op_equivalence
-  structured_arrow_rightward_op_equivalence-counit_iso-cast x = x
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
-      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
-      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B) where
-    pub structured_arrow_rightward_op_equivalence-counit_iso :
-        {X₃ : C₃ ᵒᵖ} {X₂ : C₂ ᵒᵖ} (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂)
-        → structured_arrow_rightward_op_equivalence-counit_iso-cast {a₃ = R} {a₅ = w}
-            (structured_arrow_rightward_op_equivalence {R = R} {B = B} w g).counit_iso
-          ≡ Iso.refl
-              (CostructuredArrowᶜ
-                  (structured_arrow_downward {R = R} {B = B} w X₂.unop)
-                  (StructuredArrow.mk (g ᵘⁿᵒᵖ₁))
-                ⥤ᶜ CostructuredArrowᶜ
+                      f.unop.right.left.unop
+                      g
+                      simp (Functor.map-id, Category.comp-id, Category.id-comp) refl))))
+                      StructuredArrow.Hom.right {S = CostructuredArrow.mk {Y = X₃} g}
+                      X
+                      {R = Functor.op B} {B = Functor.op R}
+                    ((CostructuredArrow.Hom.left {T = X₂} (
+                    ((StructuredArrow.Hom.right {S = X₂.unop} (
+                    (CostructuredArrow.w f.unop.hom))));
                     (structured_arrow_downward {R = R} {B = B} w X₂.unop)
+                    (structured_arrow_rightward_op_equivalence-functor-map_left_comm φ)
+                    (structured_arrow_rightward_op_equivalence-inverse-map_right_comm φ)
                     (StructuredArrow.mk (g ᵘⁿᵒᵖ₁)))
-              (structured_arrow_rightward_op_equivalence-inverse {R = R} {B = B} w g
+                    StructuredArrow.Hom.right {S = CostructuredArrow.mk {Y = X₃} g}
+                    StructuredArrow.Hom.right {S = CostructuredArrow.mk {Y = X₃} g}
+                    v_comp-app {T = T} {L = L₁} {R = R₁} {B = fB} {L' = c} {R'' = d} {B'' = B} v₁ w₂
+                    w₁⦄
+                    {f = (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+                    {f' = (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
+                    {f' = f'})).left
+                    {f' = f'})).right
+                    {R = Functor.op B} {B = Functor.op R} u ⦃gew = h⦄⦄⦄
+                    ∙ ap (λ y. d $₁ y ≫ (⇓ w₂).app (L₁.obj X))
+                    ∙ unfold CategoryStruct-comp CategoryStruct-id in
+                  ((CostructuredArrow.Hom.left f'.unop.hom) ᵘⁿᵒᵖ₁)
+                  ((CostructuredArrow.Hom.left f'.unop.hom) ᵘⁿᵒᵖ₁)
+                  ((CostructuredArrow.Hom.left {T = (Functor.op R).obj X₂} f'.unop.hom) ᵘⁿᵒᵖ₁)
+                  ((CostructuredArrow.Hom.left {T = (Functor.op R).obj X₂} f.unop.hom) ᵘⁿᵒᵖ₁)
+                  ((StructuredArrow.Hom.right (CostructuredArrow.Hom.left φ)) ᵒᵖ₁)
+                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f'.hom) ᵒᵖ₁)
+                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f'.hom) ᵒᵖ₁)
+                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁)
+                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁)
+                  ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁)
+                  (CostructuredArrow.Hom.left {T = StructuredArrow.mk (g ᵘⁿᵒᵖ₁)} φ) ᵒᵖ₁)
+                  (f'.left.hom ᵒᵖ₁)
+                  (f'.left.hom ᵒᵖ₁)
+                  (f'.left.right ᵒᵖ₀)
+                  (f'.left.right ᵒᵖ₀)
+                  (f'.unop.right.hom ᵘⁿᵒᵖ₁)
+                  (f'.unop.right.hom ᵘⁿᵒᵖ₁)
+                  (f'.unop.right.hom ᵘⁿᵒᵖ₁)
+                  (f.left.hom ᵒᵖ₁)
+                  (f.left.hom ᵒᵖ₁)
+                  (f.left.hom ᵒᵖ₁)
+                  (f.left.right ᵒᵖ₀)
+                  (f.left.right ᵒᵖ₀)
+                  (f.left.right ᵒᵖ₀)
+                  (f.unop.right.hom ᵘⁿᵒᵖ₁)
+                  (g ᵘⁿᵒᵖ₁)
+                  (g ᵘⁿᵒᵖ₁)
+                  (g ᵘⁿᵒᵖ₁)
+                  (g ᵘⁿᵒᵖ₁)
+                  (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  (op {T = T} {L = L} {R = R} {B = B} w)
+                  (structured_arrow_downward {R = R} {B = B} w X₂.unop)
+                  (structured_arrow_rightward_op_equivalence-functor-comm f')).left
+                  (structured_arrow_rightward_op_equivalence-functor-map_target_comm
+                  (structured_arrow_rightward_op_equivalence-functor-map_target_comm {f' = f'})).hom
+                  (structured_arrow_rightward_op_equivalence-functor-map_w-comm {f = f}))
+                  (structured_arrow_rightward_op_equivalence-inverse-comm f')).right
+                  (structured_arrow_rightward_op_equivalence-inverse-comm f)).right.hom
+                  (structured_arrow_rightward_op_equivalence-inverse-map_right_w {R = R} w g φ))
+                  (structured_arrow_rightward_op_equivalence-inverse-map_target_comm
+                  (structured_arrow_rightward_op_equivalence-inverse-map_w-comm {f = f}))
+                  (structured_arrow_rightward_op_equivalence-inverse-map_w-comm {f = f})).right.hom
+                  (StructuredArrow.Hom.right {S = CostructuredArrow.mk g} (φ ᵘⁿᵒᵖ₁)) ᵘⁿᵒᵖ₁)
+                  (StructuredArrow.mk (g ᵘⁿᵒᵖ₁))
+                  a₇)) ᵒᵖᶜ))
+                  f'.unop.right.left.unop
+                  f'.unop.right.left.unop
+                  f'.unop.right.left.unop
+                  f.unop.right.left.unop
+                  fun_ext λ X. sym (
+                  g
+                  g
+                  g
+                  g
+                  g
+                  rw (op-comp, op-comp {X = R.obj (T.obj f.unop.right.left.unop)}, Category.assoc)
+                  w'
+                  w₂⦄),
+                  X₂
+                  X₂)) ᵒᵖᶜ ⟩
+                  X₂)) ᵒᵖᶜ ⟩
+                  X₂)) ᵒᵖᶜ ⟩
+                  {B = Functor.op R}
+                  {R = Functor.op B} {B = Functor.op R}
+                  {R = Functor.op B} {B = Functor.op R}
+                  {R = Functor.op B} {B = Functor.op R}
+                  {R = Functor.op B} {B = Functor.op R}
+                  {R = Functor.op B} {B = Functor.op R}
+                  {R = Functor.op B} {B = Functor.op R}
+                  {R = Functor.op B} {B = Functor.op R}
+                  {R = Functor.op B} {B = Functor.op R}
+                  {X₂ = X₂} g f);
+                  ⦃hw = guitart_exact_of_is_equivalence_of_is_iso {T = T} {L = a} {R = b} {B = fT}
+                  ⦃hw' = guitart_exact_opposite_op {T = Functor.op L} {L = Functor.op T}
+                $₁ (CostructuredArrow.Hom.left {T = X₂} (
+                $₁ (CostructuredArrow.Hom.left {T = X₂} (
+                $₁ (StructuredArrow.Hom.right {S = X₂.unop} (CostructuredArrow.Hom.left φ)) ᵒᵖ₁
+                $₁ (StructuredArrow.Hom.right {S = X₂.unop} (CostructuredArrow.Hom.left φ)) ᵒᵖ₁
+                $₁ CostructuredArrow.hom_mk
+                $₁ StructuredArrow.hom_mk
+                ((CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁)
+                ((CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁)
+                ((StructuredArrow.Hom.right f.hom) ᵒᵖ₁)
+                ((StructuredArrow.Hom.right {S = R.obj X₂.unop} f'.hom) ᵒᵖ₁)
+                (costructured_arrow_rightward {B = Functor.op R} (op {R = R} {B = B} w) X₂)) ᵒᵖᶜ ⟩
+                (CostructuredArrow.Hom.left
+                (CostructuredArrow.hom_mk
+                (CostructuredArrow.mk g)
+                (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+                (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+                (f'.left.hom ᵒᵖ₁)
+                (f'.left.right ᵒᵖ₀)
+                (f.left.hom ᵒᵖ₁)
+                (f.left.right ᵒᵖ₀)
+                (f.unop.right.hom ᵘⁿᵒᵖ₁)
+                (f.unop.right.hom ᵘⁿᵒᵖ₁)
+                (g ᵘⁿᵒᵖ₁)
+                (g ᵘⁿᵒᵖ₁)
+                (op {L = L} {R = R} {B = B} w) g (f.left.right ᵒᵖ₀)
+                (op {R = R} {B = B} w)
+                (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
+                (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
+                (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
+                (op {T = T} {L = L} {R = R} {B = B} w)
+                (op {T = T} {L = L} {R = R} {B = B} w)
+                (structured_arrow_downward {R = a₃} a₅ a₇.unop)
+                (structured_arrow_downward {R = R} w X₂.unop)
+                (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
+                (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
+                (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
+                (structured_arrow_rightward_op_equivalence-functor-comm f)).left.hom
+                (structured_arrow_rightward_op_equivalence-functor-map_left_w φ))
+                (structured_arrow_rightward_op_equivalence-functor-map_w-comm {f = f})).left.hom
+                (structured_arrow_rightward_op_equivalence-inverse-comm {L = L} {R = R} w {X₃ = X₃}
+                (structured_arrow_rightward_op_equivalence-inverse-comm {R = R} w g f)) ᵒᵖ₀
+                (structured_arrow_rightward_op_equivalence-inverse-map_right_w {R = R} w g φ))
+                (structured_arrow_rightward_op_equivalence-inverse-map_target_comm {f' = f'})).hom
+                (structured_arrow_rightward_op_equivalence-inverse-map_w {R = R} w g φ)) ᵒᵖ₁
+                (StructuredArrow.Hom.right
+                (StructuredArrow.Hom.right f.hom ᵒᵖ₁) (f.left.hom ᵒᵖ₁)
+                (StructuredArrow.mk (g ᵘⁿᵒᵖ₁)) ⟩
+                (StructuredArrow.mk {Y = a₆.unop} (a₈ ᵘⁿᵒᵖ₁)))
+                (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁)) ⟩
+                (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁)) ⟩
+                (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁)) ⟩
+                (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
+                (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
+                a₇)) ᵒᵖᶜ)
+                a₇)) ᵒᵖᶜ)
+                a₇)) ᵒᵖᶜ)
+                costructured_arrow_rightward {B = Functor.op a₃}
+                costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T}
+                costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T}
+                costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T}
+                CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+                f.unop.right.left.unop
+                f.unop.right.left.unop
+                g
+                g
+                g φ) ᵒᵖ₁;
+                Injective.unfold Quiver.Hom-op_inj _ _ (
+                op-comp {g = B $₁ (CostructuredArrow.Hom.left f'.unop.hom) ᵘⁿᵒᵖ₁}, Category.assoc)
+                op-comp {g = B $₁ (CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁}, Category.assoc)
+                StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+                w' in
+                X₂)) ᵒᵖᶜ
+                {B = Functor.op a₃}
+                {B = Functor.op a₃}
+                {B = Functor.op R}
+                {B = Functor.op R}
+                {X₂ = a₇} a₈
+                {X₃ = a₆} {X₂ = a₇} a₈
+                {X₃ = a₆} {X₂ = a₇} a₈
+                {X₃ = a₆} {X₂ = a₇} a₈)
                 ⋙ structured_arrow_rightward_op_equivalence-functor {R = R} {B = B} w g)
-    unfolding structured_arrow_rightward_op_equivalence-counit_iso-cast
-    structured_arrow_rightward_op_equivalence-counit_iso g = refl
-
-    pub guitart_exact_opposite_op : ⦃gew : GuitartExact {R = R} {B = B} w⦄
-        → GuitartExact {T = Functor.op L} {L = Functor.op T} {R = Functor.op B} {B = Functor.op R}
-            (op {R = R} {B = B} w)
-    guitart_exact_opposite_op ⦃gew⦄ = (GuitartExact.iff_IsConnected-rightward _).1 λ X₃ X₂ g.
-        (CategoryTheory.IsConnected.op_iff_IsConnected _).0 (
-          (CategoryTheory.IsConnected.iff_of_Equivalence
+                ⥤ᶜ CostructuredArrowᶜ
+                ⦃hw = v_comp {H₁ = T} {L₁ = a} {R₁ = b} {H₂ = fT} w₁ {L₂ = fL} {R₂ = fR} {H₃ = fB}
+                ⦃hw' = guitart_exact_of_is_equivalence_of_is_iso {T = fB} {L = c} {R = d} {B = B}
+              (CostructuredArrow.hom_mk {T = X₂}
+              (CostructuredArrow.w f'.unop.hom)))
+              (CostructuredArrow.w f.unop.hom)))
+              (CostructuredArrow.w f.unop.hom)))
+              (CostructuredArrowᶜ
+              (f.unop.right.hom ᵘⁿᵒᵖ₁) (CostructuredArrow.Hom.left f.unop.hom ᵘⁿᵒᵖ₁)
+              (Functor.congr_map (CostructuredArrow.proj _ _) (StructuredArrow.w (φ ᵘⁿᵒᵖ₁)))))
+              (Functor.congr_map (StructuredArrow.proj _ _) (CostructuredArrow.w φ))))
+              (in_eq (
+              (op {R = R} {B = B} w)
+              (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
+              (op {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅)
+              (structured_arrow_downward {L = a₂} {R = a₃} a₅ a₇.unop)
+              (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
               (structured_arrow_rightward_op_equivalence {R = R} w g)).1
+              (structured_arrow_rightward_op_equivalence-functor-map_w φ);
+              (structured_arrow_rightward_op_equivalence-inverse {R = R} {B = B} w g
+              (structured_arrow_rightward_op_equivalence-inverse-map_w {R = R} w {X₃ = X₃} {X₂ = X₂}
+              (StructuredArrow.hom_mk
+              (StructuredArrow.mk {Y = a₆.unop} (a₈ ᵘⁿᵒᵖ₁))))
+              (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁))
+              (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} a₈) (
+              (sym (NatTrans.ext' (
+              (v_comp {H₁ = T} {L₁ = L₁} {R₁ = R₁} {H₂ = fB} v₁ {L₂ = c} {R₂ = d} {H₃ = B} w₂
+              a₅ {X₃ = a₆} {X₂ = a₇} a₈
+              a₇)) ᵒᵖᶜ)
+              a₇)) ᵒᵖᶜ)
+              costructured_arrow_rightward {L = Functor.op a₁} {R = Functor.op a₄}
+              costructured_arrow_rightward {L = Functor.op a₁} {R = Functor.op a₄}
+              costructured_arrow_rightward {T = Functor.op a₂} {B = Functor.op a₃}
+              costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+              CostructuredArrowᶜ
+              f')
+              f')
+              f')
+              f')
+              f')
+              f')
+              f')
+              f')
+              op {T = Functor.op L} {L = Functor.op T} {R = Functor.op B} {B = Functor.op R} u in
+              structured_arrow_rightward_op_equivalence-inverse {L = L} {R = R} w g
+              StructuredArrowRightward.mk {T = Functor.op L} {B = Functor.op R}
+              TwoSquare.v_comp {T = T} {L = a} {R = b} {B = fT} {L' = fL} {R'' = fR} {B'' = fB} w₁
+              X₂)) ᵒᵖᶜ
+              {B = Functor.op a₃}
+              {B = Functor.op R}
+              {X₂ = a₇} a₈
+              {X₃ = a₆} {X₂ = a₇} a₈
+              {X₃ = a₆} {X₂ = a₇} a₈
+              {X₃ = a₆} {X₂ = a₇} a₈
+              {X₃ = a₆} {X₂ = a₇} a₈
+              {X₃ = a₆} {X₂ = a₇} a₈).functor
+              {X₃ = a₆} {X₂ = a₇} a₈).inverse)
+              ≫ (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+              ≫ (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
+              ≫ (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T}
+              ≫ (⇓ (op {T = T} {L = L} {R = R} {B = B} w)).app (f'.left.right ᵒᵖ₀)
+              ≫ (⇓ (op {T = T} {L = L} {R = R} {B = B} w)).app (f.left.right ᵒᵖ₀)
+              ≫ (⇓ (op {T = T} {L = L} {R = R} {B = B} w)).app (f.left.right ᵒᵖ₀)
+              ≫ (⇓ w).app f'.unop.right.left.unop
+              ≫ (⇓ w).app f.unop.right.left.unop
+              ≫ (⇓ w).app f.unop.right.left.unop
+              ≫ B $₁ (CostructuredArrow.Hom.left f'.unop.hom) ᵘⁿᵒᵖ₁
+              ≫ B $₁ (CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁
+              ≫ B $₁ (CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁
+              ≫ costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T}
+              ≫ Functor.op R $₁ f'.left.hom ᵒᵖ₁
+              ≫ Functor.op R $₁ f.left.hom ᵒᵖ₁
+              ≫ Functor.op R $₁ f.left.hom ᵒᵖ₁
+              ≫ T
+              ≫ T
+              ⋙ structured_arrow_rightward_op_equivalence-functor {R = R} w g));
+            (costructured_arrow_rightward {B = Functor.op R} (op {L = L} {R = R} {B = B} w) X₂) in
+            (CostructuredArrow.mk {Y = X₃} g)
+            (CostructuredArrow.w (StructuredArrow.Hom.right (φ ᵘⁿᵒᵖ₁))))
+            (g ᵘⁿᵒᵖ₁)}
+            (g ᵘⁿᵒᵖ₁)}
+            (g ᵘⁿᵒᵖ₁)}
             (is_connected_costructured_arrow w ⦃hw = gew⦄ (StructuredArrow.mk (g ᵘⁿᵒᵖ₁))))
-
-  pub mod GuitartExact where
-    pub op_iff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
-        ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
-        {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
-        → GuitartExact {R = Functor.op B} {B = Functor.op R} (op {R = R} {B = B} w)
-          ↔ GuitartExact {R = R} {B = B} w
-    op_iff ⦃𝒞₁⦄ ⦃𝒞₂⦄ ⦃𝒞₃⦄ ⦃𝒞₄⦄ {T} {L} {R} {B} w =
-        (λ h.
-            let fT = Functor.op (Functor.op T) in
-            let fL = Functor.op (Functor.op L) in
-            let fR = Functor.op (Functor.op R) in
-            let fB = Functor.op (Functor.op B) in
+            (Iso.refl _ (
+            (op {R = R} {B = B} w)
+            (op {R = R} {B = B} w)
+            (op {R = R} {B = B} w)
+            (op {R = R} {B = B} w)
+            (op {R = R} {B = B} w)
+            (op {T = T} {L = L} {R = R} {B = B} w)
+            (op {T = T} {L = L} {R = R} {B = B} w)
+            (op {T = T} {L = L} {R = R} {B = B} w)
+            (structured_arrow_downward {R = R} {B = B} w X₂.unop)
+            (structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop)
+            (structured_arrow_rightward_op_equivalence {R = R} {B = B} w g).counit_iso
+            (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁))
+            (StructuredArrow.mk {Y = X₃.unop} (g ᵘⁿᵒᵖ₁))
+            (StructuredArrow.w (CostructuredArrow.Hom.left φ)))
+            (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} a₈) (
+            (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} {S = Functor.op a₄} a₈) (
+            (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} {S = Functor.op a₄} a₈) (
+            ap (λ x. x ᵘⁿᵒᵖ₁)
+            costructured_arrow_rightward {T = Functor.op a₂} {B = Functor.op a₃}
+            costructured_arrow_rightward {T = Functor.op a₂} {L = Functor.op a₁} {R = Functor.op a₄}
+            costructured_arrow_rightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+            CostructuredArrow.hom_mk
+            CostructuredArrowDownward.mk {R = R} w (g ᵘⁿᵒᵖ₁) f.unop.right.left.unop
+            CostructuredArrowᶜ
+            g) ᵒᵖ)
+            g) ᵒᵖ}
+            g) ᵒᵖ}
+            g) ᵒᵖ}
+            g) ᵒᵖ}
+            g) ᵒᵖ}
             let a = op_op 𝒞₁ in
             let b = op_op 𝒞₂ in
             let c = unop_unop 𝒞₃ in
             let d = unop_unop 𝒞₄ in
-            let u = op {T = T} {L = L} {R = R} {B = B} w in
-            let w' =
-              op {T = Functor.op L} {L = Functor.op T} {R = Functor.op B} {B = Functor.op R} u in
-            let w₁ : TwoSquare T a b fT = 𝟙ᶜ _ in
-            let w₂ : TwoSquare fB c d B = 𝟙ᶜ _ in
-            let v₁ =
-              TwoSquare.v_comp {T = T} {L = a} {R = b} {B = fT} {L' = fL} {R'' = fR} {B'' = fB} w₁
-                w' in
+            let fB = Functor.op (Functor.op B) in
+            let fL = Functor.op (Functor.op L) in
+            let fR = Functor.op (Functor.op R) in
+            let fT = Functor.op (Functor.op T) in
             let L₁ = a ⋙ fL in
             let R₁ = b ⋙ fR in
+            let u = op {T = T} {L = L} {R = R} {B = B} w in
+            let v₁ =
+            let w' =
+            let w₁ : TwoSquare T a b fT = 𝟙ᶜ _ in
+            let w₂ : TwoSquare fB c d B = 𝟙ᶜ _ in
+            Quiver.Hom-unop_ext
+            rw (op-comp, op-comp {X = R.obj (T.obj f.unop.right.left.unop)}, Category.assoc)
+            simp (op-comp {f = R $₁ f'.unop.right.hom ᵘⁿᵒᵖ₁},
+            simp (op-comp {f = R $₁ f.unop.right.hom ᵘⁿᵒᵖ₁},
+            StructuredArrow.hom_mk
             subst (GuitartExact {T = T} {L = L} {R = R} {B = B})
-              (sym (NatTrans.ext' (
-                  fun_ext λ X. sym (
-                    v_comp-app {T = T} {L = L₁} {R = R₁} {B = fB} {L' = c} {R'' = d} {B'' = B} v₁ w₂
-                      X
-                    ∙ ap (λ y. d $₁ y ≫ (⇓ w₂).app (L₁.obj X))
-                        (v_comp-app {T = T} {L = a} {R = b} {B = fT} {L' = fL} {R'' = fR} {B'' = fB}
-                          w₁ w' X)
-                    ∙ unfold CategoryStruct-comp CategoryStruct-id in
-                      simp (Functor.map-id, Category.comp-id, Category.id-comp) refl))))
-              (v_comp {H₁ = T} {L₁ = L₁} {R₁ = R₁} {H₂ = fB} v₁ {L₂ = c} {R₂ = d} {H₃ = B} w₂
-                ⦃hw = v_comp {H₁ = T} {L₁ = a} {R₁ = b} {H₂ = fT} w₁ {L₂ = fL} {R₂ = fR} {H₃ = fB}
-                  w'
-                  ⦃hw = guitart_exact_of_is_equivalence_of_is_iso {T = T} {L = a} {R = b} {B = fT}
-                    w₁⦄
-                  ⦃hw' = guitart_exact_opposite_op {T = Functor.op L} {L = Functor.op T}
-                    {R = Functor.op B} {B = Functor.op R} u ⦃gew = h⦄⦄⦄
-                ⦃hw' = guitart_exact_of_is_equivalence_of_is_iso {T = fB} {L = c} {R = d} {B = B}
-                  w₂⦄),
+            unfold CategoryStruct-comp in StructuredArrow.w f.hom)
+            X₂)) ᵒᵖᶜ
+            {a₅ = w} {a₆ = X₃} {a₇ = X₂} {a₈ = g} (Iso.refl _ (𝟭 _));
+            {a₆ = X₃} {a₇ = X₂} {a₈ = g}
+            {B = Functor.op R}
+            {B = Functor.op R}
+            {B = Functor.op R}
+            {B = Functor.op R}
+            {B = Functor.op R}
+            {B = Functor.op R}
+            {X₂ = X₃}
+            {X₂ = X₃}
+            {X₂ = X₃}
+            {X₂ = X₃}
+            {X₂ = X₃}
+            {X₂ = X₃}
+            {X₃ = a₆} {X₂ = a₇} a₈
+            {X₃ = a₆} {X₂ = a₇} a₈
+            {X₃ = a₆} {X₂ = a₇} a₈).functor
+            {X₃ = a₆} {X₂ = a₇} a₈).inverse
+            {X₃ = X₂}
+            {X₃ = X₂}
+            {X₃ = X₂}
+            {X₃ = X₂}
+            {X₃ = X₂}
+            {X₃ = X₂}
+            {X₃ = X₃.unop}
+            {X₃ = X₃.unop}
+            {X₃ = X₃.unop}
+            ≐ CostructuredArrow.hom
+            ≐ CostructuredArrow.hom
+            ≐ CostructuredArrow.hom (
+            ≐ g
+            ≐ g
+            ≐ g
+            ≐ g ᵘⁿᵒᵖ₁
+            ≐ g ᵘⁿᵒᵖ₁
+            ≐ g ᵘⁿᵒᵖ₁
+            ≐ StructuredArrow.hom
+            ≐ StructuredArrow.hom
+            ≐ StructuredArrow.hom (
+            ≡ (CostructuredArrow.Hom.left (StructuredArrow.Hom.right (φ ᵘⁿᵒᵖ₁))) ᵘⁿᵒᵖ₁
+            ≡ (CostructuredArrow.Hom.left f.unop.hom) ᵘⁿᵒᵖ₁
+            ≡ (StructuredArrow.hom_mk
+            ≡ (StructuredArrowRightward.mk {B = Functor.op R}
+            ≡ f.unop.right.hom ᵘⁿᵒᵖ₁
+            ≡ f.unop.right.left.unop
+            ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {R = a₃} {B = a₄} a₅
+            ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {R = a₃} {B = a₄} a₅
+            ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {R = a₃} {B = a₄} a₅
+            ⋙ structured_arrow_rightward_op_equivalence-inverse {L = a₂} {R = a₃} a₅ {X₃ = a₆}
+            ⟶⟨ (StructuredArrowᶜ
+            ⟶⟨ (StructuredArrowᶜ (CostructuredArrow.mk {Y = X₃} {S = Functor.op B} g) (
+            ⟶⟨ (StructuredArrowᶜ (CostructuredArrow.mk {Y = X₃} {S = Functor.op B} g) (
+            ⟶⟨ (StructuredArrowᶜ (CostructuredArrow.mk {Y = X₃} {S = Functor.op B} g) (
+            ⟶⟨ CostructuredArrowᶜ
+            ⟶⟨ CostructuredArrowᶜ
+            ⟶⟨ CostructuredArrowᶜ
+            ⟶⟨ CostructuredArrowᶜ
+          (CategoryTheory.IsConnected.iff_of_Equivalence
+          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
+          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
+          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
+          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
+          (f : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ)
+          (f : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+          (f : CostructuredArrowDownward {R = R} {B = B} w (g ᵘⁿᵒᵖ₁))
+          (f : CostructuredArrowDownward {R = R} {B = B} w {X₂ = X₂.unop} {X₃ = X₃.unop} (g ᵘⁿᵒᵖ₁))
+          (structured_arrow_rightward_op_equivalence {L = L} {R = R} {B = B} w g).unit_iso
+          (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} a₈) (
+          (StructuredArrowᶜ (CostructuredArrow.mk {Y = a₆} {S = Functor.op a₄} a₈) (
+          (StructuredArrowᶜ (CostructuredArrow.mk ⦃𝒞 = 𝒞₃ ᵒᵖᶜ⦄ {Y = X₃} {S = Functor.op B} g) (
+          (φ : f
+          (φ : f
+          (φ : f
+          (φ : f
+          (φ : f
+          (φ : f
+          (φ : f
+          (φ : f
+          costructured_arrow_rightward {T = Functor.op L} {R = Functor.op B} {B = Functor.op R}
+          CostructuredArrow.hom_ext _ _ (
+          CostructuredArrowᶜ
+          in_eq (ap (λ x. x ᵘⁿᵒᵖ₁) (CostructuredArrow.w (StructuredArrow.Hom.right (φ ᵘⁿᵒᵖ₁))))
+          in_eq (ap ◌ᵒᵖ₁ (StructuredArrow.w (CostructuredArrow.Hom.left φ)))
+          in_eq (Injective.unfold Quiver.Hom-unop_inj _ g (StructuredArrow.w f'.hom))
+          in_eq (Injective.unfold Quiver.Hom-unop_inj _ g (StructuredArrow.w f.hom))
+          Injective.unfold Quiver.Hom-op_inj _ (g ᵘⁿᵒᵖ₁) (
+          Injective.unfold Quiver.Hom-op_inj _ (g ᵘⁿᵒᵖ₁) (
+          Injective.unfold Quiver.Hom-op_inj _ _
+          Injective.unfold Quiver.Hom-op_inj _ _ (
+          Injective.unfold Quiver.Hom-unop_inj _ _
+          Injective.unfold Quiver.Hom-unop_inj _ g
+          structured_arrow_rightward_op_equivalence-cast {a₁ = T} {a₂ = L} {a₃ = R} {a₄ = B}
+          structured_arrow_rightward_op_equivalence-cast_counit_iso {a₂ = L} {a₃ = R} {a₅ = w}
+          StructuredArrow.hom_ext _ _ (
+          StructuredArrowᶜ
+          unop =
+          {a₅ = w} {a₆ = X₃} {a₇ = X₂} {a₈ = g}
+          {f : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+          {f : CostructuredArrowDownward {R = R} {B = B} w {X₂ = X₂.unop} {X₃ = X₃.unop} (g ᵘⁿᵒᵖ₁)}
+          {f f' : (StructuredArrowRightward {B = Functor.op R} (op {R = R} {B = B} w) g) ᵒᵖ}
+          {f f' : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+          {f f' : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+          {f f' : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+          {f f' : CostructuredArrowDownward {R = R} w (g ᵘⁿᵒᵖ₁)}
+          {f f' : CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} w {X₂ = X₂.unop}
+          {f f' : CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} w {X₂ = X₂.unop}
+          {f f' : CostructuredArrowDownward {T = T} {L = L} {R = R} {B = B} w {X₂ = X₂.unop}
+          {f' : (StructuredArrowRightward {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+          {f' : CostructuredArrowDownward {R = R} {B = B} w {X₂ = X₂.unop} {X₃ = X₃.unop} (g ᵘⁿᵒᵖ₁)}
           λ h. guitart_exact_opposite_op w ⦃gew = h⦄)
-
-  instance pub guitart_exact_id' {ℓ κ μ ν} :
-      {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
-      ⦃𝒞₂ : Category {κ, ν} C₂⦄ (F : 𝒞₁ ⥤ 𝒞₂)
-      → GuitartExact {R = 𝟭 𝒞₂} {B = F} (mk F (𝟭 𝒞₁) (𝟭 𝒞₂) F (𝟙ᶠ F))
-  guitart_exact_id' F =
-      (GuitartExact.op_iff _).0 unfold CategoryStruct-id in guitart_exact_id (Functor.op F)
-
-  instance pub guitart_exact_of_is_equivalence_of_is_iso' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
-      {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
-      ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
-      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
-      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
-      ⦃equT : Functor.IsEquivalence T⦄ ⦃equB : Functor.IsEquivalence B⦄ ⦃isow : IsIso w⦄
-      → GuitartExact {R = R} {B = B} w
-  guitart_exact_of_is_equivalence_of_is_iso' {C₁} {C₂} {C₃} {C₄} {T} {R} {B} w ⦃isow⦄ =
-      (GuitartExact.op_iff w).0 (
-        guitart_exact_of_is_equivalence_of_is_iso (op {R = R} {B = B} w)
+          → (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+          → (CostructuredArrowDownward.mk {T = T} {L = L} {R = R} {B = B} w
+          → (structured_arrow_rightward_op_equivalence-functor.obj f).left.hom
+          → (structured_arrow_rightward_op_equivalence-functor.obj f).left.left.as' ≡ PUnit.unit
+          → (structured_arrow_rightward_op_equivalence-functor.obj f).left.right
+          → (structured_arrow_rightward_op_equivalence-functor.obj f).right.as' ≡ PUnit.unit
+          → (StructuredArrowRightward.mk {T = Functor.op L} {L = Functor.op T} {R = Functor.op B}
+          → (⇓ (structured_arrow_rightward_op_equivalence-functor.obj f).hom).right
+          → (⇓ (⇓ (structured_arrow_rightward_op_equivalence-functor $₁ φ)).left).right
+          → Functor.op B $₁ (StructuredArrow.Hom.right {S = R.obj X₂.unop} f'.hom) ᵒᵖ₁
+          → Functor.op B $₁ (StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁
+          → Functor.op B $₁ (StructuredArrow.Hom.right {S = R.obj X₂.unop} f.hom) ᵒᵖ₁
+          → Functor.op T
+          → Functor.op T
+          → R $₁ f'.unop.right.hom ᵘⁿᵒᵖ₁
+          → R $₁ f.unop.right.hom ᵘⁿᵒᵖ₁
+          → R $₁ f.unop.right.hom ᵘⁿᵒᵖ₁
+          → structured_arrow_downward {T = T} {L = L} {R = R} {B = B} w X₂.unop
+          → structured_arrow_rightward_op_equivalence-inverse $₁ φ
+          → structured_arrow_rightward_op_equivalence-inverse.obj f
+          ↔ GuitartExact {R = R} {B = B} w
+          ≅ᶠ structured_arrow_rightward_op_equivalence-functor {T = a₁} {L = a₂} {R = a₃} {B = a₄}
+          ≅ᶠ structured_arrow_rightward_op_equivalence-inverse {T = a₁} {R = a₃} {B = a₄} a₅
+          ≅ᶠ 𝟭 (
+          ≅ᶠ 𝟭 (
+          ≡ Iso.refl
+          ⋙ (structured_arrow_rightward_op_equivalence {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+          ⋙ (structured_arrow_rightward_op_equivalence {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+          ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+          ⋙ structured_arrow_rightward_op_equivalence-functor {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+          ⥤ (StructuredArrowᶜ (CostructuredArrow.mk ⦃𝒞 = 𝒞₃ ᵒᵖᶜ⦄ {Y = X₃} {S = Functor.op B} g) (
+          ⥤ CostructuredArrowᶜ
           ⦃equL = Functor.is_equivalence_opposite_op C₁ C₂ {F = T}⦄
           ⦃equR = Functor.is_equivalence_opposite_op C₃ C₄ {F = B}⦄
           ⦃isow = is_iso_functor_opposite_op w⦄)
-
-pub from TwoSquare use
+        (CategoryTheory.IsConnected.op_iff_IsConnected _).0 (
+        (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂) where
+        (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂) where
+        (structured_arrow_rightward_op_equivalence {R = R} w g).functor
+        (StructuredArrowᶜ (CostructuredArrow.mk {Y = X₃} g) (
+        (x : structured_arrow_rightward_op_equivalence-inverse {T = a₁} {R = a₃} {B = a₄} a₅
+        (x : 𝟭 (
+        (λ h.
+        guitart_exact_of_is_equivalence_of_is_iso (op {R = R} {B = B} w)
+        iff_IsConnected-rightward
+        iff_of_Equivalence, op_iff_IsConnected
+        let S =
+        map = λ _ _ φ.
+        map = λ _ _ φ.
+        map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
+        map_comp' = unfold CategoryStruct-comp in λ _ _ _ _ _. in_refl;
+        map_id' = unfold CategoryStruct-comp CategoryStruct-id in λ _. in_refl;
+        map_id' = unfold CategoryStruct-id in λ _. in_refl;
+        obj = λ f.
+        obj = λ f. record {
+        structured_arrow_rightward_op_equivalence-unit_iso-cast {a₁ = T} {a₂ = L} {a₃ = R} {a₄ = B}
+        structured_arrow_rightward_op_equivalence.inverse
+        v_comp
+        {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
+        {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
+        {X₃ : C₃ ᵒᵖ} {X₂ : C₂ ᵒᵖ}
+        {X₃ : C₃ ᵒᵖ} {X₂ : C₂ ᵒᵖ}
+        {X₃ : C₃ ᵒᵖ} {X₂ : C₂ ᵒᵖ} (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂)
+        {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+        {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+        };
+        → GuitartExact {R = Functor.op B} {B = Functor.op R} (op {R = R} {B = B} w)
+        → GuitartExact {T = Functor.op L} {L = Functor.op T} {R = Functor.op B} {B = Functor.op R}
+        → structured_arrow_rightward_op_equivalence-counit_iso-cast {a₃ = R} {a₅ = w}
+        → structured_arrow_rightward_op_equivalence-inverse {T = a₁} {R = a₃} {B = a₄} a₅ {X₃ = a₆}
+        → 𝟭 (
+        ≅ᶠ (structured_arrow_rightward_op_equivalence {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+        ≅ᶠ structured_arrow_rightward_op_equivalence-inverse {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+        ≅ᶠ 𝟭 (
+        ≅ᶠ 𝟭 (
+        ≌ CostructuredArrowᶜ
+        ≡ Iso.refl (S ᵒᵖᶜ ⥤ᶜ S ᵒᵖᶜ) (𝟭 (S ᵒᵖᶜ))
+        ≡ structured_arrow_rightward_op_equivalence-functor {R = R} {B = B} w g
+        ≡ structured_arrow_rightward_op_equivalence-inverse {R = R} w g
+        ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+        ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
+      (GuitartExact.op_iff _).0 unfold CategoryStruct-id in guitart_exact_id (Functor.op F)
+      (GuitartExact.op_iff w).0 (
+      (x : (structured_arrow_rightward_op_equivalence {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+      (x : 𝟭 (
+      -- Auxiliary definition for `TwoSquare.structured_arrow_rightward_op_equivalence`.
+      -- Auxiliary definition for `TwoSquare.structured_arrow_rightward_op_equivalence`.
+      abbrev pub structured_arrow_rightward_op_equivalence-functor :
+      abbrev pub structured_arrow_rightward_op_equivalence-inverse :
+      costructured_arrow_rightward, guitart_exact_id, guitart_exact_of_is_equivalence_of_is_iso,
+      CostructuredArrowDownward, GuitartExact, StructuredArrowRightward,
+      counit_iso =
+      functor = structured_arrow_rightward_op_equivalence-functor {R = R} w g;
+      functor_unit_iso_comp' = unfold CategoryStruct-id in λ _. in_eq (Category.comp-id _);
+      inverse = structured_arrow_rightward_op_equivalence-inverse {L = L} {R = R} w g;
+      is_connected_costructured_arrow, structured_arrow_downward
+      pub structured_arrow_rightward_op_equivalence-functor-comm :
+      pub structured_arrow_rightward_op_equivalence-functor-map_left_comm :
+      pub structured_arrow_rightward_op_equivalence-functor-map_left_right :
+      pub structured_arrow_rightward_op_equivalence-functor-map_left_w :
+      pub structured_arrow_rightward_op_equivalence-functor-map_target_comm :
+      pub structured_arrow_rightward_op_equivalence-functor-map_w :
+      pub structured_arrow_rightward_op_equivalence-functor-map_w-comm :
+      pub structured_arrow_rightward_op_equivalence-functor-obj-hom_right :
+      pub structured_arrow_rightward_op_equivalence-functor-obj_left_hom :
+      pub structured_arrow_rightward_op_equivalence-functor-obj_left_left_as :
+      pub structured_arrow_rightward_op_equivalence-functor-obj_left_right :
+      pub structured_arrow_rightward_op_equivalence-functor-obj_right_as :
+      pub structured_arrow_rightward_op_equivalence-inverse-comm :
+      pub structured_arrow_rightward_op_equivalence-inverse-map :
+      pub structured_arrow_rightward_op_equivalence-inverse-map_right_comm :
+      pub structured_arrow_rightward_op_equivalence-inverse-map_right_w :
+      pub structured_arrow_rightward_op_equivalence-inverse-map_target_comm :
+      pub structured_arrow_rightward_op_equivalence-inverse-map_w :
+      pub structured_arrow_rightward_op_equivalence-inverse-map_w-comm :
+      pub structured_arrow_rightward_op_equivalence-inverse-obj :
+      structured_arrow_rightward_op_equivalence-functor = record {
+      structured_arrow_rightward_op_equivalence-functor-comm f = in_eq (
+      structured_arrow_rightward_op_equivalence-functor-map_left_comm φ = in_eq (
+      structured_arrow_rightward_op_equivalence-functor-map_left_right φ = refl
+      structured_arrow_rightward_op_equivalence-functor-map_left_w φ =
+      structured_arrow_rightward_op_equivalence-functor-map_target_comm {f'} = in_eq (
+      structured_arrow_rightward_op_equivalence-functor-map_w φ = in_eq (
+      structured_arrow_rightward_op_equivalence-functor-map_w-comm {f} = in_eq (
+      structured_arrow_rightward_op_equivalence-functor-obj-hom_right f = refl
+      structured_arrow_rightward_op_equivalence-functor-obj_left_hom f = refl
+      structured_arrow_rightward_op_equivalence-functor-obj_left_left_as f = refl
+      structured_arrow_rightward_op_equivalence-functor-obj_left_right f = refl
+      structured_arrow_rightward_op_equivalence-functor-obj_right_as f = refl
+      structured_arrow_rightward_op_equivalence-inverse = record {
+      structured_arrow_rightward_op_equivalence-inverse-comm f = in_eq (
+      structured_arrow_rightward_op_equivalence-inverse-map φ = refl
+      structured_arrow_rightward_op_equivalence-inverse-map_right_comm φ =
+      structured_arrow_rightward_op_equivalence-inverse-map_right_w φ = in_eq (
+      structured_arrow_rightward_op_equivalence-inverse-map_target_comm {f'} =
+      structured_arrow_rightward_op_equivalence-inverse-map_w φ = in_eq (
+      structured_arrow_rightward_op_equivalence-inverse-map_w-comm {f} =
+      structured_arrow_rightward_op_equivalence-inverse-obj f = refl
+      unfolding CategoryStruct-comp
+      unfolding CategoryStruct-comp
+      unfolding CategoryStruct-comp
+      unfolding CategoryStruct-comp
+      unfolding CategoryStruct-comp
+      unfolding CategoryStruct-comp
+      unfolding CategoryStruct-comp
+      unfolding CategoryStruct-comp
+      unit_iso =
+      {a₁ : catα₁ ⥤ catα₂} {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄}
+      {a₁ : catα₁ ⥤ catα₂} {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄}
+      {a₁ : catα₁ ⥤ catα₂} {a₂ : catα₁ ⥤ catα₃} {a₃ : catα₂ ⥤ catα₄} {a₄ : catα₃ ⥤ catα₄}
+      {a₅ : TwoSquare a₁ a₂ a₃ a₄} {a₆ : α₃ ᵒᵖ} {a₇ : α₂ ᵒᵖ}
+      {a₅ : TwoSquare a₁ a₂ a₃ a₄} {a₆ : α₃ ᵒᵖ} {a₇ : α₂ ᵒᵖ}
+      {a₅ : TwoSquare a₁ a₂ a₃ a₄} {a₆ : α₃ ᵒᵖ} {a₇ : α₂ ᵒᵖ}
+      {a₈ : (Functor.op a₄).obj a₆ ⟶⟨ catα₄ ᵒᵖᶜ ⟩ (Functor.op a₃).obj a₇}
+      {a₈ : (Functor.op a₄).obj a₆ ⟶⟨ catα₄ ᵒᵖᶜ ⟩ (Functor.op a₃).obj a₇}
+      {a₈ : (Functor.op a₄).obj a₆ ⟶⟨ catα₄ ᵒᵖᶜ ⟩ (Functor.op a₃).obj a₇} where
+      {C₁ : Type ℓ} ⦃cC₁ : Coded C₁⦄ {C₂ : Type κ} ⦃cC₂ : Coded C₂⦄ ⦃𝒞₁ : Category {ℓ, μ} C₁⦄
+      {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄ {C₃ : Type ℓ₃}
+      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+      {C₃ : Type ℓ₃} ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
+      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B) where
+      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B) {X₃ : C₃ ᵒᵖ}
+      {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B) {X₃ : C₃ ᵒᵖ}
+      {X₂ : C₂ ᵒᵖ} (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂) where
+      {X₂ : C₂ ᵒᵖ} (g : (Functor.op B).obj X₃ ⟶⟨ 𝒞₄ ᵒᵖᶜ ⟩ (Functor.op R).obj X₂) where
+      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₃}
+      {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄ {α₃ : Type ℓ₃}
+      {α₃ : Type ℓ₃} ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ ⦃catα₁ : Category {ℓ₁, ℓ₅} α₁⦄
+      }
+      }
+      → GuitartExact {R = R} {B = B} w
+      → GuitartExact {R = 𝟭 𝒞₂} {B = F} (mk F (𝟭 𝒞₁) (𝟭 𝒞₂) F (𝟙ᶠ F))
+      → structured_arrow_rightward_op_equivalence-inverse {T = a₁} {L = a₂} {R = a₃} {B = a₄} a₅
+      → 𝟭 (
+      ⦃catα₂ : Category {ℓ₂, ℓ₆} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₇} α₃⦄ ⦃catα₄ : Category {ℓ₄, ℓ₈} α₄⦄
+      ⦃catα₂ : Category {ℓ₂, ℓ₆} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₇} α₃⦄ ⦃catα₄ : Category {ℓ₄, ℓ₈} α₄⦄
+      ⦃catα₂ : Category {ℓ₂, ℓ₆} α₂⦄ ⦃catα₃ : Category {ℓ₃, ℓ₇} α₃⦄ ⦃catα₄ : Category {ℓ₄, ℓ₈} α₄⦄
+      ⦃cC₃ : Coded C₃⦄ {C₄ : Type ℓ₄} ⦃cC₄ : Coded C₄⦄ ⦃𝒞₁ : Category {ℓ₁, ℓ₅} C₁⦄
+      ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ ⦃catα₁ : Category {ℓ₁, ℓ₅} α₁⦄
+      ⦃cα₃ : Coded α₃⦄ {α₄ : Type ℓ₄} ⦃cα₄ : Coded α₄⦄ ⦃catα₁ : Category {ℓ₁, ℓ₅} α₁⦄
+      ⦃equT : Functor.IsEquivalence T⦄ ⦃equB : Functor.IsEquivalence B⦄ ⦃isow : IsIso w⦄
+      ⦃𝒞₂ : Category {κ, ν} C₂⦄ (F : 𝒞₁ ⥤ 𝒞₂)
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄
+      ⦃𝒞₂ : Category {ℓ₂, ℓ₆} C₂⦄ ⦃𝒞₃ : Category {ℓ₃, ℓ₇} C₃⦄ ⦃𝒞₄ : Category {ℓ₄, ℓ₈} C₄⦄ where
+    -- `TwoSquare.CostructuredArrowDownward w (Quiver.Hom-unop g)`.
+    -- If `w : TwoSquare T L R B`, and `g : (Functor.op B).obj X₃ ⟶ (Functor.op R).obj X₂`, this is
+    -- structured arrows of the opposite square of `w` over `g` and
+    -- the obvious equivalence of categories between the opposite of the category of rightward
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-id, CategoryStruct-opposite, CategoryStruct-to_quiver, Comma-coded,
+    Coded, El-encodes, ap, fun_ext, in_eq, in_refl, refl, subst, sym, Π_encodes, ⇓, ≡_encodes, ◌↔◌,
+    CostructuredArrow-category, CostructuredArrowᶜ, StructuredArrow-category, StructuredArrowᶜ
+    Discrete-coded, Functor-category, Functor-coded, IsIso, IsIso-id, Quiver-Hom-coded,
     guitart_exact_id' as TwoSquare-guitart_exact_id',
     guitart_exact_of_is_equivalence_of_is_iso' as TwoSquare-guitart_exact_of_is_equivalence_of_is_iso'
-
--- ── rulesets
-pub ruleset unmarked = (TwoSquare.guitart_exact_opposite_op)
-
-pub ruleset simps = (TwoSquare.structured_arrow_rightward_op_equivalence_inverse,
+    guitart_exact_opposite_op ⦃gew⦄ = (GuitartExact.iff_IsConnected-rightward _).1 λ X₃ X₂ g.
+    is_equivalence_opposite_unop_unop, is_iso_functor_opposite_op, op-comp, op_op, unop_unop, 𝟙ᶜ,
+    mod _ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
+    mod _ {T : 𝒞₁ ⥤ 𝒞₂} {L : 𝒞₁ ⥤ 𝒞₃} {R : 𝒞₂ ⥤ 𝒞₄} {B : 𝒞₃ ⥤ 𝒞₄} (w : TwoSquare T L R B)
+    op_iff ⦃𝒞₁⦄ ⦃𝒞₂⦄ ⦃𝒞₃⦄ ⦃𝒞₄⦄ {T} {L} {R} {B} w =
+    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.CostructuredArrowDownward use mk
+    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.GuitartExact use
+    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.StructuredArrowRightward use mk
+    pub from mathlib.CategoryTheory.GuitartExact.VerticalComposition.TwoSquare.GuitartExact use
+    pub from mathlib.CategoryTheory.IsConnected.CategoryTheory.IsConnected use
+    pub guitart_exact_opposite_op : ⦃gew : GuitartExact {R = R} {B = B} w⦄
+    pub op_iff {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+    pub structured_arrow_rightward_op_equivalence-counit_iso :
+    pub structured_arrow_rightward_op_equivalence-unit_iso :
+    pub structured_arrow_rightward_op_equivalence_functor :
+    pub structured_arrow_rightward_op_equivalence_inverse :
+    Quiver-Hom-unwrap-cast, discrete_category, is_equivalence_opposite_op_op,
+    structured_arrow_rightward_op_equivalence = record {
+    structured_arrow_rightward_op_equivalence-cast x = x
+    structured_arrow_rightward_op_equivalence-cast_counit_iso x = x
+    structured_arrow_rightward_op_equivalence-counit_iso g = refl
+    structured_arrow_rightward_op_equivalence-unit_iso = refl
+    structured_arrow_rightward_op_equivalence_functor = refl
+    structured_arrow_rightward_op_equivalence_inverse = refl
+    TwoSquare-guitart_exact_id, TwoSquare-guitart_exact_of_is_equivalence_of_is_iso
+    TwoSquare.structured_arrow_rightward_op_equivalence-counit_iso)
     TwoSquare.structured_arrow_rightward_op_equivalence-unit_iso,
     TwoSquare.structured_arrow_rightward_op_equivalence_functor,
-    TwoSquare.structured_arrow_rightward_op_equivalence-counit_iso)
+    unfoldable abbrev pub structured_arrow_rightward_op_equivalence-cast :
+    unfoldable abbrev pub structured_arrow_rightward_op_equivalence-cast_counit_iso :
+    unfoldable pub structured_arrow_rightward_op_equivalence :
+    unfolding CategoryStruct-id
+    unfolding CategoryStruct-id
+    unfolding structured_arrow_rightward_op_equivalence
+    unfolding structured_arrow_rightward_op_equivalence
+    unfolding structured_arrow_rightward_op_equivalence-counit_iso-cast
+    unfolding structured_arrow_rightward_op_equivalence-unit_iso-cast
+    }
+    ◌∙◌, ◌≐◌, ◌≡◌
+    𝟙ᶠ, 𝟭, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≌◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌
+  guitart_exact_id' F =
+  guitart_exact_of_is_equivalence_of_is_iso' {C₁} {C₂} {C₃} {C₄} {T} {R} {B} w ⦃isow⦄ =
+  instance pub guitart_exact_id' {ℓ κ μ ν} :
+  instance pub guitart_exact_of_is_equivalence_of_is_iso' {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} :
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {C₁ : Type ℓ₁} ⦃cC₁ : Coded C₁⦄ {C₂ : Type ℓ₂} ⦃cC₂ : Coded C₂⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇ ℓ₈} {α₁ : Type ℓ₁} ⦃cα₁ : Coded α₁⦄ {α₂ : Type ℓ₂} ⦃cα₂ : Coded α₂⦄
+  pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use congr_map, map-id
+  pub from mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare use mk, op, v_comp, v_comp-app
+  pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare use
+  pub from mathlib.CategoryTheory.Opposites.Functor use is_equivalence_opposite_op, op
+  pub from mathlib.CategoryTheory.Opposites.Quiver use Hom-op_inj, Hom-unop_inj
+  pub from mathlib.Combinatorics.Quiver.Basic.Quiver use Hom-unop_ext
+  pub mod CostructuredArrowDownward where
+  pub mod GuitartExact where
+  pub mod GuitartExact where
+  pub mod IsConnected where
+  pub mod StructuredArrowRightward where
+  structured_arrow_rightward_op_equivalence-counit_iso-cast x = x
+  structured_arrow_rightward_op_equivalence-unit_iso-cast x = x
+  unfoldable abbrev pub structured_arrow_rightward_op_equivalence-counit_iso-cast
+  unfoldable abbrev pub structured_arrow_rightward_op_equivalence-unit_iso-cast
+  unfolding CategoryStruct-id structured_arrow_rightward_op_equivalence
+  unfolding CategoryStruct-id structured_arrow_rightward_op_equivalence
+--
+--
+-- # The opposite of a Guitart exact square
+-- A `2`-square is Guitart exact iff the opposite (transposed) `2`-square
+-- Authors: Joël Riou
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- is Guitart exact.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
+from mathlib.CategoryTheory.Functor.TwoSquare use TwoSquare
+from mathlib.CategoryTheory.GuitartExact.Basic use
+from mathlib.CategoryTheory.GuitartExact.VerticalComposition use TwoSquare-GuitartExact-v_comp
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use Opposite-coded, PUnit-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
+from mathlib.Prelude.Category use
+mod CategoryTheory where
+mod Functor where
+mod Quiver where
+pub from TwoSquare use
+pub mod TwoSquare where
+pub mod TwoSquare where
+pub ruleset simps = (TwoSquare.structured_arrow_rightward_op_equivalence_inverse,
+pub ruleset unmarked = (TwoSquare.guitart_exact_opposite_op)
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow
+use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.PUnit

@@ -1,117 +1,117 @@
+
+
+
+
+
+
+
+
+
+
+
+                let (next, subject) = split(item.table(), *bound)?;
+                return Some(format!("{}{rest}", name.as_str()));
+                text.push_str(&segment_for(item, subject)?);
+                trait_id = next;
+            _ => return None,
+            format!("::{}", name.as_str()),
+            Head::Parameter(parameter) => return Some(Route { parameter, parts }),
+            Head::Part(index) => parts.push(index),
+            Parameter::Type(name) | Parameter::Const(name) => {
+            Parameter::Witness(bound) => split(item.table(), *bound)?,
+            Part::Family(_) => return None,
+            Part::Type(name) => text.push_str(&format!("::{}", name.as_str())),
+            Part::Witness(bound) => {
+            return Some(format!("{}{rest}", items.find(trait_id)?.name()));
+            }
+            }
+        && let Head::Bound { trait_id, .. } = table.head_at(bound)
+        &[own] if let Some(Part::Type(name)) = part_of(item, own) => Some(
+        ),
+        [] if route.parameter == 0 => Some(String::new()),
+        _ => None,
+        _ => None,
+        ItemKind::Trait(it) => it.parts().get(index as usize),
+        let (trait_id, subject) = match parameters.get(route.parameter as usize)? {
+        let item = items.find(trait_id)?;
+        let Some(outer) = route_of(item.table(), subject) else {
+        match part_of(item, index)? {
+        match table.head_at(ty) {
+        parts.push(index);
+        rest = format!("{}{rest}", segments(items, trait_id, &route.parts)?);
+        return None;
+        return Some((trait_id, *table.children_at(bound).first()?));
+        route = outer;
+        ty = *table.children_at(ty).first()?;
+        whole = *inference.children(whole).first()?;
+        }
+        }
+        };
+        };
+    /// From the last to the first.
+    for &index in parts.iter().rev() {
+    for _ in 0..parameters.len() {
+    id: ItemId,
+    if table.has(bound)
+    inference: &Inference,
+    items: &Items,
+    let (mut whole, mut parts) = (ty, Vec::new());
+    let (parameters, mut rest) = (item.generics().parameters(), String::new());
+    let Head::Parameter(parameter) = inference.head(whole) else {
+    let mut parts = Vec::new();
+    let mut text = String::new();
+    let route = route_of(item.table(), subject)?;
+    match item.kind() {
+    match route.parts.as_slice() {
+    name_in(items, items.find(id)?, Route { parameter, parts })
+    None
+    None
+    None
+    parameter: u32,
+    parts: Vec<u32>,
+    requires { Has inference.now.table ty }
+    Some(text)
+    ty: Ty,
+    while let Head::Part(index) = inference.head(whole) {
+    while table.has(ty) {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+#[derive(Drop)]
+) -> Option<String>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The names of associated types. One is a part of a witness, and source names it by that bound's subject.
-
+/// A bound's trait and subject.
+/// A parameter, or a part of a part of one, and so on.
+/// A subject that isn't a parameter or an associated type gives way to the trait's name.
+/// For the subject of one of a trait's bounds, if that is `Self` or one of its own associated types.
+/// Such as `::IntoIter::Item`, for these parts of a witness of the trait.
+/// Such as `I::Item`, if a bound of the item `id` gives the type.
+fn name_in(items: &Items, item: &Item, mut route: Route) -> Option<String> {
+fn part_of(item: &Item, index: u32) -> Option<&Part> {
+fn route_of(table: &Table, mut ty: Ty) -> Option<Route> {
+fn segment_for(item: &Item, subject: Ty) -> Option<String> {
+fn segments(items: &Items, mut trait_id: ItemId, parts: &[u32]) -> Option<String> {
+fn split(table: &Table, bound: Ty) -> Option<(ItemId, Ty)> {
 ghost { from Rattle.types.specs.Table use Has };
-
+pub(super) fn projection_name(
+struct Route {
 use base::ItemId;
 use types::proved::Inference;
 use types::{Head, Item, ItemKind, Items, Parameter, Part, Table, Ty};
-
-/// A parameter, or a part of a part of one, and so on.
-#[derive(Drop)]
-struct Route {
-    parameter: u32,
-    /// From the last to the first.
-    parts: Vec<u32>,
-}
-
-/// Such as `I::Item`, if a bound of the item `id` gives the type.
-pub(super) fn projection_name(
-    items: &Items,
-    inference: &Inference,
-    id: ItemId,
-    ty: Ty,
-) -> Option<String>
-    requires { Has inference.now.table ty }
 {
-    let (mut whole, mut parts) = (ty, Vec::new());
-    while let Head::Part(index) = inference.head(whole) {
-        parts.push(index);
-        whole = *inference.children(whole).first()?;
-    }
-    let Head::Parameter(parameter) = inference.head(whole) else {
-        return None;
-    };
-    name_in(items, items.find(id)?, Route { parameter, parts })
 }
-
-/// A subject that isn't a parameter or an associated type gives way to the trait's name.
-fn name_in(items: &Items, item: &Item, mut route: Route) -> Option<String> {
-    let (parameters, mut rest) = (item.generics().parameters(), String::new());
-    for _ in 0..parameters.len() {
-        let (trait_id, subject) = match parameters.get(route.parameter as usize)? {
-            Parameter::Type(name) | Parameter::Const(name) => {
-                return Some(format!("{}{rest}", name.as_str()));
-            }
-            Parameter::Witness(bound) => split(item.table(), *bound)?,
-        };
-        rest = format!("{}{rest}", segments(items, trait_id, &route.parts)?);
-        let Some(outer) = route_of(item.table(), subject) else {
-            return Some(format!("{}{rest}", items.find(trait_id)?.name()));
-        };
-        route = outer;
-    }
-    None
 }
-
-/// Such as `::IntoIter::Item`, for these parts of a witness of the trait.
-fn segments(items: &Items, mut trait_id: ItemId, parts: &[u32]) -> Option<String> {
-    let mut text = String::new();
-    for &index in parts.iter().rev() {
-        let item = items.find(trait_id)?;
-        match part_of(item, index)? {
-            Part::Type(name) => text.push_str(&format!("::{}", name.as_str())),
-            Part::Witness(bound) => {
-                let (next, subject) = split(item.table(), *bound)?;
-                text.push_str(&segment_for(item, subject)?);
-                trait_id = next;
-            }
-            Part::Family(_) => return None,
-        }
-    }
-    Some(text)
 }
-
-/// For the subject of one of a trait's bounds, if that is `Self` or one of its own associated types.
-fn segment_for(item: &Item, subject: Ty) -> Option<String> {
-    let route = route_of(item.table(), subject)?;
-    match route.parts.as_slice() {
-        [] if route.parameter == 0 => Some(String::new()),
-        &[own] if let Some(Part::Type(name)) = part_of(item, own) => Some(
-            format!("::{}", name.as_str()),
-        ),
-        _ => None,
-    }
 }
-
-fn part_of(item: &Item, index: u32) -> Option<&Part> {
-    match item.kind() {
-        ItemKind::Trait(it) => it.parts().get(index as usize),
-        _ => None,
-    }
 }
-
-/// A bound's trait and subject.
-fn split(table: &Table, bound: Ty) -> Option<(ItemId, Ty)> {
-    if table.has(bound)
-        && let Head::Bound { trait_id, .. } = table.head_at(bound)
-    {
-        return Some((trait_id, *table.children_at(bound).first()?));
-    }
-    None
 }
-
-fn route_of(table: &Table, mut ty: Ty) -> Option<Route> {
-    let mut parts = Vec::new();
-    while table.has(ty) {
-        match table.head_at(ty) {
-            Head::Parameter(parameter) => return Some(Route { parameter, parts }),
-            Head::Part(index) => parts.push(index),
-            _ => return None,
-        }
-        ty = *table.children_at(ty).first()?;
-    }
-    None
+}
 }

@@ -1,24 +1,24 @@
+
+
+
+
+        ensures { result ≡ true }
+        true
+    ensures { result ≡ true }
+    ensures { result ≡ true }
+    finish(worker)
+    let worker = thread::spawn(||
+    requires* { specs.will_be_true worker-model }
+    worker.join()
+    {
+    });
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Calls of functions with starred clauses.
-
-use std::thread::{self, JoinHandle};
-
 pub fn finish(worker: JoinHandle<bool>) -> bool
-    requires* { specs.will_be_true worker-model }
-    ensures { result ≡ true }
-{
-    worker.join()
-}
-
 pub fn on_a_thread() -> bool
-    ensures { result ≡ true }
+use std::thread::{self, JoinHandle};
 {
-    let worker = thread::spawn(||
-        ensures { result ≡ true }
-    {
-        true
-    });
-    finish(worker)
+{
+}
 }

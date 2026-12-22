@@ -1,98 +1,98 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Testing the members of a trait or an impl.
 
-ghost { from Rattle.types.specs.Internal.Marks use marks_of };
-ghost { from Rattle.types.specs.Checks.Members use HasMembersSeen, IsMemberSeen };
-ghost { from Rattle.types.specs.Checks.Reachable use IsGood };
-ghost { from Rattle.types.specs.Checks.Tested use StayMarked, is_marked };
-ghost { from Rattle.types.specs.Views use world_of };
-ghost { from RattleLemmas.Quantifiers use All };
-ghost { from RattleLemmas.Tests use IsTrue };
 
-use super::tested::Tested;
-use super::view::trait_in;
-use crate::{Item, ItemKind};
-use base::ItemId;
 
-impl Tested<'_> {
-    /// Those of an impl of a trait, with the trait's declarations of them.
-    pub fn reach_members(&mut self, item: &Item) -> bool
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures seen {
-            IsTrue result
-            → HasMembersSeen
-                (is_marked self.old.items.now (marks_of self.new))
-                (world_of self.old.items.now [])
-                item.now
-        }
-        ensures complete {
-            (good : _)
-            → IsGood self.old.items.now good
-            → HasMembersSeen good (world_of self.old.items.now []) item.now
-            → IsTrue result
-        }
-    {
-        if let ItemKind::Impl(it) = item.kind()
-            && let Some(header) = it.implements()
-            && let Some(trait_id) = trait_in(item.table(), header)
-        {
-            return self.reach_each_member(trait_id, it.members());
-        }
-        true
-    }
 
-    fn reach_each_member(&mut self, trait_id: ItemId, members: &[ItemId]) -> bool
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures seen {
-            IsTrue result
-            → All
-                (IsMemberSeen
+
                   (is_marked self.old.items.now (marks_of self.new))
                   (world_of self.old.items.now [])
                   trait_id)
-                members.now
-        }
-        ensures complete {
-            (good : _)
-            → IsGood self.old.items.now good
-            → All (IsMemberSeen good (world_of self.old.items.now []) trait_id) members.now
-            → IsTrue result
-        }
-    {
-        for id in members {
-            if !self.reach_member(trait_id, *id) {
-                return false;
-            }
-        }
-        true
-    }
-
-    fn reach_member(&mut self, trait_id: ItemId, id: ItemId) -> bool
-        ensures items { self.new.items.now ≡ self.old.items.now }
-        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
-        ensures seen {
-            IsTrue result
-            → IsMemberSeen
                 (is_marked self.old.items.now (marks_of self.new))
+                (is_marked self.old.items.now (marks_of self.new))
+                (IsMemberSeen
                 (world_of self.old.items.now [])
+                (world_of self.old.items.now [])
+                item.now
+                members.now
+                return false;
                 trait_id id
-        }
-        ensures complete {
+            && let Some(header) = it.implements()
+            && let Some(trait_id) = trait_in(item.table(), header)
             (good : _)
+            (good : _)
+            (good : _)
+            if !self.reach_member(trait_id, *id) {
+            IsTrue result
+            IsTrue result
+            IsTrue result
+            return false;
+            return self.reach_each_member(trait_id, it.members());
+            }
+            → All
+            → All (IsMemberSeen good (world_of self.old.items.now []) trait_id) members.now
+            → HasMembersSeen
+            → HasMembersSeen good (world_of self.old.items.now []) item.now
             → IsGood self.old.items.now good
+            → IsGood self.old.items.now good
+            → IsGood self.old.items.now good
+            → IsMemberSeen
             → IsMemberSeen good (world_of self.old.items.now []) trait_id id
             → IsTrue result
-        }
-    {
+            → IsTrue result
+            → IsTrue result
+        ensures complete {
+        ensures complete {
+        ensures complete {
+        ensures items { self.new.items.now ≡ self.old.items.now }
+        ensures items { self.new.items.now ≡ self.old.items.now }
+        ensures items { self.new.items.now ≡ self.old.items.now }
+        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
+        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
+        ensures kept { StayMarked self.old.items.now (marks_of self.old) (marks_of self.new) }
+        ensures seen {
+        ensures seen {
+        ensures seen {
+        for id in members {
+        if let ItemKind::Impl(it) = item.kind()
+        let declared = trait_id.child(member.name());
         let items = self.items();
         let Some(member) = items.find(id) else {
-            return false;
-        };
-        let declared = trait_id.child(member.name());
         self.reach(id) && (items.find(declared).is_none() || self.reach(declared))
+        true
+        true
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        };
+    /// Those of an impl of a trait, with the trait's declarations of them.
+    fn reach_each_member(&mut self, trait_id: ItemId, members: &[ItemId]) -> bool
+    fn reach_member(&mut self, trait_id: ItemId, id: ItemId) -> bool
+    pub fn reach_members(&mut self, item: &Item) -> bool
+    {
+    {
+    {
     }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Testing the members of a trait or an impl.
+ghost { from Rattle.types.specs.Checks.Members use HasMembersSeen, IsMemberSeen };
+ghost { from Rattle.types.specs.Checks.Reachable use IsGood };
+ghost { from Rattle.types.specs.Checks.Tested use StayMarked, is_marked };
+ghost { from Rattle.types.specs.Internal.Marks use marks_of };
+ghost { from Rattle.types.specs.Views use world_of };
+ghost { from RattleLemmas.Quantifiers use All };
+ghost { from RattleLemmas.Tests use IsTrue };
+impl Tested<'_> {
+use base::ItemId;
+use crate::{Item, ItemKind};
+use super::tested::Tested;
+use super::view::trait_in;
 }

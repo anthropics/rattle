@@ -1,57 +1,57 @@
--- Copyright (c) 2022 Sébastien Gouëzel. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
--- Modified by Anthropic, 2026-12-13
---
--- # Support of a function composed with a scalar action
---
--- We show that the support of `λ x. f (c ⁻¹ • x)` is equal to `c • support f`.
 
-from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set
-use mathlib.Algebra.Notation.Support.Function
-from mathlib.Data.Set.Defs use Set-has_membership
-from mathlib.Prelude.Algebra use
+
+
+
+
+        (Iff.symm (Iff.trans (Set.mem-smul-Set_iff_inv-smul-mem {a = c}) Function.mem-mul_support))
+        (Iff.symm (Iff.trans (Set.mem-smul-Set_iff_inv-smul-mem {a = c}) Function.mem-support))
+        (Iff.symm (Iff.trans (Set.mem-smul-Set_iff_inv-smul-mem₀ hc _ x) Function.mem-mul_support))
+        (Iff.symm (Iff.trans (Set.mem-smul-Set_iff_inv-smul-mem₀ hc _ x) Function.mem-support))
+      (f : β → γ)
+      Iff.trans Function.mem-mul_support
+      Iff.trans Function.mem-mul_support
+      Iff.trans Function.mem-support
+      Iff.trans Function.mem-support
+      → Function.mul_support (λ x. f (c ⁻¹ • x)) ≡ c • Function.mul_support f
+      → Function.mul_support (λ x. f (c ⁻¹ • x)) ≡ c • Function.mul_support f
+      → Function.support (λ x. f (c ⁻¹ • x)) ≡ c • Function.support f
+      → Function.support (λ x. f (c ⁻¹ • x)) ≡ c • Function.support f
+      ⦃gα : Group α⦄ ⦃actαβ : MulAction α β⦄ ⦃oneγ : One γ⦄ (c : α) (f : β → γ)
+      ⦃gα : Group α⦄ ⦃actαβ : MulAction α β⦄ ⦃zeroγ : Zero γ⦄ (c : α) (f : β → γ)
+      ⦃gα : GroupWithZero α⦄ ⦃actαβ : MulAction α β⦄ ⦃oneγ : One γ⦄ {c : α} (hc : c ≢ 𝟘) (f : β → γ)
+      ⦃gα : GroupWithZero α⦄ ⦃actαβ : MulAction α β⦄ ⦃zeroγ : Zero γ⦄ {c : α} (hc : c ≢ 𝟘)
     DivInvMonoid-to_monoid, DivInvOneMonoid-to_inv_one_class, DivisionMonoid-to_div_inv_one_monoid,
     Group, Group-to_div_inv_monoid, Group-to_division_monoid, GroupWithZero,
     GroupWithZero-to_division_monoid, GroupWithZero-to_monoid_with_zero, InvOneClass-to_inv,
     Monoid-to_semigroup, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class, MulAction,
     MulAction-to_semigroup_action, MulZeroClass-to_zero, MulZeroOneClass-to_mul_zero_class,
     SemigroupAction-to_smul
-from mathlib.Prelude.Base use Coded, One, Zero, 𝟘, ◌•◌, ◌⁻¹, ◌≡◌
-from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod Set where
+    ⦃cγ : Coded γ⦄ where
+  mul_support-comp-inv-smul c f = Set.ext λ x.
+  mul_support-comp-inv-smul₀ hc f = Set.ext λ x.
   pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use mem-smul-Set_iff_inv-smul-mem
   pub from mathlib.Algebra.GroupWithZero.Action.Pointwise.Set.Set use mem-smul-Set_iff_inv-smul-mem₀
   pub from mathlib.Data.Set.Defs.Set use ext
-
-mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
-    ⦃cγ : Coded γ⦄ where
   pub mul_support-comp-inv-smul :
-      ⦃gα : Group α⦄ ⦃actαβ : MulAction α β⦄ ⦃oneγ : One γ⦄ (c : α) (f : β → γ)
-      → Function.mul_support (λ x. f (c ⁻¹ • x)) ≡ c • Function.mul_support f
-  mul_support-comp-inv-smul c f = Set.ext λ x.
-      Iff.trans Function.mem-mul_support
-        (Iff.symm (Iff.trans (Set.mem-smul-Set_iff_inv-smul-mem {a = c}) Function.mem-mul_support))
-
-  pub support-comp-inv-smul :
-      ⦃gα : Group α⦄ ⦃actαβ : MulAction α β⦄ ⦃zeroγ : Zero γ⦄ (c : α) (f : β → γ)
-      → Function.support (λ x. f (c ⁻¹ • x)) ≡ c • Function.support f
-  support-comp-inv-smul c f = Set.ext λ x.
-      Iff.trans Function.mem-support
-        (Iff.symm (Iff.trans (Set.mem-smul-Set_iff_inv-smul-mem {a = c}) Function.mem-support))
-
   pub mul_support-comp-inv-smul₀ :
-      ⦃gα : GroupWithZero α⦄ ⦃actαβ : MulAction α β⦄ ⦃oneγ : One γ⦄ {c : α} (hc : c ≢ 𝟘) (f : β → γ)
-      → Function.mul_support (λ x. f (c ⁻¹ • x)) ≡ c • Function.mul_support f
-  mul_support-comp-inv-smul₀ hc f = Set.ext λ x.
-      Iff.trans Function.mem-mul_support
-        (Iff.symm (Iff.trans (Set.mem-smul-Set_iff_inv-smul-mem₀ hc _ x) Function.mem-mul_support))
-
+  pub support-comp-inv-smul :
   pub support-comp-inv-smul₀ :
-      ⦃gα : GroupWithZero α⦄ ⦃actαβ : MulAction α β⦄ ⦃zeroγ : Zero γ⦄ {c : α} (hc : c ≢ 𝟘)
-      (f : β → γ)
-      → Function.support (λ x. f (c ⁻¹ • x)) ≡ c • Function.support f
+  support-comp-inv-smul c f = Set.ext λ x.
   support-comp-inv-smul₀ hc f = Set.ext λ x.
-      Iff.trans Function.mem-support
-        (Iff.symm (Iff.trans (Set.mem-smul-Set_iff_inv-smul-mem₀ hc _ x) Function.mem-support))
+--
+--
+-- # Support of a function composed with a scalar action
+-- Authors: Sébastien Gouëzel
+-- Copyright (c) 2022 Sébastien Gouëzel. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We show that the support of `λ x. f (c ⁻¹ • x)` is equal to `c • support f`.
+from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set
+from mathlib.Data.Set.Defs use Set-has_membership
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use Coded, One, Zero, 𝟘, ◌•◌, ◌⁻¹, ◌≡◌
+from std.Logic use ◌≢◌
+mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ}
+mod Set where
+use mathlib.Algebra.Notation.Support.Function
+use std.Logic.Iff

@@ -1,119 +1,119 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! What each object imports, which is all that it may use of the others.
 
-use super::image::Image;
-use object::{Declaration, Symbol};
-use std::collections::{HashMap, HashSet};
 
-/// Each with the number of times that it is listed.
-#[derive(Drop)]
-pub struct Imports {
+
+
+
+
+
+
+
+
+
+
+                (import.clone(), count.saturating_add(1)),
+                check(import, image)?;
+                import.symbol().key(),
+                out.added.push(import.clone());
+                out.dropped.insert(import.symbol().key());
+            );
+            by_symbol.insert(
+            if !self.has(import.symbol()) {
+            if count_in(&self.by_symbol, import) == 0 {
+            if let Some((import, _)) = self.by_symbol.get(&symbol.key()) {
+            let count = count_in(&by_symbol, import);
+            None
+            self.add(import)?;
+            self.by_symbol.insert(symbol.key(), (import, count - 1));
+            self.by_symbol.keys().any(|key| symbols.contains(key))
+            self.remove(import.symbol())?;
+            Some(())
+            symbols.iter().any(|key| self.by_symbol.contains_key(key))
+            }
+            }
+            }
+        &mut self,
+        'added: for import in new {
+        'dropped: for import in old {
+        'new: for import in new {
+        'old: for import in old {
+        _ => 0,
+        for import in all {
+        for symbol in symbols {
+        if count > 1 {
+        if earlier.is_some() && count == 0 {
+        if symbols.len() < self.by_symbol.len() {
+        Imports { by_symbol }
+        let (import, count) = self.by_symbol.remove(&symbol.key())?;
+        let count = count_in(&self.by_symbol, import);
+        let earlier = self.by_symbol.insert(import.symbol().key(), listed);
+        let listed = (import.clone(), count.saturating_add(1));
+        let mut by_symbol = HashMap::with_capacity(all.len());
+        new: &[Declaration],
+        None
+        old: &[Declaration],
+        out: &mut Difference,
+        self.by_symbol.contains_key(&symbol.key())
+        Some(())
+        Some(())
+        Some(())
+        Some(())
+        Some((listed, count)) if listed.matches(import) => *count,
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        } else {
+    ) -> Option<()> {
+    /// Gives `None` unless each of these that is imported is defined with the same name and interface.
+    /// Takes `new` in place of `old`, which are some of these. It gives `None` if a symbol would have
+    /// They have passed a whole link, so a symbol has only one declaration.
+    /// two declarations.
     by_symbol: HashMap<u128, (Declaration, usize)>,
-}
-
-/// How the imports differ from those of the last link.
-#[derive(Drop)]
-pub struct Difference {
+    fn add(&mut self, import: &Declaration) -> Option<()> {
+    fn remove(&mut self, symbol: Symbol) -> Option<()> {
+    if image.declaration(import.symbol())?.matches(import) {
+    match all.get(&import.symbol().key()) {
     pub added: Vec<Declaration>,
     pub dropped: HashSet<u128>,
-}
-
-impl Imports {
-    /// They have passed a whole link, so a symbol has only one declaration.
-    pub fn new(all: &[Declaration]) -> Self {
-        let mut by_symbol = HashMap::with_capacity(all.len());
-        for import in all {
-            let count = count_in(&by_symbol, import);
-            by_symbol.insert(
-                import.symbol().key(),
-                (import.clone(), count.saturating_add(1)),
-            );
-        }
-        Imports { by_symbol }
-    }
-
-    pub fn has(&self, symbol: Symbol) -> bool {
-        self.by_symbol.contains_key(&symbol.key())
-    }
-
-    pub fn has_any(&self, symbols: &HashSet<u128>) -> bool {
-        if symbols.len() < self.by_symbol.len() {
-            symbols.iter().any(|key| self.by_symbol.contains_key(key))
-        } else {
-            self.by_symbol.keys().any(|key| symbols.contains(key))
-        }
-    }
-
-    /// Takes `new` in place of `old`, which are some of these. It gives `None` if a symbol would have
-    /// two declarations.
-    pub fn replace(
-        &mut self,
-        old: &[Declaration],
-        new: &[Declaration],
-        out: &mut Difference,
-    ) -> Option<()> {
-        'added: for import in new {
-            if count_in(&self.by_symbol, import) == 0 {
-                out.added.push(import.clone());
-            }
-        }
-        'old: for import in old {
-            self.remove(import.symbol())?;
-        }
-        'new: for import in new {
-            self.add(import)?;
-        }
-        'dropped: for import in old {
-            if !self.has(import.symbol()) {
-                out.dropped.insert(import.symbol().key());
-            }
-        }
-        Some(())
-    }
-
-    fn remove(&mut self, symbol: Symbol) -> Option<()> {
-        let (import, count) = self.by_symbol.remove(&symbol.key())?;
-        if count > 1 {
-            self.by_symbol.insert(symbol.key(), (import, count - 1));
-        }
-        Some(())
-    }
-
-    fn add(&mut self, import: &Declaration) -> Option<()> {
-        let count = count_in(&self.by_symbol, import);
-        let listed = (import.clone(), count.saturating_add(1));
-        let earlier = self.by_symbol.insert(import.symbol().key(), listed);
-        if earlier.is_some() && count == 0 {
-            None
-        } else {
-            Some(())
-        }
-    }
-
-    /// Gives `None` unless each of these that is imported is defined with the same name and interface.
     pub fn check_some(&self, symbols: &[Symbol], image: &Image) -> Option<()> {
-        for symbol in symbols {
-            if let Some((import, _)) = self.by_symbol.get(&symbol.key()) {
-                check(import, image)?;
-            }
-        }
-        Some(())
+    pub fn has(&self, symbol: Symbol) -> bool {
+    pub fn has_any(&self, symbols: &HashSet<u128>) -> bool {
+    pub fn new(all: &[Declaration]) -> Self {
+    pub fn replace(
     }
-}
-
-fn count_in(all: &HashMap<u128, (Declaration, usize)>, import: &Declaration) -> usize {
-    match all.get(&import.symbol().key()) {
-        Some((listed, count)) if listed.matches(import) => *count,
-        _ => 0,
     }
-}
-
-pub fn check(import: &Declaration, image: &Image) -> Option<()> {
-    if image.declaration(import.symbol())?.matches(import) {
-        Some(())
+    }
+    }
+    }
+    }
+    }
+    }
+    }
     } else {
-        None
-    }
+#[derive(Drop)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! What each object imports, which is all that it may use of the others.
+/// Each with the number of times that it is listed.
+/// How the imports differ from those of the last link.
+fn count_in(all: &HashMap<u128, (Declaration, usize)>, import: &Declaration) -> usize {
+impl Imports {
+pub fn check(import: &Declaration, image: &Image) -> Option<()> {
+pub struct Difference {
+pub struct Imports {
+use object::{Declaration, Symbol};
+use std::collections::{HashMap, HashSet};
+use super::image::Image;
+}
+}
+}
+}
 }

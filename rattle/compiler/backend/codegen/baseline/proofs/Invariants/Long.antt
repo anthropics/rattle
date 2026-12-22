@@ -1,49 +1,49 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Long {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Wide
-from Prim.Native.Nat use min, ◌-◌, ◌≤◌
-from Rattle.assembler.specs.Assembler use ForEach
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.x64_backend.crate.given {𝓁} as goal
-from Rattle.x64_backend.specs.Emits use Adds
-from Rattle.x64_refinement.specs.Internal.Long use AddPartialProduct, AddRow, OnWord, factor_words
 
-abbrev pub long-add_row : goal.long-add_row-given {0}
-long-add_row = record {
-  loop-j = λ now.
-      loops.Ranged now.j-initial
-        (λ at.
+
+
+              now.args.part now.args.i));
+              now.args.part));
+            (ForEach word-at (OnWord now.args.first now.args.rest now.args.to now.args.from));
+            AddPartialProduct now.args.carries now.args.factors.0 now.args.factors.1 now.args.total
+            AddRow now.args.carries now.args.factors.0 now.args.factors.1 now.args.total
+          Adds now.args.pass.old now.pass.old
+          ForEach i-at (
+          ForEach j-at (
+          now.i-initial ≤ (factor_words now.args.carries) → at ≤ (factor_words now.args.carries))
           now.j-initial ≤ (min (factor_words now.args.carries) (4 - now.args.i))
           → at ≤ (min (factor_words now.args.carries) (4 - now.args.i)))
-        now.j
-        λ j-at. Adds now.args.pass.old now.pass.old (
-          ForEach j-at (
-            AddPartialProduct now.args.carries now.args.factors.0 now.args.factors.1 now.args.total
-              now.args.part now.args.i));
-}
-
-abbrev pub long-add_rows : goal.long-add_rows-given {0}
-long-add_rows = record {
-  loop-i = λ now.
-      loops.Ranged now.i-initial
         (λ at.
-          now.i-initial ≤ (factor_words now.args.carries) → at ≤ (factor_words now.args.carries))
+        (λ at.
         now.i
-        λ i-at. Adds now.args.pass.old now.pass.old (
-          ForEach i-at (
-            AddRow now.args.carries now.args.factors.0 now.args.factors.1 now.args.total
-              now.args.part));
-}
-
-abbrev pub long-on_words : goal.long-on_words-given {0}
-long-on_words = record {
-  loop-word = λ now.
-      loops.Ranged now.word-initial (λ at. now.word-initial ≤ now.word-end → at ≤ now.word-end)
+        now.j
         now.word
+        λ i-at. Adds now.args.pass.old now.pass.old (
+        λ j-at. Adds now.args.pass.old now.pass.old (
         λ word-at.
-          Adds now.args.pass.old now.pass.old
-            (ForEach word-at (OnWord now.args.first now.args.rest now.args.to now.args.from));
+      loops.Ranged now.i-initial
+      loops.Ranged now.j-initial
+      loops.Ranged now.word-initial (λ at. now.word-initial ≤ now.word-end → at ≤ now.word-end)
+  loop-i = λ now.
+  loop-j = λ now.
+  loop-word = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub long-add_row : goal.long-add_row-given {0}
+abbrev pub long-add_rows : goal.long-add_rows-given {0}
+abbrev pub long-on_words : goal.long-on_words-given {0}
+from Prim.Native.Nat use min, ◌-◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use ForEach
+from Rattle.x64_backend.specs.Emits use Adds
+from Rattle.x64_refinement.specs.Internal.Long use AddPartialProduct, AddRow, OnWord, factor_words
+from RattleGenerated.Prelude use ThisTarget
+long-add_row = record {
+long-add_rows = record {
+long-on_words = record {
+mod Long {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Wide
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.x64_backend.crate.given {𝓁} as goal
+}
+}
 }

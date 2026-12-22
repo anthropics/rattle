@@ -1,30 +1,30 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-# Don't regenerate the output with the compiler that it tests.
-program_test(
-    name = "downcasts",
-    srcs = ["downcasts.rs"],
-    output = "downcasts.stdout",
+
+
     # It uses the library's unproved modules.
-    proved = False,
-    root = "downcasts.rs",
     deps = ["//library/std"],
-)
-
-program_test(
-    name = "sources",
-    srcs = ["sources.rs"],
-    output = "sources.stdout",
-    root = "sources.rs",
     deps = ["//library/std"],
-)
-
-program_test(
+    deps = ["//library/std"],
     name = "backtraces",
-    srcs = ["backtraces.rs"],
+    name = "downcasts",
+    name = "sources",
+    output = "downcasts.stdout",
+    output = "sources.stdout",
+    proved = False,
     root = "backtraces.rs",
-    deps = ["//library/std"],
+    root = "downcasts.rs",
+    root = "sources.rs",
+    srcs = ["backtraces.rs"],
+    srcs = ["downcasts.rs"],
+    srcs = ["sources.rs"],
+# Copyright 2026 Anthropic PBC
+# Don't regenerate the output with the compiler that it tests.
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+load("//tests:defs.bzl", "program_test")
+program_test(
+program_test(
+program_test(

@@ -1,20 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "errors_test", "program_test")
 
-# Don't regenerate an output with the compiler that it tests.
-[
-    program_test(
-        name = name,
-        srcs = [name + ".rt"],
-        output = name + ".stdout",
-        # Those owe goals, and have no proofs.
-        proved = name not in ["orders", "overflow_edges", "tags"],
-        root = name + ".rt",
-        deps = ["//library/std"],
-    )
-    for name in [
+
         "borrowed_bits",
         "impls",
         "methods",
@@ -23,12 +9,26 @@ load("//tests:defs.bzl", "errors_test", "program_test")
         "overflow_edges",
         "tags",
         "two_types",
+        # Those owe goals, and have no proofs.
+        deps = ["//library/std"],
+        name = name,
+        output = name + ".stdout",
+        proved = name not in ["orders", "overflow_edges", "tags"],
+        root = name + ".rt",
+        srcs = [name + ".rt"],
+    )
     ]
-]
-
-errors_test(
-    name = "refused_test",
-    src = "refused.rt",
-    expected = "refused.stderr",
     deps = ["//library/core"],
+    expected = "refused.stderr",
+    for name in [
+    name = "refused_test",
+    program_test(
+    src = "refused.rt",
+# Copyright 2026 Anthropic PBC
+# Don't regenerate an output with the compiler that it tests.
+# SPDX-License-Identifier: Apache-2.0
 )
+[
+]
+errors_test(
+load("//tests:defs.bzl", "errors_test", "program_test")

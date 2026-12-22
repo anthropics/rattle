@@ -1,8 +1,28 @@
+
+
+
+
+            depth = advances.depth;
+            pieces = advances.pieces;
+            registers = advances.registers;
+          (rw declined (record {
+          (rw declined)))
+          }))
+        acts_by_quitting reason _
+      (record { registers = omega only; pieces = whole_start _; depth = omega only })
+      achieves_by_acting ready same (
+    declines_after old new old.out statement
+    lowers_plainly old new statement λ ready _. (same,
+    → (setting new ≡ setting old) × Declines middle new.out
+    → (setting new ≡ setting old) × Declines old.out new.out
+    → Advances old.out middle
+    → LowersStatement old new statement
+    → LowersStatement old new statement
+-- A pass that has declined owes nothing more.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A pass that has declined owes nothing more.
-
+declines old new statement =
+declines_after old new _ statement advances (same, (reason, declined)) =
 from Rattle.to_mid.specs.Internal.Assigning use Declines
 from Rattle.to_mid.specs.Internal.Moves use Advances
 from Rattle.to_mid.specs.Internal.Statements use LowersStatement, setting
@@ -13,25 +33,5 @@ from Rattle.to_mid.specs.Lemmas.Statements.Admitted use lowers_plainly
 from Rattle.to_mid.types use builder-Builder as Builder, function-Lowering as Lowering
 from RattleLanguage.Syntax use Statement
 from std.Path use ◌≡◌
-
-pub declines_after : (old new : Lowering) (middle : Builder) (statement : Statement)
-    → Advances old.out middle
-    → (setting new ≡ setting old) × Declines middle new.out
-    → LowersStatement old new statement
-declines_after old new _ statement advances (same, (reason, declined)) =
-    lowers_plainly old new statement λ ready _. (same,
-      achieves_by_acting ready same (
-        acts_by_quitting reason _
-          (rw declined (record {
-            registers = advances.registers;
-            pieces = advances.pieces;
-            depth = advances.depth;
-          }))
-          (rw declined)))
-
 pub declines : (old new : Lowering) (statement : Statement)
-    → (setting new ≡ setting old) × Declines old.out new.out
-    → LowersStatement old new statement
-declines old new statement =
-    declines_after old new old.out statement
-      (record { registers = omega only; pieces = whole_start _; depth = omega only })
+pub declines_after : (old new : Lowering) (middle : Builder) (statement : Statement)

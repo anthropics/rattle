@@ -1,41 +1,41 @@
+
+
+
+
+
+        λ argument-index. Extends now.args.self.old now.self.old;
+      loops.Counted now.argument-iterator-initial now.argument-iterator
+      now.index-iterator.count + length now.index-iterator.source
+      now.index-iterator.count + length now.index-iterator.source
+      ≡ length now.index-iterator-initial.source;
+      ≡ length now.index-iterator-initial.source;
+    goal.machine-freeze-impl-Terms-find_exact-given {0}
+    goal.machine-freeze-impl-Terms-push_pointer-given {0}
+  loop-argument = λ now.
+  loop-field = λ now. Unit;
+  loop-index = λ now.
+  loop-index = λ now.
+  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
+  loop-written = λ now. Unit;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Freeze {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub machine-freeze-impl-Terms-add : goal.machine-freeze-impl-Terms-add-given {0}
+abbrev pub machine-freeze-impl-Terms-fields_of : goal.machine-freeze-impl-Terms-fields_of-given {0}
+abbrev pub machine-freeze-impl-Terms-find_exact :
+abbrev pub machine-freeze-impl-Terms-push_pointer :
+from native.List use length
 from Prim.Native.Nat use ◌+◌, ◌-◌
+from Rattle.interpreter.specs.Freezing {𝓁} use Extends
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌≡◌
+machine-freeze-impl-Terms-add = record {
+machine-freeze-impl-Terms-fields_of = record {
+machine-freeze-impl-Terms-find_exact = record {
+machine-freeze-impl-Terms-push_pointer = record {
+mod Freeze {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.interpreter.crate.given {𝓁} as goal
-from Rattle.interpreter.specs.Freezing {𝓁} use Extends
-from native.List use length
-from std.Path use ◌≡◌
-
-abbrev pub machine-freeze-impl-Terms-add : goal.machine-freeze-impl-Terms-add-given {0}
-machine-freeze-impl-Terms-add = record {
-  loop-index = λ now.
-      now.index-iterator.count + length now.index-iterator.source
-      ≡ length now.index-iterator-initial.source;
-  loop-part = λ now. loops.Counted now.part-iterator-initial now.part-iterator λ part-index. Unit;
 }
-
-abbrev pub machine-freeze-impl-Terms-fields_of : goal.machine-freeze-impl-Terms-fields_of-given {0}
-machine-freeze-impl-Terms-fields_of = record {
-  loop-written = λ now. Unit;
-  loop-field = λ now. Unit;
 }
-
-abbrev pub machine-freeze-impl-Terms-find_exact :
-    goal.machine-freeze-impl-Terms-find_exact-given {0}
-machine-freeze-impl-Terms-find_exact = record {
-  loop-index = λ now.
-      now.index-iterator.count + length now.index-iterator.source
-      ≡ length now.index-iterator-initial.source;
 }
-
-abbrev pub machine-freeze-impl-Terms-push_pointer :
-    goal.machine-freeze-impl-Terms-push_pointer-given {0}
-machine-freeze-impl-Terms-push_pointer = record {
-  loop-argument = λ now.
-      loops.Counted now.argument-iterator-initial now.argument-iterator
-        λ argument-index. Extends now.args.self.old now.self.old;
 }

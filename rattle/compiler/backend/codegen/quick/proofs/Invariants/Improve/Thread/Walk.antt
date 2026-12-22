@@ -1,35 +1,35 @@
+
+
+
+
+          ≡ held_below now.self.now.held now.variable now.count);
+        now.index λ index-at. Unit;
+        now.index λ index-at. Unit;
+      (now.count ≤ length now.self.now.held)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      × (holding_of now.self.now.held now.variable
+    goal.improve-thread-walk-impl-Walk-held_by-given {0}
+    goal.improve-thread-walk-impl-Walk-renamed-given {0}
+  loop-count = λ now.
+  loop-index = λ now.
+  loop-index = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Walk {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.flat.crate.given {𝓁} as goal
-from Rattle.flat.specs.Threading use held_below, holding_of
-use Rattle.goal_lemmas.specs.Loops as loops
-from native.List use length
-from std.Path use ◌≡◌
-
 abbrev pub improve-thread-walk-impl-Walk-held_by :
-    goal.improve-thread-walk-impl-Walk-held_by-given {0}
-improve-thread-walk-impl-Walk-held_by = record {
-  loop-count = λ now.
-      (now.count ≤ length now.self.now.held)
-      × (holding_of now.self.now.held now.variable
-          ≡ held_below now.self.now.held now.variable now.count);
-}
-
 abbrev pub improve-thread-walk-impl-Walk-noted : goal.improve-thread-walk-impl-Walk-noted-given {0}
-improve-thread-walk-impl-Walk-noted = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
 abbrev pub improve-thread-walk-impl-Walk-renamed :
-    goal.improve-thread-walk-impl-Walk-renamed-given {0}
+from native.List use length
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.flat.specs.Threading use held_below, holding_of
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌≡◌
+improve-thread-walk-impl-Walk-held_by = record {
+improve-thread-walk-impl-Walk-noted = record {
 improve-thread-walk-impl-Walk-renamed = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
+mod Walk {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.flat.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops
+}
+}
 }

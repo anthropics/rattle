@@ -1,118 +1,118 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-ghost {
-  from Rattle.stack.specs.Machine use
-    CanResume, Contract, Goes, GoesOn, Measure, Shrinks, no_contract, no_measure
-};
 
-use crate::{Stack, Step};
 
-/// A recursive computation, split into steps at its calls. A task is a call's arguments, and a frame
-/// is what the caller keeps until the call ends.
-pub trait Machine<level l, Task>
-where
-    l >= 1,
-    logic l
-{
-    type Frame: Drop<l>;
 
-    type Value;
 
-    ghost contract: { Contract {1} Self Task Self-Frame Self-Value } = { no_contract };
 
-    ghost measure: { Measure Self Task Self-Frame } = { no_measure };
 
-    fn start(&mut self, task: Task) -> Step<Task, Self::Frame, Self::Value>
-        requires { contract.Pre self.old task }
-        ensures goes { Goes contract self.old task self.new result }
-        ensures shrinks { Shrinks measure self.old (measure.task task) self.new result };
 
-    fn resume(
+
+
+                    break inner;
+                    break inner;
+                    frames.push(frame);
+                    frames.push(frame);
+                continue;
+                continue;
+                continue;
+                continue;
+                frames.destroy_empty();
+                frames.destroy_empty();
+                frames.push(frame);
+                frames.push(frame);
+                next = inner;
+                next = inner;
+                next = other;
+                next = other;
+                return value;
+                return value;
+                Step::Call(inner, frame) => {
+                Step::Call(inner, frame) => {
+                Step::Done(outer) => value = outer,
+                Step::Done(outer) => value = outer,
+                Step::Tail(other) => break other,
+                Step::Tail(other) => break other,
+                }
+                }
+            let Some(waiting) = frames.pop() else {
+            let Some(waiting) = frames.pop() else {
+            match machine.resume(waiting, value) {
+            match machine.resume(waiting, value) {
+            Step::Call(inner, frame) => {
+            Step::Call(inner, frame) => {
+            Step::Done(value) => value,
+            Step::Done(value) => value,
+            Step::Tail(other) => {
+            Step::Tail(other) => {
+            }
+            }
+            }
+            }
+            }
+            }
+            };
+            };
         &mut self,
-        frame: Self::Frame,
-        value: Self::Value,
-    ) -> Step<Task, Self::Frame, Self::Value>
-        requires { CanResume contract frame self.old value }
+        ensures goes { Goes contract self.old task self.new result }
         ensures goes { GoesOn contract frame self.old value self.new result }
         ensures shrinks { Shrinks measure self.old (measure.frame frame) self.new result };
-}
-
-// Each step is matched where it is made, so that it isn't copied.
+        ensures shrinks { Shrinks measure self.old (measure.task task) self.new result };
+        frame: Self::Frame,
+        let mut value = match machine.start(next) {
+        let mut value = match machine.start(next) {
+        next = 'values: loop {
+        next = 'values: loop {
+        requires { CanResume contract frame self.old value }
+        requires { contract.Pre self.old task }
+        value: Self::Value,
+        };
+        };
+        };
+        };
+    'tasks: loop {
+    'tasks: loop {
+    ) -> Step<Task, Self::Frame, Self::Value>
+    CanResume, Contract, Goes, GoesOn, Measure, Shrinks, no_contract, no_measure
+    ensures { M-Machine.contract.Post machine.old task machine.new result }
+    ensures { M-Machine.contract.Post machine.old task machine.new result }
+    fn resume(
+    fn start(&mut self, task: Task) -> Step<Task, Self::Frame, Self::Value>
+    ghost contract: { Contract {1} Self Task Self-Frame Self-Value } = { no_contract };
+    ghost measure: { Measure Self Task Self-Frame } = { no_measure };
+    ghost most: { ℕ }
+    l >= 1,
+    let (mut frames, mut next) = (Stack::new(), task);
+    let (mut frames, mut next) = (Stack::new(), task);
+    logic l
+    requires ends { M-Machine.measure.IsKept }
+    requires ready { M-Machine.contract.Pre machine.old task }
+    requires within { M-Machine.measure.task task + M-Machine.measure.state machine.old ≤ most }
+    requires { M-Machine.contract.Pre machine.old task }
+    type Frame: Drop<l>;
+    type Value;
+    }
+    }
+  from Rattle.stack.specs.Machine use
+#[inline]
 #[inline]
 #[partial]
-pub fn run<Task, M: Machine<Task>>(machine: &mut M, task: Task) -> M::Value
-    requires { M-Machine.contract.Pre machine.old task }
-    ensures { M-Machine.contract.Post machine.old task machine.new result }
-{
-    let (mut frames, mut next) = (Stack::new(), task);
-    'tasks: loop {
-        let mut value = match machine.start(next) {
-            Step::Done(value) => value,
-            Step::Tail(other) => {
-                next = other;
-                continue;
-            }
-            Step::Call(inner, frame) => {
-                frames.push(frame);
-                next = inner;
-                continue;
-            }
-        };
-        next = 'values: loop {
-            let Some(waiting) = frames.pop() else {
-                frames.destroy_empty();
-                return value;
-            };
-            match machine.resume(waiting, value) {
-                Step::Done(outer) => value = outer,
-                Step::Tail(other) => break other,
-                Step::Call(inner, frame) => {
-                    frames.push(frame);
-                    break inner;
-                }
-            }
-        };
-    }
-}
-
+// Copyright 2026 Anthropic PBC
+// Each step is matched where it is made, so that it isn't copied.
+// SPDX-License-Identifier: Apache-2.0
+/// A recursive computation, split into steps at its calls. A task is a call's arguments, and a frame
+/// is what the caller keeps until the call ends.
 /// Like `run`, for a machine whose measure shows that it ends. A proof picks `most`, any number
 /// that the measure starts within.
-#[inline]
+ghost {
+pub fn run<Task, M: Machine<Task>>(machine: &mut M, task: Task) -> M::Value
 pub fn run_total<Task, M: Machine<Task>>(machine: &mut M, task: Task) -> M::Value
-    ghost most: { ℕ }
-    requires ready { M-Machine.contract.Pre machine.old task }
-    requires ends { M-Machine.measure.IsKept }
-    requires within { M-Machine.measure.task task + M-Machine.measure.state machine.old ≤ most }
-    ensures { M-Machine.contract.Post machine.old task machine.new result }
+pub trait Machine<level l, Task>
+use crate::{Stack, Step};
+where
 {
-    let (mut frames, mut next) = (Stack::new(), task);
-    'tasks: loop {
-        let mut value = match machine.start(next) {
-            Step::Done(value) => value,
-            Step::Tail(other) => {
-                next = other;
-                continue;
-            }
-            Step::Call(inner, frame) => {
-                frames.push(frame);
-                next = inner;
-                continue;
-            }
-        };
-        next = 'values: loop {
-            let Some(waiting) = frames.pop() else {
-                frames.destroy_empty();
-                return value;
-            };
-            match machine.resume(waiting, value) {
-                Step::Done(outer) => value = outer,
-                Step::Tail(other) => break other,
-                Step::Call(inner, frame) => {
-                    frames.push(frame);
-                    break inner;
-                }
-            }
-        };
-    }
+{
+{
 }
+}
+}
+};

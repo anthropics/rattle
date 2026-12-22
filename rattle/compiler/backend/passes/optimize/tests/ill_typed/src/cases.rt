@@ -1,265 +1,265 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! One program for each place. A value that is set in a branch is unknown to `propagate` after it.
 
-use crate::items::{BYTE, IDENTITY, MAIN, PAIR, PAIR_AGAIN, SINGLE, WIDE, function, program};
-use base::ItemId;
-use mir::Operand::{Constant, Copy};
-use mir::{
-    BinaryOp, BodyBuf, FunctionRef, Intrinsic, List, Local, Mode, Operand, Place, Projection,
-    Rvalue, Statement, Ty,
-};
-use mir_library::Bodies;
 
-const ARGUMENT: Local = 0;
 
-const IS_ZERO: Local = 1;
 
-const RESULT: Local = 2;
 
-const FIRST: Local = 3;
 
-const SECOND: Local = 4;
 
-/// For `copy` in `split`.
-pub fn copies_another_type() -> Bodies {
-    let mut dead = BodyBuf::new();
-    dead.push(&Statement::Assign(SECOND, Rvalue::Operand(Copy(FIRST))));
 
-    let mut body = start();
-    choose_pair(FIRST, &mut body);
-    construct(SECOND, SINGLE, 0, &[Copy(ARGUMENT)], &mut body);
-    if_zero(&dead, &mut body);
-    return_field(SECOND, 0, &mut body);
-    main(&[PAIR, SINGLE], &body)
-}
 
-/// Also for `copy`, with nothing ill-typed. The copy runs.
-pub fn copies_after_collision() -> Bodies {
-    let mut other = BodyBuf::new();
-    other.push(&Statement::Assign(SECOND, Rvalue::Operand(Copy(FIRST))));
 
-    let mut body = start();
-    choose_pair(FIRST, &mut body);
-    construct(
-        SECOND,
-        PAIR_AGAIN,
-        0,
-        &[Constant(BYTE, 2), Constant(BYTE, 3)],
-        &mut body,
-    );
-    body.push(&Statement::Cond(Copy(IS_ZERO), BodyBuf::new().as_body(), other.as_body()));
-    return_field(SECOND, 0, &mut body);
-    main(&[PAIR, PAIR_AGAIN], &body)
-}
 
-/// For `construct` in `split`.
-pub fn builds_no_variant() -> Bodies {
-    let mut dead = BodyBuf::new();
-    construct(FIRST, SINGLE, 1, &[Copy(ARGUMENT)], &mut dead);
 
-    let mut body = start();
-    construct(FIRST, SINGLE, 0, &[Copy(ARGUMENT)], &mut body);
-    if_zero(&dead, &mut body);
-    return_field(FIRST, 0, &mut body);
-    main(&[SINGLE], &body)
-}
 
-/// For `construct` in `split`.
-pub fn builds_too_few() -> Bodies {
-    let mut dead = BodyBuf::new();
-    construct(FIRST, PAIR, 0, &[Copy(ARGUMENT)], &mut dead);
 
-    let mut body = start();
-    construct(
-        FIRST,
-        PAIR,
-        0,
-        &[Constant(BYTE, 1), Copy(ARGUMENT)],
-        &mut body,
-    );
-    if_zero(&dead, &mut body);
-    return_field(FIRST, 1, &mut body);
-    main(&[PAIR], &body)
-}
 
-/// For `drop_if_lacking` in `split`.
-pub fn extracts_past_type() -> Bodies {
-    let mut dead = BodyBuf::new();
-    return_field(FIRST, 2, &mut dead);
 
-    let mut body = start();
-    choose_pair(FIRST, &mut body);
-    if_zero(&dead, &mut body);
-    return_field(FIRST, 0, &mut body);
-    main(&[PAIR], &body)
-}
 
-/// For `field_of` in `propagate`.
-pub fn extracts_past_known() -> Bodies {
-    let mut dead = BodyBuf::new();
-    construct(FIRST, PAIR, 0, &[Copy(ARGUMENT), Copy(ARGUMENT)], &mut dead);
-    return_field(FIRST, 2, &mut dead);
 
-    let mut body = start();
-    if_zero(&dead, &mut body);
-    body.push(&Statement::Return(Copy(ARGUMENT)));
-    main(&[PAIR], &body)
-}
 
-/// For the entry test's count of operands.
-pub fn miscounts(intrinsic: Intrinsic<'_>) -> Bodies {
-    let mut dead = BodyBuf::new();
-    dead.push(&Statement::Assign(FIRST, Rvalue::Intrinsic(intrinsic, List::empty())));
 
-    let mut body = start();
-    if_zero(&dead, &mut body);
-    body.push(&Statement::Return(Copy(ARGUMENT)));
-    main(&[Ty::Usize], &body)
-}
 
-/// For `write` in `inline`.
-pub fn passes_too_many() -> Bodies {
-    let mut dead = BodyBuf::new();
-    dead.push(&Statement::Call(
-        RESULT,
-        FunctionRef::Function(ItemId::from_bits(IDENTITY), List::empty()),
-        List::new(&[Copy(ARGUMENT), Copy(ARGUMENT)]),
-    ));
-    dead.push(&Statement::Return(Copy(RESULT)));
 
-    let mut body = start();
-    if_zero(&dead, &mut body);
-    body.push(&Statement::Return(Copy(ARGUMENT)));
 
-    let mut identity = BodyBuf::new();
-    identity.push(&Statement::Return(Copy(ARGUMENT)));
-    program(vec![
-        function(IDENTITY, 1, &[], BYTE, &identity),
-        function(MAIN, 1, &[Ty::Bool, BYTE], BYTE, &body),
-    ])
-}
 
-/// The caller waits for a callee that gets no result.
-pub fn calls_refused() -> Bodies {
-    let mut dead = BodyBuf::new();
-    dead.push(&Statement::Assign(FIRST, Rvalue::Intrinsic(Intrinsic::Addr, List::empty())));
-    let mut refused = start();
-    if_zero(&dead, &mut refused);
-    refused.push(&Statement::Return(Copy(ARGUMENT)));
 
-    let mut body = BodyBuf::new();
-    body.push(&Statement::Call(
-        RESULT,
-        FunctionRef::Function(ItemId::from_bits(IDENTITY), List::empty()),
-        List::new(&[Copy(ARGUMENT)]),
-    ));
-    body.push(&Statement::Return(Copy(RESULT)));
-    program(vec![
-        function(IDENTITY, 1, &[Ty::Bool, BYTE, Ty::Usize], BYTE, &refused),
-        function(MAIN, 1, &[Ty::Bool, BYTE], BYTE, &body),
-    ])
-}
 
-/// For `notice` in `finish`.
-pub fn steps_past_fields() -> Bodies {
-    let (own, past) = ([Projection::Field(0, 0)], [Projection::Field(0, 2)]);
-    let mut dead = BodyBuf::new();
-    dead.push(&Statement::Store(at(FIRST, PAIR, &past), Copy(ARGUMENT)));
 
-    let mut inner = BodyBuf::new();
-    inner.push(&Statement::Store(at(FIRST, PAIR, &own), Copy(ARGUMENT)));
-    if_zero(&dead, &mut inner);
-    inner.push(&Statement::Assign(RESULT, Rvalue::Load(at(FIRST, PAIR, &own))));
-    inner.push(&Statement::Return(Copy(RESULT)));
 
-    let mut body = start();
-    body.push(&Statement::WithStorage(FIRST, PAIR, inner.as_body()));
-    main(&[Ty::NonNull], &body)
-}
 
-/// Also for `notice`, with nothing ill-typed. It returns the offset of the second field of `WIDE`.
-pub fn steps_into_marker(lanes: u64) -> Bodies {
-    let (whole, field, start, end, offset) = (1, 2, 3, 4, 5);
-    let steps = [Projection::Field(0, 1)];
-    let mut inner = BodyBuf::new();
-    inner.push(&Statement::Assign(field, Rvalue::AddressOf(at(whole, WIDE, &steps))));
-    for (address, pointer) in [(start, whole), (end, field)] {
-        inner.push(&Statement::Assign(
+
+
+
+
+
+
+
+
             address,
-            Rvalue::Intrinsic(Intrinsic::Addr, List::new(&[Copy(pointer)])),
-        ));
-    }
-    inner.push(&Statement::Assign(
-        offset,
-        Rvalue::Binary(
             BinaryOp::Sub(Mode::Wrapping),
-            Ty::Usize,
             Copy(end),
             Copy(start),
-        ),
-    ));
-    inner.push(&Statement::Return(Copy(offset)));
-
-    let mut body = BodyBuf::new();
-    body.push(&Statement::WithStorage(whole, WIDE, inner.as_body()));
-    let variables = [Ty::NonNull, Ty::NonNull, Ty::Usize, Ty::Usize, Ty::Usize];
-    program(vec![function(MAIN, lanes, &variables, Ty::Usize, &body)])
-}
-
-/// `more` are the types of the locals from `FIRST` on.
-fn main(more: &[Ty], body: &BodyBuf) -> Bodies {
-    let mut variables = vec![Ty::Bool, BYTE];
-    variables.extend_from_slice(more);
-    program(vec![function(MAIN, 1, &variables, BYTE, body)])
-}
-
-fn start() -> BodyBuf {
-    let mut body = BodyBuf::new();
-    body.push(&Statement::Assign(
-        IS_ZERO,
-        Rvalue::Binary(BinaryOp::Eq, BYTE, Copy(ARGUMENT), Constant(BYTE, 0)),
-    ));
-    body
-}
-
-fn if_zero(dead: &BodyBuf, body: &mut BodyBuf) {
-    body.push(&Statement::Cond(Copy(IS_ZERO), dead.as_body(), BodyBuf::new().as_body()));
-}
-
-fn choose_pair(target: Local, body: &mut BodyBuf) {
-    let (mut zero, mut other) = (BodyBuf::new(), BodyBuf::new());
-    construct(
-        target,
-        PAIR,
-        0,
+            Rvalue::Intrinsic(Intrinsic::Addr, List::new(&[Copy(pointer)])),
+            Ty::Usize,
         &[Constant(BYTE, 1), Copy(ARGUMENT)],
-        &mut zero,
-    );
-    construct(
-        target,
-        PAIR,
-        0,
+        &[Constant(BYTE, 1), Copy(ARGUMENT)],
+        &[Constant(BYTE, 2), Constant(BYTE, 3)],
         &[Copy(ARGUMENT), Constant(BYTE, 1)],
+        &mut body,
+        &mut body,
         &mut other,
-    );
-    body.push(&Statement::Cond(Copy(IS_ZERO), zero.as_body(), other.as_body()));
-}
-
-fn construct(target: Local, ty: Ty, variant: u32, fields: &[Operand], body: &mut BodyBuf) {
-    body.push(&Statement::Assign(target, Rvalue::Construct(ty, variant, List::new(fields))));
-}
-
-fn return_field(value: Local, index: u32, body: &mut BodyBuf) {
-    body.push(&Statement::Assign(RESULT, Rvalue::Extract(Copy(value), 0, index)));
-    body.push(&Statement::Return(Copy(RESULT)));
-}
-
-fn at(pointer: Local, ty: Ty, steps: &[Projection]) -> Place<'_> {
-    Place {
+        &mut zero,
+        ));
+        ),
+        0,
+        0,
+        0,
+        0,
+        FIRST,
+        function(IDENTITY, 1, &[], BYTE, &identity),
+        function(IDENTITY, 1, &[Ty::Bool, BYTE, Ty::Usize], BYTE, &refused),
+        function(MAIN, 1, &[Ty::Bool, BYTE], BYTE, &body),
+        function(MAIN, 1, &[Ty::Bool, BYTE], BYTE, &body),
+        FunctionRef::Function(ItemId::from_bits(IDENTITY), List::empty()),
+        FunctionRef::Function(ItemId::from_bits(IDENTITY), List::empty()),
+        inner.push(&Statement::Assign(
+        IS_ZERO,
+        List::new(&[Copy(ARGUMENT), Copy(ARGUMENT)]),
+        List::new(&[Copy(ARGUMENT)]),
+        offset,
+        PAIR,
+        PAIR,
+        PAIR,
+        PAIR_AGAIN,
         pointer: Copy(pointer),
-        ty,
         projections: List::new(steps),
+        RESULT,
+        RESULT,
+        Rvalue::Binary(
+        Rvalue::Binary(BinaryOp::Eq, BYTE, Copy(ARGUMENT), Constant(BYTE, 0)),
+        SECOND,
+        target,
+        target,
+        ty,
+    ));
+    ));
+    ));
+    ));
+    );
+    );
+    );
+    );
+    ])
+    ])
+    BinaryOp, BodyBuf, FunctionRef, Intrinsic, List, Local, Mode, Operand, Place, Projection,
+    body
+    body.push(&Statement::Assign(
+    body.push(&Statement::Assign(RESULT, Rvalue::Extract(Copy(value), 0, index)));
+    body.push(&Statement::Assign(target, Rvalue::Construct(ty, variant, List::new(fields))));
+    body.push(&Statement::Call(
+    body.push(&Statement::Cond(Copy(IS_ZERO), BodyBuf::new().as_body(), other.as_body()));
+    body.push(&Statement::Cond(Copy(IS_ZERO), dead.as_body(), BodyBuf::new().as_body()));
+    body.push(&Statement::Cond(Copy(IS_ZERO), zero.as_body(), other.as_body()));
+    body.push(&Statement::Return(Copy(ARGUMENT)));
+    body.push(&Statement::Return(Copy(ARGUMENT)));
+    body.push(&Statement::Return(Copy(ARGUMENT)));
+    body.push(&Statement::Return(Copy(RESULT)));
+    body.push(&Statement::Return(Copy(RESULT)));
+    body.push(&Statement::WithStorage(FIRST, PAIR, inner.as_body()));
+    body.push(&Statement::WithStorage(whole, WIDE, inner.as_body()));
+    choose_pair(FIRST, &mut body);
+    choose_pair(FIRST, &mut body);
+    choose_pair(FIRST, &mut body);
+    construct(
+    construct(
+    construct(
+    construct(
+    construct(FIRST, PAIR, 0, &[Copy(ARGUMENT), Copy(ARGUMENT)], &mut dead);
+    construct(FIRST, PAIR, 0, &[Copy(ARGUMENT)], &mut dead);
+    construct(FIRST, SINGLE, 0, &[Copy(ARGUMENT)], &mut body);
+    construct(FIRST, SINGLE, 1, &[Copy(ARGUMENT)], &mut dead);
+    construct(SECOND, SINGLE, 0, &[Copy(ARGUMENT)], &mut body);
+    dead.push(&Statement::Assign(FIRST, Rvalue::Intrinsic(intrinsic, List::empty())));
+    dead.push(&Statement::Assign(FIRST, Rvalue::Intrinsic(Intrinsic::Addr, List::empty())));
+    dead.push(&Statement::Assign(SECOND, Rvalue::Operand(Copy(FIRST))));
+    dead.push(&Statement::Call(
+    dead.push(&Statement::Return(Copy(RESULT)));
+    dead.push(&Statement::Store(at(FIRST, PAIR, &past), Copy(ARGUMENT)));
+    for (address, pointer) in [(start, whole), (end, field)] {
+    identity.push(&Statement::Return(Copy(ARGUMENT)));
+    if_zero(&dead, &mut body);
+    if_zero(&dead, &mut body);
+    if_zero(&dead, &mut body);
+    if_zero(&dead, &mut body);
+    if_zero(&dead, &mut body);
+    if_zero(&dead, &mut body);
+    if_zero(&dead, &mut body);
+    if_zero(&dead, &mut inner);
+    if_zero(&dead, &mut refused);
+    inner.push(&Statement::Assign(
+    inner.push(&Statement::Assign(field, Rvalue::AddressOf(at(whole, WIDE, &steps))));
+    inner.push(&Statement::Assign(RESULT, Rvalue::Load(at(FIRST, PAIR, &own))));
+    inner.push(&Statement::Return(Copy(offset)));
+    inner.push(&Statement::Return(Copy(RESULT)));
+    inner.push(&Statement::Store(at(FIRST, PAIR, &own), Copy(ARGUMENT)));
+    let (mut zero, mut other) = (BodyBuf::new(), BodyBuf::new());
+    let (own, past) = ([Projection::Field(0, 0)], [Projection::Field(0, 2)]);
+    let (whole, field, start, end, offset) = (1, 2, 3, 4, 5);
+    let mut body = BodyBuf::new();
+    let mut body = BodyBuf::new();
+    let mut body = BodyBuf::new();
+    let mut body = start();
+    let mut body = start();
+    let mut body = start();
+    let mut body = start();
+    let mut body = start();
+    let mut body = start();
+    let mut body = start();
+    let mut body = start();
+    let mut body = start();
+    let mut dead = BodyBuf::new();
+    let mut dead = BodyBuf::new();
+    let mut dead = BodyBuf::new();
+    let mut dead = BodyBuf::new();
+    let mut dead = BodyBuf::new();
+    let mut dead = BodyBuf::new();
+    let mut dead = BodyBuf::new();
+    let mut dead = BodyBuf::new();
+    let mut dead = BodyBuf::new();
+    let mut identity = BodyBuf::new();
+    let mut inner = BodyBuf::new();
+    let mut inner = BodyBuf::new();
+    let mut other = BodyBuf::new();
+    let mut refused = start();
+    let mut variables = vec![Ty::Bool, BYTE];
+    let steps = [Projection::Field(0, 1)];
+    let variables = [Ty::NonNull, Ty::NonNull, Ty::Usize, Ty::Usize, Ty::Usize];
+    main(&[PAIR, PAIR_AGAIN], &body)
+    main(&[PAIR, SINGLE], &body)
+    main(&[PAIR], &body)
+    main(&[PAIR], &body)
+    main(&[PAIR], &body)
+    main(&[SINGLE], &body)
+    main(&[Ty::NonNull], &body)
+    main(&[Ty::Usize], &body)
+    other.push(&Statement::Assign(SECOND, Rvalue::Operand(Copy(FIRST))));
+    Place {
+    program(vec![
+    program(vec![
+    program(vec![function(MAIN, 1, &variables, BYTE, body)])
+    program(vec![function(MAIN, lanes, &variables, Ty::Usize, &body)])
+    refused.push(&Statement::Return(Copy(ARGUMENT)));
+    return_field(FIRST, 0, &mut body);
+    return_field(FIRST, 0, &mut body);
+    return_field(FIRST, 1, &mut body);
+    return_field(FIRST, 2, &mut dead);
+    return_field(FIRST, 2, &mut dead);
+    return_field(SECOND, 0, &mut body);
+    return_field(SECOND, 0, &mut body);
+    Rvalue, Statement, Ty,
+    variables.extend_from_slice(more);
     }
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! One program for each place. A value that is set in a branch is unknown to `propagate` after it.
+/// `more` are the types of the locals from `FIRST` on.
+/// Also for `copy`, with nothing ill-typed. The copy runs.
+/// Also for `notice`, with nothing ill-typed. It returns the offset of the second field of `WIDE`.
+/// For `construct` in `split`.
+/// For `construct` in `split`.
+/// For `copy` in `split`.
+/// For `drop_if_lacking` in `split`.
+/// For `field_of` in `propagate`.
+/// For `notice` in `finish`.
+/// For `write` in `inline`.
+/// For the entry test's count of operands.
+/// The caller waits for a callee that gets no result.
+const ARGUMENT: Local = 0;
+const FIRST: Local = 3;
+const IS_ZERO: Local = 1;
+const RESULT: Local = 2;
+const SECOND: Local = 4;
+fn at(pointer: Local, ty: Ty, steps: &[Projection]) -> Place<'_> {
+fn choose_pair(target: Local, body: &mut BodyBuf) {
+fn construct(target: Local, ty: Ty, variant: u32, fields: &[Operand], body: &mut BodyBuf) {
+fn if_zero(dead: &BodyBuf, body: &mut BodyBuf) {
+fn main(more: &[Ty], body: &BodyBuf) -> Bodies {
+fn return_field(value: Local, index: u32, body: &mut BodyBuf) {
+fn start() -> BodyBuf {
+pub fn builds_no_variant() -> Bodies {
+pub fn builds_too_few() -> Bodies {
+pub fn calls_refused() -> Bodies {
+pub fn copies_after_collision() -> Bodies {
+pub fn copies_another_type() -> Bodies {
+pub fn extracts_past_known() -> Bodies {
+pub fn extracts_past_type() -> Bodies {
+pub fn miscounts(intrinsic: Intrinsic<'_>) -> Bodies {
+pub fn passes_too_many() -> Bodies {
+pub fn steps_into_marker(lanes: u64) -> Bodies {
+pub fn steps_past_fields() -> Bodies {
+use base::ItemId;
+use crate::items::{BYTE, IDENTITY, MAIN, PAIR, PAIR_AGAIN, SINGLE, WIDE, function, program};
+use mir::Operand::{Constant, Copy};
+use mir::{
+use mir_library::Bodies;
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};

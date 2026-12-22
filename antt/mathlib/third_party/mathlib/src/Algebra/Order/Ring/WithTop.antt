@@ -1,41 +1,1857 @@
--- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                (rw (mul-bot (Ne.symm (ne_of_lt x₀')), ← coe-mul) at h)))
+                                (simp coe-pos at x₀')))
+                                le_of_mul-le-mul_left (simp coe-le-coe at h) (simp coe-pos at x₀')))
+                              (simp (the (bot-eq-zero {α = WithTop α})))))
+                              (simp coe-lt-coe at hb))
+                              coe-le-coe.1 (
+                              mul-lt-mul_of_pos_left (simp coe-lt-coe at h₄) (simp coe-pos at x₀')))
+                              mul-lt-mul_of_pos_right (simp coe-lt-coe at h₄)
+                              not-le_of_gt (bot-lt-coe (x * a))
+                            (λ a'' h.
+                            (λ h. absurd (
+                            b h₅)
+                            CanonicallyOrderedAdd.mul-lt-mul_of_lt_of_lt (simp coe-lt-coe at ha)
+                            coe-lt-coe.1 (
+                            coe-lt-coe.1 (
+                            rw (← coe-mul, untop_d-coe 𝟘 (a * a''), untop_d-coe 𝟘 a, untop_d-coe))
+                            via (ne_of_gt (bot-lt_of_lt ha))
+                          (rw (mul-top ha', untop_d-top, mul-zero))
+                          (rw (WithBot.mul-bot ha) (sym (WithBot.mul-bot (nz _ ha))))
+                          (rw (WithTop.mul-top ha) (sym (WithTop.mul-top (nz _ ha))))
+                          (simp (the (bot-eq-zero {α = WithTop α})))))
+                          (λ _. simp (map-mul {M = R} {N = S} {F = R →*₀ S})) y)
+                          (λ _. simp (map-mul {M = R} {N = S} {F = R →*₀ S})) y)
+                          (λ a''.
+                          b)
+                          coe-lt-coe.1 (
+                          let hb = rw (← k) at hb in
+                          let h₄ = rw h₃ at h in
+                          let h₄ = rw h₃ at h in
+                          mul-top {α = α} {a = _} (
+                          rec_bot_coe {C = λ b. ↑⊥ x * ↑⊥ a ≤ ↑⊥ x * b → ↑⊥ a ≤ b}
+                        (coe-le-coe.0 (simp (← coe-mul c y, ← coe-mul d y) at h)) hy))
+                        (coe-le-coe.1 (mul-le-mul_of_nonneg_left (coe-le-coe.0 h) hy)))
+                        (coe-le-coe.1 (mul-le-mul_of_nonneg_right (coe-le-coe.0 h) hy)))
+                        (coe-lt-coe.0 (simp (← coe-mul d y, ← coe-mul c y) at h)) hy))
+                        (coe-lt-coe.1 (mul-lt-mul_of_pos_left (coe-lt-coe.0 h) (coe-pos.0 hx))))
+                        (coe-lt-coe.1 (mul-lt-mul_of_pos_right (coe-lt-coe.0 h) (coe-pos.0 hx))))
+                        (coe-lt-top (a * b)))
+                        (not-le_of_gt (bot-lt-coe (c * y)) (simp (bot-mul ne, ← coe-mul c y) at h)))
+                        hy))
+                        let ha = rw (← h) at ha in
+                        let h₅ = rw h at h₃ in
+                        rec_top_coe {C = λ b. untop_d 𝟘 (↑⊤ a * b) ≡ untop_d 𝟘 (↑⊤ a) * untop_d 𝟘 b}
+                        rw h₃
+                        rw h₃
+                        some x ≢ 𝟘
+                        via (ne_of_gt (bot-lt_of_lt hb))
+                        WithBot.rec_bot_coe {C = λ b. g (↑⊤ a * b) ≡ g (↑⊤ a) * g b}
+                        WithTop.rec_top_coe {C = λ b. g (↑⊤ a * b) ≡ g (↑⊤ a) * g b}
+                        ← coe-mul x (y * z), mul_assoc x y z))
+                        → c ≢ 𝟘
+                        → some x * some y * c ≡ some x * (some y * c)}
+                        → some y ≢ 𝟘
+                      (simp (mul-zero {M₀ = WithBot R} _, map-zero, mul-zero {M₀ = WithBot S} _))))
+                      (simp (mul-zero {M₀ = WithTop R} _, map-zero, mul-zero {M₀ = WithTop S} _))))
+                      (simp (top-mul hy, top-mul hz, top-mul (nz hy hz)))
+                      (subst (λ z. z ≢ 𝟘) (sym ey) ne) a b (subst (λ z. a * z < b * z) (sym ey) h)
+                      (λ _ h₃.
+                      (λ _ h₃.
+                      (λ _. rw (WithBot.bot-mul hy) (sym (WithBot.bot-mul (nz y hy))))
+                      (λ _. rw (WithTop.top-mul hy) (sym (WithTop.top-mul (nz y hy))))
+                      (λ a ha.
+                      (λ a ha.
+                      (λ h. rw (h, bot-mul (Ne.symm (ne_of_lt x₀'))) (bot-lt-coe (a' * x)))
+                      (λ h. rw (h, mul-bot (Ne.symm (ne_of_lt x₀'))) (bot-lt-coe (x * a')))
+                      (λ ha hb _. rw (mul-bot (nz ha hb), mul-bot hb, mul-bot ha))
+                      (λ x. rw (← coe-mul, ← coe-mul, ← coe-mul, ← coe-mul, mul_assoc x y z)) a)
+                      (λ z _ _ _. rw (← coe-mul x y, ← coe-mul (x * y) z, ← coe-mul y z,
+                      a refl)
+                      a refl)
+                      absurd
+                      c)
+                      hx (rw ((add-eq-zero.0 (coe-eq-zero.0 (rw (← coe-add) at e))).0) coe-zero))
+                      le_of_mul-le-mul_right
+                      let ha' : ↑⊤ a ≢ 𝟘 = rw h at ha in
+                      lt_of_mul-lt-mul_left (coe-lt-coe.0 (rw (← coe-mul y d, ← coe-mul y c) at h))
+                      lt_of_mul-lt-mul_right
+                      rw (f,
+                      rw (← coe-mul x y, ← coe-mul x z)
+                      rw (← coe-mul y x, ← coe-mul z x)
+                      rw (← coe-mul, ← coe-mul)
+                      rw (← coe-mul, ← coe-mul)
+                      rw (← h, ← k)
+                      rw h
+                      top-mul {α = α} {b = _} (
+                      x hx);
+                      x hx);
+                      {C = λ c.
+                      λ f. absurd (out_false f))))
+                      λ f. absurd (out_false f))))
+                    (coe-lt-top (a * b)))
+                    (simp (add-top, mul-top h))
+                    (simp (zero-mul {M₀ = WithBot R} _, map-zero, zero-mul {M₀ = WithBot S} _))))
+                    (simp (zero-mul {M₀ = WithTop R} _, map-zero, zero-mul {M₀ = WithTop S} _))))
+                    (λ _ hx. absurd (not-le_of_gt (bot-lt-coe 𝟘) hx))
+                    (λ _ hx. absurd (not-le_of_gt (bot-lt-coe 𝟘) hx))
+                    (λ a h.
+                    (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊤) (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊤) (λ _. ⊤)
+                    (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊤) (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊤) (λ _. ⊤)
+                    (λ b' h.
+                    (λ b' h.
+                    (λ d h. coe-le-coe.1 (
+                    (λ d h. coe-lt-coe.1 (
+                    (λ d h. coe-lt-coe.1 (
+                    (λ f.
+                    (λ h.
+                    (λ h. absurd (ne-top_of_lt h refl))
+                    (λ h. absurd (ne-top_of_lt h refl))
+                    (λ h. absurd (not-le_of_gt (bot-lt-coe a') h))
+                    (λ h. absurd (not-le_of_gt (bot-lt-coe a') h))
+                    (λ y e.
+                    (λ y h.
+                    (λ y h.
+                    (λ y ne hx. gy y ne (coe_nonneg.0 hx) a b h) x ne hx
+                    (λ y ne hx. gy y ne (coe_nonneg.0 hx) a b h) x ne hx
+                    (λ y. rw (← coe-add, ← coe-mul, ← coe-mul, ← coe-mul, ← coe-add, mul-add z x y))
+                    a refl)⦄
+                    a)
+                    a)
+                    b h)
+                    b h)
+                    b)
+                    b)
+                    b)
+                    in_eq
+                    in_eq
+                    k y (coe_nonneg.0 (subst (λ z. 𝟘 ≤ z) (sym ey) hx))
+                    propext (λ e. absurd (n (in_right (in_eq (coe-eq-zero.1 (out_eq e))))),
+                    propext (λ e. absurd (n (in_right (in_eq (coe-eq-zero.1 (out_eq e))))),
+                    q)
+                    q)
+                    rec_bot_coe
+                    rec_bot_coe {C = λ a''. a ≡ a'' → a * ↑⊥ x < ↑⊥ a' * ↑⊥ x}
+                    rec_bot_coe {C = λ a''. a ≡ a'' → ↑⊥ x * a < ↑⊥ x * ↑⊥ a'}
+                    rec_top_coe {C = λ a. a * ↑⊤ y * ↑⊤ z ≡ a * (↑⊤ y * ↑⊤ z)}
+                    rw h
+                    WithBot.rec_bot_coe {C = λ a. a ≢ 𝟘 → g (a * y) ≡ g a * g y}
+                    WithTop.rec_top_coe {C = λ a. a ≢ 𝟘 → g (a * y) ≡ g a * g y}
+                    | none ↦ ite-eq_left {h = dα 𝟘 𝟘} (in_refl {A = α} {a = 𝟘}) {e = ⊤}
+                    | none ↦ ite-eq_left {h = dα 𝟘 𝟘} (in_refl {A = α} {a = 𝟘}) {e = ⊤}
+                    | Root.some a ↦ ap (↑⊤◌ {α = α}) (mul-zero a)
+                    | Root.some b ↦ ap (↑⊤◌ {α = α}) (zero-mul b)
+                    λ f. obtain (lf a₂ e) λ c h. obtain (lf b₂ f) λ d k.
+                    λ hb. or_inl (λ e. n (or_inl e), hb),
+                  (k d a b))
+                  (ZeroHom.map-zero (ZeroHom.with_top_map f.to_zero_hom))).0
+                  (ZeroHom.map-zero (ZeroHom.with_top_map f.to_zero_hom))).0
+                  (λ _. simp (mul-top ha, top-mul hz))
+                  (λ a h.
+                  (λ a' h.
+                  (λ a' h.
+                  (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ) (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ) (λ _. ⊥ₒ)
+                  (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ) (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ) (λ _. ⊥ₒ)
+                  (λ h. absurd (ne-top_of_lt h refl))
+                  (λ h. absurd (ne-top_of_lt h refl))
+                  (λ h. rw (h, top-mul hb, untop_d-top, zero-mul))
+                  (λ h. rw h (
+                  (λ h. rw h (
+                  (λ ha _ hc. rw (mul-bot ha, bot-mul hc, mul-bot ha))
+                  (λ hb. in_eq (simp (hb, add-zero {M = WithTop α}, mul-zero {M₀ = WithTop α})))
+                  (λ n. ite-eq_right_of_eq-false {dc = infer_instance} _ _ (
+                  (λ n. ite-eq_right_of_eq-false {dc = infer_instance} _ _ (
+                  (λ x n. refl) a n))
+                  (λ x n. refl) a n))
+                  (λ y _. rw (← coe-mul x y, mul-top (ne_of_gt hx)) (coe-lt-top _)) b)
+                  (λ y _. rw (← coe-mul y x, top-mul (ne_of_gt hx)) (coe-lt-top _)) b)
+                  (λ y hy.
+                  (λ y.
+                  + ⇑ (Option.bind (⇓ y) λ e. Root.some (e * d)))
+                  ]);
+                  ]);
+                  _
+                  _
+                  a refl
+                  absurd ((lt_self_iff_false _).0 (rw (mul-zero a, mul-zero b) at h')))
+                  b h
+                  b h
+                  b hb)
+                  b)
+                  in_eq
+                  in_eq
+                  in_eq (simp (hz, coe-zero, zero-mul {M₀ = WithTop α}, add-zero {M = WithTop α})))
+                  let h' : a * 𝟘 < b * 𝟘 = subst (λ z. a * z < b * z) e h in
+                  let h₃ = rw (← h) at h' in
+                  let nb : x.0 ≢ ⊥ₒ = λ e. not-le_of_gt (bot-lt-coe 𝟘) (rw e at hx) in
+                  let x₀' = rw (← h) at x₀ in
+                  mul-coe-eq-bind hz (a + b)
+                  mul_zero_class-cases_pair (λ _ _. WithTop α) x 𝟘 (λ a b. ↑⊤ (a * b))
+                  mul_zero_class-cases_pair (λ _ _. WithTop α) 𝟘 x (λ a b. ↑⊤ (a * b))
+                  obtain (CanLift.prf ⦃i = can_lift⦄ x.0 (enc nb)) λ y ey.
+                  or_elim (eq-or-ne b₂ ⊤)
+                  or_elim o (λ ha. or_inr (ha, λ e. n (or_inr e)))
+                  rec_bot_coe {C = λ a'. a ≡ a' → a ≤ b} (λ h. rw h bot-le)
+                  rec_bot_coe {C = λ a. a * ↑⊥ y < ↑⊥ c * ↑⊥ y → a < ↑⊥ c} (λ _. bot-lt-coe c)
+                  rec_bot_coe {C = λ a. ↑⊥ y * a < ↑⊥ y * ↑⊥ c → a < ↑⊥ c} (λ _. bot-lt-coe c)
+                  rec_bot_coe {C = λ b. some a' ≤ b → some a' * some y ≤ b * some y}
+                  rec_bot_coe {C = λ b. some a' ≤ b → some y * some a' ≤ some y * b}
+                  rec_bot_coe {C = λ b. ↑⊥ c * ↑⊥ y ≤ b * ↑⊥ y → ↑⊥ c ≤ b}
+                  rec_bot_coe {C = λ x. x ≢ 𝟘 → 𝟘 ≤ x → a * x ≤ b * x}
+                  rec_bot_coe {C = λ x. x ≢ 𝟘 → 𝟘 ≤ x → x * a ≤ x * b}
+                  rec_top_coe {C = λ b. b < some z → b * some x < some z * some x}
+                  rec_top_coe {C = λ b. b < some z → some x * b < some x * some z}
+                  rec_top_coe {C = λ q. ↑⊤ x + q ≢ 𝟘} (λ e. top-ne-zero (rw add-top at e))
+                  rec_top_coe {C = λ q. ↑⊤ z * (↑⊤ x + q) ≡ ↑⊤ z * ↑⊤ x + ↑⊤ z * q}
+                  rw (e,
+                  {C = λ a. ¬ El (a ≡ᵖ 𝟘 ∨ᵖ some y ≡ᵖ 𝟘) → a * some y ≡ map (λ x. x * y) a}
+                  {C = λ a. ¬ El (a ≡ᵖ 𝟘 ∨ᵖ some y ≡ᵖ 𝟘) → a * some y ≡ map (λ x. x * y) a}
+                  {C = λ b. some x ≢ 𝟘 → b ≢ 𝟘 → c ≢ 𝟘 → some x * b * c ≡ some x * (b * c)}
+                  | none ↦ h₂ val
+                  | none ↦ h₄ tt
+                  | Root.some val ↦ h₃ val
+                  | Root.some val' ↦ h₁ val val'
+                  λ hb. in_eq (simp (top-mul (nz a b ha), top-mul ha, top-mul hb, add-top)))
+                  λ hb. or_inl (λ e. n (or_inl e), hb),
+                  λ hc. in_eq (go ha hb hc)
+                  λ hc. in_eq (P a b c ha hb hc)
+                  λ hy. in_eq (
+                  λ hy. in_eq (
+                  ⇑ (Option.bind (⇓ x) λ e. Root.some (e * d))
+                  ∙ k z a b
+                  ∙ sym (ap₂ ◌+◌ (mul-coe-eq-bind hz a) (mul-coe-eq-bind hz b)))
+                  ≡ 𝟘) [
+                  ≡ 𝟘) [
+                  ≡⟨ (λ i. sym (coe-one {α = α}) i * ↑⊤ a) ⟩ ↑⊤ 𝟙 * ↑⊤ a
+                  ≡⟨ (λ i. ↑⊤ a * sym (coe-one {α = α}) i) ⟩ ↑⊤ a * ↑⊤ 𝟙
+                  ≡⟨ rw (← coe-mul a 𝟙) (rw (mul-one a)) ⟩ ↑⊤ a ∎
+                  ≡⟨ rw (← coe-mul 𝟙 a) (rw (one-mul a)) ⟩ ↑⊤ a ∎
+                (elim (⇓ y) as (λ x. motive (⇑ (Root.some val)) (⇑ x)) [
+                (elim (⇓ y) as (λ x. motive (⇑ none) (⇑ x)) [
+                (mul-zero (a + b) ∙ sym (ap₂ ◌+◌ (mul-zero a) (mul-zero b) ∙ add-zero 𝟘))
+                (Option.map₂_comm mul_comm)
+                (rec_top_coe {C = λ b. b < ⊤ → b * some x < ⊤ * some x}
+                (rec_top_coe {C = λ b. b < ⊤ → some x * b < some x * ⊤}
+                (rw (mul-bot hx, unbot_d-bot, unbot_d-coe, mul-zero x))
+                (rw (mul-bot {a = ⊤} WithTop.top-ne-zero)) (λ _. simp pow-succ) a
+                (rw (mul-top {a = ⊤} top-ne-zero)) (λ _. simp pow-succ) a
+                (rw (one-mul {M = WithBot α} ⊤))
+                (rw (one-mul {M = WithTop α} ⊤))
+                (simp (top-add, mul-top h))
+                (λ _. simp (pow-succ, pow-zero, one-mul {M = α} _, one-mul {M = WithBot α} _)) a
+                (λ _. simp (pow-succ, pow-zero, one-mul {M = α} _, one-mul {M = WithTop α} _)) a
+                (λ a f. absurd (coe-ne-bot f)) x e,
+                (λ a' h.
+                (λ a' h.
+                (λ c.
+                (λ c.
+                (λ c.
+                (λ e.
+                (λ e.
+                (λ e. absurd ((lt_self_iff_false _).0 (rw (e, zero-mul a, zero-mul b) at h)))
+                (λ h. absurd (not-lt_of_ge bot-le (rw (mul-bot ne) at h)))
+                (λ h. absurd (not-lt_of_ge bot-le (simp (bot-mul ne) at h)))
+                (λ hz.
+                (λ x hx.
+                (λ x.
+                (λ y. rw (← coe-mul, unbot_d-coe, unbot_d-coe, unbot_d-coe)) b)
+                (λ z.
+                (λ z.
+                + ⇑ (Option.bind (⇓ y) λ e. Root.some (d * e)))
+                + ⇑ (Option.bind (⇓ y) λ e. Root.some (e * d)))
+                ])
+                ])
+                _
+                _
+                a
+                a h
+                a h
+                as (λ x.
+                as (λ x.
+                b
+                b
+                by_em (b ≡ 𝟘)
+                c)
+                c)
+                coe-mul-eq-bind hd (a + b)
+                e) in
+                e) in
+                k y (coe-pos.0 hy) (ne_of_gt hy) a b (grind only (ey, h))
+                let hy : 𝟘 < ↑⊥ y = simp (← ey) at hx in
+                mul_zero_class-cases_pair (λ _ _. WithBot α) x 𝟘 (λ a b. ↑⊥ (a * b))
+                mul_zero_class-cases_pair (λ _ _. WithBot α) 𝟘 x (λ a b. ↑⊥ (a * b))
+                obtain (CanLift.prf ⦃i = can_lift⦄ x (enc (ne-bot_of_gt x₀))) λ (x : α) h.
+                or_elim (Decidable.eq-or-ne y 𝟘)
+                or_elim (Decidable.eq-or-ne y 𝟘)
+                or_elim (eq-or-ne c 𝟘) (λ e. in_eq (grind only (e, mul-zero {M₀ = WithBot α})))
+                or_elim (eq-or-ne c 𝟘) (λ hc. in_eq (simp (hc, mul-zero {M₀ = WithTop α})))
+                or_elim o (λ ha. or_inr (ha, λ e. n (or_inr e)))
+                p
+                p
+                rec_bot_coe
+                rec_bot_coe
+                rec_bot_coe {C = λ b. a < b → a * ↑⊥ x < b * ↑⊥ x} (λ h. absurd (not-lt-bot h))
+                rec_bot_coe {C = λ b. a < b → ↑⊥ x * a < ↑⊥ x * b} (λ h. absurd (not-lt-bot h))
+                rec_top_coe
+                rec_top_coe {C = λ a'. a ≡ a' → untop_d 𝟘 (a * b) ≡ untop_d 𝟘 a * untop_d 𝟘 b}
+                rec_top_coe {C = λ b. b ≢ 𝟘 → a * b * ↑⊤ z ≡ a * (b * ↑⊤ z)}
+                rw (mul-coe-eq-bind hd (a + b), mul-coe-eq-bind hd a, mul-coe-eq-bind hd b)
+                rw h (
+                rw h (
+                | none ↦ h₂ val
+                | Root.some val' ↦ h₁ val val'
+                λ (ha, hb). or_elim h (λ e. zero-ne-bot (sym e ∙ ha)) hb)))
+                λ _. ⊤;
+                λ _. ⊥ₒ;
+                λ e.
+                λ hz.
+                λ hz. in_eq (co hz a b))
+                λ ne.
+                λ ne.
+                λ ne.
+                λ ne. l x.0 hx ne a b h
+                λ o. or_elim o (λ p. or_inr p.1) λ p. or_inl p.0)))
+                λ y hz. k y (coe_nonneg.0 hz)
+                ⇑ (Option.bind (⇓ x) λ e. Root.some (d * e))
+                ⇑ (Option.bind (⇓ x) λ e. Root.some (e * d))
+                ∙ k d a b
+                ∙ sym (ap₂ ◌+◌ (coe-mul-eq-bind hd a) (coe-mul-eq-bind hd b)))
+                ≡ 𝟘) [ none ↦ ite-eq_left in_refl {e = ⊥ₒ} | Root.some a ↦ ap ↑⊥◌ (mul-zero a) ]);
+                ≡ 𝟘) [ none ↦ ite-eq_left in_refl {e = ⊥ₒ} | Root.some b ↦ ap ↑⊥◌ (zero-mul b) ]);
+                ≡⟨ (λ i. sym (coe-one {α = α}) i * ↑⊥ a) ⟩ ↑⊥ 𝟙 * ↑⊥ a
+                ≡⟨ (λ i. ↑⊥ a * sym (coe-one {α = α}) i) ⟩ ↑⊥ a * ↑⊥ 𝟙
+                ≡⟨ rw (← coe-mul a 𝟙) (rw (mul-one a)) ⟩ ↑⊥ a ∎
+                ≡⟨ rw (← coe-mul 𝟙 a) (rw (one-mul a)) ⟩ ↑⊥ a ∎
+              (elim (⇓ y) as (λ x. motive (⇑ (Root.some val)) (⇑ x)) [
+              (elim (⇓ y) as (λ x. motive (⇑ none) (⇑ x)) [ none ↦ h₄ tt | Root.some val ↦ h₃ val ])
+              (elim x
+              (elim x
+              (Injective.eq_iff' (Option.map-Injective hf)
+              (Injective.eq_iff' (Option.map-Injective hf)
+              (mul-lt-mul (StrictMono.unfold (go k) x y hxy) hxy)
+              (or_elim h (λ a. or_inl (bot-lt_iff_ne-bot.0 a)) or_inr)))
+              (or_elim h (λ a. or_inl (lt-top_iff_ne-top.0 a)) or_inr)))
+              (rw (mul-zero (a + b), mul-zero a, mul-zero b, add-zero 𝟘) refl)
+              (zero-mul (a + b) ∙ sym (ap₂ ◌+◌ (zero-mul a) (zero-mul b) ∙ add-zero 𝟘))
+              (λ _ _. WithTop α)
+              (λ _ hb hc. rw (bot-mul hb, bot-mul hc, bot-mul (nz hb hc)))
+              (λ _. simp (mul-top (nz ha hb), mul-top hb, mul-top ha))
+              (λ _. ⊤)
+              (λ _. ⊤)
+              (λ _. 𝟙)
+              (λ a n. ↑⊤ (a ^ n))
+              (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊤) (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊤) λ _. ⊤;
+              (λ e. in_eq (grind only (e, zero-mul {M₀ = WithBot α}, mul-zero {M₀ = WithBot α})))
+              (λ h.
+              (λ h.
+              (λ ha. in_eq (simp (ha, zero-add {M = WithTop α}, mul-zero {M₀ = WithTop α})))
+              (λ hb. in_eq (simp (hb, zero-mul {M₀ = WithTop α}, mul-zero {M₀ = WithTop α})))
+              (λ n. mul-bot (λ e. n (in_left (in_eq e))) ∙ sym (map₂-bot_right _ a))
+              (λ n. mul-top (λ e. n (in_left (in_eq e))) ∙ sym (map₂-top_right _ a))
+              (λ o.
+              (λ x.
+              (λ y n. rw map₂-coe_right (
+              (λ y n. rw map₂-coe_right (
+              (λ z hz.
+              ])
+              a
+              a n
+              as (λ x.
+              as (λ x.
+              b n)
+              b n)
+              by_em (z ≡ 𝟘)
+              by_em (z ≡ 𝟘) (λ hz. g (coe-eq-zero.1 hz))
+              c hc
+              Contravariant.fold λ (x, x₀) a b h'.
+              e,
+              let e' : x + y ≡ 𝟘 = ap vl e in h (ap mathlib.Prelude.Base.some (add-eq-zero.0 e').0)
+              let h : ↑⊤ z ≢ 𝟘 = λ e. hz (coe-eq-zero.0 e) in
+              let hb = rw (← k) at hb in
+              let hx : 𝟘 < x.0 = x.1 in
+              let hx : 𝟘 ≤ x.0 = x.1 in
+              let hx : 𝟘 ≤ x.0 = x.1 in
+              let nb : x.0 ≢ ⊥ₒ = ne-bot_of_gt hx in
+              let x₀' = rw (← h') at x₀ in
+              let x₀' = rw (← h') at x₀ in
+              map_one'' = in_eq (MonoidWithZeroHom.map-one' m);
+              map_one'' = in_eq (MonoidWithZeroHom.map-one' m);
+              monoid_with_zero-cases_coe_nat (λ _ _. WithTop α) a n (λ a n. ↑⊤ (a ^ n)) (λ _. 𝟙)
+              monoid_with_zero-cases_pow (λ _ _. WithBot α) a n (λ a n. ↑⊥ (a ^ n)) (λ _. 𝟙)
+              mul_zero_class-cases_pair-cast_motive_right_coe {α₂ = motive} {a = y} {b = val}
+              mul_zero_class-cases_pair-cast_motive_right_top {α₂ = motive} {a = y}
+              Nat.succ-ne-zero m),
+              obtain (CanLift.prf ⦃i = can_lift⦄ x.0 (enc nb)) λ y ey.
+              or_elim (eq-or-ne a₂ ⊤)
+              or_elim (eq-or-ne x 𝟘) (λ e. rw (e, mul-zero a, mul-zero b) (Std.le_refl 𝟘))
+              or_elim (eq-or-ne x 𝟘) (λ e. rw (e, zero-mul a, zero-mul b) (Std.le_refl 𝟘))
+              or_elim (eq-or-ne x.0 𝟘)
+              or_elim (eq-or-ne x.0 𝟘)
+              or_elim r (λ (ha, hb). or_elim h ha λ e. zero-ne-bot (sym e ∙ hb))
+              or_inr,
+              or_inr,
+              rec_bot_coe (λ hz. absurd (not-le_of_gt (bot-lt-coe 𝟘) hz))
+              rec_bot_coe {C = λ a. a * ↑⊥ y ≤ b * ↑⊥ y → a ≤ b} (λ _. bot-le)
+              rec_bot_coe {C = λ a. a ≤ b → a * some y ≤ b * some y} (λ _. rw (bot-mul ne) bot-le)
+              rec_bot_coe {C = λ a. a ≤ b → some y * a ≤ some y * b} (λ _. rw (mul-bot ne) bot-le)
+              rec_bot_coe {C = λ a. ◌^◌ {β = ℕ} a (0 + 1) ≡ ◌^◌ {β = ℕ} a 0 * a}
+              rec_bot_coe {C = λ a. ◌^◌ {β = ℕ} a (n + 1 + 1) ≡ ◌^◌ {β = ℕ} a (n + 1) * a}
+              rec_bot_coe {C = λ b. a * ↑⊥ y < b * ↑⊥ y → a < b}
+              rec_bot_coe {C = λ b. unbot_d 𝟘 (↑⊥ x * b) ≡ unbot_d 𝟘 (↑⊥ x) * unbot_d 𝟘 b}
+              rec_bot_coe {C = λ b. ↑⊥ y * a < ↑⊥ y * b → a < b}
+              rec_top_coe {C = λ a. ◌^◌ {β = ℕ} a (0 + 1) ≡ ◌^◌ {β = ℕ} a 0 * a}
+              rec_top_coe {C = λ a. ◌^◌ {β = ℕ} a (n + 1 + 1) ≡ ◌^◌ {β = ℕ} a (n + 1) * a}
+              rec_top_coe {C = λ c. b < c → b * some x < c * some x}
+              rec_top_coe {C = λ c. b < c → some x * b < some x * c}
+              rec_top_coe {C = λ p. p ≢ 𝟘 → p + q ≢ 𝟘} (λ _ e. top-ne-zero (rw top-add at e))
+              rec_top_coe {C = λ p. ↑⊤ z * (p + q) ≡ ↑⊤ z * p + ↑⊤ z * q}
+              recode (AddMonoidHom.map-add' (AddMonoidHom.with_top_map (to_add_monoid_hom f)));
+              recode (AddMonoidHom.map-add' (AddMonoidHom.with_top_map (to_add_monoid_hom f)));
+              subst (λ y. (a + b) * y ≡ a * y + b * y) (sym e)
+              to_fun = m.to_fun;
+              to_fun = m.to_fun;
+              | none ↦ mul-top (mt (coe-eq-coe {α = α} {a = 𝟙} {b = 𝟘}).0 one-ne-zero)
+              | none ↦ top-mul (mt (coe-eq-coe {α = α} {a = 𝟙} {b = 𝟘}).0 one-ne-zero)
+              | Root.some a ↦
+              | Root.some a ↦
+              λ (ha, hb). or_elim h (λ e. zero-ne-top (sym e ∙ ha)) hb)))
+              λ ha.
+              λ ha. rw (mul-top (nz a b ha), mul-top ha) refl)
+              λ hb.
+              λ hb.
+              λ hb.
+              λ hd.
+              λ hd.
+              λ hx.
+              λ hx.
+              λ o. or_elim o (λ p. or_inr p.1) λ p. or_inl p.0)))
+              → ◌≡◌ {A = WithTop α} (⇑ (Option.bind (⇓ (x + y)) λ e. Root.some (e * d))) (
+            (by_em (a ≡ 𝟘)
+            (by_em (a ≡ 𝟘) (λ ha. rw (ha, zero-add b, zero-mul, zero-add) refl)
+            (elim x
+            (elim x
+            (n + 1)
+            (n + 1)
+            (Or.imp (congr_arg ↑⊤◌) (congr_arg ↑⊤◌) (eq-zero-or-eq-zero_of_mul-eq-zero hab)))
+            (Or.imp (congr_arg ↑⊥◌) (congr_arg ↑⊥◌) (eq-zero-or-eq-zero_of_mul-eq-zero hab)))
+            (rec_bot_coe {C = λ b. ¬ El (a ≡ᵖ 𝟘 ∨ᵖ b ≡ᵖ 𝟘) → a * b ≡ map₂ (λ x₁ x₂. x₁ * x₂) a b}
+            (rec_bot_coe {C = λ z. z ^ suc m ≡ ⊥ₒ → z ≡ ⊥ₒ} (λ _. refl)
+            (rec_top_coe {C = λ b. ¬ El (a ≡ᵖ 𝟘 ∨ᵖ b ≡ᵖ 𝟘) → a * b ≡ map₂ (λ x₁ x₂. x₁ * x₂) a b}
+            (to_monoid_with_zero_hom f)
+            (to_monoid_with_zero_hom f)
+            (λ _ _. WithBot α)
+            (λ _ _. WithTop α)
+            (λ _ _. WithTop α)
+            (λ _. ⊤)
+            (λ _. ⊤)
+            (λ _. ⊥ₒ)
+            (λ _. 𝟙)
+            (λ _. 𝟙)
+            (λ _. 𝟙)
+            (λ a n. ↑⊤ (a ^ n))
+            (λ a n. ↑⊤ (a ^ n))
+            (λ a n. ↑⊥ (a ^ n))
+            (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ) (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ) λ _. ⊥ₒ;
+            (λ hx. rw (hx, zero-mul b, ← coe-zero, unbot_d-coe, zero-mul (unbot_d 𝟘 b)))
+            (λ o.
+            (λ x hx _. StrictMono.fold λ b c.
+            (λ x hx _. StrictMono.fold λ b c.
+            (λ z.
+            (λ z.
+            * a
+            * a
+            ]);
+            ]);
+            a
+            a
+            a 0
+            a h₀ hinf
+            a h₀ hinf
+            by_em (b ≡ 𝟘) (λ hb. rw (hb, mul-zero a, untop_d-coe, mul-zero))
+            by_em (d ≡ 𝟘) (λ hd. g (coe-eq-zero.1 hd))
+            by_em (d ≡ 𝟘) (λ hd. g (↑⊥ d) (coe-eq-zero.1 hd))
+            c
+            c)
+            Iff.trans map₂-eq-bot_iff
+            in_eq
+            in_eq
+            let e' : x + y ≡ 𝟘 = ap vl e in h (ap mathlib.Prelude.Base.some (add-eq-zero.0 e').0)
+            let g : WithBot R → WithBot S = WithBot.map ⟦ f ⟧ in
+            let g : WithTop R → WithTop S = WithTop.map ⟦ f ⟧ in
+            let ha = rw (← h) at ha in
+            let instance intα = NeZero.one {M₀ = α} in
+            let instance intα = NeZero.one {M₀ = α} in
+            let nz : (z : WithBot R) → z ≢ 𝟘 → g z ≢ 𝟘 = λ z h e. h (
+            let nz : (z : WithTop R) → z ≢ 𝟘 → g z ≢ 𝟘 = λ z h e. h (
+            map_mul'' = recode (MonoidWithZeroHom.map-mul' m);
+            map_mul'' = λ x y. in_eq (MonoidWithZeroHom.map-mul' m x y);
+            monoid_with_zero-cases_coe_nat (λ _ _. WithTop α) a 0 (λ a n. ↑⊤ (a ^ n)) (λ _. 𝟙)
+            monoid_with_zero-cases_pow (λ _ _. WithBot α) a 0 (λ a n. ↑⊥ (a ^ n)) (λ _. 𝟙) (λ _. ⊥ₒ)
+            mul_def a b
+            mul_zero_class-cases_pair (λ _ _. WithTop α) x x' (λ a b. ↑⊤ (a * b))
+            mul_zero_class-cases_pair-cast_snd_of_none {α₂ = motive}
+            mul_zero_class-cases_pair-cast_snd_of_some {α₂ = motive}
+            Nat.succ-ne-zero m),
+            or_elim (Decidable.eq-or-ne x 𝟘)
+            or_elim (Decidable.eq-or-ne x 𝟘)
+            or_elim (eq-or-ne b 𝟘)
+            or_elim (eq-or-ne b 𝟘)
+            or_elim (pow-ne-bot_iff.0 (bot-lt_iff_ne-bot.0 h)) (λ a. or_inl (bot-lt_iff_ne-bot.1 a))
+            or_elim (pow-ne-top_iff.0 (lt-top_iff_ne-top.0 h)) (λ a. or_inl (lt-top_iff_ne-top.1 a))
+            or_elim r (λ (ha, hb). or_elim h ha λ e. zero-ne-top (sym e ∙ hb))
+            rec_bot_coe {C = λ a. a ≢ 𝟘 → b ≢ 𝟘 → c ≢ 𝟘 → a * b * c ≡ a * (b * c)}
+            rec_top_coe {C = λ c. c ≢ 𝟘 → a * b * c ≡ a * (b * c)}
+            rw (pow-succ x (suc k), pow-succ y (suc k))
+            rw (← h')
+            rw (← h')
+            subst (λ y. (a + b) * y ≡ a * y + b * y) (sym e)
+            subst (λ y. y * (a + b) ≡ y * a + y * b) (sym e)
+            to_one_hom = record {
+            to_one_hom = record {
+            unfold DFunLike.coe in hf).to_fun
+            unfold DFunLike.coe in hf).to_fun
+            unfold some in
+            unfold some in
+            | none ↦ bot-mul (mt (coe-eq-coe {α = α} {a = 𝟙} {b = 𝟘}).0 one-ne-zero)
+            | none ↦ mul-bot (mt (coe-eq-coe {α = α} {a = 𝟙} {b = 𝟘}).0 one-ne-zero)
+            | Root.some a ↦
+            | Root.some a ↦
+            };
+            };
+            λ _. ⊤ in
+            λ ha. rw (bot-mul (nz a b ha), bot-mul ha) refl)
+            λ ha. rw (mul-bot λ e. ha (s0 a b e), mul-bot ha) refl)
+            λ hx.
+            λ r. absurd (
+            λ x. in_eq (elim x as (λ x. x * 𝟙 ≡ x) [
+            λ x. in_eq (elim x as (λ x. 𝟙 * x ≡ x) [
+            → ◌≡◌ {A = WithBot α} (⇑ (Option.bind (⇓ (x + y)) λ e. Root.some (d * e))) (
+            → ◌≡◌ {A = WithBot α} (⇑ (Option.bind (⇓ (x + y)) λ e. Root.some (e * d))) (
+            ∙ if_congr (out_iff (enc_iff {Q = b ≡ 𝟘 ∨₁ a ≡ 𝟘} or_comm)) refl
+            ∙ sym (mul_def b a));
+            ≡ 𝟙}
+            ≡ 𝟙}
+            ⦃to_contravariant_class = ContravariantClass.mk (
+          (a b c : WithTop α) → (a + b) * c ≐ a * c + b * c
+          (by_em (a ≡ 𝟘) (λ ha. rw (ha, zero-add b, mul-zero, zero-add) refl)
+          (by_em (a ≡ 𝟘) (λ ha. rw (ha, zero-add b, zero-mul, zero-add) refl)
+          (c a b : WithTop α) → c * (a + b) ≐ c * a + c * b
+          (rec_top_coe {C = λ z. z ^ suc m ≡ ⊤ → z ≡ ⊤} (λ _. refl) (λ a f. absurd (coe-ne-top f)) x
+          (rw (bot-mul λ e. hb (coe-eq-zero.0 e)) refl) (λ x. sym (coe-mul x b)) a
+          (rw (mul-top λ e. ha (coe-eq-zero.0 e)) refl) (λ y. sym (coe-mul a y)) b
+          (λ d.
+          (λ d.
+          (λ h. rw (ite-eq_left (enc h)) (λ e. absurd (zero-ne-bot e),
+          (λ hb. rw (hb, mul-zero ⊥ₒ, ← coe-zero, unbot_d-coe, unbot_d-bot, mul-zero 𝟘))
+          ]);
+          ]);
+          by_em (↑⊥ x ≡ 𝟘)
+          c)
+          c)
+          co : {z : α} → z ≢ 𝟘 → (p q : WithTop α) → ↑⊤ z * (p + q) ≡ ↑⊤ z * p + ↑⊤ z * q
+          co {z} hz p q =
+          g : {x : WithTop α} → x ≡ 𝟘 → (a + b) * x ≡ a * x + b * x
+          g e =
+          go : (x : Subtype λ x. 𝟘 <ᵖ x) (a b : WithBot α) → a * x.0 ≤ b * x.0 → a ≤ b
+          go : (x : Subtype λ x. 𝟘 ≤ᵖ x) (a b : WithBot α) → a * x.0 < b * x.0 → a < b
+          go : (x : Subtype λ x. 𝟘 ≤ᵖ x) (a b : WithBot α) → x.0 * a < x.0 * b → a < b
+          go : (x : WithBot α) → 𝟘 ≤ x → (a b : WithBot α) → a ≤ b → a * x ≤ b * x
+          go : (x : WithBot α) → 𝟘 ≤ x → (a b : WithBot α) → a ≤ b → x * a ≤ x * b
+          go x a b h =
+          go x a b h =
+          go x a b h =
+          go x hx a b h =
+          go x hx a b h =
+          gy : (y : α) → some y ≢ 𝟘 → 𝟘 ≤ y → (a b : WithBot α) → a ≤ b → a * some y ≤ b * some y
+          gy : (y : α) → some y ≢ 𝟘 → 𝟘 ≤ y → (a b : WithBot α) → a ≤ b → some y * a ≤ some y * b
+          gy y ne hy a b h =
+          gy y ne hy a b h =
+          h₂'' (enc
+          h₂'' (enc
+          Iff.trans map₂-eq-top_iff
+          in_eq
+          in_eq
+          isb (mathlib.Prelude.Base.some z) = ⊥
+          isb : WithTop α → Type 0
+          isb none = Unit
+          k : (d : α) (x y : WithTop α)
+          k : (y : α) → 𝟘 < y → ↑⊥ y ≢ 𝟘 → (a b : WithBot α) → a * ↑⊥ y ≤ b * ↑⊥ y → a ≤ b
+          k : (y : α) → 𝟘 ≤ y → ↑⊥ y ≢ 𝟘 → (a b : WithBot α) → a * ↑⊥ y < b * ↑⊥ y → a < b
+          k : (y : α) → 𝟘 ≤ y → ↑⊥ y ≢ 𝟘 → (a b : WithBot α) → ↑⊥ y * a < ↑⊥ y * b → a < b
+          k d (Root.some x) (Root.some y) = ap Root.some (add-mul x y d)
+          k d (Root.some x) none = refl
+          k d none y = refl
+          k y hy ne a b =
+          k y hy ne a b =
+          k y hy ne a b =
+          l : (z : WithBot α) → 𝟘 ≤ z → z ≢ 𝟘 → (a b : WithBot α) → z * a < z * b → a < b
+          l =
+          let (left, hab) = right in
+          let (left, hab) = right in
+          let h₂' = rw (out_eq left) at h₂ in
+          let h₂' = rw (out_eq left) at h₂ in
+          let h₂'' = rw (out_eq left) at h₂' in
+          let h₂'' = rw (out_eq left) at h₂' in
+          let instance intα = NeZero.one {M₀ = α} in
+          let instance intα = NeZero.one {M₀ = α} in
+          map_add'' =
+          map_add'' =
+          map_zero'' = in_eq (ZeroHom.map-zero' (MonoidWithZeroHom.to_zero_hom m));
+          map_zero'' = in_eq (ZeroHom.map-zero' m.to_zero_hom);
+          monoid_with_zero-cases_coe_nat (λ _ _. WithTop α) a n (λ a n. ↑⊤ (a ^ n)) (λ _. 𝟙)
+          monoid_with_zero-cases_pow (λ _ _. WithBot α) a n (λ a n. ↑⊤ (a ^ n)) (λ _. 𝟙) λ _. ⊤ in
+          mul_zero_class-cases_pair (λ _ _. WithBot α) x x' (λ a b. ↑⊥ (a * b))
+          MulPosReflectLe.mk ⦃to_contravariant_class = ContravariantClass.mk (enc go)⦄
+          MulPosReflectLt.mk ⦃to_contravariant_class = ContravariantClass.mk (enc go)⦄
+          npow = λ n a.
+          npow = λ n a.
+          nz (mathlib.Prelude.Base.some x) (mathlib.Prelude.Base.some y) h e =
+          nz (mathlib.Prelude.Base.some x) none h e = subst isb e tt
+          nz : (p q : WithTop α) → p ≢ 𝟘 → p + q ≢ 𝟘
+          nz : (p q : WithTop α) → ¬ (p ≡ 𝟘) → ¬ (p + q ≡ 𝟘)
+          nz none q h e = h e
+          nz p q =
+          obtain (CanLift.prf ⦃i = can_lift⦄ x (enc (ne-bot_of_gt x₀))) λ (x : α) h'.
+          obtain (CanLift.prf ⦃i = can_lift⦄ x (enc (ne-bot_of_gt x₀))) λ (x : α) h'.
+          or_elim (out_or h) (λ ha. rw (out_eq ha) (zero-mul b)) λ hb. rw (out_eq hb) (mul-zero a)))
+          or_elim (out_or h) (λ ha. rw (out_eq ha) (zero-mul b)) λ hb. rw (out_eq hb) (mul-zero a)))
+          PosMulReflectLe.mk
+          PosMulReflectLt.mk ⦃to_contravariant_class = ContravariantClass.mk (enc go)⦄
+          rec_top_coe {C = λ a. 𝟘 < a → a ≢ ⊤ → StrictMono λ y. a * y} (λ _ n. absurd (n refl))
+          rec_top_coe {C = λ a. 𝟘 < a → a ≢ ⊤ → StrictMono λ y. y * a} (λ _ n. absurd (n refl))
+          rec_top_coe {C = λ c. c * (a + b) ≐ c * a + c * b}
+          rec_top_coe {C = λ x. (a + b) * x ≡ a * x + b * x}
+          refl (λ _. simp pow-zero) a)
+          refl (λ _. simp pow-zero) a)
+          rw (ite-eq_right_of_eq-false _ _ (propext (λ e. absurd (n e), λ f. absurd (out_false f))))
+          rw (ite-eq_right_of_eq-false _ _ (propext (λ e. absurd (n e), λ f. absurd (out_false f))))
+          rw (← h, ← k)
+          to_monoid_hom = record {
+          to_monoid_hom = record {
+          unfold map₂ in
+          unfold some in
+          unfold some in
+          unfold some in
+          unfold some in
+          unfold WithBot WithTop in
+          unfold WithTop.map WithTop.some in
+          vl (mathlib.Prelude.Base.some z) = z
+          vl : WithTop α → α
+          vl none = 𝟘
+          {C = λ a.
+          {C = λ a.
+          {C = λ a. a * some b ≡ ⇑ (Option.bind (⇓ a) λ a. mathlib.Prelude.Base.some (a * b))}
+          {C = λ b. some a * b ≡ ⇑ (Option.bind (⇓ b) λ b. mathlib.Prelude.Base.some (a * b))}
+          | none ↦
+          | none ↦ elim n as (motive (⇑ none)) [ zero ↦ h₂ tt | suc n ↦ h₃ n ]
+          | Root.some val ↦
+          | Root.some val ↦ h₁ val n
+          | suc n ↦
+          | suc n ↦
+          | zero ↦
+          | zero ↦
+          };
+          };
+          λ a b. in_eq (
+          λ h. bot-lt_iff_ne-bot.1 (pow-ne-bot_iff.1
+          λ h. lt-top_iff_ne-top.1 (pow-ne-top_iff.1
+          λ ha.
+          λ ha.
+          λ ha.
+          λ hb. rw (bot-mul hb, unbot_d-bot, zero-mul (unbot_d 𝟘 b)))
+          λ n. rw (ite-eq_right λ h. n (dec h)) (
+          λ p. rw p.0 (bot-pow p.1))
+          λ r. absurd (
+          λ x y.
+          λ x y.
+          λ x.
+          λ x.
+          λ x. in_eq (elim x as (λ x. x * 𝟙 ≡ x) [
+          λ x. in_eq (elim x as (λ x. 𝟙 * x ≡ x) [
+          → StrictMono λ (x : WithTop α). a * x
+          → StrictMono λ (x : WithTop α). x * a
+          ≐ monoid_with_zero-cases_coe_nat
+          ≐ monoid_with_zero-cases_pow (λ _ _. WithBot α) a n (λ a n. ↑⊥ (a ^ n)) (λ _. 𝟙) (λ _. ⊥ₒ)
+          ≐ 𝟙
+          ≐ 𝟙
+          ⦃mpsmα : MulPosStrictMono α⦄ {a : WithTop α} (h₀ : 𝟘 < a) (hinf : a ≢ ⊤)
+          ⦃pmsmα : PosMulStrictMono α⦄ {a : WithTop α} (h₀ : 𝟘 < a) (hinf : a ≢ ⊤)
+        (a b c : WithBot α) → (a + b) * c ≐ a * c + b * c
+        (by_em (b ≡ 𝟘)
+        (c a b : WithBot α) → c * (a + b) ≐ c * a + c * b
+        (elim (⇓ a) as (λ x. motive (⇑ x) n) [
+        (elim (⇓ x) as (λ x. motive (⇑ x) y) [
+        (hn : n ≢ 0)
+        (rw (mul-bot λ e. ha (coe-eq-zero.0 e)) refl) (λ y. sym (coe-mul a y)) b
+        (rw (top-mul λ e. hb (coe-eq-zero.0 e)) refl) (λ x. sym (coe-mul x b)) a
+        (λ e.
+        (λ e. absurd (coe-ne-bot (sym (pow-zero x) ∙ e)), λ p. absurd (p.1 refl))
+        (λ h.
+        (λ h.
+        (λ h. rw (ite-eq_left (enc h)) (λ e. absurd (zero-ne-top e),
+        (λ h. rw (ite-eq_left h) (
+        (λ h. rw (ite-eq_left h) (
+        (λ x.
+        ])
+        ])
+        ])
+        ])
+        a
+        by_em (a ≡ 𝟘 ∨₁ b ≡ 𝟘)
+        by_em (a ≡ 𝟘) (λ ha. rw (ha, zero-mul b, untop_d-coe, zero-mul))
+        CanonicallyOrderedAdd.to_is_ordered_ring
+        g : (x : WithBot α) → x ≡ 𝟘 → (a + b) * x ≡ a * x + b * x
+        g : {x : WithBot α} → x ≡ 𝟘 → x * (a + b) ≡ x * a + x * b
+        g e =
+        g x e =
+        go (suc k) = StrictMono.fold λ x y hxy.
+        go : (k : ℕ) → StrictMono λ (a : WithTop α). a ^ suc k
+        go : a ≢ 𝟘 → b ≢ 𝟘 → c ≢ 𝟘 → a * b * c ≡ a * (b * c)
+        go ha hb hc =
+        go zero = StrictMono.fold λ x y hxy. rw (pow-one x, pow-one y) hxy
+        iff_by (simp (Decidable.not-notᵖ, or_iff_not_imp_leftᵖ, not-andᵖ, pow-eq-bot_iffᵖ))
+        iff_by (simp (pow-eq-top_iffᵖ, or_iff_not_imp_leftᵖ, Decidable.not-notᵖ, not-andᵖ))
+        isb (mathlib.Prelude.Base.some z) = ⊥
+        isb : WithBot α → Type 0
+        isb none = Unit
+        k : (d : α) (x y : WithBot α)
+        k : (d : α) (x y : WithBot α)
+        k d (Root.some x) (Root.some y) = ap Root.some (add-mul x y d)
+        k d (Root.some x) (Root.some y) = ap Root.some (mul-add d x y)
+        k d (Root.some x) none = refl
+        k d (Root.some x) none = refl
+        k d none y = refl
+        k d none y = refl
+        left_distrib' = non_unital_non_assoc_semiring-left_distrib;
+        let instance i = Unique.subsingleton {α = AddUnits R} in
+        let instance i = Unique.subsingleton {α = AddUnits R} in
+        let instance icoaα = Unique.subsingleton {α = AddUnits α} in
+        let instance imα = NPow.mk λ n (a : WithBot α).
+        let instance imα = NPow.mk λ n (a : WithTop α).
+        let instance j = Unique.subsingleton {α = AddUnits S} in WithBot R →+* WithBot S
+        let instance j = Unique.subsingleton {α = AddUnits S} in WithTop R →+* WithTop S
+        let m = MonoidWithZeroHom.with_bot_map (to_monoid_with_zero_hom f) hf in
+        let m = MonoidWithZeroHom.with_top_map (to_monoid_with_zero_hom f) hf in
+        lf : (x : WithTop α) → x ≢ ⊤ → ∃ λ (y : α). ↑⊤ y ≡ x
+        lf x h = CanLift.prf {cond = ◌≢ᵖ ⊤} x (enc h)
+        map_zero'' = (ZeroHom.with_top_map f.to_zero_hom).map_zero'';
+        map_zero'' = in_eq (ZeroHom.map-zero' (ZeroHom.with_top_map f.to_zero_hom));
+        mul = λ x x'.
+        mul_assoc' = (semigroup_with_zero {α = α}).mul_assoc';
+        mul_assoc' = (semigroup_with_zero {α = α}).mul_assoc';
+        mul_assoc' = semigroup_with_zero-mul_assoc;
+        mul_assoc' = semigroup_with_zero-mul_assoc;
+        mul_comm' = comm_monoid_with_zero-mul_comm;
+        mul_def a b
+        mul_one' =
+        mul_one' = (mul_zero_one_class {α = α}).mul_one';
+        mul_one' = (mul_zero_one_class {α = α}).mul_one';
+        mul_zero' = (mul_zero_class {α = α}).mul_zero';
+        npow_succ' = monoid_with_zero-npow-succ;
+        npow_succ' = monoid_with_zero-npow-succ;
+        npow_zero' = monoid_with_zero-npow-zero;
+        npow_zero' = monoid_with_zero-npow-zero;
+        nz (mathlib.Prelude.Base.some x) (mathlib.Prelude.Base.some y) h e =
+        nz (mathlib.Prelude.Base.some x) none h e = subst isb e tt
+        nz : (p q : WithBot α) → ¬ (p ≡ 𝟘) → ¬ (p + q ≡ 𝟘)
+        nz : {a b : WithBot α} → a ≢ 𝟘 → b ≢ 𝟘 → a * b ≢ 𝟘
+        nz : {x y : WithTop α} → x ≢ 𝟘 → y ≢ 𝟘 → x * y ≢ 𝟘
+        nz ha hb e = or_elim (mul-eq-zero.0 e) ha hb
+        nz hx hy e = or_elim (mul-eq-zero.0 e) hx hy
+        nz none q h e = h e
+        obtain (lf b₁ (ne_of_lt (lt-top_of_lt hb))) λ b k.
+        one_mul' =
+        one_mul' = (mul_zero_one_class {α = α}).one_mul';
+        one_mul' = (mul_zero_one_class {α = α}).one_mul';
+        or_elim (eq-or-ne a 𝟘) (λ e. in_eq (simp (e, zero-mul {M₀ = WithBot α}) refl))
+        or_elim (eq-or-ne a 𝟘) (λ ha. in_eq (simp (ha, zero-mul {M₀ = WithTop α})))
+        P (mathlib.Prelude.Base.some _) = ⊥
+        P : (a b c : WithBot α) → a ≢ 𝟘 → b ≢ 𝟘 → c ≢ 𝟘 → a * b * c ≡ a * (b * c)
+        P : WithBot α → Type 0
+        P a b c =
+        P none = Unit
+        rec_bot_coe
+        rec_bot_coe
+        rec_bot_coe {C = λ c. (a + b) * c ≡ a * c + b * c}
+        rec_bot_coe {C = λ x. x * (a + b) ≡ x * a + x * b}
+        rec_top_coe
+        rec_top_coe
+        record {
+        record {
+        refl
+        refl
+        refl
+        refl
+        right_distrib' = non_unital_non_assoc_semiring-right_distrib;
+        s0 (Root.some x) (Root.some y) e = coe-eq-zero.1 (add-eq-zero.0 (coe-eq-zero.0 e)).0
+        s0 (Root.some x) none e = absurd (subst P (e ∙ sym z0) tt)
+        s0 : (x y : WithBot α) → x + y ≡ 𝟘 → x ≡ 𝟘
+        s0 none y e = absurd (subst P (e ∙ sym z0) tt)
+        to_add_comm_monoid = add_comm_monoid;
+        to_fun = WithBot.map ⟦ f ⟧;
+        to_fun = WithTop.map ⟦ f ⟧;
+        to_monoid = (monoid_with_zero {α = α}).to_monoid;
+        to_mul = (mul_zero_class {α = α}).to_mul;
+        to_mul = (mul_zero_class {α = α}).to_mul;
+        to_mul = (mul_zero_class {α = α}).to_mul;
+        to_mul = (mul_zero_one_class {α = α}).to_mul;
+        to_mul = (mul_zero_one_class {α = α}).to_mul;
+        to_mul = mul_zero_class.to_mul;
+        to_npow = record {
+        to_npow = record {
+        to_one = (mul_zero_one_class {α = α}).to_one;
+        to_one = (mul_zero_one_class {α = α}).to_one;
+        to_one = one;
+        unfold some in
+        unfold some in
+        vl (mathlib.Prelude.Base.some z) = z
+        vl : WithBot α → α
+        vl none = 𝟘
+        where
+        where
+        where
+        where
+        where
+        where
+        where
+        WithBot.map₂ WithBot.some WithTop.map WithTop.map₂ WithTop.some
+        z0 : ◌≡◌ {A = WithBot α} (mathlib.Prelude.Base.some 𝟘) 𝟘
+        z0 = coe-eq-zero.1 refl
+        zero_mul' = (mul_zero_class {α = α}).zero_mul';
+        ZeroHom.with_top_map
+        | none ↦
+        | none ↦ elim n as (motive (⇑ none)) [ zero ↦ h₂ tt | suc n ↦ h₃ n ]
+        | Root.some val ↦
+        | Root.some val ↦ h₁ val n
+        }
+        }
+        };
+        };
+        λ a b (left, right).
+        λ a b (left, right).
+        λ n a. in_eq (elim n as (λ n. ◌^◌ {β = ℕ} a (n + 1) ≡ ◌^◌ {β = ℕ} a n * a) [
+        λ n a. in_eq (elim n as (λ n. ◌^◌ {β = ℕ} a (n + 1) ≡ ◌^◌ {β = ℕ} a n * a) [
+        λ n.
+        λ n.
+        λ n. rw (ite-eq_right λ h. n (dec h)) (
+        λ p. rw p.0 (top-pow p.1))
+        λ x.
+        λ x.
+        → a * ↑⊥ b ≡ ⇑ (Option.bind (⇓ a) λ a. Root.some (a * b))
+        → a ^ n < b ^ n
+        → CommSemiring (WithBot α)
+        → CommSemiring (WithTop α)
+        → IsOrderedRing (WithBot α) ⦃sR = semiring ⦃ssα = Unique.subsingleton⦄⦄
+        → IsOrderedRing (WithTop α) ⦃sR = semiring ⦃ssα = Unique.subsingleton⦄⦄
+        → monoid_with_zero-cases_coe_nat
+        → monoid_with_zero-cases_coe_nat
+        → monoid_with_zero-cases_pow
+        → monoid_with_zero-cases_pow (λ _ _. WithBot α) a 0 (λ a n. ↑⊥ (a ^ n)) (λ _. 𝟙) (λ _. ⊥ₒ)
+        → n ≢ 0
+        → NonAssocSemiring (WithTop α)
+        → Semiring (WithBot α)
+        → StrictMono λ (a : WithTop α). a ^ n
+        → ↑⊤ a * b ≡ ⇑ (Option.bind (⇓ b) λ b. Root.some (a * b))
+        ∙ if_congr (out_iff (enc_iff {Q = b ≡ 𝟘 ∨₁ a ≡ 𝟘} or_comm)) refl (Option.map₂_comm mul_comm)
+        ∙ sym (mul_def b a))
+        ≡ (MonoidWithZeroHom.with_bot_map
+        ≡ (MonoidWithZeroHom.with_top_map
+        ⟦ with_bot_map ⟧
+        ⟦ with_top_map ⟧
+        ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄
+        ⦃mzoα : MulZeroOneClass α⦄ ⦃ntα : Nontrivial α⦄ → MulZeroOneClass (WithTop α)
+        ⦃ntα : Nontrivial α⦄
+        ⦃ntα : Nontrivial α⦄
+        ⦃ntα : Nontrivial α⦄
+        ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ (a : α) (n : ℕ) → ↑⊥ (a ^ n) ≡ ↑⊥ a ^ n
+        ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {a b : WithTop α} (hab : a < b) {n : ℕ}
+        ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ → MonoidWithZero (WithBot α)
+        ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ → MonoidWithZero (WithTop α)
+        ⦃oα : PartialOrder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃nzdα : NoZeroDivisors α⦄
+        ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄
+        ⦃sα : CommSemiring α⦄ ⦃oα : PartialOrder α⦄ ⦃orα : IsOrderedRing α⦄
+        ⦃sα : CommSemiring α⦄ ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃nzdα : NoZeroDivisors α⦄
+        ⦃sα : NonAssocSemiring α⦄ ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃ntα : Nontrivial α⦄
+        ⦃sα : Semiring α⦄ ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃nzdα : NoZeroDivisors α⦄
+      (a : WithTop α)
+      (b : WithBot α)
+      (h : a ≢ 𝟘)
+      (h : a ≢ 𝟘)
+      (ha : a ≢ ⊤) (hb : b ≢ ⊤)
+      (ha : a ≢ ⊥ₒ) (hb : b ≢ ⊥ₒ)
+      (hb : b ≢ 𝟘)
+      (hb : b ≢ 𝟘)
+      (hf : Injective ⟦ f ⟧) where
+      (hx : x < ⊤)
+      (hx : ⊥ₒ < x)
+      (h₁ : (a : α) (n : ℕ) → motive (⇑ (Root.some a)) n) (h₂ : Unit {0} → motive (⇑ none) 0)
+      (h₁ : (a : α) (n : ℕ) → motive (⇑ (Root.some a)) n) (h₂ : Unit {0} → motive (⇑ none) 0)
+      (h₁ : (a b : α) → motive (⇑ (Root.some a)) (⇑ (Root.some b)))
+      (h₁ : (a b : α) → motive (⇑ (Root.some a)) (⇑ (Root.some b)))
+      (h₂ : (a : α) → motive (⇑ (Root.some a)) (⇑ none))
+      (h₂ : (a : α) → motive (⇑ (Root.some a)) (⇑ none))
+      (h₃ : (b : α) → motive (⇑ none) (⇑ (Root.some b))) (h₄ : Unit {0} → motive (⇑ none) (⇑ none))
+      (h₃ : (b : α) → motive (⇑ none) (⇑ (Root.some b))) (h₄ : Unit {0} → motive (⇑ none) (⇑ none))
+      (h₃ : (x : ℕ) → motive (⇑ none) (suc x))
+      (h₃ : (x : ℕ) → motive (⇑ none) (suc x))
+      (λ e.
+      (λ e. absurd (one-ne-top (sym (pow-zero x) ∙ e)), λ p. absurd (p.1 refl))
+      ])
+      ])
+      add-top, add_comm_monoid, add_comm_monoid_with_one, coe-add, coe-eq-zero, coe-one, coe-pos,
+      add_comm_monoid, add_comm_monoid_with_one, coe-eq-zero, coe-one, coe-pos, coe-zero,
+      add_monoid-cases_coe_nat-cast_motive {α₂ = motive} {a = a} {b = n}
+      add_monoid-cases_coe_nat-cast_motive, mul_zero_class-cases_pair-cast_motive_left,
+      bot-lt-coe, bot-lt_iff_ne-bot, can_lift, coe-eq-coe, coe-le-coe, coe-lt-coe, coe-ne-bot,
+      bot-lt_iff_ne-bot.1 (mul-ne-bot (bot-lt_iff_ne-bot.0 ha) (bot-lt_iff_ne-bot.0 hb))
+      by_em (a ≡ 𝟘 ∨₁ b ≡ 𝟘)
+      by_em (El (a ≡ᵖ 𝟘 ∨ᵖ b ≡ᵖ 𝟘))
+      by_em (El (a ≡ᵖ 𝟘 ∨ᵖ b ≡ᵖ 𝟘))
+      coe-eq-coe, coe-lt-coe, coe-lt-top, coe-ne-top, lt-top_iff_ne-top, map₂-coe_right,
+      coe-zero, one, one-ne-top, top-add, top-ne-zero, zero-ne-top
+      coe_nonneg, one, zero-ne-bot
+      if_congr (Iff.symm {A = ↑⊤ a' ≐ 𝟘} {B = a' ≐ 𝟘} (iff_by (eqv (coe-eq-zero {a = a'})))) refl
+      if_congr (Iff.symm {A = ↑⊤ b' ≐ 𝟘} {B = b' ≐ 𝟘} (iff_by (eqv (coe-eq-zero {a = b'})))) refl
+      if_congr (Iff.symm {A = ↑⊥ a' ≐ 𝟘} {B = a' ≐ 𝟘} (iff_by (eqv (coe-eq-zero {a = a'})))) refl
+      if_congr (Iff.symm {A = ↑⊥ b' ≐ 𝟘} {B = b' ≐ 𝟘} (iff_by (eqv (coe-eq-zero {a = b'})))) refl
+      instance abbrev pub non_unital_non_assoc_semiring : NonUnitalNonAssocSemiring (WithTop α)
+      instance pub mul_pos_mono : ⦃mpmα : MulPosMono α⦄ → MulPosMono (WithBot α)
+      instance pub mul_pos_reflect_le : ⦃mprlα : MulPosReflectLe α⦄ → MulPosReflectLe (WithBot α)
+      instance pub mul_pos_reflect_lt : ⦃mprlα : MulPosReflectLt α⦄ → MulPosReflectLt (WithBot α)
+      instance pub mul_pos_strict_mono : ⦃mpsmα : MulPosStrictMono α⦄ → MulPosStrictMono (WithBot α)
+      instance pub pos_mul_mono : ⦃pmmα : PosMulMono α⦄ → PosMulMono (WithBot α)
+      instance pub pos_mul_reflect_le : ⦃pmrlα : PosMulReflectLe α⦄ → PosMulReflectLe (WithBot α)
+      instance pub pos_mul_reflect_lt : ⦃pmrlα : PosMulReflectLt α⦄ → PosMulReflectLt (WithBot α)
+      instance pub pos_mul_strict_mono : ⦃pmsmα : PosMulStrictMono α⦄ → PosMulStrictMono (WithBot α)
+      left_distrib' = (non_unital_semiring {α = α}).left_distrib';
+      left_distrib' = non_unital_non_assoc_semiring-left_distrib;
+      lt-top_iff_ne-top.1 (mul-ne-top (lt-top_iff_ne-top.0 ha) (lt-top_iff_ne-top.0 hb))
+      map_mul'' =
+      map_mul'' =
+      map_one'' = (OneHom.with_top_map (to_monoid_hom f).to_one_hom).map_one'';
+      map_one'' = in_eq (OneHom.map-one' (OneHom.with_top_map (to_monoid_hom f).to_one_hom));
+      map₂-bot_right, map₂-coe_right, map₂-eq-bot_iff, unbot_d, unbot_d-bot, unbot_d-coe
+      map₂-eq-top_iff, map₂-top_right, untop_d, untop_d-coe, untop_d-top
+      monoid_with_zero-cases_pow-cast {α₂ = motive} (elim (⇓ a) as (λ x. motive (⇑ x) n) [
+      mul = λ x x'.
+      mul_comm' =
+      mul_comm' = (comm_monoid_with_zero {α = α}).mul_comm';
+      mul_left_StrictMono {a} h₀ hinf =
+      mul_one' =
+      mul_one' = (mul_zero_one_class {α = α}).mul_one';
+      mul_pos_mono = MulPosMono.mk go
+      mul_pos_reflect_le =
+      mul_pos_reflect_lt =
+      mul_pos_strict_mono = MulPosStrictMono.mk λ x x₀ a b h.
+      mul_right_StrictMono {a} h₀ hinf =
+      mul_zero' =
+      mul_zero' = (monoid_with_zero {α = α}).mul_zero';
+      mul_zero' = (monoid_with_zero {α = α}).mul_zero';
+      mul_zero' = (mul_zero_class {α = α}).mul_zero';
+      mul_zero' = (mul_zero_class {α = α}).mul_zero';
+      mul_zero' = (mul_zero_one_class {α = α}).mul_zero';
+      mul_zero' = (mul_zero_one_class {α = α}).mul_zero';
+      mul_zero' = mul_zero_class.mul_zero';
+      mul_zero' = mul_zero_class.mul_zero';
+      mul_zero_class-cases_pair-cast_motive_left {α₂ = motive} {a = x} {b = y}
+      mul_zero_class-cases_pair-cast_motive_right_coe,
+      mul_zero_class-cases_pair-cast_motive_right_top, rec_top_coe
+      mul_zero_class-cases_pair-cast_pair {α₂ = motive} (elim (⇓ x) as (λ x. motive (⇑ x) y) [
+      mul_zero_class-cases_pair-cast_pair, mul_zero_class-cases_pair-cast_snd_of_none,
+      mul_zero_class-cases_pair-cast_snd_of_some, rec_bot_coe
+      nat_cast_succ' = (add_comm_monoid_with_one {α = α}).nat_cast_succ';
+      nat_cast_succ' = (non_assoc_semiring {α = α}).nat_cast_succ';
+      nat_cast_zero' = (add_comm_monoid_with_one {α = α}).nat_cast_zero';
+      nat_cast_zero' = (non_assoc_semiring {α = α}).nat_cast_zero';
+      non_unital_non_assoc_semiring = record {
+      non_unital_non_assoc_semiring-left_distrib c a b =
+      non_unital_non_assoc_semiring-right_distrib a b c = in_eq (
+      obtain₂ (Option.mem-map₂_iff.0 (in_eq (rw (mul_def, ite-eq_right h₂) at h₁)))
+      obtain₂ (Option.mem-map₂_iff.0 (in_eq (rw (mul_def, ite-eq_right h₂) at h₁)))
+      one_mul' =
+      one_mul' = (mul_zero_one_class {α = α}).one_mul';
+      pos_mul_mono = PosMulMono.mk go
+      pos_mul_reflect_le =
+      pos_mul_reflect_lt =
+      pos_mul_strict_mono = PosMulStrictMono.mk λ x x₀ a b h.
+      pub mul_left_StrictMono :
+      pub mul_right_StrictMono :
+      pub non_unital_non_assoc_semiring-left_distrib :
+      pub non_unital_non_assoc_semiring-right_distrib :
+      rec_bot_coe {C = λ a. unbot_d 𝟘 (a * b) ≡ unbot_d 𝟘 a * unbot_d 𝟘 b}
+      rec_bot_coe {C = λ b. some a * b ≡ ⇑ (Option.bind (⇓ b) λ b. Root.some (a * b))}
+      rec_top_coe {C = λ a. a * some b ≡ ⇑ (Option.bind (⇓ a) λ a. Root.some (a * b))}
+      right_distrib' = (non_unital_semiring {α = α}).right_distrib';
+      right_distrib' = non_unital_non_assoc_semiring-right_distrib;
+      to_add_comm_monoid = add_comm_monoid;
+      to_add_comm_monoid = add_comm_monoid;
+      to_comm_monoid = record {
+      to_monoid = (monoid_with_zero {α = α}).to_monoid;
+      to_monoid = monoid_with_zero.to_monoid;
+      to_monoid = record {
+      to_monoid = record {
+      to_mul = (mul_zero_class {α = α}).to_mul;
+      to_mul = mul_zero_class.to_mul;
+      to_mul = record {
+      to_mul_one_class = record {
+      to_nat_cast = (add_comm_monoid_with_one {α = α}).to_nat_cast;
+      to_nat_cast = (non_assoc_semiring {α = α}).to_nat_cast;
+      to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring;
+      to_one = (mul_zero_one_class {α = α}).to_one;
+      to_one = one;
+      to_semigroup = record {
+      to_semigroup = record {
+      to_semiring = semiring;
+      to_zero = (monoid_with_zero {α = α}).to_zero;
+      to_zero = (mul_zero_class {α = α}).to_zero;
+      to_zero = (mul_zero_class {α = α}).to_zero;
+      to_zero = (mul_zero_one_class {α = α}).to_zero;
+      to_zero = (mul_zero_one_class {α = α}).to_zero;
+      to_zero = mul_zero_class.to_zero;
+      to_zero = Root.WithTop.zero;
+      to_zero_hom = record {
+      to_zero_hom = record {
+      unfolding Contravariantᵖ
+      unfolding Contravariantᵖ
+      unfolding Contravariantᵖ
+      unfolding Option.map₂ WithTop map₂ some
+      unfolding some
+      unfolding some
+      unfolding some
+      where
+      where
+      where
+      where
+      where
+      where
+      zero_mul' =
+      zero_mul' = (monoid_with_zero {α = α}).zero_mul';
+      zero_mul' = (monoid_with_zero {α = α}).zero_mul';
+      zero_mul' = (mul_zero_class {α = α}).zero_mul';
+      zero_mul' = (mul_zero_class {α = α}).zero_mul';
+      zero_mul' = (mul_zero_one_class {α = α}).zero_mul';
+      zero_mul' = (mul_zero_one_class {α = α}).zero_mul';
+      zero_mul' = mul_zero_class.zero_mul';
+      zero_mul' = mul_zero_class.zero_mul';
+      {a b : WithBot α} (ha : ⊥ₒ < a) (hb : ⊥ₒ < b)
+      {a b : WithTop α} (ha : a < ⊤) (hb : b < ⊤)
+      {α : Type ℓ} (motive : WithBot α → WithBot α → Type κ) (x y : WithBot α)
+      {α : Type ℓ} (motive : WithBot α → ℕ → Type κ) (a : WithBot α) (n : ℕ)
+      {α : Type ℓ} (motive : WithTop α → WithTop α → Type κ) (x y : WithTop α)
+      {α : Type ℓ} (motive : WithTop α → ℕ → Type κ) (a : WithTop α) (n : ℕ)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzoα : MulZeroOneClass α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a : WithBot α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a : WithTop α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a b : WithBot α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a b : WithBot α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a b : WithTop α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a b : α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (b : WithBot α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (b : WithTop α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {a : WithBot α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {a : WithTop α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {a : α} (ha : a ≢ 𝟘)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {a b : WithBot α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {a b : WithTop α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {a b : WithTop α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {b : WithBot α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {b : WithTop α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {b : α} (hb : b ≢ 𝟘)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ ⦃ltα : Lt α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ ⦃ltα : Lt α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : CommMonoidWithZero α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : NonAssocSemiring α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : NonUnitalSemiring α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : NonUnitalSemiring α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : Semiring α⦄
+      {α₁ : Type ℓ} {α₂ : WithBot α₁ → ℕ → Type κ} {a : WithBot α₁} {b : ℕ} (x : α₂ (⇑ (⇓ a)) b)
+      }
+      };
+      };
+      };
+      };
+      };
+      };
+      };
+      };
+      };
+      → a * b < ⊤
+      → a * b ≡ (if a ≡ᵖ 𝟘 ∨ᵖ b ≡ᵖ 𝟘 then 𝟘 else map₂ ◌*◌ a b)
+      → a * b ≡ (if a ≡ᵖ 𝟘 ∨ᵖ b ≡ᵖ 𝟘 then 𝟘 else map₂ ◌*◌ a b)
+      → a * b ≡ ⊤ ↔ a ≢ 𝟘 × b ≡ ⊤ ∨₁ a ≡ ⊤ × b ≢ 𝟘
+      → a * b ≢ ⊤
+      → a * b ≢ ⊥ₒ
+      → a * ↑⊤ b ≡ ⇑ (Option.bind (⇓ a) λ a. Root.some (a * b))
+      → a * ⊤ ≡ (if a ≡ᵖ 𝟘 then 𝟘 else ⊤)
+      → a * ⊤ ≡ ⊤
+      → a * ⊥ₒ ≡ (if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ)
+      → a * ⊥ₒ ≡ ⊥ₒ
+      → CommMonoidWithZero (WithBot α)
+      → motive a n
+      → motive a n
+      → motive x y
+      → motive x y
+      → MulZeroClass (WithBot α)
+      → MulZeroOneClass (WithBot α)
+      → NonAssocSemiring (WithBot α)
+      → NonUnitalSemiring (WithBot α)
+      → NonUnitalSemiring (WithTop α)
+      → NoZeroDivisors (WithBot α)
+      → NoZeroDivisors (WithTop α)
+      → Semiring (WithTop α)
+      → unbot_d 𝟘 (a * b) ≡ unbot_d 𝟘 a * unbot_d 𝟘 b
+      → x ^ n < ⊤
+      → x ^ n ≡ ⊤ ↔ x ≡ ⊤ × n ≢ 0
+      → x ^ n ≢ ⊤
+      → α₂ a b
+      → ↑⊥ (a * b) ≡ ↑⊥ a * ↑⊥ b
+      → ↑⊥ a * b ≡ ⇑ (Option.bind (⇓ b) λ b. Root.some (a * b))
+      → ⊤ * b ≡ (if b ≡ᵖ 𝟘 then 𝟘 else ⊤)
+      → ⊤ * b ≡ ⊤
+      → ⊤ {α = WithTop α} * ⊤ ≡ ⊤
+      → ⊥ₒ * b ≡ (if b ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ)
+      → ⊥ₒ * b ≡ ⊥ₒ
+      → ⊥ₒ < a * b
+      → ⊥ₒ < x ^ n
+      → ⊥ₒ {α = WithBot α} * ⊥ₒ ≡ ⊥ₒ
+      → ⊥ₒ {α = WithBot α} ^ n ≡ ⊥ₒ
+      ⦃coaS : CanonicallyOrderedAdd S⦄ ⦃dS : DecidableEq S⦄ ⦃ntS : Nontrivial S⦄ (f : R →+* S)
+      ⦃dR : DecidableEq R⦄ ⦃ntR : Nontrivial R⦄ ⦃mzoS : MulZeroOneClass S⦄ ⦃dS : DecidableEq S⦄
+      ⦃ntR : Nontrivial R⦄ ⦃sS : NonAssocSemiring S⦄ ⦃oS : PartialOrder S⦄
+      ⦃ntS : Nontrivial S⦄ (f : R →*₀ S) (hf : Injective ⟦ f ⟧) where
+      ⦃ntα : Nontrivial α⦄
+      ⦃nzdα : NoZeroDivisors α⦄
+      ⦃nzdα : NoZeroDivisors α⦄
+      ⦃nzdα : NoZeroDivisors α⦄ where
+      ⦃nzdα : NoZeroDivisors α⦄ where
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ where
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ where
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ where
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ where
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {n : ℕ} (hn : n ≢ 0)
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {x : WithBot α} where
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {x : WithBot α} where
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {x : WithTop α} {n : ℕ}
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {x : WithTop α} {n : ℕ} (hx : x ≢ ⊤)
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {x : WithTop α} {n : ℕ} where
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ ⦃oα : Preorder α⦄ {x : WithBot α} {n : ℕ}
+      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ ⦃oα : Preorder α⦄ {x : WithTop α} {n : ℕ}
+      ⦃oR : PartialOrder R⦄ ⦃coaR : CanonicallyOrderedAdd R⦄ ⦃dR : DecidableEq R⦄
+      ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄
+      ⦃pmsmα : PosMulStrictMono α⦄ where
+      ⦃ssα : Subsingleton (AddUnits α)⦄ where
+      ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃ntα : Nontrivial α⦄
+      ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃nzdα : NoZeroDivisors α⦄
+      ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃nzdα : NoZeroDivisors α⦄
+      ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄
+    -- `Nontrivial α` is needed here as otherwise we have `𝟙 * ⊤ ≡ ⊤` but also `𝟘 * ⊤ ≡ 𝟘`.
+    -- A version of `WithBot.map` for `MonoidWithZeroHom`s.
+    -- A version of `WithBot.map` for `RingHom`s.
+    -- A version of `WithTop.map` for `MonoidWithZeroHom`s.
+    -- A version of `WithTop.map` for `RingHom`s.
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add, AddMonoid-to_zero, AddZero-to_add,
+    AddSemigroup-to_add, CommSemigroup-to_comm_magma, Semigroup-to_mul, mul_assoc, mul_comm
+    AddZero-to_zero, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid-to_mul,
+    bot-lt-pow_iff =
+    CanonicallyOrderedAdd, CanonicallyOrderedCommMonoid-to_unique_add_units, is_bot_zero_class
+    Coded, El, Lt, Subtype, ap, ap₂, by_em, congr_arg, dec, enc, enc_iff, eqv, iff_by, in_eq,
+    coe-mul a b = refl
+    coe-mul-eq-bind {a} ha b =
+    coe-pow a n = refl
+    coe-pow a n = refl
+    comm_monoid_with_zero = record {
+    comm_monoid_with_zero-mul_comm a b = in_eq (
+    comm_semiring = record {
+    comm_semiring = record { to_semiring = semiring; mul_comm' = comm_monoid_with_zero.mul_comm' }
+    comm_semiring as WithTop-comm_semiring, is_ordered_ring as WithTop-is_ordered_ring
+    CommMonoidWithZero, CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
+    CommSemiring, CommSemiring-to_comm_monoid_with_zero, NonAssocSemiring,
+    DecidableEq, Nat-decidable_eq, Or-decidable, infer_instance, if◌then◌else◌
+    eq-bot_of_pow n hx = grind (nat_arith, pow-eq-bot_iff)
+    eq-top_of_pow n hx = grind (nat_arith, pow-eq-top_iff)
+    eq-zero-or-eq-zero_of_mul-eq-zero, mul-eq-zero, mul-zero, zero-mul
+    in_left, in_refl, in_right, none, obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_false,
+    instance abbrev pub comm_monoid_with_zero : CommMonoidWithZero (WithTop α)
+    instance abbrev pub comm_semiring :
+    instance abbrev pub comm_semiring :
+    instance abbrev pub monoid_with_zero :
+    instance abbrev pub monoid_with_zero :
+    instance abbrev pub mul_zero_class : MulZeroClass (WithTop α)
+    instance abbrev pub mul_zero_one_class :
+    instance abbrev pub non_assoc_semiring :
+    instance abbrev pub non_unital_non_assoc_semiring : NonUnitalNonAssocSemiring (WithBot α)
+    instance abbrev pub semigroup_with_zero : SemigroupWithZero (WithBot α)
+    instance abbrev pub semigroup_with_zero : SemigroupWithZero (WithTop α)
+    instance abbrev pub semiring :
+    instance pub is_ordered_ring :
+    instance pub is_ordered_ring :
+    is_ordered_ring =
+    is_ordered_ring = IsOrderedRing.mk ⦃sR = _⦄
+    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_mul_pos_mono,
+    IsOrderedRing-to_pos_mul_mono, IsOrderedRing-to_zero_le_one_class
+    left_distrib' = (non_unital_semiring {α = α}).left_distrib';
+    lt_of_mul-lt-mul_left, lt_of_mul-lt-mul_right, mul-le-mul_of_nonneg_left,
+    mod _ ⦃mzα : MulZeroClass α⦄ ⦃oα : Preorder α⦄ where
+    mod _ ⦃mzα : MulZeroClass α⦄ ⦃oα : Preorder α⦄ where
+    mod _ ⦃sα : NonUnitalNonAssocSemiring α⦄ ⦃ssα : Subsingleton (AddUnits α)⦄ where
+    monoid_with_zero = record {
+    monoid_with_zero = record {
+    monoid_with_zero-npow-succ =
+    monoid_with_zero-npow-succ =
+    monoid_with_zero-npow-zero a = in_eq (
+    monoid_with_zero-npow-zero a = in_eq (
+    MonoidWithZero, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
+    MonoidWithZero-to_semigroup_with_zero, MonoidWithZero-to_zero, MulZeroClass,
+    mul-coe-eq-bind {b} hb a =
+    mul-eq-bot_iff {a} {b} = rw (mul_def a b) (
+    mul-le-mul_of_nonneg_right, mul-lt-mul_of_pos_left, mul-lt-mul_of_pos_right
+    mul-lt-mul {a₁} {a₂} {b₁} {b₂} ha hb = obtain (lf a₁ (ne_of_lt (lt-top_of_lt ha))) λ a h.
+    mul_assoc' = (semigroup_with_zero {α = α}).mul_assoc';
+    mul_assoc' = semigroup_with_zero.mul_assoc';
+    mul_one' = (mul_zero_one_class {α = α}).mul_one';
+    mul_pos_reflect_le as WithBot-mul_pos_reflect_le, is_ordered_ring as WithBot-is_ordered_ring
+    mul_pos_reflect_lt as WithBot-mul_pos_reflect_lt,
+    mul_pos_strict_mono as WithBot-mul_pos_strict_mono,
+    mul_zero' =
+    mul_zero' = (monoid_with_zero {α = α}).mul_zero';
+    mul_zero' = (mul_zero_class {α = α}).mul_zero';
+    mul_zero' = monoid_with_zero.mul_zero';
+    mul_zero_class = record {
+    mul_zero_one_class = record {
+    MulOne-to_mul, MulOne-to_one, add-zero, is_dedekind_finite_add_monoid, mul-one, one-mul,
+    MulPosMono, MulPosReflectLe, MulPosReflectLt, MulPosStrictMono, PosMulMono, PosMulReflectLe,
+    MulZeroClass-to_mul, MulZeroOneClass, MulZeroOneClass-to_mul_zero_class, NoZeroDivisors,
+    nat_cast_succ' = (add_comm_monoid_with_one {α = α}).nat_cast_succ';
+    nat_cast_succ' = (non_assoc_semiring {α = α}).nat_cast_succ';
+    nat_cast_zero' = (add_comm_monoid_with_one {α = α}).nat_cast_zero';
+    nat_cast_zero' = (non_assoc_semiring {α = α}).nat_cast_zero';
+    non_assoc_semiring = record {
+    non_assoc_semiring as WithTop-non_assoc_semiring
+    non_unital_non_assoc_semiring = record {
+    non_unital_non_assoc_semiring as WithTop-non_unital_non_assoc_semiring,
+    non_unital_non_assoc_semiring-left_distrib c a b = in_eq (
+    non_unital_non_assoc_semiring-right_distrib a b c = in_eq (
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
+    NonUnitalNonAssocSemiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
+    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class,
+    NonUnitalSemiring, Semiring, Semiring-to_monoid_with_zero, add-mul, mul-add
+    not-lt-bot
+    one_mul' = (mul_zero_one_class {α = α}).one_mul';
+    OrderBot, OrderBot-to_bot, bot-le, bot-lt_of_lt, lt-top_of_lt, ne-bot_of_gt, ne-top_of_lt,
+    out_iff, out_or, propext, recode, refl, some, subst, suc, suppose_not, sym, via, zero, ℕ, ⇑, ⇓,
+    PartialOrder, Preorder, ne_of_gt, ne_of_lt, not-le_of_gt, not-lt_of_ge
+    pos_mul_mono as WithBot-pos_mul_mono, mul_pos_mono as WithBot-mul_pos_mono,
+    pos_mul_reflect_le as WithBot-pos_mul_reflect_le,
+    pos_mul_reflect_lt as WithBot-pos_mul_reflect_lt,
+    pos_mul_strict_mono as WithBot-pos_mul_strict_mono,
+    PosMulReflectLt, PosMulStrictMono, le_of_mul-le-mul_left, le_of_mul-le-mul_right,
+    pow-eq-bot_iff {n = suc m} =
+    pow-eq-bot_iff {n = zero} =
+    pow-eq-bot_iffᵖ : {n : ℕ} → x ^ n ≡ᵖ ⊥ₒ ≡ x ≡ᵖ ⊥ₒ ∧ᵖ n ≢ᵖ 0
+    pow-eq-bot_iffᵖ {n} = eqv (pow-eq-bot_iff {n = n})
+    pow-eq-top_iffᵖ : x ^ n ≡ᵖ ⊤ ≡ x ≡ᵖ ⊤ ∧ᵖ n ≢ᵖ 0
+    pow-eq-top_iffᵖ = eqv (pow-eq-top_iff {x = x} {n = n})
+    pow-lt-pow_left {a} {b} hab hn = pow_right_StrictMono hn ⬝ a ⬝ b ⬝ hab
+    pow-lt-top_iff =
+    pow-ne-bot hx = grind (nat_arith, pow-ne-bot_iff)
+    pow-ne-bot_iff =
+    pow-ne-top_iff =
+    pow-one, pow-succ, pow-zero, zero-add
+    pow_right_StrictMono {n = suc m} h = go m
+    pow_right_StrictMono {n = zero} h = absurd (h refl)
+    pub bot-lt-pow_iff : ⦃oα : Preorder α⦄ {x : WithBot α} {n : ℕ} → ⊥ₒ < x ^ n ↔ ⊥ₒ < x ∨₁ n ≡ 0
+    pub coe-mul : (a b : α) → ↑⊤ (a * b) ≡ ↑⊤ a * ↑⊤ b
+    pub coe-mul-eq-bind : {a : α} (ha : a ≢ 𝟘) (b : WithTop α)
+    pub coe-pow :
+    pub coe-pow : (a : α) (n : ℕ) → ↑⊤ (a ^ n) ≡ ↑⊤ a ^ n
+    pub comm_monoid_with_zero-mul_comm : (a b : WithTop α) → a * b ≐ b * a
+    pub eq-bot_of_pow : (n : ℕ) (hx : x ^ n ≡ ⊥ₒ) → x ≡ ⊥ₒ
+    pub eq-top_of_pow : {x : WithTop α} (n : ℕ) (hx : x ^ n ≡ ⊤) → x ≡ ⊤
+    pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use zero
+    pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop use zero
+    pub monoid_with_zero-npow-succ : ⦃ntα : Nontrivial α⦄ (n : ℕ) (a : WithBot α)
+    pub monoid_with_zero-npow-succ : ⦃ntα : Nontrivial α⦄ (n : ℕ) (a : WithTop α)
+    pub monoid_with_zero-npow-zero : ⦃ntα : Nontrivial α⦄ (a : WithBot α)
+    pub monoid_with_zero-npow-zero : ⦃ntα : Nontrivial α⦄ (a : WithTop α)
+    pub mul-coe-eq-bind : {b : α} (hb : b ≢ 𝟘) (a : WithBot α)
+    pub mul-eq-bot_iff : {a b : WithBot α} → a * b ≡ ⊥ₒ ↔ a ≢ 𝟘 × b ≡ ⊥ₒ ∨₁ a ≡ ⊥ₒ × b ≢ 𝟘
+    pub mul-lt-mul : {a₁ a₂ b₁ b₂ : WithTop α} (ha : a₁ < a₂) (hb : b₁ < b₂) → a₁ * b₁ < a₂ * b₂
+    pub non_unital_non_assoc_semiring-left_distrib :
+    pub non_unital_non_assoc_semiring-right_distrib :
+    pub pow-eq-bot_iff : {n : ℕ} → x ^ n ≡ ⊥ₒ ↔ x ≡ ⊥ₒ × n ≢ 0
+    pub pow-lt-pow_left :
+    pub pow-lt-top_iff : ⦃oα : Preorder α⦄ {x : WithTop α} {n : ℕ} → x ^ n < ⊤ ↔ x < ⊤ ∨₁ n ≡ 0
+    pub pow-ne-bot : {n : ℕ} (hx : x ≢ ⊥ₒ) → x ^ n ≢ ⊥ₒ
+    pub pow-ne-bot_iff : {x : WithBot α} {n : ℕ} → x ^ n ≢ ⊥ₒ ↔ x ≢ ⊥ₒ ∨₁ n ≡ 0
+    pub pow-ne-top_iff : x ^ n ≢ ⊤ ↔ x ≢ ⊤ ∨₁ n ≡ 0
+    pub pow_right_StrictMono : ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {n : ℕ}
+    pub semigroup_with_zero-mul_assoc : (a b c : WithBot α) → a * b * c ≐ a * (b * c)
+    pub semigroup_with_zero-mul_assoc : (a b c : WithTop α) → a * b * c ≐ a * (b * c)
+    pub top-pow : {n : ℕ} (hn : n ≢ 0) → ⊤ {α = WithTop α} ^ n ≡ ⊤
+    pub untop_d-zero-mul : (a b : WithTop α) → untop_d 𝟘 (a * b) ≡ untop_d 𝟘 a * untop_d 𝟘 b
+    pub with_bot_map_apply :
+    pub with_bot_map_apply : ⟦ with_bot_map ⟧ ≡ WithBot.map ⟦ f ⟧
+    pub with_top_map_apply :
+    pub with_top_map_apply : ⟦ with_top_map ⟧ ≡ WithTop.map ⟦ f ⟧
+    right_distrib' = (non_unital_semiring {α = α}).right_distrib';
+    RingHom.with_top_map_apply, WithBot.coe-pow, WithTop.pow-lt-top_iff, WithTop.untop_d-zero-mul,
+    semigroup_with_zero = record {
+    semigroup_with_zero = record {
+    semigroup_with_zero-mul_assoc a b c =
+    semigroup_with_zero-mul_assoc a b c =
+    SemigroupWithZero, SemigroupWithZero-to_mul_zero_class, SemigroupWithZero-to_semigroup,
+    semiring = record {
+    to_add_comm_monoid = add_comm_monoid;
+    to_comm_monoid = record {
+    to_monoid = (monoid_with_zero {α = α}).to_monoid;
+    to_mul = record {
+    to_mul_one_class = record {
+    to_nat_cast = (add_comm_monoid_with_one {α = α}).to_nat_cast;
+    to_nat_cast = (non_assoc_semiring {α = α}).to_nat_cast;
+    to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring;
+    to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring;
+    to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring;
+    to_one = (mul_zero_one_class {α = α}).to_one;
+    to_zero = (mul_zero_class {α = α}).to_zero;
+    to_zero = monoid_with_zero.to_zero;
+    to_zero = Root.WithBot.zero;
+    top-pow hn = grind
+    unfoldable pub with_bot_map :
+    unfoldable pub with_bot_map : WithBot R →*₀ WithBot S
+    unfoldable pub with_top_map :
+    unfoldable pub with_top_map : WithTop R →*₀ WithTop S
+    unfolding AddMonoidHom.with_top_map DFunLike.coe MonoidWithZeroHom.with_bot_map WithBot.map
+    unfolding AddMonoidHom.with_top_map DFunLike.coe MonoidWithZeroHom.with_top_map
+    unfolding DFunLike.coe MonoidWithZeroHom.with_bot_map with_bot_map
+    unfolding DFunLike.coe MonoidWithZeroHom.with_top_map with_top_map
+    unfolding DFunLike.coe OneHom.with_top_map WithBot.map WithBot.some WithTop.map WithTop.some
+    unfolding DFunLike.coe OneHom.with_top_map ZeroHom.with_top_map
+    unfolding DFunLike.coe with_bot_map WithBot.map
+    unfolding DFunLike.coe with_top_map WithTop.map
+    unfolding map₂
+    unfolding Option.map₂ WithBot map₂ some
+    unfolding Option.map₂ WithBot map₂ some
+    unfolding some
+    unfolding some
+    unfolding some
+    unfolding some
+    unfolding some
+    unfolding some
+    unfolding some
+    unfolding some
+    unfolding some
+    unfolding some
+    unfolding some WithTop.some
+    unfolding StrictMonoᵖ
+    unfolding WithTop ⊤ᵖ
+    untop_d-zero-mul a b =
+    with_bot_map =
+    with_bot_map = record {
+    with_bot_map_apply = refl
+    with_bot_map_apply = refl
+    with_top_map =
+    with_top_map = record {
+    with_top_map_apply = refl
+    with_top_map_apply = refl
+    WithBot, WithBot-bot, WithBot-coded, WithBot-unwrap-cast, WithBot-wrap-cast, WithTop,
+    WithBot-add_comm_monoid, WithBot-add_comm_monoid_with_one, WithBot-one, WithBot-zero,
+    WithBot-can_lift, WithBot-decidable_eq, WithBot-has_lt, WithBot-order_bot,
+    WithBot-is_ordered_add_monoid, WithTop-canonically_ordered_add
+    WithBot-partial_order, WithBot-preorder, WithTop-can_lift, WithTop-decidable_eq, WithTop-has_lt,
+    WithBot-zero_le_one_class, WithTop-add_comm_monoid, WithTop-add_comm_monoid_with_one,
+    WithBot.mul-bot, WithTop.top-pow, WithTop.pow-eq-top_iff, WithBot.coe-mul, WithBot.bot-pow,
+    WithBot.pow-eq-bot_iff, WithBot.bot-lt-pow_iff, MonoidWithZeroHom.with_top_map_apply,
+    WithBot.unbot_d-zero-mul, RingHom.with_bot_map_apply, WithTop.coe-pow, WithBot.bot-mul-bot,
+    WithTop-add_zero_class, WithTop-one, WithTop-zero
+    WithTop-coded, WithTop-top, WithTop-unwrap-cast, WithTop-wrap-cast, ↑⊤◌, ↑⊥◌
+    WithTop-order_bot, WithTop-order_top, WithTop-partial_order, WithTop-preorder
+    WithTop.top-mul-top, MonoidWithZeroHom.with_bot_map_apply)
+    zero_mul' =
+    zero_mul' = (monoid_with_zero {α = α}).zero_mul';
+    zero_mul' = (mul_zero_class {α = α}).zero_mul';
+    zero_mul' = monoid_with_zero.zero_mul';
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+    };
+    ∃, ⊤ᵖ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∎, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
+    ◌≡⟨◌⟩◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+  -- `Nontrivial α` is needed here as otherwise we have `𝟙 * ⊥ₒ ≡ ⊥ₒ` but also 1 * ⊥ = 0 * ⊥ = 0.
+  abbrev pub monoid_with_zero-cases_coe_nat {ℓ κ} :
+  abbrev pub monoid_with_zero-cases_pow {ℓ κ} :
+  abbrev pub mul_zero_class-cases_pair {ℓ κ} :
+  abbrev pub mul_zero_class-cases_pair {ℓ κ} :
+  bot-lt-mul ha hb =
+  bot-lt-pow hx = bot-lt-pow_iff.1 (or_inl hx)
+  bot-mul {b} hb = rw (bot-mul' b, ite-eq_right λ e. hb (out_eq e))
+  bot-mul' (Root.some b') =
+  bot-mul' none = refl
+  bot-mul-bot = refl
+  bot-pow {n = suc m} hn = refl
+  bot-pow {n = zero} hn = absurd (hn refl)
+  coe-mul a b = refl
+  coe-mul-eq-bind {a} ha b =
+  comm_monoid_with_zero = record {
+  instance abbrev pub comm_monoid_with_zero {ℓ} :
+  instance abbrev pub mul_zero_class {ℓ} :
+  instance abbrev pub mul_zero_one_class {ℓ} :
+  instance abbrev pub non_assoc_semiring {ℓ} :
+  instance abbrev pub non_unital_semiring {ℓ} :
+  instance abbrev pub non_unital_semiring {ℓ} :
+  instance abbrev pub semiring {ℓ} :
+  instance pub no_zero_divisors {ℓ} :
+  instance pub no_zero_divisors {ℓ} :
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mzoR : MulZeroOneClass R⦄
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : NonAssocSemiring R⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : CommMonoidWithZero α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sgα : SemigroupWithZero α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sgα : SemigroupWithZero α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : CommSemiring α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : CommSemiring α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : NonUnitalNonAssocSemiring α⦄
+  monoid_with_zero-cases_coe_nat motive a n h₁ h₂ h₃ =
+  monoid_with_zero-cases_pow motive a n h₁ h₂ h₃ =
+  monoid_with_zero-cases_pow-cast x = x
+  mul-bot {a} h = rw (mul-bot' a, ite-eq_right λ e. h (out_eq e))
+  mul-bot' (Root.some a') =
+  mul-bot' none = refl
+  mul-coe-eq-bind {b} hb a =
+  mul-eq-top_iff {a} {b} = rw (mul_def a b) (
+  mul-lt-top ha hb =
+  mul-ne-bot ha hb e = or_elim (mul-eq-bot_iff.0 e) (λ q. hb q.1) λ q. ha q.0
+  mul-ne-top ha hb e = or_elim (mul-eq-top_iff.0 e) (λ q. hb q.1) λ q. ha q.0
+  mul-top {a} h = rw (mul-top' a, ite-eq_right λ e. h (out_eq e))
+  mul-top' (Root.some a') =
+  mul-top' none = refl
+  mul_def a b =
+  mul_def a b =
+  mul_zero_class {α} = record {
+  mul_zero_class-cases_pair motive x y h₁ h₂ h₃ h₄ =
+  mul_zero_class-cases_pair motive x y h₁ h₂ h₃ h₄ =
+  mul_zero_one_class {α} = record {
+  no_zero_divisors = NoZeroDivisors.mk λ a b h₁. suppose_not λ h₂.
+  no_zero_divisors = NoZeroDivisors.mk λ a b h₁. suppose_not λ h₂.
+  non_assoc_semiring {α} = record {
+  non_unital_semiring = record {
+  non_unital_semiring {α} = record {
+  pow-eq-top_iff {x} {n = suc m} =
+  pow-eq-top_iff {x} {n = zero} =
+  pow-lt-top hx = pow-lt-top_iff.1 (or_inl hx)
+  pow-ne-top hx = grind (nat_arith, pow-ne-top_iff)
+  pub bot-lt-mul {ℓ} :
+  pub bot-lt-pow {ℓ} :
+  pub bot-mul {ℓ} :
+  pub bot-mul' {ℓ} :
+  pub bot-mul-bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄
+  pub bot-pow {ℓ} :
+  pub coe-mul {ℓ} :
+  pub coe-mul-eq-bind {ℓ} :
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-add'
+  pub from mathlib.Algebra.Group.Hom.Defs.OneHom use map-one'
+  pub from mathlib.Algebra.Group.Hom.Defs.ZeroHom use map-zero, map-zero'
+  pub from mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom use map-mul', map-one', to_monoid_hom
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use
+  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop use
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use to_add_monoid_hom, to_monoid_with_zero_hom
+  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Basic.Logic.Basic.Decidable use eq-or-ne
+  pub from mathlib.Core.Data.Option.Basic.Option use bind
+  pub from mathlib.Core.Data.Option.Function.Option use map-Injective
+  pub from mathlib.Core.PropLemmas.Decidable use not-notᵖ
+  pub from mathlib.Data.Option.NAry.Option use map₂_comm, mem-map₂_iff
+  pub from mathlib.Order.TypeTags.WithBot use
+  pub from mathlib.Order.TypeTags.WithTop use
+  pub from mathlib.Order.WithBot.WithBot use
+  pub from mathlib.Order.WithBot.WithTop use
+  pub from mathlib.Prelude.Base use some
+  pub mod WithBot where
+  pub mod WithTop where
+  pub mul-bot {ℓ} :
+  pub mul-bot' {ℓ} :
+  pub mul-coe-eq-bind {ℓ} :
+  pub mul-eq-top_iff {ℓ} :
+  pub mul-lt-top {ℓ} :
+  pub mul-ne-bot {ℓ} :
+  pub mul-ne-top {ℓ} :
+  pub mul-top {ℓ} :
+  pub mul-top' {ℓ} :
+  pub mul_def {ℓ} :
+  pub mul_def {ℓ} :
+  pub pow-eq-top_iff {ℓ} :
+  pub pow-lt-top {ℓ} :
+  pub pow-ne-top {ℓ} :
+  pub top-mul {ℓ} :
+  pub top-mul' {ℓ} :
+  pub top-mul-top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄
+  pub unbot_d-zero-mul {ℓ} :
+  semiring {α} = record {
+  top-mul {b} hb = rw (top-mul' b, ite-eq_right λ e. hb (out_eq e))
+  top-mul' (Root.some b') =
+  top-mul' none = refl
+  top-mul-top = refl
+  unbot_d-zero-mul a b =
+  unfoldable abbrev pub monoid_with_zero-cases_pow-cast {ℓ κ} :
+  unfoldable pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.AddMonoidHom use with_top_map
+  unfoldable pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.OneHom use with_top_map
+  unfoldable pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.ZeroHom use with_top_map
+  unfoldable pub from mathlib.Data.Option.NAry.Option use map₂
+  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
+  unfoldable pub from mathlib.Order.WithBot.WithBot use map, map₂
+  unfoldable pub from mathlib.Order.WithBot.WithTop use map, map₂
+  unfolding map some
+  unfolding map some
+  unfolding map₂ some ◌∈ᵖ◌
+  unfolding map₂ some ◌∈ᵖ◌
+  unfolding some
+  unfolding some
+  unfolding some
+  unfolding some
+  unfolding some
+  unfolding some
+  unfolding some
+  unfolding some
+  unfolding WithBot
+  unfolding WithBot
+  unfolding WithBot
+  unfolding WithTop
+  }
+  }
+  }
+  }
+  }
+  }
+  }
 --
 -- # Structures involving `*` and `𝟘` on `WithTop` and `WithBot`
+-- Authors: Jeremy Avigad, Leonardo de Moura, Mario Carneiro
+-- Copyright (c) 2016 Jeremy Avigad. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- The main results of this section are the ordered commutative semiring structures on a type with a
 -- top element adjoined and on a type with a bottom element adjoined.
-
-use mathlib.Algebra.Arithmetic.Nat
+-- ── rulesets
 from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
 from mathlib.Algebra.Group.Hom.Defs use MonoidHomClass-to_mul_hom_class, map-mul, map-zero
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add, AddMonoid-to_zero, AddZero-to_add,
-    AddZero-to_zero, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid, Monoid-to_mul,
-    MulOne-to_mul, MulOne-to_one, add-zero, is_dedekind_finite_add_monoid, mul-one, one-mul,
-    pow-one, pow-succ, pow-zero, zero-add
-use mathlib.Algebra.Group.Monoid.NPow
 from mathlib.Algebra.Group.Semigroup use
-    AddSemigroup-to_add, CommSemigroup-to_comm_magma, Semigroup-to_mul, mul_assoc, mul_comm
 from mathlib.Algebra.Group.Units.Basic use add-eq-zero
 from mathlib.Algebra.Group.Units.Defs use AddUnits, AddUnits-coded
 from mathlib.Algebra.GroupWithZero.Defs use
-    CommMonoidWithZero, CommMonoidWithZero-to_comm_monoid, CommMonoidWithZero-to_monoid_with_zero,
-    MonoidWithZero, MonoidWithZero-to_monoid, MonoidWithZero-to_mul_zero_one_class,
-    MonoidWithZero-to_semigroup_with_zero, MonoidWithZero-to_zero, MulZeroClass,
-    MulZeroClass-to_mul, MulZeroOneClass, MulZeroOneClass-to_mul_zero_class, NoZeroDivisors,
-    SemigroupWithZero, SemigroupWithZero-to_mul_zero_class, SemigroupWithZero-to_semigroup,
-    eq-zero-or-eq-zero_of_mul-eq-zero, mul-eq-zero, mul-zero, zero-mul
-use mathlib.Algebra.GroupWithZero.Defs.NoZeroDivisors
 from mathlib.Algebra.GroupWithZero.Hom use MonoidWithZeroHom, ◌→*₀◌
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
 from mathlib.Algebra.NeZero use one-ne-zero
 from mathlib.Algebra.Order.GroupWithZero.Defs use
-    MulPosMono, MulPosReflectLe, MulPosReflectLt, MulPosStrictMono, PosMulMono, PosMulReflectLe,
-    PosMulReflectLt, PosMulStrictMono, le_of_mul-le-mul_left, le_of_mul-le-mul_right,
-    lt_of_mul-lt-mul_left, lt_of_mul-lt-mul_right, mul-le-mul_of_nonneg_left,
-    mul-le-mul_of_nonneg_right, mul-lt-mul_of_pos_left, mul-lt-mul_of_pos_right
+from mathlib.Algebra.Order.IsBotOne use bot-eq-zero
+from mathlib.Algebra.Order.Monoid.Canonical.Defs use
+from mathlib.Algebra.Order.Monoid.Unbundled.Defs use Contravariantᵖ
+from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
+from mathlib.Algebra.Order.Monoid.WithTop use
+from mathlib.Algebra.Order.Ring.Defs use
+from mathlib.Algebra.Ring.Defs use
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
+from mathlib.Base.Encode use the
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.Logic.Basic use eq-or-ne, if_congr
+from mathlib.Basic.Nontrivial.Defs use Nontrivial
+from mathlib.Core.Classical use or_iff_not_imp_leftᵖ
+from mathlib.Core.Core use Subsingleton, ite-eq_left, ite-eq_right, mt, or_comm
+from mathlib.Core.Data.Function use Injective
+from mathlib.Core.Prelude use
+from mathlib.Core.SimpLemmas use ite-eq_right_of_eq-false, not-andᵖ
+from mathlib.Instances.Parts.Algebra use basics, monoid_homs, orders, semirings
+from mathlib.Order.Basic use lt_self_iff_false
+from mathlib.Order.BoundedOrder.Basic use
+from mathlib.Order.Defs.PartialOrder use
+from mathlib.Order.Monotone.Defs use StrictMono, StrictMonoᵖ
+from mathlib.Order.Notation use ⊤, ⊥ₒ
+from mathlib.Order.TypeTags use
+from mathlib.Order.WithBot use
+from mathlib.Prelude.Base use
+from mathlib.Solve.Omega use nat_arith
+mod AddMonoidHom where
+mod Decidable where
+mod Ne where
+mod OneHom where
+mod Option where
+mod Root where
+mod ZeroHom where
+pub from WithBot use
+pub from WithBot use comm_monoid_with_zero as WithBot-comm_monoid_with_zero
+pub from WithBot use monoid_with_zero as WithBot-monoid_with_zero
+pub from WithBot use mul_zero_class as WithBot-mul_zero_class
+pub from WithBot use mul_zero_one_class as WithBot-mul_zero_one_class
+pub from WithBot use no_zero_divisors as WithBot-no_zero_divisors
+pub from WithBot use non_assoc_semiring as WithBot-non_assoc_semiring
+pub from WithBot use non_unital_non_assoc_semiring as WithBot-non_unital_non_assoc_semiring
+pub from WithBot use non_unital_semiring as WithBot-non_unital_semiring
+pub from WithBot use semigroup_with_zero as WithBot-semigroup_with_zero
+pub from WithBot use semiring as WithBot-semiring, comm_semiring as WithBot-comm_semiring
+pub from WithTop use
+pub from WithTop use
+pub from WithTop use comm_monoid_with_zero as WithTop-comm_monoid_with_zero
+pub from WithTop use monoid_with_zero as WithTop-monoid_with_zero
+pub from WithTop use mul_zero_class as WithTop-mul_zero_class
+pub from WithTop use mul_zero_one_class as WithTop-mul_zero_one_class
+pub from WithTop use no_zero_divisors as WithTop-no_zero_divisors
+pub from WithTop use non_unital_semiring as WithTop-non_unital_semiring
+pub from WithTop use semigroup_with_zero as WithTop-semigroup_with_zero
+pub from WithTop use semiring as WithTop-semiring
+pub mod MonoidWithZeroHom where
+pub mod MonoidWithZeroHom where
+pub mod RingHom where
+pub mod RingHom where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithBot where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub mod WithTop where
+pub ruleset gcongr = (WithTop.mul-lt-mul, WithTop.pow-lt-pow_left)
+pub ruleset simps = (WithTop.top-mul, WithTop.mul-top, WithTop.coe-mul, WithBot.bot-mul,
+use mathlib.Algebra.Arithmetic.Nat
+use mathlib.Algebra.Group.Monoid.NPow
+use mathlib.Algebra.GroupWithZero.Defs.NoZeroDivisors
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
 use mathlib.Algebra.Order.GroupWithZero.Defs.MulPosMono
 use mathlib.Algebra.Order.GroupWithZero.Defs.MulPosReflectLe
 use mathlib.Algebra.Order.GroupWithZero.Defs.MulPosReflectLt
@@ -44,1831 +1860,15 @@ use mathlib.Algebra.Order.GroupWithZero.Defs.PosMulMono
 use mathlib.Algebra.Order.GroupWithZero.Defs.PosMulReflectLe
 use mathlib.Algebra.Order.GroupWithZero.Defs.PosMulReflectLt
 use mathlib.Algebra.Order.GroupWithZero.Defs.PosMulStrictMono
-from mathlib.Algebra.Order.IsBotOne use bot-eq-zero
-from mathlib.Algebra.Order.Monoid.Canonical.Defs use
-    CanonicallyOrderedAdd, CanonicallyOrderedCommMonoid-to_unique_add_units, is_bot_zero_class
-from mathlib.Algebra.Order.Monoid.Unbundled.Defs use Contravariantᵖ
 use mathlib.Algebra.Order.Monoid.Unbundled.Defs.Contravariant
 use mathlib.Algebra.Order.Monoid.Unbundled.Defs.ContravariantClass
-from mathlib.Algebra.Order.Monoid.Unbundled.WithTop use
-    WithBot-add_comm_monoid, WithBot-add_comm_monoid_with_one, WithBot-one, WithBot-zero,
-    WithBot-zero_le_one_class, WithTop-add_comm_monoid, WithTop-add_comm_monoid_with_one,
-    WithTop-add_zero_class, WithTop-one, WithTop-zero
-from mathlib.Algebra.Order.Monoid.WithTop use
-    WithBot-is_ordered_add_monoid, WithTop-canonically_ordered_add
 use mathlib.Algebra.Order.Ring.Canonical.CanonicallyOrderedAdd
-from mathlib.Algebra.Order.Ring.Defs use
-    IsOrderedRing, IsOrderedRing-to_is_ordered_add_monoid, IsOrderedRing-to_mul_pos_mono,
-    IsOrderedRing-to_pos_mul_mono, IsOrderedRing-to_zero_le_one_class
 use mathlib.Algebra.Order.Ring.Defs.IsOrderedRing
-from mathlib.Algebra.Ring.Defs use
-    CommSemiring, CommSemiring-to_comm_monoid_with_zero, NonAssocSemiring,
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
-    NonUnitalNonAssocSemiring, NonUnitalNonAssocSemiring-to_add_comm_monoid,
-    NonUnitalNonAssocSemiring-to_distrib, NonUnitalNonAssocSemiring-to_mul_zero_class,
-    NonUnitalSemiring, Semiring, Semiring-to_monoid_with_zero, add-mul, mul-add
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe, ◌→+*◌
-from mathlib.Base.Encode use the
-from mathlib.Base.Notation use ◌≢◌
 use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Logic.Basic use eq-or-ne, if_congr
-from mathlib.Basic.Nontrivial.Defs use Nontrivial
 use mathlib.Basic.Unique.Unique
-from mathlib.Core.Classical use or_iff_not_imp_leftᵖ
-from mathlib.Core.Core use Subsingleton, ite-eq_left, ite-eq_right, mt, or_comm
-from mathlib.Core.Data.Function use Injective
 use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Prelude use
-    DecidableEq, Nat-decidable_eq, Or-decidable, infer_instance, if◌then◌else◌
-from mathlib.Core.SimpLemmas use ite-eq_right_of_eq-false, not-andᵖ
 use mathlib.Core.SimpLemmas.Or
-from mathlib.Instances.Parts.Algebra use basics, monoid_homs, orders, semirings
-from mathlib.Order.Basic use lt_self_iff_false
-from mathlib.Order.BoundedOrder.Basic use
-    OrderBot, OrderBot-to_bot, bot-le, bot-lt_of_lt, lt-top_of_lt, ne-bot_of_gt, ne-top_of_lt,
-    not-lt-bot
-from mathlib.Order.Defs.PartialOrder use
-    PartialOrder, Preorder, ne_of_gt, ne_of_lt, not-le_of_gt, not-lt_of_ge
-from mathlib.Order.Monotone.Defs use StrictMono, StrictMonoᵖ
 use mathlib.Order.Monotone.Defs.StrictMono
-from mathlib.Order.Notation use ⊤, ⊥ₒ
-from mathlib.Order.TypeTags use
-    WithBot, WithBot-bot, WithBot-coded, WithBot-unwrap-cast, WithBot-wrap-cast, WithTop,
-    WithTop-coded, WithTop-top, WithTop-unwrap-cast, WithTop-wrap-cast, ↑⊤◌, ↑⊥◌
-from mathlib.Order.WithBot use
-    WithBot-can_lift, WithBot-decidable_eq, WithBot-has_lt, WithBot-order_bot,
-    WithBot-partial_order, WithBot-preorder, WithTop-can_lift, WithTop-decidable_eq, WithTop-has_lt,
-    WithTop-order_bot, WithTop-order_top, WithTop-partial_order, WithTop-preorder
-from mathlib.Prelude.Base use
-    Coded, El, Lt, Subtype, ap, ap₂, by_em, congr_arg, dec, enc, enc_iff, eqv, iff_by, in_eq,
-    in_left, in_refl, in_right, none, obtain, obtain₂, or_elim, or_inl, or_inr, out_eq, out_false,
-    out_iff, out_or, propext, recode, refl, some, subst, suc, suppose_not, sym, via, zero, ℕ, ⇑, ⇓,
-    ∃, ⊤ᵖ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌↔◌, ◌∈ᵖ◌, ◌∎, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌,
-    ◌≡⟨◌⟩◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Solve.Omega use nat_arith
 use mathlib.Tactic.Lift.CanLift
 use std.Logic.Iff
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-add'
-  unfoldable pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.AddMonoidHom use with_top_map
-mod Decidable where
-  pub from mathlib.Basic.Logic.Basic.Decidable use eq-or-ne
-  pub from mathlib.Core.PropLemmas.Decidable use not-notᵖ
-pub mod MonoidWithZeroHom where
-  pub from mathlib.Algebra.GroupWithZero.Hom.MonoidWithZeroHom use map-mul', map-one', to_monoid_hom
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-mod OneHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.OneHom use map-one'
-  unfoldable pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.OneHom use with_top_map
-mod Option where
-  pub from mathlib.Core.Data.Option.Basic.Option use bind
-  pub from mathlib.Core.Data.Option.Function.Option use map-Injective
-  pub from mathlib.Data.Option.NAry.Option use map₂_comm, mem-map₂_iff
-  unfoldable pub from mathlib.Data.Option.NAry.Option use map₂
-pub mod RingHom where
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use to_add_monoid_hom, to_monoid_with_zero_hom
-pub mod WithBot where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use
-      add_comm_monoid, add_comm_monoid_with_one, coe-eq-zero, coe-one, coe-pos, coe-zero,
-      coe_nonneg, one, zero-ne-bot
-  pub from mathlib.Order.TypeTags.WithBot use
-      mul_zero_class-cases_pair-cast_pair, mul_zero_class-cases_pair-cast_snd_of_none,
-      mul_zero_class-cases_pair-cast_snd_of_some, rec_bot_coe
-  pub from mathlib.Order.WithBot.WithBot use
-      bot-lt-coe, bot-lt_iff_ne-bot, can_lift, coe-eq-coe, coe-le-coe, coe-lt-coe, coe-ne-bot,
-      map₂-bot_right, map₂-coe_right, map₂-eq-bot_iff, unbot_d, unbot_d-bot, unbot_d-coe
-  unfoldable pub from mathlib.Order.TypeTags.WithBot use some
-  unfoldable pub from mathlib.Order.WithBot.WithBot use map, map₂
-pub mod WithTop where
-  pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop use
-      add-top, add_comm_monoid, add_comm_monoid_with_one, coe-add, coe-eq-zero, coe-one, coe-pos,
-      coe-zero, one, one-ne-top, top-add, top-ne-zero, zero-ne-top
-  pub from mathlib.Order.TypeTags.WithTop use
-      add_monoid-cases_coe_nat-cast_motive, mul_zero_class-cases_pair-cast_motive_left,
-      mul_zero_class-cases_pair-cast_motive_right_coe,
-      mul_zero_class-cases_pair-cast_motive_right_top, rec_top_coe
-  pub from mathlib.Order.WithBot.WithTop use
-      coe-eq-coe, coe-lt-coe, coe-lt-top, coe-ne-top, lt-top_iff_ne-top, map₂-coe_right,
-      map₂-eq-top_iff, map₂-top_right, untop_d, untop_d-coe, untop_d-top
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use some
-  unfoldable pub from mathlib.Order.WithBot.WithTop use map, map₂
-mod ZeroHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.ZeroHom use map-zero, map-zero'
-  unfoldable pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.ZeroHom use with_top_map
-
-mod Root where
-  pub from mathlib.Prelude.Base use some
-
-  pub mod WithBot where
-    pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithBot use zero
-
-  pub mod WithTop where
-    pub from mathlib.Algebra.Order.Monoid.Unbundled.WithTop.WithTop use zero
-
-pub mod WithBot where
-  abbrev pub mul_zero_class-cases_pair {ℓ κ} :
-      {α : Type ℓ} (motive : WithBot α → WithBot α → Type κ) (x y : WithBot α)
-      (h₁ : (a b : α) → motive (⇑ (Root.some a)) (⇑ (Root.some b)))
-      (h₂ : (a : α) → motive (⇑ (Root.some a)) (⇑ none))
-      (h₃ : (b : α) → motive (⇑ none) (⇑ (Root.some b))) (h₄ : Unit {0} → motive (⇑ none) (⇑ none))
-      → motive x y
-  mul_zero_class-cases_pair motive x y h₁ h₂ h₃ h₄ =
-      mul_zero_class-cases_pair-cast_pair {α₂ = motive} (elim (⇓ x) as (λ x. motive (⇑ x) y) [
-        | none ↦
-            mul_zero_class-cases_pair-cast_snd_of_none {α₂ = motive}
-              (elim (⇓ y) as (λ x. motive (⇑ none) (⇑ x)) [ none ↦ h₄ tt | Root.some val ↦ h₃ val ])
-        | Root.some val ↦
-            mul_zero_class-cases_pair-cast_snd_of_some {α₂ = motive}
-              (elim (⇓ y) as (λ x. motive (⇑ (Root.some val)) (⇑ x)) [
-                | none ↦ h₂ val
-                | Root.some val' ↦ h₁ val val'
-              ])
-      ])
-
-  instance abbrev pub mul_zero_class {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄
-      → MulZeroClass (WithBot α)
-  mul_zero_class {α} = record {
-    to_mul = record {
-      mul = λ x x'.
-          mul_zero_class-cases_pair (λ _ _. WithBot α) x x' (λ a b. ↑⊥ (a * b))
-            (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ) (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ) λ _. ⊥ₒ;
-    };
-    to_zero = Root.WithBot.zero;
-    zero_mul' =
-        unfold some in
-        λ x.
-          in_eq
-            (elim x
-              as (λ x.
-                mul_zero_class-cases_pair (λ _ _. WithBot α) 𝟘 x (λ a b. ↑⊥ (a * b))
-                  (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ) (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ) (λ _. ⊥ₒ)
-                ≡ 𝟘) [ none ↦ ite-eq_left in_refl {e = ⊥ₒ} | Root.some b ↦ ap ↑⊥◌ (zero-mul b) ]);
-    mul_zero' =
-        unfold some in
-        λ x.
-          in_eq
-            (elim x
-              as (λ x.
-                mul_zero_class-cases_pair (λ _ _. WithBot α) x 𝟘 (λ a b. ↑⊥ (a * b))
-                  (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ) (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ) (λ _. ⊥ₒ)
-                ≡ 𝟘) [ none ↦ ite-eq_left in_refl {e = ⊥ₒ} | Root.some a ↦ ap ↑⊥◌ (mul-zero a) ]);
-  }
-
-pub from WithBot use mul_zero_class as WithBot-mul_zero_class
-
-pub mod WithTop where
-  abbrev pub mul_zero_class-cases_pair {ℓ κ} :
-      {α : Type ℓ} (motive : WithTop α → WithTop α → Type κ) (x y : WithTop α)
-      (h₁ : (a b : α) → motive (⇑ (Root.some a)) (⇑ (Root.some b)))
-      (h₂ : (a : α) → motive (⇑ (Root.some a)) (⇑ none))
-      (h₃ : (b : α) → motive (⇑ none) (⇑ (Root.some b))) (h₄ : Unit {0} → motive (⇑ none) (⇑ none))
-      → motive x y
-  mul_zero_class-cases_pair motive x y h₁ h₂ h₃ h₄ =
-      mul_zero_class-cases_pair-cast_motive_left {α₂ = motive} {a = x} {b = y}
-        (elim (⇓ x) as (λ x. motive (⇑ x) y) [
-          | none ↦
-              mul_zero_class-cases_pair-cast_motive_right_top {α₂ = motive} {a = y}
-                (elim (⇓ y) as (λ x. motive (⇑ none) (⇑ x)) [
-                  | none ↦ h₄ tt
-                  | Root.some val ↦ h₃ val
-                ])
-          | Root.some val ↦
-              mul_zero_class-cases_pair-cast_motive_right_coe {α₂ = motive} {a = y} {b = val}
-                (elim (⇓ y) as (λ x. motive (⇑ (Root.some val)) (⇑ x)) [
-                  | none ↦ h₂ val
-                  | Root.some val' ↦ h₁ val val'
-                ])
-        ])
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ where
-    instance abbrev pub mul_zero_class : MulZeroClass (WithTop α)
-    mul_zero_class = record {
-      to_mul = record {
-        mul = λ x x'.
-            mul_zero_class-cases_pair (λ _ _. WithTop α) x x' (λ a b. ↑⊤ (a * b))
-              (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊤) (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊤) λ _. ⊤;
-      };
-      to_zero = Root.WithTop.zero;
-      zero_mul' =
-          unfold some in
-          λ x.
-            in_eq
-              (elim x
-                as (λ x.
-                  mul_zero_class-cases_pair (λ _ _. WithTop α) 𝟘 x (λ a b. ↑⊤ (a * b))
-                    (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊤) (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊤) (λ _. ⊤)
-                  ≡ 𝟘) [
-                    | none ↦ ite-eq_left {h = dα 𝟘 𝟘} (in_refl {A = α} {a = 𝟘}) {e = ⊤}
-                    | Root.some b ↦ ap (↑⊤◌ {α = α}) (zero-mul b)
-                  ]);
-      mul_zero' =
-          unfold some in
-          λ x.
-            in_eq
-              (elim x
-                as (λ x.
-                  mul_zero_class-cases_pair (λ _ _. WithTop α) x 𝟘 (λ a b. ↑⊤ (a * b))
-                    (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊤) (λ a. if a ≡ᵖ 𝟘 then 𝟘 else ⊤) (λ _. ⊤)
-                  ≡ 𝟘) [
-                    | none ↦ ite-eq_left {h = dα 𝟘 𝟘} (in_refl {A = α} {a = 𝟘}) {e = ⊤}
-                    | Root.some a ↦ ap (↑⊤◌ {α = α}) (mul-zero a)
-                  ]);
-    }
-
-    pub coe-mul : (a b : α) → ↑⊤ (a * b) ≡ ↑⊤ a * ↑⊤ b
-    unfolding some
-    coe-mul a b = refl
-
-pub from WithTop use mul_zero_class as WithTop-mul_zero_class
-
-pub mod WithBot where
-  pub coe-mul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a b : α)
-      → ↑⊥ (a * b) ≡ ↑⊥ a * ↑⊥ b
-  unfolding some
-  coe-mul a b = refl
-
-pub mod WithTop where
-  pub mul-top' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a : WithTop α)
-      → a * ⊤ ≡ (if a ≡ᵖ 𝟘 then 𝟘 else ⊤)
-  unfolding some
-  mul-top' none = refl
-  mul-top' (Root.some a') =
-      if_congr (Iff.symm {A = ↑⊤ a' ≐ 𝟘} {B = a' ≐ 𝟘} (iff_by (eqv (coe-eq-zero {a = a'})))) refl
-        refl
-
-pub mod WithBot where
-  pub mul-bot' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a : WithBot α)
-      → a * ⊥ₒ ≡ (if a ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ)
-  unfolding some
-  mul-bot' none = refl
-  mul-bot' (Root.some a') =
-      if_congr (Iff.symm {A = ↑⊥ a' ≐ 𝟘} {B = a' ≐ 𝟘} (iff_by (eqv (coe-eq-zero {a = a'})))) refl
-        refl
-
-pub mod WithTop where
-  pub mul-top {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {a : WithTop α}
-      (h : a ≢ 𝟘)
-      → a * ⊤ ≡ ⊤
-  mul-top {a} h = rw (mul-top' a, ite-eq_right λ e. h (out_eq e))
-
-pub mod WithBot where
-  pub mul-bot {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {a : WithBot α}
-      (h : a ≢ 𝟘)
-      → a * ⊥ₒ ≡ ⊥ₒ
-  mul-bot {a} h = rw (mul-bot' a, ite-eq_right λ e. h (out_eq e))
-
-pub mod WithTop where
-  pub top-mul' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (b : WithTop α)
-      → ⊤ * b ≡ (if b ≡ᵖ 𝟘 then 𝟘 else ⊤)
-  unfolding some
-  top-mul' none = refl
-  top-mul' (Root.some b') =
-      if_congr (Iff.symm {A = ↑⊤ b' ≐ 𝟘} {B = b' ≐ 𝟘} (iff_by (eqv (coe-eq-zero {a = b'})))) refl
-        refl
-
-pub mod WithBot where
-  pub bot-mul' {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (b : WithBot α)
-      → ⊥ₒ * b ≡ (if b ≡ᵖ 𝟘 then 𝟘 else ⊥ₒ)
-  unfolding some
-  bot-mul' none = refl
-  bot-mul' (Root.some b') =
-      if_congr (Iff.symm {A = ↑⊥ b' ≐ 𝟘} {B = b' ≐ 𝟘} (iff_by (eqv (coe-eq-zero {a = b'})))) refl
-        refl
-
-pub mod WithTop where
-  pub top-mul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {b : WithTop α}
-      (hb : b ≢ 𝟘)
-      → ⊤ * b ≡ ⊤
-  top-mul {b} hb = rw (top-mul' b, ite-eq_right λ e. hb (out_eq e))
-
-pub mod WithBot where
-  pub bot-mul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {b : WithBot α}
-      (hb : b ≢ 𝟘)
-      → ⊥ₒ * b ≡ ⊥ₒ
-  bot-mul {b} hb = rw (bot-mul' b, ite-eq_right λ e. hb (out_eq e))
-
-pub mod WithTop where
-  pub top-mul-top {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄
-      → ⊤ {α = WithTop α} * ⊤ ≡ ⊤
-  unfolding WithTop
-  top-mul-top = refl
-
-pub mod WithBot where
-  pub bot-mul-bot {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄
-      → ⊥ₒ {α = WithBot α} * ⊥ₒ ≡ ⊥ₒ
-  unfolding WithBot
-  bot-mul-bot = refl
-
-pub mod WithTop where
-  pub mul_def {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a b : WithTop α)
-      → a * b ≡ (if a ≡ᵖ 𝟘 ∨ᵖ b ≡ᵖ 𝟘 then 𝟘 else map₂ ◌*◌ a b)
-  unfolding map some
-  mul_def a b =
-      by_em (El (a ≡ᵖ 𝟘 ∨ᵖ b ≡ᵖ 𝟘))
-        (λ h. rw (ite-eq_left h) (
-          or_elim (out_or h) (λ ha. rw (out_eq ha) (zero-mul b)) λ hb. rw (out_eq hb) (mul-zero a)))
-        λ n.
-          rw (ite-eq_right_of_eq-false _ _ (propext (λ e. absurd (n e), λ f. absurd (out_false f))))
-            (rec_top_coe {C = λ b. ¬ El (a ≡ᵖ 𝟘 ∨ᵖ b ≡ᵖ 𝟘) → a * b ≡ map₂ (λ x₁ x₂. x₁ * x₂) a b}
-              (λ n. mul-top (λ e. n (in_left (in_eq e))) ∙ sym (map₂-top_right _ a))
-              (λ y n. rw map₂-coe_right (
-                rec_top_coe
-                  {C = λ a. ¬ El (a ≡ᵖ 𝟘 ∨ᵖ some y ≡ᵖ 𝟘) → a * some y ≡ map (λ x. x * y) a}
-                  (λ n. ite-eq_right_of_eq-false {dc = infer_instance} _ _ (
-                    propext (λ e. absurd (n (in_right (in_eq (coe-eq-zero.1 (out_eq e))))),
-                      λ f. absurd (out_false f))))
-                  (λ x n. refl) a n))
-              b n)
-
-pub mod WithBot where
-  pub mul_def {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a b : WithBot α)
-      → a * b ≡ (if a ≡ᵖ 𝟘 ∨ᵖ b ≡ᵖ 𝟘 then 𝟘 else map₂ ◌*◌ a b)
-  unfolding map some
-  mul_def a b =
-      by_em (El (a ≡ᵖ 𝟘 ∨ᵖ b ≡ᵖ 𝟘))
-        (λ h. rw (ite-eq_left h) (
-          or_elim (out_or h) (λ ha. rw (out_eq ha) (zero-mul b)) λ hb. rw (out_eq hb) (mul-zero a)))
-        λ n.
-          rw (ite-eq_right_of_eq-false _ _ (propext (λ e. absurd (n e), λ f. absurd (out_false f))))
-            (rec_bot_coe {C = λ b. ¬ El (a ≡ᵖ 𝟘 ∨ᵖ b ≡ᵖ 𝟘) → a * b ≡ map₂ (λ x₁ x₂. x₁ * x₂) a b}
-              (λ n. mul-bot (λ e. n (in_left (in_eq e))) ∙ sym (map₂-bot_right _ a))
-              (λ y n. rw map₂-coe_right (
-                rec_bot_coe
-                  {C = λ a. ¬ El (a ≡ᵖ 𝟘 ∨ᵖ some y ≡ᵖ 𝟘) → a * some y ≡ map (λ x. x * y) a}
-                  (λ n. ite-eq_right_of_eq-false {dc = infer_instance} _ _ (
-                    propext (λ e. absurd (n (in_right (in_eq (coe-eq-zero.1 (out_eq e))))),
-                      λ f. absurd (out_false f))))
-                  (λ x n. refl) a n))
-              b n)
-
-pub mod WithTop where
-  pub mul-eq-top_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {a b : WithTop α}
-      → a * b ≡ ⊤ ↔ a ≢ 𝟘 × b ≡ ⊤ ∨₁ a ≡ ⊤ × b ≢ 𝟘
-  mul-eq-top_iff {a} {b} = rw (mul_def a b) (
-      by_em (a ≡ 𝟘 ∨₁ b ≡ 𝟘)
-        (λ h. rw (ite-eq_left (enc h)) (λ e. absurd (zero-ne-top e),
-          λ r. absurd (
-            or_elim r (λ (ha, hb). or_elim h ha λ e. zero-ne-top (sym e ∙ hb))
-              λ (ha, hb). or_elim h (λ e. zero-ne-top (sym e ∙ ha)) hb)))
-        λ n. rw (ite-eq_right λ h. n (dec h)) (
-          Iff.trans map₂-eq-top_iff
-            (λ o.
-                or_elim o (λ ha. or_inr (ha, λ e. n (or_inr e)))
-                  λ hb. or_inl (λ e. n (or_inl e), hb),
-              λ o. or_elim o (λ p. or_inr p.1) λ p. or_inl p.0)))
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ where
-    pub mul-eq-bot_iff : {a b : WithBot α} → a * b ≡ ⊥ₒ ↔ a ≢ 𝟘 × b ≡ ⊥ₒ ∨₁ a ≡ ⊥ₒ × b ≢ 𝟘
-    mul-eq-bot_iff {a} {b} = rw (mul_def a b) (
-        by_em (a ≡ 𝟘 ∨₁ b ≡ 𝟘)
-          (λ h. rw (ite-eq_left (enc h)) (λ e. absurd (zero-ne-bot e),
-            λ r. absurd (
-              or_elim r (λ (ha, hb). or_elim h ha λ e. zero-ne-bot (sym e ∙ hb))
-                λ (ha, hb). or_elim h (λ e. zero-ne-bot (sym e ∙ ha)) hb)))
-          λ n. rw (ite-eq_right λ h. n (dec h)) (
-            Iff.trans map₂-eq-bot_iff
-              (λ o.
-                  or_elim o (λ ha. or_inr (ha, λ e. n (or_inr e)))
-                    λ hb. or_inl (λ e. n (or_inl e), hb),
-                λ o. or_elim o (λ p. or_inr p.1) λ p. or_inl p.0)))
-
-    pub mul-coe-eq-bind : {b : α} (hb : b ≢ 𝟘) (a : WithBot α)
-        → a * ↑⊥ b ≡ ⇑ (Option.bind (⇓ a) λ a. Root.some (a * b))
-    unfolding some
-    mul-coe-eq-bind {b} hb a =
-        rec_bot_coe
-          {C = λ a. a * some b ≡ ⇑ (Option.bind (⇓ a) λ a. mathlib.Prelude.Base.some (a * b))}
-          (rw (bot-mul λ e. hb (coe-eq-zero.0 e)) refl) (λ x. sym (coe-mul x b)) a
-
-pub mod WithTop where
-  pub mul-coe-eq-bind {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {b : α} (hb : b ≢ 𝟘)
-      (a : WithTop α)
-      → a * ↑⊤ b ≡ ⇑ (Option.bind (⇓ a) λ a. Root.some (a * b))
-  unfolding some
-  mul-coe-eq-bind {b} hb a =
-      rec_top_coe {C = λ a. a * some b ≡ ⇑ (Option.bind (⇓ a) λ a. Root.some (a * b))}
-        (rw (top-mul λ e. hb (coe-eq-zero.0 e)) refl) (λ x. sym (coe-mul x b)) a
-
-pub mod WithBot where
-  pub coe-mul-eq-bind {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {a : α} (ha : a ≢ 𝟘)
-      (b : WithBot α)
-      → ↑⊥ a * b ≡ ⇑ (Option.bind (⇓ b) λ b. Root.some (a * b))
-  unfolding some
-  coe-mul-eq-bind {a} ha b =
-      rec_bot_coe {C = λ b. some a * b ≡ ⇑ (Option.bind (⇓ b) λ b. Root.some (a * b))}
-        (rw (mul-bot λ e. ha (coe-eq-zero.0 e)) refl) (λ y. sym (coe-mul a y)) b
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ where
-    pub coe-mul-eq-bind : {a : α} (ha : a ≢ 𝟘) (b : WithTop α)
-        → ↑⊤ a * b ≡ ⇑ (Option.bind (⇓ b) λ b. Root.some (a * b))
-    unfolding some
-    coe-mul-eq-bind {a} ha b =
-        rec_top_coe
-          {C = λ b. some a * b ≡ ⇑ (Option.bind (⇓ b) λ b. mathlib.Prelude.Base.some (a * b))}
-          (rw (mul-top λ e. ha (coe-eq-zero.0 e)) refl) (λ y. sym (coe-mul a y)) b
-
-    pub untop_d-zero-mul : (a b : WithTop α) → untop_d 𝟘 (a * b) ≡ untop_d 𝟘 a * untop_d 𝟘 b
-    untop_d-zero-mul a b =
-        by_em (a ≡ 𝟘) (λ ha. rw (ha, zero-mul b, untop_d-coe, zero-mul))
-          λ ha.
-            by_em (b ≡ 𝟘) (λ hb. rw (hb, mul-zero a, untop_d-coe, mul-zero))
-              λ hb.
-                rec_top_coe {C = λ a'. a ≡ a' → untop_d 𝟘 (a * b) ≡ untop_d 𝟘 a * untop_d 𝟘 b}
-                  (λ h. rw (h, top-mul hb, untop_d-top, zero-mul))
-                  (λ a h.
-                    rw h
-                      let ha' : ↑⊤ a ≢ 𝟘 = rw h at ha in
-                        rec_top_coe {C = λ b. untop_d 𝟘 (↑⊤ a * b) ≡ untop_d 𝟘 (↑⊤ a) * untop_d 𝟘 b}
-                          (rw (mul-top ha', untop_d-top, mul-zero))
-                          (λ a''.
-                            rw (← coe-mul, untop_d-coe 𝟘 (a * a''), untop_d-coe 𝟘 a, untop_d-coe))
-                          b)
-                  a refl
-
-pub mod WithBot where
-  pub unbot_d-zero-mul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ (a b : WithBot α)
-      → unbot_d 𝟘 (a * b) ≡ unbot_d 𝟘 a * unbot_d 𝟘 b
-  unbot_d-zero-mul a b =
-      rec_bot_coe {C = λ a. unbot_d 𝟘 (a * b) ≡ unbot_d 𝟘 a * unbot_d 𝟘 b}
-        (by_em (b ≡ 𝟘)
-          (λ hb. rw (hb, mul-zero ⊥ₒ, ← coe-zero, unbot_d-coe, unbot_d-bot, mul-zero 𝟘))
-          λ hb. rw (bot-mul hb, unbot_d-bot, zero-mul (unbot_d 𝟘 b)))
-        (λ x.
-          by_em (↑⊥ x ≡ 𝟘)
-            (λ hx. rw (hx, zero-mul b, ← coe-zero, unbot_d-coe, zero-mul (unbot_d 𝟘 b)))
-            λ hx.
-              rec_bot_coe {C = λ b. unbot_d 𝟘 (↑⊥ x * b) ≡ unbot_d 𝟘 (↑⊥ x) * unbot_d 𝟘 b}
-                (rw (mul-bot hx, unbot_d-bot, unbot_d-coe, mul-zero x))
-                (λ y. rw (← coe-mul, unbot_d-coe, unbot_d-coe, unbot_d-coe)) b)
-        a
-
-pub mod WithTop where
-  pub mul-ne-top {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {a b : WithTop α}
-      (ha : a ≢ ⊤) (hb : b ≢ ⊤)
-      → a * b ≢ ⊤
-  mul-ne-top ha hb e = or_elim (mul-eq-top_iff.0 e) (λ q. hb q.1) λ q. ha q.0
-
-pub mod WithBot where
-  pub mul-ne-bot {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ {a b : WithBot α}
-      (ha : a ≢ ⊥ₒ) (hb : b ≢ ⊥ₒ)
-      → a * b ≢ ⊥ₒ
-  mul-ne-bot ha hb e = or_elim (mul-eq-bot_iff.0 e) (λ q. hb q.1) λ q. ha q.0
-
-pub mod WithTop where
-  pub mul-lt-top {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ ⦃ltα : Lt α⦄
-      {a b : WithTop α} (ha : a < ⊤) (hb : b < ⊤)
-      → a * b < ⊤
-  mul-lt-top ha hb =
-      lt-top_iff_ne-top.1 (mul-ne-top (lt-top_iff_ne-top.0 ha) (lt-top_iff_ne-top.0 hb))
-
-pub mod WithBot where
-  pub bot-lt-mul {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄ ⦃ltα : Lt α⦄
-      {a b : WithBot α} (ha : ⊥ₒ < a) (hb : ⊥ₒ < b)
-      → ⊥ₒ < a * b
-  bot-lt-mul ha hb =
-      bot-lt_iff_ne-bot.1 (mul-ne-bot (bot-lt_iff_ne-bot.0 ha) (bot-lt_iff_ne-bot.0 hb))
-
-pub mod WithTop where
-  instance pub no_zero_divisors {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄
-      ⦃nzdα : NoZeroDivisors α⦄
-      → NoZeroDivisors (WithTop α)
-  unfolding map₂ some ◌∈ᵖ◌
-  no_zero_divisors = NoZeroDivisors.mk λ a b h₁. suppose_not λ h₂.
-      obtain₂ (Option.mem-map₂_iff.0 (in_eq (rw (mul_def, ite-eq_right h₂) at h₁)))
-        λ a b (left, right).
-          let h₂' = rw (out_eq left) at h₂ in
-          let (left, hab) = right in
-          let h₂'' = rw (out_eq left) at h₂' in
-          h₂'' (enc
-            (Or.imp (congr_arg ↑⊤◌) (congr_arg ↑⊤◌) (eq-zero-or-eq-zero_of_mul-eq-zero hab)))
-
-pub from WithTop use no_zero_divisors as WithTop-no_zero_divisors
-
-pub mod WithBot where
-  instance pub no_zero_divisors {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzα : MulZeroClass α⦄
-      ⦃nzdα : NoZeroDivisors α⦄
-      → NoZeroDivisors (WithBot α)
-  unfolding map₂ some ◌∈ᵖ◌
-  no_zero_divisors = NoZeroDivisors.mk λ a b h₁. suppose_not λ h₂.
-      obtain₂ (Option.mem-map₂_iff.0 (in_eq (rw (mul_def, ite-eq_right h₂) at h₁)))
-        λ a b (left, right).
-          let h₂' = rw (out_eq left) at h₂ in
-          let (left, hab) = right in
-          let h₂'' = rw (out_eq left) at h₂' in
-          h₂'' (enc
-            (Or.imp (congr_arg ↑⊥◌) (congr_arg ↑⊥◌) (eq-zero-or-eq-zero_of_mul-eq-zero hab)))
-
-pub from WithBot use no_zero_divisors as WithBot-no_zero_divisors
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    mod _ ⦃mzα : MulZeroClass α⦄ ⦃oα : Preorder α⦄ where
-      pub mul_right_StrictMono :
-          ⦃pmsmα : PosMulStrictMono α⦄ {a : WithTop α} (h₀ : 𝟘 < a) (hinf : a ≢ ⊤)
-          → StrictMono λ (x : WithTop α). a * x
-      mul_right_StrictMono {a} h₀ hinf =
-          rec_top_coe {C = λ a. 𝟘 < a → a ≢ ⊤ → StrictMono λ y. a * y} (λ _ n. absurd (n refl))
-            (λ x hx _. StrictMono.fold λ b c.
-              rec_top_coe {C = λ c. b < c → some x * b < some x * c}
-                (rec_top_coe {C = λ b. b < ⊤ → some x * b < some x * ⊤}
-                  (λ h. absurd (ne-top_of_lt h refl))
-                  (λ y _. rw (← coe-mul x y, mul-top (ne_of_gt hx)) (coe-lt-top _)) b)
-                (λ z.
-                  rec_top_coe {C = λ b. b < some z → some x * b < some x * some z}
-                    (λ h. absurd (ne-top_of_lt h refl))
-                    (λ y h.
-                      rw (← coe-mul x y, ← coe-mul x z)
-                        (coe-lt-coe.1 (mul-lt-mul_of_pos_left (coe-lt-coe.0 h) (coe-pos.0 hx))))
-                    b)
-                c)
-            a h₀ hinf
-
-      pub mul_left_StrictMono :
-          ⦃mpsmα : MulPosStrictMono α⦄ {a : WithTop α} (h₀ : 𝟘 < a) (hinf : a ≢ ⊤)
-          → StrictMono λ (x : WithTop α). x * a
-      mul_left_StrictMono {a} h₀ hinf =
-          rec_top_coe {C = λ a. 𝟘 < a → a ≢ ⊤ → StrictMono λ y. y * a} (λ _ n. absurd (n refl))
-            (λ x hx _. StrictMono.fold λ b c.
-              rec_top_coe {C = λ c. b < c → b * some x < c * some x}
-                (rec_top_coe {C = λ b. b < ⊤ → b * some x < ⊤ * some x}
-                  (λ h. absurd (ne-top_of_lt h refl))
-                  (λ y _. rw (← coe-mul y x, top-mul (ne_of_gt hx)) (coe-lt-top _)) b)
-                (λ z.
-                  rec_top_coe {C = λ b. b < some z → b * some x < some z * some x}
-                    (λ h. absurd (ne-top_of_lt h refl))
-                    (λ y h.
-                      rw (← coe-mul y x, ← coe-mul z x)
-                        (coe-lt-coe.1 (mul-lt-mul_of_pos_right (coe-lt-coe.0 h) (coe-pos.0 hx))))
-                    b)
-                c)
-            a h₀ hinf
-
-    -- `Nontrivial α` is needed here as otherwise we have `𝟙 * ⊤ ≡ ⊤` but also `𝟘 * ⊤ ≡ 𝟘`.
-    instance abbrev pub mul_zero_one_class :
-        ⦃mzoα : MulZeroOneClass α⦄ ⦃ntα : Nontrivial α⦄ → MulZeroOneClass (WithTop α)
-    mul_zero_one_class = record {
-      to_mul_one_class = record {
-        to_one = one;
-        to_mul = (mul_zero_class {α = α}).to_mul;
-        one_mul' =
-            unfold some in
-            let instance intα = NeZero.one {M₀ = α} in
-            λ x. in_eq (elim x as (λ x. 𝟙 * x ≡ x) [
-              | none ↦ mul-top (mt (coe-eq-coe {α = α} {a = 𝟙} {b = 𝟘}).0 one-ne-zero)
-              | Root.some a ↦
-                  _
-                  ≡⟨ (λ i. sym (coe-one {α = α}) i * ↑⊤ a) ⟩ ↑⊤ 𝟙 * ↑⊤ a
-                  ≡⟨ rw (← coe-mul 𝟙 a) (rw (one-mul a)) ⟩ ↑⊤ a ∎
-            ]);
-        mul_one' =
-            unfold some in
-            let instance intα = NeZero.one {M₀ = α} in
-            λ x. in_eq (elim x as (λ x. x * 𝟙 ≡ x) [
-              | none ↦ top-mul (mt (coe-eq-coe {α = α} {a = 𝟙} {b = 𝟘}).0 one-ne-zero)
-              | Root.some a ↦
-                  _
-                  ≡⟨ (λ i. ↑⊤ a * sym (coe-one {α = α}) i) ⟩ ↑⊤ a * ↑⊤ 𝟙
-                  ≡⟨ rw (← coe-mul a 𝟙) (rw (mul-one a)) ⟩ ↑⊤ a ∎
-            ]);
-      };
-      to_zero = (mul_zero_class {α = α}).to_zero;
-      zero_mul' = (mul_zero_class {α = α}).zero_mul';
-      mul_zero' = (mul_zero_class {α = α}).mul_zero';
-    }
-
-pub from WithTop use mul_zero_one_class as WithTop-mul_zero_one_class
-
-pub mod WithBot where
-  -- `Nontrivial α` is needed here as otherwise we have `𝟙 * ⊥ₒ ≡ ⊥ₒ` but also 1 * ⊥ = 0 * ⊥ = 0.
-  instance abbrev pub mul_zero_one_class {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mzoα : MulZeroOneClass α⦄
-      ⦃ntα : Nontrivial α⦄
-      → MulZeroOneClass (WithBot α)
-  mul_zero_one_class {α} = record {
-    to_mul_one_class = record {
-      to_one = one;
-      to_mul = (mul_zero_class {α = α}).to_mul;
-      one_mul' =
-          unfold some in
-          let instance intα = NeZero.one {M₀ = α} in
-          λ x. in_eq (elim x as (λ x. 𝟙 * x ≡ x) [
-            | none ↦ mul-bot (mt (coe-eq-coe {α = α} {a = 𝟙} {b = 𝟘}).0 one-ne-zero)
-            | Root.some a ↦
-                _
-                ≡⟨ (λ i. sym (coe-one {α = α}) i * ↑⊥ a) ⟩ ↑⊥ 𝟙 * ↑⊥ a
-                ≡⟨ rw (← coe-mul 𝟙 a) (rw (one-mul a)) ⟩ ↑⊥ a ∎
-          ]);
-      mul_one' =
-          unfold some in
-          let instance intα = NeZero.one {M₀ = α} in
-          λ x. in_eq (elim x as (λ x. x * 𝟙 ≡ x) [
-            | none ↦ bot-mul (mt (coe-eq-coe {α = α} {a = 𝟙} {b = 𝟘}).0 one-ne-zero)
-            | Root.some a ↦
-                _
-                ≡⟨ (λ i. ↑⊥ a * sym (coe-one {α = α}) i) ⟩ ↑⊥ a * ↑⊥ 𝟙
-                ≡⟨ rw (← coe-mul a 𝟙) (rw (mul-one a)) ⟩ ↑⊥ a ∎
-          ]);
-    };
-    to_zero = (mul_zero_class {α = α}).to_zero;
-    zero_mul' = (mul_zero_class {α = α}).zero_mul';
-    mul_zero' = (mul_zero_class {α = α}).mul_zero';
-  }
-
-pub from WithBot use mul_zero_one_class as WithBot-mul_zero_one_class
-
-pub mod MonoidWithZeroHom where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃mzoR : MulZeroOneClass R⦄
-      ⦃dR : DecidableEq R⦄ ⦃ntR : Nontrivial R⦄ ⦃mzoS : MulZeroOneClass S⦄ ⦃dS : DecidableEq S⦄
-      ⦃ntS : Nontrivial S⦄ (f : R →*₀ S) (hf : Injective ⟦ f ⟧) where
-    -- A version of `WithTop.map` for `MonoidWithZeroHom`s.
-    unfoldable pub with_top_map : WithTop R →*₀ WithTop S
-    unfolding DFunLike.coe OneHom.with_top_map ZeroHom.with_top_map
-    with_top_map = record {
-      to_zero_hom = record {
-        to_fun = WithTop.map ⟦ f ⟧;
-        map_zero'' = (ZeroHom.with_top_map f.to_zero_hom).map_zero'';
-      };
-      map_one'' = (OneHom.with_top_map (to_monoid_hom f).to_one_hom).map_one'';
-      map_mul'' =
-          unfold WithTop.map WithTop.some in
-          λ x y.
-            let g : WithTop R → WithTop S = WithTop.map ⟦ f ⟧ in
-            let nz : (z : WithTop R) → z ≢ 𝟘 → g z ≢ 𝟘 = λ z h e. h (
-              (Injective.eq_iff' (Option.map-Injective hf)
-                  (ZeroHom.map-zero (ZeroHom.with_top_map f.to_zero_hom))).0
-                e) in
-            or_elim (Decidable.eq-or-ne x 𝟘)
-              (λ h.
-                rw h (
-                  in_eq
-                    (simp (zero-mul {M₀ = WithTop R} _, map-zero, zero-mul {M₀ = WithTop S} _))))
-              λ hx.
-                or_elim (Decidable.eq-or-ne y 𝟘)
-                  (λ h. rw h (
-                    in_eq
-                      (simp (mul-zero {M₀ = WithTop R} _, map-zero, mul-zero {M₀ = WithTop S} _))))
-                  λ hy. in_eq (
-                    WithTop.rec_top_coe {C = λ a. a ≢ 𝟘 → g (a * y) ≡ g a * g y}
-                      (λ _. rw (WithTop.top-mul hy) (sym (WithTop.top-mul (nz y hy))))
-                      (λ a ha.
-                        WithTop.rec_top_coe {C = λ b. g (↑⊤ a * b) ≡ g (↑⊤ a) * g b}
-                          (rw (WithTop.mul-top ha) (sym (WithTop.mul-top (nz _ ha))))
-                          (λ _. simp (map-mul {M = R} {N = S} {F = R →*₀ S})) y)
-                      x hx);
-    }
-
-    pub with_top_map_apply : ⟦ with_top_map ⟧ ≡ WithTop.map ⟦ f ⟧
-    unfolding DFunLike.coe with_top_map WithTop.map
-    with_top_map_apply = refl
-
-    -- A version of `WithBot.map` for `MonoidWithZeroHom`s.
-    unfoldable pub with_bot_map : WithBot R →*₀ WithBot S
-    unfolding DFunLike.coe OneHom.with_top_map WithBot.map WithBot.some WithTop.map WithTop.some
-        ZeroHom.with_top_map
-    with_bot_map = record {
-      to_zero_hom = record {
-        to_fun = WithBot.map ⟦ f ⟧;
-        map_zero'' = in_eq (ZeroHom.map-zero' (ZeroHom.with_top_map f.to_zero_hom));
-      };
-      map_one'' = in_eq (OneHom.map-one' (OneHom.with_top_map (to_monoid_hom f).to_one_hom));
-      map_mul'' =
-          unfold WithBot WithTop in
-          λ x y.
-            let g : WithBot R → WithBot S = WithBot.map ⟦ f ⟧ in
-            let nz : (z : WithBot R) → z ≢ 𝟘 → g z ≢ 𝟘 = λ z h e. h (
-              (Injective.eq_iff' (Option.map-Injective hf)
-                  (ZeroHom.map-zero (ZeroHom.with_top_map f.to_zero_hom))).0
-                e) in
-            or_elim (Decidable.eq-or-ne x 𝟘)
-              (λ h.
-                rw h (
-                  in_eq
-                    (simp (zero-mul {M₀ = WithBot R} _, map-zero, zero-mul {M₀ = WithBot S} _))))
-              λ hx.
-                or_elim (Decidable.eq-or-ne y 𝟘)
-                  (λ h. rw h (
-                    in_eq
-                      (simp (mul-zero {M₀ = WithBot R} _, map-zero, mul-zero {M₀ = WithBot S} _))))
-                  λ hy. in_eq (
-                    WithBot.rec_bot_coe {C = λ a. a ≢ 𝟘 → g (a * y) ≡ g a * g y}
-                      (λ _. rw (WithBot.bot-mul hy) (sym (WithBot.bot-mul (nz y hy))))
-                      (λ a ha.
-                        WithBot.rec_bot_coe {C = λ b. g (↑⊤ a * b) ≡ g (↑⊤ a) * g b}
-                          (rw (WithBot.mul-bot ha) (sym (WithBot.mul-bot (nz _ ha))))
-                          (λ _. simp (map-mul {M = R} {N = S} {F = R →*₀ S})) y)
-                      x hx);
-    }
-
-    pub with_bot_map_apply : ⟦ with_bot_map ⟧ ≡ WithBot.map ⟦ f ⟧
-    unfolding DFunLike.coe with_bot_map WithBot.map
-    with_bot_map_apply = refl
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sgα : SemigroupWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ where
-    pub semigroup_with_zero-mul_assoc : (a b c : WithTop α) → a * b * c ≐ a * (b * c)
-    semigroup_with_zero-mul_assoc a b c =
-        or_elim (eq-or-ne a 𝟘) (λ ha. in_eq (simp (ha, zero-mul {M₀ = WithTop α})))
-          λ ha.
-            or_elim (eq-or-ne b 𝟘)
-              (λ hb. in_eq (simp (hb, zero-mul {M₀ = WithTop α}, mul-zero {M₀ = WithTop α})))
-              λ hb.
-                or_elim (eq-or-ne c 𝟘) (λ hc. in_eq (simp (hc, mul-zero {M₀ = WithTop α})))
-                  λ hc. in_eq (go ha hb hc)
-      where
-        nz : {x y : WithTop α} → x ≢ 𝟘 → y ≢ 𝟘 → x * y ≢ 𝟘
-        nz hx hy e = or_elim (mul-eq-zero.0 e) hx hy
-
-        go : a ≢ 𝟘 → b ≢ 𝟘 → c ≢ 𝟘 → a * b * c ≡ a * (b * c)
-        go ha hb hc =
-            rec_top_coe {C = λ c. c ≢ 𝟘 → a * b * c ≡ a * (b * c)}
-              (λ _. simp (mul-top (nz ha hb), mul-top hb, mul-top ha))
-              (λ z hz.
-                rec_top_coe {C = λ b. b ≢ 𝟘 → a * b * ↑⊤ z ≡ a * (b * ↑⊤ z)}
-                  (λ _. simp (mul-top ha, top-mul hz))
-                  (λ y hy.
-                    rec_top_coe {C = λ a. a * ↑⊤ y * ↑⊤ z ≡ a * (↑⊤ y * ↑⊤ z)}
-                      (simp (top-mul hy, top-mul hz, top-mul (nz hy hz)))
-                      (λ x. rw (← coe-mul, ← coe-mul, ← coe-mul, ← coe-mul, mul_assoc x y z)) a)
-                  b hb)
-              c hc
-
-    instance abbrev pub semigroup_with_zero : SemigroupWithZero (WithTop α)
-    semigroup_with_zero = record {
-      to_semigroup = record {
-        to_mul = (mul_zero_class {α = α}).to_mul;
-        mul_assoc' = semigroup_with_zero-mul_assoc;
-      };
-      to_zero = (mul_zero_class {α = α}).to_zero;
-      zero_mul' = (mul_zero_class {α = α}).zero_mul';
-      mul_zero' = (mul_zero_class {α = α}).mul_zero';
-    }
-
-pub from WithTop use semigroup_with_zero as WithTop-semigroup_with_zero
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sgα : SemigroupWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ where
-    pub semigroup_with_zero-mul_assoc : (a b c : WithBot α) → a * b * c ≐ a * (b * c)
-    semigroup_with_zero-mul_assoc a b c =
-        or_elim (eq-or-ne a 𝟘) (λ e. in_eq (simp (e, zero-mul {M₀ = WithBot α}) refl))
-          λ ha.
-            or_elim (eq-or-ne b 𝟘)
-              (λ e. in_eq (grind only (e, zero-mul {M₀ = WithBot α}, mul-zero {M₀ = WithBot α})))
-              λ hb.
-                or_elim (eq-or-ne c 𝟘) (λ e. in_eq (grind only (e, mul-zero {M₀ = WithBot α})))
-                  λ hc. in_eq (P a b c ha hb hc)
-      where
-        nz : {a b : WithBot α} → a ≢ 𝟘 → b ≢ 𝟘 → a * b ≢ 𝟘
-        nz ha hb e = or_elim (mul-eq-zero.0 e) ha hb
-
-        P : (a b c : WithBot α) → a ≢ 𝟘 → b ≢ 𝟘 → c ≢ 𝟘 → a * b * c ≡ a * (b * c)
-        P a b c =
-            rec_bot_coe {C = λ a. a ≢ 𝟘 → b ≢ 𝟘 → c ≢ 𝟘 → a * b * c ≡ a * (b * c)}
-              (λ _ hb hc. rw (bot-mul hb, bot-mul hc, bot-mul (nz hb hc)))
-              (λ x.
-                rec_bot_coe
-                  {C = λ b. some x ≢ 𝟘 → b ≢ 𝟘 → c ≢ 𝟘 → some x * b * c ≡ some x * (b * c)}
-                  (λ ha _ hc. rw (mul-bot ha, bot-mul hc, mul-bot ha))
-                  (λ y.
-                    rec_bot_coe
-                      {C = λ c.
-                        some x ≢ 𝟘
-                        → some y ≢ 𝟘
-                        → c ≢ 𝟘
-                        → some x * some y * c ≡ some x * (some y * c)}
-                      (λ ha hb _. rw (mul-bot (nz ha hb), mul-bot hb, mul-bot ha))
-                      (λ z _ _ _. rw (← coe-mul x y, ← coe-mul (x * y) z, ← coe-mul y z,
-                        ← coe-mul x (y * z), mul_assoc x y z))
-                      c)
-                  b)
-              a
-
-    instance abbrev pub semigroup_with_zero : SemigroupWithZero (WithBot α)
-    semigroup_with_zero = record {
-      to_semigroup = record {
-        to_mul = mul_zero_class.to_mul;
-        mul_assoc' = semigroup_with_zero-mul_assoc;
-      };
-      to_zero = mul_zero_class.to_zero;
-      zero_mul' = mul_zero_class.zero_mul';
-      mul_zero' = mul_zero_class.mul_zero';
-    }
-
-pub from WithBot use semigroup_with_zero as WithBot-semigroup_with_zero
-
-pub mod WithTop where
-  abbrev pub monoid_with_zero-cases_coe_nat {ℓ κ} :
-      {α : Type ℓ} (motive : WithTop α → ℕ → Type κ) (a : WithTop α) (n : ℕ)
-      (h₁ : (a : α) (n : ℕ) → motive (⇑ (Root.some a)) n) (h₂ : Unit {0} → motive (⇑ none) 0)
-      (h₃ : (x : ℕ) → motive (⇑ none) (suc x))
-      → motive a n
-  monoid_with_zero-cases_coe_nat motive a n h₁ h₂ h₃ =
-      add_monoid-cases_coe_nat-cast_motive {α₂ = motive} {a = a} {b = n}
-        (elim (⇓ a) as (λ x. motive (⇑ x) n) [
-          | none ↦ elim n as (motive (⇑ none)) [ zero ↦ h₂ tt | suc n ↦ h₃ n ]
-          | Root.some val ↦ h₁ val n
-        ])
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄ where
-    pub monoid_with_zero-npow-zero : ⦃ntα : Nontrivial α⦄ (a : WithTop α)
-        → monoid_with_zero-cases_coe_nat
-            (λ _ _. WithTop α)
-            a 0
-            (λ a n. ↑⊤ (a ^ n))
-            (λ _. 𝟙)
-            (λ _. ⊤)
-          ≐ 𝟙
-    unfolding some
-    monoid_with_zero-npow-zero a = in_eq (
-        rec_top_coe
-          {C = λ a.
-            monoid_with_zero-cases_coe_nat (λ _ _. WithTop α) a 0 (λ a n. ↑⊤ (a ^ n)) (λ _. 𝟙)
-              (λ _. ⊤)
-            ≡ 𝟙}
-          refl (λ _. simp pow-zero) a)
-
-    pub monoid_with_zero-npow-succ : ⦃ntα : Nontrivial α⦄ (n : ℕ) (a : WithTop α)
-        → monoid_with_zero-cases_coe_nat
-            (λ _ _. WithTop α)
-            a
-            (n + 1)
-            (λ a n. ↑⊤ (a ^ n))
-            (λ _. 𝟙)
-            (λ _. ⊤)
-          ≐ monoid_with_zero-cases_coe_nat
-              (λ _ _. WithTop α)
-              a n
-              (λ a n. ↑⊤ (a ^ n))
-              (λ _. 𝟙)
-              (λ _. ⊤)
-            * a
-    unfolding some
-    monoid_with_zero-npow-succ =
-        let instance imα = NPow.mk λ n (a : WithTop α).
-          monoid_with_zero-cases_coe_nat (λ _ _. WithTop α) a n (λ a n. ↑⊤ (a ^ n)) (λ _. 𝟙)
-            λ _. ⊤ in
-        λ n a. in_eq (elim n as (λ n. ◌^◌ {β = ℕ} a (n + 1) ≡ ◌^◌ {β = ℕ} a n * a) [
-          | zero ↦
-              rec_top_coe {C = λ a. ◌^◌ {β = ℕ} a (0 + 1) ≡ ◌^◌ {β = ℕ} a 0 * a}
-                (rw (one-mul {M = WithTop α} ⊤))
-                (λ _. simp (pow-succ, pow-zero, one-mul {M = α} _, one-mul {M = WithTop α} _)) a
-          | suc n ↦
-              rec_top_coe {C = λ a. ◌^◌ {β = ℕ} a (n + 1 + 1) ≡ ◌^◌ {β = ℕ} a (n + 1) * a}
-                (rw (mul-top {a = ⊤} top-ne-zero)) (λ _. simp pow-succ) a
-        ])
-
-    instance abbrev pub monoid_with_zero :
-        ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ → MonoidWithZero (WithTop α)
-    monoid_with_zero = record {
-      to_monoid = record {
-        to_one = (mul_zero_one_class {α = α}).to_one;
-        to_mul = (mul_zero_one_class {α = α}).to_mul;
-        mul_assoc' = (semigroup_with_zero {α = α}).mul_assoc';
-        one_mul' = (mul_zero_one_class {α = α}).one_mul';
-        mul_one' = (mul_zero_one_class {α = α}).mul_one';
-        to_npow = record {
-          npow = λ n a.
-              monoid_with_zero-cases_coe_nat (λ _ _. WithTop α) a n (λ a n. ↑⊤ (a ^ n)) (λ _. 𝟙)
-                λ _. ⊤;
-        };
-        npow_zero' = monoid_with_zero-npow-zero;
-        npow_succ' = monoid_with_zero-npow-succ;
-      };
-      to_zero = (mul_zero_one_class {α = α}).to_zero;
-      zero_mul' = (mul_zero_one_class {α = α}).zero_mul';
-      mul_zero' = (mul_zero_one_class {α = α}).mul_zero';
-    }
-
-pub from WithTop use monoid_with_zero as WithTop-monoid_with_zero
-
-pub mod WithBot where
-  unfoldable abbrev pub monoid_with_zero-cases_pow-cast {ℓ κ} :
-      {α₁ : Type ℓ} {α₂ : WithBot α₁ → ℕ → Type κ} {a : WithBot α₁} {b : ℕ} (x : α₂ (⇑ (⇓ a)) b)
-      → α₂ a b
-  unfolding WithBot
-  monoid_with_zero-cases_pow-cast x = x
-
-  abbrev pub monoid_with_zero-cases_pow {ℓ κ} :
-      {α : Type ℓ} (motive : WithBot α → ℕ → Type κ) (a : WithBot α) (n : ℕ)
-      (h₁ : (a : α) (n : ℕ) → motive (⇑ (Root.some a)) n) (h₂ : Unit {0} → motive (⇑ none) 0)
-      (h₃ : (x : ℕ) → motive (⇑ none) (suc x))
-      → motive a n
-  monoid_with_zero-cases_pow motive a n h₁ h₂ h₃ =
-      monoid_with_zero-cases_pow-cast {α₂ = motive} (elim (⇓ a) as (λ x. motive (⇑ x) n) [
-        | none ↦ elim n as (motive (⇑ none)) [ zero ↦ h₂ tt | suc n ↦ h₃ n ]
-        | Root.some val ↦ h₁ val n
-      ])
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄ where
-    pub monoid_with_zero-npow-zero : ⦃ntα : Nontrivial α⦄ (a : WithBot α)
-        → monoid_with_zero-cases_pow (λ _ _. WithBot α) a 0 (λ a n. ↑⊥ (a ^ n)) (λ _. 𝟙) (λ _. ⊥ₒ)
-          ≐ 𝟙
-    unfolding some
-    monoid_with_zero-npow-zero a = in_eq (
-        rec_bot_coe
-          {C = λ a.
-            monoid_with_zero-cases_pow (λ _ _. WithBot α) a 0 (λ a n. ↑⊥ (a ^ n)) (λ _. 𝟙) (λ _. ⊥ₒ)
-            ≡ 𝟙}
-          refl (λ _. simp pow-zero) a)
-
-    pub monoid_with_zero-npow-succ : ⦃ntα : Nontrivial α⦄ (n : ℕ) (a : WithBot α)
-        → monoid_with_zero-cases_pow
-            (λ _ _. WithBot α)
-            a
-            (n + 1)
-            (λ a n. ↑⊥ (a ^ n))
-            (λ _. 𝟙)
-            (λ _. ⊥ₒ)
-          ≐ monoid_with_zero-cases_pow (λ _ _. WithBot α) a n (λ a n. ↑⊥ (a ^ n)) (λ _. 𝟙) (λ _. ⊥ₒ)
-            * a
-    unfolding some WithTop.some
-    monoid_with_zero-npow-succ =
-        let instance imα = NPow.mk λ n (a : WithBot α).
-          monoid_with_zero-cases_pow (λ _ _. WithBot α) a n (λ a n. ↑⊤ (a ^ n)) (λ _. 𝟙) λ _. ⊤ in
-        λ n a. in_eq (elim n as (λ n. ◌^◌ {β = ℕ} a (n + 1) ≡ ◌^◌ {β = ℕ} a n * a) [
-          | zero ↦
-              rec_bot_coe {C = λ a. ◌^◌ {β = ℕ} a (0 + 1) ≡ ◌^◌ {β = ℕ} a 0 * a}
-                (rw (one-mul {M = WithBot α} ⊤))
-                (λ _. simp (pow-succ, pow-zero, one-mul {M = α} _, one-mul {M = WithBot α} _)) a
-          | suc n ↦
-              rec_bot_coe {C = λ a. ◌^◌ {β = ℕ} a (n + 1 + 1) ≡ ◌^◌ {β = ℕ} a (n + 1) * a}
-                (rw (mul-bot {a = ⊤} WithTop.top-ne-zero)) (λ _. simp pow-succ) a
-        ])
-
-    instance abbrev pub monoid_with_zero :
-        ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ → MonoidWithZero (WithBot α)
-    monoid_with_zero = record {
-      to_monoid = record {
-        to_one = (mul_zero_one_class {α = α}).to_one;
-        to_mul = (mul_zero_one_class {α = α}).to_mul;
-        mul_assoc' = (semigroup_with_zero {α = α}).mul_assoc';
-        one_mul' = (mul_zero_one_class {α = α}).one_mul';
-        mul_one' = (mul_zero_one_class {α = α}).mul_one';
-        to_npow = record {
-          npow = λ n a.
-              monoid_with_zero-cases_pow (λ _ _. WithBot α) a n (λ a n. ↑⊥ (a ^ n)) (λ _. 𝟙)
-                λ _. ⊥ₒ;
-        };
-        npow_zero' = monoid_with_zero-npow-zero;
-        npow_succ' = monoid_with_zero-npow-succ;
-      };
-      to_zero = (mul_zero_one_class {α = α}).to_zero;
-      zero_mul' = (mul_zero_one_class {α = α}).zero_mul';
-      mul_zero' = (mul_zero_one_class {α = α}).mul_zero';
-    }
-
-    pub coe-pow :
-        ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ (a : α) (n : ℕ) → ↑⊥ (a ^ n) ≡ ↑⊥ a ^ n
-    unfolding some
-    coe-pow a n = refl
-
-pub from WithBot use monoid_with_zero as WithBot-monoid_with_zero
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ where
-    pub coe-pow : (a : α) (n : ℕ) → ↑⊤ (a ^ n) ≡ ↑⊤ a ^ n
-    unfolding some
-    coe-pow a n = refl
-
-    pub top-pow : {n : ℕ} (hn : n ≢ 0) → ⊤ {α = WithTop α} ^ n ≡ ⊤
-    unfolding WithTop ⊤ᵖ
-    top-pow hn = grind
-
-pub mod WithBot where
-  pub bot-pow {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {n : ℕ} (hn : n ≢ 0)
-      → ⊥ₒ {α = WithBot α} ^ n ≡ ⊥ₒ
-  unfolding WithBot
-  bot-pow {n = zero} hn = absurd (hn refl)
-  bot-pow {n = suc m} hn = refl
-
-pub mod WithTop where
-  pub pow-eq-top_iff {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {x : WithTop α} {n : ℕ}
-      → x ^ n ≡ ⊤ ↔ x ≡ ⊤ × n ≢ 0
-  unfolding some
-  pow-eq-top_iff {x} {n = zero} =
-      (λ e. absurd (one-ne-top (sym (pow-zero x) ∙ e)), λ p. absurd (p.1 refl))
-  pow-eq-top_iff {x} {n = suc m} =
-      (λ e.
-          (rec_top_coe {C = λ z. z ^ suc m ≡ ⊤ → z ≡ ⊤} (λ _. refl) (λ a f. absurd (coe-ne-top f)) x
-              e,
-            Nat.succ-ne-zero m),
-        λ p. rw p.0 (top-pow p.1))
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {x : WithBot α} where
-    pub pow-eq-bot_iff : {n : ℕ} → x ^ n ≡ ⊥ₒ ↔ x ≡ ⊥ₒ × n ≢ 0
-    unfolding some
-    pow-eq-bot_iff {n = zero} =
-        (λ e. absurd (coe-ne-bot (sym (pow-zero x) ∙ e)), λ p. absurd (p.1 refl))
-    pow-eq-bot_iff {n = suc m} =
-        (λ e.
-            (rec_bot_coe {C = λ z. z ^ suc m ≡ ⊥ₒ → z ≡ ⊥ₒ} (λ _. refl)
-                (λ a f. absurd (coe-ne-bot f)) x e,
-              Nat.succ-ne-zero m),
-          λ p. rw p.0 (bot-pow p.1))
-
-    pow-eq-bot_iffᵖ : {n : ℕ} → x ^ n ≡ᵖ ⊥ₒ ≡ x ≡ᵖ ⊥ₒ ∧ᵖ n ≢ᵖ 0
-    pow-eq-bot_iffᵖ {n} = eqv (pow-eq-bot_iff {n = n})
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {x : WithTop α} {n : ℕ} where
-    pow-eq-top_iffᵖ : x ^ n ≡ᵖ ⊤ ≡ x ≡ᵖ ⊤ ∧ᵖ n ≢ᵖ 0
-    pow-eq-top_iffᵖ = eqv (pow-eq-top_iff {x = x} {n = n})
-
-    pub pow-ne-top_iff : x ^ n ≢ ⊤ ↔ x ≢ ⊤ ∨₁ n ≡ 0
-    pow-ne-top_iff =
-        iff_by (simp (pow-eq-top_iffᵖ, or_iff_not_imp_leftᵖ, Decidable.not-notᵖ, not-andᵖ))
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ where
-    pub pow-ne-bot_iff : {x : WithBot α} {n : ℕ} → x ^ n ≢ ⊥ₒ ↔ x ≢ ⊥ₒ ∨₁ n ≡ 0
-    pow-ne-bot_iff =
-        iff_by (simp (Decidable.not-notᵖ, or_iff_not_imp_leftᵖ, not-andᵖ, pow-eq-bot_iffᵖ))
-
-    pub bot-lt-pow_iff : ⦃oα : Preorder α⦄ {x : WithBot α} {n : ℕ} → ⊥ₒ < x ^ n ↔ ⊥ₒ < x ∨₁ n ≡ 0
-    bot-lt-pow_iff =
-        (λ h.
-            or_elim (pow-ne-bot_iff.0 (bot-lt_iff_ne-bot.0 h)) (λ a. or_inl (bot-lt_iff_ne-bot.1 a))
-              or_inr,
-          λ h. bot-lt_iff_ne-bot.1 (pow-ne-bot_iff.1
-              (or_elim h (λ a. or_inl (bot-lt_iff_ne-bot.0 a)) or_inr)))
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ where
-    pub pow-lt-top_iff : ⦃oα : Preorder α⦄ {x : WithTop α} {n : ℕ} → x ^ n < ⊤ ↔ x < ⊤ ∨₁ n ≡ 0
-    pow-lt-top_iff =
-        (λ h.
-            or_elim (pow-ne-top_iff.0 (lt-top_iff_ne-top.0 h)) (λ a. or_inl (lt-top_iff_ne-top.1 a))
-              or_inr,
-          λ h. lt-top_iff_ne-top.1 (pow-ne-top_iff.1
-              (or_elim h (λ a. or_inl (lt-top_iff_ne-top.0 a)) or_inr)))
-
-    pub eq-top_of_pow : {x : WithTop α} (n : ℕ) (hx : x ^ n ≡ ⊤) → x ≡ ⊤
-    eq-top_of_pow n hx = grind (nat_arith, pow-eq-top_iff)
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {x : WithBot α} where
-    pub eq-bot_of_pow : (n : ℕ) (hx : x ^ n ≡ ⊥ₒ) → x ≡ ⊥ₒ
-    eq-bot_of_pow n hx = grind (nat_arith, pow-eq-bot_iff)
-
-    pub pow-ne-bot : {n : ℕ} (hx : x ≢ ⊥ₒ) → x ^ n ≢ ⊥ₒ
-    pow-ne-bot hx = grind (nat_arith, pow-ne-bot_iff)
-
-pub mod WithTop where
-  pub pow-ne-top {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {x : WithTop α} {n : ℕ} (hx : x ≢ ⊤)
-      → x ^ n ≢ ⊤
-  pow-ne-top hx = grind (nat_arith, pow-ne-top_iff)
-
-pub mod WithBot where
-  pub bot-lt-pow {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ ⦃oα : Preorder α⦄ {x : WithBot α} {n : ℕ}
-      (hx : ⊥ₒ < x)
-      → ⊥ₒ < x ^ n
-  bot-lt-pow hx = bot-lt-pow_iff.1 (or_inl hx)
-
-pub mod WithTop where
-  pub pow-lt-top {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : MonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ ⦃oα : Preorder α⦄ {x : WithTop α} {n : ℕ}
-      (hx : x < ⊤)
-      → x ^ n < ⊤
-  pow-lt-top hx = pow-lt-top_iff.1 (or_inl hx)
-
-pub mod WithBot where
-  instance abbrev pub comm_monoid_with_zero {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : CommMonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄
-      → CommMonoidWithZero (WithBot α)
-  comm_monoid_with_zero = record {
-    to_comm_monoid = record {
-      to_monoid = monoid_with_zero.to_monoid;
-      mul_comm' =
-          unfold map₂ in
-          λ a b. in_eq (
-            mul_def a b
-            ∙ if_congr (out_iff (enc_iff {Q = b ≡ 𝟘 ∨₁ a ≡ 𝟘} or_comm)) refl
-                (Option.map₂_comm mul_comm)
-            ∙ sym (mul_def b a));
-    };
-    to_zero = monoid_with_zero.to_zero;
-    zero_mul' = monoid_with_zero.zero_mul';
-    mul_zero' = monoid_with_zero.mul_zero';
-  }
-
-pub from WithBot use comm_monoid_with_zero as WithBot-comm_monoid_with_zero
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃mα : CommMonoidWithZero α⦄
-      ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ where
-    pub comm_monoid_with_zero-mul_comm : (a b : WithTop α) → a * b ≐ b * a
-    unfolding map₂
-    comm_monoid_with_zero-mul_comm a b = in_eq (
-        mul_def a b
-        ∙ if_congr (out_iff (enc_iff {Q = b ≡ 𝟘 ∨₁ a ≡ 𝟘} or_comm)) refl (Option.map₂_comm mul_comm)
-        ∙ sym (mul_def b a))
-
-    instance abbrev pub comm_monoid_with_zero : CommMonoidWithZero (WithTop α)
-    comm_monoid_with_zero = record {
-      to_comm_monoid = record {
-        to_monoid = (monoid_with_zero {α = α}).to_monoid;
-        mul_comm' = comm_monoid_with_zero-mul_comm;
-      };
-      to_zero = (monoid_with_zero {α = α}).to_zero;
-      zero_mul' = (monoid_with_zero {α = α}).zero_mul';
-      mul_zero' = (monoid_with_zero {α = α}).mul_zero';
-    }
-
-pub from WithTop use comm_monoid_with_zero as WithTop-comm_monoid_with_zero
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : NonUnitalNonAssocSemiring α⦄
-      ⦃ssα : Subsingleton (AddUnits α)⦄ where
-    pub non_unital_non_assoc_semiring-left_distrib :
-        (c a b : WithBot α) → c * (a + b) ≐ c * a + c * b
-    unfolding Option.map₂ WithBot map₂ some
-    non_unital_non_assoc_semiring-left_distrib c a b = in_eq (
-        rec_bot_coe {C = λ x. x * (a + b) ≡ x * a + x * b}
-          (by_em (a ≡ 𝟘) (λ ha. rw (ha, zero-add b, mul-zero, zero-add) refl)
-            λ ha. rw (bot-mul (nz a b ha), bot-mul ha) refl)
-          (λ d.
-            by_em (d ≡ 𝟘) (λ hd. g (coe-eq-zero.1 hd))
-              λ hd.
-                coe-mul-eq-bind hd (a + b)
-                ∙ k d a b
-                ∙ sym (ap₂ ◌+◌ (coe-mul-eq-bind hd a) (coe-mul-eq-bind hd b)))
-          c)
-      where
-        isb : WithBot α → Type 0
-        isb none = Unit
-        isb (mathlib.Prelude.Base.some z) = ⊥
-
-        vl : WithBot α → α
-        vl none = 𝟘
-        vl (mathlib.Prelude.Base.some z) = z
-
-        nz : (p q : WithBot α) → ¬ (p ≡ 𝟘) → ¬ (p + q ≡ 𝟘)
-        nz none q h e = h e
-        nz (mathlib.Prelude.Base.some x) none h e = subst isb e tt
-        nz (mathlib.Prelude.Base.some x) (mathlib.Prelude.Base.some y) h e =
-            let e' : x + y ≡ 𝟘 = ap vl e in h (ap mathlib.Prelude.Base.some (add-eq-zero.0 e').0)
-
-        k : (d : α) (x y : WithBot α)
-            → ◌≡◌ {A = WithBot α} (⇑ (Option.bind (⇓ (x + y)) λ e. Root.some (d * e))) (
-                ⇑ (Option.bind (⇓ x) λ e. Root.some (d * e))
-                + ⇑ (Option.bind (⇓ y) λ e. Root.some (d * e)))
-        k d none y = refl
-        k d (Root.some x) none = refl
-        k d (Root.some x) (Root.some y) = ap Root.some (mul-add d x y)
-
-        g : {x : WithBot α} → x ≡ 𝟘 → x * (a + b) ≡ x * a + x * b
-        g e =
-            subst (λ y. y * (a + b) ≡ y * a + y * b) (sym e)
-              (zero-mul (a + b) ∙ sym (ap₂ ◌+◌ (zero-mul a) (zero-mul b) ∙ add-zero 𝟘))
-
-    pub non_unital_non_assoc_semiring-right_distrib :
-        (a b c : WithBot α) → (a + b) * c ≐ a * c + b * c
-    unfolding Option.map₂ WithBot map₂ some
-    non_unital_non_assoc_semiring-right_distrib a b c = in_eq (
-        rec_bot_coe {C = λ c. (a + b) * c ≡ a * c + b * c}
-          (by_em (a ≡ 𝟘) (λ ha. rw (ha, zero-add b, zero-mul, zero-add) refl)
-            λ ha. rw (mul-bot λ e. ha (s0 a b e), mul-bot ha) refl)
-          (λ d.
-            by_em (d ≡ 𝟘) (λ hd. g (↑⊥ d) (coe-eq-zero.1 hd))
-              λ hd.
-                rw (mul-coe-eq-bind hd (a + b), mul-coe-eq-bind hd a, mul-coe-eq-bind hd b)
-                  (k d a b))
-          c)
-      where
-        g : (x : WithBot α) → x ≡ 𝟘 → (a + b) * x ≡ a * x + b * x
-        g x e =
-            subst (λ y. (a + b) * y ≡ a * y + b * y) (sym e)
-              (rw (mul-zero (a + b), mul-zero a, mul-zero b, add-zero 𝟘) refl)
-
-        P : WithBot α → Type 0
-        P none = Unit
-        P (mathlib.Prelude.Base.some _) = ⊥
-
-        z0 : ◌≡◌ {A = WithBot α} (mathlib.Prelude.Base.some 𝟘) 𝟘
-        z0 = coe-eq-zero.1 refl
-
-        s0 : (x y : WithBot α) → x + y ≡ 𝟘 → x ≡ 𝟘
-        s0 none y e = absurd (subst P (e ∙ sym z0) tt)
-        s0 (Root.some x) none e = absurd (subst P (e ∙ sym z0) tt)
-        s0 (Root.some x) (Root.some y) e = coe-eq-zero.1 (add-eq-zero.0 (coe-eq-zero.0 e)).0
-
-        k : (d : α) (x y : WithBot α)
-            → ◌≡◌ {A = WithBot α} (⇑ (Option.bind (⇓ (x + y)) λ e. Root.some (e * d))) (
-                ⇑ (Option.bind (⇓ x) λ e. Root.some (e * d))
-                + ⇑ (Option.bind (⇓ y) λ e. Root.some (e * d)))
-        k d none y = refl
-        k d (Root.some x) none = refl
-        k d (Root.some x) (Root.some y) = ap Root.some (add-mul x y d)
-
-    instance abbrev pub non_unital_non_assoc_semiring : NonUnitalNonAssocSemiring (WithBot α)
-    non_unital_non_assoc_semiring = record {
-      to_add_comm_monoid = add_comm_monoid;
-      to_mul = mul_zero_class.to_mul;
-      left_distrib' = non_unital_non_assoc_semiring-left_distrib;
-      right_distrib' = non_unital_non_assoc_semiring-right_distrib;
-      zero_mul' = mul_zero_class.zero_mul';
-      mul_zero' = mul_zero_class.mul_zero';
-    }
-
-pub from WithBot use non_unital_non_assoc_semiring as WithBot-non_unital_non_assoc_semiring
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    mod _ ⦃sα : NonUnitalNonAssocSemiring α⦄ ⦃ssα : Subsingleton (AddUnits α)⦄ where
-      pub non_unital_non_assoc_semiring-left_distrib :
-          (c a b : WithTop α) → c * (a + b) ≐ c * a + c * b
-      non_unital_non_assoc_semiring-left_distrib c a b =
-          rec_top_coe {C = λ c. c * (a + b) ≐ c * a + c * b}
-            (by_em (a ≡ 𝟘)
-              (λ ha. in_eq (simp (ha, zero-add {M = WithTop α}, mul-zero {M₀ = WithTop α})))
-              λ ha.
-                by_em (b ≡ 𝟘)
-                  (λ hb. in_eq (simp (hb, add-zero {M = WithTop α}, mul-zero {M₀ = WithTop α})))
-                  λ hb. in_eq (simp (top-mul (nz a b ha), top-mul ha, top-mul hb, add-top)))
-            (λ z.
-              by_em (z ≡ 𝟘)
-                (λ hz.
-                  in_eq (simp (hz, coe-zero, zero-mul {M₀ = WithTop α}, add-zero {M = WithTop α})))
-                λ hz. in_eq (co hz a b))
-            c
-        where
-          nz : (p q : WithTop α) → p ≢ 𝟘 → p + q ≢ 𝟘
-          nz p q =
-              rec_top_coe {C = λ p. p ≢ 𝟘 → p + q ≢ 𝟘} (λ _ e. top-ne-zero (rw top-add at e))
-                (λ x hx.
-                  rec_top_coe {C = λ q. ↑⊤ x + q ≢ 𝟘} (λ e. top-ne-zero (rw add-top at e))
-                    (λ y e.
-                      hx (rw ((add-eq-zero.0 (coe-eq-zero.0 (rw (← coe-add) at e))).0) coe-zero))
-                    q)
-                p
-
-          co : {z : α} → z ≢ 𝟘 → (p q : WithTop α) → ↑⊤ z * (p + q) ≡ ↑⊤ z * p + ↑⊤ z * q
-          co {z} hz p q =
-              let h : ↑⊤ z ≢ 𝟘 = λ e. hz (coe-eq-zero.0 e) in
-              rec_top_coe {C = λ p. ↑⊤ z * (p + q) ≡ ↑⊤ z * p + ↑⊤ z * q}
-                (simp (top-add, mul-top h))
-                (λ x.
-                  rec_top_coe {C = λ q. ↑⊤ z * (↑⊤ x + q) ≡ ↑⊤ z * ↑⊤ x + ↑⊤ z * q}
-                    (simp (add-top, mul-top h))
-                    (λ y. rw (← coe-add, ← coe-mul, ← coe-mul, ← coe-mul, ← coe-add, mul-add z x y))
-                    q)
-                p
-
-      pub non_unital_non_assoc_semiring-right_distrib :
-          (a b c : WithTop α) → (a + b) * c ≐ a * c + b * c
-      unfolding Option.map₂ WithTop map₂ some
-      non_unital_non_assoc_semiring-right_distrib a b c = in_eq (
-          rec_top_coe {C = λ x. (a + b) * x ≡ a * x + b * x}
-            (by_em (a ≡ 𝟘) (λ ha. rw (ha, zero-add b, zero-mul, zero-add) refl)
-              λ ha. rw (mul-top (nz a b ha), mul-top ha) refl)
-            (λ z.
-              by_em (z ≡ 𝟘) (λ hz. g (coe-eq-zero.1 hz))
-                λ hz.
-                  mul-coe-eq-bind hz (a + b)
-                  ∙ k z a b
-                  ∙ sym (ap₂ ◌+◌ (mul-coe-eq-bind hz a) (mul-coe-eq-bind hz b)))
-            c)
-        where
-          isb : WithTop α → Type 0
-          isb none = Unit
-          isb (mathlib.Prelude.Base.some z) = ⊥
-
-          vl : WithTop α → α
-          vl none = 𝟘
-          vl (mathlib.Prelude.Base.some z) = z
-
-          nz : (p q : WithTop α) → ¬ (p ≡ 𝟘) → ¬ (p + q ≡ 𝟘)
-          nz none q h e = h e
-          nz (mathlib.Prelude.Base.some x) none h e = subst isb e tt
-          nz (mathlib.Prelude.Base.some x) (mathlib.Prelude.Base.some y) h e =
-              let e' : x + y ≡ 𝟘 = ap vl e in h (ap mathlib.Prelude.Base.some (add-eq-zero.0 e').0)
-
-          k : (d : α) (x y : WithTop α)
-              → ◌≡◌ {A = WithTop α} (⇑ (Option.bind (⇓ (x + y)) λ e. Root.some (e * d))) (
-                  ⇑ (Option.bind (⇓ x) λ e. Root.some (e * d))
-                  + ⇑ (Option.bind (⇓ y) λ e. Root.some (e * d)))
-          k d none y = refl
-          k d (Root.some x) none = refl
-          k d (Root.some x) (Root.some y) = ap Root.some (add-mul x y d)
-
-          g : {x : WithTop α} → x ≡ 𝟘 → (a + b) * x ≡ a * x + b * x
-          g e =
-              subst (λ y. (a + b) * y ≡ a * y + b * y) (sym e)
-                (mul-zero (a + b) ∙ sym (ap₂ ◌+◌ (mul-zero a) (mul-zero b) ∙ add-zero 𝟘))
-
-      instance abbrev pub non_unital_non_assoc_semiring : NonUnitalNonAssocSemiring (WithTop α)
-      non_unital_non_assoc_semiring = record {
-        to_add_comm_monoid = add_comm_monoid;
-        to_mul = (mul_zero_class {α = α}).to_mul;
-        left_distrib' = non_unital_non_assoc_semiring-left_distrib;
-        right_distrib' = non_unital_non_assoc_semiring-right_distrib;
-        zero_mul' = (mul_zero_class {α = α}).zero_mul';
-        mul_zero' = (mul_zero_class {α = α}).mul_zero';
-      }
-
-    instance abbrev pub non_assoc_semiring :
-        ⦃sα : NonAssocSemiring α⦄ ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃ntα : Nontrivial α⦄
-        → NonAssocSemiring (WithTop α)
-    non_assoc_semiring = record {
-      to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring;
-      to_one = (mul_zero_one_class {α = α}).to_one;
-      one_mul' = (mul_zero_one_class {α = α}).one_mul';
-      mul_one' = (mul_zero_one_class {α = α}).mul_one';
-      to_nat_cast = (add_comm_monoid_with_one {α = α}).to_nat_cast;
-      nat_cast_zero' = (add_comm_monoid_with_one {α = α}).nat_cast_zero';
-      nat_cast_succ' = (add_comm_monoid_with_one {α = α}).nat_cast_succ';
-    }
-
-pub from WithTop use
-    non_unital_non_assoc_semiring as WithTop-non_unital_non_assoc_semiring,
-    non_assoc_semiring as WithTop-non_assoc_semiring
-
-pub mod WithBot where
-  instance abbrev pub non_assoc_semiring {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : NonAssocSemiring α⦄
-      ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃ntα : Nontrivial α⦄
-      → NonAssocSemiring (WithBot α)
-  non_assoc_semiring {α} = record {
-    to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring;
-    to_one = (mul_zero_one_class {α = α}).to_one;
-    one_mul' = (mul_zero_one_class {α = α}).one_mul';
-    mul_one' = (mul_zero_one_class {α = α}).mul_one';
-    to_nat_cast = (add_comm_monoid_with_one {α = α}).to_nat_cast;
-    nat_cast_zero' = (add_comm_monoid_with_one {α = α}).nat_cast_zero';
-    nat_cast_succ' = (add_comm_monoid_with_one {α = α}).nat_cast_succ';
-  }
-
-pub from WithBot use non_assoc_semiring as WithBot-non_assoc_semiring
-
-pub mod WithTop where
-  instance abbrev pub non_unital_semiring {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : NonUnitalSemiring α⦄
-      ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃nzdα : NoZeroDivisors α⦄
-      → NonUnitalSemiring (WithTop α)
-  non_unital_semiring {α} = record {
-    to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring;
-    mul_assoc' = (semigroup_with_zero {α = α}).mul_assoc';
-  }
-
-pub from WithTop use non_unital_semiring as WithTop-non_unital_semiring
-
-pub mod WithBot where
-  instance abbrev pub non_unital_semiring {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : NonUnitalSemiring α⦄
-      ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃nzdα : NoZeroDivisors α⦄
-      → NonUnitalSemiring (WithBot α)
-  non_unital_semiring = record {
-    to_non_unital_non_assoc_semiring = non_unital_non_assoc_semiring;
-    mul_assoc' = semigroup_with_zero.mul_assoc';
-  }
-
-pub from WithBot use non_unital_semiring as WithBot-non_unital_semiring
-
-pub mod WithTop where
-  instance abbrev pub semiring {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : Semiring α⦄
-      ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄
-      → Semiring (WithTop α)
-  semiring {α} = record {
-    to_add_comm_monoid = add_comm_monoid;
-    to_monoid = (monoid_with_zero {α = α}).to_monoid;
-    zero_mul' = (monoid_with_zero {α = α}).zero_mul';
-    mul_zero' = (monoid_with_zero {α = α}).mul_zero';
-    left_distrib' = (non_unital_semiring {α = α}).left_distrib';
-    right_distrib' = (non_unital_semiring {α = α}).right_distrib';
-    to_nat_cast = (non_assoc_semiring {α = α}).to_nat_cast;
-    nat_cast_zero' = (non_assoc_semiring {α = α}).nat_cast_zero';
-    nat_cast_succ' = (non_assoc_semiring {α = α}).nat_cast_succ';
-  }
-
-pub from WithTop use semiring as WithTop-semiring
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    instance abbrev pub semiring :
-        ⦃sα : Semiring α⦄ ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃nzdα : NoZeroDivisors α⦄
-        ⦃ntα : Nontrivial α⦄
-        → Semiring (WithBot α)
-    semiring = record {
-      to_add_comm_monoid = add_comm_monoid;
-      to_monoid = (monoid_with_zero {α = α}).to_monoid;
-      zero_mul' = (monoid_with_zero {α = α}).zero_mul';
-      mul_zero' = (monoid_with_zero {α = α}).mul_zero';
-      left_distrib' = (non_unital_semiring {α = α}).left_distrib';
-      right_distrib' = (non_unital_semiring {α = α}).right_distrib';
-      to_nat_cast = (non_assoc_semiring {α = α}).to_nat_cast;
-      nat_cast_zero' = (non_assoc_semiring {α = α}).nat_cast_zero';
-      nat_cast_succ' = (non_assoc_semiring {α = α}).nat_cast_succ';
-    }
-
-    instance abbrev pub comm_semiring :
-        ⦃sα : CommSemiring α⦄ ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃nzdα : NoZeroDivisors α⦄
-        ⦃ntα : Nontrivial α⦄
-        → CommSemiring (WithBot α)
-    comm_semiring = record { to_semiring = semiring; mul_comm' = comm_monoid_with_zero.mul_comm' }
-
-pub from WithBot use semiring as WithBot-semiring, comm_semiring as WithBot-comm_semiring
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : CommSemiring α⦄ where
-    instance abbrev pub comm_semiring :
-        ⦃ssα : Subsingleton (AddUnits α)⦄ ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄
-        → CommSemiring (WithTop α)
-    comm_semiring = record {
-      to_semiring = semiring;
-      mul_comm' = (comm_monoid_with_zero {α = α}).mul_comm';
-    }
-
-    instance pub is_ordered_ring :
-        ⦃oα : PartialOrder α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃nzdα : NoZeroDivisors α⦄
-        ⦃ntα : Nontrivial α⦄
-        → IsOrderedRing (WithTop α) ⦃sR = semiring ⦃ssα = Unique.subsingleton⦄⦄
-    is_ordered_ring =
-        let instance icoaα = Unique.subsingleton {α = AddUnits α} in
-        CanonicallyOrderedAdd.to_is_ordered_ring
-
-pub from WithTop use
-    comm_semiring as WithTop-comm_semiring, is_ordered_ring as WithTop-is_ordered_ring
-
-pub mod RingHom where
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃sR : NonAssocSemiring R⦄
-      ⦃oR : PartialOrder R⦄ ⦃coaR : CanonicallyOrderedAdd R⦄ ⦃dR : DecidableEq R⦄
-      ⦃ntR : Nontrivial R⦄ ⦃sS : NonAssocSemiring S⦄ ⦃oS : PartialOrder S⦄
-      ⦃coaS : CanonicallyOrderedAdd S⦄ ⦃dS : DecidableEq S⦄ ⦃ntS : Nontrivial S⦄ (f : R →+* S)
-      (hf : Injective ⟦ f ⟧) where
-    -- A version of `WithTop.map` for `RingHom`s.
-    unfoldable pub with_top_map :
-        let instance i = Unique.subsingleton {α = AddUnits R} in
-        let instance j = Unique.subsingleton {α = AddUnits S} in WithTop R →+* WithTop S
-    unfolding AddMonoidHom.with_top_map DFunLike.coe MonoidWithZeroHom.with_top_map
-    with_top_map =
-        let m = MonoidWithZeroHom.with_top_map (to_monoid_with_zero_hom f) hf in
-        record {
-          to_monoid_hom = record {
-            to_one_hom = record {
-              to_fun = m.to_fun;
-              map_one'' = in_eq (MonoidWithZeroHom.map-one' m);
-            };
-            map_mul'' = recode (MonoidWithZeroHom.map-mul' m);
-          };
-          map_zero'' = in_eq (ZeroHom.map-zero' m.to_zero_hom);
-          map_add'' =
-              recode (AddMonoidHom.map-add' (AddMonoidHom.with_top_map (to_add_monoid_hom f)));
-        }
-
-    pub with_top_map_apply :
-        ⟦ with_top_map ⟧
-        ≡ (MonoidWithZeroHom.with_top_map
-            (to_monoid_with_zero_hom f)
-            unfold DFunLike.coe in hf).to_fun
-    unfolding DFunLike.coe MonoidWithZeroHom.with_top_map with_top_map
-    with_top_map_apply = refl
-
-    -- A version of `WithBot.map` for `RingHom`s.
-    unfoldable pub with_bot_map :
-        let instance i = Unique.subsingleton {α = AddUnits R} in
-        let instance j = Unique.subsingleton {α = AddUnits S} in WithBot R →+* WithBot S
-    unfolding AddMonoidHom.with_top_map DFunLike.coe MonoidWithZeroHom.with_bot_map WithBot.map
-        WithBot.map₂ WithBot.some WithTop.map WithTop.map₂ WithTop.some
-    with_bot_map =
-        let m = MonoidWithZeroHom.with_bot_map (to_monoid_with_zero_hom f) hf in
-        record {
-          to_monoid_hom = record {
-            to_one_hom = record {
-              to_fun = m.to_fun;
-              map_one'' = in_eq (MonoidWithZeroHom.map-one' m);
-            };
-            map_mul'' = λ x y. in_eq (MonoidWithZeroHom.map-mul' m x y);
-          };
-          map_zero'' = in_eq (ZeroHom.map-zero' (MonoidWithZeroHom.to_zero_hom m));
-          map_add'' =
-              recode (AddMonoidHom.map-add' (AddMonoidHom.with_top_map (to_add_monoid_hom f)));
-        }
-
-    pub with_bot_map_apply :
-        ⟦ with_bot_map ⟧
-        ≡ (MonoidWithZeroHom.with_bot_map
-            (to_monoid_with_zero_hom f)
-            unfold DFunLike.coe in hf).to_fun
-    unfolding DFunLike.coe MonoidWithZeroHom.with_bot_map with_bot_map
-    with_bot_map_apply = refl
-
-pub mod WithTop where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ ⦃sα : CommSemiring α⦄
-      ⦃oα : PartialOrder α⦄ ⦃oα' : OrderBot α⦄ ⦃coaα : CanonicallyOrderedAdd α⦄
-      ⦃pmsmα : PosMulStrictMono α⦄ where
-    pub mul-lt-mul : {a₁ a₂ b₁ b₂ : WithTop α} (ha : a₁ < a₂) (hb : b₁ < b₂) → a₁ * b₁ < a₂ * b₂
-    unfolding some
-    mul-lt-mul {a₁} {a₂} {b₁} {b₂} ha hb = obtain (lf a₁ (ne_of_lt (lt-top_of_lt ha))) λ a h.
-        obtain (lf b₁ (ne_of_lt (lt-top_of_lt hb))) λ b k.
-          rw (← h, ← k)
-            let ha = rw (← h) at ha in
-              let hb = rw (← k) at hb in
-              or_elim (eq-or-ne a₂ ⊤)
-                (λ e.
-                  rw (e,
-                      top-mul {α = α} {b = _} (
-                        via (ne_of_gt (bot-lt_of_lt hb))
-                          (simp (the (bot-eq-zero {α = WithTop α})))))
-                    (coe-lt-top (a * b)))
-                λ e.
-                  or_elim (eq-or-ne b₂ ⊤)
-                    (λ f.
-                      rw (f,
-                          mul-top {α = α} {a = _} (
-                            via (ne_of_gt (bot-lt_of_lt ha))
-                              (simp (the (bot-eq-zero {α = WithTop α})))))
-                        (coe-lt-top (a * b)))
-                    λ f. obtain (lf a₂ e) λ c h. obtain (lf b₂ f) λ d k.
-                      rw (← h, ← k)
-                        let ha = rw (← h) at ha in
-                          let hb = rw (← k) at hb in
-                          coe-lt-coe.1 (
-                            CanonicallyOrderedAdd.mul-lt-mul_of_lt_of_lt (simp coe-lt-coe at ha)
-                              (simp coe-lt-coe at hb))
-      where
-        lf : (x : WithTop α) → x ≢ ⊤ → ∃ λ (y : α). ↑⊤ y ≡ x
-        lf x h = CanLift.prf {cond = ◌≢ᵖ ⊤} x (enc h)
-
-    pub pow_right_StrictMono : ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {n : ℕ}
-        → n ≢ 0
-        → StrictMono λ (a : WithTop α). a ^ n
-    pow_right_StrictMono {n = zero} h = absurd (h refl)
-    pow_right_StrictMono {n = suc m} h = go m
-      where
-        go : (k : ℕ) → StrictMono λ (a : WithTop α). a ^ suc k
-        go zero = StrictMono.fold λ x y hxy. rw (pow-one x, pow-one y) hxy
-        go (suc k) = StrictMono.fold λ x y hxy.
-            rw (pow-succ x (suc k), pow-succ y (suc k))
-              (mul-lt-mul (StrictMono.unfold (go k) x y hxy) hxy)
-
-    pub pow-lt-pow_left :
-        ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄ {a b : WithTop α} (hab : a < b) {n : ℕ}
-        (hn : n ≢ 0)
-        → a ^ n < b ^ n
-    unfolding StrictMonoᵖ
-    pow-lt-pow_left {a} {b} hab hn = pow_right_StrictMono hn ⬝ a ⬝ b ⬝ hab
-
-pub mod WithBot where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ where
-    mod _ ⦃mzα : MulZeroClass α⦄ ⦃oα : Preorder α⦄ where
-      instance pub pos_mul_mono : ⦃pmmα : PosMulMono α⦄ → PosMulMono (WithBot α)
-      pos_mul_mono = PosMulMono.mk go
-        where
-          gy : (y : α) → some y ≢ 𝟘 → 𝟘 ≤ y → (a b : WithBot α) → a ≤ b → some y * a ≤ some y * b
-          gy y ne hy a b h =
-              rec_bot_coe {C = λ a. a ≤ b → some y * a ≤ some y * b} (λ _. rw (mul-bot ne) bot-le)
-                (λ a' h.
-                  rec_bot_coe {C = λ b. some a' ≤ b → some y * some a' ≤ some y * b}
-                    (λ h. absurd (not-le_of_gt (bot-lt-coe a') h))
-                    (λ b' h.
-                      rw (← coe-mul, ← coe-mul)
-                        (coe-le-coe.1 (mul-le-mul_of_nonneg_left (coe-le-coe.0 h) hy)))
-                    b h)
-                a h
-
-          go : (x : WithBot α) → 𝟘 ≤ x → (a b : WithBot α) → a ≤ b → x * a ≤ x * b
-          go x hx a b h =
-              or_elim (eq-or-ne x 𝟘) (λ e. rw (e, zero-mul a, zero-mul b) (Std.le_refl 𝟘))
-                λ ne.
-                  rec_bot_coe {C = λ x. x ≢ 𝟘 → 𝟘 ≤ x → x * a ≤ x * b}
-                    (λ _ hx. absurd (not-le_of_gt (bot-lt-coe 𝟘) hx))
-                    (λ y ne hx. gy y ne (coe_nonneg.0 hx) a b h) x ne hx
-
-      instance pub mul_pos_mono : ⦃mpmα : MulPosMono α⦄ → MulPosMono (WithBot α)
-      mul_pos_mono = MulPosMono.mk go
-        where
-          gy : (y : α) → some y ≢ 𝟘 → 𝟘 ≤ y → (a b : WithBot α) → a ≤ b → a * some y ≤ b * some y
-          gy y ne hy a b h =
-              rec_bot_coe {C = λ a. a ≤ b → a * some y ≤ b * some y} (λ _. rw (bot-mul ne) bot-le)
-                (λ a' h.
-                  rec_bot_coe {C = λ b. some a' ≤ b → some a' * some y ≤ b * some y}
-                    (λ h. absurd (not-le_of_gt (bot-lt-coe a') h))
-                    (λ b' h.
-                      rw (← coe-mul, ← coe-mul)
-                        (coe-le-coe.1 (mul-le-mul_of_nonneg_right (coe-le-coe.0 h) hy)))
-                    b h)
-                a h
-
-          go : (x : WithBot α) → 𝟘 ≤ x → (a b : WithBot α) → a ≤ b → a * x ≤ b * x
-          go x hx a b h =
-              or_elim (eq-or-ne x 𝟘) (λ e. rw (e, mul-zero a, mul-zero b) (Std.le_refl 𝟘))
-                λ ne.
-                  rec_bot_coe {C = λ x. x ≢ 𝟘 → 𝟘 ≤ x → a * x ≤ b * x}
-                    (λ _ hx. absurd (not-le_of_gt (bot-lt-coe 𝟘) hx))
-                    (λ y ne hx. gy y ne (coe_nonneg.0 hx) a b h) x ne hx
-
-      instance pub pos_mul_strict_mono : ⦃pmsmα : PosMulStrictMono α⦄ → PosMulStrictMono (WithBot α)
-      unfolding some
-      pos_mul_strict_mono = PosMulStrictMono.mk λ x x₀ a b h.
-          obtain (CanLift.prf ⦃i = can_lift⦄ x (enc (ne-bot_of_gt x₀))) λ (x : α) h'.
-            rw (← h')
-              let x₀' = rw (← h') at x₀ in
-                rec_bot_coe {C = λ b. a < b → ↑⊥ x * a < ↑⊥ x * b} (λ h. absurd (not-lt-bot h))
-                  (λ a' h.
-                    rec_bot_coe {C = λ a''. a ≡ a'' → ↑⊥ x * a < ↑⊥ x * ↑⊥ a'}
-                      (λ h. rw (h, mul-bot (Ne.symm (ne_of_lt x₀'))) (bot-lt-coe (x * a')))
-                      (λ _ h₃.
-                        rw h₃
-                          let h₄ = rw h₃ at h in
-                            coe-lt-coe.1 (
-                              mul-lt-mul_of_pos_left (simp coe-lt-coe at h₄) (simp coe-pos at x₀')))
-                      a refl)
-                  b h
-
-      instance pub mul_pos_strict_mono : ⦃mpsmα : MulPosStrictMono α⦄ → MulPosStrictMono (WithBot α)
-      unfolding some
-      mul_pos_strict_mono = MulPosStrictMono.mk λ x x₀ a b h.
-          obtain (CanLift.prf ⦃i = can_lift⦄ x (enc (ne-bot_of_gt x₀))) λ (x : α) h'.
-            rw (← h')
-              let x₀' = rw (← h') at x₀ in
-                rec_bot_coe {C = λ b. a < b → a * ↑⊥ x < b * ↑⊥ x} (λ h. absurd (not-lt-bot h))
-                  (λ a' h.
-                    rec_bot_coe {C = λ a''. a ≡ a'' → a * ↑⊥ x < ↑⊥ a' * ↑⊥ x}
-                      (λ h. rw (h, bot-mul (Ne.symm (ne_of_lt x₀'))) (bot-lt-coe (a' * x)))
-                      (λ _ h₃.
-                        rw h₃
-                          let h₄ = rw h₃ at h in
-                            coe-lt-coe.1 (
-                              mul-lt-mul_of_pos_right (simp coe-lt-coe at h₄)
-                                (simp coe-pos at x₀')))
-                      a refl)
-                  b h
-
-      instance pub pos_mul_reflect_lt : ⦃pmrlα : PosMulReflectLt α⦄ → PosMulReflectLt (WithBot α)
-      unfolding Contravariantᵖ
-      pos_mul_reflect_lt =
-          PosMulReflectLt.mk ⦃to_contravariant_class = ContravariantClass.mk (enc go)⦄
-        where
-          k : (y : α) → 𝟘 ≤ y → ↑⊥ y ≢ 𝟘 → (a b : WithBot α) → ↑⊥ y * a < ↑⊥ y * b → a < b
-          k y hy ne a b =
-              rec_bot_coe {C = λ b. ↑⊥ y * a < ↑⊥ y * b → a < b}
-                (λ h. absurd (not-lt_of_ge bot-le (rw (mul-bot ne) at h)))
-                (λ c.
-                  rec_bot_coe {C = λ a. ↑⊥ y * a < ↑⊥ y * ↑⊥ c → a < ↑⊥ c} (λ _. bot-lt-coe c)
-                    (λ d h. coe-lt-coe.1 (
-                      lt_of_mul-lt-mul_left (coe-lt-coe.0 (rw (← coe-mul y d, ← coe-mul y c) at h))
-                        hy))
-                    a)
-                b
-
-          l : (z : WithBot α) → 𝟘 ≤ z → z ≢ 𝟘 → (a b : WithBot α) → z * a < z * b → a < b
-          l =
-              rec_bot_coe (λ hz. absurd (not-le_of_gt (bot-lt-coe 𝟘) hz))
-                λ y hz. k y (coe_nonneg.0 hz)
-
-          go : (x : Subtype λ x. 𝟘 ≤ᵖ x) (a b : WithBot α) → x.0 * a < x.0 * b → a < b
-          go x a b h =
-              let hx : 𝟘 ≤ x.0 = x.1 in
-              or_elim (eq-or-ne x.0 𝟘)
-                (λ e. absurd ((lt_self_iff_false _).0 (rw (e, zero-mul a, zero-mul b) at h)))
-                λ ne. l x.0 hx ne a b h
-
-      instance pub mul_pos_reflect_lt : ⦃mprlα : MulPosReflectLt α⦄ → MulPosReflectLt (WithBot α)
-      unfolding Contravariantᵖ
-      mul_pos_reflect_lt =
-          MulPosReflectLt.mk ⦃to_contravariant_class = ContravariantClass.mk (enc go)⦄
-        where
-          k : (y : α) → 𝟘 ≤ y → ↑⊥ y ≢ 𝟘 → (a b : WithBot α) → a * ↑⊥ y < b * ↑⊥ y → a < b
-          k y hy ne a b =
-              rec_bot_coe {C = λ b. a * ↑⊥ y < b * ↑⊥ y → a < b}
-                (λ h. absurd (not-lt_of_ge bot-le (simp (bot-mul ne) at h)))
-                (λ c.
-                  rec_bot_coe {C = λ a. a * ↑⊥ y < ↑⊥ c * ↑⊥ y → a < ↑⊥ c} (λ _. bot-lt-coe c)
-                    (λ d h. coe-lt-coe.1 (
-                      lt_of_mul-lt-mul_right
-                        (coe-lt-coe.0 (simp (← coe-mul d y, ← coe-mul c y) at h)) hy))
-                    a)
-                b
-
-          go : (x : Subtype λ x. 𝟘 ≤ᵖ x) (a b : WithBot α) → a * x.0 < b * x.0 → a < b
-          go x a b h =
-              let hx : 𝟘 ≤ x.0 = x.1 in
-              or_elim (eq-or-ne x.0 𝟘)
-                (λ e.
-                  let h' : a * 𝟘 < b * 𝟘 = subst (λ z. a * z < b * z) e h in
-                  absurd ((lt_self_iff_false _).0 (rw (mul-zero a, mul-zero b) at h')))
-                λ ne.
-                  let nb : x.0 ≢ ⊥ₒ = λ e. not-le_of_gt (bot-lt-coe 𝟘) (rw e at hx) in
-                  obtain (CanLift.prf ⦃i = can_lift⦄ x.0 (enc nb)) λ y ey.
-                    k y (coe_nonneg.0 (subst (λ z. 𝟘 ≤ z) (sym ey) hx))
-                      (subst (λ z. z ≢ 𝟘) (sym ey) ne) a b (subst (λ z. a * z < b * z) (sym ey) h)
-
-      instance pub pos_mul_reflect_le : ⦃pmrlα : PosMulReflectLe α⦄ → PosMulReflectLe (WithBot α)
-      unfolding some
-      pos_mul_reflect_le =
-          PosMulReflectLe.mk
-            ⦃to_contravariant_class = ContravariantClass.mk (
-              Contravariant.fold λ (x, x₀) a b h'.
-                obtain (CanLift.prf ⦃i = can_lift⦄ x (enc (ne-bot_of_gt x₀))) λ (x : α) h.
-                  let x₀' = rw (← h) at x₀ in
-                  let h₃ = rw (← h) at h' in
-                  rec_bot_coe {C = λ a'. a ≡ a' → a ≤ b} (λ h. rw h bot-le)
-                    (λ a h.
-                      rw h
-                        let h₅ = rw h at h₃ in
-                          rec_bot_coe {C = λ b. ↑⊥ x * ↑⊥ a ≤ ↑⊥ x * b → ↑⊥ a ≤ b}
-                            (λ h. absurd (
-                              not-le_of_gt (bot-lt-coe (x * a))
-                                (rw (mul-bot (Ne.symm (ne_of_lt x₀')), ← coe-mul) at h)))
-                            (λ a'' h.
-                              coe-le-coe.1 (
-                                le_of_mul-le-mul_left (simp coe-le-coe at h) (simp coe-pos at x₀')))
-                            b h₅)
-                    a refl)⦄
-
-      instance pub mul_pos_reflect_le : ⦃mprlα : MulPosReflectLe α⦄ → MulPosReflectLe (WithBot α)
-      unfolding Contravariantᵖ
-      mul_pos_reflect_le =
-          MulPosReflectLe.mk ⦃to_contravariant_class = ContravariantClass.mk (enc go)⦄
-        where
-          k : (y : α) → 𝟘 < y → ↑⊥ y ≢ 𝟘 → (a b : WithBot α) → a * ↑⊥ y ≤ b * ↑⊥ y → a ≤ b
-          k y hy ne a b =
-              rec_bot_coe {C = λ a. a * ↑⊥ y ≤ b * ↑⊥ y → a ≤ b} (λ _. bot-le)
-                (λ c.
-                  rec_bot_coe {C = λ b. ↑⊥ c * ↑⊥ y ≤ b * ↑⊥ y → ↑⊥ c ≤ b}
-                    (λ h.
-                      absurd
-                        (not-le_of_gt (bot-lt-coe (c * y)) (simp (bot-mul ne, ← coe-mul c y) at h)))
-                    (λ d h. coe-le-coe.1 (
-                      le_of_mul-le-mul_right
-                        (coe-le-coe.0 (simp (← coe-mul c y, ← coe-mul d y) at h)) hy))
-                    b)
-                a
-
-          go : (x : Subtype λ x. 𝟘 <ᵖ x) (a b : WithBot α) → a * x.0 ≤ b * x.0 → a ≤ b
-          go x a b h =
-              let hx : 𝟘 < x.0 = x.1 in
-              let nb : x.0 ≢ ⊥ₒ = ne-bot_of_gt hx in
-              obtain (CanLift.prf ⦃i = can_lift⦄ x.0 (enc nb)) λ y ey.
-                let hy : 𝟘 < ↑⊥ y = simp (← ey) at hx in
-                k y (coe-pos.0 hy) (ne_of_gt hy) a b (grind only (ey, h))
-
-    instance pub is_ordered_ring :
-        ⦃sα : CommSemiring α⦄ ⦃oα : PartialOrder α⦄ ⦃orα : IsOrderedRing α⦄
-        ⦃coaα : CanonicallyOrderedAdd α⦄ ⦃nzdα : NoZeroDivisors α⦄ ⦃ntα : Nontrivial α⦄
-        → IsOrderedRing (WithBot α) ⦃sR = semiring ⦃ssα = Unique.subsingleton⦄⦄
-    is_ordered_ring = IsOrderedRing.mk ⦃sR = _⦄
-
-pub from WithBot use
-    pos_mul_mono as WithBot-pos_mul_mono, mul_pos_mono as WithBot-mul_pos_mono,
-    pos_mul_strict_mono as WithBot-pos_mul_strict_mono,
-    mul_pos_strict_mono as WithBot-mul_pos_strict_mono,
-    pos_mul_reflect_lt as WithBot-pos_mul_reflect_lt,
-    mul_pos_reflect_lt as WithBot-mul_pos_reflect_lt,
-    pos_mul_reflect_le as WithBot-pos_mul_reflect_le,
-    mul_pos_reflect_le as WithBot-mul_pos_reflect_le, is_ordered_ring as WithBot-is_ordered_ring
-
--- ── rulesets
-pub ruleset simps = (WithTop.top-mul, WithTop.mul-top, WithTop.coe-mul, WithBot.bot-mul,
-    WithBot.mul-bot, WithTop.top-pow, WithTop.pow-eq-top_iff, WithBot.coe-mul, WithBot.bot-pow,
-    WithBot.pow-eq-bot_iff, WithBot.bot-lt-pow_iff, MonoidWithZeroHom.with_top_map_apply,
-    RingHom.with_top_map_apply, WithBot.coe-pow, WithTop.pow-lt-top_iff, WithTop.untop_d-zero-mul,
-    WithBot.unbot_d-zero-mul, RingHom.with_bot_map_apply, WithTop.coe-pow, WithBot.bot-mul-bot,
-    WithTop.top-mul-top, MonoidWithZeroHom.with_bot_map_apply)
-
-pub ruleset gcongr = (WithTop.mul-lt-mul, WithTop.pow-lt-pow_left)

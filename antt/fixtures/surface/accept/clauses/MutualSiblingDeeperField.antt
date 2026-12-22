@@ -1,23 +1,23 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- `sF f2` is a sibling's call on a field of `sT`'s SECOND argument. `sT`'s recursion variable is that second argument, from which the call descends
--- to `sF`'s first (matches §11.9.2). The clause computes what it says: `sT (node a f) (fcons t2 f2)` converts with `sF f2` at open arguments. Guards against a refusal with `NotStructural`.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc  : ℕ → ℕ
 
-mutual
-  data Tree (A : Type 0) : Type 0 where
+
+    fcons : Tree A → Forest A → Forest A
+    fnil  : Forest A
     node : A → Forest A → Tree A
   data Forest (A : Type 0) : Type 0 where
-    fnil  : Forest A
-    fcons : Tree A → Forest A → Forest A
-
-abbrev mutual
-  sT : {A : Type 0} → Tree A → Forest A → ℕ
-  sT (node a f) fnil          = zero
-  sT (node a f) (fcons t2 f2) = sF f2
+  data Tree (A : Type 0) : Type 0 where
+  sF (fcons t f) = suc (suc (sF f))
   sF : {A : Type 0} → Forest A → ℕ
   sF fnil        = suc zero
-  sF (fcons t f) = suc (suc (sF f))
+  sT (node a f) (fcons t2 f2) = sF f2
+  sT (node a f) fnil          = zero
+  sT : {A : Type 0} → Tree A → Forest A → ℕ
+  suc  : ℕ → ℕ
+  zero : ℕ
+-- `sF f2` is a sibling's call on a field of `sT`'s SECOND argument. `sT`'s recursion variable is that second argument, from which the call descends
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+-- to `sF`'s first (matches §11.9.2). The clause computes what it says: `sT (node a f) (fcons t2 f2)` converts with `sF f2` at open arguments. Guards against a refusal with `NotStructural`.
+abbrev mutual
+data ℕ : Type 0 where
+mutual

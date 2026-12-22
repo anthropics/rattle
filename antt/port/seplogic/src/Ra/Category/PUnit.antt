@@ -1,28 +1,28 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+      bind-some {α = Unit} tt (λ (ab : Unit). op ab c)
+      ∙ sym (bind-some {α = Unit} tt λ (bc : Unit). op a bc);
+  is_set = prop→set Unit-prop;
+  op_assoc = λ a b c.
+  op_comm = λ a b. refl;
+-- Copyright 2026 Anthropic PBC
 -- seplogic.Ra.Category's `PUnit`: the names of that namespace, written `PUnit.op`, `PUnit.inst_pcs`.
-use collections.Part
+-- SPDX-License-Identifier: Apache-2.0
 from collections.Part use Part, bind-some
 from seplogic.Ra.Basic use IsRa, of_core_id
 from seplogic.Ra.Pcs use IsPcs
 from std.HLevel use Unit-prop, prop→set
 from std.Path use refl, sym, ◌∙◌
-mod PUnit {ℓ} where
-
-unfoldable pub op : Unit {ℓ} → Unit {ℓ} → Part {ℓ, ℓ} Unit
-op u v = Part.some tt
-
-pub inst_pcs : IsPcs (Unit {ℓ}) op
-unfolding op
 inst_pcs = record {
-  is_set = prop→set Unit-prop;
-  op_comm = λ a b. refl;
-  op_assoc = λ a b c.
-      bind-some {α = Unit} tt (λ (ab : Unit). op ab c)
-      ∙ sym (bind-some {α = Unit} tt λ (bc : Unit). op a bc);
-}
-
-pub inst_ra : IsRa (Unit {ℓ}) op
-unfolding op
 inst_ra = of_core_id op inst_pcs λ u. (tt, Unit-prop tt u)
+mod PUnit {ℓ} where
+op u v = Part.some tt
+pub inst_pcs : IsPcs (Unit {ℓ}) op
+pub inst_ra : IsRa (Unit {ℓ}) op
+unfoldable pub op : Unit {ℓ} → Unit {ℓ} → Part {ℓ, ℓ} Unit
+unfolding op
+unfolding op
+use collections.Part
+}

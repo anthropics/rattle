@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `Scope`, codes from `o` to `s`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/scope.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `opened-and-lent` | `OpenedAndLent` | A host both opens and lends a name, or opens it twice. | `name: NamedItem` |
 | `opened-field-is-a-path` | `OpenedFieldIsAPath` | A host's `open` names a field by a path of no names or of several. `given`: the names in their canonical spellings, with dots between them. | `given: NamedItem` |
 | `opened-name-is-a-lent-variable` | `OpenedNameIsALentVariable` | The name that a host's `open` gives a field is that of a variable which the host lends, and which would hide it. | `name: NamedItem` |
@@ -64,3 +62,5 @@ Declared in `crates/antt-elab/src/matter/scope.rs`. What the columns are: `READM
 | `something-after-the-body-of-a-sigma-type` | `SomethingAfterTheBodyOfASigmaType` | Something follows the body of `(x : A) × …` in the same expression. The error's place is what follows. | none |
 | `syntax-brought-in-as-a-name` | `SyntaxAsAName` | The line asks for a name, and the module exports syntax of that spelling and no name. | `leaf: Box<Leaf>` |
 | `syntax-in-a-pattern` | `SyntaxInAPattern` | Syntax that a `use` line brought stands in a pattern. | `syntax: NamedItem` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

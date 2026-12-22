@@ -1,8 +1,30 @@
+
+
+
+
+
+
+      (each pointer it (is_below all pointer {a = it} found))
+      type_more more (ty_of (get_or plan.parts id other).ty) (each id other inside)
+    (count : ℕ) (old : List Candidate) (pointer : ℕ) (it : Candidate) {new : List Candidate}
+    by_test (eqb (pieces plan id) 0) (λ whole. rw whole tt) λ split. rw split tt
+    rw put (All-set (CandidateIn count) old pointer it h each)
+    subst (CandidateIn count) (or_is all pointer it {a = it} found)
+    → All (CandidateIn count) all
+    → All (CandidateIn count) new
+    → All (CandidateIn count) old
+    → CandidateIn count it
+    → CandidateIn count it
+    → get_elem? all pointer ≡ Some it
+    → new ≡ set old pointer it
+  parts_more plan each = λ id other inside.
+  pub parts_more : (plan : Table) → ArePartsIn count plan → ArePartsIn larger plan
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the pass holds and writes names only terms that the table has.
-
+candidate_put count old pointer it put h each =
+from native.Bool use eqb
+from native.List use get_elem?, get_or, set
 from Prim.Native.Nat use ℕ, ◌≤◌
 from Rattle.mir.specs.Meaning use ty_of
 from Rattle.mir_optimizer.specs.Lemmas.Bodies.Typing use type_more
@@ -17,34 +39,12 @@ from RattleLists.Cases use by_test
 from RattleLists.Elements use is_below, or_is
 from RattlePlans.Code use variant_code
 from RattlePlans.Plan use Plan, pieces
-from native.Bool use eqb
-from native.List use get_elem?, get_or, set
 from std.List use List
 from std.Option use some as Some
 from std.Path use subst, ◌≡◌
-
-mod _ {count larger : ℕ} (more : count ≤ larger) where
-  pub parts_more : (plan : Table) → ArePartsIn count plan → ArePartsIn larger plan
-  parts_more plan each = λ id other inside.
-      type_more more (ty_of (get_or plan.parts id other).ty) (each id other inside)
-
-pub candidate_put :
-    (count : ℕ) (old : List Candidate) (pointer : ℕ) (it : Candidate) {new : List Candidate}
-    → new ≡ set old pointer it
-    → CandidateIn count it
-    → All (CandidateIn count) old
-    → All (CandidateIn count) new
-candidate_put count old pointer it put h each =
-    rw put (All-set (CandidateIn count) old pointer it h each)
-
-pub item_in : (count : ℕ) (all : List Candidate) (pointer : ℕ) {it : Candidate}
-    → get_elem? all pointer ≡ Some it
-    → All (CandidateIn count) all
-    → CandidateIn count it
 item_in count all pointer {it} found each =
-    subst (CandidateIn count) (or_is all pointer it {a = it} found)
-      (each pointer it (is_below all pointer {a = it} found))
-
+mod _ {count larger : ℕ} (more : count ≤ larger) where
+pub candidate_put :
+pub item_in : (count : ℕ) (all : List Candidate) (pointer : ℕ) {it : Candidate}
 pub variant_code_in : (count : ℕ) (plan : Plan) (id : ℕ) → RvalueIn count (variant_code plan id)
 variant_code_in _ plan id =
-    by_test (eqb (pieces plan id) 0) (λ whole. rw whole tt) λ split. rw split tt

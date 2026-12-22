@@ -1,11 +1,11 @@
+
+
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- This doesn't check if the contract has one type for all lifetimes.
+from RattleDescriptions.Generics.ByLifetimes use ByLifetimes
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
-use Rattle.open_types.contracts as contracts
-from RattleDescriptions.Generics.ByLifetimes use ByLifetimes
-
--- This doesn't check if the contract has one type for all lifetimes.
-pub out_of {𝓁} : (contracts.leaves_open-contract {𝓁}).Generics → ByLifetimes {𝓁}
 out_of generics = generics.M-Out
+pub out_of {𝓁} : (contracts.leaves_open-contract {𝓁}).Generics → ByLifetimes {𝓁}
+use Rattle.open_types.contracts as contracts

@@ -1,8 +1,21 @@
+
+
+
+
+
+
+      is_well_formed (lang_of known keep.table) (typed known keep) false ≡ true
+      place_of
+  keep_is_lowered = refl
+  keep_is_well_formed = refl
+  keep_names_its_terms _ = refl
+  pub keep_is_lowered : lowering known keep ≡ some (mir right)
+  pub keep_is_well_formed :
+  pub keep_names_its_terms : (spare : Term) → lowering_with known keep [ spare ] ≡ some (mir right)
+  unfolding lowering_with listing reads visit number shows is_marker term_of node_at body_at
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The sample has the MIR that is written out, and is well formed.
-
 from Rattle.body.specs.Checking use is_well_formed
 from Rattle.body.specs.Meaning use body_at, place_of
 from Rattle.body.specs.Types use Term
@@ -16,17 +29,4 @@ from std.Bool use false, true
 from std.List use [], ◌∷◌
 from std.Option use some
 from std.Path use refl, ◌≡◌
-
 mod _ where
-  unfolding lowering_with listing reads visit number shows is_marker term_of node_at body_at
-      place_of
-
-  pub keep_names_its_terms : (spare : Term) → lowering_with known keep [ spare ] ≡ some (mir right)
-  keep_names_its_terms _ = refl
-
-  pub keep_is_lowered : lowering known keep ≡ some (mir right)
-  keep_is_lowered = refl
-
-  pub keep_is_well_formed :
-      is_well_formed (lang_of known keep.table) (typed known keep) false ≡ true
-  keep_is_well_formed = refl

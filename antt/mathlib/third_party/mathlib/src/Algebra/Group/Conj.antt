@@ -1,821 +1,821 @@
--- Copyright (c) 2018 Patrick Massot. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Patrick Massot, Chris Hughes, Michael Howes
--- Modified by Anthropic, 2026-12-13
---
--- # Conjugacy of group elements
---
--- See also `MulAut.conj` and `Quandle.Conj`.
 
-use mathlib.Algebra.Arithmetic.Int
-from mathlib.Algebra.Group.Basic use
-    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    add-neg-eq_iff_eq-add, mul-inv-eq_iff_eq-mul
-from mathlib.Algebra.Group.Defs use
-    AddGroup, AddGroup-to_add_cancel_monoid, AddGroup-to_sub_neg_monoid,
-    AddGroup-to_subtraction_monoid, Group, Group-to_cancel_monoid, Group-to_div_inv_monoid,
-    Group-to_division_monoid, add-neg_cancel, inv-mul_cancel, inv-mul_cancel_left, mul-inv_cancel,
-    neg-add_cancel, neg-add_cancel_left
-from mathlib.Algebra.Group.DivInvMonoid use
-    DivInvMonoid-to_monoid, DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class,
-    DivisionMonoid-to_involutive_inv, InvOneClass-to_inv, NegZeroClass-to_neg,
-    SubNegMonoid-to_add_monoid, SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionMonoid-to_involutive_neg, ZPow-to_pow, ZSMul-to_smul, inv-inv, mul-inv_rev,
-    nat_cast-zsmul, neg-add_rev, neg-neg, neg_succ-zsmul, zpow-nat_cast, zpow-neg_succ
-from mathlib.Algebra.Group.Hom.Defs use
-    AddMonoidHom-fun_like-coe, MonoidHom-fun_like-coe, ◌→*◌, ◌→+◌
-from mathlib.Algebra.Group.Monoid use
-    AddCancelMonoid-to_add_left_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddMonoid, AddMonoid-to_add_semigroup,
-    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
-    AddRightCancelMonoid-to_add_right_cancel_semigroup, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CancelMonoid-to_left_cancel_monoid,
-    CancelMonoid-to_right_cancel_monoid, CommMonoid, CommMonoid-to_comm_semigroup,
-    CommMonoid-to_monoid, LeftCancelMonoid-to_left_cancel_semigroup, Monoid,
-    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one,
-    MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, RightCancelMonoid-to_right_cancel_semigroup,
-    add-zero, mul-one, pow-succ, pow-zero, succ-nsmul, zero-nsmul
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
-    AddLeftCancelSemigroup-to_is_left_cancel_add, AddRightCancelSemigroup-to_is_right_cancel_add,
-    AddSemiconjBy, AddSemiconjByᵖ, CommMagma-to_mul, CommSemigroup-to_comm_magma,
-    LeftCancelSemigroup-to_is_left_cancel_mul, RightCancelSemigroup-to_is_right_cancel_mul,
-    SemiconjBy, SemiconjByᵖ, add_assoc, add_comm, add_left_injᵖ, add_right_injᵖ, mul_assoc,
-    mul_comm, mul_left_injᵖ, mul_right_injᵖ
-use mathlib.Algebra.Group.Units.Basic.IsAddUnit
-use mathlib.Algebra.Group.Units.Basic.IsUnit
-from mathlib.Algebra.Group.Units.Defs use
-    AddUnits, AddUnits-add_zero_class, AddUnits-computes, AddUnits-has_neg, Units-computes,
-    Units-has_inv, Units-mul_one_class, ◌ˣ
-from mathlib.Core.Core use
-    HasEquiv-Equivˢ⁰-encodes, Quotient, Quotient-coded, Quotient-decidable_eq, Quotient-unwrap-cast,
-    Setoid, has_equiv_of_setoid, imp_selfᵖ
-use mathlib.Core.Core.Setoid
-from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective, Surjectiveᵖ
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Core.Prelude use DecidableEq, DecidableRel, Inhabited, decide, id, ◌∘◌
-from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of, ｛◌｝ˢ
-use mathlib.Data.Set.Defs.Set
-from mathlib.Data.Set.Operations use ◌⁻¹'◌
-from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Function.Defs use Bijective
-use mathlib.Logic.Function.Defs.Bijective
-from mathlib.Prelude.Base use
-    Coded, El, El-reads, Mere, One, Unwrap, Wrap, Zero, ap, code_of, dec, dec_iff, enc_iff, eq_comm,
-    in_all, in_all₃, in_eq, in_ex, in_exists, in_refl, law, logicᵖ, obtain, of_true, out_eq, out_ex,
-    recode, refl, subst, suc, sym, zero, Ω, ℕ, ℤ, ↔_mpr, ⇓, ∃, ∃_reads, ∃ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
-    ◌^◌, ◌•◌, ◌⁻¹, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
-from std.Equiv use ◌≃◌
-use std.Logic.Iff
-pub mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-add
-mod AddSemiconjBy where
-  pub from mathlib.Algebra.Group.Semiconj.Defs.AddSemiconjBy use add_left, nsmul_right, zero_left
-  pub from mathlib.Algebra.Group.Semiconj.Units.AddSemiconjBy use AddUnits-neg_symm_left
-mod AddUnits where
-  pub from mathlib.Algebra.Group.Units.Defs.AddUnits use add-neg, is_add_unit
-  pub from mathlib.Algebra.Group.Units.Hom.AddUnits use coe-map, map
 
-mod Lean where
-  pub mod Equivalence where
-    pub from mathlib.Core.Core.Lean.Equivalence use mk
 
-pub mod MonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use map-mul
 
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use mk, sound
 
-mod Quotient where
-  pub from mathlib.Core.Core.Quotient use coded, decidable_eq, exact, induction_on, lift
-  pub from mathlib.Data.Quot.Quotient use lift-mk
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
 
-mod SemiconjBy where
-  pub from mathlib.Algebra.Group.Semiconj.Defs.SemiconjBy use mul_left, one_left, pow_right
-  pub from mathlib.Algebra.Group.Semiconj.Units.SemiconjBy use Units-inv_symm_left
 
-mod Units where
-  pub from mathlib.Algebra.Group.Units.Basic.Units use mul-inv-eq_iff_eq-mul
-  pub from mathlib.Algebra.Group.Units.Defs.Units use is_unit, mul-inv
-  pub from mathlib.Algebra.Group.Units.Hom.Units use coe-map, map
 
-unfoldable pub IsConjᵖ {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → α → (b : α) → Ω
-IsConjᵖ {α} a b = code_of (∃ λ (c : α ˣ). SemiconjBy c.val a b)
 
--- We say that `a` is conjugate to `b` if for some unit `c` we have `c * a * c ⁻¹ ≡ b`.
-abbrev pub IsConj {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → α → (b : α) → Type 0
-IsConj a b = El (IsConjᵖ a b)
 
-pub mod IsConj where
-  pub fold {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α}
-      (h : ∃ λ (c : α ˣ). SemiconjBy c.val a b)
-      → IsConj a b
-  unfolding IsConjᵖ
-  fold h = in_exists h
 
-  pub «unfold» {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α} (h : IsConj a b)
-      → ∃ λ (c : α ˣ). SemiconjBy c.val a b
-  unfolding IsConjᵖ
-  «unfold» h = out_ex h
 
-unfoldable pub IsAddConjᵖ {ℓ} : {α : Type ℓ} ⦃mα : AddMonoid α⦄ → α → (b : α) → Ω
-IsAddConjᵖ {α} a b = code_of (∃ λ (c : AddUnits α). AddSemiconjBy c.val a b)
 
--- We say that `a` is additively conjugate to `b` if for some additive unit `c` we
--- have `c + a + - c ≡ b`.
-abbrev pub IsAddConj {ℓ} : {α : Type ℓ} ⦃mα : AddMonoid α⦄ → α → (b : α) → Type 0
-IsAddConj a b = El (IsAddConjᵖ a b)
 
-pub mod IsAddConj where
-  pub fold {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α}
-      (h : ∃ λ (c : AddUnits α). AddSemiconjBy c.val a b)
-      → IsAddConj a b
-  unfolding IsAddConjᵖ
-  fold h = in_exists h
 
-  pub «unfold» {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α} (h : IsAddConj a b)
-      → ∃ λ (c : AddUnits α). AddSemiconjBy c.val a b
-  unfolding IsAddConjᵖ
-  «unfold» h = out_ex h
 
-pub mod IsConj where
-  pub refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α) → IsConj a a
-  unfolding IsConjᵖ
-  refl a = in_ex 𝟙 (SemiconjBy.one_left a)
 
-pub mod IsAddConj where
-  pub refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : α) → IsAddConj a a
-  unfolding IsAddConjᵖ
-  refl a = in_ex 𝟘 (AddSemiconjBy.zero_left a)
 
-pub mod IsConj where
-  pub symm {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α} → IsConj a b → IsConj b a
-  unfolding IsConjᵖ
-  symm h = obtain (out_ex h) λ c hc. in_ex (c ⁻¹) (SemiconjBy.Units-inv_symm_left {a = c} hc)
 
-pub mod IsAddConj where
-  pub symm {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α} → IsAddConj a b → IsAddConj b a
-  unfolding IsAddConjᵖ
-  symm h = obtain (out_ex h) λ c hc. in_ex (- c) (AddSemiconjBy.AddUnits-neg_symm_left {a = c} hc)
 
-pub mod IsConj where
-  pub comm {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {g h : α} → IsConj g h ↔ IsConj h g
-  comm = search symm
 
-pub mod IsAddConj where
-  pub comm {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {g h : α} → IsAddConj g h ↔ IsAddConj h g
-  comm = search symm
 
-pub mod IsConj where
-  pub trans {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b c : α} → IsConj a b → IsConj b c → IsConj a c
-  unfolding IsConjᵖ Units-computes
-  trans h₁ h₂ =
-      obtain (out_ex h₁)
-        λ c₁ hc₁. obtain (out_ex h₂) λ c₂ hc₂. in_ex (c₂ * c₁) (SemiconjBy.mul_left hc₂ hc₁)
 
-pub mod IsAddConj where
-  pub trans {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b c : α}
-      → IsAddConj a b
-      → IsAddConj b c
-      → IsAddConj a c
-  unfolding IsAddConjᵖ AddUnits-computes
-  trans h₁ h₂ =
-      obtain (out_ex h₁)
-        λ c₁ hc₁. obtain (out_ex h₂) λ c₂ hc₂. in_ex (c₂ + c₁) (AddSemiconjBy.add_left hc₂ hc₁)
 
-pub mod IsConj where
-  pub pow {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α} (n : ℕ)
-      → IsConj a b
-      → IsConj (a ^ n) (b ^ n)
-  unfolding IsConjᵖ
-  pow n h = obtain (out_ex h) λ c hc. in_ex c (SemiconjBy.pow_right hc n)
 
-pub mod IsAddConj where
-  pub nsmul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α} (n : ℕ)
-      → IsAddConj a b
-      → IsAddConj (n • a) (n • b)
-  unfolding IsAddConjᵖ
-  nsmul n h = obtain (out_ex h) λ c hc. in_ex c (AddSemiconjBy.nsmul_right hc n)
 
-pub mod IsConj where
-  pub iff_eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ {a b : α} → IsConj a b ↔ a ≡ b
-  unfolding IsConjᵖ SemiconjByᵖ
-  iff_eq {a} {b} =
-      (λ h. obtain (out_ex h) λ c hc.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              (X c))
+            (Quotient.decidable_eq (unwrap a) (unwrap b)).reflects_decide';
+            (Quotient.decidable_eq (unwrap a) (unwrap b)).reflects_decide';
+            (sym (rw (add-zero c.val) at (out_eq hc))),
+            (λ _ _ ab. in_eq (IsAddConj.add_conjugates_of-eq ab.out)) c)
+            enc_iff ⦃b = record { code = mk a ≡ᵖ mk c; enc = in_eq; dec = out_eq ⦃c = coded⦄ }⦄
+            inv = c ⁻¹;
+            inv_val' = in_eq (inv-mul_cancel c);
+            let instance imα' = IsAddConj.setoid α in
+            let instance imα' = IsConj.setoid α in
+            neg = - c;
+            neg_val' = in_eq (neg-add_cancel c);
+            unfold AddConjClasses in
+            unfold ConjClasses in
+            unfold Set add_conjugates_of ◌∈ᵖ◌ in Iff.rfl in
+            val = c;
+            val = c;
+            val_inv' = in_eq (mul-inv_cancel c);
+            val_neg' = in_eq (add-neg_cancel c);
+            λ x x' ab. in_eq (mk-eq-mk_iff_IsAddConj.1 (AddMonoidHom.map-IsAddConj f (dec ab)))))
+          (in_eq (add-neg-eq_iff_eq-add.0 hc)))
+          (in_eq (mul-inv-eq_iff_eq-mul.0 hc)))
+          (IsAddUnit.add-eq_right (AddUnits.is_add_unit c)).0
+          (IsUnit.mul-eq_right (Units.is_unit c)).0 (sym (rw (mul-one c.val) at (out_eq hc))),
+          (record {
+          (record {
+          (λ c.
+          b)
+          b)
+          in_all₃
           let e : a * c.val ≡ b * c.val = mul_comm a c.val ∙ out_eq hc in
-          sym (mul_assoc a c.val (c ⁻¹).val ∙ ap (λ z. a * z) (Units.mul-inv c) ∙ mul-one a)
-          ∙ (Units.mul-inv-eq_iff_eq-mul c).1 e,
-        λ h. subst (IsConj a) h (refl a))
-
-pub mod IsAddConj where
-  pub iff_eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ {a b : α} → IsAddConj a b ↔ a ≡ b
-  unfolding AddSemiconjByᵖ IsAddConjᵖ
-  iff_eq {a} {b} =
-      (λ h. obtain (out_ex h) λ c hc.
           let e : a + c.val ≡ b + c.val = add_comm a c.val ∙ out_eq hc in
+          let m : (a ∈ add_conjugates_of c) ↔ IsAddConj c a =
+          Quotient.lift-mk ⦃s = IsAddConj.setoid α⦄ add_conjugates_of
+          rw (e c) (Iff.trans m (Iff.trans (Iff.symm mk-eq-mk_iff_IsAddConj) eq_comm))
           sym (add_assoc a c.val (- c).val ∙ ap (λ z. a + z) (AddUnits.add-neg c) ∙ add-zero a)
-          ∙ ap (λ z. z + (- c).val) e
+          sym (mul_assoc a c.val (c ⁻¹).val ∙ ap (λ z. a * z) (Units.mul-inv c) ∙ mul-one a)
+          })
+          })
+          λ e. unfold Set in mk-eq-mk_iff_IsConj.0 (sym e))
+          ∙ (Units.mul-inv-eq_iff_eq-mul c).1 e,
+          ∙ add-zero b,
           ∙ add_assoc b c.val (- c).val
           ∙ ap (λ z. b + z) (AddUnits.add-neg c)
-          ∙ add-zero b,
-        λ h. subst (IsAddConj a) h (refl a))
-
-pub mod MonoidHom where
-  pub map-IsConj {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : Monoid α⦄ ⦃mβ : Monoid β⦄
-      (f : α →* β) {a b : α}
-      → IsConj a b
-      → IsConj (⟦ f ⟧ a) (⟦ f ⟧ b)
-  unfolding IsConjᵖ SemiconjByᵖ
-  map-IsConj f {a} {b} h = obtain (out_ex h) λ c hc.
-      in_ex (⟦ Units.map f ⟧ c)
-        (in_eq (rw (Units.coe-map f c, ← map-mul f c.val a, out_eq hc, map-mul f b c.val)))
-
-pub mod AddMonoidHom where
-  pub map-IsAddConj {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddMonoid α⦄ ⦃mβ : AddMonoid β⦄
-      (f : α →+ β) {a b : α}
-      → IsAddConj a b
-      → IsAddConj (⟦ f ⟧ a) (⟦ f ⟧ b)
-  unfolding AddSemiconjByᵖ IsAddConjᵖ
-  map-IsAddConj f {a} {b} h = obtain (out_ex h) λ c hc.
-      in_ex (⟦ AddUnits.map f ⟧ c)
-        (in_eq (rw (AddUnits.coe-map f c, ← map-add f c.val a, out_eq hc, map-add f b c.val)))
-
-pub mod IsAddConj where
-  pub zero_right {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α} → IsAddConj 𝟘 a ↔ a ≡ 𝟘
-  unfolding AddSemiconjByᵖ
-  zero_right =
-      (λ h. obtain («unfold» h) λ c hc.
-          (IsAddUnit.add-eq_right (AddUnits.is_add_unit c)).0
-            (sym (rw (add-zero c.val) at (out_eq hc))),
-        λ h. subst (IsAddConj 𝟘) (sym h) (refl 𝟘))
-
-pub mod IsConj where
-  pub one_right {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α} → IsConj 𝟙 a ↔ a ≡ 𝟙
-  unfolding IsConjᵖ SemiconjByᵖ
-  one_right =
-      (λ h. obtain (out_ex h) λ c hc.
-          (IsUnit.mul-eq_right (Units.is_unit c)).0 (sym (rw (mul-one c.val) at (out_eq hc))),
-        λ h. subst (IsConj 𝟙) (sym h) (refl 𝟙))
-
-pub mod IsAddConj where
-  pub zero_left {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α} → IsAddConj a 𝟘 ↔ a ≡ 𝟘
-  zero_left = Iff.trans (symm, symm) zero_right
-
-pub mod IsConj where
-  pub one_left {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α} → IsConj a 𝟙 ↔ a ≡ 𝟙
-  one_left = Iff.trans (symm, symm) one_right
-
-pub mod IsAddConj where
-  pub iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {a b : α}
-      → IsAddConj a b ↔ ∃ λ (c : α). c + a + - c ≡ b
-  unfolding AddSemiconjByᵖ IsAddConjᵖ
-  iff = (λ h. obtain (out_ex h) λ c hc. ∣ (c.val, add-neg-eq_iff_eq-add.1 (out_eq hc)) ∣₁,
-      λ h. obtain h λ c hc.
-        in_ex
-          (record {
-            val = c;
-            neg = - c;
-            val_neg' = in_eq (add-neg_cancel c);
-            neg_val' = in_eq (neg-add_cancel c);
-          })
-          (in_eq (add-neg-eq_iff_eq-add.0 hc)))
-
-pub mod IsConj where
-  pub iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {a b : α}
-      → IsConj a b ↔ ∃ λ (c : α). c * a * c ⁻¹ ≡ b
-  unfolding IsConjᵖ SemiconjByᵖ
-  iff = (λ h. obtain (out_ex h) λ c hc. ∣ (c.val, mul-inv-eq_iff_eq-mul.1 (out_eq hc)) ∣₁,
-      λ h. obtain h λ c hc.
-        in_ex
-          (record {
-            val = c;
-            inv = c ⁻¹;
-            val_inv' = in_eq (mul-inv_cancel c);
-            inv_val' = in_eq (inv-mul_cancel c);
-          })
-          (in_eq (mul-inv-eq_iff_eq-mul.0 hc)))
-
-pub add_conj-neg {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {a b : α} → - (b + a + - b) ≡ b + - a + - b
-add_conj-neg {α} = simp (neg-add_rev {G = α}, neg-neg {G = α}, add_assoc {G = α})
-
-pub conj-inv {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {a b : α} → (b * a * b ⁻¹) ⁻¹ ≡ b * a ⁻¹ * b ⁻¹
-conj-inv {α} = simp (mul-inv_rev {G = α}, inv-inv {G = α}, mul_assoc {G = α})
-
-pub add_conj-add {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {a b c : α}
-    → b + a + - b + (b + c + - b) ≡ b + (a + c) + - b
-add_conj-add {α} = simp (neg-add_cancel_left {G = α}, add_assoc {G = α})
-
-pub conj-mul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {a b c : α}
-    → b * a * b ⁻¹ * (b * c * b ⁻¹) ≡ b * (a * c) * b ⁻¹
-conj-mul {α} = simp (inv-mul_cancel_left {G = α}, mul_assoc {G = α})
-
-pub add_conj-nsmul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {i : ℕ} {a b : α}
-    → i • (a + b + - a) ≡ a + i • b + - a
-add_conj-nsmul {α} {i = zero} {a} {b} =
-    rw (zero-nsmul (a + b + (- a)), zero-nsmul b, add-zero a, add-neg_cancel {G = α} a)
-add_conj-nsmul {α} {i = suc i} {a} {b} =
-    rw (succ-nsmul (a + b + (- a)) i, succ-nsmul b i, add_conj-nsmul, add_conj-add {α = α})
-
-pub conj-pow {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {i : ℕ} {a b : α}
-    → (a * b * a ⁻¹) ^ i ≡ a * b ^ i * a ⁻¹
-conj-pow {α} {i = zero} {a} {b} =
-    rw (pow-zero (a * b * a ⁻¹), pow-zero b, mul-one a, mul-inv_cancel {G = α} a)
-conj-pow {α} {i = suc i} {a} {b} =
-    rw (pow-succ (a * b * a ⁻¹) i, pow-succ b i, conj-pow, conj-mul {α = α})
-
-pub add_conj-zsmul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {i : ℤ} {a b : α}
-    → i • (a + b + - a) ≡ a + i • b + - a
-add_conj-zsmul {α} {i} {a} {b} =
-    let h : (c : α) → - (a + c + - a) ≡ a + - c + - a =
-      λ c. rw (neg-add_rev (a + c) (- a), neg-neg a, neg-add_rev a c, add_assoc a (- c) (- a)) in
-    Int.cases_on {motive = λ z. z • (a + b + - a) ≡ a + z • b + - a} i
-      (λ n. rw (nat_cast-zsmul (a + b + - a) n, nat_cast-zsmul b n) add_conj-nsmul)
-      λ n. rw (neg_succ-zsmul (a + b + - a) n, neg_succ-zsmul b n, add_conj-nsmul) (h _)
-
-pub conj-zpow {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {i : ℤ} {a b : α}
-    → (a * b * a ⁻¹) ^ i ≡ a * b ^ i * a ⁻¹
-conj-zpow {α} {i} {a} {b} =
-    let h : (c : α) → (a * c * a ⁻¹) ⁻¹ ≡ a * c ⁻¹ * a ⁻¹ =
-      λ c. rw (mul-inv_rev (a * c) (a ⁻¹), mul-inv_rev a c, inv-inv a, mul_assoc a (c ⁻¹) (a ⁻¹)) in
-    Int.cases_on {motive = λ z. (a * b * a ⁻¹) ^ z ≡ a * b ^ z * a ⁻¹} i
-      (λ n. rw (zpow-nat_cast (a * b * a ⁻¹) n, zpow-nat_cast b n) conj-pow)
-      λ n. rw (zpow-neg_succ (a * b * a ⁻¹) n, zpow-neg_succ b n, conj-pow) (h _)
-
-pub conj-Injective {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {x : α} → Injective λ (g : α). x * g * x ⁻¹
-unfolding Injectiveᵖ
-conj-Injective = of_true (simp (mul_right_injᵖ, mul_left_injᵖ, imp_selfᵖ, logicᵖ))
-
-pub add_conj-Injective {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {x : α} → Injective λ (g : α). x + g + - x
-unfolding Injectiveᵖ
-add_conj-Injective = of_true (simp (imp_selfᵖ, add_right_injᵖ, add_left_injᵖ, logicᵖ))
-
-pub mod IsConj where
-  -- The setoid of the relation `IsConj` iff there is a unit `u` such that `u * x ≡ y * u`
-  abbrev pub setoid {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Setoid α
-  setoid α = record {
-    r = IsConjᵖ;
-    iseqv' = unfold law in Lean.Equivalence.mk refl (λ _ _. symm) λ _ _ _. trans;
-  }
-
-pub mod IsAddConj where
-  -- The setoid of the relation `IsAddConj` iff there
-  -- is an additive unit `u` such that `u + x ≡ y + u`
-  abbrev pub setoid {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Setoid α
-  setoid α = record {
-    r = IsAddConjᵖ;
-    iseqv' = unfold law in Lean.Equivalence.mk refl (λ _ _. symm) λ _ _ _. trans;
-  }
-
--- The quotient type of conjugacy classes of a group.
-unfoldable pub ConjClasses {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Type ℓ
-ConjClasses α = Quotient (IsConj.setoid α)
-
-pub mod ConjClasses where
-  instance unfoldable abbrev pub coded {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : Monoid α} → Coded (ConjClasses α ⦃mα = mα⦄)
-  unfolding ConjClasses
-  coded = Quotient.coded
-
-unfoldable pub from ConjClasses use coded as ConjClasses-coded
-
--- The quotient type of additive conjugacy classes of an additive group.
-unfoldable pub AddConjClasses {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Type ℓ
-AddConjClasses α = Quotient (IsAddConj.setoid α)
-
-pub mod AddConjClasses where
-  instance unfoldable abbrev pub coded {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : AddMonoid α} → Coded (AddConjClasses α ⦃mα = mα⦄)
-  unfolding AddConjClasses
-  coded = Quotient.coded
-
-unfoldable pub from AddConjClasses use coded as AddConjClasses-coded
-
-pub mod ConjClasses where
-  -- The canonical quotient map from a monoid `α` into the `ConjClasses` of `α`
-  unfoldable pub mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → α → ConjClasses α
-  unfolding ConjClasses
-  mk {α} a = Quotient.mk (IsConj.setoid α) a
-
-pub mod AddConjClasses where
-  -- The canonical quotient map from an additive monoid `α` into the
-  -- `AddConjClasses` of `α`
-  unfoldable pub mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → α → AddConjClasses α
-  unfolding AddConjClasses
-  mk {α} a = Quotient.mk (IsAddConj.setoid α) a
-
-pub mod ConjClasses where
-  unfoldable abbrev pub wrap {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : Monoid α} (x : Quotient (IsConj.setoid α ⦃mα = mα⦄))
-      → ConjClasses α ⦃mα = mα⦄
-  unfolding ConjClasses
-  wrap x = x
-
-  instance abbrev pub inhabited {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Inhabited (ConjClasses α)
-  inhabited {α} = record { default = wrap (Quotient.mk (IsConj.setoid α) 𝟙) }
-
-pub from ConjClasses use inhabited as ConjClasses-inhabited
-
-pub mod AddConjClasses where
-  unfoldable abbrev pub wrap {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : AddMonoid α} (x : Quotient (IsAddConj.setoid α ⦃mα = mα⦄))
-      → AddConjClasses α ⦃mα = mα⦄
-  unfolding AddConjClasses
-  wrap x = x
-
-  instance abbrev pub inhabited {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Inhabited (AddConjClasses α)
-  inhabited {α} = record { default = wrap (Quotient.mk (IsAddConj.setoid α) 𝟘) }
-
-pub from AddConjClasses use inhabited as AddConjClasses-inhabited
-
-pub mod ConjClasses where
-  pub mk-eq-mk_iff_IsConj {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α} → mk a ≡ mk b ↔ IsConj a b
-  unfolding ConjClasses mk Quotient Quotient.mk
-  mk-eq-mk_iff_IsConj {α} = (λ e. (Quotient.exact ⦃s = IsConj.setoid α⦄ e).out, Quot.sound)
-
-pub mod AddConjClasses where
-  pub mk-eq-mk_iff_IsAddConj {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α} → mk a ≡ mk b ↔ IsAddConj a b
-  unfolding AddConjClasses mk Quotient Quotient.mk
-  mk-eq-mk_iff_IsAddConj {α} = (λ e. (Quotient.exact ⦃s = IsAddConj.setoid α⦄ e).out, Quot.sound)
-
-  unfoldable abbrev pub unwrap {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : AddMonoid α} (x : AddConjClasses α ⦃mα = mα⦄)
-      → Quotient (IsAddConj.setoid α ⦃mα = mα⦄)
-  unfolding AddConjClasses
-  unwrap x = x
-
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
-    instance abbrev pub wrap-cast : Wrap (AddConjClasses α)
-    wrap-cast = record { Inner = Quotient (IsAddConj.setoid α); fn = wrap }
-
-    instance abbrev pub unwrap-cast : Unwrap (AddConjClasses α)
-    unwrap-cast = record { Inner = Quotient (IsAddConj.setoid α); fn = unwrap }
-
-  pub quotient-mk-eq-mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : α)
-      → Quotient.mk (IsAddConj.setoid α) a ≡ unwrap (mk a)
-  unfolding mk Quotient.mk
-  quotient-mk-eq-mk a = refl
-
-pub from AddConjClasses use
-    wrap-cast as AddConjClasses-wrap-cast, unwrap-cast as AddConjClasses-unwrap-cast
-
-pub mod ConjClasses where
-  unfoldable abbrev pub unwrap {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : Monoid α} (x : ConjClasses α ⦃mα = mα⦄)
-      → Quotient (IsConj.setoid α ⦃mα = mα⦄)
-  unfolding ConjClasses
-  unwrap x = x
-
-  pub quotient-mk-eq-mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α)
-      → Quotient.mk (IsConj.setoid α) a ≡ unwrap (mk a)
-  unfolding mk Quotient.mk
-  quotient-mk-eq-mk a = refl
-
-pub mod AddConjClasses where
-  pub quot-mk-eq-mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : α)
-      → let instance i = IsAddConj.setoid α in Quot.mk Setoid.rᵖ a ≡ ⇓ (unwrap (mk a))
-  unfolding mk Quotient.mk
-  quot-mk-eq-mk a = refl
-
-pub mod ConjClasses where
-  pub quot-mk-eq-mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α)
-      → let instance i = IsConj.setoid α in Quot.mk Setoid.rᵖ a ≡ ⇓ (unwrap (mk a))
-  unfolding mk Quotient.mk
-  quot-mk-eq-mk a = refl
-
-  pub forall_IsConj {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {p : ConjClasses α → Type κ}
-      ⦃mp : (a : ConjClasses α) → Mere (p a)⦄
-      → ((a : ConjClasses α) → p a) ↔ ((a : α) → p (mk a))
-  unfolding ConjClasses mk
-  forall_IsConj {p} = (λ h a. h _, λ h a. Quotient.induction_on {motive = p} a h)
-
-pub mod AddConjClasses where
-  pub forall_IsAddConj {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {p : AddConjClasses α → Type κ}
-      ⦃mp : (a : AddConjClasses α) → Mere (p a)⦄
-      → ((a : AddConjClasses α) → p a) ↔ ((a : α) → p (mk a))
-  unfolding AddConjClasses mk
-  forall_IsAddConj {p} = (λ h a. h _, λ h a. Quotient.induction_on {motive = p} a h)
-
-pub mod ConjClasses where
-  pub mk-Surjective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Surjective (mk {α = α})
-  unfolding Surjectiveᵖ
-  mk-Surjective = in_all (forall_IsConj.1 λ a. in_ex a in_refl)
-
-pub mod AddConjClasses where
-  pub mk-Surjective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Surjective (mk {α = α})
-  unfolding Surjectiveᵖ
-  mk-Surjective = in_all (forall_IsAddConj.1 λ a. in_ex a in_refl)
-
-  instance abbrev pub has_zero {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Zero (AddConjClasses α)
-  has_zero {α} = record { zero = wrap (Quotient.mk (IsAddConj.setoid α) 𝟘) }
-
-pub from AddConjClasses use has_zero as AddConjClasses-has_zero
-
-pub mod ConjClasses where
-  instance abbrev pub has_one {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → One (ConjClasses α)
-  has_one {α} = record { one = wrap (Quotient.mk (IsConj.setoid α) 𝟙) }
-
-  pub one-eq-mk-one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → 𝟙 {α = ConjClasses α} ≡ mk 𝟙
-  unfolding mk
-  one-eq-mk-one = refl
-
-pub from ConjClasses use has_one as ConjClasses-has_one
-
-pub mod AddConjClasses where
-  pub zero-eq-mk-zero {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → 𝟘 {α = AddConjClasses α} ≡ mk 𝟘
-  unfolding mk
-  zero-eq-mk-zero = refl
-
-pub mod ConjClasses where
-  pub exists_rep {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : ConjClasses α) → ∃ λ (a0 : α). mk a0 ≡ a
-  exists_rep a = Surjective.unfold mk-Surjective a
-
-pub mod AddConjClasses where
-  pub exists_rep {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddConjClasses α)
-      → ∃ λ (a0 : α). mk a0 ≡ a
-  exists_rep a = Surjective.unfold mk-Surjective a
-
-pub mod ConjClasses where
-  -- A `MonoidHom` maps conjugacy classes of one group to conjugacy classes of another.
-  unfoldable pub map {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : Monoid α⦄ ⦃mβ : Monoid β⦄
-      (f : α →* β)
-      → ConjClasses α
-      → ConjClasses β
-  unfolding ConjClasses
-  map f a =
-      Quotient.lift ⦃s = _⦄ (mk ∘ ⟦ f ⟧)
-        (λ _ _ ab. in_eq (↔_mpr mk-eq-mk_iff_IsConj (MonoidHom.map-IsConj f ab.out))) a
-
-pub mod AddConjClasses where
-  -- An `AddMonoidHom` maps additive conjugacy classes of one additive group to
-  -- additive conjugacy classes of another.
-  unfoldable pub map {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddMonoid α⦄ ⦃mβ : AddMonoid β⦄
-      (f : α →+ β)
-      → AddConjClasses α
-      → AddConjClasses β
-  unfolding AddConjClasses
-  map f a =
-      Quotient.lift ⦃s = _⦄ (mk ∘ ⟦ f ⟧)
+          ∙ ap (λ z. z + (- c).val) e
         (dec (
-          in_all₃
-            λ x x' ab. in_eq (mk-eq-mk_iff_IsAddConj.1 (AddMonoidHom.map-IsAddConj f (dec ab)))))
-        a
-
-pub mod ConjClasses where
-  pub map-Surjective {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : Monoid α⦄ ⦃mβ : Monoid β⦄
-      {f : α →* β} (hf : Surjective ⟦ f ⟧)
-      → Surjective (map f)
-  unfolding map mk Quotient.mk
-  map-Surjective hf = Surjective.fold ⦃cα = coded⦄ ⦃cβ = coded⦄ λ b.
-      obtain (Surjective.unfold ⦃cβ = coded⦄ mk-Surjective b)
-        λ c hc. obtain (Surjective.unfold hf c) λ a ha. ∣ (mk a, ap mk ha ∙ hc) ∣₁
-
-pub mod AddConjClasses where
-  pub map-Surjective {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddMonoid α⦄ ⦃mβ : AddMonoid β⦄
-      {f : α →+ β} (hf : Surjective ⟦ f ⟧)
-      → Surjective (map f)
-  map-Surjective hf = Surjective.fold λ b. obtain (Surjective.unfold mk-Surjective b) λ c hc.
-      obtain (Surjective.unfold hf c)
-        λ a ha. ∣ (mk a, (unfold map mk Quotient.mk in refl) ∙ ap mk ha ∙ hc) ∣₁
-
-  instance abbrev pub decidable_eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃inst : DecidableRel (IsAddConjᵖ {α = α})⦄
-      → DecidableEq (AddConjClasses α)
-  decidable_eq {α} =
-      let instance imα = IsAddConj.setoid α in
-      λ a b. record {
-        decide = decide (unwrap a ≡ᵖ unwrap b);
-        reflects_decide' =
-            unfold AddConjClasses in
-            let instance imα' = IsAddConj.setoid α in
-            (Quotient.decidable_eq (unwrap a) (unwrap b)).reflects_decide';
-      }
-
-pub from AddConjClasses use decidable_eq as AddConjClasses-decidable_eq
-
-pub mod ConjClasses where
-  instance abbrev pub decidable_eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃inst : DecidableRel (IsConjᵖ {α = α})⦄
-      → DecidableEq (ConjClasses α)
-  decidable_eq {α} =
-      let instance imα = IsConj.setoid α in
-      λ a b. record {
-        decide = decide (unwrap a ≡ᵖ unwrap b);
-        reflects_decide' =
-            unfold ConjClasses in
-            let instance imα' = IsConj.setoid α in
-            (Quotient.decidable_eq (unwrap a) (unwrap b)).reflects_decide';
-      }
-
-  pub mk-Injective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ → Injective (mk {α = α})
-  mk-Injective = Injective.fold λ a b e. IsConj.iff_eq.0 (mk-eq-mk_iff_IsConj.0 e)
-
-pub from ConjClasses use decidable_eq as ConjClasses-decidable_eq
-
-pub mod AddConjClasses where
-  pub mk-Injective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ → Injective (mk {α = α})
-  mk-Injective = Injective.fold λ a b e. IsAddConj.iff_eq.0 (mk-eq-mk_iff_IsAddConj.0 e)
-
-pub mod ConjClasses where
-  pub mk-Bijective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ → Bijective (mk {α = α})
-  mk-Bijective = Bijective.fold (mk-Injective, mk-Surjective)
-
-pub mod AddConjClasses where
-  pub mk-Bijective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ → Bijective (mk {α = α})
-  mk-Bijective = Bijective.fold (mk-Injective, mk-Surjective)
-
-pub mod ConjClasses where
-  -- The bijection between a `CommGroup` and its `ConjClasses`.
-  unfoldable pub mk_equiv {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ → α ≃ ConjClasses α
-  unfolding mk Quotient.mk
-  mk_equiv {α} ⦃mα⦄ =
-      let instance imα = IsConj.setoid α in
-      let g = Quotient.lift (id) λ x x'. recode (IsConj.iff_eq {a = x} {b = x'}).0 in
-      Equiv.mk ⦃cβ = coded {mα = mα.to_monoid}⦄ mk g (in_all λ a. in_refl)
-        (in_all λ c. (forall_IsConj {p = λ c. mk (g c) ≐ c}).1 (λ a. in_eq refl) c)
-
-pub mod AddConjClasses where
-  -- The bijection between an `AddCommGroup` and its `AddConjClasses`.
-  unfoldable pub mk_equiv {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ → α ≃ AddConjClasses α
-  unfolding mk Quotient.mk
-  mk_equiv {α} ⦃mα⦄ =
-      let instance imα = IsAddConj.setoid α in
-      let g = Quotient.lift (id) λ x x'. recode (IsAddConj.iff_eq {a = x} {b = x'}).0 in
-      Equiv.mk ⦃cβ = coded {mα = mα.to_add_monoid}⦄ mk g (in_all λ a. in_eq refl)
-        (in_all ((forall_IsAddConj {p = λ x. mk (g x) ≐ x}).1 λ a. in_eq refl))
-
--- Given an element `a`, `conjugates_of a` is the set of conjugates.
-unfoldable pub conjugates_of {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → α → Set α
-conjugates_of a = set_of λ b. IsConjᵖ a b
-
--- Given an element `a`, `add_conjugates_of a` is the set of additive conjugates.
-unfoldable pub add_conjugates_of {ℓ} : {α : Type ℓ} ⦃mα : AddMonoid α⦄ → α → Set α
-add_conjugates_of a = set_of λ b. IsAddConjᵖ a b
-
-pub mem-add_conjugates_of_self {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α} → a ∈ add_conjugates_of a
-unfolding IsAddConjᵖ Set.Unwrapᵖ add_conjugates_of ◌∈ᵖ◌
-mem-add_conjugates_of_self {a} = IsAddConj.refl a
-
-pub mem-conjugates_of_self {ℓ} :
-    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α} → a ∈ conjugates_of a
-unfolding IsConjᵖ Set.Unwrapᵖ conjugates_of ◌∈ᵖ◌
-mem-conjugates_of_self {a} = IsConj.refl a
-
-pub mod IsAddConj where
-  pub add_conjugates_of-eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α} (ab : IsAddConj a b)
-      → add_conjugates_of a ≡ add_conjugates_of b
-  unfolding IsAddConjᵖ Set.Unwrapᵖ add_conjugates_of ∃ᵖ ◌∈ᵖ◌
-  add_conjugates_of-eq ab = Set.ext λ x. (trans (symm ab), trans ab)
-
-pub mod IsConj where
-  pub conjugates_of-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α} (ab : IsConj a b)
-      → conjugates_of a ≡ conjugates_of b
-  unfolding IsConjᵖ Set.Unwrapᵖ conjugates_of ∃ᵖ ◌∈ᵖ◌
-  conjugates_of-eq ab = Set.ext λ x. (trans (symm ab), trans ab)
-
-pub mod IsAddConj where
-  pub iff_add_conjugates_of-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α}
-      → IsAddConj a b ↔ add_conjugates_of a ≡ add_conjugates_of b
-  unfolding IsAddConjᵖ Set.Unwrapᵖ add_conjugates_of ◌∈ᵖ◌
-  iff_add_conjugates_of-eq {b} =
-      (add_conjugates_of-eq, λ h. subst (λ s. b ∈ s) (sym h) mem-add_conjugates_of_self)
-
-pub mod IsConj where
-  pub iff_conjugates_of-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α}
-      → IsConj a b ↔ conjugates_of a ≡ conjugates_of b
-  unfolding IsConjᵖ Set.Unwrapᵖ conjugates_of ◌∈ᵖ◌
-  iff_conjugates_of-eq {b} =
-      (conjugates_of-eq, λ h. subst (λ s. b ∈ s) (sym h) mem-conjugates_of_self)
-
-pub mod ConjClasses where
-  -- Given a conjugacy class `a`, `carrier a` is the set it represents.
-  unfoldable pub carrier {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → ConjClasses α → Set α
-  unfolding ConjClasses
-  carrier a =
-      Quotient.lift ⦃s = _⦄ conjugates_of (λ _ _ ab. in_eq (IsConj.conjugates_of-eq ab.out)) a
-
-pub mod AddConjClasses where
-  -- Given an additive conjugacy class `a`, `carrier a` is the set it represents.
-  unfoldable pub carrier {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → AddConjClasses α → Set α
-  unfolding AddConjClasses
-  carrier a =
-      Quotient.lift ⦃s = _⦄ add_conjugates_of
-        (λ _ _ ab. in_eq (IsAddConj.add_conjugates_of-eq ab.out)) a
-
-  pub mem-carrier-mk {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α} → a ∈ carrier (mk a)
-  unfolding carrier mk IsAddConjᵖ Quotient.mk Set.Unwrapᵖ add_conjugates_of ∃ᵖ ◌∈ᵖ◌
-  mem-carrier-mk {a} = IsAddConj.refl a
-
-pub mod ConjClasses where
-  pub mem-carrier-mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α} → a ∈ carrier (mk a)
-  unfolding carrier mk IsConjᵖ Quotient.mk Set.Unwrapᵖ conjugates_of ∃ᵖ ◌∈ᵖ◌
-  mem-carrier-mk {a} = IsConj.refl a
-
-pub mod AddConjClasses where
-  pub mem-carrier_iff_mk-eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α} {b : AddConjClasses α}
-      → a ∈ carrier b ↔ mk a ≡ b
-  unfolding carrier
-  mem-carrier_iff_mk-eq {α} {a} {b} =
-      dec_iff (
         (forall_IsAddConj {p = λ b. El ((a ∈ᵖ carrier b) ↔ᵖ (mk a ≡ᵖ b))}).1 (λ c. enc_iff (hc c))
-          b)
-    where
+        (forall_IsConj {p = λ b. El (a ∈ᵖ carrier b ↔ᵖ mk a ≡ᵖ b)}).1
+        (in_all ((forall_IsAddConj {p = λ x. mk (g x) ≐ x}).1 λ a. in_eq refl))
+        (in_all λ c. (forall_IsConj {p = λ c. mk (g c) ≐ c}).1 (λ a. in_eq refl) c)
+        (in_eq (rw (AddUnits.coe-map f c, ← map-add f c.val a, out_eq hc, map-add f b c.val)))
+        (in_eq (rw (Units.coe-map f c, ← map-mul f c.val a, out_eq hc, map-mul f b c.val)))
+        (λ _ _ ab. in_eq (IsAddConj.add_conjugates_of-eq ab.out)) a
+        (λ _ _ ab. in_eq (↔_mpr mk-eq-mk_iff_IsConj (MonoidHom.map-IsConj f ab.out))) a
+        a
+        decide = decide (unwrap a ≡ᵖ unwrap b);
+        decide = decide (unwrap a ≡ᵖ unwrap b);
+        in_ex
+        in_ex
+        reflects_decide' =
+        reflects_decide' =
+        λ a ha. ∣ (mk a, (unfold map mk Quotient.mk in refl) ∙ ap mk ha ∙ hc) ∣₁
+        λ c hc. obtain (Surjective.unfold hf c) λ a ha. ∣ (mk a, ap mk ha ∙ hc) ∣₁
+        λ c₁ hc₁. obtain (out_ex h₂) λ c₂ hc₂. in_ex (c₂ * c₁) (SemiconjBy.mul_left hc₂ hc₁)
+        λ c₁ hc₁. obtain (out_ex h₂) λ c₂ hc₂. in_ex (c₂ + c₁) (AddSemiconjBy.add_left hc₂ hc₁)
+        λ h. subst (IsAddConj a) h (refl a))
+        λ h. subst (IsAddConj 𝟘) (sym h) (refl 𝟘))
+        λ h. subst (IsConj a) h (refl a))
+        λ h. subst (IsConj 𝟙) (sym h) (refl 𝟙))
+      (add_conjugates_of-eq, λ h. subst (λ s. b ∈ s) (sym h) mem-add_conjugates_of_self)
+      (conjugates_of-eq, λ h. subst (λ s. b ∈ s) (sym h) mem-conjugates_of_self)
+      (f : α →* β)
+      (f : α →* β) {a b : α}
+      (f : α →+ β)
+      (f : α →+ β) {a b : α}
+      (h : ∃ λ (c : AddUnits α). AddSemiconjBy c.val a b)
+      (h : ∃ λ (c : α ˣ). SemiconjBy c.val a b)
+      (λ h. obtain (out_ex h) λ c hc.
+      (λ h. obtain (out_ex h) λ c hc.
+      (λ h. obtain (out_ex h) λ c hc.
+      (λ h. obtain («unfold» h) λ c hc.
+      (λ n. rw (nat_cast-zsmul (a + b + - a) n, nat_cast-zsmul b n) add_conj-nsmul)
+      (λ n. rw (zpow-nat_cast (a * b * a ⁻¹) n, zpow-nat_cast b n) conj-pow)
+      dec_iff (
+      dec_iff ⦃b = record { code = mk a ≡ᵖ b; enc = in_eq; dec = out_eq ⦃c = coded⦄ }⦄ (
       e : (c : α) → carrier (mk c) ≡ add_conjugates_of c
       e c = rw (← quotient-mk-eq-mk c) (
-          Quotient.lift-mk ⦃s = IsAddConj.setoid α⦄ add_conjugates_of
-            (λ _ _ ab. in_eq (IsAddConj.add_conjugates_of-eq ab.out)) c)
-
+      Equiv.mk ⦃cβ = coded {mα = mα.to_add_monoid}⦄ mk g (in_all λ a. in_eq refl)
+      Equiv.mk ⦃cβ = coded {mα = mα.to_monoid}⦄ mk g (in_all λ a. in_refl)
       hc : (c : α) → (a ∈ carrier (mk c)) ↔ (mk a ≡ mk c)
       hc c =
-          let m : (a ∈ add_conjugates_of c) ↔ IsAddConj c a =
-            unfold Set add_conjugates_of ◌∈ᵖ◌ in Iff.rfl in
-          rw (e c) (Iff.trans m (Iff.trans (Iff.symm mk-eq-mk_iff_IsAddConj) eq_comm))
-
-pub mod ConjClasses where
-  pub mem-carrier_iff_mk-eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α} {b : ConjClasses α}
-      → a ∈ carrier b ↔ mk a ≡ b
-  unfolding carrier mk Quotient.mk conjugates_of ◌∈ᵖ◌
-  mem-carrier_iff_mk-eq {α} {a} {b} =
-      dec_iff ⦃b = record { code = mk a ≡ᵖ b; enc = in_eq; dec = out_eq ⦃c = coded⦄ }⦄ (
-        (forall_IsConj {p = λ b. El (a ∈ᵖ carrier b ↔ᵖ mk a ≡ᵖ b)}).1
-          (λ c.
-            enc_iff ⦃b = record { code = mk a ≡ᵖ mk c; enc = in_eq; dec = out_eq ⦃c = coded⦄ }⦄
-              (X c))
-          b)
-    where
+      in_ex (⟦ AddUnits.map f ⟧ c)
+      in_ex (⟦ Units.map f ⟧ c)
+      let g = Quotient.lift (id) λ x x'. recode (IsAddConj.iff_eq {a = x} {b = x'}).0 in
+      let g = Quotient.lift (id) λ x x'. recode (IsConj.iff_eq {a = x} {b = x'}).0 in
+      let instance imα = IsAddConj.setoid α in
+      let instance imα = IsAddConj.setoid α in
+      let instance imα = IsConj.setoid α in
+      let instance imα = IsConj.setoid α in
+      obtain (out_ex h₁)
+      obtain (out_ex h₁)
+      obtain (Surjective.unfold hf c)
+      obtain (Surjective.unfold ⦃cβ = coded⦄ mk-Surjective b)
+      Quotient.lift ⦃s = _⦄ (mk ∘ ⟦ f ⟧)
+      Quotient.lift ⦃s = _⦄ (mk ∘ ⟦ f ⟧)
+      Quotient.lift ⦃s = _⦄ add_conjugates_of
+      Quotient.lift ⦃s = _⦄ conjugates_of (λ _ _ ab. in_eq (IsConj.conjugates_of-eq ab.out)) a
+      Set.ext λ x. (λ m. in_eq (mem-carrier_iff_mk-eq.0 m), λ m. mem-carrier_iff_mk-eq.1 (out_eq m))
+      Set.ext λ x. (λ m. in_eq (mem-carrier_iff_mk-eq.0 m), λ m. mem-carrier_iff_mk-eq.1 (out_eq m))
       X : (c : α) → a ∈ carrier (mk c) ↔ mk a ≡ mk c
       X c = (λ h. sym (mk-eq-mk_iff_IsConj.1 unfold Set in h),
-          λ e. unfold Set in mk-eq-mk_iff_IsConj.0 (sym e))
-
-pub mod AddConjClasses where
-  pub carrier-eq-preimage-mk {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : AddConjClasses α}
-      → carrier a ≡ mk ⁻¹' ｛ a ｝ˢ
-  unfolding AddConjClasses Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌
-  carrier-eq-preimage-mk =
-      Set.ext λ x. (λ m. in_eq (mem-carrier_iff_mk-eq.0 m), λ m. mem-carrier_iff_mk-eq.1 (out_eq m))
-
-pub mod ConjClasses where
-  pub carrier-eq-preimage-mk {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : ConjClasses α} → carrier a ≡ mk ⁻¹' ｛ a ｝ˢ
-  unfolding ConjClasses Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌
-  carrier-eq-preimage-mk =
-      Set.ext λ x. (λ m. in_eq (mem-carrier_iff_mk-eq.0 m), λ m. mem-carrier_iff_mk-eq.1 (out_eq m))
-
-  instance abbrev pub wrap-cast {ℓ} :
-      {α : Type ℓ} {cα : Coded α} {mα : Monoid α} → Wrap (ConjClasses α ⦃cα = cα⦄ ⦃mα = mα⦄)
-  wrap-cast {α} {cα} {mα} = record {
-    Inner = Quotient (IsConj.setoid α ⦃cα = cα⦄ ⦃mα = mα⦄);
-    fn = wrap ⦃cα = cα⦄;
-  }
-
-  instance abbrev pub unwrap-cast {ℓ} :
+      {f : α →* β} (hf : Surjective ⟦ f ⟧)
+      {f : α →+ β} (hf : Surjective ⟦ f ⟧)
       {α : Type ℓ} {cα : Coded α} {mα : Monoid α} → Unwrap (ConjClasses α ⦃cα = cα⦄ ⦃mα = mα⦄)
-  unwrap-cast {α} {cα} {mα} = record {
-    Inner = Quotient (IsConj.setoid α ⦃cα = cα⦄ ⦃mα = mα⦄);
+      {α : Type ℓ} {cα : Coded α} {mα : Monoid α} → Wrap (ConjClasses α ⦃cα = cα⦄ ⦃mα = mα⦄)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : AddMonoid α} (x : AddConjClasses α ⦃mα = mα⦄)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : AddMonoid α} (x : Quotient (IsAddConj.setoid α ⦃mα = mα⦄))
+      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : AddMonoid α} → Coded (AddConjClasses α ⦃mα = mα⦄)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : Monoid α} (x : ConjClasses α ⦃mα = mα⦄)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : Monoid α} (x : Quotient (IsConj.setoid α ⦃mα = mα⦄))
+      {α : Type ℓ} ⦃cα : Coded α⦄ {mα : Monoid α} → Coded (ConjClasses α ⦃mα = mα⦄)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddMonoid α⦄ ⦃mβ : AddMonoid β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddMonoid α⦄ ⦃mβ : AddMonoid β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : AddMonoid α⦄ ⦃mβ : AddMonoid β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : Monoid α⦄ ⦃mβ : Monoid β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : Monoid α⦄ ⦃mβ : Monoid β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃mα : Monoid α⦄ ⦃mβ : Monoid β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ {a b : α} → IsAddConj a b ↔ a ≡ b
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ → α ≃ AddConjClasses α
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : AddConjClasses α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α} {b : AddConjClasses α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α} → a ∈ carrier (mk a)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α} → IsAddConj 𝟘 a ↔ a ≡ 𝟘
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α} (ab : IsAddConj a b)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α} → IsAddConj a b → IsAddConj b a
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α} → mk a ≡ mk b ↔ IsAddConj a b
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {g h : α} → IsAddConj g h ↔ IsAddConj h g
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {p : AddConjClasses α → Type κ}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → AddConjClasses α → Set α
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Inhabited (AddConjClasses α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Zero (AddConjClasses α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → 𝟘 {α = AddConjClasses α} ≡ mk 𝟘
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ ⦃inst : DecidableRel (IsAddConjᵖ {α = α})⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : ConjClasses α) → ∃ λ (a0 : α). mk a0 ≡ a
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : ConjClasses α} → carrier a ≡ mk ⁻¹' ｛ a ｝ˢ
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α} {b : ConjClasses α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α} → mk a ≡ mk b ↔ IsConj a b
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b c : α} → IsConj a b → IsConj b c → IsConj a c
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {p : ConjClasses α → Type κ}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Inhabited (ConjClasses α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → One (ConjClasses α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ ⦃inst : DecidableRel (IsConjᵖ {α = α})⦄
+      }
+      }
+      λ a b. record {
+      λ a b. record {
+      λ c. rw (mul-inv_rev (a * c) (a ⁻¹), mul-inv_rev a c, inv-inv a, mul_assoc a (c ⁻¹) (a ⁻¹)) in
+      λ c. rw (neg-add_rev (a + c) (- a), neg-neg a, neg-add_rev a c, add_assoc a (- c) (- a)) in
+      λ h. obtain h λ c hc.
+      λ h. obtain h λ c hc.
+      λ n. rw (neg_succ-zsmul (a + b + - a) n, neg_succ-zsmul b n, add_conj-nsmul) (h _)
+      λ n. rw (zpow-neg_succ (a * b * a ⁻¹) n, zpow-neg_succ b n, conj-pow) (h _)
+      → ((a : AddConjClasses α) → p a) ↔ ((a : α) → p (mk a))
+      → ((a : ConjClasses α) → p a) ↔ ((a : α) → p (mk a))
+      → a ∈ carrier b ↔ mk a ≡ b
+      → a ∈ carrier b ↔ mk a ≡ b
+      → add_conjugates_of a ≡ add_conjugates_of b
+      → AddConjClasses α
+      → AddConjClasses α ⦃mα = mα⦄
+      → AddConjClasses β
+      → carrier a ≡ mk ⁻¹' ｛ a ｝ˢ
+      → ConjClasses α
+      → ConjClasses α ⦃mα = mα⦄
+      → ConjClasses β
+      → conjugates_of a ≡ conjugates_of b
+      → DecidableEq (AddConjClasses α)
+      → DecidableEq (ConjClasses α)
+      → IsAddConj (n • a) (n • b)
+      → IsAddConj (⟦ f ⟧ a) (⟦ f ⟧ b)
+      → IsAddConj a b
+      → IsAddConj a b
+      → IsAddConj a b
+      → IsAddConj a b
+      → IsAddConj a b ↔ add_conjugates_of a ≡ add_conjugates_of b
+      → IsAddConj a b ↔ ∃ λ (c : α). c + a + - c ≡ b
+      → IsAddConj a c
+      → IsAddConj b c
+      → IsConj (a ^ n) (b ^ n)
+      → IsConj (⟦ f ⟧ a) (⟦ f ⟧ b)
+      → IsConj a b
+      → IsConj a b
+      → IsConj a b
+      → IsConj a b ↔ conjugates_of a ≡ conjugates_of b
+      → IsConj a b ↔ ∃ λ (c : α). c * a * c ⁻¹ ≡ b
+      → let instance i = IsAddConj.setoid α in Quot.mk Setoid.rᵖ a ≡ ⇓ (unwrap (mk a))
+      → let instance i = IsConj.setoid α in Quot.mk Setoid.rᵖ a ≡ ⇓ (unwrap (mk a))
+      → Quotient (IsAddConj.setoid α ⦃mα = mα⦄)
+      → Quotient (IsConj.setoid α ⦃mα = mα⦄)
+      → Quotient.mk (IsAddConj.setoid α) a ≡ unwrap (mk a)
+      → Quotient.mk (IsConj.setoid α) a ≡ unwrap (mk a)
+      → Surjective (map f)
+      → Surjective (map f)
+      → ∃ λ (a0 : α). mk a0 ≡ a
+      → ∃ λ (c : AddUnits α). AddSemiconjBy c.val a b
+      → ∃ λ (c : α ˣ). SemiconjBy c.val a b
+      ⦃mp : (a : AddConjClasses α) → Mere (p a)⦄
+      ⦃mp : (a : ConjClasses α) → Mere (p a)⦄
+    add-neg-eq_iff_eq-add, mul-inv-eq_iff_eq-mul
+    add-zero, mul-one, pow-succ, pow-zero, succ-nsmul, zero-nsmul
+    AddCancelMonoid-to_add_left_cancel_monoid, AddCancelMonoid-to_add_right_cancel_monoid,
+    AddCommMagma-to_add, AddCommSemigroup-to_add_comm_magma,
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddGroup, AddGroup-to_add_cancel_monoid, AddGroup-to_sub_neg_monoid,
+    AddGroup-to_subtraction_monoid, Group, Group-to_cancel_monoid, Group-to_div_inv_monoid,
+    AddLeftCancelMonoid-to_add_left_cancel_semigroup, AddMonoid, AddMonoid-to_add_semigroup,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddRightCancelSemigroup-to_is_right_cancel_add,
+    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul,
+    AddMonoidHom-fun_like-coe, MonoidHom-fun_like-coe, ◌→*◌, ◌→+◌
+    AddRightCancelMonoid-to_add_right_cancel_semigroup, AddZero-to_add, AddZero-to_zero,
+    AddSemiconjBy, AddSemiconjByᵖ, CommMagma-to_mul, CommSemigroup-to_comm_magma,
+    AddUnits, AddUnits-add_zero_class, AddUnits-computes, AddUnits-has_neg, Units-computes,
+    AddZeroClass-to_add_zero, CancelMonoid-to_left_cancel_monoid,
+    CancelMonoid-to_right_cancel_monoid, CommMonoid, CommMonoid-to_comm_semigroup,
+    Coded, El, El-reads, Mere, One, Unwrap, Wrap, Zero, ap, code_of, dec, dec_iff, enc_iff, eq_comm,
+    CommMonoid-to_monoid, LeftCancelMonoid-to_left_cancel_semigroup, Monoid,
+    DivInvMonoid-to_monoid, DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class,
+    DivisionMonoid-to_div_inv_one_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    DivisionMonoid-to_involutive_inv, InvOneClass-to_inv, NegZeroClass-to_neg,
     fn = unwrap ⦃cα = cα⦄;
-  }
-
-pub from ConjClasses use wrap-cast as ConjClasses-wrap-cast, unwrap-cast as ConjClasses-unwrap-cast
-
--- ── rulesets
-pub ruleset simps = (IsConj.iff_eq, add_conj-add, add_conj-nsmul, IsAddConj.zero_right,
-    IsAddConj.iff_eq, add_conj-zsmul, IsAddConj.zero_left, IsConj.one_right, IsConj.one_left,
+    fn = wrap ⦃cα = cα⦄;
+    Group-to_division_monoid, add-neg_cancel, inv-mul_cancel, inv-mul_cancel_left, mul-inv_cancel,
+    HasEquiv-Equivˢ⁰-encodes, Quotient, Quotient-coded, Quotient-decidable_eq, Quotient-unwrap-cast,
+    in_all, in_all₃, in_eq, in_ex, in_exists, in_refl, law, logicᵖ, obtain, of_true, out_eq, out_ex,
+    Inner = Quotient (IsConj.setoid α ⦃cα = cα⦄ ⦃mα = mα⦄);
+    Inner = Quotient (IsConj.setoid α ⦃cα = cα⦄ ⦃mα = mα⦄);
+    instance abbrev pub unwrap-cast : Unwrap (AddConjClasses α)
+    instance abbrev pub wrap-cast : Wrap (AddConjClasses α)
+    Int.cases_on {motive = λ z. (a * b * a ⁻¹) ^ z ≡ a * b ^ z * a ⁻¹} i
+    Int.cases_on {motive = λ z. z • (a + b + - a) ≡ a + z • b + - a} i
     IsAddConj.iff, IsConj.iff, conj-mul, conj-pow, conj-zpow)
+    IsAddConj.iff_eq, add_conj-zsmul, IsAddConj.zero_left, IsConj.one_right, IsConj.one_left,
+    iseqv' = unfold law in Lean.Equivalence.mk refl (λ _ _. symm) λ _ _ _. trans;
+    iseqv' = unfold law in Lean.Equivalence.mk refl (λ _ _. symm) λ _ _ _. trans;
+    LeftCancelSemigroup-to_is_left_cancel_mul, RightCancelSemigroup-to_is_right_cancel_mul,
+    let h : (c : α) → (a * c * a ⁻¹) ⁻¹ ≡ a * c ⁻¹ * a ⁻¹ =
+    let h : (c : α) → - (a + c + - a) ≡ a + - c + - a =
+    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one,
+    mul_comm, mul_left_injᵖ, mul_right_injᵖ
+    MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, RightCancelMonoid-to_right_cancel_semigroup,
+    nat_cast-zsmul, neg-add_rev, neg-neg, neg_succ-zsmul, zpow-nat_cast, zpow-neg_succ
+    neg-add_cancel, neg-add_cancel_left
+    pub from mathlib.Core.Core.Lean.Equivalence use mk
+    r = IsAddConjᵖ;
+    r = IsConjᵖ;
+    recode, refl, subst, suc, sym, zero, Ω, ℕ, ℤ, ↔_mpr, ⇓, ∃, ∃_reads, ∃ᵖ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌,
+    rw (pow-succ (a * b * a ⁻¹) i, pow-succ b i, conj-pow, conj-mul {α = α})
+    rw (pow-zero (a * b * a ⁻¹), pow-zero b, mul-one a, mul-inv_cancel {G = α} a)
+    rw (succ-nsmul (a + b + (- a)) i, succ-nsmul b i, add_conj-nsmul, add_conj-add {α = α})
+    rw (zero-nsmul (a + b + (- a)), zero-nsmul b, add-zero a, add-neg_cancel {G = α} a)
+    SemiconjBy, SemiconjByᵖ, add_assoc, add_comm, add_left_injᵖ, add_right_injᵖ, mul_assoc,
+    Setoid, has_equiv_of_setoid, imp_selfᵖ
+    SubNegMonoid-to_add_monoid, SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class,
+    SubtractionMonoid-to_involutive_neg, ZPow-to_pow, ZSMul-to_smul, inv-inv, mul-inv_rev,
+    Units-has_inv, Units-mul_one_class, ◌ˣ
+    unwrap-cast = record { Inner = Quotient (IsAddConj.setoid α); fn = unwrap }
+    where
+    where
+    wrap-cast = record { Inner = Quotient (IsAddConj.setoid α); fn = wrap }
+    wrap-cast as AddConjClasses-wrap-cast, unwrap-cast as AddConjClasses-unwrap-cast
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {a b : α} → - (b + a + - b) ≡ b + - a + - b
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {x : α} → Injective λ (g : α). x + g + - x
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {a b : α} → (b * a * b ⁻¹) ⁻¹ ≡ b * a ⁻¹ * b ⁻¹
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {x : α} → Injective λ (g : α). x * g * x ⁻¹
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α} → a ∈ add_conjugates_of a
+    {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α} → a ∈ conjugates_of a
+    → (a * b * a ⁻¹) ^ i ≡ a * b ^ i * a ⁻¹
+    → (a * b * a ⁻¹) ^ i ≡ a * b ^ i * a ⁻¹
+    → b * a * b ⁻¹ * (b * c * b ⁻¹) ≡ b * (a * c) * b ⁻¹
+    → b + a + - b + (b + c + - b) ≡ b + (a + c) + - b
+    → i • (a + b + - a) ≡ a + i • b + - a
+    → i • (a + b + - a) ≡ a + i • b + - a
+    ◌^◌, ◌•◌, ◌⁻¹, ◌↔ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ⟦◌⟧
+  -- `AddConjClasses` of `α`
+  -- A `MonoidHom` maps conjugacy classes of one group to conjugacy classes of another.
+  -- additive conjugacy classes of another.
+  -- An `AddMonoidHom` maps additive conjugacy classes of one additive group to
+  -- Given a conjugacy class `a`, `carrier a` is the set it represents.
+  -- Given an additive conjugacy class `a`, `carrier a` is the set it represents.
+  -- is an additive unit `u` such that `u + x ≡ y + u`
+  -- The bijection between a `CommGroup` and its `ConjClasses`.
+  -- The bijection between an `AddCommGroup` and its `AddConjClasses`.
+  -- The canonical quotient map from a monoid `α` into the `ConjClasses` of `α`
+  -- The canonical quotient map from an additive monoid `α` into the
+  -- The setoid of the relation `IsAddConj` iff there
+  -- The setoid of the relation `IsConj` iff there is a unit `u` such that `u * x ≡ y * u`
+  abbrev pub setoid {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Setoid α
+  abbrev pub setoid {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Setoid α
+  add_conjugates_of-eq ab = Set.ext λ x. (trans (symm ab), trans ab)
+  carrier a =
+  carrier a =
+  carrier-eq-preimage-mk =
+  carrier-eq-preimage-mk =
+  coded = Quotient.coded
+  coded = Quotient.coded
+  comm = search symm
+  comm = search symm
+  conjugates_of-eq ab = Set.ext λ x. (trans (symm ab), trans ab)
+  decidable_eq {α} =
+  decidable_eq {α} =
+  exists_rep a = Surjective.unfold mk-Surjective a
+  exists_rep a = Surjective.unfold mk-Surjective a
+  fold h = in_exists h
+  fold h = in_exists h
+  forall_IsAddConj {p} = (λ h a. h _, λ h a. Quotient.induction_on {motive = p} a h)
+  forall_IsConj {p} = (λ h a. h _, λ h a. Quotient.induction_on {motive = p} a h)
+  has_one {α} = record { one = wrap (Quotient.mk (IsConj.setoid α) 𝟙) }
+  has_zero {α} = record { zero = wrap (Quotient.mk (IsAddConj.setoid α) 𝟘) }
+  iff = (λ h. obtain (out_ex h) λ c hc. ∣ (c.val, add-neg-eq_iff_eq-add.1 (out_eq hc)) ∣₁,
+  iff = (λ h. obtain (out_ex h) λ c hc. ∣ (c.val, mul-inv-eq_iff_eq-mul.1 (out_eq hc)) ∣₁,
+  iff_add_conjugates_of-eq {b} =
+  iff_conjugates_of-eq {b} =
+  iff_eq {a} {b} =
+  iff_eq {a} {b} =
+  inhabited {α} = record { default = wrap (Quotient.mk (IsAddConj.setoid α) 𝟘) }
+  inhabited {α} = record { default = wrap (Quotient.mk (IsConj.setoid α) 𝟙) }
+  instance abbrev pub decidable_eq {ℓ} :
+  instance abbrev pub decidable_eq {ℓ} :
+  instance abbrev pub has_one {ℓ} :
+  instance abbrev pub has_zero {ℓ} :
+  instance abbrev pub inhabited {ℓ} :
+  instance abbrev pub inhabited {ℓ} :
+  instance abbrev pub unwrap-cast {ℓ} :
+  instance abbrev pub wrap-cast {ℓ} :
+  instance unfoldable abbrev pub coded {ℓ} :
+  instance unfoldable abbrev pub coded {ℓ} :
+  map f a =
+  map f a =
+  map-IsAddConj f {a} {b} h = obtain (out_ex h) λ c hc.
+  map-IsConj f {a} {b} h = obtain (out_ex h) λ c hc.
+  map-Surjective hf = Surjective.fold λ b. obtain (Surjective.unfold mk-Surjective b) λ c hc.
+  map-Surjective hf = Surjective.fold ⦃cα = coded⦄ ⦃cβ = coded⦄ λ b.
+  mem-carrier-mk {a} = IsAddConj.refl a
+  mem-carrier-mk {a} = IsConj.refl a
+  mem-carrier_iff_mk-eq {α} {a} {b} =
+  mem-carrier_iff_mk-eq {α} {a} {b} =
+  mk {α} a = Quotient.mk (IsAddConj.setoid α) a
+  mk {α} a = Quotient.mk (IsConj.setoid α) a
+  mk-Bijective = Bijective.fold (mk-Injective, mk-Surjective)
+  mk-Bijective = Bijective.fold (mk-Injective, mk-Surjective)
+  mk-eq-mk_iff_IsAddConj {α} = (λ e. (Quotient.exact ⦃s = IsAddConj.setoid α⦄ e).out, Quot.sound)
+  mk-eq-mk_iff_IsConj {α} = (λ e. (Quotient.exact ⦃s = IsConj.setoid α⦄ e).out, Quot.sound)
+  mk-Injective = Injective.fold λ a b e. IsAddConj.iff_eq.0 (mk-eq-mk_iff_IsAddConj.0 e)
+  mk-Injective = Injective.fold λ a b e. IsConj.iff_eq.0 (mk-eq-mk_iff_IsConj.0 e)
+  mk-Surjective = in_all (forall_IsAddConj.1 λ a. in_ex a in_refl)
+  mk-Surjective = in_all (forall_IsConj.1 λ a. in_ex a in_refl)
+  mk_equiv {α} ⦃mα⦄ =
+  mk_equiv {α} ⦃mα⦄ =
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ where
+  nsmul n h = obtain (out_ex h) λ c hc. in_ex c (AddSemiconjBy.nsmul_right hc n)
+  one-eq-mk-one = refl
+  one_left = Iff.trans (symm, symm) one_right
+  one_right =
+  pow n h = obtain (out_ex h) λ c hc. in_ex c (SemiconjBy.pow_right hc n)
+  pub add_conjugates_of-eq {ℓ} :
+  pub carrier-eq-preimage-mk {ℓ} :
+  pub carrier-eq-preimage-mk {ℓ} :
+  pub comm {ℓ} :
+  pub comm {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {g h : α} → IsConj g h ↔ IsConj h g
+  pub conjugates_of-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α} (ab : IsConj a b)
+  pub exists_rep {ℓ} :
+  pub exists_rep {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : AddConjClasses α)
+  pub fold {ℓ} :
+  pub fold {ℓ} :
+  pub forall_IsAddConj {ℓ κ} :
+  pub forall_IsConj {ℓ κ} :
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use map-add
+  pub from mathlib.Algebra.Group.Hom.Defs.MonoidHom use map-mul
+  pub from mathlib.Algebra.Group.Semiconj.Defs.AddSemiconjBy use add_left, nsmul_right, zero_left
+  pub from mathlib.Algebra.Group.Semiconj.Defs.SemiconjBy use mul_left, one_left, pow_right
+  pub from mathlib.Algebra.Group.Semiconj.Units.AddSemiconjBy use AddUnits-neg_symm_left
+  pub from mathlib.Algebra.Group.Semiconj.Units.SemiconjBy use Units-inv_symm_left
+  pub from mathlib.Algebra.Group.Units.Basic.Units use mul-inv-eq_iff_eq-mul
+  pub from mathlib.Algebra.Group.Units.Defs.AddUnits use add-neg, is_add_unit
+  pub from mathlib.Algebra.Group.Units.Defs.Units use is_unit, mul-inv
+  pub from mathlib.Algebra.Group.Units.Hom.AddUnits use coe-map, map
+  pub from mathlib.Algebra.Group.Units.Hom.Units use coe-map, map
+  pub from mathlib.Base.Quot.Quot use mk, sound
+  pub from mathlib.Core.Core.Quotient use coded, decidable_eq, exact, induction_on, lift
+  pub from mathlib.Data.Quot.Quotient use lift-mk
+  pub iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {a b : α}
+  pub iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {a b : α}
+  pub iff_add_conjugates_of-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α}
+  pub iff_conjugates_of-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α}
+  pub iff_eq {ℓ} :
+  pub iff_eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ {a b : α} → IsConj a b ↔ a ≡ b
+  pub map-IsAddConj {ℓ κ} :
+  pub map-IsConj {ℓ κ} :
+  pub map-Surjective {ℓ κ} :
+  pub map-Surjective {ℓ κ} :
+  pub mem-carrier-mk {ℓ} :
+  pub mem-carrier-mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α} → a ∈ carrier (mk a)
+  pub mem-carrier_iff_mk-eq {ℓ} :
+  pub mem-carrier_iff_mk-eq {ℓ} :
+  pub mk-Bijective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ → Bijective (mk {α = α})
+  pub mk-Bijective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ → Bijective (mk {α = α})
+  pub mk-eq-mk_iff_IsAddConj {ℓ} :
+  pub mk-eq-mk_iff_IsConj {ℓ} :
+  pub mk-Injective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddCommMonoid α⦄ → Injective (mk {α = α})
+  pub mk-Injective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ → Injective (mk {α = α})
+  pub mk-Surjective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Surjective (mk {α = α})
+  pub mk-Surjective {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Surjective (mk {α = α})
+  pub mod Equivalence where
+  pub nsmul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α} (n : ℕ)
+  pub one-eq-mk-one {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → 𝟙 {α = ConjClasses α} ≡ mk 𝟙
+  pub one_left {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α} → IsConj a 𝟙 ↔ a ≡ 𝟙
+  pub one_right {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a : α} → IsConj 𝟙 a ↔ a ≡ 𝟙
+  pub pow {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α} (n : ℕ)
+  pub quot-mk-eq-mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : α)
+  pub quot-mk-eq-mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α)
+  pub quotient-mk-eq-mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : α)
+  pub quotient-mk-eq-mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α)
+  pub refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ (a : α) → IsAddConj a a
+  pub refl {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ (a : α) → IsConj a a
+  pub symm {ℓ} :
+  pub symm {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α} → IsConj a b → IsConj b a
+  pub trans {ℓ} :
+  pub trans {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b c : α}
+  pub zero-eq-mk-zero {ℓ} :
+  pub zero_left {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a : α} → IsAddConj a 𝟘 ↔ a ≡ 𝟘
+  pub zero_right {ℓ} :
+  pub «unfold» {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ {a b : α} (h : IsAddConj a b)
+  pub «unfold» {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ {a b : α} (h : IsConj a b)
+  quot-mk-eq-mk a = refl
+  quot-mk-eq-mk a = refl
+  quotient-mk-eq-mk a = refl
+  quotient-mk-eq-mk a = refl
+  refl a = in_ex 𝟘 (AddSemiconjBy.zero_left a)
+  refl a = in_ex 𝟙 (SemiconjBy.one_left a)
+  setoid α = record {
+  setoid α = record {
+  symm h = obtain (out_ex h) λ c hc. in_ex (- c) (AddSemiconjBy.AddUnits-neg_symm_left {a = c} hc)
+  symm h = obtain (out_ex h) λ c hc. in_ex (c ⁻¹) (SemiconjBy.Units-inv_symm_left {a = c} hc)
+  trans h₁ h₂ =
+  trans h₁ h₂ =
+  unfoldable abbrev pub unwrap {ℓ} :
+  unfoldable abbrev pub unwrap {ℓ} :
+  unfoldable abbrev pub wrap {ℓ} :
+  unfoldable abbrev pub wrap {ℓ} :
+  unfoldable pub carrier {ℓ} :
+  unfoldable pub carrier {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → ConjClasses α → Set α
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub map {ℓ κ} :
+  unfoldable pub map {ℓ κ} :
+  unfoldable pub mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → α → AddConjClasses α
+  unfoldable pub mk {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → α → ConjClasses α
+  unfoldable pub mk_equiv {ℓ} :
+  unfoldable pub mk_equiv {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃mα : CommMonoid α⦄ → α ≃ ConjClasses α
+  unfolding AddConjClasses
+  unfolding AddConjClasses
+  unfolding AddConjClasses
+  unfolding AddConjClasses
+  unfolding AddConjClasses
+  unfolding AddConjClasses
+  unfolding AddConjClasses mk
+  unfolding AddConjClasses mk Quotient Quotient.mk
+  unfolding AddConjClasses Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌
+  unfolding AddSemiconjByᵖ
+  unfolding AddSemiconjByᵖ IsAddConjᵖ
+  unfolding AddSemiconjByᵖ IsAddConjᵖ
+  unfolding AddSemiconjByᵖ IsAddConjᵖ
+  unfolding carrier
+  unfolding carrier mk IsAddConjᵖ Quotient.mk Set.Unwrapᵖ add_conjugates_of ∃ᵖ ◌∈ᵖ◌
+  unfolding carrier mk IsConjᵖ Quotient.mk Set.Unwrapᵖ conjugates_of ∃ᵖ ◌∈ᵖ◌
+  unfolding carrier mk Quotient.mk conjugates_of ◌∈ᵖ◌
+  unfolding ConjClasses
+  unfolding ConjClasses
+  unfolding ConjClasses
+  unfolding ConjClasses
+  unfolding ConjClasses
+  unfolding ConjClasses
+  unfolding ConjClasses mk
+  unfolding ConjClasses mk Quotient Quotient.mk
+  unfolding ConjClasses Set.Unwrapᵖ Set.singleton ◌∈ᵖ◌
+  unfolding IsAddConjᵖ
+  unfolding IsAddConjᵖ
+  unfolding IsAddConjᵖ
+  unfolding IsAddConjᵖ
+  unfolding IsAddConjᵖ
+  unfolding IsAddConjᵖ AddUnits-computes
+  unfolding IsAddConjᵖ Set.Unwrapᵖ add_conjugates_of ∃ᵖ ◌∈ᵖ◌
+  unfolding IsAddConjᵖ Set.Unwrapᵖ add_conjugates_of ◌∈ᵖ◌
+  unfolding IsConjᵖ
+  unfolding IsConjᵖ
+  unfolding IsConjᵖ
+  unfolding IsConjᵖ
+  unfolding IsConjᵖ
+  unfolding IsConjᵖ SemiconjByᵖ
+  unfolding IsConjᵖ SemiconjByᵖ
+  unfolding IsConjᵖ SemiconjByᵖ
+  unfolding IsConjᵖ SemiconjByᵖ
+  unfolding IsConjᵖ Set.Unwrapᵖ conjugates_of ∃ᵖ ◌∈ᵖ◌
+  unfolding IsConjᵖ Set.Unwrapᵖ conjugates_of ◌∈ᵖ◌
+  unfolding IsConjᵖ Units-computes
+  unfolding map mk Quotient.mk
+  unfolding mk
+  unfolding mk
+  unfolding mk Quotient.mk
+  unfolding mk Quotient.mk
+  unfolding mk Quotient.mk
+  unfolding mk Quotient.mk
+  unfolding mk Quotient.mk
+  unfolding mk Quotient.mk
+  unfolding Surjectiveᵖ
+  unfolding Surjectiveᵖ
+  unwrap x = x
+  unwrap x = x
+  unwrap-cast {α} {cα} {mα} = record {
+  wrap x = x
+  wrap x = x
+  wrap-cast {α} {cα} {mα} = record {
+  zero-eq-mk-zero = refl
+  zero_left = Iff.trans (symm, symm) zero_right
+  zero_right =
+  }
+  }
+  }
+  }
+  «unfold» h = out_ex h
+  «unfold» h = out_ex h
+--
+--
+-- # Conjugacy of group elements
+-- Authors: Patrick Massot, Chris Hughes, Michael Howes
+-- Copyright (c) 2018 Patrick Massot. All rights reserved.
+-- Given an element `a`, `add_conjugates_of a` is the set of additive conjugates.
+-- Given an element `a`, `conjugates_of a` is the set of conjugates.
+-- have `c + a + - c ≡ b`.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- See also `MulAut.conj` and `Quandle.Conj`.
+-- The quotient type of additive conjugacy classes of an additive group.
+-- The quotient type of conjugacy classes of a group.
+-- We say that `a` is additively conjugate to `b` if for some additive unit `c` we
+-- We say that `a` is conjugate to `b` if for some unit `c` we have `c * a * c ⁻¹ ≡ b`.
+-- ── rulesets
+abbrev pub IsAddConj {ℓ} : {α : Type ℓ} ⦃mα : AddMonoid α⦄ → α → (b : α) → Type 0
+abbrev pub IsConj {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → α → (b : α) → Type 0
+add_conj-add {α} = simp (neg-add_cancel_left {G = α}, add_assoc {G = α})
+add_conj-Injective = of_true (simp (imp_selfᵖ, add_right_injᵖ, add_left_injᵖ, logicᵖ))
+add_conj-neg {α} = simp (neg-add_rev {G = α}, neg-neg {G = α}, add_assoc {G = α})
+add_conj-nsmul {α} {i = suc i} {a} {b} =
+add_conj-nsmul {α} {i = zero} {a} {b} =
+add_conj-zsmul {α} {i} {a} {b} =
+add_conjugates_of a = set_of λ b. IsAddConjᵖ a b
+AddConjClasses α = Quotient (IsAddConj.setoid α)
+conj-Injective = of_true (simp (mul_right_injᵖ, mul_left_injᵖ, imp_selfᵖ, logicᵖ))
+conj-inv {α} = simp (mul-inv_rev {G = α}, inv-inv {G = α}, mul_assoc {G = α})
+conj-mul {α} = simp (inv-mul_cancel_left {G = α}, mul_assoc {G = α})
+conj-pow {α} {i = suc i} {a} {b} =
+conj-pow {α} {i = zero} {a} {b} =
+conj-zpow {α} {i} {a} {b} =
+ConjClasses α = Quotient (IsConj.setoid α)
+conjugates_of a = set_of λ b. IsConjᵖ a b
+from mathlib.Algebra.Group.Basic use
+from mathlib.Algebra.Group.Defs use
+from mathlib.Algebra.Group.DivInvMonoid use
+from mathlib.Algebra.Group.Hom.Defs use
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Semigroup use
+from mathlib.Algebra.Group.Units.Defs use
+from mathlib.Core.Core use
+from mathlib.Core.Data.Function use Injective, Injectiveᵖ, Surjective, Surjectiveᵖ
+from mathlib.Core.Prelude use DecidableEq, DecidableRel, Inhabited, decide, id, ◌∘◌
+from mathlib.Data.Set.Defs use Set, Set-has_membership, set_of, ｛◌｝ˢ
+from mathlib.Data.Set.Operations use ◌⁻¹'◌
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Logic.Function.Defs use Bijective
+from mathlib.Prelude.Base use
+from std.Equiv use ◌≃◌
+IsAddConj a b = El (IsAddConjᵖ a b)
+IsAddConjᵖ {α} a b = code_of (∃ λ (c : AddUnits α). AddSemiconjBy c.val a b)
+IsConj a b = El (IsConjᵖ a b)
+IsConjᵖ {α} a b = code_of (∃ λ (c : α ˣ). SemiconjBy c.val a b)
+mem-add_conjugates_of_self {a} = IsAddConj.refl a
+mem-conjugates_of_self {a} = IsConj.refl a
+mod AddSemiconjBy where
+mod AddUnits where
+mod Lean where
+mod Quot where
+mod Quotient where
+mod SemiconjBy where
+mod Units where
+pub add_conj-add {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {a b c : α}
+pub add_conj-Injective {ℓ} :
+pub add_conj-neg {ℓ} :
+pub add_conj-nsmul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {i : ℕ} {a b : α}
+pub add_conj-zsmul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : AddGroup α⦄ {i : ℤ} {a b : α}
+pub conj-Injective {ℓ} :
+pub conj-inv {ℓ} :
+pub conj-mul {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {a b c : α}
+pub conj-pow {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {i : ℕ} {a b : α}
+pub conj-zpow {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃gα : Group α⦄ {i : ℤ} {a b : α}
+pub from AddConjClasses use
+pub from AddConjClasses use decidable_eq as AddConjClasses-decidable_eq
+pub from AddConjClasses use has_zero as AddConjClasses-has_zero
+pub from AddConjClasses use inhabited as AddConjClasses-inhabited
+pub from ConjClasses use decidable_eq as ConjClasses-decidable_eq
+pub from ConjClasses use has_one as ConjClasses-has_one
+pub from ConjClasses use inhabited as ConjClasses-inhabited
+pub from ConjClasses use wrap-cast as ConjClasses-wrap-cast, unwrap-cast as ConjClasses-unwrap-cast
+pub mem-add_conjugates_of_self {ℓ} :
+pub mem-conjugates_of_self {ℓ} :
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddConjClasses where
+pub mod AddMonoidHom where
+pub mod AddMonoidHom where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod ConjClasses where
+pub mod IsAddConj where
+pub mod IsAddConj where
+pub mod IsAddConj where
+pub mod IsAddConj where
+pub mod IsAddConj where
+pub mod IsAddConj where
+pub mod IsAddConj where
+pub mod IsAddConj where
+pub mod IsAddConj where
+pub mod IsAddConj where
+pub mod IsAddConj where
+pub mod IsAddConj where
+pub mod IsAddConj where
+pub mod IsConj where
+pub mod IsConj where
+pub mod IsConj where
+pub mod IsConj where
+pub mod IsConj where
+pub mod IsConj where
+pub mod IsConj where
+pub mod IsConj where
+pub mod IsConj where
+pub mod IsConj where
+pub mod IsConj where
+pub mod IsConj where
+pub mod IsConj where
+pub mod MonoidHom where
+pub mod MonoidHom where
+pub ruleset simps = (IsConj.iff_eq, add_conj-add, add_conj-nsmul, IsAddConj.zero_right,
+unfoldable pub add_conjugates_of {ℓ} : {α : Type ℓ} ⦃mα : AddMonoid α⦄ → α → Set α
+unfoldable pub AddConjClasses {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : AddMonoid α⦄ → Type ℓ
+unfoldable pub ConjClasses {ℓ} : (α : Type ℓ) ⦃cα : Coded α⦄ ⦃mα : Monoid α⦄ → Type ℓ
+unfoldable pub conjugates_of {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → α → Set α
+unfoldable pub from AddConjClasses use coded as AddConjClasses-coded
+unfoldable pub from ConjClasses use coded as ConjClasses-coded
+unfoldable pub IsAddConjᵖ {ℓ} : {α : Type ℓ} ⦃mα : AddMonoid α⦄ → α → (b : α) → Ω
+unfoldable pub IsConjᵖ {ℓ} : {α : Type ℓ} ⦃mα : Monoid α⦄ → α → (b : α) → Ω
+unfolding Injectiveᵖ
+unfolding Injectiveᵖ
+unfolding IsAddConjᵖ Set.Unwrapᵖ add_conjugates_of ◌∈ᵖ◌
+unfolding IsConjᵖ Set.Unwrapᵖ conjugates_of ◌∈ᵖ◌
+use mathlib.Algebra.Arithmetic.Int
+use mathlib.Algebra.Group.Units.Basic.IsAddUnit
+use mathlib.Algebra.Group.Units.Basic.IsUnit
+use mathlib.Core.Core.Setoid
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective
+use mathlib.Data.Set.Defs.Set
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Defs.Bijective
+use std.Logic.Iff

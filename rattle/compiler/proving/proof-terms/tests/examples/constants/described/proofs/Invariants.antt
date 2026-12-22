@@ -1,8 +1,17 @@
+
+
+            ptr (record { address = 8; provenance = no_provenance }) ]);
+          to_values [ Value.int (unsigned_word target) (pos 0),
+      mir = src.TOKEN;
+      model = nil;
+      type = name;
+      value = some λ target. aggregate (concrete_of (name target)) 0 (
+    let name = λ (target : Target). types.Token-name (Scalar (Ty.int (unsigned_word target))) in
+    record {
+    }
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-use Rattle.described.crate.src
-use Rattle.described.types as types
+abbrev pub TOKEN {𝓁} : StaticItem {𝓁}
 from RattleDescriptions.Crate use StaticItem
 from RattleIntegers.Integer use pos
 from RattleLanguage.Syntax use Ty
@@ -13,15 +22,6 @@ from RattleOwnership.Model use nil
 from RattleOwnership.Name use concrete_of
 from std.List use [], ◌∷◌
 from std.Option use some
-
-abbrev pub TOKEN {𝓁} : StaticItem {𝓁}
 TOKEN =
-    let name = λ (target : Target). types.Token-name (Scalar (Ty.int (unsigned_word target))) in
-    record {
-      mir = src.TOKEN;
-      type = name;
-      model = nil;
-      value = some λ target. aggregate (concrete_of (name target)) 0 (
-          to_values [ Value.int (unsigned_word target) (pos 0),
-            ptr (record { address = 8; provenance = no_provenance }) ]);
-    }
+use Rattle.described.crate.src
+use Rattle.described.types as types

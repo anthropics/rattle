@@ -1,229 +1,229 @@
-// Modified by Anthropic, 2026-12-14
 
-//! Where a loan is alive, following each flow only from the step at which it happens.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                ..
+                EVERYWHERE
+                flow.step.index()
+                is_covariant: false,
+                return;
+                self.add(tables, origin, after);
+                self.add(tables, origin, before);
+            && self.is_found.insert(key, ()).is_none()
+            ..
+            all.push((flow.from, step, flow.to));
+            facts.push_predecessors(step, &mut self.neighbors);
+            holder,
+            Holder::Local {
+            if is_live(facts, liveness, holder, after) {
+            if source != from || at != step {
+            is_used_by_drop,
+            let (source, at, target) = self.0[index];
+            let flow = tables.flow(base::Id::new(index));
+            let live = liveness.of(facts, local, is_used_by_drop);
+            let step = if flow.is_everywhere {
+            liveness.contains(live, step)
+            liveness.insert(alive, step);
+            local,
+            search.follow_control(facts, tables, liveness, origin, step);
+            search.follow_flows(tables, flows, origin, step);
+            self.add(tables, target, step);
+            self.found.push((origin, step));
+            targets.push(target);
+            while let Some(before) = self.neighbors.pop() {
+            }
+            }
+            }
+            }
+            } else {
+            };
+        &mut self,
+        ) && is_live(facts, liveness, holder, step)
+        // A lifetime that can't be shortened must have had the loan since its value was made.
+        // The last step may fall off the end.
+        all.sort_unstable();
+        ensures { StartBelow self.new.found tables.now.origins }
+        ensures { StartBelow self.new.found tables.now.origins }
+        ensures { StartBelow self.new.found tables.now.origins }
+        facts.push_successors(step, &mut self.neighbors);
+        facts: &Facts,
+        Flows(all)
+        flows.push_targets(origin, EVERYWHERE, &mut self.targets);
+        flows.push_targets(origin, step.index(), &mut self.targets);
+        for index in 0..tables.next_flow().index() {
+        for index in start..self.0.len() {
+        found: Vec::new(),
+        Holder::Caller => true,
+        Holder::Local {
+        Holder::Statement | Holder::Placeholder => false,
+        holders.set(origin, Some(steps));
+        if matches!(
+        if origin.index() < tables.next_origin().index()
+        if step.index() < facts.next_step().index() {
+        if unheld.keeps_loans(origin) && is_live(facts, liveness, tables.holder(origin), step) {
+        is_found: HashMap::new(),
+        let (origin, step) = search.found[next];
+        let holder = tables.holder(origin);
+        let key = origin.index() as u64 * 0x1_0000_0000 + step.index() as u64;
+        let mut all = Vec::new();
+        let start = self.0.partition_point(|it| (it.0, it.1) < (from, step));
+        let steps = or_empty(facts, liveness, holders.get(origin));
+        liveness.insert(steps, step);
+        liveness: &mut Liveness,
+        neighbors: Vec::new(),
+        next += 1;
+        None => liveness.add_empty(facts.steps()),
+        origin: OriginId,
+        requires agree { Agree facts.now tables.now }
+        requires found { StartBelow self.old.found tables.now.origins }
+        requires origin { HasOrigin tables.now origin }
+        requires step { HasStep facts.now step }
+        requires { StartBelow self.old.found tables.now.origins }
+        requires { StartBelow self.old.found tables.now.origins }
+        Some(known) => known,
+        step: StepId,
+        tables: &Tables,
+        targets: Vec::new(),
+        while let Some(after) = self.neighbors.pop() {
+        while let Some(target) = self.targets.pop() {
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } => {
+    #[cold]
+    )
+    alive
+    ensures { length result ≡ tables.now.origins }
+    ensures { StartBelow result tables.now.origins }
+    facts: &Facts,
+    facts: &Facts,
+    facts: &Facts,
+    flows: &Flows,
+    flows: &Flows,
+    fn add(&mut self, tables: &Tables, origin: OriginId, step: StepId)
+    fn follow_control(
+    fn follow_flows(&mut self, tables: &Tables, flows: &Flows, origin: OriginId, step: StepId)
+    fn push_targets(&self, from: OriginId, step: u32, targets: &mut Vec<OriginId>) {
+    for &(origin, step) in found.as_slice() {
+    for &(origin, step) in found.as_slice() {
+    found: Vec<(OriginId, StepId)>,
+    holders
+    holders.refill(tables.next_origin().index(), None);
+    is_found: HashMap<u64, ()>,
+    let alive = liveness.add_empty(facts.steps());
+    let found = follow_paths(facts, tables, &Flows::new(tables), liveness, loan);
+    let found = follow_paths(facts, tables, flows, liveness, loan);
+    let mut holders = Table::new();
+    let mut next: usize = 0;
+    let mut search = Search {
+    liveness: &mut Liveness,
+    liveness: &mut Liveness,
+    liveness: &mut Liveness,
+    loan: Loan,
+    loan: Loan,
+    loan: Loan,
+    match holder {
+    match steps {
+    neighbors: Vec<StepId>,
+    pub fn new(tables: &Tables) -> Self {
+    requires agree { Agree facts.now tables.now }
+    requires agree { Agree facts.now tables.now }
+    requires agree { Agree facts.now tables.now }
+    requires loan { IsLoan facts.now loan }
+    requires loan { IsLoan facts.now loan }
+    requires { locals_of_holder holder ≤ facts.now.locals }
+    search.add(tables, loan.origin, loan.issued);
+    search.found
+    tables: &Tables,
+    tables: &Tables,
+    tables: &Tables,
+    targets: Vec<OriginId>,
+    unheld: &Unheld,
+    while next < search.found.len() {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+#[cold]
+#[cold]
+#[derive(Drop)]
+#[derive(Drop)]
+) -> StepSet
+) -> Table<key::Origin, Option<StepSet>>
+) -> Vec<(OriginId, StepId)>
+// Modified by Anthropic, 2026-12-14
 //!
 //! This accepts a borrow that is returned on one path and ends on another.
-
+//! Where a loan is alive, following each flow only from the step at which it happens.
+/// A body's flows, each as its source, its step and its target, in that order.
+/// A search for the pairs of an origin and a step at which it holds the loan.
+/// Stands for the step of a flow that holds at all of them.
+/// Where each origin holds the loan.
+/// Where the loan is alive.
+const EVERYWHERE: u32 = u32::MAX;
+fn follow_paths(
+fn is_live(facts: &Facts, liveness: &mut Liveness, holder: Holder, step: StepId) -> bool
+fn or_empty(facts: &Facts, liveness: &mut Liveness, steps: Option<StepSet>) -> StepSet {
 ghost { from Rattle.borrowck.specs.Ids.Facts use HasStep, IsLoan };
 ghost { from Rattle.borrowck.specs.Ids.Rows use StartBelow };
 ghost { from Rattle.borrowck.specs.Ids.Tables use HasOrigin, locals_of_holder };
 ghost { from Rattle.borrowck.specs.Ids.Walk use Agree };
-
+impl Flows {
+impl Search {
+pub fn alive_by_path(
+pub fn holders_by_path(
+pub struct Flows(Vec<(OriginId, u32, OriginId)>);
+struct Search {
 use crate::facts::Facts;
 use crate::ids::{OriginId, StepId, key};
-use crate::loans::Loan;
 use crate::loans::liveness::{Liveness, StepSet};
+use crate::loans::Loan;
 use crate::origins::Holder;
 use crate::regions::unheld::Unheld;
-use crate::tables::Tables;
 use crate::tables::table::Table;
+use crate::tables::Tables;
 use std::collections::HashMap;
-
-/// Stands for the step of a flow that holds at all of them.
-const EVERYWHERE: u32 = u32::MAX;
-
-/// A body's flows, each as its source, its step and its target, in that order.
-#[derive(Drop)]
-pub struct Flows(Vec<(OriginId, u32, OriginId)>);
-
-impl Flows {
-    #[cold]
-    pub fn new(tables: &Tables) -> Self {
-        let mut all = Vec::new();
-        for index in 0..tables.next_flow().index() {
-            let flow = tables.flow(base::Id::new(index));
-            let step = if flow.is_everywhere {
-                EVERYWHERE
-            } else {
-                flow.step.index()
-            };
-            all.push((flow.from, step, flow.to));
-        }
-        all.sort_unstable();
-        Flows(all)
-    }
-
-    fn push_targets(&self, from: OriginId, step: u32, targets: &mut Vec<OriginId>) {
-        let start = self.0.partition_point(|it| (it.0, it.1) < (from, step));
-        for index in start..self.0.len() {
-            let (source, at, target) = self.0[index];
-            if source != from || at != step {
-                return;
-            }
-            targets.push(target);
-        }
-    }
-}
-
-/// A search for the pairs of an origin and a step at which it holds the loan.
-#[derive(Drop)]
-struct Search {
-    found: Vec<(OriginId, StepId)>,
-    is_found: HashMap<u64, ()>,
-    targets: Vec<OriginId>,
-    neighbors: Vec<StepId>,
-}
-
-/// Where the loan is alive.
-#[cold]
-pub fn alive_by_path(
-    facts: &Facts,
-    tables: &Tables,
-    flows: &Flows,
-    unheld: &Unheld,
-    liveness: &mut Liveness,
-    loan: Loan,
-) -> StepSet
-    requires agree { Agree facts.now tables.now }
-    requires loan { IsLoan facts.now loan }
 {
-    let alive = liveness.add_empty(facts.steps());
-    let found = follow_paths(facts, tables, flows, liveness, loan);
-    for &(origin, step) in found.as_slice() {
-        if unheld.keeps_loans(origin) && is_live(facts, liveness, tables.holder(origin), step) {
-            liveness.insert(alive, step);
-        }
-    }
-    alive
-}
-
-/// Where each origin holds the loan.
-#[cold]
-pub fn holders_by_path(
-    facts: &Facts,
-    tables: &Tables,
-    liveness: &mut Liveness,
-    loan: Loan,
-) -> Table<key::Origin, Option<StepSet>>
-    requires agree { Agree facts.now tables.now }
-    requires loan { IsLoan facts.now loan }
-    ensures { length result ≡ tables.now.origins }
 {
-    let mut holders = Table::new();
-    holders.refill(tables.next_origin().index(), None);
-    let found = follow_paths(facts, tables, &Flows::new(tables), liveness, loan);
-    for &(origin, step) in found.as_slice() {
-        let steps = or_empty(facts, liveness, holders.get(origin));
-        liveness.insert(steps, step);
-        holders.set(origin, Some(steps));
-    }
-    holders
-}
-
-fn or_empty(facts: &Facts, liveness: &mut Liveness, steps: Option<StepSet>) -> StepSet {
-    match steps {
-        Some(known) => known,
-        None => liveness.add_empty(facts.steps()),
-    }
-}
-
-fn follow_paths(
-    facts: &Facts,
-    tables: &Tables,
-    flows: &Flows,
-    liveness: &mut Liveness,
-    loan: Loan,
-) -> Vec<(OriginId, StepId)>
-    requires agree { Agree facts.now tables.now }
-    ensures { StartBelow result tables.now.origins }
 {
-    let mut search = Search {
-        found: Vec::new(),
-        is_found: HashMap::new(),
-        targets: Vec::new(),
-        neighbors: Vec::new(),
-    };
-    search.add(tables, loan.origin, loan.issued);
-
-    let mut next: usize = 0;
-    while next < search.found.len() {
-        let (origin, step) = search.found[next];
-        next += 1;
-        // The last step may fall off the end.
-        if step.index() < facts.next_step().index() {
-            search.follow_flows(tables, flows, origin, step);
-            search.follow_control(facts, tables, liveness, origin, step);
-        }
-    }
-    search.found
-}
-
-impl Search {
-    fn add(&mut self, tables: &Tables, origin: OriginId, step: StepId)
-        requires { StartBelow self.old.found tables.now.origins }
-        ensures { StartBelow self.new.found tables.now.origins }
-    {
-        let key = origin.index() as u64 * 0x1_0000_0000 + step.index() as u64;
-        if origin.index() < tables.next_origin().index()
-            && self.is_found.insert(key, ()).is_none()
-        {
-            self.found.push((origin, step));
-        }
-    }
-
-    fn follow_flows(&mut self, tables: &Tables, flows: &Flows, origin: OriginId, step: StepId)
-        requires { StartBelow self.old.found tables.now.origins }
-        ensures { StartBelow self.new.found tables.now.origins }
-    {
-        flows.push_targets(origin, step.index(), &mut self.targets);
-        flows.push_targets(origin, EVERYWHERE, &mut self.targets);
-        while let Some(target) = self.targets.pop() {
-            self.add(tables, target, step);
-        }
-    }
-
-    fn follow_control(
-        &mut self,
-        facts: &Facts,
-        tables: &Tables,
-        liveness: &mut Liveness,
-        origin: OriginId,
-        step: StepId,
-    )
-        requires found { StartBelow self.old.found tables.now.origins }
-        requires agree { Agree facts.now tables.now }
-        requires origin { HasOrigin tables.now origin }
-        requires step { HasStep facts.now step }
-        ensures { StartBelow self.new.found tables.now.origins }
-    {
-        let holder = tables.holder(origin);
-        facts.push_successors(step, &mut self.neighbors);
-        while let Some(after) = self.neighbors.pop() {
-            if is_live(facts, liveness, holder, after) {
-                self.add(tables, origin, after);
-            }
-        }
-
-        // A lifetime that can't be shortened must have had the loan since its value was made.
-        if matches!(
-            holder,
-            Holder::Local {
-                is_covariant: false,
-                ..
-            }
-        ) && is_live(facts, liveness, holder, step)
-        {
-            facts.push_predecessors(step, &mut self.neighbors);
-            while let Some(before) = self.neighbors.pop() {
-                self.add(tables, origin, before);
-            }
-        }
-    }
-}
-
-fn is_live(facts: &Facts, liveness: &mut Liveness, holder: Holder, step: StepId) -> bool
-    requires { locals_of_holder holder ≤ facts.now.locals }
 {
-    match holder {
-        Holder::Caller => true,
-        Holder::Local {
-            local,
-            is_used_by_drop,
-            ..
-        } => {
-            let live = liveness.of(facts, local, is_used_by_drop);
-            liveness.contains(live, step)
-        }
-        Holder::Statement | Holder::Placeholder => false,
-    }
+}
+}
+}
+}
+}
+}
+}
 }

@@ -1,14 +1,7 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The angles from which the correctly rounded arcs start.
 
-use crate::intrinsics::min;
-use crate::num::MaybeNan;
-use crate::num::elementary::double::Double;
 
-/// Row j has the angle of the point (128 - j, j), as two floats.
-const ANGLES: &[[f64; 2]; 129] = &[
+
     [0.0, 0.0],
     [0.007873853024100543, 4.678622339369696e-20],
     [0.01587168299179005, -1.722850004361241e-18],
@@ -138,12 +131,19 @@ const ANGLES: &[[f64; 2]; 129] = &[
     [1.5549246438031066, -6.4337490773433835e-18],
     [1.562922473770796, 3.939679026739328e-18],
     [1.5707963267948966, 6.123233995736766e-17],
-];
-
-#[inline]
-pub(crate) fn mark(steps: u64) -> Double
-    ensures { (result.high, result.low) ≡ specs.arc_estimate_model.mark steps }
-{
-    let [high, low] = ANGLES[min(steps % 256, 128) as usize];
     Double::new(MaybeNan::new(high), MaybeNan::new(low))
+    ensures { (result.high, result.low) ≡ specs.arc_estimate_model.mark steps }
+    let [high, low] = ANGLES[min(steps % 256, 128) as usize];
+#[inline]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The angles from which the correctly rounded arcs start.
+/// Row j has the angle of the point (128 - j, j), as two floats.
+];
+const ANGLES: &[[f64; 2]; 129] = &[
+pub(crate) fn mark(steps: u64) -> Double
+use crate::intrinsics::min;
+use crate::num::elementary::double::Double;
+use crate::num::MaybeNan;
+{
 }

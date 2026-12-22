@@ -1,84 +1,84 @@
+
+
+
+
+        "--",
+        "--test",
+        "//compiler/antt",
+        "//compiler/antt",
+        "//compiler/base",
+        "//compiler/base",
+        "//compiler/body",
+        "//compiler/body",
+        "//compiler/elaborate",
+        "//compiler/elaborate",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/lemmas/goals:goal_lemmas",
+        "//compiler/pool",
+        "//compiler/pool",
+        "//compiler/proving/descriptions",
+        "//compiler/proving/descriptions",
+        "//compiler/proving/prover",
+        "//compiler/proving/prover",
+        "//compiler/proving/quote",
+        "//compiler/proving/quote",
+        "//compiler/proving/statements",
+        "//compiler/proving/statements",
+        "//compiler/proving/statements/tests/cases",
+        "//compiler/proving/validation",
+        "//compiler/proving/validation",
+        "//compiler/resolve",
+        "//compiler/resolve",
+        "//compiler/resolve/tests/loader:crate_loader",
+        "//compiler/resolve/tests/loader:crate_loader",
+        "//compiler/syntax",
+        "//compiler/syntax",
+        "//compiler/traits",
+        "//compiler/traits",
+        "//compiler/typeck",
+        "//compiler/typeck",
+        "//compiler/types",
+        "//compiler/types",
+        "//compiler/types/tests/expecting",
+        "//compiler/types/tests/expecting",
+        "//library/core:sources",
+        "//library/core:specs",
+        "//library/std",
+        "//library/std",
+        runfile("compiler/proving/statements/tests/cases"),
+        runfile("library/core"),
+    ],
+    ],
+    ],
+    ],
+    args = [
+    axioms = ["antt"],
+    cc_deps = [],
+    cc_deps = [],
+    const_eval = True,
+    const_eval = True,
+    data = [
+    deps = [
+    deps = [
+    logic = "//compiler:backend_logic",
+    logic = "//compiler:backend_logic",
+    name = "cases_test",
+    name = "check",
+    name = "check.proved",
+    program = ":check",
+    proved = False,
+    size = "large",
+    tags = ["manual"],
+    threads = 4,
+    threads = 4,
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-
+)
+)
+)
 load("//bazel:logic.bzl", "logic_test")
 load("//bazel:rules.bzl", "rattle_binary")
 load("//bazel:runfiles.bzl", "runfile")
-
-rattle_binary(
-    name = "check",
-    proved = False,
-    cc_deps = [],
-    const_eval = True,
-    logic = "//compiler:backend_logic",
-    threads = 4,
-    deps = [
-        "//compiler/antt",
-        "//compiler/base",
-        "//compiler/body",
-        "//compiler/elaborate",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/pool",
-        "//compiler/proving/descriptions",
-        "//compiler/proving/prover",
-        "//compiler/proving/quote",
-        "//compiler/proving/statements",
-        "//compiler/proving/validation",
-        "//compiler/resolve",
-        "//compiler/resolve/tests/loader:crate_loader",
-        "//compiler/syntax",
-        "//compiler/traits",
-        "//compiler/typeck",
-        "//compiler/types",
-        "//compiler/types/tests/expecting",
-        "//library/std",
-    ],
-)
-
-rattle_binary(
-    name = "check.proved",
-    tags = ["manual"],
-    cc_deps = [],
-    const_eval = True,
-    axioms = ["antt"],
-    logic = "//compiler:backend_logic",
-    threads = 4,
-    deps = [
-        "//compiler/antt",
-        "//compiler/base",
-        "//compiler/body",
-        "//compiler/elaborate",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/pool",
-        "//compiler/proving/descriptions",
-        "//compiler/proving/prover",
-        "//compiler/proving/quote",
-        "//compiler/proving/statements",
-        "//compiler/proving/validation",
-        "//compiler/resolve",
-        "//compiler/resolve/tests/loader:crate_loader",
-        "//compiler/syntax",
-        "//compiler/traits",
-        "//compiler/typeck",
-        "//compiler/types",
-        "//compiler/types/tests/expecting",
-        "//library/std",
-    ],
-)
-
 logic_test(
-    name = "cases_test",
-    size = "large",
-    args = [
-        "--",
-        "--test",
-        runfile("library/core"),
-        runfile("compiler/proving/statements/tests/cases"),
-    ],
-    data = [
-        "//compiler/proving/statements/tests/cases",
-        "//library/core:sources",
-        "//library/core:specs",
-    ],
-    program = ":check",
-)
+rattle_binary(
+rattle_binary(

@@ -1,18 +1,16 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-# Don't regenerate an output with the compiler that it tests.
-[
-    program_test(
-        name = name,
-        srcs = [name + ".rt"],
-        output = name + ".stdout",
-        root = name + ".rt",
-        deps = ["//library/std"],
-    )
-    for name in [
+
+
+
+
+
+
+
+
+
+
+
         "disjoint",
         "exact_chunks",
         "impls",
@@ -20,106 +18,108 @@ load("//tests:defs.bzl", "program_test")
         "parts",
         "repeats",
         "shrinking",
-    ]
-]
-
-program_test(
-    name = "searches",
-    srcs = ["searches.rt"],
-    interpret = False,
-    optimize_too = True,
-    output = "searches.stdout",
-    # It owes goals, and has no proofs.
-    proved = False,
-    root = "searches.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "literals",
-    srcs = ["literals.rt"],
+        deps = ["//library/std"],
+        name = name,
+        output = name + ".stdout",
+        root = name + ".rt",
+        srcs = [name + ".rt"],
     # It fills long vectors, which takes the interpreter too many steps.
+    # It owes goals, and has no proofs.
+    )
+    ]
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    for name in [
     interpret = False,
-    output = "literals.stdout",
-    root = "literals.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "remainders",
-    srcs = ["remainders.rt"],
-    output = "remainders.stdout",
-    root = "remainders.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "swaps",
-    srcs = ["swaps.rt"],
-    output = "swaps.stdout",
-    root = "swaps.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "rotations",
-    srcs = ["rotations.rt"],
-    output = "rotations.stdout",
-    root = "rotations.rt",
-    deps = ["//library/std"],
-)
-
-# The elements are larger than the stack, and too large for the interpreter.
-program_test(
-    name = "large_rotations",
-    srcs = ["large_rotations.rt"],
     interpret = False,
-    output = "large_rotations.stdout",
-    root = "large_rotations.rt",
-    ulimits = ["-s 512"],
-    deps = ["//library/std"],
-)
-
-# Sixteen elements are larger than the stack.
-program_test(
+    interpret = False,
+    interpret = False,
+    name = "against_arrays",
+    name = "counts",
+    name = "ended_matches",
     name = "large_fills",
-    srcs = ["large_fills.rt"],
-    interpret = False,
+    name = "large_rotations",
+    name = "literals",
+    name = "part_counts",
+    name = "remainders",
+    name = "rotations",
+    name = "searches",
+    name = "swaps",
     optimize_too = True,
+    optimize_too = True,
+    output = "against_arrays.stdout",
+    output = "counts.stdout",
+    output = "ended_matches.stdout",
+    output = "large_rotations.stdout",
+    output = "literals.stdout",
+    output = "part_counts.stdout",
+    output = "remainders.stdout",
+    output = "rotations.stdout",
+    output = "searches.stdout",
+    output = "swaps.stdout",
+    program_test(
+    proved = False,
+    root = "against_arrays.rs",
+    root = "counts.rs",
+    root = "ended_matches.rs",
     root = "large_fills.rt",
+    root = "large_rotations.rt",
+    root = "literals.rt",
+    root = "part_counts.rs",
+    root = "remainders.rt",
+    root = "rotations.rt",
+    root = "searches.rt",
+    root = "swaps.rt",
+    srcs = ["against_arrays.rs"],
+    srcs = ["counts.rs"],
+    srcs = ["ended_matches.rs"],
+    srcs = ["large_fills.rt"],
+    srcs = ["large_rotations.rt"],
+    srcs = ["literals.rt"],
+    srcs = ["part_counts.rs"],
+    srcs = ["remainders.rt"],
+    srcs = ["rotations.rt"],
+    srcs = ["searches.rt"],
+    srcs = ["swaps.rt"],
     status = 23,
     ulimits = ["-s 1024"],
-    deps = ["//library/std"],
+    ulimits = ["-s 512"],
+# Copyright 2026 Anthropic PBC
+# Don't regenerate an output with the compiler that it tests.
+# Sixteen elements are larger than the stack.
+# SPDX-License-Identifier: Apache-2.0
+# The elements are larger than the stack, and too large for the interpreter.
 )
-
+)
+)
+)
+)
+)
+)
+)
+)
+)
+)
+[
+]
+load("//tests:defs.bzl", "program_test")
 program_test(
-    name = "counts",
-    srcs = ["counts.rs"],
-    output = "counts.stdout",
-    root = "counts.rs",
-    deps = ["//library/std"],
-)
-
 program_test(
-    name = "part_counts",
-    srcs = ["part_counts.rs"],
-    output = "part_counts.stdout",
-    root = "part_counts.rs",
-    deps = ["//library/std"],
-)
-
 program_test(
-    name = "ended_matches",
-    srcs = ["ended_matches.rs"],
-    output = "ended_matches.stdout",
-    root = "ended_matches.rs",
-    deps = ["//library/std"],
-)
-
 program_test(
-    name = "against_arrays",
-    srcs = ["against_arrays.rs"],
-    output = "against_arrays.stdout",
-    root = "against_arrays.rs",
-    deps = ["//library/std"],
-)
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(

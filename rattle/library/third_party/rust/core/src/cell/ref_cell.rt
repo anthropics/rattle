@@ -1,283 +1,283 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            Err(_) => panicking::abort("RefCell already borrowed"),
+            Err(_) => panicking::abort("RefCell already mutably borrowed"),
+            Err(value) => Err(Ref { borrow, value }),
+            intrinsics::abort();
+            Ok(reader) => reader,
+            Ok(value) => Ok(Ref { borrow, value }),
+            Ok(writer) => writer,
+            return Err(BorrowError);
+            return Err(BorrowMutError);
+        (RefMut { borrow, value: one }, RefMut { borrow, value: other })
+        f: F,
+        f: F,
+        f: F,
+        if flag <= MAX_WRITERS {
+        if readers >= MAX_READERS {
+        if unsafe { *borrow } != UNUSED {
+        intrinsics::forget(this);
+        intrinsics::forget(this);
+        intrinsics::forget(this);
+        intrinsics::forget(this);
+        let (one, other) = project_two(unsafe { &mut *value }, f);
+        let borrow = &raw const self.borrow as *mut u32;
+        let borrow = &raw const self.borrow as *mut u32;
+        let borrow = self.borrow;
+        let borrow = self.borrow;
+        let borrow = this.borrow;
+        let borrow = this.borrow;
+        let borrow = this.borrow;
+        let borrow = this.borrow;
+        let flag = unsafe { *borrow };
+        let mut guard = self.borrow_mut();
+        let readers = unsafe { *borrow };
+        let RefCell { borrow: UnsafeCell(_), value: UnsafeCell(value) } = self;
+        let value = &raw mut *this.value;
+        let value = &raw mut *this.value;
+        let value = f(&mut *guard);
+        let value = this.value;
+        let value = this.value;
+        match part_or_whole(value, f) {
+        match self.try_borrow() {
+        match self.try_borrow_mut() {
+        mem::replace(&mut *guard, value)
+        mem::replace(&mut *self.borrow_mut(), value)
+        mem::swap(&mut *self.borrow_mut(), &mut *other.borrow_mut());
+        Ok(Ref { borrow, value: unsafe { &*(&raw const self.value as *const T) } })
+        Ok(RefMut { borrow, value: unsafe { &mut *(&raw const self.value as *mut T) } })
+        panics_only_if { (value : T) × T-Drop.drop-allows this-call value panic }
+        panics_only_if { ⊤ }
+        panics_only_if { ⊤ }
+        panics_only_if { ⊤ }
+        panics_only_if { ⊤ }
+        panics_only_if { ⊤ }
+        panics_only_if { ⊤ }
+        Ref { borrow, value: project(value, f) }
+        RefCell { borrow: UnsafeCell(UNUSED), value: UnsafeCell(value) }
+        RefMut { borrow, value: project_mut(unsafe { &mut *value }, f) }
+        self.replace(T::default())
+        self.value
+        self.value
+        self.value
+        spec defaults { record { ends = λ bounds. (bounds.0).0; panics = λ cause. inl (inl cause) } };
+        T: Default,
+        T::drops_nothing()
+        this: Ref<'b, T>,
+        this: RefMut<'b, T>,
+        this: RefMut<'b, T>,
+        total_if { (value : T) → T-Drop.drop-total_if this-call value }
+        unsafe { &mut *(&raw mut self.value as *mut T) }
+        unsafe { *borrow = *borrow - 1 };
+        unsafe { *borrow = flag - 1 };
+        unsafe { *borrow = intrinsics::wrapping_add(*borrow, 1) };
+        unsafe { *borrow = readers + 1 };
+        unsafe { *borrow = WRITING };
+        value
+        }
+        }
+        }
+        }
+        }
+        }
+    #[inline]
+    #[partial]
+    #[track_caller]
+    #[track_caller]
+    ) -> (RefMut<'b, U>, RefMut<'b, V>)
+    ) -> RefMut<'b, U> {
+    ) -> Result<Ref<'b, U>, Ref<'b, T>> {
+    /// A borrow of each of two parts of the value. It panics if the cell has 2^31 writers.
+    /// As `map`, if there is such a part. Otherwise it gives the borrow back.
+    /// How many readers there are, or 2^32 less the number of writers. Only a split makes a second writer.
+    /// It panics if the two are one cell.
+    /// It panics while there is a writer.
+    /// It panics while there is any other borrow.
+    /// The same borrow, of a part of the value.
+    /// The same borrow, of a part of the value.
+    borrow: *mut u32,
+    borrow: *mut u32,
+    borrow: UnsafeCell<u32>,
+    const fn drops_nothing() -> bool {
+    f(value)
+    f(value)
+    f(value)
+    f(value).ok_or(value)
+    f: F,
+    fn deref(&self) -> &T {
+    fn deref(&self) -> &T {
+    fn deref_mut(&mut self) -> &mut T {
+    fn drop(&mut self)
+    fn drop(&mut self) {
+    fn drop(&mut self) {
+    ghost agrees = { true };
+    ghost decode = { T-decode };
+    ghost decode = { T-decode };
+    ghost decode = { λ _ _. tt };
+    ghost definition = { specs.ref_cell.definition Self-mir T-name };
+    ghost definition = { specs.ref_cell.reader_definition Self-mir T-name lifetime-b };
+    ghost definition = { specs.ref_cell.writer_definition Self-mir T-name lifetime-b };
+    ghost deref_gives = { λ it target. target ≡ it };
+    ghost deref_gives = { λ it target. target ≡ it };
+    ghost deref_mut_gives = { λ it target. target ≡ it };
+    ghost Value = { T };
+    ghost Value = { T };
+    ghost Value = { Unit };
+    ghost writes_back = { λ _ value after. after ≡ value };
+    pub const fn new(value: T) -> RefCell<T> {
+    pub fn borrow(&self) -> Ref<'_, T>
+    pub fn borrow_mut(&self) -> RefMut<'_, T>
+    pub fn filter_map<U, F: FnOnce(&T) -> Option<&U> + Unconditional>(
+    pub fn get_mut(&mut self) -> &mut T {
+    pub fn into_inner(self) -> T {
+    pub fn map<U, F: FnOnce(&mut T) -> &mut U + Unconditional>(
+    pub fn map<U, F: FnOnce(&T) -> &U + Unconditional>(this: Ref<'b, T>, f: F) -> Ref<'b, U> {
+    pub fn map_split<U, V, F: FnOnce(&mut T) -> (&mut U, &mut V) + Unconditional>(
+    pub fn replace(&self, value: T) -> T
+    pub fn replace_with<F: FnOnce(&mut T) -> T + Unconditional>(&self, f: F) -> T {
+    pub fn swap(&self, other: &RefCell<T>)
+    pub fn take(&self) -> T
+    pub fn try_borrow(&self) -> Result<Ref<'_, T>, BorrowError> {
+    pub fn try_borrow_mut(&self) -> Result<RefMut<'_, T>, BorrowMutError> {
+    type Target = T;
+    type Target = T;
+    value: &'b mut T,
+    value: &'b T,
+    value: &mut T,
+    value: UnsafeCell<T>,
+    where
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+#[derive(Drop)]
+#[dyn_form(CellRefDyn)]
+#[dyn_form(CellRefMutDyn)]
+#[tail_ref_form(RefRefCell)]
+) -> (&mut U, &mut V) {
 // Modified by Anthropic, 2026-12-14
-
+///
+/// A contract sees nothing of it. To keep a fact about the value, make it an invariant of `T`.
+/// A value that one thread borrows through a `&`, with a check at run time.
+/// This keeps the call of a closure out of the proof by hand.
+const MAX_READERS: u32 = 0x7fff_ffff;
+const MAX_WRITERS: u32 = 0x8000_0000;
+const UNUSED: u32 = 0;
+const WRITING: u32 = !0;
+fn part_or_whole<T, U, F: FnOnce(&T) -> Option<&U> + Unconditional>(value: &T, f: F) -> Result<&U, &T> {
+fn project<T, U, F: FnOnce(&T) -> &U + Unconditional>(value: &T, f: F) -> &U {
+fn project_mut<T, U, F: FnOnce(&mut T) -> &mut U + Unconditional>(value: &mut T, f: F) -> &mut U {
+fn project_two<T, U, V, F: FnOnce(&mut T) -> (&mut U, &mut V) + Unconditional>(
+impl<'b, T> Ref<'b, T> {
+impl<'b, T> RefMut<'b, T> {
+impl<T> Deref for Ref<'_, T> {
+impl<T> Deref for RefMut<'_, T> {
+impl<T> DerefMut for RefMut<'_, T> {
+impl<T> Drop for Ref<'_, T> {
+impl<T> Drop for RefMut<'_, T> {
+impl<T> RefCell<T> {
 mod object;
-
+pub struct BorrowError;
+pub struct BorrowMutError;
+pub struct Ref<'b, T> {
+pub struct RefCell<T> {
+pub struct RefMut<'b, T> {
 pub use object::{CellRefDyn, CellRefMutDyn, RefRefCell};
-
+unsafe impl<#[may_dangle] T: Drop> Drop for RefCell<T> {
+unsafe impl<'b, T> Owns for Ref<'b, T> {
+unsafe impl<'b, T> Owns for RefMut<'b, T> {
+unsafe impl<T: Send> Send for RefCell<T> {}
+unsafe impl<T> Owns for RefCell<T> {
 use crate::cell::UnsafeCell;
 use crate::intrinsics;
 use crate::marker::{Owns, Unconditional};
 use crate::mem;
 use crate::ops::{Deref, DerefMut};
 use crate::panicking;
-
-const UNUSED: u32 = 0;
-const MAX_READERS: u32 = 0x7fff_ffff;
-const MAX_WRITERS: u32 = 0x8000_0000;
-const WRITING: u32 = !0;
-
-/// A value that one thread borrows through a `&`, with a check at run time.
-///
-/// A contract sees nothing of it. To keep a fact about the value, make it an invariant of `T`.
-#[tail_ref_form(RefRefCell)]
-pub struct RefCell<T> {
-    /// How many readers there are, or 2^32 less the number of writers. Only a split makes a second writer.
-    borrow: UnsafeCell<u32>,
-    value: UnsafeCell<T>,
 }
-
-unsafe impl<T> Owns for RefCell<T> {
-    ghost Value = { Unit };
-    ghost decode = { λ _ _. tt };
-    ghost agrees = { true };
-    ghost definition = { specs.ref_cell.definition Self-mir T-name };
 }
-
-unsafe impl<T: Send> Send for RefCell<T> {}
-
-#[derive(Drop)]
-pub struct BorrowError;
-
-#[derive(Drop)]
-pub struct BorrowMutError;
-
-impl<T> RefCell<T> {
-    pub const fn new(value: T) -> RefCell<T> {
-        RefCell { borrow: UnsafeCell(UNUSED), value: UnsafeCell(value) }
-    }
-
-    pub fn into_inner(self) -> T {
-        let RefCell { borrow: UnsafeCell(_), value: UnsafeCell(value) } = self;
-        value
-    }
-
-    pub fn get_mut(&mut self) -> &mut T {
-        unsafe { &mut *(&raw mut self.value as *mut T) }
-    }
-
-    pub fn try_borrow(&self) -> Result<Ref<'_, T>, BorrowError> {
-        let borrow = &raw const self.borrow as *mut u32;
-        let readers = unsafe { *borrow };
-        if readers >= MAX_READERS {
-            return Err(BorrowError);
-        }
-        unsafe { *borrow = readers + 1 };
-        Ok(Ref { borrow, value: unsafe { &*(&raw const self.value as *const T) } })
-    }
-
-    pub fn try_borrow_mut(&self) -> Result<RefMut<'_, T>, BorrowMutError> {
-        let borrow = &raw const self.borrow as *mut u32;
-        if unsafe { *borrow } != UNUSED {
-            return Err(BorrowMutError);
-        }
-        unsafe { *borrow = WRITING };
-        Ok(RefMut { borrow, value: unsafe { &mut *(&raw const self.value as *mut T) } })
-    }
-
-    /// It panics while there is a writer.
-    #[track_caller]
-    pub fn borrow(&self) -> Ref<'_, T>
-        panics_only_if { ⊤ }
-    {
-        match self.try_borrow() {
-            Ok(reader) => reader,
-            Err(_) => panicking::abort("RefCell already mutably borrowed"),
-        }
-    }
-
-    /// It panics while there is any other borrow.
-    #[track_caller]
-    pub fn borrow_mut(&self) -> RefMut<'_, T>
-        panics_only_if { ⊤ }
-    {
-        match self.try_borrow_mut() {
-            Ok(writer) => writer,
-            Err(_) => panicking::abort("RefCell already borrowed"),
-        }
-    }
-
-    pub fn replace(&self, value: T) -> T
-        panics_only_if { ⊤ }
-    {
-        mem::replace(&mut *self.borrow_mut(), value)
-    }
-
-    #[partial]
-    pub fn replace_with<F: FnOnce(&mut T) -> T + Unconditional>(&self, f: F) -> T {
-        let mut guard = self.borrow_mut();
-        let value = f(&mut *guard);
-        mem::replace(&mut *guard, value)
-    }
-
-    /// It panics if the two are one cell.
-    pub fn swap(&self, other: &RefCell<T>)
-        panics_only_if { ⊤ }
-    {
-        mem::swap(&mut *self.borrow_mut(), &mut *other.borrow_mut());
-    }
-
-    pub fn take(&self) -> T
-    where
-        T: Default,
-        panics_only_if { ⊤ }
-    {
-        self.replace(T::default())
-    }
 }
-
-unsafe impl<#[may_dangle] T: Drop> Drop for RefCell<T> {
-    fn drop(&mut self)
-        total_if { (value : T) → T-Drop.drop-total_if this-call value }
-        panics_only_if { (value : T) × T-Drop.drop-allows this-call value panic }
-        spec defaults { record { ends = λ bounds. (bounds.0).0; panics = λ cause. inl (inl cause) } };
-
-    #[inline]
-    const fn drops_nothing() -> bool {
-        T::drops_nothing()
-    }
 }
-
-#[dyn_form(CellRefDyn)]
-pub struct Ref<'b, T> {
-    borrow: *mut u32,
-    value: &'b T,
 }
-
-unsafe impl<'b, T> Owns for Ref<'b, T> {
-    ghost Value = { T };
-    ghost decode = { T-decode };
-    ghost definition = { specs.ref_cell.reader_definition Self-mir T-name lifetime-b };
 }
-
-impl<'b, T> Ref<'b, T> {
-    /// The same borrow, of a part of the value.
-    pub fn map<U, F: FnOnce(&T) -> &U + Unconditional>(this: Ref<'b, T>, f: F) -> Ref<'b, U> {
-        let borrow = this.borrow;
-        let value = this.value;
-        intrinsics::forget(this);
-        Ref { borrow, value: project(value, f) }
-    }
-
-    /// As `map`, if there is such a part. Otherwise it gives the borrow back.
-    pub fn filter_map<U, F: FnOnce(&T) -> Option<&U> + Unconditional>(
-        this: Ref<'b, T>,
-        f: F,
-    ) -> Result<Ref<'b, U>, Ref<'b, T>> {
-        let borrow = this.borrow;
-        let value = this.value;
-        intrinsics::forget(this);
-        match part_or_whole(value, f) {
-            Ok(value) => Ok(Ref { borrow, value }),
-            Err(value) => Err(Ref { borrow, value }),
-        }
-    }
 }
-
-fn part_or_whole<T, U, F: FnOnce(&T) -> Option<&U> + Unconditional>(value: &T, f: F) -> Result<&U, &T> {
-    f(value).ok_or(value)
 }
-
-/// This keeps the call of a closure out of the proof by hand.
-fn project<T, U, F: FnOnce(&T) -> &U + Unconditional>(value: &T, f: F) -> &U {
-    f(value)
 }
-
-impl<T> Deref for Ref<'_, T> {
-    type Target = T;
-
-    ghost deref_gives = { λ it target. target ≡ it };
-
-    fn deref(&self) -> &T {
-        self.value
-    }
 }
-
-impl<T> Drop for Ref<'_, T> {
-    fn drop(&mut self) {
-        let borrow = self.borrow;
-        unsafe { *borrow = *borrow - 1 };
-    }
 }
-
-#[dyn_form(CellRefMutDyn)]
-pub struct RefMut<'b, T> {
-    borrow: *mut u32,
-    value: &'b mut T,
 }
-
-unsafe impl<'b, T> Owns for RefMut<'b, T> {
-    ghost Value = { T };
-    ghost decode = { T-decode };
-    ghost definition = { specs.ref_cell.writer_definition Self-mir T-name lifetime-b };
 }
-
-impl<'b, T> RefMut<'b, T> {
-    /// The same borrow, of a part of the value.
-    pub fn map<U, F: FnOnce(&mut T) -> &mut U + Unconditional>(
-        this: RefMut<'b, T>,
-        f: F,
-    ) -> RefMut<'b, U> {
-        let borrow = this.borrow;
-        let value = &raw mut *this.value;
-        intrinsics::forget(this);
-        RefMut { borrow, value: project_mut(unsafe { &mut *value }, f) }
-    }
-
-    /// A borrow of each of two parts of the value. It panics if the cell has 2^31 writers.
-    pub fn map_split<U, V, F: FnOnce(&mut T) -> (&mut U, &mut V) + Unconditional>(
-        this: RefMut<'b, T>,
-        f: F,
-    ) -> (RefMut<'b, U>, RefMut<'b, V>)
-        panics_only_if { ⊤ }
-    {
-        let borrow = this.borrow;
-        let value = &raw mut *this.value;
-        intrinsics::forget(this);
-
-        let flag = unsafe { *borrow };
-        if flag <= MAX_WRITERS {
-            intrinsics::abort();
-        }
-        unsafe { *borrow = flag - 1 };
-
-        let (one, other) = project_two(unsafe { &mut *value }, f);
-        (RefMut { borrow, value: one }, RefMut { borrow, value: other })
-    }
 }
-
-fn project_mut<T, U, F: FnOnce(&mut T) -> &mut U + Unconditional>(value: &mut T, f: F) -> &mut U {
-    f(value)
 }
-
-fn project_two<T, U, V, F: FnOnce(&mut T) -> (&mut U, &mut V) + Unconditional>(
-    value: &mut T,
-    f: F,
-) -> (&mut U, &mut V) {
-    f(value)
 }
-
-impl<T> Deref for RefMut<'_, T> {
-    type Target = T;
-
-    ghost deref_gives = { λ it target. target ≡ it };
-
-    fn deref(&self) -> &T {
-        self.value
-    }
 }
-
-impl<T> DerefMut for RefMut<'_, T> {
-    ghost deref_mut_gives = { λ it target. target ≡ it };
-    ghost writes_back = { λ _ value after. after ≡ value };
-
-    fn deref_mut(&mut self) -> &mut T {
-        self.value
-    }
 }
-
-impl<T> Drop for RefMut<'_, T> {
-    fn drop(&mut self) {
-        let borrow = self.borrow;
-        unsafe { *borrow = intrinsics::wrapping_add(*borrow, 1) };
-    }
 }

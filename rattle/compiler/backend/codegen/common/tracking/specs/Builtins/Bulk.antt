@@ -1,8 +1,34 @@
+
+
+
+
+
+
+
+          (action >>= next)
+          (λ value _. Good value)
+          Given next
+          λ value _ regs _. IsNumberOf (operand regs result) value
+        (i : ℕ) → i < count → AreSameBelow i → left i < right i → word ≡ 255 → IsOrdering count word
+        (i : ℕ) → i < count → AreSameBelow i → right i < left i → word ≡ 1 → IsOrdering count word
+      → AreHidden known.loans
+      → Finds it taken from to known now
+    (action : Tree (Op ⊕ Call) Value) (Given : Facts) (Good : Value → Type 0) (result : Operand)
+    : Type 1 where
+    greater :
+    less :
+    same : AreSameBelow count → word ≡ 0 → IsOrdering count word
+  -- The word is -1, 0 or 1, in eight bits.
+  abbrev pub AreSameBelow : (count : ℕ) → Type 0
+  AreSameBelow count = (i : ℕ) → i < count → left i ≡ right i
+  pub data IsOrdering (count word : ℕ) : Type 0 where
+  pub finds : (next : Value → Computation)
+-- Code that does what MIR does to many bytes.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- Code that does what MIR does to many bytes.
-
+-- The code does what the action does, whose value is good and has its number in `result`.
+abbrev pub IsAnswer : BulkOp → Value → Type 0
+abbrev pub transferring : Option Transfer → Tree (Op ⊕ Call) Value
 from Prim.Native.Nat use ℕ, ◌<◌
 from Rattle.mid.specs.Graph use Code
 from Rattle.mid.specs.Meaning use operand
@@ -23,34 +49,8 @@ from RattleTrees.Node use ◌⊕◌
 from RattleTrees.Tree use Tree, ◌>>=◌
 from std.Option use Option
 from std.Path use ◌≡◌
-
-abbrev pub transferring : Option Transfer → Tree (Op ⊕ Call) Value
-transferring transfer = or_fault transfer >>= run_transfer
-
--- The code does what the action does, whose value is good and has its number in `result`.
-pub record Yields (it : Run) (taken : Taken) (from to : Code) (known : Known) (now : MirState)
-    (action : Tree (Op ⊕ Call) Value) (Given : Facts) (Good : Value → Type 0) (result : Operand)
-    : Type 1 where
-  pub finds : (next : Value → Computation)
-      → AreHidden known.loans
-      → Finds it taken from to known now
-          (action >>= next)
-          Given next
-          (λ value _. Good value)
-          λ value _ regs _. IsNumberOf (operand regs result) value
-
-abbrev pub IsAnswer : BulkOp → Value → Type 0
-IsAnswer compare_bytes value = (n : _) × (value ≡ int i8 n)
 IsAnswer _ value = value ≡ unit
-
+IsAnswer compare_bytes value = (n : _) × (value ≡ int i8 n)
 mod _ (left right : ℕ → ℕ) where
-  abbrev pub AreSameBelow : (count : ℕ) → Type 0
-  AreSameBelow count = (i : ℕ) → i < count → left i ≡ right i
-
-  -- The word is -1, 0 or 1, in eight bits.
-  pub data IsOrdering (count word : ℕ) : Type 0 where
-    same : AreSameBelow count → word ≡ 0 → IsOrdering count word
-    less :
-        (i : ℕ) → i < count → AreSameBelow i → left i < right i → word ≡ 255 → IsOrdering count word
-    greater :
-        (i : ℕ) → i < count → AreSameBelow i → right i < left i → word ≡ 1 → IsOrdering count word
+pub record Yields (it : Run) (taken : Taken) (from to : Code) (known : Known) (now : MirState)
+transferring transfer = or_fault transfer >>= run_transfer

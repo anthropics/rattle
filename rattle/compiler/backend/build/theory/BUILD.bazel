@@ -1,16 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "rewrite_theory",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:logic",
-    threads = 4,
-    deps = [
+
         "//compiler/backend/build/beside",
         "//compiler/backend/codegen",
         "//compiler/backend/link",
@@ -25,11 +15,21 @@ rattle_library(
         "//compiler/mir",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "rewrite_theory_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":rewrite_theory",
+    deps = [
+    logic = "//compiler:logic",
+    name = "rewrite_theory",
+    name = "rewrite_theory_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+    threads = 4,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

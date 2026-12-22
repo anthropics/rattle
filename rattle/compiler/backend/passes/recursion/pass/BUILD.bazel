@@ -1,16 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "recursion",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:logic",
-    threads = 8,
-    deps = [
+
         "//compiler/backend/passes/recursion/outcome:recursion_outcome",
         "//compiler/base",
         "//compiler/base/stack",
@@ -18,11 +8,21 @@ rattle_library(
         "//compiler/mir",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "recursion_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":recursion",
+    deps = [
+    logic = "//compiler:logic",
+    name = "recursion",
+    name = "recursion_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+    threads = 8,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

@@ -1,45 +1,45 @@
+
+
+
+
+
+
+
+
+
+
+
+        ($($input:tt)*) => { () };
+        assert!(false);
+        assert!(false);
+        matches!()
+        matches!(1, 1)
+        use crate::own::*;
+    ($($input:tt)*) => { false };
+    fn accepted() -> bool {
+    fn check() -> bool {
+    fn check() {
+    fn check_in_block() {
+    macro_rules! assert {
+    pub(crate) use assert;
+    use crate::own::*;
+    use super::*;
+    use super::*;
+    }
+    }
+    }
+    }
+    }
+#[macro_export]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-mod own {
-    macro_rules! assert {
-        ($($input:tt)*) => { () };
-    }
-
-    pub(crate) use assert;
-}
-
-mod user {
-    use crate::own::*;
-
-    fn check() {
-        assert!(false);
-    }
-
-    fn check_in_block() {
-        use crate::own::*;
-
-        assert!(false);
-    }
-}
-
-mod earlier {
-    use super::*;
-
-    fn check() -> bool {
-        matches!(1, 1)
-    }
-}
-
-#[macro_export]
 macro_rules! matches {
-    ($($input:tt)*) => { false };
-}
-
+mod earlier {
 mod later {
-    use super::*;
-
-    fn accepted() -> bool {
-        matches!()
-    }
+mod own {
+mod user {
+}
+}
+}
+}
 }

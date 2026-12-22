@@ -1,16 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "specializing",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:logic",
-    threads = 4,
-    deps = [
+
         "//compiler/backend/abi/layout",
         "//compiler/backend/abi/tables",
         "//compiler/backend/abi/tables/recipes",
@@ -44,11 +34,21 @@ rattle_library(
         "//compiler/pool",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "specializing_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":specializing",
+    deps = [
+    logic = "//compiler:logic",
+    name = "specializing",
+    name = "specializing_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+    threads = 4,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

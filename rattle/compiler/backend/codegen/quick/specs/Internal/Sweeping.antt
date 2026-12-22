@@ -1,8 +1,153 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        (cond has_code (kept fixed position op new (old.end position) life) new)
+        pass_of new (has_changed || differs) after.depth ≡ after)
+      (number : ℕ) → live_in old.crossed number ≡ true → live_in new.crossed number ≡ true
+      (variable : ℕ) → number_of b variable < sizes.assigned ⊎ (number_of b variable ≡ absent)
+      live = (tables old).live;
+      → (count ≤ (tables old).shared index) × (index < below)
+      → (index < call) × (call < (tables old).end index)
+      → IsIn call (tables old).calls.0
+      → let after = settled fixed op differs (pass_of old has_changed depth) in
+      → live_in new.crossed ((tables old).shared index - count) ≡ true
+    ((has_changed : Bool) (depth : ℕ)
+    (count < 2 ^ 31) × (sizes.lives ≡ count + sizes.assigned) × (sizes.assigned < 2 ^ 31)
+    (life : ℕ)
+    builder-Builder as Builder, sweep-Cursor as Cursor, sweep-Life as Life, sweep-Open as Open
+    Extent, Fixed, Row, Step, View, absent, is_pure_kind, kept, stretched
+    tables new ≡ record (stretched count position (record (tables old) { live = done })) {
+    }
+    × (op.kind ≡ Kind.Loop → differs ≡ false → (tables old).rows op.c ≡ (tables old).live)
+    → Step fixed position op old
+  alias = λ label. get_or s.aliases label absent;
+  aliases = length s.aliases;
+  assigned = length s.assigned;
+  at = record { ahead = absent; beyond = absent; next = 0; is_dead = true };
+  at = record { ahead = at.ahead; beyond = at.beyond; next = at.next; is_dead = at.is_dead_end };
+  calls = (map (λ (it : ℕ × ℕ). it.0) s.calls, live_in s.crossed);
+  count = length b.ops;
+  depth = depth;
+  divisions = s.divisions;
+  end = λ life. (get_or s.lives life no_life).end;
+  first = λ label. elim (get_elem? b.targets label) [ some it ↦ it.first | none ↦ 0 ];
+  has_changed = has_changed;
+  is_float = (program_of b).is_float;
+  is_float = λ number. elim (get_elem? s.assigned number) [ some it ↦ it.is_float | none ↦ false ];
+  live = (sets_of s.live).live;
+  live = it.live;
+  lives = length s.lives;
+  loops = extents s.loops;
+  missing_partners = greatest needed_by_partner s.lives - length s.lives;
+  next_set = λ number. elim (get_elem? s.assigned number) [ some it ↦ it.next_set | none ↦ absent ];
+  number = number_of b;
+  ops = op_at (program_of b);
+  ops = λ _. nothing;
+  pub aliases : sizes.aliases ≡ length b.targets
+  pub aliases : ℕ
+  pub are_few : (length b.ops < 2 ^ 31) × (sizes.assigned < 2 ^ 31) × (length b.targets < 2 ^ 31)
+  pub assigned : ℕ
+  pub count : length new.ops ≡ length old.ops
+  pub fits : Fits b (sizes_of s)
+  pub fits : Fits b (sizes_of s)
+  pub has_label : names_label op.kind ≡ true → op.c < length b.targets
+  pub has_number : op.kind ≡ Kind.Get → ¬ (number_of b op.c ≡ absent)
+  pub has_variable : (op.kind ≡ Kind.Get) ⊎ (op.kind ≡ Kind.Set) → op.c < length b.variables
+  pub includes :
+  pub is_counted : IsCounted b
+  pub is_given : IsGiven (program_of b) (fixed_of b)
+  pub is_indexed : IsIndexed b
+  pub is_valid : is_valid op ≡ true
+  pub lives : sizes.lives ≡ length b.ops + sizes.assigned
+  pub lives : ℕ
+  pub missing_partners : ℕ
+  pub numbers :
+  pub operands : AreBelow op (length b.ops)
+  pub rest : new ≡ record old { crossed = new.crossed }
+  pub rest : new ≡ record old { ops = new.ops }
+  pub rows : sizes.rows ≡ length b.targets
+  pub rows : ℕ
+  pub shared : (index call : ℕ)
+  pub sizes : sizes_of after ≡ sizes_of before
+  pub symbols : greatest symbols_needed_by new.ops ≤ greatest symbols_needed_by old.ops
+  pub variables : ℕ
+  register = λ life. (get_or s.lives life no_life).register;
+  rows = (sets_of s.live).labels;
+  rows = (sets_of s.live).rows;
+  rows = it.rows;
+  shared = λ life. (get_or s.lives life no_life).shared;
+  slot = λ life. (get_or s.lives life no_life).slot;
+  stack_slots = s.stack_slots;
+  start = λ number. elim (get_elem? s.assigned number) [ some it ↦ it.start | none ↦ absent ];
+  variables = (sets_of s.live).count;
 -- Copyright 2026 Anthropic PBC
+-- Only operations change, and no table changes its size.
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The label's row is in the table.
+-- The lives of these variables reach past the position.
+-- The lives of this many values come before those of the variables.
+-- The step is done, or is done once the operation's operands are read.
 -- The sweeper's tables as the steps see them.
-
+-- The tables have what belongs to this position.
+-- The variables whose places hold a value across a call, as far as this position, are crossed.
+abbrev pub AreBelow : Op → (count : ℕ) → Type 0
+abbrev pub Begins : Fixed → (position : ℕ) → Op → (old new : View) (has_code : Bool) → Type 0
+abbrev pub extents : List Open → List Extent
+abbrev pub first_cursor : Cursor
+abbrev pub fixed_of : Builder → Fixed
+abbrev pub HasBit : Sizes → (number : ℕ) → Type 0
+abbrev pub HasFirstRow : Sweeper → Type 0
+abbrev pub HasLives : Sizes → (count : ℕ) → Type 0
+abbrev pub HasRow : Sizes → (label : ℕ) → Type 0
+abbrev pub is_skipped : Kind → (end : ℕ) → Bool
+abbrev pub IsAt : Builder → Sweeper → (position : ℕ) → Type 0
+abbrev pub IsLifeAt : Sweeper → (position : ℕ) → Life → Type 0
+abbrev pub names_label : Kind → Bool
+abbrev pub needed_by_partner : Life → ℕ
+abbrev pub pass_from : (has_changed : Bool) (depth : ℕ) → View → Pass
+abbrev pub pass_of : Sweeper → (has_changed : Bool) (depth : ℕ) → Pass
+abbrev pub seen : Builder → Cursor → View → View
+abbrev pub sizes_of : Sweeper → Sizes
+abbrev pub Stretches : (old new : Sweeper) (count position : ℕ) → Row → Type 0
+abbrev pub symbols_needed_by : Op → ℕ
+abbrev pub tables : Sweeper → View
+abbrev pub view_of : Builder → Sweeper → Cursor → View
+abbrev pub Visits : Fixed → Op → (old new : Sweeper) (differs : Bool) → Type 0
+AreBelow op count = (op.a < count) × (op.b < count) × (third op < count)
+Begins fixed position op old new has_code =
+extents = map λ (it : Open). record { start = it.start; end = it.end }
+first_cursor = record { ahead = absent; beyond = absent; next = 0; is_dead_end = true }
+fixed_of b = record {
+from native.Bool use eqb
+from native.List use get_elem?, get_or, length
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.flat.specs.Internal.Existing use IsIndexed
 from Rattle.flat.specs.Sets use live_in, sets_of
@@ -10,194 +155,49 @@ from Rattle.flat.specs.Swept use no_life
 from Rattle.flat.specs.Types.SweepSweeper use Sweeper
 from Rattle.flat.specs.View use IsCounted, names_symbol, number_of, program_of
 from Rattle.flat.types use
-    builder-Builder as Builder, sweep-Cursor as Cursor, sweep-Life as Life, sweep-Open as Open
 from Rattle.flat_ir.specs.Program use is_static, is_valid, nothing, op_at, third
 from Rattle.flat_ir.types use Kind, Op
 from Rattle.flat_sweeping.specs.Midway use IsGiven
 from Rattle.flat_sweeping.specs.Settling use Pass, settled
 from Rattle.flat_sweeping.specs.Steps use
-    Extent, Fixed, Row, Step, View, absent, is_pure_kind, kept, stretched
 from RattleLists.Greatest use greatest
 from RattleTables.Table use IsIn
-from native.Bool use eqb
-from native.List use get_elem?, get_or, length
 from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List, map
 from std.Logic use ◌⊎◌
 from std.Option use none, some
 from std.Path use ◌≡◌
-
-abbrev pub needed_by_partner : Life → ℕ
-needed_by_partner it = suc it.partner
-
-abbrev pub symbols_needed_by : Op → ℕ
-symbols_needed_by op = cond (names_symbol op) (suc op.c) 0
-
-abbrev pub extents : List Open → List Extent
-extents = map λ (it : Open). record { start = it.start; end = it.end }
-
-abbrev pub tables : Sweeper → View
-tables s = record {
-  ops = λ _. nothing;
-  end = λ life. (get_or s.lives life no_life).end;
-  shared = λ life. (get_or s.lives life no_life).shared;
-  register = λ life. (get_or s.lives life no_life).register;
-  slot = λ life. (get_or s.lives life no_life).slot;
-  start = λ number. elim (get_elem? s.assigned number) [ some it ↦ it.start | none ↦ absent ];
-  next_set = λ number. elim (get_elem? s.assigned number) [ some it ↦ it.next_set | none ↦ absent ];
-  is_float = λ number. elim (get_elem? s.assigned number) [ some it ↦ it.is_float | none ↦ false ];
-  live = (sets_of s.live).live;
-  rows = (sets_of s.live).rows;
-  alias = λ label. get_or s.aliases label absent;
-  loops = extents s.loops;
-  calls = (map (λ (it : ℕ × ℕ). it.0) s.calls, live_in s.crossed);
-  divisions = s.divisions;
-  stack_slots = s.stack_slots;
-  at = record { ahead = absent; beyond = absent; next = 0; is_dead = true };
-}
-
-abbrev pub seen : Builder → Cursor → View → View
-seen b at it = record it {
-  ops = op_at (program_of b);
-  at = record { ahead = at.ahead; beyond = at.beyond; next = at.next; is_dead = at.is_dead_end };
-}
-
-abbrev pub view_of : Builder → Sweeper → Cursor → View
-view_of b s at = seen b at (tables s)
-
-abbrev pub fixed_of : Builder → Fixed
-fixed_of b = record {
-  count = length b.ops;
-  number = number_of b;
-  is_float = (program_of b).is_float;
-  first = λ label. elim (get_elem? b.targets label) [ some it ↦ it.first | none ↦ 0 ];
-}
-
-abbrev pub pass_from : (has_changed : Bool) (depth : ℕ) → View → Pass
-pass_from has_changed depth it = record {
-  live = it.live;
-  rows = it.rows;
-  has_changed = has_changed;
-  depth = depth;
-}
-
-abbrev pub pass_of : Sweeper → (has_changed : Bool) (depth : ℕ) → Pass
-pass_of s has_changed depth = pass_from has_changed depth (tables s)
-
-pub record Sizes : Type 0 where
-  pub lives : ℕ
-  pub assigned : ℕ
-  pub variables : ℕ
-  pub rows : ℕ
-  pub aliases : ℕ
-  pub missing_partners : ℕ
-
-abbrev pub sizes_of : Sweeper → Sizes
-sizes_of s = record {
-  lives = length s.lives;
-  assigned = length s.assigned;
-  variables = (sets_of s.live).count;
-  rows = (sets_of s.live).labels;
-  aliases = length s.aliases;
-  missing_partners = greatest needed_by_partner s.lives - length s.lives;
-}
-
-abbrev pub HasFirstRow : Sweeper → Type 0
-HasFirstRow s = ((sets_of s.live).count ≡ length s.assigned) × ((sizes_of s).missing_partners ≡ 0)
-
--- The tables have what belongs to this position.
-abbrev pub IsAt : Builder → Sweeper → (position : ℕ) → Type 0
-IsAt b s position = (position < length b.ops) × (length b.ops ≤ length s.lives) × HasFirstRow s
-
--- The label's row is in the table.
-abbrev pub HasRow : Sizes → (label : ℕ) → Type 0
-HasRow sizes label = label < sizes.rows
-
-abbrev pub HasBit : Sizes → (number : ℕ) → Type 0
 HasBit sizes number = number < sizes.assigned
-
--- The lives of this many values come before those of the variables.
-abbrev pub HasLives : Sizes → (count : ℕ) → Type 0
+HasFirstRow s = ((sets_of s.live).count ≡ length s.assigned) × ((sizes_of s).missing_partners ≡ 0)
 HasLives sizes count =
-    (count < 2 ^ 31) × (sizes.lives ≡ count + sizes.assigned) × (sizes.assigned < 2 ^ 31)
-
-pub record Fits (b : Builder) (sizes : Sizes) : Type 0 where
-  pub are_few : (length b.ops < 2 ^ 31) × (sizes.assigned < 2 ^ 31) × (length b.targets < 2 ^ 31)
-  pub lives : sizes.lives ≡ length b.ops + sizes.assigned
-  pub rows : sizes.rows ≡ length b.targets
-  pub aliases : sizes.aliases ≡ length b.targets
-  pub numbers :
-      (variable : ℕ) → number_of b variable < sizes.assigned ⊎ (number_of b variable ≡ absent)
-
-abbrev pub names_label : Kind → Bool
-names_label Kind.Label = true
-names_label Kind.Loop = true
+HasRow sizes label = label < sizes.rows
+is_skipped kind end = is_pure_kind kind && eqb end 0 || is_static kind
+IsAt b s position = (position < length b.ops) × (length b.ops ≤ length s.lives) × HasFirstRow s
+IsLifeAt s position life = get_or s.lives position no_life ≡ life
+names_label _ = false
+names_label Kind.Branch = true
 names_label Kind.EndLoop = true
 names_label Kind.Jump = true
-names_label Kind.Branch = true
-names_label _ = false
-
-abbrev pub AreBelow : Op → (count : ℕ) → Type 0
-AreBelow op count = (op.a < count) × (op.b < count) × (third op < count)
-
-pub record IsMet (b : Builder) (s : Sweeper) (op : Op) : Type 0 where
-  pub fits : Fits b (sizes_of s)
-  pub is_valid : is_valid op ≡ true
-  pub operands : AreBelow op (length b.ops)
-  pub has_label : names_label op.kind ≡ true → op.c < length b.targets
-  pub has_number : op.kind ≡ Kind.Get → ¬ (number_of b op.c ≡ absent)
-  pub has_variable : (op.kind ≡ Kind.Get) ⊎ (op.kind ≡ Kind.Set) → op.c < length b.variables
-
--- Only operations change, and no table changes its size.
-pub record Keeps (old new : Builder) (before after : Sweeper) : Type 0 where
-  pub rest : new ≡ record old { ops = new.ops }
-  pub count : length new.ops ≡ length old.ops
-  pub sizes : sizes_of after ≡ sizes_of before
-  pub symbols : greatest symbols_needed_by new.ops ≤ greatest symbols_needed_by old.ops
-
--- The step is done, or is done once the operation's operands are read.
-abbrev pub Begins : Fixed → (position : ℕ) → Op → (old new : View) (has_code : Bool) → Type 0
-Begins fixed position op old new has_code =
-    (life : ℕ)
-    → Step fixed position op old
-        (cond has_code (kept fixed position op new (old.end position) life) new)
-
-abbrev pub first_cursor : Cursor
-first_cursor = record { ahead = absent; beyond = absent; next = 0; is_dead_end = true }
-
-abbrev pub IsLifeAt : Sweeper → (position : ℕ) → Life → Type 0
-IsLifeAt s position life = get_or s.lives position no_life ≡ life
-
-pub record IsReady (b : Builder) (s : Sweeper) : Type 0 where
-  pub is_given : IsGiven (program_of b) (fixed_of b)
-  pub is_counted : IsCounted b
-  pub is_indexed : IsIndexed b
-  pub fits : Fits b (sizes_of s)
-
-abbrev pub Visits : Fixed → Op → (old new : Sweeper) (differs : Bool) → Type 0
-Visits fixed op old new differs =
-    ((has_changed : Bool) (depth : ℕ)
-      → let after = settled fixed op differs (pass_of old has_changed depth) in
-        pass_of new (has_changed || differs) after.depth ≡ after)
-    × (op.kind ≡ Kind.Loop → differs ≡ false → (tables old).rows op.c ≡ (tables old).live)
-
--- The lives of these variables reach past the position.
-abbrev pub Stretches : (old new : Sweeper) (count position : ℕ) → Row → Type 0
-Stretches old new count position done =
-    tables new ≡ record (stretched count position (record (tables old) { live = done })) {
-      live = (tables old).live;
-    }
-
-abbrev pub is_skipped : Kind → (end : ℕ) → Bool
-is_skipped kind end = is_pure_kind kind && eqb end 0 || is_static kind
-
--- The variables whose places hold a value across a call, as far as this position, are crossed.
+names_label Kind.Label = true
+names_label Kind.Loop = true
+needed_by_partner it = suc it.partner
+pass_from has_changed depth it = record {
+pass_of s has_changed depth = pass_from has_changed depth (tables s)
+pub record Fits (b : Builder) (sizes : Sizes) : Type 0 where
 pub record HasCrossed (old new : Sweeper) (count below : ℕ) : Type 0 where
-  pub rest : new ≡ record old { crossed = new.crossed }
-  pub includes :
-      (number : ℕ) → live_in old.crossed number ≡ true → live_in new.crossed number ≡ true
-  pub shared : (index call : ℕ)
-      → IsIn call (tables old).calls.0
-      → (count ≤ (tables old).shared index) × (index < below)
-      → (index < call) × (call < (tables old).end index)
-      → live_in new.crossed ((tables old).shared index - count) ≡ true
+pub record IsMet (b : Builder) (s : Sweeper) (op : Op) : Type 0 where
+pub record IsReady (b : Builder) (s : Sweeper) : Type 0 where
+pub record Keeps (old new : Builder) (before after : Sweeper) : Type 0 where
+pub record Sizes : Type 0 where
+seen b at it = record it {
+sizes_of s = record {
+Stretches old new count position done =
+symbols_needed_by op = cond (names_symbol op) (suc op.c) 0
+tables s = record {
+view_of b s at = seen b at (tables s)
+Visits fixed op old new differs =
+}
+}
+}
+}
+}

@@ -1,8 +1,26 @@
+
+
+
+
+
+        (λ (new : Item). has_id it.sources new.id ≡ false → lookup items.sources new.id ≡ none)
+        it.changed
+      Every
+    (rewrites : List Rewrite) : Type 0 where
+  pub are_new :
+  pub changed : Lists items.changed (all_changed rewrites)
+  pub declarations : Every (Has items.declarations) it.declarations
+  pub declarations : Lists items.declarations (declarations_of source)
+  pub has_limits : items.limits ≡ limits
+  pub limits : items.limits ≡ it.limits
+  pub mentioned : Every (HasId items.sources) it.mentioned
+  pub sources : Every (Has items.sources) it.sources
+  pub sources : Lists items.sources (functions_of source)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The run read a function with this id, or the source has none.
 -- What the checks find of one run.
-
+abbrev pub IsNew : (sources own : Map ℕ (Bor Function)) → Item → Type 0
 from Prim.Native.Nat use ℕ, ◌-◌, ◌^◌, ◌≤◌
 from Rattle.apply.specs.Internal.Lookup use Has, HasId, Lists, lookup
 from Rattle.apply.types use suits-Items as Items
@@ -20,24 +38,6 @@ from std.List use List
 from std.Logic use ◌⊎◌
 from std.Option use none
 from std.Path use ◌≡◌
-
-pub record AreItemsOf (items : Items) (limits : CompilationConfig) (source : List Crate)
-    (rewrites : List Rewrite) : Type 0 where
-  pub has_limits : items.limits ≡ limits
-  pub sources : Lists items.sources (functions_of source)
-  pub declarations : Lists items.declarations (declarations_of source)
-  pub changed : Lists items.changed (all_changed rewrites)
-
--- The run read a function with this id, or the source has none.
-abbrev pub IsNew : (sources own : Map ℕ (Bor Function)) → Item → Type 0
 IsNew sources own it = HasId own it.id ⊎ (lookup sources it.id ≡ none)
-
+pub record AreItemsOf (items : Items) (limits : CompilationConfig) (source : List Crate)
 pub record Fits (items : Items) (it : Rewrite) : Type 0 where
-  pub limits : items.limits ≡ it.limits
-  pub sources : Every (Has items.sources) it.sources
-  pub declarations : Every (Has items.declarations) it.declarations
-  pub mentioned : Every (HasId items.sources) it.mentioned
-  pub are_new :
-      Every
-        (λ (new : Item). has_id it.sources new.id ≡ false → lookup items.sources new.id ≡ none)
-        it.changed

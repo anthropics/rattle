@@ -1,220 +1,220 @@
--- Copyright (c) 2019 mathlib community. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro, Wojciech Nawrocki
--- Modified by Anthropic, 2026-12-13
---
--- # Binary tree
---
--- Provides binary tree storage for values of any type, with O(lg n) retrieval.
---
--- We also specialize for `BinaryTree Unit`, which is a binary tree without any additional data.
 
-from mathlib.Algebra.Arithmetic.Nat use has_max as Nat-has_max
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
-from mathlib.Base.Codes.Inductive use
-    first_of, ind_nil, ind_pair, ind_tag, leaf, leaf_inj, rest_of, tags_apart, untag
-from mathlib.Core.Control.Lawful.Basic use LawfulApplicative
-use mathlib.Core.Control.Lawful.Basic.LawfulApplicative
-use mathlib.Core.Core.Eq
-from mathlib.Core.Prelude use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                (◌<$>◌ ⦃funm = appm.to_functor⦄ BinaryTree.node (pure ⦃i = appm.to_pure⦄ a))
+                λ _. traverse {m = m} (pure ⦃i = appm.to_pure⦄) l)
+              (Seq-seq {f = m}
+              rw (← out_eq h₁) (in_eq (ap (BinaryTree.node value₁ left₁) (out_eq h₂)))
+              λ _. traverse {m = m} (pure ⦃i = appm.to_pure⦄) r
+            let (h₁, h₂) = out_and h₂ in
+            {left₂ = left₂} {right₂ = right₂}))
+          (node-at {α = β} <$>⟨ appm.to_functor ⟩ f a') λ _. traverse {m = m} {β = β} f l)
+          LawfulApplicative.seq-pure)
+          let (h₁, h₂) = out_and h in
+          node-inj {value₁ = value₁} {left₁ = left₁} {right₁ = right₁} {value₂ = value₂}
+          rw (← out_eq h₁)
+          traverse {m = m} (pure ⦃i = appm.to_pure⦄) (BinaryTree.node a l r)
+          ≡ Seq-seq {f = m}
+        (code_inj left left' (first_of (rest_of (untag p))))
+        (code_inj right right' (rest_of (rest_of (untag p))))
+        (recode (
+        (Seq-seq {f = m} {α = BinaryTree β} {β = BinaryTree β → BinaryTree β}
+        Nat.le_trans (height-le-num_nodes b) (Nat.le-add_left _ _)))
+        refl
+        λ _. traverse {m = m} {β = β} f r
+        λ h.
+        ≡ value₁ ≡ᵖ value₂ ∧ᵖ left₁ ≡ᵖ left₂ ∧ᵖ right₁ ≡ᵖ right₂
+      (base : motive BinaryTree.nil)
+      (f : α → m ⟨ β ⟩)
+      (f : α → β) (g : β → γ) (t : BinaryTree α)
+      (ind : (x y : BinaryTree (Unit {0})) → motive x → motive y → motive (BinaryTree.node tt x y))
+      (left₂ right₂ : BinaryTree α)
+      ap₂ (BinaryTree.node (g (f a))) (comp-map f g l) (comp-map f g r)
+      Eq.prop_intro
+      ind_tag 1 (ind_pair (leaf value) (ind_pair (code left) (code right)))
+      let left_eq : left₁ ≡ left₂ = cc only h in
+      let right_eq : right₁ ≡ right₂ = cc only h in (value_eq, (left_eq, right_eq))
+      let value_eq : value₁ ≡ value₂ = cc only h in
+      Nat.max-le.1 (Nat.le_trans (height-le-num_nodes a) (Nat.le-add_right _ _),
+      Root.Id.cong₃ BinaryTree.node (leaf_inj (first_of (untag p)))
+      rw (num_leaves-eq-num_nodes-succ l, num_leaves-eq-num_nodes-succ r) (omega nat_arith)
+      Seq-seq {f = m} {α = BinaryTree β} {β = BinaryTree β}
+      simp (step, traverse-pure l, traverse-pure r, LawfulApplicative.map-pure,
+      step :
+      step = unfold traverse in refl
+      {left₂ right₂ : BinaryTree α}
+      {m : U {ℓ} → Type κ} ⦃appm : Applicative m⦄ {α : Type μ} {β : Type ℓ} ⦃cβ : Coded β⦄
+      {motive : BinaryTree (Unit {0}) → Type ℓ} (t : BinaryTree (Unit {0}))
+      {α : Type ℓ} ⦃cα : Coded α⦄ (t : BinaryTree α) {m : U {ℓ} → Type κ}
+      {α : Type ℓ} ⦃cα : Coded α⦄ (value₁ : α) (left₁ right₁ : BinaryTree α) (value₂ : α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ (x : BinaryTree α) → height x ≤ num_nodes x
+      {α : Type ℓ} ⦃cα : Coded α⦄ (x : BinaryTree α) → num_leaves x ≡ num_nodes x + 1
+      {α : Type ℓ} ⦃cα : Coded α⦄ {value₁ : α} {left₁ right₁ : BinaryTree α} {value₂ : α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (x y : BinaryTree α) → Decidable (x ≡ᵖ y)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ → DecidableEq (BinaryTree α)
+      → BinaryTree α
+      → BinaryTree.node tt (left x) (right x) ≡ x
+      → BinaryTree.node value₁ left₁ right₁ ≡ BinaryTree.node value₂ left₂ right₂
+      → BinaryTree.node value₁ left₁ right₁ ≡ᵖ BinaryTree.node value₂ left₂ right₂
+      → Id {ℓ} (BinaryTree α) x y
+      → m ⟨ BinaryTree β ⟩
+      → map (g ∘ f) t ≡ map g (map f t)
+      → motive t
+      → Prf (code x ≡ code y)
+      → traverse {m = m} pure⟨ appm.to_pure ⟩ t ≡ pure⟨ appm.to_pure ⟩ t
+      → value₁ ≡ value₂ × (left₁ ≡ left₂ × right₁ ≡ right₂)
+      ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ ⦃appm : Applicative m⦄ ⦃lam : LawfulApplicative m⦄
     Applicative, Applicative-to_seq, Decidable, DecidableEq, Inhabited, Seq-seq, id, pure, pure⟨◌⟩,
-    ◌<$>◌, ◌<$>⟨◌⟩◌, ◌∘◌
-from mathlib.Instances.Parts.Base use encodings
-from mathlib.Prelude.Base use
+    coded as BinaryTree-coded, decidable_eq as BinaryTree-decidable_eq,
     Coded, El-coded, Prf, U, V⁰, ap, ap₂, in_eq, max, out_and, out_eq, recode, refl, Π_coded, ℕ,
+    first_of, ind_nil, ind_pair, ind_tag, leaf, leaf_inj, rest_of, tags_apart, untag
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt
+    inhabited as BinaryTree-inhabited
+    pub from mathlib.Base.Codes.Inductive.Id use cong₃
+    where
+    | BinaryTree.nil ↦ base
+    | BinaryTree.node _ (left → left_ih) (right → right_ih) ↦ ind left right left_ih right_ih
     ◌+◌, ◌<◌, ◌∧ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ⟨◌⟩
-from mathlib.Solve.Omega use nat_arith
-from std.Logic use ◌≢◌
-mod DecidableEq where
-  pub from mathlib.Core.Prelude.DecidableEq use discrete, of_discrete
-mod Nat where
+    ◌<$>◌, ◌<$>⟨◌⟩◌, ◌∘◌
+  -- Apply a function to each value in the BinaryTree.
+  -- Do an action for every node of the tree. Actions are taken in node -> left subtree -> right
+  -- Induction principle for `BinaryTree Unit`s
+  -- subtree recursive order.
+  -- The height - length of the longest path from the root - of a binary tree
+  -- The left child of the tree, or `nil` if the tree is `nil`
+  -- The number of internal nodes (i.e. not including leaves) of a binary tree
+  -- The number of leaves of a binary tree
+  -- The right child of the tree, or `nil` if the tree is `nil`
+  -- This is the `map` function for the `BinaryTree` functor.
+  ]
+  abbrev pub code {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → BinaryTree α → V⁰ {ℓ}
+  abbrev pub code_inj {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (x y : BinaryTree α)
+  abbrev pub nil-at {ℓ} : {α : Type ℓ} → BinaryTree α
+  abbrev pub node-at {ℓ} : {α : Type ℓ} (value : α) (left right : BinaryTree α) → BinaryTree α
+  code (BinaryTree.node value left right) =
+  code BinaryTree.nil = ind_tag 0 ind_nil
+  code_inj (BinaryTree.node _ left right) (BinaryTree.node _ left' right') p =
+  code_inj _ _ p = tags_apart p tt
+  code_inj BinaryTree.nil BinaryTree.nil _ = Id.refl
+  coded = record { code = code; inj = code_inj }
+  comp-map f g (BinaryTree.node a l r) =
+  comp-map f g BinaryTree.nil = refl
+  decidable_eq = decidable_eq-dec_eq
+  decidable_eq-dec_eq ⦃dα⦄ x y = DecidableEq.of_discrete (hlevel (DecidableEq.discrete dα)) x y
+  height (BinaryTree.node _ a' b) = max (height a') (height b) + 1
+  height BinaryTree.nil = 0
+  height-le-num_nodes (BinaryTree.node v a b) = Nat.succ-le-succ (
+  height-le-num_nodes BinaryTree.nil = Nat.le_refl 0
+  id-map (BinaryTree.node a l r) = ap₂ (BinaryTree.node a) (id-map l) (id-map r)
+  id-map BinaryTree.nil = refl
+  inhabited = record { default = BinaryTree.nil }
+  instance abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (BinaryTree α)
+  instance abbrev pub decidable_eq {ℓ} :
+  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} → Inhabited (BinaryTree α)
+  left a = elim a [ BinaryTree.nil ↦ BinaryTree.nil | BinaryTree.node _ l _ ↦ l ]
+  left_node_right_eq_self {x = BinaryTree.nil} hx = absurd (hx refl)
+  left_node_right_eq_self {x = BinaryTree.node y l r} hx = refl
+  map f (BinaryTree.node a' l r) = BinaryTree.node (f a') (map f l) (map f r)
+  map f BinaryTree.nil = BinaryTree.nil
+  nil : BinaryTree α
+  nil-at = BinaryTree.nil
+  node : α → BinaryTree α → BinaryTree α → BinaryTree α
+  node-at value left right = BinaryTree.node value left right
+  node-inj {value₁} {left₁} {right₁} {value₂} {left₂} {right₂} h =
+  node-inj {ℓ} :
+  node-inj_eq value₁ left₁ right₁ value₂ left₂ right₂ =
+  num_leaves (BinaryTree.node _ a' b) = num_leaves a' + num_leaves b
+  num_leaves BinaryTree.nil = 1
+  num_leaves-eq-num_nodes-succ (BinaryTree.node v l r) =
+  num_leaves-eq-num_nodes-succ BinaryTree.nil = refl
+  num_leaves-pos x = rw (num_leaves-eq-num_nodes-succ x) (Nat.zero-lt-succ _)
+  num_nodes (BinaryTree.node _ a' b) = num_nodes a' + num_nodes b + 1
+  num_nodes BinaryTree.nil = 0
+  pub comp-map {ℓ κ μ} :
   pub from mathlib.Algebra.Arithmetic.Nat use le-add_left, le-add_right
   pub from mathlib.Algebra.Arithmetic.NatMinMax use max-le
   pub from mathlib.Algebra.Arithmetic.NatPrelude use le_refl, le_trans, succ-le-succ, zero-lt-succ
-
-mod Root where
-  pub mod Id where
-    pub from mathlib.Base.Codes.Inductive.Id use cong₃
-
--- A binary tree with values stored in non-leaf nodes.
-pub data BinaryTree {ℓ} (α : Type ℓ) : Type ℓ where
-  nil : BinaryTree α
-  node : α → BinaryTree α → BinaryTree α → BinaryTree α
-
-pub mod BinaryTree where
-  abbrev pub code {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → BinaryTree α → V⁰ {ℓ}
-  code BinaryTree.nil = ind_tag 0 ind_nil
-  code (BinaryTree.node value left right) =
-      ind_tag 1 (ind_pair (leaf value) (ind_pair (code left) (code right)))
-
-  abbrev pub code_inj {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (x y : BinaryTree α)
-      → Prf (code x ≡ code y)
-      → Id {ℓ} (BinaryTree α) x y
-  code_inj BinaryTree.nil BinaryTree.nil _ = Id.refl
-  code_inj (BinaryTree.node _ left right) (BinaryTree.node _ left' right') p =
-      Root.Id.cong₃ BinaryTree.node (leaf_inj (first_of (untag p)))
-        (code_inj left left' (first_of (rest_of (untag p))))
-        (code_inj right right' (rest_of (rest_of (untag p))))
-  code_inj _ _ p = tags_apart p tt
-
-  instance abbrev pub coded {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ → Coded (BinaryTree α)
-  coded = record { code = code; inj = code_inj }
-
-  abbrev pub nil-at {ℓ} : {α : Type ℓ} → BinaryTree α
-  nil-at = BinaryTree.nil
-
-  abbrev pub node-at {ℓ} : {α : Type ℓ} (value : α) (left right : BinaryTree α) → BinaryTree α
-  node-at value left right = BinaryTree.node value left right
-
-  node-inj {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {value₁ : α} {left₁ right₁ : BinaryTree α} {value₂ : α}
-      {left₂ right₂ : BinaryTree α}
-      → BinaryTree.node value₁ left₁ right₁ ≡ BinaryTree.node value₂ left₂ right₂
-      → value₁ ≡ value₂ × (left₁ ≡ left₂ × right₁ ≡ right₂)
-  node-inj {value₁} {left₁} {right₁} {value₂} {left₂} {right₂} h =
-      let value_eq : value₁ ≡ value₂ = cc only h in
-      let left_eq : left₁ ≡ left₂ = cc only h in
-      let right_eq : right₁ ≡ right₂ = cc only h in (value_eq, (left_eq, right_eq))
-
-  pub node-inj_eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (value₁ : α) (left₁ right₁ : BinaryTree α) (value₂ : α)
-      (left₂ right₂ : BinaryTree α)
-      → BinaryTree.node value₁ left₁ right₁ ≡ᵖ BinaryTree.node value₂ left₂ right₂
-        ≡ value₁ ≡ᵖ value₂ ∧ᵖ left₁ ≡ᵖ left₂ ∧ᵖ right₁ ≡ᵖ right₂
-  node-inj_eq value₁ left₁ right₁ value₂ left₂ right₂ =
-      Eq.prop_intro
-        (recode (
-          node-inj {value₁ = value₁} {left₁ = left₁} {right₁ = right₁} {value₂ = value₂}
-            {left₂ = left₂} {right₂ = right₂}))
-        λ h.
-          let (h₁, h₂) = out_and h in
-          rw (← out_eq h₁)
-            let (h₁, h₂) = out_and h₂ in
-              rw (← out_eq h₁) (in_eq (ap (BinaryTree.node value₁ left₁) (out_eq h₂)))
-
-  unfoldable pub decidable_eq-dec_eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ (x y : BinaryTree α) → Decidable (x ≡ᵖ y)
-  decidable_eq-dec_eq ⦃dα⦄ x y = DecidableEq.of_discrete (hlevel (DecidableEq.discrete dα)) x y
-
-  instance abbrev pub decidable_eq {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ → DecidableEq (BinaryTree α)
-  decidable_eq = decidable_eq-dec_eq
-
-  instance abbrev pub inhabited {ℓ} : {α : Type ℓ} → Inhabited (BinaryTree α)
-  inhabited = record { default = BinaryTree.nil }
-
-  -- Do an action for every node of the tree. Actions are taken in node -> left subtree -> right
-  -- subtree recursive order.
-  unfoldable pub traverse {ℓ κ μ} :
-      {m : U {ℓ} → Type κ} ⦃appm : Applicative m⦄ {α : Type μ} {β : Type ℓ} ⦃cβ : Coded β⦄
-      (f : α → m ⟨ β ⟩)
-      → BinaryTree α
-      → m ⟨ BinaryTree β ⟩
-  traverse ⦃appm⦄ {β} f BinaryTree.nil = pure⟨ appm.to_pure ⟩ (nil-at {α = β})
-  traverse {m} ⦃appm⦄ {β} f (BinaryTree.node a' l r) =
-      Seq-seq {f = m} {α = BinaryTree β} {β = BinaryTree β}
-        (Seq-seq {f = m} {α = BinaryTree β} {β = BinaryTree β → BinaryTree β}
-          (node-at {α = β} <$>⟨ appm.to_functor ⟩ f a') λ _. traverse {m = m} {β = β} f l)
-        λ _. traverse {m = m} {β = β} f r
-
-  -- Apply a function to each value in the BinaryTree.
-  -- This is the `map` function for the `BinaryTree` functor.
-  unfoldable pub map {ℓ κ} : {α : Type ℓ} {β : Type κ} (f : α → β) → BinaryTree α → BinaryTree β
-  map f BinaryTree.nil = BinaryTree.nil
-  map f (BinaryTree.node a' l r) = BinaryTree.node (f a') (map f l) (map f r)
-
-  pub id-map {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (t : BinaryTree α) → map id t ≡ t
-  unfolding map
-  id-map BinaryTree.nil = refl
-  id-map (BinaryTree.node a l r) = ap₂ (BinaryTree.node a) (id-map l) (id-map r)
-
-  pub comp-map {ℓ κ μ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      (f : α → β) (g : β → γ) (t : BinaryTree α)
-      → map (g ∘ f) t ≡ map g (map f t)
-  unfolding map
-  comp-map f g BinaryTree.nil = refl
-  comp-map f g (BinaryTree.node a l r) =
-      ap₂ (BinaryTree.node (g (f a))) (comp-map f g l) (comp-map f g r)
-
-  pub traverse-pure {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (t : BinaryTree α) {m : U {ℓ} → Type κ}
-      ⦃cm : (a : U {ℓ}) → Coded (m a)⦄ ⦃appm : Applicative m⦄ ⦃lam : LawfulApplicative m⦄
-      → traverse {m = m} pure⟨ appm.to_pure ⟩ t ≡ pure⟨ appm.to_pure ⟩ t
-  traverse-pure BinaryTree.nil {m} ⦃appm⦄ = unfold traverse in refl
-  traverse-pure (BinaryTree.node a l r) {m} ⦃appm⦄ =
-      simp (step, traverse-pure l, traverse-pure r, LawfulApplicative.map-pure,
-          LawfulApplicative.seq-pure)
-        refl
-    where
-      step :
-          traverse {m = m} (pure ⦃i = appm.to_pure⦄) (BinaryTree.node a l r)
-          ≡ Seq-seq {f = m}
-              (Seq-seq {f = m}
-                (◌<$>◌ ⦃funm = appm.to_functor⦄ BinaryTree.node (pure ⦃i = appm.to_pure⦄ a))
-                λ _. traverse {m = m} (pure ⦃i = appm.to_pure⦄) l)
-              λ _. traverse {m = m} (pure ⦃i = appm.to_pure⦄) r
-      step = unfold traverse in refl
-
-  -- The number of internal nodes (i.e. not including leaves) of a binary tree
-  unfoldable pub num_nodes {ℓ} : {α : Type ℓ} → BinaryTree α → ℕ
-  num_nodes BinaryTree.nil = 0
-  num_nodes (BinaryTree.node _ a' b) = num_nodes a' + num_nodes b + 1
-
-  -- The number of leaves of a binary tree
-  unfoldable pub num_leaves {ℓ} : {α : Type ℓ} → BinaryTree α → ℕ
-  num_leaves BinaryTree.nil = 1
-  num_leaves (BinaryTree.node _ a' b) = num_leaves a' + num_leaves b
-
-  -- The height - length of the longest path from the root - of a binary tree
-  unfoldable pub height {ℓ} : {α : Type ℓ} → BinaryTree α → ℕ
-  height BinaryTree.nil = 0
-  height (BinaryTree.node _ a' b) = max (height a') (height b) + 1
-
-  pub num_leaves-eq-num_nodes-succ {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (x : BinaryTree α) → num_leaves x ≡ num_nodes x + 1
-  unfolding num_leaves num_nodes
-  num_leaves-eq-num_nodes-succ BinaryTree.nil = refl
-  num_leaves-eq-num_nodes-succ (BinaryTree.node v l r) =
-      rw (num_leaves-eq-num_nodes-succ l, num_leaves-eq-num_nodes-succ r) (omega nat_arith)
-
-  pub num_leaves-pos {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (x : BinaryTree α) → 0 < num_leaves x
-  num_leaves-pos x = rw (num_leaves-eq-num_nodes-succ x) (Nat.zero-lt-succ _)
-
+  pub from mathlib.Core.Prelude.DecidableEq use discrete, of_discrete
   pub height-le-num_nodes {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ (x : BinaryTree α) → height x ≤ num_nodes x
-  unfolding height num_nodes
-  height-le-num_nodes BinaryTree.nil = Nat.le_refl 0
-  height-le-num_nodes (BinaryTree.node v a b) = Nat.succ-le-succ (
-      Nat.max-le.1 (Nat.le_trans (height-le-num_nodes a) (Nat.le-add_right _ _),
-        Nat.le_trans (height-le-num_nodes b) (Nat.le-add_left _ _)))
-
-  -- The left child of the tree, or `nil` if the tree is `nil`
-  unfoldable pub left {ℓ} : {α : Type ℓ} → BinaryTree α → BinaryTree α
-  left a = elim a [ BinaryTree.nil ↦ BinaryTree.nil | BinaryTree.node _ l _ ↦ l ]
-
-  -- The right child of the tree, or `nil` if the tree is `nil`
-  unfoldable pub right {ℓ} : {α : Type ℓ} → BinaryTree α → BinaryTree α
-  right a = elim a [ BinaryTree.nil ↦ BinaryTree.nil | BinaryTree.node _ _ r ↦ r ]
-
-  -- Induction principle for `BinaryTree Unit`s
-  unfoldable pub unit_rec_on {ℓ} :
-      {motive : BinaryTree (Unit {0}) → Type ℓ} (t : BinaryTree (Unit {0}))
-      (base : motive BinaryTree.nil)
-      (ind : (x y : BinaryTree (Unit {0})) → motive x → motive y → motive (BinaryTree.node tt x y))
-      → motive t
-  unit_rec_on {motive} t base ind = elim t as motive [
-    | BinaryTree.nil ↦ base
-    | BinaryTree.node _ (left → left_ih) (right → right_ih) ↦ ind left right left_ih right_ih
-  ]
-
+  pub id-map {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (t : BinaryTree α) → map id t ≡ t
   pub left_node_right_eq_self : {x : BinaryTree (Unit {0})} (hx : x ≢ BinaryTree.nil)
-      → BinaryTree.node tt (left x) (right x) ≡ x
+  pub mod Id where
+  pub node-inj_eq {ℓ} :
+  pub num_leaves-eq-num_nodes-succ {ℓ} :
+  pub num_leaves-pos {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (x : BinaryTree α) → 0 < num_leaves x
+  pub traverse-pure {ℓ κ} :
+  right a = elim a [ BinaryTree.nil ↦ BinaryTree.nil | BinaryTree.node _ _ r ↦ r ]
+  traverse {m} ⦃appm⦄ {β} f (BinaryTree.node a' l r) =
+  traverse ⦃appm⦄ {β} f BinaryTree.nil = pure⟨ appm.to_pure ⟩ (nil-at {α = β})
+  traverse-pure (BinaryTree.node a l r) {m} ⦃appm⦄ =
+  traverse-pure BinaryTree.nil {m} ⦃appm⦄ = unfold traverse in refl
+  unfoldable pub decidable_eq-dec_eq {ℓ} :
+  unfoldable pub height {ℓ} : {α : Type ℓ} → BinaryTree α → ℕ
+  unfoldable pub left {ℓ} : {α : Type ℓ} → BinaryTree α → BinaryTree α
+  unfoldable pub map {ℓ κ} : {α : Type ℓ} {β : Type κ} (f : α → β) → BinaryTree α → BinaryTree β
+  unfoldable pub num_leaves {ℓ} : {α : Type ℓ} → BinaryTree α → ℕ
+  unfoldable pub num_nodes {ℓ} : {α : Type ℓ} → BinaryTree α → ℕ
+  unfoldable pub right {ℓ} : {α : Type ℓ} → BinaryTree α → BinaryTree α
+  unfoldable pub traverse {ℓ κ μ} :
+  unfoldable pub unit_rec_on {ℓ} :
+  unfolding height num_nodes
   unfolding left right
-  left_node_right_eq_self {x = BinaryTree.nil} hx = absurd (hx refl)
-  left_node_right_eq_self {x = BinaryTree.node y l r} hx = refl
-
+  unfolding map
+  unfolding map
+  unfolding num_leaves num_nodes
+  unit_rec_on {motive} t base ind = elim t as motive [
+--
+--
+--
+-- # Binary tree
+-- A binary tree with values stored in non-leaf nodes.
+-- Authors: Mario Carneiro, Wojciech Nawrocki
+-- Copyright (c) 2019 mathlib community. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Provides binary tree storage for values of any type, with O(lg n) retrieval.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We also specialize for `BinaryTree Unit`, which is a binary tree without any additional data.
+from mathlib.Algebra.Arithmetic.Nat use has_max as Nat-has_max
+from mathlib.Algebra.Arithmetic.NatPrelude use
+from mathlib.Base.Codes.Inductive use
+from mathlib.Core.Control.Lawful.Basic use LawfulApplicative
+from mathlib.Core.Prelude use
+from mathlib.Instances.Parts.Base use encodings
+from mathlib.Prelude.Base use
+from mathlib.Solve.Omega use nat_arith
+from std.Logic use ◌≢◌
+mod DecidableEq where
+mod Nat where
+mod Root where
+pub data BinaryTree {ℓ} (α : Type ℓ) : Type ℓ where
 pub from BinaryTree use
-    coded as BinaryTree-coded, decidable_eq as BinaryTree-decidable_eq,
-    inhabited as BinaryTree-inhabited
+pub mod BinaryTree where
+use mathlib.Core.Control.Lawful.Basic.LawfulApplicative
+use mathlib.Core.Core.Eq

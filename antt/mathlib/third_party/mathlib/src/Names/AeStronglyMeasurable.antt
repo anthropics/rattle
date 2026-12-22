@@ -1,90 +1,53 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AeStronglyMeasurable`.
 
-pub from mathlib.Analysis.Calculus.FDeriv.Measurable.AeStronglyMeasurable use
-    deriv, deriv_with_param, deriv_within-Ici, deriv_within-Ioi
-pub from mathlib.Analysis.Calculus.LineDeriv.Measurable.AeStronglyMeasurable use
-    line_deriv, line_deriv-uncurry
-pub from mathlib.Analysis.Calculus.ParametricCircleIntegral.AeStronglyMeasurable use
-    deriv-circle_map-smul
-pub from mathlib.Analysis.Convolution.AeStronglyMeasurable use
+
+
+      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.i_union_iff,
+      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.of_Subsingleton_cod,
+      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.of_Subsingleton_dom,
+      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.star_iff,
+      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.sum-measure_iff,
+      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.sum-measure_iffᵖ,
+      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.union_iff,
+      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.zero-measure,
+      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.zero-measureᵖ)
+    (mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.add-measure_iff,
+    add_iff_right, ae-eq-mk, ae-mem_imp_eq-mk, aemeasurable, comp-AeMeasurable, comp-Measurable,
+    ae-Integrable-cond_distrib-map_iff, comp-snd-map-prod_mk, comp-snd-map-prod_mk_iff,
+    ae-Integrable-cond_kernel_iff, integral-Kernel-cond_kernel, integral-cond_kernel
+    ae_of_comp_prod, comp, comp_prod-mk_left, integral-Kernel-comp, integral-Kernel-comp_prod
+    AeStronglyMeasurable
+    AeStronglyMeasurable-id-map, AeStronglyMeasurable-u_ioc_iff, IsSeparable-ae-range,
+    apply_ContinuousLinearMap, comp-MeasurePreserving, dirac, smul-const_iff, with_density_iff
+    comp-ae_measurable'
+    comp-fst, comp-fst_iff, comp-snd, comp-snd_iff, integral-prod_right', of_comp-fst, of_comp-snd,
+    comp-QuasiMeasurePreserving, congr, const, const-add, const-mul, const-nsmul, const-smul,
+    comp-snd-map-prod-id, integral-cond_exp_kernel, trim-cond_exp_kernel
+    cond_exp_ind, cond_exp_l1, cond_exp_l1_clm
+    cond_exp_ind_smul, cond_exp_l2
+    const-inner, im, inner, inner-const, re
+    const-smul_iff, const-smul_iff₀, const-vadd, dist, div, div₀, edist, enorm,
     convolution, convolution_integrand, convolution_integrand', convolution_integrand_snd,
     convolution_integrand_snd', convolution_integrand_swap-snd, convolution_integrand_swap-snd'
-pub from mathlib.Analysis.Fourier.FourierTransformDeriv.AeStronglyMeasurable use
-    fourier_pow_smul_right, fourier_smul_right
-pub from mathlib.MeasureTheory.Constructions.Polish.StronglyMeasurable.AeStronglyMeasurable use
-    tprod, tprod', tsum, tsum'
-pub from mathlib.MeasureTheory.Function.ConditionalExpectation.AeMeasurable.AeStronglyMeasurable use
-    comp-ae_measurable'
-pub from mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL1.AeStronglyMeasurable use
-    cond_exp_ind, cond_exp_l1, cond_exp_l1_clm
-pub from mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL2.AeStronglyMeasurable use
-    cond_exp_ind_smul, cond_exp_l2
-pub from mathlib.MeasureTheory.Function.LpSeminorm.Defs.AeStronglyMeasurable use
-    of_e_lp_norm-ne-top, of_inhmg_e_lp_norm-ne-top
-pub from mathlib.MeasureTheory.Function.SpecialFunctions.Sinc.AeStronglyMeasurable use sinc
-pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
-    AeStronglyMeasurable
-pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
-    AeStronglyMeasurable-id-map, AeStronglyMeasurable-u_ioc_iff, IsSeparable-ae-range,
-    Measurable-mk, NullMeasurableSet-eq-fun, NullMeasurableSet-le, NullMeasurableSet-lt,
-    NullMeasurableSet-mul_support, NullMeasurableSet-support, Real-to_nn_real,
-    StronglyMeasurable-mk, add, add-const, add-measure, add-measure_iff, add_iff_left,
-    add_iff_right, ae-eq-mk, ae-mem_imp_eq-mk, aemeasurable, comp-AeMeasurable, comp-Measurable,
-    comp-QuasiMeasurePreserving, congr, const, const-add, const-mul, const-nsmul, const-smul,
-    const-smul_iff, const-smul_iff₀, const-vadd, dist, div, div₀, edist, enorm,
+    deriv, deriv_with_param, deriv_within-Ici, deriv_within-Ioi
+    deriv-circle_map-smul
     exists_StronglyMeasurable-range-subset, fold, fst, fun-add, fun-const-nsmul, fun-const-smul,
+    fourier_pow_smul_right, fourier_smul_right
     fun-const-smul_iff₀, fun-const-vadd, fun-div, fun-inf, fun-inv, fun-inv₀, fun-mul, fun-neg,
     fun-pow, fun-smul, fun-smul_iff, fun-smul_iff₀, fun-sub, fun-sup, fun-vadd, i_union,
     i_union_iff, id, id_of_IsSeparable, iff_AeMeasurable, iff_AeMeasurable-IsSeparable,
     iff_NullMeasurable-IsSeparable, indicator, indicator_iff, indicator_iff₀, indicator₀, inf, inv,
-    inv₀, le_one_part, mono, mono_Set, mono_ac, mono_measure, mul, mul-const, mul_iff_left,
-    mul_iff_right, neg, neg_part, nnnorm, norm, of_AeStronglyMeasurable-trim,
-    of_MeasurableSpace-le_on, of_Subsingleton_cod, of_Subsingleton_dom, of_Tendsto-ae, of_discrete,
-    of_trim, one, one_le_part, piecewise, piecewise_iff, pos_part, pow, prod_mk, restrict, smul,
-    smul-const, smul-measure, smul_iff, smul_iff₀, snd, star, star_iff, sub, sum-measure,
-    sum-measure_iff, sum-measure_iffᵖ, sup, «unfold», union_iff, vadd, vadd-const, zero,
-    zero-measure, zero-measureᵖ
-unfoldable pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
-    mk
-pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Inner.AeStronglyMeasurable use
-    const-inner, im, inner, inner-const, re
-pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Lemmas.AeStronglyMeasurable use
-    apply_ContinuousLinearMap, comp-MeasurePreserving, dirac, smul-const_iff, with_density_iff
-pub from mathlib.MeasureTheory.Integral.IntegrableOn.AeStronglyMeasurable use
-    StronglyMeasurableAtFilter-of_mem, strongly_measurable_at_filter
-pub from mathlib.MeasureTheory.Integral.Prod.AeStronglyMeasurable use
-    comp-fst, comp-fst_iff, comp-snd, comp-snd_iff, integral-prod_right', of_comp-fst, of_comp-snd,
-    prod-swap, prod_mk_left, prod_mk_right
-pub from mathlib.MeasureTheory.VectorMeasure.Prod.AeStronglyMeasurable use
-    integral-VectorMeasure-prod_right'
-pub from mathlib.Probability.IdentDistrib.AeStronglyMeasurable use IdentDistrib-mk
-pub from mathlib.Probability.Kernel.Composition.IntegralCompProd.AeStronglyMeasurable use
-    ae_of_comp_prod, comp, comp_prod-mk_left, integral-Kernel-comp, integral-Kernel-comp_prod
-pub from mathlib.Probability.Kernel.CondDistrib.AeStronglyMeasurable use
-    ae-Integrable-cond_distrib-map_iff, comp-snd-map-prod_mk, comp-snd-map-prod_mk_iff,
-    integral-cond_distrib, integral-cond_distrib-map
-pub from mathlib.Probability.Kernel.Condexp.AeStronglyMeasurable use
-    comp-snd-map-prod-id, integral-cond_exp_kernel, trim-cond_exp_kernel
-pub from mathlib.Probability.Kernel.Disintegration.Integral.AeStronglyMeasurable use
-    ae-Integrable-cond_kernel_iff, integral-Kernel-cond_kernel, integral-cond_kernel
-pub from mathlib.Probability.Moments.Basic.AeStronglyMeasurable use exp-mul-add, exp-mul-sum
-pub from mathlib.Probability.StrongLaw.AeStronglyMeasurable use
     Integrable-truncation, MemLp-truncation, truncation
-
--- ── rulesets
-pub ruleset fun_prop = (mathlib.Analysis.Convolution.AeStronglyMeasurable.convolution,
-    mathlib.MeasureTheory.Constructions.Polish.StronglyMeasurable.AeStronglyMeasurable.tprod,
+    integral-cond_distrib, integral-cond_distrib-map
+    integral-VectorMeasure-prod_right'
+    inv₀, le_one_part, mono, mono_Set, mono_ac, mono_measure, mul, mul-const, mul_iff_left,
+    line_deriv, line_deriv-uncurry
     mathlib.MeasureTheory.Constructions.Polish.StronglyMeasurable.AeStronglyMeasurable.tprod',
-    mathlib.MeasureTheory.Constructions.Polish.StronglyMeasurable.AeStronglyMeasurable.tsum,
+    mathlib.MeasureTheory.Constructions.Polish.StronglyMeasurable.AeStronglyMeasurable.tprod,
     mathlib.MeasureTheory.Constructions.Polish.StronglyMeasurable.AeStronglyMeasurable.tsum',
+    mathlib.MeasureTheory.Constructions.Polish.StronglyMeasurable.AeStronglyMeasurable.tsum,
     mathlib.MeasureTheory.Function.SpecialFunctions.Sinc.AeStronglyMeasurable.sinc,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable,
-    mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.Measurable-mk,
-    mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.Real-to_nn_real,
-    mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.StronglyMeasurable-mk,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.add,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.add-const,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.add-measure,
@@ -124,6 +87,7 @@ pub ruleset fun_prop = (mathlib.Analysis.Convolution.AeStronglyMeasurable.convol
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.inv,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.inv₀,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.le_one_part,
+    mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.Measurable-mk,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.mul,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.mul-const,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.neg,
@@ -136,12 +100,14 @@ pub ruleset fun_prop = (mathlib.Analysis.Convolution.AeStronglyMeasurable.convol
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.pos_part,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.pow,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.prod_mk,
+    mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.Real-to_nn_real,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.restrict,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.smul,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.smul-const,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.smul-measure,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.snd,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.star,
+    mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.StronglyMeasurable-mk,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.sub,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.sum-measure,
     mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.sup,
@@ -156,15 +122,49 @@ pub ruleset fun_prop = (mathlib.Analysis.Convolution.AeStronglyMeasurable.convol
     mathlib.MeasureTheory.Function.StronglyMeasurable.Inner.AeStronglyMeasurable.re,
     mathlib.MeasureTheory.Function.StronglyMeasurable.Lemmas.AeStronglyMeasurable.apply_ContinuousLinearMap,
     mathlib.MeasureTheory.Function.StronglyMeasurable.Lemmas.AeStronglyMeasurable.dirac)
-
+    Measurable-mk, NullMeasurableSet-eq-fun, NullMeasurableSet-le, NullMeasurableSet-lt,
+    mk
+    mul_iff_right, neg, neg_part, nnnorm, norm, of_AeStronglyMeasurable-trim,
+    NullMeasurableSet-mul_support, NullMeasurableSet-support, Real-to_nn_real,
+    of_e_lp_norm-ne-top, of_inhmg_e_lp_norm-ne-top
+    of_MeasurableSpace-le_on, of_Subsingleton_cod, of_Subsingleton_dom, of_Tendsto-ae, of_discrete,
+    of_trim, one, one_le_part, piecewise, piecewise_iff, pos_part, pow, prod_mk, restrict, smul,
+    prod-swap, prod_mk_left, prod_mk_right
+    smul-const, smul-measure, smul_iff, smul_iff₀, snd, star, star_iff, sub, sum-measure,
+    StronglyMeasurable-mk, add, add-const, add-measure, add-measure_iff, add_iff_left,
+    StronglyMeasurableAtFilter-of_mem, strongly_measurable_at_filter
+    sum-measure_iff, sum-measure_iffᵖ, sup, «unfold», union_iff, vadd, vadd-const, zero,
+    tprod, tprod', tsum, tsum'
+    zero-measure, zero-measureᵖ
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `AeStronglyMeasurable`.
+-- ── rulesets
+pub from mathlib.Analysis.Calculus.FDeriv.Measurable.AeStronglyMeasurable use
+pub from mathlib.Analysis.Calculus.LineDeriv.Measurable.AeStronglyMeasurable use
+pub from mathlib.Analysis.Calculus.ParametricCircleIntegral.AeStronglyMeasurable use
+pub from mathlib.Analysis.Convolution.AeStronglyMeasurable use
+pub from mathlib.Analysis.Fourier.FourierTransformDeriv.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.Constructions.Polish.StronglyMeasurable.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.Function.ConditionalExpectation.AeMeasurable.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL1.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.Function.ConditionalExpectation.CondexpL2.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.Function.LpSeminorm.Defs.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.Function.SpecialFunctions.Sinc.AeStronglyMeasurable use sinc
+pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Inner.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Lemmas.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.Integral.IntegrableOn.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.Integral.Prod.AeStronglyMeasurable use
+pub from mathlib.MeasureTheory.VectorMeasure.Prod.AeStronglyMeasurable use
+pub from mathlib.Probability.IdentDistrib.AeStronglyMeasurable use IdentDistrib-mk
+pub from mathlib.Probability.Kernel.Composition.IntegralCompProd.AeStronglyMeasurable use
+pub from mathlib.Probability.Kernel.CondDistrib.AeStronglyMeasurable use
+pub from mathlib.Probability.Kernel.Condexp.AeStronglyMeasurable use
+pub from mathlib.Probability.Kernel.Disintegration.Integral.AeStronglyMeasurable use
+pub from mathlib.Probability.Moments.Basic.AeStronglyMeasurable use exp-mul-add, exp-mul-sum
+pub from mathlib.Probability.StrongLaw.AeStronglyMeasurable use
+pub ruleset fun_prop = (mathlib.Analysis.Convolution.AeStronglyMeasurable.convolution,
 pub ruleset simps =
-    (mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.add-measure_iff,
-      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.i_union_iff,
-      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.of_Subsingleton_cod,
-      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.of_Subsingleton_dom,
-      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.star_iff,
-      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.sum-measure_iff,
-      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.sum-measure_iffᵖ,
-      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.union_iff,
-      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.zero-measure,
-      mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable.zero-measureᵖ)
+unfoldable pub from mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.AeStronglyMeasurable use

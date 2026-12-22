@@ -1,9 +1,71 @@
+
+
+
+
+
+
+
+                ∷ ("thread", on_thread t)
+                ∷ remove "thread" Γ)
+              ((out, local_at t.home (it.type S.declarations.target) it.model p)
+              ((x, (non_null_type, ptr p)) ∷ A)
+              s)
+          (alone ⨾ mono (from_zeros used.starts.zeros p is_place) owns);
+          (local_type X.frame x, hypothesis "thread" Γ, t.id)
+          (some non_null_type, on_thread t, X.claim.thread)
+          (used.starts.zeros).laid "local" e
+          → After X
+        choosing _ (it.value S.declarations.target)
+        finding_local ⦃locals = used.starts.supported⦄ t (has_local used owns)
+      concrete = used.starts.concrete;
+      supported = used.starts.supported;
+      zeros = used.starts.zeros;
+      {mir : ThreadLocal} {it : ThreadLocalItem} (t : Thread)
+      {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack} {x : ℕ} {id : StaticId}
+      → ((p : Pointer)
+      → (out : String)
+      → At X Γ A (assign x (thread_local_pointer id)) s
+      → HasLocal id (as_local S.declarations.target it)
+      → HasThreadLocal G.globals id mir (fixed_at S.declarations.target it)
+      → HasThreadLocal G.globals id mir it
+      → HasThreadLocal G.globals id mir it
+      → HasThreadLocal G.globals id mir it
+      → OwnsZeros it
+      → OwnsZeros it
+      → ◌≡◌ {A = Option Concrete × Assertion × ℕ}
+    concrete = used.starts.concrete;
+    declared = used.declared;
+    declared = used.declared;
+    have [ "local" ] [ out ] itself
+    item = mir;
+    listed = used.listed;
+    listed = used.listed;
+    next p
+    p ←
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    starts = record {
+    zeroed = λ p is_place.
+    };
+  -- The equation is `refl`.
+  abbrev pub OwnsZeros : ThreadLocalItem → Type (𝓁 + 1)
+  finding_thread_local t used owns out e next = do
+  has_local {mir} {it} used owns = record {
+  model = it.model;
+  only_this_target _ used = record {
+  OwnsZeros it = emp ⊢ own (it.type S.declarations.target) it.model (it.value S.declarations.target)
+  pub finding_thread_local :
+  pub has_local : {id : StaticId} {mir : ThreadLocal} {it : ThreadLocalItem}
+  pub only_this_target : {id : StaticId} {mir : ThreadLocal} (it : ThreadLocalItem)
+  type = λ _. it.type target;
+  value = λ _. it.value target;
+  }
+  }
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The item as it is on one target, and the same on every other.
 -- The step that names a thread local, from its function's use of it.
-
-mod ThreadLocal {𝓁} where
+abbrev pub fixed_at : Target → ThreadLocalItem → ThreadLocalItem
+fixed_at target it = record {
 from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌⊢◌
@@ -15,7 +77,6 @@ from RattleLanguage.Types use Concrete
 from RattleLanguage.Value use Pointer, ptr
 from RattleOwnership.Meaning {𝓁} use own
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Values use non_null_type
 from RattleSep.Statements.Control {𝓁} use Activation, Stack
 from RattleSep.Statements.Steps {𝓁} use After, At
@@ -30,67 +91,6 @@ from RattleSpecs.Steps {𝓁, 𝓁} use on_thread
 from std.List use [], ◌∷◌
 from std.Option use Option, some
 from std.Path use ◌≡◌
-
--- The item as it is on one target, and the same on every other.
-abbrev pub fixed_at : Target → ThreadLocalItem → ThreadLocalItem
-fixed_at target it = record {
-  type = λ _. it.type target;
-  model = it.model;
-  value = λ _. it.value target;
-}
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃G : HasGlobals⦄ where
-  abbrev pub OwnsZeros : ThreadLocalItem → Type (𝓁 + 1)
-  OwnsZeros it = emp ⊢ own (it.type S.declarations.target) it.model (it.value S.declarations.target)
-
-  pub only_this_target : {id : StaticId} {mir : ThreadLocal} (it : ThreadLocalItem)
-      → HasThreadLocal G.globals id mir it
-      → HasThreadLocal G.globals id mir (fixed_at S.declarations.target it)
-  only_this_target _ used = record {
-    listed = used.listed;
-    declared = used.declared;
-    starts = record {
-      supported = used.starts.supported;
-      concrete = used.starts.concrete;
-      zeros = used.starts.zeros;
-    };
-  }
-
-  pub has_local : {id : StaticId} {mir : ThreadLocal} {it : ThreadLocalItem}
-      → HasThreadLocal G.globals id mir it
-      → OwnsZeros it
-      → HasLocal id (as_local S.declarations.target it)
-  has_local {mir} {it} used owns = record {
-    item = mir;
-    listed = used.listed;
-    declared = used.declared;
-    concrete = used.starts.concrete;
-    zeroed = λ p is_place.
-        choosing _ (it.value S.declarations.target)
-          (alone ⨾ mono (from_zeros used.starts.zeros p is_place) owns);
-  }
-
-  -- The equation is `refl`.
-  pub finding_thread_local :
-      {X : Activation} {Γ : Hypotheses} {A : Assigned} {s : Stack} {x : ℕ} {id : StaticId}
-      {mir : ThreadLocal} {it : ThreadLocalItem} (t : Thread)
-      → HasThreadLocal G.globals id mir it
-      → OwnsZeros it
-      → (out : String)
-      → ◌≡◌ {A = Option Concrete × Assertion × ℕ}
-          (local_type X.frame x, hypothesis "thread" Γ, t.id)
-          (some non_null_type, on_thread t, X.claim.thread)
-      → ((p : Pointer)
-          → After X
-              ((out, local_at t.home (it.type S.declarations.target) it.model p)
-                ∷ ("thread", on_thread t)
-                ∷ remove "thread" Γ)
-              ((x, (non_null_type, ptr p)) ∷ A)
-              s)
-      → At X Γ A (assign x (thread_local_pointer id)) s
-  finding_thread_local t used owns out e next = do
-    p ←
-        finding_local ⦃locals = used.starts.supported⦄ t (has_local used owns)
-          (used.starts.zeros).laid "local" e
-    have [ "local" ] [ out ] itself
-    next p
+mod ThreadLocal {𝓁} where
+}

@@ -1,126 +1,126 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-use crate::slice::slots::fill_with_copies;
-use crate::slot::{Slot, copy_from};
 
-#[lang = "clone"]
-#[default_in_dyn]
-pub trait Clone {
-    /// How a value relates to its clone.
-    ghost is_clone: { Self → Self → Type 0 } = { λ _ _. ⊤ };
 
-    /// A proof that each clone equals its original, if the impl has one. `ExactClone` asks for it.
-    ghost exact: { specs.clone.Exact is_clone } = { None };
 
-    fn clone(&self) -> Self
-        ensures { is_clone self.now result };
 
-    /// Fills as many slots with the items at once, if a clone is a copy. Only this crate writes or names it. It always
-    /// ends, and does nothing else.
-    #[inline]
-    fn clone_in_bulk(_slots: &mut [Slot<Self>], _items: &[Self]) -> bool
-        ensures {
+
+
+
+
+
+
+
+
+
+
+
+
+              × specs.clone.AreClones is_clone (specs.slice.replicate (length made) _value.now) made
             result ≡ true
-            → (made : List Self) × (_slots.new ≡ specs.slot.filled made) × specs.clone.AreClones is_clone _items.now made
-        }
-    {
-        false
-    }
-
-    /// The same, for one value in every slot.
-    #[inline]
-    fn fill_in_bulk(_slots: &mut [Slot<Self>], _value: &Self) -> bool
-        ensures {
             result ≡ true
             → (made : List Self) × (_slots.new ≡ specs.slot.filled made)
-              × specs.clone.AreClones is_clone (specs.slice.replicate (length made) _value.now) made
-        }
-    {
-        false
-    }
-
-    final fn clone_from(&mut self, source: &Self)
-    where
-        Self: Drop,
-        ensures { Self-Clone.is_clone source.now self.new }
-    {
-        *self = Self::clone(source);
-    }
-}
-
-/// A type whose clones equal their originals, as contracts see them. Write it beside a `Clone` bound.
-///
-/// The prover checks this, by `Clone`'s member `exact`, and the type checker doesn't.
-pub trait ExactClone {}
-
-impl<T> ExactClone for T {}
-
-/// This serves each `Copy` type that has no impl of its own.
-#[lang = "clone_for_copy"]
-impl<T: Copy> Clone for T {
-    ghost is_clone = { specs.clone.Equal };
-    ghost exact = { specs.clone.always };
-
-    #[inline]
-    fn clone(&self) -> T {
-        *self
-    }
-
-    #[inline]
-    fn clone_in_bulk(slots: &mut [Slot<T>], items: &[T]) -> bool {
-        copy_in_bulk(slots, items)
-    }
-
-    #[inline]
-    fn fill_in_bulk(slots: &mut [Slot<T>], value: &T) -> bool {
-        fill_by_copy(slots, value)
-    }
-}
-
-/// `clone_in_bulk`, where a clone is a copy.
-#[inline]
-pub fn copy_in_bulk<T: Copy>(slots: &mut [Slot<T>], items: &[T]) -> bool
-    ensures {
-        result ≡ true
-        → (made : List T) × (slots.new ≡ specs.slot.filled made) × specs.clone.AreClones specs.clone.Equal items.now made
-    }
-    total_if { ⊤ }
-    spec { λ run. limited_to (λ _ _ _. no_effects) this-clauses run }
-    spec defaults { record { ends = λ _. tt; panics = λ cause. cause.1 } }
-{
-    if slots.len() != items.len() {
-        return false;
-    }
-    if items.len() == 0 {
-        return true;
-    }
-    copy_from(slots, items);
-    true
-}
-
-/// `fill_in_bulk`, likewise.
-#[inline]
-pub fn fill_by_copy<T: Copy>(slots: &mut [Slot<T>], value: &T) -> bool
-    ensures {
-        result ≡ true
-        → (made : List T) × (slots.new ≡ specs.slot.filled made)
+            → (made : List Self) × (_slots.new ≡ specs.slot.filled made) × specs.clone.AreClones is_clone _items.now made
           × specs.clone.AreClones specs.clone.Equal (specs.slice.replicate (length made) value.now) made
-    }
-    total_if { ⊤ }
-    panics_only_if { ⊥ }
-{
-    fill_with_copies(slots, *value);
-    true
-}
-
-/// The compiler copies a `Copy` array instead, unless its elements' `Clone` is written by hand.
-#[lang = "clone_for_array"]
-impl<T: Clone, const N: usize> Clone for [T; N] {
-    ghost is_clone = { specs.clone.AreClones T-Clone.is_clone };
-    ghost exact = { specs.clone.if_each T-Clone.is_clone T-Clone.exact };
-
-    fn clone(&self) -> Self {
+        *self
+        *self = Self::clone(source);
+        copy_in_bulk(slots, items)
         crate::array::clone_each(self)
+        ensures {
+        ensures {
+        ensures { is_clone self.now result };
+        ensures { Self-Clone.is_clone source.now self.new }
+        false
+        false
+        fill_by_copy(slots, value)
+        result ≡ true
+        result ≡ true
+        return false;
+        return true;
+        Self: Drop,
+        }
+        }
+        → (made : List T) × (slots.new ≡ specs.slot.filled made)
+        → (made : List T) × (slots.new ≡ specs.slot.filled made) × specs.clone.AreClones specs.clone.Equal items.now made
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    /// A proof that each clone equals its original, if the impl has one. `ExactClone` asks for it.
+    /// ends, and does nothing else.
+    /// Fills as many slots with the items at once, if a clone is a copy. Only this crate writes or names it. It always
+    /// How a value relates to its clone.
+    /// The same, for one value in every slot.
+    copy_from(slots, items);
+    ensures {
+    ensures {
+    fill_with_copies(slots, *value);
+    final fn clone_from(&mut self, source: &Self)
+    fn clone(&self) -> Self
+    fn clone(&self) -> Self {
+    fn clone(&self) -> T {
+    fn clone_in_bulk(_slots: &mut [Slot<Self>], _items: &[Self]) -> bool
+    fn clone_in_bulk(slots: &mut [Slot<T>], items: &[T]) -> bool {
+    fn fill_in_bulk(_slots: &mut [Slot<Self>], _value: &Self) -> bool
+    fn fill_in_bulk(slots: &mut [Slot<T>], value: &T) -> bool {
+    ghost exact = { specs.clone.always };
+    ghost exact = { specs.clone.if_each T-Clone.is_clone T-Clone.exact };
+    ghost exact: { specs.clone.Exact is_clone } = { None };
+    ghost is_clone = { specs.clone.AreClones T-Clone.is_clone };
+    ghost is_clone = { specs.clone.Equal };
+    ghost is_clone: { Self → Self → Type 0 } = { λ _ _. ⊤ };
+    if items.len() == 0 {
+    if slots.len() != items.len() {
+    panics_only_if { ⊥ }
+    spec defaults { record { ends = λ _. tt; panics = λ cause. cause.1 } }
+    spec { λ run. limited_to (λ _ _ _. no_effects) this-clauses run }
+    total_if { ⊤ }
+    total_if { ⊤ }
+    true
+    true
+    where
+    {
+    {
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[default_in_dyn]
+#[inline]
+#[inline]
+#[lang = "clone"]
+#[lang = "clone_for_array"]
+#[lang = "clone_for_copy"]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+///
+/// `clone_in_bulk`, where a clone is a copy.
+/// `fill_in_bulk`, likewise.
+/// A type whose clones equal their originals, as contracts see them. Write it beside a `Clone` bound.
+/// The compiler copies a `Copy` array instead, unless its elements' `Clone` is written by hand.
+/// The prover checks this, by `Clone`'s member `exact`, and the type checker doesn't.
+/// This serves each `Copy` type that has no impl of its own.
+impl<T: Clone, const N: usize> Clone for [T; N] {
+impl<T: Copy> Clone for T {
+impl<T> ExactClone for T {}
+pub fn copy_in_bulk<T: Copy>(slots: &mut [Slot<T>], items: &[T]) -> bool
+pub fn fill_by_copy<T: Copy>(slots: &mut [Slot<T>], value: &T) -> bool
+pub trait Clone {
+pub trait ExactClone {}
+use crate::slice::slots::fill_with_copies;
+use crate::slot::{Slot, copy_from};
+{
+{
+}
+}
+}
+}
 }

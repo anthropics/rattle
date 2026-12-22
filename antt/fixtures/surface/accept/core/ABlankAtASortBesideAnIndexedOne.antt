@@ -1,47 +1,47 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- `Rose` has no index, though `Row` beside it has one: no constructor and no formal composite in the blank's place gives the other side (docs/elaborator/s5 §5.3, "Under an eliminator").
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Tag (A : Type 0) (a : A) : Type 0 where
-  tag : Tag A a
 
-mutual
-  data Rose : Type 0 where
-    leaf : Rose
-    rose : (n : ℕ) → Row n → Rose
 
-  data Row : ℕ → Type 0 where
+
+
+
+
+
+
+
+
     end : Row zero
+    leaf : Rose
     more : {n : ℕ} → Rose → Row n → Row (suc n)
-
-abbrev mutual
+    rose : (n : ℕ) → Row n → Rose
+  data Rose : Type 0 where
+  data Row : ℕ → Type 0 where
+  size (rose n k) = suc (sizes n k)
   size : Rose → ℕ
   size leaf = zero
-  size (rose n k) = suc (sizes n k)
-
   sizes : (n : ℕ) → Row n → ℕ
-  sizes _ end = zero
   sizes _ (more t k) = size t
-
-abbrev Holds : Rose → Type 0
-Holds leaf = ℕ
-Holds (rose n k) = Rose
-
-abbrev sized : (t : Rose) → Tag ℕ (size t) → Rose
-sized t h = t
-
-abbrev held : (t : Rose) → Holds t → Rose
-held t h = t
-
-abbrev a-number : (t : Rose) → Tag ℕ (size t) → Rose
+  sizes _ end = zero
+  suc : ℕ → ℕ
+  tag : Tag A a
+  zero : ℕ
+-- `Rose` has no index, though `Row` beside it has one: no constructor and no formal composite in the blank's place gives the other side (docs/elaborator/s5 §5.3, "Under an eliminator").
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
 a-number t h = sized _ h
-
-abbrev a-type : (t : Rose) → Holds t → Rose
 a-type t h = held _ h
-
+abbrev a-number : (t : Rose) → Tag ℕ (size t) → Rose
+abbrev a-type : (t : Rose) → Holds t → Rose
+abbrev held : (t : Rose) → Holds t → Rose
+abbrev Holds : Rose → Type 0
+abbrev mutual
+abbrev sized : (t : Rose) → Tag ℕ (size t) → Rose
+data Tag (A : Type 0) (a : A) : Type 0 where
+data ℕ : Type 0 where
 found : (t : Rose) (h : Holds t) → Tag Rose (a-number t tag) → Tag Rose (a-type t h) → Tag Rose t × Tag Rose t
 found t h a b = (a, b)
+held t h = t
+Holds (rose n k) = Rose
+Holds leaf = ℕ
+mutual
+sized t h = t

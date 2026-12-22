@@ -1,8 +1,22 @@
+
+
+
+          ≡ declared)
+      IsClosed (program_beside foreign limits old)
+      let linked = with_functions (program_beside foreign limits old) (only_kept keeps new) in
+      → (it : HoldsProgram (running config linked main) objects) × (it.choices.tables.copies
+    (old : List CrateCode) (main : FunctionId) (objects : List Object) : Type 1 where
+  pub are_instances : DeclaresAmong specializes.functions.instances declared
+  pub declared : Instances  -- the copies that tables may lead to
+  pub hold :
+  pub keeps : ℕ → Bool
+  pub keeps_declared : KeepsDeclared (program_beside foreign limits old) new declared main keeps
+  pub new : Functions
+  pub specializes : Specializes (program_beside foreign limits old) new main
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the driver ensures of the objects that it links.
-
+-- Whatever was specialized, on any number of threads and in any number of crates.
 from Prim.Native.Nat use ℕ
 from Rattle.beside.specs.Beside use program_beside
 from Rattle.codegen.specs.Closed use IsClosed
@@ -20,18 +34,4 @@ from RattleSpecializer.Specialized use DeclaresAmong
 from std.Bool use Bool
 from std.List use List
 from std.Path use ◌≡◌
-
--- Whatever was specialized, on any number of threads and in any number of crates.
 pub record AreBuiltFast (foreign : Foreign) (limits : CompilationConfig) (config : RuntimeConfig)
-    (old : List CrateCode) (main : FunctionId) (objects : List Object) : Type 1 where
-  pub new : Functions
-  pub specializes : Specializes (program_beside foreign limits old) new main
-  pub declared : Instances  -- the copies that tables may lead to
-  pub are_instances : DeclaresAmong specializes.functions.instances declared
-  pub keeps : ℕ → Bool
-  pub keeps_declared : KeepsDeclared (program_beside foreign limits old) new declared main keeps
-  pub hold :
-      let linked = with_functions (program_beside foreign limits old) (only_kept keeps new) in
-      IsClosed (program_beside foreign limits old)
-      → (it : HoldsProgram (running config linked main) objects) × (it.choices.tables.copies
-          ≡ declared)

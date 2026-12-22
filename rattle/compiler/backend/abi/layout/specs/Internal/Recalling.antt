@@ -1,8 +1,20 @@
+
+
+
+
+
+      (m : Meaning) → Each (IsRight m) memo.entries → Measures m.program depth (value_of m ty) known
+    : Type 0 where
+  pub deep : (entry : Entry) → entry_for memo ty ≡ Some entry → depth < entry.measured.height
+  pub measures :
+  pub node : first_node ≤ ty.index
+  pub room : 0 < depth
+  pub stored : IfOk known (IsStored memo ty)
+  pub within : IfOk known (IsWithin depth ty)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What a memo says of a type with no more work.
-
+abbrev pub IsStored : Memo → Concrete → Measured → Type 0
 from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
 from Rattle.layout.specs.Handles use Meaning, value_of
 from Rattle.layout.specs.Internal.Lookups use entry_for, size_for
@@ -18,18 +30,6 @@ from RattleLemmas.Results use IfOk
 from RattleUsable.Conditions use Each
 from std.Option use some as Some
 from std.Path use ◌≡◌
-
-abbrev pub IsStored : Memo → Concrete → Measured → Type 0
 IsStored memo ty it = IsScalarOrKept memo ty × (size_for memo ty ≡ Some it.layout.size)
-
-pub record Recalls (memo : Memo) (ty : Concrete) (depth : ℕ) (known : Result Measured Error)
-    : Type 0 where
-  pub within : IfOk known (IsWithin depth ty)
-  pub stored : IfOk known (IsStored memo ty)
-  pub measures :
-      (m : Meaning) → Each (IsRight m) memo.entries → Measures m.program depth (value_of m ty) known
-
 pub record IsNew (memo : Memo) (ty : Concrete) (depth : ℕ) : Type 0 where
-  pub room : 0 < depth
-  pub node : first_node ≤ ty.index
-  pub deep : (entry : Entry) → entry_for memo ty ≡ Some entry → depth < entry.measured.height
+pub record Recalls (memo : Memo) (ty : Concrete) (depth : ℕ) (known : Result Measured Error)

@@ -1,250 +1,250 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            (top : T) → specs.binary_heap.IsFirst self.old top → specs.binary_heap.IsGreatest T-Ord.cmp self.old (Some top)
+            lower_first(&mut elements);
+            mem::swap(self, other);
+            return None;
+        &mut self.elements[0]
+        &self.elements[0]
+        append_to(&mut self.elements, &mut other.elements);
+        Drain::new(mem::replace(&mut self.elements, empty))
+        ensures contents { specs.cmp.Perm self.new (self.old ++ other.old) }
+        ensures empties { other.new ≡ [] }
+        ensures empties { self.new ≡ [] }
+        ensures empties { self.new ≡ [] }
+        ensures empty { result ≡ None → (self.old ≡ []) × (self.new ≡ []) }
+        ensures fits { 2 * (length self.old + additional) < 2 ^ usize_bits }
+        ensures fits { 2 * (length self.old + additional) < 2 ^ usize_bits }
+        ensures fits { result ≡ Ok tt → 2 * (length self.old + additional) < 2 ^ usize_bits }
+        ensures found { specs.binary_heap.IsFirst self.old.elements result.old }
+        ensures gives { result ≡ self.old }
+        ensures greatest {
+        ensures keeps { self.new ≡ self.old }
+        ensures keeps { self.new ≡ self.old }
+        ensures keeps { self.new ≡ self.old }
+        ensures lends { (it : _) → result ≡ Some it → (it.elements ≡ self.old) × (it.heap.new ≡ self.new) }
+        ensures order { specs.binary_heap.IsHeap T-Ord.cmp result }
+        ensures rest { specs.cmp.Perm (result ∷ this.heap.new) this.elements }
+        ensures same { result ≡ self.old }
+        ensures same { self.new.heap ≡ self.old.heap }
+        ensures touched { self.new.is_touched ≡ true }
+        ensures value { specs.binary_heap.IsFirst this.elements result }
+        ensures written { self.new.elements ≡ specs.binary_heap.with_first self.old.elements result.new }
+        ensures { length self.now ≤ result }
+        ensures { result.now ≡ self.now }
+        ensures { self.new ≡ elements }
+        ensures { self.new ≡ self.old }
+        ensures { specs.binary_heap.IsFirst self.now.elements result.now }
+        greatest
+        heap.refill(elements);
+        heap.refill(elements);
+        if is_touched {
+        if self.is_empty() {
+        if self.len() < other.len() {
+        let elements = self.take_all();
+        let empty = Vec::with_capacity(self.capacity());
+        let greatest = take_root(&mut elements);
+        let Peeked { heap, mut elements, is_touched } = self;
+        let Peeked { heap, mut elements, is_touched: _ } = guard.into_inner();
+        let PeekMut(guard) = this;
+        mem::replace(&mut self.elements, elements).destroy_empty();
+        mem::replace(&mut self.elements, Vec::new())
+        requires empty { length self.old ≡ 0 }
+        requires order { specs.binary_heap.IsHeap T-Ord.cmp elements }
+        retain_in(&mut self.elements, keep);
+        self.0.first()
+        self.0.first_mut()
+        self.elements.as_slice()
+        self.elements.capacity()
+        self.elements.reserve(additional);
+        self.elements.reserve_exact(additional);
+        self.elements.shrink_to_fit();
+        self.elements.try_reserve(additional)
+        self.is_touched = true;
+        Some(PeekMut(Guard::new(Peeked { heap: self, elements, is_touched: false })))
+        specs.binary_heap.IsHeap T-Ord.cmp heap.old → specs.binary_heap.IsHeap T-Ord.cmp heap.new
+        T: Drop,
+        }
+        }
+        }
+        }
+        λ it new after. (after.elements ≡ specs.binary_heap.with_first it.elements new) × (after.heap ≡ it.heap)
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[never_panics]
+    #[partial]
+    *heap = kept;
+    /// It is empty meanwhile.
+    /// The heap is empty at once, and gets a new buffer of the same capacity.
+    /// Whether the first element may have changed.
+    elements: Vec<T>,
+    ensures contents { specs.cmp.Perm elements.new elements.old }
+    ensures contents { specs.cmp.Perm heap.new (heap.old ++ other.old) }
+    ensures empties { other.new ≡ [] }
+    ensures order {
+    ensures order { specs.binary_heap.IsHeap T-Ord.cmp elements.new }
+    ensures order { specs.binary_heap.IsHeap T-Ord.cmp elements.new }
+    ensures rest { specs.cmp.Perm (result ∷ elements.new) elements.old }
+    ensures value { specs.binary_heap.IsFirst elements.old result }
+    ensures { specs.binary_heap.IsHeap T-Ord.cmp heap.old → specs.binary_heap.IsHeap T-Ord.cmp heap.new }
+    fn deref(&self) -> &T {
+    fn deref_mut(&mut self) -> &mut T {
+    fn drop(&mut self);
+    fn finish(self) {
+    fn first(&self) -> &T
+    fn first_mut(&mut self) -> &mut T
+    fn refill(&mut self, elements: Vec<T>)
+    fn take_all(&mut self) -> Vec<T>
+    ghost deref_gives = { λ it target. specs.binary_heap.IsFirst it.elements target };
+    ghost deref_mut_gives = { λ it target. specs.binary_heap.IsFirst it.elements target };
+    ghost dropped = { λ it. Lift {0, l} (specs.cmp.Perm it.heap.new it.elements) };
+    ghost empty: { length heap.old ≡ 0 },
+    ghost finish_gives = { λ it. Lift {0, l} (specs.cmp.Perm it.heap.new it.elements) };
+    ghost order: { specs.binary_heap.IsPeeked T-Ord.cmp elements is_touched },
+    ghost PeekMut = { λ guard. record { elements = guard.field-0.value.elements; heap = guard.field-0.value.heap } };
+    ghost Value = { specs.binary_heap.Peeking T };
+    ghost writes_back = {
+    heap.append(other);
+    heap: &'a mut BinaryHeap<T>,
+    is_touched: bool,
+    let (kept, stayed) = retained(mem::take(heap), keep);
+    let root = elements.swap_remove(0);
+    let start = heap.len();
+    lower(elements.as_mut_slice(), 0);
+    lower_first(elements);
+    mend_from(heap.as_mut_slice(), start);
+    mend_from(heap.as_mut_slice(), stayed);
+    pub fn append(&mut self, other: &mut BinaryHeap<T>)
+    pub fn as_slice(&self) -> &[T]
+    pub fn capacity(&self) -> usize
+    pub fn drain(&mut self) -> Drain<'_, T>
+    pub fn peek_mut(&mut self) -> Option<PeekMut<'_, T>>
+    pub fn pop(this: PeekMut<'a, T>) -> T
+    pub fn reserve(&mut self, additional: usize)
+    pub fn reserve_exact(&mut self, additional: usize)
+    pub fn retain<F: FnMut(&T) -> bool + Unconditional + Drop>(&mut self, keep: F)
+    pub fn shrink_to_fit(&mut self)
+    pub fn try_reserve(&mut self, additional: usize) -> Result<(), AllocError>
+    requires { 0 < length elements.old × specs.sorting.IsHeapFrom T-Ord.cmp elements.old 1 }
+    requires { specs.sorting.IsHeapFrom T-Ord.cmp elements.old 1 }
+    root
+    type Target = T;
+    where
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+#[derive(Drop)]
+#[keyed_by(Ord)]
+#[keyed_by(Ord)]
+#[never_panics]
+#[partial]
 // Modified by Anthropic, 2026-12-14
-
 //! The methods of a `BinaryHeap` that are about its capacity, or that change it in place.
-
-use super::{BinaryHeap, Drain, lower, mend_from};
-use crate::alloc::AllocError;
-use crate::guard::{Finish, Guard};
-use crate::vec::Vec;
+/// The greatest element, which goes back to where it then belongs when this is dropped.
+fn append_to<T: Ord>(heap: &mut Vec<T>, other: &mut Vec<T>)
+fn lower_first<T: Ord>(elements: &mut Vec<T>)
+fn retain_in<T: Ord + Drop, F: FnMut(&T) -> bool + Unconditional + Drop>(heap: &mut Vec<T>, keep: F)
+fn take_root<T: Ord>(elements: &mut Vec<T>) -> T
+impl<'a, T: Ord> Model for PeekMut<'a, T> {
+impl<'a, T: Ord> PeekMut<'a, T> {
+impl<level l, T: Ord + Drop<l>> Drop<l> for PeekMut<'_, T> logic l {
+impl<level l, T: Ord> Finish<l> for Peeked<'_, T> {
+impl<T: Ord> BinaryHeap<T> {
+impl<T: Ord> Deref for PeekMut<'_, T> {
+impl<T: Ord> DerefMut for PeekMut<'_, T> {
+impl<T: Ord> Peeked<'_, T> {
+pub struct PeekMut<'a, T: Ord>(Guard<Peeked<'a, T>>);
+struct Peeked<'a, T: Ord> {
 use ::alloc::retained;
 use core::marker::Model;
 use core::mem;
 use core::ops::{Deref, DerefMut};
-
-impl<T: Ord> BinaryHeap<T> {
-    pub fn capacity(&self) -> usize
-        ensures { length self.now ≤ result }
-    {
-        self.elements.capacity()
-    }
-
-    pub fn reserve(&mut self, additional: usize)
-        ensures keeps { self.new ≡ self.old }
-        ensures fits { 2 * (length self.old + additional) < 2 ^ usize_bits }
-    {
-        self.elements.reserve(additional);
-    }
-
-    pub fn reserve_exact(&mut self, additional: usize)
-        ensures keeps { self.new ≡ self.old }
-        ensures fits { 2 * (length self.old + additional) < 2 ^ usize_bits }
-    {
-        self.elements.reserve_exact(additional);
-    }
-
-    pub fn try_reserve(&mut self, additional: usize) -> Result<(), AllocError>
-        ensures keeps { self.new ≡ self.old }
-        ensures fits { result ≡ Ok tt → 2 * (length self.old + additional) < 2 ^ usize_bits }
-    {
-        self.elements.try_reserve(additional)
-    }
-
-    pub fn shrink_to_fit(&mut self)
-        ensures { self.new ≡ self.old }
-    {
-        self.elements.shrink_to_fit();
-    }
-
-    pub fn as_slice(&self) -> &[T]
-        ensures { result.now ≡ self.now }
-    {
-        self.elements.as_slice()
-    }
-
-    /// The heap is empty at once, and gets a new buffer of the same capacity.
-    pub fn drain(&mut self) -> Drain<'_, T>
-        ensures empties { self.new ≡ [] }
-        ensures gives { result ≡ self.old }
-    {
-        let empty = Vec::with_capacity(self.capacity());
-        Drain::new(mem::replace(&mut self.elements, empty))
-    }
-
-    fn take_all(&mut self) -> Vec<T>
-        ensures same { result ≡ self.old }
-        ensures order { specs.binary_heap.IsHeap T-Ord.cmp result }
-        ensures empties { self.new ≡ [] }
-    {
-        mem::replace(&mut self.elements, Vec::new())
-    }
-
-    fn refill(&mut self, elements: Vec<T>)
-        requires empty { length self.old ≡ 0 }
-        requires order { specs.binary_heap.IsHeap T-Ord.cmp elements }
-        ensures { self.new ≡ elements }
-    {
-        mem::replace(&mut self.elements, elements).destroy_empty();
-    }
-
-    pub fn append(&mut self, other: &mut BinaryHeap<T>)
-        ensures contents { specs.cmp.Perm self.new (self.old ++ other.old) }
-        ensures empties { other.new ≡ [] }
-    {
-        if self.len() < other.len() {
-            mem::swap(self, other);
-        }
-        append_to(&mut self.elements, &mut other.elements);
-    }
-
-    #[partial]
-    #[never_panics]
-    pub fn retain<F: FnMut(&T) -> bool + Unconditional + Drop>(&mut self, keep: F)
-    where
-        T: Drop,
-    {
-        retain_in(&mut self.elements, keep);
-    }
-
-    pub fn peek_mut(&mut self) -> Option<PeekMut<'_, T>>
-        ensures empty { result ≡ None → (self.old ≡ []) × (self.new ≡ []) }
-        ensures lends { (it : _) → result ≡ Some it → (it.elements ≡ self.old) × (it.heap.new ≡ self.new) }
-        ensures greatest {
-            (top : T) → specs.binary_heap.IsFirst self.old top → specs.binary_heap.IsGreatest T-Ord.cmp self.old (Some top)
-        }
-    {
-        if self.is_empty() {
-            return None;
-        }
-        let elements = self.take_all();
-        Some(PeekMut(Guard::new(Peeked { heap: self, elements, is_touched: false })))
-    }
-}
-
-fn append_to<T: Ord>(heap: &mut Vec<T>, other: &mut Vec<T>)
-    ensures contents { specs.cmp.Perm heap.new (heap.old ++ other.old) }
-    ensures order {
-        specs.binary_heap.IsHeap T-Ord.cmp heap.old → specs.binary_heap.IsHeap T-Ord.cmp heap.new
-    }
-    ensures empties { other.new ≡ [] }
+use crate::alloc::AllocError;
+use crate::guard::{Finish, Guard};
+use crate::vec::Vec;
+use super::{BinaryHeap, Drain, lower, mend_from};
 {
-    let start = heap.len();
-    heap.append(other);
-    mend_from(heap.as_mut_slice(), start);
-}
-
-#[partial]
-#[never_panics]
-fn retain_in<T: Ord + Drop, F: FnMut(&T) -> bool + Unconditional + Drop>(heap: &mut Vec<T>, keep: F)
-    ensures { specs.binary_heap.IsHeap T-Ord.cmp heap.old → specs.binary_heap.IsHeap T-Ord.cmp heap.new }
 {
-    let (kept, stayed) = retained(mem::take(heap), keep);
-    *heap = kept;
-    mend_from(heap.as_mut_slice(), stayed);
-}
-
-/// The greatest element, which goes back to where it then belongs when this is dropped.
-#[keyed_by(Ord)]
-pub struct PeekMut<'a, T: Ord>(Guard<Peeked<'a, T>>);
-
-impl<'a, T: Ord> Model for PeekMut<'a, T> {
-    ghost Value = { specs.binary_heap.Peeking T };
-    ghost PeekMut = { λ guard. record { elements = guard.field-0.value.elements; heap = guard.field-0.value.heap } };
-}
-
-#[derive(Drop)]
-#[keyed_by(Ord)]
-struct Peeked<'a, T: Ord> {
-    /// It is empty meanwhile.
-    heap: &'a mut BinaryHeap<T>,
-    elements: Vec<T>,
-
-    /// Whether the first element may have changed.
-    is_touched: bool,
-
-    ghost empty: { length heap.old ≡ 0 },
-    ghost order: { specs.binary_heap.IsPeeked T-Ord.cmp elements is_touched },
-}
-
-impl<T: Ord> Peeked<'_, T> {
-    #[inline]
-    fn first(&self) -> &T
-        ensures { specs.binary_heap.IsFirst self.now.elements result.now }
-    {
-        &self.elements[0]
-    }
-
-    #[inline]
-    fn first_mut(&mut self) -> &mut T
-        ensures found { specs.binary_heap.IsFirst self.old.elements result.old }
-        ensures written { self.new.elements ≡ specs.binary_heap.with_first self.old.elements result.new }
-        ensures same { self.new.heap ≡ self.old.heap }
-        ensures touched { self.new.is_touched ≡ true }
-    {
-        self.is_touched = true;
-        &mut self.elements[0]
-    }
-}
-
-impl<'a, T: Ord> PeekMut<'a, T> {
-    pub fn pop(this: PeekMut<'a, T>) -> T
-        ensures value { specs.binary_heap.IsFirst this.elements result }
-        ensures rest { specs.cmp.Perm (result ∷ this.heap.new) this.elements }
-    {
-        let PeekMut(guard) = this;
-        let Peeked { heap, mut elements, is_touched: _ } = guard.into_inner();
-        let greatest = take_root(&mut elements);
-        heap.refill(elements);
-        greatest
-    }
-}
-
-impl<level l, T: Ord + Drop<l>> Drop<l> for PeekMut<'_, T> logic l {
-    ghost dropped = { λ it. Lift {0, l} (specs.cmp.Perm it.heap.new it.elements) };
-
-    fn drop(&mut self);
-}
-
-impl<level l, T: Ord> Finish<l> for Peeked<'_, T> {
-    ghost finish_gives = { λ it. Lift {0, l} (specs.cmp.Perm it.heap.new it.elements) };
-
-    #[inline]
-    fn finish(self) {
-        let Peeked { heap, mut elements, is_touched } = self;
-        if is_touched {
-            lower_first(&mut elements);
-        }
-        heap.refill(elements);
-    }
-}
-
-fn take_root<T: Ord>(elements: &mut Vec<T>) -> T
-    requires { 0 < length elements.old × specs.sorting.IsHeapFrom T-Ord.cmp elements.old 1 }
-    ensures value { specs.binary_heap.IsFirst elements.old result }
-    ensures rest { specs.cmp.Perm (result ∷ elements.new) elements.old }
-    ensures order { specs.binary_heap.IsHeap T-Ord.cmp elements.new }
 {
-    let root = elements.swap_remove(0);
-    lower_first(elements);
-    root
-}
-
-fn lower_first<T: Ord>(elements: &mut Vec<T>)
-    requires { specs.sorting.IsHeapFrom T-Ord.cmp elements.old 1 }
-    ensures contents { specs.cmp.Perm elements.new elements.old }
-    ensures order { specs.binary_heap.IsHeap T-Ord.cmp elements.new }
 {
-    lower(elements.as_mut_slice(), 0);
 }
-
-impl<T: Ord> Deref for PeekMut<'_, T> {
-    type Target = T;
-
-    ghost deref_gives = { λ it target. specs.binary_heap.IsFirst it.elements target };
-
-    #[inline]
-    fn deref(&self) -> &T {
-        self.0.first()
-    }
 }
-
-impl<T: Ord> DerefMut for PeekMut<'_, T> {
-    ghost deref_mut_gives = { λ it target. specs.binary_heap.IsFirst it.elements target };
-    ghost writes_back = {
-        λ it new after. (after.elements ≡ specs.binary_heap.with_first it.elements new) × (after.heap ≡ it.heap)
-    };
-
-    #[inline]
-    fn deref_mut(&mut self) -> &mut T {
-        self.0.first_mut()
-    }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

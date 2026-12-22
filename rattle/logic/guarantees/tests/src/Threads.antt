@@ -1,5 +1,66 @@
--- Programs in which `main` has one child.
 
+
+
+
+
+
+
+
+        count ≔ intrinsic (system_call "write") [ constant (int u32) 1, copy page, word 1 ]
+        flag ≔ intrinsic map_pages [ word 4096 ]
+        page ≔ intrinsic map_pages [ word 4096 ]
+        refl)
+        λ flag nothing. child flag nothing ⨾ return (constant unit 0) ⨾ skip),
+        ⨾ entry ≔ function_pointer (function 1 [])
+        ⨾ entry ≔ function_pointer (function 1 [])
+        ⨾ nothing ≔ intrinsic wait [ copy flag, constant (int u32) 0 ]
+        ⨾ return (constant (int u8) 0)
+        ⨾ return (constant (int u8) 0)
+        ⨾ return (constant unit 0)
+        ⨾ skip),
+        ⨾ skip),
+        ⨾ skip),
+        ⨾ started ≔ intrinsic spawn [ copy entry, copy flag, constant (int u64) 0 ]
+        ⨾ started ≔ intrinsic spawn [ copy entry, copy page, constant (int u64) 0 ]
+      (by_running cut_short (no_scripts cut_short) (main_call 0) [ (0, 0), (1, 0) ] (outcome, trace)
+      (by_running races (no_scripts races) (main_call 0) [ (0, 0), (1, 0) ] (faulted, []) refl)
+      (may_deadlock never_wakes (main_call 0) [ (0, 50), (1, 50) ] refl)
+      fn [ raw_pointer ] unit [ isize ] λ page count.
+      fn [ raw_pointer ] unit [ unit ]
+      fn [] (int u8) [ raw_pointer, non_null, bool ] λ page entry started.
+      fn [] (int u8) [ raw_pointer, non_null, bool, unit ] λ flag entry started nothing.
+      λ never. never.lower
+      λ silent. let clash : [] ≡ trace = silent.lower in cc only clash
+    bad_ending correct faulted []
+    bad_trace correct outcome trace
+    function_pointer, int, intrinsic, isize, map_pages, non_null, raw_pointer, return, skip, spawn,
+    let outcome = returned (Value.int u8 (pos 0)) in
+    let trace : List Event = [ requested 1 (request "write" [ 1, 1 ] [ [ 0 ] ]) ] in
+    Local, Statement, acquire_release, atomic_store, bool, constant, copy, function,
+    never_deadlocks never_wakes 0 terminating correct refl
+    nothing ≔ intrinsic (atomic_store acquire_release (int u32)) [ copy flag, constant (int u32) 1 ]
+    store, system_call, u32, u64, u8, unit, wait, ◌⨾◌
+  (0,
+  (0,
+  (1,
+  (1,
+-- `main` returns while its child is in a call.
+-- `main` waits for a flag that its child sets.
+-- No call completes on this run, but the byte may have gone out.
+-- Programs in which `main` has one child.
+]
+]
+a_lost_wake_up : ¬ (IsCorrect never_wakes 0 terminating)
+a_lost_wake_up correct =
+a_race : ¬ (IsCorrect races 0 only_safe)
+a_race correct =
+abbrev cut_short : Program
+abbrev never_wakes : Program
+abbrev races : Program
+abbrev waiting_for : ((flag nothing : Local) → Statement) → Program
+an_unanswered_request : ¬ (IsCorrect cut_short 0 (record only_safe { always = NoIo }))
+an_unanswered_request correct =
+cut_short = on_linux [
 from RattleDenotation.Platform use Event, requested
 from RattleDenotation.Program use Program
 from RattleGuarantees.Guarantee use IsCorrect, NoIo, main_call
@@ -9,9 +70,6 @@ from RattleGuaranteesTests.Endings use on_linux, only_safe, request
 from RattleGuaranteesTests.Endless use terminating
 from RattleIntegers.Integer use pos
 from RattleLanguage.Syntax use
-    Local, Statement, acquire_release, atomic_store, bool, constant, copy, function,
-    function_pointer, int, intrinsic, isize, map_pages, non_null, raw_pointer, return, skip, spawn,
-    store, system_call, u32, u64, u8, unit, wait, ◌⨾◌
 from RattleLanguage.Value use Value
 from RattleLinux.Proofs use call_table
 from RattleMachine.Machine use faulted, returned
@@ -21,65 +79,7 @@ from RattleMachineTests.Run use by_running
 from RattleMachineTests.Script use no_scripts
 from std.List use List, [], ◌∷◌
 from std.Path use refl, ◌≡◌
-
--- `main` waits for a flag that its child sets.
-abbrev waiting_for : ((flag nothing : Local) → Statement) → Program
-waiting_for child = on_linux [
-  (0,
-      fn [] (int u8) [ raw_pointer, non_null, bool, unit ] λ flag entry started nothing.
-        flag ≔ intrinsic map_pages [ word 4096 ]
-        ⨾ entry ≔ function_pointer (function 1 [])
-        ⨾ started ≔ intrinsic spawn [ copy entry, copy flag, constant (int u64) 0 ]
-        ⨾ nothing ≔ intrinsic wait [ copy flag, constant (int u32) 0 ]
-        ⨾ return (constant (int u8) 0)
-        ⨾ skip),
-  (1,
-      fn [ raw_pointer ] unit [ unit ]
-        λ flag nothing. child flag nothing ⨾ return (constant unit 0) ⨾ skip),
-]
-
-abbrev never_wakes : Program
 never_wakes = waiting_for λ flag nothing.
-    nothing ≔ intrinsic (atomic_store acquire_release (int u32)) [ copy flag, constant (int u32) 1 ]
-
-a_lost_wake_up : ¬ (IsCorrect never_wakes 0 terminating)
-a_lost_wake_up correct =
-    never_deadlocks never_wakes 0 terminating correct refl
-      (may_deadlock never_wakes (main_call 0) [ (0, 50), (1, 50) ] refl)
-
-abbrev races : Program
 races = waiting_for λ flag _. store (at flag (int u32)) (constant (int u32) 1)
-
-a_race : ¬ (IsCorrect races 0 only_safe)
-a_race correct =
-    bad_ending correct faulted []
-      (by_running races (no_scripts races) (main_call 0) [ (0, 0), (1, 0) ] (faulted, []) refl)
-      λ never. never.lower
-
--- `main` returns while its child is in a call.
-abbrev cut_short : Program
-cut_short = on_linux [
-  (0,
-      fn [] (int u8) [ raw_pointer, non_null, bool ] λ page entry started.
-        page ≔ intrinsic map_pages [ word 4096 ]
-        ⨾ entry ≔ function_pointer (function 1 [])
-        ⨾ started ≔ intrinsic spawn [ copy entry, copy page, constant (int u64) 0 ]
-        ⨾ return (constant (int u8) 0)
-        ⨾ skip),
-  (1,
-      fn [ raw_pointer ] unit [ isize ] λ page count.
-        count ≔ intrinsic (system_call "write") [ constant (int u32) 1, copy page, word 1 ]
-        ⨾ return (constant unit 0)
-        ⨾ skip),
-]
-
--- No call completes on this run, but the byte may have gone out.
-an_unanswered_request : ¬ (IsCorrect cut_short 0 (record only_safe { always = NoIo }))
 unfolding call_table
-an_unanswered_request correct =
-    let outcome = returned (Value.int u8 (pos 0)) in
-    let trace : List Event = [ requested 1 (request "write" [ 1, 1 ] [ [ 0 ] ]) ] in
-    bad_trace correct outcome trace
-      (by_running cut_short (no_scripts cut_short) (main_call 0) [ (0, 0), (1, 0) ] (outcome, trace)
-        refl)
-      λ silent. let clash : [] ≡ trace = silent.lower in cc only clash
+waiting_for child = on_linux [

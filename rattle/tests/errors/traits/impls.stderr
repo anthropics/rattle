@@ -1,19 +1,19 @@
-error: this impl lacks `app::Shape::area`
-  --> impls.rt:10:1
-   |
-10 | impl Shape for Square {}
-   | ^
 
-error: this member's type isn't that of `app::Shape::area`
-  --> impls.rt:15:5
+
+
    |
-15 |     fn area(&self) -> u8 {
+   |
+   |
    |     ^
-
-error: neither the trait nor the type is from this crate
-  --> impls.rt:20:1
-   |
-20 | impl Clone for Option<Square> {
    | ^
-
+   | ^
+  --> impls.rt:10:1
+  --> impls.rt:15:5
+  --> impls.rt:20:1
+10 | impl Shape for Square {}
+15 |     fn area(&self) -> u8 {
+20 | impl Clone for Option<Square> {
+error: neither the trait nor the type is from this crate
+error: this impl lacks `app::Shape::area`
+error: this member's type isn't that of `app::Shape::area`
 found 3 errors

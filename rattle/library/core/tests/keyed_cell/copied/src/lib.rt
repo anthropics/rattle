@@ -1,20 +1,20 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A type that holds a `Seen` can be cloned.
 
-#![total]
 
-use core::cell::Seen;
 
-#[derive(Clone, Drop)]
-pub struct Marked {
+
+    ensures { result ≡ it.now }
+    it.clone()
     pub count: u8,
     pub first: Seen<u32>,
-}
-
+#![total]
+#[derive(Clone, Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A type that holds a `Seen` can be cloned.
 pub fn twin(it: &Marked) -> Marked
-    ensures { result ≡ it.now }
+pub struct Marked {
+use core::cell::Seen;
 {
-    it.clone()
+}
 }

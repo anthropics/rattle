@@ -1,15 +1,144 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    (seven_is_read target.endianness);
+                ap (λ (it : Layout). it.decode sevens) (layout_is U8 (int_layout target u8) refl)
+                ∙ bind_as (λ bits. some (int u8 (from_bits u8 bits)))
+              (moved_forward a (3 * type_size U8) (omega only inside) ∙ sym is_last))
+              refl)
+            (distance_forward a 3 (signed_fits S.declarations.target (pos 3) omega))
+            (further_is isize_is_word
+            (raw_pointer_typed _ (omega only (inside, size)))
+            alone (first _)
+            along (λ p. points U8 whole p seven) is_last
+            are_bytes = λ _. refl;
+            decodes =
+            learn [ "last" ] (along (λ p. points U8 whole p seven) is_last ⨾ points_place _ _ _ _)
+            place = place;
+            points_field whole a (the_variant (array_variants U8 4) 0 refl) (copies U8 4 seven) 3
+            typed = int_typed u8 (pos 7) refl;
+            ⨾ points_has_block U8 _ _ _ (omega only size))
+          give (record {
+          }))
+        (λ _. ((refl, tt), itself)) λ _ _. itself)
+        _ ← reserving "other" "other block" refl
+        _ ← reserving "y" "y block" refl
+        a ← reserving "a" "block" refl
+        all ← learn [ "a" ] (points_place _ _ _ _)
+        copying_place U8 whole seven "y" "x" refl byte_size tt (mono itself (holds_seven x old.1))
+        filling_bytes old.0 "x" refl itself
+        found ← learn [ "last" ] (
+        have [ "a" ] [ "last", "rest" ] (
+        have [ "rest", "last" ] [ "a" ] (mono (picking _ seven) itself ⨾ applied _)
+        last ←
+        leaving [] refl (give refl)
+        leaving [] refl (give refl)
+        let block = its_block a found
+        let inside = last.in_space
+        let is_last = element_pointer S.valid_target all.has_layout 3 omega a
+        let size : type_size U8 ≡ 1 = byte_size
+        loading _ _ "y" refl itself
+        loading_part whole seven emp "last" refl
+        making_copies refl
+        measuring refl (in_its_block a 3 block.0 block.1).0
+        offsetting refl (moved_forward a 3 (omega only (inside, size)))
+        old ← obtain "x" (one_byte x)
+        releasing "a" "block" refl (mono (points_room _ _ _) itself)
+        releasing "other" "other block" refl itself
+        releasing "x" "x block" refl (mono (points_room _ _ _) itself)
+        releasing "y" "y block" refl (mono (points_room _ _ _) itself)
+        returning refl
+        returning refl
+        storing "a" refl itself
+        x ← reserving "x" "x block" refl
+        | _ ↦ λ has. let e = has.1 in absurd (cc only e)
+        | to_block id ↦ λ _. (id, refl)
+        λ old. for_each λ _. choosing _ (old, place) (along (λ n. bytes_at whole p n old) byte_size)
+      (plain_main (declares inside.sees.0 main_declared) (λ _. tt) (λ _. refl)
+      (record { checks = refl; proof = proof false target })
+      ]
+      along (λ n. bytes_at whole p n sevens) (sym byte_size)
+      as (λ it. HasBlock (record p { provenance = it }) → (id : ℕ) × (it ≡ to_block id)) [
+      for_each
+      implementing (copying 1 false) [] main_contract nothing_known refl refl λ _ τ t _ _. do
+      implementing (walking 3 false) [] main_contract nothing_known refl refl λ _ τ t _ _. do
+      let target = S.declarations.target in
+      ⨾ choosing _ sevens (
+    (walks : Bool) (target : ValidTarget) → IsAdequate (linked (either_main walks) target)
+    array_variants, int_typed, layout_is, raw_pointer_typed, the_variant
+    copies, copying_place, filling_bytes, making_copies, measuring, offsetting
+    distance_forward, further_is, in_its_block, isize_is_word, moved_forward
+    elim p.provenance
+    Executable, ExecutableProof, InExecutable, IsAdequate, main_call, program_for
+    HasARun (λ chip. linked (either_main true) (as_target chip))
+    let e = linked main (as_target little64) in EndsWith (program_for e) (main_call e) [] faulted []
+    passes (linked (either_main false) target)
+    passes (linked (either_main true) target) (record { checks = refl; proof = proof true target })
+    plain_proof inside refl (apart no_more λ R S _. app_proved ⦃R = R⦄ ⦃S = S⦄ walks, tt)
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    × HasARun λ chip. linked (either_main false) (as_target chip)
+    → ExecutableProof (linked (either_main walks) target)
+    → InExecutable (linked (either_main walks) target)
+  app_proved : (walks : Bool) → Proved (app (either_main walks))
+  app_proved false _ _ main_declared =
+  app_proved true _ _ main_declared =
+  holds_seven : (p : Pointer) → IsPlace U8 p → bytes_at whole p 1 sevens ⊢ points U8 whole p seven
+  holds_seven p place =
+  main_declared : AppDeclares (callee 0 []) (row_of main_contract)
+  one_byte : (p : Pointer) → room U8 p ⊢ exists λ (z : Bytes × IsPlace U8 p). bytes_at whole p 1 z.0
+  one_byte p = for_each λ place.
+  unfolding points
+  unfolding room raw_bytes
+-- ---- Twins
+-- Copyright 2026 Anthropic PBC
 -- One program walks an array by `offset`, `distance` and `further`. Another fills a byte and copies it.
-mod Moved {𝓁} where
+-- SPDX-License-Identifier: Apache-2.0
+abbrev app : Function → Crate
+abbrev either_main : (walks : Bool) → Function
+abbrev Faults : Function → Type 0
+abbrev linked : Function → ValidTarget → Executable
+abbrev main_contract : Contract
+abbrev seven : Value
+abbrev sevens : Bytes
+abbrev U8 : Concrete
+app main = crate (record no_exports { specs = one_triple_each AppDeclares }) [ (0, main) ]
+between_two_blocks : Faults (walking 3 true)
+between_two_blocks = refl
+both_run :
+both_run = (refl, refl)
+copying_onto_itself : Faults (copying 1 true)
+copying_onto_itself = refl
+either_main false = copying 1 false
+either_main true = walking 3 false
+Faults main =
+filling_too_much : Faults (copying 2 false)
+filling_too_much = refl
 from Prim.Native.Nat use ℕ, ◌*◌
 from RattleAssertions.Assertion {𝓁} use Resources, emp, ◌⊢◌
 from RattleAssertions.Quantifiers use exists
 from RattleAssertions.Shares use whole
 from RattleContracts.Crate {𝓁} use Crate, Proved, crate, declares, no_exports
 from RattleContracts.Main {𝓁} use
-    Executable, ExecutableProof, InExecutable, IsAdequate, main_call, program_for
 from RattleContracts.Steps {0, 𝓁} use implementing, leaving
 from RattleContracts.Theorem {𝓁} use apart, no_more
 from RattleContractsTests.Memory.Addresses.MovedCode use copying, walking
@@ -35,21 +164,17 @@ from RattleOwnership.Meaning {𝓁} use place
 from RattleOwnership.Place {𝓁} use points, raw_bytes, room
 from RattleOwnership.References use HasBlock
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Values use IsPlace, int_type, type_size
 from RattleSep.Obtaining use learn
 from RattleSep.Places.Fields {𝓁} use points_field
 from RattleSep.Places.Laws {𝓁} use points_place, points_room
 from RattleSep.Places.Offsets {𝓁} use element_pointer
 from RattleSep.Places.Typing use
-    array_variants, int_typed, layout_is, raw_pointer_typed, the_variant
 from RattleSep.Statements.Accesses {𝓁} use loading, loading_part, releasing, reserving, storing
 from RattleSep.Statements.Known use nothing_known
 from RattleSep.Statements.Offsets use
-    distance_forward, further_is, in_its_block, isize_is_word, moved_forward
 from RattleSep.Statements.Operands {𝓁} use bind_as
 from RattleSep.Statements.Pointers {𝓁} use
-    copies, copying_place, filling_bytes, making_copies, measuring, offsetting
 from RattleSep.Statements.Scalars use signed_fits
 from RattleSep.Statements.Steps {𝓁} use returning
 from RattleSpecs.Contract {𝓁} use the_logic
@@ -67,148 +192,23 @@ from std.Bool use Bool, false, true
 from std.List use [], ◌∷◌
 from std.Option use some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-
-abbrev U8 : Concrete
-U8 = int_type u8
-
-abbrev seven : Value
-seven = int u8 (pos 7)
-
-abbrev main_contract : Contract
-main_contract = simple [] U8 (Unit {0}) (λ _. []) [] (λ _. ftrue) λ _ v. ftruth (seven ≡ v)
-
-pub data AppDeclares : Callee → Row → Type (𝓁 + 1) where
-  main_declared : AppDeclares (callee 0 []) (row_of main_contract)
-
-abbrev app : Function → Crate
-app main = crate (record no_exports { specs = one_triple_each AppDeclares }) [ (0, main) ]
-
-abbrev either_main : (walks : Bool) → Function
-either_main true = walking 3 false
-either_main false = copying 1 false
-
+gives_seven false target =
+gives_seven true target =
 its_block : (p : Pointer) → HasBlock p → (id : ℕ) × (p.provenance ≡ to_block id)
 its_block p =
-    elim p.provenance
-      as (λ it. HasBlock (record p { provenance = it }) → (id : ℕ) × (it ≡ to_block id)) [
-        | to_block id ↦ λ _. (id, refl)
-        | _ ↦ λ has. let e = has.1 in absurd (cc only e)
-      ]
-
-abbrev sevens : Bytes
-sevens _ = byte 7 no_provenance
-
-seven_is_read : (order : Endianness) → read_number order 1 sevens ≡ some 7
-seven_is_read little_endian = refl
-seven_is_read big_endian = refl
-
-mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  one_byte : (p : Pointer) → room U8 p ⊢ exists λ (z : Bytes × IsPlace U8 p). bytes_at whole p 1 z.0
-  unfolding room raw_bytes
-  one_byte p = for_each λ place.
-      for_each
-        λ old. for_each λ _. choosing _ (old, place) (along (λ n. bytes_at whole p n old) byte_size)
-
-  holds_seven : (p : Pointer) → IsPlace U8 p → bytes_at whole p 1 sevens ⊢ points U8 whole p seven
-  unfolding points
-  holds_seven p place =
-      let target = S.declarations.target in
-      along (λ n. bytes_at whole p n sevens) (sym byte_size)
-      ⨾ choosing _ sevens (
-          give (record {
-            place = place;
-            typed = int_typed u8 (pos 7) refl;
-            decodes =
-                ap (λ (it : Layout). it.decode sevens) (layout_is U8 (int_layout target u8) refl)
-                ∙ bind_as (λ bits. some (int u8 (from_bits u8 bits)))
-                    (seven_is_read target.endianness);
-            are_bytes = λ _. refl;
-          }))
-
-  app_proved : (walks : Bool) → Proved (app (either_main walks))
-  app_proved true _ _ main_declared =
-      implementing (walking 3 false) [] main_contract nothing_known refl refl λ _ τ t _ _. do
-        a ← reserving "a" "block" refl
-        _ ← reserving "other" "other block" refl
-        making_copies refl
-        storing "a" refl itself
-        all ← learn [ "a" ] (points_place _ _ _ _)
-        let is_last = element_pointer S.valid_target all.has_layout 3 omega a
-        have [ "a" ] [ "last", "rest" ] (
-            points_field whole a (the_variant (array_variants U8 4) 0 refl) (copies U8 4 seven) 3
-              refl)
-        last ←
-            learn [ "last" ] (along (λ p. points U8 whole p seven) is_last ⨾ points_place _ _ _ _)
-        let size : type_size U8 ≡ 1 = byte_size
-        found ← learn [ "last" ] (
-            along (λ p. points U8 whole p seven) is_last
-            ⨾ points_has_block U8 _ _ _ (omega only size))
-        let block = its_block a found
-        let inside = last.in_space
-        offsetting refl (moved_forward a 3 (omega only (inside, size)))
-            (raw_pointer_typed _ (omega only (inside, size)))
-        measuring refl (in_its_block a 3 block.0 block.1).0
-            (distance_forward a 3 (signed_fits S.declarations.target (pos 3) omega))
-        loading_part whole seven emp "last" refl
-            (further_is isize_is_word
-              (moved_forward a (3 * type_size U8) (omega only inside) ∙ sym is_last))
-            alone (first _)
-        have [ "rest", "last" ] [ "a" ] (mono (picking _ seven) itself ⨾ applied _)
-        releasing "other" "other block" refl itself
-        releasing "a" "block" refl (mono (points_room _ _ _) itself)
-        returning refl
-        leaving [] refl (give refl)
-  app_proved false _ _ main_declared =
-      implementing (copying 1 false) [] main_contract nothing_known refl refl λ _ τ t _ _. do
-        x ← reserving "x" "x block" refl
-        _ ← reserving "y" "y block" refl
-        old ← obtain "x" (one_byte x)
-        filling_bytes old.0 "x" refl itself
-        copying_place U8 whole seven "y" "x" refl byte_size tt (mono itself (holds_seven x old.1))
-        loading _ _ "y" refl itself
-        releasing "y" "y block" refl (mono (points_room _ _ _) itself)
-        releasing "x" "x block" refl (mono (points_room _ _ _) itself)
-        returning refl
-        leaving [] refl (give refl)
-
-abbrev linked : Function → ValidTarget → Executable
 linked main target = portable target [ app main ] 0 U8 partial_fold λ v. seven ≡ v
-
-proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (walks : Bool) (target : ValidTarget)
-    → InExecutable (linked (either_main walks) target)
-    → ExecutableProof (linked (either_main walks) target)
-proof walks target inside =
-    plain_proof inside refl (apart no_more λ R S _. app_proved ⦃R = R⦄ ⦃S = S⦄ walks, tt)
-      (plain_main (declares inside.sees.0 main_declared) (λ _. tt) (λ _. refl)
-        (λ _. ((refl, tt), itself)) λ _ _. itself)
-
-pub gives_seven :
-    (walks : Bool) (target : ValidTarget) → IsAdequate (linked (either_main walks) target)
-gives_seven true target =
-    passes (linked (either_main true) target) (record { checks = refl; proof = proof true target })
-gives_seven false target =
-    passes (linked (either_main false) target)
-      (record { checks = refl; proof = proof false target })
-
-both_run :
-    HasARun (λ chip. linked (either_main true) (as_target chip))
-    × HasARun λ chip. linked (either_main false) (as_target chip)
-both_run = (refl, refl)
-
--- ---- Twins
-
-abbrev Faults : Function → Type 0
-Faults main =
-    let e = linked main (as_target little64) in EndsWith (program_for e) (main_call e) [] faulted []
-
+main_contract = simple [] U8 (Unit {0}) (λ _. []) [] (λ _. ftrue) λ _ v. ftruth (seven ≡ v)
+mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
+mod Moved {𝓁} where
 past_the_end : Faults (walking 4 false)
 past_the_end = refl
-
-between_two_blocks : Faults (walking 3 true)
-between_two_blocks = refl
-
-filling_too_much : Faults (copying 2 false)
-filling_too_much = refl
-
-copying_onto_itself : Faults (copying 1 true)
-copying_onto_itself = refl
+proof : ⦃R : Resources⦄ ⦃S : Setting⦄ (walks : Bool) (target : ValidTarget)
+proof walks target inside =
+pub data AppDeclares : Callee → Row → Type (𝓁 + 1) where
+pub gives_seven :
+seven = int u8 (pos 7)
+seven_is_read : (order : Endianness) → read_number order 1 sevens ≡ some 7
+seven_is_read big_endian = refl
+seven_is_read little_endian = refl
+sevens _ = byte 7 no_provenance
+U8 = int_type u8

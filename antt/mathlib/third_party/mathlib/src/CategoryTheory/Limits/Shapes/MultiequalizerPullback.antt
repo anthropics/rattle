@@ -1,150 +1,150 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # Multicoequalizers that are pushouts
---
--- In this file, we show that a multicoequalizer for
--- `I : MultispanIndex (MultispanShape.of_linear_order ι) 𝒞` is also a pushout when `ι` has exactly
--- two elements.
 
-use mathlib.Basic.Unique.Unique
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.CommSq.CommSq
-from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
-    Multicofork, MultispanIndex, MultispanShape, WalkingMultispan, WalkingMultispan-coded,
-    WalkingMultispan-small_category
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPushout
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PushoutCocone
-use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PushoutCocone
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Prelude.Base use
-    Coded, any_proof, ap, dec, in_eq, in_refl, or_elim, out_eq, sym, ≡_encodes, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌,
-    ◌≡◌
-from mathlib.Prelude.Basic use
-    Set-has_membership, Unique, Unique-inhabited, default, dite-eq_left, dite-eq_right, diteᶜ,
-    ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.Prelude.Category use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      (eq_to_hom_refl (I.right (J.snd default)) in_refl),
+                      (λ e. absurd (dec {P = k ≢ J.fst default} hk e))
+                      rw (out_eq h) (Set.mem-univ k) in
+                      λ e. in_eq (ap I.right (Set.mem-singleton_iff.0 e)))
+                    (λ e. rw e (h₁ ∙ sym (fl s)))
+                    any_proof (λ q. eq_to_hom (𝒞 ˢᵗ) q)
+                    Category.id-comp, Category.id-comp)
+                    eq_to_hom_refl (I.right (J.fst default)) _,
+                    let m : k ∈ ｛ J.fst default ， J.snd default ｝ˢ =
+                    or_elim (Set.mem-insert_iff.0 m)
+                    λ e. rw (Set.mem-singleton_iff.0 e) (h₂ ∙ sym (fr s)))))
+                  (PushoutCocone.condition s))))
+                  eq_to_hom (𝒞 ˢᵗ) (
+                  or_elim (Set.mem-insert_iff.0 (rw (← h) at (Set.mem-univ k)))
+                  ≫ PushoutCocone.inr s)
+                (λ hk. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap I.right (out_eq hk))) ≫ PushoutCocone.inl s)
+                hom_ext hc λ k.
+                rw (dite-eq_left in_refl, dite-eq_right λ e. h' (sym (out_eq e)),
+                λ hk.
+              (eq_to_hom_refl ⦃cC = cC⦄ ⦃catC = _⦄ (I.right d) in_refl)
+              (λ s. in_eq (fl s)) (λ s. in_eq (fr s))
+              diteᶜ (k ≡ᵖ J.fst default)
+              in_eq (
+              λ s m h₁ h₂. in_eq (
+            ((Unique.forall_iff ⦃cα = J.L.coded⦄).1 (
+            (λ k.
+            ap (λ k. k ≫ PushoutCocone.inl s)
+            ap (λ k. k ≫ PushoutCocone.inr s) (eq_to_hom_refl ⦃catC = _⦄ X in_refl)
+            PushoutCocone.IsColimit.mk (in_eq (condition c default)) (λ s. hc.desc (M s))
+            Root.IsColimit.fac hc (M s) (WalkingMultispan.right (J.fst default))
+            Root.IsColimit.fac hc (M s) (WalkingMultispan.right (J.snd default))
+            → π c (J.fst default) ≫ hc.desc (M s) ≡ PushoutCocone.inl s
+            → π c (J.snd default) ≫ hc.desc (M s) ≡ PushoutCocone.inr s
+            ∙ Category.id-comp _)
+            ∙ Category.id-comp ⦃c_obj = cC⦄ ⦃i = 𝒞⦄ _)
+            ∙ is_pushout-multicofork-π-eq-inl {I = I} (in_eq h) h' s
+            ∙ is_pushout-multicofork-π-eq-inr {I = I} (in_eq h) h' s
+          let d = J.fst (default ⦃i = uqJ.to_inhabited⦄) in
+          let instance cJ = J.R.coded in
+          let X : C = I.right (J.snd default) in
+          Nonempty.intro (
+          of_π I s.pt
+          rw (dite-eq_left in_refl ⦃cα = Quiver.Hom-coded⦄) (
+          rw (dite-eq_right λ x. Ne.symm h' (dec ⦃d = ≡_encodes ⦃c = J.R.coded⦄⦄ x)) (
+          π is_pushout-multicofork (J.fst default) ≡ PushoutCocone.inl s
+          π is_pushout-multicofork (J.snd default) ≡ PushoutCocone.inr s
+        (h : ｛ J.fst default ， J.snd default ｝ˢ ≐ Set.univ) (h' : J.fst default ≢ J.snd default)
+        (h : ｛ J.fst default ， J.snd default ｝ˢ ≡ Set.univ) (h' : J.fst default ≢ J.snd default)
+        (hc : Root.IsColimit c)
+        (s : PushoutCocone (I.fst default) (I.snd default)) where
+        fl : (s : PushoutCocone (I.fst default) (I.snd default))
+        fl s =
+        fr : (s : PushoutCocone (I.fst default) (I.snd default))
+        fr s =
+        IsPushout.mk (CommSq.mk (in_eq (condition c default))) (
+        let instance code₁ = J.R.coded in
+        M : PushoutCocone (I.fst default) (I.snd default) → Multicofork I
+        M s = is_pushout-multicofork (in_eq h) h' s
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : MultispanShape {μ, ν}}
+        → IsPushout (I.fst default) (I.snd default) (π c (J.fst default)) (π c (J.snd default))
+        ⦃uqJ : Unique J.L.carrier⦄ {I : MultispanIndex J 𝒞}
+        ⦃uqJ : Unique J.L.carrier⦄ {I : MultispanIndex J 𝒞} (c : Multicofork I)
+      -- `ι` has exactly two elements), this is the multicofork deduced from a pushout cocone.
+      -- Given a multispan shape `J` which is essentially `MultispanShape.of_linear_order ι` (where
+      abbrev pub is_pushout-multicofork : Multicofork I
+      is_pushout-multicofork =
+      is_pushout-multicofork-π-eq-inl =
+      is_pushout-multicofork-π-eq-inr =
+      pub is_pushout-multicofork-π-eq-inl :
+      pub is_pushout-multicofork-π-eq-inr :
+      unfolding π
+      unfolding π
+      where
+    -- `MultispanShape.of_linear_order ι` where `ι` contains exactly two elements.
+    -- A multicoequalizer for `I : MultispanIndex J 𝒞` is also a pushout when `J` is essentially
     Category, Category-to_category_struct, Functor-coded, IsColimit, Quiver-Hom-coded,
-    WalkingPair-coded, ◌ˢᵗ, ◌≫◌
-from std.Logic use ◌≢◌
-
-pub mod Multicofork where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork use condition, of_π
-  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork use π
-
-  pub mod IsColimit where
+    Coded, any_proof, ap, dec, in_eq, in_refl, or_elim, out_eq, sym, ≡_encodes, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌,
+    is_pushout {J} ⦃uqJ⦄ {I} c h h' hc =
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : MultispanShape {μ, ν}}
+    Multicofork, MultispanIndex, MultispanShape, WalkingMultispan, WalkingMultispan-coded,
+    Multicofork.IsColimit.is_pushout-multicofork-π-eq-inr)
+    pub from mathlib.CategoryTheory.Limits.IsLimit.IsColimit use fac
     pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork.IsColimit use hom_ext
-
-mod Ne where
+    pub is_pushout {ℓ κ μ ν} :
+    Set-has_membership, Unique, Unique-inhabited, default, dite-eq_left, dite-eq_right, diteᶜ,
+    unfolding π
+    WalkingMultispan-small_category
+    WalkingPair-coded, ◌ˢᵗ, ◌≫◌
+    ◌≡◌
+    ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
   pub from mathlib.Base.Lemmas.Ne use symm
-
-mod Nonempty where
   pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod Set where
+  pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork use condition, of_π
   pub from mathlib.Data.Set.Defs.Set use univ
   pub from mathlib.Data.Set.Insert.Set use mem-insert_iff, mem-singleton_iff
   pub from mathlib.Data.Set.Operations.Set use mem-univ
-
-mod Root where
   pub from mathlib.Prelude.Category use IsColimit
-
   pub mod IsColimit where
-    pub from mathlib.CategoryTheory.Limits.IsLimit.IsColimit use fac
-
-pub mod Multicofork where
   pub mod IsColimit where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : MultispanShape {μ, ν}}
-        ⦃uqJ : Unique J.L.carrier⦄ {I : MultispanIndex J 𝒞}
-        (h : ｛ J.fst default ， J.snd default ｝ˢ ≐ Set.univ) (h' : J.fst default ≢ J.snd default)
-        (s : PushoutCocone (I.fst default) (I.snd default)) where
-      -- Given a multispan shape `J` which is essentially `MultispanShape.of_linear_order ι` (where
-      -- `ι` has exactly two elements), this is the multicofork deduced from a pushout cocone.
-      abbrev pub is_pushout-multicofork : Multicofork I
-      is_pushout-multicofork =
-          let instance cJ = J.R.coded in
-          of_π I s.pt
-            (λ k.
-              diteᶜ (k ≡ᵖ J.fst default)
-                (λ hk. eq_to_hom (𝒞 ˢᵗ) (in_eq (ap I.right (out_eq hk))) ≫ PushoutCocone.inl s)
-                λ hk.
-                  eq_to_hom (𝒞 ˢᵗ) (
-                    let m : k ∈ ｛ J.fst default ， J.snd default ｝ˢ =
-                      rw (out_eq h) (Set.mem-univ k) in
-                    or_elim (Set.mem-insert_iff.0 m)
-                      (λ e. absurd (dec {P = k ≢ J.fst default} hk e))
-                      λ e. in_eq (ap I.right (Set.mem-singleton_iff.0 e)))
-                  ≫ PushoutCocone.inr s)
-            ((Unique.forall_iff ⦃cα = J.L.coded⦄).1 (
-              in_eq (
-                rw (dite-eq_left in_refl, dite-eq_right λ e. h' (sym (out_eq e)),
-                    eq_to_hom_refl (I.right (J.fst default)) _,
-                    any_proof (λ q. eq_to_hom (𝒞 ˢᵗ) q)
-                      (eq_to_hom_refl (I.right (J.snd default)) in_refl),
-                    Category.id-comp, Category.id-comp)
-                  (PushoutCocone.condition s))))
-
-      pub is_pushout-multicofork-π-eq-inl :
-          π is_pushout-multicofork (J.fst default) ≡ PushoutCocone.inl s
-      unfolding π
-      is_pushout-multicofork-π-eq-inl =
-          let d = J.fst (default ⦃i = uqJ.to_inhabited⦄) in
-          rw (dite-eq_left in_refl ⦃cα = Quiver.Hom-coded⦄) (
-            ap (λ k. k ≫ PushoutCocone.inl s)
-              (eq_to_hom_refl ⦃cC = cC⦄ ⦃catC = _⦄ (I.right d) in_refl)
-            ∙ Category.id-comp ⦃c_obj = cC⦄ ⦃i = 𝒞⦄ _)
-
-      pub is_pushout-multicofork-π-eq-inr :
-          π is_pushout-multicofork (J.snd default) ≡ PushoutCocone.inr s
-      unfolding π
-      is_pushout-multicofork-π-eq-inr =
-          let X : C = I.right (J.snd default) in
-          rw (dite-eq_right λ x. Ne.symm h' (dec ⦃d = ≡_encodes ⦃c = J.R.coded⦄⦄ x)) (
-            ap (λ k. k ≫ PushoutCocone.inr s) (eq_to_hom_refl ⦃catC = _⦄ X in_refl)
-            ∙ Category.id-comp _)
-
-    -- A multicoequalizer for `I : MultispanIndex J 𝒞` is also a pushout when `J` is essentially
-    -- `MultispanShape.of_linear_order ι` where `ι` contains exactly two elements.
-    pub is_pushout {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : MultispanShape {μ, ν}}
-        ⦃uqJ : Unique J.L.carrier⦄ {I : MultispanIndex J 𝒞} (c : Multicofork I)
-        (h : ｛ J.fst default ， J.snd default ｝ˢ ≡ Set.univ) (h' : J.fst default ≢ J.snd default)
-        (hc : Root.IsColimit c)
-        → IsPushout (I.fst default) (I.snd default) (π c (J.fst default)) (π c (J.snd default))
-    unfolding π
-    is_pushout {J} ⦃uqJ⦄ {I} c h h' hc =
-        let instance code₁ = J.R.coded in
-        IsPushout.mk (CommSq.mk (in_eq (condition c default))) (
-          Nonempty.intro (
-            PushoutCocone.IsColimit.mk (in_eq (condition c default)) (λ s. hc.desc (M s))
-              (λ s. in_eq (fl s)) (λ s. in_eq (fr s))
-              λ s m h₁ h₂. in_eq (
-                hom_ext hc λ k.
-                  or_elim (Set.mem-insert_iff.0 (rw (← h) at (Set.mem-univ k)))
-                    (λ e. rw e (h₁ ∙ sym (fl s)))
-                    λ e. rw (Set.mem-singleton_iff.0 e) (h₂ ∙ sym (fr s)))))
-      where
-        M : PushoutCocone (I.fst default) (I.snd default) → Multicofork I
-        M s = is_pushout-multicofork (in_eq h) h' s
-
-        fl : (s : PushoutCocone (I.fst default) (I.snd default))
-            → π c (J.fst default) ≫ hc.desc (M s) ≡ PushoutCocone.inl s
-        fl s =
-            Root.IsColimit.fac hc (M s) (WalkingMultispan.right (J.fst default))
-            ∙ is_pushout-multicofork-π-eq-inl {I = I} (in_eq h) h' s
-
-        fr : (s : PushoutCocone (I.fst default) (I.snd default))
-            → π c (J.snd default) ≫ hc.desc (M s) ≡ PushoutCocone.inr s
-        fr s =
-            Root.IsColimit.fac hc (M s) (WalkingMultispan.right (J.snd default))
-            ∙ is_pushout-multicofork-π-eq-inr {I = I} (in_eq h) h' s
-
+  pub mod IsColimit where
+  unfoldable pub from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.Multicofork use π
+--
+--
+-- # Multicoequalizers that are pushouts
+-- `I : MultispanIndex (MultispanShape.of_linear_order ι) 𝒞` is also a pushout when `ι` has exactly
+-- Authors: Joël Riou
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- In this file, we show that a multicoequalizer for
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- two elements.
 -- ── rulesets
+from mathlib.CategoryTheory.EqToHom use eq_to_hom, eq_to_hom_refl
+from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPushout
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone use PushoutCocone
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
+from std.Logic use ◌≢◌
+mod Ne where
+mod Nonempty where
+mod Root where
+mod Set where
+pub mod Multicofork where
+pub mod Multicofork where
 pub ruleset simps = (Multicofork.IsColimit.is_pushout-multicofork-π-eq-inl,
-    Multicofork.IsColimit.is_pushout-multicofork-π-eq-inr)
+use mathlib.Basic.Unique.Unique
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.CommSq.CommSq
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPushout
+use mathlib.CategoryTheory.Limits.Shapes.Pullback.PullbackCone.PushoutCocone
+use mathlib.Combinatorics.Quiver.Basic.Quiver

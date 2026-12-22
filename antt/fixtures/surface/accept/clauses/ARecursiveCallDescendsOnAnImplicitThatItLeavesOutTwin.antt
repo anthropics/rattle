@@ -1,29 +1,29 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- accept/clauses/ARecursiveCallDescendsOnAnImplicitThatItLeavesOut with it written: the implicit argument on which the call descends is written, `cnt
--- {n = n} (down n p)`, `two {n = k} (px k)` (matches §11.2).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Px : ℕ → Type 0 where
+
+
+
+
+
   px : (n : ℕ) → Px n
-
-abbrev down : (n : ℕ) → Px (suc n) → Px n
-down n p = px n
-
+  suc : ℕ → ℕ
+  zero : ℕ
+-- accept/clauses/ARecursiveCallDescendsOnAnImplicitThatItLeavesOut with it written: the implicit argument on which the call descends is written, `cnt
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+-- {n = n} (down n p)`, `two {n = k} (px k)` (matches §11.2).
 abbrev cnt : {n : ℕ} → Px n → ℕ
-cnt {n = zero} p = zero
+abbrev down : (n : ℕ) → Px (suc n) → Px n
+abbrev two : {n : ℕ} → Px n → ℕ
 cnt {n = suc n} p = suc (cnt {n = n} (down n p))
-
+cnt {n = zero} p = zero
 cnt-computes : Id ℕ (cnt (px (suc (suc zero)))) (suc (suc zero))
 cnt-computes = refl
-
-abbrev two : {n : ℕ} → Px n → ℕ
-two {n = zero} p = zero
-two {n = suc zero} p = zero
+data Px : ℕ → Type 0 where
+data ℕ : Type 0 where
+down n p = px n
 two {n = suc (suc k)} p = suc (two {n = k} (px k))
-
+two {n = suc zero} p = zero
+two {n = zero} p = zero
 two-computes : Id ℕ (two (px (suc (suc (suc zero))))) (suc zero)
 two-computes = refl

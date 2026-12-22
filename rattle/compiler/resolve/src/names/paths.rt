@@ -1,97 +1,97 @@
+
+
+
+
+
+
+
+
+
+
+
+                    && binding.parent == *parent
+                    && seen.insert(module)
+                    && self.can_see(self.root, binding.visibility)
+                    inner.push((module, format!("{path}::{}", binding.name.as_str())));
+                && found.insert(target.id())
+                && let Some(target) = names.visible_member(*module, name)
+                && self.can_see(self.root, visibility)
+                if let Target::Module(module) = binding.target
+                paths.push(format!("{path}::{name}"));
+                return Some(target);
+                roots.push((krate.id(), String::from(krate.as_str())));
+                {
+                }
+            for binding in bindings {
+            if !(has_std && matches!(krate.as_str(), "core" | "alloc")) {
+            if let Ok(Some((target, visibility))) = self.member(module, name, namespace)
+            if paths.len() < SHOWN
+            let next = self.modules_in(&level, &bindings, &mut seen);
+            level = next;
+            return Vec::new();
+            ways.append(&mut level);
+            {
+            {
+            }
+            }
+            }
+            }
+        &self,
+        // `std::lang` is for the compiler, and not for imports.
+        bindings: &[&Binding],
+        for (module, path) in &names.visible_modules() {
+        for (parent, path) in level {
+        for krate in &self.dependencies {
+        for namespace in NAMESPACES {
+        if !matches!(name.as_bytes(), [b'A'..=b'Z', ..]) {
+        inner
+        let (mut ways, mut seen, mut level) = (Vec::new(), HashSet::new(), self.roots());
+        let (names, mut found, mut paths) = (self.names(), HashSet::new(), Vec::new());
+        let bindings = self.modules_and_macros(0);
+        let has_std = self.dependency("std").is_some();
+        let mut inner = Vec::new();
+        let mut roots = vec![(self.root, String::from("crate"))];
+        level: &[Way],
+        None
+        paths
+        roots
+        seen.insert(ItemId::root("std").child("lang"));
+        seen: &mut HashSet<ItemId>,
+        ways
+        while !level.is_empty() {
+        }
+        }
+        }
+        }
+        }
+        }
+    ) -> Vec<Way> {
+    /// `std` stands for the library's other crates.
+    /// none, since it is most often a variable's.
+    /// The shortest paths to items of this name that all of the crate can see. A name in lower case gets
+    /// Those with shorter paths come first.
+    fn modules_in(
+    fn roots(&self) -> Vec<Way> {
+    fn visible_member(&self, module: ItemId, name: &str) -> Option<Target> {
+    fn visible_modules(&self) -> Vec<Way> {
+    pub fn paths_to(&self, name: &str) -> Vec<String> {
+    }
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Finds the paths by which a name could be imported, for a message.
-
-use super::{Binding, NAMESPACES, Names, Target};
-use crate::Definitions;
-use base::ItemId;
-use std::collections::HashSet;
-
 /// A message gives at most this many.
-const SHOWN: usize = 3;
-
 /// A module, and a path that leads to it.
-type Way = (ItemId, String);
-
+const SHOWN: usize = 3;
 impl Definitions {
-    /// The shortest paths to items of this name that all of the crate can see. A name in lower case gets
-    /// none, since it is most often a variable's.
-    pub fn paths_to(&self, name: &str) -> Vec<String> {
-        if !matches!(name.as_bytes(), [b'A'..=b'Z', ..]) {
-            return Vec::new();
-        }
-
-        let (names, mut found, mut paths) = (self.names(), HashSet::new(), Vec::new());
-        for (module, path) in &names.visible_modules() {
-            if paths.len() < SHOWN
-                && let Some(target) = names.visible_member(*module, name)
-                && found.insert(target.id())
-            {
-                paths.push(format!("{path}::{name}"));
-            }
-        }
-        paths
-    }
-}
-
 impl Names {
-    fn visible_member(&self, module: ItemId, name: &str) -> Option<Target> {
-        for namespace in NAMESPACES {
-            if let Ok(Some((target, visibility))) = self.member(module, name, namespace)
-                && self.can_see(self.root, visibility)
-            {
-                return Some(target);
-            }
-        }
-        None
-    }
-
-    /// Those with shorter paths come first.
-    fn visible_modules(&self) -> Vec<Way> {
-        let bindings = self.modules_and_macros(0);
-        let (mut ways, mut seen, mut level) = (Vec::new(), HashSet::new(), self.roots());
-        // `std::lang` is for the compiler, and not for imports.
-        seen.insert(ItemId::root("std").child("lang"));
-
-        while !level.is_empty() {
-            let next = self.modules_in(&level, &bindings, &mut seen);
-            ways.append(&mut level);
-            level = next;
-        }
-        ways
-    }
-
-    /// `std` stands for the library's other crates.
-    fn roots(&self) -> Vec<Way> {
-        let has_std = self.dependency("std").is_some();
-        let mut roots = vec![(self.root, String::from("crate"))];
-        for krate in &self.dependencies {
-            if !(has_std && matches!(krate.as_str(), "core" | "alloc")) {
-                roots.push((krate.id(), String::from(krate.as_str())));
-            }
-        }
-        roots
-    }
-
-    fn modules_in(
-        &self,
-        level: &[Way],
-        bindings: &[&Binding],
-        seen: &mut HashSet<ItemId>,
-    ) -> Vec<Way> {
-        let mut inner = Vec::new();
-        for (parent, path) in level {
-            for binding in bindings {
-                if let Target::Module(module) = binding.target
-                    && binding.parent == *parent
-                    && self.can_see(self.root, binding.visibility)
-                    && seen.insert(module)
-                {
-                    inner.push((module, format!("{path}::{}", binding.name.as_str())));
-                }
-            }
-        }
-        inner
-    }
+type Way = (ItemId, String);
+use base::ItemId;
+use crate::Definitions;
+use std::collections::HashSet;
+use super::{Binding, NAMESPACES, Names, Target};
+}
 }

@@ -1,38 +1,38 @@
--- expect: accept
+
+
+
+
+
+
+
+    suc : {n : ℕ} → Even n → Odd (suc n)
+    up : {n : ℕ} → Odd n → Even (ℕ.suc n)
+    zero : Even zero
+  [] : All P []
+  [] : List
+  data Even : ℕ → Type 0 where
+  data Odd : ℕ → Type 0 where
+  loop : (i : 𝕀) → Loop zero [ i = 0 ↦ zero | i = 1 ↦ zero ]
+  one : {x : ℕ} → All P [] → P x → All P (x ∷ [])
+  suc : {n : ℕ} → Fin n → Fin (suc n)
+  suc : ℕ → ℕ
+  top : Fin (suc zero) → Fin (suc (suc zero))
+  zero : Loop zero
+  zero : {n : ℕ} → Fin (suc n)
+  zero : ℕ
+  ◌∷◌ : {x : ℕ} {xs : List} → P x → All P xs → All P (x ∷ xs)
+  ◌∷◌ : ℕ → List → List
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- expect: accept
 -- In the fields and indices of a constructor's type its declaration's constructors cannot stand, so a name that they
 -- share with another type's means that one. In a boundary it means an earlier one of the declaration.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-infixr 5 ◌∷◌
-data List : Type 0 where
-  [] : List
-  ◌∷◌ : ℕ → List → List
-
-data Fin : ℕ → Type 0 where
-  zero : {n : ℕ} → Fin (suc n)
-  suc : {n : ℕ} → Fin n → Fin (suc n)
-  top : Fin (suc zero) → Fin (suc (suc zero))
-
+-- SPDX-License-Identifier: Apache-2.0
 data All (P : ℕ → Type 0) : List → Type 0 where
-  [] : All P []
-  ◌∷◌ : {x : ℕ} {xs : List} → P x → All P xs → All P (x ∷ xs)
-  one : {x : ℕ} → All P [] → P x → All P (x ∷ [])
-
+data Fin : ℕ → Type 0 where
+data List : Type 0 where
 data Loop : ℕ → Type 0 where
-  zero : Loop zero
-  loop : (i : 𝕀) → Loop zero [ i = 0 ↦ zero | i = 1 ↦ zero ]
-
+data ℕ : Type 0 where
+infixr 5 ◌∷◌
 mutual
-  data Even : ℕ → Type 0 where
-    zero : Even zero
-    up : {n : ℕ} → Odd n → Even (ℕ.suc n)
-
-  data Odd : ℕ → Type 0 where
-    suc : {n : ℕ} → Even n → Odd (suc n)
-
 two : Fin (suc (suc (suc zero)))
 two = suc (suc zero)

@@ -1,14 +1,14 @@
--- expect: reject [MissingCases] f
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- `two+` covers the numbers from two on, so one is missing.
-data ℕ : Type 0 where
-  zero : ℕ
+
+
   suc : ℕ → ℕ
-
-pattern abbrev two+ : ℕ → ℕ
-two+ n = suc (suc n)
-
+  zero : ℕ
+-- `two+` covers the numbers from two on, so one is missing.
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [MissingCases] f
+-- SPDX-License-Identifier: Apache-2.0
+data ℕ : Type 0 where
+f (two+ n) = n
 f : ℕ → ℕ
 f zero = zero
-f (two+ n) = n
+pattern abbrev two+ : ℕ → ℕ
+two+ n = suc (suc n)

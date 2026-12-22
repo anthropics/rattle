@@ -1,227 +1,227 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                applied = applied.apply(argument(&instance, slot));
+                applied = applied.apply(Draft::Wanted(Wanted::ExactMembers(witness)));
+                found.push(position);
+                let name = format!("{}-exact", slot.name);
+                let witness = self.scope.follow(&slot.path, at)?;
+                marked.push(self.part(&witness, 0)?);
+                return Ok(true);
+                self.add_slot(&name, Sort::Unconditional, &slot.path)?;
+            _ => None,
+            continue;
+            fields.push((String::from(name), copying.project(name)));
+            fields.push((String::from(name), members(bound).project(name)));
+            if law.path == slot.path {
+            if matches!(self.stated_trait(&witness)?, Some(of) if is_marker(of)) {
+            if self.as_clone(&witness)?.is_some() && self.part(&witness, 0)?.is_among(&marked) {
+            if self.as_clone(&witness)?.is_some() {
+            if slot.sort == Sort::Members {
+            let copying = draft(clone_word(of, "by_copy")).apply(value_type(&subject));
+            let witness = self.follow(&slot.path, &self.own())?;
+            None => Ok(members(witness)),
+            return Ok(());
+            return Ok(members(bound));
+            return Ok(members(witness));
+            return Ok(members(witness));
+            return self.draft_rebuilt(witness);
+            return self.draft_with_law(witness);
+            Some(it) => self.draft_cite_exact(it.item(), "members", &witness.arguments(), 0),
+            Some(of) if of.item().lang() == Some(LangItem::Clone) => Some(of),
+            }
+            }
+            }
+            }
+            }
+            } else if Selection::Plain.has(slot.sort) {
+        "only-fields",
+        &mut self,
+        &mut self,
+        &mut self,
+        .apply(Draft::Wanted(Wanted::ExactMembers(witness.clone())).project("exact"))
+        .apply(Named::new().into_record())
+        allows: Draft<'a>,
+        at: &Arguments<'a>,
+        binders,
+        bound: &Value<'a>,
+        fields.push((String::from("clone-allows"), allows));
+        fields.push((String::from("clone-total_if"), total_if));
+        fields.push((String::from("exact"), draft(exact)));
+        fields.push((String::from("is-large"), draft(logic("large"))));
+        for law in &laws {
+        for name in ["is_clone", "clone-total_if", "clone-allows", "is-large"] {
+        for name in ["is_clone", "exact"] {
+        for slot in &self.slots_of(Sort::Members) {
+        for slot in instance.scope.slots.first(count) {
+        for witness in self.assumed() {
+        for witness in self.assumed() {
+        if !is_own_slot(method, slot) {
+        if !Scope::new(of.item())?.has_clone_bound()? {
+        if let Shape::Assumed(_) = witness.shape() {
+        if marked.is_empty() {
+        if self.scope.as_clone(witness)?.is_none() {
+        if self.scope.slots_of(Sort::Unconditional).is_empty() {
+        item: ItemRef<'a>,
+        left_out: usize,
+        let (of, _) = self.scope.bound_of(bound)?;
+        let (of, at) = self.scope.bound_of(witness)?;
+        let (Some(of), Some(law)) = (self.scope.as_clone(bound)?, self.own_exact(bound)?) else {
+        let count = instance.scope.slots().len().saturating_sub(left_out);
+        let exact = clone_word(of, "from_law").apply(law);
+        let first = self.scope.first_route(bound);
+        let instance = self.instance(item, at, Selection::Plain)?;
+        let is_clone = Term::project(self.members(witness)?, "is_clone");
+        let law = clone_word(of, "IsEquality").apply(is_clone);
+        let make = self.draft_cite_exact(of.item(), "at-fields", &at, 1)?;
+        let make = self.draft_cite_trait(bound, "at-fields")?;
+        let mut applied = draft(at_levels(Library::Contracts.cite(item, part), &at.levels));
+        let mut fields = Vec::new();
+        let mut fields = Vec::new();
+        let mut marked = Vec::new();
+        let read = self.draft_cite_trait(witness, "only-fields")?;
+        let subject = self.scope.part(bound, 0)?;
+        Library::Contracts,
+        match witness.as_impl() {
+        of: TraitRef<'a>,
+        Ok(())
+        Ok(applied)
+        Ok(Draft::record(fields))
+        Ok(false)
+        Ok(make.apply(Draft::record(fields)))
+        Ok(make.apply(read.apply(members(witness))))
+        Ok(match self.stated_trait(witness)? {
+        Ok(Term::pi("_", Term::UniverseAboveLevel(0), law))
+        part: &str,
+        plain,
+        position = position.saturating_add(1);
+        read,
+        self.own_unconditional(&first)
+        stated,
+        total_if: Draft<'a>,
+        ty = ty.apply(Term::Local(variable));
+        witness: &Value<'a>,
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        })
+        };
+    ) -> Result<Draft<'a>, Error> {
+    ) -> Result<Draft<'a>, Error> {
+    ) -> Result<Term, Error> {
+    );
+    /// A witness's members, with each bound's law as its `exact`, so that the whole's computes.
+    /// An item's definition at such members, applied to all but this many of its last slots.
+    /// Another trait's members, whose type changes with those of any `Clone` below it.
+    /// Members with equality as `is_clone`. A generic method has those in place of the law.
+    /// The law of one of the item's own bounds, by any route to it.
+    /// The trait of a witness, if it is `Clone`.
+    binders.push("_", Term::Telescope(Box::new(fields.into_fields())));
+    declared: TraitRef<'a>,
+    draft(clone_word(of, "law_from"))
+    fn draft_cite_exact(
+    fn draft_rebuilt(&mut self, witness: &Value<'a>) -> Result<Draft<'a>, Error> {
+    fn draft_with_law(&mut self, bound: &Value<'a>) -> Result<Draft<'a>, Error> {
+    for slot in &scope.slots_of(Sort::Members) {
+    for variable in 0..last {
+    ghosts: &[Member<'_>],
+    let (read, made) = (fields.copied_from(last), fields.copied_from(last));
+    let (scope, mut found, mut position) = (Scope::new(method)?, Vec::new(), 0usize);
+    let binders = terms.bind(Selection::Plain, 0)?;
+    let cited = Library::Contracts.cite(written.item.path(), "Members");
+    let fields = member_types(written, declared, terms, ghosts)?;
+    let fields = member_types(written, declared, terms, ghosts)?;
+    let last = binders.len().saturating_sub(1);
+    let laws = scope.slots_of(Sort::Unconditional);
+    let mut binders = terms.bind_some(Selection::Plain, 0, parameters)?;
+    let mut ty = at_levels(cited, &terms.scope.own().levels);
+    let parameters = terms.scope.slots().len().saturating_sub(1);
+    let plain = Term::Telescope(Box::new(fields.into_fields()));
+    of.item().krate() == "core" && of.item().name() == "ExactClone"
+    Ok(())
+    Ok(found)
+    pub fn as_clone(&mut self, witness: &Value<'a>) -> Result<Option<TraitRef<'a>>, Error> {
+    pub fn own_exact(&mut self, bound: &Value<'a>) -> Result<Option<Term>, Error> {
+    pub(crate) fn add_exact_laws(&mut self) -> Result<(), Error> {
+    pub(crate) fn draft_exact_members(&mut self, witness: &Value<'a>) -> Result<Draft<'a>, Error> {
+    pub(crate) fn draft_with_equality(
+    pub(crate) fn type_of_exact(
+    pub(super) fn has_clone_bound(&mut self) -> Result<bool, Error> {
+    stated: &mut Stated,
+    terms: &mut Terms<'a>,
+    written.define(
+    written.define(stated, Library::Contracts, "at-fields", binders, ty, made);
+    written: &Written<'a>,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+) -> Result<(), Error> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! `K: Clone + ExactClone`, which adds the law `K-Clone-exact` that a clone equals its original.
 //!
+//! `K: Clone + ExactClone`, which adds the law `K-Clone-exact` that a clone equals its original.
 //! It has the same sort of slot as `Unconditional`'s law, so only a proof passes it.
-
-use super::{Member, member_types};
-use crate::Error;
+/// `Trait-only-fields` copies a trait's members to a plain record, and `Trait-at-fields` copies them back.
+/// The law, from the witness's member `exact`. antt refuses it unless that computes to a proof.
+/// Where each bound that has the law is, among a generic method's own that have members.
+fn is_marker(of: TraitRef<'_>) -> bool {
+impl<'a> Scope<'a> {
+impl<'a> Terms<'a> {
+pub(crate) fn draft_exact<'a>(of: TraitRef<'a>, witness: &Value<'a>) -> Draft<'a> {
+pub(crate) fn exact_positions(method: ItemRef<'_>) -> Result<Vec<usize>, Error> {
+pub(super) fn define_fields<'a>(
+use antt::Term;
 use crate::data::clone_word;
+use crate::Error;
 use crate::names::{Library, Named, logic};
 use crate::scope::implicit::at_levels;
 use crate::scope::{Arguments, Scope, Shape, Sort, Value, is_own_slot};
 use crate::stating::{Stated, Written};
 use crate::terms::{Selection, Terms};
 use crate::writing::{Draft, Wanted, argument, draft, members, value_type};
-use antt::Term;
+use super::{Member, member_types};
 use types::{ItemRef, LangItem, TraitRef};
-
-impl<'a> Scope<'a> {
-    pub(crate) fn add_exact_laws(&mut self) -> Result<(), Error> {
-        let mut marked = Vec::new();
-        for witness in self.assumed() {
-            if matches!(self.stated_trait(&witness)?, Some(of) if is_marker(of)) {
-                marked.push(self.part(&witness, 0)?);
-            }
-        }
-        if marked.is_empty() {
-            return Ok(());
-        }
-
-        for slot in &self.slots_of(Sort::Members) {
-            let witness = self.follow(&slot.path, &self.own())?;
-            if self.as_clone(&witness)?.is_some() && self.part(&witness, 0)?.is_among(&marked) {
-                let name = format!("{}-exact", slot.name);
-                self.add_slot(&name, Sort::Unconditional, &slot.path)?;
-            }
-        }
-        Ok(())
-    }
-
-    pub(super) fn has_clone_bound(&mut self) -> Result<bool, Error> {
-        for witness in self.assumed() {
-            if self.as_clone(&witness)?.is_some() {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
-    /// The trait of a witness, if it is `Clone`.
-    pub fn as_clone(&mut self, witness: &Value<'a>) -> Result<Option<TraitRef<'a>>, Error> {
-        Ok(match self.stated_trait(witness)? {
-            Some(of) if of.item().lang() == Some(LangItem::Clone) => Some(of),
-            _ => None,
-        })
-    }
 }
-
-impl<'a> Terms<'a> {
-    pub(crate) fn type_of_exact(
-        &mut self,
-        of: TraitRef<'a>,
-        witness: &Value<'a>,
-    ) -> Result<Term, Error> {
-        let is_clone = Term::project(self.members(witness)?, "is_clone");
-        let law = clone_word(of, "IsEquality").apply(is_clone);
-        Ok(Term::pi("_", Term::UniverseAboveLevel(0), law))
-    }
-
-    /// A witness's members, with each bound's law as its `exact`, so that the whole's computes.
-    pub(crate) fn draft_exact_members(&mut self, witness: &Value<'a>) -> Result<Draft<'a>, Error> {
-        if self.scope.slots_of(Sort::Unconditional).is_empty() {
-            return Ok(members(witness));
-        }
-        if self.scope.as_clone(witness)?.is_none() {
-            return self.draft_rebuilt(witness);
-        }
-        if let Shape::Assumed(_) = witness.shape() {
-            return self.draft_with_law(witness);
-        }
-        match witness.as_impl() {
-            Some(it) => self.draft_cite_exact(it.item(), "members", &witness.arguments(), 0),
-            None => Ok(members(witness)),
-        }
-    }
-
-    /// Another trait's members, whose type changes with those of any `Clone` below it.
-    fn draft_rebuilt(&mut self, witness: &Value<'a>) -> Result<Draft<'a>, Error> {
-        let (of, at) = self.scope.bound_of(witness)?;
-        if !Scope::new(of.item())?.has_clone_bound()? {
-            return Ok(members(witness));
-        }
-
-        let read = self.draft_cite_trait(witness, "only-fields")?;
-        let make = self.draft_cite_exact(of.item(), "at-fields", &at, 1)?;
-        Ok(make.apply(read.apply(members(witness))))
-    }
-
-    /// An item's definition at such members, applied to all but this many of its last slots.
-    fn draft_cite_exact(
-        &mut self,
-        item: ItemRef<'a>,
-        part: &str,
-        at: &Arguments<'a>,
-        left_out: usize,
-    ) -> Result<Draft<'a>, Error> {
-        let instance = self.instance(item, at, Selection::Plain)?;
-        let mut applied = draft(at_levels(Library::Contracts.cite(item, part), &at.levels));
-        let count = instance.scope.slots().len().saturating_sub(left_out);
-        for slot in instance.scope.slots.first(count) {
-            if slot.sort == Sort::Members {
-                let witness = self.scope.follow(&slot.path, at)?;
-                applied = applied.apply(Draft::Wanted(Wanted::ExactMembers(witness)));
-            } else if Selection::Plain.has(slot.sort) {
-                applied = applied.apply(argument(&instance, slot));
-            }
-        }
-        Ok(applied)
-    }
-
-    fn draft_with_law(&mut self, bound: &Value<'a>) -> Result<Draft<'a>, Error> {
-        let (Some(of), Some(law)) = (self.scope.as_clone(bound)?, self.own_exact(bound)?) else {
-            return Ok(members(bound));
-        };
-
-        let exact = clone_word(of, "from_law").apply(law);
-        let mut fields = Vec::new();
-        for name in ["is_clone", "clone-total_if", "clone-allows", "is-large"] {
-            fields.push((String::from(name), members(bound).project(name)));
-        }
-        fields.push((String::from("exact"), draft(exact)));
-        Ok(Draft::record(fields))
-    }
-
-    /// Members with equality as `is_clone`. A generic method has those in place of the law.
-    pub(crate) fn draft_with_equality(
-        &mut self,
-        bound: &Value<'a>,
-        total_if: Draft<'a>,
-        allows: Draft<'a>,
-    ) -> Result<Draft<'a>, Error> {
-        let (of, _) = self.scope.bound_of(bound)?;
-        let subject = self.scope.part(bound, 0)?;
-        let mut fields = Vec::new();
-        for name in ["is_clone", "exact"] {
-            let copying = draft(clone_word(of, "by_copy")).apply(value_type(&subject));
-            fields.push((String::from(name), copying.project(name)));
-        }
-        fields.push((String::from("clone-total_if"), total_if));
-        fields.push((String::from("clone-allows"), allows));
-        fields.push((String::from("is-large"), draft(logic("large"))));
-
-        let make = self.draft_cite_trait(bound, "at-fields")?;
-        Ok(make.apply(Draft::record(fields)))
-    }
-
-    /// The law of one of the item's own bounds, by any route to it.
-    pub fn own_exact(&mut self, bound: &Value<'a>) -> Result<Option<Term>, Error> {
-        let first = self.scope.first_route(bound);
-        self.own_unconditional(&first)
-    }
 }
-
-/// Where each bound that has the law is, among a generic method's own that have members.
-pub(crate) fn exact_positions(method: ItemRef<'_>) -> Result<Vec<usize>, Error> {
-    let (scope, mut found, mut position) = (Scope::new(method)?, Vec::new(), 0usize);
-    let laws = scope.slots_of(Sort::Unconditional);
-    for slot in &scope.slots_of(Sort::Members) {
-        if !is_own_slot(method, slot) {
-            continue;
-        }
-        for law in &laws {
-            if law.path == slot.path {
-                found.push(position);
-            }
-        }
-        position = position.saturating_add(1);
-    }
-    Ok(found)
 }
-
-/// `Trait-only-fields` copies a trait's members to a plain record, and `Trait-at-fields` copies them back.
-pub(super) fn define_fields<'a>(
-    written: &Written<'a>,
-    declared: TraitRef<'a>,
-    stated: &mut Stated,
-    terms: &mut Terms<'a>,
-    ghosts: &[Member<'_>],
-) -> Result<(), Error> {
-    let binders = terms.bind(Selection::Plain, 0)?;
-    let last = binders.len().saturating_sub(1);
-    let fields = member_types(written, declared, terms, ghosts)?;
-    let (read, made) = (fields.copied_from(last), fields.copied_from(last));
-    let plain = Term::Telescope(Box::new(fields.into_fields()));
-    written.define(
-        stated,
-        Library::Contracts,
-        "only-fields",
-        binders,
-        plain,
-        read,
-    );
-
-    let parameters = terms.scope.slots().len().saturating_sub(1);
-    let mut binders = terms.bind_some(Selection::Plain, 0, parameters)?;
-    let fields = member_types(written, declared, terms, ghosts)?;
-    binders.push("_", Term::Telescope(Box::new(fields.into_fields())));
-    let cited = Library::Contracts.cite(written.item.path(), "Members");
-    let mut ty = at_levels(cited, &terms.scope.own().levels);
-    for variable in 0..last {
-        ty = ty.apply(Term::Local(variable));
-    }
-    written.define(stated, Library::Contracts, "at-fields", binders, ty, made);
-    Ok(())
 }
-
-/// The law, from the witness's member `exact`. antt refuses it unless that computes to a proof.
-pub(crate) fn draft_exact<'a>(of: TraitRef<'a>, witness: &Value<'a>) -> Draft<'a> {
-    draft(clone_word(of, "law_from"))
-        .apply(Draft::Wanted(Wanted::ExactMembers(witness.clone())).project("exact"))
-        .apply(Named::new().into_record())
 }
-
-fn is_marker(of: TraitRef<'_>) -> bool {
-    of.item().krate() == "core" && of.item().name() == "ExactClone"
 }

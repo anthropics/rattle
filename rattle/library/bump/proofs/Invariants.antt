@@ -1,12 +1,24 @@
+
+
+
+        (to_values [ aggregate cell 0 (to_values [ null ]) ]);
+      aggregate (concrete_of (types.Top-name)) 0
+      let cell = instance_of core_types.cell-UnsafeCell-head.id (to_args [ raw_pointer_type ]) in
+      let null = ptr (record { address = 0; provenance = no_provenance }) in
+  mir = src.CHUNKS;
+  model = nil;
+  model = nil;
+  type = λ _. Extra;
+  type = λ _. types.Top-name;
+  value = some λ _. aggregate (concrete_of Extra) 0 (to_values [ Value.int u8 (pos 0) ]);
+  value = λ _.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The static and the thread local.
-mod invariants {𝓁} where
-use Rattle.bump.crate.src
+abbrev pub CHUNKS : StaticItem
+abbrev pub TOP : ThreadLocalItem
+CHUNKS = record {
 from Rattle.bump.specs use Extra
-use Rattle.bump.types {𝓁} as types
-use Rattle.core.types {𝓁} as core_types
 from RattleDescriptions.Crate {𝓁} use StaticItem
 from RattleDescriptions.ThreadLocal {𝓁} use ThreadLocalItem
 from RattleIntegers.Integer use pos
@@ -18,22 +30,10 @@ from RattleOwnership.Name {𝓁} use concrete_of
 from RattleOwnership.Values use raw_pointer_type
 from std.List use [], ◌∷◌
 from std.Option use some
-
-abbrev pub CHUNKS : StaticItem
-CHUNKS = record {
-  mir = src.CHUNKS;
-  type = λ _. Extra;
-  model = nil;
-  value = some λ _. aggregate (concrete_of Extra) 0 (to_values [ Value.int u8 (pos 0) ]);
-}
-
-abbrev pub TOP : ThreadLocalItem
+mod invariants {𝓁} where
 TOP = record {
-  type = λ _. types.Top-name;
-  model = nil;
-  value = λ _.
-      let cell = instance_of core_types.cell-UnsafeCell-head.id (to_args [ raw_pointer_type ]) in
-      let null = ptr (record { address = 0; provenance = no_provenance }) in
-      aggregate (concrete_of (types.Top-name)) 0
-        (to_values [ aggregate cell 0 (to_values [ null ]) ]);
+use Rattle.bump.crate.src
+use Rattle.bump.types {𝓁} as types
+use Rattle.core.types {𝓁} as core_types
+}
 }

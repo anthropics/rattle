@@ -1,139 +1,139 @@
+
+
+
+
+
+
+
+
+
+
+
+
+            continue;
+            return false;
+            λ whole. IsTrue is_defined → DefinesCopy IsDescribed copy.now id whole
+            ≡ it.2)
+          (starts : StartsListed main copies.now definitions it.0 it.1) × (starts.ids
+          Adds out.old out.new
+          Adds out.old out.new (HasEach (HasCopy IsDescribed copies.now) ids)
+        _ => true,
+        ids.push(id);
+        if !define_one(copy, &mut room, id, declared, out)? {
+        if !is_for_tables(*it) {
+        IfOk result λ ids.
+        IfOk result λ is_defined.
+        IfOk result λ it.
+        let id = declaration_of_copy(copy.id());
+        Reference::Descriptor(_) => false,
+        Reference::Static(_) => false,
+        return false;
+        return Ok((Symbol::Function(main), definitions, ids));
+        return Ok(false);
+        return Ok(false);
+        return Ok(false);
+        }
+        }
+    are_for_tables(named)
+    copies: &[Named<PackedFunction>],
+    copies: &[Named<PackedFunction>],
+    copy: &Named<PackedFunction>,
+    declared: &Declaration,
+    declared: &Declaration,
+    declared: &Declaration,
+    define_recipe(declared, id, recipe, true, out)?;
+    DefinesCopy, HasCopy, IsDescribed, IsForTables, StartsListed
+    ensures {
+    ensures {
+    ensures {
+    ensures { IsTrue result → Every IsForTables all.now }
+    ensures { IsTrue result → IsDescribed copy.now (startup_id copy.now.id) recipe.now }
+    ensures { IsTrue result → IsForTables it }
+    for copy in copies {
+    for it in all {
+    id: ItemId,
+    if !is_described(copy, &recipe) {
+    if !room.takes(copy) {
+    if copies.is_empty() || ids.is_empty() {
+    let (mut ids, mut room) = (Vec::new(), Room::new(limits));
+    let all = with_thunk(declared, main, ids.as_slice(), definitions)?;
+    let ids = define_each(copies, limits, &recipes_of(main), &mut definitions)?;
+    let mir::Function { generics, body, .. } = copy.item().get();
+    let mut functions = Vec::new();
+    let named = recipe.references.as_slice();
+    let Ok(()) = references::check(named, &generics.terms, functions.as_slice(), own) else {
+    let own = Some(copy.id());
+    let Some(recipe) = recipe_for(copy) else {
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    main: ItemId,
+    match it {
+    mut definitions: Vec<Definition>,
+    Ok((Symbol::Thunk(main), all, ids))
+    Ok(ids)
+    Ok(true)
+    out: &mut Vec<Definition>,
+    out: &mut Vec<Definition>,
+    pointed::add_body(body, &mut functions);
+    requires { id ≡ startup_id copy.now.id }
+    room: &mut Room,
+    true
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+  from Rattle.codegen.specs.Internal.Copies use
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+) -> Result<(Symbol, Vec<Definition>, Vec<ItemId>), Refusal>
+) -> Result<bool, Refusal>
+) -> Result<Vec<ItemId>, Refusal>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The same for a build whose own verdict looks for what the descriptions name.
-
+/// It passes over a copy with large arguments, or whose recipe names more than its description.
+fn are_for_tables(all: &[Reference]) -> bool
+fn define_each(
+fn define_one(
+fn is_described(copy: &Named<PackedFunction>, recipe: &Written) -> bool
+fn is_for_tables(it: Reference) -> bool
 ghost {
-  from Rattle.codegen.specs.Internal.Copies use
-    DefinesCopy, HasCopy, IsDescribed, IsForTables, StartsListed
-};
 ghost { from Rattle.codegen.specs.Internal.Definitions use Adds, HasEach };
 ghost { from Rattle.codegen.specs.Internal.Index use Every };
 ghost { from Rattle.object.specs.Symbol use startup_id };
 ghost { from RattleLemmas.Results use IfOk };
 ghost { from RattleLemmas.Tests use IsTrue };
-
+pub(crate) fn start(
+use base::ItemId;
 use crate::copies::{Room, recipe_for, recipes_of, with_thunk};
 use crate::recipe::define_recipe;
 use crate::{Named, pointed, references};
-use base::ItemId;
 use limits::CompilationConfig;
 use mir::PackedFunction;
 use object::{Declaration, Definition, Symbol, declaration_of_copy};
 use recipes::{Reference, Written};
 use x64_backend::Refusal;
-
-#[never_panics]
-pub(crate) fn start(
-    copies: &[Named<PackedFunction>],
-    main: ItemId,
-    declared: &Declaration,
-    limits: CompilationConfig,
-    mut definitions: Vec<Definition>,
-) -> Result<(Symbol, Vec<Definition>, Vec<ItemId>), Refusal>
-    ensures {
-        IfOk result λ it.
-          (starts : StartsListed main copies.now definitions it.0 it.1) × (starts.ids
-            ≡ it.2)
-    }
 {
-    let ids = define_each(copies, limits, &recipes_of(main), &mut definitions)?;
-    if copies.is_empty() || ids.is_empty() {
-        return Ok((Symbol::Function(main), definitions, ids));
-    }
-
-    let all = with_thunk(declared, main, ids.as_slice(), definitions)?;
-    Ok((Symbol::Thunk(main), all, ids))
-}
-
-#[never_panics]
-fn define_each(
-    copies: &[Named<PackedFunction>],
-    limits: CompilationConfig,
-    declared: &Declaration,
-    out: &mut Vec<Definition>,
-) -> Result<Vec<ItemId>, Refusal>
-    ensures {
-        IfOk result λ ids.
-          Adds out.old out.new (HasEach (HasCopy IsDescribed copies.now) ids)
-    }
 {
-    let (mut ids, mut room) = (Vec::new(), Room::new(limits));
-    for copy in copies {
-        let id = declaration_of_copy(copy.id());
-        if !define_one(copy, &mut room, id, declared, out)? {
-            continue;
-        }
-        ids.push(id);
-    }
-    Ok(ids)
-}
-
-/// It passes over a copy with large arguments, or whose recipe names more than its description.
-#[never_panics]
-fn define_one(
-    copy: &Named<PackedFunction>,
-    room: &mut Room,
-    id: ItemId,
-    declared: &Declaration,
-    out: &mut Vec<Definition>,
-) -> Result<bool, Refusal>
-    requires { id ≡ startup_id copy.now.id }
-    ensures {
-        IfOk result λ is_defined.
-          Adds out.old out.new
-            λ whole. IsTrue is_defined → DefinesCopy IsDescribed copy.now id whole
-    }
 {
-    if !room.takes(copy) {
-        return Ok(false);
-    }
-    let Some(recipe) = recipe_for(copy) else {
-        return Ok(false);
-    };
-    if !is_described(copy, &recipe) {
-        return Ok(false);
-    }
-
-    define_recipe(declared, id, recipe, true, out)?;
-    Ok(true)
-}
-
-#[never_panics]
-fn is_described(copy: &Named<PackedFunction>, recipe: &Written) -> bool
-    ensures { IsTrue result → IsDescribed copy.now (startup_id copy.now.id) recipe.now }
 {
-    let mir::Function { generics, body, .. } = copy.item().get();
-    let mut functions = Vec::new();
-    pointed::add_body(body, &mut functions);
-
-    let named = recipe.references.as_slice();
-    let own = Some(copy.id());
-    let Ok(()) = references::check(named, &generics.terms, functions.as_slice(), own) else {
-        return false;
-    };
-    are_for_tables(named)
-}
-
-#[never_panics]
-fn are_for_tables(all: &[Reference]) -> bool
-    ensures { IsTrue result → Every IsForTables all.now }
 {
-    for it in all {
-        if !is_for_tables(*it) {
-            return false;
-        }
-    }
-    true
-}
-
-#[never_panics]
-fn is_for_tables(it: Reference) -> bool
-    ensures { IsTrue result → IsForTables it }
 {
-    match it {
-        Reference::Descriptor(_) => false,
-        Reference::Static(_) => false,
-        _ => true,
-    }
 }
+}
+}
+}
+}
+}
+};

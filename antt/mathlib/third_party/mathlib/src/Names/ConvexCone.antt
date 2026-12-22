@@ -1,49 +1,21 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `ConvexCone`.
 
-pub from mathlib.Analysis.Convex.Cone.Closure.ConvexCone use closure-eq, coe-closure, mem-closure
-unfoldable pub from mathlib.Analysis.Convex.Cone.Closure.ConvexCone use closure
-pub from mathlib.Geometry.Convex.Cone.Basic use ConvexCone
-pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone use
-    Blunt, Disjoint-coe, Disjoint-hull_left_of_Convex, Disjoint-hull_right_of_Convex, Flat,
-    IsReproducing, Pointed, Salient, add-mem, add-mem', add_comm_semigroup, add_mem_class,
+
+      anti, fold, iff_not-Flat, positive, strictly_positive, «unfold»
+      anti, fold, iff_not-Pointed, salient, strictly_positive, «unfold»
+      fold, iff_not-Blunt, mono, positive, «unfold», zero
+      fold, of_span-eq-top, of_univ-subset, span-eq-top, sub-eq-univ, «unfold»
     add_zero_class, coded, coe-add, coe-bot, coe-comap, coe-eq-empty, coe-hull_of_Convex, coe-i_inf,
+    Blunt, Disjoint-coe, Disjoint-hull_left_of_Convex, Disjoint-hull_right_of_Convex, Flat,
+    Bluntᵖ, Flatᵖ, IsReproducingᵖ, Pointedᵖ, Salientᵖ, comap, copy, gi, hull, map, positive,
     coe-inf, coe-map, coe-mk, coe-positive, coe-s_inf, coe-strictly_positive, coe-top, coe-zero,
+    coe-to_pointed_cone, mem-to_pointed_cone, to_pointed_cone-top
     comap-comap, comap-id, complete_lattice, complete_semilattice_inf, convex, copy-carrier,
     copy-eq, ext, ext_iff, gc-hull-coe, has_add, has_bot, has_zero, hull-le_iff, hull-min, inf_set,
     inhabited, map-id, map-map, mem-add, mem-comap, mem-hull_of_Convex, mem-i_inf, mem-inf, mem-map,
-    mem-mk, mem-positive, mem-s_inf, mem-strictly_positive, mem-top, mem-zero, mk, not_mem-bot,
-    partial_order, set_like, smul-mem, smul-mem', smul-mem_iff, span-eq-top_iff_IsReproducing,
-    strictly_positive-le-positive, subset-hull, to_IsOrderedAddMonoid, to_partial_order, to_preorder
-unfoldable pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone use
-    Bluntᵖ, Flatᵖ, IsReproducingᵖ, Pointedᵖ, Salientᵖ, comap, copy, gi, hull, map, positive,
-    strictly_positive
-pub from mathlib.Geometry.Convex.Cone.Pointed.ConvexCone use
-    coe-to_pointed_cone, mem-to_pointed_cone, to_pointed_cone-top
-unfoldable pub from mathlib.Geometry.Convex.Cone.Pointed.ConvexCone use to_pointed_cone
-pub mod Blunt where
-  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Blunt use
-      anti, fold, iff_not-Pointed, salient, strictly_positive, «unfold»
-pub mod Flat where
-  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Flat use fold, mono, pointed, «unfold»
-pub mod IsReproducing where
-  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.IsReproducing use
-      fold, of_span-eq-top, of_univ-subset, span-eq-top, sub-eq-univ, «unfold»
-pub mod Pointed where
-  pub from mathlib.Analysis.Convex.Cone.Basic.ConvexCone.Pointed use of_Nonempty_of_IsClosed
-  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Pointed use
-      fold, iff_not-Blunt, mono, positive, «unfold», zero
-pub mod Salient where
-  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Salient use
-      anti, fold, iff_not-Flat, positive, strictly_positive, «unfold»
-
--- ── rulesets
-pub ruleset simps = (mathlib.Analysis.Convex.Cone.Closure.ConvexCone.closure-eq,
+    IsReproducing, Pointed, Salient, add-mem, add-mem', add_comm_semigroup, add_mem_class,
     mathlib.Analysis.Convex.Cone.Closure.ConvexCone.coe-closure,
     mathlib.Analysis.Convex.Cone.Closure.ConvexCone.mem-closure,
-    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Disjoint-coe,
     mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-add,
     mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-bot,
     mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-comap,
@@ -59,6 +31,7 @@ pub ruleset simps = (mathlib.Analysis.Convex.Cone.Closure.ConvexCone.closure-eq,
     mathlib.Geometry.Convex.Cone.Basic.ConvexCone.coe-zero,
     mathlib.Geometry.Convex.Cone.Basic.ConvexCone.comap-id,
     mathlib.Geometry.Convex.Cone.Basic.ConvexCone.copy-carrier,
+    mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Disjoint-coe,
     mathlib.Geometry.Convex.Cone.Basic.ConvexCone.map-id,
     mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-add,
     mathlib.Geometry.Convex.Cone.Basic.ConvexCone.mem-comap,
@@ -75,3 +48,30 @@ pub ruleset simps = (mathlib.Analysis.Convex.Cone.Closure.ConvexCone.closure-eq,
     mathlib.Geometry.Convex.Cone.Pointed.ConvexCone.coe-to_pointed_cone,
     mathlib.Geometry.Convex.Cone.Pointed.ConvexCone.mem-to_pointed_cone,
     mathlib.Geometry.Convex.Cone.Pointed.ConvexCone.to_pointed_cone-top)
+    mem-mk, mem-positive, mem-s_inf, mem-strictly_positive, mem-top, mem-zero, mk, not_mem-bot,
+    partial_order, set_like, smul-mem, smul-mem', smul-mem_iff, span-eq-top_iff_IsReproducing,
+    strictly_positive
+    strictly_positive-le-positive, subset-hull, to_IsOrderedAddMonoid, to_partial_order, to_preorder
+  pub from mathlib.Analysis.Convex.Cone.Basic.ConvexCone.Pointed use of_Nonempty_of_IsClosed
+  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Blunt use
+  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Flat use fold, mono, pointed, «unfold»
+  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.IsReproducing use
+  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Pointed use
+  pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone.Salient use
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `ConvexCone`.
+-- ── rulesets
+pub from mathlib.Analysis.Convex.Cone.Closure.ConvexCone use closure-eq, coe-closure, mem-closure
+pub from mathlib.Geometry.Convex.Cone.Basic use ConvexCone
+pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone use
+pub from mathlib.Geometry.Convex.Cone.Pointed.ConvexCone use
+pub mod Blunt where
+pub mod Flat where
+pub mod IsReproducing where
+pub mod Pointed where
+pub mod Salient where
+pub ruleset simps = (mathlib.Analysis.Convex.Cone.Closure.ConvexCone.closure-eq,
+unfoldable pub from mathlib.Analysis.Convex.Cone.Closure.ConvexCone use closure
+unfoldable pub from mathlib.Geometry.Convex.Cone.Basic.ConvexCone use
+unfoldable pub from mathlib.Geometry.Convex.Cone.Pointed.ConvexCone use to_pointed_cone

@@ -1,9 +1,9 @@
+
+
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from Prelude use ℕ, zero, suc, Bool, true, false, Susp, north, south, merid, ⊥
-
 abbrev pub h1 : Susp Bool → ⊥ → ℕ
+from Prelude use ℕ, zero, suc, Bool, true, false, Susp, north, south, merid, ⊥
+h1 (merid a i) e = elim e [ ]
 h1 north e = zero
 h1 south e = zero
-h1 (merid a i) e = elim e [ ]

@@ -1,20 +1,80 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            .and_then(|_| io::stdout().flush())
+            .expect("can't print a record");
+            .finish(function, &items.items[..items.nitems], places, code)
+            .to_bytes();
+            .write_all(&bytes)
+            action(generating);
+        .finish(*id, name, function.get().body.clone());
+        .replace(Optimizing::new())
+        if let Some(generating) = state {
+        io::stdout()
+        let _held = PRINTING.lock();
+        let bytes = generating
+        }
+    /// `None` for a function that the MIR optimizer left alone.
+    code: &object::Code,
+    function: &wide_x64_low::Func,
+    GENERATING.set(Generating::new(*id, function.body.clone()));
+    GENERATING.with_borrow_mut(|state| {
+    if let Some(generating) = GENERATING.take() {
+    items: &x64_asm::Code,
+    OPTIMIZING
+    OPTIMIZING.set(Optimizing::new());
+    OPTIMIZING.with_borrow_mut(|it| it.expect_inlining());
+    OPTIMIZING.with_borrow_mut(|it| it.follow_pass(old.as_body(), new.as_body()));
+    places: &Places,
+    static GENERATING: RefCell<Option<Generating>> = RefCell::new(None);
+    static OPTIMIZING: RefCell<Optimizing> = RefCell::new(Optimizing::new());
+    with_generating(|it| it.follow_mid(function));
+    with_generating(|it| it.follow_selection(function));
+    with_generating(|it| it.lower(statement, graph, *open, pending));
+    with_generating(|it| it.start_mid(graph));
+    }
+    });
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+) {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! Takes the place of `compiler/backend/hooks`, and prints a record of each function's inlined frames.
 //!
 //! It only reads what it is shown, so the compiler writes the same code with it.
-
-#![targets("x86_64-linux")]
-#![dialect(Rust)]
-
+//! Takes the place of `compiler/backend/hooks`, and prints a record of each function's inlined frames.
+fn with_generating(action: impl FnOnce(&mut Generating)) {
 mod generating;
 mod index;
-pub mod listing;
-pub mod matching;
 mod optimizing;
 mod read;
-
+pub fn assembled(
+pub fn inlining() {
+pub fn lowered(graph: &Graph) {
+pub fn lowering(id: &ItemId, function: &Function<'_>) {
+pub fn mid(function: &mid::Func) {
+pub fn optimized(id: &ItemId, name: &Name, function: &PackedFunction) {
+pub fn optimizing() {
+pub fn rewritten(old: &BodyBuf, new: &BodyBuf) {
+pub fn selected(function: &wide_x64_low::Func) {
+pub fn statement(statement: &Statement<'_>, graph: &Graph, open: &Option<Label>, pending: usize) {
+pub mod listing;
+pub mod matching;
+static PRINTING: Mutex<()> = Mutex::new(());
+thread_local! {
 use base::{ItemId, Name};
 use generating::Generating;
 use ids::Label;
@@ -25,75 +85,15 @@ use std::cell::RefCell;
 use std::io::{self, Write};
 use std::sync::Mutex;
 use x64_assemble::places::Places;
-
-thread_local! {
-    static OPTIMIZING: RefCell<Optimizing> = RefCell::new(Optimizing::new());
-    /// `None` for a function that the MIR optimizer left alone.
-    static GENERATING: RefCell<Option<Generating>> = RefCell::new(None);
 }
-
-static PRINTING: Mutex<()> = Mutex::new(());
-
-pub fn optimizing() {
-    OPTIMIZING.set(Optimizing::new());
 }
-
-pub fn inlining() {
-    OPTIMIZING.with_borrow_mut(|it| it.expect_inlining());
 }
-
-pub fn rewritten(old: &BodyBuf, new: &BodyBuf) {
-    OPTIMIZING.with_borrow_mut(|it| it.follow_pass(old.as_body(), new.as_body()));
 }
-
-pub fn optimized(id: &ItemId, name: &Name, function: &PackedFunction) {
-    OPTIMIZING
-        .replace(Optimizing::new())
-        .finish(*id, name, function.get().body.clone());
 }
-
-pub fn lowering(id: &ItemId, function: &Function<'_>) {
-    GENERATING.set(Generating::new(*id, function.body.clone()));
 }
-
-pub fn statement(statement: &Statement<'_>, graph: &Graph, open: &Option<Label>, pending: usize) {
-    with_generating(|it| it.lower(statement, graph, *open, pending));
 }
-
-pub fn lowered(graph: &Graph) {
-    with_generating(|it| it.start_mid(graph));
 }
-
-pub fn mid(function: &mid::Func) {
-    with_generating(|it| it.follow_mid(function));
 }
-
-pub fn selected(function: &wide_x64_low::Func) {
-    with_generating(|it| it.follow_selection(function));
 }
-
-pub fn assembled(
-    function: &wide_x64_low::Func,
-    items: &x64_asm::Code,
-    places: &Places,
-    code: &object::Code,
-) {
-    if let Some(generating) = GENERATING.take() {
-        let bytes = generating
-            .finish(function, &items.items[..items.nitems], places, code)
-            .to_bytes();
-        let _held = PRINTING.lock();
-        io::stdout()
-            .write_all(&bytes)
-            .and_then(|_| io::stdout().flush())
-            .expect("can't print a record");
-    }
 }
-
-fn with_generating(action: impl FnOnce(&mut Generating)) {
-    GENERATING.with_borrow_mut(|state| {
-        if let Some(generating) = state {
-            action(generating);
-        }
-    });
 }

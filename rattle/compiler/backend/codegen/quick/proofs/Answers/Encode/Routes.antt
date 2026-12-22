@@ -1,243 +1,243 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Routes {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use suc, ◌+◌, ◌-◌
-from Rattle.base_slices.specs.Lemmas.Items use found_at
-use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Internal.Writing.Finished use jump_in, no_jump, point_in
-from Rattle.flat.specs.Internal.Writing.Routed use IsAfter, aim_of, at, next_to, resolved
-from Rattle.flat.specs.Lemmas.Writing.Encoding.Routing use
-    routes_back, routes_gone, routes_kept, routes_turned
-from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-from RattleLemmas.Proofs.Rules use common_steps
-from RattleLists.Elements use or_is
-from native.Numerals use add-one
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, sym, ◌≡◌
 
-pub encode-routes-impl-Routes-find-loop-later-init :
-    goal.encode-routes-impl-Routes-find-loop-later-init-goal
-encode-routes-impl-Routes-find-loop-later-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = grind (usual, common_steps);
-}
 
-pub encode-routes-impl-Routes-route-returns-then-jumps-index-clause-routed :
-    goal.encode-routes-impl-Routes-route-returns-then-jumps-index-clause-routed-goal
-encode-routes-impl-Routes-route-returns-then-jumps-index-clause-routed known =
-    let jumps = known.args.jumps.now in
-    let labels = known.args.labels.now in
-    let index = known.args.index in
-    let inside = known.requires.few.2 in
-    let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
-    let to : known.item-to.result ≡ aim_of jumps labels index = sym (
-      or_is labels (jump_in jumps index).label (point_in [] 0)
-        (rw jump at known.item-to.ensures.value)) in
-    let ordered = known.requires.ordered index inside in
-    let near = known.requires.aimed index inside in
-    routes_back jumps labels known.args._size known.args.self.old _ index known.requires.routed.0
-      (inside, known.requires.few.1) _ (rw to at known.if-jumps-index.is, ordered.3) near
-      (rw (rw to at known.put.ensures.items))
-      (rw (jump, to) at known.put-then-jumps-index.ensures.value)
 
-pub encode-routes-impl-Routes-route-returns-then-may_drop-clause-routed :
-    goal.encode-routes-impl-Routes-route-returns-then-may_drop-clause-routed-goal
-encode-routes-impl-Routes-route-returns-then-may_drop-clause-routed known =
-    let jumps = known.args.jumps.now in
-    let labels = known.args.labels.now in
-    let index = known.args.index in
-    let inside = known.requires.few.2 in
-    let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
-    let to : known.item-to.result ≡ aim_of jumps labels index = sym (
-      or_is labels (jump_in jumps index).label (point_in [] 0)
-        (rw jump at known.item-to.ensures.value)) in
-    let ordered = known.requires.ordered index inside in
-    let near = known.requires.aimed index inside in
-    let ahead : IsAfter jumps known.args._size index (aim_of jumps labels index) =
-      let far = rw to at known.if-jumps-index.is in
-      (omega only far,
-        rw (← to) (
-          known.requires.follow _ _
-            (found_at labels known.item-jump.result.label known.item-to.ensures.value)),
-        near.0.0 (omega only far), near.1) in
-    let one : index + 1 ≡ suc index = omega only in
-    let next : known.at-next.result ≡ next_to jumps labels index =
-      rw (known.at-next.ensures.value, jump, one) in
-    let end = rw to at known.resolve.ensures.value in
-    (routes_gone jumps labels known.args._size known.args.self.old _ index known.requires.routed.0
-      (inside, known.requires.few.1) ahead ordered.1 _ known.args.solid
-      ((rw known.if-may_drop.is at known.may_drop.ensures.value) refl) known.requires.routed.1
-      (rw (rw end at known.put-then-may_drop.ensures.items))
-      (rw (jump, next) at known.put-then-may_drop-2.ensures.value)).0
 
-pub encode-routes-impl-Routes-route-returns-then-may_drop-clause-solid :
-    goal.encode-routes-impl-Routes-route-returns-then-may_drop-clause-solid-goal
-encode-routes-impl-Routes-route-returns-then-may_drop-clause-solid known =
-    let jumps = known.args.jumps.now in
-    let labels = known.args.labels.now in
-    let index = known.args.index in
-    let inside = known.requires.few.2 in
-    let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
-    let to : known.item-to.result ≡ aim_of jumps labels index = sym (
-      or_is labels (jump_in jumps index).label (point_in [] 0)
-        (rw jump at known.item-to.ensures.value)) in
-    let ordered = known.requires.ordered index inside in
-    let near = known.requires.aimed index inside in
-    let ahead : IsAfter jumps known.args._size index (aim_of jumps labels index) =
-      let far = rw to at known.if-jumps-index.is in
-      (omega only far,
-        rw (← to) (
-          known.requires.follow _ _
-            (found_at labels known.item-jump.result.label known.item-to.ensures.value)),
-        near.0.0 (omega only far), near.1) in
-    let one : index + 1 ≡ suc index = omega only in
-    let next : known.at-next.result ≡ next_to jumps labels index =
-      rw (known.at-next.ensures.value, jump, one) in
-    let end = rw to at known.resolve.ensures.value in
-    (routes_gone jumps labels known.args._size known.args.self.old _ index known.requires.routed.0
-      (inside, known.requires.few.1) ahead ordered.1 _ known.args.solid
-      ((rw known.if-may_drop.is at known.may_drop.ensures.value) refl) known.requires.routed.1
-      (rw (rw end at known.put-then-may_drop.ensures.items))
-      (rw (jump, next) at known.put-then-may_drop-2.ensures.value)).1
 
-pub encode-routes-impl-Routes-route-returns-clause-routed :
-    goal.encode-routes-impl-Routes-route-returns-clause-routed-goal
-encode-routes-impl-Routes-route-returns-clause-routed known =
-    elim known.after-if-condition-ne16.branch [
-      | inl way ↦
-          let jumps = known.args.jumps.now in
-          let labels = known.args.labels.now in
-          let index = known.args.index in
-          let inside = known.requires.few.2 in
-          let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
-          let to : known.item-to.result ≡ aim_of jumps labels index = sym (
-            or_is labels (jump_in jumps index).label (point_in [] 0)
-              (rw jump at known.item-to.ensures.value)) in
-          let ordered = known.requires.ordered index inside in
-          let near = known.requires.aimed index inside in
-          let ahead : IsAfter jumps known.args._size index (aim_of jumps labels index) =
-            let far = rw to at known.if-jumps-index.is in
-            (omega only far,
-              rw (← to) (
-                known.requires.follow _ _
+                      (found_at labels known.item-jump.result.label known.item-to.ensures.value)),
+                      (found_at labels known.item-jump.result.label known.item-to.ensures.value)),
+                    (found_at labels known.item-jump.result.label known.item-to.ensures.value)),
+                    known.requires.follow _ _
+                    known.requires.follow _ _
                   (found_at labels known.item-jump.result.label known.item-to.ensures.value)),
+                  (rw jump at known.item-to.ensures.value)) in
+                  (rw jump at known.item-to.ensures.value)) in
+                  known.requires.follow _ _
+                  near.0.0 (omega only far), near.1) in
+                  near.0.0 (omega only far), near.1) in
+                  rw (← to) (
+                  rw (← to) (
+                  | inl w ↦ absurd (other (rw jump at w.if-condition-ne16.is))
+                  | inl w ↦ absurd (other (rw jump at w.if-condition-ne16.is))
+                  | inr w ↦ rw (after, next) at w.if-jumps-jumps.is
+                  | inr w ↦ rw (after, next) at w.if-jumps-jumps.is
+                  → (resolved jumps old.finals (next_to jumps labels index)).jumps ≡ suc index =
+                  → (resolved jumps old.finals (next_to jumps labels index)).jumps ≡ suc index =
+                (inside, known.requires.few.1) ahead ordered.1 known.args.solid _ ordered.3 stays
+                (inside, known.requires.few.1) ahead ordered.1 known.args.solid _ ordered.3 stays
+                (omega only far,
+                (omega only far,
+                (rw (jump, end) at way_2.put-else-bytes-bytes.ensures.value)
+                (rw (jump, end) at way_2.put-else-bytes-bytes.ensures.value)
+                (rw jump at known.item-to.ensures.value)) in
+                ] in
+                ] in
+                known.requires.follow _ _
+                known.requires.routed.1 (inl refl)
+                known.requires.routed.1 (inl refl)
+                near.0.0 (omega only far), near.1) in
+                or_is labels (jump_in jumps index).label (point_in [] 0)
+                or_is labels (jump_in jumps index).label (point_in [] 0)
+                rw (known.at-next.ensures.value, jump, add-one) in
+                rw (known.at-next.ensures.value, jump, add-one) in
+                rw (← to) (
+                rw end at way_2.if-jumps-solid.is))
+                | inl w ↦ absurd (other (rw jump at w.if-condition-ne16.is))
+                | inr w ↦ rw (after, next) at w.if-jumps-jumps.is
+                λ other. elim way.not-then-condition-ne16.branch [
+                λ other. elim way.not-then-condition-ne16.branch [
+                → (resolved jumps old.finals (next_to jumps labels index)).jumps ≡ suc index =
+              (inr (refl, rw (end, jump) at way_2.if-bytes-bytes.is,
+              (inside, known.requires.few.1) ahead ordered.1 known.args.solid _ ordered.3 stays
+              (omega only far,
+              (rw (jump, next) at way_2.put-then-jumps-solid.ensures.value)
+              (rw jump at known.item-to.ensures.value)) in
+              ] in
+              known.requires.routed.1
+              let after = rw next at known.resolve-2.ensures.value in
+              let after = rw next at known.resolve-2.ensures.value in
+              let ahead : IsAfter jumps known.args._size index (aim_of jumps labels index) =
+              let ahead : IsAfter jumps known.args._size index (aim_of jumps labels index) =
+              let end = rw to at known.resolve.ensures.value in
+              let end = rw to at known.resolve.ensures.value in
+              let far = rw to at known.if-jumps-index.is in
+              let far = rw to at known.if-jumps-index.is in
+              let index = known.args.index in
+              let index = known.args.index in
+              let inside = known.requires.few.2 in
+              let inside = known.requires.few.2 in
+              let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
+              let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
+              let jumps = known.args.jumps.now in
+              let jumps = known.args.jumps.now in
+              let labels = known.args.labels.now in
+              let labels = known.args.labels.now in
+              let near = known.requires.aimed index inside in
+              let near = known.requires.aimed index inside in
+              let next : known.at-next.result ≡ next_to jumps labels index =
+              let next : known.at-next.result ≡ next_to jumps labels index =
+              let old = known.args.self.old in
+              let old = known.args.self.old in
+              let ordered = known.requires.ordered index inside in
+              let ordered = known.requires.ordered index inside in
+              let stays : ¬ ((jump_in jumps index).condition ≡ 16)
+              let stays : ¬ ((jump_in jumps index).condition ≡ 16)
+              let to : known.item-to.result ≡ aim_of jumps labels index = sym (
+              let to : known.item-to.result ≡ aim_of jumps labels index = sym (
               near.0.0 (omega only far), near.1) in
-          let one : index + 1 ≡ suc index = omega only in
-          let next : known.at-next.result ≡ next_to jumps labels index =
-            rw (known.at-next.ensures.value, jump, one) in
-          let end = rw to at known.resolve.ensures.value in
-          let after = rw next at known.resolve-2.ensures.value in
-          routes_turned jumps labels known.args._size known.args.self.old _ index
-            known.requires.routed.0 (inside, known.requires.few.1) ahead ordered.1
-            (rw jump at way.if-condition-ne16.is, let said = known.if-jumps-index.is in grind_qf)
+              or_is labels (jump_in jumps index).label (point_in [] 0)
+              routes_kept jumps labels known.args._size old _ index known.requires.routed.0
+              routes_kept jumps labels known.args._size old _ index known.requires.routed.0
+              rw (known.at-next.ensures.value, jump, add-one) in
+              rw (← to) (
+              λ other. elim way.not-then-condition-ne16.branch [
+            (found_at labels known.item-jump.result.label known.item-to.ensures.value)),
+            (found_at labels known.item-jump.result.label known.item-to.ensures.value)),
+            (omega only far,
             (rw (jump, after) at way.put-then-jumps-jumps.ensures.value)
-      | inr way ↦ elim way.after-if-bytes-bytes.branch [
-        | inl way_2 ↦
-            let jumps = known.args.jumps.now in
-            let labels = known.args.labels.now in
-            let old = known.args.self.old in
+            (rw jump at way.if-condition-ne16.is, let said = known.if-jumps-index.is in grind_qf)
+            known.requires.routed.0 (inside, known.requires.few.1) ahead ordered.1
+            let after = rw next at known.resolve-2.ensures.value in
+            let ahead : IsAfter jumps known.args._size index (aim_of jumps labels index) =
+            let end = rw to at known.resolve.ensures.value in
+            let far = rw to at known.if-jumps-index.is in
+            let far = rw to at known.if-jumps-index.is in
             let index = known.args.index in
             let inside = known.requires.few.2 in
             let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
-            let to : known.item-to.result ≡ aim_of jumps labels index = sym (
-              or_is labels (jump_in jumps index).label (point_in [] 0)
-                (rw jump at known.item-to.ensures.value)) in
-            let ordered = known.requires.ordered index inside in
+            let jumps = known.args.jumps.now in
+            let labels = known.args.labels.now in
             let near = known.requires.aimed index inside in
-            let far = rw to at known.if-jumps-index.is in
-            let ahead : IsAfter jumps known.args._size index (aim_of jumps labels index) =
-              (omega only far,
-                rw (← to) (
-                  known.requires.follow _ _
-                    (found_at labels known.item-jump.result.label known.item-to.ensures.value)),
-                near.0.0 (omega only far), near.1) in
             let next : known.at-next.result ≡ next_to jumps labels index =
-              rw (known.at-next.ensures.value, jump, add-one) in
-            let end = rw to at known.resolve.ensures.value in
-            let after = rw next at known.resolve-2.ensures.value in
+            let old = known.args.self.old in
+            let ordered = known.requires.ordered index inside in
             let stays : ¬ ((jump_in jumps index).condition ≡ 16)
-                → (resolved jumps old.finals (next_to jumps labels index)).jumps ≡ suc index =
-              λ other. elim way.not-then-condition-ne16.branch [
-                | inl w ↦ absurd (other (rw jump at w.if-condition-ne16.is))
-                | inr w ↦ rw (after, next) at w.if-jumps-jumps.is
-              ] in
+            let to : known.item-to.result ≡ aim_of jumps labels index = sym (
+            or_is labels (jump_in jumps index).label (point_in [] 0)
             routes_kept jumps labels known.args._size old _ index known.requires.routed.0
-              (inside, known.requires.few.1) ahead ordered.1 known.args.solid _ ordered.3 stays
-              known.requires.routed.1
-              (inr (refl, rw (end, jump) at way_2.if-bytes-bytes.is,
-                rw end at way_2.if-jumps-solid.is))
-              (rw (jump, next) at way_2.put-then-jumps-solid.ensures.value)
-        | inr way_2 ↦ elim way_2.not-then-bytes-bytes.branch [
+            rw (known.at-next.ensures.value, jump, one) in
+          known.requires.follow _ _
+          known.requires.follow _ _
+          let after = rw next at known.resolve-2.ensures.value in
+          let ahead : IsAfter jumps known.args._size index (aim_of jumps labels index) =
+          let end = rw to at known.resolve.ensures.value in
+          let index = known.args.index in
+          let inside = known.requires.few.2 in
+          let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
+          let jumps = known.args.jumps.now in
+          let labels = known.args.labels.now in
+          let near = known.requires.aimed index inside in
+          let next : known.at-next.result ≡ next_to jumps labels index =
+          let one : index + 1 ≡ suc index = omega only in
+          let ordered = known.requires.ordered index inside in
+          let to : known.item-to.result ≡ aim_of jumps labels index = sym (
+          routes_turned jumps labels known.args._size known.args.self.old _ index
           | inl way_3 ↦
-              let jumps = known.args.jumps.now in
-              let labels = known.args.labels.now in
-              let old = known.args.self.old in
-              let index = known.args.index in
-              let inside = known.requires.few.2 in
-              let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
-              let to : known.item-to.result ≡ aim_of jumps labels index = sym (
-                or_is labels (jump_in jumps index).label (point_in [] 0)
-                  (rw jump at known.item-to.ensures.value)) in
-              let ordered = known.requires.ordered index inside in
-              let near = known.requires.aimed index inside in
-              let far = rw to at known.if-jumps-index.is in
-              let ahead : IsAfter jumps known.args._size index (aim_of jumps labels index) =
-                (omega only far,
-                  rw (← to) (
-                    known.requires.follow _ _
-                      (found_at labels known.item-jump.result.label known.item-to.ensures.value)),
-                  near.0.0 (omega only far), near.1) in
-              let next : known.at-next.result ≡ next_to jumps labels index =
-                rw (known.at-next.ensures.value, jump, add-one) in
-              let end = rw to at known.resolve.ensures.value in
-              let after = rw next at known.resolve-2.ensures.value in
-              let stays : ¬ ((jump_in jumps index).condition ≡ 16)
-                  → (resolved jumps old.finals (next_to jumps labels index)).jumps ≡ suc index =
-                λ other. elim way.not-then-condition-ne16.branch [
-                  | inl w ↦ absurd (other (rw jump at w.if-condition-ne16.is))
-                  | inr w ↦ rw (after, next) at w.if-jumps-jumps.is
-                ] in
-              routes_kept jumps labels known.args._size old _ index known.requires.routed.0
-                (inside, known.requires.few.1) ahead ordered.1 known.args.solid _ ordered.3 stays
-                known.requires.routed.1 (inl refl)
-                (rw (jump, end) at way_2.put-else-bytes-bytes.ensures.value)
           | inr way_3 ↦
-              let jumps = known.args.jumps.now in
-              let labels = known.args.labels.now in
-              let old = known.args.self.old in
-              let index = known.args.index in
-              let inside = known.requires.few.2 in
-              let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
-              let to : known.item-to.result ≡ aim_of jumps labels index = sym (
-                or_is labels (jump_in jumps index).label (point_in [] 0)
-                  (rw jump at known.item-to.ensures.value)) in
-              let ordered = known.requires.ordered index inside in
-              let near = known.requires.aimed index inside in
-              let far = rw to at known.if-jumps-index.is in
-              let ahead : IsAfter jumps known.args._size index (aim_of jumps labels index) =
-                (omega only far,
-                  rw (← to) (
-                    known.requires.follow _ _
-                      (found_at labels known.item-jump.result.label known.item-to.ensures.value)),
-                  near.0.0 (omega only far), near.1) in
-              let next : known.at-next.result ≡ next_to jumps labels index =
-                rw (known.at-next.ensures.value, jump, add-one) in
-              let end = rw to at known.resolve.ensures.value in
-              let after = rw next at known.resolve-2.ensures.value in
-              let stays : ¬ ((jump_in jumps index).condition ≡ 16)
-                  → (resolved jumps old.finals (next_to jumps labels index)).jumps ≡ suc index =
-                λ other. elim way.not-then-condition-ne16.branch [
-                  | inl w ↦ absurd (other (rw jump at w.if-condition-ne16.is))
-                  | inr w ↦ rw (after, next) at w.if-jumps-jumps.is
-                ] in
-              routes_kept jumps labels known.args._size old _ index known.requires.routed.0
-                (inside, known.requires.few.1) ahead ordered.1 known.args.solid _ ordered.3 stays
-                known.requires.routed.1 (inl refl)
-                (rw (jump, end) at way_2.put-else-bytes-bytes.ensures.value)
+        (rw jump at known.item-to.ensures.value)) in
+        (rw jump at known.item-to.ensures.value)) in
+        (rw jump at known.item-to.ensures.value)) in
         ]
+        near.0.0 (omega only far), near.1) in
+        near.0.0 (omega only far), near.1) in
+        rw (← to) (
+        rw (← to) (
+        | inl way_2 ↦
+        | inr way_2 ↦ elim way_2.not-then-bytes-bytes.branch [
+      ((rw known.if-may_drop.is at known.may_drop.ensures.value) refl) known.requires.routed.1
+      ((rw known.if-may_drop.is at known.may_drop.ensures.value) refl) known.requires.routed.1
+      (inside, known.requires.few.1) _ (rw to at known.if-jumps-index.is, ordered.3) near
+      (inside, known.requires.few.1) ahead ordered.1 _ known.args.solid
+      (inside, known.requires.few.1) ahead ordered.1 _ known.args.solid
+      (omega only far,
+      (omega only far,
+      (rw (jump, next) at known.put-then-may_drop-2.ensures.value)).0
+      (rw (jump, next) at known.put-then-may_drop-2.ensures.value)).1
+      (rw (jump, to) at known.put-then-jumps-index.ensures.value)
+      (rw (rw end at known.put-then-may_drop.ensures.items))
+      (rw (rw end at known.put-then-may_drop.ensures.items))
+      (rw (rw to at known.put.ensures.items))
       ]
+      let far = rw to at known.if-jumps-index.is in
+      let far = rw to at known.if-jumps-index.is in
+      or_is labels (jump_in jumps index).label (point_in [] 0)
+      or_is labels (jump_in jumps index).label (point_in [] 0)
+      or_is labels (jump_in jumps index).label (point_in [] 0)
+      rw (known.at-next.ensures.value, jump, one) in
+      rw (known.at-next.ensures.value, jump, one) in
+      | inl way ↦
+      | inr way ↦ elim way.after-if-bytes-bytes.branch [
+    (routes_gone jumps labels known.args._size known.args.self.old _ index known.requires.routed.0
+    (routes_gone jumps labels known.args._size known.args.self.old _ index known.requires.routed.0
     ]
+    elim known.after-if-condition-ne16.branch [
+    goal.encode-routes-impl-Routes-find-loop-later-init-goal
+    goal.encode-routes-impl-Routes-route-returns-clause-routed-goal
+    goal.encode-routes-impl-Routes-route-returns-then-jumps-index-clause-routed-goal
+    goal.encode-routes-impl-Routes-route-returns-then-may_drop-clause-routed-goal
+    goal.encode-routes-impl-Routes-route-returns-then-may_drop-clause-solid-goal
+    let ahead : IsAfter jumps known.args._size index (aim_of jumps labels index) =
+    let ahead : IsAfter jumps known.args._size index (aim_of jumps labels index) =
+    let end = rw to at known.resolve.ensures.value in
+    let end = rw to at known.resolve.ensures.value in
+    let index = known.args.index in
+    let index = known.args.index in
+    let index = known.args.index in
+    let inside = known.requires.few.2 in
+    let inside = known.requires.few.2 in
+    let inside = known.requires.few.2 in
+    let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
+    let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
+    let jump = sym (or_is jumps index no_jump known.item-jump.ensures.value) in
+    let jumps = known.args.jumps.now in
+    let jumps = known.args.jumps.now in
+    let jumps = known.args.jumps.now in
+    let labels = known.args.labels.now in
+    let labels = known.args.labels.now in
+    let labels = known.args.labels.now in
+    let near = known.requires.aimed index inside in
+    let near = known.requires.aimed index inside in
+    let near = known.requires.aimed index inside in
+    let next : known.at-next.result ≡ next_to jumps labels index =
+    let next : known.at-next.result ≡ next_to jumps labels index =
+    let one : index + 1 ≡ suc index = omega only in
+    let one : index + 1 ≡ suc index = omega only in
+    let ordered = known.requires.ordered index inside in
+    let ordered = known.requires.ordered index inside in
+    let ordered = known.requires.ordered index inside in
+    let to : known.item-to.result ≡ aim_of jumps labels index = sym (
+    let to : known.item-to.result ≡ aim_of jumps labels index = sym (
+    let to : known.item-to.result ≡ aim_of jumps labels index = sym (
+    routes_back jumps labels known.args._size known.args.self.old _ index known.requires.routed.0
+    routes_back, routes_gone, routes_kept, routes_turned
+  holds = grind (usual, common_steps);
+  starts = omega;
+  stays = grind_qf;
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+encode-routes-impl-Routes-find-loop-later-init known = record {
+encode-routes-impl-Routes-route-returns-clause-routed known =
+encode-routes-impl-Routes-route-returns-then-jumps-index-clause-routed known =
+encode-routes-impl-Routes-route-returns-then-may_drop-clause-routed known =
+encode-routes-impl-Routes-route-returns-then-may_drop-clause-solid known =
+from native.Numerals use add-one
+from Prim.Native.Nat use suc, ◌+◌, ◌-◌
+from Rattle.base_slices.specs.Lemmas.Items use found_at
+from Rattle.flat.specs.Internal.Writing.Finished use jump_in, no_jump, point_in
+from Rattle.flat.specs.Internal.Writing.Routed use IsAfter, aim_of, at, next_to, resolved
+from Rattle.flat.specs.Lemmas.Writing.Encoding.Routing use
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+from RattleGenerated.Prelude use ThisTarget
+from RattleLemmas.Proofs.Rules use common_steps
+from RattleLists.Elements use or_is
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, sym, ◌≡◌
+mod Routes {𝓁} ⦃this_target : ThisTarget⦄ where
+pub encode-routes-impl-Routes-find-loop-later-init :
+pub encode-routes-impl-Routes-route-returns-clause-routed :
+pub encode-routes-impl-Routes-route-returns-then-jumps-index-clause-routed :
+pub encode-routes-impl-Routes-route-returns-then-may_drop-clause-routed :
+pub encode-routes-impl-Routes-route-returns-then-may_drop-clause-solid :
+use Rattle.flat.crate.needs {𝓁} as goal
+}

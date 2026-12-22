@@ -1,219 +1,219 @@
-// deflate_compress.c - a compressor for DEFLATE
-//
-// Copyright 2016 Eric Biggers
-//
-// Permission is hereby granted, free of charge, to any person
-// obtaining a copy of this software and associated documentation
-// files (the "Software"), to deal in the Software without
-// restriction, including without limitation the rights to use,
-// copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the
-// Software is furnished to do so, subject to the following
-// conditions:
-//
-// The above copyright notice and this permission notice shall be
-// included in all copies or substantial portions of the Software.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-// EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
-// OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
-// HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
-// WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-// FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
-// OTHER DEALINGS IN THE SOFTWARE.
-//
-// trees.c -- output deflated data using Huffman coding
-// Copyright (C) 1995-2026 Jean-loup Gailly
-// detect_data_type() function provided freely by Cosmin Truta, 2006
-// For conditions of distribution and use, see copyright notice in zlib.h
-// Modified by Anthropic, 2026-12-14
 
-//! A guess at good code lengths. `codes::assign` checks it.
 
-// A symbol's key is its count, and the symbol in the low nine bits. A join's has all of these set.
-const SYMBOL: u32 = 511;
 
-// The key of a node that is not there.
-const NONE: u32 = 1 << 30;
 
-// A greater count is taken for this one, so that no symbol's key passes `NONE`.
-const MANY: u32 = 1 << 20;
 
-/// The keys of the symbols that occur, two at least. Returns how many there are.
-fn found(counts: &[u32], keys: &mut [u32; 292]) -> usize
-    requires { length counts.now ≤ types.tokens-NEAR }
-    ensures { (2 ≤ result) × (result ≤ types.tokens-NEAR) }
-{
-    let (mut symbol, mut n) = (0, 0);
-    'symbols: while symbol < counts.len() {
-        let count = if counts[symbol] < MANY {
-            counts[symbol]
-        } else {
-            MANY
-        };
-        keys[n] = count << 9 | symbol as u32;
-        n += (count > 0) as usize;
-        symbol += 1;
-    }
-    if n == 0 {
-        keys[0] = 0;
-    }
-    if n < 2 {
-        keys[1] = (keys[0] & SYMBOL == 0) as u32;
-        return 2;
-    }
-    n
-}
 
-/// It rises with the key: the count's exponent and first four digits as a float.
-#[inline(always)]
-fn bucket(key: u32) -> usize
-    ensures { result < 512 }
-{
-    (((key >> 9) as i32 as f32).to_bits() >> 19).wrapping_add(16) as usize % 512
-}
 
-/// Puts the keys nearly in order.
-fn spread(keys: &[u32; 292], n: usize, order: &mut [u32; 292])
-    requires { n ≤ types.tokens-NEAR }
-{
-    let mut places = [0u16; 512];
-    let (mut i, mut top) = (0, 0);
-    'sizes: while i < n {
-        let b = bucket(keys[i]);
-        top = if b > top { b } else { top };
-        places[b] = places[b].wrapping_add(1);
-        i += 1;
-    }
-    let (mut b, mut start) = (0, 0u16);
-    'starts: while b <= top {
-        let next = start.wrapping_add(places[b]);
-        places[b] = start;
-        start = next;
-        b += 1;
-    }
-    i = 0;
-    'places: while i < n {
-        let b = bucket(keys[i]);
-        order[(places[b] as usize).min(291)] = keys[i];
-        places[b] = places[b].wrapping_add(1);
-        i += 1;
-    }
-}
 
-fn sort(order: &mut [u32; 292], n: usize)
-    requires { n ≤ types.tokens-NEAR }
-{
-    let mut i = 1;
-    'insertions: while i < n {
-        let (key, mut at) = (order[i], i);
-        'back: while at > 0 && order[at - 1] > key {
-            order[at] = order[at - 1];
+
+
+
+
+
+
+                lengths[symbol] = len as u8;
+            .wrapping_mul(2)
+            .wrapping_sub(low)
+            .wrapping_sub(low.wrapping_sub(next));
+            a.wrapping_add(x),
+            at += 1;
             at -= 1;
-        }
-        order[at] = key;
+            counts[symbol]
+            if symbol < lengths.len() {
+            least(a.wrapping_add(b), x.wrapping_add(y)),
+            len -= 1;
+            let symbol = (order[at] & SYMBOL) as usize;
+            MANY
+            order[at] = order[at - 1];
+            }
+        'back: while at > 0 && order[at - 1] > key {
+        'shorter: while len > 0 && ranks[len] == 0 {
+        'symbols: while at < end {
+        (high, low) = (low, next);
+        );
+        b += 1;
+        depth += 1;
+        firsts[made] = inner as u16;
         i += 1;
-    }
-}
-
-#[inline(always)]
-fn least(a: u32, b: u32) -> u32 {
+        i += 1;
+        i += 1;
+        i += 1;
+        inner += 2 - leaves;
+        joins[made + 2] = NONE;
+        joins[made] = sum.wrapping_sub(SYMBOL);
+        keys[0] = 0;
+        keys[1] = (keys[0] & SYMBOL == 0) as u32;
+        keys[n] = count << 9 | symbol as u32;
+        leaf += leaves;
+        len -= 1;
+        lengths[i] = 0;
+        let (a, b) = (a | SYMBOL, b | SYMBOL);
+        let (a, b) = (order[leaf], order[leaf + 1]);
+        let (key, mut at) = (order[i], i);
+        let (x, y) = (joins[inner], joins[inner + 1]);
+        let b = bucket(keys[i]);
+        let b = bucket(keys[i]);
+        let count = if counts[symbol] < MANY {
+        let end = n.min(at + ranks[len] as usize % 512);
+        let leaves = 1 + (b <= x) as usize - (y < a) as usize;
+        let leaves = high
+        let len = depth.min(most);
+        let mut len = most - 1;
+        let next = firsts[low as usize] as u32;
+        let next = start.wrapping_add(places[b]);
+        let sum = least(
+        made += 1;
+        n += (count > 0) as usize;
+        order[(places[b] as usize).min(291)] = keys[i];
+        order[at] = key;
+        places[b] = places[b].wrapping_add(1);
+        places[b] = places[b].wrapping_add(1);
+        places[b] = start;
+        ranks[len + 1] = ranks[len + 1].wrapping_add(2);
+        ranks[len] = ranks[len].wrapping_add(leaves);
+        ranks[len] = ranks[len].wrapping_sub(1);
+        ranks[most] = ranks[most].wrapping_sub(1);
+        return 2;
+        start = next;
+        symbol += 1;
+        times -= 1;
+        top = if b > top { b } else { top };
+        total = total.wrapping_add(leaves << (most - len));
+        }
+        }
+        }
+        } else {
+        };
+    'depths: while depth < n && high > 0 && low < 292 {
+    'insertions: while i < n {
+    'joins: while made + 1 < n && leaf < 290 && inner < 290 {
+    'lengths: while len > 0 {
+    'places: while i < n {
+    'sizes: while i < n {
+    'starts: while b <= top {
+    'symbols: while symbol < counts.len() {
+    'times: while times > 0 {
+    'zeros: while i < lengths.len() {
+    (((key >> 9) as i32 as f32).to_bits() >> 19).wrapping_add(16) as usize % 512
+    // The joins at a depth lie from `low` to `high`, and those below them before `low`.
+    ensures { (2 ≤ result) × (result ≤ types.tokens-NEAR) }
+    ensures { result < 512 }
+    fit(&mut ranks, most, total.saturating_sub(1 << most));
+    i = 0;
     if a < b { a } else { b }
-}
-
-/// Joins the two lightest nodes, again and again. Sets how many joins were joined before each.
-fn join(order: &[u32; 292], n: usize, joins: &mut [u32; 292], firsts: &mut [u16; 292])
-    requires { n ≤ types.tokens-NEAR }
-{
-    let (mut made, mut leaf, mut inner) = (0, 0, 0);
+    if n < 2 {
+    if n == 0 {
+    join(&order, n, &mut keys, &mut firsts);
     joins[0] = NONE;
     joins[1] = NONE;
-    'joins: while made + 1 < n && leaf < 290 && inner < 290 {
-        let (a, b) = (order[leaf], order[leaf + 1]);
-        let (x, y) = (joins[inner], joins[inner + 1]);
-        firsts[made] = inner as u16;
-        let leaves = 1 + (b <= x) as usize - (y < a) as usize;
-        let (a, b) = (a | SYMBOL, b | SYMBOL);
-        let sum = least(
-            least(a.wrapping_add(b), x.wrapping_add(y)),
-            a.wrapping_add(x),
-        );
-        joins[made] = sum.wrapping_sub(SYMBOL);
-        joins[made + 2] = NONE;
-        made += 1;
-        leaf += leaves;
-        inner += 2 - leaves;
-    }
-}
-
-/// How many codes have each length, cut to `most`. Returns how much of the space they take.
-fn ranked(n: usize, firsts: &[u16; 292], most: usize, ranks: &mut [u32; 16]) -> u32
-    requires { (2 ≤ n) × (n ≤ types.tokens-NEAR) × (most ≤ 15) }
-{
-    // The joins at a depth lie from `low` to `high`, and those below them before `low`.
-    let (mut low, mut high) = (n as u32 - 2, n as u32 - 1);
+    let (mut b, mut start) = (0, 0u16);
     let (mut depth, mut total) = (1, 0u32);
-    'depths: while depth < n && high > 0 && low < 292 {
-        let next = firsts[low as usize] as u32;
-        let leaves = high
-            .wrapping_sub(low)
-            .wrapping_mul(2)
-            .wrapping_sub(low.wrapping_sub(next));
-        let len = depth.min(most);
-        ranks[len] = ranks[len].wrapping_add(leaves);
-        total = total.wrapping_add(leaves << (most - len));
-        (high, low) = (low, next);
-        depth += 1;
-    }
-    total
-}
-
-/// Codes that were cut take too much of the space. One of the longest goes under a shorter one, so many times.
-fn fit(ranks: &mut [u32; 16], most: usize, mut times: u32)
-    requires { (1 ≤ most) × (most ≤ 15) }
-{
-    'times: while times > 0 {
-        let mut len = most - 1;
-        'shorter: while len > 0 && ranks[len] == 0 {
-            len -= 1;
-        }
-        ranks[most] = ranks[most].wrapping_sub(1);
-        ranks[len] = ranks[len].wrapping_sub(1);
-        ranks[len + 1] = ranks[len + 1].wrapping_add(2);
-        times -= 1;
-    }
-}
-
-/// Sets the length of each symbol's code, at most `most`.
-pub(crate) fn code_lengths(counts: &[u32], most: usize, lengths: &mut [u8])
-    requires sized { length counts.now ≤ types.tokens-NEAR }
-    requires most { (1 ≤ most) × (most ≤ 15) }
-{
+    let (mut i, mut top) = (0, 0);
     let (mut keys, mut order, mut firsts) = ([0u32; 292], [NONE; 292], [0u16; 292]);
-    let n = found(counts, &mut keys);
-    spread(&keys, n, &mut order);
-    sort(&mut order, n);
-    join(&order, n, &mut keys, &mut firsts);
-    let mut ranks = [0u32; 16];
-    let total = ranked(n, &firsts, most, &mut ranks);
-    fit(&mut ranks, most, total.saturating_sub(1 << most));
-
-    let mut i = 0;
-    'zeros: while i < lengths.len() {
-        lengths[i] = 0;
-        i += 1;
-    }
     let (mut len, mut at) = (most, 0);
-    'lengths: while len > 0 {
-        let end = n.min(at + ranks[len] as usize % 512);
-        'symbols: while at < end {
-            let symbol = (order[at] & SYMBOL) as usize;
-            if symbol < lengths.len() {
-                lengths[symbol] = len as u8;
-            }
-            at += 1;
-        }
-        len -= 1;
+    let (mut low, mut high) = (n as u32 - 2, n as u32 - 1);
+    let (mut made, mut leaf, mut inner) = (0, 0, 0);
+    let (mut symbol, mut n) = (0, 0);
+    let mut i = 0;
+    let mut i = 1;
+    let mut places = [0u16; 512];
+    let mut ranks = [0u32; 16];
+    let n = found(counts, &mut keys);
+    let total = ranked(n, &firsts, most, &mut ranks);
+    n
+    requires most { (1 ≤ most) × (most ≤ 15) }
+    requires sized { length counts.now ≤ types.tokens-NEAR }
+    requires { (1 ≤ most) × (most ≤ 15) }
+    requires { (2 ≤ n) × (n ≤ types.tokens-NEAR) × (most ≤ 15) }
+    requires { length counts.now ≤ types.tokens-NEAR }
+    requires { n ≤ types.tokens-NEAR }
+    requires { n ≤ types.tokens-NEAR }
+    requires { n ≤ types.tokens-NEAR }
+    sort(&mut order, n);
+    spread(&keys, n, &mut order);
+    total
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[inline(always)]
+#[inline(always)]
+//
+//
+//
+//
+//
+// A greater count is taken for this one, so that no symbol's key passes `NONE`.
+// A symbol's key is its count, and the symbol in the low nine bits. A join's has all of these set.
+// conditions:
+// copies of the Software, and to permit persons to whom the
+// copy, modify, merge, publish, distribute, sublicense, and/or sell
+// Copyright (C) 1995-2026 Jean-loup Gailly
+// Copyright 2016 Eric Biggers
+// deflate_compress.c - a compressor for DEFLATE
+// detect_data_type() function provided freely by Cosmin Truta, 2006
+// EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+// files (the "Software"), to deal in the Software without
+// For conditions of distribution and use, see copyright notice in zlib.h
+// FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+// HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+// included in all copies or substantial portions of the Software.
+// Modified by Anthropic, 2026-12-14
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+// obtaining a copy of this software and associated documentation
+// OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// OTHER DEALINGS IN THE SOFTWARE.
+// Permission is hereby granted, free of charge, to any person
+// restriction, including without limitation the rights to use,
+// Software is furnished to do so, subject to the following
+// The above copyright notice and this permission notice shall be
+// The key of a node that is not there.
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+// trees.c -- output deflated data using Huffman coding
+// WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//! A guess at good code lengths. `codes::assign` checks it.
+/// Codes that were cut take too much of the space. One of the longest goes under a shorter one, so many times.
+/// How many codes have each length, cut to `most`. Returns how much of the space they take.
+/// It rises with the key: the count's exponent and first four digits as a float.
+/// Joins the two lightest nodes, again and again. Sets how many joins were joined before each.
+/// Puts the keys nearly in order.
+/// Sets the length of each symbol's code, at most `most`.
+/// The keys of the symbols that occur, two at least. Returns how many there are.
+const MANY: u32 = 1 << 20;
+const NONE: u32 = 1 << 30;
+const SYMBOL: u32 = 511;
+fn bucket(key: u32) -> usize
+fn fit(ranks: &mut [u32; 16], most: usize, mut times: u32)
+fn found(counts: &[u32], keys: &mut [u32; 292]) -> usize
+fn join(order: &[u32; 292], n: usize, joins: &mut [u32; 292], firsts: &mut [u16; 292])
+fn least(a: u32, b: u32) -> u32 {
+fn ranked(n: usize, firsts: &[u16; 292], most: usize, ranks: &mut [u32; 16]) -> u32
+fn sort(order: &mut [u32; 292], n: usize)
+fn spread(keys: &[u32; 292], n: usize, order: &mut [u32; 292])
+pub(crate) fn code_lengths(counts: &[u32], most: usize, lengths: &mut [u8])
+{
+{
+{
+{
+{
+{
+{
+{
+}
+}
+}
+}
+}
+}
+}
+}
 }

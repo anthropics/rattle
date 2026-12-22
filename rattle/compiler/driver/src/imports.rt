@@ -1,19 +1,702 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    && claim_ids(it.functions(), definitions, loaded, &mut private)
+                    && claim_shelf(it.functions(), definitions, loaded, &mut private)
+                    && codegen::is_scope(definition)
+                    ids.push(declaration.id());
+                    Met::InCrate
+                    Met::Listed(kind)
+                    self.met.insert(id, Met::InBatch(self.batch));
+                && !claim_unit(unit, interface, types.definitions(), &mut private)
+                && claim_all(&self.others, definitions, Some(loaded));
+                && self.is_own(item)
+                (a, b) => a.is_none() && b.is_none(),
+                (Some(a), Some(b)) => a.item().is_same(b.item()),
+                *listed = listed.with(kind);
+                .all(|(a, b)| a.is_shared_with(b))
+                .interfaces
+                .iter()
+                .saturating_add(unit.declarations().len())
+                .saturating_add(unit.functions().len());
+                .zip(interfaces.iter())
+                claim_ids(it.declarations(), definitions, loaded, &mut private)
+                claim_shelf(it.declarations(), definitions, loaded, &mut private)
+                if let mir::Declaration::Impl(_) = declaration.item().get() {
+                if let Symbol::Recipe(id) = definition.symbol()
+                is_new
+                is_outside
+                let is_new = !listed.meets(kind);
+                let is_outside = context.batch_with(id).is_none() || has_linked_body(context, id);
+                let met = if is_outside {
+                names.push(foreign::adapter_name(item.path().as_str()));
+                names.push(name);
+                new,
+                return None;
+                return None;
+                return Some((&**it, found));
+                return Some((&**it, found));
+                return Some(found);
+                return Some(found);
+                self.add(context, pointer.target());
+                self.add(context, relocation.target());
+                self.met.insert(id, met);
+                {
+                }
+                }
+                } else {
+                };
+            && !matches!(symbol, Symbol::Shortcut(_))
+            && definitions.has_path(id, name.as_bytes()) == Some(false)
+            && last.symbol().item() == Some(*id)
+            && let Some(found) = loaded.find_declaration(id)
+            && let Some(found) = loaded.find_header(id)
+            && let Some(ids) = definitions.ids_beyond(&loaded.types)
+            && match (self.header(id), other.header(id)) {
+            && self
+            && self.interfaces.iter().zip(interfaces.iter()).all(|(old, new)| old.is_shared_with(
+            && self.is_new(context, id, Kinds::of(symbol))
+            'code: for relocation in definition.contents().relocations() {
+            'data: for pointer in definition.contents().pointers() {
+            'scopes: for definition in definitions {
+            (a, b) => a.is_none() && b.is_none(),
+            (None, None) => return false,
+            (None, Some(header)) => header.name(),
+            (Some(a), Some(b)) => a.item().is_same(b.item()),
+            (Some(declaration), _) => declaration.name(),
+            ) || keeps_ids(old, new, all))
+            .all(|(a, b)| matches!(b, Layouts::Stored(unit) if Arc::ptr_eq(a, unit)))
+            .filter(|it| !it.item().get().body.is_empty())
+            .then_some(rest)
+            _ => ids_in(&self.interfaces),
+            _ => {
+            batch: 0,
+            claim(id, items.label(index), definitions, None, private)
+            for declaration in interface.to_unit().declarations() {
+            id_count = id_count
+            id_count,
+            if !(is_library && are_partners && has_met_all(unit, &pairs))
+            if let Some(found) = interface.declaration(id) {
+            if let Some(found) = interface.function(id) {
+            if let Some(found) = it.declarations().search(id) {
+            if let Some(found) = it.functions().search(id) {
+            if let Some(name) = foreign::symbol(self.items(), item)
+            imports.push(another);
+            imports.push(codegen::declare(*symbol, declaration));
+            imports.push(header.declare(*symbol));
+            interfaces: interfaces.to_vec(),
+            is_partner || interface.has_path_at(position, items.label(index).as_bytes())
+            keys.push(Key::Header(*id));
+            layouts.push(unit.clone());
+            layouts: Arc::new(layouts),
+            Layouts::Made(it) => {
+            Layouts::Stored(it) => {
+            let (word, bit) = place_of(items.id(index));
+            let another = last.with_symbol(*symbol);
+            let is_library = interface.is_core() || interface.is_std() || is_in_std(unit, &pairs);
+            let Layouts::Stored(unit) = given else {
+            loaded: None,
+            marks.add_all(unit.declarations());
+            marks.add_all(unit.functions());
+            marks: Arc::new(marks),
+            met: HashMap::new(),
+            None => Some(self.shelved_header(id)?.1.label()),
+            others: interfaces.to_vec(),
+            pairs.push((interface, unit));
+            position += 1;
+            return agrees_on_paths(loaded, definitions, &ids)
+            return false;
+            return false;
+            return false;
+            return false;
+            return false;
+            return None;
+            return None;
+            return None;
+            return Some(found);
+            return Some(found);
+            self.add_targets(context, definitions);
+            self.loaded = Some(loaded.clone());
+            self.met.insert(id, Met::InBatch(self.batch));
+            self.others = others.to_vec();
+            self.symbols.push((id, symbol));
+            self.words[word] |= bit;
+            Some((_, declaration)) => Some(declaration.label()),
+            Some(loaded) if loaded.lacks_all(wanted) => ids_in(&self.others),
+            Some(Met::InBatch(batch)) if *batch == self.batch => false,
+            Some(Met::InCrate) => false,
+            Some(Met::Listed(listed)) => {
+            symbols.push((id, Symbol::Recipe(id)));
+            symbols: Vec::new(),
+            types,
+            words: vec![0; 4096],
+            {
+            {
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            };
+        &mut self,
+        &self,
+        &self,
+        &self.interfaces
+        'definitions: for definition in definitions {
+        'lists: for definitions in lists {
+        'targets: for definitions in lists {
+        (None, None) => return false,
+        (None, Some(header)) => header.name(),
+        (Some(declaration), _) => declaration.name(),
+        .any(|it| it.0.is_std() && it.1.was_made_from(unit))
+        // A scope's recipe is no item's.
+        // The loaded ones agree with each other, and with the definitions that these started from.
+        all.push(Declaration::foreign(name.as_str()));
+        Arc::ptr_eq(&self.layouts, &other.layouts)
+        Arc::ptr_eq(unit, other) || unit.was_made_from(other) || other.was_made_from(unit)
+        claim_all(&self.interfaces, definitions, None)
+        context: &Passes,
+        definitions,
+        definitions,
+        definitions.has_path(id, name.as_str().as_bytes()) == Some(false)
+        for &(interface, unit) in &pairs {
+        for (interface, given) in interfaces.iter().zip(codegen_interfaces.iter()) {
+        for id in session.imported.impls() {
+        for id in unit.ids() {
+        for index in 0..items.len() {
+        for interface in &self.interfaces {
+        for interface in &self.others {
+        for interface in &self.others {
+        for it in self.layouts.iter() {
+        for it in self.layouts.iter() {
+        for item in self.items().added() {
+        has_same_declaration
+        id: ItemId,
+        id: ItemId,
+        ids
+        if !are_distinct {
+        if !claim(item.id(), name, definitions, loaded, private) {
+        if !claim(items.id(index), name, definitions, loaded, private) {
+        if !is_distinct {
+        if !self.marks.may_have(id) {
+        if !self.marks.may_have(id) {
+        if interfaces.len() != codegen_interfaces.len() {
+        if last != Some(*id) && imported.declaration(*id).is_none() {
+        if let Some(id) = symbol.item()
+        if let Some(last) = imports.last()
+        if let Some(loaded) = &self.loaded
+        if let Some(loaded) = &self.loaded
+        if let Some(loaded) = &self.loaded
+        if let Some(name) = loaded.find_name(id)
+        if let Some(others) = loaded.rest_of(&self.interfaces) {
+        Imported {
+        interface,
+        interface,
+        interface.add_ids(&mut ids);
+        is_partner,
+        is_partner,
+        last = Some(*id);
+        let (first, rest) = interfaces.split_at_checked(self.layouts.len())?;
+        let (mut layouts, mut private) = (Vec::new(), HashMap::new());
+        let (mut marks, mut id_count) = (Marks::new(), 0usize);
+        let (unit, found) = self.shelved_declaration(id)?;
+        let (unit, found) = self.shelved_header(id)?;
+        let (word, bit) = place_of(id);
+        let are_distinct = match interface {
+        let are_partners = pairs.iter().all(|it| it.1.is_partner_of(it.0.checksum()));
+        let has_same_declaration = match (self.declaration(id), other.declaration(id)) {
+        let id = items.id(index);
+        let is_distinct = if ids.get(position) == Some(&id) {
+        let mut ids = Vec::new();
+        let mut names = Vec::new();
+        let mut pairs = self.layouts.iter().zip(first.iter());
+        let mut pairs = Vec::new();
+        let name = items.label(index);
+        let name = Label::InFile(item.name().as_str().as_bytes());
+        let name = match (self.declaration(id), self.header(id)) {
+        let parts = positions.filter(|it| are_partners && is_in_std(it.1.1, &pairs));
+        let parts: Vec<usize> = parts.map(|it| it.0).collect();
+        let positions = pairs.iter().enumerate();
+        let types = resolve::Loaded::with_parts(interfaces, &parts)?;
+        lists: [&[Definition]; 2],
+        Marks {
+        match &self.loaded {
+        match self.met.get_mut(&id) {
+        match self.shelved_declaration(id) {
+        names
+        None
+        None
+        None
+        None
+        None => private.insert(id, name).is_none(),
+        Outside {
+        pairs
+        private,
+        private,
+        return !item.is_linked() && partners.contains(&ItemId::root(item.krate()));
+        return false;
+        return has;
+        return known.as_bytes() == name.as_bytes();
+        return Ok(Vec::new());
+        self.batch = self.batch.saturating_add(1);
+        self.header(id)
+        self.interfaces.len() == interfaces.len()
+        self.interfaces.len() == interfaces.len()
+        self.is_shared_with(&other.interfaces)
+        self.shelved_declaration(id).is_some() || self.shelved_header(id).is_some()
+        self.words[word] & bit != 0
+        session.last_imports.extend(symbols.iter().map(|it| it.0));
+        session.last_imports.sort_unstable();
+        Some(earlier) => earlier.as_bytes() == name.as_bytes(),
+        Some(Loaded {
+        std::mem::replace(&mut self.symbols, Vec::new())
+        symbols.push((*id, Symbol::Recipe(*id)));
+        unit.declarations(),
+        unit.functions(),
+        unit.load(found)
+        unit.load(found)
+        unit: &Unit,
+        wanted.len() <= self.id_count && wanted.keys().all(|id| !self.has(*id))
+        while position < ids.len() && ids[position] < id {
+        {
+        {
+        {
+        {
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if let Some(declaration) = imported.declaration(*id) {
+        } else if let Some(header) = session.header(*id) {
+        } else {
+        })
+        };
+        };
+        };
+        };
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    ((first / 64) as usize, 1 << (first % 64))
+    )
+    ) && claim_beside(
+    ) -> Option<(&StoredUnit, Shelved<'_, Found<PackedDeclaration>>)> {
+    ) -> Option<(&StoredUnit, Shelved<'_, Found<PackedFunction>>)> {
+    ) -> Vec<(ItemId, Symbol)> {
+    // Any cycle is in another crate's types, and that crate reports it.
+    /// All that have one id have one name.
+    /// Does nothing unless the interfaces start with those.
+    /// gone from `all`.
+    /// How many batches came before this one.
+    /// In order, with all that are keys of `wanted`.
+    /// It has the first of those.
+    /// It is `None` if they don't fit together, which each crate then reports, or aren't from files.
+    /// Most look-ups miss, and this makes that one test.
+    /// Only its own function refers to a shortcut.
+    /// resolution doesn't see.
+    /// The names of the crate's foreign functions and their adapters, which the link defines.
+    /// The rest of them.
+    /// The whole of a `const fn`, or of a constant's function.
+    /// Those of the next batch. It may leave out what it gave for an earlier one.
+    /// What follows its codegen interfaces, if these start with them.
+    /// Whether each id has one path, here and in the definitions. These have private items, which name
+    /// Whether each of these has all the ids that the interface in its place has, but those that are
+    /// Whether it surely has none of the keys. It doesn't look through more of them than it has ids.
+    /// Whether the definitions give this id to another path.
+    /// With these kinds of symbol.
+    add_recipes(used, &mut symbols);
+    add_recipes(used, &mut symbols);
+    all.iter()
+    all.iter().all(|&(_, other)| {
+    batch: usize,
+    check_headers(session, &keys)?;
+    claim_beside(
+    declare_foreign(session, symbols, &made_up, pool)
+    definitions: &Definitions,
+    definitions: &Definitions,
+    definitions: &Definitions,
+    definitions: &Definitions,
+    definitions: &Definitions,
+    earlier: &HashSet<u128>,
+    ensures { All IsOfAnItem result }
+    ensures { result.0 < 4096 }
+    fn add(&mut self, context: &Passes, symbol: Symbol) {
+    fn add_all<T: Load + Drop + Send + Sync>(&mut self, items: &Shelf<T>) {
+    fn add_targets(&mut self, context: &Passes, definitions: &[Definition]) {
+    fn has(&self, id: ItemId) -> bool {
+    fn impls(&self) -> Vec<ItemId> {
+    fn is_new(&mut self, context: &Passes, id: ItemId, kind: Kinds) -> bool {
+    fn may_have(&self, id: ItemId) -> bool {
+    fn new() -> Self {
+    fn shelved_declaration(
+    fn shelved_header(
+    for &id in ids {
+    for (id, _) in symbols {
+    for (id, symbol) in symbols {
+    for id in &used.declarations {
+    for index in 0..items.len() {
+    for index in 0..items.len() {
+    for interface in interfaces {
+    for interface in interfaces {
+    for item in items {
+    for name in &session.foreign_functions() {
+    ghost is_whole: { length words ≡ 4096 },
+    id: ItemId,
+    id_count: usize,
+    ids
+    ids.iter().all(|&id| new.has(id) || !all.interfaces.iter().any(|it| it.has(id)))
+    if !session.given.omits_unused_impls {
+    if let Some(has) = definitions.has_path(id, name.as_bytes()) {
+    if let Some(item) = session.items().find(id) {
+    if let Some(known) = loaded.and_then(|it| it.find_name(id)) {
+    if matches!(session.passes.mode, Mode::Incremental) {
+    if partners.is_empty() {
+    if symbols.is_empty() {
+    imports
+    InBatch(usize),
+    InCrate,
+    interface: &Interface,
+    interface: &Interface,
+    is_partner: bool,
+    items: &'a [Named<T>],
+    items: &'a Shelf<T>,
+    items: &'a Shelf<T>,
+    keys
+    layouts: Arc<Vec<Arc<StoredUnit>>>,
+    let (ids, mut position) = (interface.ids(), 0usize);
+    let (mut keys, mut last) = (Vec::new(), None);
+    let (partners, imported) = (&session.given.partners, &session.imported);
+    let _cycle = session.try_build(&keys, pool);
+    let first = id.to_bits() / 0x4000_0000_0000;
+    let found = context.scope.definitions.items().find(id);
+    let imported = &session.imported;
+    let imported = &session.imported;
+    let is_partner = unit.is_partner_of(interface.checksum());
+    let keys = header_keys(session, &symbols);
+    let made_up = results::made_up(session, pool)?;
+    let mut all = declare_foreign(session, symbols, made_up, pool)?;
+    let mut ids = Vec::new();
+    let mut ids = Vec::new();
+    let mut imports: Vec<Declaration> = Vec::with_capacity(symbols.len());
+    let mut private = HashMap::new();
+    let name = match (imported.declaration(id), imported.header(id)) {
+    let symbols = foreign_symbols(session, outside, used);
+    Listed(Kinds),
+    loaded: Option<&Loaded>,
+    loaded: Option<&Loaded>,
+    loaded: Option<&Loaded>,
+    loaded: Option<Loaded>,
+    made_up: &MadeUp,
+    made_up: &MadeUp,
+    marks: Arc<Marks>,
+    match private.get(&id) {
+    matches!(found, Some(item) if item.is_linked() && !item.is_linked_type())
+    matches!(name.as_str().split_once("::"), Some((krate, _)) if partners.contains(&ItemId::root(krate)))
+    met: HashMap<ItemId, Met>,
+    mut symbols: Vec<(ItemId, Symbol)>,
+    mut symbols: Vec<(ItemId, Symbol)>,
+    mut symbols: Vec<(ItemId, Symbol)>,
+    name: Label<'a>,
+    Ok(all)
+    Ok(declare_all(session, &symbols))
+    old.add_ids(&mut ids);
+    others: Vec<Layouts>,
+    outside: Vec<(ItemId, Symbol)>,
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    private: &mut HashMap<ItemId, Label<'a>>,
+    private: &mut HashMap<ItemId, Label<'a>>,
+    private: &mut HashMap<ItemId, Label<'a>>,
+    private: &mut HashMap<ItemId, Label<'a>>,
+    private: &mut HashMap<ItemId, Label<'a>>,
+    pub fn agrees_on(&self, other: &Imported, id: ItemId) -> bool {
+    pub fn body(&self, id: ItemId) -> Option<&Named<PackedFunction>> {
+    pub fn collides(&self, definitions: &Definitions, id: ItemId) -> bool {
+    pub fn declaration(&self, id: ItemId) -> Option<&Named<PackedDeclaration>> {
+    pub fn foreign_functions(&self) -> Vec<Name> {
+    pub fn has_distinct_ids(&self, definitions: &Definitions) -> bool {
+    pub fn has_ids_among(&self, interfaces: &[Layouts], all: &Imported) -> bool {
+    pub fn header(&self, id: ItemId) -> Option<&Named<PackedFunction>> {
+    pub fn ids_for(&self, wanted: &HashMap<ItemId, ItemId>) -> Vec<ItemId> {
+    pub fn interfaces(&self) -> &[Layouts] {
+    pub fn is_shared(&self, other: &Imported) -> bool {
+    pub fn is_shared_with(&self, interfaces: &[Layouts]) -> bool {
+    pub fn new() -> Self {
+    pub fn new(interfaces: &[Interface], codegen_interfaces: &[Layouts]) -> Option<Self> {
+    pub fn new(interfaces: &[Layouts]) -> Self {
+    pub fn of_batch(
+    pub fn use_loaded(&mut self, loaded: &Loaded) {
+    pub(crate) fn find_declaration(&self, id: ItemId) -> Option<&Named<PackedDeclaration>> {
+    pub(crate) fn find_header(&self, id: ItemId) -> Option<&Named<PackedFunction>> {
+    pub(crate) fn find_name(&self, id: ItemId) -> Option<Label<'_>> {
+    pub(crate) fn is_shared_with(&self, other: &Loaded) -> bool {
+    pub(crate) fn lacks_all(&self, wanted: &HashMap<ItemId, ItemId>) -> bool {
+    pub(crate) fn rest_of<'i>(&self, interfaces: &'i [Layouts]) -> Option<&'i [Layouts]> {
+    pub(crate) interfaces: Vec<Layouts>,
+    pub(crate) types: resolve::Loaded,
+    session.last_imports.clear();
+    session: &mut Session,
+    session: &mut Session,
+    session: &mut Session,
+    session: &Session,
+    sort_symbols(&mut symbols);
+    sort_symbols(&mut symbols);
+    symbols
+    symbols.dedup();
+    symbols.retain(|it| !earlier.contains(&it.1.key()));
+    symbols.retain(|it| !made_up.contains_key(&it.0) && !is_a_partners(session, it.0));
+    symbols.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.key().cmp(&b.1.key())));
+    symbols: Vec<(ItemId, Symbol)>,
+    true
+    true
+    true
+    true
+    true
+    unit: &'a StoredUnit,
+    used: &Used,
+    used: &Used,
+    used: &Used,
+    words: Vec<u64>,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    })
+    };
+#[derive(Clone, Copy)]
+#[derive(Clone, Drop)]
+#[derive(Clone, Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[inline]
+) -> bool {
+) -> bool {
+) -> bool {
+) -> bool {
+) -> bool {
+) -> Result<Vec<Declaration>, Errors> {
+) -> Result<Vec<Declaration>, Errors> {
+) -> Result<Vec<Declaration>, Errors> {
+) -> Vec<(ItemId, Symbol)> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What a crate assumes of other crates.
-
+///
+/// `outside` is what the batches' code refers to.
+/// A bit for each value of an id's first 18 bits, which is set if some id starts so.
+/// A crate whose dependencies start with these needn't load them again.
+/// A linked item may be defined by any crate.
+/// and under the same names if one step made both.
+/// every impl too, since MIR relies on some without naming them, as in a call through a table.
+/// For definitions that have loaded the interface. It has most of the items, in their order,
+/// No relocation shows which layouts the code relies on, so this adds every type that it may. It adds
+/// of these are other crates'.
+/// share a name and an interface.
+/// The codegen interfaces of a crate's dependencies, each of which is sorted by id.
+/// The linker reports a symbol that this leaves out. An item's symbols are next to each other, and
+/// The same, but for the symbols with these keys, and for what is in every object of the crate.
+/// Two of them may each have a copy of an item. If the one found is stale, the link fails.
+/// What batches' code refers to. It leaves out the crate's own items and the batch's, so all but a few
+/// Whether `std` was made from it.
+/// Whether one of the two steps that made it and each other unit has compared their names.
+enum Met {
+fn add_recipes(used: &Used, symbols: &mut Vec<(ItemId, Symbol)>) {
+fn agrees_on_paths(loaded: &Loaded, definitions: &Definitions, ids: &[ItemId]) -> bool {
+fn claim<'a>(
+fn claim_all(interfaces: &[Layouts], definitions: &Definitions, loaded: Option<&Loaded>) -> bool {
+fn claim_beside<'a, T: Load + Drop + Send + Sync>(
+fn claim_ids<'a, T>(
+fn claim_shelf<'a, T: Load + Drop + Send + Sync>(
+fn claim_unit<'a>(
+fn declare_all(session: &Session, symbols: &[(ItemId, Symbol)]) -> Vec<Declaration> {
+fn declare_foreign(
+fn foreign_symbols(
+fn has_linked_body(context: &Passes, id: ItemId) -> bool {
+fn has_met_all(unit: &Arc<StoredUnit>, all: &[(&Interface, &Arc<StoredUnit>)]) -> bool {
+fn header_keys(session: &Session, symbols: &[(ItemId, Symbol)]) -> Vec<Key>
+fn ids_in(interfaces: &[Layouts]) -> Vec<ItemId> {
+fn is_a_partners(session: &Session, id: ItemId) -> bool {
+fn is_in_std(unit: &StoredUnit, all: &[(&Interface, &Arc<StoredUnit>)]) -> bool {
+fn keeps_ids(old: &Layouts, new: &Layouts, all: &Imported) -> bool {
+fn place_of(id: ItemId) -> (usize, u64)
+fn sort_symbols(symbols: &mut Vec<(ItemId, Symbol)>) {
 ghost { from Rattle.driver.specs.Ranks use IsOfAnItem };
 ghost { from RattleLemmas.Quantifiers use All };
-
+impl Imported {
+impl Loaded {
+impl Marks {
+impl Outside {
+impl Session {
+pub fn imports(
+pub fn more_imports(
+pub struct Imported {
+pub struct Loaded {
+pub struct Outside {
+struct Marks {
+use base::{ItemId, Name};
+use codegen::{Named, Neighbors, Unit};
 use crate::back::MadeUp;
 use crate::back::used::Used;
 use crate::outputs::Errors;
 use crate::query::Passes;
 use crate::results::{self, check_headers};
 use crate::{Key, Session};
-use base::{ItemId, Name};
-use codegen::{Named, Neighbors, Unit};
 use engine::Mode;
 use mir::{PackedDeclaration, PackedFunction};
 use mir_library::{Found, Label, Layouts, Load, Shelf, Shelved, StoredUnit};
@@ -22,720 +705,37 @@ use pool::Pool;
 use resolve::{Definitions, Interface};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-
-/// The codegen interfaces of a crate's dependencies, each of which is sorted by id.
-///
-/// Two of them may each have a copy of an item. If the one found is stale, the link fails.
-#[derive(Clone, Drop)]
-pub struct Imported {
-    pub(crate) interfaces: Vec<Layouts>,
-    /// It has the first of those.
-    loaded: Option<Loaded>,
-    /// The rest of them.
-    others: Vec<Layouts>,
-}
-
-impl Imported {
-    pub fn new(interfaces: &[Layouts]) -> Self {
-        Imported {
-            interfaces: interfaces.to_vec(),
-            loaded: None,
-            others: interfaces.to_vec(),
-        }
-    }
-
-    /// Does nothing unless the interfaces start with those.
-    pub fn use_loaded(&mut self, loaded: &Loaded) {
-        if let Some(others) = loaded.rest_of(&self.interfaces) {
-            self.others = others.to_vec();
-            self.loaded = Some(loaded.clone());
-        }
-    }
-
-    pub fn interfaces(&self) -> &[Layouts] {
-        &self.interfaces
-    }
-
-    pub fn is_shared_with(&self, interfaces: &[Layouts]) -> bool {
-        self.interfaces.len() == interfaces.len()
-            && self
-                .interfaces
-                .iter()
-                .zip(interfaces.iter())
-                .all(|(a, b)| a.is_shared_with(b))
-    }
-
-    /// Whether each of these has all the ids that the interface in its place has, but those that are
-    /// gone from `all`.
-    pub fn has_ids_among(&self, interfaces: &[Layouts], all: &Imported) -> bool {
-        self.interfaces.len() == interfaces.len()
-            && self.interfaces.iter().zip(interfaces.iter()).all(|(old, new)| old.is_shared_with(
-                new,
-            ) || keeps_ids(old, new, all))
-    }
-
-    pub fn declaration(&self, id: ItemId) -> Option<&Named<PackedDeclaration>> {
-        if let Some(loaded) = &self.loaded
-            && let Some(found) = loaded.find_declaration(id)
-        {
-            return Some(found);
-        }
-        for interface in &self.others {
-            if let Some(found) = interface.declaration(id) {
-                return Some(found);
-            }
-        }
-        None
-    }
-
-    pub fn header(&self, id: ItemId) -> Option<&Named<PackedFunction>> {
-        if let Some(loaded) = &self.loaded
-            && let Some(found) = loaded.find_header(id)
-        {
-            return Some(found);
-        }
-        for interface in &self.others {
-            if let Some(found) = interface.function(id) {
-                return Some(found);
-            }
-        }
-        None
-    }
-
-    /// The whole of a `const fn`, or of a constant's function.
-    pub fn body(&self, id: ItemId) -> Option<&Named<PackedFunction>> {
-        self.header(id)
-            .filter(|it| !it.item().get().body.is_empty())
-    }
-
-    pub fn is_shared(&self, other: &Imported) -> bool {
-        self.is_shared_with(&other.interfaces)
-    }
-
-    pub fn agrees_on(&self, other: &Imported, id: ItemId) -> bool {
-        let has_same_declaration = match (self.declaration(id), other.declaration(id)) {
-            (Some(a), Some(b)) => a.item().is_same(b.item()),
-            (a, b) => a.is_none() && b.is_none(),
-        };
-        has_same_declaration
-            && match (self.header(id), other.header(id)) {
-                (Some(a), Some(b)) => a.item().is_same(b.item()),
-                (a, b) => a.is_none() && b.is_none(),
-            }
-    }
-
-    /// In order, with all that are keys of `wanted`.
-    pub fn ids_for(&self, wanted: &HashMap<ItemId, ItemId>) -> Vec<ItemId> {
-        match &self.loaded {
-            Some(loaded) if loaded.lacks_all(wanted) => ids_in(&self.others),
-            _ => ids_in(&self.interfaces),
-        }
-    }
-
-    /// Whether each id has one path, here and in the definitions. These have private items, which name
-    /// resolution doesn't see.
-    pub fn has_distinct_ids(&self, definitions: &Definitions) -> bool {
-        // The loaded ones agree with each other, and with the definitions that these started from.
-        if let Some(loaded) = &self.loaded
-            && let Some(ids) = definitions.ids_beyond(&loaded.types)
-        {
-            return agrees_on_paths(loaded, definitions, &ids)
-                && claim_all(&self.others, definitions, Some(loaded));
-        }
-        claim_all(&self.interfaces, definitions, None)
-    }
-
-    /// Whether the definitions give this id to another path.
-    pub fn collides(&self, definitions: &Definitions, id: ItemId) -> bool {
-        let name = match (self.declaration(id), self.header(id)) {
-            (Some(declaration), _) => declaration.name(),
-            (None, Some(header)) => header.name(),
-            (None, None) => return false,
-        };
-        definitions.has_path(id, name.as_str().as_bytes()) == Some(false)
-    }
-
-    fn impls(&self) -> Vec<ItemId> {
-        let mut ids = Vec::new();
-        for interface in &self.interfaces {
-            for declaration in interface.to_unit().declarations() {
-                if let mir::Declaration::Impl(_) = declaration.item().get() {
-                    ids.push(declaration.id());
-                }
-            }
-        }
-        ids
-    }
-}
-
-fn keeps_ids(old: &Layouts, new: &Layouts, all: &Imported) -> bool {
-    let mut ids = Vec::new();
-    old.add_ids(&mut ids);
-    ids.iter().all(|&id| new.has(id) || !all.interfaces.iter().any(|it| it.has(id)))
-}
-
-fn ids_in(interfaces: &[Layouts]) -> Vec<ItemId> {
-    let mut ids = Vec::new();
-    for interface in interfaces {
-        interface.add_ids(&mut ids);
-    }
-    ids
-}
-
-fn agrees_on_paths(loaded: &Loaded, definitions: &Definitions, ids: &[ItemId]) -> bool {
-    for &id in ids {
-        if let Some(name) = loaded.find_name(id)
-            && definitions.has_path(id, name.as_bytes()) == Some(false)
-        {
-            return false;
-        }
-    }
-    true
-}
-
-fn claim_all(interfaces: &[Layouts], definitions: &Definitions, loaded: Option<&Loaded>) -> bool {
-    let mut private = HashMap::new();
-    for interface in interfaces {
-        let are_distinct = match interface {
-            Layouts::Made(it) => {
-                claim_ids(it.declarations(), definitions, loaded, &mut private)
-                    && claim_ids(it.functions(), definitions, loaded, &mut private)
-            }
-            Layouts::Stored(it) => {
-                claim_shelf(it.declarations(), definitions, loaded, &mut private)
-                    && claim_shelf(it.functions(), definitions, loaded, &mut private)
-            }
-        };
-        if !are_distinct {
-            return false;
-        }
-    }
-    true
-}
-
-fn claim_ids<'a, T>(
-    items: &'a [Named<T>],
-    definitions: &Definitions,
-    loaded: Option<&Loaded>,
-    private: &mut HashMap<ItemId, Label<'a>>,
-) -> bool {
-    for item in items {
-        let name = Label::InFile(item.name().as_str().as_bytes());
-        if !claim(item.id(), name, definitions, loaded, private) {
-            return false;
-        }
-    }
-    true
-}
-
-fn claim_shelf<'a, T: Load + Drop + Send + Sync>(
-    items: &'a Shelf<T>,
-    definitions: &Definitions,
-    loaded: Option<&Loaded>,
-    private: &mut HashMap<ItemId, Label<'a>>,
-) -> bool {
-    for index in 0..items.len() {
-        let name = items.label(index);
-        if !claim(items.id(index), name, definitions, loaded, private) {
-            return false;
-        }
-    }
-    true
-}
-
-/// Whether one of the two steps that made it and each other unit has compared their names.
-fn has_met_all(unit: &Arc<StoredUnit>, all: &[(&Interface, &Arc<StoredUnit>)]) -> bool {
-    all.iter().all(|&(_, other)| {
-        Arc::ptr_eq(unit, other) || unit.was_made_from(other) || other.was_made_from(unit)
-    })
-}
-
-/// Whether `std` was made from it.
-fn is_in_std(unit: &StoredUnit, all: &[(&Interface, &Arc<StoredUnit>)]) -> bool {
-    all.iter()
-        .any(|it| it.0.is_std() && it.1.was_made_from(unit))
-}
-
-fn claim_unit<'a>(
-    unit: &'a StoredUnit,
-    interface: &Interface,
-    definitions: &Definitions,
-    private: &mut HashMap<ItemId, Label<'a>>,
-) -> bool {
-    let is_partner = unit.is_partner_of(interface.checksum());
-    claim_beside(
-        unit.declarations(),
-        interface,
-        is_partner,
-        definitions,
-        private,
-    ) && claim_beside(
-        unit.functions(),
-        interface,
-        is_partner,
-        definitions,
-        private,
-    )
-}
-
-/// For definitions that have loaded the interface. It has most of the items, in their order,
-/// and under the same names if one step made both.
-fn claim_beside<'a, T: Load + Drop + Send + Sync>(
-    items: &'a Shelf<T>,
-    interface: &Interface,
-    is_partner: bool,
-    definitions: &Definitions,
-    private: &mut HashMap<ItemId, Label<'a>>,
-) -> bool {
-    let (ids, mut position) = (interface.ids(), 0usize);
-    for index in 0..items.len() {
-        let id = items.id(index);
-        while position < ids.len() && ids[position] < id {
-            position += 1;
-        }
-        let is_distinct = if ids.get(position) == Some(&id) {
-            is_partner || interface.has_path_at(position, items.label(index).as_bytes())
-        } else {
-            claim(id, items.label(index), definitions, None, private)
-        };
-        if !is_distinct {
-            return false;
-        }
-    }
-    true
-}
-
-fn claim<'a>(
-    id: ItemId,
-    name: Label<'a>,
-    definitions: &Definitions,
-    loaded: Option<&Loaded>,
-    private: &mut HashMap<ItemId, Label<'a>>,
-) -> bool {
-    if let Some(has) = definitions.has_path(id, name.as_bytes()) {
-        return has;
-    }
-    if let Some(known) = loaded.and_then(|it| it.find_name(id)) {
-        return known.as_bytes() == name.as_bytes();
-    }
-    match private.get(&id) {
-        Some(earlier) => earlier.as_bytes() == name.as_bytes(),
-        None => private.insert(id, name).is_none(),
-    }
-}
-
-/// A crate whose dependencies start with these needn't load them again.
-#[derive(Clone, Drop)]
-pub struct Loaded {
-    pub(crate) types: resolve::Loaded,
-    layouts: Arc<Vec<Arc<StoredUnit>>>,
-    /// Most look-ups miss, and this makes that one test.
-    marks: Arc<Marks>,
-    id_count: usize,
-}
-
-/// A bit for each value of an id's first 18 bits, which is set if some id starts so.
-#[derive(Drop)]
-struct Marks {
-    words: Vec<u64>,
-    ghost is_whole: { length words ≡ 4096 },
-}
-
-impl Marks {
-    fn new() -> Self {
-        Marks {
-            words: vec![0; 4096],
-        }
-    }
-
-    fn add_all<T: Load + Drop + Send + Sync>(&mut self, items: &Shelf<T>) {
-        for index in 0..items.len() {
-            let (word, bit) = place_of(items.id(index));
-            self.words[word] |= bit;
-        }
-    }
-
-    #[inline]
-    fn may_have(&self, id: ItemId) -> bool {
-        let (word, bit) = place_of(id);
-        self.words[word] & bit != 0
-    }
-}
-
-#[inline]
-fn place_of(id: ItemId) -> (usize, u64)
-    ensures { result.0 < 4096 }
 {
-    let first = id.to_bits() / 0x4000_0000_0000;
-    ((first / 64) as usize, 1 << (first % 64))
-}
-
-impl Loaded {
-    /// It is `None` if they don't fit together, which each crate then reports, or aren't from files.
-    pub fn new(interfaces: &[Interface], codegen_interfaces: &[Layouts]) -> Option<Self> {
-        if interfaces.len() != codegen_interfaces.len() {
-            return None;
-        }
-
-        let mut pairs = Vec::new();
-        for (interface, given) in interfaces.iter().zip(codegen_interfaces.iter()) {
-            let Layouts::Stored(unit) = given else {
-                return None;
-            };
-            pairs.push((interface, unit));
-        }
-        let are_partners = pairs.iter().all(|it| it.1.is_partner_of(it.0.checksum()));
-        let positions = pairs.iter().enumerate();
-        let parts = positions.filter(|it| are_partners && is_in_std(it.1.1, &pairs));
-        let parts: Vec<usize> = parts.map(|it| it.0).collect();
-        let types = resolve::Loaded::with_parts(interfaces, &parts)?;
-
-        let (mut layouts, mut private) = (Vec::new(), HashMap::new());
-        let (mut marks, mut id_count) = (Marks::new(), 0usize);
-        for &(interface, unit) in &pairs {
-            let is_library = interface.is_core() || interface.is_std() || is_in_std(unit, &pairs);
-            if !(is_library && are_partners && has_met_all(unit, &pairs))
-                && !claim_unit(unit, interface, types.definitions(), &mut private)
-            {
-                return None;
-            }
-            layouts.push(unit.clone());
-            marks.add_all(unit.declarations());
-            marks.add_all(unit.functions());
-            id_count = id_count
-                .saturating_add(unit.declarations().len())
-                .saturating_add(unit.functions().len());
-        }
-        Some(Loaded {
-            types,
-            layouts: Arc::new(layouts),
-            marks: Arc::new(marks),
-            id_count,
-        })
-    }
-
-    pub(crate) fn is_shared_with(&self, other: &Loaded) -> bool {
-        Arc::ptr_eq(&self.layouts, &other.layouts)
-    }
-
-    /// What follows its codegen interfaces, if these start with them.
-    pub(crate) fn rest_of<'i>(&self, interfaces: &'i [Layouts]) -> Option<&'i [Layouts]> {
-        let (first, rest) = interfaces.split_at_checked(self.layouts.len())?;
-        let mut pairs = self.layouts.iter().zip(first.iter());
-        pairs
-            .all(|(a, b)| matches!(b, Layouts::Stored(unit) if Arc::ptr_eq(a, unit)))
-            .then_some(rest)
-    }
-
-    pub(crate) fn find_declaration(&self, id: ItemId) -> Option<&Named<PackedDeclaration>> {
-        let (unit, found) = self.shelved_declaration(id)?;
-        unit.load(found)
-    }
-
-    pub(crate) fn find_header(&self, id: ItemId) -> Option<&Named<PackedFunction>> {
-        let (unit, found) = self.shelved_header(id)?;
-        unit.load(found)
-    }
-
-    #[inline]
-    fn shelved_declaration(
-        &self,
-        id: ItemId,
-    ) -> Option<(&StoredUnit, Shelved<'_, Found<PackedDeclaration>>)> {
-        if !self.marks.may_have(id) {
-            return None;
-        }
-        for it in self.layouts.iter() {
-            if let Some(found) = it.declarations().search(id) {
-                return Some((&**it, found));
-            }
-        }
-        None
-    }
-
-    #[inline]
-    fn shelved_header(
-        &self,
-        id: ItemId,
-    ) -> Option<(&StoredUnit, Shelved<'_, Found<PackedFunction>>)> {
-        if !self.marks.may_have(id) {
-            return None;
-        }
-        for it in self.layouts.iter() {
-            if let Some(found) = it.functions().search(id) {
-                return Some((&**it, found));
-            }
-        }
-        None
-    }
-
-    /// Whether it surely has none of the keys. It doesn't look through more of them than it has ids.
-    pub(crate) fn lacks_all(&self, wanted: &HashMap<ItemId, ItemId>) -> bool {
-        wanted.len() <= self.id_count && wanted.keys().all(|id| !self.has(*id))
-    }
-
-    fn has(&self, id: ItemId) -> bool {
-        self.shelved_declaration(id).is_some() || self.shelved_header(id).is_some()
-    }
-
-    /// All that have one id have one name.
-    pub(crate) fn find_name(&self, id: ItemId) -> Option<Label<'_>> {
-        match self.shelved_declaration(id) {
-            Some((_, declaration)) => Some(declaration.label()),
-            None => Some(self.shelved_header(id)?.1.label()),
-        }
-    }
-}
-
-/// What batches' code refers to. It leaves out the crate's own items and the batch's, so all but a few
-/// of these are other crates'.
-#[derive(Drop)]
-pub struct Outside {
-    met: HashMap<ItemId, Met>,
-    /// How many batches came before this one.
-    batch: usize,
-    symbols: Vec<(ItemId, Symbol)>,
-}
-
-#[derive(Clone, Copy)]
-enum Met {
-    InCrate,
-    InBatch(usize),
-    /// With these kinds of symbol.
-    Listed(Kinds),
-}
-
-impl Outside {
-    pub fn new() -> Self {
-        Outside {
-            met: HashMap::new(),
-            batch: 0,
-            symbols: Vec::new(),
-        }
-    }
-
-    /// Those of the next batch. It may leave out what it gave for an earlier one.
-    pub fn of_batch(
-        &mut self,
-        context: &Passes,
-        unit: &Unit,
-        lists: [&[Definition]; 2],
-    ) -> Vec<(ItemId, Symbol)> {
-        self.batch = self.batch.saturating_add(1);
-        for id in unit.ids() {
-            self.met.insert(id, Met::InBatch(self.batch));
-        }
-        // A scope's recipe is no item's.
-        'lists: for definitions in lists {
-            'scopes: for definition in definitions {
-                if let Symbol::Recipe(id) = definition.symbol()
-                    && codegen::is_scope(definition)
-                {
-                    self.met.insert(id, Met::InBatch(self.batch));
-                }
-            }
-        }
-
-        'targets: for definitions in lists {
-            self.add_targets(context, definitions);
-        }
-        std::mem::replace(&mut self.symbols, Vec::new())
-    }
-
-    fn add_targets(&mut self, context: &Passes, definitions: &[Definition]) {
-        'definitions: for definition in definitions {
-            'code: for relocation in definition.contents().relocations() {
-                self.add(context, relocation.target());
-            }
-            'data: for pointer in definition.contents().pointers() {
-                self.add(context, pointer.target());
-            }
-        }
-    }
-
-    /// Only its own function refers to a shortcut.
-    #[inline]
-    fn add(&mut self, context: &Passes, symbol: Symbol) {
-        if let Some(id) = symbol.item()
-            && !matches!(symbol, Symbol::Shortcut(_))
-            && self.is_new(context, id, Kinds::of(symbol))
-        {
-            self.symbols.push((id, symbol));
-        }
-    }
-
-    fn is_new(&mut self, context: &Passes, id: ItemId, kind: Kinds) -> bool {
-        match self.met.get_mut(&id) {
-            Some(Met::InCrate) => false,
-            Some(Met::InBatch(batch)) if *batch == self.batch => false,
-            Some(Met::Listed(listed)) => {
-                let is_new = !listed.meets(kind);
-                *listed = listed.with(kind);
-                is_new
-            }
-            _ => {
-                let is_outside = context.batch_with(id).is_none() || has_linked_body(context, id);
-                let met = if is_outside {
-                    Met::Listed(kind)
-                } else {
-                    Met::InCrate
-                };
-                self.met.insert(id, met);
-                is_outside
-            }
-        }
-    }
-}
-
-fn has_linked_body(context: &Passes, id: ItemId) -> bool {
-    let found = context.scope.definitions.items().find(id);
-    matches!(found, Some(item) if item.is_linked() && !item.is_linked_type())
-}
-
-fn sort_symbols(symbols: &mut Vec<(ItemId, Symbol)>) {
-    symbols.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.key().cmp(&b.1.key())));
-    symbols.dedup();
-}
-
-impl Session {
-    /// The names of the crate's foreign functions and their adapters, which the link defines.
-    pub fn foreign_functions(&self) -> Vec<Name> {
-        let mut names = Vec::new();
-        for item in self.items().added() {
-            if let Some(name) = foreign::symbol(self.items(), item)
-                && self.is_own(item)
-            {
-                names.push(name);
-                names.push(foreign::adapter_name(item.path().as_str()));
-            }
-        }
-        names
-    }
-}
-
-/// `outside` is what the batches' code refers to.
-pub fn imports(
-    session: &mut Session,
-    outside: Vec<(ItemId, Symbol)>,
-    made_up: &MadeUp,
-    used: &Used,
-    pool: &Pool,
-) -> Result<Vec<Declaration>, Errors> {
-    let symbols = foreign_symbols(session, outside, used);
-    session.last_imports.clear();
-    let mut all = declare_foreign(session, symbols, made_up, pool)?;
-    for name in &session.foreign_functions() {
-        all.push(Declaration::foreign(name.as_str()));
-    }
-    Ok(all)
-}
-
-/// The same, but for the symbols with these keys, and for what is in every object of the crate.
-pub fn more_imports(
-    session: &mut Session,
-    mut symbols: Vec<(ItemId, Symbol)>,
-    used: &Used,
-    earlier: &HashSet<u128>,
-    pool: &Pool,
-) -> Result<Vec<Declaration>, Errors> {
-    add_recipes(used, &mut symbols);
-    symbols.retain(|it| !earlier.contains(&it.1.key()));
-    if symbols.is_empty() {
-        return Ok(Vec::new());
-    }
-    sort_symbols(&mut symbols);
-    let made_up = results::made_up(session, pool)?;
-    declare_foreign(session, symbols, &made_up, pool)
-}
-
-fn declare_foreign(
-    session: &mut Session,
-    mut symbols: Vec<(ItemId, Symbol)>,
-    made_up: &MadeUp,
-    pool: &Pool,
-) -> Result<Vec<Declaration>, Errors> {
-    symbols.retain(|it| !made_up.contains_key(&it.0) && !is_a_partners(session, it.0));
-    if matches!(session.passes.mode, Mode::Incremental) {
-        session.last_imports.extend(symbols.iter().map(|it| it.0));
-        session.last_imports.sort_unstable();
-    }
-    // Any cycle is in another crate's types, and that crate reports it.
-    let keys = header_keys(session, &symbols);
-    let _cycle = session.try_build(&keys, pool);
-    check_headers(session, &keys)?;
-    Ok(declare_all(session, &symbols))
-}
-
-fn add_recipes(used: &Used, symbols: &mut Vec<(ItemId, Symbol)>) {
-    for id in &used.declarations {
-        symbols.push((*id, Symbol::Recipe(*id)));
-    }
-}
-
-/// A linked item may be defined by any crate.
-fn is_a_partners(session: &Session, id: ItemId) -> bool {
-    let (partners, imported) = (&session.given.partners, &session.imported);
-    if partners.is_empty() {
-        return false;
-    }
-    if let Some(item) = session.items().find(id) {
-        return !item.is_linked() && partners.contains(&ItemId::root(item.krate()));
-    }
-    let name = match (imported.declaration(id), imported.header(id)) {
-        (Some(declaration), _) => declaration.name(),
-        (None, Some(header)) => header.name(),
-        (None, None) => return false,
-    };
-    matches!(name.as_str().split_once("::"), Some((krate, _)) if partners.contains(&ItemId::root(krate)))
-}
-
-/// No relocation shows which layouts the code relies on, so this adds every type that it may. It adds
-/// every impl too, since MIR relies on some without naming them, as in a call through a table.
-fn foreign_symbols(
-    session: &Session,
-    mut symbols: Vec<(ItemId, Symbol)>,
-    used: &Used,
-) -> Vec<(ItemId, Symbol)> {
-    add_recipes(used, &mut symbols);
-    if !session.given.omits_unused_impls {
-        for id in session.imported.impls() {
-            symbols.push((id, Symbol::Recipe(id)));
-        }
-    }
-    sort_symbols(&mut symbols);
-    symbols
-}
-
-fn header_keys(session: &Session, symbols: &[(ItemId, Symbol)]) -> Vec<Key>
-    ensures { All IsOfAnItem result }
 {
-    let imported = &session.imported;
-    let (mut keys, mut last) = (Vec::new(), None);
-    for (id, _) in symbols {
-        if last != Some(*id) && imported.declaration(*id).is_none() {
-            keys.push(Key::Header(*id));
-        }
-        last = Some(*id);
-    }
-    keys
 }
-
-/// The linker reports a symbol that this leaves out. An item's symbols are next to each other, and
-/// share a name and an interface.
-fn declare_all(session: &Session, symbols: &[(ItemId, Symbol)]) -> Vec<Declaration> {
-    let imported = &session.imported;
-    let mut imports: Vec<Declaration> = Vec::with_capacity(symbols.len());
-    for (id, symbol) in symbols {
-        if let Some(last) = imports.last()
-            && last.symbol().item() == Some(*id)
-        {
-            let another = last.with_symbol(*symbol);
-            imports.push(another);
-        } else if let Some(declaration) = imported.declaration(*id) {
-            imports.push(codegen::declare(*symbol, declaration));
-        } else if let Some(header) = session.header(*id) {
-            imports.push(header.declare(*symbol));
-        }
-    }
-    imports
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

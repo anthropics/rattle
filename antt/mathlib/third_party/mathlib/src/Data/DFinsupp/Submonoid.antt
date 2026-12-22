@@ -1,177 +1,177 @@
--- Copyright (c) 2018 Kenny Lau. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Kenny Lau
--- Modified by Anthropic, 2026-12-13
---
--- # `DFinsupp` and submonoids
---
--- This file mainly concerns the interaction between submonoids and products/sums of `DFinsupp`s.
---
--- ## Main results
---
--- * `AddSubmonoid.mem-i_sup_iff_exists_DFinsupp`: elements of the supremum of additive commutative
---   monoids can be given by taking finite sums of elements of each monoid.
--- * `AddSubmonoid.mem-bsupr_iff_exists_DFinsupp`: elements of the supremum of additive commutative
---   monoids can be given by taking finite sums of elements of each monoid.
 
-from mathlib.Algebra.Group.Hom.Defs use
+
+
+
+
+
+
+
+
+                      unfold subtype DFunLike.coe in SetLike.coe-mem (⟦ DFinsupp.filter p v ⟧ c))
+                    rw (i_sup-pos hp)
+                  (λ hp.
+                  DFinsupp.filter-single-pos {β = λ i'. ↥ (S i')} i (y, hy) hi,
+                  DFinsupp.sum_add_hom-single)
+                  λ hn. absurd (hc (DFinsupp.filter_apply_neg v hn)))))
+                (DFinsupp.filter_add_monoid_hom (λ i. ↥ (S i)) p))
+                (DFinsupp.sum_add_hom λ (i : ι). subtype (S i))
+                by_em (El (p c))
+                unfold subtype DFunLike.coe in refl) ∣₁))
+              (DFinsupp.sum_add_hom λ (i : ι). subtype (S i))
+              (dfinsupp_sum_add_hom-mem (⨆ S) v _ λ c _. le-i_sup S c ⬝ _ ⬝ Subtype.prop (⟦ v ⟧ c)))
+              (dfinsupp_sum_add_hom-mem _ (DFinsupp.filter p v) _ λ c hc. mem-i_sup_of_mem c (
+              (Π₀ λ (i : ι). ↥ (S i))
+              (∣ (DFinsupp.single i (Subtype.mk y hy), DFinsupp.sum_add_hom-single _ i _) ∣₁))
+              AddMonoidHom.comp
+              rw (AddMonoidHom.comp_apply, DFinsupp.filter_add_monoid_hom_apply,
+            AddMonoidHom.mem-mrange.1
+            rw (← e)
+            rw (← hv, AddMonoidHom.comp_apply, DFinsupp.filter_add_monoid_hom_apply)
+            ∣ (DFinsupp.single i (y, hy),
+            ⟦ DFinsupp.sum_add_hom (λ (i : ι). subtype (S i)) ⟧ (DFinsupp.filter p f) ≡ x
+            ⟦ DFinsupp.sum_add_hom (λ (i : ι). subtype (S i)) ⟧ f ≡ x
+          (i_sup-le {α = AddSubmonoid γ} λ i. in_all₂ λ y hy.
+          (i_sup₂-le {α = AddSubmonoid γ} λ i hi. in_all₂ λ y hy. AddMonoidHom.mem-mrange.1 (
+          (in_all₂ λ x hx. obtain (AddMonoidHom.mem-mrange.0 hx) λ v e.
+          (in_all₂ λ x hx. obtain (AddMonoidHom.mem-mrange.0 hx) λ v hv.
+          AddMonoidHom.mem-mrange
+          AddMonoidHom.mem-mrange
+          let e = DFinsupp.sum_add_hom_apply (λ i. subtype (S i)) f in (λ h. sym e ∙ h, λ h. e ∙ h))
+          ↔ ∃ λ (f : Π₀ λ (i : ι). ↥ (S i)).
+          ↔ ∃ λ (f : Π₀ λ (i : ι). ↥ (S i)).
+          ≡ AddMonoidHom.mrange
+          ≡ AddMonoidHom.mrange (Π₀ λ (i : ι). ↥ (S i)) (
+        (dfinsupp_sum-mem ⦃inst = λ i x. Classical.prop_decidable (x ≢ᵖ 𝟘)⦄ s f (λ i. ⟦ g i ⟧) h)
+        (p : ι → Ω) ⦃mγ : AddCommMonoid γ⦄ ⦃dp : DecidablePred p⦄ (S : ι → AddSubmonoid γ)
+        (p : ι → Ω) ⦃mγ : AddCommMonoid γ⦄ ⦃dp : DecidablePred p⦄ (S : ι → AddSubmonoid γ) (x : γ)
+        Iff.trans (SetLike.ext_iff.0 (bsupr-eq-mrange-dfinsupp_sum_add_hom p S) x)
+        Iff.trans (SetLike.ext_iff.0 (i_sup-eq-mrange-dfinsupp_sum_add_hom S) x)
+        le_antisymm
+        le_antisymm
+        → x ∈ ⨆ (λ (i : ι). ⨆ λ (_ : El (p i)). S i)
+        → x ∈ ⨆ S
+        → x ∈ ⨆ S ↔ ∃ λ (f : Π₀ λ (i : ι). ↥ (S i)). DFinsupp.sum f (λ _ xi. xi.0) ≡ x
+        → ⨆ (λ (i : ι). ⨆ λ (_ : El (p i)). S i)
+        → ⨆ S
+        ∃_congr λ f.
+        ⦃inst : (i : ι) (x : ↥ (S i)) → Decidable (x ≢ᵖ 𝟘)⦄ (x : γ)
+        ⦃mγ : AddCommMonoid γ⦄ (S : ι → AddSubmonoid γ)
+      (g : (i : ι) → β i →+ γ) (h : (c : ι) → ⟦ f ⟧ c ≢ 𝟘 → ⟦ g c ⟧ (⟦ f ⟧ c) ∈ s)
+      (h : (c : ι) → ⟦ f ⟧ c ≢ 𝟘 → g c (⟦ f ⟧ c) ∈ s)
+      (h : (c : ι) → ⟦ f ⟧ c ≢ 𝟘 → g c (⟦ f ⟧ c) ∈ s)
+      filter-single-pos, filter_add_monoid_hom_apply, filter_apply_neg, mem-support_iff, single
+      rw (DFinsupp.sum_add_hom_apply ⦃inst = λ i x. Classical.prop_decidable (x ≢ᵖ 𝟘)⦄ g f)
+      sum_add_hom, sum_add_hom-single, sum_add_hom_apply
+      → DFinsupp.prod f g ∈ s
+      → DFinsupp.sum f g ∈ s
+      → ⟦ DFinsupp.sum_add_hom g ⟧ f ∈ s
+      ⦃asSγ : AddSubmonoidClass S γ⦄ (s : S) (f : Π₀ β) (g : (i : ι) → β i → γ)
+      ⦃azβ : (i : ι) → AddZeroClass (β i)⦄ ⦃mγ : AddCommMonoid γ⦄ {S : Type ν} ⦃cS : Coded S⦄
+      ⦃mγ : AddCommMonoid γ⦄ {S : Type ν} ⦃cS : Coded S⦄ ⦃slSγ : SetLike S γ⦄
+      ⦃mγ : CommMonoid γ⦄ {S : Type ν} ⦃cS : Coded S⦄ ⦃slSγ : SetLike S γ⦄
+      ⦃slSγ : SetLike S γ⦄ ⦃asSγ : AddSubmonoidClass S γ⦄ (s : S) (f : Π₀ β)
+      ⦃subSγ : SubmonoidClass S γ⦄ (s : S) (f : Π₀ β) (g : (i : ι) → β i → γ)
+      ⦃zeroβ : (i : ι) → Zero (β i)⦄ ⦃inst : (i : ι) (x : β i) → Decidable (x ≢ᵖ 𝟘)⦄
+      ⦃zeroβ : (i : ι) → Zero (β i)⦄ ⦃inst : (i : ι) (x : β i) → Decidable (x ≢ᵖ 𝟘)⦄
+    -- `DFinsupp.sum_add_hom` composed with `DFinsupp.filter_add_monoid_hom`; that is, every element
+    -- `DFinsupp.sum_add_hom`; that is, every element in the supremum can be produced from taking a
+    -- A variant of `mem-i_sup_iff_exists_DFinsupp` with the RHS fully unfolded.
+    -- finite number of non-zero elements of `S i`, mapping them into `γ` by the inclusion, and
+    -- in the bounded supremum can be produced from taking a finite number of non-zero elements from
+    -- summing them.
+    -- the `S i` that satisfy `p i`, mapping them into `γ` by the inclusion, and summing them.
+    -- The bounded supremum of a family of commutative additive submonoids is equal to the range of
+    -- The supremum of a family of commutative additive submonoids is equal to the range of
+    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
     AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
     AddMonoidHom-fun_like-coe, ◌→+◌
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass, AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_monoid,
-    Monoid-to_mul_one_class
-from mathlib.Algebra.Group.Submonoid.Basic use AddSubmonoid-complete_lattice
-from mathlib.Algebra.Group.Submonoid.BigOperators use prod-mem, sum-mem
-from mathlib.Algebra.Group.Submonoid.Defs use
     AddSubmonoid, AddSubmonoid-add_submonoid_class, AddSubmonoid-coded, AddSubmonoid-partial_order,
     AddSubmonoid-set_like, AddSubmonoid-set_like-sort, AddSubmonoid-to_add_zero_class,
     AddSubmonoidClass, SubmonoidClass
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SetLike.Basic use SetLike, SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Classical.Classical
-from mathlib.Core.Prelude use Decidable, DecidableEq, DecidablePred
-from mathlib.Data.DFinsupp.Defs use
-    DFinsupp-add_zero_class, DFinsupp-coded, DFinsupp-dfun_like-coe, Π₀◌
-from mathlib.Order.CompleteLattice.Basic use i_sup-le, i_sup-pos, i_sup₂-le, le-i_sup
-from mathlib.Order.CompleteLattice.Defs use
+    AddZeroClass, AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_monoid,
+    bsupr-eq-mrange-dfinsupp_sum_add_hom p S =
+    Coded, El, El-coded, El-mere, Zero, by_em, obtain, refl, sym, Σ_coded, Ω, ∃, ∃_congr, 𝟘, ↥◌,
     CompleteLattice-to_complete_semilattice_sup, CompleteSemilatticeSup-to_order_sup_set
-from mathlib.Order.ConditionallyCompleteLattice.Basic use
     CompleteLattice-to_conditionally_complete_lattice
-from mathlib.Order.ConditionallyCompleteLattice.Defs use
     ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup
-from mathlib.Order.ConditionallyCompletePartialOrder.Defs use
     ConditionallyCompletePartialOrderSup-to_sup_set
+    DFinsupp-add_zero_class, DFinsupp-coded, DFinsupp-dfun_like-coe, Π₀◌
+    i_sup-eq-mrange-dfinsupp_sum_add_hom ⦃mγ⦄ S =
+    mem-bsupr_iff_exists_DFinsupp p S x =
+    mem-i_sup_iff_exists_DFinsupp S x =
+    mem-i_sup_iff_exists_DFinsupp' S x = Iff.trans (mem-i_sup_iff_exists_DFinsupp S x) (
+    Monoid-to_mul_one_class
+    pub bsupr-eq-mrange-dfinsupp_sum_add_hom :
+    pub i_sup-eq-mrange-dfinsupp_sum_add_hom : ⦃mγ : AddCommMonoid γ⦄ (S : ι → AddSubmonoid γ)
+    pub mem-bsupr_iff_exists_DFinsupp :
+    pub mem-i_sup_iff_exists_DFinsupp : ⦃mγ : AddCommMonoid γ⦄ (S : ι → AddSubmonoid γ) (x : γ)
+    pub mem-i_sup_iff_exists_DFinsupp' :
+    unfolding DFinsupp.filter DFinsupp.filter_add_monoid_hom DFunLike.coe
+    unfolding subtype DFunLike.coe
+    unfolding subtype DFunLike.coe ◌≤ᵖ◌
+    unfolding ◌≤ᵖ◌
+    ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
+    ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃dι : DecidableEq ι⦄ where
+  dfinsupp_prod-mem s f g h = grind (DFinsupp.mem-support_iff, prod-mem)
+  dfinsupp_sum-mem s f g h = grind (DFinsupp.mem-support_iff, sum-mem)
+  dfinsupp_sum_add_hom-mem s f g h =
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ ⦃dι : DecidableEq ι⦄ where
+  pub dfinsupp_prod-mem {ν} :
+  pub dfinsupp_sum-mem {ν} :
+  pub dfinsupp_sum_add_hom-mem {ν} :
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use comp, comp_apply
+  pub from mathlib.Algebra.Group.Submonoid.Membership.AddSubmonoid use mem-i_sup_of_mem
+  pub from mathlib.Algebra.Group.Submonoid.Operations.AddMonoidHom use mem-mrange, mrange
+  pub from mathlib.Core.Prelude.Subtype use mk
+  pub from mathlib.Data.DFinsupp.BigOperators.DFinsupp use
+  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use
+  pub from mathlib.Data.Subtype.Subtype use prop
+  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use subtype
+  unfoldable pub from mathlib.Data.DFinsupp.BigOperators.DFinsupp use prod, sum
+  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use filter, filter_add_monoid_hom
+  unfolding DFinsupp.prod
+  unfolding DFinsupp.sum
+--
+--
+--
+--
+--   monoids can be given by taking finite sums of elements of each monoid.
+--   monoids can be given by taking finite sums of elements of each monoid.
+-- # `DFinsupp` and submonoids
+-- ## Main results
+-- * `AddSubmonoid.mem-bsupr_iff_exists_DFinsupp`: elements of the supremum of additive commutative
+-- * `AddSubmonoid.mem-i_sup_iff_exists_DFinsupp`: elements of the supremum of additive commutative
+-- Authors: Johannes Hölzl, Kenny Lau
+-- Copyright (c) 2018 Kenny Lau. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file mainly concerns the interaction between submonoids and products/sums of `DFinsupp`s.
+from mathlib.Algebra.Group.Hom.Defs use
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Submonoid.Basic use AddSubmonoid-complete_lattice
+from mathlib.Algebra.Group.Submonoid.BigOperators use prod-mem, sum-mem
+from mathlib.Algebra.Group.Submonoid.Defs use
+from mathlib.Base.Steps use in_all₂
+from mathlib.Basic.SetLike.Basic use SetLike, SetLike-has_membership
+from mathlib.Core.Prelude use Decidable, DecidableEq, DecidablePred
+from mathlib.Data.DFinsupp.Defs use
+from mathlib.Order.CompleteLattice.Basic use i_sup-le, i_sup-pos, i_sup₂-le, le-i_sup
+from mathlib.Order.CompleteLattice.Defs use
+from mathlib.Order.ConditionallyCompleteLattice.Basic use
+from mathlib.Order.ConditionallyCompleteLattice.Defs use
+from mathlib.Order.ConditionallyCompletePartialOrder.Defs use
 from mathlib.Order.Defs.PartialOrder use PartialOrder-to_preorder, Preorder-to_le, le_antisymm
 from mathlib.Order.SetNotation use ⨆◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-mere, Zero, by_em, obtain, refl, sym, Σ_coded, Ω, ∃, ∃_congr, 𝟘, ↥◌,
-    ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧
 from std.Logic use ◌≢◌
-use std.Logic.Iff
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use comp, comp_apply
-  pub from mathlib.Algebra.Group.Submonoid.Operations.AddMonoidHom use mem-mrange, mrange
-pub mod AddSubmonoid where
-  pub from mathlib.Algebra.Group.Submonoid.Membership.AddSubmonoid use mem-i_sup_of_mem
-  unfoldable pub from mathlib.Algebra.Group.Submonoid.Defs.AddSubmonoid use subtype
-mod DFinsupp where
-  pub from mathlib.Data.DFinsupp.BigOperators.DFinsupp use
-      sum_add_hom, sum_add_hom-single, sum_add_hom_apply
-  pub from mathlib.Data.DFinsupp.Defs.DFinsupp use
-      filter-single-pos, filter_add_monoid_hom_apply, filter_apply_neg, mem-support_iff, single
-  unfoldable pub from mathlib.Data.DFinsupp.BigOperators.DFinsupp use prod, sum
-  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use filter, filter_add_monoid_hom
-mod Subtype where
-  pub from mathlib.Core.Prelude.Subtype use mk
-  pub from mathlib.Data.Subtype.Subtype use prop
-
 mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ {β : ι → Type μ}
-    ⦃cβ : (a : ι) → Coded (β a)⦄ ⦃dι : DecidableEq ι⦄ where
-  pub dfinsupp_sum-mem {ν} :
-      ⦃zeroβ : (i : ι) → Zero (β i)⦄ ⦃inst : (i : ι) (x : β i) → Decidable (x ≢ᵖ 𝟘)⦄
-      ⦃mγ : AddCommMonoid γ⦄ {S : Type ν} ⦃cS : Coded S⦄ ⦃slSγ : SetLike S γ⦄
-      ⦃asSγ : AddSubmonoidClass S γ⦄ (s : S) (f : Π₀ β) (g : (i : ι) → β i → γ)
-      (h : (c : ι) → ⟦ f ⟧ c ≢ 𝟘 → g c (⟦ f ⟧ c) ∈ s)
-      → DFinsupp.sum f g ∈ s
-  unfolding DFinsupp.sum
-  dfinsupp_sum-mem s f g h = grind (DFinsupp.mem-support_iff, sum-mem)
-
-  pub dfinsupp_prod-mem {ν} :
-      ⦃zeroβ : (i : ι) → Zero (β i)⦄ ⦃inst : (i : ι) (x : β i) → Decidable (x ≢ᵖ 𝟘)⦄
-      ⦃mγ : CommMonoid γ⦄ {S : Type ν} ⦃cS : Coded S⦄ ⦃slSγ : SetLike S γ⦄
-      ⦃subSγ : SubmonoidClass S γ⦄ (s : S) (f : Π₀ β) (g : (i : ι) → β i → γ)
-      (h : (c : ι) → ⟦ f ⟧ c ≢ 𝟘 → g c (⟦ f ⟧ c) ∈ s)
-      → DFinsupp.prod f g ∈ s
-  unfolding DFinsupp.prod
-  dfinsupp_prod-mem s f g h = grind (DFinsupp.mem-support_iff, prod-mem)
-
-  pub dfinsupp_sum_add_hom-mem {ν} :
-      ⦃azβ : (i : ι) → AddZeroClass (β i)⦄ ⦃mγ : AddCommMonoid γ⦄ {S : Type ν} ⦃cS : Coded S⦄
-      ⦃slSγ : SetLike S γ⦄ ⦃asSγ : AddSubmonoidClass S γ⦄ (s : S) (f : Π₀ β)
-      (g : (i : ι) → β i →+ γ) (h : (c : ι) → ⟦ f ⟧ c ≢ 𝟘 → ⟦ g c ⟧ (⟦ f ⟧ c) ∈ s)
-      → ⟦ DFinsupp.sum_add_hom g ⟧ f ∈ s
-  dfinsupp_sum_add_hom-mem s f g h =
-      rw (DFinsupp.sum_add_hom_apply ⦃inst = λ i x. Classical.prop_decidable (x ≢ᵖ 𝟘)⦄ g f)
-        (dfinsupp_sum-mem ⦃inst = λ i x. Classical.prop_decidable (x ≢ᵖ 𝟘)⦄ s f (λ i. ⟦ g i ⟧) h)
-
+mod AddMonoidHom where
+mod DFinsupp where
+mod Subtype where
 pub mod AddSubmonoid where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {γ : Type κ} ⦃cγ : Coded γ⦄ ⦃dι : DecidableEq ι⦄ where
-    -- The supremum of a family of commutative additive submonoids is equal to the range of
-    -- `DFinsupp.sum_add_hom`; that is, every element in the supremum can be produced from taking a
-    -- finite number of non-zero elements of `S i`, mapping them into `γ` by the inclusion, and
-    -- summing them.
-    pub i_sup-eq-mrange-dfinsupp_sum_add_hom : ⦃mγ : AddCommMonoid γ⦄ (S : ι → AddSubmonoid γ)
-        → ⨆ S
-          ≡ AddMonoidHom.mrange
-              (Π₀ λ (i : ι). ↥ (S i))
-              (DFinsupp.sum_add_hom λ (i : ι). subtype (S i))
-    unfolding subtype DFunLike.coe ◌≤ᵖ◌
-    i_sup-eq-mrange-dfinsupp_sum_add_hom ⦃mγ⦄ S =
-        le_antisymm
-          (i_sup-le {α = AddSubmonoid γ} λ i. in_all₂ λ y hy.
-            AddMonoidHom.mem-mrange.1
-              (∣ (DFinsupp.single i (Subtype.mk y hy), DFinsupp.sum_add_hom-single _ i _) ∣₁))
-          (in_all₂ λ x hx. obtain (AddMonoidHom.mem-mrange.0 hx) λ v e.
-            rw (← e)
-              (dfinsupp_sum_add_hom-mem (⨆ S) v _ λ c _. le-i_sup S c ⬝ _ ⬝ Subtype.prop (⟦ v ⟧ c)))
-
-    -- The bounded supremum of a family of commutative additive submonoids is equal to the range of
-    -- `DFinsupp.sum_add_hom` composed with `DFinsupp.filter_add_monoid_hom`; that is, every element
-    -- in the bounded supremum can be produced from taking a finite number of non-zero elements from
-    -- the `S i` that satisfy `p i`, mapping them into `γ` by the inclusion, and summing them.
-    pub bsupr-eq-mrange-dfinsupp_sum_add_hom :
-        (p : ι → Ω) ⦃mγ : AddCommMonoid γ⦄ ⦃dp : DecidablePred p⦄ (S : ι → AddSubmonoid γ)
-        → ⨆ (λ (i : ι). ⨆ λ (_ : El (p i)). S i)
-          ≡ AddMonoidHom.mrange (Π₀ λ (i : ι). ↥ (S i)) (
-              AddMonoidHom.comp
-                (DFinsupp.sum_add_hom λ (i : ι). subtype (S i))
-                (DFinsupp.filter_add_monoid_hom (λ i. ↥ (S i)) p))
-    unfolding ◌≤ᵖ◌
-    bsupr-eq-mrange-dfinsupp_sum_add_hom p S =
-        le_antisymm
-          (i_sup₂-le {α = AddSubmonoid γ} λ i hi. in_all₂ λ y hy. AddMonoidHom.mem-mrange.1 (
-            ∣ (DFinsupp.single i (y, hy),
-              rw (AddMonoidHom.comp_apply, DFinsupp.filter_add_monoid_hom_apply,
-                  DFinsupp.filter-single-pos {β = λ i'. ↥ (S i')} i (y, hy) hi,
-                  DFinsupp.sum_add_hom-single)
-                unfold subtype DFunLike.coe in refl) ∣₁))
-          (in_all₂ λ x hx. obtain (AddMonoidHom.mem-mrange.0 hx) λ v hv.
-            rw (← hv, AddMonoidHom.comp_apply, DFinsupp.filter_add_monoid_hom_apply)
-              (dfinsupp_sum_add_hom-mem _ (DFinsupp.filter p v) _ λ c hc. mem-i_sup_of_mem c (
-                by_em (El (p c))
-                  (λ hp.
-                    rw (i_sup-pos hp)
-                      unfold subtype DFunLike.coe in SetLike.coe-mem (⟦ DFinsupp.filter p v ⟧ c))
-                  λ hn. absurd (hc (DFinsupp.filter_apply_neg v hn)))))
-
-    pub mem-i_sup_iff_exists_DFinsupp : ⦃mγ : AddCommMonoid γ⦄ (S : ι → AddSubmonoid γ) (x : γ)
-        → x ∈ ⨆ S
-          ↔ ∃ λ (f : Π₀ λ (i : ι). ↥ (S i)).
-            ⟦ DFinsupp.sum_add_hom (λ (i : ι). subtype (S i)) ⟧ f ≡ x
-    mem-i_sup_iff_exists_DFinsupp S x =
-        Iff.trans (SetLike.ext_iff.0 (i_sup-eq-mrange-dfinsupp_sum_add_hom S) x)
-          AddMonoidHom.mem-mrange
-
-    -- A variant of `mem-i_sup_iff_exists_DFinsupp` with the RHS fully unfolded.
-    pub mem-i_sup_iff_exists_DFinsupp' :
-        ⦃mγ : AddCommMonoid γ⦄ (S : ι → AddSubmonoid γ)
-        ⦃inst : (i : ι) (x : ↥ (S i)) → Decidable (x ≢ᵖ 𝟘)⦄ (x : γ)
-        → x ∈ ⨆ S ↔ ∃ λ (f : Π₀ λ (i : ι). ↥ (S i)). DFinsupp.sum f (λ _ xi. xi.0) ≡ x
-    unfolding subtype DFunLike.coe
-    mem-i_sup_iff_exists_DFinsupp' S x = Iff.trans (mem-i_sup_iff_exists_DFinsupp S x) (
-        ∃_congr λ f.
-          let e = DFinsupp.sum_add_hom_apply (λ i. subtype (S i)) f in (λ h. sym e ∙ h, λ h. e ∙ h))
-
-    pub mem-bsupr_iff_exists_DFinsupp :
-        (p : ι → Ω) ⦃mγ : AddCommMonoid γ⦄ ⦃dp : DecidablePred p⦄ (S : ι → AddSubmonoid γ) (x : γ)
-        → x ∈ ⨆ (λ (i : ι). ⨆ λ (_ : El (p i)). S i)
-          ↔ ∃ λ (f : Π₀ λ (i : ι). ↥ (S i)).
-            ⟦ DFinsupp.sum_add_hom (λ (i : ι). subtype (S i)) ⟧ (DFinsupp.filter p f) ≡ x
-    unfolding DFinsupp.filter DFinsupp.filter_add_monoid_hom DFunLike.coe
-    mem-bsupr_iff_exists_DFinsupp p S x =
-        Iff.trans (SetLike.ext_iff.0 (bsupr-eq-mrange-dfinsupp_sum_add_hom p S) x)
-          AddMonoidHom.mem-mrange
+pub mod AddSubmonoid where
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Classical.Classical
+use std.Logic.Iff

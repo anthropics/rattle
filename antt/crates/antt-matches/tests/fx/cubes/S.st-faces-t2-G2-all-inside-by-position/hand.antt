@@ -1,18 +1,16 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from Prelude use ℕ, zero, suc, S¹, base, loop, T², pt, p, q, surf, DT, e0, e1, W
 
-abbrev pub g2·hand : (x y : S¹) → DT (W x y) → ℕ
-g2·hand x y e = (elim x as (λ x'. (y' : S¹) → DT (W x' y') → ℕ)
-  [ base ↦ λ y'. elim y' as (λ y''. DT (W base y'') → ℕ)
+
+       [ base ↦ λ e'. elim e' as (λ _. ℕ) [ e0 ↦ zero | e1 ↦ suc zero ]
        [ base ↦ λ e'. elim e' as (λ _. ℕ) [ e0 ↦ zero | e1 ↦ suc zero ]
        | loop j ↦ λ e'. elim e' as (λ _. ℕ) [ e0 ↦ zero | e1 ↦ suc zero ] ]
-  | loop i ↦ λ y'. elim y' as (λ y''. DT (W (loop i) y'') → ℕ)
-       [ base ↦ λ e'. elim e' as (λ _. ℕ) [ e0 ↦ zero | e1 ↦ suc zero ]
        | loop j ↦ λ e'. elim e' as (λ _. ℕ) [ e0 ↦ zero | e1 ↦ suc zero ] ] ]) y e
-
+  [ base ↦ λ y'. elim y' as (λ y''. DT (W base y'') → ℕ)
+  | loop i ↦ λ y'. elim y' as (λ y''. DT (W (loop i) y'') → ℕ)
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
 -- the clauses, stated of the hand-written term
+abbrev pub g2·hand : (x y : S¹) → DT (W x y) → ℕ
 cl-1 : Id ℕ (g2·hand base base e0) zero
 cl-1 = refl
 cl-2 : Id ℕ (g2·hand base base e1) (suc zero)
@@ -29,3 +27,5 @@ cl-7 : (i : 𝕀) (j : 𝕀) → Id ℕ (g2·hand (loop i) (loop j) e0) zero
 cl-7 i j = refl
 cl-8 : (i : 𝕀) (j : 𝕀) → Id ℕ (g2·hand (loop i) (loop j) e1) (suc zero)
 cl-8 i j = refl
+from Prelude use ℕ, zero, suc, S¹, base, loop, T², pt, p, q, surf, DT, e0, e1, W
+g2·hand x y e = (elim x as (λ x'. (y' : S¹) → DT (W x' y') → ℕ)

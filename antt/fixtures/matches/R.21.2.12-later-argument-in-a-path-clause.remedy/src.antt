@@ -1,12 +1,12 @@
+
+
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from fx.Prelude use Bool, true, false, Susp, north, south, merid
-
 abbrev pub g : Bool → Susp Bool → Bool
-g true north = true
-g true south = true
-g true (merid a j) = true
+from fx.Prelude use Bool, true, false, Susp, north, south, merid
+g false (merid a j) = false
 g false north = false
 g false south = false
-g false (merid a j) = false
+g true (merid a j) = true
+g true north = true
+g true south = true

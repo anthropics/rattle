@@ -1,16 +1,89 @@
+
+
+
+
+
+
+
+
+
+
+
+                each = subst (λ (mark : Name → Mark). FollowsEach mark rules) has.1.0 each;
+              (record {
+              (without_permissions (guarantee ⦃R = R⦄ ⦃M = S.machine⦄))
+              has.0.lower.0 given (has.0.lower.1, tt);
+              S.machine.system_calls
+              })
+            proof resources setting
+            × Unit {𝓁 + 1}
+          → (runtime : HasRuntime ⦃R = R⦄ ⦃S = S⦄)
+          → Following ⦃R = R⦄ ⦃S = S⦄ rules
+          → IsHosted S.declarations
+          → Requires S.declarations runtime.globals.globals
+          → Seeing ⦃R = R⦄ ⦃S = S⦄ uses (ToProve ⦃R = R⦄ ⦃S = S⦄ c))
+        add_emp ⨾ mono (add_emp ⨾ mono (give₁ (alike pre takes)) (give₁ (alike post gives))) itself
+        assumptions = assumptions;
+        let alike = alike_by rules each in
+        marks = some S.mark;
+        met = (record { lower = (os, met) }, (refl, tt));
+        relied_on = tt;
+        Requires = λ D globals g calls. Lift {0, 𝓁 + 1} (IsHosted D × Requires D globals g calls);
+        runtime = record runtime { globals = G };
+        sees = sees;
+        theorem = crate_theorem c assumptions λ resources setting given has.
+        → mean P ⊢ mean_on home P
+        → Q ⊢ mean (fsent pre post) ∗ Q
+        → Threadless (known_by_rules rules each) P
+        → Threadless (known_by_rules rules each) post
+        → Threadless (known_by_rules rules each) pre
+      let assumptions = record (using_only uses) {
+      record {
+      }
+      } in
+      → ((R : Resources) (S : Setting ⦃R = R⦄)
+      → ((v : Value) → Threadless K (C.kept v))
+      → ((v : Value) → Threadless K (C.passed v))
+      → (c : Concrete) (p : Pointer) (start : View) (all : List Message)
+      → (Requires : Requirement) (G : HasGlobals)
+      → (state : Option Message) → Threadless K (flatch_state l P state)
+      → FollowsEach S.mark rules
+      → IsHosted S.declarations
+      → Linkable c
+      → Requires S.declarations G.globals (without_permissions guarantee) S.machine.system_calls
+      → SeesEach uses
+      → Threadless K (fmessages c p C start false all)
+      → Threadless K P
+    -- What `join` asks of its first closure.
+    Linkable, Seeing, SeesEach, crate_theorem, using_only, without_permissions
+    pub each : FollowsEach S.mark rules
+    pub sending : {Q : Assertion} (pre post : Formula)
+    pub sent_to : (home : Home) (P : Formula)
+    sending pre post takes gives =
+    sent_to home P it = between_homes P (alike_by rules each P it) S.home home
+  -- For a formula that names no type.
+  abbrev pub no_rules : Known []
+  hosted_following rules each os Requires G met sees proof runtime =
+  in_cargo C passed kept c p start all = in_messages c p C.passed C.kept start false all passed kept
+  in_latch _ _ _ none = hlevel by_shape
+  in_latch _ _ it (some _) = hlevel (by_shape, it)
+  mod _ (rules : Rules) (each : FollowsEach S.mark rules) where
+  no_rules = known_by_rules [] tt
+  pub hosted_following : (rules : Rules)
+  pub in_cargo : (C : Cargo)
+  pub in_latch : (l : Latch) (P : Formula)
+  pub record Following (rules : Rules) : Type (𝓁 + 1) where
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What these tests hand from one thread to another.
-
-mod Sent {𝓁} where
+abbrev pub lock_impls : List Earned
+abbrev pub lock_rules : Rules
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
 from RattleContracts.Contract {𝓁} use between_homes
 from RattleContracts.Crate {𝓁} use Crate, Exports
 from RattleContracts.Proofs.Exports {𝓁} use ToProve
 from RattleContracts.Proofs.Marking {𝓁} use alike_by, known_by_rules
 from RattleContracts.Theorem {𝓁} use
-    Linkable, Seeing, SeesEach, crate_theorem, using_only, without_permissions
 from RattleContractsTests.Memory.Heap.Impls {𝓁} use leveled_impls
 from RattleContractsTests.Support.Hosted {𝓁} use IsHosted, Requirement
 from RattleContractsTests.Support.Impls {𝓁} use Earned, rules_with
@@ -39,82 +112,9 @@ from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use Lift
 from std.Option use Option, none, some
 from std.Path use refl, subst
-
-mod _ {relied_on : Rules} {K : Known relied_on} ⦃D : Declarations⦄ where
-  pub in_cargo : (C : Cargo)
-      → ((v : Value) → Threadless K (C.passed v))
-      → ((v : Value) → Threadless K (C.kept v))
-      → (c : Concrete) (p : Pointer) (start : View) (all : List Message)
-      → Threadless K (fmessages c p C start false all)
-  in_cargo C passed kept c p start all = in_messages c p C.passed C.kept start false all passed kept
-
-  pub in_latch : (l : Latch) (P : Formula)
-      → Threadless K P
-      → (state : Option Message) → Threadless K (flatch_state l P state)
-  in_latch _ _ _ none = hlevel by_shape
-  in_latch _ _ it (some _) = hlevel (by_shape, it)
-
-abbrev pub lock_impls : List Earned
 lock_impls = leveled_impls ++ mutex_impls
-
-abbrev pub lock_rules : Rules
 lock_rules = rules_with lock_impls
-
+mod _ {relied_on : Rules} {K : Known relied_on} ⦃D : Declarations⦄ where
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- For a formula that names no type.
-  abbrev pub no_rules : Known []
-  no_rules = known_by_rules [] tt
-
-  pub record Following (rules : Rules) : Type (𝓁 + 1) where
-    pub each : FollowsEach S.mark rules
-
-  mod _ (rules : Rules) (each : FollowsEach S.mark rules) where
-    pub sent_to : (home : Home) (P : Formula)
-        → Threadless (known_by_rules rules each) P
-        → mean P ⊢ mean_on home P
-    sent_to home P it = between_homes P (alike_by rules each P it) S.home home
-
-    -- What `join` asks of its first closure.
-    pub sending : {Q : Assertion} (pre post : Formula)
-        → Threadless (known_by_rules rules each) pre
-        → Threadless (known_by_rules rules each) post
-        → Q ⊢ mean (fsent pre post) ∗ Q
-    sending pre post takes gives =
-        let alike = alike_by rules each in
-        add_emp ⨾ mono (add_emp ⨾ mono (give₁ (alike pre takes)) (give₁ (alike post gives))) itself
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ {c : Crate} {uses : List Exports} where
-  pub hosted_following : (rules : Rules)
-      → FollowsEach S.mark rules
-      → IsHosted S.declarations
-      → (Requires : Requirement) (G : HasGlobals)
-      → Requires S.declarations G.globals (without_permissions guarantee) S.machine.system_calls
-      → SeesEach uses
-      → ((R : Resources) (S : Setting ⦃R = R⦄)
-          → Following ⦃R = R⦄ ⦃S = S⦄ rules
-          → IsHosted S.declarations
-          → (runtime : HasRuntime ⦃R = R⦄ ⦃S = S⦄)
-          → Requires S.declarations runtime.globals.globals
-              (without_permissions (guarantee ⦃R = R⦄ ⦃M = S.machine⦄))
-              S.machine.system_calls
-            × Unit {𝓁 + 1}
-          → Seeing ⦃R = R⦄ ⦃S = S⦄ uses (ToProve ⦃R = R⦄ ⦃S = S⦄ c))
-      → Linkable c
-  hosted_following rules each os Requires G met sees proof runtime =
-      let assumptions = record (using_only uses) {
-        Requires = λ D globals g calls. Lift {0, 𝓁 + 1} (IsHosted D × Requires D globals g calls);
-        marks = some S.mark;
-      } in
-      record {
-        assumptions = assumptions;
-        theorem = crate_theorem c assumptions λ resources setting given has.
-            proof resources setting
-              (record {
-                each = subst (λ (mark : Name → Mark). FollowsEach mark rules) has.1.0 each;
-              })
-              has.0.lower.0 given (has.0.lower.1, tt);
-        runtime = record runtime { globals = G };
-        met = (record { lower = (os, met) }, (refl, tt));
-        sees = sees;
-        relied_on = tt;
-      }
+mod Sent {𝓁} where

@@ -1,31 +1,255 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            (IsDefined (SuitsLender lender.new) shown.now.id shown.now.item code true)
+            ensures { IfOk result λ it. IsLibrary library.now → HasPlaced library.now.limits run.now.now it }
+            return false;
+          Adds out.old out.new
+          Adds out.old out.new (HasEach (IsPlaced (SuitsLender lender.new)) run.now)
+        &runs,
+        add(it, &mut code, &mut declarations);
+        all_declarations.new ≡ all_declarations.old ++ placed.declarations
+        code,
+        define_pointee(shown, code, lender, layouts, scratch, out)?;
+        description,
+        Err(refusal) => Err(BuildError::refused(shown.name(), refusal)),
+        Err(refusal) => return Err(BuildError::refused(shown.name(), refusal)),
+        if layouts.shape(ty).is_none() {
+        IfOk result λ _.
+        IfOk result λ _.
+        IfOk result λ _. Adds out.old out.new (IsPlaced (SuitsLender lender.new) it.now)
+        let (front, back) = rest.split_at(rest.len().min(ITEMS_PER_RUN));
+        let Settled { version, .. } = it;
+        mut code,
+        mut declarations,
+        Ok(()) => Ok(()),
+        Ok(thunk) => thunk,
+        origin,
+        place(it, lender, &mut layouts, &mut scratch, out)?;
+        placed.push(outcome?);
+        rest = back;
+        return Err(BuildError::Missing(missing.0));
+        return Err(Refusal::Unproved);
+        return false;
+        return Ok(());
+        return Ok(());
+        runs.push(front);
+        settled.push(settle(made, wanted, declared));
+        shown,
+        shown.name().clone(),
+        Some((_, true)) => Err(Refusal::Unproved),
+        Symbol::Function(shown.id()),
+        thunk => Ok(thunk),
+        Vec::new(),
+        versions.push(version);
+        { place_run(*run, library) },
+        |run: &&[Settled]|
+        || !are_laid_out(header.parameters.clone(), layouts)
+        || !covers_signature(header, layouts)
+        }
+    )
+    ))?;
+    all: &[Settled],
+    all_code.append(&mut code);
+    all_declarations.append(&mut declarations);
+    AreRight, AreSettled, HasPlaced, IsJoinOf, IsPlaced, IsSettled, version_in
+    BuildError, Named, Wanted, covers_signature, define_body, define_pointee as define_extras,
+    code: Code,
+    Declaration::new(
+    define(&declare(shown), symbol, Contents::Code(code), out);
+    define_body(&declared, id, &thunk, code, out);
+    define_run(run, &mut lender, &mut code)?;
+    ensures adds {
+    ensures adds {
+    ensures adds {
+    ensures code { all_code.new ≡ all_code.old ++ placed.code }
+    ensures declarations {
+    ensures fits { IfOk result (FitsHeader id header.now layouts.now slots.now) }
+    ensures has_bytes { IfOk result (λ thunk. IfSome thunk (λ it. 0 < length it.0.bytes)) }
+    ensures lends { LendsMore lender.old lender.new }
+    ensures lends { LendsMore lender.old lender.new }
+    ensures lends { LendsMore lender.old lender.new }
+    ensures right { AreRight lender.new layouts.new }
+    ensures right { AreRight lender.new layouts.new }
+    ensures { AreSettled all result }
+    ensures { flat_map (λ run. run.now) result ≡ all.now }
+    ensures { IfOk result λ it. IsLibrary library.now → HasPlaced library.now.limits all.now it }
+    ensures { IfOk result λ it. IsLibrary library.now → HasPlaced library.now.limits run.now it }
+    ensures { IfOk result λ it. outcomes ≡ map Ok it }
+    ensures { IsJoinOf all result }
+    ensures { IsSettled made result }
+    ensures { IsTrue result → AreLaidOut layouts.now all }
+    ensures { result ≡ map version_in all }
+    for it in all {
+    for it in all {
+    for it in run {
+    for made in all {
+    for outcome in outcomes {
+    header: &Function<'_>,
+    id: ItemId,
+    if it.version.has_thunk() {
+    if layouts.shape(header.result).is_none()
+    if let Err(missing) = layouts.load(&header.generics, lender) {
+    it: &Settled,
+    layouts: &Layouts<'_>,
+    layouts: &mut Layouts<'s>,
+    layouts: &mut Layouts<'s>,
+    lender: &mut Lender<'_, 's, '_>,
+    lender: &mut Lender<'_, 's, '_>,
+    lender: &mut Lender<'_, 's, '_>,
+    let (header, mut lender) = (shown.item().get(), Lender::new(library));
+    let (id, header) = (shown.id(), shown.item().get());
+    let (mut code, mut declarations) = (Vec::new(), Vec::new());
+    let (mut lender, mut code) = (Lender::new(library), Vec::new());
+    let (mut runs, mut rest) = (Vec::new(), all);
+    let (shown, code) = (it.version.shown(), code.clone());
+    let (slots, mut scratch) = (Slots::new(), Scratch::new());
+    let declarations = lending::lent_by(&lender);
+    let declared = declare(shown);
+    let has_thunk = (description.is_none() & wanted.has(id)) | declared.contains(&id.to_bits());
+    let id = shown.id();
+    let Made {
+    let mut layouts: Layouts<'s> = Layouts::with_capacity(0);
+    let mut placed = Vec::with_capacity(outcomes.len());
+    let mut scratch = Scratch::new();
+    let mut settled = Vec::with_capacity(all.len());
+    let mut versions = Vec::with_capacity(all.len());
+    let Ok(layouts) = Layouts::new(&header.generics, &mut lender) else {
+    let placed = all_ok(pool.map(
+    let Placed {
+    let runs = runs_of(all);
+    let slots = Slots::new();
+    let Some(code) = &it.code else {
+    let symbol = Symbol::Function(shown.id());
+    let thunk = match thunk_for(id, &header, layouts, &slots, scratch) {
+    let version = Version::new(shown, description, origin, code.is_some(), has_thunk);
+    library: &Library<'_, '_>,
+    match define_extras(&declared, id, &header, &slots, thunk, true, &[], out) {
+    match x64_backend::thunk(id, header, layouts, slots, scratch)? {
+    Ok(())
+    Ok(())
+    Ok(join(placed))
+    Ok(Placed { code, declarations })
+    Ok(placed)
+    out: &mut Vec<Definition>,
+    out: &mut Vec<Definition>,
+    out: &mut Vec<Definition>,
+    Placed { code, declarations }
+    pool: &Pool,
+    pub(crate) code: Option<Code>,
+    pub(crate) code: Vec<Definition>,
+    pub(crate) declarations: Declarations,
+    pub(crate) version: Version,
+    requires { AreRight lender.old layouts.old }
+    requires { AreRight lender.old layouts.old }
+    run: &[Settled],
+    runs
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    scratch: &mut Scratch,
+    settled
+    Settled { version, code }
+    shown: &Named<PackedFunction>,
+    slots: &Slots,
+    thunk_for(shown.id(), &header, &layouts, &slots, &mut scratch).is_ok()
+    true
+    versions
+    while !rest.is_empty() {
+    while let Some(ty) = all.next() {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } = made;
+    } = placed;
+    };
+    };
+    };
+  from Rattle.specializing.specs.Internal.Placing use
+#[derive(Drop)]
+#[derive(Drop)]
+) -> Result<(), BuildError>
+) -> Result<(), BuildError>
+) -> Result<(), BuildError>
+) -> Result<Option<(Code, bool)>, Refusal>
+) -> Result<Placed, BuildError>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Defines the functions that were compiled directly.
-
+/// An instance is only called directly, unless it is declared.
+/// Code, with the declarations that its thunks rest on.
+/// Defining this many is one thread's task.
+/// No proof covers a thunk that needs a slot.
+/// Whether it can be given one.
+const ITEMS_PER_RUN: usize = 256;
+fn add(placed: Placed, all_code: &mut Vec<Definition>, all_declarations: &mut Declarations)
+fn all_ok(outcomes: Vec<Result<Placed, BuildError>>) -> Result<Vec<Placed>, BuildError>
+fn are_laid_out(mut all: List<'_, Ty>, layouts: &Layouts<'_>) -> bool
+fn declare(shown: &Named<PackedFunction>) -> Declaration {
+fn define_pointee<'s>(
+fn define_run<'s>(
+fn join(all: Vec<Placed>) -> Placed
+fn place<'s>(
+fn place_run(run: &[Settled], library: &Library<'_, '_>) -> Result<Placed, BuildError>
+fn runs_of(all: &[Settled]) -> Vec<&[Settled]>
+fn settle(made: Made, wanted: &Wanted, declared: &HashSet<u64>) -> Settled
+fn thunk_for(
+ghost {
 ghost { from Rattle.codegen.specs.Internal.Definitions use Adds, HasEach };
 ghost { from Rattle.specializer.specs.Lending use LendsMore };
 ghost { from Rattle.specializer.specs.Library use IsLibrary };
 ghost { from Rattle.specializing.specs.Internal.Direct use AreLaidOut, FitsHeader, IsDefined };
 ghost { from Rattle.specializing.specs.Internal.Lending use SuitsLender };
-ghost {
-  from Rattle.specializing.specs.Internal.Placing use
-    AreRight, AreSettled, HasPlaced, IsJoinOf, IsPlaced, IsSettled, version_in
-};
 ghost { from RattleLemmas.Lists use flat_map };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Results use IfOk };
 ghost { from RattleLemmas.Tests use IsTrue };
 ghost { from std.List use map };
-
-use crate::lending::{self, Declarations};
-use crate::share::Version;
-use crate::worker::Made;
+pub(crate) fn has_thunk(shown: &Named<PackedFunction>, library: &Library<'_, '_>) -> bool {
+pub(crate) fn place_all(
+pub(crate) fn settle_all(all: Vec<Made>, wanted: &Wanted, declared: &HashSet<u64>) -> Vec<Settled>
+pub(crate) fn versions_in(all: Vec<Settled>) -> Vec<Version>
+pub(crate) struct Placed {
+pub(crate) struct Settled {
 use base::ItemId;
 use codegen::define::define;
 use codegen::{
-    BuildError, Named, Wanted, covers_signature, define_body, define_pointee as define_extras,
-};
+use crate::lending::{self, Declarations};
+use crate::share::Version;
+use crate::worker::Made;
 use layout::Layouts;
 use mir::{Function, List, PackedFunction, Ty};
 use object::{Code, Contents, Declaration, Definition, Symbol};
@@ -34,261 +258,37 @@ use specializer::{Lender, Library};
 use std::collections::HashSet;
 use tables::Slots;
 use x64_backend::{Refusal, Scratch};
-
-/// Defining this many is one thread's task.
-const ITEMS_PER_RUN: usize = 256;
-
-#[derive(Drop)]
-pub(crate) struct Settled {
-    pub(crate) version: Version,
-    pub(crate) code: Option<Code>,
-}
-
-/// An instance is only called directly, unless it is declared.
-pub(crate) fn settle_all(all: Vec<Made>, wanted: &Wanted, declared: &HashSet<u64>) -> Vec<Settled>
-    ensures { AreSettled all result }
 {
-    let mut settled = Vec::with_capacity(all.len());
-    for made in all {
-        settled.push(settle(made, wanted, declared));
-    }
-    settled
-}
-
-fn settle(made: Made, wanted: &Wanted, declared: &HashSet<u64>) -> Settled
-    ensures { IsSettled made result }
 {
-    let Made {
-        shown,
-        description,
-        origin,
-        code,
-    } = made;
-    let id = shown.id();
-    let has_thunk = (description.is_none() & wanted.has(id)) | declared.contains(&id.to_bits());
-    let version = Version::new(shown, description, origin, code.is_some(), has_thunk);
-    Settled { version, code }
-}
-
-pub(crate) fn versions_in(all: Vec<Settled>) -> Vec<Version>
-    ensures { result ≡ map version_in all }
 {
-    let mut versions = Vec::with_capacity(all.len());
-    for it in all {
-        let Settled { version, .. } = it;
-        versions.push(version);
-    }
-    versions
-}
-
-/// Code, with the declarations that its thunks rest on.
-#[derive(Drop)]
-pub(crate) struct Placed {
-    pub(crate) code: Vec<Definition>,
-    pub(crate) declarations: Declarations,
-}
-
-pub(crate) fn place_all(
-    all: &[Settled],
-    library: &Library<'_, '_>,
-    pool: &Pool,
-) -> Result<Placed, BuildError>
-    ensures { IfOk result λ it. IsLibrary library.now → HasPlaced library.now.limits all.now it }
 {
-    let runs = runs_of(all);
-    let placed = all_ok(pool.map(
-        &runs,
-        |run: &&[Settled]|
-            ensures { IfOk result λ it. IsLibrary library.now → HasPlaced library.now.limits run.now.now it }
-        { place_run(*run, library) },
-    ))?;
-    Ok(join(placed))
-}
-
-fn all_ok(outcomes: Vec<Result<Placed, BuildError>>) -> Result<Vec<Placed>, BuildError>
-    ensures { IfOk result λ it. outcomes ≡ map Ok it }
 {
-    let mut placed = Vec::with_capacity(outcomes.len());
-    for outcome in outcomes {
-        placed.push(outcome?);
-    }
-    Ok(placed)
-}
-
-fn join(all: Vec<Placed>) -> Placed
-    ensures { IsJoinOf all result }
 {
-    let (mut code, mut declarations) = (Vec::new(), Vec::new());
-    for it in all {
-        add(it, &mut code, &mut declarations);
-    }
-    Placed { code, declarations }
-}
-
-fn add(placed: Placed, all_code: &mut Vec<Definition>, all_declarations: &mut Declarations)
-    ensures code { all_code.new ≡ all_code.old ++ placed.code }
-    ensures declarations {
-        all_declarations.new ≡ all_declarations.old ++ placed.declarations
-    }
 {
-    let Placed {
-        mut code,
-        mut declarations,
-    } = placed;
-    all_code.append(&mut code);
-    all_declarations.append(&mut declarations);
-}
-
-fn runs_of(all: &[Settled]) -> Vec<&[Settled]>
-    ensures { flat_map (λ run. run.now) result ≡ all.now }
 {
-    let (mut runs, mut rest) = (Vec::new(), all);
-    while !rest.is_empty() {
-        let (front, back) = rest.split_at(rest.len().min(ITEMS_PER_RUN));
-        runs.push(front);
-        rest = back;
-    }
-    runs
-}
-
-fn place_run(run: &[Settled], library: &Library<'_, '_>) -> Result<Placed, BuildError>
-    ensures { IfOk result λ it. IsLibrary library.now → HasPlaced library.now.limits run.now it }
 {
-    let (mut lender, mut code) = (Lender::new(library), Vec::new());
-    define_run(run, &mut lender, &mut code)?;
-    let declarations = lending::lent_by(&lender);
-    Ok(Placed { code, declarations })
-}
-
-fn define_run<'s>(
-    run: &[Settled],
-    lender: &mut Lender<'_, 's, '_>,
-    out: &mut Vec<Definition>,
-) -> Result<(), BuildError>
-    ensures lends { LendsMore lender.old lender.new }
-    ensures adds {
-        IfOk result λ _.
-          Adds out.old out.new (HasEach (IsPlaced (SuitsLender lender.new)) run.now)
-    }
 {
-    let mut layouts: Layouts<'s> = Layouts::with_capacity(0);
-    let mut scratch = Scratch::new();
-    for it in run {
-        place(it, lender, &mut layouts, &mut scratch, out)?;
-    }
-    Ok(())
-}
-
-fn place<'s>(
-    it: &Settled,
-    lender: &mut Lender<'_, 's, '_>,
-    layouts: &mut Layouts<'s>,
-    scratch: &mut Scratch,
-    out: &mut Vec<Definition>,
-) -> Result<(), BuildError>
-    requires { AreRight lender.old layouts.old }
-    ensures lends { LendsMore lender.old lender.new }
-    ensures right { AreRight lender.new layouts.new }
-    ensures adds {
-        IfOk result λ _. Adds out.old out.new (IsPlaced (SuitsLender lender.new) it.now)
-    }
 {
-    let Some(code) = &it.code else {
-        return Ok(());
-    };
-    let (shown, code) = (it.version.shown(), code.clone());
-    if it.version.has_thunk() {
-        define_pointee(shown, code, lender, layouts, scratch, out)?;
-        return Ok(());
-    }
-    let symbol = Symbol::Function(shown.id());
-    define(&declare(shown), symbol, Contents::Code(code), out);
-    Ok(())
-}
-
-/// Whether it can be given one.
-pub(crate) fn has_thunk(shown: &Named<PackedFunction>, library: &Library<'_, '_>) -> bool {
-    let (header, mut lender) = (shown.item().get(), Lender::new(library));
-    let Ok(layouts) = Layouts::new(&header.generics, &mut lender) else {
-        return false;
-    };
-    let (slots, mut scratch) = (Slots::new(), Scratch::new());
-    thunk_for(shown.id(), &header, &layouts, &slots, &mut scratch).is_ok()
-}
-
-fn define_pointee<'s>(
-    shown: &Named<PackedFunction>,
-    code: Code,
-    lender: &mut Lender<'_, 's, '_>,
-    layouts: &mut Layouts<'s>,
-    scratch: &mut Scratch,
-    out: &mut Vec<Definition>,
-) -> Result<(), BuildError>
-    requires { AreRight lender.old layouts.old }
-    ensures lends { LendsMore lender.old lender.new }
-    ensures right { AreRight lender.new layouts.new }
-    ensures adds {
-        IfOk result λ _.
-          Adds out.old out.new
-            (IsDefined (SuitsLender lender.new) shown.now.id shown.now.item code true)
-    }
 {
-    let (id, header) = (shown.id(), shown.item().get());
-    if let Err(missing) = layouts.load(&header.generics, lender) {
-        return Err(BuildError::Missing(missing.0));
-    }
-    let slots = Slots::new();
-    let thunk = match thunk_for(id, &header, layouts, &slots, scratch) {
-        Ok(thunk) => thunk,
-        Err(refusal) => return Err(BuildError::refused(shown.name(), refusal)),
-    };
-
-    let declared = declare(shown);
-    define_body(&declared, id, &thunk, code, out);
-    match define_extras(&declared, id, &header, &slots, thunk, true, &[], out) {
-        Ok(()) => Ok(()),
-        Err(refusal) => Err(BuildError::refused(shown.name(), refusal)),
-    }
-}
-
-/// No proof covers a thunk that needs a slot.
-fn thunk_for(
-    id: ItemId,
-    header: &Function<'_>,
-    layouts: &Layouts<'_>,
-    slots: &Slots,
-    scratch: &mut Scratch,
-) -> Result<Option<(Code, bool)>, Refusal>
-    ensures fits { IfOk result (FitsHeader id header.now layouts.now slots.now) }
-    ensures has_bytes { IfOk result (λ thunk. IfSome thunk (λ it. 0 < length it.0.bytes)) }
 {
-    if layouts.shape(header.result).is_none()
-        || !are_laid_out(header.parameters.clone(), layouts)
-        || !covers_signature(header, layouts)
-    {
-        return Err(Refusal::Unproved);
-    }
-    match x64_backend::thunk(id, header, layouts, slots, scratch)? {
-        Some((_, true)) => Err(Refusal::Unproved),
-        thunk => Ok(thunk),
-    }
-}
-
-fn are_laid_out(mut all: List<'_, Ty>, layouts: &Layouts<'_>) -> bool
-    ensures { IsTrue result → AreLaidOut layouts.now all }
 {
-    while let Some(ty) = all.next() {
-        if layouts.shape(ty).is_none() {
-            return false;
-        }
-    }
-    true
 }
-
-fn declare(shown: &Named<PackedFunction>) -> Declaration {
-    Declaration::new(
-        Symbol::Function(shown.id()),
-        shown.name().clone(),
-        Vec::new(),
-    )
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};

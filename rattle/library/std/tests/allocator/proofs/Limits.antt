@@ -1,8 +1,56 @@
+
+
+
+
+          assoc' _ _ _
+          → opened life (bytes_at p 1) τ ∗ pinned_place (item c id nothing) nil p ⇛ alive τ)
+          → τ.lifetime ⊑ life
+          ⨾ anything {Q = upd (world emp ∗ never)};
+          ⨾ bytes_exclusive p p 0 0 refl
+          ⨾ mono (invariant_forced (bytes_at p 1) ⨾ second _) itself
+        invariant_twice _
+        ⨾ mono (pack_pinned nil p it c nothing is_place ⨾ on_right (place (item c _ nothing) nil p)) itself)
+      (Arena : Assertion) (p : Pointer) → Arena ⇛ raw_bytes p 1 → Arena ∗ raw_bytes p 1 ⇛ never
+      it =
+      → ((life : Lifetime) (τ : Token)
+      → Defines id node_type
+      → IsPlace c p
+      → raw_bytes p 1 ⇛ never
+    a ← obtain "alive" itself
+    begin [ "arena", "leaked" ]
+    begin [ "byte" ]
+    begin_lifetime, borrow_open, end_lifetime, lend, opened, take_back, within
+    finish [ "bad" ] itself
+    finish [ "byte", "leaked" ] (bytes_exclusive p p 0 0 refl)
+    have [ "node" ] [ "node", "list" ] (
+    lent = λ _ _ _. ftrue;
+    let τ = within a no_token
+    owned = λ _ _. ftrue;
+    pinned = some λ _ p. finvariant (bytes_at p 1);
+    update [ "alive" ] [ "_", "dead" ] (end_lifetime a no_token)
+    update [ "arena" ] [ "byte" ] reset
+    update [ "byte" ] [ "byte", "lender" ] (lend emp [ a ] (bytes_at p 1))
+    update [ "byte" ] [ "node" ] (invariant_new emp (bytes_at p 1))
+    update [ "byte", "alive" ] [ "opened", "byte" ] (borrow_open emp τ (bytes_at p 1) ⊑_refl)
+    update [ "lender", "dead" ] [ "byte", "_" ] (take_back emp 0 [ a ] (bytes_at p 1))
+    update [ "list", "byte" ] [ "bad" ] (record {
+    update [ "opened", "node" ] [ "alive" ] (pin_in [ a ] τ ⊑_refl)
+    update [] [ "alive" ] (begin_lifetime emp no_token)
+    })
+  -- A pinned value can't live in lent bytes, which the lender takes back. So pinning a box needs `A: 'static`.
+  -- If `allocate` gave plain bytes, whatever came with them, a reset couldn't regain a leaked block.
+  -- Once pinned, it has handed its byte to whoever can see an invariant, as an intrusive node does.
+  abbrev pub node_type : Name → Definition
+  no_pin_in_an_arena c p is_place it pin_in = by do
+  no_reset_of_plain_bytes Arena p reset = by do
+  node_type _ = record {
+  pub no_pin_in_an_arena : {id : ℕ} (c : Concrete) (p : Pointer)
+  pub no_reset_of_plain_bytes :
+  unfolding alive
+  }
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the contract can't give: a pinned value in lent bytes, and a reset of plain bytes.
-mod Limits {𝓁} where
 from Prim.Native.Nat use ℕ
 from Rattle.core.specs.Lemmas.Unsafe.Allocator.Kept {𝓁} use no_token
 from Rattle.core.specs.Lemmas.Unsafe.Allocator.Safety {𝓁} use bytes_exclusive
@@ -31,59 +79,11 @@ from RattleSpecs.Proofs.SepObtaining use obtain
 from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, finish, have, update, ◌>>=◌, ◌>>◌
 from RattleTypes.Lifetime use ⊑_refl
 from RattleTypes.Rules.Borrows {𝓁} use
-    begin_lifetime, borrow_open, end_lifetime, lend, opened, take_back, within
 from RattleTypes.Rules.Invariants {𝓁} use invariant_forced, invariant_new, invariant_twice
 from RattleTypes.Rules.Ownership {𝓁} use pack_pinned
 from std.List use [], ◌∷◌
 from std.Option use some
 from std.Path use refl
-
 mod _ ⦃D : Declarations⦄ where
-  -- Once pinned, it has handed its byte to whoever can see an invariant, as an intrusive node does.
-  abbrev pub node_type : Name → Definition
-  node_type _ = record {
-    owned = λ _ _. ftrue;
-    lent = λ _ _ _. ftrue;
-    pinned = some λ _ p. finvariant (bytes_at p 1);
-  }
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  -- A pinned value can't live in lent bytes, which the lender takes back. So pinning a box needs `A: 'static`.
-  pub no_pin_in_an_arena : {id : ℕ} (c : Concrete) (p : Pointer)
-      → IsPlace c p
-      → Defines id node_type
-      → ((life : Lifetime) (τ : Token)
-          → τ.lifetime ⊑ life
-          → opened life (bytes_at p 1) τ ∗ pinned_place (item c id nothing) nil p ⇛ alive τ)
-      → raw_bytes p 1 ⇛ never
-  unfolding alive
-  no_pin_in_an_arena c p is_place it pin_in = by do
-    begin [ "byte" ]
-    update [] [ "alive" ] (begin_lifetime emp no_token)
-    a ← obtain "alive" itself
-    let τ = within a no_token
-    update [ "byte" ] [ "byte", "lender" ] (lend emp [ a ] (bytes_at p 1))
-    update [ "byte", "alive" ] [ "opened", "byte" ] (borrow_open emp τ (bytes_at p 1) ⊑_refl)
-    update [ "byte" ] [ "node" ] (invariant_new emp (bytes_at p 1))
-    have [ "node" ] [ "node", "list" ] (
-        invariant_twice _
-        ⨾ mono (pack_pinned nil p it c nothing is_place ⨾ on_right (place (item c _ nothing) nil p)) itself)
-    update [ "opened", "node" ] [ "alive" ] (pin_in [ a ] τ ⊑_refl)
-    update [ "alive" ] [ "_", "dead" ] (end_lifetime a no_token)
-    update [ "lender", "dead" ] [ "byte", "_" ] (take_back emp 0 [ a ] (bytes_at p 1))
-    update [ "list", "byte" ] [ "bad" ] (record {
-      it =
-          assoc' _ _ _
-          ⨾ mono (invariant_forced (bytes_at p 1) ⨾ second _) itself
-          ⨾ bytes_exclusive p p 0 0 refl
-          ⨾ anything {Q = upd (world emp ∗ never)};
-    })
-    finish [ "bad" ] itself
-
-  -- If `allocate` gave plain bytes, whatever came with them, a reset couldn't regain a leaked block.
-  pub no_reset_of_plain_bytes :
-      (Arena : Assertion) (p : Pointer) → Arena ⇛ raw_bytes p 1 → Arena ∗ raw_bytes p 1 ⇛ never
-  no_reset_of_plain_bytes Arena p reset = by do
-    begin [ "arena", "leaked" ]
-    update [ "arena" ] [ "byte" ] reset
-    finish [ "byte", "leaked" ] (bytes_exclusive p p 0 0 refl)
+mod Limits {𝓁} where

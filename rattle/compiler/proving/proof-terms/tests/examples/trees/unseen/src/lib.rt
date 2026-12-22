@@ -1,103 +1,103 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Clauses may name and compare the values of a type whose fields they can't see.
 
-use std::collections::BTreeMap;
 
-#[derive(Clone, Drop)]
-pub enum Json {
+
+
+
+
+
+
+
+
+
+
+
+
+
+        *number = 0;
+        _ => 1,
+        Json::List(_) | Json::Object(_) => limit,
+        parent: None,
+        root: Json::Null,
+        section.span.start = 0;
+        section.span.start = 1;
+        size: 1,
+        value: 2,
+    [EMPTY, INNER, *promoted]
+    Document {
+    end: u8,
+    ensures { it.new ≡ it.old }
+    ensures { result ≡ it.old }
+    ensures { result ≤ limit }
+    ghost has_a_root: { 0 < size },
+    ghost is_ordered: { start ≤ end },
+    if is_first {
+    if let Json::Number(number) = it {
+    let promoted: &'static Scope<'static> = &Scope {
+    List(Vec<Json>),
+    match it {
+    matches!(*it, Json::Null)
     Null,
     Number(u64),
-    List(Vec<Json>),
     Object(BTreeMap<String, Json>),
-}
-
-pub fn cost(it: &Json, limit: u8) -> u8
-    requires { 0 < limit }
-    ensures { result ≤ limit }
-{
-    match it {
-        Json::List(_) | Json::Object(_) => limit,
-        _ => 1,
-    }
-}
-
-pub fn take(it: &mut Json) -> Json
-    ensures { result ≡ it.old }
-{
-    std::mem::replace(it, Json::Null)
-}
-
-pub fn is_null(it: &mut Json) -> bool
-    ensures { it.new ≡ it.old }
-{
-    matches!(*it, Json::Null)
-}
-
-pub fn clear_number(it: &mut Json) {
-    if let Json::Number(number) = it {
-        *number = 0;
-    }
-}
-
-#[derive(Drop)]
-pub struct Document {
-    root: Json,
-    size: u8,
-    ghost has_a_root: { 0 < size },
-}
-
-pub fn document() -> Document {
-    Document {
-        root: Json::Null,
-        size: 1,
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct Span {
-    start: u8,
-    end: u8,
-    ghost is_ordered: { start ≤ end },
-}
-
-#[derive(Drop)]
-pub struct Section {
-    span: Span,
-    parts: BTreeMap<u8, Section>,
-}
-
-// The span's invariant is broken where the branches join.
-pub fn reset(section: &mut Section, is_first: bool) {
-    if is_first {
-        section.span.start = 0;
-    } else {
-        section.span.start = 1;
-    }
-    section.span.end = section.span.start;
-}
-
-#[derive(Clone, Copy)]
-pub struct Scope<'a> {
-    parent: Option<&'a Scope<'a>>,
-    value: u8,
-}
-
-const EMPTY: Scope<'static> = Scope {
     parent: None,
-    value: 0,
-};
-
-static INNER: Scope<'static> = Scope {
+    parent: Option<&'a Scope<'a>>,
     parent: Some(&EMPTY),
+    parts: BTreeMap<u8, Section>,
+    requires { 0 < limit }
+    root: Json,
+    section.span.end = section.span.start;
+    size: u8,
+    span: Span,
+    start: u8,
+    std::mem::replace(it, Json::Null)
+    value: 0,
     value: 1,
-};
-
-pub fn fixed_scopes() -> [Scope<'static>; 3] {
-    let promoted: &'static Scope<'static> = &Scope {
-        parent: None,
-        value: 2,
+    value: u8,
+    }
+    }
+    }
+    }
+    } else {
     };
-    [EMPTY, INNER, *promoted]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+// The span's invariant is broken where the branches join.
+//! Clauses may name and compare the values of a type whose fields they can't see.
+const EMPTY: Scope<'static> = Scope {
+pub enum Json {
+pub fn clear_number(it: &mut Json) {
+pub fn cost(it: &Json, limit: u8) -> u8
+pub fn document() -> Document {
+pub fn fixed_scopes() -> [Scope<'static>; 3] {
+pub fn is_null(it: &mut Json) -> bool
+pub fn reset(section: &mut Section, is_first: bool) {
+pub fn take(it: &mut Json) -> Json
+pub struct Document {
+pub struct Scope<'a> {
+pub struct Section {
+pub struct Span {
+static INNER: Scope<'static> = Scope {
+use std::collections::BTreeMap;
+{
+{
+{
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};

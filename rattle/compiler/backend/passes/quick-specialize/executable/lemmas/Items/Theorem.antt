@@ -1,8 +1,70 @@
+
+
+
+                has_declarations = suits.has_declarations;
+                has_limits = suits.has_limits;
+                has_sources = suits.has_sources;
+                has_statics = suits.has_statics;
+                is_for_x86 = suits.is_for_x86;
+              are_linked = has.are_linked;
+              definitions = has.definitions;
+              versions = has.is_share.within _ (record {
+              });
+            (rw same_ids linked.fills) locals (holds_among_more (in_whole has_old) holds);
+            has_origins {ids = linked.ids} {holes = linked.holes} (rw (← is_entry) linked.runtime)
+            let has = has_shares.each share listed in
+            let suits = (fit.each_share.each share listed).suits in
+            record {
+            };
+          holds_program config scene objects by_thunk startup are_checked (rw same_ids enters)
+        each = λ share listed.
+        → Every (HasShare whole) shares × HasEach (HasPlainOrigin limits) origins whole)
+        → IsPartOf old whole
+      are_instances = declares_among scene startup.copies can;
+      crates = crates;
+      declared = startup.copies;
+      fit = fit;
+      hold =
+      is_whole = is_whole;
+      keeps = keeps;
+      keeps = keeps;
+      keeps_declared = keeps_declared scene startup.copies can;
+      known = known;
+      limits = limits;
+      made = are_made _ _ shares (record {
+      main = main;
+      new = new scene;
+      origins = origins;
+      rest = rest;
+      rest holds _ fit has_code starts linked locals =
+      shares = shares;
+      specializes = specializes scene;
+      startup_of (linked_in scene) refl each no_instances λ _ _ never. absurd never in
+      whole = compiled;
+      });
+    (limits : CompilationConfig) (config : RuntimeConfig) (crates : List Crate) (main : ℕ)
+    (old own : List Definition) (entry : Symbol) (objects : List Object)
+    (rest : Beside (shown_in (versions_of shares)))
+    (shares : List Share) (origins : List Origin) (known : Known) (keeps is_whole : ℕ → Bool)
+    let (by_thunk, compiled, has_declared, is_entry, enters) = entered starts linked.has_own in
+    let (has_old, each) = starts.adds.within compiled has_declared in
+    let (has_shares, has_origins) = has_code compiled has_old in
+    let (startup, same_ids, are_listed, are_checked, _) =
+    let can = can_declare scene startup.copies are_listed in
+    let scene : Scene = record {
+    record {
+    }
+    } in
+    → ((whole : List Definition)
+    → (holders : List ℕ) → Fit limits crates main shares origins known keeps is_whole
+    → (starts : StartsListed main (copies_in (versions_of shares)) old entry own)
+    → AreBuiltFast rest.foreign limits config (map code_of crates) main objects
+    → HoldsForeign config.uses_avx512 rest.foreign old
+    → OwnsData (declarations_of crates) (local_ids (definitions_of objects)) holders
+    → WithRuntime starts.ids holders every_call limits own entry config objects
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What the link has checked, and what the workers ensure, is all that the build needs.
-
 from Prim.Native.Nat use ℕ
 from Rattle.beside.specs.Beside use Beside
 from Rattle.beside.specs.Lemmas use in_whole
@@ -36,67 +98,5 @@ from RattleLanguage.Limits use CompilationConfig
 from std.Bool use Bool
 from std.List use List, map
 from std.Path use refl
-
-pub items_are_built_fast :
-    (limits : CompilationConfig) (config : RuntimeConfig) (crates : List Crate) (main : ℕ)
-    (shares : List Share) (origins : List Origin) (known : Known) (keeps is_whole : ℕ → Bool)
-    (old own : List Definition) (entry : Symbol) (objects : List Object)
-    (rest : Beside (shown_in (versions_of shares)))
-    → HoldsForeign config.uses_avx512 rest.foreign old
-    → (holders : List ℕ) → Fit limits crates main shares origins known keeps is_whole
-    → ((whole : List Definition)
-        → IsPartOf old whole
-        → Every (HasShare whole) shares × HasEach (HasPlainOrigin limits) origins whole)
-    → (starts : StartsListed main (copies_in (versions_of shares)) old entry own)
-    → WithRuntime starts.ids holders every_call limits own entry config objects
-    → OwnsData (declarations_of crates) (local_ids (definitions_of objects)) holders
-    → AreBuiltFast rest.foreign limits config (map code_of crates) main objects
 items_are_built_fast limits config crates main shares origins known keeps is_whole _ _ _ objects
-      rest holds _ fit has_code starts linked locals =
-    let (by_thunk, compiled, has_declared, is_entry, enters) = entered starts linked.has_own in
-    let (has_old, each) = starts.adds.within compiled has_declared in
-    let (has_shares, has_origins) = has_code compiled has_old in
-    let scene : Scene = record {
-      limits = limits;
-      crates = crates;
-      main = main;
-      shares = shares;
-      origins = origins;
-      known = known;
-      keeps = keeps;
-      is_whole = is_whole;
-      fit = fit;
-      whole = compiled;
-      rest = rest;
-      made = are_made _ _ shares (record {
-        each = λ share listed.
-            let has = has_shares.each share listed in
-            let suits = (fit.each_share.each share listed).suits in
-            record {
-              definitions = has.definitions;
-              are_linked = has.are_linked;
-              versions = has.is_share.within _ (record {
-                is_for_x86 = suits.is_for_x86;
-                has_limits = suits.has_limits;
-                has_sources = suits.has_sources;
-                has_declarations = suits.has_declarations;
-                has_statics = suits.has_statics;
-              });
-            };
-      });
-    } in
-    let (startup, same_ids, are_listed, are_checked, _) =
-      startup_of (linked_in scene) refl each no_instances λ _ _ never. absurd never in
-    let can = can_declare scene startup.copies are_listed in
-    record {
-      new = new scene;
-      specializes = specializes scene;
-      declared = startup.copies;
-      are_instances = declares_among scene startup.copies can;
-      keeps = keeps;
-      keeps_declared = keeps_declared scene startup.copies can;
-      hold =
-          holds_program config scene objects by_thunk startup are_checked (rw same_ids enters)
-            has_origins {ids = linked.ids} {holes = linked.holes} (rw (← is_entry) linked.runtime)
-            (rw same_ids linked.fills) locals (holds_among_more (in_whole has_old) holds);
-    }
+pub items_are_built_fast :

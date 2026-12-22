@@ -1,29 +1,29 @@
--- expect: accept-with-axioms
+
+
+
+
+
+  ff : Two
+  tt : Two
+-- `depends_on_axioms`. The axiom does not list itself, and `apart` rests on none. The twin under a hole is
+-- accept/holes/RestsOnAHoleAtTwoRemoves.antt.
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- expect: accept-with-axioms
+-- message: a ->
+-- message: apart ->
 -- message: b -> a
 -- message: c -> a
 -- message: d -> a
--- message: a ->
--- message: apart ->
--- What rests on an axiom says so at every remove: `b` mentions the axiom `a` in a body that
 -- nobody outside can unfold, `c` mentions only `b`, and `d` only `c`, in its type. Each carries `a` in its
--- `depends_on_axioms`. The axiom does not list itself, and `apart` rests on none. The twin under a hole is
--- accept/holes/RestsOnAHoleAtTwoRemoves.antt.
-data Two : Type 0 where
-  ff : Two
-  tt : Two
-
+-- SPDX-License-Identifier: Apache-2.0
+-- What rests on an axiom says so at every remove: `b` mentions the axiom `a` in a body that
+abbrev apart : Two
+abbrev c : Two
+abbrev d : Id Two c c
+apart = tt
 axiom a : Two
-
 b : Two
 b = a
-
-abbrev c : Two
 c = b
-
-abbrev d : Id Two c c
 d = refl
-
-abbrev apart : Two
-apart = tt
+data Two : Type 0 where

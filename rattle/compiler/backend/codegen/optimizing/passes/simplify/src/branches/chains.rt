@@ -1,86 +1,86 @@
+
+
+
+
+
+
+
+
+
+
+            copies.keep(edge);
+            return count;
+            return false;
+            return true;
+            self.carried = 0;
+            self.last = u32::MAX;
+        carried: 0,
+        count = count.saturating_add(1);
+        if !matches!(f.insts[row], Inst::Move { .. }) {
+        if a.dom.idom[to.id as usize % BLOCKS].id != self.last {
+        if chain.takes(f, a, edge.to) {
+        if self.phis > MAX_PHIS && self.carried > MAX_CARRIED {
+        if to.id == self.last {
+        last: u32::MAX,
+        let edge = copies.list[k];
+        let row = rows.first.wrapping_add(k) as usize % INSTS;
+        phis: 0,
+        requires { Good f.now × Analyzed a.now f.now }
+        self.carried = self.carried.saturating_add(joined(f, to));
+        self.last = to.id;
+        self.phis = self.phis.saturating_add(self.carried);
+        true
+        }
+        }
+        }
+        }
+        }
+    /// Returns whether an edge to the block may be threaded.
+    carried: u64,
+    count
+    ensures { OnlyListed copies.old copies.new }
+    fn takes(&mut self, f: &Func, a: &Analyses, to: Label) -> bool
+    for k in 0..copies.take_all() {
+    for k in 0..rows.len.min(MAX_ROWS) {
+    last: u32,
+    let mut chain = Chain {
+    let mut count = 0u64;
+    let rows = f.blocks[block.id as usize % BLOCKS].insts;
+    phis: u64,
+    requires { Good f.now }
+    requires { Good f.now × Analyzed a.now f.now }
+    {
+    }
+    }
+    }
+    };
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Spares edges in a long chain of tests. An edge that is threaded past a test goes round the block
 //! that joined the ways, so what it joined is joined again at each later link of the chain.
-
+/// How many phis the chains may add in a round before they are cut short.
+/// How many rows are looked at.
+/// How many values a chain may then carry.
+/// How many values the block joins.
+/// The chain so far: its last block, the values that it carries, and the phis of all chains.
+const MAX_CARRIED: u64 = 8;
+const MAX_PHIS: u64 = 4096;
+const MAX_ROWS: u32 = 64;
+fn joined(f: &Func, block: Label) -> u64
 ghost { from Rattle.simplify.specs.Bounds.Copying use OnlyListed };
 ghost { from Rattle.simplify.specs.Kept use Good };
 ghost { from Rattle.simplify.specs.View use Analyzed };
-
+impl Chain {
+pub fn spare(f: &Func, a: &Analyses, copies: &mut Copies)
+struct Chain {
 use crate::analyses::Analyses;
 use crate::walk::threading::Copies;
 use ids::Label;
 use mid::{BLOCKS, Func, INSTS, Inst};
-
-/// How many phis the chains may add in a round before they are cut short.
-const MAX_PHIS: u64 = 4096;
-
-/// How many values a chain may then carry.
-const MAX_CARRIED: u64 = 8;
-
-/// How many rows are looked at.
-const MAX_ROWS: u32 = 64;
-
-/// How many values the block joins.
-fn joined(f: &Func, block: Label) -> u64
-    requires { Good f.now }
 {
-    let rows = f.blocks[block.id as usize % BLOCKS].insts;
-    let mut count = 0u64;
-    for k in 0..rows.len.min(MAX_ROWS) {
-        let row = rows.first.wrapping_add(k) as usize % INSTS;
-        if !matches!(f.insts[row], Inst::Move { .. }) {
-            return count;
-        }
-        count = count.saturating_add(1);
-    }
-    count
-}
-
-/// The chain so far: its last block, the values that it carries, and the phis of all chains.
-#[derive(Clone, Copy)]
-struct Chain {
-    last: u32,
-    carried: u64,
-    phis: u64,
-}
-
-impl Chain {
-    /// Returns whether an edge to the block may be threaded.
-    fn takes(&mut self, f: &Func, a: &Analyses, to: Label) -> bool
-        requires { Good f.now × Analyzed a.now f.now }
-    {
-        if to.id == self.last {
-            return true;
-        }
-        if a.dom.idom[to.id as usize % BLOCKS].id != self.last {
-            self.carried = 0;
-        }
-        self.phis = self.phis.saturating_add(self.carried);
-        if self.phis > MAX_PHIS && self.carried > MAX_CARRIED {
-            self.last = u32::MAX;
-            return false;
-        }
-        self.carried = self.carried.saturating_add(joined(f, to));
-        self.last = to.id;
-        true
-    }
-}
-
-pub fn spare(f: &Func, a: &Analyses, copies: &mut Copies)
-    requires { Good f.now × Analyzed a.now f.now }
-    ensures { OnlyListed copies.old copies.new }
 {
-    let mut chain = Chain {
-        last: u32::MAX,
-        carried: 0,
-        phis: 0,
-    };
-    for k in 0..copies.take_all() {
-        let edge = copies.list[k];
-        if chain.takes(f, a, edge.to) {
-            copies.keep(edge);
-        }
-    }
+}
+}
+}
 }

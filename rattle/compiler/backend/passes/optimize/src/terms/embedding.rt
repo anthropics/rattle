@@ -1,144 +1,144 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        return holds;
+                    let Some(earlier) = waiting.pop() else {
+                    pair = earlier;
+                    pair = needed;
+                    self.decided.insert(key(pair.0, pair.1), holds);
+                    waiting.push(pair);
+                    };
+                Err(needed) => {
+                Ok(holds) => {
+                return Ok(false);
+                return Ok(true);
+                }
+                }
+            Answers self.now.terms.now result (Embeds self.now.terms.now inner outer)
+            decided: HashMap::new(),
+            Err(_) => self.search(inner, outer),
+            if !self.recall(own.arguments[index], other.arguments[index])? {
+            if self.recall(inner, arguments[index])? {
+            match self.decide(pair.0, pair.1) {
+            None => Err((inner, outer)),
+            Ok(holds) => holds,
+            return Ok(false);
+            return Ok(true);
+            return Ok(true);
+            Some(holds) => Ok(*holds),
+            terms,
+            }
+            }
+            }
+        'pairs: loop {
+        Embeddings {
+        ensures answers {
+        ensures decides { Decides result (Embeds self.old.terms.now inner outer) }
+        ensures decides { Decides result (Embeds self.old.terms.now inner outer) }
+        ensures differ { IfErr result λ _. ¬ (inner ≡ outer) }
+        ensures right { IsRightFor self.old.terms.now self.new }
+        ensures right { IsRightFor self.old.terms.now self.new }
+        ensures { Answers self.now.terms.now result (Embeds self.now.terms.now inner outer) }
+        ensures { Answers self.now.terms.now result (HasInside self.now.terms.now inner outer) }
+        ensures { Answers self.now.terms.now result (Matches self.now.terms.now inner outer) }
+        ensures { IsRightFor terms.now result }
+        for index in 0..arguments.len() {
+        for index in 0..count {
+        if inner == outer {
+        if own.head != other.head || count != other.arguments.len() {
+        if self.match_arguments(inner, outer)? {
+        let (mut pair, mut waiting) = ((inner, outer), Table::new());
+        let (own, other) = (self.terms.node(inner), self.terms.node(outer));
+        let arguments = &self.terms.node(outer).arguments;
+        let count = own.arguments.len();
+        match self.decided.get(&key(inner, outer)) {
+        match self.recall(inner, outer) {
+        Ok(false)
+        Ok(true)
+        requires inner { inner < count_of self.now.terms.now }
+        requires inner { inner < count_of self.old.terms.now }
+        requires outer { outer < count_of self.now.terms.now }
+        requires outer { outer < count_of self.old.terms.now }
+        requires pair { AreAwaited self.now.terms.now (inner, outer) }
+        requires pair { AreAwaited self.now.terms.now (inner, outer) }
+        requires pair { AreAwaited self.now.terms.now (inner, outer) }
+        requires pair { AreAwaited self.old.terms.now (inner, outer) }
+        requires right { IsRightFor self.now.terms.now self.now }
+        requires right { IsRightFor self.now.terms.now self.now }
+        requires right { IsRightFor self.now.terms.now self.now }
+        requires right { IsRightFor self.now.terms.now self.now }
+        requires right { IsRightFor self.old.terms.now self.old }
+        requires right { IsRightFor self.old.terms.now self.old }
+        self.find_inside(inner, outer)
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+    /// The answer for each pair that has been decided.
+    Answers, AreAwaited, Decides, Embeds, HasInside, IsRightFor, Matches
+    decided: HashMap<u64, bool>,
+    ensures apart { outer < 2 ^ 32 }
+    ensures value { result ≡ inner * 2 ^ 32 + outer }
+    fn decide(&self, inner: TermId, outer: TermId) -> Answer
+    fn find_inside(&self, inner: TermId, outer: TermId) -> Answer
+    fn match_arguments(&self, inner: TermId, outer: TermId) -> Answer
+    fn recall(&self, inner: TermId, outer: TermId) -> Answer
+    fn search(&mut self, inner: TermId, outer: TermId) -> bool
+    inner as u64 * (1 << 32) + outer as u64
+    pub fn is_embedded(&mut self, inner: TermId, outer: TermId) -> bool
+    pub fn new(terms: &'x Terms<'a>) -> Self
+    terms: &'x Terms<'a>,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.mir_optimizer.specs.Steps.Embedding use
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! Whether one term is another with some of its parts cut out.
 //!
-//! An endless list of terms with finitely many heads has a term that is embedded in a later one. So
 //! a search that stops at such pairs ends, and one among unrelated types goes on.
-
+//! An endless list of terms with finitely many heads has a term that is embedded in a later one. So
+//! Whether one term is another with some of its parts cut out.
+/// The error is a pair that has to be decided first.
+fn key(inner: TermId, outer: TermId) -> u64
 ghost {
-  from Rattle.mir_optimizer.specs.Steps.Embedding use
-    Answers, AreAwaited, Decides, Embeds, HasInside, IsRightFor, Matches
-};
 ghost { from Rattle.mir_optimizer.specs.Terms use count_of };
 ghost { from RattleLemmas.Results use IfErr };
-
-use super::{TermId, Terms};
+impl<'x, 'a> Embeddings<'x, 'a> {
+pub struct Embeddings<'x, 'a> {
+type Answer = Result<bool, (TermId, TermId)>;
 use crate::table::Table;
 use std::collections::HashMap;
-
-#[derive(Drop)]
-pub struct Embeddings<'x, 'a> {
-    terms: &'x Terms<'a>,
-    /// The answer for each pair that has been decided.
-    decided: HashMap<u64, bool>,
-}
-
-/// The error is a pair that has to be decided first.
-type Answer = Result<bool, (TermId, TermId)>;
-
-impl<'x, 'a> Embeddings<'x, 'a> {
-    pub fn new(terms: &'x Terms<'a>) -> Self
-        ensures { IsRightFor terms.now result }
-    {
-        Embeddings {
-            terms,
-            decided: HashMap::new(),
-        }
-    }
-
-    pub fn is_embedded(&mut self, inner: TermId, outer: TermId) -> bool
-        requires right { IsRightFor self.old.terms.now self.old }
-        requires inner { inner < count_of self.old.terms.now }
-        requires outer { outer < count_of self.old.terms.now }
-        ensures decides { Decides result (Embeds self.old.terms.now inner outer) }
-        ensures right { IsRightFor self.old.terms.now self.new }
-    {
-        match self.recall(inner, outer) {
-            Ok(holds) => holds,
-            Err(_) => self.search(inner, outer),
-        }
-    }
-
-    fn search(&mut self, inner: TermId, outer: TermId) -> bool
-        requires right { IsRightFor self.old.terms.now self.old }
-        requires pair { AreAwaited self.old.terms.now (inner, outer) }
-        ensures decides { Decides result (Embeds self.old.terms.now inner outer) }
-        ensures right { IsRightFor self.old.terms.now self.new }
-    {
-        let (mut pair, mut waiting) = ((inner, outer), Table::new());
-        'pairs: loop {
-            match self.decide(pair.0, pair.1) {
-                Err(needed) => {
-                    waiting.push(pair);
-                    pair = needed;
-                }
-                Ok(holds) => {
-                    self.decided.insert(key(pair.0, pair.1), holds);
-                    let Some(earlier) = waiting.pop() else {
-                        return holds;
-                    };
-                    pair = earlier;
-                }
-            }
-        }
-    }
-
-    fn decide(&self, inner: TermId, outer: TermId) -> Answer
-        requires right { IsRightFor self.now.terms.now self.now }
-        requires pair { AreAwaited self.now.terms.now (inner, outer) }
-        ensures { Answers self.now.terms.now result (Embeds self.now.terms.now inner outer) }
-    {
-        if self.match_arguments(inner, outer)? {
-            return Ok(true);
-        }
-        self.find_inside(inner, outer)
-    }
-
-    fn match_arguments(&self, inner: TermId, outer: TermId) -> Answer
-        requires right { IsRightFor self.now.terms.now self.now }
-        requires pair { AreAwaited self.now.terms.now (inner, outer) }
-        ensures { Answers self.now.terms.now result (Matches self.now.terms.now inner outer) }
-    {
-        let (own, other) = (self.terms.node(inner), self.terms.node(outer));
-        let count = own.arguments.len();
-        if own.head != other.head || count != other.arguments.len() {
-            return Ok(false);
-        }
-        for index in 0..count {
-            if !self.recall(own.arguments[index], other.arguments[index])? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
-    fn find_inside(&self, inner: TermId, outer: TermId) -> Answer
-        requires right { IsRightFor self.now.terms.now self.now }
-        requires pair { AreAwaited self.now.terms.now (inner, outer) }
-        ensures { Answers self.now.terms.now result (HasInside self.now.terms.now inner outer) }
-    {
-        let arguments = &self.terms.node(outer).arguments;
-        for index in 0..arguments.len() {
-            if self.recall(inner, arguments[index])? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
-    fn recall(&self, inner: TermId, outer: TermId) -> Answer
-        requires right { IsRightFor self.now.terms.now self.now }
-        requires inner { inner < count_of self.now.terms.now }
-        requires outer { outer < count_of self.now.terms.now }
-        ensures answers {
-            Answers self.now.terms.now result (Embeds self.now.terms.now inner outer)
-        }
-        ensures differ { IfErr result λ _. ¬ (inner ≡ outer) }
-    {
-        if inner == outer {
-            return Ok(true);
-        }
-        match self.decided.get(&key(inner, outer)) {
-            Some(holds) => Ok(*holds),
-            None => Err((inner, outer)),
-        }
-    }
-}
-
-fn key(inner: TermId, outer: TermId) -> u64
-    ensures value { result ≡ inner * 2 ^ 32 + outer }
-    ensures apart { outer < 2 ^ 32 }
+use super::{TermId, Terms};
 {
-    inner as u64 * (1 << 32) + outer as u64
 }
+}
+}
+};

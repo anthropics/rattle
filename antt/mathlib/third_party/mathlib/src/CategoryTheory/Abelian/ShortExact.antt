@@ -1,52 +1,52 @@
--- Copyright (c) 2026 Paul Lezeau. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Paul Lezeau, Edison Xie
--- Modified by Anthropic, 2026-12-13
---
--- # Short Exact Sequences in Abelian Categories
---
--- This file contains lemmas about short exact sequences in abelian categories.
 
-from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
-from mathlib.CategoryTheory.Abelian.Basic use Abelian, Abelian-to_preadditive
-from mathlib.CategoryTheory.Functor.EpiMono use
+
+
+
+
+
+
+
+        map_of_exact
+      (hS : ShortComplex.ShortExact (ShortComplex.map S F)) → ShortComplex.ShortExact S
+      (reflects_ShortExact_of_Faithful, λ h. ShortComplex.ShortExact.map_of_exact h F)
+      → ShortComplex.ShortExact (ShortComplex.map S F) ↔ ShortComplex.ShortExact S
+    epi_g' = Functor.ReflectsEpimorphisms.reflects {F = F} _ hS.epi_g';
+    exact' = Functor.reflects_Exact_of_Faithful F S hS.exact';
     Functor-reflects_epimorphisms_of_faithful, Functor-reflects_monomorphisms_of_faithful
-from mathlib.CategoryTheory.Limits.Preserves.Finite use
+    mono_f' = Functor.ReflectsMonomorphisms.reflects {F = F} _ hS.mono_f';
     PreservesFiniteColimits, PreservesFiniteLimits
-from mathlib.Prelude.Base use Coded, ◌↔◌
-from mathlib.Prelude.Category use Category, Preadditive-preadditive_has_zero_morphisms, ◌⥤◌
-
-mod Functor where
+    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use
+    pub from mathlib.CategoryTheory.Functor.EpiMono.Functor.ReflectsEpimorphisms use reflects
+    pub from mathlib.CategoryTheory.Functor.EpiMono.Functor.ReflectsMonomorphisms use reflects
+    {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃abD : Abelian 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
+    ⦃pzmF : Functor.PreservesZeroMorphisms F⦄ ⦃faiF : Functor.Faithful F⦄ {S : ShortComplex 𝒞} where
+  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use map
+  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
   pub from mathlib.CategoryTheory.Abelian.Exact.Functor use reflects_Exact_of_Faithful
   pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use Faithful
   pub from mathlib.CategoryTheory.Limits.Preserves.Shapes.Zero.Functor use PreservesZeroMorphisms
-
   pub mod ReflectsEpimorphisms where
-    pub from mathlib.CategoryTheory.Functor.EpiMono.Functor.ReflectsEpimorphisms use reflects
-
   pub mod ReflectsMonomorphisms where
-    pub from mathlib.CategoryTheory.Functor.EpiMono.Functor.ReflectsMonomorphisms use reflects
-
-mod ShortComplex where
-  pub from mathlib.Algebra.Homology.ShortComplex.Basic.ShortComplex use map
-  pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex use ShortExact
-
   pub mod ShortExact where
-    pub from mathlib.Algebra.Homology.ShortComplex.ShortExact.ShortComplex.ShortExact use
-        map_of_exact
-
-pub mod ShortExact {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄
-    {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ ⦃abD : Abelian 𝒟⦄ (F : 𝒞 ⥤ 𝒟)
-    ⦃pzmF : Functor.PreservesZeroMorphisms F⦄ ⦃faiF : Functor.Faithful F⦄ {S : ShortComplex 𝒞} where
   pub reflects_ShortExact_of_Faithful :
-      (hS : ShortComplex.ShortExact (ShortComplex.map S F)) → ShortComplex.ShortExact S
-  reflects_ShortExact_of_Faithful hS = record {
-    exact' = Functor.reflects_Exact_of_Faithful F S hS.exact';
-    mono_f' = Functor.ReflectsMonomorphisms.reflects {F = F} _ hS.mono_f';
-    epi_g' = Functor.ReflectsEpimorphisms.reflects {F = F} _ hS.epi_g';
-  }
-
   pub ShortExact-map_iff : ⦃pfcF : PreservesFiniteColimits F⦄ ⦃pflF : PreservesFiniteLimits F⦄
-      → ShortComplex.ShortExact (ShortComplex.map S F) ↔ ShortComplex.ShortExact S
+  reflects_ShortExact_of_Faithful hS = record {
   ShortExact-map_iff =
-      (reflects_ShortExact_of_Faithful, λ h. ShortComplex.ShortExact.map_of_exact h F)
+  }
+--
+--
+-- # Short Exact Sequences in Abelian Categories
+-- Authors: Paul Lezeau, Edison Xie
+-- Copyright (c) 2026 Paul Lezeau. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file contains lemmas about short exact sequences in abelian categories.
+from mathlib.Algebra.Homology.ShortComplex.Basic use ShortComplex
+from mathlib.CategoryTheory.Abelian.Basic use Abelian, Abelian-to_preadditive
+from mathlib.CategoryTheory.Functor.EpiMono use
+from mathlib.CategoryTheory.Limits.Preserves.Finite use
+from mathlib.Prelude.Base use Coded, ◌↔◌
+from mathlib.Prelude.Category use Category, Preadditive-preadditive_has_zero_morphisms, ◌⥤◌
+mod Functor where
+mod ShortComplex where
+pub mod ShortExact {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃abC : Abelian 𝒞⦄

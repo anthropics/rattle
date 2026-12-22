@@ -1,18 +1,9 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-[
-    program_test(
-        name = name,
-        srcs = [name + ".rs"],
-        interpret = False,
-        output = name + ".stdout",
-        root = name + ".rs",
-        deps = ["//library/std"],
-    )
-    for name in [
+
+
+        "//library/access",
+        "//library/std",
         "channels",
         "downgrading",
         "locking",
@@ -22,28 +13,37 @@ load("//tests:defs.bzl", "program_test")
         "spawning",
         "trying",
         "waiting",
-    ]
-]
-
-program_test(
-    name = "ending",
-    srcs = ["ending.rt"],
-    interpret = False,
-    output = "ending.stdout",
+        deps = ["//library/std"],
+        interpret = False,
+        name = name,
+        output = name + ".stdout",
+        root = name + ".rs",
+        srcs = [name + ".rs"],
     # Its allocator has no proofs.
+    )
+    ]
+    ],
+    deps = [
+    deps = ["//library/std"],
+    for name in [
+    interpret = False,
+    interpret = False,
+    name = "ending",
+    name = "once_local",
+    output = "ending.stdout",
+    output = "once_local.stdout",
+    program_test(
     proved = False,
     root = "ending.rt",
-    deps = [
-        "//library/access",
-        "//library/std",
-    ],
-)
-
-program_test(
-    name = "once_local",
-    srcs = ["once_local.rs"],
-    interpret = False,
-    output = "once_local.stdout",
     root = "once_local.rs",
-    deps = ["//library/std"],
+    srcs = ["ending.rt"],
+    srcs = ["once_local.rs"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+[
+]
+load("//tests:defs.bzl", "program_test")
+program_test(
+program_test(

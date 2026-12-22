@@ -1,97 +1,97 @@
+
+
+
+                            (rw (ap (λ (l : Lowerer). l.arguments) same) at found)
+                            known.borrow-take_in.new _ has_taken pushes),
+                            known.item-way.result.1
+                          taken_more known.args.l.old known.loop-index.index known.item-way.result.0
+                        arguments = known.args.l.old.arguments;
+                        arguments = known.args.l.old.arguments;
+                        b = known.loop-index.l-b;
+                        b = known.loop-index.l-b;
+                        fields = known.args.l.old.fields;
+                        fields = known.args.l.old.fields;
+                        inner = known.args.l.old.inner;
+                        inner = known.args.l.old.inner;
+                        is_supported = known.args.l.old.is_supported;
+                        is_supported = known.args.l.old.is_supported;
+                        known.take_in.ensures.meaning (below, short) in
+                        outgoing = known.args.l.old.outgoing;
+                        outgoing = known.args.l.old.outgoing;
+                        result = known.args.l.old.result;
+                        result = known.args.l.old.result;
+                        result_address = known.args.l.old.result_address;
+                        result_address = known.args.l.old.result_address;
+                        still_below, still_short));
+                        words = known.args.l.old.words;
+                        words = known.args.l.old.words;
+                      (bridge.beside known.len.result index-holds)).0
+                      (bridge.beside known.len.result index-holds)).0
+                      (record known.args.l.old {
+                      (record known.args.l.old {
+                      (rw takes (
+                      _ known.item-way.ensures.value) in
+                      known.loop-index.index known.item-way.ensures.value in
+                      let (has_taken, below, short) = taken fits in
+                      let (pushes, takes, (still_below, still_short)) =
+                      }).arguments
+                      }).arguments
+                    ((simp known.len.ensures.value at
+                    ((simp known.len.ensures.value at
+                    ).exists in
+                    ).meaning in
+                    got
+                    got
+                    words_below-next known.args.l.old.arguments known.loop-index.index _ found);
+                    λ fits.
+                  (ap (λ (l : Lowerer). record l { b = known.borrow-take_in.new }) same,
+                  grind_qf only (stays, more, known.take_in.ensures.exists,
+                  let (same, taken) =
+                  let (stays, more) =
+                  let found =
+                  let found = rw stays.1 at (
+              counts = known.take_in.ensures.counts;
+              exists =
+              flows = search rules;
+              meaning =
+              refl));
+            (record {
+            },
+          counts = omega only;
+          exists = grind_qf only (known.requires, words_below-zero known.args.l.old.arguments);
+          flows = search rules;
+          meaning = (refl, λ (has_any, fits). (taken_none known.args.l.old, has_any, fits));
+          refl));
+          simp known.len.ensures.value
+        (record {
+        },
+      holds = bridge.but known.len.result (
+      simp known.len.ensures.value
+      starts = omega;
+      stays = grind_qf;
+    let index-holds = index-loop.holds in
+    let index-loop = known.loop-index.invariant in
+    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
+    })
+  holds = bridge.but known.len.result (
+  starts = omega;
+  stays = grind_qf;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod TakeWords {𝓁} ⦃this_target : ThisTarget⦄ where
+calls-take_words-loop-index-init known = record {
+calls-take_words-loop-index-preserved known =
 from Prim.Native.Nat use ◌+◌, ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
 from Rattle.flat.specs.Lemmas.Existing.Arguments use words_below-next, words_below-zero
 from Rattle.flat.specs.Lemmas.Readers.Calls.Parameters use taken_more, taken_none
 from Rattle.flat.specs.Lemmas.Tables.Numbering use got
 from Rattle.flat.types use data-Lowerer as Lowerer
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.goal_lemmas.specs.Loops as loops
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use bounds as rules
 from std.Path use ap, refl
-
+mod TakeWords {𝓁} ⦃this_target : ThisTarget⦄ where
 pub calls-take_words-loop-index-init : goal.calls-take_words-loop-index-init-goal
-calls-take_words-loop-index-init known = record {
-  starts = omega;
-  stays = grind_qf;
-  holds = bridge.but known.len.result (
-      simp known.len.ensures.value
-        (record {
-          meaning = (refl, λ (has_any, fits). (taken_none known.args.l.old, has_any, fits));
-          counts = omega only;
-          flows = search rules;
-          exists = grind_qf only (known.requires, words_below-zero known.args.l.old.arguments);
-        },
-          refl));
-}
-
 pub calls-take_words-loop-index-preserved : goal.calls-take_words-loop-index-preserved-goal
-calls-take_words-loop-index-preserved known =
-    let index-loop = known.loop-index.invariant in
-    let index-holds = index-loop.holds in
-    loops.ranged_at (known.loop-index.index + 1) grind_qf (record {
-      starts = omega;
-      stays = grind_qf;
-      holds = bridge.but known.len.result (
-          simp known.len.ensures.value
-            (record {
-              meaning =
-                  let (same, taken) =
-                    ((simp known.len.ensures.value at
-                      (bridge.beside known.len.result index-holds)).0
-                    ).meaning in
-                  let found =
-                    got
-                      (record known.args.l.old {
-                        b = known.loop-index.l-b;
-                        words = known.args.l.old.words;
-                        arguments = known.args.l.old.arguments;
-                        outgoing = known.args.l.old.outgoing;
-                        result = known.args.l.old.result;
-                        result_address = known.args.l.old.result_address;
-                        inner = known.args.l.old.inner;
-                        is_supported = known.args.l.old.is_supported;
-                        fields = known.args.l.old.fields;
-                      }).arguments
-                      known.loop-index.index known.item-way.ensures.value in
-                  (ap (λ (l : Lowerer). record l { b = known.borrow-take_in.new }) same,
-                    λ fits.
-                      let (has_taken, below, short) = taken fits in
-                      let (pushes, takes, (still_below, still_short)) =
-                        known.take_in.ensures.meaning (below, short) in
-                      (rw takes (
-                          taken_more known.args.l.old known.loop-index.index known.item-way.result.0
-                            known.item-way.result.1
-                            (rw (ap (λ (l : Lowerer). l.arguments) same) at found)
-                            known.borrow-take_in.new _ has_taken pushes),
-                        still_below, still_short));
-              counts = known.take_in.ensures.counts;
-              flows = search rules;
-              exists =
-                  let (stays, more) =
-                    ((simp known.len.ensures.value at
-                      (bridge.beside known.len.result index-holds)).0
-                    ).exists in
-                  let found = rw stays.1 at (
-                    got
-                      (record known.args.l.old {
-                        b = known.loop-index.l-b;
-                        words = known.args.l.old.words;
-                        arguments = known.args.l.old.arguments;
-                        outgoing = known.args.l.old.outgoing;
-                        result = known.args.l.old.result;
-                        result_address = known.args.l.old.result_address;
-                        inner = known.args.l.old.inner;
-                        is_supported = known.args.l.old.is_supported;
-                        fields = known.args.l.old.fields;
-                      }).arguments
-                      _ known.item-way.ensures.value) in
-                  grind_qf only (stays, more, known.take_in.ensures.exists,
-                    words_below-next known.args.l.old.arguments known.loop-index.index _ found);
-            },
-              refl));
-    })
+use Rattle.flat.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.goal_lemmas.specs.Loops as loops
+}

@@ -1,11 +1,21 @@
+
+
+        λ status calls. Both {𝓁, _, _} (Unit {0}) (specs.Exits (specs.echoed arguments) status calls);
+      EndsOfCalls (specs.Printing (specs.echoed arguments))
+  always = AlwaysOfCalls (specs.Printing (specs.echoed arguments));
+  detaches = true;
+  ensures =
+  limit = none;
+  may_panic = false;
+  total = none;
 -- What the verdict claims. This fails if `main` loses a mark or a clause.
-from RattleGenerated.Prelude use ThisTarget
-mod Guarantee ⦃this_target : ThisTarget⦄ where
+abbrev echoes {𝓁} : (arguments : List (List ℕ)) → Claim {0, 0}
+echoes arguments = record {
 from Prim.Native.Nat use ℕ
 from Rattle.echo.contracts use main-guarantee
-use Rattle.echo.specs as specs
 from Rattle.std.specs.Lemmas.Claims use AlwaysOfCalls, EndsOfCalls
 from RattleGenerated.Logic.Special use Both
+from RattleGenerated.Prelude use ThisTarget
 from RattleGuarantees.Guarantee use Claim
 from RattleLinuxInputs.Inputs use Inputs
 from RattleStatements.Io.Models use strings_are
@@ -13,18 +23,8 @@ from std.Bool use false, true
 from std.List use List
 from std.Option use none
 from std.Path use ◌≡◌
-
-abbrev echoes {𝓁} : (arguments : List (List ℕ)) → Claim {0, 0}
-echoes arguments = record {
-  always = AlwaysOfCalls (specs.Printing (specs.echoed arguments));
-  ensures =
-      EndsOfCalls (specs.Printing (specs.echoed arguments))
-        λ status calls. Both {𝓁, _, _} (Unit {0}) (specs.Exits (specs.echoed arguments) status calls);
-  may_panic = false;
-  total = none;
-  detaches = true;
-  limit = none;
-}
-
-its_claim {𝓁} : (inputs : Inputs) → main-guarantee {𝓁} inputs ≡ echoes {𝓁} inputs.arguments
 its_claim inputs = λ i. echoes {𝓁} (strings_are inputs.arguments i)
+its_claim {𝓁} : (inputs : Inputs) → main-guarantee {𝓁} inputs ≡ echoes {𝓁} inputs.arguments
+mod Guarantee ⦃this_target : ThisTarget⦄ where
+use Rattle.echo.specs as specs
+}

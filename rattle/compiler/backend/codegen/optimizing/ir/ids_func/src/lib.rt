@@ -1,29 +1,29 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! What is read off the table of signatures.
 
+
+
+
+                words = nth + 1;
+            if nth >= words {
+            }
+        if let At::Stack { nth } = sigs.ats[(ats.first + k) as usize] {
+        }
+    ensures { result ≡ stack_of (rows sigs.now.ats ats) }
+    for k in 0..ats.len {
+    let mut words = 0;
+    requires { (ats.first + ats.len ≤ ATS) × Bounded (rows sigs.now.ats ats) }
+    words
+    }
 #![targets("x86_64-linux")]
 #![total]
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! What is read off the table of signatures.
+/// How many words of stack the arguments in this run of `ats` take.
 ghost { from Rattle.ids.specs.Rows use rows };
 ghost { from Rattle.ids.specs.TheConstants use ATS };
 ghost { from Rattle.ids.specs.Words use Bounded, stack_of };
-
-use ids::{At, Run, Signatures};
-
-/// How many words of stack the arguments in this run of `ats` take.
 pub fn stack_words(sigs: &Signatures, ats: Run) -> u32
-    requires { (ats.first + ats.len ≤ ATS) × Bounded (rows sigs.now.ats ats) }
-    ensures { result ≡ stack_of (rows sigs.now.ats ats) }
+use ids::{At, Run, Signatures};
 {
-    let mut words = 0;
-    for k in 0..ats.len {
-        if let At::Stack { nth } = sigs.ats[(ats.first + k) as usize] {
-            if nth >= words {
-                words = nth + 1;
-            }
-        }
-    }
-    words
 }

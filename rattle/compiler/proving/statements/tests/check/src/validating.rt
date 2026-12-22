@@ -1,8 +1,194 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                &part_name(it.item.path(), MODEL),
+                choices: &choices,
+                crate_is_total: marks.is_total,
+                crate_is_unconfined: marks.is_unconfined,
+                crate_never_panics: marks.never_panics,
+                file: it.file,
+                imports,
+                item: it.item,
+                logic("constant_elements").apply(quote::nil()),
+                None,
+                part.body = body;
+                quote::cite("RattleOwnership", "Model", "Model"),
+                specified: &summaries.specified,
+                syntax: it.syntax,
+            "no_ghosts",
+            "the items are closed",
+            "{} has no description: {why:?}",
+            && let Some(summary) = summaries.find(it.item.id())
+            );
+            .into_iter();
+            .unwrap_or(Vec::new())
+            continue;
+            definitions.push(part);
+            file: base::checked::to_u32(it.file),
+            if let Some((_, body)) = bodies.next() {
+            it.item.id(),
+            item: items.expect(it.id),
+            let _has_no_parameter = state_held(it.item, false, summaries, stated);
+            marks.is_total = summary.is_marked_total;
+            marks.never_panics = summary.never_panics;
+            name_of(items.get(*id))
+            names_unconfined: false,
+            own.push(closed.expect(it.id));
+            spare.push(it.item.id());
+            stated.contracts.define_opaque(
+            stated.contracts.set_signature(Signature::plain());
+            syntax: it.item,
+            uses,
+            Written {
+            }
+            },
+        &all,
+        &BTreeMap::new(),
+        ));
+        ));
+        ));
+        );
+        .expect("the items are closed")
+        .ok()
+        all.insert(
+        all.push(Located {
+        all.push(resolve::declared_uses(definitions, it.id, it.item).expect(
+        claims,
+        closures: _,
+        definitions.krate(),
+        descriptions::module_of_claims(krate, proved),
+        descriptions::module_of_definitions(krate, definitions),
+        errors.push(format!(
+        errors.push(String::from(fault.message()));
+        for mut part in parts {
+        if !spare.contains(&it.id) {
+        if is_in_static(it.item) {
+        if items.inherited_default(it.item.id()).is_some()
+        if spare.contains(&it.item.id()) {
+        if unstated.contains(&it.item.id()) && it.item.path().as_str().contains(UNPROVED) {
+        is_shown,
+        let mut bodies = validation::pick(opaque, is_shown, summaries)
+        let mut marks = marks.of(&it, &BTreeMap::new());
+        let proof = validation::prove(claim.item, claim.kind, summaries).unwrap_or(logic(
+        marks,
+        mut definitions,
+        None | Some((_, Initializer::Required)) => false,
+        opaque,
+        parts,
+        picks,
+        pool,
+        proved.push((claim, proof));
+        skipped,
+        Some((_, Initializer::Parameter(_) | Initializer::Forwarded(..))) => false,
+        Some((owner, _)) => item.items().get().is_in_table(owner),
+        Some((Owner::Trait(..), _)) => item.as_trait_constant().is_some(),
+        summaries,
+        unstated.insert(*id);
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        });
+    (
+    (stated, spare)
+    )
+    );
+    // antt refuses a claim that has no proof.
+    all
+    all
+    ClosedItems::new(definitions.items())
+    definitions: &'a Definitions,
+    errors: &mut Vec<String>,
+    for (_, fault) in &faults {
+    for (id, _, _) in &stated.errors {
+    for (id, _, why) in &skipped {
+    for (it, uses) in locations.iter().zip(uses) {
+    for claim in claims {
+    for descriptions::Pick {
+    for it in &all {
+    for it in &resolved.locations {
+    for it in all {
+    for it in located(closed, &resolved.locations, &uses) {
+    for it in locations {
+    imports: &[Import],
+    items: ClosedItems<'a>,
+    let (choices, faults) = validation::choices_for(&own, summaries);
+    let (closed, mut own) = (closed_items(&resolved.definitions), Vec::new());
+    let (krate, items) = (resolved.definitions.krate(), resolved.definitions.items());
+    let all = located(closed_items(definitions), locations, &uses);
+    let Described {
+    let mut all = BTreeMap::new();
+    let mut all = Vec::new();
+    let mut all = Vec::new();
+    let mut proved = Vec::new();
+    let mut spare = prover::unstated_twins(definitions.items(), &all, &unstated);
+    let mut stated = state_crate(
+    let mut unstated = BTreeSet::new();
+    let uses = uses_of(&resolved.definitions, &resolved.locations);
+    let uses = uses_of(definitions, locations);
+    Located, MODEL, Marks, Stated, Summaries, logic, part_name, state_crate, state_held,
+    locations: &'a [Location<'a>],
+    locations: &'a [Location<'a>],
+    marks: Marks,
+    marks: Marks,
+    match item.get().constant() {
+    plain_traits: &mut BTreeSet<ItemId>,
+    pool: &Pool,
+    pool: &Pool,
+    resolved: &'a Resolved<'_>,
+    spare: &[ItemId],
+    state_constants(&all, summaries, &mut stated);
+    stated.errors.retain(|it| !spare.contains(&it.0));
+    summaries: &'a Summaries,
+    summaries: &mut Summaries,
+    uses: &'a [Vec<ItemId>],
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } = descriptions::describe_crate(&all, plain_traits, BTreeSet::new(), imports, pool);
+    } in picks {
+) -> (Module, Module) {
+) -> (Stated, Vec<ItemId>) {
+) -> Vec<Located<'a>> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A crate's descriptions, and the checks of its statements against them.
-
+/// `core`'s rule lists its modules of this name as unproved.
+/// Also returns the items that the prover would leave out, with no error.
+/// The prover evaluates what an impl's table holds. Here each value is unknown.
+const UNPROVED: &str = "::unproved::";
+fn is_in_static(item: ItemRef<'_>) -> bool {
+fn located<'a>(
+fn state_constants(all: &[Located<'_>], summaries: &mut Summaries, stated: &mut Stated) {
+fn uses_of<'a>(definitions: &'a Definitions, locations: &[Location<'a>]) -> Vec<Vec<ItemId>> {
+pub fn closed_items<'a>(definitions: &'a Definitions) -> ClosedItems<'a> {
+pub fn modules<'a>(
+pub fn state<'a>(
 use antt::{Import, Module, Signature};
 use base::ItemId;
 use descriptions::{Described, Written, name_of};
@@ -10,199 +196,13 @@ use expecting::{ExpectInClosedItems, ExpectInItems};
 use pool::Pool;
 use resolve::{Definitions, Location, Resolved};
 use statements::{
-    Located, MODEL, Marks, Stated, Summaries, logic, part_name, state_crate, state_held,
-};
 use std::collections::{BTreeMap, BTreeSet};
 use types::{ClosedItems, Initializer, ItemRef, Owner};
-
-/// `core`'s rule lists its modules of this name as unproved.
-const UNPROVED: &str = "::unproved::";
-
-pub fn closed_items<'a>(definitions: &'a Definitions) -> ClosedItems<'a> {
-    ClosedItems::new(definitions.items())
-        .ok()
-        .expect("the items are closed")
 }
-
-/// Also returns the items that the prover would leave out, with no error.
-pub fn state<'a>(
-    definitions: &'a Definitions,
-    locations: &'a [Location<'a>],
-    marks: Marks,
-    summaries: &mut Summaries,
-    pool: &Pool,
-) -> (Stated, Vec<ItemId>) {
-    let uses = uses_of(definitions, locations);
-    let all = located(closed_items(definitions), locations, &uses);
-    let mut stated = state_crate(
-        definitions.krate(),
-        &all,
-        &BTreeMap::new(),
-        marks,
-        summaries,
-        pool,
-    );
-    state_constants(&all, summaries, &mut stated);
-
-    let mut unstated = BTreeSet::new();
-    for (id, _, _) in &stated.errors {
-        unstated.insert(*id);
-    }
-    let mut spare = prover::unstated_twins(definitions.items(), &all, &unstated);
-    for it in &all {
-        if unstated.contains(&it.item.id()) && it.item.path().as_str().contains(UNPROVED) {
-            spare.push(it.item.id());
-        }
-    }
-    stated.errors.retain(|it| !spare.contains(&it.0));
-    (stated, spare)
 }
-
-/// The prover evaluates what an impl's table holds. Here each value is unknown.
-fn state_constants(all: &[Located<'_>], summaries: &mut Summaries, stated: &mut Stated) {
-    for it in all {
-        if is_in_static(it.item) {
-            stated.contracts.set_signature(Signature::plain());
-            stated.contracts.define_opaque(
-                &part_name(it.item.path(), MODEL),
-                quote::cite("RattleOwnership", "Model", "Model"),
-                logic("constant_elements").apply(quote::nil()),
-                None,
-            );
-            let _has_no_parameter = state_held(it.item, false, summaries, stated);
-        }
-    }
 }
-
-fn is_in_static(item: ItemRef<'_>) -> bool {
-    match item.get().constant() {
-        None | Some((_, Initializer::Required)) => false,
-        Some((Owner::Trait(..), _)) => item.as_trait_constant().is_some(),
-        Some((_, Initializer::Parameter(_) | Initializer::Forwarded(..))) => false,
-        Some((owner, _)) => item.items().get().is_in_table(owner),
-    }
 }
-
-fn uses_of<'a>(definitions: &'a Definitions, locations: &[Location<'a>]) -> Vec<Vec<ItemId>> {
-    let mut all = Vec::new();
-    for it in locations {
-        all.push(resolve::declared_uses(definitions, it.id, it.item).expect(
-            "the items are closed",
-        ));
-    }
-    all
 }
-
-fn located<'a>(
-    items: ClosedItems<'a>,
-    locations: &'a [Location<'a>],
-    uses: &'a [Vec<ItemId>],
-) -> Vec<Located<'a>> {
-    let mut all = Vec::new();
-    for (it, uses) in locations.iter().zip(uses) {
-        all.push(Located {
-            item: items.expect(it.id),
-            syntax: it.item,
-            file: base::checked::to_u32(it.file),
-            uses,
-            names_unconfined: false,
-        });
-    }
-    all
 }
-
-pub fn modules<'a>(
-    resolved: &'a Resolved<'_>,
-    spare: &[ItemId],
-    marks: Marks,
-    summaries: &'a Summaries,
-    imports: &[Import],
-    plain_traits: &mut BTreeSet<ItemId>,
-    errors: &mut Vec<String>,
-    pool: &Pool,
-) -> (Module, Module) {
-    let (krate, items) = (resolved.definitions.krate(), resolved.definitions.items());
-    let (closed, mut own) = (closed_items(&resolved.definitions), Vec::new());
-    for it in &resolved.locations {
-        if !spare.contains(&it.id) {
-            own.push(closed.expect(it.id));
-        }
-    }
-    let (choices, faults) = validation::choices_for(&own, summaries);
-    for (_, fault) in &faults {
-        errors.push(String::from(fault.message()));
-    }
-
-    let uses = uses_of(&resolved.definitions, &resolved.locations);
-    let mut all = BTreeMap::new();
-    for it in located(closed, &resolved.locations, &uses) {
-        if spare.contains(&it.item.id()) {
-            continue;
-        }
-
-        let mut marks = marks.of(&it, &BTreeMap::new());
-        if items.inherited_default(it.item.id()).is_some()
-            && let Some(summary) = summaries.find(it.item.id())
-        {
-            marks.is_total = summary.is_marked_total;
-            marks.never_panics = summary.never_panics;
-        }
-        all.insert(
-            it.item.id(),
-            Written {
-                item: it.item,
-                syntax: it.syntax,
-                file: it.file,
-                crate_is_total: marks.is_total,
-                crate_never_panics: marks.never_panics,
-                crate_is_unconfined: marks.is_unconfined,
-                specified: &summaries.specified,
-                choices: &choices,
-                imports,
-            },
-        );
-    }
-
-    let Described {
-        mut definitions,
-        claims,
-        picks,
-        closures: _,
-        skipped,
-    } = descriptions::describe_crate(&all, plain_traits, BTreeSet::new(), imports, pool);
-    for (id, _, why) in &skipped {
-        errors.push(format!(
-            "{} has no description: {why:?}",
-            name_of(items.get(*id))
-        ));
-    }
-
-    for descriptions::Pick {
-        opaque,
-        is_shown,
-        parts,
-    } in picks {
-        let mut bodies = validation::pick(opaque, is_shown, summaries)
-            .unwrap_or(Vec::new())
-            .into_iter();
-        for mut part in parts {
-            if let Some((_, body)) = bodies.next() {
-                part.body = body;
-            }
-            definitions.push(part);
-        }
-    }
-
-    // antt refuses a claim that has no proof.
-    let mut proved = Vec::new();
-    for claim in claims {
-        let proof = validation::prove(claim.item, claim.kind, summaries).unwrap_or(logic(
-            "no_ghosts",
-        ));
-        proved.push((claim, proof));
-    }
-    (
-        descriptions::module_of_definitions(krate, definitions),
-        descriptions::module_of_claims(krate, proved),
-    )
 }
+};

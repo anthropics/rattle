@@ -1,8 +1,98 @@
+
+
+
+
+
+
+
+
+
+                  (running it name sources (intrinsic_action it.context name values))
+                  (λ _ _. Unit)
+                  result)
+                (cond is_there (bind found (intrinsic_action it.context name)) none))
+              (finish_with it.context (types it) known.locals target) rest)
+              (running it name sources
+              (λ _ _. Unit)
+              own Extra fit lasts still given then))
+              result
+              → it.IsSettled scope known now
+              → Operates it taken from middle known now
+              → traverse (read it.context known.locals) sources ≡ some values
+            ((operates known now settled).finds _ (rw (steady it settled).has_loans hidden) points
+            (bind_assoc (action known.locals)
+          (operates known now values settled found)
+          (runs_once it.context.declarations.target name sources _ is_one)
+          (λ locals. action locals >>= finish_with it.context (types it) locals target)
+          (λ values. run_action (intrinsic_action it.context name values))
+          (λ values. running it name sources (intrinsic_action it.context name values))
+          as_tree
+          at_faulting _ (never_runs it.context.declarations.target name sources)
+          from to
+          IsIn it later (it.operand regs result) value × it.operand regs result < 2 ^ 64}
+          result
+          result
+          → ((values : List Value)
+          → it.IsSettled scope known now
+          → it.IsSettled scope known now
+          → Operates it taken from middle known now
+          → Operates it taken from middle known now (action known.locals) (λ _ _. Unit) result)
+          → traverse (read it.context known.locals) sources ≡ found
+        (omega only (fits, grows.depth)) more target (λ value. value) is_free grows.depth
+        (λ known now rest settled points own Extra fit lasts still given then.
+        settled refl
+        subst⁻¹ (λ action. Operates it taken from middle known now action (λ _ _. Unit) result)
+        {Gives = λ _ value later regs _.
+        λ known value later. sets known later value
+      (known : Known) (now : MirState) (values : List Value)
+      by_cases : (known : Known) (now : MirState) (is_there : Bool) (found : Option (List Value))
+      by_cases _ _ _ _ _ _ _ =
+      by_cases _ _ true (some values) each settled found = each values settled found
+      by_cases known now (has_intrinsic it.context.declarations.target name) _ (operates known now)
+      finishing_rule {IsAnswer = λ _ value _. has_nan value ≡ false}
+      intrinsic_rule name sources λ known now values settled found.
+      Scope
+      → ((known : Known) (now : MirState)
+      → (action : List Value → Tree (Op ⊕ Call) Value) (result : it.Word) → Type 1
+      → (from to : it.Code) → List Mir.Operand
+      → Does it scope targets
+      → DoesStatement it scope targets (Mir.assign target (Mir.intrinsic name sources)) from to
+      → DoesStatement it scope targets (Mir.assign target (Mir.intrinsic name sources)) from to
+      → IsOneStep name
+      → it.IsSettled scope known now
+      → Operates it taken from to known now (action values) (λ _ _. Unit) result
+      → OperatesOn it scope taken from middle sources
+      → OperatesOn it scope taken from middle sources
+      → Taken
+      → traverse (read it.context known.locals) sources ≡ some values
+    (fits : scope.depth ≤ taken.depth) (grows : IsMore it taken more)
+    (hidden : AreHidden scope.loans) where
+    (is_free : scope.owned target ≡ none) (sets : SetsFromWord it more middle to target result)
+    (target : Target) (name : Intrinsic) (sources : List Mir.Operand) (action : Option Action)
+    where
+    {from middle to : it.Code} (target : Local) (result : it.Word)
+    {it : Reader} {taken : Taken} {from to : it.Code} {known : Known} {now : MirState}
+    {result : it.Word} (action : Tree (Op ⊕ Call) Value)
+    → action ≡ node fault
+    → IsOneStep name
+    → Operates it taken from to known now action (λ _ _. Unit) result
+    → run_rvalue target (Mir.intrinsic name sources) action ≡ run_action action
+    → run_rvalue target (Mir.intrinsic name sources) none ≡ node fault
+  -- With the values of these operands, the code does what the action does.
+  abbrev pub OperatesOn :
+  finds = λ next _ _ _ _ _ _ _ _ _. as_tree (rw same (fault-bind next)) at_fault;
+  intrinsic_rule name sources operates = operating_rule _ λ known now settled.
+  one_step_rule name sources is_one operates =
+  OperatesOn scope taken from to sources action result =
+  operating_rule action operates =
+  pub intrinsic_rule : (name : Intrinsic) (sources : List Mir.Operand)
+  pub one_step_rule : (name : Intrinsic) (sources : List Mir.Operand)
+  pub operating_rule : (action : Locals → Tree (Op ⊕ Call) Value)
+-- A statement that gives a local what an intrinsic or an operation on many bytes gives.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A statement that gives a local what an intrinsic or an operation on many bytes gives.
-
+at_faulting :
+at_faulting _ same = record {
 from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.o3_interface.specs.Lowered use MirState
 from Rattle.o3_rules.specs.Lemmas.Reading.Builtins.Operating use IsIn, Operates
@@ -10,7 +100,6 @@ from Rattle.o3_rules.specs.Lemmas.Reading.Finishing use finishing_rule
 from Rattle.o3_rules.specs.Lemmas.Reading.Following use as_tree, at_fault
 from Rattle.o3_tracking.specs.Known use Known, Scope
 from Rattle.o3_tracking.specs.Reading.Builtins.Assigning use SetsFromWord, running
-pub from Rattle.o3_tracking.specs.Reading.Builtins.Assigning use IsOneStep
 from Rattle.o3_tracking.specs.Reading.Laws use Obeys
 from Rattle.o3_tracking.specs.Reading.Reader use IsMore, Reader, Taken, steady, types
 from Rattle.o3_tracking.specs.Reading.Statements use Does, DoesStatement
@@ -21,7 +110,6 @@ from RattleDenotation.Expressions use Locals, read
 from RattleDenotation.Intrinsics use intrinsic_action
 from RattleDenotation.Operations use Call, Op
 from RattleLanguage.Options use bind, traverse
-use RattleLanguage.Syntax as Mir
 from RattleLanguage.Syntax use BinaryOp, Intrinsic, Local
 from RattleLanguage.Target use Target, has_intrinsic
 from RattleLanguage.Value use Value, has_nan
@@ -32,104 +120,16 @@ from std.Bool use Bool, cond, false, true
 from std.List use List
 from std.Option use Option, none, some
 from std.Path use refl, subst⁻¹, ◌≡◌
-
 mod _ (it : Reader) where
-  -- With the values of these operands, the code does what the action does.
-  abbrev pub OperatesOn :
-      Scope
-      → Taken
-      → (from to : it.Code) → List Mir.Operand
-      → (action : List Value → Tree (Op ⊕ Call) Value) (result : it.Word) → Type 1
-  OperatesOn scope taken from to sources action result =
-      (known : Known) (now : MirState) (values : List Value)
-      → it.IsSettled scope known now
-      → traverse (read it.context known.locals) sources ≡ some values
-      → Operates it taken from to known now (action values) (λ _ _. Unit) result
-
-pub never_runs : (target : Target) (name : Intrinsic) (sources : List Mir.Operand)
-    → run_rvalue target (Mir.intrinsic name sources) none ≡ node fault
+mod _ {it : Reader} ⦃laws : Obeys it⦄ {scope : Scope} {targets : List ℕ} {taken more : Taken}
 never_runs _ (Intrinsic.fetch (BinaryOp.add _) _ _) _ = refl
 never_runs _ _ _ = refl
-
+pub from Rattle.o3_tracking.specs.Reading.Builtins.Assigning use IsOneStep
+pub never_runs : (target : Target) (name : Intrinsic) (sources : List Mir.Operand)
 pub runs_once :
-    (target : Target) (name : Intrinsic) (sources : List Mir.Operand) (action : Option Action)
-    → IsOneStep name
-    → run_rvalue target (Mir.intrinsic name sources) action ≡ run_action action
 runs_once _ (Intrinsic.fetch (BinaryOp.add _) _ _) _ _ _ = refl
 runs_once _ (Intrinsic.fetch (BinaryOp.sub _) _ _) _ _ _ = refl
 runs_once _ (Intrinsic.fetch _ _ _) _ _ never = absurd never
 runs_once _ _ _ _ _ = refl
-
-at_faulting :
-    {it : Reader} {taken : Taken} {from to : it.Code} {known : Known} {now : MirState}
-    {result : it.Word} (action : Tree (Op ⊕ Call) Value)
-    → action ≡ node fault
-    → Operates it taken from to known now action (λ _ _. Unit) result
-at_faulting _ same = record {
-  finds = λ next _ _ _ _ _ _ _ _ _. as_tree (rw same (fault-bind next)) at_fault;
+use RattleLanguage.Syntax as Mir
 }
-
-mod _ {it : Reader} ⦃laws : Obeys it⦄ {scope : Scope} {targets : List ℕ} {taken more : Taken}
-    {from middle to : it.Code} (target : Local) (result : it.Word)
-    (fits : scope.depth ≤ taken.depth) (grows : IsMore it taken more)
-    (is_free : scope.owned target ≡ none) (sets : SetsFromWord it more middle to target result)
-    (hidden : AreHidden scope.loans) where
-  pub operating_rule : (action : Locals → Tree (Op ⊕ Call) Value)
-      → ((known : Known) (now : MirState)
-          → it.IsSettled scope known now
-          → Operates it taken from middle known now (action known.locals) (λ _ _. Unit) result)
-      → Does it scope targets
-          (λ locals. action locals >>= finish_with it.context (types it) locals target)
-          from to
-  operating_rule action operates =
-      finishing_rule {IsAnswer = λ _ value _. has_nan value ≡ false}
-        {Gives = λ _ value later regs _.
-          IsIn it later (it.operand regs result) value × it.operand regs result < 2 ^ 64}
-        (omega only (fits, grows.depth)) more target (λ value. value) is_free grows.depth
-        (λ known now rest settled points own Extra fit lasts still given then.
-          as_tree
-            (bind_assoc (action known.locals)
-              (finish_with it.context (types it) known.locals target) rest)
-            ((operates known now settled).finds _ (rw (steady it settled).has_loans hidden) points
-              own Extra fit lasts still given then))
-        λ known value later. sets known later value
-
-  pub intrinsic_rule : (name : Intrinsic) (sources : List Mir.Operand)
-      → OperatesOn it scope taken from middle sources
-          (λ values. running it name sources (intrinsic_action it.context name values))
-          result
-      → DoesStatement it scope targets (Mir.assign target (Mir.intrinsic name sources)) from to
-  intrinsic_rule name sources operates = operating_rule _ λ known now settled.
-      by_cases known now (has_intrinsic it.context.declarations.target name) _ (operates known now)
-        settled refl
-    where
-      by_cases : (known : Known) (now : MirState) (is_there : Bool) (found : Option (List Value))
-          → ((values : List Value)
-              → it.IsSettled scope known now
-              → traverse (read it.context known.locals) sources ≡ some values
-              → Operates it taken from middle known now
-                  (running it name sources (intrinsic_action it.context name values))
-                  (λ _ _. Unit)
-                  result)
-          → it.IsSettled scope known now
-          → traverse (read it.context known.locals) sources ≡ found
-          → Operates it taken from middle known now
-              (running it name sources
-                (cond is_there (bind found (intrinsic_action it.context name)) none))
-              (λ _ _. Unit)
-              result
-      by_cases _ _ true (some values) each settled found = each values settled found
-      by_cases _ _ _ _ _ _ _ =
-          at_faulting _ (never_runs it.context.declarations.target name sources)
-
-  pub one_step_rule : (name : Intrinsic) (sources : List Mir.Operand)
-      → IsOneStep name
-      → OperatesOn it scope taken from middle sources
-          (λ values. run_action (intrinsic_action it.context name values))
-          result
-      → DoesStatement it scope targets (Mir.assign target (Mir.intrinsic name sources)) from to
-  one_step_rule name sources is_one operates =
-      intrinsic_rule name sources λ known now values settled found.
-        subst⁻¹ (λ action. Operates it taken from middle known now action (λ _ _. Unit) result)
-          (runs_once it.context.declarations.target name sources _ is_one)
-          (operates known now values settled found)

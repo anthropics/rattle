@@ -1,136 +1,136 @@
--- Copyright (c) 2024 Christopher Hoskin. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christopher Hoskin
--- Modified by Anthropic, 2026-12-13
---
--- # Unions and intersections of bounds
---
--- Some results about upper and lower bounds over collections of sets.
---
--- ## Implementation notes
---
--- In a separate file as we need to import `mathlib.Data.Set.Lattice`.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Order.Bounds.Basic use
-    lower_bounds-singleton, mem-lower_bounds, mem-upper_bounds, upper_bounds-singleton
-use mathlib.Order.CompleteLattice.Defs.CompleteLattice
-from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisConnectionᵖ
-from mathlib.Prelude.Base use
+
+
+
+
+
+
+
+
+
+                  λ a ha. (mem-upper_bounds ⦃oα = oα⦄).0 (Set.Subset.unfold h a ha) x hx))
+                  λ x hx. (mem-lower_bounds ⦃oα = oα⦄).0 (Set.Subset.unfold h x hx) a ha),
+                (mem-lower_bounds ⦃oα = oα⦄).1
+                (mem-upper_bounds ⦃oα = oα⦄).1
+                λ a ha. (mem-lower_bounds ⦃oα = oα⦄).0 (Set.Subset.unfold h a ha) x hx)
+                λ x hx. (mem-upper_bounds ⦃oα = oα⦄).0 (Set.Subset.unfold h x hx) a ha,
+              (mem-lower_bounds ⦃oα = oα⦄).1
+              (mem-upper_bounds ⦃oα = oα⦄).1
+              Set.Subset.fold λ a ha.
+              Set.Subset.fold λ x hx.
+              ⦃i = CompleteBooleanAlgebra-to_complete_lattice⦄⦄⦄⦄
+              ⦃i = CompleteBooleanAlgebra-to_complete_lattice⦄⦄⦄⦄
+              ⦃i = OrderDual.complete_lattice ⦃lα = CompleteBooleanAlgebra-to_complete_lattice⦄⦄⦄⦄⦄
+              ⦃i = OrderDual.complete_lattice ⦃lα = CompleteBooleanAlgebra-to_complete_lattice⦄⦄⦄⦄⦄
+            λ h. dec (
+            λ h. Set.Subset.fold λ x hx.
+            ⦃i = CompleteLattice.to_complete_semilattice_inf
+            ⦃i = CompleteLattice.to_complete_semilattice_inf
+            ⦃i = CompleteLattice.to_complete_semilattice_inf
+            ⦃i = CompleteLattice.to_complete_semilattice_inf
+          (λ h. dec (
+          (λ h. Set.Subset.fold λ a ha.
+          ⦃i = CompleteSemilatticeInf-to_partial_order
+          ⦃i = CompleteSemilatticeInf-to_partial_order
+          ⦃i = CompleteSemilatticeInf-to_partial_order
+          ⦃i = CompleteSemilatticeInf-to_partial_order
+        (ap ⋂◌ (fun_ext λ i. lower_bounds-singleton ∙ sym (lower_bounds-eq (hs i)))))
+        (ap ⋂◌ (fun_ext λ i. upper_bounds-singleton ∙ sym (upper_bounds-eq (hs i)))))
+        (gc-lower_bounds-upper_bounds ⦃oα = oα⦄)
+        (gc-upper_bounds-lower_bounds ⦃oα = oα⦄)
+        (lower_bounds ∘ OrderDual.of_dual·)
+        (OrderDual.to_dual· {α = Set α} ∘ lower_bounds)
+        (OrderDual.to_dual· {α = Set α} ∘ upper_bounds)
+        (upper_bounds ∘ OrderDual.of_dual·)
+        λ S T.
+        λ S T.
+        ⦃oα = PartialOrder-to_preorder
+        ⦃oα = PartialOrder-to_preorder
+        ⦃oβ = PartialOrder-to_preorder
+        ⦃oβ = PartialOrder-to_preorder
+      GaloisConnection
+      GaloisConnection
+      GaloisConnection.fold
+      GaloisConnection.fold
+      GaloisConnection.l-i_sup ⦃lα = l⦄ ⦃lβ = OrderDual.complete_lattice ⦃lα = l⦄⦄
+      GaloisConnection.l-i_sup ⦃lα = l⦄ ⦃lβ = OrderDual.complete_lattice ⦃lα = l⦄⦄
+      let l = Set.complete_atomic_boolean_algebra.to_complete_lattice in
+      let l = Set.complete_atomic_boolean_algebra.to_complete_lattice in
+      rw (Set.range-eq-i_union u, lower_bounds-i_union, lower_bounds-i_union)
+      rw (Set.range-eq-i_union u, upper_bounds-i_union, upper_bounds-i_union)
+      Set.Subsetᵖ ◌≤ᵖ◌
+      Set.Subsetᵖ ◌≤ᵖ◌
+      {u : ι → α} (hs : (i : ι) → IsGlb (s i) (u i)) (c : α)
+      {u : ι → α} (hs : (i : ι) → IsLub (s i) (u i)) (c : α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {s : ι → Set α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {s : ι → Set α}
+      → IsGlb (Set.range u) c ↔ IsGlb (⋃ s) c
+      → IsLub (Set.range u) c ↔ IsLub (⋃ s) c
     Coded, El-encodes, ap, dec, fun_ext, sym, Π_coded, Ω_coded, ◌↔◌, ◌∙◌, ◌≡◌, ◌≤ᵖ◌
-from mathlib.Prelude.Basic use
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
     CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice-to_complete_semilattice_inf,
     CompleteSemilatticeInf-to_partial_order, IsGlb, IsLub, OrderDual-coded,
+    lower_bounds-singleton, mem-lower_bounds, mem-upper_bounds, upper_bounds-singleton
     OrderDual-complete_lattice, PartialOrder-to_preorder, Preorder, Preorder-to_le, Set, Set-coded,
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
     Set-complete_atomic_boolean_algebra, i_inf, i_sup, lower_bounds, upper_bounds, ⋂◌, ⋃◌, ◌∘◌
-mod GaloisConnection where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup
-  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use fold
-pub mod IsGlb where
-  pub from mathlib.Order.Bounds.Basic.IsGlb use congr, lower_bounds-eq
-pub mod IsLub where
-  pub from mathlib.Order.Bounds.Basic.IsLub use congr, upper_bounds-eq
-mod OrderDual where
-  pub from mathlib.Order.CompleteLattice.Defs.OrderDual use complete_lattice
-  pub from mathlib.Order.OrderDual.OrderDual use of_dual·, to_dual·
-  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
-
-mod Set where
+    {s : ι → Set α} where
+  gc-lower_bounds-upper_bounds =
+  gc-upper_bounds-lower_bounds =
+  i_union_iff_of_IsGlb {u} hs c = congr (
+  i_union_iff_of_IsLub {u} hs c = congr (
+  lower_bounds-i_union =
   pub from mathlib.Data.Set.BooleanAlgebra.Set use complete_atomic_boolean_algebra
   pub from mathlib.Data.Set.Lattice.Image.Set use range-eq-i_union
   pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+  pub from mathlib.Order.Bounds.Basic.IsGlb use congr, lower_bounds-eq
+  pub from mathlib.Order.Bounds.Basic.IsLub use congr, upper_bounds-eq
+  pub from mathlib.Order.CompleteLattice.Defs.OrderDual use complete_lattice
+  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup
+  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use fold
+  pub from mathlib.Order.OrderDual.OrderDual use of_dual·, to_dual·
   pub gc-lower_bounds-upper_bounds :
-      GaloisConnection
-        (OrderDual.to_dual· {α = Set α} ∘ lower_bounds)
-        (upper_bounds ∘ OrderDual.of_dual·)
-  unfolding DFunLike.coe Equiv.refl GaloisConnectionᵖ OrderDual.of_dual OrderDual.to_dual
-      Set.Subsetᵖ ◌≤ᵖ◌
-  gc-lower_bounds-upper_bounds =
-      GaloisConnection.fold
-        ⦃oα = PartialOrder-to_preorder
-          ⦃i = CompleteSemilatticeInf-to_partial_order
-            ⦃i = CompleteLattice.to_complete_semilattice_inf
-              ⦃i = CompleteBooleanAlgebra-to_complete_lattice⦄⦄⦄⦄
-        ⦃oβ = PartialOrder-to_preorder
-          ⦃i = CompleteSemilatticeInf-to_partial_order
-            ⦃i = CompleteLattice.to_complete_semilattice_inf
-              ⦃i = OrderDual.complete_lattice ⦃lα = CompleteBooleanAlgebra-to_complete_lattice⦄⦄⦄⦄⦄
-        λ S T.
-          (λ h. dec (
-              Set.Subset.fold λ a ha.
-                (mem-upper_bounds ⦃oα = oα⦄).1
-                  λ x hx. (mem-lower_bounds ⦃oα = oα⦄).0 (Set.Subset.unfold h x hx) a ha),
-            λ h. dec (
-              Set.Subset.fold λ x hx.
-                (mem-lower_bounds ⦃oα = oα⦄).1
-                  λ a ha. (mem-upper_bounds ⦃oα = oα⦄).0 (Set.Subset.unfold h a ha) x hx))
-
   pub gc-upper_bounds-lower_bounds :
-      GaloisConnection
-        (OrderDual.to_dual· {α = Set α} ∘ upper_bounds)
-        (lower_bounds ∘ OrderDual.of_dual·)
-  unfolding DFunLike.coe Equiv.refl GaloisConnectionᵖ OrderDual.of_dual OrderDual.to_dual
-      Set.Subsetᵖ ◌≤ᵖ◌
-  gc-upper_bounds-lower_bounds =
-      GaloisConnection.fold
-        ⦃oα = PartialOrder-to_preorder
-          ⦃i = CompleteSemilatticeInf-to_partial_order
-            ⦃i = CompleteLattice.to_complete_semilattice_inf
-              ⦃i = CompleteBooleanAlgebra-to_complete_lattice⦄⦄⦄⦄
-        ⦃oβ = PartialOrder-to_preorder
-          ⦃i = CompleteSemilatticeInf-to_partial_order
-            ⦃i = CompleteLattice.to_complete_semilattice_inf
-              ⦃i = OrderDual.complete_lattice ⦃lα = CompleteBooleanAlgebra-to_complete_lattice⦄⦄⦄⦄⦄
-        λ S T.
-          (λ h. Set.Subset.fold λ a ha.
-              (mem-lower_bounds ⦃oα = oα⦄).1
-                λ x hx. (mem-upper_bounds ⦃oα = oα⦄).0 (Set.Subset.unfold h x hx) a ha,
-            λ h. Set.Subset.fold λ x hx.
-              (mem-upper_bounds ⦃oα = oα⦄).1
-                λ a ha. (mem-lower_bounds ⦃oα = oα⦄).0 (Set.Subset.unfold h a ha) x hx)
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-    {s : ι → Set α} where
+  pub i_union_iff_of_IsGlb {ℓ κ} :
+  pub i_union_iff_of_IsLub {ℓ κ} :
   pub lower_bounds-i_union : lower_bounds (⋃ s) ≡ ⋂ λ (i : ι). lower_bounds (s i)
-  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual Set Set.i_inter Set.i_union i_inf i_sup
-  lower_bounds-i_union =
-      let l = Set.complete_atomic_boolean_algebra.to_complete_lattice in
-      GaloisConnection.l-i_sup ⦃lα = l⦄ ⦃lβ = OrderDual.complete_lattice ⦃lα = l⦄⦄
-        (gc-lower_bounds-upper_bounds ⦃oα = oα⦄)
-
+  pub mod Subset where
   pub upper_bounds-i_union : upper_bounds (⋃ s) ≡ ⋂ λ (i : ι). upper_bounds (s i)
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  unfoldable pub from mathlib.Order.OrderDual.OrderDual use of_dual, to_dual
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
+  unfolding DFunLike.coe Equiv.refl GaloisConnectionᵖ OrderDual.of_dual OrderDual.to_dual
+  unfolding DFunLike.coe Equiv.refl GaloisConnectionᵖ OrderDual.of_dual OrderDual.to_dual
+  unfolding DFunLike.coe Equiv.refl OrderDual.to_dual Set Set.i_inter Set.i_union i_inf i_sup
   unfolding DFunLike.coe Equiv.refl OrderDual.to_dual Set Set.i_inter Set.i_union i_inf i_sup
   upper_bounds-i_union =
-      let l = Set.complete_atomic_boolean_algebra.to_complete_lattice in
-      GaloisConnection.l-i_sup ⦃lα = l⦄ ⦃lβ = OrderDual.complete_lattice ⦃lα = l⦄⦄
-        (gc-upper_bounds-lower_bounds ⦃oα = oα⦄)
-
-pub mod IsLub where
-  pub i_union_iff_of_IsLub {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {s : ι → Set α}
-      {u : ι → α} (hs : (i : ι) → IsLub (s i) (u i)) (c : α)
-      → IsLub (Set.range u) c ↔ IsLub (⋃ s) c
-  i_union_iff_of_IsLub {u} hs c = congr (
-      rw (Set.range-eq-i_union u, upper_bounds-i_union, upper_bounds-i_union)
-        (ap ⋂◌ (fun_ext λ i. upper_bounds-singleton ∙ sym (upper_bounds-eq (hs i)))))
-
-pub mod IsGlb where
-  pub i_union_iff_of_IsGlb {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {s : ι → Set α}
-      {u : ι → α} (hs : (i : ι) → IsGlb (s i) (u i)) (c : α)
-      → IsGlb (Set.range u) c ↔ IsGlb (⋃ s) c
-  i_union_iff_of_IsGlb {u} hs c = congr (
-      rw (Set.range-eq-i_union u, lower_bounds-i_union, lower_bounds-i_union)
-        (ap ⋂◌ (fun_ext λ i. lower_bounds-singleton ∙ sym (lower_bounds-eq (hs i)))))
-
+--
+--
+--
+--
+-- # Unions and intersections of bounds
+-- ## Implementation notes
+-- Authors: Christopher Hoskin
+-- Copyright (c) 2024 Christopher Hoskin. All rights reserved.
+-- In a separate file as we need to import `mathlib.Data.Set.Lattice`.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Some results about upper and lower bounds over collections of sets.
 -- ── rulesets
+from mathlib.Order.Bounds.Basic use
+from mathlib.Order.GaloisConnection.Defs use GaloisConnection, GaloisConnectionᵖ
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+mod GaloisConnection where
+mod OrderDual where
+mod Set where
+pub mod IsGlb where
+pub mod IsGlb where
+pub mod IsLub where
+pub mod IsLub where
 pub ruleset simps = (lower_bounds-i_union, upper_bounds-i_union)
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.CompleteLattice.Defs.CompleteLattice

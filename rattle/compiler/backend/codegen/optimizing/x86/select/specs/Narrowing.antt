@@ -1,7 +1,19 @@
+
+
+
+
+    (area : ℕ) (ρ : Regs) (m : Mem)
+    → AreBytes m.at
+    → Past area (past_of c) ρ m
+    → test ρ (Test.Int k u a b) ≡ test ρ (Test.Int k w a b)
+-- A comparison of words that reads no more than a load gave.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A comparison of words that reads no more than a load gave.
+-- the load is in memory, at its own width
+-- the test reads the same at the width u
+abbrev pub IsUnsigned : Cond → Type 0
+abbrev pub LoadedBy : Cx → Operand → ℕ → Option Loaded → Type 0
+abbrev pub Narrows : Cx → Cond → Width → Operand → Operand → Width → Type 0
 from Prim.Native.Nat use ℕ
 from Rattle.machine.types use Width
 from Rattle.mid.specs.Meaning use Regs, test
@@ -14,23 +26,11 @@ from Rattle.x64_select.types use operand-Loaded as Loaded
 from Rattle.x64_select_theory.specs.At use Past
 from std.Option use Option
 from std.Path use ◌≡◌
-
--- the load is in memory, at its own width
-abbrev pub LoadedBy : Cx → Operand → ℕ → Option Loaded → Type 0
-LoadedBy c a point Option.none = Unit {0}
-LoadedBy c a point (Option.some l) = (m : InMemory c l.w a point (Option.some l.addr)) × (m.1 ≡ l.w)
-
-abbrev pub IsUnsigned : Cond → Type 0
-IsUnsigned Cond.Slt = ⊥
-IsUnsigned Cond.Sle = ⊥
-IsUnsigned Cond.Sgt = ⊥
-IsUnsigned Cond.Sge = ⊥
 IsUnsigned c = Unit {0}
-
--- the test reads the same at the width u
-abbrev pub Narrows : Cx → Cond → Width → Operand → Operand → Width → Type 0
+IsUnsigned Cond.Sge = ⊥
+IsUnsigned Cond.Sgt = ⊥
+IsUnsigned Cond.Sle = ⊥
+IsUnsigned Cond.Slt = ⊥
+LoadedBy c a point (Option.some l) = (m : InMemory c l.w a point (Option.some l.addr)) × (m.1 ≡ l.w)
+LoadedBy c a point Option.none = Unit {0}
 Narrows c k w a b u =
-    (area : ℕ) (ρ : Regs) (m : Mem)
-    → Past area (past_of c) ρ m
-    → AreBytes m.at
-    → test ρ (Test.Int k u a b) ≡ test ρ (Test.Int k w a b)

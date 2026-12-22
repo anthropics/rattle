@@ -1,29 +1,6 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `DilationEquiv`.
 
-pub from mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv use
-    smul_torsor-preimage-ball, smul_torsor-ratio, smul_torsor_apply, smul_torsor_symm_apply
-unfoldable pub from mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv use smul_torsor
-pub from mathlib.Analysis.Normed.Field.Lemmas.DilationEquiv use
-    mul_left_apply, mul_left_symm_apply, mul_right_apply, mul_right_symm_apply
-unfoldable pub from mathlib.Analysis.Normed.Field.Lemmas.DilationEquiv use mul_left, mul_right
-pub from mathlib.Topology.MetricSpace.DilationEquiv use DilationEquiv
-pub from mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv use
-    apply_symm_apply, bijective, coded, coe-inv, coe-mul, coe-one, coe-pow, coe-to_equiv,
-    coe-to_homeomorph, coe_symm_to_homeomorph, dilation_equiv_class, edist-eq', eq_symm_apply,
-    equiv_like, ext, ext_iff, group, injective, inv_def, map-cobounded, mul_def, one_def, ratio-inv,
-    ratio-pow, ratio-to_dilation, ratio-zpow, ratio_refl, ratio_symm, ratio_trans, refl_apply,
-    refl_symm, refl_trans, self_trans_symm, surjective, symm_Bijective, symm_apply_apply,
-    symm_apply_eq, symm_symm, symm_trans_self, to_dilation, to_homeomorph_symm, to_perm_apply,
-    trans_apply, trans_refl
-unfoldable pub from mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv use
-    ratio_hom, refl, symm, to_homeomorph, to_perm, trans
 
--- ── rulesets
-pub ruleset simps =
-    (mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv.smul_torsor-preimage-ball,
       mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv.smul_torsor_apply,
       mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv.smul_torsor_symm_apply,
       mathlib.Analysis.Normed.Field.Lemmas.DilationEquiv.mul_left_apply,
@@ -54,3 +31,26 @@ pub ruleset simps =
       mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.to_perm_apply,
       mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.trans_apply,
       mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv.trans_refl)
+    (mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv.smul_torsor-preimage-ball,
+    apply_symm_apply, bijective, coded, coe-inv, coe-mul, coe-one, coe-pow, coe-to_equiv,
+    coe-to_homeomorph, coe_symm_to_homeomorph, dilation_equiv_class, edist-eq', eq_symm_apply,
+    equiv_like, ext, ext_iff, group, injective, inv_def, map-cobounded, mul_def, one_def, ratio-inv,
+    mul_left_apply, mul_left_symm_apply, mul_right_apply, mul_right_symm_apply
+    ratio-pow, ratio-to_dilation, ratio-zpow, ratio_refl, ratio_symm, ratio_trans, refl_apply,
+    ratio_hom, refl, symm, to_homeomorph, to_perm, trans
+    refl_symm, refl_trans, self_trans_symm, surjective, symm_Bijective, symm_apply_apply,
+    smul_torsor-preimage-ball, smul_torsor-ratio, smul_torsor_apply, smul_torsor_symm_apply
+    symm_apply_eq, symm_symm, symm_trans_self, to_dilation, to_homeomorph_symm, to_perm_apply,
+    trans_apply, trans_refl
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `DilationEquiv`.
+-- ── rulesets
+pub from mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv use
+pub from mathlib.Analysis.Normed.Field.Lemmas.DilationEquiv use
+pub from mathlib.Topology.MetricSpace.DilationEquiv use DilationEquiv
+pub from mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv use
+pub ruleset simps =
+unfoldable pub from mathlib.Analysis.Normed.Affine.AddTorsor.DilationEquiv use smul_torsor
+unfoldable pub from mathlib.Analysis.Normed.Field.Lemmas.DilationEquiv use mul_left, mul_right
+unfoldable pub from mathlib.Topology.MetricSpace.DilationEquiv.DilationEquiv use

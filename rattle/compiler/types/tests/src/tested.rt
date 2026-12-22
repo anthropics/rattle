@@ -1,88 +1,88 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-use base::{ItemId, Name};
-use expecting::{ExpectInInterner, new_item};
-use types::{
-    Definition, Field, Form, FullName, Generics, Head, IntTy, Interner, Item, ItemKind, Items,
-    Origin, ProofView, Tested, Variance, Variant, Visibility,
-};
 
-fn id(name: &str) -> ItemId {
-    ItemId::root("app").child(name)
-}
 
-/// A struct with no parameters, so any variance is one too many.
-fn data(name: &str, fields: &[&str], variances: Vec<Variance>) -> Item {
-    let (mut table, mut all) = (Interner::new(0), Vec::new());
-    for field in fields {
-        let ty = table.intern(Head::Named(id(field)), &[], &[]);
-        all.push(Field::new(Name::new(field), 0, Visibility::Public, false, ty));
-    }
-    let variant = Variant::new(Name::new(name), Form::Braces, all, false);
-    new_item(
-        FullName::root("app").child(name),
-        Visibility::Public,
-        None,
-        table.finish(),
-        Generics::new(Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0),
-        ItemKind::Type(Definition::new(
-            Origin::Written,
-            ProofView::Plain,
+
+
+
+
+            assert_eq!(tested.reach(id(name)), name == "Sound" || name == "Loop");
             false,
             false,
             None,
+            Origin::Written,
+            ProofView::Plain,
             variances,
-            Vec::new(),
             vec![variant],
+            Vec::new(),
         )),
-    )
-}
-
-#[test]
-fn a_failure_reaches_only_what_leads_to_it() {
-    let mut items = Items::new();
-    items.insert(data("Sound", &["Loop"], Vec::new()));
-    items.insert(data("Loop", &["Sound"], Vec::new()));
-    items.insert(data("Odd", &[], vec![Variance::Covariant]));
-    items.insert(data("Both", &["Sound", "Odd"], Vec::new()));
-
-    let names = ["Sound", "Loop", "Odd", "Both", "Missing"];
-    for first in names {
-        let mut tested = Tested::new(&items);
-        tested.reach(id(first));
+        all.push(Field::new(Name::new(field), 0, Visibility::Public, false, ty));
+        false,
         for name in names {
-            assert_eq!(tested.reach(id(name)), name == "Sound" || name == "Loop");
-        }
-    }
-}
-
-fn is_sound_with_tag(tag: IntTy) -> bool {
-    let mut definition = Definition::new(
+        FullName::root("app").child("Tagged"),
+        FullName::root("app").child(name),
+        Generics::new(Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0),
+        Generics::new(Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0),
+        Interner::new(0).finish(),
+        ItemKind::Type(definition),
+        ItemKind::Type(Definition::new(
+        let mut tested = Tested::new(&items);
+        let ty = table.intern(Head::Named(id(field)), &[], &[]);
+        None,
+        None,
+        None,
         Origin::Written,
         ProofView::Plain,
+        table.finish(),
+        tested.reach(id(first));
         true,
-        false,
-        None,
         Vec::new(),
         Vec::new(),
         Vec::new(),
-    );
-    definition.set_discriminants(Some(tag), Vec::new());
-    let mut items = Items::new();
-    items.insert(new_item(
-        FullName::root("app").child("Tagged"),
         Visibility::Public,
-        None,
-        Interner::new(0).finish(),
-        Generics::new(Vec::new(), Vec::new(), Vec::new(), Vec::new(), 0),
-        ItemKind::Type(definition),
+        Visibility::Public,
+        }
+    )
     ));
-    Tested::new(&items).reach(id("Tagged"))
-}
-
-#[test]
-fn a_tag_has_at_most_64_bits() {
-    assert!(is_sound_with_tag(IntTy::I64));
+    );
     assert!(!is_sound_with_tag(IntTy::I128));
+    assert!(is_sound_with_tag(IntTy::I64));
+    Definition, Field, Form, FullName, Generics, Head, IntTy, Interner, Item, ItemKind, Items,
+    definition.set_discriminants(Some(tag), Vec::new());
+    for field in fields {
+    for first in names {
+    ItemId::root("app").child(name)
+    items.insert(data("Both", &["Sound", "Odd"], Vec::new()));
+    items.insert(data("Loop", &["Sound"], Vec::new()));
+    items.insert(data("Odd", &[], vec![Variance::Covariant]));
+    items.insert(data("Sound", &["Loop"], Vec::new()));
+    items.insert(new_item(
+    let (mut table, mut all) = (Interner::new(0), Vec::new());
+    let mut definition = Definition::new(
+    let mut items = Items::new();
+    let mut items = Items::new();
+    let names = ["Sound", "Loop", "Odd", "Both", "Missing"];
+    let variant = Variant::new(Name::new(name), Form::Braces, all, false);
+    new_item(
+    Origin, ProofView, Tested, Variance, Variant, Visibility,
+    Tested::new(&items).reach(id("Tagged"))
+    }
+    }
+#[test]
+#[test]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+/// A struct with no parameters, so any variance is one too many.
+fn a_failure_reaches_only_what_leads_to_it() {
+fn a_tag_has_at_most_64_bits() {
+fn data(name: &str, fields: &[&str], variances: Vec<Variance>) -> Item {
+fn id(name: &str) -> ItemId {
+fn is_sound_with_tag(tag: IntTy) -> bool {
+use base::{ItemId, Name};
+use expecting::{ExpectInInterner, new_item};
+use types::{
 }
+}
+}
+}
+}
+};

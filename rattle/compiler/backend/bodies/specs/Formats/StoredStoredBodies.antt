@@ -1,6 +1,21 @@
+
+
+    declarations = declarations;
+    foreign = foreign;
+    functions = functions;
+    linked = linked;
+    roots = roots;
+  declarations ← list_of format_of_StoredDeclared
+  foreign ← list_of format_of_Name
+  functions ← list_of format_of_StoredDefined
+  linked ← list_of format_of_Defined
+  return (record {
+  roots ← list_of format_of_ItemId
+  })
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub format : Format Of-StoredBodies
+format = do
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
 from Rattle.encoding.specs.Formats.ItemItemId use format as format_of_ItemId
 from Rattle.encoding.specs.Formats.Name use format as format_of_Name
@@ -9,18 +24,3 @@ from Rattle.mir_library.specs.Formats.BodiesDefined use format as format_of_Defi
 from Rattle.mir_library.specs.Formats.StoredStoredDeclared use format as format_of_StoredDeclared
 from Rattle.mir_library.specs.Formats.StoredStoredDefined use format as format_of_StoredDefined
 from Rattle.mir_library.specs.Types.StoredStoredBodies use StoredBodies as Of-StoredBodies
-
-abbrev pub format : Format Of-StoredBodies
-format = do
-  functions ← list_of format_of_StoredDefined
-  declarations ← list_of format_of_StoredDeclared
-  roots ← list_of format_of_ItemId
-  foreign ← list_of format_of_Name
-  linked ← list_of format_of_Defined
-  return (record {
-    functions = functions;
-    declarations = declarations;
-    roots = roots;
-    foreign = foreign;
-    linked = linked;
-  })

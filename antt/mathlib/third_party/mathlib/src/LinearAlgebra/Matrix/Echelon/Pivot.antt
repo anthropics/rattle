@@ -1,389 +1,389 @@
--- Copyright (c) 2026 Rao Xiaojia. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rao Xiaojia
--- Modified by Anthropic, 2026-12-13
---
--- # Pivots of a matrix
---
--- `Matrix.IsPivotedBy A l` defines a map-based representation `l` for the pivot, stating that
--- `l i` is the pivot column of each row `i` of `A`, with `⊤` for a zero row.
---
--- ## Main definitions
---
--- - `Matrix.IsPivotedBy`: `l i : WithTop n` is the pivot column of each row `i` of `A`.
---
--- ## Main results
---
--- - `Matrix.IsPivotedBy.rank-eq`: the rank of a matrix is its number of pivots.
--- - `Matrix.IsPivotedBy.unique`: the pivot of a matrix is unique if the column indices have a
---   linear order.
--- - `Matrix.IsPivotedBy.iff`: the map-structural characterization of pivots.
---
--- ## Tags
---
--- matrix, echelon form, pivot
 
-use mathlib.Algebra.Notation.Support.Function
-from mathlib.Base.Data use ℕ_coded
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.Data.Subtype.Order use Subtype-has_lt
-use mathlib.Core.Prelude.And
-use mathlib.Core.Prelude.Not
-use mathlib.Data.Set.Basic.Set
-from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
-from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-unwrap-cast
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.BoundedOrder.Basic.Ne
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.Monotone.Defs.StrictMonoOn
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                ⦃hp = Set.decidable_set_of a' λ i. l i ≢ᵖ ⊤⦄
+                                ⦃hP = λ _. forall_prop_decidable λ _. l a <ᵖ l a'⦄⦄⦄⦄⦄⦄
+                              (Monotone.unfold o a b (le_of_lt (dec t))))) in
+                              forall_prop_decidable (λ _. a <ᵖ a' →ᵖ l a <ᵖ l a')
+                              λ g. (p a).1 c (sym q) (dec (z ⬝ c ⬝ g))) in
+                            (StrictMonoOn.unfold s a (dec (enc f)) b (dec (enc e)) (dec t)))))
+                            le_of_not-gt {a = j} {b = c}
+                            le_trans (le_of_eq (sym q))
+                            ⦃dp = λ a'.
+                          Fintype.decidable_forall_fintype
+                          let k : ↑⊤ j ≤ ↑⊤ c = WithTop.coe-le-coe.1 (
+                          lt_of_le_of_lt (le_trans k (le_of_eq q))
+                          ∀ᵖ λ (b : m). b ∈ᵖ set_of (λ (i : m). l i ≢ᵖ ⊤) →ᵖ a <ᵖ b →ᵖ l a <ᵖ l b)
+                        (is_leading_entry hl' p))
+                        (λ _.
+                        let f : l a ≢ ⊤ = λ q. e (top-le_iff.0 (
+                        obtain (WithTop.ne-top_iff_exists.0 f) λ c q.
+                        × ((c : n) → l i ≡ ↑⊤ c → ⇓ A i c ≢ 𝟘)))
+                        ⦃dp = λ a. forall_prop_decidable λ _. ⇓ A x a ≡ᵖ 𝟘⦄⦄
+                        ⦃dp = λ a. forall_prop_decidable λ _. ⇓ A x a ≢ᵖ 𝟘⦄⦄⦄⦄⦄⦄
+                        ⦃hp = Set.decidable_set_of a λ i. l i ≢ᵖ ⊤⦄
+                        ⦃hP = λ _.
+                      forall_prop_decidable
+                      IsLeadingEntry.unique {A = A} (is_leading_entry hl q)
+                      λ e.
+                      → ((j : n) → ↑⊤ j < l i → ⇓ A i j ≡ 𝟘)
+                      → l i ≡ ⊤ × ⇓ A i ≡ 𝟘 ∨₁ ∃ λ (c : n). l i ≡ ↑⊤ c × IsLeadingEntry A i c))
+                      ⦃dp = Fintype.decidable_forall_fintype
+                      ⦃dp = λ a'. forall_prop_decidable λ _. l a ≤ᵖ l a'⦄⦄⦄⦄
+                      ⦃dq = Fintype.decidable_forall_fintype
+                    ((eq-top_iff hA).0 h₁)))
+                    (is_leading_entry hl' p ⬝₁ ⬝ in_eq (fun_ext⁻ ((eq-top_iff hl).0 q) c'))))
+                    (lt_of_lt_of_le (WithTop.coe-lt-coe.1 (dec hj)) (le_trans (le_of_eq q) e))))
+                    (λ (a : Pivots). a.0) g ⟩))
+                    And.decidable
+                    eqv (funext_iff {f = A i} {g = 𝟘}), exists_falseᵖ, logicᵖ)))
+                    exists_eq_left'ᵖ, logicᵖ)))
+                    Fintype.decidable_forall_fintype
+                    or_elim (eq-or-ne (l b) ⊤) (λ e. rw e (WithTop.coe-lt-top j))
+                    ⦃dp = λ a.
+                  ((j : n) → ↑⊤ j < x → A i j ≡ 𝟘) × ((c : n) → x ≡ ↑⊤ c → A i c ≢ 𝟘)
+                  (hA.is_pivot_entry' i₁).0 j
+                  (p b).0 j (
+                  (submatrix A (λ (a : Pivots). a.0) g) ≤∎⟨ rank-submatrix-le ⦃ftn₀ = F⦄ A
+                  (via hi (simp (Finset.coe-filter _, Finset.mem-univᵖ, true-and, not-notᵖ)))))
+                  Fintype.card-Subtype _ ⦃ftαp = F⦄ ⦃dp = D⦄) ⟩
+                  IsRowEchelon.row_eq-zero_of_lt (dec hA.is_row_echelon') hlt
+                  q
+                  simp (WithTop.coe-lt-coeᵖ, WithTop.coe_injᵖ, forall_eq'ᵖ, WithTop.coe-ne-topᵖ,
+                  simp (WithTop.coe-lt-topᵖ, forall_constᵖ, WithTop.top-ne-coeᵖ,
+                  StrictMonoOn.unfold (strict_mono_on hA) j.0 (dec j.1) i.0 (dec i.1) (dec hij))) in
+                  × ((i : m)
+                  × ((i : m)
+                  ↔ x ≡ ⊤ × A i ≡ 𝟘 ∨₁ ∃ λ (c : n). x ≡ ↑⊤ c × IsLeadingEntry A i c}
+                  ∙ ap WithTop.some (
+                  ∙ sym p)
+                  ⦃dp = λ a.
+                  ⦃dp = λ x.
+                  ⦃i = Fintype.decidable_forall_fintype
+                ((eq-top_iff hA).1 (
+                (eq-top_iff hA).0
+                (iff_by (
+                (in_all₅ λ a b t j z. in_eq (
+                (l i) refl)
+                (l i))))
+                (rank ⦃ftn = F⦄
+                (λ _. iff_by (
+                (λ c q.
+                (λ q. absurd (out_false
+                hA.is_row_echelon'
+                in_all λ hj. in_eq ((is_pivot_entry hA i).0 j (rw hc (WithTop.coe-lt-coe.1 hj))))
+                le-top)
+                p)
+                {C = λ x.
+                λ _. hc))
+                λ h0. absurd ((is_pivot_entry hA i).1 c hc (fun_ext⁻ h0 c))))
+                ∀ᵖ (λ (j : n). ↑⊤ j <ᵖ l i →ᵖ ⇓ A i j ≡ᵖ 𝟘)
+                ∧ᵖ ∀ᵖ λ (c : n). l i ≡ᵖ ↑⊤ c →ᵖ ⇓ A i c ≢ᵖ 𝟘)
+                ⦃dp = StrictMonoOn.decidable
+                ⦃dq = Fintype.decidable_forall_fintype
+                ⦃i = Fintype.decidable_forall_fintype
+                ⬝ c
+                ⬝ hlt
+                ⬝ in_all₂ λ j hj.
+                ⬝ i₁
+                ⬝ i₂
+              (enc ((is_pivot_entry hA i).1 c hc))
+              (Finset.prod-ne-zero_iff.1 λ i _. dec (hlead i ⬝₁)) in
+              (in_all λ j.
+              (l i) refl
+              (λ c hc. (λ e. absurd (WithTop.coe-ne-top (sym hc ∙ e)),
+              (λ hc. (λ _. fun_ext λ j. (is_pivot_entry hA i).0 j (rw hc (WithTop.coe-lt-top j)),
+              dec (
+              Function.support-subset_iff'.1 λ _ hi.
+              hlead i ⬝₀
+              intro
+              rw
+              WithTop.rec_top_coe
+              WithTop.rec_top_coe {C = λ x. l i ≡ x → l i ≡ l' i}
+              × (StrictMonoOn l (set_of λ i. l i ≢ᵖ ⊤)
+              × (StrictMonoOn l (set_of λ i. l i ≢ᵖ ⊤)
+              λ i. (λ j hj. out_eq ((h.is_pivot_entry' i).0 j hj), (h.is_pivot_entry' i).1))),
+              → ((j : n) → ↑⊤ j < l i → ⇓ A i j ≡ 𝟘) × ((c : n) → l i ≡ ↑⊤ c → ⇓ A i c ≢ 𝟘))
+              ∧ᵖ StrictMonoOnᵖ l (set_of λ i. l i ≢ᵖ ⊤)
+              ∧ᵖ ∀ᵖ λ (i : m).
+              ≡≤⟨ rw (rank_of_det-ne-zero ⦃ftm = _⦄ ⦃dm = _⦄ hdet,
+              ⦃dp = Monotone.decidable
+              ⦃dq = And.decidable
+              ⬝ (WithTop.untop-lt-untop_iff (dec j.1) (dec i.1)).1 (
+              ⬝ g j
+            (_
+            (hA.is_pivot_entry' i₂).1 c (sym q) (
+            (iff_by (eqv (iff {A = A} {l = l})))
+            (is_pivot_entry : (i : m)
+            (is_row_echelon : IsRowEchelon A)
+            (l' i) refl
+            (Monotoneᵖ l
+            (rank-le-card_of_support-subset A (Finset.filter (λ i. l i ≢ᵖ ⊤) ⦃dp = D⦄ Finset.univ) (
+            (λ c' p.
+            (λ h₁.
+            (λ j hj. out_eq ((h.is_pivot_entry' i).0 j hj), (h.is_pivot_entry' i).1)
+            (λ p. (eq-top_iff hl).1 ((eq-top_iff hl').0 p) ∙ sym p)
+            in_all₃ λ i j hij.
+            in_and
+            rw (det_of_IsUpperTriangular ⦃dm = E⦄ ⦃ftm = F⦄ htri)
+            WithTop.rec_top_coe {C = λ x. l i ≡ x → l i ≡ ⊤ ↔ ⇓ A i ≡ 𝟘}
+            {i : m} {c : n} (hA : IsPivotedBy A l) (hc : l i ≡ ↑⊤ c) → IsLeadingEntry A i c
+            λ (o, (s, p)).
+            λ a. Not.decidable ⦃dp = WithTop.decidable_eq ⦃dα = on'.to_decidable_eq⦄ (l a) ⊤⦄ in
+            λ h₁. le_of_lt (lt_of_lt_of_ne-top hA hlt h₁)
+            λ i. is_leading_entry hA (sym (WithTop.coe-untop (l i.0) (dec i.1))) in
+            Π_congr λ i.
+            → ((j : n) → ↑⊤ j < l i → ⇓ A i j ≡ 𝟘) × ((c : n) → l i ≡ ↑⊤ c → ⇓ A i c ≢ 𝟘)
+            → IsPivotedBy A l
+            ↔ Monotone l
+            ↔ Monotone l
+            ⦃db = And.decidable
+          (hA : IsPivotedBy A l)
+          (λ h. (monotone h, (strict_mono_on h,
+          and_congr_right' (and_congr_right' (
+          decidable_of_iff'
+          is_pivot_entry' = recode is_pivot_entry;
+          is_row_echelon' = is_row_echelon;
+          le_antisymm
+          let D : DecidablePred (λ (i : m). l i ≢ᵖ ⊤) =
+          let E : DecidableEq Pivots = Subtype.decidable_eq ⦃dα = om.to_decidable_eq⦄ in
+          let e = not-lt.0 h in
+          let F : Fintype Pivots = Subtype.fintype (λ i. l i ≢ᵖ ⊤) ⦃dp = D⦄ in
+          let g = λ (i : Pivots). WithTop.untop (l i.0) (dec i.1) in
+          let hdet : det ⦃dn = E⦄ ⦃ftn = F⦄ (submatrix A (λ a. a.0) g) ≢ 𝟘 =
+          let hlead : (i : Pivots) → IsLeadingEntry A i.0 (g i) =
+          let htri : IsUpperTriangular (submatrix A (λ a. a.0) g) = dec (
+          let Pivots = Subtype λ (i : m). l i ≢ᵖ ⊤ in
+          obtain (WithTop.ne-top_iff_exists.0 (ne_of_lt (lt_of_le_of_lt e (Ne.lt-top h₁)))) λ c q.
+          or_elim (eq-or-ne (l i₁) ⊤)
+          WithTop.rec_top_coe {C = λ x. l' i ≡ x → l i ≡ l' i}
+          {i₁ i₂ : m} (hA : IsPivotedBy A l) (hlt : i₁ < i₂) (h₁ : l i₁ ≢ ⊤)
+          {l : m → WithTop n}
+          {l : m → WithTop n}
+          {l : m → WithTop n} (hA : IsPivotedBy A l)
+          {l : m → WithTop n} (hA : IsPivotedBy A l)
+          {l l' : m → WithTop n} (hl : IsPivotedBy A l) (hl' : IsPivotedBy A l')
+          → ((j : n) → ↑⊤ j < l i → ⇓ A i j ≐ 𝟘) × ((c : n) → l i ≡ ↑⊤ c → ⇓ A i c ≢ 𝟘))
+          → Decidable (IsPivotedByᵖ A l)
+          → IsPivotedBy A l
+          → IsPivotedBy A l
+          → l i₁ < l i₂
+          → l ≡ l'
+          → Monotone l
+          → rank A ≡ ♯ (Finset.filter (λ (i : m). l i ≢ᵖ ⊤) Finset.univ)
+          → StrictMonoOn l (set_of λ i. l i ≢ᵖ ⊤)
+          ◌∈ᵖ◌
+          ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ ⦃om : LinearOrder m⦄ ⦃on' : LinearOrder n⦄
+          ⦃ftn : Fintype n⦄ ⦃on' : LinearOrder n⦄ (A : Matrix m n R) (l : m → WithTop n)
+          ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {A : Matrix m n R} {l : m → WithTop n}
+          ⦃zeroR : Zero R⦄ ⦃dR : DecidableEq R⦄ ⦃ftm : Fintype m⦄ ⦃om : LinearOrder m⦄
+          ⦃zeroR : Zero R⦄ ⦃om : PartialOrder m⦄ ⦃on' : LinearOrder n⦄ {A : Matrix m n R}
+          ⦃zeroR : Zero R⦄ ⦃om : PartialOrder m⦄ ⦃on' : LinearOrder n⦄ {A : Matrix m n R}
+          ⦃zeroR : Zero R⦄ ⦃on' : LinearOrder n⦄ ⦃ltm : Lt m⦄ {A : Matrix m n R}
+          ⦃zeroR : Zero R⦄ ⦃on' : LinearOrder n⦄ ⦃ltm : Lt m⦄ {A : Matrix m n R} {l : m → WithTop n}
+          ⦃zeroR : Zero R⦄ ⦃on' : LinearOrder n⦄ ⦃om : PartialOrder m⦄ {A : Matrix m n R}
+          ⦃zeroR : Zero R⦄ ⦃on' : LinearOrder n⦄ ⦃om : Preorder m⦄ {A : Matrix m n R}
+        (i : m) → ((j : n) → ↑⊤ j < l i → ⇓ A i j ≐ 𝟘) × ((c : n) → l i ≡ ↑⊤ c → ⇓ A i c ≢ 𝟘)
+        (is_pivot_entry : (i : m)
+        eq-top_iff {i} hA =
+        intro is_row_echelon is_pivot_entry = record {
+        is_leading_entry {i} {c} hA hc =
+        is_pivot_entry h i =
+        pub eq-top_iff : {i : m} (hA : IsPivotedBy A l) → l i ≡ ⊤ ↔ ⇓ A i ≡ 𝟘
+        pub intro :
+        pub is_leading_entry :
+        pub is_pivot_entry : (h : IsPivotedBy A l) (i : m)
+        unfolding IsLeadingEntryᵖ
+        {A : Matrix m n R} {l : m → WithTop n}
+        {A : Matrix m n R} {l : m → WithTop n}
+        {A : Matrix m n R} {l : m → WithTop n} (h : IsPivotedBy A l)
+        {A : Matrix m n R} {l : m → WithTop n} (is_row_echelon : IsRowEchelon A)
+        {m : Type ℓ} {n : Type κ} {R : Type μ} ⦃zeroR : Zero R⦄ ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄
+        {m : Type ℓ} {n : Type κ} {R : Type μ} ⦃zeroR : Zero R⦄ ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄
+        {m : Type ℓ} {n : Type κ} {R : Type μ} ⦃zeroR : Zero R⦄ ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄
+        {m : Type ℓ} {n : Type κ} {R : Type μ} ⦃zeroR : Zero R⦄ ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄
+        }
+        → Enc (IsPivotedBy A l)
+        → IsPivotedBy A l
+        → IsRowEchelon A
+        → Mere (IsPivotedBy A l)
+        ⦃cR : Coded R⦄ where
+      (A : Matrix m n R) (l : m → WithTop n)
+      -- ## Decidability
+      -- a matrix is in row echelon form.
+      -- A variant of `iff` phrased with `Matrix.IsLeadingEntry`.
+      -- The map-structural characterization of pivots. This is useful for proving that
+      -- The pivots of a matrix are unique.
+      coe-le-coe, coe-lt-coe, coe-lt-coeᵖ, coe-lt-top, coe-lt-topᵖ, coe-ne-top, coe-ne-topᵖ,
+      coe-untop, coe_injᵖ, decidable_eq, ne-top_iff_exists, top-ne-coeᵖ, untop, untop-lt-untop_iff
+      decidable A l =
+      encodes as IsPivotedBy-encodes, decidable as IsPivotedBy-decidable, mere as IsPivotedBy-mere
+      iff {l} =
+      iff' {A} {l} = Iff.trans iff (
+      instance abbrev pub decidable :
+      is_pivot_entry' = is_pivot_entry;
+      is_row_echelon' = is_row_echelon;
+      IsLeadingEntryᵖ, IsRowEchelonᵖ
+      lt_of_lt_of_ne-top {i₁} {i₂} hA hlt h₁ = suppose_not λ h.
+      mod _ ⦃zeroR : Zero R⦄ ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄ {A : Matrix m n R} {l : m → WithTop n} where
+      monotone {l} hA = Monotone.iff_forall_lt.1 λ i₁ i₂ hlt.
+      pub iff :
+      pub iff' :
+      pub lt_of_lt_of_ne-top :
+      pub monotone :
+      pub rank-eq :
+      pub strict_mono_on :
+      pub unique :
+      rank, rank-le-card_of_support-subset, rank-submatrix-le, rank_of_det-ne-zero
+      rank-eq ⦃om⦄ ⦃on'⦄ {A} {l} hA =
+      strict_mono_on hA = StrictMonoOn.fold λ a ha b hb hlt. lt_of_lt_of_ne-top hA hlt (dec ha)
+      unfolding DFunLike.coe Equiv.refl BlockTriangularᵖ IsLeadingEntryᵖ of row submatrix Set ◌<ᵖ◌
+      unfolding IsLeadingEntryᵖ
+      unfolding IsLeadingEntryᵖ
+      unfolding IsRowEchelonᵖ
+      unfolding IsRowEchelonᵖ Set ◌∈ᵖ◌
+      unfolding Set ◌∈ᵖ◌
+      unique {A} {l} {l'} hl hl' = fun_ext λ i.
+      {m : Type ℓ} {n : Type κ} {R : Type μ} ⦃zeroR : Zero R⦄ ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄
+      → Ω
+      ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄ (A : Matrix m n R) (l : m → WithTop n) : Type (ℓ ⊔ κ ⊔ μ) where
+    And-decidable, Decidable, DecidableEq, DecidablePred, DistribLattice-to_lattice, Fintype,
+    Coded, El-coded, El-encodes, El-mere, Enc, Lt, Mere, SameCode-refl, Subtype, Zero, ap, by_prf,
     CommRing, CommRing-to_comm_semiring, CommSemiring-to_comm_monoid_with_zero,
     CommSemiring-to_semiring, IsDomain, IsDomain-to_no_zero_divisors, IsDomain-to_nontrivial,
-    MulZeroClass-to_zero, Nat-has_le, Pi-has_zero, mul_zero_class_of_semiring
-from mathlib.Prelude.Base use
-    Coded, El-coded, El-encodes, El-mere, Enc, Lt, Mere, SameCode-refl, Subtype, Zero, ap, by_prf,
     dec, enc, eqv, fun_ext, fun_ext⁻, funext_iff, iff_by, in_all, in_all₃, in_all₅, in_and, in_eq,
-    logicᵖ, obtain, or_elim, out_eq, out_false, recode, refl, suppose_not, sym, via, ×_encodes,
-    Π_coded, Π_congr, Π_encodes, Σ_coded, Ω, →_encodes, ⇓, ∀ᵖ, ∃, ∃_encodes, ∨_encodes, ≡_encodes,
-    ⊥_encodes, ⊥_mere, 𝟘, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡≤⟨◌⟩◌, ◌≡◌,
-    ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤∎⟨◌⟩, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    And-decidable, Decidable, DecidableEq, DecidablePred, DistribLattice-to_lattice, Fintype,
+    decidable_of_iff', distrib_lattice_of_linear_order, eq-or-ne, exists_eq_left'ᵖ, exists_falseᵖ,
+    encodes = by_prf λ x _ _. x
+    encodes as Matrix-IsPivotedBy-encodes, decidable as Matrix-IsPivotedBy-decidable,
     Fintype-decidable_forall_fintype, Lattice-to_semilattice_inf, LinearOrder,
+    forall_constᵖ, forall_eq'ᵖ, forall_prop_decidable, le-top, le_antisymm, le_of_eq, le_of_lt,
+    instance abbrev pub encodes {ℓ κ μ} :
+    instance pub mere {ℓ κ μ} :
+    is_row_echelon h = h.is_row_echelon'
+    le_of_not-gt, le_trans, lt_of_le_of_lt, lt_of_lt_of_le, ne_of_lt, nonempty_of_inhabited, not-lt,
     LinearOrder-to_decidable_eq, LinearOrder-to_decidable_le, LinearOrder-to_decidable_lt, Monotone,
+    logicᵖ, obtain, or_elim, out_eq, out_false, recode, refl, suppose_not, sym, via, ×_encodes,
+    mere = Root.mere λ x _ _. x
+    mere as Matrix-IsPivotedBy-mere
+    mk is_row_echelon is_pivot_entry = record {
+    mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
     Monotone-decidable, Monotoneᵖ, Nat-partial_order, Not-decidable, PartialOrder,
+    MulZeroClass-to_zero, Nat-has_le, Pi-has_zero, mul_zero_class_of_semiring
+    not-notᵖ, set_of, top-le_iff, true-and, ⊤, ↑⊤◌, ♯◌
     PartialOrder-to_preorder, Preorder, Preorder-to_le, Preorder-to_lt,
+    pub from mathlib.LinearAlgebra.Matrix.Echelon.Basic.Matrix.IsLeadingEntry use unique
+    pub from mathlib.LinearAlgebra.Matrix.Echelon.Basic.Matrix.IsRowEchelon use row_eq-zero_of_lt
+    pub is_pivot_entry' :
+    pub is_row_echelon {ℓ κ μ} :
+    pub is_row_echelon' : IsRowEchelon A
+    pub mk {ℓ κ μ} :
     SemilatticeInf-to_partial_order, Set, Set-decidable_set_of, Set-has_membership, StrictMonoOn,
     StrictMonoOn-decidable, StrictMonoOnᵖ, Subtype-decidable_eq, Subtype-fintype,
     Subtype-linear_order, True-inhabited, WithTop, WithTop-coded, WithTop-decidable_eq,
     WithTop-has_lt, WithTop-linear_order, WithTop-order_top, WithTop-top, and_congr_right',
-    decidable_of_iff', distrib_lattice_of_linear_order, eq-or-ne, exists_eq_left'ᵖ, exists_falseᵖ,
-    forall_constᵖ, forall_eq'ᵖ, forall_prop_decidable, le-top, le_antisymm, le_of_eq, le_of_lt,
-    le_of_not-gt, le_trans, lt_of_le_of_lt, lt_of_lt_of_le, ne_of_lt, nonempty_of_inhabited, not-lt,
-    not-notᵖ, set_of, top-le_iff, true-and, ⊤, ↑⊤◌, ♯◌
-use std.Logic.Iff
-mod Finset where
+    }
+    Π_coded, Π_congr, Π_encodes, Σ_coded, Ω, →_encodes, ⇓, ∀ᵖ, ∃, ∃_encodes, ∨_encodes, ≡_encodes,
+    ⊥_encodes, ⊥_mere, 𝟘, ◌<ᵖ◌, ◌<◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌≐◌, ◌≡ᵖ◌, ◌≡≤⟨◌⟩◌, ◌≡◌,
+    ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤∎⟨◌⟩, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟪◌⟫
+  -- `A` is in row echelon form and `l i` is the leading position of each row `i`,
+  -- with `⊤` for a zero row.
+  abbrev pub IsPivotedByᵖ {ℓ κ μ} :
+  from IsPivotedBy use
+  IsPivotedByᵖ A l = ⟪ IsPivotedBy A l ⟫
   pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-ne-zero_iff
+  pub from mathlib.Core.Core.Subtype use decidable_eq
   pub from mathlib.Data.Finset.Filter.Finset use coe-filter, filter
-  pub from mathlib.Data.Fintype.Defs.Finset use mem-univᵖ, univ
-mod Fintype where
   pub from mathlib.Data.Fintype.Card.Fintype use card-Subtype
+  pub from mathlib.Data.Fintype.Defs.Finset use mem-univᵖ, univ
   pub from mathlib.Data.Fintype.Defs.Fintype use decidable_forall_fintype
-
-pub mod Matrix where
+  pub from mathlib.Data.Fintype.Sets.Subtype use fintype
   pub from mathlib.LinearAlgebra.Matrix.Block.Matrix use IsUpperTriangular, det_of_IsUpperTriangular
   pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det
   pub from mathlib.LinearAlgebra.Matrix.Echelon.Basic.Matrix use IsLeadingEntry, IsRowEchelon
   pub from mathlib.LinearAlgebra.Matrix.Rank.Matrix use
-      rank, rank-le-card_of_support-subset, rank-submatrix-le, rank_of_det-ne-zero
+  pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
+  pub from mathlib.Order.WithBot.WithTop use
+  pub from mathlib.Prelude.Base use mere
+  pub mod IsLeadingEntry where
+  pub mod IsPivotedBy where
+  pub mod IsRowEchelon where
+  pub record IsPivotedBy {ℓ κ μ} {m : Type ℓ} {n : Type κ} {R : Type μ} ⦃zeroR : Zero R⦄
   unfoldable pub from mathlib.LinearAlgebra.Matrix.Block.Matrix use BlockTriangularᵖ
   unfoldable pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of, row, submatrix
   unfoldable pub from mathlib.LinearAlgebra.Matrix.Echelon.Basic.Matrix use
-      IsLeadingEntryᵖ, IsRowEchelonᵖ
-
-  pub mod IsLeadingEntry where
-    pub from mathlib.LinearAlgebra.Matrix.Echelon.Basic.Matrix.IsLeadingEntry use unique
-
-  pub mod IsRowEchelon where
-    pub from mathlib.LinearAlgebra.Matrix.Echelon.Basic.Matrix.IsRowEchelon use row_eq-zero_of_lt
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use decidable_eq
-  pub from mathlib.Data.Fintype.Sets.Subtype use fintype
-
-mod WithTop where
-  pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
-  pub from mathlib.Order.WithBot.WithTop use
-      coe-le-coe, coe-lt-coe, coe-lt-coeᵖ, coe-lt-top, coe-lt-topᵖ, coe-ne-top, coe-ne-topᵖ,
-      coe-untop, coe_injᵖ, decidable_eq, ne-top_iff_exists, top-ne-coeᵖ, untop, untop-lt-untop_iff
-
+--
+--
+--
+--
+--
+--
+--
+--
+--   linear order.
+-- # Pivots of a matrix
+-- ## Main definitions
+-- ## Main results
+-- ## Tags
+-- - `Matrix.IsPivotedBy.iff`: the map-structural characterization of pivots.
+-- - `Matrix.IsPivotedBy.rank-eq`: the rank of a matrix is its number of pivots.
+-- - `Matrix.IsPivotedBy.unique`: the pivot of a matrix is unique if the column indices have a
+-- - `Matrix.IsPivotedBy`: `l i : WithTop n` is the pivot column of each row `i` of `A`.
+-- `l i` is the pivot column of each row `i` of `A`, with `⊤` for a zero row.
+-- `Matrix.IsPivotedBy A l` defines a map-based representation `l` for the pivot, stating that
+-- Authors: Rao Xiaojia
+-- Copyright (c) 2026 Rao Xiaojia. All rights reserved.
+-- matrix, echelon form, pivot
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Base.Data use ℕ_coded
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Steps use in_all₂
+from mathlib.Core.Data.Subtype.Order use Subtype-has_lt
+from mathlib.LinearAlgebra.FreeModule.StrongRankCondition use comm_ring_strong_rank_condition
+from mathlib.LinearAlgebra.Matrix.Defs use Matrix, Matrix-unwrap-cast
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+mod Finset where
+mod Fintype where
 mod Root where
-  pub from mathlib.Prelude.Base use mere
-
-pub mod Matrix where
-  -- `A` is in row echelon form and `l i` is the leading position of each row `i`,
-  -- with `⊤` for a zero row.
-  pub record IsPivotedBy {ℓ κ μ} {m : Type ℓ} {n : Type κ} {R : Type μ} ⦃zeroR : Zero R⦄
-      ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄ (A : Matrix m n R) (l : m → WithTop n) : Type (ℓ ⊔ κ ⊔ μ) where
-    pub is_row_echelon' : IsRowEchelon A
-    pub is_pivot_entry' :
-        (i : m) → ((j : n) → ↑⊤ j < l i → ⇓ A i j ≐ 𝟘) × ((c : n) → l i ≡ ↑⊤ c → ⇓ A i c ≢ 𝟘)
-
-  abbrev pub IsPivotedByᵖ {ℓ κ μ} :
-      {m : Type ℓ} {n : Type κ} {R : Type μ} ⦃zeroR : Zero R⦄ ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄
-      (A : Matrix m n R) (l : m → WithTop n)
-      → Ω
-  IsPivotedByᵖ A l = ⟪ IsPivotedBy A l ⟫
-
-  pub mod IsPivotedBy where
-    instance abbrev pub encodes {ℓ κ μ} :
-        {m : Type ℓ} {n : Type κ} {R : Type μ} ⦃zeroR : Zero R⦄ ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄
-        {A : Matrix m n R} {l : m → WithTop n}
-        → Enc (IsPivotedBy A l)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere {ℓ κ μ} :
-        {m : Type ℓ} {n : Type κ} {R : Type μ} ⦃zeroR : Zero R⦄ ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄
-        {A : Matrix m n R} {l : m → WithTop n}
-        → Mere (IsPivotedBy A l)
-    mere = Root.mere λ x _ _. x
-
-    pub mk {ℓ κ μ} :
-        {m : Type ℓ} {n : Type κ} {R : Type μ} ⦃zeroR : Zero R⦄ ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄
-        {A : Matrix m n R} {l : m → WithTop n} (is_row_echelon : IsRowEchelon A)
-        (is_pivot_entry : (i : m)
-          → ((j : n) → ↑⊤ j < l i → ⇓ A i j ≐ 𝟘) × ((c : n) → l i ≡ ↑⊤ c → ⇓ A i c ≢ 𝟘))
-        → IsPivotedBy A l
-    mk is_row_echelon is_pivot_entry = record {
-      is_row_echelon' = is_row_echelon;
-      is_pivot_entry' = is_pivot_entry;
-    }
-
-    pub is_row_echelon {ℓ κ μ} :
-        {m : Type ℓ} {n : Type κ} {R : Type μ} ⦃zeroR : Zero R⦄ ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄
-        {A : Matrix m n R} {l : m → WithTop n} (h : IsPivotedBy A l)
-        → IsRowEchelon A
-    is_row_echelon h = h.is_row_echelon'
-
-    mod _ {ℓ κ μ} {m : Type ℓ} ⦃cm : Coded m⦄ {n : Type κ} ⦃cn : Coded n⦄ {R : Type μ}
-        ⦃cR : Coded R⦄ where
-      mod _ ⦃zeroR : Zero R⦄ ⦃ltm : Lt m⦄ ⦃ltn : Lt n⦄ {A : Matrix m n R} {l : m → WithTop n} where
-        pub intro :
-            (is_row_echelon : IsRowEchelon A)
-            (is_pivot_entry : (i : m)
-              → ((j : n) → ↑⊤ j < l i → ⇓ A i j ≡ 𝟘) × ((c : n) → l i ≡ ↑⊤ c → ⇓ A i c ≢ 𝟘))
-            → IsPivotedBy A l
-        intro is_row_echelon is_pivot_entry = record {
-          is_row_echelon' = is_row_echelon;
-          is_pivot_entry' = recode is_pivot_entry;
-        }
-
-        pub is_pivot_entry : (h : IsPivotedBy A l) (i : m)
-            → ((j : n) → ↑⊤ j < l i → ⇓ A i j ≡ 𝟘) × ((c : n) → l i ≡ ↑⊤ c → ⇓ A i c ≢ 𝟘)
-        is_pivot_entry h i =
-            (λ j hj. out_eq ((h.is_pivot_entry' i).0 j hj), (h.is_pivot_entry' i).1)
-
-        pub is_leading_entry :
-            {i : m} {c : n} (hA : IsPivotedBy A l) (hc : l i ≡ ↑⊤ c) → IsLeadingEntry A i c
-        unfolding IsLeadingEntryᵖ
-        is_leading_entry {i} {c} hA hc =
-            in_and
-              (in_all λ j.
-                in_all λ hj. in_eq ((is_pivot_entry hA i).0 j (rw hc (WithTop.coe-lt-coe.1 hj))))
-              (enc ((is_pivot_entry hA i).1 c hc))
-
-        pub eq-top_iff : {i : m} (hA : IsPivotedBy A l) → l i ≡ ⊤ ↔ ⇓ A i ≡ 𝟘
-        eq-top_iff {i} hA =
-            WithTop.rec_top_coe {C = λ x. l i ≡ x → l i ≡ ⊤ ↔ ⇓ A i ≡ 𝟘}
-              (λ hc. (λ _. fun_ext λ j. (is_pivot_entry hA i).0 j (rw hc (WithTop.coe-lt-top j)),
-                λ _. hc))
-              (λ c hc. (λ e. absurd (WithTop.coe-ne-top (sym hc ∙ e)),
-                λ h0. absurd ((is_pivot_entry hA i).1 c hc (fun_ext⁻ h0 c))))
-              (l i) refl
-
-      pub lt_of_lt_of_ne-top :
-          ⦃zeroR : Zero R⦄ ⦃on' : LinearOrder n⦄ ⦃ltm : Lt m⦄ {A : Matrix m n R} {l : m → WithTop n}
-          {i₁ i₂ : m} (hA : IsPivotedBy A l) (hlt : i₁ < i₂) (h₁ : l i₁ ≢ ⊤)
-          → l i₁ < l i₂
-      unfolding IsRowEchelonᵖ
-      lt_of_lt_of_ne-top {i₁} {i₂} hA hlt h₁ = suppose_not λ h.
-          let e = not-lt.0 h in
-          obtain (WithTop.ne-top_iff_exists.0 (ne_of_lt (lt_of_le_of_lt e (Ne.lt-top h₁)))) λ c q.
-            (hA.is_pivot_entry' i₂).1 c (sym q) (
-              dec (
-                hA.is_row_echelon'
-                ⬝ i₁
-                ⬝ i₂
-                ⬝ hlt
-                ⬝ c
-                ⬝ in_all₂ λ j hj.
-                  (hA.is_pivot_entry' i₁).0 j
-                    (lt_of_lt_of_le (WithTop.coe-lt-coe.1 (dec hj)) (le_trans (le_of_eq q) e))))
-
-      -- The pivots of a matrix are unique.
-      pub unique :
-          ⦃zeroR : Zero R⦄ ⦃on' : LinearOrder n⦄ ⦃ltm : Lt m⦄ {A : Matrix m n R}
-          {l l' : m → WithTop n} (hl : IsPivotedBy A l) (hl' : IsPivotedBy A l')
-          → l ≡ l'
-      unfolding IsLeadingEntryᵖ
-      unique {A} {l} {l'} hl hl' = fun_ext λ i.
-          WithTop.rec_top_coe {C = λ x. l' i ≡ x → l i ≡ l' i}
-            (λ p. (eq-top_iff hl).1 ((eq-top_iff hl').0 p) ∙ sym p)
-            (λ c' p.
-              WithTop.rec_top_coe {C = λ x. l i ≡ x → l i ≡ l' i}
-                (λ q. absurd (out_false
-                    (is_leading_entry hl' p ⬝₁ ⬝ in_eq (fun_ext⁻ ((eq-top_iff hl).0 q) c'))))
-                (λ c q.
-                  q
-                  ∙ ap WithTop.some (
-                      IsLeadingEntry.unique {A = A} (is_leading_entry hl q)
-                        (is_leading_entry hl' p))
-                  ∙ sym p)
-                (l i) refl)
-            (l' i) refl
-
-      pub strict_mono_on :
-          ⦃zeroR : Zero R⦄ ⦃on' : LinearOrder n⦄ ⦃om : Preorder m⦄ {A : Matrix m n R}
-          {l : m → WithTop n} (hA : IsPivotedBy A l)
-          → StrictMonoOn l (set_of λ i. l i ≢ᵖ ⊤)
-      unfolding Set ◌∈ᵖ◌
-      strict_mono_on hA = StrictMonoOn.fold λ a ha b hb hlt. lt_of_lt_of_ne-top hA hlt (dec ha)
-
-      pub monotone :
-          ⦃zeroR : Zero R⦄ ⦃on' : LinearOrder n⦄ ⦃om : PartialOrder m⦄ {A : Matrix m n R}
-          {l : m → WithTop n} (hA : IsPivotedBy A l)
-          → Monotone l
-      monotone {l} hA = Monotone.iff_forall_lt.1 λ i₁ i₂ hlt.
-          or_elim (eq-or-ne (l i₁) ⊤)
-            (λ h₁.
-              rw
-                ((eq-top_iff hA).1 (
-                  IsRowEchelon.row_eq-zero_of_lt (dec hA.is_row_echelon') hlt
-                    ((eq-top_iff hA).0 h₁)))
-                le-top)
-            λ h₁. le_of_lt (lt_of_lt_of_ne-top hA hlt h₁)
-
-      -- The map-structural characterization of pivots. This is useful for proving that
-      -- a matrix is in row echelon form.
-      pub iff :
-          ⦃zeroR : Zero R⦄ ⦃om : PartialOrder m⦄ ⦃on' : LinearOrder n⦄ {A : Matrix m n R}
-          {l : m → WithTop n}
-          → IsPivotedBy A l
-            ↔ Monotone l
-              × (StrictMonoOn l (set_of λ i. l i ≢ᵖ ⊤)
-                  × ((i : m)
-                      → ((j : n) → ↑⊤ j < l i → ⇓ A i j ≡ 𝟘)
-                        × ((c : n) → l i ≡ ↑⊤ c → ⇓ A i c ≢ 𝟘)))
-      unfolding IsRowEchelonᵖ Set ◌∈ᵖ◌
-      iff {l} =
-          (λ h. (monotone h, (strict_mono_on h,
-              λ i. (λ j hj. out_eq ((h.is_pivot_entry' i).0 j hj), (h.is_pivot_entry' i).1))),
-            λ (o, (s, p)).
-              intro
-                (in_all₅ λ a b t j z. in_eq (
-                  (p b).0 j (
-                    or_elim (eq-or-ne (l b) ⊤) (λ e. rw e (WithTop.coe-lt-top j))
-                      λ e.
-                        let f : l a ≢ ⊤ = λ q. e (top-le_iff.0 (
-                            le_trans (le_of_eq (sym q))
-                              (Monotone.unfold o a b (le_of_lt (dec t))))) in
-                        obtain (WithTop.ne-top_iff_exists.0 f) λ c q.
-                          let k : ↑⊤ j ≤ ↑⊤ c = WithTop.coe-le-coe.1 (
-                            le_of_not-gt {a = j} {b = c}
-                              λ g. (p a).1 c (sym q) (dec (z ⬝ c ⬝ g))) in
-                          lt_of_le_of_lt (le_trans k (le_of_eq q))
-                            (StrictMonoOn.unfold s a (dec (enc f)) b (dec (enc e)) (dec t)))))
-                p)
-
-      -- A variant of `iff` phrased with `Matrix.IsLeadingEntry`.
-      pub iff' :
-          ⦃zeroR : Zero R⦄ ⦃om : PartialOrder m⦄ ⦃on' : LinearOrder n⦄ {A : Matrix m n R}
-          {l : m → WithTop n}
-          → IsPivotedBy A l
-            ↔ Monotone l
-              × (StrictMonoOn l (set_of λ i. l i ≢ᵖ ⊤)
-                  × ((i : m)
-                      → l i ≡ ⊤ × ⇓ A i ≡ 𝟘 ∨₁ ∃ λ (c : n). l i ≡ ↑⊤ c × IsLeadingEntry A i c))
-      unfolding IsLeadingEntryᵖ
-      iff' {A} {l} = Iff.trans iff (
-          and_congr_right' (and_congr_right' (
-            Π_congr λ i.
-              WithTop.rec_top_coe
-                {C = λ x.
-                  ((j : n) → ↑⊤ j < x → A i j ≡ 𝟘) × ((c : n) → x ≡ ↑⊤ c → A i c ≢ 𝟘)
-                  ↔ x ≡ ⊤ × A i ≡ 𝟘 ∨₁ ∃ λ (c : n). x ≡ ↑⊤ c × IsLeadingEntry A i c}
-                (iff_by (
-                  simp (WithTop.coe-lt-topᵖ, forall_constᵖ, WithTop.top-ne-coeᵖ,
-                    eqv (funext_iff {f = A i} {g = 𝟘}), exists_falseᵖ, logicᵖ)))
-                (λ _. iff_by (
-                  simp (WithTop.coe-lt-coeᵖ, WithTop.coe_injᵖ, forall_eq'ᵖ, WithTop.coe-ne-topᵖ,
-                    exists_eq_left'ᵖ, logicᵖ)))
-                (l i))))
-
-      pub rank-eq :
-          ⦃ftm : Fintype m⦄ ⦃ftn : Fintype n⦄ ⦃om : LinearOrder m⦄ ⦃on' : LinearOrder n⦄
-          ⦃rR : CommRing R⦄ ⦃domR : IsDomain R⦄ {A : Matrix m n R} {l : m → WithTop n}
-          (hA : IsPivotedBy A l)
-          → rank A ≡ ♯ (Finset.filter (λ (i : m). l i ≢ᵖ ⊤) Finset.univ)
-      unfolding DFunLike.coe Equiv.refl BlockTriangularᵖ IsLeadingEntryᵖ of row submatrix Set ◌<ᵖ◌
-          ◌∈ᵖ◌
-      rank-eq ⦃om⦄ ⦃on'⦄ {A} {l} hA =
-          let D : DecidablePred (λ (i : m). l i ≢ᵖ ⊤) =
-            λ a. Not.decidable ⦃dp = WithTop.decidable_eq ⦃dα = on'.to_decidable_eq⦄ (l a) ⊤⦄ in
-          let Pivots = Subtype λ (i : m). l i ≢ᵖ ⊤ in
-          let F : Fintype Pivots = Subtype.fintype (λ i. l i ≢ᵖ ⊤) ⦃dp = D⦄ in
-          let E : DecidableEq Pivots = Subtype.decidable_eq ⦃dα = om.to_decidable_eq⦄ in
-          let g = λ (i : Pivots). WithTop.untop (l i.0) (dec i.1) in
-          let hlead : (i : Pivots) → IsLeadingEntry A i.0 (g i) =
-            λ i. is_leading_entry hA (sym (WithTop.coe-untop (l i.0) (dec i.1))) in
-          let htri : IsUpperTriangular (submatrix A (λ a. a.0) g) = dec (
-            in_all₃ λ i j hij.
-              hlead i ⬝₀
-              ⬝ g j
-              ⬝ (WithTop.untop-lt-untop_iff (dec j.1) (dec i.1)).1 (
-                  StrictMonoOn.unfold (strict_mono_on hA) j.0 (dec j.1) i.0 (dec i.1) (dec hij))) in
-          let hdet : det ⦃dn = E⦄ ⦃ftn = F⦄ (submatrix A (λ a. a.0) g) ≢ 𝟘 =
-            rw (det_of_IsUpperTriangular ⦃dm = E⦄ ⦃ftm = F⦄ htri)
-              (Finset.prod-ne-zero_iff.1 λ i _. dec (hlead i ⬝₁)) in
-          le_antisymm
-            (rank-le-card_of_support-subset A (Finset.filter (λ i. l i ≢ᵖ ⊤) ⦃dp = D⦄ Finset.univ) (
-              Function.support-subset_iff'.1 λ _ hi.
-                (eq-top_iff hA).0
-                  (via hi (simp (Finset.coe-filter _, Finset.mem-univᵖ, true-and, not-notᵖ)))))
-            (_
-              ≡≤⟨ rw (rank_of_det-ne-zero ⦃ftm = _⦄ ⦃dm = _⦄ hdet,
-                  Fintype.card-Subtype _ ⦃ftαp = F⦄ ⦃dp = D⦄) ⟩
-                (rank ⦃ftn = F⦄
-                  (submatrix A (λ (a : Pivots). a.0) g) ≤∎⟨ rank-submatrix-le ⦃ftn₀ = F⦄ A
-                    (λ (a : Pivots). a.0) g ⟩))
-
-      -- ## Decidability
-
-      instance abbrev pub decidable :
-          ⦃zeroR : Zero R⦄ ⦃dR : DecidableEq R⦄ ⦃ftm : Fintype m⦄ ⦃om : LinearOrder m⦄
-          ⦃ftn : Fintype n⦄ ⦃on' : LinearOrder n⦄ (A : Matrix m n R) (l : m → WithTop n)
-          → Decidable (IsPivotedByᵖ A l)
-      decidable A l =
-          decidable_of_iff'
-            (Monotoneᵖ l
-              ∧ᵖ StrictMonoOnᵖ l (set_of λ i. l i ≢ᵖ ⊤)
-              ∧ᵖ ∀ᵖ λ (i : m).
-                ∀ᵖ (λ (j : n). ↑⊤ j <ᵖ l i →ᵖ ⇓ A i j ≡ᵖ 𝟘)
-                ∧ᵖ ∀ᵖ λ (c : n). l i ≡ᵖ ↑⊤ c →ᵖ ⇓ A i c ≢ᵖ 𝟘)
-            (iff_by (eqv (iff {A = A} {l = l})))
-            ⦃db = And.decidable
-              ⦃dp = Monotone.decidable
-                ⦃i = Fintype.decidable_forall_fintype
-                  ⦃dp = λ a.
-                    Fintype.decidable_forall_fintype
-                      ⦃dp = λ a'. forall_prop_decidable λ _. l a ≤ᵖ l a'⦄⦄⦄⦄
-              ⦃dq = And.decidable
-                ⦃dp = StrictMonoOn.decidable
-                  ⦃i = Fintype.decidable_forall_fintype
-                    ⦃dp = λ a.
-                      forall_prop_decidable
-                        (λ _.
-                          ∀ᵖ λ (b : m). b ∈ᵖ set_of (λ (i : m). l i ≢ᵖ ⊤) →ᵖ a <ᵖ b →ᵖ l a <ᵖ l b)
-                        ⦃hp = Set.decidable_set_of a λ i. l i ≢ᵖ ⊤⦄
-                        ⦃hP = λ _.
-                          Fintype.decidable_forall_fintype
-                            ⦃dp = λ a'.
-                              forall_prop_decidable (λ _. a <ᵖ a' →ᵖ l a <ᵖ l a')
-                                ⦃hp = Set.decidable_set_of a' λ i. l i ≢ᵖ ⊤⦄
-                                ⦃hP = λ _. forall_prop_decidable λ _. l a <ᵖ l a'⦄⦄⦄⦄⦄⦄
-                ⦃dq = Fintype.decidable_forall_fintype
-                  ⦃dp = λ x.
-                    And.decidable
-                      ⦃dp = Fintype.decidable_forall_fintype
-                        ⦃dp = λ a. forall_prop_decidable λ _. ⇓ A x a ≡ᵖ 𝟘⦄⦄
-                      ⦃dq = Fintype.decidable_forall_fintype
-                        ⦃dp = λ a. forall_prop_decidable λ _. ⇓ A x a ≢ᵖ 𝟘⦄⦄⦄⦄⦄⦄
-
-  from IsPivotedBy use
-      encodes as IsPivotedBy-encodes, decidable as IsPivotedBy-decidable, mere as IsPivotedBy-mere
-
+mod Subtype where
+mod WithTop where
 pub from Matrix.IsPivotedBy use
-    encodes as Matrix-IsPivotedBy-encodes, decidable as Matrix-IsPivotedBy-decidable,
-    mere as Matrix-IsPivotedBy-mere
+pub mod Matrix where
+pub mod Matrix where
+use mathlib.Algebra.Notation.Support.Function
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Prelude.And
+use mathlib.Core.Prelude.Not
+use mathlib.Data.Set.Basic.Set
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.BoundedOrder.Basic.Ne
+use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Order.Monotone.Defs.StrictMonoOn
+use std.Logic.Iff

@@ -1,8 +1,26 @@
+
+
+
+      all_split (IsTypeBelow count) it.parameters it.variables (rw are_types each) in
+      body = rw is_count body;
+      in_order = in_order;
+      parameters = rw is_count parameters;
+      result = rw is_count result;
+      variables = rw is_count variables;
+    let (parameters, variables) =
+    record {
+    }
+    → AreTyped count types
+    → HasItsTerms it
+    → HasTermsInOrder it.generics
+    → IsTypeBelow count it.result
+    → IsTyped count (body_of it.body)
+    → it.entry ≡ Entry-variants.Start
+    → it.parameters ++ it.variables ≡ types
+    → terms_of it ≡ count
+-- A finished function has the terms that it names.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A finished function has the terms that it names.
-
 from Prim.Native.Nat use ℕ
 from Rattle.mir.specs.Bodies use body_of
 from Rattle.mir.specs.Types.Items.ItemEntry use Entry
@@ -14,23 +32,5 @@ from Rattle.mir_optimizer.specs.Terms use IsTypeBelow
 from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use AreTyped, HasItsTerms, IsTyped, terms_of
 from std.List use List, ◌++◌
 from std.Path use ◌≡◌
-
-pub has_its_terms : (it : Function) {count : ℕ} {types : List Written}
-    → HasTermsInOrder it.generics
-    → terms_of it ≡ count
-    → it.parameters ++ it.variables ≡ types
-    → AreTyped count types
-    → IsTypeBelow count it.result
-    → it.entry ≡ Entry-variants.Start
-    → IsTyped count (body_of it.body)
-    → HasItsTerms it
 has_its_terms it {count} in_order is_count are_types each result starts body =
-    let (parameters, variables) =
-      all_split (IsTypeBelow count) it.parameters it.variables (rw are_types each) in
-    record {
-      in_order = in_order;
-      parameters = rw is_count parameters;
-      variables = rw is_count variables;
-      result = rw is_count result;
-      body = rw is_count body;
-    }
+pub has_its_terms : (it : Function) {count : ℕ} {types : List Written}

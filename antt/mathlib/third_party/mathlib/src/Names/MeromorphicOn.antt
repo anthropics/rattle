@@ -1,32 +1,46 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `MeromorphicOn`.
 
-pub from mathlib.Analysis.Complex.CanonicalDecomposition.MeromorphicOn use
-    exists_CanonicalDecomp, exists_ECanonicalDecomp
-pub from mathlib.Analysis.Complex.JensenFormula.MeromorphicOn use circle_average-log-norm
-pub from mathlib.Analysis.Meromorphic.Basic use MeromorphicOn
-pub from mathlib.Analysis.Meromorphic.Basic.MeromorphicOn use
-    Countable-compl-AnalyticAt-inter, Eventually-codiscrete_within-AnalyticAt,
-    MeromorphicOn-ball-comp-sub-const_iff_MeromorphicOn-ball,
-    MeromorphicOn-ball-fun-comp-sub-const_iff_MeromorphicOn-ball,
-    MeromorphicOn-closed_ball-comp-sub-const_iff_MeromorphicOn-closed_ball,
-    MeromorphicOn-closed_ball-fun-comp-sub-const_iff_MeromorphicOn-closed_ball,
-    MeromorphicOn-comp-add-const_iff_MeromorphicOn, MeromorphicOn-comp-sub-const_iff_MeromorphicOn,
-    MeromorphicOn-const-smul_iff_MeromorphicOn, MeromorphicOn-fun-comp-add-const_iff_MeromorphicOn,
-    MeromorphicOn-fun-comp-sub-const_iff_MeromorphicOn,
-    MeromorphicOn-fun-const-smul_iff_MeromorphicOn,
-    MeromorphicOn-sphere-comp-sub-const_iff_MeromorphicOn-sphere,
-    MeromorphicOn-sphere-fun-comp-sub-const_iff_MeromorphicOn-sphere, add, comp-AnalyticOnNhd,
+
+
+      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.inv_iff,
+      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-ball-fun-comp-sub-const_iff_MeromorphicOn-ball,
+      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-closed_ball-comp-sub-const_iff_MeromorphicOn-closed_ball,
+      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-closed_ball-fun-comp-sub-const_iff_MeromorphicOn-closed_ball,
+      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-const-smul_iff_MeromorphicOn,
+      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-fun-const-smul_iff_MeromorphicOn,
+      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-sphere-comp-sub-const_iff_MeromorphicOn-sphere,
+      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-sphere-fun-comp-sub-const_iff_MeromorphicOn-sphere,
+      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.neg_iff,
+      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.univ,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-ball-comp-sub-const-eq-divisor-ball,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-ball-fun-comp-sub-const-eq-divisor-ball,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-closed_ball-comp-sub-const-eq-divisor-closed_ball,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-closed_ball-fun-comp-sub-const-eq-divisor-closed_ball,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-const,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-const-smul,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-eq-zero_of_not-MeromorphicOn,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-fun-const-smul,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-fun-inv,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-int_cast,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-inv,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-nat_cast,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-of_nat,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-restrict,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-sphere-comp-sub-const-eq-divisor-sphere,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-sphere-fun-comp-sub-const-eq-divisor-sphere,
+      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor_apply,
+      mathlib.Analysis.Meromorphic.NormalForm.MeromorphicOn.divisor_of_to_meromorphic_nf_on)
+    (mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-ball-comp-sub-const_iff_MeromorphicOn-ball,
+    AnalyticAt-mem-codiscrete_within, Eventually-AnalyticAt, Eventually-AnalyticAt-or-mem-compl,
+    AnalyticOnNhd-divisor_apply, AnalyticOnNhd-divisor_nonneg,
+    CircleIntegrable-log-norm, CircleIntegrable-log-norm_of_nonneg, IntervalIntegrable-log,
+    CircleIntegrable-pos_log-norm, CircleIntegrable-pos_log-norm_of_nonneg,
+    codiscrete-set_of_pred-meromorphic_order_at-eq-zero-or-top,
+    codiscrete_within-set_of_pred-meromorphic_order_at-eq-zero-or-top,
+    codiscrete_within-set_of_pred-ne-zero, deriv-EventuallyEq-codiscrete_within
     comp-AnalyticOnNhd-inter, congr, congr_codiscrete_within, congr_codiscrete_within_of_EqOn-compl,
     const, const-smul, deriv, div, finprod, finsum, fold, fun-add, fun-const-smul, fun-div, fun-inv,
-    fun-mul, fun-neg, fun-pow, fun-prod, fun-smul, fun-sub, fun-sum, fun-zpow, id, inv, inv_iff,
-    iterated_deriv, log_deriv, mono_Set, mul, neg, neg_iff, pow, prod, smul, sub, sum, «unfold»,
-    univ, zpow
-pub from mathlib.Analysis.Meromorphic.Complex.MeromorphicOn use gamma
-pub from mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn use
-    AnalyticOnNhd-divisor_apply, AnalyticOnNhd-divisor_nonneg,
+    Countable-compl-AnalyticAt-inter, Eventually-codiscrete_within-AnalyticAt,
     divisor-ball-comp-sub-const-eq-divisor-ball, divisor-ball-fun-comp-sub-const-eq-divisor-ball,
     divisor-ball-support-Finite, divisor-closed_ball-comp-sub-const-eq-divisor-closed_ball,
     divisor-closed_ball-fun-comp-sub-const-eq-divisor-closed_ball,
@@ -40,41 +54,20 @@ pub from mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn use
     divisor-sub-const_self, divisor-support-Finite_of_subset, divisor-zpow, divisor_apply,
     divisor_congr_codiscrete_within, divisor_congr_codiscrete_within_of_EqOn-compl, divisor_def,
     divisor_of_EventuallyEq-codiscrete_within-Preperfect, min-divisor-le-divisor-add,
-    neg_part-divisor-add-le-add, neg_part-divisor-add-le-max,
-    neg_part-divisor-add_of_analytic_nhd_on_left, neg_part-divisor-add_of_analytic_nhd_on_right
-unfoldable pub from mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn use divisor
-pub from mathlib.Analysis.Meromorphic.FactorizedRational.MeromorphicOn use
+    Eventually-codiscrete_within_apply_ne-zero, IsClopen-set_of_pred-meromorphic_order_at-eq-top,
+    exists_CanonicalDecomp, exists_ECanonicalDecomp
+    exists_meromorphic_order_at-ne-top_iff_forall,
+    exists_meromorphic_order_at-ne-top_iff_forall_mem,
     extract_zeros_poles, extract_zeros_poles_log,
+    fun-mul, fun-neg, fun-pow, fun-prod, fun-smul, fun-sub, fun-sum, fun-zpow, id, inv, inv_iff,
+    IntervalIntegrable-log-norm
+    IntervalIntegrable-pos_log-norm
+    iterated_deriv, log_deriv, mono_Set, mul, neg, neg_iff, pow, prod, smul, sub, sum, «unfold»,
     log-norm-meromorphic_trailing_coeff_at-extract_zeros_poles,
-    meromorphic_trailing_coeff_at-extract_zeros_poles
-pub from mathlib.Analysis.Meromorphic.IsolatedZeros.MeromorphicOn use
-    codiscrete_within-set_of_pred-ne-zero, deriv-EventuallyEq-codiscrete_within
-pub from mathlib.Analysis.Meromorphic.LogDeriv.MeromorphicOn use
     log_deriv-finprod-EventuallyEq, log_deriv-finprod-zpow-EventuallyEq,
     log_deriv-fun-mul-EventuallyEq, log_deriv-fun-prod-EventuallyEq,
     log_deriv-fun-zpow-EventuallyEq, log_deriv-mul-EventuallyEq, log_deriv-prod-EventuallyEq,
     log_deriv-zpow-EventuallyEq
-pub from mathlib.Analysis.Meromorphic.NormalForm.MeromorphicOn use
-    MeromorphicNfAt-mem-codiscrete_within, divisor_of_to_meromorphic_nf_on,
-    to_meromorphic_nf_on-eq_self_on_nhds_ne
-pub from mathlib.Analysis.Meromorphic.Order.MeromorphicOn use
-    AnalyticAt-mem-codiscrete_within, Eventually-AnalyticAt, Eventually-AnalyticAt-or-mem-compl,
-    Eventually-codiscrete_within_apply_ne-zero, IsClopen-set_of_pred-meromorphic_order_at-eq-top,
-    codiscrete-set_of_pred-meromorphic_order_at-eq-zero-or-top,
-    codiscrete_within-set_of_pred-meromorphic_order_at-eq-zero-or-top,
-    exists_meromorphic_order_at-ne-top_iff_forall,
-    exists_meromorphic_order_at-ne-top_iff_forall_mem,
-    meromorphic_order_at-eq-top_of_IsPreconnected, meromorphic_order_at-ne-top_of_IsPreconnected,
-    mul-inv-EventuallyEq
-pub from mathlib.Analysis.SpecialFunctions.Integrability.Log.MeromorphicOn use
-    CircleIntegrable-log-norm, CircleIntegrable-log-norm_of_nonneg, IntervalIntegrable-log,
-    IntervalIntegrable-log-norm
-pub from mathlib.Analysis.SpecialFunctions.Integrability.PosLog.MeromorphicOn use
-    CircleIntegrable-pos_log-norm, CircleIntegrable-pos_log-norm_of_nonneg,
-    IntervalIntegrable-pos_log-norm
-
--- ── rulesets
-pub ruleset fun_prop = (mathlib.Analysis.Meromorphic.Basic.MeromorphicOn,
     mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.add,
     mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.comp-AnalyticOnNhd-inter,
     mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.const,
@@ -110,34 +103,41 @@ pub ruleset fun_prop = (mathlib.Analysis.Meromorphic.Basic.MeromorphicOn,
     mathlib.Analysis.Meromorphic.Complex.MeromorphicOn.gamma,
     mathlib.Analysis.SpecialFunctions.Integrability.PosLog.MeromorphicOn.CircleIntegrable-pos_log-norm,
     mathlib.Analysis.SpecialFunctions.Integrability.PosLog.MeromorphicOn.CircleIntegrable-pos_log-norm_of_nonneg)
-
+    meromorphic_order_at-eq-top_of_IsPreconnected, meromorphic_order_at-ne-top_of_IsPreconnected,
+    meromorphic_trailing_coeff_at-extract_zeros_poles
+    MeromorphicNfAt-mem-codiscrete_within, divisor_of_to_meromorphic_nf_on,
+    MeromorphicOn-ball-comp-sub-const_iff_MeromorphicOn-ball,
+    MeromorphicOn-ball-fun-comp-sub-const_iff_MeromorphicOn-ball,
+    MeromorphicOn-closed_ball-comp-sub-const_iff_MeromorphicOn-closed_ball,
+    MeromorphicOn-closed_ball-fun-comp-sub-const_iff_MeromorphicOn-closed_ball,
+    MeromorphicOn-comp-add-const_iff_MeromorphicOn, MeromorphicOn-comp-sub-const_iff_MeromorphicOn,
+    MeromorphicOn-const-smul_iff_MeromorphicOn, MeromorphicOn-fun-comp-add-const_iff_MeromorphicOn,
+    MeromorphicOn-fun-comp-sub-const_iff_MeromorphicOn,
+    MeromorphicOn-fun-const-smul_iff_MeromorphicOn,
+    MeromorphicOn-sphere-comp-sub-const_iff_MeromorphicOn-sphere,
+    MeromorphicOn-sphere-fun-comp-sub-const_iff_MeromorphicOn-sphere, add, comp-AnalyticOnNhd,
+    mul-inv-EventuallyEq
+    neg_part-divisor-add-le-add, neg_part-divisor-add-le-max,
+    neg_part-divisor-add_of_analytic_nhd_on_left, neg_part-divisor-add_of_analytic_nhd_on_right
+    to_meromorphic_nf_on-eq_self_on_nhds_ne
+    univ, zpow
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `MeromorphicOn`.
+-- ── rulesets
+pub from mathlib.Analysis.Complex.CanonicalDecomposition.MeromorphicOn use
+pub from mathlib.Analysis.Complex.JensenFormula.MeromorphicOn use circle_average-log-norm
+pub from mathlib.Analysis.Meromorphic.Basic use MeromorphicOn
+pub from mathlib.Analysis.Meromorphic.Basic.MeromorphicOn use
+pub from mathlib.Analysis.Meromorphic.Complex.MeromorphicOn use gamma
+pub from mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn use
+pub from mathlib.Analysis.Meromorphic.FactorizedRational.MeromorphicOn use
+pub from mathlib.Analysis.Meromorphic.IsolatedZeros.MeromorphicOn use
+pub from mathlib.Analysis.Meromorphic.LogDeriv.MeromorphicOn use
+pub from mathlib.Analysis.Meromorphic.NormalForm.MeromorphicOn use
+pub from mathlib.Analysis.Meromorphic.Order.MeromorphicOn use
+pub from mathlib.Analysis.SpecialFunctions.Integrability.Log.MeromorphicOn use
+pub from mathlib.Analysis.SpecialFunctions.Integrability.PosLog.MeromorphicOn use
+pub ruleset fun_prop = (mathlib.Analysis.Meromorphic.Basic.MeromorphicOn,
 pub ruleset simps =
-    (mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-ball-comp-sub-const_iff_MeromorphicOn-ball,
-      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-ball-fun-comp-sub-const_iff_MeromorphicOn-ball,
-      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-closed_ball-comp-sub-const_iff_MeromorphicOn-closed_ball,
-      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-closed_ball-fun-comp-sub-const_iff_MeromorphicOn-closed_ball,
-      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-const-smul_iff_MeromorphicOn,
-      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-fun-const-smul_iff_MeromorphicOn,
-      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-sphere-comp-sub-const_iff_MeromorphicOn-sphere,
-      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.MeromorphicOn-sphere-fun-comp-sub-const_iff_MeromorphicOn-sphere,
-      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.inv_iff,
-      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.neg_iff,
-      mathlib.Analysis.Meromorphic.Basic.MeromorphicOn.univ,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-ball-comp-sub-const-eq-divisor-ball,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-ball-fun-comp-sub-const-eq-divisor-ball,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-closed_ball-comp-sub-const-eq-divisor-closed_ball,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-closed_ball-fun-comp-sub-const-eq-divisor-closed_ball,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-const,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-const-smul,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-eq-zero_of_not-MeromorphicOn,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-fun-const-smul,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-fun-inv,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-int_cast,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-inv,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-nat_cast,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-of_nat,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-restrict,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-sphere-comp-sub-const-eq-divisor-sphere,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor-sphere-fun-comp-sub-const-eq-divisor-sphere,
-      mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn.divisor_apply,
-      mathlib.Analysis.Meromorphic.NormalForm.MeromorphicOn.divisor_of_to_meromorphic_nf_on)
+unfoldable pub from mathlib.Analysis.Meromorphic.Divisor.MeromorphicOn use divisor

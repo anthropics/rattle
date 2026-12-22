@@ -1,13 +1,50 @@
+
+
+
+
+                        (in_turn it.first it.second now.args.low.1.count) table-at)
+                      (drawn now.args.w now.args.wanted.now
+                      now.pair;
+                    (now.args.index * 8 + (8 - done-at) + i);
+                    IsPair regs now.args.w (length now.args.wanted.now) now.args.index
+                  λ _ regs it.
+                ≡ place_of now.args.w now.args.wanted.now now.args.table
+              (i : ℕ)
+              AreInWords now.args.low now.args.high now.args.w
+              → i < done-at
+              → lane Width.W8 now.bits i
+              → Yields now.args.out.old now.out.old (ShowBoth now.args.low now.args.high)
+            (shuffled it.first it.second now.args.low.1.count now.args.wanted.now) now.parts;
+          AreWordParts world regs now.args.out.old now.args.made.width now.args.made.count
+          each :
+          exists : MakesLong now.args.out.old now.out.old now.pair;
+          main :
+          small : now.bits < 256 ^ done-at;
+        AreInWords now.args.low now.args.high now.args.made.width
+        now.table
+        };
+        };
+        λ done-at. record {
+        λ table-at. record {
+        → Yields now.args.out.old now.out.old (ShowBoth now.args.low now.args.high) λ world regs it.
+      loops.Ranged now.done-initial (λ at. at ≤ 8) now.done
+      loops.Ranged now.table-initial (λ at. now.table-initial ≤ now.table-end → at ≤ now.table-end)
+    counted : (length now.parts ≡ now.index) × (now.index ≤ now.count);
+    exists : HasParts now.args.out.old now.out.old now.parts;
+    main :
+  loop-done = λ now.
+  loop-index = λ now. record {
+  loop-table = λ now.
+  };
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Drawing {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub vector-drawing-drawn : goal.vector-drawing-drawn-given {0}
+abbrev pub vector-drawing-in_pair : goal.vector-drawing-in_pair-given {0}
+abbrev pub vector-drawing-places : goal.vector-drawing-places-given {0}
+from native.List use length
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.lanes_theory.specs.Lane use lane
 from Rattle.machine.types use Width
-use Rattle.to_mid.crate.given {𝓁} as goal
 from Rattle.to_mid.specs.Internal.Existing use MakesLong
 from Rattle.to_mid.specs.Internal.Words.Cooking use HasParts
 from Rattle.to_mid.specs.Internal.Words.Drawing use drawn, place_of
@@ -15,51 +52,14 @@ from Rattle.to_mid.specs.Internal.Words.Shuffling use AreInWords, ShowBoth, in_t
 from Rattle.to_mid.specs.Internal.Words.Vectors use Yields, shuffled
 from Rattle.to_mid.specs.Internal.Words.Ways use IsPair
 from Rattle.to_mid.specs.Lemmas.Moving.Words use AreWordParts
-from native.List use length
+from RattleGenerated.Prelude use ThisTarget
 from std.Path use ◌≡◌
-
-abbrev pub vector-drawing-drawn : goal.vector-drawing-drawn-given {0}
+mod Drawing {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.to_mid.crate.given {𝓁} as goal
 vector-drawing-drawn = record {
-  loop-index = λ now. record {
-    counted : (length now.parts ≡ now.index) × (now.index ≤ now.count);
-    main :
-        AreInWords now.args.low now.args.high now.args.made.width
-        → Yields now.args.out.old now.out.old (ShowBoth now.args.low now.args.high) λ world regs it.
-          AreWordParts world regs now.args.out.old now.args.made.width now.args.made.count
-            (shuffled it.first it.second now.args.low.1.count now.args.wanted.now) now.parts;
-    exists : HasParts now.args.out.old now.out.old now.parts;
-  };
-}
-
-abbrev pub vector-drawing-in_pair : goal.vector-drawing-in_pair-given {0}
 vector-drawing-in_pair = record {
-  loop-table = λ now.
-      loops.Ranged now.table-initial (λ at. now.table-initial ≤ now.table-end → at ≤ now.table-end)
-        now.table
-        λ table-at. record {
-          main :
-              AreInWords now.args.low now.args.high now.args.w
-              → Yields now.args.out.old now.out.old (ShowBoth now.args.low now.args.high)
-                  λ _ regs it.
-                    IsPair regs now.args.w (length now.args.wanted.now) now.args.index
-                      (drawn now.args.w now.args.wanted.now
-                        (in_turn it.first it.second now.args.low.1.count) table-at)
-                      now.pair;
-          exists : MakesLong now.args.out.old now.out.old now.pair;
-        };
-}
-
-abbrev pub vector-drawing-places : goal.vector-drawing-places-given {0}
 vector-drawing-places = record {
-  loop-done = λ now.
-      loops.Ranged now.done-initial (λ at. at ≤ 8) now.done
-        λ done-at. record {
-          small : now.bits < 256 ^ done-at;
-          each :
-              (i : ℕ)
-              → i < done-at
-              → lane Width.W8 now.bits i
-                ≡ place_of now.args.w now.args.wanted.now now.args.table
-                    (now.args.index * 8 + (8 - done-at) + i);
-        };
+}
+}
 }

@@ -1,41 +1,22 @@
-#!/usr/bin/env bun
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-// Makes corpus/SET/FILE from sources, and checks it against corpus.sha256.
-import { ok } from "assert";
-import { $, Glob } from "bun";
-import fs from "fs";
-import path from "path";
-import zlib from "zlib";
 
-const LONGEST = 32 << 20;
 
-const find = pattern => [...new Glob("sources/" + pattern).scanSync()].filter(it => fs.lstatSync(it).isFile()).sort();
-function joined(pattern, read) {
-  const files = find(pattern);
-  ok(files.length, pattern);
-  return Buffer.concat(files.map(it => read(it)));
-}
-const whole = pattern => joined(pattern, fs.readFileSync);
-const unzipped = pattern => zlib.gunzipSync(whole(pattern));
-const lines = list => Buffer.from(list.map(it => it + "\n").join(""));
 
-// What the encoder of each PNG image gave to deflate.
-const pixels = pattern =>
-  joined(pattern, file => {
+
+
+
+
+
+      await Bun.write(`${set}-${suffix}/${name}@${piece}`, data.subarray(start, start + size));
+      const chunk = bytes.subarray(at + 4, at + 8 + bytes.readUInt32BE(at));
+      const start = Math.floor(((piece + 0.5) * data.length) / count - size / 2);
+      if (chunk.toString("latin1", 0, 4) === "IDAT") stream.push(chunk.subarray(4));
     const [bytes, stream] = [fs.readFileSync(file), []];
     for (let at = 8; at < bytes.length; at += bytes.readUInt32BE(at) + 12) {
-      const chunk = bytes.subarray(at + 4, at + 8 + bytes.readUInt32BE(at));
-      if (chunk.toString("latin1", 0, 4) === "IDAT") stream.push(chunk.subarray(4));
-    }
+    for (let piece = 0; piece < count; piece++) {
     return zlib.inflateSync(Buffer.concat(stream));
-  });
-
-const pages = String(unzipped("crawl/*")).trimEnd().split("\n").map(it => JSON.parse(it));
-const alignments = unzipped("python3-nanoget-examples/**/alignment.bam.gz");
-
-const heldOut = {
+    }
+    }
   "binary-cargo": whole("cargo/usr/bin/cargo"),
   "binary-classes": await $`bsdtar -xOf ${find("scala/**/scala-compiler*.jar")} "*.class"`.bytes(),
   "binary-libwebkit": whole("libwebkit*/**/libwebkit2gtk-4.1.so*"),
@@ -78,26 +59,45 @@ const heldOut = {
   "web-sqlite.html": whole("sqlite3-doc/**/pragma.html"),
   "web-urls": lines(pages.map(it => it.url)),
   "web-vue.js": whole("vue/*/dist/vue.global.js"),
-};
-
-async function writeWithPieces(set, name, data) {
   await Bun.write(`${set}/${name}`, data);
+  await writeWithPieces("training/silesia", path.basename(file), fs.readFileSync(file).subarray(0, 1 << 20));
+  const files = find(pattern);
   for (const [suffix, size, count] of [["4k", 4096, 4], ["32k", 32768, 2]]) {
-    for (let piece = 0; piece < count; piece++) {
-      const start = Math.floor(((piece + 0.5) * data.length) / count - size / 2);
-      await Bun.write(`${set}-${suffix}/${name}@${piece}`, data.subarray(start, start + size));
-    }
+  for (const file of find(pattern)) await Bun.write(`corpus/${set}/${path.basename(file)}`, Bun.file(file));
+  joined(pattern, file => {
+  ok(files.length, pattern);
+  return Buffer.concat(files.map(it => read(it)));
   }
-}
-
+  });
+#!/usr/bin/env bun
+// build.sh optimizes the other codecs for this.
+// Copyright 2026 Anthropic PBC
+// Makes corpus/SET/FILE from sources, and checks it against corpus.sha256.
+// SPDX-License-Identifier: Apache-2.0
+// What the encoder of each PNG image gave to deflate.
+async function writeWithPieces(set, name, data) {
 await $`rm -rf corpus training`;
+await $`sha256sum --check --quiet ${import.meta.dir}/corpus.sha256`;
+const alignments = unzipped("python3-nanoget-examples/**/alignment.bam.gz");
+const find = pattern => [...new Glob("sources/" + pattern).scanSync()].filter(it => fs.lstatSync(it).isFile()).sort();
+const heldOut = {
+const lines = list => Buffer.from(list.map(it => it + "\n").join(""));
+const LONGEST = 32 << 20;
+const pages = String(unzipped("crawl/*")).trimEnd().split("\n").map(it => JSON.parse(it));
+const pixels = pattern =>
+const unzipped = pattern => zlib.gunzipSync(whole(pattern));
+const whole = pattern => joined(pattern, fs.readFileSync);
 for (const [name, data] of Object.entries(heldOut)) await writeWithPieces("corpus/held-out", name, data.subarray(0, LONGEST));
 for (const [set, pattern] of [["canterbury", "canterbury/*/corpora/canterbury/*"], ["silesia", "silesia/**"]]) {
-  for (const file of find(pattern)) await Bun.write(`corpus/${set}/${path.basename(file)}`, Bun.file(file));
-}
-await $`sha256sum --check --quiet ${import.meta.dir}/corpus.sha256`;
-
-// build.sh optimizes the other codecs for this.
 for (const file of find("silesia/**")) {
-  await writeWithPieces("training/silesia", path.basename(file), fs.readFileSync(file).subarray(0, 1 << 20));
+function joined(pattern, read) {
+import fs from "fs";
+import path from "path";
+import zlib from "zlib";
+import { $, Glob } from "bun";
+import { ok } from "assert";
 }
+}
+}
+}
+};

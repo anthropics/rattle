@@ -1,69 +1,69 @@
+
+
+
+
+
+
+            IsDeclared (world_in now.self) now.self.item.now.table now.self.item.now.generics it.1)
+          (λ it.
+          now.types;
+        (length now.parameters ≡ parameter-index)
+        now.index λ index-at. All (IsOf now.self) now.types;
+        × All (IsParameterOf now.self) now.parameters
+        × ReadEach ReadsParameter now.self.item.now.generics.parameters now.parameters;
+      All (λ it. IsOf now.self it.0) now.types
+      AreOf now.self.item (take child-index (node_in now.self).children) now.children
+      AreOf now.self.item (take child-index (node_in now.self).children) now.list
+      loops.Counted now.parameter-iterator-initial now.parameter-iterator λ parameter-index.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      × (length now.children ≡ child-index);
+      × (length now.list ≡ child-index);
+      × All
+    goal.handles-impl-ItemRef-a-outliving_types-given {0}
+    goal.handles-impl-TypeRef-a-children_list-given {0}
+  loop-bound = λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index.
+  loop-child = λ now. loops.Counted now.child-iterator-initial now.child-iterator λ child-index.
+  loop-child = λ now. loops.Counted now.child-iterator-initial now.child-iterator λ child-index.
+  loop-index = λ now.
+  loop-parameter = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Handles {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Unstated
-pub mod Unread
-pub mod Outlives
-pub mod OpenTypes
-pub mod Opaque
-pub mod Members
-pub mod Kinds
-pub mod Invariants
-pub mod Inner
-pub mod Hiding
-pub mod Groups
-pub mod Escaping
-pub mod Constants
+abbrev pub handles-impl-ItemRef-a-outliving_types :
+abbrev pub handles-impl-ItemRef-a-parameters : goal.handles-impl-ItemRef-a-parameters-given {0}
+abbrev pub handles-impl-ItemRef-a-types : goal.handles-impl-ItemRef-a-types-given {0}
+abbrev pub handles-impl-TypeRef-a-children_list :
+abbrev pub handles-impl-TypeRef-a-own_children : goal.handles-impl-TypeRef-a-own_children-given {0}
+from native.List use length, take
 from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.types.crate.given {𝓁} as goal
 from Rattle.types.specs.Checks.Kinds use IsDeclared
 from Rattle.types.specs.Internal.Handles use AreOf, IsOf, node_in, world_in
 from Rattle.types.specs.Internal.Readings use IsParameterOf, ReadEach, ReadsParameter
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Quantifiers use All
-from native.List use length, take
 from std.Path use ◌≡◌
-
-abbrev pub handles-impl-ItemRef-a-outliving_types :
-    goal.handles-impl-ItemRef-a-outliving_types-given {0}
 handles-impl-ItemRef-a-outliving_types = record {
-  loop-bound = λ now. loops.Counted now.bound-iterator-initial now.bound-iterator λ bound-index.
-      All (λ it. IsOf now.self it.0) now.types
-      × All
-          (λ it.
-            IsDeclared (world_in now.self) now.self.item.now.table now.self.item.now.generics it.1)
-          now.types;
-}
-
-abbrev pub handles-impl-ItemRef-a-parameters : goal.handles-impl-ItemRef-a-parameters-given {0}
 handles-impl-ItemRef-a-parameters = record {
-  loop-parameter = λ now.
-      loops.Counted now.parameter-iterator-initial now.parameter-iterator λ parameter-index.
-        (length now.parameters ≡ parameter-index)
-        × All (IsParameterOf now.self) now.parameters
-        × ReadEach ReadsParameter now.self.item.now.generics.parameters now.parameters;
-}
-
-abbrev pub handles-impl-ItemRef-a-types : goal.handles-impl-ItemRef-a-types-given {0}
 handles-impl-ItemRef-a-types = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. All (IsOf now.self) now.types;
-}
-
-abbrev pub handles-impl-TypeRef-a-children_list :
-    goal.handles-impl-TypeRef-a-children_list-given {0}
 handles-impl-TypeRef-a-children_list = record {
-  loop-child = λ now. loops.Counted now.child-iterator-initial now.child-iterator λ child-index.
-      AreOf now.self.item (take child-index (node_in now.self).children) now.list
-      × (length now.list ≡ child-index);
-}
-
-abbrev pub handles-impl-TypeRef-a-own_children : goal.handles-impl-TypeRef-a-own_children-given {0}
 handles-impl-TypeRef-a-own_children = record {
-  loop-child = λ now. loops.Counted now.child-iterator-initial now.child-iterator λ child-index.
-      AreOf now.self.item (take child-index (node_in now.self).children) now.children
-      × (length now.children ≡ child-index);
+mod Handles {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Constants
+pub mod Escaping
+pub mod Groups
+pub mod Hiding
+pub mod Inner
+pub mod Invariants
+pub mod Kinds
+pub mod Members
+pub mod Opaque
+pub mod OpenTypes
+pub mod Outlives
+pub mod Unread
+pub mod Unstated
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.types.crate.given {𝓁} as goal
+}
+}
+}
+}
 }

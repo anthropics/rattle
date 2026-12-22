@@ -1,99 +1,99 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        *head = node.next;
+        boxed.count += number;
+        boxed.first = Noisy(number);
+        drop(boxed.first);
+        drop(boxed.third);
+        head = Some(Box::new(Node { value: value.to_string(), next: head }));
+        node.value
+        print!("{} ", self.0);
+        return None;
+    *boxed.as_mut() = Some(2);
+    Box::new(Three { first: Noisy(1), second: Noisy(2), third: Noisy(3), count: 7 })
+    Box::new(|| !0)
+    count: u8,
+    drop(boxed.second);
+    first: Noisy,
+    fn drop(&mut self) {
+    for number in 4..7 {
+    for value in ["one", "two"] {
+    head.take().map(|node| {
+    if moves {
+    leaves_the_rest();
+    let _earlier = Noisy(8);
+    let _first = boxed.first;
+    let _later = Noisy(9);
+    let boxed = three();
+    let byte: Box<dyn Fn() -> u8> = shown(|| !0);
+    let inside: &Option<u8> = boxed.as_ref();
+    let mut boxed = Box::new(Some(1));
+    let mut head = None;
+    next: Option<Box<Node>>,
+    on_one_branch(three(), false);
+    on_one_branch(three(), true);
+    print!("count {} ", boxed.count);
+    print!("count {} ", boxed.count);
+    print!("{} ", make());
+    println!("branches");
+    println!("refilled");
+    println!("rest");
+    println!("updated");
+    println!("{:?} {:?} {:?}", pop(&mut head), pop(&mut head), pop(&mut head));
+    println!("{inside:?}");
+    println!("{}", byte());
+    refills_a_field(three());
+    second: Noisy,
+    Some(boxed)
+    third: Noisy,
+    Three { second: Noisy(5), ..*boxed }
+    updates(three());
+    value: String,
+    }
+    }
+    }
+    }
+    })
+#![dialect(Rust)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Moving fields out of a box. Each value prints its number when it is dropped.
-
-#![dialect(Rust)]
-
-struct Noisy(u8);
-
-impl Drop for Noisy {
-    fn drop(&mut self) {
-        print!("{} ", self.0);
-    }
-}
-
-struct Three {
-    first: Noisy,
-    second: Noisy,
-    third: Noisy,
-    count: u8,
-}
-
-fn three() -> Box<Three> {
-    Box::new(Three { first: Noisy(1), second: Noisy(2), third: Noisy(3), count: 7 })
-}
-
-struct Node {
-    value: String,
-    next: Option<Box<Node>>,
-}
-
-fn pop(head: &mut Option<Box<Node>>) -> Option<String> {
-    head.take().map(|node| {
-        *head = node.next;
-        node.value
-    })
-}
-
-fn leaves_the_rest() {
-    let _earlier = Noisy(8);
-    let boxed = three();
-    let _later = Noisy(9);
-    drop(boxed.second);
-    print!("count {} ", boxed.count);
-}
-
-fn on_one_branch(boxed: Box<Three>, moves: bool) -> Option<Box<Three>> {
-    if moves {
-        drop(boxed.third);
-        drop(boxed.first);
-        return None;
-    }
-    Some(boxed)
-}
-
-fn refills_a_field(mut boxed: Box<Three>) {
-    let _first = boxed.first;
-    for number in 4..7 {
-        boxed.first = Noisy(number);
-        boxed.count += number;
-    }
-    print!("count {} ", boxed.count);
-}
-
-fn updates(boxed: Box<Three>) -> Three {
-    Three { second: Noisy(5), ..*boxed }
-}
-
 /// Its argument isn't the closure in the box, and so has a signature of its own.
-fn shown<T: std::fmt::Display + 'static>(make: impl Fn() -> T + 'static) -> Box<dyn Fn() -> u8> {
-    print!("{} ", make());
-    Box::new(|| !0)
-}
-
+fn leaves_the_rest() {
 fn main() {
-    let mut head = None;
-    for value in ["one", "two"] {
-        head = Some(Box::new(Node { value: value.to_string(), next: head }));
-    }
-    println!("{:?} {:?} {:?}", pop(&mut head), pop(&mut head), pop(&mut head));
-
-    leaves_the_rest();
-    println!("rest");
-    on_one_branch(three(), true);
-    on_one_branch(three(), false);
-    println!("branches");
-    refills_a_field(three());
-    println!("refilled");
-    updates(three());
-    println!("updated");
-
-    let mut boxed = Box::new(Some(1));
-    *boxed.as_mut() = Some(2);
-    let inside: &Option<u8> = boxed.as_ref();
-    println!("{inside:?}");
-
-    let byte: Box<dyn Fn() -> u8> = shown(|| !0);
-    println!("{}", byte());
+fn on_one_branch(boxed: Box<Three>, moves: bool) -> Option<Box<Three>> {
+fn pop(head: &mut Option<Box<Node>>) -> Option<String> {
+fn refills_a_field(mut boxed: Box<Three>) {
+fn shown<T: std::fmt::Display + 'static>(make: impl Fn() -> T + 'static) -> Box<dyn Fn() -> u8> {
+fn three() -> Box<Three> {
+fn updates(boxed: Box<Three>) -> Three {
+impl Drop for Noisy {
+struct Node {
+struct Noisy(u8);
+struct Three {
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

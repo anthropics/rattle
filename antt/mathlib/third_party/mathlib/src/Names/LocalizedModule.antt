@@ -1,43 +1,15 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `LocalizedModule`.
 
-pub from mathlib.Algebra.Module.LocalizedModule.AtPrime.LocalizedModule use AtPrime
-pub from mathlib.Algebra.Module.LocalizedModule.Basic use LocalizedModule
-pub from mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule use
-    Away, R, R-fold, R-is_equiv, R-setoid, R-unfold, Subsingleton-iff, Subsingleton-iff_ker-eq-top,
+
     add-smul_aux, algebra', algebra_map-mk, algebra_map-mk', algebra_of_is_localization, coded,
+    Away, R, R-fold, R-is_equiv, R-setoid, R-unfold, Subsingleton-iff, Subsingleton-iff_ker-eq-top,
+    coe-map-eq, map-Injective, map-Surjective, map-id, map-mk, restrict_scalars-map-eq
     comm_ring, comm_semiring, div_by-map-add, div_by-map-smul, div_by-mul_by, div_by_apply,
     eq-zero_of_smul-eq-zero, induction_on, induction_on₂, is_scalar_tower, lift'-add, lift'-mk,
-    lift'-smul, lift-comp, lift-mk, lift-mk-one, lift_of_le, lift_on-mk, lift_on₂-mk, lift_unique,
-    mem-ker-mk_linear_map_iff, mk, mk'-smul-mk, mk-add-mk, mk-eq, mk-mul-mk, mk-mul-mk', mk-neg,
-    mk-pow, mk-smul-mk, mk_cancel, mk_cancel_common_left, mk_cancel_common_right,
-    mk_linear_map_apply, module_of_is_localization, monoid, mul-smul', mul-smul_aux, mul_by_div_by,
-    numerator_ring_hom, one-smul_aux, ore_eqv-eq-r, prod-mk, ring, semiring, smul'-mk, smul'-mul,
-    smul-add_aux, smul-eq_iff_of_mem, smul-zero_aux, smul_comm_class, smul_def,
-    smul_of_is_localization, subsingleton, subsingleton_of_subsingleton, zero-mk, zero-smul_aux
-unfoldable pub from mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule use
-    Rᵖ, div_by, lift, lift', lift_on, lift_on₂, mk_linear_map, mul
-pub from mathlib.Algebra.Module.LocalizedModule.Exact.LocalizedModule use map-Exact
-pub from mathlib.RingTheory.Localization.BaseChange.LocalizedModule use
+    equiv_tensor_product
     equiv_tensor_product_apply_mk, equiv_tensor_product_symm_apply_tmul,
     equiv_tensor_product_symm_apply_tmul-one, is_base_change
-unfoldable pub from mathlib.RingTheory.Localization.BaseChange.LocalizedModule use
-    equiv_tensor_product
-pub from mathlib.RingTheory.Localization.Module.LocalizedModule use
-    coe-map-eq, map-Injective, map-Surjective, map-id, map-mk, restrict_scalars-map-eq
-unfoldable pub from mathlib.RingTheory.Localization.Module.LocalizedModule use map
-pub from mathlib.RingTheory.Spectrum.Prime.Module.LocalizedModule use Subsingleton-iff_Disjoint
-pub from mathlib.RingTheory.Support.LocalizedModule use
-    Subsingleton-iff_support-subset, exists_Subsingleton-Away
-pub mod AtPrime where
-  pub from mathlib.Algebra.Module.LocalizedModule.AtPrime.LocalizedModule.AtPrime use coded
-pub mod Away where
-  pub from mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule.Away use coded
-
--- ── rulesets
-pub ruleset simps = (mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule.div_by_apply,
+    lift'-smul, lift-comp, lift-mk, lift-mk-one, lift_of_le, lift_on-mk, lift_on₂-mk, lift_unique,
     mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule.lift-mk-one,
     mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule.mk_cancel,
     mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule.mk_cancel_common_left,
@@ -48,3 +20,31 @@ pub ruleset simps = (mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModul
     mathlib.RingTheory.Localization.BaseChange.LocalizedModule.equiv_tensor_product_symm_apply_tmul-one,
     mathlib.RingTheory.Localization.Module.LocalizedModule.map-id,
     mathlib.RingTheory.Localization.Module.LocalizedModule.map-mk)
+    mem-ker-mk_linear_map_iff, mk, mk'-smul-mk, mk-add-mk, mk-eq, mk-mul-mk, mk-mul-mk', mk-neg,
+    mk-pow, mk-smul-mk, mk_cancel, mk_cancel_common_left, mk_cancel_common_right,
+    mk_linear_map_apply, module_of_is_localization, monoid, mul-smul', mul-smul_aux, mul_by_div_by,
+    numerator_ring_hom, one-smul_aux, ore_eqv-eq-r, prod-mk, ring, semiring, smul'-mk, smul'-mul,
+    Rᵖ, div_by, lift, lift', lift_on, lift_on₂, mk_linear_map, mul
+    smul-add_aux, smul-eq_iff_of_mem, smul-zero_aux, smul_comm_class, smul_def,
+    smul_of_is_localization, subsingleton, subsingleton_of_subsingleton, zero-mk, zero-smul_aux
+    Subsingleton-iff_support-subset, exists_Subsingleton-Away
+  pub from mathlib.Algebra.Module.LocalizedModule.AtPrime.LocalizedModule.AtPrime use coded
+  pub from mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule.Away use coded
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `LocalizedModule`.
+-- ── rulesets
+pub from mathlib.Algebra.Module.LocalizedModule.AtPrime.LocalizedModule use AtPrime
+pub from mathlib.Algebra.Module.LocalizedModule.Basic use LocalizedModule
+pub from mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule use
+pub from mathlib.Algebra.Module.LocalizedModule.Exact.LocalizedModule use map-Exact
+pub from mathlib.RingTheory.Localization.BaseChange.LocalizedModule use
+pub from mathlib.RingTheory.Localization.Module.LocalizedModule use
+pub from mathlib.RingTheory.Spectrum.Prime.Module.LocalizedModule use Subsingleton-iff_Disjoint
+pub from mathlib.RingTheory.Support.LocalizedModule use
+pub mod AtPrime where
+pub mod Away where
+pub ruleset simps = (mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule.div_by_apply,
+unfoldable pub from mathlib.Algebra.Module.LocalizedModule.Basic.LocalizedModule use
+unfoldable pub from mathlib.RingTheory.Localization.BaseChange.LocalizedModule use
+unfoldable pub from mathlib.RingTheory.Localization.Module.LocalizedModule use map

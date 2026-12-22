@@ -1,50 +1,50 @@
+
+
+
+
+                      ).0))
+                    ((simp known.end-defined at (bridge.beside known.args.defined.new k-holds)).0
+                  (every i (Item.Inst x) p e).1 b),
+                  (omega (known.loop-k-test.is,
+                  e in
+                  let (p, e) = in_count known.args.code.now i (Item.Inst x) a in
+                ((simp known.end-defined at (bridge.beside known.args.defined.new k-holds)).0).1 i x
+                Stand-of known.args.code.now _ known.args.long known.requires.1 marks every in
+                λ b i x a.
+                → get_elem? known.args.code.now.items i ≡ some x
+                → i < known.args.code.now.nitems
+                → ItemOk known.borrow-mark_labels.new known.args.long x =
+              (stood.0, stood.1,
+              let stood =
+              λ i x h e.
+            λ _.
+          (bridge.beside known.args.defined.new known.mark_labels.ensures.value)).0)
+          refl))
+        (left_not known.mark_labels.result grind_qf) in
+        (let every : (i : ℕ) (x : Item)
+      ((simp known.end-defined at
+      simp known.end-defined
+    bridge.but known.args.defined.new (
+    let k-holds = k-loop.holds in
+    let k-loop = known.loop-k.invariant in
+    let marks =
+-- `verify::is_well_formed` meets its contract.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Verify {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod MarkLabels
+-- The loop invariants of `verify::is_well_formed`.
+from native.List use get_elem?
 from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.x64_asm.types use Item
-use Rattle.x64_layout.crate.needs {𝓁} as goal
 from Rattle.x64_layout.specs.Fits use ItemOk
 from Rattle.x64_layout.specs.Lemmas.Verifying use Stand-of
 from Rattle.x64_layout_theory.specs.Lemmas.Building use left_not
 from Rattle.x64_layout_theory.specs.Lemmas.Finishing use in_count
-from native.List use get_elem?
+from RattleGenerated.Prelude use ThisTarget
 from std.Option use some
 from std.Path use refl, ◌≡◌
-
--- The loop invariants of `verify::is_well_formed`.
-
--- `verify::is_well_formed` meets its contract.
-
+mod Verify {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod MarkLabels
 pub verify-is_well_formed-returns : goal.verify-is_well_formed-returns-goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.x64_layout.crate.needs {𝓁} as goal
 verify-is_well_formed-returns known =
-    let k-loop = known.loop-k.invariant in
-    let k-holds = k-loop.holds in
-    let marks =
-      ((simp known.end-defined at
-          (bridge.beside known.args.defined.new known.mark_labels.ensures.value)).0)
-        (left_not known.mark_labels.result grind_qf) in
-    bridge.but known.args.defined.new (
-      simp known.end-defined
-        (let every : (i : ℕ) (x : Item)
-                → i < known.args.code.now.nitems
-                → get_elem? known.args.code.now.items i ≡ some x
-                → ItemOk known.borrow-mark_labels.new known.args.long x =
-              λ i x h e.
-                ((simp known.end-defined at (bridge.beside known.args.defined.new k-holds)).0).1 i x
-                  (omega (known.loop-k-test.is,
-                    ((simp known.end-defined at (bridge.beside known.args.defined.new k-holds)).0
-                      ).0))
-                  e in
-            λ _.
-              let stood =
-                Stand-of known.args.code.now _ known.args.long known.requires.1 marks every in
-              (stood.0, stood.1,
-                λ b i x a.
-                  let (p, e) = in_count known.args.code.now i (Item.Inst x) a in
-                  (every i (Item.Inst x) p e).1 b),
-          refl))

@@ -1,55 +1,55 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The strongly connected components of a graph of items, by Kosaraju's algorithm.
 
-use base::ItemId;
-use std::collections::{BTreeMap, BTreeSet};
 
-/// Each item's successors. An item that has none needn't be a key.
-pub type Edges = BTreeMap<ItemId, Vec<ItemId>>;
 
-/// Each component comes after those that it has an edge to.
-pub fn in_order(edges: &Edges) -> Vec<Vec<ItemId>> {
-    let mut reversed = Edges::new();
-    for (from, successors) in edges {
-        for to in successors {
-            reversed.entry(*to).or_insert(Vec::new()).push(*from);
-        }
-    }
 
-    let mut seen = BTreeSet::new();
-    let mut finished = Vec::new();
-    for node in edges.keys() {
-        finished.append(&mut postorder(edges, *node, &mut seen));
-    }
 
-    let mut seen = BTreeSet::new();
-    let mut components = Vec::new();
-    while let Some(node) = finished.pop() {
-        let component = postorder(&reversed, node, &mut seen);
-        if !component.is_empty() {
+
+
+                pending.extend(successors.iter().map(|next| (*next, false)));
             components.push(component);
+            if let Some(successors) = edges.get(&node) {
+            order.push(node);
+            pending.push((node, true));
+            reversed.entry(*to).or_insert(Vec::new()).push(*from);
+            }
+        finished.append(&mut postorder(edges, *node, &mut seen));
+        for to in successors {
+        if !component.is_empty() {
+        if is_finished {
+        let component = postorder(&reversed, node, &mut seen);
         }
-    }
-    components.reverse();
+        }
+        }
+        } else if seen.insert(node) {
     components
-}
-
-/// Visits the nodes that `start` reaches and that weren't seen before.
-fn postorder(edges: &Edges, start: ItemId, seen: &mut BTreeSet<ItemId>) -> Vec<ItemId> {
+    components.reverse();
+    for (from, successors) in edges {
+    for node in edges.keys() {
+    let mut components = Vec::new();
+    let mut finished = Vec::new();
     let mut order = Vec::new();
     let mut pending = vec![(start, false)];
-
-    while let Some((node, is_finished)) = pending.pop() {
-        if is_finished {
-            order.push(node);
-        } else if seen.insert(node) {
-            pending.push((node, true));
-            if let Some(successors) = edges.get(&node) {
-                pending.extend(successors.iter().map(|next| (*next, false)));
-            }
-        }
-    }
+    let mut reversed = Edges::new();
+    let mut seen = BTreeSet::new();
+    let mut seen = BTreeSet::new();
     order
+    while let Some((node, is_finished)) = pending.pop() {
+    while let Some(node) = finished.pop() {
+    }
+    }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The strongly connected components of a graph of items, by Kosaraju's algorithm.
+/// Each component comes after those that it has an edge to.
+/// Each item's successors. An item that has none needn't be a key.
+/// Visits the nodes that `start` reaches and that weren't seen before.
+fn postorder(edges: &Edges, start: ItemId, seen: &mut BTreeSet<ItemId>) -> Vec<ItemId> {
+pub fn in_order(edges: &Edges) -> Vec<Vec<ItemId>> {
+pub type Edges = BTreeMap<ItemId, Vec<ItemId>>;
+use base::ItemId;
+use std::collections::{BTreeMap, BTreeSet};
+}
 }

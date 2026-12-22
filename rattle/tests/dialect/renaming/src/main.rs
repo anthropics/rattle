@@ -1,39 +1,39 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Imports that take, or give, a name that also means something else.
 
-use Digest as Hash;
-use u8 as byte;
 
-struct Digest(byte);
 
-mod types {
+
+
+
+
+
+            Hash(byte::MAX)
+        check!(!flag::default());
+        fn checked() -> Hash {
+        }
+    () => {
+    ();
+    assert!(checked().0 == 255);
+    check! /* It writes an item. */
+    early::run();
+    pub fn run() {
     pub use bool;
-}
-
-mod early {
-    use super::types::*;
     use bool as flag;
     use std::assert as check;
-
-    pub fn run() {
-        check!(!flag::default());
+    use super::types::*;
     }
-}
-
-macro_rules! check {
-    () => {
-        fn checked() -> Hash {
-            Hash(byte::MAX)
-        }
     };
-}
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Imports that take, or give, a name that also means something else.
 fn main() {
-    check! /* It writes an item. */
-    ();
-
-    early::run();
-    assert!(checked().0 == 255);
+macro_rules! check {
+mod early {
+mod types {
+struct Digest(byte);
+use Digest as Hash;
+use u8 as byte;
+}
+}
+}
 }

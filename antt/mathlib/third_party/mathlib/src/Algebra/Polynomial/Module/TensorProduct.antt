@@ -1,24 +1,87 @@
--- Copyright (c) 2025 George McNinch. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: George McNinch
--- Modified by Anthropic, 2026-12-13
---
--- # PolynomialModule is isomorphic to a tensor product
---
--- For a commutative ring `R` and an `R`-module `M`, we obtain an isomorphism between
--- `R [X] ⊗⟨ R ⟩ M` and `PolynomialModule R M` as `R [X]`-modules; this isomorphism is called
--- `PolynomialModule.polynomial_tensor_product_l_equiv_polynomial_module`.
 
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-use mathlib.Algebra.Polynomial.Basic.Polynomial
-from mathlib.Algebra.Polynomial.Module.Basic use
-    PolynomialModule, PolynomialModule-add_comm_group, PolynomialModule-coded,
-    PolynomialModule-has_module, PolynomialModule-is_scalar_tower,
-    PolynomialModule-is_scalar_tower', PolynomialModule-polynomial_module
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+                        (TensorProduct.mk_apply 𝟙 x))
+                        ∙ ap (λ y. ⟦ lsingle R {M = M} n ⟧ y) (one-smul R x))
+                        ∙ LinearMap.lift_base_change-tmul (R [X]) (lsingle R 0) _ x
+                        ∙ monomial-smul-lsingle n 𝟙 0 x
+                      (LinearMap.restrict_scalars_apply R _ _
+                    ∙ ap (λ y. ⟦ lsingle (R [X]) {M = R [X] ⊗⟨ R ⟩ M} n ⟧ y)
+                    ∙ map-lsingle (R [X]) (⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙) n x
+                    ∙ mul-one (𝐗 ^ n)
+                    ∙ sym (Polynomial.monomial-one_right_eq-X-pow n))
+                  (ap (λ y. ⟦ map (R [X]) (⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙) ⟧ y)
+                  (smul-eq-mul _ _
+                  ap {A = M →ₗ⟨ R ⟩ R [X] ⊗⟨ R ⟩ M} (λ f. ⟦ f ⟧ x) (LinearMap.comp_apply _ _ 𝟙)
+                  ∙ LinearMap.id_apply _))))
+                  ∙ TensorProduct.curry_apply _ _ x
+                (out_eq polynomial_tensor_product_l_equiv_polynomial_module-left_inv-comp));
+                (out_eq polynomial_tensor_product_l_equiv_polynomial_module-right_inv-comp));
+                (⟦ eval {M = R [X] ⊗⟨ R ⟩ M} (𝐗 {R = R}) ⟧ x))
+                ∙ one-smul (R [X]) (⟦ lsingle R {M = M} 0 ⟧ m))
+              (eval-lsingle 𝐗 n (⟦ ⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙 ⟧ m))
+              (LinearMap.lift_base_change (R [X]) (lsingle R {M = M} 0))
+              (LinearMap.lift_base_change-tmul (R [X]) (lsingle R 0) 𝟙 m
+              (sym (Polynomial.monomial-one_right_eq-X-pow {R = R} n))
+              (⟦ ⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙 ⟧ m)
+              ap (λ f. ⟦ f ⟧ x)
+              ap (λ f. ⟦ f ⟧ x)
+              ap {A = M →ₗ⟨ R ⟩ R [X] ⊗⟨ R ⟩ M} (λ f. ⟦ f ⟧ x) (LinearMap.comp_apply _ _ 𝟙)
+              ∙ ap (λ p. TensorProduct.tmul R p x)
+              ∙ ap (λ y. ⟦ eval {R = R [X]} {M = R [X] ⊗⟨ R ⟩ M} 𝐗 ⟧ y)
+              ∙ eval-lsingle 𝐗 n _
+              ∙ LinearMap.comp_apply _ _ _
+              ∙ LinearMap.comp_apply _ _ _
+              ∙ LinearMap.restrict_scalars_apply R _ _
+              ∙ sym (
+              ∙ TensorProduct.curry_apply _ _ x
+              ∙ TensorProduct.smul-tmul' (𝐗 ^ n) 𝟙 x
+              ⟦ LinearMap.lift_base_change (R [X]) (lsingle R {M = M} 0) ⟧
+            (LinearMap.lift_base_change (R [X]) (lsingle R {M = M} 0))
+            (map-lsingle (R [X]) (⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙) n m)
+            (λ x.
+            LinearMap.ext λ x.
+            ∘ₗ map (R [X]) (⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙))
+          ap
+          inv_fun = ⟦ inv ⟧;
+          left_inv' = in_all λ x. in_eq (
+          LinearMap.lift_base_change (R [X]) (lsingle R 0) in
+          LinearMap.restrict_scalars R {S = R [X]} (eval 𝐗)
+          Polynomial.lhom_ext' λ n. LinearMap.ext_ring (
+          right_inv' = in_all λ x. in_eq (
+          to_linear_map = e;
+          ∘ₗ LinearMap.restrict_scalars R (eval {M = R [X] ⊗⟨ R ⟩ M} (𝐗 {R = R}))
+          ∘ₗ LinearMap.restrict_scalars R ⦃csmM = LinearMap.IsScalarTower.compatible_smul⦄
+          ∘ₗ map (R [X]) (⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙)
+          ∘ₗ map (R [X]) (⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙) in
+          ∙ ap (λ z. z • ⟦ lsingle R {M = M} 0 ⟧ m)
+          ∙ ap (λ z. 𝐗 {R = R} ^ n • z)
+          ∙ ap ⟦ LinearMap.lift_base_change (R [X]) (lsingle R {M = M} 0) ⟧
+          ∙ ap ⟦ lsingle R {M = M} n ⟧ (one-smul R m))
+          ∙ LinearMap.map-smul (LinearMap.lift_base_change (R [X]) (lsingle R 0)) (𝐗 ^ n)
+          ∙ monomial-smul-lsingle n 𝟙 0 m
+        (LinearMap.restrict_scalars R (eval {M = R [X] ⊗⟨ R ⟩ M} (𝐗 {R = R}))
+        hom_ext λ n. LinearMap.ext λ m.
+        Injective.unfold TensorProduct.curry-Injective _ _ (
+        let e : R [X] ⊗⟨ R ⟩ M →ₗ⟨ R [X] ⟩ PolynomialModule R M =
+        let inv : PolynomialModule R M →ₗ⟨ R ⟩ R [X] ⊗⟨ R ⟩ M =
+        LinearMap.restrict_scalars R ⦃csmM = LinearMap.IsScalarTower.compatible_smul⦄
+        R [X] ⊗⟨ R ⟩ M ≃ₗ⟨ R [X] ⟩ PolynomialModule R M
+        record {
+        TensorProduct.mk
+        }
+        ≐ LinearMap.id
+        ≐ LinearMap.id
+      comp_apply, ext, ext_ring, id, id_apply, map-smul, restrict_scalars_apply
+      eval, eval-lsingle, hom_ext, lsingle, map, map-lsingle, monomial-smul-lsingle
+      lift_base_change, lift_base_change-tmul
+      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
+    -- The `R [X]`-linear equivalence `(R [X] ⊗⟨ R ⟩ M) ≃ₗ⟨ R [X] ⟩ (PolynomialModule R M)`.
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMonoid-to_add_monoid,
     AddCommMonoidWithOne-to_add_monoid_with_one, AddGroup-to_sub_neg_monoid,
@@ -34,117 +97,54 @@ from mathlib.Prelude.Algebra use
     NonAssocSemiring-to_add_comm_monoid_with_one, Polynomial-coded, Polynomial-comm_ring,
     Polynomial-comm_semiring, Polynomial-has_module, Polynomial-has_mul, Polynomial-has_one,
     Polynomial-ring, Polynomial-semiring, Ring-to_add_comm_group, RingHomCompTriple-ids,
-    SMulZeroClass-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    polynomial_tensor_product_l_equiv_polynomial_module =
+    polynomial_tensor_product_l_equiv_polynomial_module-left_inv-comp = in_eq (
+    polynomial_tensor_product_l_equiv_polynomial_module-right_inv-comp = in_eq (
+    PolynomialModule, PolynomialModule-add_comm_group, PolynomialModule-coded,
+    PolynomialModule-has_module, PolynomialModule-is_scalar_tower,
+    PolynomialModule-is_scalar_tower', PolynomialModule-polynomial_module
+    pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap.IsScalarTower use compatible_smul
+    pub polynomial_tensor_product_l_equiv_polynomial_module-left_inv-comp :
+    pub polynomial_tensor_product_l_equiv_polynomial_module-right_inv-comp :
     Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    smul-eq-mul, smul_comm_class_self, 𝐗, ◌[X], ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌≃ₗ⟨◌⟩◌, ◌⊗⟨◌⟩◌
+    SMulZeroClass-to_smul, Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
     SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
     TensorProduct-add_comm_monoid, TensorProduct-coded, TensorProduct-has_module,
     TensorProduct-is_scalar_tower_left, TensorProduct-left_module,
     TensorProduct-smul_comm_class_left, mul-one, mul_zero_one_class_of_semiring, one-smul,
-    smul-eq-mul, smul_comm_class_self, 𝐗, ◌[X], ◌→ₗ⟨◌⟩◌, ◌∘ₗ◌, ◌≃ₗ⟨◌⟩◌, ◌⊗⟨◌⟩◌
-from mathlib.Prelude.Base use Coded, ap, in_all, in_eq, out_eq, sym, 𝟙, ◌^◌, ◌•◌, ◌∙◌, ◌≐◌, ⟦◌⟧
-
-mod LinearMap where
+    unfoldable pub polynomial_tensor_product_l_equiv_polynomial_module :
+    unfolding DFunLike.coe LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
+    unfolding DFunLike.coe LinearMap.restrict_scalars
+  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
   pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      comp_apply, ext, ext_ring, id, id_apply, map-smul, restrict_scalars_apply
-  pub from mathlib.LinearAlgebra.TensorProduct.Lift.LinearMap use
-      lift_base_change, lift_base_change-tmul
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂, mk₂', mk₂'ₛₗ
-
-  pub mod IsScalarTower where
-    pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap.IsScalarTower use compatible_smul
-
-pub mod PolynomialModule where
   pub from mathlib.Algebra.Polynomial.Module.Basic.PolynomialModule use
-      eval, eval-lsingle, hom_ext, lsingle, map, map-lsingle, monomial-smul-lsingle
-
-mod TensorProduct where
   pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use curry-Injective, curry_apply
   pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk_apply, smul-tmul', tmul
+  pub from mathlib.LinearAlgebra.TensorProduct.Lift.LinearMap use
+  pub mod IsScalarTower where
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use restrict_scalars
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use mk₂, mk₂', mk₂'ₛₗ
   unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk
-
+--
+--
+-- # PolynomialModule is isomorphic to a tensor product
+-- `PolynomialModule.polynomial_tensor_product_l_equiv_polynomial_module`.
+-- `R [X] ⊗⟨ R ⟩ M` and `PolynomialModule R M` as `R [X]`-modules; this isomorphism is called
+-- Authors: George McNinch
+-- Copyright (c) 2025 George McNinch. All rights reserved.
+-- For a commutative ring `R` and an `R`-module `M`, we obtain an isomorphism between
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Algebra.Polynomial.Module.Basic use
+from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use Coded, ap, in_all, in_eq, out_eq, sym, 𝟙, ◌^◌, ◌•◌, ◌∙◌, ◌≐◌, ⟦◌⟧
+mod LinearMap where
+mod TensorProduct where
 pub mod PolynomialModule where
-  mod _ {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ (M : Type κ) ⦃cM : Coded M⦄ ⦃rR : CommRing R⦄
-      ⦃gM : AddCommGroup M⦄ ⦃modRM : Module R M⦄ where
-    pub polynomial_tensor_product_l_equiv_polynomial_module-left_inv-comp :
-        (LinearMap.restrict_scalars R (eval {M = R [X] ⊗⟨ R ⟩ M} (𝐗 {R = R}))
-            ∘ₗ map (R [X]) (⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙))
-          ∘ₗ LinearMap.restrict_scalars R ⦃csmM = LinearMap.IsScalarTower.compatible_smul⦄
-              (LinearMap.lift_base_change (R [X]) (lsingle R {M = M} 0))
-        ≐ LinearMap.id
-    polynomial_tensor_product_l_equiv_polynomial_module-left_inv-comp = in_eq (
-        Injective.unfold TensorProduct.curry-Injective _ _ (
-          Polynomial.lhom_ext' λ n. LinearMap.ext_ring (
-            LinearMap.ext λ x.
-              ap {A = M →ₗ⟨ R ⟩ R [X] ⊗⟨ R ⟩ M} (λ f. ⟦ f ⟧ x) (LinearMap.comp_apply _ _ 𝟙)
-              ∙ TensorProduct.curry_apply _ _ x
-              ∙ LinearMap.comp_apply _ _ _
-              ∙ LinearMap.comp_apply _ _ _
-              ∙ LinearMap.restrict_scalars_apply R _ _
-              ∙ ap (λ y. ⟦ eval {R = R [X]} {M = R [X] ⊗⟨ R ⟩ M} 𝐗 ⟧ y)
-                  (ap (λ y. ⟦ map (R [X]) (⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙) ⟧ y)
-                      (LinearMap.restrict_scalars_apply R _ _
-                        ∙ LinearMap.lift_base_change-tmul (R [X]) (lsingle R 0) _ x
-                        ∙ monomial-smul-lsingle n 𝟙 0 x
-                        ∙ ap (λ y. ⟦ lsingle R {M = M} n ⟧ y) (one-smul R x))
-                    ∙ map-lsingle (R [X]) (⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙) n x
-                    ∙ ap (λ y. ⟦ lsingle (R [X]) {M = R [X] ⊗⟨ R ⟩ M} n ⟧ y)
-                        (TensorProduct.mk_apply 𝟙 x))
-              ∙ eval-lsingle 𝐗 n _
-              ∙ TensorProduct.smul-tmul' (𝐗 ^ n) 𝟙 x
-              ∙ ap (λ p. TensorProduct.tmul R p x)
-                  (smul-eq-mul _ _
-                    ∙ mul-one (𝐗 ^ n)
-                    ∙ sym (Polynomial.monomial-one_right_eq-X-pow n))
-              ∙ sym (
-                  ap {A = M →ₗ⟨ R ⟩ R [X] ⊗⟨ R ⟩ M} (λ f. ⟦ f ⟧ x) (LinearMap.comp_apply _ _ 𝟙)
-                  ∙ TensorProduct.curry_apply _ _ x
-                  ∙ LinearMap.id_apply _))))
-
-    pub polynomial_tensor_product_l_equiv_polynomial_module-right_inv-comp :
-        LinearMap.restrict_scalars R ⦃csmM = LinearMap.IsScalarTower.compatible_smul⦄
-            (LinearMap.lift_base_change (R [X]) (lsingle R {M = M} 0))
-          ∘ₗ LinearMap.restrict_scalars R (eval {M = R [X] ⊗⟨ R ⟩ M} (𝐗 {R = R}))
-          ∘ₗ map (R [X]) (⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙)
-        ≐ LinearMap.id
-    unfolding DFunLike.coe LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ LinearMap.restrict_scalars
-        TensorProduct.mk
-    polynomial_tensor_product_l_equiv_polynomial_module-right_inv-comp = in_eq (
-        hom_ext λ n. LinearMap.ext λ m.
-          ap
-            (λ x.
-              ⟦ LinearMap.lift_base_change (R [X]) (lsingle R {M = M} 0) ⟧
-                (⟦ eval {M = R [X] ⊗⟨ R ⟩ M} (𝐗 {R = R}) ⟧ x))
-            (map-lsingle (R [X]) (⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙) n m)
-          ∙ ap ⟦ LinearMap.lift_base_change (R [X]) (lsingle R {M = M} 0) ⟧
-              (eval-lsingle 𝐗 n (⟦ ⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙 ⟧ m))
-          ∙ LinearMap.map-smul (LinearMap.lift_base_change (R [X]) (lsingle R 0)) (𝐗 ^ n)
-              (⟦ ⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙 ⟧ m)
-          ∙ ap (λ z. 𝐗 {R = R} ^ n • z)
-              (LinearMap.lift_base_change-tmul (R [X]) (lsingle R 0) 𝟙 m
-                ∙ one-smul (R [X]) (⟦ lsingle R {M = M} 0 ⟧ m))
-          ∙ ap (λ z. z • ⟦ lsingle R {M = M} 0 ⟧ m)
-              (sym (Polynomial.monomial-one_right_eq-X-pow {R = R} n))
-          ∙ monomial-smul-lsingle n 𝟙 0 m
-          ∙ ap ⟦ lsingle R {M = M} n ⟧ (one-smul R m))
-
-    -- The `R [X]`-linear equivalence `(R [X] ⊗⟨ R ⟩ M) ≃ₗ⟨ R [X] ⟩ (PolynomialModule R M)`.
-    unfoldable pub polynomial_tensor_product_l_equiv_polynomial_module :
-        R [X] ⊗⟨ R ⟩ M ≃ₗ⟨ R [X] ⟩ PolynomialModule R M
-    unfolding DFunLike.coe LinearMap.restrict_scalars
-    polynomial_tensor_product_l_equiv_polynomial_module =
-        let e : R [X] ⊗⟨ R ⟩ M →ₗ⟨ R [X] ⟩ PolynomialModule R M =
-          LinearMap.lift_base_change (R [X]) (lsingle R 0) in
-        let inv : PolynomialModule R M →ₗ⟨ R ⟩ R [X] ⊗⟨ R ⟩ M =
-          LinearMap.restrict_scalars R {S = R [X]} (eval 𝐗)
-          ∘ₗ map (R [X]) (⟦ TensorProduct.mk R (R [X]) M ⟧ 𝟙) in
-        record {
-          to_linear_map = e;
-          inv_fun = ⟦ inv ⟧;
-          left_inv' = in_all λ x. in_eq (
-              ap (λ f. ⟦ f ⟧ x)
-                (out_eq polynomial_tensor_product_l_equiv_polynomial_module-left_inv-comp));
-          right_inv' = in_all λ x. in_eq (
-              ap (λ f. ⟦ f ⟧ x)
-                (out_eq polynomial_tensor_product_l_equiv_polynomial_module-right_inv-comp));
-        }
+pub mod PolynomialModule where
+use mathlib.Algebra.Polynomial.Basic.Polynomial
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective

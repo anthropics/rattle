@@ -1,94 +1,94 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            all: Arc::new(definitions),
+            all: self.all.clone(),
+            all: self.all.clone(),
+            end: definitions.len(),
+            end: self.end,
+            end: self.start + end,
+            start: 0,
+            start: self.start + start,
+            start: self.start,
+        &self.all.as_slice()[self.start..self.end]
+        (start ≤ end) × (end ≤ length all)
+        Arc::ptr_eq(&self.all, &other.all) && self.start == other.start && self.end == other.end
+        Batch {
+        Batch {
+        Batch {
+        ensures { result ≡ definitions }
+        ensures { result ≡ slice_range self.now start end }
+        ensures { result.now ≡ self.now }
+        Ok(Batch::new(input.read_list()?))
+        out.write_list(self.definitions());
+        requires { (start ≤ end) × (end ≤ length self.now) }
+        }
+        }
+        }
+        λ all start end. slice_range all start end
+    #[inline]
+    /// It shares those definitions.
+    /// Whether both are the same part of what one call of `new` took.
+    all: Arc<Vec<Definition>>,
+    end: usize,
+    fn clone(&self) -> Self {
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    fn encode(&self, out: &mut Encoder) {
+    ghost Batch = {
+    ghost exact = { always };
+    ghost format = { format_of_Batch };
+    ghost invariant: {
+    ghost is_clone = { λ original clone. clone ≡ original };
+    ghost Value = { List spec.Definition };
+    ghost { from Rattle.core.specs.Traits.Clone use always };
+    pub fn definitions(&self) -> &[Definition]
+    pub fn is_shared_with(&self, other: &Self) -> bool {
+    pub fn new(definitions: Vec<Definition>) -> Self
+    pub fn part(&self, start: usize, end: usize) -> Self
+    start: usize,
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    },
+    };
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
+/// Definitions that were compiled together. A clone shares them, so making an object copies no code.
 ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
 ghost { from Rattle.object.specs.Formats.Batch use format as format_of_Batch };
-ghost { use Rattle.object.specs.Object as spec };
 ghost { from RattleLemmas.Lists use slice as slice_range };
-
+ghost { use Rattle.object.specs.Object as spec };
+impl Batch {
+impl Clone for Batch {
+impl Encode for Batch {
+impl Model for Batch {
+pub struct Batch {
 use crate::Definition;
 use encoding::{DecodeError, Decoder, Encode, Encoder};
 use std::marker::Model;
 use std::sync::Arc;
-
-/// Definitions that were compiled together. A clone shares them, so making an object copies no code.
-#[derive(Drop)]
-pub struct Batch {
-    all: Arc<Vec<Definition>>,
-    start: usize,
-    end: usize,
-    ghost invariant: {
-        (start ≤ end) × (end ≤ length all)
-    },
 }
-
-impl Model for Batch {
-    ghost Value = { List spec.Definition };
-
-    ghost Batch = {
-        λ all start end. slice_range all start end
-    };
 }
-
-impl Batch {
-    pub fn new(definitions: Vec<Definition>) -> Self
-        ensures { result ≡ definitions }
-    {
-        Batch {
-            start: 0,
-            end: definitions.len(),
-            all: Arc::new(definitions),
-        }
-    }
-
-    /// It shares those definitions.
-    pub fn part(&self, start: usize, end: usize) -> Self
-        requires { (start ≤ end) × (end ≤ length self.now) }
-        ensures { result ≡ slice_range self.now start end }
-    {
-        Batch {
-            all: self.all.clone(),
-            start: self.start + start,
-            end: self.start + end,
-        }
-    }
-
-    #[inline]
-    pub fn definitions(&self) -> &[Definition]
-        ensures { result.now ≡ self.now }
-    {
-        &self.all.as_slice()[self.start..self.end]
-    }
-
-    /// Whether both are the same part of what one call of `new` took.
-    pub fn is_shared_with(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.all, &other.all) && self.start == other.start && self.end == other.end
-    }
 }
-
-impl Clone for Batch {
-    ghost { from Rattle.core.specs.Traits.Clone use always };
-
-    ghost is_clone = { λ original clone. clone ≡ original };
-    ghost exact = { always };
-
-    fn clone(&self) -> Self {
-        Batch {
-            all: self.all.clone(),
-            start: self.start,
-            end: self.end,
-        }
-    }
 }
-
-impl Encode for Batch {
-    ghost format = { format_of_Batch };
-
-    fn encode(&self, out: &mut Encoder) {
-        out.write_list(self.definitions());
-    }
-
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        Ok(Batch::new(input.read_list()?))
-    }
 }

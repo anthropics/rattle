@@ -1,19 +1,124 @@
--- Copyright (c) 2024 Pim Otte. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Pim Otte
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      ((c x s).1 p, Set.mem-range.1 (∣ (a, out_eq e) ∣₁)))));
+                    ((Set.mem-inter_iff x _ _).1
+                    (sym (Nat.Even.iff.0 (suppose_not λ m. n (Nat.not-Even_iff_Odd.0 m))))))
+                  rw (ite-eq_right n)
+                  subst (λ X. x ∈ X) (sym k)
+                (c x _).0 (
+                (Set.mem-preimage.1 (subst (λ y. y ∈ ⟦ s ⟧) (sym unfold Set ◌∈ᵖ◌ in out_eq q) h)),
+                λ n.
+              (Iff.trans (m b ((c b s).1 (u b h)) a) (Iff.symm (Set.Finite.mem-to_finset _))))
+              by_em (Odd (f x)) (λ h. rw (ite-eq_left h) (sym (Nat.Odd.iff.0 h)))
+              unfold Set ◌∈ᵖ◌ in q))
+            ((Set.Finite.mem-to_finset H).1
+            (sum_congr refl λ x _.
+            false' = λ (a, e). n (
+            Iff.trans (mem-filter ⦃dp = _⦄)
+            λ b h. unfold Set Set.singleton ◌∈ᵖ◌ in hb b ((c b s).0 h)
+          coe-image ⦃dβ = _⦄
+          ext_iff.1 λ a.
+          rw (card-eq-sum-ones, sum-filter {M = ℕ} (λ x. Oddᵖ (f x)) λ _. 1)
+          Set.Finite.preimage' (Finite-to_set s)
+          }⦄
+          λ q.
+          ∙ ap (Set.image f) (Set.Finite.coe-to_finset H)
+          ∙ Set.image-preimage-eq-inter-range
+          ⦃empα = record {
+        (Iff.trans (Iff.not (Even-sum_iff_Even-card-Odd f)) Nat.not-Even_iff_Odd)
+        ap card (
+        Nat.card_of_IsEmpty
+        ∙ sym (Nat.card-eq-card-Finite-to_finset (hb b (u b h)))
+        ∙ unfold Set ◌∈ᵖ◌ in refl)
+      (hb : (b : M) → b ∈ s → Set.Finite (set_of λ (a : ι). f a ≡ᵖ b))
+      c : (x : M) (t : Finset M) → x ∈ ⟦ t ⟧ ↔ x ∈ t
+      c x t = unfold ◌∈ᵖ◌ in Iff.rfl
+      card, card-eq-card-Finite-to_finset, card_of_IsEmpty
+      card-eq-sum-card-image, card-eq-sum-ones, sum-filter, sum-subset, sum_congr
+      d : DecidableEq M
+      d = classical_eq
+      e : ∑∈ s (λ i. f i % 2) ≡ ♯ filter (λ x. Oddᵖ (f x)) s
+      e = sym (
+      H : Set.Finite (f ⁻¹' ⟦ s ⟧)
+      H =
+      Iff.trans (Iff.symm Nat.not-Even_iff_Odd)
+      Iff.trans Nat.Even.iff (rw (sum-Nat-mod s 2 f, e) (Iff.symm Nat.Even.iff))
+      k : ⟦ image ⦃dβ = d⦄ f T ⟧ ≡ ⟦ s ⟧ ∩ Set.range f
+      k =
+      m : (b : M) → b ∈ ⟦ s ⟧ → (a : ι) → (a ∈ T × El (f a ≡ᵖ b)) ↔ a ∈ set_of λ a. f a ≡ᵖ b
+      m b h a = (λ p. unfold Set ◌∈ᵖ◌ in p.1,
+      Nat.card-eq-card-Finite-to_finset H
+      T : Finset ι
+      T = Set.Finite.to_finset H
+      u : (x : M) → x ∈ image ⦃dβ = d⦄ f T → x ∈ s
+      u x h = (c x s).0 ((Set.mem-inter_iff x _ _).0 (subst (λ X. x ∈ X) k ((c x _).1 h))).0
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ {f : ι → M} {s : Finset M}
+      → Even (∑∈ s f) ↔ Even (♯ (filter (λ x. Oddᵖ (f x)) s))
+      → Nat.card (↥ (f ⁻¹' ⟦ s ⟧)) ≡ ∑∈ s λ b. Nat.card (Subtype λ (a : ι). f a ≡ᵖ b)
+      → Odd (∑∈ s f) ↔ Odd (♯ (filter (λ x. Oddᵖ (f x)) s))
+      ∙ card-eq-sum-card-image ⦃dM = d⦄ f T
+      ∙ sum-subset (unfold ◌≤ᵖ◌ in enc u) λ x p n.
+      ∙ sum_congr refl (λ b h.
+    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
+    AddZeroClass-to_add_zero
+    Coded, El, El-coded, El-encodes, El-mere, Subtype, ap, by_em, enc, out_eq, refl, subst,
+    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use iff
+    pub from mathlib.Algebra.Ring.Parity.Nat.Odd use iff
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use coe-to_finset, mem-to_finset, to_finset
+    pub from mathlib.Data.Set.Finite.Lattice.Set.Finite use preimage'
+    suppose_not, sym, Π_encodes, Σ_coded, ℕ, ↥◌, ◌%◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+    where
+    where
+  card-preimage-eq-sum-card-image-eq {ι} {M} {f} {s} hb =
+  Even-sum_iff_Even-card-Odd {s} f =
+  Odd-sum_iff_Odd-card-Odd f =
+  pub card-preimage-eq-sum-card-image-eq {ℓ κ} :
+  pub Even-sum_iff_Even-card-Odd {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ {s : Finset ι} (f : ι → ℕ)
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-Nat-mod
+  pub from mathlib.Algebra.Ring.Parity.Nat use not-Even_iff_Odd
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Data.Finset.Card.Finset use card
+  pub from mathlib.Data.Finset.Defs.Finset use ext_iff
+  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
+  pub from mathlib.Data.Finset.Image.Finset use coe-image, image
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
+  pub from mathlib.Data.Set.Defs.Set use image
+  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
+  pub from mathlib.Data.Set.Image.Set use image-preimage-eq-inter-range
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-range, range
+  pub from mathlib.SetTheory.Cardinal.Finite.Nat use
+  pub mod Even where
+  pub mod Finite where
+  pub mod Odd where
+  pub Odd-sum_iff_Odd-card-Odd {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ {s : Finset ι} (f : ι → ℕ)
+  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
+--
 --
 -- # Big operators on a finset in the natural numbers
---
--- This file contains the results concerning the interaction of finset big operators with natural
+-- Authors: Pim Otte
+-- Copyright (c) 2024 Pim Otte. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
 -- numbers.
-
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file contains the results concerning the interaction of finset big operators with natural
 from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
 from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
 from mathlib.Algebra.Group.Even use Even
 from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_add_zero_class, AddZero-to_zero,
-    AddZeroClass-to_add_zero
 from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_monoid
 from mathlib.Algebra.Ring.Nat use Nat-semiring
 from mathlib.Algebra.Ring.Parity use Nat-decidable_pred_odd, Odd, Oddᵖ
@@ -28,113 +133,8 @@ from mathlib.Data.Set.CoeSort use Set-Elem-sort
 from mathlib.Data.Set.Defs use Set, Set-has_inter, Set-has_membership, set_of
 from mathlib.Data.Set.Operations use ◌⁻¹'◌
 from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, Subtype, ap, by_em, enc, out_eq, refl, subst,
-    suppose_not, sym, Π_encodes, Σ_coded, ℕ, ↥◌, ◌%◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
-use std.Logic.Iff
-pub mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      card-eq-sum-card-image, card-eq-sum-ones, sum-filter, sum-subset, sum_congr
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use sum-Nat-mod
-  pub from mathlib.Data.Finset.Card.Finset use card
-  pub from mathlib.Data.Finset.Defs.Finset use ext_iff
-  pub from mathlib.Data.Finset.Filter.Finset use filter, mem-filter
-  pub from mathlib.Data.Finset.Image.Finset use coe-image, image
-  pub from mathlib.Data.Set.Finite.Basic.Finset use Finite-to_set
-
 mod Nat where
-  pub from mathlib.Algebra.Ring.Parity.Nat use not-Even_iff_Odd
-  pub from mathlib.SetTheory.Cardinal.Finite.Nat use
-      card, card-eq-card-Finite-to_finset, card_of_IsEmpty
-
-  pub mod Even where
-    pub from mathlib.Algebra.Group.Nat.Even.Nat.Even use iff
-
-  pub mod Odd where
-    pub from mathlib.Algebra.Ring.Parity.Nat.Odd use iff
-
 mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iff
-  pub from mathlib.Data.Set.Defs.Set use image
-  pub from mathlib.Data.Set.Image.Set use image-preimage-eq-inter-range
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-range, range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use singleton
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use coe-to_finset, mem-to_finset, to_finset
-    pub from mathlib.Data.Set.Finite.Lattice.Set.Finite use preimage'
-
 pub mod Finset where
-  pub Even-sum_iff_Even-card-Odd {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ {s : Finset ι} (f : ι → ℕ)
-      → Even (∑∈ s f) ↔ Even (♯ (filter (λ x. Oddᵖ (f x)) s))
-  Even-sum_iff_Even-card-Odd {s} f =
-      Iff.trans Nat.Even.iff (rw (sum-Nat-mod s 2 f, e) (Iff.symm Nat.Even.iff))
-    where
-      e : ∑∈ s (λ i. f i % 2) ≡ ♯ filter (λ x. Oddᵖ (f x)) s
-      e = sym (
-          rw (card-eq-sum-ones, sum-filter {M = ℕ} (λ x. Oddᵖ (f x)) λ _. 1)
-            (sum_congr refl λ x _.
-              by_em (Odd (f x)) (λ h. rw (ite-eq_left h) (sym (Nat.Odd.iff.0 h)))
-                λ n.
-                  rw (ite-eq_right n)
-                    (sym (Nat.Even.iff.0 (suppose_not λ m. n (Nat.not-Even_iff_Odd.0 m))))))
-
-  pub Odd-sum_iff_Odd-card-Odd {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ {s : Finset ι} (f : ι → ℕ)
-      → Odd (∑∈ s f) ↔ Odd (♯ (filter (λ x. Oddᵖ (f x)) s))
-  Odd-sum_iff_Odd-card-Odd f =
-      Iff.trans (Iff.symm Nat.not-Even_iff_Odd)
-        (Iff.trans (Iff.not (Even-sum_iff_Even-card-Odd f)) Nat.not-Even_iff_Odd)
-
-  pub card-preimage-eq-sum-card-image-eq {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ {f : ι → M} {s : Finset M}
-      (hb : (b : M) → b ∈ s → Set.Finite (set_of λ (a : ι). f a ≡ᵖ b))
-      → Nat.card (↥ (f ⁻¹' ⟦ s ⟧)) ≡ ∑∈ s λ b. Nat.card (Subtype λ (a : ι). f a ≡ᵖ b)
-  card-preimage-eq-sum-card-image-eq {ι} {M} {f} {s} hb =
-      Nat.card-eq-card-Finite-to_finset H
-      ∙ card-eq-sum-card-image ⦃dM = d⦄ f T
-      ∙ sum_congr refl (λ b h.
-        ap card (
-          ext_iff.1 λ a.
-            Iff.trans (mem-filter ⦃dp = _⦄)
-              (Iff.trans (m b ((c b s).1 (u b h)) a) (Iff.symm (Set.Finite.mem-to_finset _))))
-        ∙ sym (Nat.card-eq-card-Finite-to_finset (hb b (u b h)))
-        ∙ unfold Set ◌∈ᵖ◌ in refl)
-      ∙ sum-subset (unfold ◌≤ᵖ◌ in enc u) λ x p n.
-        Nat.card_of_IsEmpty
-          ⦃empα = record {
-            false' = λ (a, e). n (
-                (c x _).0 (
-                  subst (λ X. x ∈ X) (sym k)
-                    ((Set.mem-inter_iff x _ _).1
-                      ((c x s).1 p, Set.mem-range.1 (∣ (a, out_eq e) ∣₁)))));
-          }⦄
-    where
-      d : DecidableEq M
-      d = classical_eq
-
-      c : (x : M) (t : Finset M) → x ∈ ⟦ t ⟧ ↔ x ∈ t
-      c x t = unfold ◌∈ᵖ◌ in Iff.rfl
-
-      H : Set.Finite (f ⁻¹' ⟦ s ⟧)
-      H =
-          Set.Finite.preimage' (Finite-to_set s)
-            λ b h. unfold Set Set.singleton ◌∈ᵖ◌ in hb b ((c b s).0 h)
-
-      T : Finset ι
-      T = Set.Finite.to_finset H
-
-      k : ⟦ image ⦃dβ = d⦄ f T ⟧ ≡ ⟦ s ⟧ ∩ Set.range f
-      k =
-          coe-image ⦃dβ = _⦄
-          ∙ ap (Set.image f) (Set.Finite.coe-to_finset H)
-          ∙ Set.image-preimage-eq-inter-range
-
-      u : (x : M) → x ∈ image ⦃dβ = d⦄ f T → x ∈ s
-      u x h = (c x s).0 ((Set.mem-inter_iff x _ _).0 (subst (λ X. x ∈ X) k ((c x _).1 h))).0
-
-      m : (b : M) → b ∈ ⟦ s ⟧ → (a : ι) → (a ∈ T × El (f a ≡ᵖ b)) ↔ a ∈ set_of λ a. f a ≡ᵖ b
-      m b h a = (λ p. unfold Set ◌∈ᵖ◌ in p.1,
-          λ q.
-            ((Set.Finite.mem-to_finset H).1
-                (Set.mem-preimage.1 (subst (λ y. y ∈ ⟦ s ⟧) (sym unfold Set ◌∈ᵖ◌ in out_eq q) h)),
-              unfold Set ◌∈ᵖ◌ in q))
+pub mod Finset where
+use std.Logic.Iff

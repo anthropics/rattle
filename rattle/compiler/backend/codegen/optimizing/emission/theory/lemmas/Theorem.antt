@@ -1,8 +1,48 @@
+
+
+
+                (meaning places function))
+              (scene_of (host_of x86) names floats address (pool_address it.relocated entry)
+              start (base setup))
+            (frame_at
+            (meaning places function))
+          Emitted
+        (λ address.
+        starts (is_emitted setup))
+      address = line_address it.relocated entry;
+      behaves = relocated_behaves it.relocated linked x86 entry is_loaded;
+      constants = constants;
+      floats = floats;
+      function = function;
+      is_weight = is_weight;
+      items = it.items;
+      label = label_address it.relocated entry;
+      laid = it.laid;
+      lines = it.lines;
+      linked = linked;
+      names = names;
+      omega only it.relocated.is_assembled.first in
+      places = places;
+      pool = pool_address it.relocated entry;
+      rewritten = it.rewritten;
+      size = it.size;
+      start =
+      start = start;
+      subst
+      weight = weight;
+      x86 = x86;
+    (base setup,
+    (code : Code) (it : IsAssembled names places function constants code)
+    (names : Names) (floats : Floats) (places : ℕ → Places) (function : Graph) (constants : List ℕ)
+    let (weight, is_weight) = has_weight it.laid in
+    let setup : Setup = record {
+    let starts : line_address it.relocated entry 0 ≡ entry =
+    } in
+    → IsEmitted names floats (pool_address it.relocated) (meaning places function) code
+-- Assembled code does what its function of Low does.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- Assembled code does what its function of Low does.
-
+assembled_is_emitted names floats places function constants code it linked x86 entry is_loaded
 from Prim.Native.Nat use ℕ
 from Rattle.o3_bytes.specs.Lemmas.Theorem use relocated_behaves
 from Rattle.o3_bytes.specs.Relocated use label_address, line_address, pool_address
@@ -21,44 +61,4 @@ from Rattle.wide_run.specs.Run use Floats
 from Rattle.wide_x64_low.specs.Low use Graph
 from std.List use List
 from std.Path use subst, ◌≡◌
-
 pub assembled_is_emitted :
-    (names : Names) (floats : Floats) (places : ℕ → Places) (function : Graph) (constants : List ℕ)
-    (code : Code) (it : IsAssembled names places function constants code)
-    → IsEmitted names floats (pool_address it.relocated) (meaning places function) code
-assembled_is_emitted names floats places function constants code it linked x86 entry is_loaded
-      start =
-    let (weight, is_weight) = has_weight it.laid in
-    let setup : Setup = record {
-      linked = linked;
-      x86 = x86;
-      names = names;
-      floats = floats;
-      places = places;
-      function = function;
-      constants = constants;
-      items = it.items;
-      size = it.size;
-      lines = it.lines;
-      laid = it.laid;
-      rewritten = it.rewritten;
-      address = line_address it.relocated entry;
-      label = label_address it.relocated entry;
-      pool = pool_address it.relocated entry;
-      behaves = relocated_behaves it.relocated linked x86 entry is_loaded;
-      weight = weight;
-      is_weight = is_weight;
-      start = start;
-    } in
-    let starts : line_address it.relocated entry 0 ≡ entry =
-      omega only it.relocated.is_assembled.first in
-    (base setup,
-      subst
-        (λ address.
-          Emitted
-            (frame_at
-              (scene_of (host_of x86) names floats address (pool_address it.relocated entry)
-                (meaning places function))
-              start (base setup))
-            (meaning places function))
-        starts (is_emitted setup))

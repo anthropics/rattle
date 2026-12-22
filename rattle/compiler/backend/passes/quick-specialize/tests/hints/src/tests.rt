@@ -1,248 +1,248 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    bodies.push(on_false);
+                    bodies.push(on_true);
+                _ => {}
+                Statement::Block(inner) | Statement::Loop(inner) => bodies.push(inner),
+                Statement::Call(..) => indirect = indirect.wrapping_add(1),
+                Statement::Call(_, FunctionRef::Function(..), _) => named = named.wrapping_add(1),
+                Statement::Cond(_, on_true, on_false) => {
+                }
+            body: Some(body),
+            header: None,
+            hint,
+            is_generic: false,
+            match statement {
+            name,
+            parameter_count: 0,
+            pointer: Copy(0),
+            pointer: Copy(0),
+            projections: List::empty(),
+            projections: List::empty(),
+            terms: List::empty(),
+            ty: WORD,
+            ty: WORD,
+            }
+        block.push_loop(&mut turn);
+        body.push(&Statement::Call(2, sink, List::empty()));
+        body.push(&Statement::Store(place, Constant(WORD, value)));
+        body.push(&Statement::Store(place, Constant(WORD, value)));
+        body.push_block(&mut block);
+        body: body.as_body(),
+        body: Some(body),
+        call(&mut turn, callee);
+        entry: Entry::Start,
+        Err(_idle) => panic!("it is specialized"),
+        for statement in body {
+        generics: Generics {
+        header: Some(body),
+        hint,
+        is_generic: false,
+        leave.push(&Statement::Exit(1));
+        let (mut turn, mut leave, mut block) = (BodyBuf::new(), BodyBuf::new(), BodyBuf::new());
+        let defined = Defined {
+        let place = Place {
+        let place = Place {
+        let sink = FunctionRef::Indirect(Copy(0));
+        name,
+        Ok(mut code) => code.pack(),
+        parameters: List::new(&[Ty::NonNull, Ty::Bool]),
+        result: Ty::Unit,
+        shelf.define(id(index), defined);
+        turn.push_cond(Copy(1), &mut leave, &mut BodyBuf::new());
+        variables: List::new(&[Ty::Unit]),
+        }
+        },
+        };
+        };
+        };
+    (named, indirect)
+    assert_eq!(calls_below(&[leaf(15), caller(100)]), 1);
+    assert_eq!(calls_below(&[leaf(15), caller(4)]), 0);
+    assert_eq!(calls_below(&[leaf(15), loops(1, 0)]), 0);
+    assert_eq!(calls_below(&[leaf(4), caller(100)]), 0);
+    assert_eq!(calls_below_as(&[leaf(15), caller(100)], Hint::Always), 0);
+    assert_eq!(calls_below_as(&[leaf(40), caller(100)], Hint::Always), 1);
+    assert_eq!(calls_in(&own), (0, 0));
+    assert_eq!(calls_in(&specialized(&closed, Hint::Unmarked)), (0, 0));
+    assert_eq!(calls_in(&specialized(&functions, Hint::Always)), (0, 0));
+    assert_eq!(calls_in(&specialized(&functions, Hint::Inline)), (0, 18));
+    assert_eq!(calls_in(&specialized(&functions, Hint::Inline)), (1, 0));
+    assert_eq!(calls_in(&specialized(&functions, Hint::Inline)), (1, 0));
+    assert_eq!(calls_in(&specialized(&functions, Hint::Unmarked)), (1, 0));
+    assert_eq!(calls_in(&specialized(&open, Hint::Unmarked)), (1, 0));
+    Body, BodyBuf, Entry, Function, FunctionRef, Generics, IntTy, Intrinsic, List, PackedFunction,
+    body.push(&Statement::Assign(2, hidden));
+    body.push(&Statement::Call(2, name, List::new(&[Copy(0), Copy(1)])));
+    body.push(&Statement::Return(Constant(Ty::Unit, 0)));
+    call(&mut body, 0);
+    call(&mut body, callee);
+    calls_below_as(functions, Hint::Inline)
+    calls_between(&own, &below)
+    calls_in(&written_in(&library, 1)).0
+    for (index, body) in functions.iter().enumerate() {
+    for _ in 0..count {
+    for value in 0..calls {
+    for value in 0..count {
+    function(&mut body)
+    function(&mut body)
+    function(&mut body)
+    function(&mut body)
+    function(&mut body)
+    functions: &'a [PackedFunction; 2],
+    hint: Hint,
+    index: usize,
+    ItemId::from_bits(index as u64)
+    let (mut named, mut indirect) = (0usize, 0usize);
+    let (mut shelf, body) = (Shelf::new(), &functions[index % 2]);
+    let below = shelf_of(&name, functions, 0, hint);
+    let closed = [function(&mut leaf), adapter(0), adapter(1), loops(1, 2)];
+    let defined = Defined {
+    let functions = [function(&mut body), loops(1, 0)];
+    let functions = [leaf(100), caller(100)];
+    let functions = [step(18), loops(1, 0)];
+    let hidden = Rvalue::Intrinsic(Intrinsic::BlackBox(Ty::Unit), List::new(&operands));
+    let last = functions.len().saturating_sub(1);
+    let library = Library::new(own, vec![below], CompilationConfig::default());
+    let library = Library::new(shelf, Vec::new(), CompilationConfig::default());
+    let mut bodies: Vec<Body<'_>> = vec![function.get().body];
+    let mut body = BodyBuf::new();
+    let mut body = BodyBuf::new();
+    let mut body = BodyBuf::new();
+    let mut body = BodyBuf::new();
+    let mut body = BodyBuf::new();
+    let mut body = BodyBuf::new();
+    let mut leaf = BodyBuf::new();
+    let mut session = Session::new(ItemId::root("app"), library, Policy::new(DEFAULT_FUEL));
+    let mut shelf = Shelf::new();
+    let name = FunctionRef::Function(id(callee), List::empty());
+    let name = Name::new("item");
+    let name = Name::new("item");
+    let open = [step(4), adapter(0), adapter(1), loops(1, 2)];
+    let operands = [Constant(Ty::Unit, 0)];
+    let own = shelf_of(&name, functions, 1, hint);
+    let own = specialized(&[leaf(15), caller(100)], Hint::Inline);
+    match session.function(id(index)) {
+    name: &'a Name,
+    PackedFunction::new(&Function {
+    Place, Rvalue, Statement, Ty,
+    shelf
+    shelf
+    shelf.define(id(index), defined);
+    stores(&mut body, 26);
+    stores(&mut body, count);
+    stores(&mut body, count);
+    stores(&mut leaf, 12);
+    while let Some(body) = bodies.pop() {
+    written(&mut session, index)
+    written_from(&shelf_with(&name, functions, hint), last)
+    written_in(&library, index)
+    }
+    }
+    }
+    }
+    }
+    }
+    })
+    };
+#[test]
+#[test]
+#[test]
+#[test]
+#[test]
+#[test]
+#[test]
+) -> Shelf<'a> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
+/// How many calls name a function, and how many go through a pointer.
+/// It calls the first function once.
+/// It has twice as many statements as calls.
+/// It is small until its callee is inlined.
+/// The first function is in a crate below, which has its code and marks it `inline`. The second calls it.
+const WORD: Ty = Ty::Int(IntTy::U64);
+fn a_black_box_stays_behind_a_call() {
+fn a_function_of_a_library_that_insists_may_be_longer() {
+fn a_long_caller_takes_only_a_tiny_function_of_a_library() {
+fn a_loop_or_a_short_caller_takes_a_longer_one() {
+fn a_loop_takes_a_longer_callee_that_is_marked_inline() {
+fn a_loop_takes_unmarked_callees_if_no_call_is_left() {
+fn adapter(callee: usize) -> PackedFunction {
+fn any_caller_takes_a_callee_that_insists() {
+fn call(body: &mut BodyBuf, callee: usize) {
+fn caller(count: u64) -> PackedFunction {
+fn calls_below(functions: &[PackedFunction; 2]) -> usize {
+fn calls_below_as(functions: &[PackedFunction; 2], hint: Hint) -> usize {
+fn calls_between<'s, 'a>(own: &'s Shelf<'a>, below: &'s Shelf<'a>) -> usize {
+fn calls_in(function: &PackedFunction) -> (usize, usize) {
+fn function(body: &mut BodyBuf) -> PackedFunction {
+fn id(index: usize) -> ItemId {
+fn leaf(count: u64) -> PackedFunction {
+fn loops(count: usize, callee: usize) -> PackedFunction {
+fn shelf_of<'a>(
+fn shelf_with<'a>(name: &'a Name, functions: &'a [PackedFunction], hint: Hint) -> Shelf<'a> {
+fn specialized(functions: &[PackedFunction], hint: Hint) -> PackedFunction {
+fn step(calls: u64) -> PackedFunction {
+fn stores(body: &mut BodyBuf, count: u64) {
+fn written(session: &mut Session<'_>, index: usize) -> PackedFunction {
+fn written_from<'s, 'a>(shelf: &'s Shelf<'a>, index: usize) -> PackedFunction {
+fn written_in<'a>(library: &'a Library<'a, 'a>, index: usize) -> PackedFunction {
 use base::{ItemId, Name};
 use limits::CompilationConfig;
 use mir::Operand::{Constant, Copy};
 use mir::{
-    Body, BodyBuf, Entry, Function, FunctionRef, Generics, IntTy, Intrinsic, List, PackedFunction,
-    Place, Rvalue, Statement, Ty,
-};
 use specializer::{DEFAULT_FUEL, Defined, Hint, Library, Policy, Session, Shelf};
-
-const WORD: Ty = Ty::Int(IntTy::U64);
-
-fn id(index: usize) -> ItemId {
-    ItemId::from_bits(index as u64)
 }
-
-fn function(body: &mut BodyBuf) -> PackedFunction {
-    body.push(&Statement::Return(Constant(Ty::Unit, 0)));
-    PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: List::empty(),
-        },
-        parameters: List::new(&[Ty::NonNull, Ty::Bool]),
-        result: Ty::Unit,
-        variables: List::new(&[Ty::Unit]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    })
 }
-
-fn call(body: &mut BodyBuf, callee: usize) {
-    let name = FunctionRef::Function(id(callee), List::empty());
-    body.push(&Statement::Call(2, name, List::new(&[Copy(0), Copy(1)])));
 }
-
-/// It has twice as many statements as calls.
-fn step(calls: u64) -> PackedFunction {
-    let mut body = BodyBuf::new();
-    for value in 0..calls {
-        let place = Place {
-            pointer: Copy(0),
-            ty: WORD,
-            projections: List::empty(),
-        };
-        body.push(&Statement::Store(place, Constant(WORD, value)));
-        let sink = FunctionRef::Indirect(Copy(0));
-        body.push(&Statement::Call(2, sink, List::empty()));
-    }
-    function(&mut body)
 }
-
-fn loops(count: usize, callee: usize) -> PackedFunction {
-    let mut body = BodyBuf::new();
-    for _ in 0..count {
-        let (mut turn, mut leave, mut block) = (BodyBuf::new(), BodyBuf::new(), BodyBuf::new());
-        leave.push(&Statement::Exit(1));
-        call(&mut turn, callee);
-        turn.push_cond(Copy(1), &mut leave, &mut BodyBuf::new());
-        block.push_loop(&mut turn);
-        body.push_block(&mut block);
-    }
-    function(&mut body)
 }
-
-fn specialized(functions: &[PackedFunction], hint: Hint) -> PackedFunction {
-    let name = Name::new("item");
-    let last = functions.len().saturating_sub(1);
-    written_from(&shelf_with(&name, functions, hint), last)
 }
-
-fn shelf_with<'a>(name: &'a Name, functions: &'a [PackedFunction], hint: Hint) -> Shelf<'a> {
-    let mut shelf = Shelf::new();
-    for (index, body) in functions.iter().enumerate() {
-        let defined = Defined {
-            name,
-            header: None,
-            body: Some(body),
-            hint,
-            is_generic: false,
-        };
-        shelf.define(id(index), defined);
-    }
-    shelf
 }
-
-fn written_from<'s, 'a>(shelf: &'s Shelf<'a>, index: usize) -> PackedFunction {
-    let library = Library::new(shelf, Vec::new(), CompilationConfig::default());
-    written_in(&library, index)
 }
-
-fn written_in<'a>(library: &'a Library<'a, 'a>, index: usize) -> PackedFunction {
-    let mut session = Session::new(ItemId::root("app"), library, Policy::new(DEFAULT_FUEL));
-    written(&mut session, index)
 }
-
-fn written(session: &mut Session<'_>, index: usize) -> PackedFunction {
-    match session.function(id(index)) {
-        Ok(mut code) => code.pack(),
-        Err(_idle) => panic!("it is specialized"),
-    }
 }
-
-/// How many calls name a function, and how many go through a pointer.
-fn calls_in(function: &PackedFunction) -> (usize, usize) {
-    let (mut named, mut indirect) = (0usize, 0usize);
-    let mut bodies: Vec<Body<'_>> = vec![function.get().body];
-    while let Some(body) = bodies.pop() {
-        for statement in body {
-            match statement {
-                Statement::Call(_, FunctionRef::Function(..), _) => named = named.wrapping_add(1),
-                Statement::Call(..) => indirect = indirect.wrapping_add(1),
-                Statement::Block(inner) | Statement::Loop(inner) => bodies.push(inner),
-                Statement::Cond(_, on_true, on_false) => {
-                    bodies.push(on_true);
-                    bodies.push(on_false);
-                }
-                _ => {}
-            }
-        }
-    }
-    (named, indirect)
 }
-
-#[test]
-fn a_loop_takes_a_longer_callee_that_is_marked_inline() {
-    let functions = [step(18), loops(1, 0)];
-    assert_eq!(calls_in(&specialized(&functions, Hint::Inline)), (0, 18));
-    assert_eq!(calls_in(&specialized(&functions, Hint::Unmarked)), (1, 0));
 }
-
-fn stores(body: &mut BodyBuf, count: u64) {
-    for value in 0..count {
-        let place = Place {
-            pointer: Copy(0),
-            ty: WORD,
-            projections: List::empty(),
-        };
-        body.push(&Statement::Store(place, Constant(WORD, value)));
-    }
 }
-
-/// It is small until its callee is inlined.
-fn adapter(callee: usize) -> PackedFunction {
-    let mut body = BodyBuf::new();
-    call(&mut body, callee);
-    stores(&mut body, 26);
-    function(&mut body)
 }
-
-#[test]
-fn a_loop_takes_unmarked_callees_if_no_call_is_left() {
-    let mut leaf = BodyBuf::new();
-    stores(&mut leaf, 12);
-    let closed = [function(&mut leaf), adapter(0), adapter(1), loops(1, 2)];
-    assert_eq!(calls_in(&specialized(&closed, Hint::Unmarked)), (0, 0));
-
-    let open = [step(4), adapter(0), adapter(1), loops(1, 2)];
-    assert_eq!(calls_in(&specialized(&open, Hint::Unmarked)), (1, 0));
 }
-
-#[test]
-fn a_black_box_stays_behind_a_call() {
-    let mut body = BodyBuf::new();
-    let operands = [Constant(Ty::Unit, 0)];
-    let hidden = Rvalue::Intrinsic(Intrinsic::BlackBox(Ty::Unit), List::new(&operands));
-    body.push(&Statement::Assign(2, hidden));
-    let functions = [function(&mut body), loops(1, 0)];
-    assert_eq!(calls_in(&specialized(&functions, Hint::Inline)), (1, 0));
 }
-
-/// The first function is in a crate below, which has its code and marks it `inline`. The second calls it.
-fn calls_below(functions: &[PackedFunction; 2]) -> usize {
-    calls_below_as(functions, Hint::Inline)
 }
-
-fn calls_below_as(functions: &[PackedFunction; 2], hint: Hint) -> usize {
-    let name = Name::new("item");
-    let below = shelf_of(&name, functions, 0, hint);
-    let own = shelf_of(&name, functions, 1, hint);
-    calls_between(&own, &below)
 }
-
-fn shelf_of<'a>(
-    name: &'a Name,
-    functions: &'a [PackedFunction; 2],
-    index: usize,
-    hint: Hint,
-) -> Shelf<'a> {
-    let (mut shelf, body) = (Shelf::new(), &functions[index % 2]);
-    let defined = Defined {
-        name,
-        header: Some(body),
-        body: Some(body),
-        hint,
-        is_generic: false,
-    };
-    shelf.define(id(index), defined);
-    shelf
 }
-
-fn calls_between<'s, 'a>(own: &'s Shelf<'a>, below: &'s Shelf<'a>) -> usize {
-    let library = Library::new(own, vec![below], CompilationConfig::default());
-    calls_in(&written_in(&library, 1)).0
 }
-
-fn leaf(count: u64) -> PackedFunction {
-    let mut body = BodyBuf::new();
-    stores(&mut body, count);
-    function(&mut body)
 }
-
-/// It calls the first function once.
-fn caller(count: u64) -> PackedFunction {
-    let mut body = BodyBuf::new();
-    call(&mut body, 0);
-    stores(&mut body, count);
-    function(&mut body)
 }
-
-#[test]
-fn a_long_caller_takes_only_a_tiny_function_of_a_library() {
-    assert_eq!(calls_below(&[leaf(4), caller(100)]), 0);
-    assert_eq!(calls_below(&[leaf(15), caller(100)]), 1);
-    let own = specialized(&[leaf(15), caller(100)], Hint::Inline);
-    assert_eq!(calls_in(&own), (0, 0));
 }
-
-#[test]
-fn a_loop_or_a_short_caller_takes_a_longer_one() {
-    assert_eq!(calls_below(&[leaf(15), loops(1, 0)]), 0);
-    assert_eq!(calls_below(&[leaf(15), caller(4)]), 0);
 }
-
-#[test]
-fn any_caller_takes_a_callee_that_insists() {
-    let functions = [leaf(100), caller(100)];
-    assert_eq!(calls_in(&specialized(&functions, Hint::Always)), (0, 0));
-    assert_eq!(calls_in(&specialized(&functions, Hint::Inline)), (1, 0));
 }
-
-#[test]
-fn a_function_of_a_library_that_insists_may_be_longer() {
-    assert_eq!(calls_below_as(&[leaf(15), caller(100)], Hint::Always), 0);
-    assert_eq!(calls_below_as(&[leaf(40), caller(100)], Hint::Always), 1);
 }
+};

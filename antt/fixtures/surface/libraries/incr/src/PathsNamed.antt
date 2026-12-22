@@ -1,15 +1,15 @@
--- expect: accept
+
+
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Module PathsNamed: has no `use` line. It names three modules by their whole paths alone. Whether it MAY name the lower
--- two hangs on the `pub` of the `mod` lines below Paths. When one of those loses its `pub`, the items that this file names have not changed.
--- Its name sorts AFTER the modules that it names; NamesByPath is the same text under a name that sorts before them. The order matters: the
+-- expect: accept
 -- fault showed only in a reader whose name sorts after.
-abbrev upper : Type 1
-upper = incr.Paths.top
-
+-- Its name sorts AFTER the modules that it names; NamesByPath is the same text under a name that sorts before them. The order matters: the
+-- Module PathsNamed: has no `use` line. It names three modules by their whole paths alone. Whether it MAY name the lower
+-- SPDX-License-Identifier: Apache-2.0
+-- two hangs on the `pub` of the `mod` lines below Paths. When one of those loses its `pub`, the items that this file names have not changed.
 abbrev one-down : Type 1
-one-down = incr.Paths.Inner.x
-
 abbrev two-down : Type 1
+abbrev upper : Type 1
+one-down = incr.Paths.Inner.x
 two-down = incr.Paths.Inner.Deep.y
+upper = incr.Paths.top

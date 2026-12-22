@@ -1,8 +1,38 @@
+
+
+
+
+            ap (λ found. bind found next_operation) has_s
+            ∙ same_operation (secrets id) t s operation it.aligned calls is
+        found_below ss id (omega only (index_in_bounds ts id t has_t, matched.same_count)) in
+        | inl it ↦
+        | inr never ↦ absurd (false≢true (sym awake ∙ never.0))
+      (operation : Builtin)
+      ]
+      absurd (false≢true (ap calls_platform (some-injective (reserve room) operation is) ∙ calls))
+      ap next_operation (sym same) ∙ is
+      elim (matched.paired id t s has_t has_s) [
+      let (s, has_s) =
+      let (t, has_t, is) = next_thread _ operation is_next in
+      {e : ℕ → ℕ} {ut us : Usage} {threads : List Thread} {w : World} {b : State} (id : ℕ)
+      → Aligned setting Excused target all t s
+      → calls_platform operation ≡ true
+      → calls_platform operation ≡ true
+      → is_asleep w id ≡ false
+      → IsNext (running threads w) id operation
+      → IsNext b id operation
+      → next_operation s ≡ some operation
+      → next_operation t ≡ some operation
+      → Similar setting Excused target IsAsleep e ut us (running threads w) b
+  is_next_too id operation (both_running ts ss _ _ _ _ secrets matched _ _) awake calls is_next =
+  pub is_next_too :
+  same_operation : (all : Secrets) (t s : Thread) (operation : Builtin)
+  same_operation _ (at_node (op (inl (reserve room)) _) _) _ operation _ calls is =
+  same_operation _ (at_node (op (inl _) _) _) _ _ (_, _, same, _, _) _ is =
+  same_operation _ _ _ operation _ _ never = absurd (none-ne-some operation never)
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- If an awake thread of the target is about to call the platform, so is the source's.
-
+-- SPDX-License-Identifier: Apache-2.0
 from Prim.Native.Nat use ℕ
 from RattleBehavior.Behavior use next_operation
 from RattleBehavior.Budget use Usage
@@ -26,34 +56,4 @@ from std.List use List
 from std.Logic use inl, inr
 from std.Option use none-ne-some, some, some-injective
 from std.Path use ap, sym, ◌∙◌, ◌≡◌
-
 mod _ (setting : ProgramSetting) (Excused : Type 0) (target : Program) where
-  same_operation : (all : Secrets) (t s : Thread) (operation : Builtin)
-      → Aligned setting Excused target all t s
-      → calls_platform operation ≡ true
-      → next_operation t ≡ some operation
-      → next_operation s ≡ some operation
-  same_operation _ (at_node (op (inl (reserve room)) _) _) _ operation _ calls is =
-      absurd (false≢true (ap calls_platform (some-injective (reserve room) operation is) ∙ calls))
-  same_operation _ (at_node (op (inl _) _) _) _ _ (_, _, same, _, _) _ is =
-      ap next_operation (sym same) ∙ is
-  same_operation _ _ _ operation _ _ never = absurd (none-ne-some operation never)
-
-  pub is_next_too :
-      {e : ℕ → ℕ} {ut us : Usage} {threads : List Thread} {w : World} {b : State} (id : ℕ)
-      (operation : Builtin)
-      → Similar setting Excused target IsAsleep e ut us (running threads w) b
-      → is_asleep w id ≡ false
-      → calls_platform operation ≡ true
-      → IsNext (running threads w) id operation
-      → IsNext b id operation
-  is_next_too id operation (both_running ts ss _ _ _ _ secrets matched _ _) awake calls is_next =
-      let (t, has_t, is) = next_thread _ operation is_next in
-      let (s, has_s) =
-        found_below ss id (omega only (index_in_bounds ts id t has_t, matched.same_count)) in
-      elim (matched.paired id t s has_t has_s) [
-        | inl it ↦
-            ap (λ found. bind found next_operation) has_s
-            ∙ same_operation (secrets id) t s operation it.aligned calls is
-        | inr never ↦ absurd (false≢true (sym awake ∙ never.0))
-      ]

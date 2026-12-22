@@ -1,41 +1,41 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- The match on `e1 p` states an index equation, so `n`, which the index names, is a parameter of the hypothesis that the call supplies. The call has
--- a bare blank for the whole argument `wn n`, and later text decides it as `wn (suc (suc k))`. `n` has no default: it is not the clause's `suc k`.
--- antt refuses it (NotStructural).
-data ZZ0 : Type 0 where
-  zz0c : ZZ0
-  zz1c : ZZ0
 
-zzdd : ZZ0 → ZZ0
-zzdd x = x
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-abbrev pz : ℕ → ℕ
-pz zero = zero
-pz (suc n) = zero
 
-data T5 : ℕ → Type 0 where
+
+
+
+
+
   e0 : {b : ℕ} → T5 b
   e1 : {b : ℕ} → T5 b → T5 b
-
-data Wn : Type 0 where
+  suc : ℕ → ℕ
   wn : ℕ → Wn
-
-abbrev fld : Wn → ℕ
-fld (wn n) = n
-
-data ZZJ {ℓ} {A : Type ℓ} (a : A) : A → Type ℓ where
+  zero : ℕ
+  zz0c : ZZ0
+  zz1c : ZZ0
   zzjr : ZZJ a a
-
-abbrev zzsame {ℓ κ} : {A : Type ℓ} {B : Type κ} → (b x : B) → A → ZZJ b x → A
-zzsame b x r p = r
-
+-- a bare blank for the whole argument `wn n`, and later text decides it as `wn (suc (suc k))`. `n` has no default: it is not the clause's `suc k`.
+-- antt refuses it (NotStructural).
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- The match on `e1 p` states an index equation, so `n`, which the index names, is a parameter of the hypothesis that the call supplies. The call has
 abbrev f : (w : Wn) → T5 (pz (fld w)) → ℕ
+abbrev fld : Wn → ℕ
+abbrev pz : ℕ → ℕ
+abbrev zzsame {ℓ κ} : {A : Type ℓ} {B : Type κ} → (b x : B) → A → ZZJ b x → A
+data T5 : ℕ → Type 0 where
+data Wn : Type 0 where
+data ZZ0 : Type 0 where
+data ZZJ {ℓ} {A : Type ℓ} (a : A) : A → Type ℓ where
+data ℕ : Type 0 where
+f (wn (suc k)) (e1 p) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzb : Wn = _ in zzsame zzb (wn (suc (suc k))) (suc (f zzb p)) zzjr
 f (wn n) e0 = zero
 f (wn zero) (e1 p) = zero
-f (wn (suc k)) (e1 p) = let zz00 : ZZ0 = unfold zzdd in zz0c in let zzb : Wn = _ in zzsame zzb (wn (suc (suc k))) (suc (f zzb p)) zzjr
+fld (wn n) = n
+pz (suc n) = zero
+pz zero = zero
+zzdd : ZZ0 → ZZ0
+zzdd x = x
+zzsame b x r p = r

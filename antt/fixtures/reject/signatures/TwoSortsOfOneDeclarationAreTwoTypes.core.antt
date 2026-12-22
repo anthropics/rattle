@@ -1,12 +1,12 @@
--- expect: reject [TypeMismatch] t
+
+
+  es : Od → Ev
+  ez : Ev
+  os : Ev → Od
 -- Copyright 2026 Anthropic PBC
+-- expect: reject [TypeMismatch] t
 -- SPDX-License-Identifier: Apache-2.0
 -- Two sorts of one mutual declaration are different types.
-
 data Ev | Od : Type 0 where
-  ez : Ev
-  es : Od → Ev
-  os : Ev → Od
-
 t : Ev → Od
 t = λ x. x

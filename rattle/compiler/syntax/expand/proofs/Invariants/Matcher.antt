@@ -1,17 +1,17 @@
+
+
+      HasToken now.arguments.now now.token × All (λ it. IsClaim now.arguments.now it.1) now.claims;
+      HasToken now.arguments.now now.token × All (λ it. IsClaim now.arguments.now it.1) now.claims;
+  loop-claims = λ now.
+  loop-ways = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Matcher {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.expansion.crate.given {𝓁} as goal
-from Rattle.expansion.specs.Arguments use HasToken, IsClaim
-from RattleLemmas.Quantifiers use All
-
 abbrev pub matcher-match_rule : goal.matcher-match_rule-given {0}
+from Prim.Native.Nat use ◌-◌
+from Rattle.expansion.specs.Arguments use HasToken, IsClaim
+from RattleGenerated.Prelude use ThisTarget
+from RattleLemmas.Quantifiers use All
 matcher-match_rule = record {
-  loop-claims = λ now.
-      HasToken now.arguments.now now.token × All (λ it. IsClaim now.arguments.now it.1) now.claims;
-  loop-ways = λ now.
-      HasToken now.arguments.now now.token × All (λ it. IsClaim now.arguments.now it.1) now.claims;
+mod Matcher {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.expansion.crate.given {𝓁} as goal
 }

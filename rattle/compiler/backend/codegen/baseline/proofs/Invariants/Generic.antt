@@ -1,39 +1,39 @@
+
+
+
+            (λ plan. StoreTables plan now.depth (map generic_arg_of now.argument-iterator))
+            λ plan. StoreTables plan now.args.depth (map generic_arg_of now.args.arguments);
+        (last : Codegen)
+        → Emits now.args.self.old last
+        → Emits now.self.old last
+      (plan : Plan)
+      → Agrees plan now.self.now
+      → Each (IsInScope plan) (map generic_arg_of now.args.arguments);
+      → Each (IsInScope plan) (map generic_arg_of now.arguments)
+    emits :
+    near : now.depth ≤ MAX_OFFSET;
+  loop-argument = λ now. record {
+  loop-arguments = λ now.
+  };
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Generic {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Pools
-pub mod Needs
+abbrev pub generic-impl-Codegen-a-expect_terms : goal.generic-impl-Codegen-a-expect_terms-given {0}
+abbrev pub generic-impl-Codegen-a-store_tables : goal.generic-impl-Codegen-a-store_tables-given {0}
 from Prim.Native.Nat use ◌-◌, ◌≤◌
 from Rattle.limits.specs.TheConstants use MAX_OFFSET
 from Rattle.mir.specs.Meaning use generic_arg_of
-use Rattle.x64_backend.crate.given {𝓁} as goal
 from Rattle.x64_backend.specs.Emits use Agrees, Emits
 from Rattle.x64_backend.specs.Frames.Tables use Each, IsInScope
 from Rattle.x64_backend.specs.Types.Codegen use Codegen
 from Rattle.x64_refinement.specs.Internal.Frame use Plan
 from Rattle.x64_refinement.specs.Internal.Generic use StoreTables
+from RattleGenerated.Prelude use ThisTarget
 from std.List use map
-
-abbrev pub generic-impl-Codegen-a-expect_terms : goal.generic-impl-Codegen-a-expect_terms-given {0}
 generic-impl-Codegen-a-expect_terms = record {
-  loop-arguments = λ now.
-      (plan : Plan)
-      → Agrees plan now.self.now
-      → Each (IsInScope plan) (map generic_arg_of now.arguments)
-      → Each (IsInScope plan) (map generic_arg_of now.args.arguments);
-}
-
-abbrev pub generic-impl-Codegen-a-store_tables : goal.generic-impl-Codegen-a-store_tables-given {0}
 generic-impl-Codegen-a-store_tables = record {
-  loop-argument = λ now. record {
-    near : now.depth ≤ MAX_OFFSET;
-    emits :
-        (last : Codegen)
-        → Emits now.self.old last
-            (λ plan. StoreTables plan now.depth (map generic_arg_of now.argument-iterator))
-        → Emits now.args.self.old last
-            λ plan. StoreTables plan now.args.depth (map generic_arg_of now.args.arguments);
-  };
+mod Generic {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Needs
+pub mod Pools
+use Rattle.x64_backend.crate.given {𝓁} as goal
+}
 }

@@ -1,23 +1,23 @@
+
+
+      Grows now.table-initial now.table
+      × (now.extended.implements ≡ now.extended-initial.implements);
+      × (now.extended.self_ty ≡ now.extended-initial.self_ty)
+      × HasIndexed now.table now.extended.witnesses
+  loop-index = λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Item {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Prune
-pub mod Generics
-pub mod Fits
-pub mod Edit
+abbrev pub item-impl-Item-with_witnesses : goal.item-impl-Item-with_witnesses-given {0}
 from Prim.Native.Nat use ◌-◌
+from Rattle.types.specs.Ranges use Grows, HasIndexed
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌≡◌
+item-impl-Item-with_witnesses = record {
+mod Item {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Edit
+pub mod Fits
+pub mod Generics
+pub mod Prune
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.types.crate.given {𝓁} as goal
-from Rattle.types.specs.Ranges use Grows, HasIndexed
-from std.Path use ◌≡◌
-
-abbrev pub item-impl-Item-with_witnesses : goal.item-impl-Item-with_witnesses-given {0}
-item-impl-Item-with_witnesses = record {
-  loop-index = λ now. loops.Counted now.index-iterator-initial now.index-iterator λ index-index.
-      Grows now.table-initial now.table
-      × HasIndexed now.table now.extended.witnesses
-      × (now.extended.self_ty ≡ now.extended-initial.self_ty)
-      × (now.extended.implements ≡ now.extended-initial.implements);
 }

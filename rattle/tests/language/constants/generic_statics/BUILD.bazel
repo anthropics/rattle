@@ -1,18 +1,18 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-# Don't regenerate an output with the compiler that it tests.
-# The logic knows nothing of a static that holds the address of a generic function.
-program_test(
-    name = "generic_statics",
-    srcs = ["main.rt"],
+    # It owes goals, and has no proofs.
     const_eval = True,
+    deps = ["//library/std"],
+    name = "generic_statics",
     optimize_too = True,
     output = "main.stdout",
-    # It owes goals, and has no proofs.
     proved = False,
     root = "main.rt",
-    deps = ["//library/std"],
+    srcs = ["main.rt"],
+# Copyright 2026 Anthropic PBC
+# Don't regenerate an output with the compiler that it tests.
+# SPDX-License-Identifier: Apache-2.0
+# The logic knows nothing of a static that holds the address of a generic function.
 )
+load("//tests:defs.bzl", "program_test")
+program_test(

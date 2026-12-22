@@ -1,98 +1,98 @@
+
+
+
+
+
+
+
+
+
+
+                Head::Scalar(_) | Head::Number(_) | Head::Tuple | Head::Array
+                return false;
+                self.cx.head(part),
+            && !promoted.contains(&index)
+            && !self.is_in_const_block(self.cx.span(array))
+            && self.has_only_numbers(expr)
+            && self.is_plain(array, Computing::Nothing)
+            ) {
+            all.insert(part.0);
+            if !matches!(
+            parts.enter(self.cx.children(part));
+            return false;
+            return;
+            return;
+            self.add_parts(index, &mut all);
+            self.add_parts(index, promoted);
+            self.copy_from_static(array);
+            self.enter_operands(&mut parts, part);
+            self.promote_if_long(index, &mut promoted);
+            }
+        all
+        ensures { Grows self.old.cx self.new.cx }
+        ensures { Grows self.old.cx self.new.cx }
+        ensures { Grows self.old.cx self.new.cx }
+        for index in (0..self.cx.len()).rev() {
+        for index in self.cx.promoted_values() {
+        if index >= self.cx.len() {
+        if index >= self.cx.len() {
+        if self.is_long_array(array)
+        let array = self.cx.nth(index);
+        let ExprKind::Construct(_, elements) = self.cx.kind(expr) else {
+        let mut all = HashSet::new();
+        let mut parts = Preorder::new(self.cx.nth(index));
+        let mut parts = Preorder::new(self.cx.ty(expr));
+        let mut promoted = self.promoted_parts();
+        let place = self.cx.add(self.cx.kind(array), self.cx.ty(array), self.cx.span(array));
+        requires { HasExpr self.now.cx expr }
+        requires { HasExpr self.now.cx expr }
+        requires { HasExpr self.old.cx array }
+        self.cx.fields(elements).len() as u64 >= limits::MIN_COPIED_ELEMENTS
+        self.cx.set_kind(array, ExprKind::Value(place));
+        self.replace_by_static(place);
+        true
+        while let Some(part) = parts.next() {
+        while let Some(part) = parts.next() {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        };
+    /// A proof can read any static of these types.
+    /// An outer array comes after its rows, so this goes backward.
+    /// It stays a value, so that borrowing it mutably borrows a copy.
+    /// What is in a static's value already.
+    fn add_parts(&self, index: u32, all: &mut HashSet<u32>) {
+    fn copy_from_static(&mut self, array: Expr)
+    fn has_only_numbers(&self, expr: Expr) -> bool
+    fn is_long_array(&self, expr: Expr) -> bool
+    fn promote_if_long(&mut self, index: u32, promoted: &mut HashSet<u32>)
+    fn promoted_parts(&self) -> HashSet<u32> {
+    pub(crate) fn promote_long_arrays(&mut self)
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Copies a long array of numbers from a static, in place of a store for each element.
-
 ghost { from Rattle.typeck.specs.Ids use Grows, HasExpr };
-
+impl Checker<'_> {
 use crate::checker::Checker;
 use crate::{Computing, Expr, ExprKind};
 use std::collections::HashSet;
 use types::Head;
 use walk::Preorder;
-
-impl Checker<'_> {
-    /// An outer array comes after its rows, so this goes backward.
-    pub(crate) fn promote_long_arrays(&mut self)
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        let mut promoted = self.promoted_parts();
-        for index in (0..self.cx.len()).rev() {
-            self.promote_if_long(index, &mut promoted);
-        }
-    }
-
-    fn promote_if_long(&mut self, index: u32, promoted: &mut HashSet<u32>)
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        if index >= self.cx.len() {
-            return;
-        }
-        let array = self.cx.nth(index);
-        if self.is_long_array(array)
-            && !promoted.contains(&index)
-            && !self.is_in_const_block(self.cx.span(array))
-            && self.is_plain(array, Computing::Nothing)
-        {
-            self.add_parts(index, promoted);
-            self.copy_from_static(array);
-        }
-    }
-
-    /// A proof can read any static of these types.
-    fn is_long_array(&self, expr: Expr) -> bool
-        requires { HasExpr self.now.cx expr }
-    {
-        let ExprKind::Construct(_, elements) = self.cx.kind(expr) else {
-            return false;
-        };
-        self.cx.fields(elements).len() as u64 >= limits::MIN_COPIED_ELEMENTS
-            && self.has_only_numbers(expr)
-    }
-
-    fn has_only_numbers(&self, expr: Expr) -> bool
-        requires { HasExpr self.now.cx expr }
-    {
-        let mut parts = Preorder::new(self.cx.ty(expr));
-        while let Some(part) = parts.next() {
-            if !matches!(
-                self.cx.head(part),
-                Head::Scalar(_) | Head::Number(_) | Head::Tuple | Head::Array
-            ) {
-                return false;
-            }
-            parts.enter(self.cx.children(part));
-        }
-        true
-    }
-
-    /// It stays a value, so that borrowing it mutably borrows a copy.
-    fn copy_from_static(&mut self, array: Expr)
-        requires { HasExpr self.old.cx array }
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        let place = self.cx.add(self.cx.kind(array), self.cx.ty(array), self.cx.span(array));
-        self.replace_by_static(place);
-        self.cx.set_kind(array, ExprKind::Value(place));
-    }
-
-    /// What is in a static's value already.
-    fn promoted_parts(&self) -> HashSet<u32> {
-        let mut all = HashSet::new();
-        for index in self.cx.promoted_values() {
-            self.add_parts(index, &mut all);
-        }
-        all
-    }
-
-    fn add_parts(&self, index: u32, all: &mut HashSet<u32>) {
-        if index >= self.cx.len() {
-            return;
-        }
-        let mut parts = Preorder::new(self.cx.nth(index));
-        while let Some(part) = parts.next() {
-            all.insert(part.0);
-            self.enter_operands(&mut parts, part);
-        }
-    }
 }

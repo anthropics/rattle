@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `TypeMismatch`, codes from `m` to `n`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/type_mismatch.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `match-constructor-pattern-at-a-decided-value` | `MatchConstructorPatternAtADecidedValue` | A constructor pattern stands where the match's equations have decided a value that has no constructor at its head (the matches specification, 4.7, 12.5). `slot`: the value that the equations have decided, with its type. | `of: Box<Of>`; `slot: Box<Valued>` |
 | `match-pattern-at-a-dimension` | `MatchPatternAtADimension` | A constructor pattern or a tuple pattern stands at a dimension, which a pattern binds and does not match (the matches specification, 15.5). `entry`: the dimension at which the pattern stands. | `of: Box<Of>`; `entry: Box<Entry>` |
 | `missing-field` | `MissingField` | A record value at a record type with no name lacks a field: `field` is the first, `fields` are all that the type has. | `field: NamedItem`; `of: ShownTerm`; `fields: Vec<NamedItem>`; `reason: Reason` |
@@ -25,8 +23,10 @@ Declared in `crates/antt-elab/src/matter/type_mismatch.rs`. What the columns are
 | `names-no-implicit-field` | `NamesNoImplicitField` | A constructor is given `{x = …}` where its next field is explicit, or after its last field. `a_parameter`: its data type has a parameter of that name. | `written: NamedItem`; `a_parameter: bool` |
 | `no-implicit-argument-of-that-name` | `NoImplicitArgumentOfThatName` | An argument `{x = e}` is given where what is applied takes no implicit argument of that name at that point. `the_block_gives_it`: the call has a parameter of that name, of a `mod _` block around it, as an argument already. `names_a_field`: what is applied is the value of a record that has a field of that name. `expected`: the implicit arguments that can be given at that point. | `given: NamedItem`; `the_block_gives_it: bool`; `names_a_field: bool`; `expected: Vec<NamedItem>` |
 | `not-a-cofibration-variable` | `NotACofibrationVariable` | A name stands in a cofibration, and is no variable that the kernel's context has there. | none |
-| `not-a-field` | `NotAField` | A record value at a record type with no name gives a field that is none of the type's `fields`. (At a declared record: `Finding::NotAFieldOfTheRecord`.) | `label: NamedItem`; `of: ShownTerm`; `fields: Vec<NamedItem>`; `reason: Reason` |
 | `not-a-field-of-the-record` | `NotAFieldOfTheRecord` | A record value at a declared record gives a field that the record has not. `fields`: the record's fields, and in an update those behind the fields that it opens. `further_in`: the fields that lead to the nearest record further in that has the label, the outermost first; empty if none is found. `an_update`: the value is an update, `record r { … }`, whose labels may be dotted. | `label: NamedItem`; `record: Box<NamedItem>`; `fields: Vec<NamedItem>`; `further_in: Vec<NamedItem>`; `an_update: bool` |
+| `not-a-field` | `NotAField` | A record value at a record type with no name gives a field that is none of the type's `fields`. (At a declared record: `Finding::NotAFieldOfTheRecord`.) | `label: NamedItem`; `of: ShownTerm`; `fields: Vec<NamedItem>`; `reason: Reason` |
 | `not-a-literal-of-the-extension` | `NotALiteralOfTheExtension` | A numeral is checked against a native extension's type, and the extension does not read it. | `extension: NamedItem`; `digits: Quoted` |
 | `not-an-interval-variable` | `NotAnIntervalVariable` | A name stands where a dimension is read, and is no variable that the kernel's context has there. | none |
 | `numeral-has-no-meaning` | `NumeralHasNoMeaning` | A numeral is checked against a type that gives numerals no meaning. | `digits: Quoted`; `expected: ShownTerm`; `reason: Reason` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

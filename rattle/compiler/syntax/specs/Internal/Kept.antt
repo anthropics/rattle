@@ -1,7 +1,13 @@
+
+
+    (node : SubtreeView)
+    → can_play node (Role.of Sort.item) ≡ true
+    → node.index ≡ index
+    → node.tree.now ≡ tree
+-- An item that is named by its tree and its place there.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- An item that is named by its tree and its place there.
+abbrev pub IsItemAt : TreeView → (index : ℕ) → Type 0
 from Prim.Native.Nat use ℕ
 from Rattle.syntax.specs.Ast use Sort
 from Rattle.syntax.specs.Internal.Subtree use can_play
@@ -10,10 +16,4 @@ from Rattle.syntax.types use view-Subtree as SubtreeView, view-tree-Tree as Tree
 from RattleLemmas.Proofs.Rules use props
 from std.Bool use true
 from std.Path use ◌≡◌
-
-abbrev pub IsItemAt : TreeView → (index : ℕ) → Type 0
 IsItemAt tree index =
-    (node : SubtreeView)
-    → node.tree.now ≡ tree
-    → node.index ≡ index
-    → can_play node (Role.of Sort.item) ≡ true

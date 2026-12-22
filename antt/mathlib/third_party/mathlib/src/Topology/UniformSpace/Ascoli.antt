@@ -1,836 +1,836 @@
--- Copyright (c) 2022 Anatole Dedecker. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Anatole Dedecker
--- Modified by Anthropic, 2026-12-13
---
--- # Ascoli Theorem
---
--- In this file, we prove the general **Arzela-Ascoli theorem**, and various related statements
--- about the topology of equicontinuous subsets of `X →ᵤ⟨ 𝔖 ⟩ α`, where `X` is a topological space,
--- `𝔖` is a family of compact subsets of `X`, and `α` is a uniform space.
---
--- ## Main statements
---
--- * If `X` is a compact space, then the uniform structures of uniform convergence and pointwise
---   convergence coincide on equicontinuous subsets. This is the key fact that makes equicontinuity
---   important in functional analysis. We state various versions of it:
---   - as an equality of `UniformSpace`s: `Equicontinuous.comap-UniformFun-eq`
---   - in terms of `IsUniformInducing`: `Equicontinuous.IsUniformInducing-UniformFun_iff_pi`
---   - in terms of `IsInducing`: `Equicontinuous.IsInducing-UniformFun_iff_pi`
---   - in terms of convergence along a filter: `Equicontinuous.Tendsto-UniformFun_iff_pi`
--- * As a consequence, if `𝔖` is a family of compact subsets of `X`, then the uniform structures of
---   uniform convergence on `𝔖` and pointwise convergence on `⋃₀ 𝔖` coincide on equicontinuous
---   subsets. Again, we prove multiple variations:
---   - as an equality of `UniformSpace`s: `EquicontinuousOn.comap-UniformOnFun-eq`
---   - in terms of `IsUniformInducing`: `EquicontinuousOn.IsUniformInducing-UniformOnFun_iff_pi'`
---   - in terms of `IsInducing`: `EquicontinuousOn.IsInducing-UniformOnFun_iff_pi'`
---   - in terms of convergence along a filter: `EquicontinuousOn.Tendsto-UniformOnFun_iff_pi'`
--- * The **Arzela-Ascoli theorem** follows from the previous fact and Tykhonov's theorem.
---
--- ## Implementation details
---
--- * The statements in this file may be a bit daunting because we prove everything for families and
---   embeddings instead of subspaces with the subspace topology. This is done because, in practice,
---   one would rarely work with `X →ᵤ⟨ 𝔖 ⟩ α` directly, so we need to provide API for bringing back
---   the statements to various other types, such as `X →ᶜ Y` or `E →L⟨ 𝕜 ⟩ F`. To counteract this,
---   all statements (as well as most proofs!) are documented quite thoroughly.
---
--- * A lot of statements assume `(K : _) → K ∈ 𝔖 → EquicontinuousOn F K` instead of the more natural
---   `EquicontinuousOn F (⋃₀ 𝔖)`. This is in order to keep the most generality, as the first
---   statement is strictly weaker.
---
--- * In Bourbaki, the usual Arzela-Ascoli compactness theorem follows from a similar total
---   boundedness result. Here we go directly for the compactness result, which is the most useful in
---   practice.
---
--- ## References
---
--- * [N. Bourbaki, *General Topology, Chapter X*][bourbaki1966]
---
--- ## Tags
---
--- equicontinuity, uniform convergence, ascoli
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                              (dec ((simp Set.mem-i_inter₂ at hij) a ha)))
+                                              (SetRel.symm V ⦃symmR = Vs⦄ (dec (hax ⬝ i)))
+                                            (dec (hax ⬝ j))))) in
+                                            (SetRel.prod_mk-mem-comp {b = F i a}
+                                          (SetRel.prod_mk-mem-comp {b = F j a}
+                                        (subst (λ s. x ∈ s) (sym Ac) (Set.mem-univ x)))
+                                        Set.Subset.unfold hVU (F i x, F j x)
+                                      (Set.mem-i_union₂.0
+                                      λ a ha hax.
+                                    obtain₂
+                                  in_all λ x.
+                                Set.Subset.fold λ (i, j) hij. dec (
+                                λ x _. Filter.mem-i_inf_of_mem x (Filter.preimage-mem-comap hV))
+                                ⊆ Prod.map F F ⁻¹' UniformFun.gen X α U =
+                              ((Finset.i_inter-mem_sets {f = L} A).1
+                              dec (
+                              this))))
+                            (λ x. set_of λ y. ∀ᵖ λ i. （ F i x ， F i y ） ∈ᵖ V)
+                            Filter.mem_of_superset {f = L}
+                            let this : ⋂∈ A (λ a. set_of λ ij. （ F ij.0 a ， F ij.1 a ） ∈ᵖ V)
+                            λ x. dec (EquicontinuousAt.unfold (F_eqcont ⬝ x) V hV))
+                          (CompactSpace.elim_nhds_subcover
+                          λ A Ac.
+                        ClusterPt z (𝓟 (Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)))
+                        obtain
+                        → z ∈ Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F))
+                      (λ z.
+                      (⟦ UniformFun.of_fun {α = ↥ K} {β = α} ⟧ ∘ Set.dom_restrict K ∘ F)
+                      (𝓝 ⟦ UniformFun.of_fun {α = ↥ K} {β = α} ⟧ (Set.dom_restrict K f)))
+                      ContinuousMap.IsUniformEmbedding-to_uniform_on_fun_is_compact))
+                      e (mainstep f) hg
+                      λ V (hV, (Vs, hVU)).
+                      ℱ
+                    (Equiv.subtype_univ_equiv (Set.eq-univ_iff_forall.0 𝔖_covers))))))
+                    (Filter.HasBasis.comap (Prod.map F F) (UniformFun.HasBasis-uniformity X α))).1
+                    (UniformSpace.via_uniform_fun (UniformFun.uniform_space (↥ K) α)) =
+                    (∥∥₁_map (rw (← e) at hy) λ (U, (a, b)). (U, (a, (k U.to_filter x).0 b))))))
+                    IsUniformEmbedding.to_is_uniform_inducing
+                    let e : Set.dom_restrict (⋃₀ 𝔖) f ≡ g = hf in
+                    obtain (comp-comp_symm_mem-uniformity_sets {s = U} (dec hU))
+                    subst
+                    λ x. Set.mem-s_union_of_mem (Set.mem-singleton x) IsCompact.singleton)
+                    ⦃uβ = Pi.uniform_space λ x. α⦄ UniformFun.UniformContinuous-to_fun)
+                  ((Tendsto-UniformOnFun_iff_pi' F_eqcont U.to_filter f).1 hU.1)
+                  (cl F).0 hF x
+                  (Eventually.of_forall Set.mem-range_self))
+                  (Filter.map (Set.dom_restrict (⋃₀ 𝔖) ∘ F) ⊤) =
+                  (IsInducing.comp (Homeomorph.is_inducing s) H),
+                  (IsUniformInducing.comp (UniformEquiv.is_uniform_inducing s) H),
+                  (IsUniformInducing.is_inducing (
+                  (Set.eq-univ_iff_forall.1
+                  (UniformContinuous.continuous ⦃uα = UniformFun.uniform_space X α⦄
+                  (y : Y)
+                  (λ _ h. h) λ K _. Equicontinuous.equicontinuous_on hS2 K).0
+                  (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ f))
+                  (⟦ UniformFun.of_fun {α = ↥ K} {β = α} ⟧ ∘ Set.dom_restrict K ∘ F)
+                  (𝓝 ⟦ UniformFun.of_fun {α = ↥ K} {β = α} ⟧ (Set.dom_restrict K f))
+                  Homeomorph.pi_congr_left {Y = λ _. α}
+                  IsInducing.subtype_val))))))
+                  Pi.induced-dom_restrict-s_union {A = λ _. α} 𝔖)
+                  UniformSpace.comap (Set.dom_restrict K)
+                  λ f hf.
+                  λ U hU.
+                  ℱ
+                  → (∃ λ (U : Ultrafilter ι). U.to_filter ≤ ⊤ × Tendsto g U.to_filter (𝓝 y))
+                  → K ∈ 𝔖
+                  → Tendsto
+                  → y ∈ Set.range g)
+                  ⦃ssα = Subsingleton.intro' λ a b. fun_ext λ x. absurd (ie.false' (a x))⦄⦄
+                ((Equicontinuous.restrict_iff F).1 (F_eqcont K hK)) ℱ _
+                ((Injective.mem-Set-image (Equiv.injective φ)).1 (
+                (cl _).0 hG (⟦ φ ⟧ x) (∥∥₁_map hx λ (U, (a, b)). (U, (a, (k U.to_filter x).1 b))))),
+                (Continuous.tendsto ⦃tX = _⦄ ⦃tY = _⦄
+                (EquicontinuousOn.IsClosed-range-pi_of_UniformOnFun' 𝔖_compact F_eqcont F_cl)
+                (Filter.HasBasis.ge_iff {l = L}
+                (IsInducing.comp
+                (Set.dom_restrict K ∘ F)
+                (Set.dom_restrict K ∘ F)
+                (Set.eq-univ_iff_forall.0 𝔖_covers)))) in
+                (Set.eq-univ_iff_forall.0 𝔖_covers)))) in
+                (Set.mem-range_self i)
+                (Set.range-subset_iff.1 λ i. dec (in_all₂ λ x _. c x ⬝₁ ⬝ i)))))
+                (simp (nhds-i_inf, Tendsto.i_inf, nhds-induced, Tendsto.comap_iff) Iff.rfl)
+                (UniformSpace.via_uniform_fun (UniformFun.uniform_space (↥ K) α))
+                (UniformSpace.via_uniform_fun (UniformFun.uniform_space (↥ K) α))
+                (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
+                (𝓝 ⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ f)
+                _)
+                H,
+                IsClosed.mem_of_Tendsto ⦃neb = Ultrafilter.ne_bot U⦄ H
+                obtain (Surjective.unfold (Injective.Surjective-comp_right Subtype.coe-Injective) g)
+                rw Filter.map-top h in
+                simp (← Filter.map-top g, ← MapClusterPt.def, MapClusterPt.iff_Ultrafilter) Iff.rfl)
+                subst IsInducing (fun_ext λ i. Homeomorph.apply_symm_apply s (F i))
+                subst IsUniformInducing (fun_ext λ i. UniformEquiv.apply_symm_apply s (F i))
+                unfold DFunLike.coe UniformOnFun.of_fun UniformOnFun.to_fun in Iff.rfl)
+                λ _. cα⦄,
+                λ K. UniformSpace.comap-i_inf ∙ i_inf_congr λ hK. sym UniformSpace.comap-comap
+                λ K. UniformSpace.comap-i_inf ∙ i_inf_congr λ hK. sym UniformSpace.comap-comap
+                λ x hx. Set.mem-range_self (x, Set.Subset.unfold subset-closure x hx)) in
+                ℱ
+                ↔ Tendsto (Set.dom_restrict K ∘ F) ℱ (𝓝 Set.dom_restrict K f)
+                ∈ Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
+                ≡ ⨅∈ 𝔖 λ K.
+                ⦃cptX = IsCompact.iff_CompactSpace.0 (𝔖_compact K hK)⦄
+                ⦃dtα = Subsingleton.discrete_topology
+              ((Equicontinuous.restrict_iff F).1 (F_eqcont K hK))
+              ((EquicontinuousOn.IsInducing-UniformOnFun_iff_pi' 𝔖_compact F_eqcont).0 F_ind)).1
+              (EquicontinuousOn.IsInducing-UniformOnFun_iff_pi
+              (rw (nhds-induced (λ (s : ↥ S). s.0) p) (Filter.map-le_iff_le-comap.0 (rw e H))) in
+              (simp Filter.comap-comap (
+              (UniformOnFun.UniformContinuous-eval_of_mem α 𝔖 hx hK))
+              (UniformSpace.via_uniform_on_fun_to_fun (UniformOnFun.uniform_space X α 𝔖))
+              (λ h K hK. (A K hK).1 (h K hK), λ h K hK. (A K hK).0 (h K hK))))
+              (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ ∘ F)
+              (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
+              (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
+              (𝓝 (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ f))
+              (𝓝 (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ f))
+              (𝓝 (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ f))
+              Equicontinuous.Tendsto-UniformFun_iff_pi
+              Iff.trans IsClosed.iff_ClusterPt (
+              IsClosed.discrete
+              IsClosed.iff_ClusterPt.1 λ g hg.
+              IsCompact.of_IsClosed-subset (IsCompact.univ-pi λ x. c x ⬝₀)
+              IsInducing.comp (Homeomorph.is_inducing (Homeomorph.symm s)))
+              IsInducing.Tendsto-nhds_iff (Homeomorph.is_inducing (Homeomorph.symm (
+              IsUniformInducing.comp (UniformEquiv.is_uniform_inducing (UniformEquiv.symm s)))
+              let e : F i ≡ f = unfold DFunLike.coe UniformOnFun.of_fun in hi in
+              let h' : ClusterPt (Set.dom_restrict (⋃₀ 𝔖) f)
+              let instance j = ne in
+              obtain (MapClusterPt.iff_Ultrafilter.0 (MapClusterPt.def.1 h')) λ U hU. finish f (
+              refl in
+              rw (← e, rc)
+              rw (← nhds-induced (Set.dom_restrict (⋃₀ 𝔖)) f,
+              rw rc at (
+              Set.Subset.fold
+              simp (nhds-i_inf, Tendsto.i_inf, nhds-induced, Tendsto.comap_iff)
+              subst (λ z. Set.dom_restrict (⋃₀ 𝔖) z ∈ Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)) e
+              Tendsto
+              Tendsto F ℱ (Filter.comap (Set.dom_restrict (⋃₀ 𝔖)) (𝓝 Set.dom_restrict (⋃₀ 𝔖) f))
+              Tendsto.comp
+              unfold DFunLike.coe Set UniformFun.of_fun UniformOnFun.of_fun UniformOnFun.to_fun in
+              unfold DFunLike.coe UniformFun.of_fun UniformFun.to_fun in
+              unfold Set in (IsInducing.iff ⦃cY = UniformOnFun.coded {x = 𝔖}⦄ ⦃tY = _⦄ _).0 h ∙ e,
+              unfold Set in (IsInducing.iff ⦃cY = Π_coded⦄ ⦃tY = _⦄ _).0 h ∙ sym e)
+              UniformSpace.comap
+              {S = 𝔖}).1
+              λ (Q, hQ). (Q, (hQ.0, λ i. cpc K hK x hx Q hQ ⬝ i.0 ⬝ i.1)))
+              ℱ
+              ℱ
+              ℱ
+              → ClusterPt (Set.dom_restrict (⋃₀ 𝔖) f) (𝓟 (Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)))
+              → IsClosed (Set.range g) ↔ (
+              → K ∈ 𝔖
+              → Set.dom_restrict (⋃₀ 𝔖) f ∈ Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)
+              → Set.dom_restrict (⋃₀ 𝔖) f ∈ Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)
+              → Tendsto
+              → ⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ f
+              ↔ ((K : Set X)
+              ↔ ((K : Set X) → K ∈ 𝔖 → Tendsto (Set.dom_restrict K ∘ F) ℱ (𝓝 Set.dom_restrict K f))
+              ≡ UniformSpace.comap (Set.dom_restrict K ∘ F) (Pi.uniform_space λ _. α)
+              ⦃cptX = IsCompact.iff_CompactSpace.0 (𝔖_compact K hK)⦄
+              ⦃cβ = Π_coded' (↥ (⋃₀ 𝔖)) (λ _. α) (Subtype.coded {p = Membership.memᵖ (⋃₀ 𝔖)})
+            ((IsInducing.of_comp_iff IsInducing.subtype_val).0 (
+            ((λ (a : (X → α) × (X → α)). （ a.0 i ， a.1 i ）) ∘ λ (p : ι × ι). （ F p.0 ， F p.1 ）)
+            (comap-UniformOnFun-eq 𝔖_compact F_eqcont) in
+            (dec (enc F_pointwiseCompact)) in
+            (dec UniformFun.UniformContinuous-to_fun))
+            (Equiv.Set.image DFunLike.coe S ContinuousMap.fun_like.coe_injective')
+            (IsClosed.IsClosedEmbedding-subtype_val IsClosed.closure))
+            (IsClosed.preimage (cnt K hK x hx) (IsCompact.is_closed hQ.0))
+            (IsClosedEmbedding.continuous ⦃cY = UniformOnFun.coded {x = 𝔖}⦄ ⦃tY = _⦄ F_clemb)
+            (IsInducing.iff ⦃cY = UniformOnFun.coded {x = 𝔖}⦄ ⦃tY = _⦄ _).1
+            (IsInducing.iff ⦃cY = Π_coded⦄ ⦃tY = _⦄ _).1
+            (rw (← e) (Tendsto.map'_iff.1 ((IsInducing.Tendsto-nhds_iff ind).0 H')))
+            (rw Set.image-univ (
+            (UniformContinuous.continuous ⦃cα = UniformOnFun.coded {x = 𝔖}⦄ ⦃uα = _⦄
+            (UniformSpace.via_uniform_fun (UniformFun.uniform_space X α)) (Pi.uniform_space λ _. α)
+            (UniformSpace.via_uniform_on_fun_to_fun (UniformOnFun.uniform_space X α 𝔖))
+            (λ H.
+            (λ H.
+            (λ ie.
+            (𝓤 α) in
+            ap (UniformSpace.comap F) E
+            back ne)
+            Equicontinuous.comap-UniformFun-eq
+            EquicontinuousOn.closure' (s_eqcont K hK) (Continuous.pi λ p. cnt K hK p.0 (dec p.1)))
+            Filter.mem_of_superset Filter.range-mem-map (
+            Iff.rfl
+            Iff.trans (Iff.trans (Iff.symm Tendsto.comap_iff) R)
+            IsUniformInducing.iff_UniformSpace
+            let E : UniformSpace.via_uniform_on_fun_to_fun (UniformOnFun.uniform_space X α 𝔖)
+            mem-closure_of_Tendsto ⦃neb = ne⦄ H (Eventually.of_forall Set.mem-range_self) in
+            rw (Pi.uniformity λ _. α, Filter.comap-i_inf)
+            Tendsto.id'.1
+            UniformSpace.comap (Set.dom_restrict (⋃₀ 𝔖) ∘ F) (Pi.uniform_space λ _. α)
+            UniformSpace.comap F
+            UniformSpace.comap-comap
+            λ hF. (cl _).1 λ y hy. obtain (Surjective.unfold (Equiv.surjective φ) y) λ x e.
+            λ ne.
+            ← comap-UniformOnFun-eq 𝔖_compact F_eqcont)
+            → UniformSpace.comap
+            ↔ Tendsto (Set.dom_restrict (⋃₀ 𝔖) ∘ F) ℱ (𝓝 (Set.dom_restrict (⋃₀ 𝔖) f))
+            ↔ Tendsto F ℱ (𝓝 f)
+            ∙ ap (UniformSpace.comap F) (Pi.uniform_space-comap-restrict-s_union (λ _. α) 𝔖)
+            ∙ i_inf_congr
+            ∙ i_inf_congr
+            ∙ UniformSpace.comap-i_inf
+            ∙ UniformSpace.comap-i_inf
+            ∥∥₁_map (s_pointwise_compact K hK x hx)
+            ≡ ⨅∈ 𝔖 λ K.
+            ≡ ⨅∈ 𝔖 λ K. UniformSpace.comap (Set.dom_restrict K ∘ F) (Pi.uniform_space λ _. α)
+          (dec (
+          (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+          (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K) (ℱ : Filter ι) (f : X → α)
+          (forall_s_union {p = λ x. El (∃ᵖ λ (Q : Set α). IsCompactᵖ Q ∧ᵖ ∀ᵖ λ (i : ι). F i x ∈ᵖ Q)}
+          (H : IsClosed (Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)))
+          (Iff.symm (IsInducing.iff ⦃tY = _⦄ _)))
+          (IsClosed-range-UniformOnFun_iff_pi 𝔖_covers F_eqcont).0 h
+          (IsClosedEmbedding.comp ⦃cZ = UniformOnFun.coded {x = 𝔖}⦄ ⦃tZ = _⦄ F_clemb
+          (IsClosedEmbedding.IsClosed-range F_clemb) F_eqcont F_pointwiseCompact
+          (IsInducing.IsCompact-iff
+          (Monotone.unfold UniformSpace.comap_mono
+          (Tendsto.map'_iff {f = ⟦ UniformFun.of_fun {α = X} {β = α} ⟧}).0
+          (λ H.
+          (λ hG. (cl F).1 λ x hx. (Injective.mem-Set-image (Equiv.injective φ)).0 (
+          (λ K hK.
+          (ℱ : Filter ι) (f : X → α)
+          (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ ∘ F)
+          (𝓝 (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ f))
+          (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ) (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+          (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ) (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+          (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ) (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+          A : (K : Set X)
+          A K hK =
+          ap (λ (u' : UniformSpace ι). u'.to_topological_space)
+          cl : {Y : Type (κ ⊔ μ)} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ (g : ι → Y)
+          cl g =
+          closure_minimal (dec (enc hQ.1))
+          Continuous.comp ⦃tY = _⦄
+          Equiv.to_homeomorph_of_is_inducing
+          Filter.comap
+          finish : (f : X → α)
+          finish f m = obtain (Set.mem-range.0 m) λ i hi.
+          Homeomorph.pi_congr_left Homeomorph.symm Set.dom_restrict
+          Iff.rfl
+          Iff.symm (
+          L :
+          L = rw (UniformOnFun.topological_space-eq X α 𝔖) (
+          let e = Filter.map-comap_of_mem rm in
+          let fm : f ∈ S =
+          let H' : Tendsto id (Filter.comap (λ (s : ↥ S). s.0) (Filter.map F ℱ)) (𝓝 p) =
+          let hS = closure' (iff_range.0 F_eqcont) Continuous.id in
+          let ind = (IsInducing-UniformFun_iff_pi hS).1 (IsInducing.intro refl) in
+          let k = Tendsto-UniformOnFun_iff_pi 𝔖_covers F_eqcont in
+          let p : ↥ S = (f, fm) in
+          let rc = Set.range-comp ⟦ φ ⟧ F in
+          let rm : Set.range (λ (s : ↥ S). s.0) ∈ Filter.map F ℱ =
+          let S = closure (Set.range F) in
+          let s = Homeomorph.pi_congr_left (Equiv.subtype_univ_equiv (out_all (enc
+          let s = UniformEquiv.pi_congr_left (Equiv.subtype_univ_equiv (out_all (enc
+          let φ = UniformOnFun.of_fun 𝔖 in
+          mainstep : (f : X → α)
+          mainstep f h =
+          NeBot ℱ
+          or_elim (IsEmpty.or-Nonempty α)
+          R :
+          R =
+          simp (Tendsto-UniformOnFun_iff_pi' F_eqcont,
+          λ h.
+          λ K hK x hx.
+          ℱ
+          → (Q : Set α) → IsCompact Q × ((i : ι) → i ∈ s → F i x ∈ Q)
+          → (x : X) → x ∈ K
+          → (x : X) → x ∈ K
+          → (x : X) → x ∈ K
+          → closure s ⊆ set_of λ i. F i x ∈ᵖ Q
+          → IsClosed (Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F))
+          → IsClosed (Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F))
+          → IsClosed (Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)) ↔ IsClosed (Set.range F)
+          → IsClosed (Set.range F)
+          → K ∈ 𝔖
+          → K ∈ 𝔖
+          → K ∈ 𝔖
+          → Tendsto
+          → Tendsto
+          → Tendsto
+          → Tendsto F ℱ (𝓝 f)
+          → ∃ λ (Q : Set α). IsCompact Q × ((i : ι) → F i x ∈ Q))
+          → ∃ λ (Q : Set α). IsCompact Q × ((i : ι) → F i x ∈ Q))
+          ↔ IsInducing (Set.dom_restrict (⋃₀ 𝔖) ∘ F)
+          ↔ IsUniformInducing (Set.dom_restrict (⋃₀ 𝔖) ∘ F)
+          ≡ UniformSpace.comap (Set.dom_restrict (⋃₀ 𝔖) ∘ F) (Pi.uniform_space λ _. α)
+          ≡ UniformSpace.comap F (Pi.uniform_space λ _. α)
+        (F_cl : IsClosed (Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)))
+        (F_clemb : IsClosedEmbedding (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F))
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
+        (F_eqcont : Equicontinuous F)
+        (F_ind : IsInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F))
+        (F_pointwiseCompact : (K : Set X)
+        (F_pointwiseCompact : (K : Set X)
+        (λ h.
+        (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        CompactSpace-of_IsClosed-IsInducing' 𝔖_compact (IsClosedEmbedding.is_inducing F_clemb)
+        CompactSpace-of_IsClosedEmbedding 𝔖_compact
+        H1 :
+        H1 =
+        H1 ∙ i_inf_congr (λ K. i_inf_congr (H3 K)) ∙ sym H2
+        H2 :
+        H2 =
+        H3 : (K : Set X) (hK : El (K ∈ᵖ 𝔖))
+        H3 K hK =
+        Homeomorph.pi_congr_left Homeomorph.symm Set.dom_restrict
+        Homeomorph.symm (
+        Iff.trans (IsInducing-UniformOnFun_iff_pi' 𝔖_compact F_eqcont)
+        Iff.trans (IsUniformInducing-UniformOnFun_iff_pi' 𝔖_compact F_eqcont)
+        Iff.trans (rw (← ap (λ u'. u'.to_topological_space) (comap-UniformFun-eq F_eqcont)) Iff.rfl)
+        IsCompact.univ_iff.0 (
+        le_antisymm
+        let c = λ (x : ↥ (⋃₀ 𝔖)). Classical.choose_spec (g x.0 (dec x.1)) in
+        let e =
+        let g =
+        let L : Filter (ι × ι) = ⨅ λ (i : X).
+        mathlib.Topology.UniformSpace.Defs.uniformity ◌∈ᵖ◌ ◌≤ᵖ◌
+        s_eqcont s_pointwise_compact =
+        simp (IsUniformInducing.iff_UniformSpace ⦃cβ = UniformOnFun-coded {α = X} {β = α} {x = 𝔖}⦄,
+        simp (IsUniformInducing.iff_UniformSpace, ← comap-UniformFun-eq F_eqcont) Iff.rfl
+        UniformEquiv.pi_congr_left UniformEquiv.symm
+        UniformFun.gen UniformFun.of_fun UniformFun.to_fun
+        where
+        where
+        where
+        {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+        λ ne.
+        → (x : X) → x ∈ K
+        → CompactSpace ι
+        → CompactSpace ι
+        → EquicontinuousOn (F ∘ λ (a : Subtype λ (x : ι). x ∈ᵖ s). a.0) K)
+        → IsInducing (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ ∘ F) ↔ IsInducing F
+        → IsInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
+        → IsInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F) ↔ IsInducing F
+        → IsUniformInducing (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ ∘ F) ↔ IsUniformInducing F
+        → IsUniformInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
+        → IsUniformInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F) ↔ IsUniformInducing F
+        → K ∈ 𝔖
+        → K ∈ 𝔖
+        → UniformSpace.comap F
+        → UniformSpace.comap F (UniformSpace.via_uniform_fun (UniformFun.uniform_space X α))
+        → ∃ λ (Q : Set α). IsCompact Q × ((i : ι) → i ∈ s → F i x ∈ Q))
+        ↔ Tendsto F ℱ (𝓝 f)
+        ⦃tι : TopologicalSpace ι⦄ {F : ι → X → α} {𝔖 : Set (Set X)}
+        ⦃tι : TopologicalSpace ι⦄ {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ)
+        ⦃tι : TopologicalSpace ι⦄ ⦃cptX : CompactSpace X⦄ {F : ι → X → α}
+        ⦃uι : UniformSpace ι⦄ {F : ι → X → α} {𝔖 : Set (Set X)}
+        ⦃uι : UniformSpace ι⦄ {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ)
+        ⦃uι : UniformSpace ι⦄ ⦃cptX : CompactSpace X⦄ {F : ι → X → α} (F_eqcont : Equicontinuous F)
+      (F_clemb : IsClosedEmbedding (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)) {s : Set ι}
+      (F_eqcont : Equicontinuous F) (ℱ : Filter ι) (f : X → α)
+      (hS2 : Equicontinuous λ (x : ↥ S). ⟦ x.0 ⟧)
+      (s_eqcont : (K : Set X)
+      (s_pointwise_compact : (K : Set X)
+      --
+      --
+      -- *pointwise on `⋃₀ 𝔖`* along `ℱ`.
+      -- *pointwise* along `ℱ`.
+      -- `α` a uniform space. An equicontinuous subset of `X → α` is closed in the topology of
+      -- convergence.
+      -- Let `X` be a topological space, `𝔖` a covering of `X` by compact subsets, `α` a uniform
+      -- Let `X` be a topological space, `𝔖` a covering of `X` by compact subsets, and
+      -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X` and `α` a uniform
+      -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform
+      -- on all `K ∈ 𝔖` iff it is closed in the topology of pointwise convergence on `⋃₀ 𝔖`.
+      -- space, `F : ι → (X → α)` a family equicontinuous on each `K ∈ 𝔖`, and `ℱ` a filter on `ι`.
+      -- space, `F : ι → (X → α)` a family equicontinuous on each `K ∈ 𝔖`, and `ℱ` a filter on `ι`.
+      -- space. An equicontinuous subset of `X → α` is closed in the topology of uniform convergence
+      -- Then, `F` tends to `f : X → α` along `ℱ` *uniformly on each `K ∈ 𝔖`* iff it tends to `f`
+      -- Then, `F` tends to `f : X → α` along `ℱ` *uniformly on each `K ∈ 𝔖`* iff it tends to `f`
+      -- This is a specialization of `IsClosed-range-pi_of_UniformOnFun'` to the case
+      -- This is a specialization of `Tendsto-UniformOnFun_iff_pi'` to the case
+      -- uniform convergence on all `K ∈ 𝔖` iff it is closed in the topology of pointwise
+      -- where `𝔖` covers `X`.
+      -- where `𝔖` covers `X`.
+      back :
+      back ne H =
+      closure', equicontinuous_on, iff_range, restrict_iff
+      cnt : (K : Set X) → K ∈ 𝔖 → (x : X) → x ∈ K → Continuous (Function.eval x ∘ F)
+      cnt K hK x hx =
+      comap, comap-comap, comap-i_inf, comap_mono
+      comap-comap, comap-i_inf, map-comap_of_mem, map-le_iff_le-comap, map-top, preimage-mem-comap,
+      comp, iff_UniformSpace, is_inducing
+      cpc : (K : Set X)
+      cpc K hK x hx Q hQ =
+      Equiv.Set.image_of_inj_on
+      Homeomorph.compact_space ⦃cptX = IsCompact.iff_CompactSpace.0 hS1⦄ (
+      iff_CompactSpace, of_IsClosed-subset, singleton, univ-pi, univ_iff
+      IsClosed-range-pi_of_UniformOnFun 𝔖_covers F_eqcont h =
+      IsClosed-range-pi_of_UniformOnFun' F_eqcont H =
+      IsClosed-range-UniformOnFun_iff_pi 𝔖_covers F_eqcont =
+      IsCompact.iff_CompactSpace.1 (
+      IsUniformEmbedding-to_uniform_on_fun_is_compact
+      or_elim (Filter.eq-or-NeBot ℱ) (λ e. rw e (λ _. Tendsto.bot, λ _. Tendsto.bot))
+      pi_congr_left, pi_congr_left', subtype_univ_equiv
+      pub IsClosed-range-pi_of_UniformOnFun :
+      pub IsClosed-range-pi_of_UniformOnFun' :
+      pub IsClosed-range-UniformOnFun_iff_pi :
+      pub Tendsto-UniformOnFun_iff_pi :
+      pub Tendsto-UniformOnFun_iff_pi' :
+      range-mem-map
+      Tendsto-UniformOnFun_iff_pi 𝔖_covers F_eqcont ℱ f =
+      Tendsto-UniformOnFun_iff_pi' F_eqcont ℱ f = Iff.trans L (
+      to_uniform_on_fun_is_compact
+      unfolding Equiv.pi_congr_left Equiv.pi_congr_left' Equiv.subtype_univ_equiv
+      unfolding Set.dom_restrict
+      uniform_space, uniform_space-comap-restrict-s_union, uniformity
+      via_uniform_fun, via_uniform_on_fun_to_fun
+      where
+      {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
+      {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
+      → IsCompact (closure s)
+      → IsCompact S
+      → Tendsto
+      ◌∈ᵖ◌ ◌≤ᵖ◌
+      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ where
+      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ where
+      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃cptX : CompactSpace X⦄ {F : ι → X → α}
+      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃tι : TopologicalSpace ι⦄ where
+      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃tι : TopologicalSpace ι⦄ ⦃t2α : T2Space α⦄
+      ⦃uα : UniformSpace α⦄ (S : Set (X →ᶜ α)) (hS1 : IsCompact ((λ a. a.to_fun) '' S))
+    --
+    --
+    --
+    --
+    --
+    --
+    --
+    --
+    --
+    --
+    --
+    --
+    --
+    --
+    --
+    --
+    --
+    --
+    --   identifies to a closed subset of `X →ᵤ⟨ 𝔖 ⟩ α` through `F`)
+    -- * `F` is equicontinuous on each `K ∈ 𝔖`
+    -- * `F` is equicontinuous on each `K ∈ 𝔖`
+    -- * `F`, viewed as a function `ι → (X →ᵤ⟨ 𝔖 ⟩ α)`, is a closed embedding (in other words, `ι`
+    -- * `F`, viewed as a function `ι → (X →ᵤ⟨ 𝔖 ⟩ α)`, is closed and inducing
+    -- * For all `x ∈ ⋃₀ 𝔖`, the range of `λ i. F i x` is contained in some fixed compact subset.
+    -- * For all `x`, the range of `λ i. F i x` is contained in some fixed compact subset.
+    -- `Equicontinuous.IsInducing-UniformFun_iff_pi` instead.
+    -- `EquicontinuousOn.IsInducing-UniformOnFun_iff_pi'` instead, as well as their unprimed
+    -- `IsInducing` for convenience.
+    -- `IsUniformInducing` for convenience.
+    -- `IsUniformInducing` for convenience.
+    -- `ι`.
+    -- A version of the **Arzela-Ascoli theorem**.
+    -- A version of the **Arzela-Ascoli theorem**.
+    -- and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the topologies
+    -- and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the uniform
+    -- and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the uniform
+    -- and `F : ι → (X → α)`. Assume that:
+    -- Consider using `Equicontinuous.IsUniformInducing-UniformFun_iff_pi` and
+    -- Consider using `EquicontinuousOn.IsUniformInducing-UniformOnFun_iff_pi'` and
+    -- convergence induce the same uniform structure on `ι`.
+    -- convergence induce the same uniform structure on `ι`.
+    -- equicontinuous family. Then, the topologies of uniform convergence and pointwise convergence
+    -- equicontinuous family. Then, the uniform structures of uniform convergence and pointwise
+    -- equicontinuous family. Then, the uniform structures of uniform convergence and pointwise
+    -- for convenience.
+    -- In other words, pointwise convergence and uniform convergence coincide on an equicontinuous
+    -- In other words, pointwise convergence and uniform convergence coincide on an equicontinuous
+    -- In other words, pointwise convergence and uniform convergence coincide on an equicontinuous
+    -- In particular, pointwise convergence and compact convergence coincide on an equicontinuous
+    -- In particular, pointwise convergence and compact convergence coincide on an equicontinuous
+    -- In particular, pointwise convergence and compact convergence coincide on an equicontinuous
+    -- induce the same topology on `ι`.
+    -- Let `X, ι` be topological spaces, `𝔖` a covering of `X` by compact subsets, `α` a uniform
+    -- Let `X` be a compact topological space, `α` a uniform space, and `F : ι → (X → α)` an
+    -- Let `X` be a compact topological space, `α` a uniform space, and `F : ι → (X → α)` an
+    -- Let `X` be a compact topological space, `α` a uniform space, and `F : ι → (X → α)` an
+    -- Let `X` be a topological space, `𝔖` a covering of `X` by compact subsets, `α` a uniform
+    -- Let `X` be a topological space, `𝔖` a covering of `X` by compact subsets, `α` a uniform
+    -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform space,
+    -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform space,
+    -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform space,
+    -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform space,
+    -- of uniform convergence on `𝔖` and pointwise convergence on `⋃₀ 𝔖` induce the same topology on
+    -- on `ι`.
+    -- space, and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the
+    -- space, and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the
+    -- space, and `F : ι → (X → α)`. Assume that:
+    -- structures of uniform convergence on `𝔖` and pointwise convergence on `⋃₀ 𝔖` induce the same
+    -- structures of uniform convergence on `𝔖` and pointwise convergence on `⋃₀ 𝔖` induce the same
+    -- subset of `X → α`.
+    -- subset of `X → α`.
+    -- subset of `X → α`.
+    -- subset of `X → α`.
+    -- subset of `X → α`.
+    -- subset of `X → α`.
+    -- the case where `𝔖` covers `X`.
+    -- the case where `𝔖` covers `X`.
+    -- Then `ι` is compact.
+    -- Then `ι` is compact.
+    -- This is a consequence of `comap-UniformFun-eq`, stated in terms of `IsInducing`
+    -- This is a consequence of `comap-UniformOnFun-eq` stated in terms of
+    -- This is a specialization of `IsInducing-UniformOnFun_iff_pi'` to
+    -- This is a specialization of `IsUniformInducing-UniformOnFun_iff_pi'` to
+    -- This is a version of `comap-UniformFun-eq` stated in terms of
+    -- This is a version of `comap-UniformOnFun-eq` stated in terms of
+    -- topologies of uniform convergence on `𝔖` and pointwise convergence induce the same topology
+    -- uniform structure on `ι`.
+    -- uniform structure on `ι`.
+    -- uniform structure on `ι`.
+    -- uniform structures of uniform convergence on `𝔖` and pointwise convergence induce the same
+    -- versions in case `𝔖` covers `X`.
+    ClusterPt, CompactSpace, Continuous, ContinuousMap-coded, ContinuousMap-fun_like,
+    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, Subtype, ap, dec, enc, fun_ext, in_all,
+    comap-UniformFun-eq {F} F_eqcont =
+    comap-UniformOnFun-eq {F} {𝔖} 𝔖_compact F_eqcont =
+    comp-comp_symm_mem-uniformity_sets, mem-closure_of_Tendsto, nhds-i_inf, nhds-induced,
+    CompactSpace-of_IsClosed-IsInducing' {F} {𝔖} 𝔖_compact F_ind F_cl F_eqcont F_pointwiseCompact =
+    CompactSpace-of_IsClosedEmbedding 𝔖_compact F_clemb F_eqcont F_pointwiseCompact =
+    CompleteLattice-to_conditionally_complete_lattice, Equiv-equiv_like-coe, Finset-set_like,
+    ContinuousMap-compact_convergence_uniform_space
+    ContinuousMap-fun_like-coe, Eventuallyᵖ, Filter, Filter-has_membership, Filter-has_top,
+    Equicontinuous, EquicontinuousOn, Equicontinuousᵖ
+    Filter-inf_set, Filter-partial_order, IsClosed, IsClosed-mere, IsClosedEmbedding, IsCompact,
+    IsCompactᵖ, IsInducing, IsUniformInducing, NeBot, Pi-topological_space,
+    IsInducing-UniformFun_iff_pi F_eqcont = Iff.trans (IsInducing.iff ⦃tY = _⦄ _) (
+    IsInducing-UniformOnFun_iff_pi {F} 𝔖_covers 𝔖_compact F_eqcont =
+    IsInducing-UniformOnFun_iff_pi' {𝔖} 𝔖_compact F_eqcont =
+    IsUniformInducing-UniformFun_iff_pi F_eqcont =
+    IsUniformInducing-UniformOnFun_iff_pi {F} 𝔖_covers 𝔖_compact F_eqcont =
+    IsUniformInducing-UniformOnFun_iff_pi' {𝔖} 𝔖_compact F_eqcont =
+    le_antisymm, set_of, ⊤, ⋂∈, ⨅∈, ⋃₀◌, ◌''◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ⟦◌⟧⟨◌⟩, ⨅◌, （◌，◌）
+    mod _ {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K) where
+    obtain, obtain₂, or_elim, out_all, refl, subst, sym, ×_encodes, ×_mere, Π_coded, Π_coded',
+    PartialOrder-to_preorder, Preorder-to_le, Set, Set-Elem-sort, Set-boolean_algebra, Set-coded,
+    pub comap-UniformFun-eq : ⦃cptX : CompactSpace X⦄ {F : ι → X → α} (F_eqcont : Equicontinuous F)
+    pub comap-UniformOnFun-eq :
+    pub CompactSpace-of_IsClosed-IsInducing' :
+    pub CompactSpace-of_IsClosedEmbedding :
+    pub from mathlib.Data.Set.CoeSort.Set.Elem use sort
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use comap, ge_iff
+    pub IsInducing-UniformFun_iff_pi :
+    pub IsInducing-UniformOnFun_iff_pi :
+    pub IsInducing-UniformOnFun_iff_pi' :
+    pub IsUniformInducing-UniformFun_iff_pi :
+    pub IsUniformInducing-UniformOnFun_iff_pi :
+    pub IsUniformInducing-UniformOnFun_iff_pi' :
+    Set-has_le, Set-has_membership, SetLike-has_membership, Subtype-coded, i_inf_congr, id,
+    subset-closure, ◌→ᶜ◌, 𝓝◌, 𝓟◌, 𝓤◌
+    Subsingleton-discrete_topology, Subtype-topological_space, T2Space, Tendsto, Tendstoᵖ,
+    TopologicalSpace, TopologicalSpace-complete_lattice, UniformContinuousᵖ, UniformSpace,
+    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use image, image_of_inj_on
+    unfolding DFunLike.coe Equicontinuousᵖ Eventuallyᵖ Filter.map Set Tendstoᵖ UniformContinuousᵖ
+    unfolding DFunLike.coe Set UniformFun UniformFun.of_fun
+    unfolding DFunLike.coe Set UniformFun.of_fun
+    unfolding DFunLike.coe Set UniformOnFun.of_fun
+    unfolding DFunLike.coe UniformOnFun.of_fun
+    unfolding Equiv.pi_congr_left Equiv.pi_congr_left' Equiv.subtype_univ_equiv
+    unfolding Equiv.pi_congr_left Equiv.pi_congr_left' Equiv.subtype_univ_equiv Set.dom_restrict
+    unfolding Set Set.dom_restrict Set.pi ◌∈ᵖ◌
+    UniformFun, UniformFun-coded, UniformFun-topological_space, UniformFun-uniform_space,
+    UniformOnFun-coded, UniformOnFun-uniform_space
+    UniformSpace-coded, UniformSpace-to_topological_space, closure, closure_minimal,
+    where
+    where
+    Π_encodes, Π_mere, Σ_coded, Ω_coded, →_encodes, ∀ᵖ, ∃, ∃_encodes, ∃ᵖ, ∥∥₁_map, ≡_encodes, ↥◌,
+    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+  --
+  --
+  --
+  --   identifies to a closed subset of `X →ᵤ⟨ 𝔖 ⟩ α` through `F`)
+  --   subset.
+  -- * `F '' s` is equicontinuous on each `K ∈ 𝔖`
+  -- * `F`, viewed as a function `ι → (X →ᵤ⟨ 𝔖 ⟩ α)`, is a closed embedding (in other words, `ι`
+  -- * For all `x ∈ ⋃₀ 𝔖`, the image of `s` under `λ i. F i x` is contained in some fixed compact
+  -- A version of the **Arzela-Ascoli theorem**.
+  -- A version of the **Arzela-Ascoli theorem**.
+  -- along `ℱ` iff it tends to `f` *pointwise* along `ℱ`.
+  -- equicontinuous family, and `ℱ` a filter on `ι`. Then, `F` tends *uniformly* to `f : X → α`
+  -- If an equicontinuous family of continuous functions is compact in the pointwise topology, then
+  -- it is compact in the compact open topology.
+  -- Let `X, ι` be topological spaces, `𝔖` a covering of `X` by compact subsets, `α` a T2 uniform
+  -- Let `X` be a compact topological space, `α` a uniform space, `F : ι → (X → α)` an
+  -- space, `F : ι → (X → α)`, and `s` a subset of `ι`. Assume that:
+  -- Then `s` has compact closure in `ι`.
+  IsCompact-closure_of_IsClosedEmbedding {ι} {X} {α} ⦃cα⦄ ⦃uα⦄ {F} {𝔖} 𝔖_compact F_clemb {s}
+  IsCompact-of_Equicontinuous S hS1 hS2 = IsCompact.iff_CompactSpace.1 (
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
+  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+  pub from mathlib.Core.Core.Subsingleton use intro'
+  pub from mathlib.Core.Prelude.Subtype use coded
+  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall
+  pub from mathlib.Data.Set.Defs.Set use has_membership, univ
+  pub from mathlib.Data.Set.Image.Injective use mem-Set-image
+  pub from mathlib.Data.Set.Image.Set use image-univ, range-comp, range-subset_iff
+  pub from mathlib.Data.Set.Insert.Set use mem-singleton
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-s_union_of_mem
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂, mem-i_union₂
+  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-range_self, mem-univ, range
+  pub from mathlib.Data.Subtype.Subtype use coe-Injective
+  pub from mathlib.Logic.Equiv.Defs.Equiv use equiv_like, injective, surjective
+  pub from mathlib.Logic.Function.Basic.Injective use Surjective-comp_right
+  pub from mathlib.Order.Filter.Basic.Filter use eq-or-NeBot, mem-i_inf_of_mem
+  pub from mathlib.Order.Filter.Defs.Filter use comap, mem_of_superset
+  pub from mathlib.Order.Filter.Map.Filter use
+  pub from mathlib.Topology.Closure.IsClosed use closure
+  pub from mathlib.Topology.ClusterPt.IsClosed use iff_ClusterPt
+  pub from mathlib.Topology.ClusterPt.MapClusterPt use def
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use
+  pub from mathlib.Topology.Compactness.Compact.IsInducing use IsCompact-iff
+  pub from mathlib.Topology.Constructions.Continuous use pi
+  pub from mathlib.Topology.Constructions.IsClosed use IsClosedEmbedding-subtype_val
+  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
+  pub from mathlib.Topology.Constructions.Pi use induced-dom_restrict-s_union
+  pub from mathlib.Topology.Continuous.Continuous use comp, id, tendsto
+  pub from mathlib.Topology.Continuous.IsClosed use preimage
+  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use fun_like
+  pub from mathlib.Topology.Defs.Induced.IsClosedEmbedding use IsClosed-range
+  pub from mathlib.Topology.Defs.Induced.IsInducing use iff, intro
+  pub from mathlib.Topology.Homeomorph.Defs.Equiv use to_homeomorph_of_is_inducing
+  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use apply_symm_apply, is_inducing
+  pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use compact_space
+  pub from mathlib.Topology.Maps.Basic.IsClosedEmbedding use comp, continuous, is_inducing
+  pub from mathlib.Topology.Maps.Basic.IsInducing use Tendsto-nhds_iff, comp, of_comp_iff
+  pub from mathlib.Topology.Neighborhoods.IsClosed use mem_of_Tendsto
+  pub from mathlib.Topology.Order.Defs.IsClosed use discrete
+  pub from mathlib.Topology.Order.Defs.Subsingleton use discrete_topology
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+  pub from mathlib.Topology.Ultrafilter.MapClusterPt use iff_Ultrafilter
+  pub from mathlib.Topology.UniformSpace.Basic.UniformSpace use
+  pub from mathlib.Topology.UniformSpace.CompactConvergence.ContinuousMap use
+  pub from mathlib.Topology.UniformSpace.Defs.UniformSpace use coded
+  pub from mathlib.Topology.UniformSpace.Equicontinuity.Equicontinuous use
+  pub from mathlib.Topology.UniformSpace.Equicontinuity.EquicontinuousOn use closure'
+  pub from mathlib.Topology.UniformSpace.Pi.Pi use
+  pub from mathlib.Topology.UniformSpace.UniformConvergenceTopology.UniformSpace use
+  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing use
+  pub IsCompact-closure_of_IsClosedEmbedding {ℓ κ μ} :
+  pub IsCompact-of_Equicontinuous {ℓ κ} :
+  pub mod Elem where
+  pub mod HasBasis where
+  pub mod Set where
+  pub mod Subset where
+  pub Tendsto-UniformFun_iff_pi {ℓ κ μ} :
+  Tendsto-UniformFun_iff_pi {X} {α} {F} F_eqcont ℱ f =
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use pi
+  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
+  unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use pi_congr_left
+  unfoldable pub from mathlib.Topology.UniformSpace.CompactConvergence.ContinuousMap use
+  unfolding ContinuousMap.to_uniform_on_fun_is_compact DFunLike.coe Equiv.Set.image
+  unfolding DFunLike.coe Set Set.Subsetᵖ Set.dom_restrict UniformOnFun.of_fun UniformOnFun.to_fun
+  unfolding Tendstoᵖ ◌≤ᵖ◌
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   - as an equality of `UniformSpace`s: `Equicontinuous.comap-UniformFun-eq`
+--   - as an equality of `UniformSpace`s: `EquicontinuousOn.comap-UniformOnFun-eq`
+--   - in terms of `IsInducing`: `Equicontinuous.IsInducing-UniformFun_iff_pi`
+--   - in terms of `IsInducing`: `EquicontinuousOn.IsInducing-UniformOnFun_iff_pi'`
+--   - in terms of `IsUniformInducing`: `Equicontinuous.IsUniformInducing-UniformFun_iff_pi`
+--   - in terms of `IsUniformInducing`: `EquicontinuousOn.IsUniformInducing-UniformOnFun_iff_pi'`
+--   - in terms of convergence along a filter: `Equicontinuous.Tendsto-UniformFun_iff_pi`
+--   - in terms of convergence along a filter: `EquicontinuousOn.Tendsto-UniformOnFun_iff_pi'`
+--   `EquicontinuousOn F (⋃₀ 𝔖)`. This is in order to keep the most generality, as the first
+--   all statements (as well as most proofs!) are documented quite thoroughly.
+--   boundedness result. Here we go directly for the compactness result, which is the most useful in
+--   convergence coincide on equicontinuous subsets. This is the key fact that makes equicontinuity
+--   embeddings instead of subspaces with the subspace topology. This is done because, in practice,
+--   important in functional analysis. We state various versions of it:
+--   one would rarely work with `X →ᵤ⟨ 𝔖 ⟩ α` directly, so we need to provide API for bringing back
+--   practice.
+--   statement is strictly weaker.
+--   subsets. Again, we prove multiple variations:
+--   the statements to various other types, such as `X →ᶜ Y` or `E →L⟨ 𝕜 ⟩ F`. To counteract this,
+--   uniform convergence on `𝔖` and pointwise convergence on `⋃₀ 𝔖` coincide on equicontinuous
+-- # Ascoli Theorem
+-- ## Implementation details
+-- ## Main statements
+-- ## References
+-- ## Tags
+-- * [N. Bourbaki, *General Topology, Chapter X*][bourbaki1966]
+-- * A lot of statements assume `(K : _) → K ∈ 𝔖 → EquicontinuousOn F K` instead of the more natural
+-- * As a consequence, if `𝔖` is a family of compact subsets of `X`, then the uniform structures of
+-- * If `X` is a compact space, then the uniform structures of uniform convergence and pointwise
+-- * In Bourbaki, the usual Arzela-Ascoli compactness theorem follows from a similar total
+-- * The **Arzela-Ascoli theorem** follows from the previous fact and Tykhonov's theorem.
+-- * The statements in this file may be a bit daunting because we prove everything for families and
+-- `𝔖` is a family of compact subsets of `X`, and `α` is a uniform space.
+-- about the topology of equicontinuous subsets of `X →ᵤ⟨ 𝔖 ⟩ α`, where `X` is a topological space,
+-- Authors: Anatole Dedecker
+-- Copyright (c) 2022 Anatole Dedecker. All rights reserved.
+-- equicontinuity, uniform convergence, ascoli
+-- In this file, we prove the general **Arzela-Ascoli theorem**, and various related statements
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 from mathlib.Base.Steps use in_all₂
+from mathlib.Data.Set.Defs use Set-has_subset_sign
+from mathlib.Data.Set.Lattice.Order use forall_s_union
+from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
+from mathlib.Order.Filter.Ultrafilter.Defs use Ultrafilter
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.CompactOpen use ContinuousMap-compact_open
+from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
+from mathlib.Topology.UniformSpace.Basic use UniformSpace-inf_set, UniformSpace-partial_order
+from mathlib.Topology.UniformSpace.CompactConvergence use
+from mathlib.Topology.UniformSpace.Equicontinuity use
+from mathlib.Topology.UniformSpace.Equiv use UniformEquiv-equiv_like-coe
+from mathlib.Topology.UniformSpace.Pi use Pi-uniform_space
+from mathlib.Topology.UniformSpace.UniformConvergenceTopology use
+mod Continuous where
+mod ContinuousMap where
+mod Equiv where
+mod Filter where
+mod Homeomorph where
+mod Injective where
+mod IsClosed where
+mod IsClosedEmbedding where
+mod IsCompact where
+mod IsInducing where
+mod IsUniformInducing where
+mod MapClusterPt where
+mod Membership where
+mod Pi where
+mod Set where
+mod Subsingleton where
+mod Subtype where
+mod UniformSpace where
+pub mod ArzelaAscoli where
+pub mod Equicontinuous where
+pub mod Equicontinuous where
+pub mod EquicontinuousOn where
+pub mod EquicontinuousOn where
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.IsEmpty.Basic.IsEmpty
 use mathlib.Basic.Rel.SetRel
 use mathlib.Core.Classical.Classical
 use mathlib.Core.Core.Prod
 use mathlib.Core.Data.Function.Surjective
-from mathlib.Data.Set.Defs use Set-has_subset_sign
-from mathlib.Data.Set.Lattice.Order use forall_s_union
 use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.BooleanAlgebra.Defs use BooleanAlgebra-to_top
 use mathlib.Order.Filter.Basic.Eventually
 use mathlib.Order.Filter.Finite.Finset
 use mathlib.Order.Filter.Tendsto.Tendsto
-from mathlib.Order.Filter.Ultrafilter.Defs use Ultrafilter
 use mathlib.Order.Filter.Ultrafilter.Defs.Ultrafilter
 use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, SameCode-refl, Subtype, ap, dec, enc, fun_ext, in_all,
-    obtain, obtain₂, or_elim, out_all, refl, subst, sym, ×_encodes, ×_mere, Π_coded, Π_coded',
-    Π_encodes, Π_mere, Σ_coded, Ω_coded, →_encodes, ∀ᵖ, ∃, ∃_encodes, ∃ᵖ, ∥∥₁_map, ≡_encodes, ↥◌,
-    ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    CompleteLattice-to_conditionally_complete_lattice, Equiv-equiv_like-coe, Finset-set_like,
-    PartialOrder-to_preorder, Preorder-to_le, Set, Set-Elem-sort, Set-boolean_algebra, Set-coded,
-    Set-has_le, Set-has_membership, SetLike-has_membership, Subtype-coded, i_inf_congr, id,
-    le_antisymm, set_of, ⊤, ⋂∈, ⨅∈, ⋃₀◌, ◌''◌, ◌⁻¹'◌, ◌∘◌, ◌⊆◌, ⟦◌⟧⟨◌⟩, ⨅◌, （◌，◌）
-from mathlib.Prelude.Topology use
-    ClusterPt, CompactSpace, Continuous, ContinuousMap-coded, ContinuousMap-fun_like,
-    ContinuousMap-fun_like-coe, Eventuallyᵖ, Filter, Filter-has_membership, Filter-has_top,
-    Filter-inf_set, Filter-partial_order, IsClosed, IsClosed-mere, IsClosedEmbedding, IsCompact,
-    IsCompactᵖ, IsInducing, IsUniformInducing, NeBot, Pi-topological_space,
-    Subsingleton-discrete_topology, Subtype-topological_space, T2Space, Tendsto, Tendstoᵖ,
-    TopologicalSpace, TopologicalSpace-complete_lattice, UniformContinuousᵖ, UniformSpace,
-    UniformSpace-coded, UniformSpace-to_topological_space, closure, closure_minimal,
-    comp-comp_symm_mem-uniformity_sets, mem-closure_of_Tendsto, nhds-i_inf, nhds-induced,
-    subset-closure, ◌→ᶜ◌, 𝓝◌, 𝓟◌, 𝓤◌
-from mathlib.Topology.CompactOpen use ContinuousMap-compact_open
 use mathlib.Topology.Compactness.Compact.CompactSpace
-from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
-from mathlib.Topology.UniformSpace.Basic use UniformSpace-inf_set, UniformSpace-partial_order
 use mathlib.Topology.UniformSpace.Basic.UniformContinuous
-from mathlib.Topology.UniformSpace.CompactConvergence use
-    ContinuousMap-compact_convergence_uniform_space
 use mathlib.Topology.UniformSpace.Defs.IsUniformEmbedding
-from mathlib.Topology.UniformSpace.Equicontinuity use
-    Equicontinuous, EquicontinuousOn, Equicontinuousᵖ
 use mathlib.Topology.UniformSpace.Equicontinuity.EquicontinuousAt
-from mathlib.Topology.UniformSpace.Equiv use UniformEquiv-equiv_like-coe
 use mathlib.Topology.UniformSpace.Equiv.UniformEquiv
-from mathlib.Topology.UniformSpace.Pi use Pi-uniform_space
-from mathlib.Topology.UniformSpace.UniformConvergenceTopology use
-    UniformFun, UniformFun-coded, UniformFun-topological_space, UniformFun-uniform_space,
-    UniformOnFun-coded, UniformOnFun-uniform_space
 use mathlib.Topology.UniformSpace.UniformConvergenceTopology.UniformFun
 use mathlib.Topology.UniformSpace.UniformConvergenceTopology.UniformOnFun
 use std.Logic.Iff
-mod Continuous where
-  pub from mathlib.Topology.Constructions.Continuous use pi
-  pub from mathlib.Topology.Continuous.Continuous use comp, id, tendsto
-mod ContinuousMap where
-  pub from mathlib.Topology.ContinuousMap.Defs.ContinuousMap use fun_like
-  pub from mathlib.Topology.UniformSpace.CompactConvergence.ContinuousMap use
-      IsUniformEmbedding-to_uniform_on_fun_is_compact
-  unfoldable pub from mathlib.Topology.UniformSpace.CompactConvergence.ContinuousMap use
-      to_uniform_on_fun_is_compact
-pub mod Equicontinuous where
-  pub from mathlib.Topology.UniformSpace.Equicontinuity.Equicontinuous use
-      closure', equicontinuous_on, iff_range, restrict_iff
-pub mod EquicontinuousOn where
-  pub from mathlib.Topology.UniformSpace.Equicontinuity.EquicontinuousOn use closure'
-
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use equiv_like, injective, surjective
-  pub from mathlib.Topology.Homeomorph.Defs.Equiv use to_homeomorph_of_is_inducing
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use
-      pi_congr_left, pi_congr_left', subtype_univ_equiv
-
-  pub mod Set where
-    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use image, image_of_inj_on
-
-mod Filter where
-  pub from mathlib.Order.Filter.Basic.Filter use eq-or-NeBot, mem-i_inf_of_mem
-  pub from mathlib.Order.Filter.Defs.Filter use comap, mem_of_superset
-  pub from mathlib.Order.Filter.Map.Filter use
-      comap-comap, comap-i_inf, map-comap_of_mem, map-le_iff_le-comap, map-top, preimage-mem-comap,
-      range-mem-map
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use map
-
-  pub mod HasBasis where
-    pub from mathlib.Order.Filter.Bases.Basic.Filter.HasBasis use comap, ge_iff
-
-mod Homeomorph where
-  pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use apply_symm_apply, is_inducing
-  pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use compact_space
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
-  unfoldable pub from mathlib.Topology.Homeomorph.Lemmas.Homeomorph use pi_congr_left
-
-mod Injective where
-  pub from mathlib.Data.Set.Image.Injective use mem-Set-image
-  pub from mathlib.Logic.Function.Basic.Injective use Surjective-comp_right
-
-mod IsClosed where
-  pub from mathlib.Topology.Closure.IsClosed use closure
-  pub from mathlib.Topology.ClusterPt.IsClosed use iff_ClusterPt
-  pub from mathlib.Topology.Constructions.IsClosed use IsClosedEmbedding-subtype_val
-  pub from mathlib.Topology.Continuous.IsClosed use preimage
-  pub from mathlib.Topology.Neighborhoods.IsClosed use mem_of_Tendsto
-  pub from mathlib.Topology.Order.Defs.IsClosed use discrete
-
-mod IsClosedEmbedding where
-  pub from mathlib.Topology.Defs.Induced.IsClosedEmbedding use IsClosed-range
-  pub from mathlib.Topology.Maps.Basic.IsClosedEmbedding use comp, continuous, is_inducing
-
-mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use
-      iff_CompactSpace, of_IsClosed-subset, singleton, univ-pi, univ_iff
-  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
-
-mod IsInducing where
-  pub from mathlib.Topology.Compactness.Compact.IsInducing use IsCompact-iff
-  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
-  pub from mathlib.Topology.Defs.Induced.IsInducing use iff, intro
-  pub from mathlib.Topology.Maps.Basic.IsInducing use Tendsto-nhds_iff, comp, of_comp_iff
-
-mod IsUniformInducing where
-  pub from mathlib.Topology.UniformSpace.UniformEmbedding.IsUniformInducing use
-      comp, iff_UniformSpace, is_inducing
-
-mod MapClusterPt where
-  pub from mathlib.Topology.ClusterPt.MapClusterPt use def
-  pub from mathlib.Topology.Ultrafilter.MapClusterPt use iff_Ultrafilter
-
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-
-mod Pi where
-  pub from mathlib.Topology.Constructions.Pi use induced-dom_restrict-s_union
-  pub from mathlib.Topology.UniformSpace.Pi.Pi use
-      uniform_space, uniform_space-comap-restrict-s_union, uniformity
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use eq-univ_iff_forall
-  pub from mathlib.Data.Set.Defs.Set use has_membership, univ
-  pub from mathlib.Data.Set.Image.Set use image-univ, range-comp, range-subset_iff
-  pub from mathlib.Data.Set.Insert.Set use mem-singleton
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use mem-s_union_of_mem
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use mem-i_inter₂, mem-i_union₂
-  pub from mathlib.Data.Set.Operations.Set use mem-range, mem-range_self, mem-univ, range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use pi
-  unfoldable pub from mathlib.Data.Set.Restrict.Set use dom_restrict
-
-  pub mod Elem where
-    pub from mathlib.Data.Set.CoeSort.Set.Elem use sort
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Subsingleton where
-  pub from mathlib.Core.Core.Subsingleton use intro'
-  pub from mathlib.Topology.Order.Defs.Subsingleton use discrete_topology
-
-mod Subtype where
-  pub from mathlib.Core.Prelude.Subtype use coded
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective
-
-mod UniformSpace where
-  pub from mathlib.Topology.UniformSpace.Basic.UniformSpace use
-      comap, comap-comap, comap-i_inf, comap_mono
-  pub from mathlib.Topology.UniformSpace.Defs.UniformSpace use coded
-  pub from mathlib.Topology.UniformSpace.UniformConvergenceTopology.UniformSpace use
-      via_uniform_fun, via_uniform_on_fun_to_fun
-
-pub mod Equicontinuous where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ where
-    -- Let `X` be a compact topological space, `α` a uniform space, and `F : ι → (X → α)` an
-    -- equicontinuous family. Then, the uniform structures of uniform convergence and pointwise
-    -- convergence induce the same uniform structure on `ι`.
-    --
-    -- In other words, pointwise convergence and uniform convergence coincide on an equicontinuous
-    -- subset of `X → α`.
-    --
-    -- Consider using `Equicontinuous.IsUniformInducing-UniformFun_iff_pi` and
-    -- `Equicontinuous.IsInducing-UniformFun_iff_pi` instead.
-    pub comap-UniformFun-eq : ⦃cptX : CompactSpace X⦄ {F : ι → X → α} (F_eqcont : Equicontinuous F)
-        → UniformSpace.comap F (UniformSpace.via_uniform_fun (UniformFun.uniform_space X α))
-          ≡ UniformSpace.comap F (Pi.uniform_space λ _. α)
-    unfolding DFunLike.coe Equicontinuousᵖ Eventuallyᵖ Filter.map Set Tendstoᵖ UniformContinuousᵖ
-        UniformFun.gen UniformFun.of_fun UniformFun.to_fun
-        mathlib.Topology.UniformSpace.Defs.uniformity ◌∈ᵖ◌ ◌≤ᵖ◌
-    comap-UniformFun-eq {F} F_eqcont =
-        let L : Filter (ι × ι) = ⨅ λ (i : X).
-          Filter.comap
-            ((λ (a : (X → α) × (X → α)). （ a.0 i ， a.1 i ）) ∘ λ (p : ι × ι). （ F p.0 ， F p.1 ）)
-            (𝓤 α) in
-        le_antisymm
-          (Monotone.unfold UniformSpace.comap_mono
-            (UniformSpace.via_uniform_fun (UniformFun.uniform_space X α)) (Pi.uniform_space λ _. α)
-            (dec UniformFun.UniformContinuous-to_fun))
-          (dec (
-            rw (Pi.uniformity λ _. α, Filter.comap-i_inf)
-              (simp Filter.comap-comap (
-                (Filter.HasBasis.ge_iff {l = L}
-                    (Filter.HasBasis.comap (Prod.map F F) (UniformFun.HasBasis-uniformity X α))).1
-                  λ U hU.
-                    obtain (comp-comp_symm_mem-uniformity_sets {s = U} (dec hU))
-                      λ V (hV, (Vs, hVU)).
-                        obtain
-                          (CompactSpace.elim_nhds_subcover
-                            (λ x. set_of λ y. ∀ᵖ λ i. （ F i x ， F i y ） ∈ᵖ V)
-                            λ x. dec (EquicontinuousAt.unfold (F_eqcont ⬝ x) V hV))
-                          λ A Ac.
-                            let this : ⋂∈ A (λ a. set_of λ ij. （ F ij.0 a ， F ij.1 a ） ∈ᵖ V)
-                                ⊆ Prod.map F F ⁻¹' UniformFun.gen X α U =
-                              dec (
-                                Set.Subset.fold λ (i, j) hij. dec (
-                                  in_all λ x.
-                                    obtain₂
-                                      (Set.mem-i_union₂.0
-                                        (subst (λ s. x ∈ s) (sym Ac) (Set.mem-univ x)))
-                                      λ a ha hax.
-                                        Set.Subset.unfold hVU (F i x, F j x)
-                                          (SetRel.prod_mk-mem-comp {b = F j a}
-                                            (SetRel.prod_mk-mem-comp {b = F i a}
-                                              (SetRel.symm V ⦃symmR = Vs⦄ (dec (hax ⬝ i)))
-                                              (dec ((simp Set.mem-i_inter₂ at hij) a ha)))
-                                            (dec (hax ⬝ j))))) in
-                            Filter.mem_of_superset {f = L}
-                              ((Finset.i_inter-mem_sets {f = L} A).1
-                                λ x _. Filter.mem-i_inf_of_mem x (Filter.preimage-mem-comap hV))
-                              this))))
-
-    -- Let `X` be a compact topological space, `α` a uniform space, and `F : ι → (X → α)` an
-    -- equicontinuous family. Then, the uniform structures of uniform convergence and pointwise
-    -- convergence induce the same uniform structure on `ι`.
-    --
-    -- In other words, pointwise convergence and uniform convergence coincide on an equicontinuous
-    -- subset of `X → α`.
-    --
-    -- This is a version of `comap-UniformFun-eq` stated in terms of
-    -- `IsUniformInducing` for convenience.
-    pub IsUniformInducing-UniformFun_iff_pi :
-        ⦃uι : UniformSpace ι⦄ ⦃cptX : CompactSpace X⦄ {F : ι → X → α} (F_eqcont : Equicontinuous F)
-        → IsUniformInducing (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ ∘ F) ↔ IsUniformInducing F
-    unfolding DFunLike.coe Set UniformFun.of_fun
-    IsUniformInducing-UniformFun_iff_pi F_eqcont =
-        simp (IsUniformInducing.iff_UniformSpace, ← comap-UniformFun-eq F_eqcont) Iff.rfl
-
-    -- Let `X` be a compact topological space, `α` a uniform space, and `F : ι → (X → α)` an
-    -- equicontinuous family. Then, the topologies of uniform convergence and pointwise convergence
-    -- induce the same topology on `ι`.
-    --
-    -- In other words, pointwise convergence and uniform convergence coincide on an equicontinuous
-    -- subset of `X → α`.
-    --
-    -- This is a consequence of `comap-UniformFun-eq`, stated in terms of `IsInducing`
-    -- for convenience.
-    pub IsInducing-UniformFun_iff_pi :
-        ⦃tι : TopologicalSpace ι⦄ ⦃cptX : CompactSpace X⦄ {F : ι → X → α}
-        (F_eqcont : Equicontinuous F)
-        → IsInducing (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ ∘ F) ↔ IsInducing F
-    unfolding DFunLike.coe Set UniformFun UniformFun.of_fun
-    IsInducing-UniformFun_iff_pi F_eqcont = Iff.trans (IsInducing.iff ⦃tY = _⦄ _) (
-        Iff.trans (rw (← ap (λ u'. u'.to_topological_space) (comap-UniformFun-eq F_eqcont)) Iff.rfl)
-          (Iff.symm (IsInducing.iff ⦃tY = _⦄ _)))
-
-  -- Let `X` be a compact topological space, `α` a uniform space, `F : ι → (X → α)` an
-  -- equicontinuous family, and `ℱ` a filter on `ι`. Then, `F` tends *uniformly* to `f : X → α`
-  -- along `ℱ` iff it tends to `f` *pointwise* along `ℱ`.
-  pub Tendsto-UniformFun_iff_pi {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃cptX : CompactSpace X⦄ {F : ι → X → α}
-      (F_eqcont : Equicontinuous F) (ℱ : Filter ι) (f : X → α)
-      → Tendsto
-          (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ ∘ F)
-          ℱ
-          (𝓝 (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ f))
-        ↔ Tendsto F ℱ (𝓝 f)
-  unfolding Tendstoᵖ ◌≤ᵖ◌
-  Tendsto-UniformFun_iff_pi {X} {α} {F} F_eqcont ℱ f =
-      or_elim (Filter.eq-or-NeBot ℱ) (λ e. rw e (λ _. Tendsto.bot, λ _. Tendsto.bot))
-        λ ne.
-          (λ H.
-              unfold DFunLike.coe UniformFun.of_fun UniformFun.to_fun in
-              Tendsto.comp
-                (Continuous.tendsto ⦃tX = _⦄ ⦃tY = _⦄
-                  (UniformContinuous.continuous ⦃uα = UniformFun.uniform_space X α⦄
-                    ⦃uβ = Pi.uniform_space λ x. α⦄ UniformFun.UniformContinuous-to_fun)
-                  (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ f))
-                H,
-            back ne)
-    where
-      back :
-          NeBot ℱ
-          → Tendsto F ℱ (𝓝 f)
-          → Tendsto
-              (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ ∘ F)
-              ℱ
-              (𝓝 (⟦ UniformFun.of_fun {α = X} {β = α} ⟧ f))
-      back ne H =
-          let S = closure (Set.range F) in
-          let fm : f ∈ S =
-            mem-closure_of_Tendsto ⦃neb = ne⦄ H (Eventually.of_forall Set.mem-range_self) in
-          let hS = closure' (iff_range.0 F_eqcont) Continuous.id in
-          let ind = (IsInducing-UniformFun_iff_pi hS).1 (IsInducing.intro refl) in
-          let rm : Set.range (λ (s : ↥ S). s.0) ∈ Filter.map F ℱ =
-            Filter.mem_of_superset Filter.range-mem-map (
-              Set.Subset.fold
-                λ x hx. Set.mem-range_self (x, Set.Subset.unfold subset-closure x hx)) in
-          let e = Filter.map-comap_of_mem rm in
-          let p : ↥ S = (f, fm) in
-          let H' : Tendsto id (Filter.comap (λ (s : ↥ S). s.0) (Filter.map F ℱ)) (𝓝 p) =
-            Tendsto.id'.1
-              (rw (nhds-induced (λ (s : ↥ S). s.0) p) (Filter.map-le_iff_le-comap.0 (rw e H))) in
-          (Tendsto.map'_iff {f = ⟦ UniformFun.of_fun {α = X} {β = α} ⟧}).0
-            (rw (← e) (Tendsto.map'_iff.1 ((IsInducing.Tendsto-nhds_iff ind).0 H')))
-
-pub mod EquicontinuousOn where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ where
-    -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform space,
-    -- and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the uniform
-    -- structures of uniform convergence on `𝔖` and pointwise convergence on `⋃₀ 𝔖` induce the same
-    -- uniform structure on `ι`.
-    --
-    -- In particular, pointwise convergence and compact convergence coincide on an equicontinuous
-    -- subset of `X → α`.
-    --
-    -- Consider using `EquicontinuousOn.IsUniformInducing-UniformOnFun_iff_pi'` and
-    -- `EquicontinuousOn.IsInducing-UniformOnFun_iff_pi'` instead, as well as their unprimed
-    -- versions in case `𝔖` covers `X`.
-    pub comap-UniformOnFun-eq :
-        {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
-        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
-        → UniformSpace.comap F
-            (UniformSpace.via_uniform_on_fun_to_fun (UniformOnFun.uniform_space X α 𝔖))
-          ≡ UniformSpace.comap (Set.dom_restrict (⋃₀ 𝔖) ∘ F) (Pi.uniform_space λ _. α)
-    comap-UniformOnFun-eq {F} {𝔖} 𝔖_compact F_eqcont =
-        H1 ∙ i_inf_congr (λ K. i_inf_congr (H3 K)) ∙ sym H2
-      where
-        H1 :
-            UniformSpace.comap F
-              (UniformSpace.via_uniform_on_fun_to_fun (UniformOnFun.uniform_space X α 𝔖))
-            ≡ ⨅∈ 𝔖 λ K.
-              UniformSpace.comap
-                (Set.dom_restrict K ∘ F)
-                (UniformSpace.via_uniform_fun (UniformFun.uniform_space (↥ K) α))
-        H1 =
-            let E : UniformSpace.via_uniform_on_fun_to_fun (UniformOnFun.uniform_space X α 𝔖)
-                ≡ ⨅∈ 𝔖 λ K.
-                  UniformSpace.comap (Set.dom_restrict K)
-                    (UniformSpace.via_uniform_fun (UniformFun.uniform_space (↥ K) α)) =
-              unfold DFunLike.coe Set UniformFun.of_fun UniformOnFun.of_fun UniformOnFun.to_fun in
-              refl in
-            ap (UniformSpace.comap F) E
-            ∙ UniformSpace.comap-i_inf
-            ∙ i_inf_congr
-                λ K. UniformSpace.comap-i_inf ∙ i_inf_congr λ hK. sym UniformSpace.comap-comap
-
-        H2 :
-            UniformSpace.comap (Set.dom_restrict (⋃₀ 𝔖) ∘ F) (Pi.uniform_space λ _. α)
-            ≡ ⨅∈ 𝔖 λ K. UniformSpace.comap (Set.dom_restrict K ∘ F) (Pi.uniform_space λ _. α)
-        H2 =
-            UniformSpace.comap-comap
-            ∙ ap (UniformSpace.comap F) (Pi.uniform_space-comap-restrict-s_union (λ _. α) 𝔖)
-            ∙ UniformSpace.comap-i_inf
-            ∙ i_inf_congr
-                λ K. UniformSpace.comap-i_inf ∙ i_inf_congr λ hK. sym UniformSpace.comap-comap
-
-        H3 : (K : Set X) (hK : El (K ∈ᵖ 𝔖))
-            → UniformSpace.comap
-                (Set.dom_restrict K ∘ F)
-                (UniformSpace.via_uniform_fun (UniformFun.uniform_space (↥ K) α))
-              ≡ UniformSpace.comap (Set.dom_restrict K ∘ F) (Pi.uniform_space λ _. α)
-        H3 K hK =
-            Equicontinuous.comap-UniformFun-eq
-              ⦃cptX = IsCompact.iff_CompactSpace.0 (𝔖_compact K hK)⦄
-              ((Equicontinuous.restrict_iff F).1 (F_eqcont K hK))
-
-    -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform space,
-    -- and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the uniform
-    -- structures of uniform convergence on `𝔖` and pointwise convergence on `⋃₀ 𝔖` induce the same
-    -- uniform structure on `ι`.
-    --
-    -- In particular, pointwise convergence and compact convergence coincide on an equicontinuous
-    -- subset of `X → α`.
-    --
-    -- This is a version of `comap-UniformOnFun-eq` stated in terms of
-    -- `IsUniformInducing` for convenience.
-    pub IsUniformInducing-UniformOnFun_iff_pi' :
-        ⦃uι : UniformSpace ι⦄ {F : ι → X → α} {𝔖 : Set (Set X)}
-        (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
-        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
-        → IsUniformInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
-          ↔ IsUniformInducing (Set.dom_restrict (⋃₀ 𝔖) ∘ F)
-    unfolding DFunLike.coe Set UniformOnFun.of_fun
-    IsUniformInducing-UniformOnFun_iff_pi' {𝔖} 𝔖_compact F_eqcont =
-        simp (IsUniformInducing.iff_UniformSpace ⦃cβ = UniformOnFun-coded {α = X} {β = α} {x = 𝔖}⦄,
-            IsUniformInducing.iff_UniformSpace
-              ⦃cβ = Π_coded' (↥ (⋃₀ 𝔖)) (λ _. α) (Subtype.coded {p = Membership.memᵖ (⋃₀ 𝔖)})
-                λ _. cα⦄,
-            ← comap-UniformOnFun-eq 𝔖_compact F_eqcont)
-          Iff.rfl
-
-    -- Let `X` be a topological space, `𝔖` a covering of `X` by compact subsets, `α` a uniform
-    -- space, and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the
-    -- uniform structures of uniform convergence on `𝔖` and pointwise convergence induce the same
-    -- uniform structure on `ι`.
-    --
-    -- This is a specialization of `IsUniformInducing-UniformOnFun_iff_pi'` to
-    -- the case where `𝔖` covers `X`.
-    pub IsUniformInducing-UniformOnFun_iff_pi :
-        ⦃uι : UniformSpace ι⦄ {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ)
-        (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
-        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
-        → IsUniformInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F) ↔ IsUniformInducing F
-    unfolding Equiv.pi_congr_left Equiv.pi_congr_left' Equiv.subtype_univ_equiv Set.dom_restrict
-        UniformEquiv.pi_congr_left UniformEquiv.symm
-    IsUniformInducing-UniformOnFun_iff_pi {F} 𝔖_covers 𝔖_compact F_eqcont =
-        Iff.trans (IsUniformInducing-UniformOnFun_iff_pi' 𝔖_compact F_eqcont)
-          let s = UniformEquiv.pi_congr_left (Equiv.subtype_univ_equiv (out_all (enc
-                (Set.eq-univ_iff_forall.0 𝔖_covers)))) in
-            (λ H.
-                subst IsUniformInducing (fun_ext λ i. UniformEquiv.apply_symm_apply s (F i))
-                  (IsUniformInducing.comp (UniformEquiv.is_uniform_inducing s) H),
-              IsUniformInducing.comp (UniformEquiv.is_uniform_inducing (UniformEquiv.symm s)))
-
-    -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform space,
-    -- and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the topologies
-    -- of uniform convergence on `𝔖` and pointwise convergence on `⋃₀ 𝔖` induce the same topology on
-    -- `ι`.
-    --
-    -- In particular, pointwise convergence and compact convergence coincide on an equicontinuous
-    -- subset of `X → α`.
-    --
-    -- This is a consequence of `comap-UniformOnFun-eq` stated in terms of
-    -- `IsInducing` for convenience.
-    pub IsInducing-UniformOnFun_iff_pi' :
-        ⦃tι : TopologicalSpace ι⦄ {F : ι → X → α} {𝔖 : Set (Set X)}
-        (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
-        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
-        → IsInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
-          ↔ IsInducing (Set.dom_restrict (⋃₀ 𝔖) ∘ F)
-    unfolding DFunLike.coe UniformOnFun.of_fun
-    IsInducing-UniformOnFun_iff_pi' {𝔖} 𝔖_compact F_eqcont =
-        let e =
-          ap (λ (u' : UniformSpace ι). u'.to_topological_space)
-            (comap-UniformOnFun-eq 𝔖_compact F_eqcont) in
-        (λ h.
-            (IsInducing.iff ⦃cY = Π_coded⦄ ⦃tY = _⦄ _).1
-              unfold Set in (IsInducing.iff ⦃cY = UniformOnFun.coded {x = 𝔖}⦄ ⦃tY = _⦄ _).0 h ∙ e,
-          λ h.
-            (IsInducing.iff ⦃cY = UniformOnFun.coded {x = 𝔖}⦄ ⦃tY = _⦄ _).1
-              unfold Set in (IsInducing.iff ⦃cY = Π_coded⦄ ⦃tY = _⦄ _).0 h ∙ sym e)
-
-    -- Let `X` be a topological space, `𝔖` a covering of `X` by compact subsets, `α` a uniform
-    -- space, and `F : ι → (X → α)` a family which is equicontinuous on each `K ∈ 𝔖`. Then, the
-    -- topologies of uniform convergence on `𝔖` and pointwise convergence induce the same topology
-    -- on `ι`.
-    --
-    -- This is a specialization of `IsInducing-UniformOnFun_iff_pi'` to
-    -- the case where `𝔖` covers `X`.
-    pub IsInducing-UniformOnFun_iff_pi :
-        ⦃tι : TopologicalSpace ι⦄ {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ)
-        (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
-        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
-        → IsInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F) ↔ IsInducing F
-    unfolding Equiv.pi_congr_left Equiv.pi_congr_left' Equiv.subtype_univ_equiv
-        Homeomorph.pi_congr_left Homeomorph.symm Set.dom_restrict
-    IsInducing-UniformOnFun_iff_pi {F} 𝔖_covers 𝔖_compact F_eqcont =
-        Iff.trans (IsInducing-UniformOnFun_iff_pi' 𝔖_compact F_eqcont)
-          let s = Homeomorph.pi_congr_left (Equiv.subtype_univ_equiv (out_all (enc
-                (Set.eq-univ_iff_forall.0 𝔖_covers)))) in
-            (λ H.
-                subst IsInducing (fun_ext λ i. Homeomorph.apply_symm_apply s (F i))
-                  (IsInducing.comp (Homeomorph.is_inducing s) H),
-              IsInducing.comp (Homeomorph.is_inducing (Homeomorph.symm s)))
-
-    mod _ {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K) where
-      -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform
-      -- space, `F : ι → (X → α)` a family equicontinuous on each `K ∈ 𝔖`, and `ℱ` a filter on `ι`.
-      -- Then, `F` tends to `f : X → α` along `ℱ` *uniformly on each `K ∈ 𝔖`* iff it tends to `f`
-      -- *pointwise on `⋃₀ 𝔖`* along `ℱ`.
-      pub Tendsto-UniformOnFun_iff_pi' :
-          (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K) (ℱ : Filter ι) (f : X → α)
-          → Tendsto
-              (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
-              ℱ
-              (𝓝 (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ f))
-            ↔ Tendsto (Set.dom_restrict (⋃₀ 𝔖) ∘ F) ℱ (𝓝 (Set.dom_restrict (⋃₀ 𝔖) f))
-      Tendsto-UniformOnFun_iff_pi' F_eqcont ℱ f = Iff.trans L (
-          Iff.symm (
-            Iff.trans (Iff.trans (Iff.symm Tendsto.comap_iff) R)
-              (λ h K hK. (A K hK).1 (h K hK), λ h K hK. (A K hK).0 (h K hK))))
-        where
-          A : (K : Set X)
-              → K ∈ 𝔖
-              → Tendsto
-                  (⟦ UniformFun.of_fun {α = ↥ K} {β = α} ⟧ ∘ Set.dom_restrict K ∘ F)
-                  ℱ
-                  (𝓝 ⟦ UniformFun.of_fun {α = ↥ K} {β = α} ⟧ (Set.dom_restrict K f))
-                ↔ Tendsto (Set.dom_restrict K ∘ F) ℱ (𝓝 Set.dom_restrict K f)
-          A K hK =
-              Equicontinuous.Tendsto-UniformFun_iff_pi
-                ⦃cptX = IsCompact.iff_CompactSpace.0 (𝔖_compact K hK)⦄
-                ((Equicontinuous.restrict_iff F).1 (F_eqcont K hK)) ℱ _
-
-          L :
-              Tendsto
-                (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
-                ℱ
-                (𝓝 ⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ f)
-              ↔ ((K : Set X)
-                  → K ∈ 𝔖
-                  → Tendsto
-                      (⟦ UniformFun.of_fun {α = ↥ K} {β = α} ⟧ ∘ Set.dom_restrict K ∘ F)
-                      ℱ
-                      (𝓝 ⟦ UniformFun.of_fun {α = ↥ K} {β = α} ⟧ (Set.dom_restrict K f)))
-          L = rw (UniformOnFun.topological_space-eq X α 𝔖) (
-              simp (nhds-i_inf, Tendsto.i_inf, nhds-induced, Tendsto.comap_iff)
-                unfold DFunLike.coe UniformOnFun.of_fun UniformOnFun.to_fun in Iff.rfl)
-
-          R :
-              Tendsto F ℱ (Filter.comap (Set.dom_restrict (⋃₀ 𝔖)) (𝓝 Set.dom_restrict (⋃₀ 𝔖) f))
-              ↔ ((K : Set X) → K ∈ 𝔖 → Tendsto (Set.dom_restrict K ∘ F) ℱ (𝓝 Set.dom_restrict K f))
-          R =
-              rw (← nhds-induced (Set.dom_restrict (⋃₀ 𝔖)) f,
-                  Pi.induced-dom_restrict-s_union {A = λ _. α} 𝔖)
-                (simp (nhds-i_inf, Tendsto.i_inf, nhds-induced, Tendsto.comap_iff) Iff.rfl)
-
-      -- Let `X` be a topological space, `𝔖` a covering of `X` by compact subsets, `α` a uniform
-      -- space, `F : ι → (X → α)` a family equicontinuous on each `K ∈ 𝔖`, and `ℱ` a filter on `ι`.
-      -- Then, `F` tends to `f : X → α` along `ℱ` *uniformly on each `K ∈ 𝔖`* iff it tends to `f`
-      -- *pointwise* along `ℱ`.
-      --
-      -- This is a specialization of `Tendsto-UniformOnFun_iff_pi'` to the case
-      -- where `𝔖` covers `X`.
-      pub Tendsto-UniformOnFun_iff_pi :
-          (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ) (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
-          (ℱ : Filter ι) (f : X → α)
-          → Tendsto
-              (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
-              ℱ
-              (𝓝 (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ f))
-            ↔ Tendsto F ℱ (𝓝 f)
-      unfolding Equiv.pi_congr_left Equiv.pi_congr_left' Equiv.subtype_univ_equiv
-          Homeomorph.pi_congr_left Homeomorph.symm Set.dom_restrict
-      Tendsto-UniformOnFun_iff_pi 𝔖_covers F_eqcont ℱ f =
-          simp (Tendsto-UniformOnFun_iff_pi' F_eqcont,
-              IsInducing.Tendsto-nhds_iff (Homeomorph.is_inducing (Homeomorph.symm (
-                  Homeomorph.pi_congr_left {Y = λ _. α}
-                    (Equiv.subtype_univ_equiv (Set.eq-univ_iff_forall.0 𝔖_covers))))))
-            Iff.rfl
-
-      -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X` and `α` a uniform
-      -- space. An equicontinuous subset of `X → α` is closed in the topology of uniform convergence
-      -- on all `K ∈ 𝔖` iff it is closed in the topology of pointwise convergence on `⋃₀ 𝔖`.
-      pub IsClosed-range-pi_of_UniformOnFun' :
-          (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
-          (H : IsClosed (Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)))
-          → IsClosed (Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F))
-      unfolding Set.dom_restrict
-      IsClosed-range-pi_of_UniformOnFun' F_eqcont H =
-          or_elim (IsEmpty.or-Nonempty α)
-            (λ ie.
-              IsClosed.discrete
-                ⦃dtα = Subsingleton.discrete_topology
-                  ⦃ssα = Subsingleton.intro' λ a b. fun_ext λ x. absurd (ie.false' (a x))⦄⦄
-                _)
-            λ ne.
-              let instance j = ne in
-              IsClosed.iff_ClusterPt.1 λ g hg.
-                obtain (Surjective.unfold (Injective.Surjective-comp_right Subtype.coe-Injective) g)
-                  λ f hf.
-                    let e : Set.dom_restrict (⋃₀ 𝔖) f ≡ g = hf in
-                    subst
-                      (λ z.
-                        ClusterPt z (𝓟 (Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)))
-                        → z ∈ Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F))
-                      e (mainstep f) hg
-        where
-          finish : (f : X → α)
-              → ⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ f
-                ∈ Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)
-              → Set.dom_restrict (⋃₀ 𝔖) f ∈ Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)
-          finish f m = obtain (Set.mem-range.0 m) λ i hi.
-              let e : F i ≡ f = unfold DFunLike.coe UniformOnFun.of_fun in hi in
-              subst (λ z. Set.dom_restrict (⋃₀ 𝔖) z ∈ Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)) e
-                (Set.mem-range_self i)
-
-          mainstep : (f : X → α)
-              → ClusterPt (Set.dom_restrict (⋃₀ 𝔖) f) (𝓟 (Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)))
-              → Set.dom_restrict (⋃₀ 𝔖) f ∈ Set.range (Set.dom_restrict (⋃₀ 𝔖) ∘ F)
-          mainstep f h =
-              let h' : ClusterPt (Set.dom_restrict (⋃₀ 𝔖) f)
-                  (Filter.map (Set.dom_restrict (⋃₀ 𝔖) ∘ F) ⊤) =
-                rw Filter.map-top h in
-              obtain (MapClusterPt.iff_Ultrafilter.0 (MapClusterPt.def.1 h')) λ U hU. finish f (
-                IsClosed.mem_of_Tendsto ⦃neb = Ultrafilter.ne_bot U⦄ H
-                  ((Tendsto-UniformOnFun_iff_pi' F_eqcont U.to_filter f).1 hU.1)
-                  (Eventually.of_forall Set.mem-range_self))
-
-      -- Let `X` be a topological space, `𝔖` a covering of `X` by compact subsets, and
-      -- `α` a uniform space. An equicontinuous subset of `X → α` is closed in the topology of
-      -- uniform convergence on all `K ∈ 𝔖` iff it is closed in the topology of pointwise
-      -- convergence.
-      --
-      -- This is a specialization of `IsClosed-range-pi_of_UniformOnFun'` to the case
-      -- where `𝔖` covers `X`.
-      pub IsClosed-range-UniformOnFun_iff_pi :
-          (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ) (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
-          → IsClosed (Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)) ↔ IsClosed (Set.range F)
-      IsClosed-range-UniformOnFun_iff_pi 𝔖_covers F_eqcont =
-          let k = Tendsto-UniformOnFun_iff_pi 𝔖_covers F_eqcont in
-          let φ = UniformOnFun.of_fun 𝔖 in
-          let rc = Set.range-comp ⟦ φ ⟧ F in
-          (λ hG. (cl F).1 λ x hx. (Injective.mem-Set-image (Equiv.injective φ)).0 (
-              rw rc at (
-                (cl _).0 hG (⟦ φ ⟧ x) (∥∥₁_map hx λ (U, (a, b)). (U, (a, (k U.to_filter x).1 b))))),
-            λ hF. (cl _).1 λ y hy. obtain (Surjective.unfold (Equiv.surjective φ) y) λ x e.
-              rw (← e, rc)
-                ((Injective.mem-Set-image (Equiv.injective φ)).1 (
-                  (cl F).0 hF x
-                    (∥∥₁_map (rw (← e) at hy) λ (U, (a, b)). (U, (a, (k U.to_filter x).0 b))))))
-        where
-          cl : {Y : Type (κ ⊔ μ)} ⦃cY : Coded Y⦄ ⦃tY : TopologicalSpace Y⦄ (g : ι → Y)
-              → IsClosed (Set.range g) ↔ (
-                  (y : Y)
-                  → (∃ λ (U : Ultrafilter ι). U.to_filter ≤ ⊤ × Tendsto g U.to_filter (𝓝 y))
-                  → y ∈ Set.range g)
-          cl g =
-              Iff.trans IsClosed.iff_ClusterPt (
-                simp (← Filter.map-top g, ← MapClusterPt.def, MapClusterPt.iff_Ultrafilter) Iff.rfl)
-
-      pub IsClosed-range-pi_of_UniformOnFun :
-          (𝔖_covers : ⋃₀ 𝔖 ≡ Set.univ) (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
-          → IsClosed (Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F))
-          → IsClosed (Set.range F)
-      IsClosed-range-pi_of_UniformOnFun 𝔖_covers F_eqcont h =
-          (IsClosed-range-UniformOnFun_iff_pi 𝔖_covers F_eqcont).0 h
-
-pub mod ArzelaAscoli where
-  mod _ {ℓ κ μ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃tι : TopologicalSpace ι⦄ where
-    -- A version of the **Arzela-Ascoli theorem**.
-    --
-    -- Let `X` be a topological space, `𝔖` a family of compact subsets of `X`, `α` a uniform space,
-    -- and `F : ι → (X → α)`. Assume that:
-    -- * `F`, viewed as a function `ι → (X →ᵤ⟨ 𝔖 ⟩ α)`, is closed and inducing
-    -- * `F` is equicontinuous on each `K ∈ 𝔖`
-    -- * For all `x ∈ ⋃₀ 𝔖`, the range of `λ i. F i x` is contained in some fixed compact subset.
-    --
-    -- Then `ι` is compact.
-    pub CompactSpace-of_IsClosed-IsInducing' :
-        {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
-        (F_ind : IsInducing (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F))
-        (F_cl : IsClosed (Set.range (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)))
-        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
-        (F_pointwiseCompact : (K : Set X)
-          → K ∈ 𝔖
-          → (x : X) → x ∈ K
-          → ∃ λ (Q : Set α). IsCompact Q × ((i : ι) → F i x ∈ Q))
-        → CompactSpace ι
-    unfolding Set Set.dom_restrict Set.pi ◌∈ᵖ◌
-    CompactSpace-of_IsClosed-IsInducing' {F} {𝔖} 𝔖_compact F_ind F_cl F_eqcont F_pointwiseCompact =
-        let g =
-          (forall_s_union {p = λ x. El (∃ᵖ λ (Q : Set α). IsCompactᵖ Q ∧ᵖ ∀ᵖ λ (i : ι). F i x ∈ᵖ Q)}
-              {S = 𝔖}).1
-            (dec (enc F_pointwiseCompact)) in
-        let c = λ (x : ↥ (⋃₀ 𝔖)). Classical.choose_spec (g x.0 (dec x.1)) in
-        IsCompact.univ_iff.0 (
-          (IsInducing.IsCompact-iff
-              ((EquicontinuousOn.IsInducing-UniformOnFun_iff_pi' 𝔖_compact F_eqcont).0 F_ind)).1
-            (rw Set.image-univ (
-              IsCompact.of_IsClosed-subset (IsCompact.univ-pi λ x. c x ⬝₀)
-                (EquicontinuousOn.IsClosed-range-pi_of_UniformOnFun' 𝔖_compact F_eqcont F_cl)
-                (Set.range-subset_iff.1 λ i. dec (in_all₂ λ x _. c x ⬝₁ ⬝ i)))))
-
-    -- A version of the **Arzela-Ascoli theorem**.
-    --
-    -- Let `X, ι` be topological spaces, `𝔖` a covering of `X` by compact subsets, `α` a uniform
-    -- space, and `F : ι → (X → α)`. Assume that:
-    -- * `F`, viewed as a function `ι → (X →ᵤ⟨ 𝔖 ⟩ α)`, is a closed embedding (in other words, `ι`
-    --   identifies to a closed subset of `X →ᵤ⟨ 𝔖 ⟩ α` through `F`)
-    -- * `F` is equicontinuous on each `K ∈ 𝔖`
-    -- * For all `x`, the range of `λ i. F i x` is contained in some fixed compact subset.
-    --
-    -- Then `ι` is compact.
-    pub CompactSpace-of_IsClosedEmbedding :
-        {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
-        (F_clemb : IsClosedEmbedding (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F))
-        (F_eqcont : (K : Set X) → K ∈ 𝔖 → EquicontinuousOn F K)
-        (F_pointwiseCompact : (K : Set X)
-          → K ∈ 𝔖
-          → (x : X) → x ∈ K
-          → ∃ λ (Q : Set α). IsCompact Q × ((i : ι) → F i x ∈ Q))
-        → CompactSpace ι
-    CompactSpace-of_IsClosedEmbedding 𝔖_compact F_clemb F_eqcont F_pointwiseCompact =
-        CompactSpace-of_IsClosed-IsInducing' 𝔖_compact (IsClosedEmbedding.is_inducing F_clemb)
-          (IsClosedEmbedding.IsClosed-range F_clemb) F_eqcont F_pointwiseCompact
-
-  -- A version of the **Arzela-Ascoli theorem**.
-  --
-  -- Let `X, ι` be topological spaces, `𝔖` a covering of `X` by compact subsets, `α` a T2 uniform
-  -- space, `F : ι → (X → α)`, and `s` a subset of `ι`. Assume that:
-  -- * `F`, viewed as a function `ι → (X →ᵤ⟨ 𝔖 ⟩ α)`, is a closed embedding (in other words, `ι`
-  --   identifies to a closed subset of `X →ᵤ⟨ 𝔖 ⟩ α` through `F`)
-  -- * `F '' s` is equicontinuous on each `K ∈ 𝔖`
-  -- * For all `x ∈ ⋃₀ 𝔖`, the image of `s` under `λ i. F i x` is contained in some fixed compact
-  --   subset.
-  --
-  -- Then `s` has compact closure in `ι`.
-  pub IsCompact-closure_of_IsClosedEmbedding {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {X : Type κ} ⦃cX : Coded X⦄ {α : Type μ} ⦃cα : Coded α⦄
-      ⦃tX : TopologicalSpace X⦄ ⦃uα : UniformSpace α⦄ ⦃tι : TopologicalSpace ι⦄ ⦃t2α : T2Space α⦄
-      {F : ι → X → α} {𝔖 : Set (Set X)} (𝔖_compact : (K : Set X) → K ∈ 𝔖 → IsCompact K)
-      (F_clemb : IsClosedEmbedding (⟦ UniformOnFun.of_fun {β = α} 𝔖 ⟧ ∘ F)) {s : Set ι}
-      (s_eqcont : (K : Set X)
-        → K ∈ 𝔖
-        → EquicontinuousOn (F ∘ λ (a : Subtype λ (x : ι). x ∈ᵖ s). a.0) K)
-      (s_pointwise_compact : (K : Set X)
-        → K ∈ 𝔖
-        → (x : X) → x ∈ K
-        → ∃ λ (Q : Set α). IsCompact Q × ((i : ι) → i ∈ s → F i x ∈ Q))
-      → IsCompact (closure s)
-  unfolding DFunLike.coe Set Set.Subsetᵖ Set.dom_restrict UniformOnFun.of_fun UniformOnFun.to_fun
-      ◌∈ᵖ◌ ◌≤ᵖ◌
-  IsCompact-closure_of_IsClosedEmbedding {ι} {X} {α} ⦃cα⦄ ⦃uα⦄ {F} {𝔖} 𝔖_compact F_clemb {s}
-        s_eqcont s_pointwise_compact =
-      IsCompact.iff_CompactSpace.1 (
-        CompactSpace-of_IsClosedEmbedding 𝔖_compact
-          (IsClosedEmbedding.comp ⦃cZ = UniformOnFun.coded {x = 𝔖}⦄ ⦃tZ = _⦄ F_clemb
-            (IsClosed.IsClosedEmbedding-subtype_val IsClosed.closure))
-          (λ K hK.
-            EquicontinuousOn.closure' (s_eqcont K hK) (Continuous.pi λ p. cnt K hK p.0 (dec p.1)))
-          λ K hK x hx.
-            ∥∥₁_map (s_pointwise_compact K hK x hx)
-              λ (Q, hQ). (Q, (hQ.0, λ i. cpc K hK x hx Q hQ ⬝ i.0 ⬝ i.1)))
-    where
-      cnt : (K : Set X) → K ∈ 𝔖 → (x : X) → x ∈ K → Continuous (Function.eval x ∘ F)
-      cnt K hK x hx =
-          Continuous.comp ⦃tY = _⦄
-            (UniformContinuous.continuous ⦃cα = UniformOnFun.coded {x = 𝔖}⦄ ⦃uα = _⦄
-              (UniformOnFun.UniformContinuous-eval_of_mem α 𝔖 hx hK))
-            (IsClosedEmbedding.continuous ⦃cY = UniformOnFun.coded {x = 𝔖}⦄ ⦃tY = _⦄ F_clemb)
-
-      cpc : (K : Set X)
-          → K ∈ 𝔖
-          → (x : X) → x ∈ K
-          → (Q : Set α) → IsCompact Q × ((i : ι) → i ∈ s → F i x ∈ Q)
-          → closure s ⊆ set_of λ i. F i x ∈ᵖ Q
-      cpc K hK x hx Q hQ =
-          closure_minimal (dec (enc hQ.1))
-            (IsClosed.preimage (cnt K hK x hx) (IsCompact.is_closed hQ.0))
-
-  -- A version of the **Arzela-Ascoli theorem**.
-  --
-  -- If an equicontinuous family of continuous functions is compact in the pointwise topology, then
-  -- it is compact in the compact open topology.
-  pub IsCompact-of_Equicontinuous {ℓ κ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃tX : TopologicalSpace X⦄
-      ⦃uα : UniformSpace α⦄ (S : Set (X →ᶜ α)) (hS1 : IsCompact ((λ a. a.to_fun) '' S))
-      (hS2 : Equicontinuous λ (x : ↥ S). ⟦ x.0 ⟧)
-      → IsCompact S
-  unfolding ContinuousMap.to_uniform_on_fun_is_compact DFunLike.coe Equiv.Set.image
-      Equiv.Set.image_of_inj_on
-  IsCompact-of_Equicontinuous S hS1 hS2 = IsCompact.iff_CompactSpace.1 (
-      Homeomorph.compact_space ⦃cptX = IsCompact.iff_CompactSpace.0 hS1⦄ (
-        Homeomorph.symm (
-          Equiv.to_homeomorph_of_is_inducing
-            (Equiv.Set.image DFunLike.coe S ContinuousMap.fun_like.coe_injective')
-            ((IsInducing.of_comp_iff IsInducing.subtype_val).0 (
-              (EquicontinuousOn.IsInducing-UniformOnFun_iff_pi
-                  (Set.eq-univ_iff_forall.1
-                    λ x. Set.mem-s_union_of_mem (Set.mem-singleton x) IsCompact.singleton)
-                  (λ _ h. h) λ K _. Equicontinuous.equicontinuous_on hS2 K).0
-                (IsInducing.comp
-                  (IsUniformInducing.is_inducing (
-                    IsUniformEmbedding.to_is_uniform_inducing
-                      ContinuousMap.IsUniformEmbedding-to_uniform_on_fun_is_compact))
-                  IsInducing.subtype_val))))))

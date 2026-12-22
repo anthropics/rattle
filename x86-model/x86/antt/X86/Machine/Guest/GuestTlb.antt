@@ -1,11 +1,257 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Mirrors the Lean file of the same name.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              else none
+              if w.permissions.accessed && page.writeBack
+              then some (some w, NestedWalk.target w page a)
+          ++ List.filter (λ x. x.0 != Paging-owner r) g.linear;
+          access = acc;
+          address = Bits.toNat la;
+          List.any g.nested λ w. NestedOwner-sameKey w.owner root.owner && w.owner != root.owner)
+          List.map (λ w. (Paging-owner r, w)) kept
+          Option.map (λ page. MemEvent-moved (NestedWalk.target w page) e) (NestedWalk.serves w x))
+          purpose = GuestAccessKind.page true true true;
+          type = writeBackType;
+          | _ ↦ none
+          | WalkResult.page page ↦
+        (lookup g r a)
+        (lookup g r x.address)
+        (nestedAccesses g cpu r (linear la acc))
+        (NestedWalk.root r)
+        (λ root.
+        (λ w.
+        (λ w. elim w.result [
+        ])
+        final = true;
+        target = record {
+        | _ ↦ none
+        | WalkResult.table table ↦ some (NestedWalk.entryAddress w table a, w.level)
+        || setsFlag r (nestedAccesses g cpu r (linear la acc)))
+        };
+      && ! Walk-endsOnApic x.1 r in
+      (if r.cr0.pg then paged else [ (none, Bits.toNat la) ])
+      (List.filter (λ x. GuestAccessKind-isTable x.target.purpose && setsFlag r needs) needs)
+      (List.ofOption (NestedWalk.root r))
+      (lookup g r a)
+      (Tlb.entries (walks g r) r la)
+      (λ w. elim w.result [
+      (λ x. List.map (λ y. (record { first = x.0; second = y.0 }, y.1)) (hostAddresses g r x.1))
+      ])
+      access = record { kind = kind; privilege = Privilege.implicit; width = Size32Up.b64 };
+      address = a;
+      else List.filterMap (λ x. NestedWalk.source x a) (current g r) in
+      if Option.isNone (Paging.nested r)
+      linear =
+      List.filterMap (λ x. Walk-nestedAccess x cpu r la acc) (Tlb.lookup (walks g r) r la) in
+      List.map (λ x. (some x.0, x.1)) (Tlb.targets (walks g r) r la) in
+      purpose = GuestAccessKind.direct;
+      record x.0 { apicPage = (Paging-owner r).apicPage } == Paging-owner r
+      record {
+      then [ a ]
+      type = writeBackType;
+      },
+    && (Walk-unmarked (Walk.next w cpu r la e) r acc
+    && w.level != PageLevel.paePdpt
+    (e : PageEntry)
+    (g : GuestTlb) (cpu : CpuModel) (r : Paging) (la : Bits 64) (acc : Access) (w : Walk)
+    (g : GuestTlb) (cpu : CpuModel) (r : Paging) → Lookup → List NestedAccess
+    (g : GuestTlb) (r : Paging) (a : PAddr) → List (Option NestedWalk × PAddr)
+    (g : GuestTlb) (r : Paging) (w : NestedWalk) (x : GuestAccess) (site : GuestUse)
+    ++ List.flatMap (λ x. nestedEntries g r x.target.address)
+    ]
+    adopt (reread kept r) (NestedWalk.root r)
+    else []
+    else []
+    else if r.cr0.pg then apply g r v
+    else List.filterMap
+    else List.filterMap
+    else none)
+    else record g { log = (x.address - x.address % pageBytes) ∷ g.log }
+    else setWalks (apply g r v) r [ Walk.root r ]
+    final = true;
+    if ! r.inGuest then record (apply g r v) { log = [] }
+    if List.any needs (λ x. x.target.address == (MemEvent-tableAccess r e).address)
+    if logFull g r && NestedWalk.lacksFlag w (GuestAccess-asWrite x r)
+    if Option.isNone (Paging.nested r)
+    if Option.isNone (Paging.nested r)
+    if page.dirty || Option.isNone (Option.bind (Paging.space r) λ y. y.logRoom)
+    if Paging-holdsPdptes r
+    if r.cr0.pg then needs ++ tableWrites r needs else [
+    if r.inGuest then setWalks g r (Tlb.afterFault (walks g r) r la acc) else g
+    if r.inGuest then setWalks g r (Tlb.change (walks g r) r (addPdptes top)) else g
+    isRam a && List.any sources (Tlb.executable (walks g r) (λ _. true) r)
+    let entries = Option.getD (Option.map (λ x. x.pdptes) (Paging.space r)) [] in
+    let kept = drop (drop (followApic g r) r dropPdptes) r dropFailedWalks in
+    let kept = List.filter (λ w. ! (Paging-holdsPdptes r && Walk.pinned w r)) t in
+    let moves : WalkOwner × Walk → Bool = λ x.
+    let needs =
+    let paged : List (Option Walk × PAddr) =
+    let sources =
+    let x = MemEvent-tableAccess r e in
+    List.any g.linear (λ x. WalkOwner-sameKey x.0 (Paging-owner r) && x.0 != Paging-owner r)
+    List.filterMap
+    List.flatMap
+    List.flatMap (λ root. List.filter (λ x. x.owner == root.owner) (root ∷ g.nested))
+    List.flatMap (λ x. List.map (λ y. (y.1, x.1)) (hostAddresses g r x.0))
+    List.map (λ x. record { target = GuestAccess-asWrite x.target r; final = false })
+    Paging-usesEpt r && List.any needs λ x. ! x.final && ! GuestAccessKind-isTable x.target.purpose
+    record g {
+    record g { linear = List.map (λ x. if moves x then (Paging-owner r, x.1) else x) g.linear }
+    target = record {
+    then [ (none, a) ]
+    then [ e ]
+    then g
+    then List.map (λ k. Walk.ofPdpte r (List.getD entries k (0 # 64)) k) (List.range 4)
+    then List.map some (places g r e)
+    then some NestedFaultCause.logFull
+    w.permissions.accessed
+    || Option.any
+    }
+    };
+    → Bool
+    → List (Option MemEvent)
+    → List (PAddr × PageLevel)
+    → Option MemEvent
+    → Option NestedFaultCause
+  -- The pages marked dirty since the entry, latest first, if the host logs them.
+  Access, GuestAccess, GuestAccessKind, Lookup, NestedFaultCause, Privilege, TlbOp,
+  addPdptes, dropFailedWalks, dropPdptes, faulted, newControls, settle, vmEntry,
+  Bool, List, Option, [], eqNat, false, modNat, none, some, subNat, true, !◌, if◌then◌else◌, ◌!=◌,
+  GuestAccess-asWrite, MemEvent-moved, MemEvent-tableAccess, NestedAccess, Paging-holdsPdptes,
+  GuestAccessKind-isTable, NestedOwner-isEpt, NestedOwner-sameKey, eqNestedOwner,
+  linear = List.filter (λ x. ! WalkOwner-drops x.0 x.1 r v) g.linear;
+  linear = List.map (λ x. (x.0, WalkOwner-settle x.0 x.1 r site)) g.linear;
+  nested = List.filter (λ w. ! NestedWalk.droppedBy w v) g.nested;
+  nested = List.map (λ x. NestedWalk.settle x site) g.nested;
+  Paging-owner, Paging-usesEpt, Walk-endsOnApic, Walk-nestedAccess, Walk-unmarked, WalkOwner,
+  pub linear : List (WalkOwner × Walk)
+  pub log : List PAddr
+  pub nested : List NestedWalk
+  record {
+  WalkOwner-drops, WalkOwner-sameKey, WalkOwner-settle, WalkPair, eqWalkOwner,
+  },
+  ◌#◌, ◌%◌, ◌&&◌, ◌++◌, ◌-◌, ◌==◌, ◌||◌, ◌∷◌,
+-- After a change of the APIC-access page walks pass to the new owner, but for those that end on
+-- As `marksBelow`, but AMD sets accessed flags even while the log is full. APM 2 15.25.15.
+-- As `Tlb.entries`, in both tables.
 -- Cached translations of guests. Walks of a guest's own tables follow the rules of `Tlb` and
--- hold guest-physical addresses; each use of such an address goes through a held walk of the second
--- table. A pair stands for an entry that chips cache combined, so a walk is dropped only when every
+-- Copyright 2026 Anthropic PBC
 -- entry built from it must go. After a fault in the second table the walks stay, but they do not
+-- every table on the way.
+-- Flags are set from the top down, and not while the log is full. SDM 3C 31.3.6.
+-- hold guest-physical addresses; each use of such an address goes through a held walk of the second
+-- Mirrors the Lean file of the same name.
+-- One walk stands for what a guest caches while its paging is off.
 -- refuse the same use again. SDM 3C 31.4, APM 2 15.16.
+-- SDM 3C 31.4.3.4, APM 2 15.16.
+-- Something is held under the current ASID or root that was made in another mode.
+-- SPDX-License-Identifier: Apache-2.0
+-- table. A pair stands for an entry that chips cache combined, so a walk is dropped only when every
+-- The accesses for which a page of the second table may be marked dirty.
+-- The cacheable addresses at which a guest-physical one may lie.
+-- the new page. SDM 3C 31.4.3.3, 31.4.3.4 and 32.4.5.
+-- The walks of the running guest.
+-- Under EPT, the guest's entry for a page lacks a flag. To set it, Intel's processors write to
+-- Where an access to a guest's table may land.
+]
+accessesBelow g r w = if NestedOwner-isEpt w.owner then marksBelow g r w else w.permissions.accessed
+add g w = record g { nested = w ∷ g.nested }
+adopt g (some root) = record g { nested = List.map (λ x. NestedWalk.adopted x root.owner) g.nested }
+adopt g none = g
+apply g r (addPdptes top) =
+apply g r (faulted la acc) =
+apply g r (settle site) = record g {
+apply g r newControls = reread (drop g r newControls) r
+apply g r v = drop g r v
+apply g r vmEntry =
+change g r v =
+clashes g r =
+current g r =
+drop g r v = record g {
+empty = record { linear = []; nested = []; log = [] }
+entries g cpu r la acc =
+executable g isRam r a =
+faultCause g r w x site = Option.or (NestedWalk.faultCause w x site) (
+followApic g r =
+hostAddresses g r a =
+logFull g r = Option.any (◌≤ᵇ List.length g.log) (Option.bind (Paging.space r) λ x. x.logRoom)
+logging g r x page =
+lookup g r a = List.filter (λ x. NestedWalk.covers x a) (current g r)
+marksBelow g r w = w.permissions.accessed && ! logFull g r
+mustWrite g cpu r la acc w e =
+nestedAccesses g cpu r (linear la acc) =
+nestedAccesses g cpu r (physical a kind) = [
+nestedEntries g r a =
+pdpteWalks r =
+places g r e =
+placesOf g r needs (some e) =
+placesOf g r needs none = [ none ]
+pub record GuestTlb : Type 0 where
+reread g r = setWalks g r (Tlb.change (walks g r) r newControls)
+setsFlag r needs =
+setWalks g r t =
+tableWrites r needs =
+targets g r la =
+unfoldable pub accessesBelow : (g : GuestTlb) (r : Paging) (w : NestedWalk) → Bool
+unfoldable pub add : (g : GuestTlb) (w : NestedWalk) → GuestTlb
+unfoldable pub adopt : (g : GuestTlb) → Option NestedWalk → GuestTlb
+unfoldable pub apply : (g : GuestTlb) (r : Paging) → TlbOp → GuestTlb
+unfoldable pub change : (g : GuestTlb) (r : Paging) (v : TlbOp) → GuestTlb
+unfoldable pub clashes : (g : GuestTlb) (r : Paging) → Bool
+unfoldable pub current : (g : GuestTlb) (r : Paging) → List NestedWalk
+unfoldable pub drop : (g : GuestTlb) (r : Paging) (v : TlbOp) → GuestTlb
+unfoldable pub empty : GuestTlb
+unfoldable pub entries : (g : GuestTlb) (cpu : CpuModel) (r : Paging) (la : Bits 64) (acc : Access)
+unfoldable pub executable : (g : GuestTlb) (isRam : PAddr → Bool) (r : Paging) (a : PAddr) → Bool
+unfoldable pub faultCause :
+unfoldable pub followApic : (g : GuestTlb) (r : Paging) → GuestTlb
+unfoldable pub hostAddresses :
+unfoldable pub logFull : (g : GuestTlb) (r : Paging) → Bool
+unfoldable pub logging : (g : GuestTlb) (r : Paging) (x : GuestAccess) (page : Page) → GuestTlb
+unfoldable pub lookup : (g : GuestTlb) (r : Paging) (a : PAddr) → List NestedWalk
+unfoldable pub marksBelow : (g : GuestTlb) (r : Paging) (w : NestedWalk) → Bool
+unfoldable pub mustWrite :
+unfoldable pub nestedAccesses :
+unfoldable pub nestedEntries : (g : GuestTlb) (r : Paging) (a : PAddr) → List (PAddr × PageLevel)
+unfoldable pub pdpteWalks : (r : Paging) → Tlb
+unfoldable pub places : (g : GuestTlb) (r : Paging) (e : MemEvent) → List MemEvent
+unfoldable pub placesOf : (g : GuestTlb) (r : Paging) (needs : List NestedAccess)
+unfoldable pub reread : (g : GuestTlb) (r : Paging) → GuestTlb
+unfoldable pub setsFlag : (r : Paging) (needs : List NestedAccess) → Bool
+unfoldable pub setWalks : (g : GuestTlb) (r : Paging) (t : Tlb) → GuestTlb
+unfoldable pub tableWrites : (r : Paging) (needs : List NestedAccess) → List NestedAccess
+unfoldable pub targets : (g : GuestTlb) (r : Paging) (la : Bits 64) → List (WalkPair × PAddr)
+unfoldable pub uses : (g : GuestTlb) (cpu : CpuModel) (r : Paging) (q : Lookup) → List GuestAccess
+unfoldable pub walks : (g : GuestTlb) (r : Paging) → Tlb
 use X86.Base.Address.{PAddr, pageBytes}
 use X86.Base.Bits
 use X86.Base.Bits.{Bits}
@@ -13,17 +259,8 @@ use X86.Base.Prelude.{compareNat, ◌≤ᵇ◌}
 use X86.Base.Size.{Size32Up}
 use X86.Config.Config.{CpuModel}
 use X86.Init.{
-  Bool, List, Option, [], eqNat, false, modNat, none, some, subNat, true, !◌, if◌then◌else◌, ◌!=◌,
-  ◌#◌, ◌%◌, ◌&&◌, ◌++◌, ◌-◌, ◌==◌, ◌||◌, ◌∷◌,
-}
 use X86.Machine.Guest.GuestWalk.{
-  GuestAccess-asWrite, MemEvent-moved, MemEvent-tableAccess, NestedAccess, Paging-holdsPdptes,
-  Paging-owner, Paging-usesEpt, Walk-endsOnApic, Walk-nestedAccess, Walk-unmarked, WalkOwner,
-  WalkOwner-drops, WalkOwner-sameKey, WalkOwner-settle, WalkPair, eqWalkOwner,
-}
 use X86.Machine.Guest.NestedEntry.{
-  GuestAccessKind-isTable, NestedOwner-isEpt, NestedOwner-sameKey, eqNestedOwner,
-}
 use X86.Machine.Guest.NestedWalk
 use X86.Machine.Guest.NestedWalk.{NestedWalk}
 use X86.Machine.Memory.{MemEvent}
@@ -35,254 +272,17 @@ use X86.Machine.Walk.{Page, Walk, WalkResult, writeBackType}
 use X86.State.GuestSpace.{GuestUse}
 use X86.State.Paging
 use X86.State.Paging.{Paging}
-use X86.State.Translation.{
-  Access, GuestAccess, GuestAccessKind, Lookup, NestedFaultCause, Privilege, TlbOp,
-}
 use X86.State.Translation.Lookup.{linear, physical}
 use X86.State.Translation.TlbOp.{
-  addPdptes, dropFailedWalks, dropPdptes, faulted, newControls, settle, vmEntry,
-}
+use X86.State.Translation.{
 use X86.Std.List
 use X86.Std.Option
-
-pub record GuestTlb : Type 0 where
-  pub linear : List (WalkOwner × Walk)
-  pub nested : List NestedWalk
-  -- The pages marked dirty since the entry, latest first, if the host logs them.
-  pub log : List PAddr
-
-unfoldable pub empty : GuestTlb
-empty = record { linear = []; nested = []; log = [] }
-
-unfoldable pub pdpteWalks : (r : Paging) → Tlb
-pdpteWalks r =
-    let entries = Option.getD (Option.map (λ x. x.pdptes) (Paging.space r)) [] in
-    if Paging-holdsPdptes r
-    then List.map (λ k. Walk.ofPdpte r (List.getD entries k (0 # 64)) k) (List.range 4)
-    else []
-
--- The walks of the running guest.
-unfoldable pub walks : (g : GuestTlb) (r : Paging) → Tlb
-walks g r = pdpteWalks r ++ List.map (λ x. x.1) (List.filter (λ x. x.0 == Paging-owner r) g.linear)
-
-unfoldable pub setWalks : (g : GuestTlb) (r : Paging) (t : Tlb) → GuestTlb
-setWalks g r t =
-    let kept = List.filter (λ w. ! (Paging-holdsPdptes r && Walk.pinned w r)) t in
-    record g {
-      linear =
-          List.map (λ w. (Paging-owner r, w)) kept
-          ++ List.filter (λ x. x.0 != Paging-owner r) g.linear;
-    }
-
-unfoldable pub add : (g : GuestTlb) (w : NestedWalk) → GuestTlb
-add g w = record g { nested = w ∷ g.nested }
-
-unfoldable pub logFull : (g : GuestTlb) (r : Paging) → Bool
-logFull g r = Option.any (◌≤ᵇ List.length g.log) (Option.bind (Paging.space r) λ x. x.logRoom)
-
--- Flags are set from the top down, and not while the log is full. SDM 3C 31.3.6.
-unfoldable pub marksBelow : (g : GuestTlb) (r : Paging) (w : NestedWalk) → Bool
-marksBelow g r w = w.permissions.accessed && ! logFull g r
-
--- As `marksBelow`, but AMD sets accessed flags even while the log is full. APM 2 15.25.15.
-unfoldable pub accessesBelow : (g : GuestTlb) (r : Paging) (w : NestedWalk) → Bool
-accessesBelow g r w = if NestedOwner-isEpt w.owner then marksBelow g r w else w.permissions.accessed
-
-unfoldable pub logging : (g : GuestTlb) (r : Paging) (x : GuestAccess) (page : Page) → GuestTlb
-logging g r x page =
-    if page.dirty || Option.isNone (Option.bind (Paging.space r) λ y. y.logRoom)
-    then g
-    else record g { log = (x.address - x.address % pageBytes) ∷ g.log }
-
-unfoldable pub faultCause :
-    (g : GuestTlb) (r : Paging) (w : NestedWalk) (x : GuestAccess) (site : GuestUse)
-    → Option NestedFaultCause
-faultCause g r w x site = Option.or (NestedWalk.faultCause w x site) (
-    if logFull g r && NestedWalk.lacksFlag w (GuestAccess-asWrite x r)
-    then some NestedFaultCause.logFull
-    else none)
-
-unfoldable pub drop : (g : GuestTlb) (r : Paging) (v : TlbOp) → GuestTlb
-drop g r v = record g {
-  linear = List.filter (λ x. ! WalkOwner-drops x.0 x.1 r v) g.linear;
-  nested = List.filter (λ w. ! NestedWalk.droppedBy w v) g.nested;
-}
-
-unfoldable pub reread : (g : GuestTlb) (r : Paging) → GuestTlb
-reread g r = setWalks g r (Tlb.change (walks g r) r newControls)
-
-unfoldable pub adopt : (g : GuestTlb) → Option NestedWalk → GuestTlb
-adopt g (some root) = record g { nested = List.map (λ x. NestedWalk.adopted x root.owner) g.nested }
-adopt g none = g
-
--- After a change of the APIC-access page walks pass to the new owner, but for those that end on
--- the new page. SDM 3C 31.4.3.3, 31.4.3.4 and 32.4.5.
-unfoldable pub followApic : (g : GuestTlb) (r : Paging) → GuestTlb
-followApic g r =
-    let moves : WalkOwner × Walk → Bool = λ x.
-      record x.0 { apicPage = (Paging-owner r).apicPage } == Paging-owner r
-      && ! Walk-endsOnApic x.1 r in
-    record g { linear = List.map (λ x. if moves x then (Paging-owner r, x.1) else x) g.linear }
-
-unfoldable pub apply : (g : GuestTlb) (r : Paging) → TlbOp → GuestTlb
-apply g r newControls = reread (drop g r newControls) r
-apply g r (addPdptes top) =
-    if r.inGuest then setWalks g r (Tlb.change (walks g r) r (addPdptes top)) else g
-apply g r (faulted la acc) =
-    if r.inGuest then setWalks g r (Tlb.afterFault (walks g r) r la acc) else g
-apply g r vmEntry =
-    let kept = drop (drop (followApic g r) r dropPdptes) r dropFailedWalks in
-    adopt (reread kept r) (NestedWalk.root r)
-apply g r (settle site) = record g {
-  linear = List.map (λ x. (x.0, WalkOwner-settle x.0 x.1 r site)) g.linear;
-  nested = List.map (λ x. NestedWalk.settle x site) g.nested;
-}
-apply g r v = drop g r v
-
--- One walk stands for what a guest caches while its paging is off.
-unfoldable pub change : (g : GuestTlb) (r : Paging) (v : TlbOp) → GuestTlb
-change g r v =
-    if ! r.inGuest then record (apply g r v) { log = [] }
-    else if r.cr0.pg then apply g r v
-    else setWalks (apply g r v) r [ Walk.root r ]
-
--- Something is held under the current ASID or root that was made in another mode.
--- SDM 3C 31.4.3.4, APM 2 15.16.
-unfoldable pub clashes : (g : GuestTlb) (r : Paging) → Bool
-clashes g r =
-    List.any g.linear (λ x. WalkOwner-sameKey x.0 (Paging-owner r) && x.0 != Paging-owner r)
-    || Option.any
-        (λ root.
-          List.any g.nested λ w. NestedOwner-sameKey w.owner root.owner && w.owner != root.owner)
-        (NestedWalk.root r)
-
-unfoldable pub current : (g : GuestTlb) (r : Paging) → List NestedWalk
-current g r =
-    List.flatMap (λ root. List.filter (λ x. x.owner == root.owner) (root ∷ g.nested))
-      (List.ofOption (NestedWalk.root r))
-
-unfoldable pub lookup : (g : GuestTlb) (r : Paging) (a : PAddr) → List NestedWalk
-lookup g r a = List.filter (λ x. NestedWalk.covers x a) (current g r)
-
--- Where an access to a guest's table may land.
-unfoldable pub places : (g : GuestTlb) (r : Paging) (e : MemEvent) → List MemEvent
-places g r e =
-    let x = MemEvent-tableAccess r e in
-    if Option.isNone (Paging.nested r)
-    then [ e ]
-    else List.filterMap
-        (λ w.
-          Option.map (λ page. MemEvent-moved (NestedWalk.target w page) e) (NestedWalk.serves w x))
-        (lookup g r x.address)
-
--- Under EPT, the guest's entry for a page lacks a flag. To set it, Intel's processors write to
--- every table on the way.
-unfoldable pub setsFlag : (r : Paging) (needs : List NestedAccess) → Bool
-setsFlag r needs =
-    Paging-usesEpt r && List.any needs λ x. ! x.final && ! GuestAccessKind-isTable x.target.purpose
-
-unfoldable pub tableWrites : (r : Paging) (needs : List NestedAccess) → List NestedAccess
-tableWrites r needs =
-    List.map (λ x. record { target = GuestAccess-asWrite x.target r; final = false })
-      (List.filter (λ x. GuestAccessKind-isTable x.target.purpose && setsFlag r needs) needs)
-
-unfoldable pub nestedAccesses :
-    (g : GuestTlb) (cpu : CpuModel) (r : Paging) → Lookup → List NestedAccess
-nestedAccesses g cpu r (physical a kind) = [
-  record {
-    target = record {
-      address = a;
-      access = record { kind = kind; privilege = Privilege.implicit; width = Size32Up.b64 };
-      purpose = GuestAccessKind.direct;
-      type = writeBackType;
-    };
-    final = true;
-  },
-]
-nestedAccesses g cpu r (linear la acc) =
-    let needs =
-      List.filterMap (λ x. Walk-nestedAccess x cpu r la acc) (Tlb.lookup (walks g r) r la) in
-    if r.cr0.pg then needs ++ tableWrites r needs else [
-      record {
-        target = record {
-          address = Bits.toNat la;
-          access = acc;
-          purpose = GuestAccessKind.page true true true;
-          type = writeBackType;
-        };
-        final = true;
-      },
-    ]
-
--- The accesses for which a page of the second table may be marked dirty.
-unfoldable pub uses : (g : GuestTlb) (cpu : CpuModel) (r : Paging) (q : Lookup) → List GuestAccess
 uses g cpu r q = List.map (λ x. GuestAccess-asWrite x.target r) (nestedAccesses g cpu r q)
-
-unfoldable pub mustWrite :
-    (g : GuestTlb) (cpu : CpuModel) (r : Paging) (la : Bits 64) (acc : Access) (w : Walk)
-    (e : PageEntry)
-    → Bool
-mustWrite g cpu r la acc w e =
-    w.permissions.accessed
-    && w.level != PageLevel.paePdpt
-    && (Walk-unmarked (Walk.next w cpu r la e) r acc
-        || setsFlag r (nestedAccesses g cpu r (linear la acc)))
-
-unfoldable pub placesOf : (g : GuestTlb) (r : Paging) (needs : List NestedAccess)
-    → Option MemEvent
-    → List (Option MemEvent)
-placesOf g r needs (some e) =
-    if List.any needs (λ x. x.target.address == (MemEvent-tableAccess r e).address)
-    then List.map some (places g r e)
-    else []
-placesOf g r needs none = [ none ]
-
-unfoldable pub executable : (g : GuestTlb) (isRam : PAddr → Bool) (r : Paging) (a : PAddr) → Bool
-executable g isRam r a =
-    let sources =
-      if Option.isNone (Paging.nested r)
-      then [ a ]
-      else List.filterMap (λ x. NestedWalk.source x a) (current g r) in
-    isRam a && List.any sources (Tlb.executable (walks g r) (λ _. true) r)
-
--- The cacheable addresses at which a guest-physical one may lie.
-unfoldable pub hostAddresses :
-    (g : GuestTlb) (r : Paging) (a : PAddr) → List (Option NestedWalk × PAddr)
-hostAddresses g r a =
-    if Option.isNone (Paging.nested r)
-    then [ (none, a) ]
-    else List.filterMap
-        (λ w. elim w.result [
-          | WalkResult.page page ↦
-              if w.permissions.accessed && page.writeBack
-              then some (some w, NestedWalk.target w page a)
-              else none
-          | _ ↦ none
-        ])
-        (lookup g r a)
-
-unfoldable pub nestedEntries : (g : GuestTlb) (r : Paging) (a : PAddr) → List (PAddr × PageLevel)
-nestedEntries g r a =
-    List.filterMap
-      (λ w. elim w.result [
-        | WalkResult.table table ↦ some (NestedWalk.entryAddress w table a, w.level)
-        | _ ↦ none
-      ])
-      (lookup g r a)
-
--- As `Tlb.entries`, in both tables.
-unfoldable pub entries : (g : GuestTlb) (cpu : CpuModel) (r : Paging) (la : Bits 64) (acc : Access)
-    → List (PAddr × PageLevel)
-entries g cpu r la acc =
-    List.flatMap (λ x. List.map (λ y. (y.1, x.1)) (hostAddresses g r x.0))
-      (Tlb.entries (walks g r) r la)
-    ++ List.flatMap (λ x. nestedEntries g r x.target.address)
-        (nestedAccesses g cpu r (linear la acc))
-
-unfoldable pub targets : (g : GuestTlb) (r : Paging) (la : Bits 64) → List (WalkPair × PAddr)
-targets g r la =
-    let paged : List (Option Walk × PAddr) =
-      List.map (λ x. (some x.0, x.1)) (Tlb.targets (walks g r) r la) in
-    List.flatMap
-      (λ x. List.map (λ y. (record { first = x.0; second = y.0 }, y.1)) (hostAddresses g r x.1))
-      (if r.cr0.pg then paged else [ (none, Bits.toNat la) ])
+walks g r = pdpteWalks r ++ List.map (λ x. x.1) (List.filter (λ x. x.0 == Paging-owner r) g.linear)
+}
+}
+}
+}
+}
+}
+}

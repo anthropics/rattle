@@ -1,81 +1,81 @@
+
+
+
+
+
+
+
+
+          IsSound now.groups
+          IsSound now.self.old
+          × ((x : ℕ) → x < length now.draft.now.locals → x < length now.groups.groups)
+          × (length now.self.old.groups ≡ length now.self-initial.old.groups)
+          × (length now.wanted ≡ local-at);
+          × (now.local-end ≡ now.local_count);
+        (λ at. now.parameter-initial ≤ now.parameter-end → at ≤ now.parameter-end) now.parameter
+        now.local
+        now.local
+        λ local-at.
+        λ local-at.
+        λ parameter-at. Keeps now.args.self.old now.self.old;
+      Keeps now.args.self.old now.self.old
+      Keeps now.args.self.old now.self.old
+      Keeps now.args.self.old now.self.old
+      loops.Ranged now.local-initial (λ at. now.local-initial ≤ now.local-end → at ≤ now.local-end)
+      loops.Ranged now.local-initial (λ at. now.local-initial ≤ now.local-end → at ≤ now.local-end)
+      loops.Ranged now.parameter-initial
+      × (now.later.old ≡ now.args.later.old);
+      × All (IsAllowed (below (length now.args.self.old.groups))) (map operand_of now.operands);
+      × All (λ it. IsScoped (length now.self.old.groups) it.0) (bodies_left now.later);
+      × IsScoped (length now.args.self.old.groups) (body_of now.body)
+      λ now. Keeps now.args.self.old now.self.old × (now.root < length now.args.self.old.groups);
+    goal.passes-split-groups-impl-Groups-body-given {0}
+    goal.passes-split-groups-impl-Groups-is_crowded-given {0}
+    goal.passes-split-groups-impl-Groups-receive_parameters-given {0}
+    goal.passes-split-groups-impl-Groups-root-given {0}
+    goal.passes-split-groups-impl-Groups-send_all-given {0}
+    goal.passes-split-groups-impl-Groups-survey-given {0}
+  loop-body = λ now.
+  loop-later = λ now.
+  loop-local = λ now.
+  loop-local = λ now.
+  loop-operands = λ now.
+  loop-parameter = λ now.
+  loop-self =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Groups {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub passes-split-groups-impl-Groups-body :
+abbrev pub passes-split-groups-impl-Groups-is_crowded :
+abbrev pub passes-split-groups-impl-Groups-receive_parameters :
+abbrev pub passes-split-groups-impl-Groups-root :
+abbrev pub passes-split-groups-impl-Groups-send_all :
+abbrev pub passes-split-groups-impl-Groups-survey :
+abbrev pub passes-split-groups-worth_splitting : goal.passes-split-groups-worth_splitting-given {0}
+from native.List use length
 from Prim.Native.Nat use ℕ, ◌-◌, ◌<◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.mir.specs.Bodies use body_of
 from Rattle.mir.specs.Left use bodies_left
 from Rattle.mir.specs.Meaning use operand_of
-use Rattle.mir_optimizer.crate.given {𝓁} as goal
 from Rattle.mir_optimizer.specs.Steps.Grouping use IsSound, Keeps
 from Rattle.mir_optimizer.specs.Traversal.Scoping use IsAllowed, IsScoped, below
+from RattleGenerated.Prelude use ThisTarget
 from RattleLanguage.Proofs.Options use All
-from native.List use length
 from std.List use map
 from std.Path use ◌≡◌
-
-abbrev pub passes-split-groups-impl-Groups-body :
-    goal.passes-split-groups-impl-Groups-body-given {0}
+mod Groups {𝓁} ⦃this_target : ThisTarget⦄ where
 passes-split-groups-impl-Groups-body = record {
-  loop-body = λ now.
-      Keeps now.args.self.old now.self.old
-      × IsScoped (length now.args.self.old.groups) (body_of now.body)
-      × (now.later.old ≡ now.args.later.old);
-}
-
-abbrev pub passes-split-groups-impl-Groups-receive_parameters :
-    goal.passes-split-groups-impl-Groups-receive_parameters-given {0}
-passes-split-groups-impl-Groups-receive_parameters = record {
-  loop-parameter = λ now.
-      loops.Ranged now.parameter-initial
-        (λ at. now.parameter-initial ≤ now.parameter-end → at ≤ now.parameter-end) now.parameter
-        λ parameter-at. Keeps now.args.self.old now.self.old;
-}
-
-abbrev pub passes-split-groups-impl-Groups-root :
-    goal.passes-split-groups-impl-Groups-root-given {0}
-passes-split-groups-impl-Groups-root = record {
-  loop-self =
-      λ now. Keeps now.args.self.old now.self.old × (now.root < length now.args.self.old.groups);
-}
-
-abbrev pub passes-split-groups-impl-Groups-send_all :
-    goal.passes-split-groups-impl-Groups-send_all-given {0}
-passes-split-groups-impl-Groups-send_all = record {
-  loop-operands = λ now.
-      Keeps now.args.self.old now.self.old
-      × All (IsAllowed (below (length now.args.self.old.groups))) (map operand_of now.operands);
-}
-
-abbrev pub passes-split-groups-impl-Groups-survey :
-    goal.passes-split-groups-impl-Groups-survey-given {0}
-passes-split-groups-impl-Groups-survey = record {
-  loop-later = λ now.
-      Keeps now.args.self.old now.self.old
-      × All (λ it. IsScoped (length now.self.old.groups) it.0) (bodies_left now.later);
-}
-
-abbrev pub passes-split-groups-worth_splitting : goal.passes-split-groups-worth_splitting-given {0}
-passes-split-groups-worth_splitting = record {
-  loop-local = λ now.
-      loops.Ranged now.local-initial (λ at. now.local-initial ≤ now.local-end → at ≤ now.local-end)
-        now.local
-        λ local-at.
-          IsSound now.groups
-          × ((x : ℕ) → x < length now.draft.now.locals → x < length now.groups.groups)
-          × (length now.wanted ≡ local-at);
-}
-
-abbrev pub passes-split-groups-impl-Groups-is_crowded :
-    goal.passes-split-groups-impl-Groups-is_crowded-given {0}
 passes-split-groups-impl-Groups-is_crowded = record {
-  loop-local = λ now.
-      loops.Ranged now.local-initial (λ at. now.local-initial ≤ now.local-end → at ≤ now.local-end)
-        now.local
-        λ local-at.
-          IsSound now.self.old
-          × (length now.self.old.groups ≡ length now.self-initial.old.groups)
-          × (now.local-end ≡ now.local_count);
+passes-split-groups-impl-Groups-receive_parameters = record {
+passes-split-groups-impl-Groups-root = record {
+passes-split-groups-impl-Groups-send_all = record {
+passes-split-groups-impl-Groups-survey = record {
+passes-split-groups-worth_splitting = record {
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.mir_optimizer.crate.given {𝓁} as goal
+}
+}
+}
+}
+}
+}
 }

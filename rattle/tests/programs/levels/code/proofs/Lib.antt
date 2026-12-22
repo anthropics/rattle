@@ -1,42 +1,42 @@
+
+
+
+
+
+
+
+  changing-requires = λ known. known.requires;
+  once-requires = λ known. known.requires;
+  returns = λ known. known.changing.ensures.value.0;
+  returns = λ known. known.once.ensures.value;
+  returns = λ known. known.step.ensures.value;
+  returns = λ known. known.step.ensures.value;
+  returns = λ known. known.step.ensures.value;
+  returns = λ known. record { lower = known.step.ensures.value };
+  step-requires = λ known. known.requires;
+  step-requires = λ known. known.requires;
+  step-requires = λ known. known.requires;
+  step-requires = λ known. known.requires;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-use Rattle.code.crate.needs as needs
-
-pub call {m 𝓁} : (generics : _) → needs.call-needs {m, 𝓁} generics
-call _ = record {
-  step-requires = λ known. known.requires;
-  returns = λ known. known.step.ensures.value;
-}
-
-pub once {m 𝓁} : (generics : _) → needs.once-needs {m, 𝓁} generics
-once _ = record {
-  step-requires = λ known. known.requires;
-  returns = λ known. known.step.ensures.value;
-}
-
-pub changing {m 𝓁} : (generics : _) → needs.changing-needs {m, 𝓁} generics
-changing _ = record {
-  step-requires = λ known. known.requires;
-  returns = λ known. known.step.ensures.value;
-}
-
-pub as_once {m 𝓁} : (generics : _) → needs.as_once-needs {m, 𝓁} generics
-as_once _ = record {
-  once-requires = λ known. known.requires;
-  returns = λ known. known.once.ensures.value;
-}
-
-pub as_mut {m 𝓁} : (generics : _) → needs.as_mut-needs {m, 𝓁} generics
 as_mut _ = record {
-  changing-requires = λ known. known.requires;
-  returns = λ known. known.changing.ensures.value.0;
-}
-
-pub later {m 𝓁} : (generics : _) → needs.later-needs {m, 𝓁} generics
+as_once _ = record {
+call _ = record {
+changing _ = record {
+from RattleGenerated.Prelude use ThisTarget
 later _ = record {
-  step-requires = λ known. known.requires;
-  returns = λ known. record { lower = known.step.ensures.value };
+mod proofs ⦃this_target : ThisTarget⦄ where
+once _ = record {
+pub as_mut {m 𝓁} : (generics : _) → needs.as_mut-needs {m, 𝓁} generics
+pub as_once {m 𝓁} : (generics : _) → needs.as_once-needs {m, 𝓁} generics
+pub call {m 𝓁} : (generics : _) → needs.call-needs {m, 𝓁} generics
+pub changing {m 𝓁} : (generics : _) → needs.changing-needs {m, 𝓁} generics
+pub later {m 𝓁} : (generics : _) → needs.later-needs {m, 𝓁} generics
+pub once {m 𝓁} : (generics : _) → needs.once-needs {m, 𝓁} generics
+use Rattle.code.crate.needs as needs
+}
+}
+}
+}
+}
 }

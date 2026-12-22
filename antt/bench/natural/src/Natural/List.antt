@@ -1,122 +1,122 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Lists, the usual functions on them and the usual lemmas.
-from std.Nat use add_assoc, add_comm, suc, suc-add, zero, zero-add, ℕ, ◌+◌
-from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
-infixr 5 ◌∷◌ ◌++◌
-pub data List {ℓ} (A : Type ℓ) : Type ℓ where
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    sum-++ (rev xs) (x ∷ []) ∙ add_comm (sum (rev xs)) x ∙ ap (λ k. x + k) (sum-rev xs)
+    {A : Type ℓ} {B : Type ℓ'} (f : A → B) (xs : List A) → length (map f xs) ≡ length xs
+    {A : Type ℓ} {B : Type ℓ'} (f : A → B) (xs : List A) → map f (rev xs) ≡ rev (map f xs)
+    {A : Type ℓ} {B : Type ℓ'} (f : A → B) (xs ys : List A)
+    {A : Type ℓ} {B : Type ℓ'} {C : Type ℓ''} (g : B → C) (f : A → B) (xs : List A)
+    → map f (xs ++ ys) ≡ map f xs ++ map f ys
+    → map g (map f xs) ≡ map (λ x. g (f x)) xs
   [] : List A
   ◌∷◌ : A → List A → List A
-
-abbrev pub ◌++◌ {ℓ} : {A : Type ℓ} → List A → List A → List A
-[] ++ ys = ys
 (x ∷ xs) ++ ys = x ∷ (xs ++ ys)
-
-map {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (A → B) → List A → List B
-map f [] = []
-map f (x ∷ xs) = f x ∷ map f xs
-
-unfoldable pub length {ℓ} : {A : Type ℓ} → List A → ℕ
-length [] = zero
-length (x ∷ xs) = suc (length xs)
-
-foldr {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (A → B → B) → B → List A → B
-foldr f z [] = z
-foldr f z (x ∷ xs) = f x (foldr f z xs)
-
+++-[] (x ∷ xs) = ap (λ l. x ∷ l) (++-[] xs)
+++-[] [] = refl
+++-assoc (x ∷ xs) ys zs = ap (λ l. x ∷ l) (++-assoc xs ys zs)
+++-assoc [] ys zs = refl
+-- Copyright 2026 Anthropic PBC
+-- Lists, the usual functions on them and the usual lemmas.
+-- n, n − 1, …, 1  and  1, 2, …, n
+-- SPDX-License-Identifier: Apache-2.0
+[] ++ ys = ys
+abbrev pub downFrom : ℕ → List ℕ
 abbrev pub rev {ℓ} : {A : Type ℓ} → List A → List A
-rev [] = []
+abbrev pub ◌++◌ {ℓ} : {A : Type ℓ} → List A → List A → List A
+downFrom (suc n) = suc n ∷ downFrom n
+downFrom zero = []
+foldr f z (x ∷ xs) = f x (foldr f z xs)
+foldr f z [] = z
+foldr {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (A → B → B) → B → List A → B
+from std.Nat use add_assoc, add_comm, suc, suc-add, zero, zero-add, ℕ, ◌+◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+infixr 5 ◌∷◌ ◌++◌
+length (x ∷ xs) = suc (length xs)
+length [] = zero
+length-++ (x ∷ xs) ys = ap suc (length-++ xs ys) ∙ sym (suc-add (length xs) (length ys))
+length-++ [] ys = sym (zero-add (length ys))
+length-++ {ℓ} : {A : Type ℓ} (xs ys : List A) → length (xs ++ ys) ≡ length xs + length ys
+length-downFrom (suc n) = ap suc (length-downFrom n)
+length-downFrom : (n : ℕ) → length (downFrom n) ≡ n
+length-downFrom zero = refl
+length-map f (x ∷ xs) = ap suc (length-map f xs)
+length-map f [] = refl
+length-map {ℓ ℓ'} :
+length-rev (x ∷ xs) = length-++ (rev xs) (x ∷ []) ∙ ap suc (length-rev xs)
+length-rev [] = refl
+length-rev {ℓ} : {A : Type ℓ} (xs : List A) → length (rev xs) ≡ length xs
+length-upTo : (n : ℕ) → length (upTo n) ≡ n
+length-upTo n = length-rev (downFrom n) ∙ length-downFrom n
+map f (x ∷ xs) = f x ∷ map f xs
+map f [] = []
+map {ℓ ℓ'} : {A : Type ℓ} {B : Type ℓ'} → (A → B) → List A → List B
+map-++ f (x ∷ xs) ys = ap (λ l. f x ∷ l) (map-++ f xs ys)
+map-++ f [] ys = refl
+map-++ {ℓ ℓ'} :
+map-id (x ∷ xs) = ap (λ l. x ∷ l) (map-id xs)
+map-id [] = refl
+map-id {ℓ} : {A : Type ℓ} (xs : List A) → map (λ x. x) xs ≡ xs
+map-rev f (x ∷ xs) = map-++ f (rev xs) (x ∷ []) ∙ ap (λ l. l ++ (f x ∷ [])) (map-rev f xs)
+map-rev f [] = refl
+map-rev {ℓ ℓ'} :
+map-∘ g f (x ∷ xs) = ap (λ l. g (f x) ∷ l) (map-∘ g f xs)
+map-∘ g f [] = refl
+map-∘ {ℓ ℓ' ℓ''} :
+pub data List {ℓ} (A : Type ℓ) : Type ℓ where
+replicate (suc n) x = x ∷ replicate n x
+replicate zero x = []
+replicate {ℓ} : {A : Type ℓ} → ℕ → A → List A
 rev (x ∷ xs) = rev xs ++ (x ∷ [])
-
+rev [] = []
+rev-++ (x ∷ xs) ys = ap (λ l. l ++ (x ∷ [])) (rev-++ xs ys) ∙ ++-assoc (rev ys) (rev xs) (x ∷ [])
+rev-++ [] ys = sym (++-[] (rev ys))
+rev-rev (x ∷ xs) = rev-++ (rev xs) (x ∷ []) ∙ ap (λ l. x ∷ l) (rev-rev xs)
+rev-rev [] = refl
 sum : List ℕ → ℕ
 sum = foldr ◌+◌ zero
-
-replicate {ℓ} : {A : Type ℓ} → ℕ → A → List A
-replicate zero x = []
-replicate (suc n) x = x ∷ replicate n x
-
--- n, n − 1, …, 1  and  1, 2, …, n
-abbrev pub downFrom : ℕ → List ℕ
-downFrom zero = []
-downFrom (suc n) = suc n ∷ downFrom n
-
+sum-++ (x ∷ xs) ys = ap (λ k. x + k) (sum-++ xs ys) ∙ sym (add_assoc x (sum xs) (sum ys))
+sum-++ : (xs ys : List ℕ) → sum (xs ++ ys) ≡ sum xs + sum ys
+sum-++ [] ys = sym (zero-add (sum ys))
+sum-rev (x ∷ xs) =
+sum-rev : (xs : List ℕ) → sum (rev xs) ≡ sum xs
+sum-rev [] = refl
+unfoldable pub ++-[] {ℓ} : {A : Type ℓ} (xs : List A) → xs ++ [] ≡ xs
+unfoldable pub ++-assoc {ℓ} : {A : Type ℓ} (xs ys zs : List A) → (xs ++ ys) ++ zs ≡ xs ++ (ys ++ zs)
+unfoldable pub length {ℓ} : {A : Type ℓ} → List A → ℕ
+unfoldable pub rev-++ {ℓ} : {A : Type ℓ} (xs ys : List A) → rev (xs ++ ys) ≡ rev ys ++ rev xs
+unfoldable pub rev-rev {ℓ} : {A : Type ℓ} (xs : List A) → rev (rev xs) ≡ xs
+unfolding foldr sum
+unfolding foldr sum
+unfolding length
+unfolding length
+unfolding length
+unfolding length map
+unfolding map
+unfolding map
+unfolding map
+unfolding map
+unfolding upTo
 upTo : ℕ → List ℕ
 upTo n = rev (downFrom n)
-
-unfoldable pub ++-[] {ℓ} : {A : Type ℓ} (xs : List A) → xs ++ [] ≡ xs
-++-[] [] = refl
-++-[] (x ∷ xs) = ap (λ l. x ∷ l) (++-[] xs)
-
-unfoldable pub ++-assoc {ℓ} : {A : Type ℓ} (xs ys zs : List A) → (xs ++ ys) ++ zs ≡ xs ++ (ys ++ zs)
-++-assoc [] ys zs = refl
-++-assoc (x ∷ xs) ys zs = ap (λ l. x ∷ l) (++-assoc xs ys zs)
-
-length-++ {ℓ} : {A : Type ℓ} (xs ys : List A) → length (xs ++ ys) ≡ length xs + length ys
-unfolding length
-length-++ [] ys = sym (zero-add (length ys))
-length-++ (x ∷ xs) ys = ap suc (length-++ xs ys) ∙ sym (suc-add (length xs) (length ys))
-
-length-map {ℓ ℓ'} :
-    {A : Type ℓ} {B : Type ℓ'} (f : A → B) (xs : List A) → length (map f xs) ≡ length xs
-unfolding length map
-length-map f [] = refl
-length-map f (x ∷ xs) = ap suc (length-map f xs)
-
-map-++ {ℓ ℓ'} :
-    {A : Type ℓ} {B : Type ℓ'} (f : A → B) (xs ys : List A)
-    → map f (xs ++ ys) ≡ map f xs ++ map f ys
-unfolding map
-map-++ f [] ys = refl
-map-++ f (x ∷ xs) ys = ap (λ l. f x ∷ l) (map-++ f xs ys)
-
-map-id {ℓ} : {A : Type ℓ} (xs : List A) → map (λ x. x) xs ≡ xs
-unfolding map
-map-id [] = refl
-map-id (x ∷ xs) = ap (λ l. x ∷ l) (map-id xs)
-
-map-∘ {ℓ ℓ' ℓ''} :
-    {A : Type ℓ} {B : Type ℓ'} {C : Type ℓ''} (g : B → C) (f : A → B) (xs : List A)
-    → map g (map f xs) ≡ map (λ x. g (f x)) xs
-unfolding map
-map-∘ g f [] = refl
-map-∘ g f (x ∷ xs) = ap (λ l. g (f x) ∷ l) (map-∘ g f xs)
-
-unfoldable pub rev-++ {ℓ} : {A : Type ℓ} (xs ys : List A) → rev (xs ++ ys) ≡ rev ys ++ rev xs
-rev-++ [] ys = sym (++-[] (rev ys))
-rev-++ (x ∷ xs) ys = ap (λ l. l ++ (x ∷ [])) (rev-++ xs ys) ∙ ++-assoc (rev ys) (rev xs) (x ∷ [])
-
-unfoldable pub rev-rev {ℓ} : {A : Type ℓ} (xs : List A) → rev (rev xs) ≡ xs
-rev-rev [] = refl
-rev-rev (x ∷ xs) = rev-++ (rev xs) (x ∷ []) ∙ ap (λ l. x ∷ l) (rev-rev xs)
-
-length-rev {ℓ} : {A : Type ℓ} (xs : List A) → length (rev xs) ≡ length xs
-unfolding length
-length-rev [] = refl
-length-rev (x ∷ xs) = length-++ (rev xs) (x ∷ []) ∙ ap suc (length-rev xs)
-
-map-rev {ℓ ℓ'} :
-    {A : Type ℓ} {B : Type ℓ'} (f : A → B) (xs : List A) → map f (rev xs) ≡ rev (map f xs)
-unfolding map
-map-rev f [] = refl
-map-rev f (x ∷ xs) = map-++ f (rev xs) (x ∷ []) ∙ ap (λ l. l ++ (f x ∷ [])) (map-rev f xs)
-
-sum-++ : (xs ys : List ℕ) → sum (xs ++ ys) ≡ sum xs + sum ys
-unfolding foldr sum
-sum-++ [] ys = sym (zero-add (sum ys))
-sum-++ (x ∷ xs) ys = ap (λ k. x + k) (sum-++ xs ys) ∙ sym (add_assoc x (sum xs) (sum ys))
-
-sum-rev : (xs : List ℕ) → sum (rev xs) ≡ sum xs
-unfolding foldr sum
-sum-rev [] = refl
-sum-rev (x ∷ xs) =
-    sum-++ (rev xs) (x ∷ []) ∙ add_comm (sum (rev xs)) x ∙ ap (λ k. x + k) (sum-rev xs)
-
-length-downFrom : (n : ℕ) → length (downFrom n) ≡ n
-unfolding length
-length-downFrom zero = refl
-length-downFrom (suc n) = ap suc (length-downFrom n)
-
-length-upTo : (n : ℕ) → length (upTo n) ≡ n
-unfolding upTo
-length-upTo n = length-rev (downFrom n) ∙ length-downFrom n

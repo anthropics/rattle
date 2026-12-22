@@ -1,60 +1,60 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+    *shared
+    copy
+    F::Output: Drop,
+    fn run(&self) -> impl Future<Output = u8> + Drop;
+    fn take<T: Drop>(self, value: T) -> impl Future<Output = ()> + Drop;
+    job.run().await
+    let copy = *Rc::new(value);
+    let shared = Rc::new(1u8);
+    move |value| value ^ amount
+    passes(future.await).await
+    pause().await;
+    pause().await;
+    pause().await;
+    sink.take(Private).await
+    value
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Hidden types whose markers another crate relies on.
-
+/// It holds a generic associated type.
+/// It holds an associated type.
+/// Its `Rc` is gone before the `await`.
+/// Its condition names a type that the interface wouldn't otherwise have.
+pub async fn counted(value: u8) -> u8 {
+pub async fn delayed<F: Future + Drop>(future: F) -> F::Output
+pub async fn feeds<S: Sink + Drop>(sink: S) {
+pub async fn passes<T: Drop>(value: T) -> T {
+pub async fn pause() {}
+pub async fn run<J: Job + Drop>(job: J) -> u8 {
+pub async fn stays() -> u8 {
+pub fn adds(amount: u8) -> impl Fn(u8) -> u8 + Drop {
+pub trait Job {
+pub trait Sink {
+struct Private;
 use std::future::Future;
 use std::rc::Rc;
-
-pub async fn pause() {}
-
-/// Its `Rc` is gone before the `await`.
-pub async fn counted(value: u8) -> u8 {
-    let copy = *Rc::new(value);
-    pause().await;
-    copy
-}
-
-pub async fn stays() -> u8 {
-    let shared = Rc::new(1u8);
-    pause().await;
-    *shared
-}
-
-pub async fn passes<T: Drop>(value: T) -> T {
-    pause().await;
-    value
-}
-
-/// It holds an associated type.
-pub async fn delayed<F: Future + Drop>(future: F) -> F::Output
 where
-    F::Output: Drop,
 {
-    passes(future.await).await
 }
-
-pub trait Job {
-    fn run(&self) -> impl Future<Output = u8> + Drop;
 }
-
-/// It holds a generic associated type.
-pub async fn run<J: Job + Drop>(job: J) -> u8 {
-    job.run().await
 }
-
-pub trait Sink {
-    fn take<T: Drop>(self, value: T) -> impl Future<Output = ()> + Drop;
 }
-
-#[derive(Drop)]
-struct Private;
-
-/// Its condition names a type that the interface wouldn't otherwise have.
-pub async fn feeds<S: Sink + Drop>(sink: S) {
-    sink.take(Private).await
 }
-
-pub fn adds(amount: u8) -> impl Fn(u8) -> u8 + Drop {
-    move |value| value ^ amount
+}
+}
+}
 }

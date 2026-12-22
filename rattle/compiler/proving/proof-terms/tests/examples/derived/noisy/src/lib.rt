@@ -1,84 +1,84 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A method that an impl derives or inherits is unconfined only if it has to be.
 
-pub trait Speak {
-    fn speak(&self);
 
-    fn repeat(&self) {
-        self.speak();
-        self.speak();
-    }
-}
 
-pub trait Shout: Speak {
-    fn shout(&self) {
-        self.repeat();
-    }
-}
 
-pub trait Log {
-    #[unconfined]
-    fn log(&self) {}
-}
 
-pub struct Noisy;
 
-impl Speak for Noisy {
-    #[unconfined]
-    fn speak(&self) {}
-}
 
-impl Shout for Noisy {}
 
-impl Default for Noisy {
-    #[unconfined]
-    fn default() -> Noisy {
+
+
+
+
+
+
+
+
+
+
+
         Noisy
-    }
-}
-
-impl Drop for Noisy {
+        self.repeat();
+        self.speak();
+        self.speak();
     #[total]
     #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    fn default() -> Noisy {
     fn drop(&mut self) {}
-}
-
-#[derive(Default, Drop)]
-pub struct Inner(pub Noisy);
-
-#[total]
-#[derive(Drop)]
-pub struct Ending(Noisy);
-
-#[total]
-#[unconfined]
-pub fn keeps_other_marks(_ending: Ending) {}
-
-#[derive(Clone, Drop)]
-pub struct Quiet;
-
-impl Speak for Quiet {
+    fn log(&self) {}
+    fn repeat(&self) {
+    fn shout(&self) {
     fn speak(&self) {}
-}
-
-impl Shout for Quiet {}
-
-impl Log for Quiet {}
-
-pub fn shout<T: Shout>(it: &T) {
+    fn speak(&self) {}
+    fn speak(&self);
     it.shout();
-}
-
-pub fn confined() {
-    let quiet = Quiet;
-    shout(&quiet.clone());
-}
-
-#[unconfined]
-pub fn unconfined() {
     let inner = Inner::default();
-    shout(&inner.0);
+    let quiet = Quiet;
     Quiet.log();
+    shout(&inner.0);
+    shout(&quiet.clone());
+    }
+    }
+    }
+#[derive(Clone, Drop)]
+#[derive(Default, Drop)]
+#[derive(Drop)]
+#[total]
+#[total]
+#[unconfined]
+#[unconfined]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A method that an impl derives or inherits is unconfined only if it has to be.
+impl Default for Noisy {
+impl Drop for Noisy {
+impl Log for Quiet {}
+impl Shout for Noisy {}
+impl Shout for Quiet {}
+impl Speak for Noisy {
+impl Speak for Quiet {
+pub fn confined() {
+pub fn keeps_other_marks(_ending: Ending) {}
+pub fn shout<T: Shout>(it: &T) {
+pub fn unconfined() {
+pub struct Ending(Noisy);
+pub struct Inner(pub Noisy);
+pub struct Noisy;
+pub struct Quiet;
+pub trait Log {
+pub trait Shout: Speak {
+pub trait Speak {
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

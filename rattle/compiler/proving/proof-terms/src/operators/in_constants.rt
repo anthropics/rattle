@@ -1,95 +1,95 @@
+
+
+
+
+
+
+
+
+
+
+                None => x.call("literal_fits", &[int, last]),
+                return None;
+                Some(target) => x.call("literal_is_isize", &[target, last]),
+            && let Some(first) = self.argument_of(function, "Both")
+            .and(self.by_computing(claim.term))
+            .value_of_constant(self.own)
+            _ => None,
+            let Node::Apply(sort, int) = x.node(first) else {
+            match self.argument_of(sort, "sort_of") {
+            Node::Apply(it, argument) if it == self.exprs.library(function) => Some(argument),
+            None => self.ask(name, claim),
+            return None;
+            return None;
+            return None;
+            return None;
+            return Some(x.call("literal_below", &[number, bound]));
+            return Some(x.call("literal_is_usize", &[target, number]));
+            return Some(x.call("literal_shifts_usize", &[target, number]));
+            return Some(x.pair(self.by_one_test(first)?, self.by_one_test(second)?));
+            return Some(x.unit());
+            self.literal_below(first, last)?
+            Some(proof) => self.ask_answered(name, claim, proof),
+            x.call("literal_at_most", &[first, last])
+            x.call("literal_is_nonzero", &[first])
+            x.call("signed_literal_at_most", &[first, last])
+            }
+            };
+        // Then the amount may be over 31, which a tactic shows from `wide_words`.
+        if function == x.library("NotNan") {
+        if let Node::Apply(function, second) = x.node(claim)
+        if let Some(target) = self.argument_of(bound, "address_space") {
+        if let Some(target) = self.argument_of(word, "unsigned_word") {
+        if self.plan.knows_word_size {
+        let lemma = if head == x.library("NaturalAtMost") {
+        let Node::Apply(function, last) = x.node(claim) else {
+        let Node::Apply(head, first) = x.node(function) else {
+        let Some(word) = self.argument_of(bound, "width") else {
+        let target = self.argument_of(word, "signed_word")?;
+        let x = self.exprs;
+        let x = self.exprs;
+        let x = self.exprs;
+        match self
+        match self.exprs.node(call) {
+        self.by_one_test(claim)
+        Some(x.apply(lemma, &[x.refl()]))
+        Some(x.call("literal_shifts_isize", &[target, number]))
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if head == x.library("InRange") {
+        } else if head == x.library("IntegerAtMost") {
+        } else if head == x.library("NaturalLess") {
+        } else if self.argument_of(head, "Unequal").is_some() {
+        } else {
+        };
+        };
+        };
+        };
+    /// 32 bits, and then this fails.
+    /// For a claim whose operands compute. The compiler has found that it holds, but a word may not fit in
+    /// It still needs the test's equation.
+    fn by_one_test(&self, claim: Expr<'a>) -> Option<Expr<'a>> {
+    fn literal_below(&self, number: Expr<'a>, bound: Expr<'a>) -> Option<Expr<'a>> {
+    pub(super) fn argument_of(&self, call: Expr<'a>, function: &'static str) -> Option<Expr<'a>> {
+    pub(super) fn ask_of_operator(&mut self, name: &str, claim: Typed<'a>) -> Expr<'a> {
+    pub(super) fn by_computing(&self, claim: Expr<'a>) -> Option<Expr<'a>> {
+    }
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! In a constant with a value, every operand computes. So an operator's goal comes with its answer.
-
+impl<'a> Builder<'a> {
 use crate::builder::Builder;
 use crate::ownership::values::Typed;
 use crate::terms::expr::{Expr, Node};
-
-impl<'a> Builder<'a> {
-    pub(super) fn ask_of_operator(&mut self, name: &str, claim: Typed<'a>) -> Expr<'a> {
-        match self
-            .value_of_constant(self.own)
-            .and(self.by_computing(claim.term))
-        {
-            Some(proof) => self.ask_answered(name, claim, proof),
-            None => self.ask(name, claim),
-        }
-    }
-
-    /// For a claim whose operands compute. The compiler has found that it holds, but a word may not fit in
-    /// 32 bits, and then this fails.
-    pub(super) fn by_computing(&self, claim: Expr<'a>) -> Option<Expr<'a>> {
-        let x = self.exprs;
-        if let Node::Apply(function, second) = x.node(claim)
-            && let Some(first) = self.argument_of(function, "Both")
-        {
-            return Some(x.pair(self.by_one_test(first)?, self.by_one_test(second)?));
-        }
-        self.by_one_test(claim)
-    }
-
-    fn by_one_test(&self, claim: Expr<'a>) -> Option<Expr<'a>> {
-        let x = self.exprs;
-        let Node::Apply(function, last) = x.node(claim) else {
-            return None;
-        };
-        if function == x.library("NotNan") {
-            return Some(x.unit());
-        }
-
-        let Node::Apply(head, first) = x.node(function) else {
-            return None;
-        };
-        let lemma = if head == x.library("NaturalAtMost") {
-            x.call("literal_at_most", &[first, last])
-        } else if head == x.library("IntegerAtMost") {
-            x.call("signed_literal_at_most", &[first, last])
-        } else if head == x.library("NaturalLess") {
-            self.literal_below(first, last)?
-        } else if head == x.library("InRange") {
-            let Node::Apply(sort, int) = x.node(first) else {
-                return None;
-            };
-            match self.argument_of(sort, "sort_of") {
-                Some(target) => x.call("literal_is_isize", &[target, last]),
-                None => x.call("literal_fits", &[int, last]),
-            }
-        } else if self.argument_of(head, "Unequal").is_some() {
-            x.call("literal_is_nonzero", &[first])
-        } else {
-            return None;
-        };
-        Some(x.apply(lemma, &[x.refl()]))
-    }
-
-    /// It still needs the test's equation.
-    fn literal_below(&self, number: Expr<'a>, bound: Expr<'a>) -> Option<Expr<'a>> {
-        let x = self.exprs;
-        if let Some(target) = self.argument_of(bound, "address_space") {
-            return Some(x.call("literal_is_usize", &[target, number]));
-        }
-        let Some(word) = self.argument_of(bound, "width") else {
-            return Some(x.call("literal_below", &[number, bound]));
-        };
-
-        // Then the amount may be over 31, which a tactic shows from `wide_words`.
-        if self.plan.knows_word_size {
-            return None;
-        }
-
-        if let Some(target) = self.argument_of(word, "unsigned_word") {
-            return Some(x.call("literal_shifts_usize", &[target, number]));
-        }
-        let target = self.argument_of(word, "signed_word")?;
-        Some(x.call("literal_shifts_isize", &[target, number]))
-    }
-
-    pub(super) fn argument_of(&self, call: Expr<'a>, function: &'static str) -> Option<Expr<'a>> {
-        match self.exprs.node(call) {
-            Node::Apply(it, argument) if it == self.exprs.library(function) => Some(argument),
-            _ => None,
-        }
-    }
 }

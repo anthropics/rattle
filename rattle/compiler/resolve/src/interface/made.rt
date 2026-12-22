@@ -1,55 +1,55 @@
+
+
+
+
+
+
+
+
+
+                changes.add(*id);
+            if !matches!(other.find(*id), Some(it) if it.is_same(item)) {
+            impls: IdLists::new(),
+            items: HashMap::new(),
+            self.impls.push(ty, item.id());
+            }
+        for (id, item) in self.items.iter() {
+        if let Some(Head::Named(ty)) = item.self_head() {
+        MadeItems {
+        old.add_unlike(self, changes);
+        self.add_unlike(old, changes);
+        self.impls.get(ty)
+        self.items.get(&id)
+        self.items.insert(item.id(), item);
+        }
+        }
+        }
+    /// Adds each id that the two differ at.
+    /// By their types.
+    fn add_unlike(&self, other: &MadeItems, changes: &mut Changes) {
+    impls: IdLists,
+    items: HashMap<ItemId, Item>,
+    pub fn add_changes(&self, old: &MadeItems, changes: &mut Changes) {
+    pub fn insert(&mut self, item: Item) {
+    pub fn new() -> Self {
+    pub(super) fn find(&self, id: ItemId) -> Option<&Item> {
+    pub(super) fn impls_of(&self, ty: ItemId) -> &[ItemId] {
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What the crate's returned `impl Trait`s stand for, which comes from bodies and so isn't in the definitions.
-
-use crate::Changes;
+/// The aliases, and the items of the closures in them.
+impl MadeItems {
+pub struct MadeItems {
 use base::ItemId;
+use crate::Changes;
 use std::collections::HashMap;
 use types::{Head, IdLists, Item};
-
-/// The aliases, and the items of the closures in them.
-#[derive(Drop)]
-pub struct MadeItems {
-    items: HashMap<ItemId, Item>,
-    /// By their types.
-    impls: IdLists,
 }
-
-impl MadeItems {
-    pub fn new() -> Self {
-        MadeItems {
-            items: HashMap::new(),
-            impls: IdLists::new(),
-        }
-    }
-
-    pub fn insert(&mut self, item: Item) {
-        if let Some(Head::Named(ty)) = item.self_head() {
-            self.impls.push(ty, item.id());
-        }
-        self.items.insert(item.id(), item);
-    }
-
-    /// Adds each id that the two differ at.
-    pub fn add_changes(&self, old: &MadeItems, changes: &mut Changes) {
-        self.add_unlike(old, changes);
-        old.add_unlike(self, changes);
-    }
-
-    pub(super) fn find(&self, id: ItemId) -> Option<&Item> {
-        self.items.get(&id)
-    }
-
-    pub(super) fn impls_of(&self, ty: ItemId) -> &[ItemId] {
-        self.impls.get(ty)
-    }
-
-    fn add_unlike(&self, other: &MadeItems, changes: &mut Changes) {
-        for (id, item) in self.items.iter() {
-            if !matches!(other.find(*id), Some(it) if it.is_same(item)) {
-                changes.add(*id);
-            }
-        }
-    }
 }

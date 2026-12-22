@@ -1,7 +1,75 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    (f : (n : ℕ) → 0 < n → ℕ) (a b : ℕ) (e : a ≡ b) (h : 0 < a) (k : 0 < b) → f a h ≡ f b k
+    Coded, El, any_proof, ap_proof, Ω, ℕ, ℤ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌≡◌, ◌≤ᵖ◌,
+    ◌≤◌, ◌⊔◌
+    ⦃sR : IsStrictOrderedRing R⦄ where
+  -- Under a product, list the sign of the other factor.
+  backward a b c = rw (← mul-add)
+  brackets_stay a b c d h = simp algebra_simps h
+  by_closure a b c h k = grind (h, k)
+  by_list a b = simp (add-zero, one-mul)
+  by_set a b c = simp algebra_simps
+  congruence a b c h = search gcongr_rules
+  forward a b h = rw (mul-one, add-zero) h
+  from_lemmas a b c h = search (add-le-add, le_refl)
+  in_hypothesis a b h = rw mul-one at h
+  larger_sum s t f h = search gcongr_rules
+  not_zero a b h = search positivity
+  positive a b h = search positivity
+  pub backward : (a b c : R) → a * b + a * c ≡ a * (b + c)
+  pub brackets_stay : (a b c d : R) → a * b * c ≡ d → a * b * c + 𝟘 ≡ d
+  pub by_closure : (a b c : R) → a ≡ b → b ≡ c → a * a ≡ c * c
+  pub by_list : (a b : R) → (a + 𝟘) * (𝟙 * b) ≡ a * b
+  pub by_set : (a b c : R) → - a * - b + 𝟘 * c ≡ a * b
+  pub congruence : (a b c : R) → a < b → c ^ₙ 2 + # 2 * a < c ^ₙ 2 + # 2 * b
+  pub forward : (a b : R) → a ≡ b → a * 𝟙 + 𝟘 ≡ b
+  pub from_lemmas : (a b c : R) → a ≤ b → a + c ≤ b + c
+  pub in_hypothesis : (a b : R) → a * 𝟙 ≡ b → a ≡ b
+  pub larger_sum : (s t : Finset ℕ) (f : ℕ → R) → s ⊆ t → (∑∈ s λ i. f i ^ₙ 2) ≤ ∑∈ t λ i. f i ^ₙ 2
+  pub not_zero : (a b : R) → a < b → (b - a) ^ₙ 3 ≢ 𝟘
+  pub positive : (a b : R) → 𝟘 < b → 𝟘 < a ^ₙ 2 + b * b
+  pub under_order : (a b c d : R) → a ≤ b → b - c ≤ d → a - c ≤ d
+  pub under_product : (a b c : R) → a ≤ b → 𝟘 ≤ c → c * a + 𝟙 ≤ c * b + 𝟙
+  pub under_strict : (a b c d : R) → a < b → b + c ≤ d → a + c < d
+  under_order a b c d h k = grw (h, grw_rules) k
+  under_product a b c h k = grw (h, gcongr_le-mul_left c k, grw_rules)
+  under_strict a b c d h k = grw (h, grw_rules) k
+-- A term that holds a proof: the goal has `k`, the equation has `h`.
+-- A typed `let` states a lemma as the goal writes it.
+-- Copyright 2026 Anthropic PBC
 -- Rewriting and search.
+-- simpa: both sides are simplified
+-- SPDX-License-Identifier: Apache-2.0
+-- The proof speaks of what moves.
+-- Where the operations compute to large terms, take the small set.
+by_condition a b = grind (if_cases, all_arith)
 from mathlib.Algebra.Arithmetic.NatCast use #◌
 from mathlib.Algebra.Arithmetic.Rat use ℚ
 from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∑∈
@@ -20,8 +88,6 @@ from mathlib.Instances.Ring use all_rings
 from mathlib.Order.Defs.LinearOrder use LinearOrder, not-le
 from mathlib.Order.Defs.PartialOrder use le_refl
 from mathlib.Prelude.Base use
-    Coded, El, any_proof, ap_proof, Ω, ℕ, ℤ, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^ₙ◌, ◌≡◌, ◌≤ᵖ◌,
-    ◌≤◌, ◌⊔◌
 from mathlib.RingTheory.Ideal.Defs use Ideal
 from mathlib.Rules.AlgebraSimps use algebra_simps, ring_simps
 from mathlib.SolverAdapter.Search.Congruence use gcongr_le-mul_left, gcongr_rules, grw_rules
@@ -29,94 +95,28 @@ from mathlib.SolverAdapter.Search.Positivity use positivity
 from mathlib.SolverAdapter.Search.Substructures use ring_gcongr, ring_grw
 from mathlib.SolverAdapter.Steps.IfCases use if_cases
 from mathlib.SolverAdapter.Steps.Omega use all_arith
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
-  pub forward : (a b : R) → a ≡ b → a * 𝟙 + 𝟘 ≡ b
-  forward a b h = rw (mul-one, add-zero) h
-
-  pub backward : (a b c : R) → a * b + a * c ≡ a * (b + c)
-  backward a b c = rw (← mul-add)
-
-  pub in_hypothesis : (a b : R) → a * 𝟙 ≡ b → a ≡ b
-  in_hypothesis a b h = rw mul-one at h
-
-  pub by_list : (a b : R) → (a + 𝟘) * (𝟙 * b) ≡ a * b
-  by_list a b = simp (add-zero, one-mul)
-
-  pub by_set : (a b c : R) → - a * - b + 𝟘 * c ≡ a * b
-  by_set a b c = simp algebra_simps
-
-  pub brackets_stay : (a b c d : R) → a * b * c ≡ d → a * b * c + 𝟘 ≡ d
-  brackets_stay a b c d h = simp algebra_simps h
-
-  pub by_closure : (a b c : R) → a ≡ b → b ≡ c → a * a ≡ c * c
-  by_closure a b c h k = grind (h, k)
-
-mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃oR : LinearOrder R⦄
-    ⦃sR : IsStrictOrderedRing R⦄ where
-  pub under_order : (a b c d : R) → a ≤ b → b - c ≤ d → a - c ≤ d
-  under_order a b c d h k = grw (h, grw_rules) k
-
-  pub under_strict : (a b c d : R) → a < b → b + c ≤ d → a + c < d
-  under_strict a b c d h k = grw (h, grw_rules) k
-
-  -- Under a product, list the sign of the other factor.
-  pub under_product : (a b c : R) → a ≤ b → 𝟘 ≤ c → c * a + 𝟙 ≤ c * b + 𝟙
-  under_product a b c h k = grw (h, gcongr_le-mul_left c k, grw_rules)
-
-  pub congruence : (a b c : R) → a < b → c ^ₙ 2 + # 2 * a < c ^ₙ 2 + # 2 * b
-  congruence a b c h = search gcongr_rules
-
-  pub positive : (a b : R) → 𝟘 < b → 𝟘 < a ^ₙ 2 + b * b
-  positive a b h = search positivity
-
-  pub not_zero : (a b : R) → a < b → (b - a) ^ₙ 3 ≢ 𝟘
-  not_zero a b h = search positivity
-
-  pub larger_sum : (s t : Finset ℕ) (f : ℕ → R) → s ⊆ t → (∑∈ s λ i. f i ^ₙ 2) ≤ ∑∈ t λ i. f i ^ₙ 2
-  larger_sum s t f h = search gcongr_rules
-
-  pub from_lemmas : (a b c : R) → a ≤ b → a + c ≤ b + c
-  from_lemmas a b c h = search (add-le-add, le_refl)
-
--- A term that holds a proof: the goal has `k`, the equation has `h`.
-pub other_proof : (p : Ω) (f : El p → ℕ) (h k : El p) → f h ≡ 3 → f k + 0 ≡ 3 + 0
-other_proof p f h k e = rw (any_proof f e)
-
--- The proof speaks of what moves.
-pub moved_proof :
-    (f : (n : ℕ) → 0 < n → ℕ) (a b : ℕ) (e : a ≡ b) (h : 0 < a) (k : 0 < b) → f a h ≡ f b k
-moved_proof f a b e h k = ap_proof f e h
-
-pub by_condition : (a b : ℕ) → (if a ≤ᵖ b then a else b) ≤ b
-by_condition a b = grind (if_cases, all_arith)
-
--- simpa: both sides are simplified
-pub simpa : (a b : ℤ) → a + 𝟘 ≤ b * 𝟙 → 𝟙 * a ≤ b - 𝟘
-simpa a b h = simp algebra_simps (simp algebra_simps at h)
-
-pub with_numeral : (a b : ℚ) → # 2 * a ≤ b → # 2 * a + 𝟘 ≤ b * 𝟙
-with_numeral a b h = simp algebra_simps h
-
--- Where the operations compute to large terms, take the small set.
-pub in_quotient : (I : Ideal ℤ) (a b c : ℤ ⧸ I) → - a * - b + 𝟘 * c ≡ a * b
-in_quotient I a b c = simp ring_simps
-
-pub under_not : (x y : ℝ) → y < x → ¬ x ≤ y
-under_not x y h = simp (not-le {a = x}) h
-
-pub real_not_zero : (x y : ℝ) → x ≢ 𝟘 → (y ^ₙ 2 + 𝟙) / x ≢ 𝟘
-real_not_zero x y h = search positivity
-
--- A typed `let` states a lemma as the goal writes it.
-pub stated : (x y : ℝ) → ∣ x * y ∣ + 𝟘 ≡ ∣ x ∣ * ∣ y ∣ + 𝟘
-stated x y = let e : ∣ x * y ∣ ≡ ∣ x ∣ * ∣ y ∣ = abs-mul x y in rw e
-
-pub with_blanks : (x y : ℝ) → ∣ x * y ∣ + 𝟘 ≡ ∣ x ∣ * ∣ y ∣
-with_blanks x y = simp (abs-mul {α = ℝ} _ _, add-zero {M = ℝ})
-
-pub ideals : (I J K : Ideal ℤ) → I ≤ J → I * K ≤ J * K
 ideals I J K h = search ring_gcongr
-
-pub ideals_grw : (I J K : Ideal ℤ) → I ≤ J → I ⊔ K ≤ J ⊔ K
 ideals_grw I J K h = grw (h, ring_grw)
+in_quotient I a b c = simp ring_simps
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ where
+mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃oR : LinearOrder R⦄
+moved_proof f a b e h k = ap_proof f e h
+other_proof p f h k e = rw (any_proof f e)
+pub by_condition : (a b : ℕ) → (if a ≤ᵖ b then a else b) ≤ b
+pub ideals : (I J K : Ideal ℤ) → I ≤ J → I * K ≤ J * K
+pub ideals_grw : (I J K : Ideal ℤ) → I ≤ J → I ⊔ K ≤ J ⊔ K
+pub in_quotient : (I : Ideal ℤ) (a b c : ℤ ⧸ I) → - a * - b + 𝟘 * c ≡ a * b
+pub moved_proof :
+pub other_proof : (p : Ω) (f : El p → ℕ) (h k : El p) → f h ≡ 3 → f k + 0 ≡ 3 + 0
+pub real_not_zero : (x y : ℝ) → x ≢ 𝟘 → (y ^ₙ 2 + 𝟙) / x ≢ 𝟘
+pub simpa : (a b : ℤ) → a + 𝟘 ≤ b * 𝟙 → 𝟙 * a ≤ b - 𝟘
+pub stated : (x y : ℝ) → ∣ x * y ∣ + 𝟘 ≡ ∣ x ∣ * ∣ y ∣ + 𝟘
+pub under_not : (x y : ℝ) → y < x → ¬ x ≤ y
+pub with_blanks : (x y : ℝ) → ∣ x * y ∣ + 𝟘 ≡ ∣ x ∣ * ∣ y ∣
+pub with_numeral : (a b : ℚ) → # 2 * a ≤ b → # 2 * a + 𝟘 ≤ b * 𝟙
+real_not_zero x y h = search positivity
+simpa a b h = simp algebra_simps (simp algebra_simps at h)
+stated x y = let e : ∣ x * y ∣ ≡ ∣ x ∣ * ∣ y ∣ = abs-mul x y in rw e
+under_not x y h = simp (not-le {a = x}) h
+with_blanks x y = simp (abs-mul {α = ℝ} _ _, add-zero {M = ℝ})
+with_numeral a b h = simp algebra_simps h

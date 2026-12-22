@@ -1,59 +1,59 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//bazel:rules.bzl", "rattle_binary")
-load("//bazel:rules.bzl", "rattle_test")
 
-rattle_binary(
-    name = "runtime_example",
-    proved = False,
-    const_eval = True,
-    logic = "//compiler:backend_logic",
-    deps = [
+
+
+
+        "//compiler/backend/link",
         "//compiler/backend/link",
         "//compiler/backend/object",
-        "//compiler/backend/runtime",
-        "//compiler/backend/x86/assembler",
-        "//compiler/base",
-        "//compiler/lemmas/goals:goal_lemmas",
-        "//compiler/pool",
-        "//library/std",
-    ],
-)
-
-rattle_binary(
-    name = "runtime_example.proved",
-    tags = ["manual"],
-    const_eval = True,
-    logic = "//compiler:backend_logic",
-    deps = [
-        "//compiler/backend/link",
         "//compiler/backend/object",
         "//compiler/backend/runtime",
+        "//compiler/backend/runtime",
+        "//compiler/backend/x86/assembler",
         "//compiler/backend/x86/assembler",
         "//compiler/base",
+        "//compiler/base",
+        "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/pool",
+        "//compiler/pool",
         "//library/std",
-    ],
-)
-
-rattle_test(
-    name = "runtime_example_run",
-    args = ["600"],
-    const_eval = True,
-    crate = ":runtime_example",
-    proved = False,
-)
-
-sh_test(
-    name = "linked_test",
-    size = "small",
-    srcs = ["run.sh"],
-    args = ["$(rootpath runtime_example)"],
-    data = ["runtime_example"],
-    tags = [
+        "//library/std",
         "runs_program",
     ],
+    ],
+    ],
+    args = ["$(rootpath runtime_example)"],
+    args = ["600"],
+    const_eval = True,
+    const_eval = True,
+    const_eval = True,
+    crate = ":runtime_example",
+    data = ["runtime_example"],
+    deps = [
+    deps = [
+    logic = "//compiler:backend_logic",
+    logic = "//compiler:backend_logic",
+    name = "linked_test",
+    name = "runtime_example",
+    name = "runtime_example.proved",
+    name = "runtime_example_run",
+    proved = False,
+    proved = False,
+    size = "small",
+    srcs = ["run.sh"],
+    tags = [
+    tags = ["manual"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+)
+load("//bazel:rules.bzl", "rattle_binary")
+load("//bazel:rules.bzl", "rattle_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+rattle_binary(
+rattle_binary(
+rattle_test(
+sh_test(

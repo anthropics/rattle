@@ -1,46 +1,46 @@
+
+
+
+
+
+
+
+      (targets_inside (reverse view.raw.begun))
+    (innermost by_targets (targets_inside outer) + added_by inner.statement) ∷ targets_inside outer
+    builder-Level as Level, builder-Open as Open, builder-Unfinished as Unfinished
+    Labeling by_targets view.raw.tables.nodes view.raw.begun
+  Allows = λ targets statement. targets_needed statement ≤ targets;
+  Begins = λ _ _. ⊤;
+  Below = λ fewer more. fewer ≤ more;
+  inside = λ targets statement. targets + targets_added statement;
+  outermost = 0;
 -- Copyright 2026 Anthropic PBC
+-- Each exit so far has a target.
+-- Inside each of these, innermost first.
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The blocks and loops among them.
 -- What is written with exits that have targets gives a function that can start.
-
+abbrev pub added_by : Unfinished → ℕ
+abbrev pub by_targets : Rules ℕ
+abbrev pub IsLed : View → Type 0
+abbrev pub targets_in : List Level → ℕ
+abbrev pub targets_inside : List Open → List ℕ
+added_by _ = 0
+added_by Unfinished.Block = 1
+added_by Unfinished.Loop = 1
+by_targets = record {
 from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
 from Rattle.body.specs.Ranges use targets_added, targets_needed
 from Rattle.body.specs.Writer.Labeling use Labeling, Rules, innermost
 from Rattle.body.specs.Writer.Writing use View
 from Rattle.body.types use
-    builder-Level as Level, builder-Open as Open, builder-Unfinished as Unfinished
 from RattleGenerated.Prelude use ⊤
 from std.List use List, [], reverse, ◌∷◌
-
--- The blocks and loops among them.
-abbrev pub targets_in : List Level → ℕ
-targets_in [] = 0
+IsLed view =
+targets_in (_ ∷ outer) = targets_in outer
 targets_in (Level.Block ∷ outer) = targets_in outer + 1
 targets_in (Level.Loop ∷ outer) = targets_in outer + 1
-targets_in (_ ∷ outer) = targets_in outer
-
-abbrev pub added_by : Unfinished → ℕ
-added_by Unfinished.Block = 1
-added_by Unfinished.Loop = 1
-added_by _ = 0
-
-abbrev pub by_targets : Rules ℕ
-by_targets = record {
-  Allows = λ targets statement. targets_needed statement ≤ targets;
-  inside = λ targets statement. targets + targets_added statement;
-  Below = λ fewer more. fewer ≤ more;
-  Begins = λ _ _. ⊤;
-  outermost = 0;
-}
-
--- Inside each of these, innermost first.
-abbrev pub targets_inside : List Open → List ℕ
-targets_inside [] = []
+targets_in [] = 0
 targets_inside (inner ∷ outer) =
-    (innermost by_targets (targets_inside outer) + added_by inner.statement) ∷ targets_inside outer
-
--- Each exit so far has a target.
-abbrev pub IsLed : View → Type 0
-IsLed view =
-    Labeling by_targets view.raw.tables.nodes view.raw.begun
-      (targets_inside (reverse view.raw.begun))
+targets_inside [] = []
+}

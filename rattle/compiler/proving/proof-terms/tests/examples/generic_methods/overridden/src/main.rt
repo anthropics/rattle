@@ -1,106 +1,106 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! An override has its method's own bound, which the code that it passes on doesn't use.
 
-trait Seats {
-    type Guest;
 
-    fn reserve(&self) -> Option<Self::Guest>;
 
-    fn booked(&self) -> Option<Self::Guest>;
 
-    /// It drops the reserve if there is a booking.
-    fn seated(&self) -> Option<Self::Guest>
-    where
-        Self::Guest: Drop,
-    {
-        self.booked().or(self.reserve())
-    }
 
-    fn waiting(&self) -> Option<Self::Guest>
-    where
-        Self::Guest: Drop,
-    {
-        self.booked().and(self.reserve())
-    }
-}
 
-#[derive(Drop)]
-struct Ticket<Name> {
-    name: Name,
-    is_paid: bool,
-}
 
-#[derive_where(Drop)]
-struct Table<'a, Name> {
-    booked: Option<&'a Ticket<Name>>,
-    reserve: Option<&'a Ticket<Name>>,
-}
 
-impl<'a, Name> Seats for Table<'a, Name> {
-    type Guest = &'a Name;
 
-    fn reserve(&self) -> Option<&'a Name> {
-        self.reserve.map(|ticket| &ticket.name)
-    }
 
-    fn booked(&self) -> Option<&'a Name> {
-        self.booked.map(|ticket| &ticket.name)
-    }
 
-    fn seated(&self) -> Option<&'a Name>
-    where
-        Self::Guest: Drop,
-    {
-        match self.booked {
-            Some(ticket) if ticket.is_paid => Some(&ticket.name),
-            _ => self.reserve.map(|ticket| &ticket.name),
-        }
-    }
 
-    /// It has the bound without writing it.
-    fn waiting(&self) -> Option<&'a Name> {
-        match self.booked {
-            Some(ticket) if ticket.is_paid => self.reserve.map(holder),
+
+
+
             _ => None,
-        }
-    }
-}
-
-fn holder<Name>(ticket: &Ticket<Name>) -> &Name {
-    &ticket.name
-}
-
-fn main() -> u8 {
-    let owing = Ticket {
-        name: 7u8,
-        is_paid: false,
-    };
-    let paid = Ticket {
-        name: 3u8,
-        is_paid: true,
-    };
-    let spare = Ticket {
-        name: 5u8,
-        is_paid: false,
-    };
-
-    let open = Table {
-        booked: Some(&owing),
-        reserve: Some(&spare),
-    };
-    let taken = Table {
-        booked: Some(&paid),
-        reserve: Some(&spare),
-    };
-    match (
-        open.seated(),
-        open.waiting(),
-        taken.seated(),
-        taken.waiting(),
-    ) {
+            _ => self.reserve.map(|ticket| &ticket.name),
+            Some(ticket) if ticket.is_paid => self.reserve.map(holder),
+            Some(ticket) if ticket.is_paid => Some(&ticket.name),
         (Some(5), None, Some(3), Some(5)) => 0,
         _ => 1,
+        booked: Some(&owing),
+        booked: Some(&paid),
+        is_paid: false,
+        is_paid: false,
+        is_paid: true,
+        match self.booked {
+        match self.booked {
+        name: 3u8,
+        name: 5u8,
+        name: 7u8,
+        open.seated(),
+        open.waiting(),
+        reserve: Some(&spare),
+        reserve: Some(&spare),
+        self.booked().and(self.reserve())
+        self.booked().or(self.reserve())
+        self.booked.map(|ticket| &ticket.name)
+        self.reserve.map(|ticket| &ticket.name)
+        Self::Guest: Drop,
+        Self::Guest: Drop,
+        Self::Guest: Drop,
+        taken.seated(),
+        taken.waiting(),
+        }
+        }
+    &ticket.name
+    ) {
+    /// It drops the reserve if there is a booking.
+    /// It has the bound without writing it.
+    booked: Option<&'a Ticket<Name>>,
+    fn booked(&self) -> Option<&'a Name> {
+    fn booked(&self) -> Option<Self::Guest>;
+    fn reserve(&self) -> Option<&'a Name> {
+    fn reserve(&self) -> Option<Self::Guest>;
+    fn seated(&self) -> Option<&'a Name>
+    fn seated(&self) -> Option<Self::Guest>
+    fn waiting(&self) -> Option<&'a Name> {
+    fn waiting(&self) -> Option<Self::Guest>
+    is_paid: bool,
+    let open = Table {
+    let owing = Ticket {
+    let paid = Ticket {
+    let spare = Ticket {
+    let taken = Table {
+    match (
+    name: Name,
+    reserve: Option<&'a Ticket<Name>>,
+    type Guest = &'a Name;
+    type Guest;
+    where
+    where
+    where
+    {
+    {
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+    };
+    };
+    };
+#[derive(Drop)]
+#[derive_where(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! An override has its method's own bound, which the code that it passes on doesn't use.
+fn holder<Name>(ticket: &Ticket<Name>) -> &Name {
+fn main() -> u8 {
+impl<'a, Name> Seats for Table<'a, Name> {
+struct Table<'a, Name> {
+struct Ticket<Name> {
+trait Seats {
+}
+}
+}
+}
+}
 }

@@ -1,15 +1,15 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
 
-exports_files([
+
     "compare.sh",
     "run.sh",
-])
-
-rattle_library(
+    deps = ["//library/std"],
     name = "test_harness",
     proved = False,
-    deps = ["//library/std"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+])
+exports_files([
+load("//bazel:rules.bzl", "rattle_library")
+rattle_library(

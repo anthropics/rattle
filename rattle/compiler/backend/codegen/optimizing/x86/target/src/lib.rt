@@ -1,11 +1,258 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! What the passes over Low ask of x86-64.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                ..
+                ..
+                ..
+                ..
+                ..
+                ..
+                ..
+                ..
+                ..
+                ..
+                _ => Asks::Other,
+                a,
+                a: Rm::Reg { reg },
+                b,
+                b: Xm::Xmm { xmm },
+                Cond::Ae | Cond::Np => Asks::Usual,
+                Cond::B | Cond::P => Asks::Unusual,
+                dst,
+                dst,
+                dst,
+                dst: Rm::Reg { reg },
+                dst: Rm::Reg { reg: dst },
+                imm,
+                imm: Imm::I64 { value },
+                op: AluOp::Add | AluOp::Sub,
+                op: AluOp::Cmp,
+                op: AluOp::Cmp,
+                op: AluOp::Cmp,
+                op: AluOp::Cmp,
+                op: AluOp::Xor,
+                src: Mem::Base { .. },
+                src: Mem::Base { base, .. },
+                src: Rm::Reg { reg },
+                w,
+                w,
+                w: Width::W64,
+            ..
+            // A float is compared with itself to find a NaN.
+            _ => Asks::Other,
+            _ => false,
+            _ => false,
+            _ => None,
+            _ => None,
+            _ => None,
+            _ => None,
+            Cond::E if compares_with_one(last) => Some(true),
+            Cond::E if compares_with_zero(last) => Some(false),
+            Cond::Ne if compares_with_one(last) => Some(false),
+            Cond::Ne if compares_with_zero(last) => Some(true),
+            dst: Rm::Mem { .. },
+            dst: Rm::Reg { reg },
+            imm,
+            None
+            op: AluOp::Cmp,
+            Op::Alu {
+            Op::Alu {
+            Op::AluImm {
+            Op::AluImm {
+            Op::Lea {
+            Op::Lea {
+            Op::Set {
+            Op::Test {
+            Op::Ucomis {
+            return false;
+            Some(Constant { dst, value })
+            | Op::AluImm {
+            | Op::AluTo {
+            }
+            }
+            } => asks_between(w, cond),
+            } => asks_of(imm, cond),
+            } => dst.n == reg.n,
+            } => dst.n == reg.n,
+            } => Some(reg),
+            } if a.n == xmm.n => match cond {
+            } if base.n == RSP.n => Some(dst),
+            },
+            },
+            },
+        &KEPT
+        (_, Cond::E) => Asks::Equal,
+        (_, Cond::Ne) => Asks::Unequal,
+        (Width::W64, Cond::E) => Asks::Same,
+        (Width::W64, Cond::Ne) => Asks::Different,
+        ) => reg.n == b.n,
+        ) => value == 0,
+        0xffff_0000_ffff_0000 | 1 << RSP.n
+        _ => Asks::Other,
+        _ => Asks::Other,
+        _ => false,
+        Cond::Ae | Cond::A if is_limit => Asks::Unusual,
+        Cond::B | Cond::Be if is_limit => Asks::Usual,
+        Cond::E => Asks::Equal,
+        Cond::Ne => Asks::Unequal,
+        else {
+        FIRST_VIRTUAL
+        fold::fold_of(op)
+        if let Op::Const { dst, value } = op {
+        imm,
+        Imm::I16 { bits } => bits as u32 >= LAST_ASCII,
+        Imm::I32 { bits } => bits >= LAST_ASCII,
+        Imm::I64 { value } => value < 0 || value as u32 >= SMALL_WORD,
+        Imm::I8 { bits } => bits as u32 >= LAST_ASCII,
+        Imm::I8 { bits: 1 } | Imm::I16 { bits: 1 } | Imm::I32 { bits: 1 } | Imm::I64 { value: 1 }
+        let Constant { dst, value } = constant;
+        let Op::AluImm {
+        match cond {
+        match cond {
+        match last {
+        match op {
+        match op {
+        match op {
+        match op {
+        Op::AluImm {
+        ops::pair(p, before, after);
+        p.alike = before == after;
+        p.nreads = 0;
+        regs::op_reads(op, out);
+        regs::op_writes(op, out);
+        rename::op(names, op)
+        return false;
+        RSP
+        Some(
+        Some(
+        Some(Op::Const { dst, value })
+        x64_convention::is_kept(n)
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } = last
+        } else {
+        },
+        };
+    )
+    ) = last
+    /// With the stack pointer, the numbers from 16 to 31, which name no register.
+    else {
+    fn answer(op: Op) -> Option<Reg> {
+    fn asks(last: Op, cond: Cond) -> Asks {
+    fn asks_nonzero(last: Option<Op>, cond: Cond) -> Option<bool> {
+    fn asks_one(last: Option<Op>, cond: Cond) -> Option<bool> {
+    fn clears(op: Op) -> bool {
+    fn constant(op: Op) -> Option<Constant> {
+    fn first_virtual() -> u32 {
+    fn fold(op: Op) -> Fold {
+    fn frame_address(op: Op) -> Option<Reg> {
+    fn is_kept(n: u32) -> bool {
+    fn kept() -> &'static [u32] {
+    fn offsets(op: Op, last: Op) -> bool {
+    fn pair(p: &mut Pairs, before: Op, after: Op) {
+    fn pair_conds(p: &mut Pairs, before: Cond, after: Cond) {
+    fn reads(op: Op, out: &mut Locs) {
+    fn renamed(op: Op, names: &Renaming) -> Op {
+    fn reserved() -> u64 {
+    fn setting(constant: Constant) -> Option<Op> {
+    fn stack_pointer() -> Reg {
+    fn writes(op: Op, out: &mut Locs) {
+    ghost op_reads = { Named.op_reads };
+    ghost op_writes = { Named.op_writes };
+    ghost target = { x64 };
+    let is_limit = match imm {
+    let Some(
+    match (w, cond) {
+    match cond {
+    match last {
+    matches!(
+    type Cond = Cond;
+    type Op = Op;
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
 #![targets("x86_64-linux")]
 #![total]
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! What the passes over Low ask of x86-64.
+/// Sizes and counts are mostly below this, or any greater number that they are compared with.
+/// The same for narrower numbers, which may be characters.
+/// What a comparison of two values asks.
+/// What a comparison with the number asks.
+const LAST_ASCII: u32 = 127;
+const SMALL_WORD: u32 = 16;
+fn asks_between(w: Width, cond: Cond) -> Asks {
+fn asks_of(imm: Imm, cond: Cond) -> Asks {
+fn compares_with_one(last: Option<Op>) -> bool {
+fn compares_with_zero(last: Option<Op>) -> bool {
+ghost { from Rattle.wide_x64_low.specs.Low use x64 };
+ghost { use Rattle.x64_machine.specs.Named };
+impl Machine for X64 {
+impl Odds for X64 {
+impl Paired for X64 {
 mod bit_ops;
 mod fold;
 mod long;
@@ -13,10 +260,7 @@ mod operands;
 mod ops;
 mod regs;
 mod rename;
-
-ghost { from Rattle.wide_x64_low.specs.Low use x64 };
-ghost { use Rattle.x64_machine.specs.Named };
-
+pub struct X64;
 use low_func::regs::Locs;
 use low_func::rename::Renaming;
 use low_func::target::{Asks, Constant, Fold, Machine, Odds};
@@ -25,254 +269,10 @@ use machine::{Reg, Width};
 use wide_x64_low::FIRST_VIRTUAL;
 use x64::{AluOp, Cond, Imm, Mem, Op, RSP, Rm, Xm};
 use x64_convention::KEPT;
-
-pub struct X64;
-
-impl Machine for X64 {
-    type Op = Op;
-
-    type Cond = Cond;
-
-    ghost target = { x64 };
-
-    ghost op_reads = { Named.op_reads };
-
-    ghost op_writes = { Named.op_writes };
-
-    fn first_virtual() -> u32 {
-        FIRST_VIRTUAL
-    }
-
-    fn stack_pointer() -> Reg {
-        RSP
-    }
-
-    fn kept() -> &'static [u32] {
-        &KEPT
-    }
-
-    fn is_kept(n: u32) -> bool {
-        x64_convention::is_kept(n)
-    }
-
-    /// With the stack pointer, the numbers from 16 to 31, which name no register.
-    fn reserved() -> u64 {
-        0xffff_0000_ffff_0000 | 1 << RSP.n
-    }
-
-    fn reads(op: Op, out: &mut Locs) {
-        regs::op_reads(op, out);
-    }
-
-    fn writes(op: Op, out: &mut Locs) {
-        regs::op_writes(op, out);
-    }
-
-    fn renamed(op: Op, names: &Renaming) -> Op {
-        rename::op(names, op)
-    }
-
-    fn constant(op: Op) -> Option<Constant> {
-        if let Op::Const { dst, value } = op {
-            Some(Constant { dst, value })
-        } else {
-            None
-        }
-    }
-
-    fn frame_address(op: Op) -> Option<Reg> {
-        match op {
-            Op::Lea {
-                dst,
-                src: Mem::Base { base, .. },
-                ..
-            } if base.n == RSP.n => Some(dst),
-            _ => None,
-        }
-    }
-
-    fn answer(op: Op) -> Option<Reg> {
-        match op {
-            Op::Set {
-                dst: Rm::Reg { reg },
-                ..
-            } => Some(reg),
-            _ => None,
-        }
-    }
-
-    fn setting(constant: Constant) -> Option<Op> {
-        let Constant { dst, value } = constant;
-        Some(Op::Const { dst, value })
-    }
-
-    fn fold(op: Op) -> Fold {
-        fold::fold_of(op)
-    }
-
-    fn asks_nonzero(last: Option<Op>, cond: Cond) -> Option<bool> {
-        match cond {
-            Cond::Ne if compares_with_zero(last) => Some(true),
-            Cond::E if compares_with_zero(last) => Some(false),
-            _ => None,
-        }
-    }
-
-    fn asks_one(last: Option<Op>, cond: Cond) -> Option<bool> {
-        match cond {
-            Cond::E if compares_with_one(last) => Some(true),
-            Cond::Ne if compares_with_one(last) => Some(false),
-            _ => None,
-        }
-    }
 }
-
-fn compares_with_one(last: Option<Op>) -> bool {
-    let Some(
-        Op::AluImm {
-            op: AluOp::Cmp,
-            dst: Rm::Mem { .. },
-            imm,
-        },
-    ) = last
-    else {
-        return false;
-    };
-    matches!(
-        imm,
-        Imm::I8 { bits: 1 } | Imm::I16 { bits: 1 } | Imm::I32 { bits: 1 } | Imm::I64 { value: 1 }
-    )
 }
-
-fn compares_with_zero(last: Option<Op>) -> bool {
-    match last {
-        Some(
-            Op::Test {
-                w: Width::W64,
-                a: Rm::Reg { reg },
-                b,
-            },
-        ) => reg.n == b.n,
-        Some(
-            Op::AluImm {
-                op: AluOp::Cmp,
-                imm: Imm::I64 { value },
-                ..
-            },
-        ) => value == 0,
-        _ => false,
-    }
 }
-
-impl Paired for X64 {
-    fn pair(p: &mut Pairs, before: Op, after: Op) {
-        ops::pair(p, before, after);
-    }
-
-    fn pair_conds(p: &mut Pairs, before: Cond, after: Cond) {
-        p.alike = before == after;
-        p.nreads = 0;
-    }
 }
-
-/// Sizes and counts are mostly below this, or any greater number that they are compared with.
-const SMALL_WORD: u32 = 16;
-
-/// The same for narrower numbers, which may be characters.
-const LAST_ASCII: u32 = 127;
-
-/// What a comparison with the number asks.
-fn asks_of(imm: Imm, cond: Cond) -> Asks {
-    let is_limit = match imm {
-        Imm::I8 { bits } => bits as u32 >= LAST_ASCII,
-        Imm::I16 { bits } => bits as u32 >= LAST_ASCII,
-        Imm::I32 { bits } => bits >= LAST_ASCII,
-        Imm::I64 { value } => value < 0 || value as u32 >= SMALL_WORD,
-    };
-    match cond {
-        Cond::E => Asks::Equal,
-        Cond::Ne => Asks::Unequal,
-        Cond::B | Cond::Be if is_limit => Asks::Usual,
-        Cond::Ae | Cond::A if is_limit => Asks::Unusual,
-        _ => Asks::Other,
-    }
 }
-
-/// What a comparison of two values asks.
-fn asks_between(w: Width, cond: Cond) -> Asks {
-    match (w, cond) {
-        (Width::W64, Cond::E) => Asks::Same,
-        (Width::W64, Cond::Ne) => Asks::Different,
-        (_, Cond::E) => Asks::Equal,
-        (_, Cond::Ne) => Asks::Unequal,
-        _ => Asks::Other,
-    }
 }
-
-impl Odds for X64 {
-    fn asks(last: Op, cond: Cond) -> Asks {
-        match last {
-            Op::AluImm {
-                op: AluOp::Cmp,
-                imm,
-                ..
-            } => asks_of(imm, cond),
-            Op::Alu {
-                op: AluOp::Cmp,
-                w,
-                ..
-            }
-            | Op::AluTo {
-                op: AluOp::Cmp,
-                w,
-                ..
-            } => asks_between(w, cond),
-            // A float is compared with itself to find a NaN.
-            Op::Ucomis {
-                a,
-                b: Xm::Xmm { xmm },
-                ..
-            } if a.n == xmm.n => match cond {
-                Cond::Ae | Cond::Np => Asks::Usual,
-                Cond::B | Cond::P => Asks::Unusual,
-                _ => Asks::Other,
-            },
-            _ => Asks::Other,
-        }
-    }
-
-    fn offsets(op: Op, last: Op) -> bool {
-        let Op::AluImm {
-            dst: Rm::Reg { reg },
-            ..
-        } = last
-        else {
-            return false;
-        };
-        match op {
-            Op::Lea {
-                dst,
-                src: Mem::Base { .. },
-                ..
-            }
-            | Op::AluImm {
-                op: AluOp::Add | AluOp::Sub,
-                dst: Rm::Reg { reg: dst },
-                ..
-            } => dst.n == reg.n,
-            _ => false,
-        }
-    }
-
-    fn clears(op: Op) -> bool {
-        match op {
-            Op::Alu {
-                op: AluOp::Xor,
-                dst,
-                src: Rm::Reg { reg },
-                ..
-            } => dst.n == reg.n,
-            _ => false,
-        }
-    }
 }

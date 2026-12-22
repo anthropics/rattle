@@ -1,15 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "link_versions",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:backend_logic",
-    deps = [
+
         "//compiler/backend/codegen",
         "//compiler/base",
         "//compiler/encoding",
@@ -17,11 +8,20 @@ rattle_library(
         "//compiler/resolve",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "link_versions_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":link_versions",
+    deps = [
+    logic = "//compiler:backend_logic",
+    name = "link_versions",
+    name = "link_versions_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

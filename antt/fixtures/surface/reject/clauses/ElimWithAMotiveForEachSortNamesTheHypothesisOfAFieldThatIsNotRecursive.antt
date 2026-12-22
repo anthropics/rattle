@@ -1,43 +1,43 @@
--- expect: reject [ConstructorArity] a
--- message: which is no recursive field: its type does not end in the type that is matched on
+
+
+
+
+
+
+
+
+
+    cons : Tree → Forest → Forest
+    leaf : ℕ → Tree
+    nil : Forest
+    node : Forest → Tree
+  data Forest : Type 0 where
+  data Tree : Type 0 where
+  suc : ℕ → ℕ
+  zero : ℕ
+-- `(n → h)` at a field of an outside type, which has no hypothesis: refused at the pattern (matches §12.4).
 -- code: match-hypothesis-of-no-recursive-field a
 -- Copyright 2026 Anthropic PBC
+-- expect: reject [ConstructorArity] a
+-- message: which is no recursive field: its type does not end in the type that is matched on
 -- SPDX-License-Identifier: Apache-2.0
--- `(n → h)` at a field of an outside type, which has no hypothesis: refused at the pattern (matches §12.4).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-infixl 7 ◌*◌
-abbrev ◌*◌ : ℕ → ℕ → ℕ
-zero * n = zero
-suc m * n = n + m * n
-
-abbrev n1 : ℕ
-n1 = suc zero
-
-abbrev n2 : ℕ
-n2 = suc n1
-
-abbrev n3 : ℕ
-n3 = suc n2
-
-abbrev n10 : ℕ
-n10 = (n2 + n3) + (n2 + n3)
-
-mutual
-  data Tree : Type 0 where
-    leaf : ℕ → Tree
-    node : Forest → Tree
-
-  data Forest : Type 0 where
-    nil : Forest
-    cons : Tree → Forest → Forest
-
 a : Tree → ℕ
 a t = elim t as (λ _. ℕ) (λ _. ℕ) [ leaf (n → h) ↦ n | node (f → h) ↦ h | nil ↦ zero | cons (u → h) (f → k) ↦ k ]
+abbrev n1 : ℕ
+abbrev n10 : ℕ
+abbrev n2 : ℕ
+abbrev n3 : ℕ
+abbrev ◌*◌ : ℕ → ℕ → ℕ
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+data ℕ : Type 0 where
+infixl 6 ◌+◌
+infixl 7 ◌*◌
+mutual
+n1 = suc zero
+n10 = (n2 + n3) + (n2 + n3)
+n2 = suc n1
+n3 = suc n2
+suc m * n = n + m * n
+suc m + n = suc (m + n)
+zero * n = zero
+zero + n = n

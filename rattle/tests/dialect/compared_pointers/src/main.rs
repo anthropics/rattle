@@ -1,40 +1,40 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A comparison reads its left pointer before its right operand runs.
 
-struct Link {
-    next: *mut Link,
-}
 
-impl Link {
-    fn take_next(&mut self) -> *mut Link {
-        std::mem::replace(&mut self.next, std::ptr::null_mut())
-    }
-}
 
-fn main() {
-    let mut last = Link {
-        next: std::ptr::null_mut(),
-    };
-    let mut first = Link {
-        next: &raw mut last,
-    };
-    assert!(first.next == first.take_next());
 
-    let head = &raw mut first;
-    unsafe {
+
+
+        (*head).next = &raw mut last;
         (*head).next = &raw mut last;
         assert!((*head).next == (*head).take_next());
-
-        (*head).next = &raw mut last;
         assert!((*head).next >= (*head).take_next());
-    }
-
-    // Here the right one is coerced.
-    let mut lowest = std::ptr::null::<Link>();
-    assert!(lowest < {
-        lowest = head;
         head
+        lowest = head;
+        next: &raw mut last,
+        next: std::ptr::null_mut(),
+        std::mem::replace(&mut self.next, std::ptr::null_mut())
+    // Here the right one is coerced.
+    assert!(first.next == first.take_next());
+    assert!(lowest < {
+    fn take_next(&mut self) -> *mut Link {
+    let head = &raw mut first;
+    let mut first = Link {
+    let mut last = Link {
+    let mut lowest = std::ptr::null::<Link>();
+    next: *mut Link,
+    unsafe {
+    }
+    }
     });
+    };
+    };
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A comparison reads its left pointer before its right operand runs.
+fn main() {
+impl Link {
+struct Link {
+}
+}
 }

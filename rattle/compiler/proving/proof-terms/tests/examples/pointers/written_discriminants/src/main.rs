@@ -1,20 +1,20 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! `mem::discriminant` as a closure, where the numbers aren't the variants' places.
 
-use std::mem::discriminant;
 
-enum Written {
+
+
+    assert!(Some(&Alone::Three).map(discriminant) == Some(discriminant(&Alone::Three)));
+    assert!(Some(&Written::Five).map(discriminant) != Some(&Written::Seven).map(discriminant));
     Five = 5,
     Seven = 7,
-}
-
-enum Alone {
     Three = 3,
-}
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! `mem::discriminant` as a closure, where the numbers aren't the variants' places.
+enum Alone {
+enum Written {
 fn main() {
-    assert!(Some(&Written::Five).map(discriminant) != Some(&Written::Seven).map(discriminant));
-    assert!(Some(&Alone::Three).map(discriminant) == Some(discriminant(&Alone::Three)));
+use std::mem::discriminant;
+}
+}
 }

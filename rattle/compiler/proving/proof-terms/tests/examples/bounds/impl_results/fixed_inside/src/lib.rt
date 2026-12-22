@@ -1,37 +1,37 @@
+
+
+
+
+
+
+
+
+
+
+        self.0.replace(new)
+    fn trade(self, new: New) -> Self::Old;
+    fn trade(self, new: T) -> Option<T> {
+    Hook(hanging)
+    hook::<L>(hanging).trade(spare)
+    L::Key: 'a,
+    type Key;
+    type Old = Option<T>;
+    type Old;
+    }
+#![dialect(Rust)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The caller's bound says what `L::Key` is, and the real type of its callee's result has that type in it.
-
-#![dialect(Rust)]
-
-pub trait Locker {
-    type Key;
-}
-
-pub trait Trade<New> {
-    type Old;
-
-    fn trade(self, new: New) -> Self::Old;
-}
-
-struct Hook<'a, T>(&'a mut Option<T>);
-
-impl<T> Trade<T> for Hook<'_, T> {
-    type Old = Option<T>;
-
-    fn trade(self, new: T) -> Option<T> {
-        self.0.replace(new)
-    }
-}
-
 fn hook<'a, L: Locker>(hanging: &'a mut Option<L::Key>) -> impl Trade<L::Key, Old = Option<L::Key>>
-where
-    L::Key: 'a,
-{
-    Hook(hanging)
-}
-
+impl<T> Trade<T> for Hook<'_, T> {
 pub fn change_key<K, L: Locker<Key = K>>(hanging: &mut Option<K>, spare: K) -> Option<K> {
-    hook::<L>(hanging).trade(spare)
+pub trait Locker {
+pub trait Trade<New> {
+struct Hook<'a, T>(&'a mut Option<T>);
+where
+{
+}
+}
+}
+}
 }

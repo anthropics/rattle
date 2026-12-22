@@ -1,26 +1,26 @@
+
+
+
+      rw known.in-Some.is at known.next.ensures.value.lower in
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    goal.theorem-sizes-ask_for_size-loop-it-preserved-goal
+    goal.theorem-sizes-explain_missing-loop-it-preserved-goal
+    let it-loop = known.loop-it.invariant in
+    let it-loop = known.loop-it.invariant in
+    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
+    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
+    loops.counted_step it-loop it-steps grind_qf
+    loops.counted_step it-loop it-steps grind_qf
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Sizes {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.prover.crate.needs {𝓁} as goal
+from RattleGenerated.Prelude use ThisTarget
 from std.List use ◌∷◌
 from std.Path use ◌≡◌
-
+mod Sizes {𝓁} ⦃this_target : ThisTarget⦄ where
 pub theorem-sizes-ask_for_size-loop-it-preserved :
-    goal.theorem-sizes-ask_for_size-loop-it-preserved-goal
-theorem-sizes-ask_for_size-loop-it-preserved known =
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step it-loop it-steps grind_qf
-
 pub theorem-sizes-explain_missing-loop-it-preserved :
-    goal.theorem-sizes-explain_missing-loop-it-preserved-goal
+theorem-sizes-ask_for_size-loop-it-preserved known =
 theorem-sizes-explain_missing-loop-it-preserved known =
-    let it-loop = known.loop-it.invariant in
-    let it-steps : known.loop-it.it-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step it-loop it-steps grind_qf
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.prover.crate.needs {𝓁} as goal

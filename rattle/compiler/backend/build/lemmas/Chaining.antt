@@ -1,8 +1,48 @@
+
+
+
+
+
+
+                  (keeps_roots limits prunes) built)));
+                rooted_build limits config (map code_of folded) (map code_of new) main bytes
+              (keeps_alone limits config recurred folded main bytes folds (
+              (outcomes_suffice limits applied recurred recurs)
+            (keeps_build limits config (map code_of applied) (map code_of recurred) main bytes
+            are_rewrites applies (has_signature limits original main suit)
+          rewritten_build limits config original source applied rewrites main bytes is_source
+      (lacks_changed more rest (record { each = λ it later. all.each it (inr later) }))
+      builds = λ config bytes built.
+      is_source suit applies recurs folds prunes are_rewrites =
+    every_both (all.each first (inl refl))
+    record {
+    {limits : CompilationConfig} {original source applied recurred folded new : List Crate}
+    {rewrites : List Rewrite} {others : List ℕ} (main : ℕ)
+    }
+    → AllZip R old new
+    → Applies limits source rewrites applied
+    → AreFolded recurred folded
+    → EachBy IsPassedOver applied recurred
+    → EachBy R (old ++ [ a ]) (new ++ [ b ])
+    → EachBy R old new
+    → EachBy R old new
+    → Every (λ (it : Crate). Every (SuitsMain main) it.functions) original
+    → Every (λ (it : Rewrite). LacksAll more it.changed) rewrites
+    → Every IsRewrite rewrites
+    → IsSourceFor original source
+    → LacksAll more (all_changed rewrites)
+    → PrunesFrom folded main others new
+    → R a b
+    → StandsFor limits original main new
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The passes' theorems, in the order of a build.
-
+and_last _ _ both_empty last = both_next last both_empty
+and_last a b (both_next first rest) last = both_next first (and_last a b rest last)
+each_of_zip (_ ∷ _) [] never = absurd never
+each_of_zip (_ ∷ old) (_ ∷ new) (first, rest) = both_next first (each_of_zip old new rest)
+each_of_zip [] (_ ∷ _) never = absurd never
+each_of_zip [] [] _ = both_empty
 from Prim.Native.Nat use ℕ
 from Rattle.backend.specs.Internal use IsSourceFor, StandsFor, SuitsMain
 from Rattle.backend.specs.Lemmas.Linking use has_signature
@@ -30,50 +70,10 @@ from RattleMirOptimizer.Operands use EachBy, both_empty, both_next
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl
-
-pub and_last : {A B : Type 0} {R : A → B → Type 0} {old : List A} {new : List B} (a : A) (b : B)
-    → EachBy R old new
-    → R a b
-    → EachBy R (old ++ [ a ]) (new ++ [ b ])
-and_last _ _ both_empty last = both_next last both_empty
-and_last a b (both_next first rest) last = both_next first (and_last a b rest last)
-
-pub each_of_zip : {A B : Type 0} {R : A → B → Type 0} (old : List A) (new : List B)
-    → AllZip R old new
-    → EachBy R old new
-each_of_zip [] [] _ = both_empty
-each_of_zip [] (_ ∷ _) never = absurd never
-each_of_zip (_ ∷ _) [] never = absurd never
-each_of_zip (_ ∷ old) (_ ∷ new) (first, rest) = both_next first (each_of_zip old new rest)
-
-pub stands_for :
-    {limits : CompilationConfig} {original source applied recurred folded new : List Crate}
-    {rewrites : List Rewrite} {others : List ℕ} (main : ℕ)
-    → IsSourceFor original source
-    → Every (λ (it : Crate). Every (SuitsMain main) it.functions) original
-    → Applies limits source rewrites applied
-    → EachBy IsPassedOver applied recurred
-    → AreFolded recurred folded
-    → PrunesFrom folded main others new
-    → Every IsRewrite rewrites
-    → StandsFor limits original main new
-stands_for {limits} {original} {source} {applied} {recurred} {folded} {new} {rewrites} main
-      is_source suit applies recurs folds prunes are_rewrites =
-    record {
-      builds = λ config bytes built.
-          rewritten_build limits config original source applied rewrites main bytes is_source
-            are_rewrites applies (has_signature limits original main suit)
-            (keeps_build limits config (map code_of applied) (map code_of recurred) main bytes
-              (outcomes_suffice limits applied recurred recurs)
-              (keeps_alone limits config recurred folded main bytes folds (
-                rooted_build limits config (map code_of folded) (map code_of new) main bytes
-                  (keeps_roots limits prunes) built)));
-    }
-
-pub lacks_changed : (more : List Definition) (rewrites : List Rewrite)
-    → Every (λ (it : Rewrite). LacksAll more it.changed) rewrites
-    → LacksAll more (all_changed rewrites)
 lacks_changed _ [] _ = every_none
 lacks_changed more (first ∷ rest) all =
-    every_both (all.each first (inl refl))
-      (lacks_changed more rest (record { each = λ it later. all.each it (inr later) }))
+pub and_last : {A B : Type 0} {R : A → B → Type 0} {old : List A} {new : List B} (a : A) (b : B)
+pub each_of_zip : {A B : Type 0} {R : A → B → Type 0} (old : List A) (new : List B)
+pub lacks_changed : (more : List Definition) (rewrites : List Rewrite)
+pub stands_for :
+stands_for {limits} {original} {source} {applied} {recurred} {folded} {new} {rewrites} main

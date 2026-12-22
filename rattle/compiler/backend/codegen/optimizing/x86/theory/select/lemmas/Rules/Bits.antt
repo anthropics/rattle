@@ -1,7 +1,64 @@
+
+
+
+
+                          (low_part (width w) (imm_val i)))) =
+                        alu_flags AluOp.Cmp 0 (width w) (low_part (width w) h.2.word)
+                      (rw (h.2.same, val, low-cut w k) refl)))
+                      set_flags (core t₁ m₁) (
+                  ∙ ap (λ (f : Flags). some (set_flags (core t₁ m₁) f))
+                  ≡ some (
+                ran
+                rw (← wide) h.2.reads in
+                rw wide (exec_Cmp_imm p i (core t₁ m₁) h.2.word read_imm) in
+                ∙ ap (λ (f : Flags). some (set_flags (core t₁ m₁) f)) (rw (h.2.same, h.3) refl)))
+              (h.0, h.1,
+              exec_Cmp_to w p g (core t₁ m₁) h.2.word h.2.reads
+              let ran : exec_op (Op.AluImm AluOp.Cmp p i) (core t₁ m₁)
+              let read_imm : read (core t₁ m₁) (rm (imm_width i) p) ≡ some h.2.word =
+            (prepared area ρ m t first q st)
+            (prepared area ρ m t first q st)
+            (λ t₁ m₁ h.
+            (λ t₁ m₁ h. (h.0, h.1,
+          (pre ++ [ Inst.Op (Op.AluImm AluOp.Cmp p i) ])
+          (pre ++ [ Inst.Op (Op.AluTo AluOp.Cmp w p g) ])
+          (Test.Int c w x (Operand.Imm k))
+          (Test.Int c w x y)
+          (when (after_cmp c))
+          (when (after_cmp c))
+          Runs-map pre t m _ _
+          Runs-map pre t m _ _
+          λ t₁ m₁. (m₁ ≡ m) × Keeps κ after d t t₁ × Supplies t₁ m₁ (width w) p (operand ρ x))
+        (m₁ ≡ m)
+        Runs pre t m
+        × (low_part (width w) (t₁.gpr g.n) ≡ truncate (width w) (operand ρ y)))
+        × Keeps κ after d t t₁
+        × Supplies t₁ m₁ (width w) p (operand ρ x)
+        λ area ρ m t first q st.
+        λ area ρ m t first q st.
+      (g : XReg) (pre : List LowInst)
+      (p : Rm) (i : Imm) (pre : List LowInst)
+      (past : List Line) (live after : Live) (d : ℕ) (c : Cond) (w : Width) (x : Operand) (k : ℕ)
+      (past : List Line) (live after : Live) (d : ℕ) (c : Cond) (w : Width) (x y : Operand) (p : Rm)
+      flag_Compared π G L κ past live after d c w x (Operand.Imm k) (Op.AluImm AluOp.Cmp p i) pre
+      flag_Compared π G L κ past live after d c w x y (Op.AluTo AluOp.Cmp w p g) pre
+      → Compared π G L κ past live after d
+      → Compared π G L κ past live after d
+      → imm_val i ≡ truncate (width w) k
+      → Moment π G L κ past live (λ area ρ m t first.
+      → Moment π G L κ past live (λ area ρ m t first. Runs pre t m λ t₁ m₁.
+      → width w ≡ imm_width i
+  -- the constant in a register: any second word there
+  -- the constant in the instruction
+  Cmp-imm_Compared past live after d c w x k p i pre wide val prepared =
+  Cmp-to_Compared past live after d c w x y p g pre prepared =
+  pub Cmp-imm_Compared :
+  pub Cmp-to_Compared :
+-- ---- a comparison with a constant: compare::in_order
+-- A comparison with a constant, or with a word in a register, through operand::apply.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A comparison with a constant, or with a word in a register, through operand::apply.
+-- the low bits of a word that a width cuts
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
 from Rattle.machine.specs.Sizes use width
 from Rattle.machine.types use Reg as XReg, Width
@@ -30,66 +87,9 @@ from RattleLemmas.Words use low_part, truncate
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use some
 from std.Path use ap, refl, ◌∙◌, ◌≡◌
-
--- the low bits of a word that a width cuts
 low-cut : (w : Width) (x : ℕ) → low_part (width w) (truncate (width w) x) ≡ truncate (width w) x
-low-cut Width.W8 x = omega
 low-cut Width.W16 x = omega
 low-cut Width.W32 x = omega
 low-cut Width.W64 x = refl
-
--- ---- a comparison with a constant: compare::in_order
+low-cut Width.W8 x = omega
 mod _ (π : ℕ → Places) (G : MidGraph) (L : Graph) (κ : Choice) where
-  -- the constant in the instruction
-  pub Cmp-imm_Compared :
-      (past : List Line) (live after : Live) (d : ℕ) (c : Cond) (w : Width) (x : Operand) (k : ℕ)
-      (p : Rm) (i : Imm) (pre : List LowInst)
-      → width w ≡ imm_width i
-      → imm_val i ≡ truncate (width w) k
-      → Moment π G L κ past live (λ area ρ m t first.
-        Runs pre t m
-          λ t₁ m₁. (m₁ ≡ m) × Keeps κ after d t t₁ × Supplies t₁ m₁ (width w) p (operand ρ x))
-      → Compared π G L κ past live after d
-          (pre ++ [ Inst.Op (Op.AluImm AluOp.Cmp p i) ])
-          (when (after_cmp c))
-          (Test.Int c w x (Operand.Imm k))
-  Cmp-imm_Compared past live after d c w x k p i pre wide val prepared =
-      flag_Compared π G L κ past live after d c w x (Operand.Imm k) (Op.AluImm AluOp.Cmp p i) pre
-        λ area ρ m t first q st.
-          Runs-map pre t m _ _
-            (λ t₁ m₁ h.
-              let read_imm : read (core t₁ m₁) (rm (imm_width i) p) ≡ some h.2.word =
-                rw (← wide) h.2.reads in
-              let ran : exec_op (Op.AluImm AluOp.Cmp p i) (core t₁ m₁)
-                  ≡ some (
-                      set_flags (core t₁ m₁) (
-                        alu_flags AluOp.Cmp 0 (width w) (low_part (width w) h.2.word)
-                          (low_part (width w) (imm_val i)))) =
-                rw wide (exec_Cmp_imm p i (core t₁ m₁) h.2.word read_imm) in
-              (h.0, h.1,
-                ran
-                  ∙ ap (λ (f : Flags). some (set_flags (core t₁ m₁) f))
-                      (rw (h.2.same, val, low-cut w k) refl)))
-            (prepared area ρ m t first q st)
-
-  -- the constant in a register: any second word there
-  pub Cmp-to_Compared :
-      (past : List Line) (live after : Live) (d : ℕ) (c : Cond) (w : Width) (x y : Operand) (p : Rm)
-      (g : XReg) (pre : List LowInst)
-      → Moment π G L κ past live (λ area ρ m t first. Runs pre t m λ t₁ m₁.
-        (m₁ ≡ m)
-        × Keeps κ after d t t₁
-        × Supplies t₁ m₁ (width w) p (operand ρ x)
-        × (low_part (width w) (t₁.gpr g.n) ≡ truncate (width w) (operand ρ y)))
-      → Compared π G L κ past live after d
-          (pre ++ [ Inst.Op (Op.AluTo AluOp.Cmp w p g) ])
-          (when (after_cmp c))
-          (Test.Int c w x y)
-  Cmp-to_Compared past live after d c w x y p g pre prepared =
-      flag_Compared π G L κ past live after d c w x y (Op.AluTo AluOp.Cmp w p g) pre
-        λ area ρ m t first q st.
-          Runs-map pre t m _ _
-            (λ t₁ m₁ h. (h.0, h.1,
-              exec_Cmp_to w p g (core t₁ m₁) h.2.word h.2.reads
-                ∙ ap (λ (f : Flags). some (set_flags (core t₁ m₁) f)) (rw (h.2.same, h.3) refl)))
-            (prepared area ρ m t first q st)

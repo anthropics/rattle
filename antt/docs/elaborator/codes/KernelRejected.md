@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `KernelRejected`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/kernel_rejected.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `building-projection-functions-met-a-limit` | `BuildingProjectionFunctionsMetALimit` | A limit was met while a record's projection functions were built. The record and its fields are admitted, and no projection function is. The error's place is the record's name. (the kernel's `ResourceLimit`) | `met: LimitMet` |
 | `dead-face-of-an-extension-type` | `DeadFaceOfAnExtensionType` | A face of an extension type, over its own dimensions alone, can never hold. The error's place is the face's formula. (the kernel's `ExtBoundaryScope`) | `face: ShownTerm` |
 | `derived-definition-at-too-large-a-level` | `DerivedDefinitionAtTooLargeALevel` | The kernel refuses a definition that antt derives for a `data` declaration, because it stands at too large a universe level: the derived definitions stand a level above the type. The type and its constructors are admitted, and nothing is derived. The error's place is the type's name. (the kernel's `LevelTooLarge`) `sentence`: what the kernel said. | `definition: Box<NamedItem>`; `sentence: Box<NotYet>` |
@@ -24,3 +22,5 @@ Declared in `crates/antt-elab/src/matter/kernel_rejected.rs`. What the columns a
 | `refused-by-the-kernel` | `RefusedByTheKernel` | The kernel refuses a term or a declaration, or meets a limit while it checks one. The error's place is the part that the kernel names, if it names one that stands in the text. (the kind that it holds) `whose`: whose the open levels are that the sentence shows, and the variables that the text at the place cannot write, and which definitions among its terms have holes. | `refused: Box<Refused>`; `whose: Reason` |
 | `vin-at-another-dimension` | `VinAtAnotherDimension` | A `vin` is written at another dimension than the V type that it is checked against has. The error's place is the dimension. (the kernel's `ExpectedVType`) | `written: ShownTerm`; `of_the_type: ShownTerm` |
 | `vproj-at-another-dimension` | `VprojAtAnotherDimension` | A `vproj` is written at another dimension than the V type of what it projects from has. The error's place is the dimension. (the kernel's `TypeMismatch`) | `written: ShownTerm`; `of_the_type: ShownTerm` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

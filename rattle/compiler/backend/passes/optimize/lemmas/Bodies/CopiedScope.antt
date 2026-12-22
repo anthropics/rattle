@@ -1,17 +1,81 @@
+
+
+
+
+
+
+
+
+
+
+
+
+          (all : List ℕ) → All (λ term. term < count) all → All (ArgumentIn count) (map known all)
+        nothing_within (NamesOnly (below count)) depth it leaf))
+      (names_more {P = below own} (λ _ h. omega only (h, fewer, room)) it names,
+      (terms : List ℕ) → AreBelow count terms → All (ArgumentIn count) (map known terms)
+      of_each (_ ∷ rest) h = (h.0, of_each rest h.1)
+      of_each :
+      of_each [] _ = tt
+      passing_is_scoped (suc first) rest (omega only room) h.1)
+      → All (IsAllowed (below count)) arguments
+      → All (OperandIn count) arguments
+      → first + length arguments ≤ count
+      → IsScoped count (in_block has_block body)
+      → IsScoped count (passing first arguments skip)
+      → IsScoped count body
+      → IsTyped count (in_block has_block body)
+      → IsTyped count (passing first arguments skip)
+      → IsTyped count body
+    (P : Local → Type 0) (terms : List ℕ) → All (IsAllowed P) (tables_in (map known terms))
+    after_statement count it old same
+    after_statement, names_more, nothing_within
+    ArgumentIn, IsTyped, OperandIn, StatementIn
+    where
+    → ((depth : ℕ) × IsLeaf depth it)
+    → ((more : ℕ) → (has_block ≡ true → 1 ≤ more) → IsTame more body)
+    → (count : ℕ) → size ≤ count
+    → (it : Statement) (old : Body) {new : Body} → new ≡ after_writing (it ⨾ skip) old
+    → (size ≤ count) × (IsScoped count old → IsScoped count new)
+    → from ≡ to
+    → IsLeaf depth it
+    → IsTame depth (in_block has_block body)
+    → IsTame depth (passing first arguments skip)
+    → IsTyped to new
+    → IsTyped to old
+    → NamesOnly (below own) it
+    → new ≡ after_writing (it ⨾ skip) old
+    → own ≤ size
+    → StatementIn from it
+  in_block_is_scoped false _ h = h
+  in_block_is_scoped true _ h = ((tt, tt), h, tt)
+  in_block_is_typed false _ h = h
+  in_block_is_typed true _ h = (tt, h, tt)
+  known_are_in terms each = of_each terms (all_below terms count each)
+  passing_is_scoped _ [] _ _ = tt
+  passing_is_scoped first (_ ∷ rest) room h = (((omega only room, (h.0, tt)), tt), tt,
+  passing_is_typed _ [] _ = tt
+  passing_is_typed first (_ ∷ rest) h = (h.0, tt, passing_is_typed (suc first) rest h.1)
+  pub in_block_is_scoped : (has_block : Bool) (body : Body)
+  pub in_block_is_typed : (has_block : Bool) (body : Body)
+  pub known_are_in :
+  pub passing_is_scoped : (first : Local) (arguments : List Operand)
+  pub passing_is_typed : (first : Local) (arguments : List Operand)
+-- A leaf is written as it is.
+-- A leaf that names the first `own` of `size` locals is written as it is.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The block is the target of the exits that stand for returns.
 -- The locals and terms that a copy of a body names, and its exits.
-
+after_own_leaf {own} depth it old same leaf names fewer count room = (room,
+from native.List use length
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.mir_optimizer.specs.Lemmas.Bodies.Scoping use
-    after_statement, names_more, nothing_within
 from Rattle.mir_optimizer.specs.Lemmas.Bodies.Typing use typed_after_leaf
 from Rattle.mir_optimizer.specs.Lemmas.TermTables.Terms use all_below
 from Rattle.mir_optimizer.specs.Promote.Reading use tables_in
 from Rattle.mir_optimizer.specs.Terms use AreBelow
 from Rattle.mir_optimizer.specs.Traversal.Bodies.Typing use
-    ArgumentIn, IsTyped, OperandIn, StatementIn
 from Rattle.mir_optimizer.specs.Traversal.Scoping use IsAllowed, IsScoped, NamesOnly, below
 from Rattle.mir_optimizer.specs.Traversal.Taming use IsTame
 from Rattle.mir_optimizer.specs.Traversal.Walking use IsLeaf
@@ -19,84 +83,20 @@ from Rattle.mir_optimizer.specs.Traversal.Writing use after_writing
 from RattleLanguage.Proofs.Options use All
 from RattleLanguage.Syntax use Body, Local, Operand, Statement, known, skip, ◌⨾◌
 from RattleMirOptimizer.Copying use in_block, passing
-from native.List use length
 from std.Bool use Bool, false, false≢true, true
 from std.List use List, [], map, ◌∷◌
 from std.Path use ◌≡◌
-
-pub known_are_allowed :
-    (P : Local → Type 0) (terms : List ℕ) → All (IsAllowed P) (tables_in (map known terms))
+in_block_is_tame depth false _ h = h depth λ never. absurd (false≢true never)
+in_block_is_tame depth true _ h = (h (suc depth) λ _. omega only, tt)
+kept_leaf {to} same it old wrote leaf h = typed_after_leaf to it old wrote leaf (rw (← same) h)
 known_are_allowed _ [] = tt
 known_are_allowed P (_ ∷ rest) = known_are_allowed P rest
-
--- A leaf that names the first `own` of `size` locals is written as it is.
-pub after_own_leaf : {own size : ℕ} (depth : ℕ) (it : Statement) (old : Body) {new : Body}
-    → new ≡ after_writing (it ⨾ skip) old
-    → IsLeaf depth it
-    → NamesOnly (below own) it
-    → own ≤ size
-    → (count : ℕ) → size ≤ count
-    → (size ≤ count) × (IsScoped count old → IsScoped count new)
-after_own_leaf {own} depth it old same leaf names fewer count room = (room,
-    after_statement count it old same
-      (names_more {P = below own} (λ _ h. omega only (h, fewer, room)) it names,
-        nothing_within (NamesOnly (below count)) depth it leaf))
-
 mod _ (count : ℕ) where
-  pub passing_is_scoped : (first : Local) (arguments : List Operand)
-      → first + length arguments ≤ count
-      → All (IsAllowed (below count)) arguments
-      → IsScoped count (passing first arguments skip)
-  passing_is_scoped _ [] _ _ = tt
-  passing_is_scoped first (_ ∷ rest) room h = (((omega only room, (h.0, tt)), tt), tt,
-      passing_is_scoped (suc first) rest (omega only room) h.1)
-
-  pub in_block_is_scoped : (has_block : Bool) (body : Body)
-      → IsScoped count body
-      → IsScoped count (in_block has_block body)
-  in_block_is_scoped true _ h = ((tt, tt), h, tt)
-  in_block_is_scoped false _ h = h
-
 mod _ (count : ℕ) where
-  pub known_are_in :
-      (terms : List ℕ) → AreBelow count terms → All (ArgumentIn count) (map known terms)
-  known_are_in terms each = of_each terms (all_below terms count each)
-    where
-      of_each :
-          (all : List ℕ) → All (λ term. term < count) all → All (ArgumentIn count) (map known all)
-      of_each [] _ = tt
-      of_each (_ ∷ rest) h = (h.0, of_each rest h.1)
-
-  pub passing_is_typed : (first : Local) (arguments : List Operand)
-      → All (OperandIn count) arguments
-      → IsTyped count (passing first arguments skip)
-  passing_is_typed _ [] _ = tt
-  passing_is_typed first (_ ∷ rest) h = (h.0, tt, passing_is_typed (suc first) rest h.1)
-
-  pub in_block_is_typed : (has_block : Bool) (body : Body)
-      → IsTyped count body
-      → IsTyped count (in_block has_block body)
-  in_block_is_typed true _ h = (tt, h, tt)
-  in_block_is_typed false _ h = h
-
--- A leaf is written as it is.
-pub kept_leaf : {from to : ℕ}
-    → from ≡ to
-    → (it : Statement) (old : Body) {new : Body} → new ≡ after_writing (it ⨾ skip) old
-    → ((depth : ℕ) × IsLeaf depth it)
-    → StatementIn from it
-    → IsTyped to old
-    → IsTyped to new
-kept_leaf {to} same it old wrote leaf h = typed_after_leaf to it old wrote leaf (rw (← same) h)
-
-pub passing_is_tame : (depth : ℕ) (first : Local) (arguments : List Operand)
-    → IsTame depth (passing first arguments skip)
 passing_is_tame _ _ [] = tt
 passing_is_tame depth first (_ ∷ rest) = (tt, passing_is_tame depth (suc first) rest)
-
--- The block is the target of the exits that stand for returns.
+pub after_own_leaf : {own size : ℕ} (depth : ℕ) (it : Statement) (old : Body) {new : Body}
 pub in_block_is_tame : (depth : ℕ) (has_block : Bool) (body : Body)
-    → ((more : ℕ) → (has_block ≡ true → 1 ≤ more) → IsTame more body)
-    → IsTame depth (in_block has_block body)
-in_block_is_tame depth true _ h = (h (suc depth) λ _. omega only, tt)
-in_block_is_tame depth false _ h = h depth λ never. absurd (false≢true never)
+pub kept_leaf : {from to : ℕ}
+pub known_are_allowed :
+pub passing_is_tame : (depth : ℕ) (first : Local) (arguments : List Operand)

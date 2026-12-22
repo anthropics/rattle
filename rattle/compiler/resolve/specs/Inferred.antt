@@ -1,8 +1,31 @@
+
+
+
+
+
+
+        → IsAbout item facts × IsFlawless items item)
+        → item_at items facts.id ≡ Some item
+    (facts.index < total)
+    (facts.lifetimes ≡ lifetime_count item)
+    (new.id ≡ old.id)
+    × ((item : Header)
+    × (facts.parameters ≡ parameter_count item)
+    × (facts.types ≡ count item.table)
+    × (new.index ≡ old.index)
+    × (new.lifetimes ≡ old.lifetimes)
+    × (new.parameters ≡ old.parameters)
+    × (new.types ≡ old.types)
+    × HasData items facts.id
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
+-- For one of this many types.
 -- How the answers so far belong to their types.
-
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub AreAlike : (old new : Facts) → Type 0
+abbrev pub IsAbout : Header → Facts → Type 0
+abbrev pub IsAboutAny : Items → (id : ℕ) → Facts → Type 0
+AreAlike old new =
+Describes items total facts =
 from Prim.Native.Nat use ℕ, ◌<◌
 from Rattle.resolve.specs.Arities use HasEachArity, IsFlawless, IsWhole
 from Rattle.resolve.specs.Terms use HasData
@@ -17,29 +40,6 @@ from RattleLemmas.Quantifiers use All
 from std.List use List
 from std.Option use some as Some
 from std.Path use ◌≡◌
-
-abbrev pub IsAbout : Header → Facts → Type 0
 IsAbout item facts =
-    (facts.lifetimes ≡ lifetime_count item)
-    × (facts.parameters ≡ parameter_count item)
-    × (facts.types ≡ count item.table)
-
-abbrev pub IsAboutAny : Items → (id : ℕ) → Facts → Type 0
 IsAboutAny items id facts = (item : Header) → item_at items id ≡ Some item → IsAbout item facts
-
-abbrev pub AreAlike : (old new : Facts) → Type 0
-AreAlike old new =
-    (new.id ≡ old.id)
-    × (new.index ≡ old.index)
-    × (new.lifetimes ≡ old.lifetimes)
-    × (new.parameters ≡ old.parameters)
-    × (new.types ≡ old.types)
-
--- For one of this many types.
 unfoldable pub Describes : Items → (total : ℕ) → Facts → Type 0
-Describes items total facts =
-    (facts.index < total)
-    × HasData items facts.id
-    × ((item : Header)
-        → item_at items facts.id ≡ Some item
-        → IsAbout item facts × IsFlawless items item)

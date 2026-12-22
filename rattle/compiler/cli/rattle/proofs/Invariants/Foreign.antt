@@ -1,18 +1,18 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Foreign {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.rattle.crate.given {𝓁} as goal
 
-abbrev pub foreign-check_ids : goal.foreign-check_ids-given {0}
-foreign-check_ids = record {
-  functions-2 = λ now.
+        λ declarations-2-index. Unit;
+      loops.Counted now.declarations-iterator-initial now.declarations-iterator
       loops.Counted now.functions-iterator-initial now.functions-iterator λ functions-2-index. Unit;
   declarations-2 = λ now.
-      loops.Counted now.declarations-iterator-initial now.declarations-iterator
-        λ declarations-2-index. Unit;
+  functions-2 = λ now.
   names = λ now. loops.Counted now.names-iterator-initial now.names-iterator λ names-index. Unit;
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub foreign-check_ids : goal.foreign-check_ids-given {0}
+foreign-check_ids = record {
+from Prim.Native.Nat use ◌-◌
+from RattleGenerated.Prelude use ThisTarget
+mod Foreign {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.rattle.crate.given {𝓁} as goal
 }

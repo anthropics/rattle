@@ -1,455 +1,455 @@
--- Copyright (c) 2018 Mario Carneiro. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Mario Carneiro
--- Modified by Anthropic, 2026-12-13
---
--- # Lattice operations on finsets
---
--- This file is concerned with how big lattice or set operations behave when indexed by a finset.
---
--- See also `mathlib.Data.Finset.Lattice.Fold`, which is concerned with folding binary lattice
--- operations over a finset.
 
-from mathlib.Base.Std.Lifts use PLift
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Data.Option.Instances use Option-has_membership
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Prelude use DecidableEq, PLift-coded, ◌⊆◌, ⟮◌，◌⟯
-from mathlib.Data.Finset.Defs use
-    Finset, Finset-coded, Finset-has_subset_sign, Finset-partial_order, Finset-set_like,
-    Finset-set_like-coe
-from mathlib.Data.Finset.Insert use
-    Finset-has_insert, Finset-has_singleton, ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ᶠ,
-    ｛◌，◌｝ᶠ, ｛◌｝ᶠ
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
-use mathlib.Data.Finset.Option.Option
-from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
-from mathlib.Data.Set.CoeSort use Set-Elem-sort
-use mathlib.Data.Set.Defs as DataSet
-from mathlib.Data.Set.Defs use
-    Set, Set-has_inter, Set-has_le, Set-has_membership, Set-has_union, ◌''◌, ｛◌｝ˢ
-from mathlib.Data.Set.Operations use ◌⁻¹'◌
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Function
-from mathlib.Order.Bounds.Defs use InfSet, SupSet
-from mathlib.Order.CompleteBooleanAlgebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    (fun_ext λ h. Function.update_of_ne (λ e. hx (subst (λ z. z ∈ t) e h)) s f)))
+                    fun_ext λ hi. Function.update_of_ne (λ e. hx (subst (λ z. z ∈ t) e hi)) s f)))))
+                  (Iff.symm mem-insert)))
+                  (Iff.symm mem-insert)))
+                  ap i_sup
+                  fun_ext λ i. ap i_inf (
+                  λ e. let d : ∥ ((a : γ) × (a ∈ s × y ∈ t a)) ∥₁ = dec e in mem-bi_union.1 d)
+                  λ e. let d : ∥ ((a : γ) × (a ∈ s × y ∈ t a)) ∥₁ = dec e in mem-bi_union.1 d)
+                  λ m. ∥∥₁_map m λ (a, (ha, e)). (a, (mem-coe.1 ha, e)))
+                  λ m. ∥∥₁_map m λ (a, (ha, e)). (a, (mem-coe.1 ha, e)))
+                (Iff.symm mem-image)))
+                (Iff.symm mem-image)))
+                (Iff.symm mem-union)))
+                (Iff.symm mem-union)))
+                (λ _. refl)
+                (λ _. refl)
+                (λ h. let e : El (∃ᵖ λ a. a ∈ᵖ s ∧ᵖ y ∈ᵖ t a) = enc (mem-bi_union.0 h) in e,
+                (λ h. let e : El (∃ᵖ λ a. a ∈ᵖ s ∧ᵖ y ∈ᵖ t a) = enc (mem-bi_union.0 h) in e,
+                ap i_inf (
+                fun_ext λ i.
+                hxs (mem_of_subset (hm (insert x s) hx (subset-insert x s)) (mem-insert_self x s))),
+                Iff.trans (Or.imp (λ e. e) mem-coe.0, Or.imp (λ e. e) mem-coe.1)
+                Iff.trans (Or.imp (λ e. e) mem-coe.0, Or.imp (λ e. e) mem-coe.1)
+                λ x hxt. suppose_not λ hxs. h x hxs (hP (insert x s) t ht (insert-subset hxt hst))))
+              (mem-erase.0 (mem_of_subset (Minimal.le_of_le h hx (erase-subset x s)) hxs)).0 refl),
+              (∣ (⟮ x ， hx ⟯, (SetLike.mem-coe.1 (Finset.mem-singleton.1 refl), refl)) ∣₁)) ∣₁))
+              ap i_sup (
+              ap₂ ◌⊓◌ (Function.update_self x s f) (
+              i_inf_congr_Prop
+              i_sup_congr_Prop
+              Iff.trans (Or.imp mem-coe.0 mem-coe.0, Or.imp mem-coe.1 mem-coe.1)
+              Iff.trans (Or.imp mem-coe.0 mem-coe.0, Or.imp mem-coe.1 mem-coe.1)
+              Iff.trans (λ m. ∥∥₁_map m λ (a, (ha, e)). (a, (mem-coe.0 ha, e)),
+              Iff.trans (λ m. ∥∥₁_map m λ (a, (ha, e)). (a, (mem-coe.0 ha, e)),
+              Iff.trans Set.mem-insert_iff (
+              Iff.trans Set.mem-insert_iff (
+              subset_iff.1
+              suppose_not λ hxt. h x hxs (hP (erase s x) t ht (subset-erase.1 (hts, hxt)))))
+              λ x hxs hx.
+              → ((x : γ) → x ∈ S ↔ x ∈ r)
+              → ((x : γ) → x ∈ S ↔ x ∈ r)
+              → ⨅∈ S (λ y. g (f y)) ≡ ⨅∈ r λ y. g (f y)
+              → ⨆∈ S (λ y. g (f y)) ≡ ⨆∈ r λ y. g (f y)
+              ∙ ap i_inf (fun_ext λ a. i_inf-and))
+              ∙ ap i_sup (fun_ext λ a. i_sup-and))
+              ∙ i_inf_exists
+              ∙ i_sup_exists
+            (hp,
+            (i_inf-le_of_le b (i_inf-le_of_le (Finset.mem-singleton.1 refl) le_rfl)))
+            (le-i_sup_of_le b (le-i_sup_of_le (Finset.mem-singleton.1 refl) le_rfl)))
+            (mem-image _ _ x).1
+            fun_ext λ y.
+            fun_ext λ y.
+            L (image f s) (f '' ⟦ s ⟧) λ x. Iff.trans (Set.mem-image f _ x) (
+            L (image f s) (f '' ⟦ s ⟧) λ x. Iff.trans (Set.mem-image f _ x) (
+            L (insert a s) (insert ⦃i = DataSet.Set.has_insert⦄ a ⟦ s ⟧) λ x.
+            L (insert a s) (insert ⦃i = DataSet.Set.has_insert⦄ a ⟦ s ⟧) λ x.
+            L (s ∪ t) (⟦ s ⟧ ∪ ⟦ t ⟧) λ x. Iff.trans (Set.mem-union x _ _) (
+            L (s ∪ t) (⟦ s ⟧ ∪ ⟦ t ⟧) λ x. Iff.trans (Set.mem-union x _ _) (
+            let (hp, hm) = Maximal.unfold h in
+            λ s' h. obtain ((mem-image _ _ x).0 h) λ a ha. subst (λ z. z ∈ s) ha.1 a.1,
+            λ t ht hst.
+            λ t ht hts. subset_iff.1 λ x hxs.
+            λ x hxs hx.
+          ap i_inf (
+          ap i_inf (fun_ext λ x. i_inf_congr_Prop Option.mem-to_finset λ _. refl)
+          ap i_sup (
+          ap i_sup (fun_ext λ x. i_sup_congr_Prop Option.mem-to_finset λ _. refl)
+          i_inf-insert x t _
+          i_inf-le_of_le ｛ b ｝
+          i_sup-insert x t _
+          K : (r : Finset γ) (S : Set γ)
+          K : (r : Finset γ) (S : Set γ)
+          K r S h = ap i_inf (fun_ext λ x. i_inf_congr_Prop (h x) λ _. refl)
+          K r S h = ap i_sup (fun_ext λ x. i_sup_congr_Prop (h x) λ _. refl)
+          L : (r : Finset α) (S : Set α) → ((x : α) → x ∈ S ↔ x ∈ r) → ⨅∈ S f ≡ ⨅∈ r λ x. f x
+          L : (r : Finset α) (S : Set α) → ((x : α) → x ∈ S ↔ x ∈ r) → ⨅∈ S g ≡ ⨅∈ r λ x. g x
+          L : (r : Finset α) (S : Set α) → ((x : α) → x ∈ S ↔ x ∈ r) → ⨅∈ S t ≡ ⨅∈ r λ x. t x
+          L : (r : Finset α) (S : Set α) → ((x : α) → x ∈ S ↔ x ∈ r) → ⨆∈ S f ≡ ⨆∈ r λ x. f x
+          L : (r : Finset α) (S : Set α) → ((x : α) → x ∈ S ↔ x ∈ r) → ⨆∈ S g ≡ ⨆∈ r λ x. g x
+          L : (r : Finset α) (S : Set α) → ((x : α) → x ∈ S ↔ x ∈ r) → ⨆∈ S t ≡ ⨆∈ r λ x. t x
+          L r S h = ap i_inf (fun_ext λ x. i_inf_congr_Prop (h x) λ _. refl)
+          L r S h = ap i_inf (fun_ext λ x. i_inf_congr_Prop (h x) λ _. refl)
+          L r S h = ap i_inf (fun_ext λ x. i_inf_congr_Prop (h x) λ _. refl)
+          L r S h = ap i_sup (fun_ext λ x. i_sup_congr_Prop (h x) λ _. refl)
+          L r S h = ap i_sup (fun_ext λ x. i_sup_congr_Prop (h x) λ _. refl)
+          L r S h = ap i_sup (fun_ext λ x. i_sup_congr_Prop (h x) λ _. refl)
+          le-i_sup_of_le ｛ b ｝
+          obtain (mem-i_union.0 m)
+          sym (
+          sym (
+          sym (
+          sym (
+          sym (
+          sym (
+          λ (hp, h). Maximal.fold (hp,
+          λ (hp, h). Minimal.fold (hp,
+          ∙ ap (t a ⊓◌) (L s ⟦ s ⟧ λ x. mem-coe)
+          ∙ ap (t a ⊔◌) (L s ⟦ s ⟧ λ x. mem-coe)
+          ∙ ap i_inf (fun_ext λ a. i_inf_comm)
+          ∙ ap i_sup (fun_ext λ a. i_sup_comm)
+          ∙ ap₂ ◌⊓◌ (L s ⟦ s ⟧ λ x. mem-coe) (L t ⟦ t ⟧ λ x. mem-coe)
+          ∙ ap₂ ◌⊔◌ (Function.update_self x s f) (
+          ∙ ap₂ ◌⊔◌ (L s ⟦ s ⟧ λ x. mem-coe) (L t ⟦ t ⟧ λ x. mem-coe)
+          ∙ i_inf-image
+          ∙ i_inf_comm
+          ∙ i_sup-image
+          ∙ i_sup_comm
+          ∙ K s ⟦ s ⟧ λ x. mem-coe
+          ∙ K s ⟦ s ⟧ λ x. mem-coe
+          ∙ out_eq (in_eq (
+          ∙ Root.i_inf-insert
+          ∙ Root.i_inf-union
+          ∙ Root.i_sup-insert
+          ∙ Root.i_sup-union
+          ∣ (｛ ⟮ x ， hx ⟯ ｝ᶠ,
+          ⦃dα : DecidableEq α⦄ (a : α) (s : Finset α) (t : α → β) → ⨅∈ (insert a s) t ≡ t a ⊓ ⨅∈ s t
+          ⦃dα : DecidableEq α⦄ (a : α) (s : Finset α) (t : α → β) → ⨆∈ (insert a s) t ≡ t a ⊔ ⨆∈ s t
+          ⦃dα : DecidableEq α⦄ {f : α → β} {s t : Finset α} → ⨅∈ (s ∪ t) f ≡ ⨅∈ s f ⊓ ⨅∈ t f
+          ⦃dα : DecidableEq α⦄ {f : α → β} {s t : Finset α} → ⨆∈ (s ∪ t) f ≡ ⨆∈ s f ⊔ ⨆∈ t f
+        (f : α → Set β)
+        (f : α → Set β)
+        (f : α → β) (s : Finset β) → ⋃∈ s (λ (y : β). f ⁻¹' ｛ y ｝ˢ) ≡ f ⁻¹' ⟦ s ⟧
+        (hx : x ∉ t) where
+        (i_sup-le λ b.
+        (i_sup-le λ t. i_sup-le λ b. i_sup-le λ _. le-i_sup s b)
+        (le-i_inf λ b.
+        (le-i_inf λ t. le-i_inf λ b. le-i_inf λ _. i_inf-le s b)
+        (o : Option α) (f : α → Set β) → ⋂∈ (Option.to_finset o) f ≡ ⋂∈ o f
+        (o : Option α) (f : α → Set β) → ⋃∈ (Option.to_finset o) f ≡ ⋃∈ o f
+        (s : Finset γ) (t : γ → Finset α) (f : α → β) where
+        (λ h.
+        (λ h. (Minimal.prop h,
+        where
+        where
+        where
+        where
+        where
+        where
+        {g : α → β} {s : Finset γ} where
+        {s : Finset α} {f : α → Set β} {x : α} (h : x ∈ s) → f x ⊆ ⋃∈ s f
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dα : DecidableEq α⦄ (s : Finset γ) (t : γ → Finset α)
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dα : DecidableEq α⦄ (s : Finset γ) (t : γ → Finset α)
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dα : DecidableEq α⦄ {f : γ → α} {g : α → Set β} {s : Finset γ}
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dα : DecidableEq α⦄ {f : γ → α} {g : α → Set β} {s : Finset γ}
+        {ι : Type κ} ⦃cι : Coded ι⦄ (s : ι → Set α) → ⋂ s ≡ ⋂ λ (t : Finset ι). ⋂∈ t s
+        {ι : Type κ} ⦃cι : Coded ι⦄ (s : ι → Set α) → ⋃ s ≡ ⋃ λ (t : Finset ι). ⋃∈ t s
+        λ hx. mem-i_union.1 (
+        → Maximal P s ↔ El (P s) × ((x : α) → x ∉ s → ¬ El (P (insert x s)))
+        → Minimal P s ↔ El (P s) × ((x : α) → x ∈ s → ¬ El (P (erase s x)))
+        → ⋂ s ≡ ⋂ λ (t : Finset (PLift ι')). ⋂∈ t λ (i : PLift ι'). s i.lower
+        → ⋂∈ (bi_union s t) f ≡ ⋂∈ s λ (x : γ). ⋂∈ (t x) f
+        → ⋂∈ (image f s) g ≡ ⋂∈ s λ (y : γ). g (f y)
+        → ⋂∈ (insert a s) t ≡ t a ∩ ⋂∈ s t
+        → ⋂∈ (insert x t) (Function.update f x s) ≡ s ∩ ⋂∈ t f
+        → ⋃ s ≡ ⋃ λ (t : Finset (PLift ι')). ⋃∈ t λ (i : PLift ι'). s i.lower
+        → ⋃∈ (bi_union s t) f ≡ ⋃∈ s λ (x : γ). ⋃∈ (t x) f
+        → ⋃∈ (image f s) g ≡ ⋃∈ s λ (y : γ). g (f y)
+        → ⋃∈ (insert a s) t ≡ t a ∪ ⋃∈ s t
+        → ⋃∈ (insert x t) (Function.update f x s) ≡ s ∪ ⋃∈ t f
+        ⦃dα : DecidableEq α⦄ (s t : Finset α) (u : α → Set β) → ⋂∈ (s ∪ t) u ≡ ⋂∈ s u ∩ ⋂∈ t u
+        ⦃dα : DecidableEq α⦄ (s t : Finset α) (u : α → Set β) → ⋃∈ (s ∪ t) u ≡ ⋃∈ s u ∪ ⋃∈ t u
+        ⦃dα : DecidableEq α⦄ {x : α} {t : Finset α} (f : α → Set β) {s : Set β} (hx : x ∉ t)
+        ⦃dα : DecidableEq α⦄ {x : α} {t : Finset α} (f : α → Set β) {s : Set β} (hx : x ∉ t)
+      (λ m.
+      ge_antisymm
+      i_inf-bi_union =
+      i_inf-Finset-image =
+      i_inf-insert a s t =
+      i_inf-insert-update =
+      i_inf-Option-to_finset o f =
+      i_inf-singleton a s = of_true (simp (mem-singletonᵖ, i_inf-i_inf-eq_left, logicᵖ))
+      i_inf-union {f} {s} {t} =
+      i_sup-bi_union =
+      i_sup-Finset-image =
+      i_sup-insert a s t =
+      i_sup-insert-update =
+      i_sup-Option-to_finset o f =
+      i_sup-singleton a s = of_true (simp (mem-singletonᵖ, i_sup-i_sup-eq_left, logicᵖ))
+      i_sup-union {f} {s} {t} =
+      i_sup-union, i_inf-union, i_sup-insert, i_inf-insert
+      insert-subset, mem-insert, mem-insert_self, mem-singleton, mem-singletonᵖ, subset-insert
+      le_antisymm
+      pub i_inf-bi_union : ⨅∈ (bi_union s t) f ≡ ⨅∈ s λ (x : γ). ⨅∈ (t x) f
+      pub i_inf-Finset-image : ⨅∈ (image f s) g ≡ ⨅∈ s λ (y : γ). g (f y)
+      pub i_inf-insert :
+      pub i_inf-insert-update : ⨅∈ (insert x t) (Function.update f x s) ≡ s ⊓ ⨅∈ t f
+      pub i_inf-Option-to_finset : (o : Option α) (f : α → β) → ⨅∈ (Option.to_finset o) f ≡ ⨅∈ o f
+      pub i_inf-singleton : (a : α) (s : α → β) → ⨅∈ ｛ a ｝ᶠ s ≡ s a
+      pub i_inf-union :
+      pub i_sup-bi_union : ⨆∈ (bi_union s t) f ≡ ⨆∈ s λ (x : γ). ⨆∈ (t x) f
+      pub i_sup-Finset-image : ⨆∈ (image f s) g ≡ ⨆∈ s λ (y : γ). g (f y)
+      pub i_sup-insert :
+      pub i_sup-insert-update : ⨆∈ (insert x t) (Function.update f x s) ≡ s ⊔ ⨆∈ t f
+      pub i_sup-Option-to_finset : (o : Option α) (f : α → β) → ⨆∈ (Option.to_finset o) f ≡ ⨆∈ o f
+      pub i_sup-singleton : (a : α) (s : α → β) → ⨆∈ ｛ a ｝ᶠ s ≡ s a
+      pub i_sup-union :
+      sym (Surjective.i_inf-comp (Equiv.surjective Equiv.plift) s)
+      sym (Surjective.i_sup-comp (Equiv.surjective Equiv.plift) s)
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ (s : Set ι) → ⋃ (λ (s' : Finset (↥ s)). (λ a. a.0) '' ⟦ s' ⟧) ≡ s
+      ∙ i_inf-eq-i_inf-Finset λ i. s i.lower
+      ∙ i_sup-eq-i_sup-Finset λ i. s i.lower
+    (s : ι → α) where
+    (s : ι' → α) where
+    -- ### Interaction with big lattice/set operations
+    -- finite subfamilies. See also `i_union-eq-i_union-Finset` for a version that avoids `PLift`s
+    -- finite subfamilies. See also `Set.i_union-eq-i_union-Finset'`.
+    -- in the right-hand side.
+    -- Intersection of an indexed family of sets `s : ι → Set α` is equal to the intersection of the
+    -- Intersection of an indexed family of sets `s : ι → Set α` is equal to the intersection of the
+    -- intersections of finite subfamilies. See also `i_inter-eq-i_inter-Finset` for a version
+    -- intersections of finite subfamilies. See also `Set.i_inter-eq-i_inter-Finset'`.
+    -- that avoids `PLift`s in the right-hand side.
+    -- Union of an indexed family of sets `s : ι → Set α` is equal to the union of the unions of
+    -- Union of an indexed family of sets `s : ι → Set α` is equal to the union of the unions of
+    Coded, El, Option, ap, ap₂, dec, enc, fun_ext, in_eq, insert, logicᵖ, obtain, of_true, out_eq,
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
     CompleteBooleanAlgebra-to_complete_lattice
-from mathlib.Order.CompleteLattice.Basic use
-    i_inf-and, i_inf-i_inf-eq_left, i_inf-image, i_inf-insert, i_inf-le, i_inf-le_of_le,
-    i_inf-union, i_inf_comm, i_inf_congr_Prop, i_inf_exists, i_sup-and, i_sup-i_sup-eq_left,
-    i_sup-image, i_sup-insert, i_sup-le, i_sup-union, i_sup_comm, i_sup_congr_Prop, i_sup_exists,
-    le-i_inf, le-i_sup, le-i_sup_of_le
-use mathlib.Order.CompleteLattice.Basic.Surjective
-from mathlib.Order.CompleteLattice.Defs use
     CompleteLattice, CompleteLattice-to_complete_semilattice_inf,
     CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_lattice,
     CompleteSemilatticeInf-to_inf_set, CompleteSemilatticeInf-to_partial_order,
     CompleteSemilatticeSup-to_sup_set
-from mathlib.Order.Defs.Lattice use SemilatticeInf-to_min
-from mathlib.Order.Defs.PartialOrder use ge_antisymm, le_antisymm, le_rfl
-from mathlib.Order.Defs.Unbundled use Maximal, Minimal
-use mathlib.Order.Defs.Unbundled.Maximal
-use mathlib.Order.Defs.Unbundled.Minimal
-from mathlib.Order.SetNotation use i_inf, i_sup, ⋂∈, ⋃∈, ⨅∈, ⨆∈, ⋂◌, ⋃◌, ⨅◌, ⨆◌
-from mathlib.Prelude.Base use
-    Coded, El, Option, ap, ap₂, dec, enc, fun_ext, in_eq, insert, logicᵖ, obtain, of_true, out_eq,
+    Finset, Finset-coded, Finset-has_subset_sign, Finset-partial_order, Finset-set_like,
+    Finset-has_insert, Finset-has_singleton, ｛◌，◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌，◌｝ᶠ, ｛◌，◌，◌｝ᶠ,
+    Finset-set_like-coe
+    i_inf-and, i_inf-i_inf-eq_left, i_inf-image, i_inf-insert, i_inf-le, i_inf-le_of_le,
+    i_inf-coe f s = refl
+    i_inf-union, i_inf_comm, i_inf_congr_Prop, i_inf_exists, i_sup-and, i_sup-i_sup-eq_left,
+    i_inter-eq-i_inter-Finset s = i_inf-eq-i_inf-Finset s
+    i_inter-eq-i_inter-Finset' s = i_inf-eq-i_inf-Finset' s
+    i_sup-coe f s = refl
+    i_sup-image, i_sup-insert, i_sup-le, i_sup-union, i_sup_comm, i_sup_congr_Prop, i_sup_exists,
+    i_union-eq-i_union-Finset s = i_sup-eq-i_sup-Finset s
+    i_union-eq-i_union-Finset' s = i_sup-eq-i_sup-Finset' s
+    le-i_inf, le-i_sup, le-i_sup_of_le
+    Maximal-iff_forall_insert hP =
+    Minimal-iff_forall_erase hP =
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lβ : CompleteLattice β⦄ ⦃dα : DecidableEq α⦄
+    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lβ : CompleteLattice β⦄ ⦃dα : DecidableEq α⦄ {f : γ → α}
+    mod _ ⦃lβ : CompleteLattice β⦄ where
+    mod _ ⦃lβ : CompleteLattice β⦄ ⦃dα : DecidableEq α⦄ {x : α} {t : Finset α} (f : α → β) {s : β}
+    pub i_inf-coe : ⦃infβ : InfSet β⦄ (f : α → β) (s : Finset α) → ⨅∈ ⟦ s ⟧ f ≡ ⨅∈ s f
+    pub i_inter-eq-i_inter-Finset {κ} :
+    pub i_inter-eq-i_inter-Finset' {κ} : {ι' : Type κ} ⦃cι' : Coded ι'⦄ (s : ι' → Set α)
+    pub i_sup-coe : ⦃supβ : SupSet β⦄ (f : α → β) (s : Finset α) → ⨆∈ ⟦ s ⟧ f ≡ ⨆∈ s f
+    pub i_union-eq-i_union-Finset {κ} :
+    pub i_union-eq-i_union-Finset' {κ} : {ι' : Type κ} ⦃cι' : Coded ι'⦄ (s : ι' → Set α)
+    pub Maximal-iff_forall_insert : (hP : (s t : Finset α) → El (P t) → s ⊆ t → El (P s))
+    pub Minimal-iff_forall_erase : (hP : (s t : Finset α) → El (P t) → t ⊆ s → El (P s))
+    pub Set-bi_inter-bi_union {μ} :
+    pub Set-bi_inter-coe : (s : Finset α) (t : α → Set β) → ⋂∈ ⟦ s ⟧ t ≡ ⋂∈ s t
+    pub Set-bi_inter-Finset-image {μ} :
+    pub Set-bi_inter-insert : ⦃dα : DecidableEq α⦄ (a : α) (s : Finset α) (t : α → Set β)
+    pub Set-bi_inter-insert-update :
+    pub Set-bi_inter-inter :
+    pub Set-bi_inter-Option-to_finset :
+    pub Set-bi_inter-singleton : (a : α) (s : α → Set β) → ⋂∈ ｛ a ｝ᶠ s ≡ s a
+    pub Set-bi_union-bi_union {μ} :
+    pub Set-bi_union-coe : (s : Finset α) (t : α → Set β) → ⋃∈ ⟦ s ⟧ t ≡ ⋃∈ s t
+    pub Set-bi_union-Finset-image {μ} :
+    pub Set-bi_union-insert : ⦃dα : DecidableEq α⦄ (a : α) (s : Finset α) (t : α → Set β)
+    pub Set-bi_union-insert-update :
+    pub Set-bi_union-Option-to_finset :
+    pub Set-bi_union-preimage-singleton :
+    pub Set-bi_union-singleton : (a : α) (s : α → Set β) → ⋃∈ ｛ a ｝ᶠ s ≡ s a
+    pub Set-bi_union-union :
+    pub subset-Set-bi_union_of_mem :
     refl, subst, suppose_not, sym, Ω, ∃ᵖ, ∥∥₁_map, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌,
+    Set, Set-has_inter, Set-has_le, Set-has_membership, Set-has_union, ◌''◌, ｛◌｝ˢ
+    Set-bi_inter-bi_union s t f = i_inf-bi_union s t f
+    Set-bi_inter-coe s t = refl
+    Set-bi_inter-Finset-image = i_inf-Finset-image
+    Set-bi_inter-insert a s t = i_inf-insert a s t
+    Set-bi_inter-insert-update f hx = i_inf-insert-update f hx
+    Set-bi_inter-inter s t u = i_inf-union
+    Set-bi_inter-Option-to_finset o f = i_inf-Option-to_finset o f
+    Set-bi_inter-singleton a s = i_inf-singleton a s
+    Set-bi_union-bi_union s t f = i_sup-bi_union s t f
+    Set-bi_union-coe s t = refl
+    Set-bi_union-Finset-image = i_sup-Finset-image
+    Set-bi_union-insert a s t = i_sup-insert a s t
+    Set-bi_union-insert-update f hx = i_sup-insert-update f hx
+    Set-bi_union-Option-to_finset o f = i_sup-Option-to_finset o f
+    Set-bi_union-preimage-singleton f s = Set.bi_union-preimage-singleton f ⟦ s ⟧
+    Set-bi_union-singleton a s = i_sup-singleton a s
+    Set-bi_union-union s t u = i_sup-union
+    subset-Set-bi_union_of_mem {f} {x} h = le-i_sup_of_le x (le-i_sup_of_le h (Std.le_refl (f x)))
+    unfolding i_inter
+    unfolding i_inter i_inf
+    unfolding i_union
+    unfolding i_union i_sup
+    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    unfolding Set.i_inter
+    unfolding Set.i_inter
+    unfolding Set.i_inter
+    unfolding Set.i_inter i_inf
+    unfolding Set.i_inter i_inf
+    unfolding Set.i_inter i_inf
+    unfolding Set.i_inter i_inf
+    unfolding Set.i_union
+    unfolding Set.i_union
+    unfolding Set.i_union
+    unfolding Set.i_union i_sup
+    unfolding Set.i_union i_sup
+    unfolding Set.i_union i_sup
+    unfolding Set.i_union i_sup
+    unfolding Set.i_union i_sup
     ◌≡◌, ◌⊓◌, ◌⊔◌, ⟦◌⟧, ｛◌｝
-use std.Logic.Iff
-use std.Logic.Or
-pub mod Finset where
+    ｛◌，◌｝ᶠ, ｛◌｝ᶠ
+  -- `⨅∈ t λ i. s i`. See `i_inf-eq-i_inf-Finset'`.
+  -- `⨅∈ t λ i. s i`. See `i_inf-eq-i_inf-Finset` for a version that has no `PLift`s.
+  -- `⨆∈ t λ i. s i`. See `i_sup-eq-i_sup-Finset'`.
+  -- `⨆∈ t λ i. s i`. See `i_sup-eq-i_sup-Finset` for a version that has no `PLift`s.
+  -- Infimum of `s i`, `i : ι`, is equal to the infimum over `t : Finset ι` of infima
+  -- Infimum of `s i`, `i : ι`, is equal to the infimum over `t : Finset ι` of infima
+  -- Supremum of `s i`, `i : ι`, is equal to the supremum over `t : Finset ι` of suprema
+  -- Supremum of `s i`, `i : ι`, is equal to the supremum over `t : Finset ι` of suprema
+  i_inf-eq-i_inf-Finset =
+  i_inf-eq-i_inf-Finset' =
+  i_sup-eq-i_sup-Finset =
+  i_sup-eq-i_sup-Finset' =
+  i_union-Finset-eq-Set s = ext λ x.
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {P : Finset α → Ω} {s : Finset α} where
   pub from mathlib.Data.Finset.Defs.Finset use mem-coe, mem_of_subset, subset_iff
   pub from mathlib.Data.Finset.Erase.Finset use erase, erase-subset, mem-erase, subset-erase
   pub from mathlib.Data.Finset.Image.Finset use image, mem-image
   pub from mathlib.Data.Finset.Insert.Finset use
-      insert-subset, mem-insert, mem-insert_self, mem-singleton, mem-singletonᵖ, subset-insert
   pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union
   pub from mathlib.Data.Finset.Union.Finset use bi_union, mem-bi_union
-pub mod Set where
   pub from mathlib.Data.Set.Basic.Set use mem-union
   pub from mathlib.Data.Set.Defs.Set use ext
   pub from mathlib.Data.Set.Insert.Set use mem-insert_iff
   pub from mathlib.Data.Set.Lattice.Image.Set use bi_union-preimage-singleton
   pub from mathlib.Data.Set.Operations.Set use mem-image
+  pub from mathlib.Order.CompleteLattice.Basic use
   pub from mathlib.Order.SetNotation.Set use mem-i_union
+  pub i_inf-eq-i_inf-Finset : ⨅ s ≡ ⨅ λ (t : Finset ι). ⨅∈ t s
+  pub i_inf-eq-i_inf-Finset' : ⨅ s ≡ ⨅ λ (t : Finset (PLift ι')). ⨅∈ t λ (i : PLift ι'). s i.lower
+  pub i_sup-eq-i_sup-Finset : ⨆ s ≡ ⨆ λ (t : Finset ι). ⨆∈ t s
+  pub i_sup-eq-i_sup-Finset' : ⨆ s ≡ ⨆ λ (t : Finset (PLift ι')). ⨆∈ t λ (i : PLift ι'). s i.lower
+  pub i_union-Finset-eq-Set {ℓ} :
   unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
   unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
-mod Root where
-  pub from mathlib.Order.CompleteLattice.Basic use
-      i_sup-union, i_inf-union, i_sup-insert, i_inf-insert
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄
-    (s : ι → α) where
-  -- Supremum of `s i`, `i : ι`, is equal to the supremum over `t : Finset ι` of suprema
-  -- `⨆∈ t λ i. s i`. See `i_sup-eq-i_sup-Finset'`.
-  pub i_sup-eq-i_sup-Finset : ⨆ s ≡ ⨆ λ (t : Finset ι). ⨆∈ t s
-  i_sup-eq-i_sup-Finset =
-      le_antisymm
-        (i_sup-le λ b.
-          le-i_sup_of_le ｛ b ｝
-            (le-i_sup_of_le b (le-i_sup_of_le (Finset.mem-singleton.1 refl) le_rfl)))
-        (i_sup-le λ t. i_sup-le λ b. i_sup-le λ _. le-i_sup s b)
-
-  -- Infimum of `s i`, `i : ι`, is equal to the infimum over `t : Finset ι` of infima
-  -- `⨅∈ t λ i. s i`. See `i_inf-eq-i_inf-Finset'`.
-  pub i_inf-eq-i_inf-Finset : ⨅ s ≡ ⨅ λ (t : Finset ι). ⨅∈ t s
-  i_inf-eq-i_inf-Finset =
-      ge_antisymm
-        (le-i_inf λ b.
-          i_inf-le_of_le ｛ b ｝
-            (i_inf-le_of_le b (i_inf-le_of_le (Finset.mem-singleton.1 refl) le_rfl)))
-        (le-i_inf λ t. le-i_inf λ b. le-i_inf λ _. i_inf-le s b)
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ ⦃lα : CompleteLattice α⦄
-    (s : ι' → α) where
-  -- Supremum of `s i`, `i : ι`, is equal to the supremum over `t : Finset ι` of suprema
-  -- `⨆∈ t λ i. s i`. See `i_sup-eq-i_sup-Finset` for a version that has no `PLift`s.
-  pub i_sup-eq-i_sup-Finset' : ⨆ s ≡ ⨆ λ (t : Finset (PLift ι')). ⨆∈ t λ (i : PLift ι'). s i.lower
   unfolding DFunLike.coe Equiv.plift
-  i_sup-eq-i_sup-Finset' =
-      sym (Surjective.i_sup-comp (Equiv.surjective Equiv.plift) s)
-      ∙ i_sup-eq-i_sup-Finset λ i. s i.lower
-
-  -- Infimum of `s i`, `i : ι`, is equal to the infimum over `t : Finset ι` of infima
-  -- `⨅∈ t λ i. s i`. See `i_inf-eq-i_inf-Finset` for a version that has no `PLift`s.
-  pub i_inf-eq-i_inf-Finset' : ⨅ s ≡ ⨅ λ (t : Finset (PLift ι')). ⨅∈ t λ (i : PLift ι'). s i.lower
   unfolding DFunLike.coe Equiv.plift
-  i_inf-eq-i_inf-Finset' =
-      sym (Surjective.i_inf-comp (Equiv.surjective Equiv.plift) s)
-      ∙ i_inf-eq-i_inf-Finset λ i. s i.lower
-
-pub mod Set where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- Union of an indexed family of sets `s : ι → Set α` is equal to the union of the unions of
-    -- finite subfamilies. See also `Set.i_union-eq-i_union-Finset'`.
-    pub i_union-eq-i_union-Finset {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ (s : ι → Set α) → ⋃ s ≡ ⋃ λ (t : Finset ι). ⋃∈ t s
-    unfolding i_union i_sup
-    i_union-eq-i_union-Finset s = i_sup-eq-i_sup-Finset s
-
-    -- Union of an indexed family of sets `s : ι → Set α` is equal to the union of the unions of
-    -- finite subfamilies. See also `i_union-eq-i_union-Finset` for a version that avoids `PLift`s
-    -- in the right-hand side.
-    pub i_union-eq-i_union-Finset' {κ} : {ι' : Type κ} ⦃cι' : Coded ι'⦄ (s : ι' → Set α)
-        → ⋃ s ≡ ⋃ λ (t : Finset (PLift ι')). ⋃∈ t λ (i : PLift ι'). s i.lower
-    unfolding i_union
-    i_union-eq-i_union-Finset' s = i_sup-eq-i_sup-Finset' s
-
-    -- Intersection of an indexed family of sets `s : ι → Set α` is equal to the intersection of the
-    -- intersections of finite subfamilies. See also `Set.i_inter-eq-i_inter-Finset'`.
-    pub i_inter-eq-i_inter-Finset {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ (s : ι → Set α) → ⋂ s ≡ ⋂ λ (t : Finset ι). ⋂∈ t s
-    unfolding i_inter i_inf
-    i_inter-eq-i_inter-Finset s = i_inf-eq-i_inf-Finset s
-
-    -- Intersection of an indexed family of sets `s : ι → Set α` is equal to the intersection of the
-    -- intersections of finite subfamilies. See also `i_inter-eq-i_inter-Finset` for a version
-    -- that avoids `PLift`s in the right-hand side.
-    pub i_inter-eq-i_inter-Finset' {κ} : {ι' : Type κ} ⦃cι' : Coded ι'⦄ (s : ι' → Set α)
-        → ⋂ s ≡ ⋂ λ (t : Finset (PLift ι')). ⋂∈ t λ (i : PLift ι'). s i.lower
-    unfolding i_inter
-    i_inter-eq-i_inter-Finset' s = i_inf-eq-i_inf-Finset' s
-
-  pub i_union-Finset-eq-Set {ℓ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ (s : Set ι) → ⋃ (λ (s' : Finset (↥ s)). (λ a. a.0) '' ⟦ s' ⟧) ≡ s
-  i_union-Finset-eq-Set s = ext λ x.
-      (λ m.
-          obtain (mem-i_union.0 m)
-            λ s' h. obtain ((mem-image _ _ x).0 h) λ a ha. subst (λ z. z ∈ s) ha.1 a.1,
-        λ hx. mem-i_union.1 (
-          ∣ (｛ ⟮ x ， hx ⟯ ｝ᶠ,
-            (mem-image _ _ x).1
-              (∣ (⟮ x ， hx ⟯, (SetLike.mem-coe.1 (Finset.mem-singleton.1 refl), refl)) ∣₁)) ∣₁))
-
-pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃dα : DecidableEq α⦄ {P : Finset α → Ω} {s : Finset α} where
-    pub Maximal-iff_forall_insert : (hP : (s t : Finset α) → El (P t) → s ⊆ t → El (P s))
-        → Maximal P s ↔ El (P s) × ((x : α) → x ∉ s → ¬ El (P (insert x s)))
-    Maximal-iff_forall_insert hP =
-        (λ h.
-            let (hp, hm) = Maximal.unfold h in
-            (hp,
-              λ x hxs hx.
-                hxs (mem_of_subset (hm (insert x s) hx (subset-insert x s)) (mem-insert_self x s))),
-          λ (hp, h). Maximal.fold (hp,
-            λ t ht hst.
-              subset_iff.1
-                λ x hxt. suppose_not λ hxs. h x hxs (hP (insert x s) t ht (insert-subset hxt hst))))
-
-    pub Minimal-iff_forall_erase : (hP : (s t : Finset α) → El (P t) → t ⊆ s → El (P s))
-        → Minimal P s ↔ El (P s) × ((x : α) → x ∈ s → ¬ El (P (erase s x)))
-    Minimal-iff_forall_erase hP =
-        (λ h. (Minimal.prop h,
-            λ x hxs hx.
-              (mem-erase.0 (mem_of_subset (Minimal.le_of_le h hx (erase-subset x s)) hxs)).0 refl),
-          λ (hp, h). Minimal.fold (hp,
-            λ t ht hts. subset_iff.1 λ x hxs.
-              suppose_not λ hxt. h x hxs (hP (erase s x) t ht (subset-erase.1 (hts, hxt)))))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    -- ### Interaction with big lattice/set operations
-
-    pub i_inf-coe : ⦃infβ : InfSet β⦄ (f : α → β) (s : Finset α) → ⨅∈ ⟦ s ⟧ f ≡ ⨅∈ s f
-    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    i_inf-coe f s = refl
-
-    pub i_sup-coe : ⦃supβ : SupSet β⦄ (f : α → β) (s : Finset α) → ⨆∈ ⟦ s ⟧ f ≡ ⨆∈ s f
-    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    i_sup-coe f s = refl
-
-    mod _ ⦃lβ : CompleteLattice β⦄ where
-      pub i_sup-singleton : (a : α) (s : α → β) → ⨆∈ ｛ a ｝ᶠ s ≡ s a
-      i_sup-singleton a s = of_true (simp (mem-singletonᵖ, i_sup-i_sup-eq_left, logicᵖ))
-
-      pub i_inf-singleton : (a : α) (s : α → β) → ⨅∈ ｛ a ｝ᶠ s ≡ s a
-      i_inf-singleton a s = of_true (simp (mem-singletonᵖ, i_inf-i_inf-eq_left, logicᵖ))
-
-      pub i_inf-Option-to_finset : (o : Option α) (f : α → β) → ⨅∈ (Option.to_finset o) f ≡ ⨅∈ o f
-      i_inf-Option-to_finset o f =
-          ap i_inf (fun_ext λ x. i_inf_congr_Prop Option.mem-to_finset λ _. refl)
-
-      pub i_sup-Option-to_finset : (o : Option α) (f : α → β) → ⨆∈ (Option.to_finset o) f ≡ ⨆∈ o f
-      i_sup-Option-to_finset o f =
-          ap i_sup (fun_ext λ x. i_sup_congr_Prop Option.mem-to_finset λ _. refl)
-
-      pub i_sup-union :
-          ⦃dα : DecidableEq α⦄ {f : α → β} {s t : Finset α} → ⨆∈ (s ∪ t) f ≡ ⨆∈ s f ⊔ ⨆∈ t f
-      i_sup-union {f} {s} {t} =
-          sym (
-            L (s ∪ t) (⟦ s ⟧ ∪ ⟦ t ⟧) λ x. Iff.trans (Set.mem-union x _ _) (
-              Iff.trans (Or.imp mem-coe.0 mem-coe.0, Or.imp mem-coe.1 mem-coe.1)
-                (Iff.symm mem-union)))
-          ∙ Root.i_sup-union
-          ∙ ap₂ ◌⊔◌ (L s ⟦ s ⟧ λ x. mem-coe) (L t ⟦ t ⟧ λ x. mem-coe)
-        where
-          L : (r : Finset α) (S : Set α) → ((x : α) → x ∈ S ↔ x ∈ r) → ⨆∈ S f ≡ ⨆∈ r λ x. f x
-          L r S h = ap i_sup (fun_ext λ x. i_sup_congr_Prop (h x) λ _. refl)
-
-      pub i_inf-union :
-          ⦃dα : DecidableEq α⦄ {f : α → β} {s t : Finset α} → ⨅∈ (s ∪ t) f ≡ ⨅∈ s f ⊓ ⨅∈ t f
-      i_inf-union {f} {s} {t} =
-          sym (
-            L (s ∪ t) (⟦ s ⟧ ∪ ⟦ t ⟧) λ x. Iff.trans (Set.mem-union x _ _) (
-              Iff.trans (Or.imp mem-coe.0 mem-coe.0, Or.imp mem-coe.1 mem-coe.1)
-                (Iff.symm mem-union)))
-          ∙ Root.i_inf-union
-          ∙ ap₂ ◌⊓◌ (L s ⟦ s ⟧ λ x. mem-coe) (L t ⟦ t ⟧ λ x. mem-coe)
-        where
-          L : (r : Finset α) (S : Set α) → ((x : α) → x ∈ S ↔ x ∈ r) → ⨅∈ S f ≡ ⨅∈ r λ x. f x
-          L r S h = ap i_inf (fun_ext λ x. i_inf_congr_Prop (h x) λ _. refl)
-
-      pub i_sup-insert :
-          ⦃dα : DecidableEq α⦄ (a : α) (s : Finset α) (t : α → β) → ⨆∈ (insert a s) t ≡ t a ⊔ ⨆∈ s t
-      i_sup-insert a s t =
-          sym (
-            L (insert a s) (insert ⦃i = DataSet.Set.has_insert⦄ a ⟦ s ⟧) λ x.
-              Iff.trans Set.mem-insert_iff (
-                Iff.trans (Or.imp (λ e. e) mem-coe.0, Or.imp (λ e. e) mem-coe.1)
-                  (Iff.symm mem-insert)))
-          ∙ Root.i_sup-insert
-          ∙ ap (t a ⊔◌) (L s ⟦ s ⟧ λ x. mem-coe)
-        where
-          L : (r : Finset α) (S : Set α) → ((x : α) → x ∈ S ↔ x ∈ r) → ⨆∈ S t ≡ ⨆∈ r λ x. t x
-          L r S h = ap i_sup (fun_ext λ x. i_sup_congr_Prop (h x) λ _. refl)
-
-      pub i_inf-insert :
-          ⦃dα : DecidableEq α⦄ (a : α) (s : Finset α) (t : α → β) → ⨅∈ (insert a s) t ≡ t a ⊓ ⨅∈ s t
-      i_inf-insert a s t =
-          sym (
-            L (insert a s) (insert ⦃i = DataSet.Set.has_insert⦄ a ⟦ s ⟧) λ x.
-              Iff.trans Set.mem-insert_iff (
-                Iff.trans (Or.imp (λ e. e) mem-coe.0, Or.imp (λ e. e) mem-coe.1)
-                  (Iff.symm mem-insert)))
-          ∙ Root.i_inf-insert
-          ∙ ap (t a ⊓◌) (L s ⟦ s ⟧ λ x. mem-coe)
-        where
-          L : (r : Finset α) (S : Set α) → ((x : α) → x ∈ S ↔ x ∈ r) → ⨅∈ S t ≡ ⨅∈ r λ x. t x
-          L r S h = ap i_inf (fun_ext λ x. i_inf_congr_Prop (h x) λ _. refl)
-
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lβ : CompleteLattice β⦄ ⦃dα : DecidableEq α⦄ {f : γ → α}
-        {g : α → β} {s : Finset γ} where
-      pub i_sup-Finset-image : ⨆∈ (image f s) g ≡ ⨆∈ s λ (y : γ). g (f y)
-      i_sup-Finset-image =
-          sym (
-            L (image f s) (f '' ⟦ s ⟧) λ x. Iff.trans (Set.mem-image f _ x) (
-              Iff.trans (λ m. ∥∥₁_map m λ (a, (ha, e)). (a, (mem-coe.0 ha, e)),
-                  λ m. ∥∥₁_map m λ (a, (ha, e)). (a, (mem-coe.1 ha, e)))
-                (Iff.symm mem-image)))
-          ∙ i_sup-image
-          ∙ K s ⟦ s ⟧ λ x. mem-coe
-        where
-          L : (r : Finset α) (S : Set α) → ((x : α) → x ∈ S ↔ x ∈ r) → ⨆∈ S g ≡ ⨆∈ r λ x. g x
-          L r S h = ap i_sup (fun_ext λ x. i_sup_congr_Prop (h x) λ _. refl)
-
-          K : (r : Finset γ) (S : Set γ)
-              → ((x : γ) → x ∈ S ↔ x ∈ r)
-              → ⨆∈ S (λ y. g (f y)) ≡ ⨆∈ r λ y. g (f y)
-          K r S h = ap i_sup (fun_ext λ x. i_sup_congr_Prop (h x) λ _. refl)
-
-      pub i_inf-Finset-image : ⨅∈ (image f s) g ≡ ⨅∈ s λ (y : γ). g (f y)
-      i_inf-Finset-image =
-          sym (
-            L (image f s) (f '' ⟦ s ⟧) λ x. Iff.trans (Set.mem-image f _ x) (
-              Iff.trans (λ m. ∥∥₁_map m λ (a, (ha, e)). (a, (mem-coe.0 ha, e)),
-                  λ m. ∥∥₁_map m λ (a, (ha, e)). (a, (mem-coe.1 ha, e)))
-                (Iff.symm mem-image)))
-          ∙ i_inf-image
-          ∙ K s ⟦ s ⟧ λ x. mem-coe
-        where
-          L : (r : Finset α) (S : Set α) → ((x : α) → x ∈ S ↔ x ∈ r) → ⨅∈ S g ≡ ⨅∈ r λ x. g x
-          L r S h = ap i_inf (fun_ext λ x. i_inf_congr_Prop (h x) λ _. refl)
-
-          K : (r : Finset γ) (S : Set γ)
-              → ((x : γ) → x ∈ S ↔ x ∈ r)
-              → ⨅∈ S (λ y. g (f y)) ≡ ⨅∈ r λ y. g (f y)
-          K r S h = ap i_inf (fun_ext λ x. i_inf_congr_Prop (h x) λ _. refl)
-
-    mod _ ⦃lβ : CompleteLattice β⦄ ⦃dα : DecidableEq α⦄ {x : α} {t : Finset α} (f : α → β) {s : β}
-        (hx : x ∉ t) where
-      pub i_sup-insert-update : ⨆∈ (insert x t) (Function.update f x s) ≡ s ⊔ ⨆∈ t f
-      i_sup-insert-update =
-          i_sup-insert x t _
-          ∙ ap₂ ◌⊔◌ (Function.update_self x s f) (
-              ap i_sup (
-                fun_ext λ i.
-                  ap i_sup
-                    (fun_ext λ h. Function.update_of_ne (λ e. hx (subst (λ z. z ∈ t) e h)) s f)))
-
-      pub i_inf-insert-update : ⨅∈ (insert x t) (Function.update f x s) ≡ s ⊓ ⨅∈ t f
-      i_inf-insert-update =
-          i_inf-insert x t _
-          ∙ out_eq (in_eq (
-              ap₂ ◌⊓◌ (Function.update_self x s f) (
-                ap i_inf (
-                  fun_ext λ i. ap i_inf (
-                    fun_ext λ hi. Function.update_of_ne (λ e. hx (subst (λ z. z ∈ t) e hi)) s f)))))
-
-    mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃lβ : CompleteLattice β⦄ ⦃dα : DecidableEq α⦄
-        (s : Finset γ) (t : γ → Finset α) (f : α → β) where
-      pub i_sup-bi_union : ⨆∈ (bi_union s t) f ≡ ⨆∈ s λ (x : γ). ⨆∈ (t x) f
-      i_sup-bi_union =
-          ap i_sup (
-            fun_ext λ y.
-              i_sup_congr_Prop
-                (λ h. let e : El (∃ᵖ λ a. a ∈ᵖ s ∧ᵖ y ∈ᵖ t a) = enc (mem-bi_union.0 h) in e,
-                  λ e. let d : ∥ ((a : γ) × (a ∈ s × y ∈ t a)) ∥₁ = dec e in mem-bi_union.1 d)
-                (λ _. refl)
-              ∙ i_sup_exists
-              ∙ ap i_sup (fun_ext λ a. i_sup-and))
-          ∙ i_sup_comm
-          ∙ ap i_sup (fun_ext λ a. i_sup_comm)
-
-      pub i_inf-bi_union : ⨅∈ (bi_union s t) f ≡ ⨅∈ s λ (x : γ). ⨅∈ (t x) f
-      i_inf-bi_union =
-          ap i_inf (
-            fun_ext λ y.
-              i_inf_congr_Prop
-                (λ h. let e : El (∃ᵖ λ a. a ∈ᵖ s ∧ᵖ y ∈ᵖ t a) = enc (mem-bi_union.0 h) in e,
-                  λ e. let d : ∥ ((a : γ) × (a ∈ s × y ∈ t a)) ∥₁ = dec e in mem-bi_union.1 d)
-                (λ _. refl)
-              ∙ i_inf_exists
-              ∙ ap i_inf (fun_ext λ a. i_inf-and))
-          ∙ i_inf_comm
-          ∙ ap i_inf (fun_ext λ a. i_inf_comm)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub Set-bi_union-coe : (s : Finset α) (t : α → Set β) → ⋃∈ ⟦ s ⟧ t ≡ ⋃∈ s t
-    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    Set-bi_union-coe s t = refl
-
-    pub Set-bi_inter-coe : (s : Finset α) (t : α → Set β) → ⋂∈ ⟦ s ⟧ t ≡ ⋂∈ s t
-    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    Set-bi_inter-coe s t = refl
-
-    pub Set-bi_union-singleton : (a : α) (s : α → Set β) → ⋃∈ ｛ a ｝ᶠ s ≡ s a
-    unfolding Set.i_union i_sup
-    Set-bi_union-singleton a s = i_sup-singleton a s
-
-    pub Set-bi_inter-singleton : (a : α) (s : α → Set β) → ⋂∈ ｛ a ｝ᶠ s ≡ s a
-    unfolding Set.i_inter i_inf
-    Set-bi_inter-singleton a s = i_inf-singleton a s
-
-    pub Set-bi_union-preimage-singleton :
-        (f : α → β) (s : Finset β) → ⋃∈ s (λ (y : β). f ⁻¹' ｛ y ｝ˢ) ≡ f ⁻¹' ⟦ s ⟧
-    unfolding Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    Set-bi_union-preimage-singleton f s = Set.bi_union-preimage-singleton f ⟦ s ⟧
-
-    pub Set-bi_union-Option-to_finset :
-        (o : Option α) (f : α → Set β) → ⋃∈ (Option.to_finset o) f ≡ ⋃∈ o f
-    unfolding Set.i_union i_sup
-    Set-bi_union-Option-to_finset o f = i_sup-Option-to_finset o f
-
-    pub Set-bi_inter-Option-to_finset :
-        (o : Option α) (f : α → Set β) → ⋂∈ (Option.to_finset o) f ≡ ⋂∈ o f
-    unfolding Set.i_inter i_inf
-    Set-bi_inter-Option-to_finset o f = i_inf-Option-to_finset o f
-
-    pub subset-Set-bi_union_of_mem :
-        {s : Finset α} {f : α → Set β} {x : α} (h : x ∈ s) → f x ⊆ ⋃∈ s f
-    unfolding Set.i_union i_sup
-    subset-Set-bi_union_of_mem {f} {x} h = le-i_sup_of_le x (le-i_sup_of_le h (Std.le_refl (f x)))
-
-    pub Set-bi_union-union :
-        ⦃dα : DecidableEq α⦄ (s t : Finset α) (u : α → Set β) → ⋃∈ (s ∪ t) u ≡ ⋃∈ s u ∪ ⋃∈ t u
-    unfolding Set.i_union
-    Set-bi_union-union s t u = i_sup-union
-
-    pub Set-bi_inter-inter :
-        ⦃dα : DecidableEq α⦄ (s t : Finset α) (u : α → Set β) → ⋂∈ (s ∪ t) u ≡ ⋂∈ s u ∩ ⋂∈ t u
-    unfolding Set.i_inter
-    Set-bi_inter-inter s t u = i_inf-union
-
-    pub Set-bi_union-insert : ⦃dα : DecidableEq α⦄ (a : α) (s : Finset α) (t : α → Set β)
-        → ⋃∈ (insert a s) t ≡ t a ∪ ⋃∈ s t
-    unfolding Set.i_union i_sup
-    Set-bi_union-insert a s t = i_sup-insert a s t
-
-    pub Set-bi_inter-insert : ⦃dα : DecidableEq α⦄ (a : α) (s : Finset α) (t : α → Set β)
-        → ⋂∈ (insert a s) t ≡ t a ∩ ⋂∈ s t
-    unfolding Set.i_inter i_inf
-    Set-bi_inter-insert a s t = i_inf-insert a s t
-
-    pub Set-bi_union-Finset-image {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dα : DecidableEq α⦄ {f : γ → α} {g : α → Set β} {s : Finset γ}
-        → ⋃∈ (image f s) g ≡ ⋃∈ s λ (y : γ). g (f y)
-    unfolding Set.i_union
-    Set-bi_union-Finset-image = i_sup-Finset-image
-
-    pub Set-bi_inter-Finset-image {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dα : DecidableEq α⦄ {f : γ → α} {g : α → Set β} {s : Finset γ}
-        → ⋂∈ (image f s) g ≡ ⋂∈ s λ (y : γ). g (f y)
-    unfolding Set.i_inter
-    Set-bi_inter-Finset-image = i_inf-Finset-image
-
-    pub Set-bi_union-insert-update :
-        ⦃dα : DecidableEq α⦄ {x : α} {t : Finset α} (f : α → Set β) {s : Set β} (hx : x ∉ t)
-        → ⋃∈ (insert x t) (Function.update f x s) ≡ s ∪ ⋃∈ t f
-    unfolding Set.i_union
-    Set-bi_union-insert-update f hx = i_sup-insert-update f hx
-
-    pub Set-bi_inter-insert-update :
-        ⦃dα : DecidableEq α⦄ {x : α} {t : Finset α} (f : α → Set β) {s : Set β} (hx : x ∉ t)
-        → ⋂∈ (insert x t) (Function.update f x s) ≡ s ∩ ⋂∈ t f
-    unfolding Set.i_inter
-    Set-bi_inter-insert-update f hx = i_inf-insert-update f hx
-
-    pub Set-bi_union-bi_union {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dα : DecidableEq α⦄ (s : Finset γ) (t : γ → Finset α)
-        (f : α → Set β)
-        → ⋃∈ (bi_union s t) f ≡ ⋃∈ s λ (x : γ). ⋃∈ (t x) f
-    unfolding Set.i_union i_sup
-    Set-bi_union-bi_union s t f = i_sup-bi_union s t f
-
-    pub Set-bi_inter-bi_union {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃dα : DecidableEq α⦄ (s : Finset γ) (t : γ → Finset α)
-        (f : α → Set β)
-        → ⋂∈ (bi_union s t) f ≡ ⋂∈ s λ (x : γ). ⋂∈ (t x) f
-    unfolding Set.i_inter i_inf
-    Set-bi_inter-bi_union s t f = i_inf-bi_union s t f
-
+--
+--
+--
+-- # Lattice operations on finsets
+-- Authors: Mario Carneiro
+-- Copyright (c) 2018 Mario Carneiro. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- operations over a finset.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- See also `mathlib.Data.Finset.Lattice.Fold`, which is concerned with folding binary lattice
+-- This file is concerned with how big lattice or set operations behave when indexed by a finset.
 -- ── rulesets
+from mathlib.Base.Std.Lifts use PLift
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Core.Data.Option.Instances use Option-has_membership
+from mathlib.Core.Prelude use DecidableEq, PLift-coded, ◌⊆◌, ⟮◌，◌⟯
+from mathlib.Data.Finset.Defs use
+from mathlib.Data.Finset.Insert use
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
+from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
+from mathlib.Data.Set.CoeSort use Set-Elem-sort
+from mathlib.Data.Set.Defs use
+from mathlib.Data.Set.Operations use ◌⁻¹'◌
+from mathlib.Instances.Parts.Order use basics, lattices
+from mathlib.Order.Bounds.Defs use InfSet, SupSet
+from mathlib.Order.CompleteBooleanAlgebra use
+from mathlib.Order.CompleteLattice.Basic use
+from mathlib.Order.CompleteLattice.Defs use
+from mathlib.Order.Defs.Lattice use SemilatticeInf-to_min
+from mathlib.Order.Defs.PartialOrder use ge_antisymm, le_antisymm, le_rfl
+from mathlib.Order.Defs.Unbundled use Maximal, Minimal
+from mathlib.Order.SetNotation use i_inf, i_sup, ⋂∈, ⋃∈, ⨅∈, ⨆∈, ⋂◌, ⋃◌, ⨅◌, ⨆◌
+from mathlib.Prelude.Base use
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι' : Type κ} ⦃cι' : Coded ι'⦄ ⦃lα : CompleteLattice α⦄
+mod Root where
+pub mod Finset where
+pub mod Finset where
+pub mod Set where
+pub mod Set where
 pub ruleset simps = (Finset.Set-bi_union-preimage-singleton)
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Data.Finset.Option.Option
+use mathlib.Data.Set.Defs as DataSet
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Basic.Function
+use mathlib.Order.CompleteLattice.Basic.Surjective
+use mathlib.Order.Defs.Unbundled.Maximal
+use mathlib.Order.Defs.Unbundled.Minimal
+use std.Logic.Iff
+use std.Logic.Or

@@ -1,28 +1,28 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- seplogic.Ra.Region's `Carrier`: the names of that namespace, written `Carrier.one`, `Carrier.op`.
-from collections.Part use Part
-from seplogic.Ra.Basic use IsRa
-use seplogic.Ra.IProd
-from seplogic.Ra.Region.Defs use Carrier
-use seplogic.Ra.Region.Defs.KeyMap
-from seplogic.Ra.Ura use IsUra
 
-mod _ {ℓk ℓi ℓe} {K : Type ℓk} (Ix : K → Type ℓi) (E : K → Type ℓe) where
-  unfoldable pub one : Carrier Ix E
-  unfolding KeyMap.one
-  one = IProd.one (KeyMap.one Ix E)
 
-mod _ {ℓk ℓi ℓe} {K : Type ℓk} (Ix : K → Type ℓi) {E : K → Type ℓe}
+
+          (KeyMap.inst_ura Ix {E = E} opᴱ 𝓡)
+        IProd.inst_ura (KeyMap.op Ix {E = E} opᴱ) (KeyMap.one Ix E)
     (opᴱ : (k : K) → E k → E k → Part {ℓe, ℓe} (E k)) where
-  unfoldable pub op : Carrier Ix E → Carrier Ix E → Part {ℓk ⊔ ℓi ⊔ ℓe, ℓk ⊔ ℓi ⊔ ℓe} (Carrier Ix E)
-  unfolding KeyMap.op
-  op = IProd.op (KeyMap.op Ix {E = E} opᴱ)
-
-  mod _ (𝓡 : (k : K) → IsRa (E k) (opᴱ k)) where
+    inst_ura =
     unfoldable pub inst_ura : IsUra (Carrier Ix E) op (one Ix E)
     unfolding one op
-    inst_ura =
-        IProd.inst_ura (KeyMap.op Ix {E = E} opᴱ) (KeyMap.one Ix E)
-          (KeyMap.inst_ura Ix {E = E} opᴱ 𝓡)
+  mod _ (𝓡 : (k : K) → IsRa (E k) (opᴱ k)) where
+  one = IProd.one (KeyMap.one Ix E)
+  op = IProd.op (KeyMap.op Ix {E = E} opᴱ)
+  unfoldable pub one : Carrier Ix E
+  unfoldable pub op : Carrier Ix E → Carrier Ix E → Part {ℓk ⊔ ℓi ⊔ ℓe, ℓk ⊔ ℓi ⊔ ℓe} (Carrier Ix E)
+  unfolding KeyMap.one
+  unfolding KeyMap.op
+-- Copyright 2026 Anthropic PBC
+-- seplogic.Ra.Region's `Carrier`: the names of that namespace, written `Carrier.one`, `Carrier.op`.
+-- SPDX-License-Identifier: Apache-2.0
+from collections.Part use Part
+from seplogic.Ra.Basic use IsRa
+from seplogic.Ra.Region.Defs use Carrier
+from seplogic.Ra.Ura use IsUra
+mod _ {ℓk ℓi ℓe} {K : Type ℓk} (Ix : K → Type ℓi) (E : K → Type ℓe) where
+mod _ {ℓk ℓi ℓe} {K : Type ℓk} (Ix : K → Type ℓi) {E : K → Type ℓe}
+use seplogic.Ra.IProd
+use seplogic.Ra.Region.Defs.KeyMap

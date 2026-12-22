@@ -1,378 +1,378 @@
--- Copyright (c) 2026 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # The image of a point by a cocontinuous functor
---
--- Let `F : 𝒞 ⥤ 𝒟` be a cocontinuous functor between sites `(C, J)` and `(D, K)`. Let `Φ` be a point
--- of `(C, J)`. In this file, we define a point `Φ.map F K` of `(D, K)` and show that there are
--- natural isomorphisms `GrothendieckTopology.Point.presheaf_fiber (Φ.map F K) ≅
--- (Functor.whiskering_left _ _ A).obj F.op ⋙ GrothendieckTopology.Point.presheaf_fiber Φ` and
--- between the sheaf fiber functor of `Φ.map F K` and the composition of the pushforward of sheaves
--- along `F` with the sheaf fiber functor of `Φ` (the latter is defined only if `F` is also
--- continuous).
 
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
-from mathlib.CategoryTheory.Elements use
-    Elementsᶜ, Functor-Elements-category, Functor-Elements-coded
-from mathlib.CategoryTheory.EssentiallySmall use LocallySmall
-use mathlib.CategoryTheory.Iso.Iso
-use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.CategoryTheory.Sites.Grothendieck use
-    GrothendieckTopology, GrothendieckTopology-dfun_like-coe
-from mathlib.CategoryTheory.Sites.Sheaf use sheaf_to_presheaf
-from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve
-use mathlib.CategoryTheory.Sites.Sieves.Functoriality.Presieve
-from mathlib.Instances.Parts.Category use basics, categories, type_categories
-from mathlib.Prelude.Base use
-    Coded, El, ap, in_all₃, in_eq, in_refl, law, obtain, obtain₃, recode, refl, sym, witness₃, ⇑, ⇓,
-    ∃₂, ∃₄, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use FunLike, Set-has_membership, ◌ᵒᵖ, ◌ᵒᵖ₀, ⟦◌⟧⟨◌⟩
-from mathlib.Prelude.Category use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      Category.comp-id));
+                    (P.obj ((F₁.obj X) ᵒᵖ₀))
+                    (q : v ⟶⟨ Elementsᶜ Φ.fiber ⟩ u) (a : F.obj v.obj ⟶⟨ 𝒟 ⟩ Y).
+                    (Q.obj ((F₁.obj X) ᵒᵖ₀)) ⟩
+                    (simp Category.id-comp)))
+                    (⇑ (record { hom = g; map_val' = in_refl })) (𝟙⟨ 𝒟 ⟩ _)
+                    simp (to_presheaf_fiber_map_w _ _ _, Functor.Elements.Hom.map-val,
+                  ((presheaf_fiber (map F₁ K) 𝒜).obj P) ⟩
+                  ((presheaf_fiber (map F₁ K) 𝒜).obj Q) ⟩
+                  (P.obj ((F₁.obj X) ᵒᵖ₀))
+                  (Q.obj ((F₁.obj X) ᵒᵖ₀))
+                  a ≫ g ≡ F $₁ (⇓ q).hom ≫ f
+                  in_all₃ λ _ _ _. in_eq (
+                  unfold law in
+                  witness₃ (Functor.elements_mk Φ.fiber V v)
+                  y)
+                ((Functor.whiskering_left (𝒞 ᵒᵖᶜ) (𝒟 ᵒᵖᶜ) 𝒜).obj (Functor.op F))
+                ((presheaf_fiber (map F₁ K) 𝒜).obj P)
+                ((presheaf_fiber (map F₁ K) 𝒜).obj Q) ⟩
+                ((presheaf_fiber_map_obj_iso).inv),
+                (Functor.cover_lift F J K (pullback_stable K f hR)) u.val)
+                (presheaf_fiber Φ 𝒜))
+                (⟦ hom⟨ conAF₂ ⟩ ((⇓ g).app ((F₁.obj X) ᵒᵖ₀)) ⟧⟨ f
+                to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom _ _ _,
+                to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom_assoc _ _ _,
+                to_presheaf_fiber_naturality _ {P = Functor.op F ⋙ X}))
+                witness₃ (F.obj V) (F $₁ g ≫ f) hg (
+                y)
+                λ (_ : El (R.arrows Y g)) (v : Functor.Elements Φ.fiber)
+              ((record { obj = X; val = x }) ᵒᵖ₀)
+              (Functor.elements_mk Φ.fiber X x)
+              (is_colimit_presheaf_fiber_cocone Φ (Functor.op F ⋙ P))
+              (is_colimit_presheaf_fiber_cocone Φ (Functor.op F ⋙ P))
+              (is_colimit_presheaf_fiber_map_cocone Φ F K P)
+              (Iso.symm (Functor.sheaf_pushforward_continuous_comp_sheaf_to_presheaf_iso F 𝒜 J K))
+              (jointly_surjective Φ (Sieve.functor_pullback F (Sieve.pullback f R))
+              (presheaf_fiber Φ 𝒜)
+              (sheaf_to_presheaf J 𝒜) (presheaf_fiber Φ 𝒜)
+              (to_presheaf_fiber_map_naturality F₁ K g X x) y
+              (X : C) (x : (Φ.fiber.obj X).carrier)
+              (λ _ R hR u. recode (map_aux F K R hR {u = u})) (Functor.elements_mk Φ.fiber X x) P
+              (⇑ (record { hom = f; map_val' = in_refl })) P
+              (⟦ hom⟨ conAF₂ ⟩ (to_presheaf_fiber_map F₁ K P X x) ⟧⟨ f
+              app = λ x. to_presheaf_fiber_map Φ F K P x.unop.obj x.unop.val;
+              Category.assoc (to_presheaf_fiber_map Φ F K P X x) ((presheaf_fiber_map_obj_iso).hom)
+              Category.comp-id (to_presheaf_fiber_map Φ F K P X x))
+              Functor.associator (sheaf_to_presheaf K 𝒜)
+              Iso.hom-inv-id presheaf_fiber_map_obj_iso,
+              naturality' =
+              simp (to_presheaf_fiber_map_naturality_assoc _ _ _,
+              λ V h. obtain₃ h λ g hg v h. rw (← h) (
+              → to_presheaf_fiber_map Φ F K P X x ≫ f ≡ to_presheaf_fiber_map Φ F K P X x ≫ g)
+              → to_presheaf_fiber_map Φ F K P X x ≫ f ≡ to_presheaf_fiber_map Φ F K P X x ≫ g)
+              ∃₄
+              ≡ (⇓ g).app ((F.obj X) ᵒᵖ₀) ≫ to_presheaf_fiber_map Q X x
+              ≡ (⇓ g).app ((F.obj X) ᵒᵖ₀) ≫ to_presheaf_fiber_map Φ F K Q X x ≫ h
+              ≡ to_presheaf_fiber Φ X x (Functor.op F ⋙ P)
+              ≡ to_presheaf_fiber Φ X x (Functor.op F ⋙ P) ≫ h
+              ≡ to_presheaf_fiber_map P Y (⟦ Φ.fiber $₁ f ⟧ x)
+              ≡ to_presheaf_fiber_map P Y (⟦ Φ.fiber $₁ f ⟧ x) ≫ h
+              ≡ to_presheaf_fiber_map Φ F K P X x
+              ≡ to_presheaf_fiber_map Φ F K P X x ≫ h
+              ≡ to_presheaf_fiber_map Φ F K P x.unop.obj x.unop.val
+              ⦃cofN = _⦄ (λ _ R hR u. recode (map_aux F K R hR {u = u}))
+              ⦃cofN = _⦄ (λ _ R hR u. recode (map_aux F K R hR {u = u})) ⦃cosA = cosA⦄ g
+              ⦃cofN = Φ.is_cofiltered⦄ λ _ R hR u. recode (map_aux R hR {u = u})
+              ⦃isN = _⦄ ⦃cofN = _⦄ (λ _ R hR u. recode (map_aux Φ F K R hR {u = u})) P
+              ⦃isN = Φ.initially_small⦄ ⦃cofN = Φ.is_cofiltered⦄
+            (h : (presheaf_fiber (map F K) 𝒜).obj P ⟶⟨ 𝒜 ⟩ Z)
+            (h : (presheaf_fiber (map Φ F K) 𝒜).obj P ⟶⟨ 𝒜 ⟩ Z)
+            (h : (presheaf_fiber (map Φ F K) 𝒜).obj Q ⟶⟨ 𝒜 ⟩ Z)
+            (h : (presheaf_fiber Φ 𝒜).obj (Functor.op F ⋙ P) ⟶⟨ 𝒜 ⟩ Z)
+            (h : (X : C) (x : (Φ.fiber.obj X).carrier)
+            (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜) → Cocone (Functor.op (Functor.Elements.π Φ.fiber) ⋙ Functor.op F ⋙ P)
+            (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜) → IsColimit (presheaf_fiber_map_cocone P)
+            (presheaf_fiber (map Φ F K) 𝒜).obj P ≅⟨ 𝒜 ⟩ (presheaf_fiber Φ 𝒜).obj (Functor.op F ⋙ P)
+            (X : C) (x : (Φ.fiber.obj X).carrier)
+            (X : C) (x : (Φ.fiber.obj X).carrier) {Z : A}
+            (X : C) (x : (Φ.fiber.obj X).carrier) {Z : A}
+            is_colimit_presheaf_fiber_of_is_cofiltered_cocone (Functor.Elements.π Φ.fiber ⋙ F)
+            IsColimit.cocone_point_unique_up_to_iso (is_colimit_presheaf_fiber_map_cocone Φ F K P)
+            IsColimit.comp-cocone_point_unique_up_to_iso-hom
+            IsColimit.hom_ext (is_colimit_presheaf_fiber_map_cocone P) λ x. h x.unop.obj x.unop.val
+            obtain
+            of_is_cofiltered (Functor.Elements.π Φ.fiber ⋙ F) ⦃isN = Φ.initially_small⦄
+            out = record {
+            presheaf_fiber_map-hom_ext Φ F K {P = P})
+            presheaf_fiber_map-hom_ext Φ F K {P = X} λ _ _.
+            rw (← to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom X x,
+            sym (Category.assoc _ _ h)
+            sym (Category.assoc _ _ h)
+            sym (Category.assoc _ _ h)
+            sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (to_presheaf_fiber_map_w f x P) h
+            to_presheaf_fiber_of_is_cofiltered (Functor.Elements.π Φ.fiber ⋙ F)
+            to_presheaf_fiber_of_is_cofiltered_naturality (Functor.Elements.π Φ.fiber ⋙ F) ⦃isN = _⦄
+            to_presheaf_fiber_of_is_cofiltered_w (Functor.Elements.π Φ.fiber ⋙ F) ⦃isN = _⦄
+            {P : 𝒟 ᵒᵖᶜ ⥤ 𝒜} {T : A} {f g : (presheaf_fiber (map Φ F K) 𝒜).obj P ⟶⟨ 𝒜 ⟩ T}
+            {P Q : 𝒟 ᵒᵖᶜ ⥤ 𝒜} (g : P ⟹ Q) (X : C) (x : (Φ.fiber.obj X).carrier)
+            {P Q : 𝒟 ᵒᵖᶜ ⥤ 𝒜} (g : P ⟹ Q) (X : C) (x : (Φ.fiber.obj X).carrier) {Z : A}
+            {u : Functor.Elements Φ.fiber} (f : (Functor.Elements.π Φ.fiber ⋙ F).obj u ⟶⟨ 𝒟 ⟩ X)
+            {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (x : (Φ.fiber.obj X).carrier) (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜)
+            {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (x : (Φ.fiber.obj X).carrier) (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜) {Z : A}
+            };
+            → (presheaf_fiber_map_cocone P).pt ≡ (presheaf_fiber (map Φ F K) 𝒜).obj P
+            → (⇓ (presheaf_fiber_map_cocone P).ι).app x
+            → f ≡ g
+            → P $₁ (F $₁ f) ᵒᵖ₁ ≫ to_presheaf_fiber_map P X x
+            → P $₁ (F $₁ f) ᵒᵖ₁ ≫ to_presheaf_fiber_map P X x ≫ h
+            → P.obj ((F.obj X) ᵒᵖ₀) ⟶⟨ 𝒜 ⟩ (presheaf_fiber (map F K) 𝒜).obj P
+            → Point {ℓ₃, ℓ₄, ℓ₅} K
+            → to_presheaf_fiber Φ X x (Functor.op F ⋙ P) ≫ presheaf_fiber_map_obj_iso.inv
+            → to_presheaf_fiber Φ X x (Functor.op F ⋙ P) ≫ presheaf_fiber_map_obj_iso.inv ≫ h
+            → to_presheaf_fiber_map P X x ≫ presheaf_fiber (map F K) 𝒜 $₁ g
+            → to_presheaf_fiber_map Φ F K P X x ≫ presheaf_fiber (map Φ F K) 𝒜 $₁ g ≫ h
+            → to_presheaf_fiber_map Φ F K P X x ≫ presheaf_fiber_map_obj_iso.hom
+            → to_presheaf_fiber_map Φ F K P X x ≫ presheaf_fiber_map_obj_iso.hom ≫ h
+            → ∃₂ λ (Y : D) (g : Y ⟶⟨ 𝒟 ⟩ X).
+            ∙ Category.assoc _ _ h
+            ∙ Reassoc.eq-whisker' (to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv X x) h
+            ∙ Reassoc.eq-whisker' (to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom X x) h
+            ∙ Reassoc.eq-whisker' (to_presheaf_fiber_map_naturality Φ F K g X x) h
+            ≅ᶠ (Functor.whiskering_left (𝒞 ᵒᵖᶜ) (𝒟 ᵒᵖᶜ) 𝒜).obj (Functor.op F) ⋙ presheaf_fiber Φ 𝒜
+            ≅ᶠ Functor.sheaf_pushforward_continuous F 𝒜 J K ⋙ sheaf_fiber Φ 𝒜
+            ≡ ⟦ hom⟨ conAF₂ ⟩ (to_presheaf_fiber_map F₁ K Q X x) ⟧⟨ f
+            ⦃cocF : Functor.IsCocontinuous F J K⦄ {X : D} (R : Sieve 𝒟 X) (hR : R ∈ ⟦ K ⟧ X)
+            ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ ⦃cocF : Functor.IsCocontinuous F J K⦄
+          (F₁ : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟) ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄
+          (K : GrothendieckTopology 𝒟) ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {A : Type ℓ₆}
+          (K : GrothendieckTopology 𝒟) ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {A : Type ℓ₆}
+          (λ e X x. ap (to_presheaf_fiber_map Φ F K P X x ≫◌) e,
+          (𝒜 : Category {ℓ₆, ℓ₇} A) ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄
+          (𝒜 : Category {ℓ₆, ℓ₇} A) ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄
+          Functor.iso_whisker_left (sheaf_to_presheaf K 𝒜) (presheaf_fiber_map_iso 𝒜)
+          let instance i𝒜 = 𝒜 in
+          let instance i𝒜 = 𝒜 in
+          NatIso.of_components (presheaf_fiber_map_obj_iso Φ F K) λ X _ _. in_eq (
+          pt = (presheaf_fiber (map Φ F K) 𝒜).obj P;
+          sym (CategoryTheory.comp_apply ⦃conCFC = conAF₂⦄ _ _ y)
+          {A : Type ℓ₆} ⦃cA : Coded A⦄ ⦃cocF : Functor.IsCocontinuous F J K⦄
+          {A : Type ℓ₆} ⦃cA : Coded A⦄ ⦃cocF : Functor.IsCocontinuous F J K⦄
+          {A : Type ℓ₆} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄
+          {A : Type ℓ₆} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄
+          {f g : (presheaf_fiber (map Φ F K) 𝒜).obj P ⟶⟨ 𝒜 ⟩ T}
+          {P Q : 𝒟 ᵒᵖᶜ ⥤ 𝒜} (g : P ⟹ Q) (X : C) (x : (Φ.fiber.obj X).carrier) {F₂ : A → A → Type ℓ₈}
+          {Φ : Point {ℓ₁, ℓ₂, ℓ₅} J} {F : 𝒞 ⥤ 𝒟} {K : GrothendieckTopology 𝒟}
+          };
+          ι = record {
+          → (⇓ (presheaf_fiber_map_iso 𝒜).hom).app X ≡ (presheaf_fiber_map_obj_iso Φ F K X).hom
+          → (⇓ (presheaf_fiber_map_iso 𝒜).inv).app X ≡ (presheaf_fiber_map_obj_iso Φ F K X).inv
+          → f ≡ g ↔ (
+          → presheaf_fiber (map Φ F K) 𝒜
+          → sheaf_fiber (map Φ F K) 𝒜
+          → ⟦ hom⟨ conAF₂ ⟩ (presheaf_fiber (map F₁ K) 𝒜 $₁ g) ⟧⟨ f
+          ∙ CategoryTheory.comp_apply ⦃conCFC = conAF₂⦄ _ _ y
+          ∙ Elementwise.hom_elementwise ⦃conCFC = conAF₂⦄
+          ≪≫ Functor.associator (Functor.sheaf_pushforward_continuous F 𝒜 J K)
+          ≪≫ Functor.iso_whisker_right
+          ≪≫ Iso.symm (
+          ⦃c_carrier : (X : A) → Coded (carrier X)⦄
+          ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄ ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄
+          ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄ ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄
+          ⦃cF₂ : (X Y : A) → Coded (F₂ X Y)⦄ {carrier : A → Type ℓ₉}
+          ⦃cocF : Functor.IsCocontinuous F J K⦄ (A : Type ℓ₆) ⦃cA : Coded A⦄
+          ⦃cocF : Functor.IsCocontinuous F J K⦄ (A : Type ℓ₆) ⦃cA : Coded A⦄
+          ⦃cocF : Functor.IsCocontinuous F J K⦄ (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜) where
+          ⦃cocF : Functor.IsCocontinuous F J K⦄ where
+          ⦃cocF : Functor.IsCocontinuous F J K⦄ {P : 𝒟 ᵒᵖᶜ ⥤ 𝒜} {T : A}
+          ⦃conAF₂ : ConcreteCategory 𝒜 F₂ carrier⦄ (y : carrier (P.obj ((F₁.obj X) ᵒᵖ₀)))
+          ⦃conF : Functor.IsContinuous F J K⦄
+          ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄ {J : GrothendieckTopology 𝒞}
+          ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄ ⦃cocF : Functor.IsCocontinuous F J K⦄ where
+          ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄ ⦃cocF₁ : Functor.IsCocontinuous F₁ J K⦄
+          ⦃f : (X Y : A) → FunLike (F₂ X Y) (carrier X) (carrier Y)⦄
+          ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {A : Type ℓ₆} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄
+          ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄ ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄ (X : 𝒟 ᵒᵖᶜ ⥤ 𝒜)
+          ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄ ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄ (X : 𝒟 ᵒᵖᶜ ⥤ 𝒜)
+        (Φ : Point {ℓ₁, ℓ₂, ℓ₅} J) (F : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟)
+        (Φ : Point {ℓ₁, ℓ₂, ℓ₅} J) where
+        -- (F.obj X)) ⟶ (presheaf_fiber (map Φ F K)).obj P`,
+        -- `(presheaf_fiber (map Φ F K)).obj P` as
+        -- `GrothendieckTopology.Point.presheaf_fiber_map_cocone`.
+        -- `map Φ F K` and `Φ`.
+        -- a colimit of `P.obj (op (F.obj X))` for `X : C`, `x : Φ.fiber.obj X`.
+        -- Given a cocontinuous functor `F : 𝒞 ⥤ 𝒟` between sites `(C, J)` and `(D, K)`, `P` a
+        -- Given a cocontinuous functor `F : 𝒞 ⥤ 𝒟` between sites `(C, J)` and `(D, K)`, `P` a
+        -- Given a cocontinuous functor `F : 𝒞 ⥤ 𝒟` between sites `(C, J)` and `(D, K)`, `P` a
+        -- K)).obj P` is a colimit of `P.obj (op (F.obj X))` for `X : C`, `x : Φ.fiber.obj X`.
+        -- presheaf on `D`, `X : C`, `x : Φ.fiber.obj X`, this is the canonical morphism `P.obj (op
+        -- presheaf on `D`, then `(presheaf_fiber (map Φ F
+        -- presheaf on `D`, this is the (colimit) cocone which expresses
+        -- Relation between the fiber functors on presheaves for the points
+        -- The image of a point of a site by a cocontinuous functor.
+        -- which is part of the colimit cocone
+        abbrev pub presheaf_fiber_map_cocone :
+        is_colimit_presheaf_fiber_cocone, jointly_surjective, presheaf_fiber, sheaf_fiber,
+        is_colimit_presheaf_fiber_map_cocone P =
+        is_colimit_presheaf_fiber_of_is_cofiltered_cocone, of_is_cofiltered,
+        map =
+        map_aux R hR {u} f =
+        presheaf_fiber_map-hom_ext {P} h =
+        presheaf_fiber_map_cocone P = record {
+        presheaf_fiber_map_cocone-pt P = refl
+        presheaf_fiber_map_cocone-ι-app P x = refl
+        presheaf_fiber_map_obj_iso =
+        pub map_aux :
+        pub presheaf_fiber_map-hom_ext :
+        pub presheaf_fiber_map_cocone-pt : (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜)
+        pub presheaf_fiber_map_cocone-ι-app : (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜) (x : (Functor.Elements Φ.fiber) ᵒᵖ)
+        pub to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv : (X : C) (x : (Φ.fiber.obj X).carrier)
+        pub to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv_assoc :
+        pub to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom :
+        pub to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom_assoc :
+        pub to_presheaf_fiber_map_naturality :
+        pub to_presheaf_fiber_map_naturality_assoc :
+        pub to_presheaf_fiber_map_w :
+        pub to_presheaf_fiber_map_w_assoc :
+        to_presheaf_fiber
+        to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv X x =
+        to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv_assoc X x h =
+        to_presheaf_fiber_map P X x =
+        to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom X x =
+        to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom_assoc X x h =
+        to_presheaf_fiber_map_naturality g X x =
+        to_presheaf_fiber_map_naturality_assoc g X x h =
+        to_presheaf_fiber_map_w f x P =
+        to_presheaf_fiber_map_w_assoc f x P h =
+        to_presheaf_fiber_naturality
+        to_presheaf_fiber_of_is_cofiltered, to_presheaf_fiber_of_is_cofiltered_naturality,
+        to_presheaf_fiber_of_is_cofiltered_w
+        unfoldable pub is_colimit_presheaf_fiber_map_cocone :
+        unfoldable pub map :
+        unfoldable pub presheaf_fiber_map_obj_iso :
+        unfoldable pub to_presheaf_fiber_map : (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜) (X : C) (x : (Φ.fiber.obj X).carrier)
+        unfolding map
+        unfolding presheaf_fiber_map_obj_iso
+        unfolding Presieve.functor_pullback Sieve.functor_pullback Sieve.pullback
+        unfolding to_presheaf_fiber
+        unfolding to_presheaf_fiber_map
+        unfolding to_presheaf_fiber_map
+        unfolding to_presheaf_fiber_map
+        }
+        ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
+        ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : GrothendieckTopology 𝒞}
+        ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : GrothendieckTopology 𝒞}
+        ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ where
+      -- `map Φ F K` and `Φ` when `F : 𝒞 ⥤ 𝒟` is a cocontinuous and
+      -- `map Φ F K` and `Φ` when `F : 𝒞 ⥤ 𝒟` is a cocontinuous functor
+      -- between sites `(C, J)` and `(D, K)`.
+      -- continuous functor between sites `(C, J)` and `(D, K)`.
+      -- Relation between the fiber functors on presheaves for the points
+      -- Relation between the fiber functors on presheaves for the points
+      IsContinuous, sheaf_pushforward_continuous,
+      iso_whisker_left, iso_whisker_right, whiskering_left
+      mod _ (F : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟) where
+      mod _ {ℓ₅ ℓ₆ ℓ₇} {J : GrothendieckTopology 𝒞} (Φ : Point {ℓ₁, ℓ₂, ℓ₅} J) (F : 𝒞 ⥤ 𝒟)
+      mod _ {ℓ₅ ℓ₆ ℓ₇} {J : GrothendieckTopology 𝒞} (Φ : Point {ℓ₁, ℓ₂, ℓ₅} J) (F : 𝒞 ⥤ 𝒟)
+      mod _ {ℓ₆ ℓ₇} (F : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟) ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄
+      presheaf_fiber_map-hom_ext_iff {Φ} {F} {K} {P} =
+      presheaf_fiber_map_iso 𝒜 =
+      presheaf_fiber_map_iso-hom-app A X = refl
+      presheaf_fiber_map_iso-inv-app A X = refl
+      pub from mathlib.CategoryTheory.Elements.Functor.Elements.Hom use map-val
+      pub presheaf_fiber_map-hom_ext_iff {ℓ₅ ℓ₆ ℓ₇} :
+      pub presheaf_fiber_map_iso-hom-app {ℓ₆ ℓ₇} :
+      pub presheaf_fiber_map_iso-inv-app {ℓ₆ ℓ₇} :
+      pub to_presheaf_fiber_map_naturality_apply {ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
+      sheaf_fiber_map_iso 𝒜 =
+      sheaf_pushforward_continuous_comp_sheaf_to_presheaf_iso
+      to_presheaf_fiber_map_naturality_apply F₁ K g X x ⦃conAF₂⦄ y =
+      unfoldable pub presheaf_fiber_map_iso {ℓ₆ ℓ₇} :
+      unfoldable pub sheaf_fiber_map_iso {ℓ₆ ℓ₇} :
+      unfolding presheaf_fiber_map_iso
+      unfolding presheaf_fiber_map_iso
     Category, Cocone, ConcreteCategory, HasColimitsOfSize, IsColimit, hom⟨◌⟩, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁,
+    Coded, El, ap, in_all₃, in_eq, in_refl, law, obtain, obtain₃, recode, refl, sym, witness₃, ⇑, ⇓,
+    Elementsᶜ, Functor-Elements-category, Functor-Elements-coded
+    GrothendieckTopology, GrothendieckTopology-dfun_like-coe
+    GrothendieckTopology.Point.presheaf_fiber_map_iso-hom-app,
+    GrothendieckTopology.Point.presheaf_fiber_map_iso-inv-app,
+    GrothendieckTopology.Point.to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv,
+    GrothendieckTopology.Point.to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv_assoc)
+    GrothendieckTopology.Point.to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom,
+    GrothendieckTopology.Point.to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom_assoc,
+    GrothendieckTopology.Point.to_presheaf_fiber_map_naturality,
+    GrothendieckTopology.Point.to_presheaf_fiber_map_naturality_apply,
+    GrothendieckTopology.Point.to_presheaf_fiber_map_naturality_assoc,
+    GrothendieckTopology.Point.to_presheaf_fiber_map_w_assoc,
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
+    pub from mathlib.CategoryTheory.Elements.Functor.Elements use π
+    pub from mathlib.CategoryTheory.Sites.Point.Basic.GrothendieckTopology.Point use
+    pub from mathlib.CategoryTheory.Sites.Point.OfIsCofiltered.GrothendieckTopology.Point use
+    pub mod Hom where
+    unfoldable pub from mathlib.CategoryTheory.Sites.Point.Basic.GrothendieckTopology.Point use
+    ∃₂, ∃₄, ◌↔◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
     ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Elementwise.Elementwise
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-
-mod Functor where
   pub from mathlib.CategoryTheory.Elements.Functor use Elements, elements_mk
   pub from mathlib.CategoryTheory.Functor.Category.Functor use associator
   pub from mathlib.CategoryTheory.Opposites.Functor use op
   pub from mathlib.CategoryTheory.Sites.Continuous.Functor use
-      IsContinuous, sheaf_pushforward_continuous,
-      sheaf_pushforward_continuous_comp_sheaf_to_presheaf_iso
   pub from mathlib.CategoryTheory.Sites.CoverLifting.Functor use IsCocontinuous, cover_lift
-  pub from mathlib.CategoryTheory.Whiskering.Functor use
-      iso_whisker_left, iso_whisker_right, whiskering_left
-
-  pub mod Elements where
-    pub from mathlib.CategoryTheory.Elements.Functor.Elements use π
-
-    pub mod Hom where
-      pub from mathlib.CategoryTheory.Elements.Functor.Elements.Hom use map-val
-
-pub mod GrothendieckTopology where
   pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use pullback_stable
   pub from mathlib.CategoryTheory.Sites.Point.Basic.GrothendieckTopology use Point
-
+  pub from mathlib.CategoryTheory.Whiskering.Functor use
+  pub mod Elements where
   pub mod Point where
-    pub from mathlib.CategoryTheory.Sites.Point.Basic.GrothendieckTopology.Point use
-        is_colimit_presheaf_fiber_cocone, jointly_surjective, presheaf_fiber, sheaf_fiber,
-        to_presheaf_fiber_naturality
-    pub from mathlib.CategoryTheory.Sites.Point.OfIsCofiltered.GrothendieckTopology.Point use
-        is_colimit_presheaf_fiber_of_is_cofiltered_cocone, of_is_cofiltered,
-        to_presheaf_fiber_of_is_cofiltered, to_presheaf_fiber_of_is_cofiltered_naturality,
-        to_presheaf_fiber_of_is_cofiltered_w
-    unfoldable pub from mathlib.CategoryTheory.Sites.Point.Basic.GrothendieckTopology.Point use
-        to_presheaf_fiber
-
-mod Sieve where
+  pub mod Point where
   unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve use pullback
   unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Functoriality.Sieve use functor_pullback
-
-pub mod GrothendieckTopology where
-  pub mod Point where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-        ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : GrothendieckTopology 𝒞}
-        (Φ : Point {ℓ₁, ℓ₂, ℓ₅} J) where
-      mod _ (F : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟) where
-        pub map_aux :
-            ⦃cocF : Functor.IsCocontinuous F J K⦄ {X : D} (R : Sieve 𝒟 X) (hR : R ∈ ⟦ K ⟧ X)
-            {u : Functor.Elements Φ.fiber} (f : (Functor.Elements.π Φ.fiber ⋙ F).obj u ⟶⟨ 𝒟 ⟩ X)
-            → ∃₂ λ (Y : D) (g : Y ⟶⟨ 𝒟 ⟩ X).
-              ∃₄
-                λ (_ : El (R.arrows Y g)) (v : Functor.Elements Φ.fiber)
-                    (q : v ⟶⟨ Elementsᶜ Φ.fiber ⟩ u) (a : F.obj v.obj ⟶⟨ 𝒟 ⟩ Y).
-                  a ≫ g ≡ F $₁ (⇓ q).hom ≫ f
-        unfolding Presieve.functor_pullback Sieve.functor_pullback Sieve.pullback
-        map_aux R hR {u} f =
-            obtain
-              (jointly_surjective Φ (Sieve.functor_pullback F (Sieve.pullback f R))
-                (Functor.cover_lift F J K (pullback_stable K f hR)) u.val)
-              λ V h. obtain₃ h λ g hg v h. rw (← h) (
-                witness₃ (F.obj V) (F $₁ g ≫ f) hg (
-                  witness₃ (Functor.elements_mk Φ.fiber V v)
-                    (⇑ (record { hom = g; map_val' = in_refl })) (𝟙⟨ 𝒟 ⟩ _)
-                    (simp Category.id-comp)))
-
-        -- The image of a point of a site by a cocontinuous functor.
-        unfoldable pub map :
-            ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ ⦃cocF : Functor.IsCocontinuous F J K⦄
-            → Point {ℓ₃, ℓ₄, ℓ₅} K
-        map =
-            of_is_cofiltered (Functor.Elements.π Φ.fiber ⋙ F) ⦃isN = Φ.initially_small⦄
-              ⦃cofN = Φ.is_cofiltered⦄ λ _ R hR u. recode (map_aux R hR {u = u})
-
-      mod _ {ℓ₆ ℓ₇} (F : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟) ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄
-          {A : Type ℓ₆} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄
-          ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄ ⦃cocF : Functor.IsCocontinuous F J K⦄ where
-        -- Given a cocontinuous functor `F : 𝒞 ⥤ 𝒟` between sites `(C, J)` and `(D, K)`, `P` a
-        -- presheaf on `D`, `X : C`, `x : Φ.fiber.obj X`, this is the canonical morphism `P.obj (op
-        -- (F.obj X)) ⟶ (presheaf_fiber (map Φ F K)).obj P`,
-        -- which is part of the colimit cocone
-        -- `GrothendieckTopology.Point.presheaf_fiber_map_cocone`.
-        unfoldable pub to_presheaf_fiber_map : (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜) (X : C) (x : (Φ.fiber.obj X).carrier)
-            → P.obj ((F.obj X) ᵒᵖ₀) ⟶⟨ 𝒜 ⟩ (presheaf_fiber (map F K) 𝒜).obj P
-        unfolding map
-        to_presheaf_fiber_map P X x =
-            to_presheaf_fiber_of_is_cofiltered (Functor.Elements.π Φ.fiber ⋙ F)
-              ⦃isN = Φ.initially_small⦄ ⦃cofN = Φ.is_cofiltered⦄
-              (λ _ R hR u. recode (map_aux F K R hR {u = u})) (Functor.elements_mk Φ.fiber X x) P
-
-        pub to_presheaf_fiber_map_w :
-            {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (x : (Φ.fiber.obj X).carrier) (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜)
-            → P $₁ (F $₁ f) ᵒᵖ₁ ≫ to_presheaf_fiber_map P X x
-              ≡ to_presheaf_fiber_map P Y (⟦ Φ.fiber $₁ f ⟧ x)
-        unfolding to_presheaf_fiber_map
-        to_presheaf_fiber_map_w f x P =
-            to_presheaf_fiber_of_is_cofiltered_w (Functor.Elements.π Φ.fiber ⋙ F) ⦃isN = _⦄
-              ⦃cofN = _⦄ (λ _ R hR u. recode (map_aux F K R hR {u = u}))
-              (⇑ (record { hom = f; map_val' = in_refl })) P
-
-        pub to_presheaf_fiber_map_w_assoc :
-            {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (x : (Φ.fiber.obj X).carrier) (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜) {Z : A}
-            (h : (presheaf_fiber (map F K) 𝒜).obj P ⟶⟨ 𝒜 ⟩ Z)
-            → P $₁ (F $₁ f) ᵒᵖ₁ ≫ to_presheaf_fiber_map P X x ≫ h
-              ≡ to_presheaf_fiber_map P Y (⟦ Φ.fiber $₁ f ⟧ x) ≫ h
-        to_presheaf_fiber_map_w_assoc f x P h =
-            sym (Category.assoc _ _ h) ∙ Reassoc.eq-whisker' (to_presheaf_fiber_map_w f x P) h
-
-        pub to_presheaf_fiber_map_naturality :
-            {P Q : 𝒟 ᵒᵖᶜ ⥤ 𝒜} (g : P ⟹ Q) (X : C) (x : (Φ.fiber.obj X).carrier)
-            → to_presheaf_fiber_map P X x ≫ presheaf_fiber (map F K) 𝒜 $₁ g
-              ≡ (⇓ g).app ((F.obj X) ᵒᵖ₀) ≫ to_presheaf_fiber_map Q X x
-        unfolding to_presheaf_fiber_map
-        to_presheaf_fiber_map_naturality g X x =
-            to_presheaf_fiber_of_is_cofiltered_naturality (Functor.Elements.π Φ.fiber ⋙ F) ⦃isN = _⦄
-              ⦃cofN = _⦄ (λ _ R hR u. recode (map_aux F K R hR {u = u})) ⦃cosA = cosA⦄ g
-              (Functor.elements_mk Φ.fiber X x)
-
-      pub to_presheaf_fiber_map_naturality_apply {ℓ₆ ℓ₇ ℓ₈ ℓ₉} :
-          (F₁ : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟) ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄
-          {A : Type ℓ₆} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄
-          ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄ ⦃cocF₁ : Functor.IsCocontinuous F₁ J K⦄
-          {P Q : 𝒟 ᵒᵖᶜ ⥤ 𝒜} (g : P ⟹ Q) (X : C) (x : (Φ.fiber.obj X).carrier) {F₂ : A → A → Type ℓ₈}
-          ⦃cF₂ : (X Y : A) → Coded (F₂ X Y)⦄ {carrier : A → Type ℓ₉}
-          ⦃c_carrier : (X : A) → Coded (carrier X)⦄
-          ⦃f : (X Y : A) → FunLike (F₂ X Y) (carrier X) (carrier Y)⦄
-          ⦃conAF₂ : ConcreteCategory 𝒜 F₂ carrier⦄ (y : carrier (P.obj ((F₁.obj X) ᵒᵖ₀)))
-          → ⟦ hom⟨ conAF₂ ⟩ (presheaf_fiber (map F₁ K) 𝒜 $₁ g) ⟧⟨ f
-                ((presheaf_fiber (map F₁ K) 𝒜).obj P)
-                ((presheaf_fiber (map F₁ K) 𝒜).obj Q) ⟩
-              (⟦ hom⟨ conAF₂ ⟩ (to_presheaf_fiber_map F₁ K P X x) ⟧⟨ f
-                  (P.obj ((F₁.obj X) ᵒᵖ₀))
-                  ((presheaf_fiber (map F₁ K) 𝒜).obj P) ⟩
-                y)
-            ≡ ⟦ hom⟨ conAF₂ ⟩ (to_presheaf_fiber_map F₁ K Q X x) ⟧⟨ f
-                  (Q.obj ((F₁.obj X) ᵒᵖ₀))
-                  ((presheaf_fiber (map F₁ K) 𝒜).obj Q) ⟩
-                (⟦ hom⟨ conAF₂ ⟩ ((⇓ g).app ((F₁.obj X) ᵒᵖ₀)) ⟧⟨ f
-                    (P.obj ((F₁.obj X) ᵒᵖ₀))
-                    (Q.obj ((F₁.obj X) ᵒᵖ₀)) ⟩
-                  y)
-      to_presheaf_fiber_map_naturality_apply F₁ K g X x ⦃conAF₂⦄ y =
-          sym (CategoryTheory.comp_apply ⦃conCFC = conAF₂⦄ _ _ y)
-          ∙ Elementwise.hom_elementwise ⦃conCFC = conAF₂⦄
-              (to_presheaf_fiber_map_naturality F₁ K g X x) y
-          ∙ CategoryTheory.comp_apply ⦃conCFC = conAF₂⦄ _ _ y
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-        ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ where
-      mod _ {ℓ₅ ℓ₆ ℓ₇} {J : GrothendieckTopology 𝒞} (Φ : Point {ℓ₁, ℓ₂, ℓ₅} J) (F : 𝒞 ⥤ 𝒟)
-          (K : GrothendieckTopology 𝒟) ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {A : Type ℓ₆}
-          ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄ ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄
-          ⦃cocF : Functor.IsCocontinuous F J K⦄ where
-        pub to_presheaf_fiber_map_naturality_assoc :
-            {P Q : 𝒟 ᵒᵖᶜ ⥤ 𝒜} (g : P ⟹ Q) (X : C) (x : (Φ.fiber.obj X).carrier) {Z : A}
-            (h : (presheaf_fiber (map Φ F K) 𝒜).obj Q ⟶⟨ 𝒜 ⟩ Z)
-            → to_presheaf_fiber_map Φ F K P X x ≫ presheaf_fiber (map Φ F K) 𝒜 $₁ g ≫ h
-              ≡ (⇓ g).app ((F.obj X) ᵒᵖ₀) ≫ to_presheaf_fiber_map Φ F K Q X x ≫ h
-        to_presheaf_fiber_map_naturality_assoc g X x h =
-            sym (Category.assoc _ _ h)
-            ∙ Reassoc.eq-whisker' (to_presheaf_fiber_map_naturality Φ F K g X x) h
-            ∙ Category.assoc _ _ h
-
-        -- Given a cocontinuous functor `F : 𝒞 ⥤ 𝒟` between sites `(C, J)` and `(D, K)`, `P` a
-        -- presheaf on `D`, this is the (colimit) cocone which expresses
-        -- `(presheaf_fiber (map Φ F K)).obj P` as
-        -- a colimit of `P.obj (op (F.obj X))` for `X : C`, `x : Φ.fiber.obj X`.
-        abbrev pub presheaf_fiber_map_cocone :
-            (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜) → Cocone (Functor.op (Functor.Elements.π Φ.fiber) ⋙ Functor.op F ⋙ P)
-        presheaf_fiber_map_cocone P = record {
-          pt = (presheaf_fiber (map Φ F K) 𝒜).obj P;
-          ι = record {
-            out = record {
-              app = λ x. to_presheaf_fiber_map Φ F K P x.unop.obj x.unop.val;
-              naturality' =
-                  unfold law in
-                  in_all₃ λ _ _ _. in_eq (
-                    simp (to_presheaf_fiber_map_w _ _ _, Functor.Elements.Hom.map-val,
-                      Category.comp-id));
-            };
-          };
-        }
-
-        pub presheaf_fiber_map_cocone-pt : (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜)
-            → (presheaf_fiber_map_cocone P).pt ≡ (presheaf_fiber (map Φ F K) 𝒜).obj P
-        presheaf_fiber_map_cocone-pt P = refl
-
-        pub presheaf_fiber_map_cocone-ι-app : (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜) (x : (Functor.Elements Φ.fiber) ᵒᵖ)
-            → (⇓ (presheaf_fiber_map_cocone P).ι).app x
-              ≡ to_presheaf_fiber_map Φ F K P x.unop.obj x.unop.val
-        presheaf_fiber_map_cocone-ι-app P x = refl
-
-        -- Given a cocontinuous functor `F : 𝒞 ⥤ 𝒟` between sites `(C, J)` and `(D, K)`, `P` a
-        -- presheaf on `D`, then `(presheaf_fiber (map Φ F
-        -- K)).obj P` is a colimit of `P.obj (op (F.obj X))` for `X : C`, `x : Φ.fiber.obj X`.
-        unfoldable pub is_colimit_presheaf_fiber_map_cocone :
-            (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜) → IsColimit (presheaf_fiber_map_cocone P)
-        unfolding to_presheaf_fiber_map
-        is_colimit_presheaf_fiber_map_cocone P =
-            is_colimit_presheaf_fiber_of_is_cofiltered_cocone (Functor.Elements.π Φ.fiber ⋙ F)
-              ⦃isN = _⦄ ⦃cofN = _⦄ (λ _ R hR u. recode (map_aux Φ F K R hR {u = u})) P
-
-        pub presheaf_fiber_map-hom_ext :
-            {P : 𝒟 ᵒᵖᶜ ⥤ 𝒜} {T : A} {f g : (presheaf_fiber (map Φ F K) 𝒜).obj P ⟶⟨ 𝒜 ⟩ T}
-            (h : (X : C) (x : (Φ.fiber.obj X).carrier)
-              → to_presheaf_fiber_map Φ F K P X x ≫ f ≡ to_presheaf_fiber_map Φ F K P X x ≫ g)
-            → f ≡ g
-        presheaf_fiber_map-hom_ext {P} h =
-            IsColimit.hom_ext (is_colimit_presheaf_fiber_map_cocone P) λ x. h x.unop.obj x.unop.val
-
-      pub presheaf_fiber_map-hom_ext_iff {ℓ₅ ℓ₆ ℓ₇} :
-          ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {A : Type ℓ₆} ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄
-          ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄ {J : GrothendieckTopology 𝒞}
-          {Φ : Point {ℓ₁, ℓ₂, ℓ₅} J} {F : 𝒞 ⥤ 𝒟} {K : GrothendieckTopology 𝒟}
-          ⦃cocF : Functor.IsCocontinuous F J K⦄ {P : 𝒟 ᵒᵖᶜ ⥤ 𝒜} {T : A}
-          {f g : (presheaf_fiber (map Φ F K) 𝒜).obj P ⟶⟨ 𝒜 ⟩ T}
-          → f ≡ g ↔ (
-              (X : C) (x : (Φ.fiber.obj X).carrier)
-              → to_presheaf_fiber_map Φ F K P X x ≫ f ≡ to_presheaf_fiber_map Φ F K P X x ≫ g)
-      presheaf_fiber_map-hom_ext_iff {Φ} {F} {K} {P} =
-          (λ e X x. ap (to_presheaf_fiber_map Φ F K P X x ≫◌) e,
-            presheaf_fiber_map-hom_ext Φ F K {P = P})
-
-      mod _ {ℓ₅ ℓ₆ ℓ₇} {J : GrothendieckTopology 𝒞} (Φ : Point {ℓ₁, ℓ₂, ℓ₅} J) (F : 𝒞 ⥤ 𝒟)
-          (K : GrothendieckTopology 𝒟) ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ {A : Type ℓ₆}
-          ⦃cA : Coded A⦄ ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄ ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄
-          ⦃cocF : Functor.IsCocontinuous F J K⦄ (P : 𝒟 ᵒᵖᶜ ⥤ 𝒜) where
-        -- Relation between the fiber functors on presheaves for the points
-        -- `map Φ F K` and `Φ`.
-        unfoldable pub presheaf_fiber_map_obj_iso :
-            (presheaf_fiber (map Φ F K) 𝒜).obj P ≅⟨ 𝒜 ⟩ (presheaf_fiber Φ 𝒜).obj (Functor.op F ⋙ P)
-        unfolding to_presheaf_fiber
-        presheaf_fiber_map_obj_iso =
-            IsColimit.cocone_point_unique_up_to_iso (is_colimit_presheaf_fiber_map_cocone Φ F K P)
-              (is_colimit_presheaf_fiber_cocone Φ (Functor.op F ⋙ P))
-
-        pub to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom :
-            (X : C) (x : (Φ.fiber.obj X).carrier)
-            → to_presheaf_fiber_map Φ F K P X x ≫ presheaf_fiber_map_obj_iso.hom
-              ≡ to_presheaf_fiber Φ X x (Functor.op F ⋙ P)
-        unfolding presheaf_fiber_map_obj_iso
-        to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom X x =
-            IsColimit.comp-cocone_point_unique_up_to_iso-hom
-              (is_colimit_presheaf_fiber_map_cocone Φ F K P)
-              (is_colimit_presheaf_fiber_cocone Φ (Functor.op F ⋙ P))
-              ((record { obj = X; val = x }) ᵒᵖ₀)
-
-        pub to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom_assoc :
-            (X : C) (x : (Φ.fiber.obj X).carrier) {Z : A}
-            (h : (presheaf_fiber Φ 𝒜).obj (Functor.op F ⋙ P) ⟶⟨ 𝒜 ⟩ Z)
-            → to_presheaf_fiber_map Φ F K P X x ≫ presheaf_fiber_map_obj_iso.hom ≫ h
-              ≡ to_presheaf_fiber Φ X x (Functor.op F ⋙ P) ≫ h
-        to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom_assoc X x h =
-            sym (Category.assoc _ _ h)
-            ∙ Reassoc.eq-whisker' (to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom X x) h
-
-        pub to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv : (X : C) (x : (Φ.fiber.obj X).carrier)
-            → to_presheaf_fiber Φ X x (Functor.op F ⋙ P) ≫ presheaf_fiber_map_obj_iso.inv
-              ≡ to_presheaf_fiber_map Φ F K P X x
-        to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv X x =
-            rw (← to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom X x,
-              Category.assoc (to_presheaf_fiber_map Φ F K P X x) ((presheaf_fiber_map_obj_iso).hom)
-                ((presheaf_fiber_map_obj_iso).inv),
-              Iso.hom-inv-id presheaf_fiber_map_obj_iso,
-              Category.comp-id (to_presheaf_fiber_map Φ F K P X x))
-
-        pub to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv_assoc :
-            (X : C) (x : (Φ.fiber.obj X).carrier) {Z : A}
-            (h : (presheaf_fiber (map Φ F K) 𝒜).obj P ⟶⟨ 𝒜 ⟩ Z)
-            → to_presheaf_fiber Φ X x (Functor.op F ⋙ P) ≫ presheaf_fiber_map_obj_iso.inv ≫ h
-              ≡ to_presheaf_fiber_map Φ F K P X x ≫ h
-        to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv_assoc X x h =
-            sym (Category.assoc _ _ h)
-            ∙ Reassoc.eq-whisker' (to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv X x) h
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ₁, ℓ₂} C⦄ {D : Type ℓ₃}
-        ⦃cD : Coded D⦄ ⦃𝒟 : Category {ℓ₃, ℓ₄} D⦄ {J : GrothendieckTopology 𝒞}
-        (Φ : Point {ℓ₁, ℓ₂, ℓ₅} J) (F : 𝒞 ⥤ 𝒟) (K : GrothendieckTopology 𝒟)
-        ⦃lsD : LocallySmall {ℓ₃, ℓ₄, ℓ₅} 𝒟⦄ where
-      -- Relation between the fiber functors on presheaves for the points
-      -- `map Φ F K` and `Φ` when `F : 𝒞 ⥤ 𝒟` is a cocontinuous functor
-      -- between sites `(C, J)` and `(D, K)`.
-      unfoldable pub presheaf_fiber_map_iso {ℓ₆ ℓ₇} :
-          {A : Type ℓ₆} ⦃cA : Coded A⦄ ⦃cocF : Functor.IsCocontinuous F J K⦄
-          (𝒜 : Category {ℓ₆, ℓ₇} A) ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄
-          → presheaf_fiber (map Φ F K) 𝒜
-            ≅ᶠ (Functor.whiskering_left (𝒞 ᵒᵖᶜ) (𝒟 ᵒᵖᶜ) 𝒜).obj (Functor.op F) ⋙ presheaf_fiber Φ 𝒜
-      presheaf_fiber_map_iso 𝒜 =
-          let instance i𝒜 = 𝒜 in
-          NatIso.of_components (presheaf_fiber_map_obj_iso Φ F K) λ X _ _. in_eq (
-            presheaf_fiber_map-hom_ext Φ F K {P = X} λ _ _.
-              simp (to_presheaf_fiber_map_naturality_assoc _ _ _,
-                to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom _ _ _,
-                to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom_assoc _ _ _,
-                to_presheaf_fiber_naturality _ {P = Functor.op F ⋙ X}))
-
-      pub presheaf_fiber_map_iso-hom-app {ℓ₆ ℓ₇} :
-          ⦃cocF : Functor.IsCocontinuous F J K⦄ (A : Type ℓ₆) ⦃cA : Coded A⦄
-          ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄ ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄ (X : 𝒟 ᵒᵖᶜ ⥤ 𝒜)
-          → (⇓ (presheaf_fiber_map_iso 𝒜).hom).app X ≡ (presheaf_fiber_map_obj_iso Φ F K X).hom
-      unfolding presheaf_fiber_map_iso
-      presheaf_fiber_map_iso-hom-app A X = refl
-
-      pub presheaf_fiber_map_iso-inv-app {ℓ₆ ℓ₇} :
-          ⦃cocF : Functor.IsCocontinuous F J K⦄ (A : Type ℓ₆) ⦃cA : Coded A⦄
-          ⦃𝒜 : Category {ℓ₆, ℓ₇} A⦄ ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄ (X : 𝒟 ᵒᵖᶜ ⥤ 𝒜)
-          → (⇓ (presheaf_fiber_map_iso 𝒜).inv).app X ≡ (presheaf_fiber_map_obj_iso Φ F K X).inv
-      unfolding presheaf_fiber_map_iso
-      presheaf_fiber_map_iso-inv-app A X = refl
-
-      -- Relation between the fiber functors on presheaves for the points
-      -- `map Φ F K` and `Φ` when `F : 𝒞 ⥤ 𝒟` is a cocontinuous and
-      -- continuous functor between sites `(C, J)` and `(D, K)`.
-      unfoldable pub sheaf_fiber_map_iso {ℓ₆ ℓ₇} :
-          {A : Type ℓ₆} ⦃cA : Coded A⦄ ⦃cocF : Functor.IsCocontinuous F J K⦄
-          (𝒜 : Category {ℓ₆, ℓ₇} A) ⦃cosA : HasColimitsOfSize {ℓ₆, ℓ₇, ℓ₅, ℓ₅} 𝒜⦄
-          ⦃conF : Functor.IsContinuous F J K⦄
-          → sheaf_fiber (map Φ F K) 𝒜
-            ≅ᶠ Functor.sheaf_pushforward_continuous F 𝒜 J K ⋙ sheaf_fiber Φ 𝒜
-      sheaf_fiber_map_iso 𝒜 =
-          let instance i𝒜 = 𝒜 in
-          Functor.iso_whisker_left (sheaf_to_presheaf K 𝒜) (presheaf_fiber_map_iso 𝒜)
-          ≪≫ Iso.symm (
-              Functor.associator (sheaf_to_presheaf K 𝒜)
-                ((Functor.whiskering_left (𝒞 ᵒᵖᶜ) (𝒟 ᵒᵖᶜ) 𝒜).obj (Functor.op F))
-                (presheaf_fiber Φ 𝒜))
-          ≪≫ Functor.iso_whisker_right
-              (Iso.symm (Functor.sheaf_pushforward_continuous_comp_sheaf_to_presheaf_iso F 𝒜 J K))
-              (presheaf_fiber Φ 𝒜)
-          ≪≫ Functor.associator (Functor.sheaf_pushforward_continuous F 𝒜 J K)
-              (sheaf_to_presheaf J 𝒜) (presheaf_fiber Φ 𝒜)
-
+--
+--
+-- # The image of a point by a cocontinuous functor
+-- (Functor.whiskering_left _ _ A).obj F.op ⋙ GrothendieckTopology.Point.presheaf_fiber Φ` and
+-- along `F` with the sheaf fiber functor of `Φ` (the latter is defined only if `F` is also
+-- Authors: Joël Riou
+-- between the sheaf fiber functor of `Φ.map F K` and the composition of the pushforward of sheaves
+-- continuous).
+-- Copyright (c) 2026 Joël Riou. All rights reserved.
+-- Let `F : 𝒞 ⥤ 𝒟` be a cocontinuous functor between sites `(C, J)` and `(D, K)`. Let `Φ` be a point
+-- Modified by Anthropic, 2026-12-13
+-- natural isomorphisms `GrothendieckTopology.Point.presheaf_fiber (Φ.map F K) ≅
+-- of `(C, J)`. In this file, we define a point `Φ.map F K` of `(D, K)` and show that there are
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- ── rulesets
+from mathlib.CategoryTheory.Elements use
+from mathlib.CategoryTheory.EssentiallySmall use LocallySmall
+from mathlib.CategoryTheory.Sites.Grothendieck use
+from mathlib.CategoryTheory.Sites.Sheaf use sheaf_to_presheaf
+from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve
+from mathlib.Instances.Parts.Category use basics, categories, type_categories
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use FunLike, Set-has_membership, ◌ᵒᵖ, ◌ᵒᵖ₀, ⟦◌⟧⟨◌⟩
+from mathlib.Prelude.Category use
+mod Functor where
+mod Sieve where
+pub mod GrothendieckTopology where
+pub mod GrothendieckTopology where
 pub ruleset simps = (GrothendieckTopology.Point.to_presheaf_fiber_map_w,
-    GrothendieckTopology.Point.to_presheaf_fiber_map_w_assoc,
-    GrothendieckTopology.Point.to_presheaf_fiber_map_naturality,
-    GrothendieckTopology.Point.to_presheaf_fiber_map_naturality_apply,
-    GrothendieckTopology.Point.to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom,
-    GrothendieckTopology.Point.to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv,
-    GrothendieckTopology.Point.to_presheaf_fiber_map-presheaf_fiber_map_obj_iso-hom_assoc,
-    GrothendieckTopology.Point.to_presheaf_fiber_map_naturality_assoc,
-    GrothendieckTopology.Point.presheaf_fiber_map_iso-hom-app,
-    GrothendieckTopology.Point.presheaf_fiber_map_iso-inv-app,
-    GrothendieckTopology.Point.to_presheaf_fiber-presheaf_fiber_map_obj_iso-inv_assoc)
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.CategoryTheory.Sites.Sieves.Functoriality.Presieve
+use mathlib.Tactic.CategoryTheory.Elementwise.Elementwise
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc

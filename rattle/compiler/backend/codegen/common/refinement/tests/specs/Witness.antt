@@ -1,8 +1,80 @@
+
+
+
+
+
+
+
+            × (in_range x86.setting.stack address ≡ true))
+        (linked.address (Symbol.Runtime Runtime.Overflow))
+        [ 0x0f, 0x0b, 0x0f, 0x0b ]
+        MayRun x86.machine x86.setting.image rights now.cpu
+        → (later : Cpu Registers) × Step x86.machine x86.setting.image rights now.cpu later
+        ⊎ ((address : ℕ) × (access ≡ updates (range address 1))
+      (address : ℕ)
+      (now : Moment)
+      (now : Moment) (access : Access)
+      HasNoAtomics x86 (range (linked.address (Symbol.Function input.id)) (length code.bytes))
+      HasText linked.text
+      linked.address (Symbol.Function input.id) + length code.bytes
+      linked.address (Symbol.Runtime Runtime.Panic)
+      return_address (core_of (x86_chip x86.machine) start.cpu)
+      → (is_cache_word x86.setting.image access ≡ true)
+      → any (has_byte address) memory ≡ false
+      → in_range code ((x86_chip x86.machine).program_counter now.cpu.registers) ≡ true
+      → in_range x86.setting.stack ((x86_chip x86.machine).register now.cpu.registers Rsp) ≡ true
+      → is_some (x86.setting.image.bytes address) ≡ true
+      → IsOffImage now.memory
+      → IsValid (the_processor (runner_of (host_of x86))) x86.setting now
+      → IsValid (the_processor (runner_of (host_of x86))) x86.setting now
+      → let rights = plain_rights (the_processor (runner_of (host_of x86))) x86.setting now in
+      → now.cpu.registers.flags.df ≡ false
+      → now.cpu.registers.flags.df ≡ false
+      → ¬ (MayRun x86.machine x86.setting.image (atomic access) now.cpu)
+      ≡ linked.address (Symbol.Runtime Runtime.Overflow) + 2
+      ≡ linked.address (Symbol.Runtime Runtime.Overflow) + 2
+      ≤ linked.address (Symbol.Runtime Runtime.Overflow)
+  -- A panic goes there too.
+  -- An instruction that may run can run.
+  -- No block of MIR's lies on the image, so no access of MIR's makes code writable.
+  -- None of this code's instructions is a locked update, or reads a word of the cache.
+  -- So neither side can go on past the return.
+  -- The second trap is for the call to return to, since any function may overflow as it starts.
+  abbrev pub CanStep : Type 0
+  abbrev pub HasNoAtomics : Range → Type 0
+  abbrev pub IsOffImage : Memory → Type 0
+  abbrev pub Moment : Type 0
+  CanStep =
+  HasNoAtomics code =
+  IsOffImage memory =
+  Moment = State (the_processor (runner_of (host_of x86)))
+  pub abort_is_later :
+  pub abort_traps :
+  pub can_step : CanStep x86
+  pub copies_forward : start.cpu.registers.flags.df ≡ false
+  pub has_function : function_of input.function ≡ f
+  pub has_no_atomics :
+  pub has_no_stubs : HasNoStubs linked (linked.address (Symbol.Function input.id)) code
+  pub has_types : (site.arguments ≡ arguments) × (site.result_type ≡ scalar (Ty.int u64))
+  pub input : Input
+  pub is_direct : (site.callee.id ≡ input.id) × (site.callee.generic_args ≡ []) × (site.way ≡ 0)
+  pub is_linked : IsLinkedFor (host_of x86) input needs
+  pub is_loaded : IsLoaded linked (linked.address (Symbol.Function input.id)) code
+  pub is_off_image : IsOffImage x86 start.memory
+  pub is_outermost : site.callers ≡ []
+  pub is_valid : IsValid (the_processor (runner_of (host_of x86))) x86.setting start
+  pub linked : Linked
+  pub needs : Needs
+  pub panic_is_second :
+  pub returns_to_trap :
+  pub site : CallSite
+  pub start : Moment x86
+  pub starts : StartsCall (host_of x86) site start
+  pub x86 : X86 linked
+-- A call that really happens, so that wrong code can be refuted.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A call that really happens, so that wrong code can be refuted.
-
+from native.List use length
 from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
 from Rattle.assembler.specs.Follows use core_of
 from Rattle.assembler.specs.Loaded use HasText, IsLoaded, Linked
@@ -28,81 +100,9 @@ from RattleLanguage.Types use scalar
 from RattleLanguage.Value use Value
 from RattleMemory.Memory use Memory
 from RattleTables.Requests use Needs
-from native.List use length
 from std.Bool use false, true
 from std.List use List, [], ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
-
 mod _ {linked : Linked} (x86 : X86 linked) where
-  abbrev pub Moment : Type 0
-  Moment = State (the_processor (runner_of (host_of x86)))
-
-  -- No block of MIR's lies on the image, so no access of MIR's makes code writable.
-  abbrev pub IsOffImage : Memory → Type 0
-  IsOffImage memory =
-      (address : ℕ)
-      → is_some (x86.setting.image.bytes address) ≡ true
-      → any (has_byte address) memory ≡ false
-
-  -- An instruction that may run can run.
-  abbrev pub CanStep : Type 0
-  CanStep =
-      (now : Moment)
-      → IsValid (the_processor (runner_of (host_of x86))) x86.setting now
-      → IsOffImage now.memory
-      → now.cpu.registers.flags.df ≡ false
-      → let rights = plain_rights (the_processor (runner_of (host_of x86))) x86.setting now in
-        MayRun x86.machine x86.setting.image rights now.cpu
-        → (later : Cpu Registers) × Step x86.machine x86.setting.image rights now.cpu later
-
-  -- None of this code's instructions is a locked update, or reads a word of the cache.
-  abbrev pub HasNoAtomics : Range → Type 0
-  HasNoAtomics code =
-      (now : Moment) (access : Access)
-      → IsValid (the_processor (runner_of (host_of x86))) x86.setting now
-      → now.cpu.registers.flags.df ≡ false
-      → in_range code ((x86_chip x86.machine).program_counter now.cpu.registers) ≡ true
-      → in_range x86.setting.stack ((x86_chip x86.machine).register now.cpu.registers Rsp) ≡ true
-      → (is_cache_word x86.setting.image access ≡ true)
-        ⊎ ((address : ℕ) × (access ≡ updates (range address 1))
-            × (in_range x86.setting.stack address ≡ true))
-      → ¬ (MayRun x86.machine x86.setting.image (atomic access) now.cpu)
-
 pub record Call (f : Function) (arguments : List Value) (code : Code) : Type 1 where
-  pub input : Input
-  pub needs : Needs
-  pub has_function : function_of input.function ≡ f
-  pub linked : Linked
-  pub x86 : X86 linked
-  pub is_linked : IsLinkedFor (host_of x86) input needs
-  pub is_loaded : IsLoaded linked (linked.address (Symbol.Function input.id)) code
-  pub has_no_stubs : HasNoStubs linked (linked.address (Symbol.Function input.id)) code
-  -- The second trap is for the call to return to, since any function may overflow as it starts.
-  -- A panic goes there too.
-  pub abort_traps :
-      HasText linked.text
-        (linked.address (Symbol.Runtime Runtime.Overflow))
-        [ 0x0f, 0x0b, 0x0f, 0x0b ]
-  pub panic_is_second :
-      linked.address (Symbol.Runtime Runtime.Panic)
-      ≡ linked.address (Symbol.Runtime Runtime.Overflow) + 2
-  pub abort_is_later :
-      linked.address (Symbol.Function input.id) + length code.bytes
-      ≤ linked.address (Symbol.Runtime Runtime.Overflow)
-  pub site : CallSite
-  pub start : Moment x86
-  pub is_direct : (site.callee.id ≡ input.id) × (site.callee.generic_args ≡ []) × (site.way ≡ 0)
-  pub has_types : (site.arguments ≡ arguments) × (site.result_type ≡ scalar (Ty.int u64))
-  pub starts : StartsCall (host_of x86) site start
-  pub is_valid : IsValid (the_processor (runner_of (host_of x86))) x86.setting start
-  pub is_off_image : IsOffImage x86 start.memory
-  pub copies_forward : start.cpu.registers.flags.df ≡ false
-  -- So neither side can go on past the return.
-  pub is_outermost : site.callers ≡ []
-  pub returns_to_trap :
-      return_address (core_of (x86_chip x86.machine) start.cpu)
-      ≡ linked.address (Symbol.Runtime Runtime.Overflow) + 2
-  pub can_step : CanStep x86
-  pub has_no_atomics :
-      HasNoAtomics x86 (range (linked.address (Symbol.Function input.id)) (length code.bytes))

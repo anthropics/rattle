@@ -1,35 +1,35 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//bazel:rules.bzl", "rattle_test")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "drafts_tests",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:front_logic",
-    deps = [
+
+
         "//compiler/antt",
         "//compiler/lemmas/goals:goal_lemmas",
         "//compiler/proving/drafts",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "drafts_tests_test",
-    tags = ["manual"],
-    size = "small",
-    crate = ":drafts_tests.tests",
-)
-
-rattle_test(
-    name = "drafts_tests_run",
     args = ["600"],
     cc_deps = [],
     const_eval = True,
+    const_eval = True,
     crate = ":drafts_tests",
+    crate = ":drafts_tests.tests",
+    deps = [
+    logic = "//compiler:front_logic",
+    name = "drafts_tests",
+    name = "drafts_tests_run",
+    name = "drafts_tests_test",
     proved = False,
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//bazel:rules.bzl", "rattle_test")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+rattle_test(
+theorem_test(

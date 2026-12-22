@@ -1,8 +1,24 @@
+
+  disabled ← MsrSwitch.anyApplies MsrSwitch.transactionsAbort
+  elided ← showsIf Choice.lockElided (CpuModel-has (← cpu) Feature.hle)
+  jump (Size32Up-wrap (Regs-addressWidth r) (r.rip + offset))
+  r ← regs
+  setOnlyFlag Flag.zf (! elided)
+  stuckUnless (disabled || CpuModel-has (← cpu) Feature.rtmAlwaysAborts)
+  whenShown Choice.xbeginResetsTracker (setTracker Tracker.idle)
+  writeGpr Size.b32 Gpr.rax (0 # 32)
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
+-- SPDX-License-Identifier: Apache-2.0
 -- Transactions. No modelled state has an RTM transaction. A lock that HLE elides shows only in
 -- XTEST.
+run (xabort _) = pure tt
+run (xbegin offset) = do
+run xend = gp
+run xresldtrk = pure tt
+run xsusldtrk = pure tt
+run xtest = do
+unfoldable pub run : TsxInstr → Sem Unit
 use X86.Base.Address.{Size32Up-wrap}
 use X86.Base.Size.{Size}
 use X86.Config.Choice.{Choice}
@@ -20,21 +36,5 @@ use X86.State.Cet.{Tracker}
 use X86.State.Control.{Flag}
 use X86.State.Mode.{Regs-addressWidth}
 use X86.State.Regs.{Gpr}
-use X86.Syntax.System.{TsxInstr}
 use X86.Syntax.System.TsxInstr.{xabort, xbegin, xend, xresldtrk, xsusldtrk, xtest}
-
-unfoldable pub run : TsxInstr → Sem Unit
-run (xbegin offset) = do
-  r ← regs
-  disabled ← MsrSwitch.anyApplies MsrSwitch.transactionsAbort
-  stuckUnless (disabled || CpuModel-has (← cpu) Feature.rtmAlwaysAborts)
-  jump (Size32Up-wrap (Regs-addressWidth r) (r.rip + offset))
-  writeGpr Size.b32 Gpr.rax (0 # 32)
-  whenShown Choice.xbeginResetsTracker (setTracker Tracker.idle)
-run (xabort _) = pure tt
-run xsusldtrk = pure tt
-run xresldtrk = pure tt
-run xend = gp
-run xtest = do
-  elided ← showsIf Choice.lockElided (CpuModel-has (← cpu) Feature.hle)
-  setOnlyFlag Flag.zf (! elided)
+use X86.Syntax.System.{TsxInstr}

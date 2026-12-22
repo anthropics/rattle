@@ -1,94 +1,94 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        ensures { gives self.old other self.new };
+        ensures { gives self.old other self.new };
+        ensures { gives self.old other self.new };
+        ensures { gives self.old other self.new };
+        ensures { gives self.old other self.new };
+        ensures { gives self.old other self.new };
+        ensures { gives self.old other self.new };
+        ensures { gives self.old other self.new };
+        ensures { gives self.old other self.new };
+        ensures { gives self.old other self.new };
+    fn add_assign(&mut self, other: Other)
+    fn bitand_assign(&mut self, other: Other)
+    fn bitor_assign(&mut self, other: Other)
+    fn bitxor_assign(&mut self, other: Other)
+    fn div_assign(&mut self, other: Other)
+    fn mul_assign(&mut self, other: Other)
+    fn rem_assign(&mut self, other: Other)
+    fn shl_assign(&mut self, other: Other)
+    fn shr_assign(&mut self, other: Other)
+    fn sub_assign(&mut self, other: Other)
+    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
+    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
+    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
+    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
+    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
+    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
+    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
+    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
+    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
+    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
+#[default_in_dyn]
+#[default_in_dyn]
+#[default_in_dyn]
+#[default_in_dyn]
+#[default_in_dyn]
+#[default_in_dyn]
+#[default_in_dyn]
+#[default_in_dyn]
+#[default_in_dyn]
+#[default_in_dyn]
+#[lang = "add_assign"]
+#[lang = "bit_and_assign"]
+#[lang = "bit_or_assign"]
+#[lang = "bit_xor_assign"]
+#[lang = "div_assign"]
+#[lang = "mul_assign"]
+#[lang = "rem_assign"]
+#[lang = "shl_assign"]
+#[lang = "shr_assign"]
+#[lang = "sub_assign"]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! `a += b` and the like.
-
-#[lang = "add_assign"]
-#[default_in_dyn]
 pub trait AddAssign<Other = Self> {
-    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
-
-    fn add_assign(&mut self, other: Other)
-        ensures { gives self.old other self.new };
-}
-
-#[lang = "sub_assign"]
-#[default_in_dyn]
-pub trait SubAssign<Other = Self> {
-    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
-
-    fn sub_assign(&mut self, other: Other)
-        ensures { gives self.old other self.new };
-}
-
-#[lang = "mul_assign"]
-#[default_in_dyn]
-pub trait MulAssign<Other = Self> {
-    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
-
-    fn mul_assign(&mut self, other: Other)
-        ensures { gives self.old other self.new };
-}
-
-#[lang = "div_assign"]
-#[default_in_dyn]
-pub trait DivAssign<Other = Self> {
-    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
-
-    fn div_assign(&mut self, other: Other)
-        ensures { gives self.old other self.new };
-}
-
-#[lang = "rem_assign"]
-#[default_in_dyn]
-pub trait RemAssign<Other = Self> {
-    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
-
-    fn rem_assign(&mut self, other: Other)
-        ensures { gives self.old other self.new };
-}
-
-#[lang = "bit_and_assign"]
-#[default_in_dyn]
 pub trait BitAndAssign<Other = Self> {
-    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
-
-    fn bitand_assign(&mut self, other: Other)
-        ensures { gives self.old other self.new };
-}
-
-#[lang = "bit_or_assign"]
-#[default_in_dyn]
 pub trait BitOrAssign<Other = Self> {
-    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
-
-    fn bitor_assign(&mut self, other: Other)
-        ensures { gives self.old other self.new };
-}
-
-#[lang = "bit_xor_assign"]
-#[default_in_dyn]
 pub trait BitXorAssign<Other = Self> {
-    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
-
-    fn bitxor_assign(&mut self, other: Other)
-        ensures { gives self.old other self.new };
-}
-
-#[lang = "shl_assign"]
-#[default_in_dyn]
+pub trait DivAssign<Other = Self> {
+pub trait MulAssign<Other = Self> {
+pub trait RemAssign<Other = Self> {
 pub trait ShlAssign<Other = Self> {
-    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
-
-    fn shl_assign(&mut self, other: Other)
-        ensures { gives self.old other self.new };
-}
-
-#[lang = "shr_assign"]
-#[default_in_dyn]
 pub trait ShrAssign<Other = Self> {
-    ghost gives: { Self → Other → (after : Self) → Type 0 } = { λ _ _ _. ⊤ };
-
-    fn shr_assign(&mut self, other: Other)
-        ensures { gives self.old other self.new };
+pub trait SubAssign<Other = Self> {
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

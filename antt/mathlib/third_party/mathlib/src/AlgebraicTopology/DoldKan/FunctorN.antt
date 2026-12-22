@@ -1,234 +1,234 @@
--- Copyright (c) 2022 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # Construction of functors N for the Dold-Kan correspondence
---
--- In this file, we construct functors
--- `N₁ : SimplicialObject C ⥤ Idempotents.Karoubi (ChainComplex C ℕ)` and `N₂ : Idempotents.Karoubi
--- (SimplicialObject C) ⥤ Idempotents.Karoubi (ChainComplex C ℕ)` for any preadditive category `C`.
--- (The indices of these functors are the number of occurrences of `Idempotents.Karoubi` at the
--- source or the target.)
---
--- In the case `C` is additive, the functor `N₂` shall be the functor of the equivalence
--- `Preadditive.DoldKan.equivalence` defined in
--- `mathlib.AlgebraicTopology.DoldKan.EquivalenceAdditive`.
---
--- In the case the category `C` is pseudoabelian, the composition of `N₁` with the inverse of the
--- equivalence `ChainComplex C ℕ ⥤ Idempotents.Karoubi (ChainComplex C ℕ)` will be the functor
--- `Idempotents.DoldKan.N` of the equivalence of categories
--- `Idempotents.DoldKan.equivalence : SimplicialObject C ≌ ChainComplex C ℕ`
--- defined in `mathlib.AlgebraicTopology.DoldKan.EquivalencePseudoabelian`.
---
--- When the category `C` is abelian, a relation between `N₁` and the normalized Moore complex
--- functor shall be obtained in `mathlib.AlgebraicTopology.DoldKan.Normalized`.
---
--- (See `mathlib.AlgebraicTopology.DoldKan.Equivalence` for the general strategy of proof of the
--- Dold-Kan equivalence.)
 
-use mathlib.Algebra.Homology.ComplexShape.ComplexShape
-from mathlib.Algebra.Homology.HomologicalComplex use
-    ChainComplex, ChainComplexᶜ, HomologicalComplexᶜ
-use mathlib.Algebra.Homology.HomologicalComplex.ChainComplex
-use mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex
-use mathlib.AlgebraicTopology.AlternatingFaceMapComplex.AlternatingFaceMapComplex
-from mathlib.AlgebraicTopology.SimplexCategory.Defs use
-    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
-from mathlib.AlgebraicTopology.SimplicialObject.Basic use SimplicialObject, SimplicialObjectᶜ
-from mathlib.Base.Codes use ℕ_coded
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Idempotents.Karoubi use
-    Idempotents-Karoubi-category, Idempotents-Karoubi-coded, Karoubiᶜ
-use mathlib.CategoryTheory.NatIso.Iso
-from mathlib.Instances.Parts.Limits use add_monoids, additive_categories, categories, encodings
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                      p_infty₁ (AlternatingFaceMapComplex.map f);
+                      ⦃catC = (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ)).to_category_struct⦄
+                    idem' = in_eq p_infty_idem;
+                    p = p_infty 𝒞;
+                    X = AlternatingFaceMapComplex.obj Z;
+                    ◌≫◌ {C = ChainComplex 𝒞 ℕ}
+                  idem' = in_eq (p_infty_idem ⦃𝒞 = 𝒞⦄ {X = Y});
+                  idem' = in_eq p_infty_idem;
+                  idem' = in_eq p_infty_idem;
+                  p = p_infty 𝒞 {X = Y};
+                  p = p_infty 𝒞;
+                  p = p_infty 𝒞;
+                  X = AlternatingFaceMapComplex.obj Y;
+                  X = AlternatingFaceMapComplex.obj Y;
+                  X = AlternatingFaceMapComplex.obj Y;
+                  }}
+                  ⟶⟨ Karoubiᶜ (ChainComplexᶜ 𝒞 ℕ) ⟩ record {
+                (record { f = p_infty 𝒞 ≫ AlternatingFaceMapComplex.map g; comm' = N₁-comm g })
+                comm' = N₁-comm {ℓ, κ} f;
+                f =
+                idem' = in_eq (p_infty_idem ⦃𝒞 = 𝒞⦄ {X = X});
+                idem' = in_eq p_infty_idem;
+                p = p_infty 𝒞;
+                p = p_infty₁;
+                X = AlternatingFaceMapComplex.obj X;
+                X = AlternatingFaceMapComplex.obj X;
+                {F = record {
+                }
+                }}
+                }}
+                ⟶⟨ Karoubiᶜ (ChainComplexᶜ 𝒞 ℕ) ⟩ record {
+                ⟶⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ)) ⟩ record {
+              (record {
+              (record { f = p_infty 𝒞 ≫ AlternatingFaceMapComplex.map f; comm' = N₁-comm f })
+              {F = record {
+              {F = record {
+              }
+              }
+              });
+            (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))).obj
+            (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ 𝒞) (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ)))
+            Category.assoc _ _ _
+            idem' = in_eq p_infty_idem;
+            let p_infty₁ = p_infty 𝒞 {X = X} in
+            p = p_infty 𝒞;
+            X = AlternatingFaceMapComplex.obj X;
+            λ _. unfold CategoryStruct-comp CategoryStruct-id in simp Category.comp-id))
+            ⇑
+            ∙ ap (◌≫◌ _) (p_infty-f_naturality_assoc n f _)
+            ∙ p_infty-f_idem_assoc {X = X} n _)))
+            ≡ ChainComplex.of-d (λ n. P.X.obj (⦋ n ⦌ ᵒᵖ₀)) (AlternatingFaceMapComplex.obj_d P.X) i j
+            ≫ ⇑
+          (Idempotents.functor_extension₁_comp_whiskering_left_to_karoubi_iso
+          (N₁ 𝒞)
+          (N₁ 𝒞)
+          (⇓ ((⇓ (to_karoubi_comp_n₂_iso_n₁ 𝒞).hom).app X)).f
+          (⇓ ((⇓ (to_karoubi_comp_n₂_iso_n₁ 𝒞).inv).app X)).f ≡ p_infty 𝒞
+          comm' = N₁-comm (f ≫ g);
+          comm' = N₁-comm (𝟙ᶠ X);
+          f = p_infty 𝒞 ≫ (AlternatingFaceMapComplex.map (f ≫ g));
+          f = p_infty 𝒞 ≫ AlternatingFaceMapComplex.map (𝟙ᶠ X);
+          HomologicalComplex.hom_ext _ _
+          HomologicalComplex.hom_ext _ _ λ n. sym (
+          idem' = in_eq (p_infty_idem ⦃𝒞 = 𝒞⦄ {X = X});
+          Idempotents.functor_extension₁_comp_whiskering_left_to_karoubi_iso
+          Idempotents.functor_extension₁_comp_whiskering_left_to_karoubi_iso
+          p = p_infty 𝒞 {X = X};
+          p_infty-f_naturality {C = C}, p_infty-f_idem_assoc {C = C} {X = X}))
+          X = AlternatingFaceMapComplex.obj X;
+          })
+          → ((N₂ 𝒞).obj P).X.d i j
+          → (⇓ ((N₂ 𝒞).obj P).p).f i ≡ (⇓ (p_infty 𝒞 {X = P.X})).f i ≫ (⇓ P.p).app (⦋ i ⦌ ᵒᵖ₀)
+          → (⇓ (N₁ 𝒞 $₁ f)).f ≡ p_infty 𝒞 ≫ AlternatingFaceMapComplex.map f
+          ≐ p_infty {ℓ, κ} 𝒞 ≫ AlternatingFaceMapComplex.map f
+          ≐ ⇑
+          ≐ 𝟙⟨ Karoubiᶜ (ChainComplexᶜ 𝒞 ℕ) ⟩ (record {
+          ≡ p_infty 𝒞 {X = ((Idempotents.to_karoubi (SimplicialObjectᶜ 𝒞)).obj X).X}
+        (f : X ⟶⟨ Karoubiᶜ (SimplicialObjectᶜ 𝒞) ⟩ Y) (i : ℕ)
+        (Idempotents.functor_extension₁ (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ 𝒞)
+        (P : Idempotents.Karoubi (SimplicialObjectᶜ 𝒞)) where
+        HomologicalComplex.hom_ext _ _ λ n. simp (Category.assoc ⦃i = 𝒞⦄,
+        in_eq (Idempotents.Karoubi.hom_ext_iff.1 (
+        Iso.app
+        map = λ X Y f.
+        map_comp' = N₁-map-comp;
+        map_id' = N₁-map-id;
+        obj = λ X. record {
+        unfold CategoryStruct-comp in
+        {X Y : Idempotents.Karoubi (SimplicialObjectᶜ 𝒞)}
+        })
+        })
+        };
+        → (⇓ (⇓ (N₂ 𝒞 $₁ f)).f).f i ≡ (⇓ (p_infty 𝒞 {X = X.X})).f i ≫ (⇓ (⇓ f).f).app (⦋ i ⦌ ᵒᵖ₀)
+        → Idempotents.to_karoubi (SimplicialObjectᶜ 𝒞) ⋙ N₂ 𝒞 ≅ᶠ N₁ 𝒞
+        → Karoubiᶜ (SimplicialObjectᶜ 𝒞) ⥤ Karoubiᶜ (ChainComplexᶜ 𝒞 ℕ)
+        → p_infty {ℓ, κ} 𝒞 ≫ (p_infty {ℓ, κ} 𝒞 ≫ AlternatingFaceMapComplex.map f) ≫ p_infty {ℓ, κ} 𝒞
+        → ⇑ (record {
+        → ⇑ (record {
+        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+      functor_extension₁_comp_whiskering_left_to_karoubi_iso
+      let instance i𝒞 = 𝒞 in
+      N₁-map-f f = refl
+      N₁-obj-p X = refl
+      N₁-obj-X X = refl
+      N₂-obj-p-f i = refl
+      N₂-obj-X-d i j = refl
+      N₂-obj-X-X n = refl
+      p_infty, p_infty-f_idem_assoc, p_infty-f_naturality, p_infty-f_naturality_assoc, p_infty_idem
+      pub N₁-map-f : {X Y : SimplicialObject 𝒞} (f : X ⟹ Y)
+      pub N₁-obj-p : (X : SimplicialObject 𝒞) → ((N₁ 𝒞).obj X).p ≡ p_infty 𝒞
+      pub N₁-obj-X : (X : SimplicialObject 𝒞) → ((N₁ 𝒞).obj X).X ≡ AlternatingFaceMapComplex.obj X
+      pub N₂-obj-p-f : (i : ℕ)
+      pub N₂-obj-X-d : (i j : ℕ)
+      pub N₂-obj-X-X : (n : ℕ) → ((N₂ 𝒞).obj P).X.X n ≡ P.X.obj (⦋ n ⦌ ᵒᵖ₀)
+      pub to_karoubi_comp_n₂_iso_n₁-hom-app :
+      pub to_karoubi_comp_n₂_iso_n₁-inv-app :
+      record {
+      to_karoubi_comp_n₂_iso_n₁-hom-app = refl
+      to_karoubi_comp_n₂_iso_n₁-inv-app = refl
+      unfolding AlternatingFaceMapComplex.map CategoryStruct-comp HomologicalComplex.comp
+      unfolding to_karoubi_comp_n₂_iso_n₁
+      unfolding to_karoubi_comp_n₂_iso_n₁
+      }
+      → (SimplicialObjectᶜ 𝒞) ⥤ Karoubiᶜ (ChainComplexᶜ 𝒞 ℕ)
+    -- The canonical isomorphism `Idempotents.to_karoubi (SimplicialObject C) ⋙ N₂ ≅ N₁`.
+    -- The extension of `N₁` to the Karoubi envelope of `SimplicialObject C`.
+    abbrev pub N₂ {κ} : (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
     AddCancelCommMonoid-to_add_cancel_monoid, AddRightCancelSemigroup-to_add_semigroup,
     AddRightCancelSemigroup-to_is_right_cancel_add, AddSemigroup-to_add, Nat-add_cancel_comm_monoid,
+    Category, CategoryStruct-comp, CategoryStruct-id, Preadditive, 𝟙ᶠ, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌≅ᶠ◌, ◌≫◌,
+    ChainComplex, ChainComplexᶜ, HomologicalComplexᶜ
+    DoldKan.N₂-obj-p-f, DoldKan.to_karoubi_comp_n₂_iso_n₁-inv-app)
+    Idempotents-Karoubi-category, Idempotents-Karoubi-coded, Karoubiᶜ
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (X : SimplicialObject 𝒞) where
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
     Nat-has_one
+    N₁-comm {X} f = in_eq (
+    N₁-map-comp X Y Z f g =
+    N₁-map-id X = in_eq (Idempotents.Karoubi.hom_ext_iff.1 (
+    N₂ 𝒞 =
+    N₂-map-f-f f i = refl
+    pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents.Karoubi use hom_ext_iff
+    pub N₁-comm : {X Y : SimplicialObject 𝒞} (f : X ⟹ Y)
+    pub N₁-map-comp : (X Y Z : SimplicialObject 𝒞) (f : X ⟹ Y) (g : Y ⟹ Z)
+    pub N₁-map-id : (X : SimplicialObject 𝒞)
+    pub N₂-map-f-f {κ} :
+    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category, ⦋◌⦌
+    to_karoubi_comp_n₂_iso_n₁ 𝒞 =
+    unfoldable pub to_karoubi_comp_n₂_iso_n₁ {κ} : (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
+    unfolding AlternatingFaceMapComplex.map CategoryStruct-comp HomologicalComplex.comp
+    unfolding AlternatingFaceMapComplex.map CategoryStruct-comp HomologicalComplex.comp
+    unfolding AlternatingFaceMapComplex.map HomologicalComplex.comp
+    unfolding AlternatingFaceMapComplex.map HomologicalComplex.comp
+    ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+  -- direct factor of `AlternatingFaceMapComplex.obj X` defined by `DoldKan.p_infty`.
+  -- The functor `SimplicialObject C ⥤ Karoubi (ChainComplex C ℕ)` which maps `X` to the formal
+  abbrev pub N₁ {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  N₁ {C} ⦃cC⦄ 𝒞 ⦃paC⦄ =
+  pub from mathlib.AlgebraicTopology.DoldKan.PInfty.DoldKan use
+  pub from mathlib.CategoryTheory.Idempotents.FunctorExtension.Idempotents use functor_extension₁
+  pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents use Karoubi, to_karoubi
+  pub mod Karoubi where
+  unfoldable pub from mathlib.CategoryTheory.Idempotents.FunctorExtension.Idempotents use
+--
+--
+--
+--
+--
+--
+-- # Construction of functors N for the Dold-Kan correspondence
+-- (See `mathlib.AlgebraicTopology.DoldKan.Equivalence` for the general strategy of proof of the
+-- (SimplicialObject C) ⥤ Idempotents.Karoubi (ChainComplex C ℕ)` for any preadditive category `C`.
+-- (The indices of these functors are the number of occurrences of `Idempotents.Karoubi` at the
+-- `Idempotents.DoldKan.equivalence : SimplicialObject C ≌ ChainComplex C ℕ`
+-- `Idempotents.DoldKan.N` of the equivalence of categories
+-- `mathlib.AlgebraicTopology.DoldKan.EquivalenceAdditive`.
+-- `N₁ : SimplicialObject C ⥤ Idempotents.Karoubi (ChainComplex C ℕ)` and `N₂ : Idempotents.Karoubi
+-- `Preadditive.DoldKan.equivalence` defined in
+-- Authors: Joël Riou
+-- Copyright (c) 2022 Joël Riou. All rights reserved.
+-- defined in `mathlib.AlgebraicTopology.DoldKan.EquivalencePseudoabelian`.
+-- Dold-Kan equivalence.)
+-- equivalence `ChainComplex C ℕ ⥤ Idempotents.Karoubi (ChainComplex C ℕ)` will be the functor
+-- functor shall be obtained in `mathlib.AlgebraicTopology.DoldKan.Normalized`.
+-- In the case `C` is additive, the functor `N₂` shall be the functor of the equivalence
+-- In the case the category `C` is pseudoabelian, the composition of `N₁` with the inverse of the
+-- In this file, we construct functors
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- source or the target.)
+-- When the category `C` is abelian, a relation between `N₁` and the normalized Moore complex
+-- ── rulesets
+from mathlib.Algebra.Homology.HomologicalComplex use
+from mathlib.AlgebraicTopology.SimplexCategory.Defs use
+from mathlib.AlgebraicTopology.SimplicialObject.Basic use SimplicialObject, SimplicialObjectᶜ
+from mathlib.Base.Codes use ℕ_coded
+from mathlib.CategoryTheory.Idempotents.Karoubi use
+from mathlib.Instances.Parts.Limits use add_monoids, additive_categories, categories, encodings
+from mathlib.Prelude.Algebra use
 from mathlib.Prelude.Base use Coded, ap, in_eq, refl, sym, ℕ, ⇑, ⇓, ◌∙◌, ◌≐◌, ◌≡◌
 from mathlib.Prelude.Basic use Nat-decidable_eq, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, Preadditive, 𝟙ᶠ, ⌜◌⌝ₛ, ◌$₁◌, ◌ᵒᵖᶜ, ◌≅ᶠ◌, ◌≫◌,
-    ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
-pub mod DoldKan where
-  pub from mathlib.AlgebraicTopology.DoldKan.PInfty.DoldKan use
-      p_infty, p_infty-f_idem_assoc, p_infty-f_naturality, p_infty-f_naturality_assoc, p_infty_idem
-
 mod Idempotents where
-  pub from mathlib.CategoryTheory.Idempotents.FunctorExtension.Idempotents use functor_extension₁
-  pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents use Karoubi, to_karoubi
-  unfoldable pub from mathlib.CategoryTheory.Idempotents.FunctorExtension.Idempotents use
-      functor_extension₁_comp_whiskering_left_to_karoubi_iso
-
-  pub mod Karoubi where
-    pub from mathlib.CategoryTheory.Idempotents.Karoubi.Idempotents.Karoubi use hom_ext_iff
-
 pub mod DoldKan where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-    pub N₁-comm : {X Y : SimplicialObject 𝒞} (f : X ⟹ Y)
-        → p_infty {ℓ, κ} 𝒞 ≫ (p_infty {ℓ, κ} 𝒞 ≫ AlternatingFaceMapComplex.map f) ≫ p_infty {ℓ, κ} 𝒞
-          ≐ p_infty {ℓ, κ} 𝒞 ≫ AlternatingFaceMapComplex.map f
-    unfolding AlternatingFaceMapComplex.map CategoryStruct-comp HomologicalComplex.comp
-    N₁-comm {X} f = in_eq (
-        HomologicalComplex.hom_ext _ _ λ n. simp (Category.assoc ⦃i = 𝒞⦄,
-          p_infty-f_naturality {C = C}, p_infty-f_idem_assoc {C = C} {X = X}))
-
-    pub N₁-map-id : (X : SimplicialObject 𝒞)
-        → ⇑ (record {
-          f = p_infty 𝒞 ≫ AlternatingFaceMapComplex.map (𝟙ᶠ X);
-          comm' = N₁-comm (𝟙ᶠ X);
-        })
-          ≐ 𝟙⟨ Karoubiᶜ (ChainComplexᶜ 𝒞 ℕ) ⟩ (record {
-            X = AlternatingFaceMapComplex.obj X;
-            p = p_infty 𝒞;
-            idem' = in_eq p_infty_idem;
-          })
-    unfolding AlternatingFaceMapComplex.map HomologicalComplex.comp
-    N₁-map-id X = in_eq (Idempotents.Karoubi.hom_ext_iff.1 (
-          HomologicalComplex.hom_ext _ _
-            λ _. unfold CategoryStruct-comp CategoryStruct-id in simp Category.comp-id))
-
-    pub N₁-map-comp : (X Y Z : SimplicialObject 𝒞) (f : X ⟹ Y) (g : Y ⟹ Z)
-        → ⇑ (record {
-          f = p_infty 𝒞 ≫ (AlternatingFaceMapComplex.map (f ≫ g));
-          comm' = N₁-comm (f ≫ g);
-        })
-          ≐ ⇑
-              {F = record {
-                X = AlternatingFaceMapComplex.obj X;
-                p = p_infty 𝒞;
-                idem' = in_eq p_infty_idem;
-              }
-                ⟶⟨ Karoubiᶜ (ChainComplexᶜ 𝒞 ℕ) ⟩ record {
-                  X = AlternatingFaceMapComplex.obj Y;
-                  p = p_infty 𝒞;
-                  idem' = in_eq p_infty_idem;
-                }}
-              (record { f = p_infty 𝒞 ≫ AlternatingFaceMapComplex.map f; comm' = N₁-comm f })
-            ≫ ⇑
-                {F = record {
-                  X = AlternatingFaceMapComplex.obj Y;
-                  p = p_infty 𝒞;
-                  idem' = in_eq p_infty_idem;
-                }
-                  ⟶⟨ Karoubiᶜ (ChainComplexᶜ 𝒞 ℕ) ⟩ record {
-                    X = AlternatingFaceMapComplex.obj Z;
-                    p = p_infty 𝒞;
-                    idem' = in_eq p_infty_idem;
-                  }}
-                (record { f = p_infty 𝒞 ≫ AlternatingFaceMapComplex.map g; comm' = N₁-comm g })
-    unfolding AlternatingFaceMapComplex.map HomologicalComplex.comp
-    N₁-map-comp X Y Z f g =
-        unfold CategoryStruct-comp in
-        in_eq (Idempotents.Karoubi.hom_ext_iff.1 (
-          HomologicalComplex.hom_ext _ _ λ n. sym (
-            Category.assoc _ _ _
-            ∙ ap (◌≫◌ _) (p_infty-f_naturality_assoc n f _)
-            ∙ p_infty-f_idem_assoc {X = X} n _)))
-
-  -- The functor `SimplicialObject C ⥤ Karoubi (ChainComplex C ℕ)` which maps `X` to the formal
-  -- direct factor of `AlternatingFaceMapComplex.obj X` defined by `DoldKan.p_infty`.
-  abbrev pub N₁ {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
-      → (SimplicialObjectᶜ 𝒞) ⥤ Karoubiᶜ (ChainComplexᶜ 𝒞 ℕ)
-  N₁ {C} ⦃cC⦄ 𝒞 ⦃paC⦄ =
-      let instance i𝒞 = 𝒞 in
-      record {
-        obj = λ X. record {
-          X = AlternatingFaceMapComplex.obj X;
-          p = p_infty 𝒞 {X = X};
-          idem' = in_eq (p_infty_idem ⦃𝒞 = 𝒞⦄ {X = X});
-        };
-        map = λ X Y f.
-            let p_infty₁ = p_infty 𝒞 {X = X} in
-            ⇑
-              {F = record {
-                X = AlternatingFaceMapComplex.obj X;
-                p = p_infty₁;
-                idem' = in_eq (p_infty_idem ⦃𝒞 = 𝒞⦄ {X = X});
-              }
-                ⟶⟨ Karoubiᶜ (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ)) ⟩ record {
-                  X = AlternatingFaceMapComplex.obj Y;
-                  p = p_infty 𝒞 {X = Y};
-                  idem' = in_eq (p_infty_idem ⦃𝒞 = 𝒞⦄ {X = Y});
-                }}
-              (record {
-                f =
-                    ◌≫◌ {C = ChainComplex 𝒞 ℕ}
-                      ⦃catC = (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ)).to_category_struct⦄
-                      p_infty₁ (AlternatingFaceMapComplex.map f);
-                comm' = N₁-comm {ℓ, κ} f;
-              });
-        map_id' = N₁-map-id;
-        map_comp' = N₁-map-comp;
-      }
-
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ where
-      pub N₁-map-f : {X Y : SimplicialObject 𝒞} (f : X ⟹ Y)
-          → (⇓ (N₁ 𝒞 $₁ f)).f ≡ p_infty 𝒞 ≫ AlternatingFaceMapComplex.map f
-      N₁-map-f f = refl
-
-      pub N₁-obj-p : (X : SimplicialObject 𝒞) → ((N₁ 𝒞).obj X).p ≡ p_infty 𝒞
-      N₁-obj-p X = refl
-
-      pub N₁-obj-X : (X : SimplicialObject 𝒞) → ((N₁ 𝒞).obj X).X ≡ AlternatingFaceMapComplex.obj X
-      N₁-obj-X X = refl
-
-    -- The extension of `N₁` to the Karoubi envelope of `SimplicialObject C`.
-    abbrev pub N₂ {κ} : (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
-        → Karoubiᶜ (SimplicialObjectᶜ 𝒞) ⥤ Karoubiᶜ (ChainComplexᶜ 𝒞 ℕ)
-    N₂ 𝒞 =
-        (Idempotents.functor_extension₁ (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ 𝒞)
-            (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ))).obj
-          (N₁ 𝒞)
-
-    pub N₂-map-f-f {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-        {X Y : Idempotents.Karoubi (SimplicialObjectᶜ 𝒞)}
-        (f : X ⟶⟨ Karoubiᶜ (SimplicialObjectᶜ 𝒞) ⟩ Y) (i : ℕ)
-        → (⇓ (⇓ (N₂ 𝒞 $₁ f)).f).f i ≡ (⇓ (p_infty 𝒞 {X = X.X})).f i ≫ (⇓ (⇓ f).f).app (⦋ i ⦌ ᵒᵖ₀)
-    unfolding AlternatingFaceMapComplex.map CategoryStruct-comp HomologicalComplex.comp
-    N₂-map-f-f f i = refl
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄
-        (P : Idempotents.Karoubi (SimplicialObjectᶜ 𝒞)) where
-      pub N₂-obj-X-X : (n : ℕ) → ((N₂ 𝒞).obj P).X.X n ≡ P.X.obj (⦋ n ⦌ ᵒᵖ₀)
-      N₂-obj-X-X n = refl
-
-      pub N₂-obj-X-d : (i j : ℕ)
-          → ((N₂ 𝒞).obj P).X.d i j
-            ≡ ChainComplex.of-d (λ n. P.X.obj (⦋ n ⦌ ᵒᵖ₀)) (AlternatingFaceMapComplex.obj_d P.X) i j
-      N₂-obj-X-d i j = refl
-
-      pub N₂-obj-p-f : (i : ℕ)
-          → (⇓ ((N₂ 𝒞).obj P).p).f i ≡ (⇓ (p_infty 𝒞 {X = P.X})).f i ≫ (⇓ P.p).app (⦋ i ⦌ ᵒᵖ₀)
-      unfolding AlternatingFaceMapComplex.map CategoryStruct-comp HomologicalComplex.comp
-      N₂-obj-p-f i = refl
-
-    -- The canonical isomorphism `Idempotents.to_karoubi (SimplicialObject C) ⋙ N₂ ≅ N₁`.
-    unfoldable pub to_karoubi_comp_n₂_iso_n₁ {κ} : (𝒞 : Category {ℓ, κ} C) ⦃paC : Preadditive 𝒞⦄
-        → Idempotents.to_karoubi (SimplicialObjectᶜ 𝒞) ⋙ N₂ 𝒞 ≅ᶠ N₁ 𝒞
-    to_karoubi_comp_n₂_iso_n₁ 𝒞 =
-        Iso.app
-          (Idempotents.functor_extension₁_comp_whiskering_left_to_karoubi_iso
-            (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ 𝒞) (HomologicalComplexᶜ 𝒞 (ComplexShape.down ℕ)))
-          (N₁ 𝒞)
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃paC : Preadditive 𝒞⦄ (X : SimplicialObject 𝒞) where
-      pub to_karoubi_comp_n₂_iso_n₁-hom-app :
-          (⇓ ((⇓ (to_karoubi_comp_n₂_iso_n₁ 𝒞).hom).app X)).f
-          ≡ p_infty 𝒞 {X = ((Idempotents.to_karoubi (SimplicialObjectᶜ 𝒞)).obj X).X}
-      unfolding to_karoubi_comp_n₂_iso_n₁
-          Idempotents.functor_extension₁_comp_whiskering_left_to_karoubi_iso
-      to_karoubi_comp_n₂_iso_n₁-hom-app = refl
-
-      pub to_karoubi_comp_n₂_iso_n₁-inv-app :
-          (⇓ ((⇓ (to_karoubi_comp_n₂_iso_n₁ 𝒞).inv).app X)).f ≡ p_infty 𝒞
-      unfolding to_karoubi_comp_n₂_iso_n₁
-          Idempotents.functor_extension₁_comp_whiskering_left_to_karoubi_iso
-      to_karoubi_comp_n₂_iso_n₁-inv-app = refl
-
--- ── rulesets
+pub mod DoldKan where
 pub ruleset simps = (DoldKan.to_karoubi_comp_n₂_iso_n₁-hom-app, DoldKan.N₂-map-f-f,
-    DoldKan.N₂-obj-p-f, DoldKan.to_karoubi_comp_n₂_iso_n₁-inv-app)
+use mathlib.Algebra.Homology.ComplexShape.ComplexShape
+use mathlib.Algebra.Homology.HomologicalComplex.ChainComplex
+use mathlib.Algebra.Homology.HomologicalComplex.HomologicalComplex
+use mathlib.AlgebraicTopology.AlternatingFaceMapComplex.AlternatingFaceMapComplex
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.NatIso.Iso

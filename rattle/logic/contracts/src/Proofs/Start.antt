@@ -1,8 +1,114 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+                (there_is (supply S.notes.table (value_is nil)) 2))
+            "invariants", "laws", "predicates" ]
+            (mono (there_is (supply S.cells nil) 1) (there_is S.algebras.unused 0))
+            all_unused _ _
+            all_unused _ _
+            next_name S.notes.table (value_is nil) 1
+            whole_world_starts
+            ⨾ mono (halve _ _ _ _ ⨾ mono (tracks_value 0 nil) (tracks_value 0 nil)) itself)
+            ⨾ mono (halve _ _ _ _ ⨾ mono (tracks_value 1 nil) (tracks_value 1 nil))
+            ⨾ mono itself (there_is (supply S.phases (closed no_accesses)) 1))
+            ⨾ next_name S.notes.table (value_is nil) 0
+            ⨾ next_name S.phases (closed no_accesses) 0
+        (fun_ext {f = λ _. true} {g = leb 0} λ i. grind)
+        exact [ "world", "both", "home" ] itself
+        from [ "ledger", "algebras", "atoms", "notes", "cells", "phases", "loans", "fractions",
+        have [ "atoms" ] [ "atoms" ] (all_unused _ _ ⨾ there_is (supply S.lifetimes.atoms true) 0)
+        have [ "atoms", "notes", "cells", "phases", "ledger" ] [ "names" ] itself
+        have [ "cells" ] [ "home", "cells" ] (all_unused _ _ ⨾ next_name S.cells nil 0)
+        have [ "cells", "algebras" ] [ "cells" ]
+        have [ "first", "second" ] [ "both" ] itself
+        have [ "names", "loans", "fractions", "invariants", "laws", "step" ] [ "world" ]
+        have [ "notes" ] [ "first", "notes" ] (
+        have [ "notes" ] [ "second", "notes" ] (
+        have [ "notes", "predicates" ] [ "notes" ] (mono itself (there_is S.predicates.unused 0))
+        have [ "phases" ] [ "step", "phases" ] (
+      along (λ (f : ℕ → Bool). T.owns λ i _ _. cond (f i) (some (whole, blank)) none)
+      Available all_wanted
+      comm _ _
+      fresh_ghosts ∗ ledger ⊢ whole_world ∗ (first_name ∗ second_name) ∗ ghost_variable 0 whole nil
+      Possible (machine_fresh S.machine ∗ fresh_ghosts ⦃S = S⦄)
+      S.algebras.unused 0
+      → (interface : Interface) (mark : Name → Mark) → IsMarked interface mark
+      → (program : Program) → IsValidTarget program.declarations.target
+      → Home
+      → RunClaims
+      → Setting
+      ∗ fresh S.cells nil
+      ∗ fresh S.lifetimes.atoms true
+      ∗ fresh S.notes.table (value_is nil)
+      ∗ fresh S.phases (closed no_accesses)
+      ∗ S.fractions.unused 0
+      ∗ S.invariants.unused 0
+      ∗ S.laws.unused 0
+      ∗ S.loans.unused 0
+      ∗ S.predicates.unused 0
+      ⨾ by do
+    & a_registry ((A : Type 0) × (A → Formula) × (A → Formula))
+    & a_registry (Formula × (View ⊎ (Lifetime × ℕ)))
+    & a_registry (Lifetime × (Share → Formula) × View)
+    & a_registry (Lifetime × Formula × Site)
+    & a_registry (Model → Type 𝓁)
+    & a_table Bool true
+    & a_table Model nil
+    & a_table Note (value_is nil)
+    & a_table Phase (closed no_accesses)
+    (marked : IsMarked interface mark)
+    (valid : IsValidTarget program.declarations.target) (interface : Interface) (mark : Name → Mark)
+    algebras = algebras;
+    cells = p.1.1.1.0;
+    code = program;
+    declarations = program.declarations;
+    fractions = p.1.1.1.1.1.1.0;
+    home = home;
+    interface = interface;
+    invariants = p.1.1.1.1.1.1.1.0;
+    IsMarked, Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    laws = p.1.1.1.1.1.1.1.1.0;
+    lifetimes = record { atoms = p.1.0 };
+    loans = p.1.1.1.1.1.0;
+    machine = machine_of p.0 claims;
+    machine_wanted
+    mark = mark;
+    marked = marked;
+    notes = record { table = p.1.1.0 };
+    phases = p.1.1.1.1.0;
+    predicates = p.1.1.1.1.1.1.1.1.1;
+    still (assoc _ _ _ ⨾ mono (machine_of_fresh available.0.0 claims) (comm _ _)) available.2
+    valid_target = valid;
+    → let S = setting_of available claims program valid interface mark marked 0 in
+    ⦃R : Resources⦄ (available : Available all_wanted) (claims : RunClaims) (program : Program)
+  -- It is kept for the log of system calls, so that a clause can name it.
+  -- This one is kept for the program's arguments and environment.
+  abbrev pub first_name : Assertion
+  abbrev pub fresh_ghosts : Assertion
+  abbrev pub second_name : Assertion
+  abbrev pub setting_of :
+  all_unused : {X : Type 0} (T : Table X) (blank : X) → fresh T blank ⊢ supply T blank 0
+  all_unused T blank =
+  first_name = tracks 0 nil ∗ tracks 0 nil
+  fresh_ghosts =
+  pub world_begins :
+  second_name = tracks 1 nil ∗ tracks 1 nil
+  setting_of (p, algebras, _) claims program valid interface mark marked home = record {
+  unfolding supply
+  world_begins =
+  }
+-- Copyright 2026 Anthropic PBC
 -- Every program has a setting, and its world holds at the start.
-mod Start {𝓁} where
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub all_wanted : Wanted
+all_wanted =
+from native.Bool use leb
 from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, ◌∗◌, ◌⊢◌
 from RattleAssertions.Ghost {𝓁} use Table, supply
@@ -18,7 +124,6 @@ from RattleOwnership.Needs use Home, Mark
 from RattleOwnership.Observations {𝓁} use Note, value_is
 from RattleOwnership.Observations.Tracking {𝓁} use tracks
 from RattleOwnership.Setting {𝓁} use
-    IsMarked, Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.Setting {𝓁} use Phase, Site, closed
 from RattleOwnership.Values use IsValidTarget
 from RattleSep.Ghost {𝓁} use halve, next_name
@@ -35,118 +140,13 @@ from RattleTriples.State.Ledger {𝓁} use ledger
 from RattleTypes.Setting {𝓁} use ghost_variable
 from RattleTypes.Tracking {𝓁} use tracks_value
 from RattleTypes.World {𝓁} use whole_world_starts
-from native.Bool use leb
 from std.Bool use Bool, cond, true
 from std.List use [], ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Option use none, some
 from std.Path use fun_ext
-
-abbrev pub all_wanted : Wanted
-all_wanted =
-    machine_wanted
-    & a_table Bool true
-    & a_table Note (value_is nil)
-    & a_table Model nil
-    & a_table Phase (closed no_accesses)
-    & a_registry (Lifetime × Formula × Site)
-    & a_registry (Lifetime × (Share → Formula) × View)
-    & a_registry (Formula × (View ⊎ (Lifetime × ℕ)))
-    & a_registry ((A : Type 0) × (A → Formula) × (A → Formula))
-    & a_registry (Model → Type 𝓁)
-
 mod _ ⦃R : Resources⦄ where
-  abbrev pub setting_of :
-      Available all_wanted
-      → RunClaims
-      → (program : Program) → IsValidTarget program.declarations.target
-      → (interface : Interface) (mark : Name → Mark) → IsMarked interface mark
-      → Home
-      → Setting
-  setting_of (p, algebras, _) claims program valid interface mark marked home = record {
-    interface = interface;
-    mark = mark;
-    marked = marked;
-    home = home;
-    declarations = program.declarations;
-    valid_target = valid;
-    code = program;
-    machine = machine_of p.0 claims;
-    lifetimes = record { atoms = p.1.0 };
-    notes = record { table = p.1.1.0 };
-    cells = p.1.1.1.0;
-    algebras = algebras;
-    phases = p.1.1.1.1.0;
-    loans = p.1.1.1.1.1.0;
-    fractions = p.1.1.1.1.1.1.0;
-    invariants = p.1.1.1.1.1.1.1.0;
-    laws = p.1.1.1.1.1.1.1.1.0;
-    predicates = p.1.1.1.1.1.1.1.1.1;
-  }
-
-  all_unused : {X : Type 0} (T : Table X) (blank : X) → fresh T blank ⊢ supply T blank 0
-  unfolding supply
-  all_unused T blank =
-      along (λ (f : ℕ → Bool). T.owns λ i _ _. cond (f i) (some (whole, blank)) none)
-        (fun_ext {f = λ _. true} {g = leb 0} λ i. grind)
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub fresh_ghosts : Assertion
-  fresh_ghosts =
-      S.algebras.unused 0
-      ∗ fresh S.lifetimes.atoms true
-      ∗ fresh S.notes.table (value_is nil)
-      ∗ fresh S.cells nil
-      ∗ fresh S.phases (closed no_accesses)
-      ∗ S.loans.unused 0
-      ∗ S.fractions.unused 0
-      ∗ S.invariants.unused 0
-      ∗ S.laws.unused 0
-      ∗ S.predicates.unused 0
-
-  -- It is kept for the log of system calls, so that a clause can name it.
-  abbrev pub first_name : Assertion
-  first_name = tracks 0 nil ∗ tracks 0 nil
-
-  -- This one is kept for the program's arguments and environment.
-  abbrev pub second_name : Assertion
-  second_name = tracks 1 nil ∗ tracks 1 nil
-
-  pub world_begins :
-      fresh_ghosts ∗ ledger ⊢ whole_world ∗ (first_name ∗ second_name) ∗ ghost_variable 0 whole nil
-  world_begins =
-      comm _ _
-      ⨾ by do
-        from [ "ledger", "algebras", "atoms", "notes", "cells", "phases", "loans", "fractions",
-            "invariants", "laws", "predicates" ]
-        have [ "atoms" ] [ "atoms" ] (all_unused _ _ ⨾ there_is (supply S.lifetimes.atoms true) 0)
-        have [ "notes" ] [ "first", "notes" ] (
-            all_unused _ _
-            ⨾ next_name S.notes.table (value_is nil) 0
-            ⨾ mono (halve _ _ _ _ ⨾ mono (tracks_value 0 nil) (tracks_value 0 nil)) itself)
-        have [ "notes" ] [ "second", "notes" ] (
-            next_name S.notes.table (value_is nil) 1
-            ⨾ mono (halve _ _ _ _ ⨾ mono (tracks_value 1 nil) (tracks_value 1 nil))
-                (there_is (supply S.notes.table (value_is nil)) 2))
-        have [ "notes", "predicates" ] [ "notes" ] (mono itself (there_is S.predicates.unused 0))
-        have [ "cells" ] [ "home", "cells" ] (all_unused _ _ ⨾ next_name S.cells nil 0)
-        have [ "cells", "algebras" ] [ "cells" ]
-            (mono (there_is (supply S.cells nil) 1) (there_is S.algebras.unused 0))
-        have [ "phases" ] [ "step", "phases" ] (
-            all_unused _ _
-            ⨾ next_name S.phases (closed no_accesses) 0
-            ⨾ mono itself (there_is (supply S.phases (closed no_accesses)) 1))
-        have [ "atoms", "notes", "cells", "phases", "ledger" ] [ "names" ] itself
-        have [ "names", "loans", "fractions", "invariants", "laws", "step" ] [ "world" ]
-            whole_world_starts
-        have [ "first", "second" ] [ "both" ] itself
-        exact [ "world", "both", "home" ] itself
-
+mod Start {𝓁} where
 pub setting_possible :
-    ⦃R : Resources⦄ (available : Available all_wanted) (claims : RunClaims) (program : Program)
-    (valid : IsValidTarget program.declarations.target) (interface : Interface) (mark : Name → Mark)
-    (marked : IsMarked interface mark)
-    → let S = setting_of available claims program valid interface mark marked 0 in
-      Possible (machine_fresh S.machine ∗ fresh_ghosts ⦃S = S⦄)
 setting_possible available claims _ _ _ _ _ =
-    still (assoc _ _ _ ⨾ mono (machine_of_fresh available.0.0 claims) (comm _ _)) available.2

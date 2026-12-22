@@ -1,23 +1,23 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Exits with the first byte of the variable `MODE`, or with 0 if it has none.
 
+
+
+        return 0;
+        return 0;
+    ensures { result ≡ specs.first_byte (specs.mode this-call.inputs.environment) }
+    if value.len() == 0 {
+    let Some(value) = env::var_bytes("MODE".as_bytes()) else {
+    value[0]
+    }
+    };
 #![never_panics]
 #![total]
-
-use std::env;
-
 #[never_panics]
 #[total]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Exits with the first byte of the variable `MODE`, or with 0 if it has none.
 fn main() -> u8
-    ensures { result ≡ specs.first_byte (specs.mode this-call.inputs.environment) }
+use std::env;
 {
-    let Some(value) = env::var_bytes("MODE".as_bytes()) else {
-        return 0;
-    };
-    if value.len() == 0 {
-        return 0;
-    }
-    value[0]
 }

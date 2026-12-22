@@ -1,29 +1,15 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AffineIsometry`.
 
-pub from mathlib.Analysis.Convex.Intrinsic.AffineIsometry use
-    intrinsic_closure-image, intrinsic_frontier-image, intrinsic_interior-image
-pub from mathlib.Analysis.Normed.Affine.Isometry use AffineIsometry
-pub from mathlib.Analysis.Normed.Affine.Isometry.AffineIsometry use
+
+
     antilipschitz_with, coded, coe-comp, coe-id, coe-mul, coe-one, coe-to_affine_map,
+    coe-to_affine_isometry_equiv, to_affine_isometry_equiv_apply
     coe-to_continuous_affine_map, coe_fn-Injective, comp-Continuous_iff, comp-id, comp_assoc,
+    comp, id, linear_isometry, to_continuous_affine_map
     continuous, diam-image, diam-range, dist-map, ediam-image, ediam-range, edist-map, ext, ext_iff,
     fun_like, id-comp, id-to_affine_map, id_apply, inhabited, injective, isometry,
+    intrinsic_closure-image, intrinsic_frontier-image, intrinsic_interior-image
     linear-eq-linear_isometry, lipschitz_with, map-eq_iff, map-ne, map-vadd, map-vsub, mk,
-    mk-inj_eq, monoid, nndist-map, norm-map, to_affine_map-Injective,
-    to_continuous_affine_map-Injective, to_continuous_affine_map-id, to_continuous_affine_map_inj
-unfoldable pub from mathlib.Analysis.Normed.Affine.Isometry.AffineIsometry use
-    comp, id, linear_isometry, to_continuous_affine_map
-pub from mathlib.Analysis.Normed.Module.FiniteDimension.AffineIsometry use
-    coe-to_affine_isometry_equiv, to_affine_isometry_equiv_apply
-unfoldable pub from mathlib.Analysis.Normed.Module.FiniteDimension.AffineIsometry use
-    to_affine_isometry_equiv
-pub from mathlib.Geometry.Euclidean.Angle.Unoriented.Affine.AffineIsometry use angle-map
-
--- ── rulesets
-pub ruleset simps = (mathlib.Analysis.Convex.Intrinsic.AffineIsometry.intrinsic_closure-image,
     mathlib.Analysis.Convex.Intrinsic.AffineIsometry.intrinsic_frontier-image,
     mathlib.Analysis.Convex.Intrinsic.AffineIsometry.intrinsic_interior-image,
     mathlib.Analysis.Normed.Affine.Isometry.AffineIsometry.coe-comp,
@@ -49,5 +35,19 @@ pub ruleset simps = (mathlib.Analysis.Convex.Intrinsic.AffineIsometry.intrinsic_
     mathlib.Analysis.Normed.Module.FiniteDimension.AffineIsometry.coe-to_affine_isometry_equiv,
     mathlib.Analysis.Normed.Module.FiniteDimension.AffineIsometry.to_affine_isometry_equiv_apply,
     mathlib.Geometry.Euclidean.Angle.Unoriented.Affine.AffineIsometry.angle-map)
-
+    mk-inj_eq, monoid, nndist-map, norm-map, to_affine_map-Injective,
+    to_affine_isometry_equiv
+    to_continuous_affine_map-Injective, to_continuous_affine_map-id, to_continuous_affine_map_inj
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `AffineIsometry`.
+-- ── rulesets
+pub from mathlib.Analysis.Convex.Intrinsic.AffineIsometry use
+pub from mathlib.Analysis.Normed.Affine.Isometry use AffineIsometry
+pub from mathlib.Analysis.Normed.Affine.Isometry.AffineIsometry use
+pub from mathlib.Analysis.Normed.Module.FiniteDimension.AffineIsometry use
+pub from mathlib.Geometry.Euclidean.Angle.Unoriented.Affine.AffineIsometry use angle-map
 pub ruleset continuity = (mathlib.Analysis.Normed.Affine.Isometry.AffineIsometry.continuous)
+pub ruleset simps = (mathlib.Analysis.Convex.Intrinsic.AffineIsometry.intrinsic_closure-image,
+unfoldable pub from mathlib.Analysis.Normed.Affine.Isometry.AffineIsometry use
+unfoldable pub from mathlib.Analysis.Normed.Module.FiniteDimension.AffineIsometry use

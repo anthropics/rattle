@@ -1,15 +1,87 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- Two types with a further level, one inside the other. The rules compute whatever the level's number is.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            ≡ true)
+          (preferring (501 + 2 ^ 192) (record given { uses = both; uses_hold = hold }))
+          → suits_head (head_of declared number) (pattern_of (λ _ _ _. [ [ field ] ]) D x concretes)
+        preferring (500 + 2 ^ 192)
+        ⦃B : HasBuiltins⦄ → IsDeclared (datatype_at (outer second) (named second 501))
+      (hold : UsesHold given.basics given.budget.callees both) where
+      (hold : UsesHold given.basics given.budget.callees uses) where
+      (record { id = declared; declared = declared; variances = []; is_elastic = false })
+      [ layout_use T, here (fields_use T), here (copy_use T) ]
+      let here = locally (T.head.declared + earlier * 2 ^ 192) in
+      → ((D : Declarations) (x : Fixed) (concretes : ℕ → Concrete)
+      → (field : Name)
+      → DataType
+      → Ty
+    abbrev at_second : Givens
+    abbrev G : Givens
+    at_second =
+    DataType, Fixed, fields_use, head_at, levels_number, pattern_of, suits_head, type_name
+    G = record given { uses = uses; uses_hold = hold }
+    has_its_fields : ⦃B : HasBuiltins⦄ → IsDeclared (datatype_at outer (named 501))
+    has_its_fields = data_declared G outer (named 501) refl refl
+    has_those_fields :
+    has_those_fields = data_declared at_second (outer second) (named second 501) refl refl
+    head = head_of declared number;
+    head_at (levels_number [ number ])
+    Invariant = λ _ _ _ _. Unit {𝓁};
+    is_as_declared = fits;
+    is_copy : HasCopy G (named 501)
+    is_copy = copy_by_test G refl [ inner, outer ] [] [] tt 3 (named 501) (named 501) refl
+    is_unpin : IsNeverPinned G (named 501)
+    is_unpin = (refl, λ _. refl)
+    mir = one_field mir;
+    pins = [];
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    variants = λ _ _ _. [ [ field ] ];
+  abbrev about : (earlier : ℕ) → DataType → List Use
+  abbrev both : List Use
+  abbrev holding : (declared : ℕ)
+  abbrev inner : DataType
+  abbrev named : (declared : ℕ) → Name
+  abbrev outer : DataType
+  abbrev uses : List Use
+  about earlier T =
+  both = uses first ++ (about second 1 (inner second) ++ about second 1 (outer second))
+  generics = record { parameter_count = 0; terms = [ named_term 500 [] ] };
+  hides_niche = false;
+  holding declared mir field fits = record {
+  inner = holding 500 (Ty.int u8) (Scalar (Ty.int u8)) λ _ _ _. refl
+  mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (given : Givens)
+  mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (given : Givens)
+  named declared = type_name (head_of declared number) [] [] []
+  outer = holding 501 (Ty.generic 0) (named 500) λ _ _ _. refl
+  repr = default_repr;
+  uses = about 0 inner ++ (about 0 outer ++ builtin_uses)
+  variants = [ [ field ] ];
+  }
 --
 --     struct Inner<level m> { byte: u8 }
 --     struct Outer<level m> { inner: Inner<m> }
-mod Instances {𝓁} where
+-- Copyright 2026 Anthropic PBC
+-- One body has them at two levels.
+-- SPDX-License-Identifier: Apache-2.0
+-- Two types with a further level, one inside the other. The rules compute whatever the level's number is.
+abbrev head_of : (declared number : ℕ) → TypeHead
+abbrev one_field : Ty → TypeDefinition
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌^◌
 from RattleAssertions.Assertion {𝓁} use Resources
 from RattleDescriptions.DataType {𝓁} use
-    DataType, Fixed, fields_use, head_at, levels_number, pattern_of, suits_head, type_name
 from RattleDescriptions.Derived {𝓁} use copy_use
 from RattleDescriptions.Heads use TypeHead
 from RattleDescriptions.Linking.Builtins {𝓁} use builtin_uses
@@ -19,7 +91,6 @@ from RattleLanguage.Types use Concrete, Declarations
 from RattleOwnership.Builtin {𝓁} use HasBuiltins, Scalar
 from RattleOwnership.Name {𝓁} use Name
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleStatements.DataType {𝓁} use layout_use
 from RattleTyping.Givens {𝓁} use Givens, preferring
 from RattleTyping.Holders.Data {𝓁} use IsDeclared
@@ -29,80 +100,9 @@ from RattleTyping.Items.Markers {𝓁} use HasCopy
 from std.Bool use false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use refl, ◌≡◌
-
-abbrev head_of : (declared number : ℕ) → TypeHead
 head_of declared number =
-    head_at (levels_number [ number ])
-      (record { id = declared; declared = declared; variances = []; is_elastic = false })
-
-abbrev one_field : Ty → TypeDefinition
-one_field field = record {
-  generics = record { parameter_count = 0; terms = [ named_term 500 [] ] };
-  variants = [ [ field ] ];
-  repr = default_repr;
-  hides_niche = false;
-}
-
-mod _ (number : ℕ) where
-  abbrev holding : (declared : ℕ)
-      → Ty
-      → (field : Name)
-      → ((D : Declarations) (x : Fixed) (concretes : ℕ → Concrete)
-          → suits_head (head_of declared number) (pattern_of (λ _ _ _. [ [ field ] ]) D x concretes)
-            ≡ true)
-      → DataType
-  holding declared mir field fits = record {
-    head = head_of declared number;
-    mir = one_field mir;
-    variants = λ _ _ _. [ [ field ] ];
-    Invariant = λ _ _ _ _. Unit {𝓁};
-    pins = [];
-    is_as_declared = fits;
-  }
-
-  abbrev named : (declared : ℕ) → Name
-  named declared = type_name (head_of declared number) [] [] []
-
-  abbrev inner : DataType
-  inner = holding 500 (Ty.int u8) (Scalar (Ty.int u8)) λ _ _ _. refl
-
-  abbrev outer : DataType
-  outer = holding 501 (Ty.generic 0) (named 500) λ _ _ _. refl
-
-  abbrev about : (earlier : ℕ) → DataType → List Use
-  about earlier T =
-      let here = locally (T.head.declared + earlier * 2 ^ 192) in
-      [ layout_use T, here (fields_use T), here (copy_use T) ]
-
-  abbrev uses : List Use
-  uses = about 0 inner ++ (about 0 outer ++ builtin_uses)
-
-  mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (given : Givens)
-      (hold : UsesHold given.basics given.budget.callees uses) where
-    abbrev G : Givens
-    G = record given { uses = uses; uses_hold = hold }
-
-    has_its_fields : ⦃B : HasBuiltins⦄ → IsDeclared (datatype_at outer (named 501))
-    has_its_fields = data_declared G outer (named 501) refl refl
-
-    is_copy : HasCopy G (named 501)
-    is_copy = copy_by_test G refl [ inner, outer ] [] [] tt 3 (named 501) (named 501) refl
-
-    is_unpin : IsNeverPinned G (named 501)
-    is_unpin = (refl, λ _. refl)
-
--- One body has them at two levels.
 mod _ (first second : ℕ) where
-  abbrev both : List Use
-  both = uses first ++ (about second 1 (inner second) ++ about second 1 (outer second))
-
-  mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ (given : Givens)
-      (hold : UsesHold given.basics given.budget.callees both) where
-    abbrev at_second : Givens
-    at_second =
-        preferring (500 + 2 ^ 192)
-          (preferring (501 + 2 ^ 192) (record given { uses = both; uses_hold = hold }))
-
-    has_those_fields :
-        ⦃B : HasBuiltins⦄ → IsDeclared (datatype_at (outer second) (named second 501))
-    has_those_fields = data_declared at_second (outer second) (named second 501) refl refl
+mod _ (number : ℕ) where
+mod Instances {𝓁} where
+one_field field = record {
+}

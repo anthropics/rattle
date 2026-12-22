@@ -1,79 +1,79 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A call may descend more than one constructor deep through the sorts of a `mutual` signature (matches 11.4, 11.9.6).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Opt : Type 0 where
-  none : Opt
-  some : ℕ → Opt
 
-abbrev has : Opt → ℕ
-has none = zero
-has (some p) = suc zero
 
-mutual
-  data Chain : Type 0 where
-    link : ℕ → Next → Chain
 
-  data Next : Type 0 where
-    last : Next
-    next : Chain → Next
 
-abbrev len : Chain → ℕ
-len (link x last) = zero
-len (link x (next c)) = suc (len c)
 
-len-step : (x : ℕ) (c : Chain) → Id ℕ (len (link x (next c))) (suc (len c))
-len-step x c = refl
 
-mod _ {ℓ} (A : Type ℓ) where
-  mutual
-    data Expr : Type ℓ where
-      num : A → Expr
+
+
+
+
+
+
+
+
+
+
       block : (n : ℕ) → Stmts n → Expr
-
-    data Stmt : Type ℓ where
-      ret : (o : Opt) → Exprs (has o) → Stmt
+      cons : {n : ℕ} → Expr → Exprs n → Exprs (suc n)
       each : (ℕ → Expr) → Stmt
-
-    data Stmts : ℕ → Type ℓ where
       end : Stmts zero
       more : {n : ℕ} → Stmt → Stmts n → Stmts (suc n)
-
-    data Exprs : ℕ → Type ℓ where
       nil : Exprs zero
-      cons : {n : ℕ} → Expr → Exprs n → Exprs (suc n)
-
-abbrev mutual
-  value : Expr ℕ → ℕ
-  value (num x) = x
-  value (block n k) = run n k
-
-  run : (n : ℕ) → Stmts ℕ n → ℕ
-  run _ end = zero
-  run _ (more (ret none nil) k) = run _ k
-  run _ (more (ret (some p) (cons u nil)) k) = value u
-  run _ (more (each g) k) = suc (other (g zero))
-
-  other : Expr ℕ → ℕ
-  other (num x) = zero
+      num : A → Expr
+      ret : (o : Opt) → Exprs (has o) → Stmt
+    data Expr : Type ℓ where
+    data Exprs : ℕ → Type ℓ where
+    data Stmt : Type ℓ where
+    data Stmts : ℕ → Type ℓ where
+    last : Next
+    link : ℕ → Next → Chain
+    next : Chain → Next
+  data Chain : Type 0 where
+  data Next : Type 0 where
+  mutual
+  none : Opt
   other (block n k) = run n k
-
-runs : (x : ℕ) → Id ℕ (value (block (suc (suc zero)) (more (ret none nil) (more (ret (some x) (cons (num x) nil)) end)))) x
-runs x = refl
-
-through-a-function : (g : ℕ → Expr ℕ) → Id ℕ (run (suc zero) (more (each g) end)) (suc (other (g zero)))
-through-a-function g = refl
-
+  other (num x) = zero
+  other : Expr ℕ → ℕ
+  run : (n : ℕ) → Stmts ℕ n → ℕ
+  run _ (more (each g) k) = suc (other (g zero))
+  run _ (more (ret (some p) (cons u nil)) k) = value u
+  run _ (more (ret none nil) k) = run _ k
+  run _ end = zero
+  some : ℕ → Opt
+  suc : ℕ → ℕ
+  value (block n k) = run n k
+  value (num x) = x
+  value : Expr ℕ → ℕ
+  zero : ℕ
+-- A call may descend more than one constructor deep through the sorts of a `mutual` signature (matches 11.4, 11.9.6).
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
 -- on an argument that is not matched first
+-- SPDX-License-Identifier: Apache-2.0
+abbrev has : Opt → ℕ
 abbrev later : ℕ → Chain → ℕ
-later zero (link x last) = zero
-later zero (link x (next c)) = later (suc zero) c
-later (suc n) (link x last) = x
+abbrev len : Chain → ℕ
+abbrev mutual
+data Opt : Type 0 where
+data ℕ : Type 0 where
+has (some p) = suc zero
+has none = zero
 later (suc n) (link x (next c)) = later (suc (suc n)) c
-
+later (suc n) (link x last) = x
+later zero (link x (next c)) = later (suc zero) c
+later zero (link x last) = zero
+len (link x (next c)) = suc (len c)
+len (link x last) = zero
+len-step : (x : ℕ) (c : Chain) → Id ℕ (len (link x (next c))) (suc (len c))
+len-step x c = refl
+mod _ {ℓ} (A : Type ℓ) where
+mutual
 named : Chain → Type 0
 named = Chain.Below (λ _. ℕ) (λ _. ℕ)
+runs : (x : ℕ) → Id ℕ (value (block (suc (suc zero)) (more (ret none nil) (more (ret (some x) (cons (num x) nil)) end)))) x
+runs x = refl
+through-a-function : (g : ℕ → Expr ℕ) → Id ℕ (run (suc zero) (more (each g) end)) (suc (other (g zero)))
+through-a-function g = refl

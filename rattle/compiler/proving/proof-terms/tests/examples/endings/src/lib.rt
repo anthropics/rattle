@@ -1,65 +1,65 @@
+
+
+
+
+
+
+
+
+
+
+        again = false;
+        again = false;
+        either = &short;
+        fill(inner);
+        let held = Box::new(&mut place);
+        twins.left = 1;
+    *either
+    bytes
+    ensures { result ≡ start }
+    ensures { result ≡ start }
+    fill(bytes);
+    ghost same: { left ≡ right },
+    if is_short {
+    left: u8,
+    let both = (&mut place, 1u8);
+    let inner = all_of(bytes);
+    let mut either = long;
+    let mut place = start;
+    let mut place = start;
+    let seen = &both;
+    let short = 1;
+    place
+    place
+    right: u8,
+    twins.right = twins.left;
+    while again {
+    while again {
+    {
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! References that end inside other values, and what loops keep of loans and invariants.
-
 /// `both` is in memory, and outlasts the loan.
-fn outlasting(start: u8) -> u8
-    ensures { result ≡ start }
-{
-    let mut place = start;
-    let both = (&mut place, 1u8);
-    let seen = &both;
-    place
-}
-
-fn ignore_maybe(maybe: Option<&mut u8>) {}
-
-fn shortened(long: &u8, is_short: bool) -> u8 {
-    let short = 1;
-    let mut either = long;
-    if is_short {
-        either = &short;
-    }
-    *either
-}
-
-struct Twins {
-    left: u8,
-    right: u8,
-    ghost same: { left ≡ right },
-}
-
-fn broken_in_a_loop(twins: &mut Twins, mut again: bool) {
-    while again {
-        twins.left = 1;
-        again = false;
-    }
-    twins.right = twins.left;
-}
-
-fn all_of(bytes: &mut [u8]) -> &mut [u8] {
-    bytes
-}
-
-fn fill(bytes: &mut [u8]) {}
-
-fn lent_across_a_loop(bytes: &mut [u8], mut again: bool) {
-    let inner = all_of(bytes);
-    while again {
-        fill(inner);
-        again = false;
-    }
-    fill(bytes);
-}
-
 /// The box's drop gives its reference's last value.
+fn all_of(bytes: &mut [u8]) -> &mut [u8] {
+fn broken_in_a_loop(twins: &mut Twins, mut again: bool) {
+fn fill(bytes: &mut [u8]) {}
+fn ignore_maybe(maybe: Option<&mut u8>) {}
+fn lent_across_a_loop(bytes: &mut [u8], mut again: bool) {
+fn outlasting(start: u8) -> u8
+fn shortened(long: &u8, is_short: bool) -> u8 {
 pub fn boxed(start: u8) -> u8
-    ensures { result ≡ start }
+struct Twins {
 {
-    let mut place = start;
-    {
-        let held = Box::new(&mut place);
-    }
-    place
+{
+}
+}
+}
+}
+}
+}
 }

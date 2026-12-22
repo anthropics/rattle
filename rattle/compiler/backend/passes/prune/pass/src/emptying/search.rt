@@ -1,140 +1,140 @@
+
+
+
+
+
+
+
+
+
+
+
+                    keys.push(key(trait_id, index));
+                if let FunctionRef::Method(_, trait_id, index, _) = callee {
+                let mut methods = self.offered.remove(&key).unwrap_or(Vec::new());
+                methods.push(method.function);
+                None => break,
+                self.names.append(&mut methods);
+                self.names.append(&mut names);
+                self.names.push(method.function);
+                self.offered.insert(key, methods);
+                Some((_, Item::Declaration(it))) => self.follow(it),
+                Some((_, Item::Function(it))) => functions.push(it),
+                }
+            &alone
+            _ => {}
+            Declaration::Impl(it) => self.offer(it),
+            Declaration::Type(it) => if let Some(mut names) = fields::names(it) {
+            if let Some(mut methods) = self.offered.remove(&key) {
+            if self.selected.contains_key(&key) {
+            index = index.wrapping_add(1);
+            let key = key(it.trait_id, index);
+            match take_next(waiting, &mut self.names) {
+            other => add_declaration(other, &mut self.names),
+            pool
+            search.take(read);
+            self.selected.insert(key, true);
+            Statement::Call(_, callee, _)
+            | Statement::Assign(_, Rvalue::FunctionPointer(callee))
+            | Statement::Vector(_, VectorOp::AllOnesIf(Rvalue::FunctionPointer(callee))) => {
+            | Statement::Vector(_, VectorOp::EachLane(Rvalue::FunctionPointer(callee)))
+            }
+            }
+            }
+            }
+            } else {
+            },
+        add_statics(unit, &mut search.names);
+        add_terms(it.generics.terms, &mut self.names);
+        for _ in 0..=waiting.len() {
+        for key in read.keys {
+        for method in it.methods {
+        for read in pool.map(&reached, |it: &&PackedFunction| read_one(it)) {
+        functions
+        let mut functions = Vec::new();
+        let mut index = 0u32;
+        let pool = if reached.len() < NAMED_ITEMS_PER_TASK {
+        let reached = search.take_functions(&mut waiting);
+        match declaration.get() {
+        match statement {
+        names: others.to_vec(),
+        offered: HashMap::new(),
+        return None;
+        selected: HashMap::new(),
+        self.names.append(&mut read.names);
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        };
+    /// Follows the names through declarations, and gives the functions that they lead to.
+    /// The methods of used impls that nothing has selected yet.
+    add_function(function.get(), &mut names);
+    AllStatements, Declaration, FunctionRef, Impl, PackedDeclaration, PackedFunction, Rvalue,
+    fn follow(&mut self, declaration: &PackedDeclaration) {
+    fn offer(&mut self, it: Impl<'_>) {
+    fn take(&mut self, mut read: Read) {
+    fn take_functions<'u>(&mut self, waiting: &mut Waiting<'u>) -> Vec<&'u PackedFunction> {
+    for statement in AllStatements::new(function.get().body) {
+    for unit in units {
+    if waiting.is_empty() {
+    keys: Vec<u64>,
+    let (mut names, mut keys) = (Vec::new(), Vec::new());
+    let alone = pool.alone();
+    let mut search = Search {
+    let mut waiting = index(units).ok()?;
+    main: ItemId,
+    names: Vec<ItemId>,
+    names: Vec<ItemId>,
+    offered: HashMap<u64, Vec<ItemId>>,
+    others: &[ItemId],
+    pool: &Pool,
+    Read { names, keys }
+    search.names.push(main);
+    selected: Selected,
+    Some((waiting, search.selected))
+    Statement, VectorOp,
+    units: &'u [Unit],
+    while !search.names.is_empty() {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+#[derive(Drop)]
+#[derive(Drop)]
+#[never_panics]
+#[partial]
+) -> Option<(Waiting<'u>, Selected)> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The search for what is used. `check` confirms what it finds.
-
+/// The items that aren't used, and the selections. `None` if all are used, or an id is used twice.
+/// What a function names and selects.
+fn read_one(function: &PackedFunction) -> Read {
+impl Search {
+pub(crate) fn find_used<'u>(
+struct Read {
+struct Search {
+use base::ItemId;
+use codegen::Unit;
 use crate::emptying::{Selected, fields, key};
 use crate::names::{add_declaration, add_function, add_terms};
 use crate::walk::{Item, Waiting, add_statics, index, take_next};
-use base::ItemId;
-use codegen::Unit;
 use limits::NAMED_ITEMS_PER_TASK;
 use mir::{
-    AllStatements, Declaration, FunctionRef, Impl, PackedDeclaration, PackedFunction, Rvalue,
-    Statement, VectorOp,
-};
 use pool::Pool;
 use std::collections::HashMap;
-
-#[derive(Drop)]
-struct Search {
-    names: Vec<ItemId>,
-    selected: Selected,
-    /// The methods of used impls that nothing has selected yet.
-    offered: HashMap<u64, Vec<ItemId>>,
 }
-
-/// The items that aren't used, and the selections. `None` if all are used, or an id is used twice.
-#[partial]
-#[never_panics]
-pub(crate) fn find_used<'u>(
-    units: &'u [Unit],
-    main: ItemId,
-    others: &[ItemId],
-    pool: &Pool,
-) -> Option<(Waiting<'u>, Selected)> {
-    let mut waiting = index(units).ok()?;
-    let mut search = Search {
-        names: others.to_vec(),
-        selected: HashMap::new(),
-        offered: HashMap::new(),
-    };
-    search.names.push(main);
-    for unit in units {
-        add_statics(unit, &mut search.names);
-    }
-
-    let alone = pool.alone();
-    while !search.names.is_empty() {
-        let reached = search.take_functions(&mut waiting);
-        let pool = if reached.len() < NAMED_ITEMS_PER_TASK {
-            &alone
-        } else {
-            pool
-        };
-        for read in pool.map(&reached, |it: &&PackedFunction| read_one(it)) {
-            search.take(read);
-        }
-    }
-    if waiting.is_empty() {
-        return None;
-    }
-    Some((waiting, search.selected))
 }
-
-impl Search {
-    /// Follows the names through declarations, and gives the functions that they lead to.
-    fn take_functions<'u>(&mut self, waiting: &mut Waiting<'u>) -> Vec<&'u PackedFunction> {
-        let mut functions = Vec::new();
-        for _ in 0..=waiting.len() {
-            match take_next(waiting, &mut self.names) {
-                Some((_, Item::Function(it))) => functions.push(it),
-                Some((_, Item::Declaration(it))) => self.follow(it),
-                None => break,
-            }
-        }
-        functions
-    }
-
-    fn follow(&mut self, declaration: &PackedDeclaration) {
-        match declaration.get() {
-            Declaration::Impl(it) => self.offer(it),
-            Declaration::Type(it) => if let Some(mut names) = fields::names(it) {
-                self.names.append(&mut names);
-            },
-            other => add_declaration(other, &mut self.names),
-        }
-    }
-
-    fn offer(&mut self, it: Impl<'_>) {
-        add_terms(it.generics.terms, &mut self.names);
-        let mut index = 0u32;
-        for method in it.methods {
-            let key = key(it.trait_id, index);
-            if self.selected.contains_key(&key) {
-                self.names.push(method.function);
-            } else {
-                let mut methods = self.offered.remove(&key).unwrap_or(Vec::new());
-                methods.push(method.function);
-                self.offered.insert(key, methods);
-            }
-            index = index.wrapping_add(1);
-        }
-    }
-
-    fn take(&mut self, mut read: Read) {
-        self.names.append(&mut read.names);
-        for key in read.keys {
-            self.selected.insert(key, true);
-            if let Some(mut methods) = self.offered.remove(&key) {
-                self.names.append(&mut methods);
-            }
-        }
-    }
 }
-
-/// What a function names and selects.
-#[derive(Drop)]
-struct Read {
-    names: Vec<ItemId>,
-    keys: Vec<u64>,
 }
-
-fn read_one(function: &PackedFunction) -> Read {
-    let (mut names, mut keys) = (Vec::new(), Vec::new());
-    add_function(function.get(), &mut names);
-    for statement in AllStatements::new(function.get().body) {
-        match statement {
-            Statement::Call(_, callee, _)
-            | Statement::Assign(_, Rvalue::FunctionPointer(callee))
-            | Statement::Vector(_, VectorOp::EachLane(Rvalue::FunctionPointer(callee)))
-            | Statement::Vector(_, VectorOp::AllOnesIf(Rvalue::FunctionPointer(callee))) => {
-                if let FunctionRef::Method(_, trait_id, index, _) = callee {
-                    keys.push(key(trait_id, index));
-                }
-            }
-            _ => {}
-        }
-    }
-    Read { names, keys }
 }
+};

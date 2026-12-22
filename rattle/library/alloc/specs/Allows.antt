@@ -1,15 +1,6 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use
+
     Allowance, allocations, fallible_allocations, heap_aborts, no_more, unrestricted
-from std.List use List, [], ◌∷◌
-
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("alloc", fallible_allocations),
   ("alloc::allocate", allocations),
   ("alloc::allocate_bytes", allocations),
@@ -64,8 +55,8 @@ allowances = [
   ("vec::block::impl-Slots-T::try_with_capacity", fallible_allocations),
   ("vec::bounds::impl-Index-usize-for-Vec-T", no_more),
   ("vec::bounds::impl-IndexMut-usize-for-Vec-T", no_more),
-  ("vec::bounds::impl-ToTarget-for-a-Vec-T", no_more),
   ("vec::bounds::impl-ToTarget-for-a-mut-Vec-T", no_more),
+  ("vec::bounds::impl-ToTarget-for-a-Vec-T", no_more),
   ("vec::buffer", no_more),
   ("vec::buffer::grow_to", heap_aborts),
   ("vec::buffer::larger_capacity", heap_aborts),
@@ -94,27 +85,27 @@ allowances = [
   ("vec::impl-AsSlice-T-for-Vec-T", no_more),
   ("vec::impl-Clone-for-Header-T", no_more),
   ("vec::impl-Clone-for-Vec-T-A", heap_aborts),
+  ("vec::impl-crate-lang-rust-LooseOrd-for-Vec-T-A", no_more),
+  ("vec::impl-crate-lang-rust-LoosePartialOrd-for-Vec-T-A", no_more),
   ("vec::impl-Default-for-Vec-T", no_more),
   ("vec::impl-DerefSlice-for-Vec-T-A", no_more),
   ("vec::impl-DerefSliceMut-for-Vec-T-A", no_more),
   ("vec::impl-Drop-for-Vec-T-A", no_more),
-  ("vec::impl-IntoIterator-for-Vec-T-A", no_more),
-  ("vec::impl-IntoIterator-for-a-Vec-T", no_more),
   ("vec::impl-IntoIterator-for-a-mut-Vec-T", no_more),
+  ("vec::impl-IntoIterator-for-a-Vec-T", no_more),
+  ("vec::impl-IntoIterator-for-Vec-T-A", no_more),
   ("vec::impl-Ord-for-Vec-T-A", no_more),
   ("vec::impl-PartialEq-for-Vec-T-A", no_more),
   ("vec::impl-PartialOrd-for-Vec-T-A", no_more),
-  ("vec::impl-Vec-T::from_parts", no_more),
-  ("vec::impl-Vec-T::into_parts", no_more),
-  ("vec::impl-Vec-T::new", no_more),
   ("vec::impl-Vec-T-A", no_more),
   ("vec::impl-Vec-T-A-2", no_more),
   ("vec::impl-Vec-T-A::clone_into_spare", heap_aborts),
   ("vec::impl-Vec-T-A::new_in", heap_aborts),
   ("vec::impl-Vec-T-A::push", heap_aborts),
   ("vec::impl-Vec-T-A::with_capacity_in", heap_aborts),
-  ("vec::impl-crate-lang-rust-LooseOrd-for-Vec-T-A", no_more),
-  ("vec::impl-crate-lang-rust-LoosePartialOrd-for-Vec-T-A", no_more),
+  ("vec::impl-Vec-T::from_parts", no_more),
+  ("vec::impl-Vec-T::into_parts", no_more),
+  ("vec::impl-Vec-T::new", no_more),
   ("vec::into_iter", no_more),
   ("vec::into_iter::impl-Clone-for-IntoIter-T-A", heap_aborts),
   ("vec::into_iter::impl-Default-for-IntoIter-T", allocations),
@@ -131,4 +122,13 @@ allowances = [
   ("vec::slots", no_more),
   ("vec::slots::impl-Vec-Slot-T-A::add_slots", heap_aborts),
   ("vec::unproved", unrestricted),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

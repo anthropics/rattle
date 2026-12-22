@@ -1,212 +1,212 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # The covariant involution of the category of simplicial objects
---
--- In this file, we define the covariant involution `SimplicialObject.op_functor`
--- of the category of simplicial objects that is induced by the
--- covariant involution `SimplexCategory.rev : SimplexCategory ⥤ SimplexCategory`.
 
-from mathlib.Algebra.Arithmetic.Fin use rev as Fin-rev
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.AlgebraicTopology.SimplexCategory.Defs use
-    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category
-from mathlib.AlgebraicTopology.SimplicialObject.Basic use SimplicialObject, SimplicialObjectᶜ
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ
-use mathlib.Basic.Opposite.Opposite
-use mathlib.Order.Hom.Basic.OrderHom
-from mathlib.Prelude.Base use
-    Coded, El-encodes, Fin, ap₂, in_eq, refl, sym, Π_encodes, ℕ, ⇓, ◌+◌, ◌∙◌, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, Functor-category, Functor-coded, Quiver-Hom-unwrap-cast, 𝟙ᶠ, 𝟭, ⌜◌⌝ₛ, ◌$₁◌,
-    ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≌◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
-mod Category where
-  pub from mathlib.CategoryTheory.Category.Basic.Category use assoc, comp-id, id-comp
-  pub from mathlib.CategoryTheory.Opposites.Category use opposite
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-id
-  pub from mathlib.CategoryTheory.Functor.Category.Functor use category
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Opposites.Functor use op, op_hom
-  pub from mathlib.CategoryTheory.Whiskering.Functor use whiskering_left
-  unfoldable pub from mathlib.CategoryTheory.Opposites.Functor use op_comp, op_id
-  unfoldable pub from mathlib.CategoryTheory.Whiskering.Functor use
-      whiskering_left_obj_comp_iso, whiskering_left_obj_id_iso
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use
-      hom-inv-id_assoc, inv-hom-id, inv-hom-id_assoc, refl, symm
-  unfoldable pub from mathlib.CategoryTheory.Opposites.Iso use op
 
-mod SimplexCategory where
-  pub from mathlib.AlgebraicTopology.SimplexCategory.Rev.SimplexCategory use
-      rev, rev_map-δ, rev_map-σ
-  unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.Rev.SimplexCategory use
-      rev_comp_rev_iso
 
-  pub mod Hom where
-    unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory.Hom use
-        comp, id, mk, to_order_hom
 
-pub mod SimplicialObject where
-  pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject use hom_ext
-  unfoldable pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject use δ, σ
 
-pub mod SimplicialObject where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- The covariant involution of the category of simplicial objects that is induced by the
-    -- involution `SimplexCategory.rev : SimplexCategory ⥤ SimplexCategory`.
-    abbrev pub op_functor {κ} :
-        (𝒞 : Category {ℓ, κ} C) → (SimplicialObjectᶜ 𝒞) ⥤ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ 𝒞
-    op_functor 𝒞 =
-        (Functor.whiskering_left (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) 𝒞).obj
-          (Functor.op SimplexCategory.rev)
 
-    -- The isomorphism `(op_functor.obj X).obj n ≅ X.obj n` when `X` is a simplicial
-    -- object.
-    unfoldable pub op_obj_iso {κ} :
-        (𝒞 : Category {ℓ, κ} C) {X : SimplicialObject 𝒞} {n : SimplexCategory ᵒᵖ}
-        → ((op_functor 𝒞).obj X).obj n ≅⟨ 𝒞 ⟩ X.obj n
-    op_obj_iso 𝒞 {X} {n} = Iso.refl 𝒞 (((op_functor 𝒞).obj X).obj n)
 
-    pub op_functor-map-app {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : SimplicialObject 𝒞} (f : X ⟹ Y) (n : SimplexCategory ᵒᵖ)
-        → (⇓ (op_functor 𝒞 $₁ f)).app n
-          ≡ (op_obj_iso 𝒞 {X = X}).hom ≫ (⇓ f).app n ≫ (op_obj_iso 𝒞 {X = Y}).inv
-    unfolding op_obj_iso
-    op_functor-map-app f n = simp (Category.comp-id, Category.id-comp)
 
-    pub op_functor-obj-map {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ (X : SimplicialObject 𝒞) {n m : SimplexCategory ᵒᵖ}
-        (f : n ⟶⟨ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⟩ m)
-        → (op_functor 𝒞).obj X $₁ f
-          ≡ (op_obj_iso 𝒞 {X = X}).hom
-            ≫ X $₁ (SimplexCategory.rev $₁ ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ f) ᵒᵖ₁
-            ≫ (op_obj_iso 𝒞 {X = X}).inv
-    unfolding op_obj_iso
-    op_functor-obj-map X f = rw (Category.id-comp, Category.comp-id)
 
-    pub op_functor-obj-δ {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ (X : SimplicialObject 𝒞) {n : ℕ} (i : Fin (n + 2))
-        → δ ((op_functor 𝒞).obj X) i
-          ≡ (op_obj_iso 𝒞 {X = X}).hom ≫ δ X (Fin-rev i) ≫ (op_obj_iso 𝒞 {X = X}).inv
-    unfolding op_obj_iso δ
-    op_functor-obj-δ X i = rw (op_functor-obj-map, SimplexCategory.rev_map-δ)
 
-    pub op_functor-obj-σ {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ (X : SimplicialObject 𝒞) {n : ℕ} (i : Fin (n + 1))
-        → σ ((op_functor 𝒞).obj X) i
-          ≡ (op_obj_iso 𝒞 {X = X}).hom ≫ σ X (Fin-rev i) ≫ (op_obj_iso 𝒞 {X = X}).inv
-    unfolding op_obj_iso σ
-    op_functor-obj-σ X i = rw (op_functor-obj-map, SimplexCategory.rev_map-σ)
 
-    -- The functor `op_functor : SimplicialObject C ⥤ SimplicialObject C`
-    -- is a covariant involution.
-    unfoldable pub op_functor_comp_op_functor_iso {κ} :
-        (𝒞 : Category {ℓ, κ} C) → op_functor 𝒞 ⋙ op_functor 𝒞 ≅ᶠ 𝟭 (SimplicialObjectᶜ 𝒞)
-    op_functor_comp_op_functor_iso 𝒞 =
-        Iso.symm (
-          Functor.whiskering_left_obj_comp_iso 𝒞 (Functor.op SimplexCategory.rev)
-            (Functor.op SimplexCategory.rev))
-        ≪≫ Functor.map_iso
-            (Functor.whiskering_left (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) 𝒞)
-            (Iso.symm (Functor.op_comp SimplexCategory.rev SimplexCategory.rev)
-              ≪≫ Functor.map_iso (Functor.op_hom ⌜ SimplexCategory ⌝ₛ ⌜ SimplexCategory ⌝ₛ)
-                  (Iso.op (Iso.symm SimplexCategory.rev_comp_rev_iso))
-              ≪≫ Functor.op_id ⌜ SimplexCategory ⌝ₛ)
-        ≪≫ Functor.whiskering_left_obj_id_iso (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) 𝒞
 
-    pub op_functor_comp_op_functor_iso-hom-app-app {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ (X : SimplicialObject 𝒞) (n : SimplexCategory ᵒᵖ)
-        → (⇓ ((⇓ (op_functor_comp_op_functor_iso 𝒞).hom).app X)).app n
-          ≡ (op_obj_iso 𝒞 {X = (op_functor 𝒞).obj X}).hom ≫ (op_obj_iso 𝒞 {X = X}).hom
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Functor.op_comp Functor.op_id
-        Functor.whiskering_left_obj_comp_iso Functor.whiskering_left_obj_id_iso Iso.op OrderHom.comp
-        OrderHom.id SimplexCategory.Hom.comp SimplexCategory.Hom.id SimplexCategory.Hom.mk
-        SimplexCategory.Hom.to_order_hom SimplexCategory.rev_comp_rev_iso
-        op_functor_comp_op_functor_iso op_obj_iso
-    op_functor_comp_op_functor_iso-hom-app-app X n =
-        Category.id-comp _ ∙ Category.comp-id _ ∙ Functor.map-id X n ∙ sym (Category.id-comp _)
 
-    pub op_functor_comp_op_functor_iso-inv-app-app {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ (X : SimplicialObject 𝒞) (n : SimplexCategory ᵒᵖ)
-        → (⇓ ((⇓ (op_functor_comp_op_functor_iso 𝒞).inv).app X)).app n
-          ≡ (op_obj_iso 𝒞 {X = (𝟭 (SimplicialObjectᶜ 𝒞)).obj X}).inv
-            ≫ (op_obj_iso 𝒞 {X = (op_functor 𝒞).obj ((𝟭 (SimplicialObjectᶜ 𝒞)).obj X)}).inv
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Functor.op_comp Functor.op_id
-        Functor.whiskering_left_obj_comp_iso Functor.whiskering_left_obj_id_iso Iso.op OrderHom.comp
-        OrderHom.id SimplexCategory.Hom.comp SimplexCategory.Hom.id SimplexCategory.Hom.mk
-        SimplexCategory.Hom.to_order_hom SimplexCategory.rev_comp_rev_iso
-        op_functor_comp_op_functor_iso op_obj_iso
-    op_functor_comp_op_functor_iso-inv-app-app X n =
-        Category.comp-id _ ∙ Category.id-comp _ ∙ Functor.map-id X n ∙ sym (Category.id-comp _)
 
-    pub op_equivalence-functor-unit_iso-comp {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄ (X : SimplicialObject 𝒞)
-        → op_functor 𝒞 $₁ (⇓ (Iso.symm (op_functor_comp_op_functor_iso 𝒞)).hom).app X
-            ≫ (⇓ (op_functor_comp_op_functor_iso 𝒞).hom).app ((op_functor 𝒞).obj X)
-          ≐ 𝟙ᶠ ((op_functor 𝒞).obj X)
-    unfolding CategoryStruct-comp CategoryStruct-id
-    op_equivalence-functor-unit_iso-comp ⦃𝒞⦄ X = in_eq (
-        hom_ext _ _ λ n.
-          ((((ap₂ ◌≫◌
-                    (op_functor-map-app ((⇓ (op_functor_comp_op_functor_iso 𝒞).inv).app X) n
-                      ∙ ap₂ ◌≫◌ refl
+
+
+
+
+
+
                           (ap₂ ◌≫◌ (op_functor_comp_op_functor_iso-inv-app-app X n) refl))
+                      ∙ ap₂ ◌≫◌ refl
+                    (op_functor-map-app ((⇓ (op_functor_comp_op_functor_iso 𝒞).inv).app X) n
                     (op_functor_comp_op_functor_iso-hom-app-app ((op_functor 𝒞).obj X) n)
-                  ∙ Category.assoc _ _ _)
-                ∙ ap₂ ◌≫◌ refl (Category.assoc _ _ _ ∙ Category.assoc _ _ _))
-              ∙ Iso.hom-inv-id_assoc (op_obj_iso 𝒞 {X = X}) _)
-            ∙ ap₂ ◌≫◌ refl (
-                Iso.inv-hom-id_assoc (op_obj_iso 𝒞 {X = (op_functor 𝒞).obj ((op_functor 𝒞).obj X)})
+                  (Iso.op (Iso.symm SimplexCategory.rev_comp_rev_iso))
                   _))
-          ∙ Iso.inv-hom-id (op_obj_iso 𝒞 {X = (op_functor 𝒞).obj X} {n = n}))
-
-    -- The functor `op_functor : SimplicialObject C ⥤ SimplicialObject C`
-    -- as an equivalence of categories.
-    abbrev pub op_equivalence {κ} :
-        (𝒞 : Category {ℓ, κ} C) → ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ 𝒞 ≌ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ 𝒞
-    op_equivalence 𝒞 =
-        let op_functor₁ = op_functor 𝒞 in
-        let comp_iso = op_functor_comp_op_functor_iso 𝒞 in
-        record {
-          functor = op_functor₁;
-          inverse = op_functor₁;
-          unit_iso =
-              let SObj = SimplicialObject 𝒞 in
+                  {ℰ = category₁} op_functor₁ op_functor₁}
+                  ∙ Category.assoc _ _ _)
+                Iso.inv-hom-id_assoc (op_obj_iso 𝒞 {X = (op_functor 𝒞).obj ((op_functor 𝒞).obj X)})
+                {X = ◌⋙◌ {C = SObj} {𝒞 = category₁} {D = SObj} {𝒟 = category₁} {E = SObj}
+                {Y = 𝟭 {C = SObj} FunCat} comp_iso;
+                ∙ ap₂ ◌≫◌ refl (Category.assoc _ _ _ ∙ Category.assoc _ _ _))
+              Iso.symm {C = ◌⥤◌ {C = SObj} {D = SObj} FunCat FunCat}
+              let category₁ = Functor.category ⦃𝒞 = opposite₁⦄ ⦃𝒟 = 𝒞⦄ in
               let coded₁ = Opposite.coded {α = SimplexCategory} in
               let FunCat = ◌⥤ᶜ◌ (◌ᵒᵖᶜ (⌜◌⌝ₛ SimplexCategory)) 𝒞 in
               let opposite₁ = Category.opposite in
-              let category₁ = Functor.category ⦃𝒞 = opposite₁⦄ ⦃𝒟 = 𝒞⦄ in
-              Iso.symm {C = ◌⥤◌ {C = SObj} {D = SObj} FunCat FunCat}
-                {X = ◌⋙◌ {C = SObj} {𝒞 = category₁} {D = SObj} {𝒟 = category₁} {E = SObj}
-                  {ℰ = category₁} op_functor₁ op_functor₁}
-                {Y = 𝟭 {C = SObj} FunCat} comp_iso;
+              let SObj = SimplicialObject 𝒞 in
+              ∙ Iso.hom-inv-id_assoc (op_obj_iso 𝒞 {X = X}) _)
+              ≪≫ Functor.map_iso (Functor.op_hom ⌜ SimplexCategory ⌝ₛ ⌜ SimplexCategory ⌝ₛ)
+              ≪≫ Functor.op_id ⌜ SimplexCategory ⌝ₛ)
+            (Functor.op SimplexCategory.rev))
+            (Functor.whiskering_left (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) 𝒞)
+            (Iso.symm (Functor.op_comp SimplexCategory.rev SimplexCategory.rev)
+            ∙ ap₂ ◌≫◌ refl (
+            ≫ (op_obj_iso 𝒞 {X = (op_functor 𝒞).obj ((𝟭 (SimplicialObjectᶜ 𝒞)).obj X)}).inv
+            ≫ (op_obj_iso 𝒞 {X = X}).inv
+            ≫ (⇓ (op_functor_comp_op_functor_iso 𝒞).hom).app ((op_functor 𝒞).obj X)
+            ≫ X $₁ (SimplexCategory.rev $₁ ◌ᵘⁿᵒᵖ₁ ⦃quiV = _⦄ f) ᵒᵖ₁
+          ((((ap₂ ◌≫◌
+          (Functor.op SimplexCategory.rev)
           counit_iso = comp_iso;
+          functor = op_functor₁;
+          Functor.whiskering_left_obj_comp_iso 𝒞 (Functor.op SimplexCategory.rev)
           functor_unit_iso_comp' = op_equivalence-functor-unit_iso-comp ⦃𝒞 = 𝒞⦄;
+          inverse = op_functor₁;
+          unit_iso =
+          ∙ Iso.inv-hom-id (op_obj_iso 𝒞 {X = (op_functor 𝒞).obj X} {n = n}))
+          ≐ 𝟙ᶠ ((op_functor 𝒞).obj X)
+          ≡ (op_obj_iso 𝒞 {X = (op_functor 𝒞).obj X}).hom ≫ (op_obj_iso 𝒞 {X = X}).hom
+          ≡ (op_obj_iso 𝒞 {X = (𝟭 (SimplicialObjectᶜ 𝒞)).obj X}).inv
+          ≡ (op_obj_iso 𝒞 {X = X}).hom
+          ≡ (op_obj_iso 𝒞 {X = X}).hom ≫ (⇓ f).app n ≫ (op_obj_iso 𝒞 {X = Y}).inv
+          ≡ (op_obj_iso 𝒞 {X = X}).hom ≫ δ X (Fin-rev i) ≫ (op_obj_iso 𝒞 {X = X}).inv
+          ≡ (op_obj_iso 𝒞 {X = X}).hom ≫ σ X (Fin-rev i) ≫ (op_obj_iso 𝒞 {X = X}).inv
+        (f : n ⟶⟨ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⟩ m)
+        (Functor.whiskering_left (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) 𝒞).obj
+        (𝒞 : Category {ℓ, κ} C) {X : SimplicialObject 𝒞} {n : SimplexCategory ᵒᵖ}
+        (𝒞 : Category {ℓ, κ} C) → (SimplicialObjectᶜ 𝒞) ⥤ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ 𝒞
+        (𝒞 : Category {ℓ, κ} C) → op_functor 𝒞 ⋙ op_functor 𝒞 ≅ᶠ 𝟭 (SimplicialObjectᶜ 𝒞)
+        (𝒞 : Category {ℓ, κ} C) → ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ 𝒞 ≌ ⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ ⥤ᶜ 𝒞
+        Category.comp-id _ ∙ Category.id-comp _ ∙ Functor.map-id X n ∙ sym (Category.id-comp _)
+        Category.id-comp _ ∙ Category.comp-id _ ∙ Functor.map-id X n ∙ sym (Category.id-comp _)
+        comp, id, mk, to_order_hom
+        Functor.whiskering_left_obj_comp_iso Functor.whiskering_left_obj_id_iso Iso.op OrderHom.comp
+        Functor.whiskering_left_obj_comp_iso Functor.whiskering_left_obj_id_iso Iso.op OrderHom.comp
+        hom_ext _ _ λ n.
+        Iso.symm (
+        let comp_iso = op_functor_comp_op_functor_iso 𝒞 in
+        let op_functor₁ = op_functor 𝒞 in
+        op_functor_comp_op_functor_iso op_obj_iso
+        op_functor_comp_op_functor_iso op_obj_iso
+        OrderHom.id SimplexCategory.Hom.comp SimplexCategory.Hom.id SimplexCategory.Hom.mk
+        OrderHom.id SimplexCategory.Hom.comp SimplexCategory.Hom.id SimplexCategory.Hom.mk
+        record {
+        SimplexCategory.Hom.to_order_hom SimplexCategory.rev_comp_rev_iso
+        SimplexCategory.Hom.to_order_hom SimplexCategory.rev_comp_rev_iso
         }
-
-    pub op_equivalence-functor {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ → (op_equivalence 𝒞).functor ≡ op_functor 𝒞
-    op_equivalence-functor = refl
-
-    pub op_equivalence-counit_iso {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ → (op_equivalence 𝒞).counit_iso ≡ op_functor_comp_op_functor_iso 𝒞
-    op_equivalence-counit_iso = refl
-
-    pub op_equivalence-inverse {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ → (op_equivalence 𝒞).inverse ≡ op_functor 𝒞
-    op_equivalence-inverse = refl
-
-    pub op_equivalence-unit_iso {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄
+        → ((op_functor 𝒞).obj X).obj n ≅⟨ 𝒞 ⟩ X.obj n
         → (op_equivalence 𝒞).unit_iso ≡ Iso.symm (op_functor_comp_op_functor_iso 𝒞)
+        → (op_functor 𝒞).obj X $₁ f
+        → (⇓ ((⇓ (op_functor_comp_op_functor_iso 𝒞).hom).app X)).app n
+        → (⇓ ((⇓ (op_functor_comp_op_functor_iso 𝒞).inv).app X)).app n
+        → (⇓ (op_functor 𝒞 $₁ f)).app n
+        → op_functor 𝒞 $₁ (⇓ (Iso.symm (op_functor_comp_op_functor_iso 𝒞)).hom).app X
+        → δ ((op_functor 𝒞).obj X) i
+        → σ ((op_functor 𝒞).obj X) i
+        ≪≫ Functor.map_iso
+        ≪≫ Functor.whiskering_left_obj_id_iso (⌜ SimplexCategory ⌝ₛ ᵒᵖᶜ) 𝒞
+        ⦃𝒞 : Category {ℓ, κ} C⦄ (X : SimplicialObject 𝒞) (n : SimplexCategory ᵒᵖ)
+        ⦃𝒞 : Category {ℓ, κ} C⦄ (X : SimplicialObject 𝒞) (n : SimplexCategory ᵒᵖ)
+        ⦃𝒞 : Category {ℓ, κ} C⦄ (X : SimplicialObject 𝒞) {n : ℕ} (i : Fin (n + 1))
+        ⦃𝒞 : Category {ℓ, κ} C⦄ (X : SimplicialObject 𝒞) {n : ℕ} (i : Fin (n + 2))
+        ⦃𝒞 : Category {ℓ, κ} C⦄ (X : SimplicialObject 𝒞) {n m : SimplexCategory ᵒᵖ}
+        ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y : SimplicialObject 𝒞} (f : X ⟹ Y) (n : SimplexCategory ᵒᵖ)
+        ⦃𝒞 : Category {ℓ, κ} C⦄ → (op_equivalence 𝒞).counit_iso ≡ op_functor_comp_op_functor_iso 𝒞
+        ⦃𝒞 : Category {ℓ, κ} C⦄ → (op_equivalence 𝒞).functor ≡ op_functor 𝒞
+        ⦃𝒞 : Category {ℓ, κ} C⦄ → (op_equivalence 𝒞).inverse ≡ op_functor 𝒞
+      hom-inv-id_assoc, inv-hom-id, inv-hom-id_assoc, refl, symm
+      rev, rev_map-δ, rev_map-σ
+      rev_comp_rev_iso
+      whiskering_left_obj_comp_iso, whiskering_left_obj_id_iso
+    -- as an equivalence of categories.
+    -- involution `SimplexCategory.rev : SimplexCategory ⥤ SimplexCategory`.
+    -- is a covariant involution.
+    -- object.
+    -- The covariant involution of the category of simplicial objects that is induced by the
+    -- The functor `op_functor : SimplicialObject C ⥤ SimplicialObject C`
+    -- The functor `op_functor : SimplicialObject C ⥤ SimplicialObject C`
+    -- The isomorphism `(op_functor.obj X).obj n ≅ X.obj n` when `X` is a simplicial
+    abbrev pub op_equivalence {κ} :
+    abbrev pub op_functor {κ} :
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-id, Functor-category, Functor-coded, Quiver-Hom-unwrap-cast, 𝟙ᶠ, 𝟭, ⌜◌⌝ₛ, ◌$₁◌,
+    Coded, El-encodes, Fin, ap₂, in_eq, refl, sym, Π_encodes, ℕ, ⇓, ◌+◌, ◌∙◌, ◌≐◌, ◌≡◌
+    op_equivalence 𝒞 =
+    op_equivalence-counit_iso = refl
+    op_equivalence-functor = refl
+    op_equivalence-functor-unit_iso-comp ⦃𝒞⦄ X = in_eq (
+    op_equivalence-inverse = refl
     op_equivalence-unit_iso = refl
-
--- ── rulesets
-pub ruleset simps = (SimplicialObject.op_functor-map-app,
-    SimplicialObject.op_functor_comp_op_functor_iso-inv-app-app,
-    SimplicialObject.op_functor_comp_op_functor_iso-hom-app-app,
+    op_functor 𝒞 =
+    op_functor-map-app f n = simp (Category.comp-id, Category.id-comp)
+    op_functor-obj-map X f = rw (Category.id-comp, Category.comp-id)
+    op_functor-obj-δ X i = rw (op_functor-obj-map, SimplexCategory.rev_map-δ)
+    op_functor-obj-σ X i = rw (op_functor-obj-map, SimplexCategory.rev_map-σ)
+    op_functor_comp_op_functor_iso 𝒞 =
+    op_functor_comp_op_functor_iso-hom-app-app X n =
+    op_functor_comp_op_functor_iso-inv-app-app X n =
+    op_obj_iso 𝒞 {X} {n} = Iso.refl 𝒞 (((op_functor 𝒞).obj X).obj n)
+    pub op_equivalence-counit_iso {κ} :
+    pub op_equivalence-functor {κ} :
+    pub op_equivalence-functor-unit_iso-comp {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄ (X : SimplicialObject 𝒞)
+    pub op_equivalence-inverse {κ} :
+    pub op_equivalence-unit_iso {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄
+    pub op_functor-map-app {κ} :
+    pub op_functor-obj-map {κ} :
+    pub op_functor-obj-δ {κ} :
+    pub op_functor-obj-σ {κ} :
+    pub op_functor_comp_op_functor_iso-hom-app-app {κ} :
+    pub op_functor_comp_op_functor_iso-inv-app-app {κ} :
+    SimplexCategory, SimplexCategory-coded, SimplexCategory-small_category
     SimplicialObject.op_functor-obj-map, SimplicialObject.op_functor-obj-σ,
     SimplicialObject.op_functor-obj-δ)
+    SimplicialObject.op_functor_comp_op_functor_iso-hom-app-app,
+    SimplicialObject.op_functor_comp_op_functor_iso-inv-app-app,
+    unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.Defs.SimplexCategory.Hom use
+    unfoldable pub op_functor_comp_op_functor_iso {κ} :
+    unfoldable pub op_obj_iso {κ} :
+    unfolding CategoryStruct-comp CategoryStruct-id
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Functor.op_comp Functor.op_id
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Functor.op_comp Functor.op_id
+    unfolding op_obj_iso
+    unfolding op_obj_iso
+    unfolding op_obj_iso δ
+    unfolding op_obj_iso σ
+    ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≅ᶠ◌, ◌≅⟨◌⟩◌, ◌≌◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  pub from mathlib.AlgebraicTopology.SimplexCategory.Rev.SimplexCategory use
+  pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject use hom_ext
+  pub from mathlib.CategoryTheory.Category.Basic.Category use assoc, comp-id, id-comp
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-id
+  pub from mathlib.CategoryTheory.Functor.Category.Functor use category
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
+  pub from mathlib.CategoryTheory.Iso.Iso use
+  pub from mathlib.CategoryTheory.Opposites.Category use opposite
+  pub from mathlib.CategoryTheory.Opposites.Functor use op, op_hom
+  pub from mathlib.CategoryTheory.Whiskering.Functor use whiskering_left
+  pub mod Hom where
+  unfoldable pub from mathlib.AlgebraicTopology.SimplexCategory.Rev.SimplexCategory use
+  unfoldable pub from mathlib.AlgebraicTopology.SimplicialObject.Basic.SimplicialObject use δ, σ
+  unfoldable pub from mathlib.CategoryTheory.Opposites.Functor use op_comp, op_id
+  unfoldable pub from mathlib.CategoryTheory.Opposites.Iso use op
+  unfoldable pub from mathlib.CategoryTheory.Whiskering.Functor use
+--
+--
+-- # The covariant involution of the category of simplicial objects
+-- Authors: Joël Riou
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- covariant involution `SimplexCategory.rev : SimplexCategory ⥤ SimplexCategory`.
+-- In this file, we define the covariant involution `SimplicialObject.op_functor`
+-- Modified by Anthropic, 2026-12-13
+-- of the category of simplicial objects that is induced by the
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
+from mathlib.Algebra.Arithmetic.Fin use rev as Fin-rev
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.AlgebraicTopology.SimplexCategory.Defs use
+from mathlib.AlgebraicTopology.SimplicialObject.Basic use SimplicialObject, SimplicialObjectᶜ
+from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Category use
+mod Category where
+mod Functor where
+mod Iso where
+mod SimplexCategory where
+pub mod SimplicialObject where
+pub mod SimplicialObject where
+pub ruleset simps = (SimplicialObject.op_functor-map-app,
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Opposite.Opposite
+use mathlib.Order.Hom.Basic.OrderHom

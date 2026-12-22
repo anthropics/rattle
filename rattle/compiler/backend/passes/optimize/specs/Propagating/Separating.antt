@@ -1,8 +1,75 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        → Covers (some []) wanted)
+        → get_elem? exits depth ≡ some wanted
+    (body : Body) → new_storage kept (append before body) ≡ (with_storage x ty body ⨾ skip)
+    (types : List MirTy) (exits : List Ending)
+    Fits = λ w it. ((w.0 ≡ it.0) × (it.0.has_refused ≡ false)) × AddsCopies it.1 w.1;
+    World = Outcome;
+    → ((depth : ℕ) (wanted : Ending)
+    → IsPrefix types w.1
+    → Propagated c (map ty_of types) (map ty_of w.1) exits [] (leaf ⨾ skip) new (some [])
+    → w.0.count ≡ length types
+  given = up_to;
+  given = λ kept. up_to kept.0;
+  IsSound = AddsNoTerm;
+  IsSound = λ _. ⊤;
+  kept = λ it. (it.0.count, old_locals it);
+  kept = λ it. it.count;
+  Kept = ℕ × List MirTy;
+  Kept = ℕ;
+  Locals = λ it x y. (x ≡ y) × (x < it.count);
+  matching = λ it. on_operands (IsOld it.count);
+  pub joined : new ≡ old ++ more
+  pub laid : (c : Context) → AreLaidOut c old → AreLaidOut c new
+  pub more : List MirTy
+  pub prefix : IsPrefix old new
+  rules = λ w. rules_with w (Separated w);
+  Suffices = λ count it. (it.0.count ≤ count) × (length it.1 ≤ count);
+  Suffices = λ count it. it.count ≤ count;
+  worlds = record {
+  worlds = record { World = OldLocals; Fits = λ w it. (w ≡ it) × (it.has_refused ≡ false) };
+  };
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- Separating is propagation that adds locals and keeps no facts.
-
+-- SPDX-License-Identifier: Apache-2.0
+-- The new locals have the types of old ones.
+-- The new locals name no term that the old ones don't.
+-- The old locals' count, and all the locals in the end.
+abbrev pub AddsLocals : Context → (old new : List MirTy) → Type 0
+abbrev pub AddsNoTerm : Outcome → Type 0
+abbrev pub bounding : Maps OldLocals
+abbrev pub IsOld : (count : ℕ) (old new : Operand) → Type 0
+abbrev pub KeepsStorage : Local → Ty → (before : Body) → Local × MirTy → Type 0
+abbrev pub old_locals : Outcome → List MirTy
+abbrev pub old_scope : Scoping OldLocals
+abbrev pub Outcome : Type 0
+abbrev pub rules_with : Outcome → (Leaf : Statement → Body → Type 0) → Rules
+abbrev pub same_terms : (State : Type 0) → Typing State
+abbrev pub Separated : Outcome → Statement → Body → Type 0
+abbrev pub SeparatedIn : Context → Outcome → Statement → Body → Type 0
+abbrev pub separating : Rewriting Outcome
+abbrev pub separating_scope : Scoping Outcome
+AddsLocals c old new = (it : IsPrefix old new) × AreLaidOut c it.more
+AddsNoTerm it = (count : ℕ) → AreTyped count (old_locals it) → AreTyped count it.1
+bounding = record {
+from native.List use get_elem?, length, take
 from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
 from Rattle.mir.specs.Meaning use ty_of
 from Rattle.mir.types use ty-Ty as MirTy
@@ -17,91 +84,24 @@ from RattleDenotation.Coroutine use append
 from RattleGenerated.Prelude use ⊤
 from RattleLanguage.Syntax use Body, Local, Operand, Statement, Ty, copy, skip, with_storage, ◌⨾◌
 from RattleMirOptimizer.Propagate use Covers, Ending, Propagated
-from native.List use get_elem?, length, take
 from std.Bool use false
 from std.List use List, [], map, ◌++◌
 from std.Option use some
 from std.Path use ◌≡◌
-
-pub record IsPrefix (old new : List MirTy) : Type 0 where
-  pub more : List MirTy
-  pub joined : new ≡ old ++ more
-
-abbrev pub AddsLocals : Context → (old new : List MirTy) → Type 0
-AddsLocals c old new = (it : IsPrefix old new) × AreLaidOut c it.more
-
--- The new locals have the types of old ones.
-pub record AddsCopies (old new : List MirTy) : Type 0 where
-  pub prefix : IsPrefix old new
-  pub laid : (c : Context) → AreLaidOut c old → AreLaidOut c new
-
-abbrev pub IsOld : (count : ℕ) (old new : Operand) → Type 0
 IsOld count a b = (a ≡ b) × ((x : Local) → a ≡ copy x → x < count)
-
-abbrev pub bounding : Maps OldLocals
-bounding = record {
-  worlds = record { World = OldLocals; Fits = λ w it. (w ≡ it) × (it.has_refused ≡ false) };
-  matching = λ it. on_operands (IsOld it.count);
-  Locals = λ it x y. (x ≡ y) × (x < it.count);
-}
-
--- The old locals' count, and all the locals in the end.
-abbrev pub Outcome : Type 0
-Outcome = OldLocals × List MirTy
-
-abbrev pub SeparatedIn : Context → Outcome → Statement → Body → Type 0
-SeparatedIn c w leaf new =
-    (types : List MirTy) (exits : List Ending)
-    → IsPrefix types w.1
-    → w.0.count ≡ length types
-    → ((depth : ℕ) (wanted : Ending)
-        → get_elem? exits depth ≡ some wanted
-        → Covers (some []) wanted)
-    → Propagated c (map ty_of types) (map ty_of w.1) exits [] (leaf ⨾ skip) new (some [])
-
-abbrev pub Separated : Outcome → Statement → Body → Type 0
-Separated w leaf new = (c : Context) → SeparatedIn c w leaf new
-
-abbrev pub KeepsStorage : Local → Ty → (before : Body) → Local × MirTy → Type 0
 KeepsStorage x ty before kept =
-    (body : Body) → new_storage kept (append before body) ≡ (with_storage x ty body ⨾ skip)
-
-abbrev pub rules_with : Outcome → (Leaf : Statement → Body → Type 0) → Rules
-rules_with w Leaf = record { Leaf = λ _. Leaf; Test = IsOld w.0.count; Storage = KeepsStorage }
-
-abbrev pub separating : Rewriting Outcome
-separating = record {
-  worlds = record {
-    World = Outcome;
-    Fits = λ w it. ((w.0 ≡ it.0) × (it.0.has_refused ≡ false)) × AddsCopies it.1 w.1;
-  };
-  rules = λ w. rules_with w (Separated w);
-}
-
-abbrev pub old_scope : Scoping OldLocals
-old_scope = record {
-  IsSound = λ _. ⊤;
-  Kept = ℕ;
-  kept = λ it. it.count;
-  given = up_to;
-  Suffices = λ count it. it.count ≤ count;
-}
-
-abbrev pub old_locals : Outcome → List MirTy
 old_locals it = take it.0.count it.1
-
--- The new locals name no term that the old ones don't.
-abbrev pub AddsNoTerm : Outcome → Type 0
-AddsNoTerm it = (count : ℕ) → AreTyped count (old_locals it) → AreTyped count it.1
-
-abbrev pub separating_scope : Scoping Outcome
-separating_scope = record {
-  IsSound = AddsNoTerm;
-  Kept = ℕ × List MirTy;
-  kept = λ it. (it.0.count, old_locals it);
-  given = λ kept. up_to kept.0;
-  Suffices = λ count it. (it.0.count ≤ count) × (length it.1 ≤ count);
-}
-
-abbrev pub same_terms : (State : Type 0) → Typing State
+old_scope = record {
+Outcome = OldLocals × List MirTy
+pub record AddsCopies (old new : List MirTy) : Type 0 where
+pub record IsPrefix (old new : List MirTy) : Type 0 where
+rules_with w Leaf = record { Leaf = λ _. Leaf; Test = IsOld w.0.count; Storage = KeepsStorage }
 same_terms _ = keeps_terms λ _ _. ⊤
+Separated w leaf new = (c : Context) → SeparatedIn c w leaf new
+SeparatedIn c w leaf new =
+separating = record {
+separating_scope = record {
+}
+}
+}
+}

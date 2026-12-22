@@ -1,55 +1,763 @@
--- Copyright (c) 2025 Moritz Doll. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Moritz Doll
--- Modified by Anthropic, 2026-12-13
---
--- # Fourier multiplier on Schwartz functions and tempered distributions
---
--- We define a Fourier multiplier as continuous linear maps on Schwartz functions and tempered
--- distributions. The multiplier function is throughout assumed to have temperate growth.
---
--- ## Main definitions
--- * `SchwartzMap.fourier_multiplier_clm`: Fourier multiplier on Schwartz functions
--- * `TemperedDistribution.fourier_multiplier_clm`: Fourier multiplier on tempered distribution
---
--- ## Main statements
--- * `SchwartzMap.line_deriv-eq-fourier_multiplier_clm`: the directional derivative is equal to the
---   Fourier multiplier with x ↦ ⟪x, m⟫.
--- * `SchwartzMap.laplacian-eq-fourier_multiplier_clm`: the Laplacian is equal to the Fourier
---   multiplier with x ↦ ‖x‖.
--- * `TemperedDistribution.line_deriv-eq-fourier_multiplier_clm`: the distributional directional
---   derivative is equal to the Fourier multiplier with x ↦ ⟪x, m⟫.
--- * `TemperedDistribution.laplacian-eq-fourier_multiplier_clm`: the distributional Laplacian is
---   equal to the Fourier multiplier with x ↦ ‖x‖.
 
-use mathlib.Algebra.Algebra.Basic.Algebra
-from mathlib.Algebra.BigOperators.Pi use sum_apply
-use mathlib.Algebra.Group.Defs.AddCommGroup
-from mathlib.Algebra.Group.IsApply use smul_apply
-use mathlib.Algebra.Group.Monoid.AddCommMonoid
-use mathlib.Algebra.Group.Semigroup.AddCommSemigroup
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
-use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
-use mathlib.Algebra.Ring.Defs.Semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-from mathlib.Analysis.Complex.Basic use NormedSpace-complex_to_real
-from mathlib.Analysis.Distribution.DerivNotation use Laplacian-laplacian, LineDeriv-line_deriv_op
-use mathlib.Analysis.Distribution.DerivNotation.LineDeriv
-from mathlib.Analysis.Distribution.SchwartzSpace.Basic use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                (Complex.of_real-of_nat 2 ⦃altn = NormNum.at_least_two 0⦄))))
+                            ∙ ap (λ z. z * ↑ℂ π)
+                          (Complex.of_real-mul (# 2) π
+                        (fourier_multiplier_clm F λ (x : E). ↑ℂ (⟪ x ， ⟦ b ⟧ᵒ i ⟫_⟨ ℝ ⟩)) c _)
+                        (fun_ext λ x. sym (sq _)))
+                        (⟦ smul_left_clm F g₂ ⟧ (FourierTransform-fourier f)))}
+                        ξ)))
+                        ⦃modR₁M₁ = _⦄ ⦃modR₁M₂ = _⦄
+                        ⦃mod𝕜₁E = _⦄ _⦄⦄⦄
+                        ⦃mod𝕜₁E = _⦄ ℂ _).to_mul_action⦄
+                      (fourier_multiplier_clm-fourier_multiplier_clm_apply {F = F} (hl i) (hl i) f)
+                      (FourierTransform.fourier_inv u') ξ
+                      (⟦ FourierTransform-fourier {F = 𝓢 E F} f ⟧ ξ))
+                      _))
+                      ap (λ (g : E → ℂ). ⟦ fourier_multiplier_clm F g ⟧ f)
+                      c c _
+                      ContinuousLinearMap.map-smul ⦃sR₁ = _⦄ ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄
+                      FourierTransform.fourier_inv {F = 𝓢 E F}
+                      SchwartzMap.smul_left_clm_apply_apply {F = F} hg (FourierTransform-fourier f)
+                      ∙ ap (λ z. z ^ₙ 2)
+                      ⦃actMα = (UniformConvergenceClm.distrib_mul_action (RingHom.id ℂ) F
+                      ⦃algR = NormedAlgebra.complex_to_real ⦃algA = NormedAlgebra.id ℂ⦄⦄ (hl i) 2)
+                      ⦃gE = UniformConvergenceClm.add_comm_group (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ _⦄
+                      ⦃i = SchwartzMap.fourier_smul ℂ⦄ c u
+                      ⦃i = UniformConvergenceClm.is_topological_add_group (RingHom.id ℂ) F
+                      ⦃i = UniformConvergenceClm.is_topological_add_group _ F ⦃mod𝕜₁E = _⦄ _⦄⦄⦄
+                      ⦃modE = UniformConvergenceClm.has_module (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℂ _⦄ _
+                    (Complex.of_real-pow (# 2 * π) 2
+                    (FourierTransform.fourier-fourier_inv-eq {F = 𝓢 E F} _)
+                    (line_deriv-eq-fourier_multiplier_clm (⟦ b ⟧ᵒ i) f)
+                    (sym (
+                    HasTemperateGrowth.fun-pow
+                    IsScalarTower.to_smul_comm_class' ⦃stR = IsScalarTower.complex_to_real⦄⦄
+                    smul-smul (⟦ FourierTransform.fourier_inv {F = 𝓢 E ℂ} u' ⟧ ξ) (g ξ)
+                    {x = FourierTransform-fourier (
+                    {y = ⟦ smul_left_clm F g₂ ⟧ (FourierTransform-fourier f)}
+                    {σ = R}⦄
+                    ∙ ap (◌•◌ ⦃i = l''⦄ c) (FourierTransform.fourier-fourier_inv-eq {F = 𝓢 E ℂ} x'))
+                    ∙ mul_comm (g ξ) (⟦ FourierTransform.fourier_inv {F = 𝓢 E ℂ} u' ⟧ ξ))
+                    ⦃caM₂ = IsTopologicalAddGroup-to_continuous_add ⦃tG = _⦄ ⦃gG = _⦄
+                    ⦃caM₂ = IsTopologicalAddGroup-to_continuous_add ⦃tG = _⦄ ⦃gG = _⦄
+                    ⦃i = UniformConvergenceClm.add_comm_group (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ _⦄⦄
+                    ⦃i = UniformConvergenceClm.is_smul_apply R F ⦃mod𝕜₁E = _⦄ S⦄ x c x')
+                    ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
+                    ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄⦄
+                    ⦃smulMF = UniformConvergenceClm.has_smul R F ⦃mod𝕜₁E = _⦄ ℂ S⦄
+                    ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
+                  (ap (λ T. ⟦ T ⟧ u) (SchwartzMap.smul_left_clm-const {E = E} {F = ℂ} c))
+                  (fourier_multiplier_clm-sum F {g = λ i x. ↑ℂ (⟪ x ， ⟦ b ⟧ᵒ i ⟫_⟨ ℝ ⟩) ^ₙ 2} λ i _.
+                  (FourierTransform.fourier-smul ⦃smulRE = _⦄ ⦃smulRF = _⦄
+                  (SchwartzMap.smul_left_clm_apply_apply {F = ℂ} hg
+                  (λ i. fourier_multiplier_clm F λ (x : E). ↑ℂ (⟪ x ， ⟦ b ⟧ᵒ i ⟫_⟨ ℝ ⟩) ^ₙ 2) f))
+                  _⦄⦄
+                  ap (LineDeriv-line_deriv_op (⟦ b ⟧ᵒ i))
+                  Finset.univ
+                  s (λ i. fourier_multiplier_clm F (g i)) f)
+                  smul_apply ⦃a = UniformConvergenceClm.fun_like R F ⦃mod𝕜₁E = _⦄ S⦄
+                  x c x'
+                  λ i _. HasTemperateGrowth.fun-pow (HasTemperateGrowth.inner_left (⟦ b ⟧ᵒ i)) 2))
+                  ∙ ap (◌•◌ ⦃i = sC⦄ (c * c))
+                  ∙ ap (◌•◌ ⦃i = sC⦄ c) (
+                  ∙ ap₂ (◌•◌ ⦃i = sC⦄) hc (
+                  ∙ Complex.coe-smul
+                  ∙ FourierTransform.fourier-fourier_inv-eq ⦃i = fourier_pair_inv⦄ _)
+                  ∙ line_deriv-eq-fourier_multiplier_clm (⟦ b ⟧ᵒ i) _
+                  ∙ smul-smul ⦃mM = _⦄
+                  ∙ smul_left_clm-smul_left_clm_apply hg₁ hg₂ (FourierTransform-fourier f))
+                  ⦃aaF = ContinuousLinearMap.is_add_apply ⦃sR₁ = _⦄ ⦃sR₂ = _⦄ ⦃tM₁ = _⦄ ⦃mM₁ = _⦄
+                  ⦃aaF = ContinuousLinearMap.is_add_apply ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄
+                  ⦃aaF = UniformConvergenceClm.is_add_apply _ F ⦃mod𝕜₁E = _⦄ _⦄ s _ u
+                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class ⦃modRM = l'⦄ ⦃a = _⦄
+                  ⦃mF = _⦄
+                  ⦃mod𝕜₁E = inst_module₁⦄
+                  ⦃mβ = AddCommGroup.to_add_comm_monoid
+                  ⦃sc𝕜₂ = unfold Complex.mul DFunLike.coe in
+                  ⦃tagF = s₄⦄ set_of₁⦄⦄⦄).to_add⦄
+                  ⦃tF = NormedAddCommGroup.to_seminormed_add_comm_group.to_topological_space⦄
+                  ⦃zaF = ContinuousLinearMap.is_zero_apply ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄
+                  ⦃zaF = UniformConvergenceClm.is_zero_apply _ F ⦃mod𝕜₁E = _⦄ _⦄
+                (ap FourierTransform-fourier (fourier_multiplier_clm_apply g₁ f)
+                (HasTemperateGrowth.inner_left v) (HasTemperateGrowth.inner_left v) f
+                (LineDeriv-line_deriv_op {F = TemperedDistribution E F} m f))
+                (SchwartzMap.fourier_multiplier_clm_apply g f))
+                (sum_apply
+                (λ (x : E). ‖ x ‖ ^ₙ 2) ⟧
+                (λ (x : E). ⟪ x ， m ⟫_⟨ ℝ ⟩) ⟧
+                ap (λ t. t • ⟦ FourierTransform-fourier {F = 𝓢 E F} f ⟧ ξ)
+                Complex.of_real-neg _
+                Finset.sum_congr ⦃mM = _⦄ refl λ i _.
+                fourier_multiplier_clm-sum F ⦃sc𝕜 = sc⦄
+                FourierTransform.fourier_inv {E = 𝓢 E F} {F = 𝓢 E F} (⟦ L ⟧ φ))
+                i))
+                IsScalarTower.to_smul_comm_class' ⦃stR = IsScalarTower.complex_to_real⦄⦄
+                set_of₁).to_add_monoid⦄
+                set_of₁).to_add_monoid⦄
+                set_of₁).to_distrib_mul_action⦄).to_smul⦄
+                set_of₁⦄).to_smul⦄
+                set_of₁⦄).to_smul⦄
+                unfold Complex.mul DFunLike.coe in hg)
+                ∙ ap (λ t. ⟦ FourierTransform.fourier_inv {F = 𝓢 E ℂ} u' ⟧ ξ • t)
+                ∙ ap (λ z. - z)
+                ∙ sym (
+                ≡ (# 2 * ↑ℂ π) ^ₙ 2 * Complex.I ^ₙ 2 =
+                ⦃actMA = UniformConvergenceClm.distrib_mul_action (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℝ
+                ⦃altn = Nat.at_least_two_hadd (Nat.has_of_nat 1).of_nat ⦃nzn = Nat.ne_zero_succ⦄⦄)
+                ⦃gE = schwartz_group⦄ ⦃mod𝕜₁E = inst_module₁⦄ ℂ
+                ⦃gE = schwartz_group⦄ ⦃mod𝕜₁E = inst_module₁⦄ ℂ set_of₁⦄).to_smul⦄
+                ⦃gE = schwartz_grp⦄ ⦃mod𝕜₁E = inst_module₁⦄ ℂ
+                ⦃gE = schwartz_grp⦄ ⦃mod𝕜₁E = inst_module₁⦄ ℂ set_of₁⦄).to_smul⦄
+                ⦃i = fourier_inv_smul {E = E} {F = F}⦄ _ _)
+                ⦃i = UniformConvergenceClm.add_comm_group id₁ ⦃cE = coded₁⦄ F ⦃gE = group_S⦄
+                ⦃mod𝕜₁E = inst_module₁⦄ ℂ set_of₁).to_distrib_mul_action⦄).to_smul⦄
+                ⦃sc𝕜 = sc_r⦄⦄
+                ⦃sc𝕜 = unfold Complex.mul DFunLike.coe in IsScalarTower.to_smul_comm_class'⦄
+                ⦃sc𝕜 = unfold Complex.mul DFunLike.coe in IsScalarTower.to_smul_comm_class'⦄
+                ⦃tagF = SeminormedAddCommGroup.to_is_topological_add_group ⦃gE = semi_F⦄⦄
+                ⦃tagF = SeminormedAddCommGroup.to_is_topological_add_group ⦃gE = semi_F⦄⦄
+              (ap (λ T. ⟦ T ⟧ x) (smul_left_clm-smul {F = F} hg c))
+              (ap ⟦ smul_left_clm F g₁ ⟧
+              (FourierTransform.fourier-sum ⦃faEF = SchwartzMap.fourier_add ⦃nE = n⦄⦄ _ s)
+              (FourierTransform.fourier_inv (⟦ smul_left_clm F g₂ ⟧ (FourierTransform-fourier f)))
+              (HasTemperateGrowth.inner_left (⟦ b ⟧ᵒ i))
+              (SchwartzMap.smul_left_clm-sum {𝕜 = ℂ} {F = ℂ} ⦃nF = m⦄ {g = g}
+              (smul_apply (ContinuousLinearMap.id 𝕜 (𝓢 E F)) c φ)
+              (smul_left_clm-const c)
+              (sum_apply ⦃mβ = AddCommGroup.to_add_comm_monoid⦄ s _ _)
+              (sym (
+              (λ (L : 𝓢 E F →L⟨ 𝕜 ⟩ 𝓢 E F).
+              (λ (x : E). ⟪ x ， m ⟫_⟨ ℝ ⟩) f))
+              (λ i. fourier_multiplier_clm F ⦃sc𝕜 = sc⦄ λ (x : E). ⟪ x ， ⟦ b ⟧ᵒ i ⟫_⟨ ℝ ⟩ ^ₙ 2) f)
+              (⟦ SchwartzMap.fourier_multiplier_clm F g ⟧ f)
+              (⟦ SchwartzMap.smul_left_clm F g ⟧ (FourierTransform-fourier f))
+              _
+              ap (λ (k : E → ℂ). ⟦ fourier_multiplier_clm F k ⟧ f) (fun_ext hn)
+              ap (λ T. ⟦ T ⟧ u)
+              ap (λ w. ⟦ ⟦ SchwartzMap.to_tempered_distribution_clm_wrt E F volume ⟧ w ⟧ u')
+              ap (λ y. ⟦ smul_left_clm F g₂ ⟧ y)
+              by_ring (reify terms) tt in
+              Complex.of_real-mul (# 2) Real.pi,
+              Complex.of_real-of_nat 2
+              f
+              f
+              f _ s
+              fourier_multiplier_clm-fourier_multiplier_clm_apply ⦃sc𝕜 = sc⦄
+              fourier_multiplier_clm_apply_apply (λ _. c) x x'
+              FourierTransform.fourier_inv-fourier-eq {F = TemperedDistribution E F}
+              fun_ext λ (ξ : E).
+              let u = FourierTransform.fourier_inv x' in
+              set_of₁ in
+              v (# 2 * ↑ℂ Real.pi * Complex.I) (A g f)
+              ∙ ap (λ h. A h f) (fun_ext λ x. sym (sq _)))
+              ∙ ap (λ S. ⟦ S ⟧ f)
+              ∙ ap (λ y. ⟦ x ⟧ (FourierTransform-fourier y))
+              ∙ ap (λ y. ⟦ x ⟧ y)
+              ∙ Finset.sum_congr refl λ i _. a (g i) f u)
+              ∙ map-smul ⦃smulMX = l''⦄ ⦃flF = UniformConvergenceClm.fun_like R F ⦃mod𝕜₁E = _⦄ S⦄
+              ∙ smul_left_clm-smul_left_clm_apply a b _)
+              ∙ sum_apply ⦃flF = _⦄ ⦃mF = _⦄
+              ∙ sum_apply ⦃mβ = mA⦄ ⦃mF = _⦄
+              ∙ sym (
+              ≡ (# 2 * ↑ℂ Real.pi) ^ₙ 2 * Complex.I ^ₙ 2 =
+              ≡ ∑∈ Finset.univ λ (i : Fin (finrank ℝ E)). ↑ℂ (⟪ x ， ⟦ b ⟧ᵒ i ⟫_⟨ ℝ ⟩) ^ₙ 2
+              ⦃actMA = (has_module ⦃sc𝕜 = smul_comm_class_self ℝ F⦄).to_distrib_mul_action⦄⦄)
+              ⦃actMA = (UniformConvergenceClm.has_module id₁ F ⦃mod𝕜₁E = inst_module₁⦄ ℂ
+              ⦃actMA = (UniformConvergenceClm.has_module id₁ ⦃cE = coded₁⦄ F ⦃gE = schwartz_group⦄
+              ⦃actMA = UniformConvergenceClm.distrib_mul_action id₁ ⦃cE = coded₁⦄ F
+              ⦃actMA = UniformConvergenceClm.distrib_mul_action id₁ ⦃cE = coded₁⦄ F
+              ⦃actMA = UniformConvergenceClm.distrib_mul_action id₁ ⦃cE = coded₁⦄ F
+              ⦃actMA = UniformConvergenceClm.distrib_mul_action id₁ ⦃cE = coded₁⦄ F
+              ⦃dsmMN = DistribMulAction.to_distrib_smul ⦃mA = _⦄
+              ⦃i = AddCommGroup.to_add_comm_monoid
+              ⦃i = mathlib.Analysis.Distribution.SchwartzSpace.Deriv.SchwartzMap.line_deriv_smul ℂ
+              ⦃i = UniformConvergenceClm.add_comm_group (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ _⦄
+              ⦃mA = (AddCommGroup.to_add_comm_monoid ⦃i = s₇⦄).to_add_monoid⦄
+              ⦃mA = (AddCommGroup.to_add_comm_monoid ⦃i = s₇⦄).to_add_monoid⦄
+              ⦃mA = (UniformConvergenceClm.add_comm_group id₁ F ⦃mod𝕜₁E = inst_module₁⦄
+              ⦃mA = (UniformConvergenceClm.add_comm_group id₁ F ⦃mod𝕜₁E = inst_module₁⦄
+              ⦃sc𝕜 = IsScalarTower.to_smul_comm_class' ⦃stR = IsScalarTower.complex_to_real⦄⦄
+              ⦃sc𝕜 = unfold Complex.mul DFunLike.coe in IsScalarTower.to_smul_comm_class'⦄ g ⟧
+              ⦃sc𝕜₂ = unfold Complex.mul DFunLike.coe in
+              ⦃smulMX = to_smul₁⦄ in
+              ⦃smulMX = to_smul₁⦄ in
+              ⦃uX = NormedAddCommGroup.to_seminormed_add_comm_group.to_uniform_space⦄
+              ⦃uX = NormedAddCommGroup.to_seminormed_add_comm_group.to_uniform_space⦄
+            (h1 ∙ h2)
+            (set_of λ s. Finiteᵖ (↥ s))
+            (set_of λ s. Finiteᵖ (↥ s))
+            (set_of λ s. Finiteᵖ (↥ s))
+            (set_of λ s. Finiteᵖ (↥ s))
+            (set_of λ s. Finiteᵖ (↥ s))⦄
+            (smul_left_clm-sum {F = F} h)
+            (TemperedDistribution E F)
+            (TemperedDistribution E F)
+            (TemperedDistribution E F)
+            (TemperedDistribution E F)
+            (⟦ SchwartzMap.to_tempered_distribution_clm_wrt E F (inner_volume E) ⟧ f)
+            (⟦ SchwartzMap.to_tempered_distribution_clm_wrt E F volume ⟧ f) u'
+            AddCommGroup.to_add_comm_monoid
+            ap (◌•◌ ⦃i = sR⦄ (- (# 2 * π) ^ₙ 2)) (
+            ap Complex.of_real (sym (OrthonormalBasis.sum-sq-inner_left b x))
+            ap fourier_transform_inv.fourier_inv
+            by_ring (reify terms) tt in
+            e
+            f
+            Finset.smul-sum {M = ℝ} ⦃mN = mA⦄
+            fourier_multiplier_clm_apply
+            FourierTransform.fourier_inv (sum_apply s _ _)
+            HasTemperateGrowth g₁)
+            HasTemperateGrowth g₂)
+            HasTemperateGrowth.comp Complex.HasTemperateGrowth-of_real
+            let e : (# 2 * ↑ℂ π * Complex.I) * (# 2 * ↑ℂ π * Complex.I)
+            let to_smul₁ = DistribMulAction.to_distrib_smul.to_smul in
+            let to_smul₁ = DistribMulAction.to_distrib_smul.to_smul in
+            let x = fourier_transform.fourier f in
+            rw Complex.I-sq (by_ring (reify terms) tt) in
+            SchwartzMap.has_module ⦃sc𝕜 = fourier_multiplier_clm-smul_comm_class {ℓ, κ}⦄ in
+            SchwartzMap.has_module ⦃sc𝕜 = fourier_multiplier_clm-smul_comm_class {ℓ, κ}⦄ in
+            SchwartzMap.has_module ⦃sc𝕜 = fourier_multiplier_clm-smul_comm_class {ℓ, κ}⦄ in
+            SchwartzMap.has_module ⦃sc𝕜 = fourier_multiplier_clm-smul_comm_class {ℓ, κ}⦄ in
+            sum_apply Finset.univ
+            UniformContinuousConstSMul.continuous_const_smul ℂ F
+            UniformContinuousConstSMul.continuous_const_smul ℂ F
+            UniformConvergenceClm.add_comm_group id₁ ⦃cE = coded₁⦄ F ⦃mod𝕜₁E = inst_module₁⦄
+            UniformConvergenceClm.has_smul (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℝ
+            {E = mathlib.Analysis.Distribution.SchwartzSpace.Basic.SchwartzMap E F ⦃gF = gF⦄} _ s
+            λ x. UniformConvergenceClm.ext R F ⦃mod𝕜₁E = _⦄ λ x'.
+            • ⟦ fourier_multiplier_clm F (λ (x : E). ↑ℂ ⟪ x ， m ⟫_⟨ ℝ ⟩) ⟧ f
+            → b ≡ a
+            → L ≡ ◌•◌ ⦃i = ss⦄ c a
+            → L ≡ ◌•◌ ⦃i = ss⦄ c b
+            → ↑ℂ (‖ x ‖ ^ₙ 2)
+            ∙ ap FourierTransform.fourier_inv (fourier-line_deriv_op-eq f m)
+            ∙ Complex.of_real-sum Finset.univ _
+            ∙ Finset.sum_congr refl λ i _. Complex.of_real-pow _ 2
+            ∙ FourierTransform.fourier_inv-smul ⦃smulRE = _⦄ ⦃smulRF = _⦄
+            ∙ FourierTransform.fourier_inv-smul ⦃smulRE = _⦄ ⦃smulRF = _⦄ ⦃i = fourier_inv_smul⦄ c _
+            ∙ rw Complex.I-sq (by_ring (reify terms) tt)
+            ∙ sym (
+            ∙ sym (
+            ≡ c • ContinuousLinearMap.id ℂ (TemperedDistribution E F)
+            ≡ fourier_multiplier_clm F (g₁ * g₂)
+            ≡ sm c (A (λ x. ⟪ x ， v ⟫_⟨ ℝ ⟩ ^ₙ 2) f)
+            ≡ ⟦ f ⟧ (𝓕 (⟦ SchwartzMap.smul_left_clm ℂ g ⟧ (𝓕⁻ u)))
+            ≡ ⟦ fourier_multiplier_clm F (g₁ * g₂) ⟧ f
+            ≡ ⟦ fourier_multiplier_clm F (g₁ * g₂) ⟧ f
+            ⟦ fourier_multiplier_clm F
+            ⟦ fourier_multiplier_clm F
+            ⦃dsmMN = DistribMulAction.to_distrib_smul
+            ⦃i = AddCommMonoid.to_add_comm_semigroup
+            ⦃modR₂M₂ = _⦄
+            ⦃modR₂M₂ = _⦄ (fourier_multiplier_clm-fourier_multiplier_clm_apply hg₁ hg₂)
+            ⦃smulMα = (DistribMulAction.to_distrib_smul
+            ⦃smulMα = (DistribMulAction.to_distrib_smul
+            ⦃smulNα = (DistribMulAction.to_distrib_smul ⦃mA = s₇.to_add_monoid⦄
+            ⦃smulNα = (DistribMulAction.to_distrib_smul ⦃mA = s₇.to_add_monoid⦄
+            ⦃smulΓT = (DistribMulAction.to_distrib_smul
+            ⦃smulΓT = (DistribMulAction.to_distrib_smul
+            ⦃tE = _⦄ ⦃tF = _⦄))
+            ⦃tT = UniformConvergenceClm.topological_space id₁ F ⦃mod𝕜₁E = inst_module₁⦄ set_of₁⦄
+            ⦃tT = UniformConvergenceClm.topological_space id₁ F ⦃mod𝕜₁E = inst_module₁⦄ set_of₁⦄
+          (# 2 * ↑ℂ Real.pi * Complex.I) * (# 2 * ↑ℂ Real.pi * Complex.I)
+          (# 2 * ↑ℂ π * Complex.I)
+          (c : 𝕜) → fourier_multiplier_clm F (λ _. c) ≡ c • ContinuousLinearMap.id 𝕜 (𝓢 E F)
+          (f : TemperedDistribution E F)
+          (f : 𝓢 E F)
+          (fourier_multiplier_clm_apply (λ (x : E). ↑ℂ ⟪ x ， m ⟫_⟨ ℝ ⟩) f)
+          (FourierTransform.fourier_clm ℂ D ⦃sR = S⦄ ⦃mE = _⦄ ⦃mF = _⦄ ⦃modRE = _⦄ ⦃modRF = _⦄
+          (hg₁ : let instance i = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in
+          (hg₂ : let instance i = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in
+          (set_of λ s. Finiteᵖ (↥ s))).to_add_group⦄
+          (set_of λ s. Finiteᵖ (↥ s))⦄
+          (smul_left_clm-smul {F = F} hg c)
+          (sym (
+          (TemperedDistribution E F)
+          (⟦ smul_left_clm F (λ (x : E). ⟪ x ， m ⟫_⟨ ℝ ⟩) ⟧ (FourierTransform-fourier f))
+          _ _ _ (# 2 * ↑ℂ π * Complex.I)
+          a (λ x. ∑∈ s λ i. g i x) f u
+          ap (LineDeriv-line_deriv_op v) (line_deriv-eq-fourier_multiplier_clm v f)
+          ap ⟦ fourier_multiplier_clm F g₁ ⟧ (fourier_multiplier_clm_apply g₂ f)
+          ContinuousConstSMul ℂ
+          ContinuousConstSMul ℂ
+          ContinuousLinearMap.ext ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄
+          ContinuousLinearMap.ext ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄
+          Finset.smul-sum
+          fourier_multiplier_clm_apply (λ _. c) f
+          fourier_multiplier_clm_apply g₂ _
+          fourier_multiplier_clm_apply_apply g
+          FourierTransform.fourier_inv_clm fourier_multiplier_clm
+          FourierTransform.fourier_inv_clm PointwiseConvergenceClm.precomp fourier_multiplier_clm
+          let coded₁ = SchwartzMap.coded in
+          let coded₁ = SchwartzMap.coded in
+          let coded₁ = SchwartzMap.coded in
+          let coded₁ = SchwartzMap.coded in
+          let g = λ (x : E). ⟪ x ， v ⟫_⟨ ℝ ⟩ in
+          let h1 : (# 2 * ↑ℂ Real.pi * Complex.I) * (# 2 * ↑ℂ Real.pi * Complex.I)
+          let h2 : (# 2 * ↑ℂ Real.pi) ^ₙ 2 * Complex.I ^ₙ 2 ≡ - ((# 2 * ↑ℂ Real.pi) ^ₙ 2) =
+          let id₁ = RingHom.id ℂ in
+          let id₁ = RingHom.id ℂ in
+          let id₁ = RingHom.id ℂ in
+          let id₁ = RingHom.id ℂ in
+          let inst_module₁ =
+          let inst_module₁ =
+          let inst_module₁ =
+          let inst_module₁ =
+          let instance s₁₀ =
+          let instance s₁₀ =
+          let l = Algebra.to_smul_comm_class in
+          let l' = SchwartzMap.has_module ⦃sc𝕜 = l⦄ in
+          let l'' = SchwartzMap.has_smul ⦃sc𝕜 = l⦄ in
+          let R = RingHom.id ℂ in
+          let S = set_of λ s. Finiteᵖ (↥ s) in
+          let schwartz_group = SchwartzMap.add_comm_group in
+          let schwartz_group = SchwartzMap.add_comm_group in
+          let schwartz_grp = SchwartzMap.add_comm_group in
+          let schwartz_grp = SchwartzMap.add_comm_group in
+          let semi_F = NormedAddCommGroup.to_seminormed_add_comm_group in
+          let semi_F = NormedAddCommGroup.to_seminormed_add_comm_group in
+          let set_of₁ = let Schwartz = 𝓢 E ℂ in set_of λ (s : Set Schwartz). Finiteᵖ (↥ s) in
+          let set_of₁ = let Schwartz = 𝓢 E ℂ in set_of λ (s : Set Schwartz). Finiteᵖ (↥ s) in
+          let set_of₁ = let s₇ = 𝓢 E ℂ in set_of λ (s : Set s₇). Finiteᵖ (↥◌ s) in
+          let set_of₁ = let s₇ = 𝓢 E ℂ in set_of λ (s : Set s₇). Finiteᵖ (↥◌ s) in
+          let s₇ =
+          let s₇ = UniformConvergenceClm.add_comm_group id₁ F ⦃mod𝕜₁E = inst_module₁⦄ set_of₁ in
+          let φ = FourierTransform-fourier {E = 𝓢 E F} {F = 𝓢 E F} f in
+          rw (Complex.of_real-neg ((# 2 * Real.pi) ^ₙ 2), Complex.of_real-pow (# 2 * Real.pi) 2,
+          SchwartzMap.has_module ⦃sc𝕜 = fourier_multiplier_clm-sum-smul_comm_class {ℓ, κ, μ}⦄ in
+          smul_left_clm
+          SMulCommClass ℂ ℂ
+          SMulCommClass ℂ ℂ
+          sym (
+          sym (
+          UniformConvergenceClm.continuous_const_smul (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℂ
+          UniformConvergenceClm.continuous_const_smul (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℂ
+          UniformConvergenceClm.smul_comm_class (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄
+          UniformConvergenceClm.smul_comm_class (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄
+          {g₁ g₂ : E → ℂ} (hg₁ : HasTemperateGrowth g₁) (hg₂ : HasTemperateGrowth g₂)
+          {g₁ g₂ : E → ℂ} (hg₁ : HasTemperateGrowth g₁) (hg₂ : HasTemperateGrowth g₂)
+          {g₁ g₂ : E → 𝕜}
+          λ f.
+          •⟨ has_smul ⦃sc𝕜 = smul_comm_class_self ℝ F⦄ ⟩
+          •⟨ has_smul ⦃sc𝕜 = SMulCommClass.complex_to_real⦄ ⟩
+          → fourier_multiplier_clm F (λ _. c)
+          → fourier_multiplier_clm F g₂ ∘L fourier_multiplier_clm F g₁
+          → LineDeriv-line_deriv_op v (LineDeriv-line_deriv_op {F = 𝓢 E F} v f)
+          → ⟦ fourier_multiplier_clm F g₁ ⟧ (⟦ fourier_multiplier_clm F g₂ ⟧ f)
+          → ⟦ fourier_multiplier_clm F g₂ ⟧ (⟦ fourier_multiplier_clm F g₁ ⟧ f)
+          → ⟦ ⟦ fourier_multiplier_clm F g ⟧ f ⟧ u
+          ∙ (λ i. FourierTransform.fourier_inv (
+          ∙ ap
+          ∙ ap (c •◌) (FourierTransform.fourier_inv-fourier-eq {E = 𝓢 E F} {F = 𝓢 E F} f)
+          ∙ ap (csm (# 2 * ↑ℂ Real.pi * Complex.I)) (line_deriv-eq-fourier_multiplier_clm v (A g f))
+          ∙ ap (FourierTransform.fourier_inv {E = 𝓢 E F} {F = 𝓢 E F})
+          ∙ ap (integral volume) (
+          ∙ ap (sm c) (
+          ∙ ap (λ g. A g f) (fun_ext (OrthonormalBasis.sum-sq-inner_left b)))
+          ∙ ap (λ L. ⟦ f ⟧ (FourierTransform-fourier (⟦ L ⟧ (FourierTransform.fourier_inv u))))
+          ∙ ap (λ T. DFunLike.coe T f)
+          ∙ ap (λ v. ⟦ f ⟧ v)
+          ∙ ap (λ z. csm z (A g (A g f))) hc
+          ∙ ap FourierTransform.fourier_inv (
+          ∙ ap {A = SchwartzMap E ℂ ⦃gE = gE⦄ ⦃nF = m⦄} (λ v. ⟦ f ⟧ (FourierTransform-fourier v))
+          ∙ Complex.coe-smul ⦃modE = mod_c⦄ _ _
+          ∙ fourier_multiplier_clm_apply g₁
+          ∙ FourierTransform.fourier_inv-smul c φ
+          ∙ LineDeriv.line_deriv_op-smul ⦃smulRE = sm_c⦄ ⦃smulRF = sm_c⦄
+          ∙ map-sum ⦃flG = _⦄ ⦃amhG = UniformConvergenceClm.add_monoid_hom_class _ F ⦃mod𝕜₁E = _⦄ _⦄
+          ∙ SchwartzMap.integral-fourier-smul-eq _ f
+          ∙ SchwartzMap.integral-fourier_inv-smul-eq u'
+          ∙ SchwartzMap.to_tempered_distribution_clm_apply_apply volume f _
+          ∙ smul-smul ⦃actMα = mod_c.to_distrib_mul_action.to_mul_action⦄ _ _ _
+          ∙ sym (
+          ∙ sym (
+          ∙ sym (fourier_multiplier_clm_apply (g₁ * g₂) f)
+          ∙ sym (fourier_multiplier_clm_apply (g₁ * g₂) f)
+          ∙ sym (SchwartzMap.to_tempered_distribution_clm_apply_apply {F = F} volume _ u')
+          ∙ sym (smul_apply (ContinuousLinearMap.id 𝕜 (𝓢 E F)) c f)
+          ≡ (# 2 * ↑ℂ π * Complex.I)
+          ≡ - (# 2 * π) ^ₙ 2 •ℝ ⟦ fourier_multiplier_clm F (λ (x : E). ↑ℂ (‖ x ‖ ^ₙ 2)) ⟧ f
+          ≡ fourier_multiplier_clm F (g₁ * g₂)
+          ≡ ↑ℂ (- ((# 2 * Real.pi) ^ₙ 2))
+          ≡ ⟦ SchwartzMap.to_tempered_distribution_clm_wrt E F (inner_volume E) ⟧
+          ⟦ fourier_multiplier_clm F g ⟧ f ≡ 𝓕⁻ (⟦ smul_left_clm F g ⟧ (𝓕 f))
+          ⦃addM = (AddCommSemigroup.to_add_comm_magma
+          ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = gE⦄⦄⦄
+          ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = gE⦄⦄⦄
+          ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = gF⦄⦄⦄ where
+          ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = gF⦄⦄⦄ where
+          ⦃mM₂ = _⦄ ⦃tM₃ = _⦄ ⦃mM₃ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄ ⦃modR₃M₃ = _⦄ {σ₁₃ = id₁}
+          ⦃rhctσ₁₂ = ids₁⦄ (smul_left_clm F g)
+          ⦃ss = UniformConvergenceClm.has_smul (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℂ
+          ⦃tE = _⦄ ⦃tF = _⦄)
+          ⦃tM = UniformConvergenceClm.topological_space id₁ F ⦃mod𝕜₁E = inst_module₁⦄ set_of₁⦄
+        (c : ℂ)
+        (ContinuousLinearMap.comp ⦃sR₁ = S⦄ ⦃sR₂ = S⦄ ⦃sR₃ = S⦄ ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄
+        (f : TemperedDistribution E F) where
+        (F : Type μ) ⦃cF : Coded F⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
+        (FourierTransform.fourier_inv_clm ℂ D ⦃sR = S⦄ ⦃mE = _⦄ ⦃mF = _⦄ ⦃modRE = _⦄ ⦃modRF = _⦄
+        (hg₁ : let instance i = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in HasTemperateGrowth g₁)
+        (hg₂ : let instance i = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in HasTemperateGrowth g₂)
+        (i : ι) → i ∈ s → HasTemperateGrowth (g i))
+        b : OrthonormalBasis (Fin (finrank ℝ E)) ℝ E
+        b = std_orthonormal_basis ℝ E
+        c : ℂ
+        c = # 2 * ↑ℂ π * Complex.I
+        ContinuousAdd
+        ContinuousLinearMap.ext λ _. simp (fourier_multiplier_clm-fourier_multiplier_clm_apply a b)
+        ContinuousLinearMap.ext ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
+        fourier_multiplier_clm_apply _ f
+        FourierTransform.fourier_inv_clm fourier_multiplier_clm
+        FourierTransform.fourier_inv_clm fourier_multiplier_clm
+        FourierTransform.fourier_inv_clm 𝕜 (𝓢 E F)
+        go
+        go : ⦃ss : SMul ℂ (TemperedDistribution E F)⦄ (L a b : TemperedDistribution E F) (c : ℂ)
+        go ⦃ss⦄ L a b c p q = p ∙ ap (◌•◌ ⦃i = ss⦄ c) (sym q)
+        hc : c * c ≡ ↑ℂ (- (# 2 * π) ^ₙ 2)
+        hc =
+        hl : (i : Fin (finrank ℝ E)) → HasTemperateGrowth λ (x : E). ↑ℂ (⟪ x ， ⟦ b ⟧ᵒ i ⟫_⟨ ℝ ⟩)
+        hl i =
+        hn : (x : E)
+        hn x =
+        laplacian-eq-sum b f
+        let coded₁ = SchwartzMap.coded in
+        let group_S = SchwartzMap.add_comm_group in
+        let inst_module₁ =
+        let instance ibE = measure_space_of_inner_product_space {E = E} in
+        let set_of₁ = let s₄ = 𝓢 E ℂ in set_of λ (s : Set s₄). Finiteᵖ (↥ s) in
+        let s₄ = SeminormedAddCommGroup.to_is_topological_add_group in
+        mA : AddCommMonoid (TemperedDistribution E F)
+        mA =
+        sC : SMul ℂ (TemperedDistribution E F)
+        sC = UniformConvergenceClm.has_smul (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℂ _
+        sR : SMul ℝ (TemperedDistribution E F)
+        sR =
+        UniformConvergenceClm.ext (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ λ u'.
+        {F : Type μ} ⦃cF : Coded F⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
+        {F : Type μ} ⦃cF : Coded F⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
+        λ f. UniformConvergenceClm.ext _ F ⦃mod𝕜₁E = _⦄ λ u.
+        → fourier_multiplier_clm F (c • g) ≡ c • fourier_multiplier_clm F g
+        → fourier_multiplier_clm F g₁ ∘L fourier_multiplier_clm F g₂
+        → Laplacian-laplacian f
+        → LineDeriv-line_deriv_op m f
+        → ⟦ fourier_multiplier_clm F g ⟧
+        → ⟦ fourier_multiplier_clm F g ⟧ f ≡ 𝓕⁻ (⟦ smul_left_clm F g ⟧ (𝓕 f))
+        → 𝓢 E F →L⟨ 𝕜 ⟩ 𝓢 E F
+        ∘L FourierTransform.fourier_clm 𝕜 (𝓢 E F)
+        ∘L smul_left_clm F g
+        ∙ ap (λ L. FourierTransform.fourier_inv (⟦ L ⟧ (FourierTransform-fourier f)))
+        ∙ ap {A = mathlib.Analysis.Distribution.SchwartzSpace.Basic.SchwartzMap E F ⦃gF = gF⦄}
+        ∙ Finset.sum_congr refl (λ i _. sym (fourier_multiplier_clm_apply (g i) f))
+        ∙ FourierTransform.fourier_inv-sum
+        ∙ sym (
+        ∙ sym (
+        ∙ sym (sum_apply s _ f)
+        ≡ (# 2 * ↑ℂ π * Complex.I)
+        ≡ - (# 2 * π) ^ₙ 2
+        ≡ ⟦ fourier_multiplier_clm F
+        ⦃cplF : CompleteSpace F⦄ {g : E → ℂ} (hg : HasTemperateGrowth g) (f : 𝓢 E F)
+        ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
+        ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
+        ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
+        ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
+        ⦃gG = (UniformConvergenceClm.add_comm_group (RingHom.id ℂ) F ⦃mod𝕜₁E = l'⦄
+        ⦃i = UniformConvergenceClm.is_topological_add_group (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄
+        ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
+        ⦃ipE : InnerProductSpace ℝ ⦃c𝕜 = Real.coded⦄ E ⦃rc𝕜 = Real.rc_like⦄
+        ⦃ipE : InnerProductSpace ℝ ⦃c𝕜 = Real.coded⦄ E ⦃rc𝕜 = Real.rc_like⦄
+        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ (g : E → ℂ)
+        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ (g : E → 𝕜)
+        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ (g : E → 𝕜) (f : 𝓢 E F)
+        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ where
+        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ {g : E → ℂ} (hg : HasTemperateGrowth g)
+        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ ⦃cplF : CompleteSpace F⦄ where
+        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ ⦃cplF : CompleteSpace F⦄ {g₁ g₂ : E → 𝕜}
+        ⦃nF : NormedSpace ℂ F ⦃f𝕜 = Complex.normed_field⦄
+        ⦃nF : NormedSpace ℂ F ⦃f𝕜 = Complex.normed_field⦄
+        ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
+        ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
+        ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
+        ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
+        ⦃tM₃ = _⦄ ⦃mM₃ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄ ⦃modR₃M₃ = _⦄ {σ₁₃ = id₁} ⦃rhctσ₁₂ = ids₁⦄
+      (c : 𝕜)
+      (F : Type ν) ⦃cF : Coded F⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
+      (hg : (i : ι) → i ∈ s → HasTemperateGrowth (g i))
+      (hg : let instance i = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in HasTemperateGrowth g)
+      (hg : let instance j = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in
+      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      A : (E → ℝ) → 𝓢 E F → 𝓢 E F
+      A g = DFunLike.coe (fourier_multiplier_clm F ⦃sc𝕜 = sc⦄ g)
+      add_comm_group, coded, has_module, has_smul, smul_left_clm, smul_left_clm-const,
+      b : OrthonormalBasis (Fin (finrank ℝ E)) ℝ E
+      b = std_orthonormal_basis ℝ E
+      c : ℝ
+      c = - ((# 2 * Real.pi) ^ₙ 2)
+      ContinuousLinearMap.comp ⦃sR₁ = S⦄ ⦃sR₂ = S⦄ ⦃sR₃ = S⦄ ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄
+      ContinuousLinearMap.ext ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄ λ f.
+      ContinuousLinearMap.ext ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
+      csm : ℂ → 𝓢 E F → 𝓢 E F
+      csm = ◌•◌ ⦃i = sm_c⦄
+      fourier-line_deriv_op-eq, fourier_add, fourier_inv_smul, fourier_smul,
+      fourier-line_deriv_op-eq, fourier_inv_smul, fourier_pair_inv, fourier_transform,
+      fourier_multiplier_clm-comp_l-fourier_multiplier_clm hg₁ hg₂ =
+      fourier_multiplier_clm-const c =
+      fourier_multiplier_clm-const c = ContinuousLinearMap.ext λ f.
+      fourier_multiplier_clm-const-continuous_const-smul =
+      fourier_multiplier_clm-const-smul_comm_class_complex =
+      fourier_multiplier_clm-fourier_multiplier_clm_apply {g₁} {g₂} a b f =
+      fourier_multiplier_clm-fourier_multiplier_clm_apply {g₁} {g₂} hg₁ hg₂ f =
+      fourier_multiplier_clm-smul-continuous_const-smul =
+      fourier_multiplier_clm-smul-smul_comm_class_complex =
+      fourier_multiplier_clm_apply = refl
+      fourier_multiplier_clm_apply _ f
+      fourier_multiplier_clm_apply _ f
+      fourier_multiplier_clm_apply_apply u = refl
+      fourier_transform_inv, laplacian-eq-sum, smul_left_clm-smul, smul_left_clm-smul_left_clm_apply
+      hc :
+      hc =
+      I, I-sq, coded, comm_ring, has_zero, of_real, of_real-mul, of_real-neg, of_real-of_nat,
+      integral-fourier-smul-eq, integral-fourier_inv-smul-eq
+      IsScalarTower.to_smul_comm_class' ⦃stR = IsScalarTower.complex_to_real⦄
+      IsTopologicalAddGroup-to_continuous_add ⦃tG = _⦄
+      laplacian-eq-sum b f
+      let a = fourier_multiplier_clm_apply_apply ⦃gE = gE⦄ ⦃gF = gF⦄ ⦃nF = nF⦄ in
+      let D = TemperedDistribution E F in
+      let ids₁ = RingHomCompTriple.ids ⦃sR₁ = S⦄ ⦃sR₂ = S⦄ {σ₁₂ = id₁} in
+      let id₁ = RingHom.id ℂ ⦃sα = Semiring.to_non_assoc_semiring ⦃i = S⦄⦄ in
+      let instance sc = fourier_multiplier_clm-smul_comm_class {ℓ, κ} in
+      let l = Algebra.to_smul_comm_class in
+      let l' = SchwartzMap.has_module ⦃sc𝕜 = l⦄ in
+      let m = Complex.inner_product_space.to_normed_space in
+      let n = (RcLike.inner_product_space {𝕜 = ℂ}).to_normed_space in
+      let S = Complex.semiring in
+      mod_c : Module ℂ (𝓢 E F)
+      mod_c = has_module ⦃sc𝕜 = sc_r⦄
+      of_real-pow, semiring
+      pub fourier_multiplier_clm-comp_l-fourier_multiplier_clm :
+      pub fourier_multiplier_clm-const :
+      pub fourier_multiplier_clm-const : (c : ℂ)
+      pub fourier_multiplier_clm-const-continuous_const-smul :
+      pub fourier_multiplier_clm-const-smul_comm_class_complex :
+      pub fourier_multiplier_clm-fourier_multiplier_clm_apply :
+      pub fourier_multiplier_clm-fourier_multiplier_clm_apply :
+      pub fourier_multiplier_clm-smul-continuous_const-smul :
+      pub fourier_multiplier_clm-smul-smul_comm_class_complex :
+      pub fourier_multiplier_clm_apply :
+      pub fourier_multiplier_clm_apply_apply : (u : 𝓢 E ℂ)
+      sc : SMulCommClass ℂ ℝ F
+      sc = TemperedDistribution.laplacian-eq-fourier_multiplier_clm-sc𝕜₂ {ℓ, κ}
+      sc_r : SMulCommClass ℝ ℂ F
+      sc_r = SMulCommClass.complex_to_real
+      sm : ℝ → 𝓢 E F → 𝓢 E F
+      sm = ◌•◌ ⦃i = has_smul ⦃sc𝕜 = smul_comm_class_self ℝ F⦄⦄
+      sm_c : SMul ℂ (𝓢 E F)
+      sm_c = has_smul ⦃sc𝕜 = sc_r⦄
+      smul_left_clm
+      smul_left_clm-of_real, smul_left_clm-smul, smul_left_clm-smul_left_clm_apply,
+      smul_left_clm-sum, smul_left_clm_apply_apply, topological_space
+      sym (FourierTransform.fourier_inv-fourier-eq {F = 𝓢 E F} _)
+      term : (v : E)
+      term v =
+      to_tempered_distribution_clm, to_tempered_distribution_clm_apply_apply,
+      to_tempered_distribution_clm_wrt
+      unfolding Complex.mul ContinuousLinearMap.id DFunLike.coe
+      unfolding ContinuousLinearMap.comp DFunLike.coe
+      unfolding ContinuousLinearMap.comp DFunLike.coe FourierTransform.fourier_clm
+      unfolding ContinuousLinearMap.comp DFunLike.coe FourierTransform.fourier_clm
+      unfolding ContinuousLinearMap.id DFunLike.coe
+      where
+      where
+      {E : Type κ} ⦃cE : Coded E⦄ (F : Type μ) ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      {E : Type ℓ} ⦃cE : Coded E⦄ (F : Type κ) ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℂ F⦄
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ (F : Type μ) ⦃cF : Coded F⦄
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
+      → fourier_multiplier_clm F (c • g) ≡ c • fourier_multiplier_clm F g
+      → fourier_multiplier_clm F (λ x. ∑∈ s λ i. g i x) ≡ ∑∈ s λ i. fourier_multiplier_clm F (g i)
+      → fourier_multiplier_clm F (λ x. ∑∈ s λ i. g i x) ≡ ∑∈ s λ i. fourier_multiplier_clm F (g i)
+      → Laplacian-laplacian f
+      → let id₁ = RingHom.id ℂ in
+      → LineDeriv-line_deriv_op m f
+      → SMulCommClass ℂ ℝ F
+      → TemperedDistribution E F →L⟨ ℂ ⟩ TemperedDistribution E F
+      → ⟦ fourier_multiplier_clm {𝕜 = 𝕜} F (λ (x : E). ℝ↑ (g x)) ⟧ f
+      ∙ ap (c •◌) (sym (fourier_multiplier_clm_apply g f))
+      ∙ ap (FourierTransform.fourier_inv {E = 𝓢 E F}) (smul_apply _ c _)
+      ∙ ap (FourierTransform.fourier_inv {E = 𝓢 E F}) (smul_left_clm-of_real 𝕜 hg _)
+      ∙ ap (sm c) (
+      ∙ ap (λ g. ∑ g) (fun_ext λ i. term (⟦ b ⟧ᵒ i))
+      ∙ ap (λ T. FourierTransform.fourier_inv (⟦ T ⟧ (FourierTransform-fourier f)))
+      ∙ ap (◌•◌ ⦃i = has_smul ⦃sc𝕜 = SMulCommClass.complex_to_real⦄⦄ (# 2 * ↑ℂ π * Complex.I)) (
+      ∙ ap FourierTransform.fourier_inv (fourier-line_deriv_op-eq f m)
+      ∙ FourierTransform.fourier_inv-smul {E = 𝓢 E F} c _
+      ∙ FourierTransform.fourier_inv-smul ⦃smulRE = _⦄ ⦃smulRF = _⦄ ⦃i = fourier_inv_smul ℂ⦄
+      ∙ sym (
+      ∙ sym (fourier_multiplier_clm_apply ⦃sc𝕜 = _⦄ _ f)
+      ∙ sym (smul_apply _ c f)
+      ⦃borelE : BorelSpace E⦄ {g : E → ℝ} (hg : HasTemperateGrowth g) (f : 𝓢ℂ E F)
+      ⦃borelE : BorelSpace E⦄ {g : E → 𝕜}
+      ⦃borelE : BorelSpace E⦄ {g : ι → E → ℂ} {s : Finset ι}
+      ⦃cplF : CompleteSpace F⦄ (f : 𝓢ℂ E F)
+      ⦃cplF : CompleteSpace F⦄ (m : E) (f : 𝓢ℂ E F)
+      ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄
+      ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄
+      ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ (g : E → ℂ)
+      ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ where
+      ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄
+      ⦃gF : NormedAddCommGroup F⦄ where
+      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
+      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
+      ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
+      ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
+      ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ {g : ι → E → 𝕜} {s : Finset ι}
+      ⦃nF : NormedSpace ℂ F⦄ ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄
+      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
+      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄
+      ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄
+      ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄
+    -- ## Schwartz functions
+    -- Fourier multiplier on Schwartz functions.
+    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
+    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid,
+    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
+    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
+    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
+    AddMonoidWithOne-to_nat_cast, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
+    Coded, Fin, SMul, ap, ap₂, fun_ext, refl, sym, -◌, ↥◌, ◌*◌, ◌-◌, ◌^ₙ◌, ◌•◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+    CommMonoid-to_monoid, CommRing-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
+    CompleteSpace, ContinuousAdd, ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-coded,
+    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_smul,
+    ContinuousLinearMap-is_add_apply, ContinuousLinearMap-is_smul_apply,
+    ContinuousLinearMap-is_zero_apply, ContinuousSemilinearMapClass-to_semilinear_map_class,
+    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
+    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
+    DistribSMul-to_smul_zero_class, DivisionRing-to_ring, Field-to_comm_ring,
+    EMetricSpace-metrizable_space, IsTopologicalAddGroup-to_continuous_add,
+    Field-to_division_ring, Field-to_semifield, Function-has_smul, IsScalarTower-left,
+    Fin-fintype, Finiteᵖ, Finset, Finset-set_like, Set, set_of, smul_of_mul, ◌•⟨◌⟩◌
+    fourier_multiplier_clm F g =
+    fourier_multiplier_clm-comp_l-fourier_multiplier_clm a b =
+    fourier_multiplier_clm-smul hg c =
+    fourier_multiplier_clm-to_tempered_distribution_clm-eq {g} hg f =
+    fourier_multiplier_clm_apply g f = refl
+    HasTemperateGrowth, Measure-IsAddHaarMeasure-has_temperate_growth
+    inner_volume, is_add_haar_measure_volume, measure_space_of_inner_product_space
+    InnerProductSpace, InnerProductSpace-to_inner, InnerProductSpace-to_normed_space,
+    is_normable_space, polynormable_space_of_is_normable_space, ℂ, ℝ, ℝ↑, ‖◌‖, ↑ℂ◌, ⟪◌，◌⟫_⟨◌⟩
+    IsScalarTower-to_smul_comm_class, IsScalarTower-to_smul_comm_class', Module,
+    laplacian-eq-fourier_multiplier_clm f =
+    line_deriv-eq-fourier_multiplier_clm m f =
+    MetricSpace-to_emetric_space, PseudoMetricSpace-to_uniform_space,
+    mod _
+    mod _
+    mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
+    mod _ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
+    mod _ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
+    Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    MonoidWithZero-to_mul_zero_one_class, MulAction-to_semigroup_action, MulOne-to_mul,
+    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class,
+    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
+    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
+    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
+    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
+    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
+    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
+    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
+    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
+    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group,
+    NormedAlgebra-to_algebra, NormedCommRing-to_non_unital_normed_comm_ring,
+    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring, NormedField-to_field,
+    NormedField-to_normed_comm_ring, NormedSpace, NormedSpace-to_is_bounded_smul,
+    NormedSpace-to_module, PolynormableSpace-continuous_smul, RcLike, RcLike-inner_product_space,
+    Pi-has_mul, Ring-to_add_comm_group, Ring-to_semiring, RingHomCompTriple-ids, SMulCommClass,
+    pub fourier_multiplier_clm-comp_l-fourier_multiplier_clm {μ} :
+    pub fourier_multiplier_clm-smul :
+    pub fourier_multiplier_clm-to_tempered_distribution_clm-eq :
+    pub fourier_multiplier_clm_apply {μ} :
+    pub from mathlib.Data.Set.CoeSort.Set.Elem use sort
+    pub laplacian-eq-fourier_multiplier_clm : (f : TemperedDistribution E F)
+    pub line_deriv-eq-fourier_multiplier_clm : (m : E) (f : TemperedDistribution E F)
+    RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-has_nat_cast,
+    Real-normed_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
     SchwartzMap, SchwartzMap-add_comm_group, SchwartzMap-coded, SchwartzMap-continuous_smul,
-    SchwartzMap-fun_like-coe, SchwartzMap-has_module, SchwartzMap-has_smul,
-    SchwartzMap-is_topological_add_group, SchwartzMap-topological_space, 𝓢, 𝓢ℂ
-from mathlib.Analysis.Distribution.SchwartzSpace.Deriv use
-    SchwartzMap-laplacian, SchwartzMap-line_deriv
-from mathlib.Analysis.Distribution.SchwartzSpace.Fourier use
     SchwartzMap-continuous_fourier, SchwartzMap-continuous_fourier_inv, SchwartzMap-fourier_add,
     SchwartzMap-fourier_inv_add, SchwartzMap-fourier_inv_pair, SchwartzMap-fourier_inv_smul,
     SchwartzMap-fourier_pair, SchwartzMap-fourier_smul, SchwartzMap-fourier_transform,
     SchwartzMap-fourier_transform_inv
-from mathlib.Analysis.Distribution.TemperateGrowth use
-    HasTemperateGrowth, Measure-IsAddHaarMeasure-has_temperate_growth
-use mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth
-from mathlib.Analysis.Distribution.TemperedDistribution use
+    SchwartzMap-fun_like-coe, SchwartzMap-has_module, SchwartzMap-has_smul,
+    SchwartzMap-is_topological_add_group, SchwartzMap-topological_space, 𝓢, 𝓢ℂ
+    SchwartzMap-laplacian, SchwartzMap-line_deriv
+    SchwartzMap.fourier_multiplier_clm-const, TemperedDistribution.fourier_multiplier_clm-const)
+    second_countable_of_proper, ◌→L⟨◌⟩◌, ◌∘L◌
+    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_add_comm_monoid,
+    SeminormedAddCommGroup-to_pseudo_metric_space,
+    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
+    Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
+    SMulZeroClass-to_smul, Semifield-to_comm_semiring, SemigroupAction-to_smul,
+    sq, ∑∈, #◌, ∑◌
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
     TemperedDistribution, TemperedDistribution-add_comm_group,
     TemperedDistribution-continuous_const_smul, TemperedDistribution-continuous_fourier,
     TemperedDistribution-continuous_fourier_inv, TemperedDistribution-fourier_add,
@@ -60,881 +768,173 @@ from mathlib.Analysis.Distribution.TemperedDistribution use
     TemperedDistribution-is_topological_add_group, TemperedDistribution-laplacian,
     TemperedDistribution-line_deriv, TemperedDistribution-real_smul,
     TemperedDistribution-smul_comm_class_real_complex, TemperedDistribution-topological_space
-from mathlib.Analysis.Fourier.Notation use FourierTransform-fourier, 𝓕, 𝓕⁻
-use mathlib.Analysis.Fourier.Notation.FourierTransform
-use mathlib.Analysis.InnerProductSpace.Basic.RcLike
-from mathlib.Analysis.InnerProductSpace.PiL2 use OrthonormalBasis, std_orthonormal_basis, ⟦◌⟧ᵒ
-use mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis
-use mathlib.Analysis.Normed.Group.Defs.NormedAddCommGroup
-use mathlib.Analysis.Normed.Group.Uniform.SeminormedAddCommGroup
-use mathlib.Analysis.Normed.Module.Basic.NormedSpace
-from mathlib.Analysis.Normed.Module.FiniteDimension use FiniteDimensional-proper_real
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-from mathlib.Base.Real use Real-coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.Real.Basic use ◌•ℝ◌
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Parts.Analysis use basics, complex_numbers, monoids, real_numbers, sets
-from mathlib.LinearAlgebra.Complex.Module use SMulCommClass-complex_to_real
-use mathlib.LinearAlgebra.Complex.Module.SMulCommClass
-from mathlib.LinearAlgebra.Dimension.Finrank use finrank
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
-from mathlib.MeasureTheory.Integral.Bochner.Basic use integral
-from mathlib.MeasureTheory.Measure.Haar.OfBasis use
-    inner_volume, is_add_haar_measure_volume, measure_space_of_inner_product_space
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
-    AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMonoid,
-    AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddCommMonoidWithOne-to_add_monoid_with_one, AddCommSemigroup-to_add_comm_magma,
-    AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_zero_class,
-    AddMonoidWithOne-to_nat_cast, AddZero-to_zero, AddZeroClass-to_add_zero, Algebra-id,
-    CommMonoid-to_monoid, CommRing-to_comm_monoid, CommSemiring-to_semiring, Distrib-to_mul,
-    DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
-    DistribSMul-to_smul_zero_class, DivisionRing-to_ring, Field-to_comm_ring,
-    Field-to_division_ring, Field-to_semifield, Function-has_smul, IsScalarTower-left,
-    IsScalarTower-to_smul_comm_class, IsScalarTower-to_smul_comm_class', Module,
-    Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MonoidWithZero-to_mul_zero_one_class, MulAction-to_semigroup_action, MulOne-to_mul,
-    MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, MulZeroOneClass-to_mul_zero_class,
-    NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocSemiring-to_add_comm_monoid_with_one,
-    NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_comm_semiring,
-    NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
-    NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
-    NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
-    Pi-has_mul, Ring-to_add_comm_group, Ring-to_semiring, RingHomCompTriple-ids, SMulCommClass,
-    SMulZeroClass-to_smul, Semifield-to_comm_semiring, SemigroupAction-to_smul,
-    SemilinearMapClass-to_mul_action_semi_hom_class, Semiring-to_add_comm_monoid,
-    Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    ZeroHom-fun_like-coe, distrib_of_semiring, map-sum, mul_comm, smul-smul, smul_comm_class_self,
-    sq, ∑∈, #◌, ∑◌
-from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_nontrivially_normed_field, DenselyNormedField-to_normed_field,
-    InnerProductSpace, InnerProductSpace-to_inner, InnerProductSpace-to_normed_space,
-    NonUnitalNormedCommRing-to_non_unital_normed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
-    NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
-    NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
-    NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group, NormedAddCommGroup-to_metric_space,
-    NormedAddCommGroup-to_norm, NormedAddCommGroup-to_seminormed_add_comm_group,
-    NormedAlgebra-to_algebra, NormedCommRing-to_non_unital_normed_comm_ring,
-    NormedCommRing-to_normed_ring, NormedCommRing-to_seminormed_comm_ring, NormedField-to_field,
-    NormedField-to_normed_comm_ring, NormedSpace, NormedSpace-to_is_bounded_smul,
-    NormedSpace-to_module, PolynormableSpace-continuous_smul, RcLike, RcLike-inner_product_space,
-    RcLike-to_densely_normed_field, RcLike-to_normed_algebra, Real-has_nat_cast,
-    Real-normed_add_comm_group, SeminormedAddCommGroup-to_is_topological_add_group,
-    SeminormedAddCommGroup-to_pseudo_metric_space,
-    SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
-    is_normable_space, polynormable_space_of_is_normable_space, ℂ, ℝ, ℝ↑, ‖◌‖, ↑ℂ◌, ⟪◌，◌⟫_⟨◌⟩
-from mathlib.Prelude.Base use
-    Coded, Fin, SMul, ap, ap₂, fun_ext, refl, sym, -◌, ↥◌, ◌*◌, ◌-◌, ◌^ₙ◌, ◌•◌, ◌∈◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Fin-fintype, Finiteᵖ, Finset, Finset-set_like, Set, set_of, smul_of_mul, ◌•⟨◌⟩◌
-from mathlib.Prelude.Measure use BorelSpace, MeasurableSpace, volume
-from mathlib.Prelude.Topology use
-    CompleteSpace, ContinuousAdd, ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-coded,
-    ContinuousLinearMap-fun_like, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-has_smul,
-    ContinuousLinearMap-is_add_apply, ContinuousLinearMap-is_smul_apply,
-    ContinuousLinearMap-is_zero_apply, ContinuousSemilinearMapClass-to_semilinear_map_class,
-    EMetricSpace-metrizable_space, IsTopologicalAddGroup-to_continuous_add,
-    MetricSpace-to_emetric_space, PseudoMetricSpace-to_uniform_space,
     TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space,
-    second_countable_of_proper, ◌→L⟨◌⟩◌, ◌∘L◌
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.NormNum.Result.NormNum
-from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
-use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
-use mathlib.Topology.Algebra.Module.Spaces.PointwiseConvergenceClm.PointwiseConvergenceClm
-from mathlib.Topology.Algebra.Module.Spaces.UniformConvergenceClm use
+    unfoldable pub fourier_multiplier_clm {μ} :
+    unfolding Complex.mul DFunLike.coe
+    unfolding ContinuousLinearMap.comp DFunLike.coe
+    unfolding ContinuousLinearMap.comp DFunLike.coe FourierTransform.fourier_clm
+    unfolding ContinuousLinearMap.comp DFunLike.coe FourierTransform.fourier_clm
     UniformConvergenceClm-coded, UniformConvergenceClm-continuous_semilinear_map_class,
     UniformConvergenceClm-fun_like, UniformConvergenceClm-fun_like-coe,
     UniformConvergenceClm-is_add_apply, UniformConvergenceClm-is_smul_apply,
     UniformConvergenceClm-is_zero_apply
-use mathlib.Topology.Algebra.Module.Spaces.UniformConvergenceClm.UniformConvergenceClm
-from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
-from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
-use mathlib.Topology.Algebra.UniformMulAction.UniformContinuousConstSMul
-from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
-mod Complex where
-  pub from mathlib.Analysis.Complex.Basic.Complex use normed_field, rc_like
-  pub from mathlib.Analysis.Complex.Norm.Complex use normed_add_comm_group
-  pub from mathlib.Analysis.Distribution.TemperateGrowth.Complex use HasTemperateGrowth-of_real
-  pub from mathlib.Analysis.InnerProductSpace.Basic.Complex use inner_product_space
-  pub from mathlib.Basic.Complex.Basic.Complex use
-      I, I-sq, coded, comm_ring, has_zero, of_real, of_real-mul, of_real-neg, of_real-of_nat,
-      of_real-pow, semiring
-  pub from mathlib.Basic.Complex.BigOperators.Complex use of_real-sum
-  pub from mathlib.LinearAlgebra.Complex.Module.Complex use coe-smul
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
-  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
-mod IsScalarTower where
+    where
+    ZeroHom-fun_like-coe, distrib_of_semiring, map-sum, mul_comm, smul-smul, smul_comm_class_self,
+  -- Fourier multiplier on tempered distributions.
+  fourier_multiplier_clm {E} F g =
+  fourier_multiplier_clm-of_real 𝕜 {E} {F} ⦃sc𝕜⦄ hg f =
+  fourier_multiplier_clm-smul {E} {F} {g} hg c = ContinuousLinearMap.ext λ f.
+  fourier_multiplier_clm-smul_comm_class = Algebra.to_smul_comm_class
+  fourier_multiplier_clm-sum {E} F ⦃gE⦄ ⦃gF⦄ ⦃nF⦄ {g} {s} hg =
+  fourier_multiplier_clm-sum {E} F ⦃gF⦄ {g} {s} h =
+  fourier_multiplier_clm-sum-continuous_add F =
+  fourier_multiplier_clm-sum-smul_comm_class = Algebra.to_smul_comm_class
+  laplacian-eq-fourier_multiplier_clm {E} {F} f =
+  laplacian-eq-fourier_multiplier_clm-sc𝕜₂ =
+  line_deriv-eq-fourier_multiplier_clm {E} {F} m f =
+  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
+  pub fourier_multiplier_clm-of_real {ℓ κ μ} :
+  pub fourier_multiplier_clm-smul {ℓ κ μ} :
+  pub fourier_multiplier_clm-smul_comm_class {ℓ κ} : SMulCommClass ℝ ℂ ℂ
+  pub fourier_multiplier_clm-sum {ℓ κ μ ν} :
+  pub fourier_multiplier_clm-sum {ℓ κ μ} :
+  pub fourier_multiplier_clm-sum-continuous_add {ℓ κ μ} :
+  pub fourier_multiplier_clm-sum-smul_comm_class {ℓ κ μ} : SMulCommClass ℝ ℂ ℂ
   pub from mathlib.Algebra.Algebra.Basic.IsScalarTower use to_smul_comm_class'
-  pub from mathlib.LinearAlgebra.Complex.Module.IsScalarTower use complex_to_real
-mod Nat where
   pub from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ
   pub from mathlib.Algebra.Arithmetic.NatPrelude use has_of_nat
-  pub from mathlib.Data.Nat.Init.Nat use at_least_two_hadd
-mod NormedAlgebra where
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use sum_congr
+  pub from mathlib.Algebra.BigOperators.GroupWithZero.Action.Finset use smul-sum
+  pub from mathlib.Analysis.Complex.Basic.Complex use normed_field, rc_like
   pub from mathlib.Analysis.Complex.Basic.NormedAlgebra use complex_to_real
+  pub from mathlib.Analysis.Complex.Norm.Complex use normed_add_comm_group
+  pub from mathlib.Analysis.Distribution.SchwartzSpace.Basic.SchwartzMap use
+  pub from mathlib.Analysis.Distribution.SchwartzSpace.Deriv.SchwartzMap use laplacian-eq-sum
+  pub from mathlib.Analysis.Distribution.SchwartzSpace.Fourier.SchwartzMap use
+  pub from mathlib.Analysis.Distribution.TemperateGrowth.Complex use HasTemperateGrowth-of_real
+  pub from mathlib.Analysis.Distribution.TemperedDistribution.SchwartzMap use
+  pub from mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution use
+  pub from mathlib.Analysis.InnerProductSpace.Basic.Complex use inner_product_space
   pub from mathlib.Analysis.Normed.Module.Basic.NormedAlgebra use id
-mod Real where
   pub from mathlib.Analysis.RcLike.Basic.Real use rc_like
   pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use pi
   pub from mathlib.Base.Real.Cut.Real use coded
-pub mod SchwartzMap where
-  pub from mathlib.Analysis.Distribution.SchwartzSpace.Basic.SchwartzMap use
-      add_comm_group, coded, has_module, has_smul, smul_left_clm, smul_left_clm-const,
-      smul_left_clm-of_real, smul_left_clm-smul, smul_left_clm-smul_left_clm_apply,
-      smul_left_clm-sum, smul_left_clm_apply_apply, topological_space
-  pub from mathlib.Analysis.Distribution.SchwartzSpace.Deriv.SchwartzMap use laplacian-eq-sum
-  pub from mathlib.Analysis.Distribution.SchwartzSpace.Fourier.SchwartzMap use
-      fourier-line_deriv_op-eq, fourier_add, fourier_inv_smul, fourier_smul,
-      integral-fourier-smul-eq, integral-fourier_inv-smul-eq
-  pub from mathlib.Analysis.Distribution.TemperedDistribution.SchwartzMap use
-      to_tempered_distribution_clm, to_tempered_distribution_clm_apply_apply,
-      to_tempered_distribution_clm_wrt
-
-mod Set where
-  pub mod Elem where
-    pub from mathlib.Data.Set.CoeSort.Set.Elem use sort
-
-pub mod TemperedDistribution where
-  pub from mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution use
-      fourier-line_deriv_op-eq, fourier_inv_smul, fourier_pair_inv, fourier_transform,
-      fourier_transform_inv, laplacian-eq-sum, smul_left_clm-smul, smul_left_clm-smul_left_clm_apply
-  unfoldable pub from mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution use
-      smul_left_clm
-
-pub mod SchwartzMap where
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    -- ## Schwartz functions
-
-    -- Fourier multiplier on Schwartz functions.
-    unfoldable pub fourier_multiplier_clm {μ} :
-        (F : Type μ) ⦃cF : Coded F⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
-        ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
-        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ (g : E → 𝕜)
-        → 𝓢 E F →L⟨ 𝕜 ⟩ 𝓢 E F
-    fourier_multiplier_clm F g =
-        FourierTransform.fourier_inv_clm 𝕜 (𝓢 E F)
-        ∘L smul_left_clm F g
-        ∘L FourierTransform.fourier_clm 𝕜 (𝓢 E F)
-
-    pub fourier_multiplier_clm_apply {μ} :
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
-        ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
-        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ (g : E → 𝕜) (f : 𝓢 E F)
-        → ⟦ fourier_multiplier_clm F g ⟧ f ≡ 𝓕⁻ (⟦ smul_left_clm F g ⟧ (𝓕 f))
-    unfolding ContinuousLinearMap.comp DFunLike.coe FourierTransform.fourier_clm
-        FourierTransform.fourier_inv_clm fourier_multiplier_clm
-    fourier_multiplier_clm_apply g f = refl
-
-  pub fourier_multiplier_clm-of_real {ℓ κ μ} :
-      (𝕜 : Type ℓ) ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄
-      ⦃borelE : BorelSpace E⦄ {g : E → ℝ} (hg : HasTemperateGrowth g) (f : 𝓢ℂ E F)
-      → ⟦ fourier_multiplier_clm {𝕜 = 𝕜} F (λ (x : E). ℝ↑ (g x)) ⟧ f
-        ≡ ⟦ fourier_multiplier_clm F
-              ⦃sc𝕜 = unfold Complex.mul DFunLike.coe in IsScalarTower.to_smul_comm_class'⦄ g ⟧
-            f
-  fourier_multiplier_clm-of_real 𝕜 {E} {F} ⦃sc𝕜⦄ hg f =
-      fourier_multiplier_clm_apply _ f
-      ∙ ap (FourierTransform.fourier_inv {E = 𝓢 E F}) (smul_left_clm-of_real 𝕜 hg _)
-      ∙ sym (fourier_multiplier_clm_apply ⦃sc𝕜 = _⦄ _ f)
-
-  pub fourier_multiplier_clm-smul {ℓ κ μ} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ {F : Type μ} ⦃cF : Coded F⦄
-      ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄
-      ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄ ⦃n𝕜F : NormedSpace 𝕜 F⦄
-      ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄
-      ⦃borelE : BorelSpace E⦄ {g : E → 𝕜}
-      (hg : let instance i = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in HasTemperateGrowth g)
-      (c : 𝕜)
-      → fourier_multiplier_clm F (c • g) ≡ c • fourier_multiplier_clm F g
-  fourier_multiplier_clm-smul {E} {F} {g} hg c = ContinuousLinearMap.ext λ f.
-      fourier_multiplier_clm_apply _ f
-      ∙ ap (λ T. FourierTransform.fourier_inv (⟦ T ⟧ (FourierTransform-fourier f)))
-          (smul_left_clm-smul {F = F} hg c)
-      ∙ ap (FourierTransform.fourier_inv {E = 𝓢 E F}) (smul_apply _ c _)
-      ∙ FourierTransform.fourier_inv-smul {E = 𝓢 E F} c _
-      ∙ ap (c •◌) (sym (fourier_multiplier_clm_apply g f))
-      ∙ sym (smul_apply _ c f)
-
-  pub fourier_multiplier_clm-sum {ℓ κ μ ν} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {𝕜 : Type κ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type μ} ⦃cE : Coded E⦄
-      (F : Type ν) ⦃cF : Coded F⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
-      ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
-      ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ {g : ι → E → 𝕜} {s : Finset ι}
-      (hg : let instance j = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in
-        (i : ι) → i ∈ s → HasTemperateGrowth (g i))
-      → fourier_multiplier_clm F (λ x. ∑∈ s λ i. g i x) ≡ ∑∈ s λ i. fourier_multiplier_clm F (g i)
-  fourier_multiplier_clm-sum {E} F ⦃gF⦄ {g} {s} h =
-      ContinuousLinearMap.ext ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄ λ f.
-        fourier_multiplier_clm_apply _ f
-        ∙ ap (λ L. FourierTransform.fourier_inv (⟦ L ⟧ (FourierTransform-fourier f)))
-            (smul_left_clm-sum {F = F} h)
-        ∙ ap {A = mathlib.Analysis.Distribution.SchwartzSpace.Basic.SchwartzMap E F ⦃gF = gF⦄}
-            FourierTransform.fourier_inv (sum_apply s _ _)
-        ∙ FourierTransform.fourier_inv-sum
-            {E = mathlib.Analysis.Distribution.SchwartzSpace.Basic.SchwartzMap E F ⦃gF = gF⦄} _ s
-        ∙ Finset.sum_congr refl (λ i _. sym (fourier_multiplier_clm_apply (g i) f))
-        ∙ sym (sum_apply s _ f)
-
-  mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄ where
-    mod _ {μ} {F : Type μ} ⦃cF : Coded F⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
-        ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
-        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ ⦃cplF : CompleteSpace F⦄ where
-      pub fourier_multiplier_clm-const :
-          (c : 𝕜) → fourier_multiplier_clm F (λ _. c) ≡ c • ContinuousLinearMap.id 𝕜 (𝓢 E F)
-      unfolding ContinuousLinearMap.id DFunLike.coe
-      fourier_multiplier_clm-const c = ContinuousLinearMap.ext λ f.
-          let φ = FourierTransform-fourier {E = 𝓢 E F} {F = 𝓢 E F} f in
-          fourier_multiplier_clm_apply (λ _. c) f
-          ∙ ap
-              (λ (L : 𝓢 E F →L⟨ 𝕜 ⟩ 𝓢 E F).
-                FourierTransform.fourier_inv {E = 𝓢 E F} {F = 𝓢 E F} (⟦ L ⟧ φ))
-              (smul_left_clm-const c)
-          ∙ ap (FourierTransform.fourier_inv {E = 𝓢 E F} {F = 𝓢 E F})
-              (smul_apply (ContinuousLinearMap.id 𝕜 (𝓢 E F)) c φ)
-          ∙ FourierTransform.fourier_inv-smul c φ
-          ∙ ap (c •◌) (FourierTransform.fourier_inv-fourier-eq {E = 𝓢 E F} {F = 𝓢 E F} f)
-          ∙ sym (smul_apply (ContinuousLinearMap.id 𝕜 (𝓢 E F)) c f)
-
-      pub fourier_multiplier_clm-fourier_multiplier_clm_apply :
-          {g₁ g₂ : E → 𝕜}
-          (hg₁ : let instance i = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in
-            HasTemperateGrowth g₁)
-          (hg₂ : let instance i = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in
-            HasTemperateGrowth g₂)
-          (f : 𝓢 E F)
-          → ⟦ fourier_multiplier_clm F g₁ ⟧ (⟦ fourier_multiplier_clm F g₂ ⟧ f)
-            ≡ ⟦ fourier_multiplier_clm F (g₁ * g₂) ⟧ f
-      fourier_multiplier_clm-fourier_multiplier_clm_apply {g₁} {g₂} hg₁ hg₂ f =
-          ap ⟦ fourier_multiplier_clm F g₁ ⟧ (fourier_multiplier_clm_apply g₂ f)
-          ∙ fourier_multiplier_clm_apply g₁
-              (FourierTransform.fourier_inv (⟦ smul_left_clm F g₂ ⟧ (FourierTransform-fourier f)))
-          ∙ (λ i. FourierTransform.fourier_inv (
-              (ap ⟦ smul_left_clm F g₁ ⟧
-                    {x = FourierTransform-fourier (
-                      FourierTransform.fourier_inv {F = 𝓢 E F}
-                        (⟦ smul_left_clm F g₂ ⟧ (FourierTransform-fourier f)))}
-                    {y = ⟦ smul_left_clm F g₂ ⟧ (FourierTransform-fourier f)}
-                    (FourierTransform.fourier-fourier_inv-eq {F = 𝓢 E F} _)
-                  ∙ smul_left_clm-smul_left_clm_apply hg₁ hg₂ (FourierTransform-fourier f))
-                i))
-          ∙ sym (fourier_multiplier_clm_apply (g₁ * g₂) f)
-
-    pub fourier_multiplier_clm-comp_l-fourier_multiplier_clm {μ} :
-        {F : Type μ} ⦃cF : Coded F⦄ ⦃rc𝕜 : RcLike 𝕜⦄ ⦃gE : NormedAddCommGroup E⦄
-        ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
-        ⦃n𝕜F : NormedSpace 𝕜 F⦄ ⦃sc𝕜 : SMulCommClass ℂ 𝕜 F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
-        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ ⦃cplF : CompleteSpace F⦄ {g₁ g₂ : E → 𝕜}
-        (hg₁ : let instance i = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in HasTemperateGrowth g₁)
-        (hg₂ : let instance i = RcLike.to_inner_product_space_real {𝕜 = 𝕜} in HasTemperateGrowth g₂)
-        → fourier_multiplier_clm F g₁ ∘L fourier_multiplier_clm F g₂
-          ≡ fourier_multiplier_clm F (g₁ * g₂)
-    unfolding ContinuousLinearMap.comp DFunLike.coe
-    fourier_multiplier_clm-comp_l-fourier_multiplier_clm a b =
-        ContinuousLinearMap.ext λ _. simp (fourier_multiplier_clm-fourier_multiplier_clm_apply a b)
-
-pub mod TemperedDistribution where
-  pub laplacian-eq-fourier_multiplier_clm-sc𝕜₂ {ℓ κ} :
-      {F : Type κ} ⦃cF : Coded F⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃nF : NormedSpace ℂ F⦄
-      → SMulCommClass ℂ ℝ F
-  unfolding Complex.mul DFunLike.coe
-  laplacian-eq-fourier_multiplier_clm-sc𝕜₂ =
-      IsScalarTower.to_smul_comm_class' ⦃stR = IsScalarTower.complex_to_real⦄
-
-pub mod SchwartzMap where
-  pub line_deriv-eq-fourier_multiplier_clm {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄
-      ⦃cplF : CompleteSpace F⦄ (m : E) (f : 𝓢ℂ E F)
-      → LineDeriv-line_deriv_op m f
-        ≡ (# 2 * ↑ℂ π * Complex.I)
-          •⟨ has_smul ⦃sc𝕜 = SMulCommClass.complex_to_real⦄ ⟩
-            ⟦ fourier_multiplier_clm F
-                ⦃sc𝕜 = unfold Complex.mul DFunLike.coe in IsScalarTower.to_smul_comm_class'⦄
-                (λ (x : E). ⟪ x ， m ⟫_⟨ ℝ ⟩) ⟧
-              f
-  unfolding Complex.mul DFunLike.coe
-  line_deriv-eq-fourier_multiplier_clm {E} {F} m f =
-      sym (FourierTransform.fourier_inv-fourier-eq {F = 𝓢 E F} _)
-      ∙ ap FourierTransform.fourier_inv (fourier-line_deriv_op-eq f m)
-      ∙ FourierTransform.fourier_inv-smul ⦃smulRE = _⦄ ⦃smulRF = _⦄ ⦃i = fourier_inv_smul ℂ⦄
-          (# 2 * ↑ℂ π * Complex.I)
-          (⟦ smul_left_clm F (λ (x : E). ⟪ x ， m ⟫_⟨ ℝ ⟩) ⟧ (FourierTransform-fourier f))
-      ∙ ap (◌•◌ ⦃i = has_smul ⦃sc𝕜 = SMulCommClass.complex_to_real⦄⦄ (# 2 * ↑ℂ π * Complex.I)) (
-          sym (
-            fourier_multiplier_clm_apply
-              ⦃sc𝕜 = IsScalarTower.to_smul_comm_class' ⦃stR = IsScalarTower.complex_to_real⦄⦄
-              (λ (x : E). ⟪ x ， m ⟫_⟨ ℝ ⟩) f))
-
+  pub from mathlib.Basic.Complex.Basic.Complex use
+  pub from mathlib.Basic.Complex.BigOperators.Complex use of_real-sum
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+  pub from mathlib.Data.Nat.Init.Nat use at_least_two_hadd
+  pub from mathlib.LinearAlgebra.Complex.Module.Complex use coe-smul
+  pub from mathlib.LinearAlgebra.Complex.Module.IsScalarTower use complex_to_real
   pub laplacian-eq-fourier_multiplier_clm {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄
-      ⦃cplF : CompleteSpace F⦄ (f : 𝓢ℂ E F)
-      → Laplacian-laplacian f
-        ≡ - (# 2 * π) ^ₙ 2
-          •⟨ has_smul ⦃sc𝕜 = smul_comm_class_self ℝ F⦄ ⟩
-            ⟦ fourier_multiplier_clm F
-                ⦃sc𝕜 = unfold Complex.mul DFunLike.coe in IsScalarTower.to_smul_comm_class'⦄
-                (λ (x : E). ‖ x ‖ ^ₙ 2) ⟧
-              f
-  laplacian-eq-fourier_multiplier_clm {E} {F} f =
-      laplacian-eq-sum b f
-      ∙ ap (λ g. ∑ g) (fun_ext λ i. term (⟦ b ⟧ᵒ i))
-      ∙ sym (
-          Finset.smul-sum
-            ⦃dsmMN = DistribMulAction.to_distrib_smul
-              ⦃actMA = (has_module ⦃sc𝕜 = smul_comm_class_self ℝ F⦄).to_distrib_mul_action⦄⦄)
-      ∙ ap (sm c) (
-          sym (
-            sum_apply Finset.univ
-              (λ i. fourier_multiplier_clm F ⦃sc𝕜 = sc⦄ λ (x : E). ⟪ x ， ⟦ b ⟧ᵒ i ⟫_⟨ ℝ ⟩ ^ₙ 2) f)
-          ∙ ap (λ T. DFunLike.coe T f)
-              (sym (
-                fourier_multiplier_clm-sum F ⦃sc𝕜 = sc⦄
-                  λ i _. HasTemperateGrowth.fun-pow (HasTemperateGrowth.inner_left (⟦ b ⟧ᵒ i)) 2))
-          ∙ ap (λ g. A g f) (fun_ext (OrthonormalBasis.sum-sq-inner_left b)))
-    where
-      sc_r : SMulCommClass ℝ ℂ F
-      sc_r = SMulCommClass.complex_to_real
-
-      sc : SMulCommClass ℂ ℝ F
-      sc = TemperedDistribution.laplacian-eq-fourier_multiplier_clm-sc𝕜₂ {ℓ, κ}
-
-      sm : ℝ → 𝓢 E F → 𝓢 E F
-      sm = ◌•◌ ⦃i = has_smul ⦃sc𝕜 = smul_comm_class_self ℝ F⦄⦄
-
-      sm_c : SMul ℂ (𝓢 E F)
-      sm_c = has_smul ⦃sc𝕜 = sc_r⦄
-
-      mod_c : Module ℂ (𝓢 E F)
-      mod_c = has_module ⦃sc𝕜 = sc_r⦄
-
-      csm : ℂ → 𝓢 E F → 𝓢 E F
-      csm = ◌•◌ ⦃i = sm_c⦄
-
-      b : OrthonormalBasis (Fin (finrank ℝ E)) ℝ E
-      b = std_orthonormal_basis ℝ E
-
-      c : ℝ
-      c = - ((# 2 * Real.pi) ^ₙ 2)
-
-      A : (E → ℝ) → 𝓢 E F → 𝓢 E F
-      A g = DFunLike.coe (fourier_multiplier_clm F ⦃sc𝕜 = sc⦄ g)
-
-      hc :
-          (# 2 * ↑ℂ Real.pi * Complex.I) * (# 2 * ↑ℂ Real.pi * Complex.I)
-          ≡ ↑ℂ (- ((# 2 * Real.pi) ^ₙ 2))
-      hc =
-          let h1 : (# 2 * ↑ℂ Real.pi * Complex.I) * (# 2 * ↑ℂ Real.pi * Complex.I)
-              ≡ (# 2 * ↑ℂ Real.pi) ^ₙ 2 * Complex.I ^ₙ 2 =
-            by_ring (reify terms) tt in
-          let h2 : (# 2 * ↑ℂ Real.pi) ^ₙ 2 * Complex.I ^ₙ 2 ≡ - ((# 2 * ↑ℂ Real.pi) ^ₙ 2) =
-            rw Complex.I-sq (by_ring (reify terms) tt) in
-          rw (Complex.of_real-neg ((# 2 * Real.pi) ^ₙ 2), Complex.of_real-pow (# 2 * Real.pi) 2,
-              Complex.of_real-mul (# 2) Real.pi,
-              Complex.of_real-of_nat 2
-                ⦃altn = Nat.at_least_two_hadd (Nat.has_of_nat 1).of_nat ⦃nzn = Nat.ne_zero_succ⦄⦄)
-            (h1 ∙ h2)
-
-      term : (v : E)
-          → LineDeriv-line_deriv_op v (LineDeriv-line_deriv_op {F = 𝓢 E F} v f)
-            ≡ sm c (A (λ x. ⟪ x ， v ⟫_⟨ ℝ ⟩ ^ₙ 2) f)
-      term v =
-          let g = λ (x : E). ⟪ x ， v ⟫_⟨ ℝ ⟩ in
-          ap (LineDeriv-line_deriv_op v) (line_deriv-eq-fourier_multiplier_clm v f)
-          ∙ LineDeriv.line_deriv_op-smul ⦃smulRE = sm_c⦄ ⦃smulRF = sm_c⦄
-              ⦃i = mathlib.Analysis.Distribution.SchwartzSpace.Deriv.SchwartzMap.line_deriv_smul ℂ
-                ⦃sc𝕜 = sc_r⦄⦄
-              v (# 2 * ↑ℂ Real.pi * Complex.I) (A g f)
-          ∙ ap (csm (# 2 * ↑ℂ Real.pi * Complex.I)) (line_deriv-eq-fourier_multiplier_clm v (A g f))
-          ∙ smul-smul ⦃actMα = mod_c.to_distrib_mul_action.to_mul_action⦄ _ _ _
-          ∙ ap (λ z. csm z (A g (A g f))) hc
-          ∙ Complex.coe-smul ⦃modE = mod_c⦄ _ _
-          ∙ ap (sm c) (
-              fourier_multiplier_clm-fourier_multiplier_clm_apply ⦃sc𝕜 = sc⦄
-                (HasTemperateGrowth.inner_left v) (HasTemperateGrowth.inner_left v) f
-              ∙ ap (λ h. A h f) (fun_ext λ x. sym (sq _)))
-
--- ## Tempered distributions
-
-pub mod TemperedDistribution where
-  pub fourier_multiplier_clm-smul_comm_class {ℓ κ} : SMulCommClass ℝ ℂ ℂ
-  unfolding Complex.mul DFunLike.coe
-  fourier_multiplier_clm-smul_comm_class = Algebra.to_smul_comm_class
-
-  -- Fourier multiplier on tempered distributions.
+  pub laplacian-eq-fourier_multiplier_clm-sc𝕜₂ {ℓ κ} :
+  pub line_deriv-eq-fourier_multiplier_clm {ℓ κ} :
+  pub mod Elem where
   unfoldable pub fourier_multiplier_clm {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ (F : Type κ) ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ (g : E → ℂ)
-      → TemperedDistribution E F →L⟨ ℂ ⟩ TemperedDistribution E F
-  fourier_multiplier_clm {E} F g =
-      let instance sc = fourier_multiplier_clm-smul_comm_class {ℓ, κ} in
-      let S = Complex.semiring in
-      let id₁ = RingHom.id ℂ ⦃sα = Semiring.to_non_assoc_semiring ⦃i = S⦄⦄ in
-      let ids₁ = RingHomCompTriple.ids ⦃sR₁ = S⦄ ⦃sR₂ = S⦄ {σ₁₂ = id₁} in
-      let D = TemperedDistribution E F in
-      ContinuousLinearMap.comp ⦃sR₁ = S⦄ ⦃sR₂ = S⦄ ⦃sR₃ = S⦄ ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄
-        ⦃tM₃ = _⦄ ⦃mM₃ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄ ⦃modR₃M₃ = _⦄ {σ₁₃ = id₁} ⦃rhctσ₁₂ = ids₁⦄
-        (FourierTransform.fourier_inv_clm ℂ D ⦃sR = S⦄ ⦃mE = _⦄ ⦃mF = _⦄ ⦃modRE = _⦄ ⦃modRF = _⦄
-          ⦃tE = _⦄ ⦃tF = _⦄)
-        (ContinuousLinearMap.comp ⦃sR₁ = S⦄ ⦃sR₂ = S⦄ ⦃sR₃ = S⦄ ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄
-          ⦃mM₂ = _⦄ ⦃tM₃ = _⦄ ⦃mM₃ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄ ⦃modR₃M₃ = _⦄ {σ₁₃ = id₁}
-          ⦃rhctσ₁₂ = ids₁⦄ (smul_left_clm F g)
-          (FourierTransform.fourier_clm ℂ D ⦃sR = S⦄ ⦃mE = _⦄ ⦃mF = _⦄ ⦃modRE = _⦄ ⦃modRF = _⦄
-            ⦃tE = _⦄ ⦃tF = _⦄))
-
-  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃gF : NormedAddCommGroup F⦄ where
-    mod _ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
-        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ (g : E → ℂ)
-        (f : TemperedDistribution E F) where
-      pub fourier_multiplier_clm_apply :
-          ⟦ fourier_multiplier_clm F g ⟧ f ≡ 𝓕⁻ (⟦ smul_left_clm F g ⟧ (𝓕 f))
-      unfolding ContinuousLinearMap.comp DFunLike.coe FourierTransform.fourier_clm
-          FourierTransform.fourier_inv_clm fourier_multiplier_clm
-      fourier_multiplier_clm_apply = refl
-
-      pub fourier_multiplier_clm_apply_apply : (u : 𝓢 E ℂ)
-          → ⟦ ⟦ fourier_multiplier_clm F g ⟧ f ⟧ u
-            ≡ ⟦ f ⟧ (𝓕 (⟦ SchwartzMap.smul_left_clm ℂ g ⟧ (𝓕⁻ u)))
-      unfolding ContinuousLinearMap.comp DFunLike.coe FourierTransform.fourier_clm
-          FourierTransform.fourier_inv_clm PointwiseConvergenceClm.precomp fourier_multiplier_clm
-          smul_left_clm
-      fourier_multiplier_clm_apply_apply u = refl
-
-    mod _
-        ⦃ipE : InnerProductSpace ℝ ⦃c𝕜 = Real.coded⦄ E ⦃rc𝕜 = Real.rc_like⦄
-          ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = gE⦄⦄⦄
-        ⦃nF : NormedSpace ℂ F ⦃f𝕜 = Complex.normed_field⦄
-          ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = gF⦄⦄⦄ where
-      pub fourier_multiplier_clm-const-smul_comm_class_complex :
-          let id₁ = RingHom.id ℂ in
-          let coded₁ = SchwartzMap.coded in
-          let schwartz_grp = SchwartzMap.add_comm_group in
-          let inst_module₁ =
-            SchwartzMap.has_module ⦃sc𝕜 = fourier_multiplier_clm-smul_comm_class {ℓ, κ}⦄ in
-          let set_of₁ = let s₇ = 𝓢 E ℂ in set_of λ (s : Set s₇). Finiteᵖ (↥◌ s) in
-          let s₇ = UniformConvergenceClm.add_comm_group id₁ F ⦃mod𝕜₁E = inst_module₁⦄ set_of₁ in
-          let instance s₁₀ =
-            let to_smul₁ = DistribMulAction.to_distrib_smul.to_smul in
-            UniformContinuousConstSMul.continuous_const_smul ℂ F
-              ⦃uX = NormedAddCommGroup.to_seminormed_add_comm_group.to_uniform_space⦄
-              ⦃smulMX = to_smul₁⦄ in
-          SMulCommClass ℂ ℂ
-            (TemperedDistribution E F)
-            ⦃smulMα = (DistribMulAction.to_distrib_smul
-              ⦃mA = (AddCommGroup.to_add_comm_monoid ⦃i = s₇⦄).to_add_monoid⦄
-              ⦃actMA = (UniformConvergenceClm.has_module id₁ F ⦃mod𝕜₁E = inst_module₁⦄ ℂ
-                set_of₁).to_distrib_mul_action⦄).to_smul⦄
-            ⦃smulNα = (DistribMulAction.to_distrib_smul ⦃mA = s₇.to_add_monoid⦄
-              ⦃actMA = UniformConvergenceClm.distrib_mul_action id₁ ⦃cE = coded₁⦄ F
-                ⦃gE = schwartz_grp⦄ ⦃mod𝕜₁E = inst_module₁⦄ ℂ set_of₁⦄).to_smul⦄
-      fourier_multiplier_clm-const-smul_comm_class_complex =
-          UniformConvergenceClm.smul_comm_class (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄
-            (set_of λ s. Finiteᵖ (↥ s))
-
-      pub fourier_multiplier_clm-const-continuous_const-smul :
-          let semi_F = NormedAddCommGroup.to_seminormed_add_comm_group in
-          let id₁ = RingHom.id ℂ in
-          let coded₁ = SchwartzMap.coded in
-          let schwartz_grp = SchwartzMap.add_comm_group in
-          let inst_module₁ =
-            SchwartzMap.has_module ⦃sc𝕜 = fourier_multiplier_clm-smul_comm_class {ℓ, κ}⦄ in
-          let set_of₁ = let Schwartz = 𝓢 E ℂ in set_of λ (s : Set Schwartz). Finiteᵖ (↥ s) in
-          ContinuousConstSMul ℂ
-            (TemperedDistribution E F)
-            ⦃tT = UniformConvergenceClm.topological_space id₁ F ⦃mod𝕜₁E = inst_module₁⦄ set_of₁⦄
-            ⦃smulΓT = (DistribMulAction.to_distrib_smul
-              ⦃mA = (UniformConvergenceClm.add_comm_group id₁ F ⦃mod𝕜₁E = inst_module₁⦄
-                set_of₁).to_add_monoid⦄
-              ⦃actMA = UniformConvergenceClm.distrib_mul_action id₁ ⦃cE = coded₁⦄ F
-                ⦃gE = schwartz_grp⦄ ⦃mod𝕜₁E = inst_module₁⦄ ℂ
-                ⦃tagF = SeminormedAddCommGroup.to_is_topological_add_group ⦃gE = semi_F⦄⦄
-                set_of₁⦄).to_smul⦄
-      fourier_multiplier_clm-const-continuous_const-smul =
-          UniformConvergenceClm.continuous_const_smul (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℂ
-            (set_of λ s. Finiteᵖ (↥ s))
-
-    mod _ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
-        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ where
-      pub fourier_multiplier_clm-const : (c : ℂ)
-          → fourier_multiplier_clm F (λ _. c)
-            ≡ c • ContinuousLinearMap.id ℂ (TemperedDistribution E F)
-      unfolding Complex.mul ContinuousLinearMap.id DFunLike.coe
-      fourier_multiplier_clm-const c =
-          let l = Algebra.to_smul_comm_class in
-          let l' = SchwartzMap.has_module ⦃sc𝕜 = l⦄ in
-          let l'' = SchwartzMap.has_smul ⦃sc𝕜 = l⦄ in
-          let R = RingHom.id ℂ in
-          let S = set_of λ s. Finiteᵖ (↥ s) in
-          ContinuousLinearMap.ext ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄
-            ⦃modR₂M₂ = _⦄
-            λ x. UniformConvergenceClm.ext R F ⦃mod𝕜₁E = _⦄ λ x'.
-              let u = FourierTransform.fourier_inv x' in
-              fourier_multiplier_clm_apply_apply (λ _. c) x x'
-              ∙ ap (λ y. ⟦ x ⟧ (FourierTransform-fourier y))
-                  (ap (λ T. ⟦ T ⟧ u) (SchwartzMap.smul_left_clm-const {E = E} {F = ℂ} c))
-              ∙ ap (λ y. ⟦ x ⟧ y)
-                  (FourierTransform.fourier-smul ⦃smulRE = _⦄ ⦃smulRF = _⦄
-                      ⦃i = SchwartzMap.fourier_smul ℂ⦄ c u
-                    ∙ ap (◌•◌ ⦃i = l''⦄ c) (FourierTransform.fourier-fourier_inv-eq {F = 𝓢 E ℂ} x'))
-              ∙ map-smul ⦃smulMX = l''⦄ ⦃flF = UniformConvergenceClm.fun_like R F ⦃mod𝕜₁E = _⦄ S⦄
-                  ⦃mahF = SemilinearMapClass-to_mul_action_semi_hom_class ⦃modRM = l'⦄ ⦃a = _⦄
-                    {σ = R}⦄
-                  x c x'
-              ∙ sym (
-                  smul_apply ⦃a = UniformConvergenceClm.fun_like R F ⦃mod𝕜₁E = _⦄ S⦄
-                    ⦃smulMF = UniformConvergenceClm.has_smul R F ⦃mod𝕜₁E = _⦄ ℂ S⦄
-                    ⦃i = UniformConvergenceClm.is_smul_apply R F ⦃mod𝕜₁E = _⦄ S⦄ x c x')
-
-      pub fourier_multiplier_clm-fourier_multiplier_clm_apply :
-          {g₁ g₂ : E → ℂ} (hg₁ : HasTemperateGrowth g₁) (hg₂ : HasTemperateGrowth g₂)
-          (f : TemperedDistribution E F)
-          → ⟦ fourier_multiplier_clm F g₂ ⟧ (⟦ fourier_multiplier_clm F g₁ ⟧ f)
-            ≡ ⟦ fourier_multiplier_clm F (g₁ * g₂) ⟧ f
-      fourier_multiplier_clm-fourier_multiplier_clm_apply {g₁} {g₂} a b f =
-          fourier_multiplier_clm_apply g₂ _
-          ∙ ap FourierTransform.fourier_inv (
-              ap (λ y. ⟦ smul_left_clm F g₂ ⟧ y)
-                (ap FourierTransform-fourier (fourier_multiplier_clm_apply g₁ f)
-                  ∙ FourierTransform.fourier-fourier_inv-eq ⦃i = fourier_pair_inv⦄ _)
-              ∙ smul_left_clm-smul_left_clm_apply a b _)
-          ∙ sym (fourier_multiplier_clm_apply (g₁ * g₂) f)
-
-      pub fourier_multiplier_clm-comp_l-fourier_multiplier_clm :
-          {g₁ g₂ : E → ℂ} (hg₁ : HasTemperateGrowth g₁) (hg₂ : HasTemperateGrowth g₂)
-          → fourier_multiplier_clm F g₂ ∘L fourier_multiplier_clm F g₁
-            ≡ fourier_multiplier_clm F (g₁ * g₂)
-      unfolding ContinuousLinearMap.comp DFunLike.coe
-      fourier_multiplier_clm-comp_l-fourier_multiplier_clm hg₁ hg₂ =
-          ContinuousLinearMap.ext ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄
-            ⦃modR₂M₂ = _⦄ (fourier_multiplier_clm-fourier_multiplier_clm_apply hg₁ hg₂)
-
-    mod _
-        ⦃ipE : InnerProductSpace ℝ ⦃c𝕜 = Real.coded⦄ E ⦃rc𝕜 = Real.rc_like⦄
-          ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = gE⦄⦄⦄
-        ⦃nF : NormedSpace ℂ F ⦃f𝕜 = Complex.normed_field⦄
-          ⦃gE = NormedAddCommGroup.to_seminormed_add_comm_group ⦃gE = gF⦄⦄⦄ where
-      pub fourier_multiplier_clm-smul-smul_comm_class_complex :
-          let id₁ = RingHom.id ℂ in
-          let coded₁ = SchwartzMap.coded in
-          let schwartz_group = SchwartzMap.add_comm_group in
-          let inst_module₁ =
-            SchwartzMap.has_module ⦃sc𝕜 = fourier_multiplier_clm-smul_comm_class {ℓ, κ}⦄ in
-          let set_of₁ = let s₇ = 𝓢 E ℂ in set_of λ (s : Set s₇). Finiteᵖ (↥◌ s) in
-          let s₇ =
-            UniformConvergenceClm.add_comm_group id₁ ⦃cE = coded₁⦄ F ⦃mod𝕜₁E = inst_module₁⦄
-              set_of₁ in
-          let instance s₁₀ =
-            let to_smul₁ = DistribMulAction.to_distrib_smul.to_smul in
-            UniformContinuousConstSMul.continuous_const_smul ℂ F
-              ⦃uX = NormedAddCommGroup.to_seminormed_add_comm_group.to_uniform_space⦄
-              ⦃smulMX = to_smul₁⦄ in
-          SMulCommClass ℂ ℂ
-            (TemperedDistribution E F)
-            ⦃smulMα = (DistribMulAction.to_distrib_smul
-              ⦃mA = (AddCommGroup.to_add_comm_monoid ⦃i = s₇⦄).to_add_monoid⦄
-              ⦃actMA = (UniformConvergenceClm.has_module id₁ ⦃cE = coded₁⦄ F ⦃gE = schwartz_group⦄
-                ⦃mod𝕜₁E = inst_module₁⦄ ℂ set_of₁).to_distrib_mul_action⦄).to_smul⦄
-            ⦃smulNα = (DistribMulAction.to_distrib_smul ⦃mA = s₇.to_add_monoid⦄
-              ⦃actMA = UniformConvergenceClm.distrib_mul_action id₁ ⦃cE = coded₁⦄ F
-                ⦃gE = schwartz_group⦄ ⦃mod𝕜₁E = inst_module₁⦄ ℂ set_of₁⦄).to_smul⦄
-      fourier_multiplier_clm-smul-smul_comm_class_complex =
-          UniformConvergenceClm.smul_comm_class (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄
-            (set_of λ s. Finiteᵖ (↥ s))
-
-      pub fourier_multiplier_clm-smul-continuous_const-smul :
-          let semi_F = NormedAddCommGroup.to_seminormed_add_comm_group in
-          let id₁ = RingHom.id ℂ in
-          let coded₁ = SchwartzMap.coded in
-          let schwartz_group = SchwartzMap.add_comm_group in
-          let inst_module₁ =
-            SchwartzMap.has_module ⦃sc𝕜 = fourier_multiplier_clm-smul_comm_class {ℓ, κ}⦄ in
-          let set_of₁ = let Schwartz = 𝓢 E ℂ in set_of λ (s : Set Schwartz). Finiteᵖ (↥ s) in
-          ContinuousConstSMul ℂ
-            (TemperedDistribution E F)
-            ⦃tT = UniformConvergenceClm.topological_space id₁ F ⦃mod𝕜₁E = inst_module₁⦄ set_of₁⦄
-            ⦃smulΓT = (DistribMulAction.to_distrib_smul
-              ⦃mA = (UniformConvergenceClm.add_comm_group id₁ F ⦃mod𝕜₁E = inst_module₁⦄
-                set_of₁).to_add_monoid⦄
-              ⦃actMA = UniformConvergenceClm.distrib_mul_action id₁ ⦃cE = coded₁⦄ F
-                ⦃gE = schwartz_group⦄ ⦃mod𝕜₁E = inst_module₁⦄ ℂ
-                ⦃tagF = SeminormedAddCommGroup.to_is_topological_add_group ⦃gE = semi_F⦄⦄
-                set_of₁⦄).to_smul⦄
-      fourier_multiplier_clm-smul-continuous_const-smul =
-          UniformConvergenceClm.continuous_const_smul (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℂ
-            (set_of λ s. Finiteᵖ (↥ s))
-
-    pub fourier_multiplier_clm-smul :
-        ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄ ⦃fdE : FiniteDimensional ℝ E⦄
-        ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ {g : E → ℂ} (hg : HasTemperateGrowth g)
-        (c : ℂ)
-        → fourier_multiplier_clm F (c • g) ≡ c • fourier_multiplier_clm F g
-    unfolding ContinuousLinearMap.comp DFunLike.coe FourierTransform.fourier_clm
-        FourierTransform.fourier_inv_clm fourier_multiplier_clm
-    fourier_multiplier_clm-smul hg c =
-        ContinuousLinearMap.ext ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
-          λ f.
-            let x = fourier_transform.fourier f in
-            ap fourier_transform_inv.fourier_inv
-              (ap (λ T. ⟦ T ⟧ x) (smul_left_clm-smul {F = F} hg c))
-            ∙ FourierTransform.fourier_inv-smul ⦃smulRE = _⦄ ⦃smulRF = _⦄ ⦃i = fourier_inv_smul⦄ c _
-
-  pub fourier_multiplier_clm-sum-smul_comm_class {ℓ κ μ} : SMulCommClass ℝ ℂ ℂ
+  unfoldable pub from mathlib.Analysis.Distribution.TemperedDistribution.TemperedDistribution use
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use mul
   unfolding Complex.mul DFunLike.coe
-  fourier_multiplier_clm-sum-smul_comm_class = Algebra.to_smul_comm_class
-
-  pub fourier_multiplier_clm-sum-continuous_add {ℓ κ μ} :
-      {E : Type κ} ⦃cE : Coded E⦄ (F : Type μ) ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
-      → let id₁ = RingHom.id ℂ in
-        let coded₁ = SchwartzMap.coded in
-        let group_S = SchwartzMap.add_comm_group in
-        let inst_module₁ =
-          SchwartzMap.has_module ⦃sc𝕜 = fourier_multiplier_clm-sum-smul_comm_class {ℓ, κ, μ}⦄ in
-        let set_of₁ = let s₄ = 𝓢 E ℂ in set_of λ (s : Set s₄). Finiteᵖ (↥ s) in
-        let s₄ = SeminormedAddCommGroup.to_is_topological_add_group in
-        ContinuousAdd
-          (TemperedDistribution E F)
-          ⦃tM = UniformConvergenceClm.topological_space id₁ F ⦃mod𝕜₁E = inst_module₁⦄ set_of₁⦄
-          ⦃addM = (AddCommSemigroup.to_add_comm_magma
-            ⦃i = AddCommMonoid.to_add_comm_semigroup
-              ⦃i = AddCommGroup.to_add_comm_monoid
-                ⦃i = UniformConvergenceClm.add_comm_group id₁ ⦃cE = coded₁⦄ F ⦃gE = group_S⦄
-                  ⦃mod𝕜₁E = inst_module₁⦄
-                  ⦃tF = NormedAddCommGroup.to_seminormed_add_comm_group.to_topological_space⦄
-                  ⦃tagF = s₄⦄ set_of₁⦄⦄⦄).to_add⦄
   unfolding Complex.mul DFunLike.coe
-  fourier_multiplier_clm-sum-continuous_add F =
-      let l = Algebra.to_smul_comm_class in
-      let l' = SchwartzMap.has_module ⦃sc𝕜 = l⦄ in
-      IsTopologicalAddGroup-to_continuous_add ⦃tG = _⦄
-        ⦃gG = (UniformConvergenceClm.add_comm_group (RingHom.id ℂ) F ⦃mod𝕜₁E = l'⦄
-          (set_of λ s. Finiteᵖ (↥ s))).to_add_group⦄
-        ⦃i = UniformConvergenceClm.is_topological_add_group (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄
-          (set_of λ s. Finiteᵖ (↥ s))⦄
-
-  pub fourier_multiplier_clm-sum {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {E : Type κ} ⦃cE : Coded E⦄ (F : Type μ) ⦃cF : Coded F⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄
-      ⦃nF : NormedSpace ℂ F⦄ ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄
-      ⦃borelE : BorelSpace E⦄ {g : ι → E → ℂ} {s : Finset ι}
-      (hg : (i : ι) → i ∈ s → HasTemperateGrowth (g i))
-      → fourier_multiplier_clm F (λ x. ∑∈ s λ i. g i x) ≡ ∑∈ s λ i. fourier_multiplier_clm F (g i)
-  fourier_multiplier_clm-sum {E} F ⦃gE⦄ ⦃gF⦄ ⦃nF⦄ {g} {s} hg =
-      let n = (RcLike.inner_product_space {𝕜 = ℂ}).to_normed_space in
-      let m = Complex.inner_product_space.to_normed_space in
-      let a = fourier_multiplier_clm_apply_apply ⦃gE = gE⦄ ⦃gF = gF⦄ ⦃nF = nF⦄ in
-      ContinuousLinearMap.ext ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
-        λ f. UniformConvergenceClm.ext _ F ⦃mod𝕜₁E = _⦄ λ u.
-          a (λ x. ∑∈ s λ i. g i x) f u
-          ∙ ap (λ L. ⟦ f ⟧ (FourierTransform-fourier (⟦ L ⟧ (FourierTransform.fourier_inv u))))
-              (SchwartzMap.smul_left_clm-sum {𝕜 = ℂ} {F = ℂ} ⦃nF = m⦄ {g = g}
-                unfold Complex.mul DFunLike.coe in hg)
-          ∙ ap {A = SchwartzMap E ℂ ⦃gE = gE⦄ ⦃nF = m⦄} (λ v. ⟦ f ⟧ (FourierTransform-fourier v))
-              (sum_apply ⦃mβ = AddCommGroup.to_add_comm_monoid⦄ s _ _)
-          ∙ ap (λ v. ⟦ f ⟧ v)
-              (FourierTransform.fourier-sum ⦃faEF = SchwartzMap.fourier_add ⦃nE = n⦄⦄ _ s)
-          ∙ map-sum ⦃flG = _⦄ ⦃amhG = UniformConvergenceClm.add_monoid_hom_class _ F ⦃mod𝕜₁E = _⦄ _⦄
-              f _ s
-          ∙ sym (
-              ap (λ T. ⟦ T ⟧ u)
-                (sum_apply
-                  ⦃mβ = AddCommGroup.to_add_comm_monoid
-                    ⦃i = UniformConvergenceClm.add_comm_group (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ _⦄⦄
-                  ⦃mF = _⦄
-                  ⦃zaF = ContinuousLinearMap.is_zero_apply ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄
-                    ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄⦄
-                  ⦃aaF = ContinuousLinearMap.is_add_apply ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄
-                    ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
-                    ⦃caM₂ = IsTopologicalAddGroup-to_continuous_add ⦃tG = _⦄ ⦃gG = _⦄
-                      ⦃i = UniformConvergenceClm.is_topological_add_group _ F ⦃mod𝕜₁E = _⦄ _⦄⦄⦄
-                  s (λ i. fourier_multiplier_clm F (g i)) f)
-              ∙ sum_apply ⦃flF = _⦄ ⦃mF = _⦄
-                  ⦃zaF = UniformConvergenceClm.is_zero_apply _ F ⦃mod𝕜₁E = _⦄ _⦄
-                  ⦃aaF = UniformConvergenceClm.is_add_apply _ F ⦃mod𝕜₁E = _⦄ _⦄ s _ u
-              ∙ Finset.sum_congr refl λ i _. a (g i) f u)
-
-  mod _ {ℓ κ} {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ ⦃nF : NormedSpace ℂ F⦄
-      ⦃fdE : FiniteDimensional ℝ E⦄ ⦃msE : MeasurableSpace E⦄ ⦃borelE : BorelSpace E⦄ where
-    pub fourier_multiplier_clm-to_tempered_distribution_clm-eq :
-        ⦃cplF : CompleteSpace F⦄ {g : E → ℂ} (hg : HasTemperateGrowth g) (f : 𝓢 E F)
-        → ⟦ fourier_multiplier_clm F g ⟧
-            (⟦ SchwartzMap.to_tempered_distribution_clm_wrt E F (inner_volume E) ⟧ f)
-          ≡ ⟦ SchwartzMap.to_tempered_distribution_clm_wrt E F (inner_volume E) ⟧
-              (⟦ SchwartzMap.fourier_multiplier_clm F g ⟧ f)
-    unfolding Complex.mul DFunLike.coe
-    fourier_multiplier_clm-to_tempered_distribution_clm-eq {g} hg f =
-        let instance ibE = measure_space_of_inner_product_space {E = E} in
-        UniformConvergenceClm.ext (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ λ u'.
-          fourier_multiplier_clm_apply_apply g
-            (⟦ SchwartzMap.to_tempered_distribution_clm_wrt E F volume ⟧ f) u'
-          ∙ SchwartzMap.to_tempered_distribution_clm_apply_apply volume f _
-          ∙ SchwartzMap.integral-fourier-smul-eq _ f
-          ∙ ap (integral volume) (
-              fun_ext λ (ξ : E).
-                ap (λ t. t • ⟦ FourierTransform-fourier {F = 𝓢 E F} f ⟧ ξ)
-                  (SchwartzMap.smul_left_clm_apply_apply {F = ℂ} hg
-                      (FourierTransform.fourier_inv u') ξ
-                    ∙ mul_comm (g ξ) (⟦ FourierTransform.fourier_inv {F = 𝓢 E ℂ} u' ⟧ ξ))
-                ∙ sym (
-                    smul-smul (⟦ FourierTransform.fourier_inv {F = 𝓢 E ℂ} u' ⟧ ξ) (g ξ)
-                      (⟦ FourierTransform-fourier {F = 𝓢 E F} f ⟧ ξ))
-                ∙ ap (λ t. ⟦ FourierTransform.fourier_inv {F = 𝓢 E ℂ} u' ⟧ ξ • t)
-                    (sym (
-                      SchwartzMap.smul_left_clm_apply_apply {F = F} hg (FourierTransform-fourier f)
-                        ξ)))
-          ∙ SchwartzMap.integral-fourier_inv-smul-eq u'
-              (⟦ SchwartzMap.smul_left_clm F g ⟧ (FourierTransform-fourier f))
-          ∙ sym (SchwartzMap.to_tempered_distribution_clm_apply_apply {F = F} volume _ u')
-          ∙ sym (
-              ap (λ w. ⟦ ⟦ SchwartzMap.to_tempered_distribution_clm_wrt E F volume ⟧ w ⟧ u')
-                (SchwartzMap.fourier_multiplier_clm_apply g f))
-
-    pub line_deriv-eq-fourier_multiplier_clm : (m : E) (f : TemperedDistribution E F)
-        → LineDeriv-line_deriv_op m f
-          ≡ (# 2 * ↑ℂ π * Complex.I)
-            • ⟦ fourier_multiplier_clm F (λ (x : E). ↑ℂ ⟪ x ， m ⟫_⟨ ℝ ⟩) ⟧ f
-    line_deriv-eq-fourier_multiplier_clm m f =
-        go
-          ⦃ss = UniformConvergenceClm.has_smul (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℂ
-            (set_of λ s. Finiteᵖ (↥ s))⦄
-          _ _ _ (# 2 * ↑ℂ π * Complex.I)
-          (sym (
-              FourierTransform.fourier_inv-fourier-eq {F = TemperedDistribution E F}
-                (LineDeriv-line_deriv_op {F = TemperedDistribution E F} m f))
-            ∙ ap FourierTransform.fourier_inv (fourier-line_deriv_op-eq f m)
-            ∙ FourierTransform.fourier_inv-smul ⦃smulRE = _⦄ ⦃smulRF = _⦄
-                ⦃i = fourier_inv_smul {E = E} {F = F}⦄ _ _)
-          (fourier_multiplier_clm_apply (λ (x : E). ↑ℂ ⟪ x ， m ⟫_⟨ ℝ ⟩) f)
-      where
-        go : ⦃ss : SMul ℂ (TemperedDistribution E F)⦄ (L a b : TemperedDistribution E F) (c : ℂ)
-            → L ≡ ◌•◌ ⦃i = ss⦄ c a
-            → b ≡ a
-            → L ≡ ◌•◌ ⦃i = ss⦄ c b
-        go ⦃ss⦄ L a b c p q = p ∙ ap (◌•◌ ⦃i = ss⦄ c) (sym q)
-
-    pub laplacian-eq-fourier_multiplier_clm : (f : TemperedDistribution E F)
-        → Laplacian-laplacian f
-          ≡ - (# 2 * π) ^ₙ 2 •ℝ ⟦ fourier_multiplier_clm F (λ (x : E). ↑ℂ (‖ x ‖ ^ₙ 2)) ⟧ f
-    laplacian-eq-fourier_multiplier_clm f =
-        laplacian-eq-sum b f
-        ∙ sym (
-            Finset.smul-sum {M = ℝ} ⦃mN = mA⦄
-              ⦃dsmMN = DistribMulAction.to_distrib_smul ⦃mA = _⦄
-                ⦃actMA = UniformConvergenceClm.distrib_mul_action (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℝ
-                  ⦃sc𝕜₂ = unfold Complex.mul DFunLike.coe in
-                    IsScalarTower.to_smul_comm_class' ⦃stR = IsScalarTower.complex_to_real⦄⦄
-                  _⦄⦄
-            ∙ sym (
-                Finset.sum_congr ⦃mM = _⦄ refl λ i _.
-                  ap (LineDeriv-line_deriv_op (⟦ b ⟧ᵒ i))
-                    (line_deriv-eq-fourier_multiplier_clm (⟦ b ⟧ᵒ i) f)
-                  ∙ line_deriv-eq-fourier_multiplier_clm (⟦ b ⟧ᵒ i) _
-                  ∙ ap (◌•◌ ⦃i = sC⦄ c) (
-                      ContinuousLinearMap.map-smul ⦃sR₁ = _⦄ ⦃tM₁ = _⦄ ⦃mM₁ = _⦄ ⦃tM₂ = _⦄ ⦃mM₂ = _⦄
-                        ⦃modR₁M₁ = _⦄ ⦃modR₁M₂ = _⦄
-                        (fourier_multiplier_clm F λ (x : E). ↑ℂ (⟪ x ， ⟦ b ⟧ᵒ i ⟫_⟨ ℝ ⟩)) c _)
-                  ∙ smul-smul ⦃mM = _⦄
-                      ⦃actMα = (UniformConvergenceClm.distrib_mul_action (RingHom.id ℂ) F
-                        ⦃mod𝕜₁E = _⦄ ℂ _).to_mul_action⦄
-                      c c _
-                  ∙ ap (◌•◌ ⦃i = sC⦄ (c * c))
-                      (fourier_multiplier_clm-fourier_multiplier_clm_apply {F = F} (hl i) (hl i) f)
-                  ∙ ap₂ (◌•◌ ⦃i = sC⦄) hc (
-                      ap (λ (g : E → ℂ). ⟦ fourier_multiplier_clm F g ⟧ f)
-                        (fun_ext λ x. sym (sq _)))
-                  ∙ Complex.coe-smul
-                      ⦃gE = UniformConvergenceClm.add_comm_group (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ _⦄
-                      ⦃modE = UniformConvergenceClm.has_module (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℂ _⦄ _
-                      _))
-        ∙ sym (
-            ap (◌•◌ ⦃i = sR⦄ (- (# 2 * π) ^ₙ 2)) (
-              ap (λ (k : E → ℂ). ⟦ fourier_multiplier_clm F k ⟧ f) (fun_ext hn)
-              ∙ ap (λ S. ⟦ S ⟧ f)
-                  (fourier_multiplier_clm-sum F {g = λ i x. ↑ℂ (⟪ x ， ⟦ b ⟧ᵒ i ⟫_⟨ ℝ ⟩) ^ₙ 2} λ i _.
-                    HasTemperateGrowth.fun-pow
-                      ⦃algR = NormedAlgebra.complex_to_real ⦃algA = NormedAlgebra.id ℂ⦄⦄ (hl i) 2)
-              ∙ sum_apply ⦃mβ = mA⦄ ⦃mF = _⦄
-                  ⦃aaF = ContinuousLinearMap.is_add_apply ⦃sR₁ = _⦄ ⦃sR₂ = _⦄ ⦃tM₁ = _⦄ ⦃mM₁ = _⦄
-                    ⦃tM₂ = _⦄ ⦃mM₂ = _⦄ ⦃modR₁M₁ = _⦄ ⦃modR₂M₂ = _⦄
-                    ⦃caM₂ = IsTopologicalAddGroup-to_continuous_add ⦃tG = _⦄ ⦃gG = _⦄
-                      ⦃i = UniformConvergenceClm.is_topological_add_group (RingHom.id ℂ) F
-                        ⦃mod𝕜₁E = _⦄ _⦄⦄⦄
-                  Finset.univ
-                  (λ i. fourier_multiplier_clm F λ (x : E). ↑ℂ (⟪ x ， ⟦ b ⟧ᵒ i ⟫_⟨ ℝ ⟩) ^ₙ 2) f))
-      where
-        b : OrthonormalBasis (Fin (finrank ℝ E)) ℝ E
-        b = std_orthonormal_basis ℝ E
-
-        c : ℂ
-        c = # 2 * ↑ℂ π * Complex.I
-
-        mA : AddCommMonoid (TemperedDistribution E F)
-        mA =
-            AddCommGroup.to_add_comm_monoid
-              ⦃i = UniformConvergenceClm.add_comm_group (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ _⦄
-
-        sR : SMul ℝ (TemperedDistribution E F)
-        sR =
-            UniformConvergenceClm.has_smul (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℝ
-              ⦃sc𝕜₂ = unfold Complex.mul DFunLike.coe in
-                IsScalarTower.to_smul_comm_class' ⦃stR = IsScalarTower.complex_to_real⦄⦄
-              _
-
-        sC : SMul ℂ (TemperedDistribution E F)
-        sC = UniformConvergenceClm.has_smul (RingHom.id ℂ) F ⦃mod𝕜₁E = _⦄ ℂ _
-
-        hn : (x : E)
-            → ↑ℂ (‖ x ‖ ^ₙ 2)
-              ≡ ∑∈ Finset.univ λ (i : Fin (finrank ℝ E)). ↑ℂ (⟪ x ， ⟦ b ⟧ᵒ i ⟫_⟨ ℝ ⟩) ^ₙ 2
-        hn x =
-            ap Complex.of_real (sym (OrthonormalBasis.sum-sq-inner_left b x))
-            ∙ Complex.of_real-sum Finset.univ _
-            ∙ Finset.sum_congr refl λ i _. Complex.of_real-pow _ 2
-
-        hl : (i : Fin (finrank ℝ E)) → HasTemperateGrowth λ (x : E). ↑ℂ (⟪ x ， ⟦ b ⟧ᵒ i ⟫_⟨ ℝ ⟩)
-        hl i =
-            HasTemperateGrowth.comp Complex.HasTemperateGrowth-of_real
-              (HasTemperateGrowth.inner_left (⟦ b ⟧ᵒ i))
-
-        hc : c * c ≡ ↑ℂ (- (# 2 * π) ^ₙ 2)
-        hc =
-            let e : (# 2 * ↑ℂ π * Complex.I) * (# 2 * ↑ℂ π * Complex.I)
-                ≡ (# 2 * ↑ℂ π) ^ₙ 2 * Complex.I ^ₙ 2 =
-              by_ring (reify terms) tt in
-            e
-            ∙ rw Complex.I-sq (by_ring (reify terms) tt)
-            ∙ sym (
-                Complex.of_real-neg _
-                ∙ ap (λ z. - z)
-                    (Complex.of_real-pow (# 2 * π) 2
-                      ∙ ap (λ z. z ^ₙ 2)
-                          (Complex.of_real-mul (# 2) π
-                            ∙ ap (λ z. z * ↑ℂ π)
-                                (Complex.of_real-of_nat 2 ⦃altn = NormNum.at_least_two 0⦄))))
-
+  unfolding Complex.mul DFunLike.coe
+  unfolding Complex.mul DFunLike.coe
+  unfolding Complex.mul DFunLike.coe
+--
+--
+--
+--
+--   derivative is equal to the Fourier multiplier with x ↦ ⟪x, m⟫.
+--   equal to the Fourier multiplier with x ↦ ‖x‖.
+--   Fourier multiplier with x ↦ ⟪x, m⟫.
+--   multiplier with x ↦ ‖x‖.
+-- # Fourier multiplier on Schwartz functions and tempered distributions
+-- ## Main definitions
+-- ## Main statements
+-- ## Tempered distributions
+-- * `SchwartzMap.fourier_multiplier_clm`: Fourier multiplier on Schwartz functions
+-- * `SchwartzMap.laplacian-eq-fourier_multiplier_clm`: the Laplacian is equal to the Fourier
+-- * `SchwartzMap.line_deriv-eq-fourier_multiplier_clm`: the directional derivative is equal to the
+-- * `TemperedDistribution.fourier_multiplier_clm`: Fourier multiplier on tempered distribution
+-- * `TemperedDistribution.laplacian-eq-fourier_multiplier_clm`: the distributional Laplacian is
+-- * `TemperedDistribution.line_deriv-eq-fourier_multiplier_clm`: the distributional directional
+-- Authors: Moritz Doll
+-- Copyright (c) 2025 Moritz Doll. All rights reserved.
+-- distributions. The multiplier function is throughout assumed to have temperate growth.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We define a Fourier multiplier as continuous linear maps on Schwartz functions and tempered
 -- ── rulesets
+from mathlib.Algebra.BigOperators.Pi use sum_apply
+from mathlib.Algebra.Group.IsApply use smul_apply
+from mathlib.Analysis.Complex.Basic use NormedSpace-complex_to_real
+from mathlib.Analysis.Distribution.DerivNotation use Laplacian-laplacian, LineDeriv-line_deriv_op
+from mathlib.Analysis.Distribution.SchwartzSpace.Basic use
+from mathlib.Analysis.Distribution.SchwartzSpace.Deriv use
+from mathlib.Analysis.Distribution.SchwartzSpace.Fourier use
+from mathlib.Analysis.Distribution.TemperateGrowth use
+from mathlib.Analysis.Distribution.TemperedDistribution use
+from mathlib.Analysis.Fourier.Notation use FourierTransform-fourier, 𝓕, 𝓕⁻
+from mathlib.Analysis.InnerProductSpace.PiL2 use OrthonormalBasis, std_orthonormal_basis, ⟦◌⟧ᵒ
+from mathlib.Analysis.Normed.Module.FiniteDimension use FiniteDimensional-proper_real
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Real use Real-coded
+from mathlib.Basic.Real.Basic use ◌•ℝ◌
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Analysis use basics, complex_numbers, monoids, real_numbers, sets
+from mathlib.LinearAlgebra.Complex.Module use SMulCommClass-complex_to_real
+from mathlib.LinearAlgebra.Dimension.Finrank use finrank
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional
+from mathlib.MeasureTheory.Integral.Bochner.Basic use integral
+from mathlib.MeasureTheory.Measure.Haar.OfBasis use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Measure use BorelSpace, MeasurableSpace, volume
+from mathlib.Prelude.Topology use
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from mathlib.Topology.Algebra.ConstMulAction use ContinuousConstSMul
+from mathlib.Topology.Algebra.Module.Spaces.UniformConvergenceClm use
+from mathlib.Topology.Algebra.MulAction use ContinuousSMul-continuous_const_smul
+from mathlib.Topology.Algebra.UniformMulAction use UniformContinuousConstSMul-continuous_const_smul
+from mathlib.Topology.MetricSpace.Algebra use IsBoundedSMul-to_uniform_continuous_const_smul
+mod Complex where
+mod Finset where
+mod IsScalarTower where
+mod Nat where
+mod NormedAlgebra where
+mod Real where
+mod Set where
+pub mod SchwartzMap where
+pub mod SchwartzMap where
+pub mod SchwartzMap where
+pub mod TemperedDistribution where
+pub mod TemperedDistribution where
+pub mod TemperedDistribution where
 pub ruleset simps = (TemperedDistribution.fourier_multiplier_clm_apply_apply,
-    SchwartzMap.fourier_multiplier_clm-const, TemperedDistribution.fourier_multiplier_clm-const)
+use mathlib.Algebra.Algebra.Basic.Algebra
+use mathlib.Algebra.Group.Defs.AddCommGroup
+use mathlib.Algebra.Group.Monoid.AddCommMonoid
+use mathlib.Algebra.Group.Semigroup.AddCommSemigroup
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
+use mathlib.Algebra.Ring.CompTypeclasses.RingHomCompTriple
+use mathlib.Algebra.Ring.Defs.Semiring
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Analysis.Distribution.DerivNotation.LineDeriv
+use mathlib.Analysis.Distribution.TemperateGrowth.HasTemperateGrowth
+use mathlib.Analysis.Fourier.Notation.FourierTransform
+use mathlib.Analysis.InnerProductSpace.Basic.RcLike
+use mathlib.Analysis.InnerProductSpace.PiL2.OrthonormalBasis
+use mathlib.Analysis.Normed.Group.Defs.NormedAddCommGroup
+use mathlib.Analysis.Normed.Group.Uniform.SeminormedAddCommGroup
+use mathlib.Analysis.Normed.Module.Basic.NormedSpace
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.LinearAlgebra.Complex.Module.SMulCommClass
+use mathlib.Tactic.NormNum.Result.NormNum
+use mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap
+use mathlib.Topology.Algebra.Module.Spaces.PointwiseConvergenceClm.PointwiseConvergenceClm
+use mathlib.Topology.Algebra.Module.Spaces.UniformConvergenceClm.UniformConvergenceClm
+use mathlib.Topology.Algebra.UniformMulAction.UniformContinuousConstSMul

@@ -1,8 +1,124 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          → M.is_free (record { name = "exit_group"; arguments = [ status ]; sent = [] }) ≡ true)
+        ≡ some (footprint_of arguments)
+      (arguments : List Argument)
+      table "exit_group" ≡ linux "exit_group" → HasCall target table "exit_group" stops_program
+      table "read" ≡ linux "read"
+      table "write" ≡ linux "write"
+      | negsuc n ↦ ltb n 4095
+      | pos n ↦ counts (cond sends call.request.sent call.received) n
+      λ it. some it.1
+      → ((status : ℕ)
+      → (header list : Bytes)
+      → (linux_row name).footprint header list (operands_of target arguments)
+      → AsOnLinux "exit_group"
+      → CanExit
+      → HasCall target table "read" (returns_count [ takes_u32, fills_bytes ])
+      → HasCall target table "write" (returns_count [ takes_u32, sends_bytes ])
+      → map parameter_of arguments ≡ parameters
+      → MayLend arguments
+      ≡ true
+    (name : String) → Guarantee {𝓁} → (system_calls : String → Option SystemCall) → Type 0
+    ]
+    accepts = λ _ _. refl;
+    accepts = λ _ _. refl;
+    accepts = λ _ _. refl;
+    answers = λ _ _ _. tt;
+    answers = λ _ call. is_count false call call.result;
+    answers = λ _ call. is_count true call call.result;
+    Argument, IsAnswer, MayLend, Parameter, filling, fills_bytes, footprint_of, operands_of,
+    call = toy_exits D.target M.system_calls it.0;
+    has_footprint = λ arguments fits sized _. exit_footprint arguments fits sized;
+    has_footprint = λ arguments fits sized _. read_footprint arguments fits sized;
+    has_footprint = λ arguments fits sized _. write_footprint arguments fits sized;
+    is_free = is_free;
+    kind = refl;
+    kind = refl;
+    kind = refl;
+    listed = listed;
+    listed = listed;
+    listed = listed;
+    loads = λ _ _. (refl, refl);
+    loads = λ _ _. (refl, refl);
+    loads = λ _ _. (refl, refl);
+    parameter_of, returns_count, sending, sends_bytes, stops_program, takes_u32, takes_u8, with_u32,
+    RattleLanguage.Options.bind (find (λ (it : String × SystemCall). same_name it.0 name) rows)
+    row = linux_row "exit_group";
+    row = linux_row "read";
+    row = linux_row "write";
+    stops = refl;
+    stops = refl;
+    stops = refl;
+    with_u8
+    → elim result as (λ _. Bool) [
+    → IsAnswer (returns_count [ takes_u32, cond sends sends_bytes fills_bytes ]) call result
+  abbrev HasFootprint : (name : String) → List Parameter → Type 0
+  abbrev pub AsOnLinux : (name : String) → Type 0
+  AsOnLinux name = (M.system_calls name ≡ linux name) × GoesByFile M.outside
+  exit_footprint : HasFootprint "exit_group" [ takes_u8 ]
+  exit_footprint [ with_u8 _ ] _ _ _ _ = refl
+  exit_footprint _ fits _ _ _ = absurd (cc only fits)
+  HasFootprint name parameters =
+  linux_exits ⦃D⦄ it is_free = record {
+  linux_reads ⦃D⦄ it = record { call = toy_reads D.target M.system_calls it.0; by_file = it.1 }
+  linux_writes ⦃D⦄ it = record { call = toy_writes D.target M.system_calls it.0; by_file = it.1 }
+  pub linux_exits : ⦃D : Declarations⦄
+  pub linux_reads : ⦃D : Declarations⦄ → AsOnLinux "read" → CanRead
+  pub linux_writes : ⦃D : Declarations⦄ → AsOnLinux "write" → CanWrite
+  pub toy_exits :
+  pub toy_reads :
+  pub toy_writes :
+  read_footprint : HasFootprint "read" [ takes_u32, fills_bytes ]
+  read_footprint [ with_u32 _, filling _ _ ] _ _ _ _ = refl
+  read_footprint _ fits _ _ _ = absurd (cc only fits)
+  system_calls = linux;
+  toy_exits listed = record {
+  toy_reads listed = record {
+  toy_writes listed = record {
+  write_footprint : HasFootprint "write" [ takes_u32, sends_bytes ]
+  write_footprint [ with_u32 _, sending _ _ ] _ _ _ _ = refl
+  write_footprint _ fits _ _ _ = absurd (cc only fits)
+  }
+  }
+  }
+  }
+-- Copyright 2026 Anthropic PBC
+-- Every read and write returns.
 -- How the tests' claims read the toy Linux, whose calls fit the rules for reading, writing and exiting.
-mod Platform {𝓁} where
+-- SPDX-License-Identifier: Apache-2.0
+-- What a crate that makes this call asks of a program. It unfolds to `AsOnLinux`.
+abbrev pub all_prompt : Outside
+abbrev pub any_trait : ℕ
+abbrev pub CallsLinux :
+abbrev pub linux_row : (name : String) → SystemCall
+abbrev pub on_linux : Chip → Platform
+abbrev pub row_in : List (String × SystemCall) → (name : String) → Option SystemCall
+all_prompt = with_files [] []
+any_trait = any_trait_id
+at_most : (count size : ℕ) → leb count (min size 0x7ffff000) ≡ true → count ≤ size
+at_most count size h = grind only h
+CallsLinux name g table = (table name ≡ linux name) × GoesByFile g.outside
+from native.Bool use leb, ltb
+from native.List use get_or, length
 from Prim.Native.Nat use min, ℕ, ◌≤◌
 from Prim.Native.String use String
 from RattleAssertions.Assertion {𝓁} use Resources
@@ -22,136 +138,20 @@ from RattleMachineTests.Linux use counts, fallible, linux, one_number, same_name
 from RattleSep.Conclusion use Guarantee
 from RattleSep.Signature use HasCall
 from RattleSpecs.SystemCalls use
-    Argument, IsAnswer, MayLend, Parameter, filling, fills_bytes, footprint_of, operands_of,
-    parameter_of, returns_count, sending, sends_bytes, stops_program, takes_u32, takes_u8, with_u32,
-    with_u8
 from RattleTriples.Memory {𝓁} use Machine
 from RattleTriples.Outside use Outside
-from native.Bool use leb, ltb
-from native.List use get_or, length
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], map, ◌∷◌
 from std.Option use Option, none, some
 from std.Path use refl, ◌≡◌
-
--- Every read and write returns.
-abbrev pub all_prompt : Outside
-all_prompt = with_files [] []
-
-abbrev pub row_in : List (String × SystemCall) → (name : String) → Option SystemCall
-row_in rows name =
-    RattleLanguage.Options.bind (find (λ (it : String × SystemCall). same_name it.0 name) rows)
-      λ it. some it.1
-
-abbrev pub any_trait : ℕ
-any_trait = any_trait_id
-
-abbrev pub on_linux : Chip → Platform
-on_linux chip = record (standalone (target_of chip) (is_valid chip) usual_limits) {
-  system_calls = linux;
-}
-
-abbrev pub linux_row : (name : String) → SystemCall
-linux_row name = elim (linux name) [ some row ↦ row | none ↦ fallible one_number λ _ _ _. false ]
-
-at_most : (count size : ℕ) → leb count (min size 0x7ffff000) ≡ true → count ≤ size
-at_most count size h = grind only h
-
 is_count : (sends : Bool) (call : Exchange) (result : ℤ)
-    → elim result as (λ _. Bool) [
-      | pos n ↦ counts (cond sends call.request.sent call.received) n
-      | negsuc n ↦ ltb n 4095
-    ]
-      ≡ true
-    → IsAnswer (returns_count [ takes_u32, cond sends sends_bytes fills_bytes ]) call result
-is_count true call (pos n) h = (at_most n (length (get_or call.request.sent 0 [])) h, tt)
-is_count false call (pos n) h = (at_most n (length (get_or call.received 0 [])) h, tt)
 is_count _ _ (negsuc _) h = grind_qf only h
-
+is_count false call (pos n) h = (at_most n (length (get_or call.received 0 [])) h, tt)
+is_count true call (pos n) h = (at_most n (length (get_or call.request.sent 0 [])) h, tt)
+linux_row name = elim (linux name) [ some row ↦ row | none ↦ fallible one_number λ _ _ _. false ]
 mod _ (target : Target) (table : String → Option SystemCall) where
-  abbrev HasFootprint : (name : String) → List Parameter → Type 0
-  HasFootprint name parameters =
-      (arguments : List Argument)
-      → map parameter_of arguments ≡ parameters
-      → MayLend arguments
-      → (header list : Bytes)
-      → (linux_row name).footprint header list (operands_of target arguments)
-        ≡ some (footprint_of arguments)
-
-  read_footprint : HasFootprint "read" [ takes_u32, fills_bytes ]
-  read_footprint [ with_u32 _, filling _ _ ] _ _ _ _ = refl
-  read_footprint _ fits _ _ _ = absurd (cc only fits)
-
-  write_footprint : HasFootprint "write" [ takes_u32, sends_bytes ]
-  write_footprint [ with_u32 _, sending _ _ ] _ _ _ _ = refl
-  write_footprint _ fits _ _ _ = absurd (cc only fits)
-
-  exit_footprint : HasFootprint "exit_group" [ takes_u8 ]
-  exit_footprint [ with_u8 _ ] _ _ _ _ = refl
-  exit_footprint _ fits _ _ _ = absurd (cc only fits)
-
-  pub toy_reads :
-      table "read" ≡ linux "read"
-      → HasCall target table "read" (returns_count [ takes_u32, fills_bytes ])
-  toy_reads listed = record {
-    row = linux_row "read";
-    listed = listed;
-    kind = refl;
-    loads = λ _ _. (refl, refl);
-    has_footprint = λ arguments fits sized _. read_footprint arguments fits sized;
-    accepts = λ _ _. refl;
-    stops = refl;
-    answers = λ _ call. is_count false call call.result;
-  }
-
-  pub toy_writes :
-      table "write" ≡ linux "write"
-      → HasCall target table "write" (returns_count [ takes_u32, sends_bytes ])
-  toy_writes listed = record {
-    row = linux_row "write";
-    listed = listed;
-    kind = refl;
-    loads = λ _ _. (refl, refl);
-    has_footprint = λ arguments fits sized _. write_footprint arguments fits sized;
-    accepts = λ _ _. refl;
-    stops = refl;
-    answers = λ _ call. is_count true call call.result;
-  }
-
-  pub toy_exits :
-      table "exit_group" ≡ linux "exit_group" → HasCall target table "exit_group" stops_program
-  toy_exits listed = record {
-    row = linux_row "exit_group";
-    listed = listed;
-    kind = refl;
-    loads = λ _ _. (refl, refl);
-    has_footprint = λ arguments fits sized _. exit_footprint arguments fits sized;
-    accepts = λ _ _. refl;
-    stops = refl;
-    answers = λ _ _ _. tt;
-  }
-
--- What a crate that makes this call asks of a program. It unfolds to `AsOnLinux`.
-abbrev pub CallsLinux :
-    (name : String) → Guarantee {𝓁} → (system_calls : String → Option SystemCall) → Type 0
-CallsLinux name g table = (table name ≡ linux name) × GoesByFile g.outside
-
 mod _ ⦃R : Resources⦄ ⦃M : Machine⦄ where
-  abbrev pub AsOnLinux : (name : String) → Type 0
-  AsOnLinux name = (M.system_calls name ≡ linux name) × GoesByFile M.outside
-
-  pub linux_reads : ⦃D : Declarations⦄ → AsOnLinux "read" → CanRead
-  linux_reads ⦃D⦄ it = record { call = toy_reads D.target M.system_calls it.0; by_file = it.1 }
-
-  pub linux_writes : ⦃D : Declarations⦄ → AsOnLinux "write" → CanWrite
-  linux_writes ⦃D⦄ it = record { call = toy_writes D.target M.system_calls it.0; by_file = it.1 }
-
-  pub linux_exits : ⦃D : Declarations⦄
-      → AsOnLinux "exit_group"
-      → ((status : ℕ)
-          → M.is_free (record { name = "exit_group"; arguments = [ status ]; sent = [] }) ≡ true)
-      → CanExit
-  linux_exits ⦃D⦄ it is_free = record {
-    call = toy_exits D.target M.system_calls it.0;
-    is_free = is_free;
-  }
+mod Platform {𝓁} where
+on_linux chip = record (standalone (target_of chip) (is_valid chip) usual_limits) {
+row_in rows name =
+}

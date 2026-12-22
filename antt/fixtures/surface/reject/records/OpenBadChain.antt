@@ -1,23 +1,23 @@
--- expect: reject [TypeMismatch] ε
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- docs/surface-syntax.md §2.2 "record" (open): the opened value's projection chain is checked at the open, used or not: Pointed has a
--- field `mon`, not `mob`, so the open is refused there (under its first opened name) although nothing below uses ε.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-pub record Monoid {ℓ} (A : Type ℓ) : Type ℓ where
-  infixl 7 ◌·◌
-  pub ε : A
-  pub ◌·◌ : A → A → A
 
-pub record Pointed {ℓ} (A : Type ℓ) : Type ℓ where
-  pub mon : Monoid A
-  pub pt : A
 
-mod _ (P : Pointed ℕ) where
-  open P.mob use ε
 
   abbrev p : ℕ
+  infixl 7 ◌·◌
+  open P.mob use ε
   p = P.pt
+  pub mon : Monoid A
+  pub pt : A
+  pub ε : A
+  pub ◌·◌ : A → A → A
+  suc : ℕ → ℕ
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- docs/surface-syntax.md §2.2 "record" (open): the opened value's projection chain is checked at the open, used or not: Pointed has a
+-- expect: reject [TypeMismatch] ε
+-- field `mon`, not `mob`, so the open is refused there (under its first opened name) although nothing below uses ε.
+-- SPDX-License-Identifier: Apache-2.0
+data ℕ : Type 0 where
+mod _ (P : Pointed ℕ) where
+pub record Monoid {ℓ} (A : Type ℓ) : Type ℓ where
+pub record Pointed {ℓ} (A : Type ℓ) : Type ℓ where

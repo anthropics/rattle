@@ -1,57 +1,57 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Goes through an input's pieces, for a glance at their text.
 
-ghost { from Rattle.syntax.specs.Internal.Cursor use IsEdge };
 
-use super::Input;
-use crate::scan;
-use crate::token::TokenKind;
 
-/// The text of each token, and of each stretch of source. No token of the grammar crosses two.
-#[derive(Drop)]
-pub struct Pieces<'a> {
-    input: Input<'a>,
-    position: usize,
-    /// Where to look for the entry at `position`.
-    index: usize,
-    ghost is_sound: { IsEdge input.text.now position },
-}
 
-impl<'a> Input<'a> {
-    pub fn pieces(self) -> Pieces<'a> {
-        Pieces {
+
+
+
+            front.token.is_some(),
+            index: 0,
+            index: front.next,
+            input,
             input: self,
             position: 0,
-            index: 0,
-        }
-    }
-}
-
-impl<'a> Pieces<'a> {
-    /// With whether it is a token.
-    #[inline]
-    pub fn next(&mut self) -> Option<(&'a str, bool)> {
-        let (input, start) = (self.input, self.position);
-        if start >= input.text.len() {
-            return None;
-        }
-
-        let front = input.front(start, self.index);
-        *self = Pieces {
-            input,
             position: front.end,
-            index: front.next,
-        };
-        Some((
+            return None;
             scan::part(input.text, start, front.end),
-            front.token.is_some(),
         ))
-    }
-
-    /// The kind of the token that follows the last piece.
-    pub(crate) fn next_kind(&self) -> TokenKind {
+        *self = Pieces {
+        if start >= input.text.len() {
+        let (input, start) = (self.input, self.position);
+        let front = input.front(start, self.index);
+        Pieces {
         self.input.kind_after(self.position)
+        Some((
+        }
+        }
+        };
+    #[inline]
+    /// The kind of the token that follows the last piece.
+    /// Where to look for the entry at `position`.
+    /// With whether it is a token.
+    ghost is_sound: { IsEdge input.text.now position },
+    index: usize,
+    input: Input<'a>,
+    position: usize,
+    pub fn next(&mut self) -> Option<(&'a str, bool)> {
+    pub fn pieces(self) -> Pieces<'a> {
+    pub(crate) fn next_kind(&self) -> TokenKind {
     }
+    }
+    }
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Goes through an input's pieces, for a glance at their text.
+/// The text of each token, and of each stretch of source. No token of the grammar crosses two.
+ghost { from Rattle.syntax.specs.Internal.Cursor use IsEdge };
+impl<'a> Input<'a> {
+impl<'a> Pieces<'a> {
+pub struct Pieces<'a> {
+use crate::scan;
+use crate::token::TokenKind;
+use super::Input;
+}
+}
 }

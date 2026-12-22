@@ -1,112 +1,112 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+            && !is_same(library, self.beside.library)
+            && !self.names.contains(name)
+            && is_same(library, self.library)
+            && let Some(own) = &self.hiding.own
+            && let Some(parts) = self.hiding.taken_by_global(library, name)
+            _ => subterms.enter(subterm),
+            beside: NamesIn::new(library),
+            has_lemma: false,
+            hiding,
+            library,
+            names: BTreeSet::new(),
+            parts: BTreeSet::new(),
+            self.0.visit(global);
+            self.has_lemma |= own.is_lemma(library, name.as_str());
+            self.names.insert(name.clone());
+            self.parts.extend(parts.iter().copied());
+            Term::Global(..) | Term::GlobalAt(..) => visitor.visit(subterm),
+            visit_term(global, &mut self.0);
+        Citer {
+        if let Term::Global(library, name) | Term::GlobalAt(library, name, _) = &*global
+        if let Term::Global(library, name) | Term::GlobalAt(library, name, _) = &*global
+        if let Term::Global(library, name) | Term::GlobalAt(library, name, _) = &*global
+        if self.0.hiding.supply(global) {
+        match subterm {
+        NamesIn {
+        self.beside.visit(global);
+        {
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    fn visit(&mut self, global: &mut Term) {
+    fn visit(&mut self, global: &mut Term) {
+    fn visit(&mut self, global: &mut Term) {
+    fn visit(&mut self, global: &mut Term);
+    hiding: &'a Hiding,
+    let mut subterms = SubtermsMut::of(term);
+    library: &'a ItemPath,
+    pub beside: NamesIn<'a>,
+    pub fn new(hiding: &'a Hiding, library: &'a ItemPath) -> Self {
+    pub fn new(library: &'a ItemPath) -> Self {
+    pub has_lemma: bool,
+    pub names: BTreeSet<Name>,
+    pub parts: BTreeSet<usize>,
+    visit_term(&mut definition.body, visitor);
+    visit_term(&mut definition.ty, visitor);
+    while let Some(subterm) = subterms.next() {
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[never_panics]
+#[never_panics]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Walks over the globals that a definition cites.
-
-use super::{Hiding, is_same};
+/// Collects the names that are cited in one library.
+/// Supplies each global, and shows the citer what came of it.
+fn visit_term<V: Visitor>(term: &mut Term, visitor: &mut V) {
+impl Visitor for Citer<'_> {
+impl Visitor for NamesIn<'_> {
+impl Visitor for Supplier<'_> {
+impl<'a> Citer<'a> {
+impl<'a> NamesIn<'a> {
+pub fn for_each_global<V: Visitor>(definition: &mut Definition, visitor: &mut V) {
+pub struct Citer<'a> {
+pub struct NamesIn<'a> {
+pub struct Supplier<'a>(pub Citer<'a>);
+pub trait Visitor {
 use antt::{Definition, SubtermsMut, Term};
 use base::{ItemPath, Name};
 use std::collections::BTreeSet;
-
-pub trait Visitor {
-    fn visit(&mut self, global: &mut Term);
+use super::{Hiding, is_same};
 }
-
-/// Supplies each global, and shows the citer what came of it.
-#[derive(Drop)]
-pub struct Supplier<'a>(pub Citer<'a>);
-
-impl Visitor for Supplier<'_> {
-    #[never_panics]
-    fn visit(&mut self, global: &mut Term) {
-        if self.0.hiding.supply(global) {
-            visit_term(global, &mut self.0);
-        } else {
-            self.0.visit(global);
-        }
-    }
 }
-
-/// Collects the names that are cited in one library.
-#[derive(Drop)]
-pub struct NamesIn<'a> {
-    library: &'a ItemPath,
-    pub names: BTreeSet<Name>,
 }
-
-impl<'a> NamesIn<'a> {
-    #[never_panics]
-    pub fn new(library: &'a ItemPath) -> Self {
-        NamesIn {
-            library,
-            names: BTreeSet::new(),
-        }
-    }
 }
-
-impl Visitor for NamesIn<'_> {
-    #[never_panics]
-    fn visit(&mut self, global: &mut Term) {
-        if let Term::Global(library, name) | Term::GlobalAt(library, name, _) = &*global
-            && is_same(library, self.library)
-            && !self.names.contains(name)
-        {
-            self.names.insert(name.clone());
-        }
-    }
 }
-
-#[derive(Drop)]
-pub struct Citer<'a> {
-    hiding: &'a Hiding,
-    pub beside: NamesIn<'a>,
-    pub parts: BTreeSet<usize>,
-    pub has_lemma: bool,
 }
-
-impl<'a> Citer<'a> {
-    #[never_panics]
-    pub fn new(hiding: &'a Hiding, library: &'a ItemPath) -> Self {
-        Citer {
-            hiding,
-            beside: NamesIn::new(library),
-            parts: BTreeSet::new(),
-            has_lemma: false,
-        }
-    }
 }
-
-impl Visitor for Citer<'_> {
-    #[never_panics]
-    fn visit(&mut self, global: &mut Term) {
-        if let Term::Global(library, name) | Term::GlobalAt(library, name, _) = &*global
-            && !is_same(library, self.beside.library)
-            && let Some(parts) = self.hiding.taken_by_global(library, name)
-        {
-            self.parts.extend(parts.iter().copied());
-        }
-        if let Term::Global(library, name) | Term::GlobalAt(library, name, _) = &*global
-            && let Some(own) = &self.hiding.own
-        {
-            self.has_lemma |= own.is_lemma(library, name.as_str());
-        }
-        self.beside.visit(global);
-    }
 }
-
-#[never_panics]
-pub fn for_each_global<V: Visitor>(definition: &mut Definition, visitor: &mut V) {
-    visit_term(&mut definition.ty, visitor);
-    visit_term(&mut definition.body, visitor);
 }
-
-#[never_panics]
-fn visit_term<V: Visitor>(term: &mut Term, visitor: &mut V) {
-    let mut subterms = SubtermsMut::of(term);
-    while let Some(subterm) = subterms.next() {
-        match subterm {
-            Term::Global(..) | Term::GlobalAt(..) => visitor.visit(subterm),
-            _ => subterms.enter(subterm),
-        }
-    }
 }

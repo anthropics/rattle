@@ -1,179 +1,179 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            break 'early;
+                            break 'late;
+                        break 'refused;
+                        if number == 0 {
+                        if number == 1 {
+                        say('g');
+                        say('h');
+                        }
+                        }
+                    'early: {
+                    break 'refused;
+                    break 'refused;
+                    break 'refused;
+                    if number == 5 {
+                    say('g');
+                    say('h');
+                    say('i');
+                    say('k');
+                    }
+                    }
+                'late: {
+                break 'passed;
+                break 'passed;
+                if number == 1 {
+                if number == 2 {
+                if number > 3 {
+                say('i');
+                say('j');
+                say('l');
+                }
+                }
+                }
+                }
+            'refused: {
+            'refused: {
+            break 'all;
+            break 'all;
+            break 'out 1;
+            break 'out 2;
+            break;
+            continue;
+            let _stopping = Farewell('!');
+            say('a');
+            say('b');
+            say('c');
+            say('d');
+            say('m');
+            say('n');
+            say('o');
+            say('q');
+            say('u');
+            say('u');
+            }
+            }
+        'passed: {
+        'passed: {
+        3
+        if first {
+        if number != 0 {
+        if number <= 9 {
+        if second {
+        let _inner = Farewell(']');
+        let _round = Farewell(',');
+        mixed ^= number;
+        number = halved(halved(number));
+        past_the_start(black_box(number));
+        println!(" {}", halve_twice(black_box(number)));
+        println!(" {}", sift(black_box(numbers)));
+        println!(" {}", two_exits(black_box(first), black_box(second), black_box(0x70)));
+        println!();
+        println!();
+        refusals(black_box(number));
+        return 0;
+        say('e');
+        say('p');
+        say('p');
+        say('r');
+        say('s');
+        say(self.0);
+        seen |= number;
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        } else {
+        } else {
+        } else {
+    'all: {
+    'all: {
+    fn drop(&mut self) {
+    for &number in numbers {
+    for (first, second) in [(true, true), (true, false), (false, true)] {
+    for number in 0..3 {
+    for number in 1..7 {
+    for number in [0, 3, 6, 16] {
+    for numbers in lists {
+    if number % 2 == 0 {
+    kept ^ found
+    let _all = Farewell('.');
+    let _outer = Farewell(')');
+    let found = 'out: {
+    let kept = base ^ 0x30;
+    let lists: [&[u8]; 5] = [&[], &[1, 2], &[4, 70, 3], &[10, 20, 30], &[8, 0, 5]];
+    let mut mixed = 0;
+    let mut seen = 0;
+    mixed
+    number / 2
+    print!("{letter}");
+    say('f');
+    say('t');
+    say('z');
+    say('z');
+    seen
+    while number != 0 {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+    };
+#![dialect(Rust)]
+#[inline(always)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
+#[inline(never)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Code that only a jump goes over. Each step prints a letter, so a line shows the way taken.
-
-#![dialect(Rust)]
-
-use std::hint::black_box;
-
-#[inline(never)]
-fn say(letter: char) {
-    print!("{letter}");
-}
-
-struct Farewell(char);
-
-impl Drop for Farewell {
-    fn drop(&mut self) {
-        say(self.0);
-    }
-}
-
-/// Two ways out of one block, and a value that lives across both.
-#[inline(never)]
-fn two_exits(first: bool, second: bool, base: u32) -> u32 {
-    let kept = base ^ 0x30;
-    let found = 'out: {
-        if first {
-            say('a');
-        } else {
-            say('b');
-            break 'out 1;
-        }
-        if second {
-            say('c');
-        } else {
-            say('d');
-            break 'out 2;
-        }
-        say('e');
-        3
-    };
-    say('f');
-    kept ^ found
-}
-
 /// Each refusal goes on to `u`, which what passes jumps over.
-#[inline(never)]
-fn refusals(number: u32) {
-    'all: {
-        'passed: {
-            'refused: {
-                if number == 1 {
-                    say('g');
-                    break 'refused;
-                }
-                if number > 3 {
-                    if number == 5 {
-                        say('h');
-                    }
-                    say('i');
-                    break 'refused;
-                }
-                say('j');
-                if number == 2 {
-                    say('k');
-                    break 'refused;
-                }
-                say('l');
-                break 'passed;
-            }
-            say('u');
-            break 'all;
-        }
-        say('p');
-    }
-    say('z');
-}
-
-/// The test before the refusal goes past the start of what follows the refusal.
-#[inline(never)]
-fn past_the_start(number: u32) {
-    'all: {
-        'passed: {
-            'refused: {
-                'late: {
-                    'early: {
-                        if number == 0 {
-                            break 'early;
-                        }
-                        if number == 1 {
-                            break 'late;
-                        }
-                        say('g');
-                        break 'refused;
-                    }
-                    say('h');
-                }
-                say('i');
-                break 'passed;
-            }
-            say('u');
-            break 'all;
-        }
-        say('p');
-    }
-    say('z');
-}
-
 /// It passes over what is above nine, and stops at zero.
-#[inline(never)]
-fn sift(numbers: &[u8]) -> u8 {
-    let mut mixed = 0;
-    for &number in numbers {
-        let _round = Farewell(',');
-        if number <= 9 {
-            say('m');
-        } else {
-            say('n');
-            continue;
-        }
-        if number != 0 {
-            say('o');
-        } else {
-            let _stopping = Farewell('!');
-            say('q');
-            break;
-        }
-        mixed ^= number;
-    }
-    mixed
-}
-
-#[inline(always)]
-fn halved(number: u32) -> u32 {
-    let _outer = Farewell(')');
-    if number % 2 == 0 {
-        say('r');
-    } else {
-        let _inner = Farewell(']');
-        say('s');
-        return 0;
-    }
-    say('t');
-    number / 2
-}
-
 /// The early returns are jumps here.
-#[inline(never)]
+/// The test before the refusal goes past the start of what follows the refusal.
+/// Two ways out of one block, and a value that lives across both.
 fn halve_twice(mut number: u32) -> u32 {
-    let _all = Farewell('.');
-    let mut seen = 0;
-    while number != 0 {
-        seen |= number;
-        number = halved(halved(number));
-    }
-    seen
-}
-
+fn halved(number: u32) -> u32 {
 fn main() {
-    for (first, second) in [(true, true), (true, false), (false, true)] {
-        println!(" {}", two_exits(black_box(first), black_box(second), black_box(0x70)));
-    }
-    for number in 1..7 {
-        refusals(black_box(number));
-        println!();
-    }
-    for number in 0..3 {
-        past_the_start(black_box(number));
-        println!();
-    }
-    let lists: [&[u8]; 5] = [&[], &[1, 2], &[4, 70, 3], &[10, 20, 30], &[8, 0, 5]];
-    for numbers in lists {
-        println!(" {}", sift(black_box(numbers)));
-    }
-    for number in [0, 3, 6, 16] {
-        println!(" {}", halve_twice(black_box(number)));
-    }
+fn past_the_start(number: u32) {
+fn refusals(number: u32) {
+fn say(letter: char) {
+fn sift(numbers: &[u8]) -> u8 {
+fn two_exits(first: bool, second: bool, base: u32) -> u32 {
+impl Drop for Farewell {
+struct Farewell(char);
+use std::hint::black_box;
+}
+}
+}
+}
+}
+}
+}
+}
 }

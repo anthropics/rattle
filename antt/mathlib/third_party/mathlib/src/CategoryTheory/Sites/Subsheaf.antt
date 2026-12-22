@@ -1,714 +1,714 @@
--- Copyright (c) 2022 Andrew Yang. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang
--- Modified by Anthropic, 2026-12-13
---
--- # Subsheaf of types
---
--- We define the subsheaf of a type-valued presheaf.
---
--- ## Main results
---
--- - `Subfunctor.sheafify` :
---   The sheafification of a subpresheaf as a subpresheaf. Note that this is a sheaf only when the
---   whole sheaf is.
--- - `Subfunctor.sheafify-IsSheaf` :
---   The sheafification is a sheaf
--- - `Subfunctor.sheafify_lift` :
---   The descent of a map into a sheaf to the sheafification.
--- - `Sheaf.image` : The image sheaf of a morphism.
--- - `image_factorization` : The image sheaf as an image factorization.
 
-use mathlib.Basic.ExistsUnique.ExistsUnique
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.Opposite.Opposite
-from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
-from mathlib.CategoryTheory.Adjunction.Basic use
-    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence
-from mathlib.CategoryTheory.Adjunction.Limits use
-    Functor-preserves_colimits_of_shape, Functor-preserves_limits_of_shape
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Category.Basic.Epi
-from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
-use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-from mathlib.CategoryTheory.ConcreteCategory.Forget use faithful_forget
-from mathlib.CategoryTheory.ConcreteCategory.ReflectsIso use reflects_isomorphisms_forget_type_fun
-use mathlib.CategoryTheory.InducedCategory.InducedCategory
-use mathlib.CategoryTheory.Iso.IsIso
-from mathlib.CategoryTheory.Limits.ConcreteCategory.Basic use Types-is_equivalence_forget_type_fun
-from mathlib.CategoryTheory.Limits.Constructions.EpiMono use
-    reflects_monomorphisms_of_reflects_limits_of_shape
-use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
-from mathlib.CategoryTheory.Limits.Shapes.Images use
-    HasImages, ImageFactorization, MonoFactorization
-use mathlib.CategoryTheory.Limits.Shapes.Images.HasImage
-use mathlib.CategoryTheory.Limits.Shapes.Images.HasImages
-from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
-    WalkingMulticospan-coded, WalkingMulticospan-small_category
-use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
-from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimits_of_shape
-from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limit
-use mathlib.CategoryTheory.Limits.Types.Limits.Types
-use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
-from mathlib.CategoryTheory.Sites.ConcreteSheafification use presheaf_mono_of_mono
-from mathlib.CategoryTheory.Sites.Grothendieck use
-    GrothendieckTopology, GrothendieckTopology-Cover-coded, GrothendieckTopology-Cover-preorder,
-    GrothendieckTopology-dfun_like-coe
-from mathlib.CategoryTheory.Sites.Sheaf use
-    IsSheaf-iff_IsSheaf_of_type, Sheaf, Sheafᶜ, sheaf_to_presheaf
-from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve, Sieve-coded, Sieve-complete_lattice
-use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
-from mathlib.CategoryTheory.Subfunctor.Basic use
-    Subfunctor, Subfunctor-coded, Subfunctor-mono_functor_type_ι, Subfunctor-partial_order
-from mathlib.CategoryTheory.Subfunctor.Image use Subfunctor-is_iso_functor_type_to_range
-use mathlib.Combinatorics.Quiver.Basic.Quiver
-use mathlib.Core.Core.Subtype
-from mathlib.Instances.Parts.Order use basics, orders
-from mathlib.Prelude.Base use
-    Coded, El, U, ap, dec, enc, fun_ext, fun_ext⁻, in_all, in_all₃, in_eq, in_refl, is_set, law,
-    mere, obtain, out_eq, out_ex, refl, subst, sym, via, Π_encodes, →_encodes, ⇑, ⇓, ∃, ∃ᵖ, ◌↔◌,
-    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                  (family_of_elements-Compatible G s.0))
+                                (GrothendieckTopology.Cover.index S P)));
+                                (j ≫ Quiver.Hom-unop i) (subst (λ z. El (z ∈ᵖ G.obj (W ᵒᵖ₀))) q hj))
+                                (Presieve.FamilyOfElements.Compatible.map f
+                                ⟦ (⇓ f).app (W ᵒᵖ₀) ⟧ z)
+                              (family_of_elements-Compatible G _))
+                              (Subtype.ext ⦃cα = (F.obj (W ᵒᵖ₀)).coded⦄ q)
+                              (λ (z : ((to_functor G).obj (W ᵒᵖ₀)).carrier).
+                              Presieve.IsSheafFor.valid-glue (Presieve.IsSheaf.unfold h _ _ s.1)
+                            (le-sheafify J G))).app
+                            (MulticospanIndex.multicospan (GrothendieckTopology.Cover.index S P))
+                            (out_eq ⦃c = (F'.obj.obj (V ᵒᵖ₀)).coded⦄ e') in
+                            (Presieve.FamilyOfElements.Compatible.map f
+                            (Types.has_limit (MulticospanIndex.multicospan
+                            (⇓ g₁).hom (i ᵒᵖ₁) s)
+                            (⇓ g₂).hom (i ᵒᵖ₁) s))))
+                            j hj
+                            sym (fun_ext⁻ (ap ⟦◌⟧ (Functor.map-comp F i (j ᵒᵖ₁))) s.0) in
+                            y
+                            ∙ Functor.map-comp F (f ᵒᵖ₁) (g' ᵒᵖ₁))
+                            ≡ ⟦ (Sheaf.image f).obj $₁ i ᵒᵖ₁ ⟧ s =
+                            ⦃cCD = λ a. a.coded⦄ ⦃flFD = _⦄ ⦃conDFD = TypeCat.Fun.concrete_category⦄
+                            ⦃cCD = λ a. a.coded⦄ ⦃flFD = _⦄ ⦃conDFD = TypeCat.Fun.concrete_category⦄
+                            ⦃cFD = λ a b. TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = b.coded⦄⦄
+                            ⦃cFD = λ a b. TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = b.coded⦄⦄
+                            ⦃cY = (Z.obj.obj (V ᵒᵖ₀)).coded⦄ (ap (λ α. (⇓ (⇓ α).hom).app (V ᵒᵖ₀)) e)
+                          (ap (λ k. F $₁ k) (op-comp {f = g'} {g = f})
+                          (⟦ F $₁ i ᵒᵖ₁ ⟧ s.0, hi)
+                          HasLimit.enc
+                          hom_of_le ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄ {F = F} {G = G} {G' = sheafify J G}
+                          let q : ⟦ F $₁ j ᵒᵖ₁ ⟧ (⟦ F $₁ i ⟧ s.0) ≡ ⟦ F $₁ (i ≫ j ᵒᵖ₁) ⟧ s.0 =
+                          l₁ (i ᵒᵖ₁) s)
+                          l₂ (i ᵒᵖ₁) s)))
+                          NatTrans.naturality_apply
+                          Presieve.IsSheafFor.valid-glue H1
+                          s hs)) in
+                          Subtype.ext ⦃cα = (F'.obj.obj (V ᵒᵖ₀)).coded⦄
+                          ∙ ap
+                          ∙ fun_ext⁻ (ap ⟦◌⟧ (Functor.map-comp F' i (j ᵒᵖ₁))) _)));
+                          ∙ sym (
+                          ⦃cCD = λ a. a.coded⦄ ⦃flFD = _⦄ ⦃conDFD = TypeCat.Fun.concrete_category⦄
+                          ⦃cCD = λ a. a.coded⦄ ⦃flFD = _⦄ ⦃conDFD = TypeCat.Fun.concrete_category⦄
+                          ⦃cFD = λ a b. TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = b.coded⦄⦄
+                          ⦃cFD = λ a b. TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = b.coded⦄⦄
+                          ⦃cY = (F'.obj (V ᵒᵖ₀)).coded⦄ (ap (λ α. (⇓ α).app (V ᵒᵖ₀)) e)
+                        (family_of_elements-Compatible G s'.0))
+                        (GrothendieckTopology.Cover.index S P)));
+                        (is_set (Z.obj.obj (V ᵒᵖ₀)).carrier ⦃c = (Z.obj.obj (V ᵒᵖ₀)).coded⦄ _ _)⦄
+                        (ObjectProperty.FullSubcategory.property Z))
+                        hom_of_le ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄ {G = G} {G' = sheafify J G} (le-sheafify J G)
+                        let E : ⟦ (⇓ (⇓ (Sheaf.to_image f)).hom).app (V ᵒᵖ₀) ⟧ y
+                        NatTrans.naturality_apply
+                        Presieve.IsSheaf.unfold h _ _ (⟦ to_functor (sheafify J G) $₁ i ⟧ s).1 in
+                        Set.Subset.unfold ⦃cα = (F.obj (Opposite.op X.unop)).coded⦄ (map G (i ᵒᵖ₁))
+                        sym (
+                        U')
+                        λ W j hj.
+                        ∙ ap (λ t. ⟦ (⇓ (⇓ g₁).hom).app (V ᵒᵖ₀) ⟧ t) (sym E)
+                        ∙ ap (λ t. ⟦ (⇓ (⇓ g₂).hom).app (V ᵒᵖ₀) ⟧ t) E
+                        ∙ NatTrans.naturality_apply
+                        ∙ types_congr_hom ⦃cX = (F.obj.obj (V ᵒᵖ₀)).coded⦄
+                        ≫ L)).app
+                      ((IsSheaf-iff_IsSheaf_of_type J _).0
+                      ((⇓ ⦃d = Quiver.Hom-unwrap-cast {ℓ ⊔ κ ⊔ (μ + 1), ℓ ⊔ μ}⦄ (
+                      (out_ex unfold Set Set.range ◌∈ᵖ◌ in hy)
+                      (Presieve.FamilyOfElements.Compatible.map f
+                      (Presieve.IsSheaf.unfold h _ (sieve_of_section G s.0) unfold Set ◌∈ᵖ◌ in s.1))
+                      (V ᵒᵖ₀) ⟧
+                      _ (Subfunctor.sieve_of_section (Subfunctor.range (⇓ f).hom) s.0)
+                      ap (λ k. ⟦ F $₁ k ᵒᵖ₁ ⟧ t) (sym r.1)
+                      i (Set.Subset.unfold ⦃cα = (F.obj (U'.unop ᵒᵖ₀)).coded⦄ (map G i') s.0 s.1)
+                      in_all₃ λ _ i _.
+                      let H1 =
+                      out =
+                      Presieve.IsSeparatedFor.ext (Presieve.IsSheafFor.is_separated_for H1)
+                      s in
+                      sym (
+                      unfold Set ◌∈ᵖ◌ in s.1))
+                      {V = V ᵒᵖ₀} (i ᵒᵖ₁) (x, hx)) in
+                      λ y e'.
+                      ∙ ap (λ k. ⟦ k ⟧ t)
+                      ∙ ap (λ s. ⟦ F $₁ g' ᵒᵖ₁ ⟧ s) (amal Y' f H) in
+                      ∙ NatTrans.naturality_apply
+                      ∙ types_congr_hom ⦃cX = ((to_functor G).obj (V ᵒᵖ₀)).coded⦄
+                      ⦃m = mere
+                    (Presieve.IsSheafFor.is_separated_for
+                    (Types.has_limit (MulticospanIndex.multicospan
+                    (U {ℓ ⊔ κ})
+                    (y, hi)).0 in
+                    dec hb in
+                    fun_ext λ s.
+                    I.m).0
+                    let e : ⟦ F $₁ g ᵒᵖ₁ ⟧ t ≡ ⟦ F $₁ g' ᵒᵖ₁ ⟧ (x Y' f H).0 =
+                    let i' = ◌ᵒᵖ₁ {quiV = 𝒞.to_quiver} {X = V} {Y = U'.unop} i in
+                    nat_trans_naturality {F' = to_functor (sheafify J G)} G' L {U = U'.unop ᵒᵖ₀}
+                    obtain
+                    Presieve.IsSheaf.unfold
+                    Presieve.IsSheaf.unfold h U'.unop (sieve_of_section G {U = U'} s'.0) s'.1 in
+                    Presieve.IsSheafFor.valid-glue hS
+                    subst (λ s. s ∈ G.obj (Opposite.op Y)) (sym e) r.0 in
+                    unfold CategoryStruct-comp DFunLike.coe Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                    }⦄
+                    λ V i hi.
+                    λ Y f hf. unfold Set ◌∈ᵖ◌ in (x Y f hf).1) in
+                    ∃ λ (H : El (S.arrows Y' f)). El ((R Y' f H).arrows Y g') × (g' ≫ f ≡ g) =
+                    ∙ fun_ext⁻ (ap (λ g. g.out.hom'.to_fun) (NatTrans.naturality (⇓ f) i')) s)))
+                    ⟦◌⟧ ⦃d = TypeCat.Fun.concrete_category-coe {μ}⦄
+                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄,
+                    ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄
+                    ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
+                    ⦃conDFD = TypeCat.Fun.concrete_category {ℓ ⊔ κ}⦄
+                    ⦃flFD = _⦄
+                    ⦃h = λ P _ S. record {
+                    ⦃I = Subfunctor.is_iso_functor_type_to_range (⇓ I.m).hom ⦃monop = mono I⦄⦄));
+                  (Presieve.IsSheaf.unfold h U'.unop S (dec hs)))
+                  (Presieve.IsSheafFor.is_separated_for (
+                  (TypeCat.Fun.ext (
+                  (⟦ (⇓ (
+                  a))
+                  ap (λ f. (⟦ (⇓ f).app (V ᵒᵖ₀) ⟧ (y, hi)).0) (to_sheafify_lift G H hG') in
+                  ap (λ self. self.0) (Presieve.IsSheafFor.valid-glue sheaf_for compat i hi))
+                  GrothendieckTopology.bind_covering J {R = R} hS
+                  HasLimit.enc (MulticospanIndex.multicospan (GrothendieckTopology.Cover.index S P))
+                  I.m_mono⦄⦄))
+                  let hb' : ∃ λ (Y' : C). ∃ λ (g' : Y ⟶⟨ 𝒞 ⟩ Y'). ∃ λ (f : Y' ⟶⟨ 𝒞 ⟩ X).
+                  let hS =
+                  let s' =
+                  obtain hb' λ Y' r. obtain r λ g' r. obtain r λ f r. obtain r λ H r.
+                  Presieve.IsSeparatedFor.ext
+                  Presieve.IsSeparatedFor.ext (Presieve.IsSheafFor.is_separated_for hS) λ V i _.
+                  sym (
+                  unfold CategoryStruct-comp DFunLike.coe in
+                  λ V i hy.
+                  λ Y f hf. Subtype.ext ⦃cα = (F.obj (Opposite.op Y)).coded⦄ (amal Y f hf)) ∣₁
+                  ← Functor.map-comp _)
+                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+                  ⦃conCFC = TypeCat.Fun.concrete_category⦄
+                (fun_ext λ s.
+                (Presieve.FamilyOfElements.Compatible.unfold hx Y₁ Y₂ Z g₁ g₂ f₁ f₂ h₁ h₂ e) in
+                (Presieve.IsSheaf.unfold hF U'.unop (sieve_of_section G {U = U'} x) hx))
+                (Presieve.IsSheafFor.is_separated_for
+                (sym (InducedCategory.comp-hom' (⇓ I.e) (⇓ I.m))) (Subfunctor.range-comp-le _ _)))
+                (← CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+                (⇓ I.m).hom
+                ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+                e₁ ∙ sym t ∙ sym e₂ in
+                fun_ext λ s.
+                GrothendieckTopology.superset_covering J le (
+                in_all₃ λ Y g hb.
+                let a : sieve_of_section G s ≡ ⊤ = eq-top_iff.1 (dec (
+                let a =
+                let b = (⟦ (⇓ H).app (V ᵒᵖ₀) ⟧ (y, hi)).0 in
+                let e₁ : y ≡ b = unfold DFunLike.coe in refl in
+                let e₂ : ⟦ F $₁ i ᵒᵖ₁ ⟧ s.0 ≡ a =
+                let t : a ≡ b =
+                let y = ⟦ F $₁ i ᵒᵖ₁ ⟧ x in
+                Presieve.FamilyOfElements.IsAmalgamation.fold
+                Presieve.IsSeparatedFor.ext
+                Subfunctor.hom_of_le (le I (mono I))
+                unfold CategoryStruct-comp in h)
+                unfold ◌≤ᵖ◌ in
+                λ V i hi.
+                λ Y f hf. sieve_of_section G (x Y f hf).0 in
+                ≫ CategoryTheory.inv (Subfunctor.to_range (⇓ I.m).hom)
+                ⦃cY = (F'.obj X).coded⦄
+                ⦃isof = Subfunctor.is_iso_functor_type_to_range (⇓ I.m).hom ⦃monop = M⦄⦄)
+                ⦃monop = (Sheaf.Hom.Mono-iff_presheaf-Mono J
+              ((IsSheaf-iff_IsSheaf_of_type _ _).0 F'.property'));
+              ((IsSheaf-iff_IsSheaf_of_type J _).0 I.I.property'))
+              (as_iso (Subfunctor.to_range (⇓ I.m).hom)
+              (dec amalg.1)))
+              (ge_of_eq x),
+              (Presieve.FamilyOfElements.Compatible.map f (family_of_elements-Compatible G s.0));
+              (Presieve.FamilyOfElements.IsAmalgamation.map ι hx₁)
+              (Presieve.FamilyOfElements.IsAmalgamation.map ι hx₂))
+              (Presieve.FamilyOfElements.map (family_of_elements_of_section G s.0) f)
+              (Presieve.FamilyOfElements.map x ι) t₁.0 t₂.0
+              (Presieve.IsSheaf.unfold h x.unop (sieve_of_section G s.0) s.1)
+              (Presieve.IsSheafFor.is_separated_for
+              (Presieve.IsSheafFor.unfold (Presieve.IsSheaf.unfold hF X S hS) x₀ hx₀))
+              (Subfunctor.hom_of_le-ι (Subfunctor.le-sheafify J (Subfunctor.range p)))
+              (Subfunctor.to_range (⇓ I.m).hom)
+              (subst (λ g. Subfunctor.range g ≤ Subfunctor.range (⇓ I.m).hom)
+              (TypeCat.Fun.ext ⦃cX = ((to_functor (sheafify J G)).obj X).coded⦄
+              (TypeCat.Fun.ext ⦃cY = (F'.obj U').coded⦄ (
+              (← Presieve.IsSeparatedFor.ext
+              ap (λ s. s.0)
+              fun_ext λ s.
+              let amal = Presieve.FamilyOfElements.IsAmalgamation.unfold ht.0 in
+              let instance cV = (F'.obj V).coded in
+              let le : Sieve.bind S.arrows R ≤ sieve_of_section G t =
+              let R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S.arrows Y f) → Sieve 𝒞 Y =
+              let tmem : sieve_of_section G t ∈ ⟦ J ⟧ X =
+              out =
+              Presieve.IsSheafFor.amalgamate sheaf_for (family_of_elements_of_section G s) compat in
+              rw
+              simp
+              λ i. in_eq (
+              λ V i hi.
+              ∣ ((t, unfold Set ◌∈ᵖ◌ in tmem),
+              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+              ⦃cCC = λ a. a.coded⦄ ⦃flFC = _⦄ ⦃conCFC = TypeCat.Fun.concrete_category⦄
+              ⦃conCFC = TypeCat.Fun.concrete_category {μ}⦄
+              ⦃I = Subfunctor.is_iso_functor_type_to_range
+              ⦃losD = λ J'. Types.has_limits_of_shape⦄⦄
+            ((IsSheaf-iff_IsSheaf_of_type J _).0 F'.property')
+            ((IsSheaf-iff_IsSheaf_of_type J _).0 I.I.property')
+            (enc (le_antisymm {a = G} {b = sheafify J G} (le-sheafify J G))))
+            (ExistsUnique.unfold
+            (GrothendieckTopology.pullback_stable J (i ᵘⁿᵒᵖ₁) hs)
+            (in_all₃ λ _ _ h.
+            (Presieve.IsSheaf.iso J
+            (Subfunctor.hom_of_le (Subfunctor.le-sheafify J (Subfunctor.range p)))
+            (Subfunctor.ι (Subfunctor.range (⇓ I.m).hom)) (Subfunctor.to_range-ι (⇓ I.m).hom)
+            (Subfunctor.ι (Subfunctor.sheafify J (Subfunctor.range p)))
+            (subst (λ g. Subfunctor.range (⇓ g).hom ≤ Subfunctor.range (⇓ I.m).hom) (out_eq I.fac')
+            (TypeCat.Fun.ext ⦃cX = ((Sheaf.image f).obj.obj X).coded⦄ ⦃cY = (Z.obj.obj X).coded⦄ (
+            (⟦ (⇓ to_range_sheafify).app X ⟧ a).0 ≡ (⟦ (⇓ ((⇓ (to_range f)).app X)).hom' ⟧ a).0
+            ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+            ConcreteCategory.ext ⦃cFC = λ a b. TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = b.coded⦄⦄
+            dec ⦃d = Π_encodes ⦃a = λ X. let instance c = (F.obj X).coded in Π_encodes⦄⦄
+            I.m ⦃monof = I.m_mono⦄
+            I.m).0
+            let amalg =
+            let compat = family_of_elements-Compatible G s in
+            let instance cU = ((to_functor G).obj U').coded in
+            let instance cU = (F'.obj U').coded in
+            let instance cU' = ((to_functor (sheafify J G)).obj U').coded in
+            let instance cX' = (F.obj X).coded in
+            let S = sieve_of_section G s in
+            let sheaf_for = Presieve.IsSheaf.unfold hG U'.unop S (dec hs) in
+            Presieve.FamilyOfElements.Compatible.fold λ Y₁ Y₂ Z g₁ g₂ f₁ f₂ h₁ h₂ e.
+            Presieve.IsSeparatedFor.ext
+            Presieve.IsSeparatedFor.unfold (Presieve.IsSeparated.unfold h X S hS)
+            Presieve.IsSheafFor.amalgamate
+            rw
+            Subfunctor.sheafify-IsSheaf (Subfunctor.range (⇓ f).hom)
+            via (GrothendieckTopology.top-mem J X.unop) (
+            }⦄
+            λ t ht.
+            λ V.
+            ⊆ ⟦ F $₁ i ⟧ ⁻¹' set_of λ s. sieve_of_section G s ∈ᵖ ⟦ J ⟧ V.unop
+            ⦃cCC = λ a. a.coded⦄ ⦃flFC = _⦄ ⦃conCFC = TypeCat.Fun.concrete_category⦄
+            ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFD = _⦄
+            ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFD = _⦄
+            ⦃conDFD = TypeCat.Fun.concrete_category⦄
+            ⦃conDFD = TypeCat.Fun.concrete_category⦄
+            ⦃d = →_encodes ⦃a = Π_encodes ⦃a = λ X. let instance c = (F.obj X).coded in Π_encodes⦄⦄⦄
+            ⦃h = GrothendieckTopology.diagram_comp_iso-naturality-has_multiequalizer_index J _
+            ⦃h = λ P _ S. record {
+          (e : hom_of_le (le-sheafify J G) ≫ l₁ ≡ hom_of_le (le-sheafify J G) ≫ l₂)
+          (G : Subfunctor F) (h : Presieve.IsSheaf J F) → sheafify J (sheafify J G) ≡ sheafify J G
+          (G G' : Subfunctor F) (h : G ≤ G') (hF : Presieve.IsSheaf J F)
+          (h : Presieve.IsSheaf J F')
+          (h : Presieve.IsSheaf J F')
+          (hG' : Presieve.IsSheaf J (to_functor G'))
+          (IsSheaf-iff_IsSheaf_of_type _ _).1 (
+          (l₁ l₂ : to_functor (sheafify J G) ⟹ F')
+          (Subfunctor.range-comp-le (⇓ I.e).hom (⇓ I.m).hom))
+          (Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom))))
+          (U' : C ᵒᵖ) (s : (F.obj U').carrier)
+          (ι : Y ⟶⟨ 𝒜 ⟩ W) (e : t ≫ ι ≡ m)
+          Category.assoc (Subfunctor.to_range p)
+          Category.assoc a (CategoryTheory.inv t) m ∙ ap (a ≫◌) ((IsIso.inv-comp-eq t).1 (sym e))
+          ConcreteCategory.ext ⦃cFC = λ a b. TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = b.coded⦄⦄
+          dec
+          family_of_elements_of_section hom_of_le sieve_of_section ◌∈ᵖ◌
+          family_of_elements_of_section sieve_of_section ◌∈ᵖ◌
+          fold, map, «unfold»
+          fold, map, «unfold»
+          fun_ext λ U'.
+          fun_ext λ X.
+          GrothendieckTopology.superset_covering J
+          hom_of_le lift to_range ∃ᵖ ◌∈ᵖ◌
+          I.m_mono in
+          in_all λ U'. Set.Subset.fold ⦃cα = (F.obj U').coded⦄ λ s hs.
+          in_all λ X. Set.Subset.fold ⦃cα = (F.obj X).coded⦄ λ s hs.
+          key (Subfunctor.hom_of_le h) (Subfunctor.to_range (⇓ I.m).hom) ⦃it = _⦄ (⇓ I.m).hom
+          let e : x ≡ s.0 =
+          let H = hom_of_le ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄ {G' = G'} h in
+          let hx₀ : Presieve.FamilyOfElements.Compatible x₀ =
+          let instance code₁ = (F.obj (Opposite.op X)).coded in
+          let L = sheafify_lift G H hG' in
+          let s = ⟦ (⇓ L).app U' ⟧ (x, hx) in
+          let x₀ : Presieve.FamilyOfElements F S.arrows = λ Y f hf. (x Y f hf).0 in
+          lift = λ I. ⇑ (InducedCategory.Hom.mk (
+          lift_fac' = image_factorization-lift_fac;
+          obtain
+          presheaf_mono_of_mono J _ ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
+          Presieve.IsSheaf.iso J (as_iso (Subfunctor.to_range (⇓ I.m).hom))
+          Subfunctor.hom_of_le (image_factorization-lift_fac-sheafify-range-le I)
+          Subfunctor.sheafify-le _ _
+          Subfunctor.to_range_sheafify Subfunctor.hom_of_le Subfunctor.lift Subfunctor.to_range
+          Subfunctor.ι in
+          subst (λ z. El (z ∈ᵖ G'.obj U')) (sym e) s.1
+          Subtype.ext ⦃cα = (F.obj (X ᵒᵖ₀)).coded⦄ (
+          unfold law in
+          {A : Type ((ℓ + 1) ⊔ (κ + 1))} ⦃cA : Coded A⦄ ⦃𝒜 : Category {(ℓ + 1) ⊔ (κ + 1), ℓ ⊔ κ} A⦄
+          {F' : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) (f : to_functor G ⟹ F')
+          {F' : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) (f : to_functor G ⟹ F')
+          {F' : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) (h : Presieve.IsSheaf J F')
+          {X Y Z W : A} (a : X ⟶⟨ 𝒜 ⟩ Y) (t : Z ⟶⟨ 𝒜 ⟩ Y) ⦃it : IsIso t⦄ (m : Z ⟶⟨ 𝒜 ⟩ W)
+          → (a ≫ CategoryTheory.inv t) ≫ m ≡ a ≫ ι
+          → hom_of_le (le-sheafify J G) ≫ sheafify_lift G f h ≡ f
+          → let instance cX = (F'.obj X).coded in
+          → l₁ ≡ l₂
+          → Mono (⇓ I.m).hom
+          → s ∈ G.obj U')
+          → set_of (λ s. sieve_of_section G s ∈ᵖ ⟦ J ⟧ U'.unop)
+          → sheafify J G ≤ G'
+          → sieve_of_section G s ∈ ⟦ J ⟧ U'.unop
+          → Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom) ≤ Subfunctor.range (⇓ I.m).hom
+          → to_functor (sheafify J G) ⟹ F'
+          ∙ ap (Subfunctor.to_range p ≫◌)
+          ∙ Subfunctor.hom_of_le-ι h))
+          ∙ unfold DFunLike.coe in refl)
+          ≫ CategoryTheory.inv
+          ≫ I.m
+          ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+          ⦃conCFC = TypeCat.Fun.concrete_category {ℓ ⊔ κ}⦄ in
+        ((IsSheaf-iff_IsSheaf_of_type J _).0 F'.property')
+        (h : Presieve.IsSeparated J F)
+        (h : Presieve.IsSheaf J F) (hG : Presieve.IsSheaf J (to_functor G))
+        (is_separated (sheafify ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ J G) (Presieve.IsSheaf.is_separated hF))
+        (Sheaf.Hom.Mono-iff_presheaf-Mono J (U) ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
+        (Subfunctor.mono_functor_type_ι (Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom)))
+        (subst (λ g. Subfunctor.range (⇓ g).hom ≤ Subfunctor.range (⇓ I.m).hom) (out_eq I.fac')
+        (λ x.
+        (⇓ image_ι).hom ≡ Subfunctor.ι (Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom))
+        amalgamate, is_separated_for, «unfold», valid-glue
+        app = λ x. ↾◌ ⦃cX = ((to_functor (sheafify J G)).obj x).coded⦄ ⦃cY = (F'.obj x).coded⦄ λ s.
+        coded, concrete_category, concrete_category-carrier_coded, concrete_category-coe,
+        concrete_category-hom_coded, ext
+        dec (
+        F = image_mono_factorization f;
+        faithful_forget U ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+        fold, is_sheaf, «unfold»
+        fun_ext λ X.
+        image.obj ≡ Subfunctor.to_functor (Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom))
+        in_refl;
+        is_image = record {
+        is_separated, iso, «unfold»
+        let instance M' = M in
+        let p = (⇓ f).hom in
+        let ι = Subfunctor.ι G in
+        map' = enc sheafify-map;
+        Mono-iff_presheaf-Mono
+        naturality' = in_all₃ λ U'.
+        obj = λ U'. set_of λ s. sieve_of_section G s ∈ᵖ ⟦ J ⟧ U'.unop;
+        ObjectProperty.hom_ext _ (
+        ObjectProperty.hom_ext _ (
+        Presieve.IsSeparated.fold λ X S hS. Presieve.IsSeparatedFor.fold λ x t₁ t₂ hx₁ hx₂.
+        Subfunctor.hom_of_le Subfunctor.lift Subfunctor.to_range Subfunctor.ι
+        Subfunctor.to_range Subfunctor.ι
+        unfold CategoryStruct-comp DFunLike.coe Sheaf.image_ι Sheaf.to_image
+        {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) {J : GrothendieckTopology 𝒞}
+        {J : GrothendieckTopology 𝒞} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F)
+        {Z : Sheaf J ⌜ U {μ} ⌝} (h : F' ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ Z) → to_image ≫ image_ι ≫ h ≡ f ≫ h
+        };
+        λ X S hS x hx.
+        → G ≡ sheafify J G
+        → Presieve.IsSeparated J (to_functor G)
+        ≐ (image_mono_factorization f).m
+      -- A morphism factors through the sheafification of the image presheaf.
+      -- Note that this is a sheaf only when the whole presheaf is a sheaf.
+      -- The lift of a presheaf morphism onto the sheafification subpresheaf.
+      -- The sheafification of a subpresheaf as a subpresheaf.
+      bind_covering, pullback_stable, superset_covering, top-mem
+      diagram_comp_iso-naturality-has_multiequalizer_index
+      family_of_elements_of_section, sieve_of_section
+      Functor.Mono-of_Mono-map (sheaf_to_presheaf J ⌜ U ⌝)
+      hom_of_le-ι, map, mono_functor_type_ι, nat_trans_naturality, to_functor
+      Iff.trans (Iff.symm (eq-sheafify_iff _ h))
+      in_eq (
+      is_iso_functor_type_to_range, range, range-comp-le, to_range-ι
+      key :
+      key a t m ι e =
+      le : (I : MonoFactorization f)
+      le I M =
+      le-sheafify = dec (
+      let h = image_factorization-lift_fac-sheafify-range-le I in
+      let instance i =
+      let mono : (I : MonoFactorization f) → Mono (⇓ I.m).hom = λ I.
+      M : Mono (⇓ I.m).hom
+      M =
+      NatTrans.ext' (
+      obj = Subfunctor.to_functor (Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom));
+      Presieve.IsSeparated.is_sheaf
+      property' =
+      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.Compatible use
+      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.IsAmalgamation use
+      pub le-sheafify : G ≤ sheafify
+      pub sheafify-le :
+      pub sheafify-map : (U' V : C ᵒᵖ) (i : U' ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ V)
+      pub sheafify-sheafify :
+      pub to_range_sheafify-app-hom_apply_coe : (X : C ᵒᵖ) (a : (F'.obj X).carrier)
+      pub to_sheafify-lift_unique :
+      pub to_sheafify_lift :
+      record {
+      sheafify = record {
+      sheafify-le G G' h hF hG' = in_all λ U'. Set.Subset.fold ⦃cα = (F.obj U').coded⦄ λ x hx.
+      sheafify-map U' V i = Set.Subset.fold ⦃cα = (F.obj U').coded⦄ λ s hs.
+      sheafify-sheafify G h = grind (eq-sheafify_iff, sheafify-IsSheaf)
+      sheafify_lift {F'} G f h = ⇑ (record {
+      Subfunctor.sheafify-le _ _
+      Subfunctor.to_range
+      Subfunctor.to_range_sheafify Subfunctor.hom_of_le Subfunctor.lift Subfunctor.sieve_of_section
+      to_range_sheafify = to_range f ≫ hom_of_le (le-sheafify J _)
+      to_range_sheafify-app-hom_apply_coe X a = refl
+      to_sheafify-lift_unique {F'} G h l₁ l₂ e = NatTrans.ext' (
+      to_sheafify_lift {F'} G f h = NatTrans.ext' (
+      unfoldable pub sheafify : Subfunctor F
+      unfoldable pub sheafify_lift :
+      unfoldable pub to_range_sheafify : F' ⟹ to_functor (sheafify J (range f))
+      unfolding CategoryStruct-comp DFunLike.coe Presieve.FamilyOfElements.map Set sheafify
+      unfolding CategoryStruct-comp DFunLike.coe Set.Unwrapᵖ Set.range sheafify to_range_sheafify
+      unfolding CategoryStruct-comp DFunLike.coe sheafify hom_of_le sieve_of_section
+      unfolding Presieve.FamilyOfElements.map Set sheafify sheafify_lift
+      unfolding Set sheafify hom_of_le sieve_of_section ◌∈ᵖ◌
+      unfolding Set sheafify sieve_of_section ◌∈ᵖ◌ ◌≤ᵖ◌
+      unfolding Set Sieve.pullback sieve_of_section ◌∈ᵖ◌ ◌≤ᵖ◌
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+      {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) (h : Presieve.IsSheaf J F)
+      {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) (h : Presieve.IsSheaf J F)
+      {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) (hF : Presieve.IsSheaf J F)
+      {F F' : Sheaf J ⌜ U {μ} ⌝} (f : F ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ F') where
+      }
+      }
+      })
+      → G ≡ sheafify J G ↔ Presieve.IsSheaf J (to_functor G)
+      → HasImages (Sheafᶜ J (types {ℓ ⊔ κ}))
+      → Presieve.IsSheaf J (to_functor (sheafify J G))
+      → Presieve.IsSheaf J (to_functor G) ↔ (
+      → Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom) ≤ Subfunctor.range (⇓ I.m).hom
+      → ⇑ (InducedCategory.Hom.mk (
+    -- A morphism factors through the image sheaf.
+    -- Every subpresheaf of a separated presheaf is itself separated.
+    -- presheaf.
+    -- The image sheaf of a morphism between sheaves, defined to be the sheafification of the image
+    -- The inclusion of the image sheaf to the target.
+    abbrev pub image : Sheaf J ⌜ U {μ} ⌝
     BoundedOrder-to_order_top, CompleteLattice-to_bounded_order,
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-opposite, CategoryStruct-to_quiver, Epi, Functor-category, Functor-coded, IsIso,
+    Coded, El, U, ap, dec, enc, fun_ext, fun_ext⁻, in_all, in_all₃, in_eq, in_refl, is_set, law,
     CompleteLattice-to_conditionally_complete_lattice,
     ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
     ConditionallyCompletePartialOrderSup-to_partial_order, Opposite-coded, Opposite-small,
-    OrderTop-to_top, Set, Set-Elem-sort, Set-has_le, Set-has_membership, eq-top_iff, ge_of_eq,
+    e = Sheaf.to_image f;
+    eq-sheafify {J} {F} G h hG = le_antisymm (le-sheafify J G) (
+    fac' =
+    fully_faithful_reflects_limits, op-comp, reflects_limits_of_shape_of_reflects_limits, types,
+    Functor-is_left_adjoint_of_is_equivalence, Functor-is_right_adjoint_of_is_equivalence
+    Functor-preserves_colimits_of_shape, Functor-preserves_limits_of_shape
+    GrothendieckTopology, GrothendieckTopology-Cover-coded, GrothendieckTopology-Cover-preorder,
+    GrothendieckTopology-dfun_like-coe
+    HasImages, ImageFactorization, MonoFactorization
+    I = Sheaf.image f;
+    image = record {
+    image-obj = refl
+    image_ι = ⇑ (InducedCategory.Hom.mk (Subfunctor.ι
+    image_ι-hom = refl
+    is_separated {F} G h =
+    IsSheaf-iff_IsSheaf_of_type, Sheaf, Sheafᶜ, sheaf_to_presheaf
     le_antisymm, set_of, ⊤, ◌ᵒᵖ, ◌ᵒᵖ₀, ◌⁻¹'◌, ◌⊆◌
-from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-opposite, CategoryStruct-to_quiver, Epi, Functor-category, Functor-coded, IsIso,
+    m = Sheaf.image_ι f;
+    m_mono = mono_sheaf_type_image_ι f;
+    mere, obtain, out_eq, out_ex, refl, subst, sym, via, Π_encodes, →_encodes, ⇑, ⇓, ∃, ∃ᵖ, ◌↔◌,
+    mod _ {μ} (J : GrothendieckTopology 𝒞) {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) where
+    mod _ {μ} (J : GrothendieckTopology 𝒞) {F F' : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (f : F' ⟹ F) where
+    mod _ {μ} {J : GrothendieckTopology 𝒞} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} where
     Mono, ObjectProperty-FullSubcategory-category, ObjectProperty-FullSubcategory-coded,
     ObjectProperty-faithful_ι, ObjectProperty-full_ι, Quiver-Hom-coded, Quiver-Hom-unwrap-cast,
-    Quiver-Hom-wrap-cast, TypeCat-Fun-coded, TypeCat-Fun-concrete_category,
-    TypeCat-Fun-concrete_category-coe, TypeCat-Fun-fun_like-coe, WalkingPair-coded, as_iso,
-    fully_faithful_reflects_limits, op-comp, reflects_limits_of_shape_of_reflects_limits, types,
-    types_congr_hom, ↾◌, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌
-use std.Logic.Iff
-pub mod CategoryTheory where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory use comp_apply
-  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use Mono-of_Mono-map
-
-mod GrothendieckTopology where
-  pub from mathlib.CategoryTheory.Sites.CompatiblePlus.GrothendieckTopology use
-      diagram_comp_iso-naturality-has_multiequalizer_index
-  pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use
-      bind_covering, pullback_stable, superset_covering, top-mem
-
-  pub mod Cover where
+    OrderTop-to_top, Set, Set-Elem-sort, Set-has_le, Set-has_membership, eq-top_iff, ge_of_eq,
+    pub eq-sheafify {μ} :
+    pub from mathlib.CategoryTheory.Sites.ConcreteSheafification.Sheaf.Hom use
     pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology.Cover use index
-
-mod NatTrans where
-  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.NatTrans use naturality_apply
-  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
-  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
-
-mod Nonempty where
+    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use Compatible
+    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSeparatedFor use ext, fold, «unfold»
+    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use
+    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSeparated use
+    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheaf use
+    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub image-obj :
+    pub image_ι-hom :
+    pub is_separated {μ} :
+    pub mod Compatible where
+    pub mod IsAmalgamation where
+    pub to_image-hom : (⇓ to_image).hom ≡ Subfunctor.to_range_sheafify J (⇓ f).hom
+    pub to_image-ι : to_image ≫ image_ι ≡ f
+    pub to_image-ι_assoc :
+    Quiver-Hom-wrap-cast, TypeCat-Fun-coded, TypeCat-Fun-concrete_category,
+    reflects_monomorphisms_of_reflects_limits_of_shape
+    Subfunctor, Subfunctor-coded, Subfunctor-mono_functor_type_ι, Subfunctor-partial_order
+    Subfunctor.to_range_sheafify-app-hom_apply_coe, Sheaf.to_image-ι, Sheaf.to_image-ι_assoc)
+    to_image = ⇑ (InducedCategory.Hom.mk (Subfunctor.to_range_sheafify J (⇓ f).hom))
+    to_image-hom = refl
+    to_image-ι =
+    to_image-ι_assoc h = refl
+    TypeCat-Fun-concrete_category-coe, TypeCat-Fun-fun_like-coe, WalkingPair-coded, as_iso,
+    types_congr_hom, ↾◌, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤◌
+    unfoldable pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use map
+    unfoldable pub image_ι : image ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ F'
+    unfoldable pub to_image : F ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ image
+    unfolding CategoryStruct-comp DFunLike.coe image_ι to_image Subfunctor.to_range_sheafify
+    unfolding CategoryStruct-comp image_ι to_image Subfunctor.to_range_sheafify Subfunctor.lift
+    unfolding DFunLike.coe Set sheafify family_of_elements_of_section ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding DFunLike.coe Subfunctor.ι
+    unfolding image_ι Subfunctor.ι
+    unfolding to_image Subfunctor.to_range_sheafify
+    WalkingMulticospan-coded, WalkingMulticospan-small_category
+    where
+    where
+    where
+    {F F' : Sheaf J (types {ℓ ⊔ κ})} (f : F ⟶⟨ Sheafᶜ J (types {ℓ ⊔ κ}) ⟩ F') where
+    {F F' : Sheaf J ⌜ U {μ} ⌝} where
+    }
+    ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+  -- The mono factorization given by the image sheaf for a morphism is an image.
+  -- The mono factorization given by the image sheaf for a morphism.
+  abbrev pub image_mono_factorization : (f : F ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ F') → MonoFactorization f
+  epi_sheaf_type_to_image f = Epi.intro λ Z g₁ g₂ e. ObjectProperty.hom_ext _ (
+  eq-sheafify_iff G h = grind (eq-sheafify, sheafify-IsSheaf)
+  has_images = HasImages.mk λ X Y f. HasImage.mk' (Nonempty.intro (image_factorization f))
+  image_factorization =
+  image_factorization-lift_fac = λ I.
+  image_factorization-lift_fac-sheafify-range-le I =
+  image_mono_factorization f = record {
+  instance pub epi_sheaf_type_to_image : (f : F ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ F') → Epi (Sheaf.to_image f)
+  instance pub has_images {ℓ κ} :
+  instance pub mono_sheaf_type_image_ι : (f : F ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ F') → Mono (Sheaf.image_ι f)
+  IsSheaf-iff {J} {F} G h =
+  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mono_sheaf_type_image_ι f =
+  pub eq-sheafify_iff {ℓ κ μ} :
   pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod Presieve where
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.CategoryTheory use comp_apply
+  pub from mathlib.CategoryTheory.ConcreteCategory.Basic.NatTrans use naturality_apply
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+  pub from mathlib.CategoryTheory.Functor.Category.NatTrans use ext'
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use Mono-of_Mono-map
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+  pub from mathlib.CategoryTheory.NatTrans.NatTrans use naturality
+  pub from mathlib.CategoryTheory.Sites.CompatiblePlus.GrothendieckTopology use
+  pub from mathlib.CategoryTheory.Sites.Grothendieck.GrothendieckTopology use
   pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve use FamilyOfElements
   pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve use IsSeparated, IsSheaf
-  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use bind
-
-  pub mod FamilyOfElements where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use Compatible
-    unfoldable pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements use map
-
-    pub mod Compatible where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.Compatible use
-          fold, map, «unfold»
-
-    pub mod IsAmalgamation where
-      pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.FamilyOfElements.IsAmalgamation use
-          fold, map, «unfold»
-
-  pub mod IsSeparated where
-    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSeparated use
-        fold, is_sheaf, «unfold»
-
-  pub mod IsSeparatedFor where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSeparatedFor use ext, fold, «unfold»
-
-  pub mod IsSheaf where
-    pub from mathlib.CategoryTheory.Sites.SheafOfTypes.Presieve.IsSheaf use
-        is_separated, iso, «unfold»
-
-  pub mod IsSheafFor where
-    pub from mathlib.CategoryTheory.Sites.IsSheafFor.Presieve.IsSheafFor use
-        amalgamate, is_separated_for, «unfold», valid-glue
-
-mod Set where
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-pub mod Sheaf where
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Sites.ConcreteSheafification.Sheaf.Hom use
-        Mono-iff_presheaf-Mono
-
-pub mod Subfunctor where
   pub from mathlib.CategoryTheory.Subfunctor.Basic.Subfunctor use
-      hom_of_le-ι, map, mono_functor_type_ι, nat_trans_naturality, to_functor
   pub from mathlib.CategoryTheory.Subfunctor.Image.Subfunctor use
-      is_iso_functor_type_to_range, range, range-comp-le, to_range-ι
   pub from mathlib.CategoryTheory.Subfunctor.Sieves.Subfunctor use family_of_elements-Compatible
+  pub image_factorization-lift_fac : (I : MonoFactorization f)
+  pub image_factorization-lift_fac-sheafify-range-le : (I : MonoFactorization f)
+  pub IsSheaf-iff {ℓ κ μ} :
+  pub mod Cover where
+  pub mod FamilyOfElements where
+  pub mod Fun where
+  pub mod Hom where
+  pub mod IsSeparated where
+  pub mod IsSeparatedFor where
+  pub mod IsSheaf where
+  pub mod IsSheafFor where
+  pub mod Subset where
+  pub sheafify-IsSheaf {ℓ κ μ} :
+  sheafify-IsSheaf {C} ⦃cC⦄ ⦃𝒞⦄ {J} {F} G hF =
+  unfoldable pub from mathlib.CategoryTheory.Sites.Sieves.Presieve.Presieve use bind
   unfoldable pub from mathlib.CategoryTheory.Subfunctor.Basic.Subfunctor use hom_of_le, ι
   unfoldable pub from mathlib.CategoryTheory.Subfunctor.Image.Subfunctor use lift, to_range
   unfoldable pub from mathlib.CategoryTheory.Subfunctor.Sieves.Subfunctor use
-      family_of_elements_of_section, sieve_of_section
-
-mod TypeCat where
-  pub mod Fun where
-    pub from mathlib.CategoryTheory.Types.Basic.TypeCat.Fun use
-        coded, concrete_category, concrete_category-carrier_coded, concrete_category-coe,
-        concrete_category-hom_coded, ext
-
-pub mod Subfunctor where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    -- Every subpresheaf of a separated presheaf is itself separated.
-    pub is_separated {μ} :
-        {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) {J : GrothendieckTopology 𝒞}
-        (h : Presieve.IsSeparated J F)
-        → Presieve.IsSeparated J (to_functor G)
-    unfolding DFunLike.coe Subfunctor.ι
-    is_separated {F} G h =
-        let ι = Subfunctor.ι G in
-        Presieve.IsSeparated.fold λ X S hS. Presieve.IsSeparatedFor.fold λ x t₁ t₂ hx₁ hx₂.
-          Subtype.ext ⦃cα = (F.obj (X ᵒᵖ₀)).coded⦄ (
-            Presieve.IsSeparatedFor.unfold (Presieve.IsSeparated.unfold h X S hS)
-              (Presieve.FamilyOfElements.map x ι) t₁.0 t₂.0
-              (Presieve.FamilyOfElements.IsAmalgamation.map ι hx₁)
-              (Presieve.FamilyOfElements.IsAmalgamation.map ι hx₂))
-
-    mod _ {μ} (J : GrothendieckTopology 𝒞) {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) where
-      pub sheafify-map : (U' V : C ᵒᵖ) (i : U' ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ V)
-          → set_of (λ s. sieve_of_section G s ∈ᵖ ⟦ J ⟧ U'.unop)
-            ⊆ ⟦ F $₁ i ⟧ ⁻¹' set_of λ s. sieve_of_section G s ∈ᵖ ⟦ J ⟧ V.unop
-      unfolding Set Sieve.pullback sieve_of_section ◌∈ᵖ◌ ◌≤ᵖ◌
-      sheafify-map U' V i = Set.Subset.fold ⦃cα = (F.obj U').coded⦄ λ s hs.
-          GrothendieckTopology.superset_covering J
-            (in_all₃ λ _ _ h.
-              rw
-                (← CategoryTheory.comp_apply ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄,
-                  ← Functor.map-comp _)
-                unfold CategoryStruct-comp in h)
-            (GrothendieckTopology.pullback_stable J (i ᵘⁿᵒᵖ₁) hs)
-
-      -- The sheafification of a subpresheaf as a subpresheaf.
-      -- Note that this is a sheaf only when the whole presheaf is a sheaf.
-      unfoldable pub sheafify : Subfunctor F
-      sheafify = record {
-        obj = λ U'. set_of λ s. sieve_of_section G s ∈ᵖ ⟦ J ⟧ U'.unop;
-        map' = enc sheafify-map;
-      }
-
-      pub le-sheafify : G ≤ sheafify
-      unfolding Set sheafify sieve_of_section ◌∈ᵖ◌ ◌≤ᵖ◌
-      le-sheafify = dec (
-          in_all λ X. Set.Subset.fold ⦃cα = (F.obj X).coded⦄ λ s hs.
-            via (GrothendieckTopology.top-mem J X.unop) (
-              simp
-                let a : sieve_of_section G s ≡ ⊤ = eq-top_iff.1 (dec (
-                      in_all₃ λ _ i _.
-                        Set.Subset.unfold ⦃cα = (F.obj (Opposite.op X.unop)).coded⦄ (map G (i ᵒᵖ₁))
-                          s hs)) in
-                  a))
-
-    pub eq-sheafify {μ} :
-        {J : GrothendieckTopology 𝒞} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F)
-        (h : Presieve.IsSheaf J F) (hG : Presieve.IsSheaf J (to_functor G))
-        → G ≡ sheafify J G
-    unfolding DFunLike.coe Set sheafify family_of_elements_of_section ◌∈ᵖ◌ ◌≤ᵖ◌
-    eq-sheafify {J} {F} G h hG = le_antisymm (le-sheafify J G) (
-        dec (
-          in_all λ U'. Set.Subset.fold ⦃cα = (F.obj U').coded⦄ λ s hs.
-            let S = sieve_of_section G s in
-            let sheaf_for = Presieve.IsSheaf.unfold hG U'.unop S (dec hs) in
-            let compat = family_of_elements-Compatible G s in
-            let amalg =
-              Presieve.IsSheafFor.amalgamate sheaf_for (family_of_elements_of_section G s) compat in
-            rw
-              (← Presieve.IsSeparatedFor.ext
-                (Presieve.IsSheafFor.is_separated_for
-                  (Presieve.IsSheaf.unfold h U'.unop S (dec hs)))
-                λ V i hi.
-                  ap (λ self. self.0) (Presieve.IsSheafFor.valid-glue sheaf_for compat i hi))
-              (dec amalg.1)))
-
-  pub sheafify-IsSheaf {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-      {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) (hF : Presieve.IsSheaf J F)
-      → Presieve.IsSheaf J (to_functor (sheafify J G))
-  unfolding CategoryStruct-comp DFunLike.coe Presieve.bind Sieve.bind sheafify sieve_of_section
-  sheafify-IsSheaf {C} ⦃cC⦄ ⦃𝒞⦄ {J} {F} G hF =
-      Presieve.IsSeparated.is_sheaf
-        (is_separated (sheafify ⦃cC = cC⦄ ⦃𝒞 = 𝒞⦄ J G) (Presieve.IsSheaf.is_separated hF))
-        λ X S hS x hx.
-          let instance code₁ = (F.obj (Opposite.op X)).coded in
-          let x₀ : Presieve.FamilyOfElements F S.arrows = λ Y f hf. (x Y f hf).0 in
-          let hx₀ : Presieve.FamilyOfElements.Compatible x₀ =
-            Presieve.FamilyOfElements.Compatible.fold λ Y₁ Y₂ Z g₁ g₂ f₁ f₂ h₁ h₂ e.
-              ap (λ s. s.0)
-                (Presieve.FamilyOfElements.Compatible.unfold hx Y₁ Y₂ Z g₁ g₂ f₁ f₂ h₁ h₂ e) in
-          obtain
-            (ExistsUnique.unfold
-              (Presieve.IsSheafFor.unfold (Presieve.IsSheaf.unfold hF X S hS) x₀ hx₀))
-            λ t ht.
-              let amal = Presieve.FamilyOfElements.IsAmalgamation.unfold ht.0 in
-              let R : (Y : C) (f : Y ⟶⟨ 𝒞 ⟩ X) → El (S.arrows Y f) → Sieve 𝒞 Y =
-                λ Y f hf. sieve_of_section G (x Y f hf).0 in
-              let le : Sieve.bind S.arrows R ≤ sieve_of_section G t =
-                unfold ◌≤ᵖ◌ in
-                in_all₃ λ Y g hb.
-                  let hb' : ∃ λ (Y' : C). ∃ λ (g' : Y ⟶⟨ 𝒞 ⟩ Y'). ∃ λ (f : Y' ⟶⟨ 𝒞 ⟩ X).
-                    ∃ λ (H : El (S.arrows Y' f)). El ((R Y' f H).arrows Y g') × (g' ≫ f ≡ g) =
-                    dec hb in
-                  obtain hb' λ Y' r. obtain r λ g' r. obtain r λ f r. obtain r λ H r.
-                    let e : ⟦ F $₁ g ᵒᵖ₁ ⟧ t ≡ ⟦ F $₁ g' ᵒᵖ₁ ⟧ (x Y' f H).0 =
-                      ap (λ k. ⟦ F $₁ k ᵒᵖ₁ ⟧ t) (sym r.1)
-                      ∙ ap (λ k. ⟦ k ⟧ t)
-                          (ap (λ k. F $₁ k) (op-comp {f = g'} {g = f})
-                            ∙ Functor.map-comp F (f ᵒᵖ₁) (g' ᵒᵖ₁))
-                      ∙ ap (λ s. ⟦ F $₁ g' ᵒᵖ₁ ⟧ s) (amal Y' f H) in
-                    subst (λ s. s ∈ G.obj (Opposite.op Y)) (sym e) r.0 in
-              let tmem : sieve_of_section G t ∈ ⟦ J ⟧ X =
-                GrothendieckTopology.superset_covering J le (
-                  GrothendieckTopology.bind_covering J {R = R} hS
-                    λ Y f hf. unfold Set ◌∈ᵖ◌ in (x Y f hf).1) in
-              ∣ ((t, unfold Set ◌∈ᵖ◌ in tmem),
-                Presieve.FamilyOfElements.IsAmalgamation.fold
-                  λ Y f hf. Subtype.ext ⦃cα = (F.obj (Opposite.op Y)).coded⦄ (amal Y f hf)) ∣₁
-
-  pub eq-sheafify_iff {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-      {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) (h : Presieve.IsSheaf J F)
-      → G ≡ sheafify J G ↔ Presieve.IsSheaf J (to_functor G)
-  eq-sheafify_iff G h = grind (eq-sheafify, sheafify-IsSheaf)
-
-  pub IsSheaf-iff {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-      {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) (h : Presieve.IsSheaf J F)
-      → Presieve.IsSheaf J (to_functor G) ↔ (
-          (U' : C ᵒᵖ) (s : (F.obj U').carrier)
-          → sieve_of_section G s ∈ ⟦ J ⟧ U'.unop
-          → s ∈ G.obj U')
-  unfolding Set Set.Subsetᵖ sheafify ◌∈ᵖ◌ ◌≤ᵖ◌
-  IsSheaf-iff {J} {F} G h =
-      Iff.trans (Iff.symm (eq-sheafify_iff _ h))
-        (λ x.
-            dec ⦃d = Π_encodes ⦃a = λ X. let instance c = (F.obj X).coded in Π_encodes⦄⦄
-              (ge_of_eq x),
-          dec
-            ⦃d = →_encodes ⦃a = Π_encodes ⦃a = λ X. let instance c = (F.obj X).coded in Π_encodes⦄⦄⦄
-            (enc (le_antisymm {a = G} {b = sheafify J G} (le-sheafify J G))))
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {μ} {J : GrothendieckTopology 𝒞} {F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} where
-      pub sheafify-sheafify :
-          (G : Subfunctor F) (h : Presieve.IsSheaf J F) → sheafify J (sheafify J G) ≡ sheafify J G
-      sheafify-sheafify G h = grind (eq-sheafify_iff, sheafify-IsSheaf)
-
-      -- The lift of a presheaf morphism onto the sheafification subpresheaf.
-      unfoldable pub sheafify_lift :
-          {F' : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) (f : to_functor G ⟹ F')
-          (h : Presieve.IsSheaf J F')
-          → to_functor (sheafify J G) ⟹ F'
-      unfolding CategoryStruct-comp DFunLike.coe Presieve.FamilyOfElements.map Set sheafify
-          family_of_elements_of_section sieve_of_section ◌∈ᵖ◌
-      sheafify_lift {F'} G f h = ⇑ (record {
-        app = λ x. ↾◌ ⦃cX = ((to_functor (sheafify J G)).obj x).coded⦄ ⦃cY = (F'.obj x).coded⦄ λ s.
-            Presieve.IsSheafFor.amalgamate
-              (Presieve.IsSheaf.unfold h x.unop (sieve_of_section G s.0) s.1)
-              (Presieve.FamilyOfElements.map (family_of_elements_of_section G s.0) f)
-              (Presieve.FamilyOfElements.Compatible.map f (family_of_elements-Compatible G s.0));
-        naturality' = in_all₃ λ U'.
-            let instance cU = (F'.obj U').coded in
-            let instance cU' = ((to_functor (sheafify J G)).obj U').coded in
-            λ V.
-              let instance cV = (F'.obj V).coded in
-              λ i. in_eq (
-                ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                  ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                  (TypeCat.Fun.ext (
-                    fun_ext λ s.
-                      let H1 =
-                        Presieve.IsSheaf.unfold h _ _ (⟦ to_functor (sheafify J G) $₁ i ⟧ s).1 in
-                      Presieve.IsSeparatedFor.ext (Presieve.IsSheafFor.is_separated_for H1)
-                        λ W j hj.
-                          let q : ⟦ F $₁ j ᵒᵖ₁ ⟧ (⟦ F $₁ i ⟧ s.0) ≡ ⟦ F $₁ (i ≫ j ᵒᵖ₁) ⟧ s.0 =
-                            sym (fun_ext⁻ (ap ⟦◌⟧ (Functor.map-comp F i (j ᵒᵖ₁))) s.0) in
-                          Presieve.IsSheafFor.valid-glue H1
-                            (Presieve.FamilyOfElements.Compatible.map f
-                              (family_of_elements-Compatible G _))
-                            j hj
-                          ∙ ap
-                              (λ (z : ((to_functor G).obj (W ᵒᵖ₀)).carrier).
-                                ⟦ (⇓ f).app (W ᵒᵖ₀) ⟧ z)
-                              (Subtype.ext ⦃cα = (F.obj (W ᵒᵖ₀)).coded⦄ q)
-                          ∙ sym (
-                              Presieve.IsSheafFor.valid-glue (Presieve.IsSheaf.unfold h _ _ s.1)
-                                (Presieve.FamilyOfElements.Compatible.map f
-                                  (family_of_elements-Compatible G s.0))
-                                (j ≫ Quiver.Hom-unop i) (subst (λ z. El (z ∈ᵖ G.obj (W ᵒᵖ₀))) q hj))
-                          ∙ fun_ext⁻ (ap ⟦◌⟧ (Functor.map-comp F' i (j ᵒᵖ₁))) _)));
-      })
-
-      pub to_sheafify_lift :
-          {F' : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) (f : to_functor G ⟹ F')
-          (h : Presieve.IsSheaf J F')
-          → hom_of_le (le-sheafify J G) ≫ sheafify_lift G f h ≡ f
-      unfolding Presieve.FamilyOfElements.map Set sheafify sheafify_lift
-          family_of_elements_of_section hom_of_le sieve_of_section ◌∈ᵖ◌
-      to_sheafify_lift {F'} G f h = NatTrans.ext' (
-          fun_ext λ U'.
-            let instance cU = ((to_functor G).obj U').coded in
-            ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-              ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-              ⦃conCFC = TypeCat.Fun.concrete_category {μ}⦄
-              (TypeCat.Fun.ext ⦃cY = (F'.obj U').coded⦄ (
-                fun_ext λ s.
-                  let s' =
-                    ⟦◌⟧ ⦃d = TypeCat.Fun.concrete_category-coe {μ}⦄
-                      ((⇓ ⦃d = Quiver.Hom-unwrap-cast {ℓ ⊔ κ ⊔ (μ + 1), ℓ ⊔ μ}⦄ (
-                          hom_of_le ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄ {F = F} {G = G} {G' = sheafify J G}
-                            (le-sheafify J G))).app
-                        U')
-                      s in
-                  let hS =
-                    Presieve.IsSheaf.unfold h U'.unop (sieve_of_section G {U = U'} s'.0) s'.1 in
-                  Presieve.IsSeparatedFor.ext (Presieve.IsSheafFor.is_separated_for hS) λ V i _.
-                    let i' = ◌ᵒᵖ₁ {quiV = 𝒞.to_quiver} {X = V} {Y = U'.unop} i in
-                    unfold CategoryStruct-comp DFunLike.coe Set ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                    Presieve.IsSheafFor.valid-glue hS
-                      (Presieve.FamilyOfElements.Compatible.map f
-                        (family_of_elements-Compatible G s'.0))
-                      i (Set.Subset.unfold ⦃cα = (F.obj (U'.unop ᵒᵖ₀)).coded⦄ (map G i') s.0 s.1)
-                    ∙ fun_ext⁻ (ap (λ g. g.out.hom'.to_fun) (NatTrans.naturality (⇓ f) i')) s)))
-
-      pub to_sheafify-lift_unique :
-          {F' : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (G : Subfunctor F) (h : Presieve.IsSheaf J F')
-          (l₁ l₂ : to_functor (sheafify J G) ⟹ F')
-          (e : hom_of_le (le-sheafify J G) ≫ l₁ ≡ hom_of_le (le-sheafify J G) ≫ l₂)
-          → l₁ ≡ l₂
-      unfolding CategoryStruct-comp DFunLike.coe sheafify hom_of_le sieve_of_section
-      to_sheafify-lift_unique {F'} G h l₁ l₂ e = NatTrans.ext' (
-          fun_ext λ X.
-            ConcreteCategory.ext ⦃cFC = λ a b. TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = b.coded⦄⦄
-              ⦃cCC = λ a. a.coded⦄ ⦃flFC = _⦄ ⦃conCFC = TypeCat.Fun.concrete_category⦄
-              (TypeCat.Fun.ext ⦃cX = ((to_functor (sheafify J G)).obj X).coded⦄
-                ⦃cY = (F'.obj X).coded⦄
-                (fun_ext λ s.
-                  Presieve.IsSeparatedFor.ext
-                    (Presieve.IsSheafFor.is_separated_for
-                      (Presieve.IsSheaf.unfold h _ (sieve_of_section G s.0) unfold Set ◌∈ᵖ◌ in s.1))
-                    λ V i hi.
-                      sym (
-                        NatTrans.naturality_apply
-                          ⦃cFD = λ a b. TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = b.coded⦄⦄
-                          ⦃cCD = λ a. a.coded⦄ ⦃flFD = _⦄ ⦃conDFD = TypeCat.Fun.concrete_category⦄
-                          l₁ (i ᵒᵖ₁) s)
-                      ∙ types_congr_hom ⦃cX = ((to_functor G).obj (V ᵒᵖ₀)).coded⦄
-                          ⦃cY = (F'.obj (V ᵒᵖ₀)).coded⦄ (ap (λ α. (⇓ α).app (V ᵒᵖ₀)) e)
-                          (⟦ F $₁ i ᵒᵖ₁ ⟧ s.0, hi)
-                      ∙ NatTrans.naturality_apply
-                          ⦃cFD = λ a b. TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = b.coded⦄⦄
-                          ⦃cCD = λ a. a.coded⦄ ⦃flFD = _⦄ ⦃conDFD = TypeCat.Fun.concrete_category⦄
-                          l₂ (i ᵒᵖ₁) s)))
-
-      pub sheafify-le :
-          (G G' : Subfunctor F) (h : G ≤ G') (hF : Presieve.IsSheaf J F)
-          (hG' : Presieve.IsSheaf J (to_functor G'))
-          → sheafify J G ≤ G'
-      unfolding Set sheafify hom_of_le sieve_of_section ◌∈ᵖ◌
-      sheafify-le G G' h hF hG' = in_all λ U'. Set.Subset.fold ⦃cα = (F.obj U').coded⦄ λ x hx.
-          let H = hom_of_le ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄ {G' = G'} h in
-          let L = sheafify_lift G H hG' in
-          let s = ⟦ (⇓ L).app U' ⟧ (x, hx) in
-          let e : x ≡ s.0 =
-            Presieve.IsSeparatedFor.ext
-              (Presieve.IsSheafFor.is_separated_for
-                (Presieve.IsSheaf.unfold hF U'.unop (sieve_of_section G {U = U'} x) hx))
-              λ V i hi.
-                let y = ⟦ F $₁ i ᵒᵖ₁ ⟧ x in
-                let a =
-                  (⟦ (⇓ (
-                        hom_of_le ⦃𝒞 = 𝒞 ᵒᵖᶜ⦄ {G = G} {G' = sheafify J G} (le-sheafify J G)
-                        ≫ L)).app
-                      (V ᵒᵖ₀) ⟧
-                    (y, hi)).0 in
-                let b = (⟦ (⇓ H).app (V ᵒᵖ₀) ⟧ (y, hi)).0 in
-                let t : a ≡ b =
-                  ap (λ f. (⟦ (⇓ f).app (V ᵒᵖ₀) ⟧ (y, hi)).0) (to_sheafify_lift G H hG') in
-                let e₁ : y ≡ b = unfold DFunLike.coe in refl in
-                let e₂ : ⟦ F $₁ i ᵒᵖ₁ ⟧ s.0 ≡ a =
-                  unfold CategoryStruct-comp DFunLike.coe in
-                  sym (
-                    nat_trans_naturality {F' = to_functor (sheafify J G)} G' L {U = U'.unop ᵒᵖ₀}
-                      {V = V ᵒᵖ₀} (i ᵒᵖ₁) (x, hx)) in
-                e₁ ∙ sym t ∙ sym e₂ in
-          subst (λ z. El (z ∈ᵖ G'.obj U')) (sym e) s.1
-
-    mod _ {μ} (J : GrothendieckTopology 𝒞) {F F' : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {μ} ⌝} (f : F' ⟹ F) where
-      -- A morphism factors through the sheafification of the image presheaf.
-      unfoldable pub to_range_sheafify : F' ⟹ to_functor (sheafify J (range f))
-      to_range_sheafify = to_range f ≫ hom_of_le (le-sheafify J _)
-
-      pub to_range_sheafify-app-hom_apply_coe : (X : C ᵒᵖ) (a : (F'.obj X).carrier)
-          → let instance cX = (F'.obj X).coded in
-            let instance cX' = (F.obj X).coded in
-            (⟦ (⇓ to_range_sheafify).app X ⟧ a).0 ≡ (⟦ (⇓ ((⇓ (to_range f)).app X)).hom' ⟧ a).0
-      unfolding CategoryStruct-comp DFunLike.coe Set.Unwrapᵖ Set.range sheafify to_range_sheafify
-          hom_of_le lift to_range ∃ᵖ ◌∈ᵖ◌
-      to_range_sheafify-app-hom_apply_coe X a = refl
-
-pub mod Sheaf where
-  mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-      {F F' : Sheaf J ⌜ U {μ} ⌝} (f : F ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ F') where
-    -- The image sheaf of a morphism between sheaves, defined to be the sheafification of the image
-    -- presheaf.
-    abbrev pub image : Sheaf J ⌜ U {μ} ⌝
-    image = record {
-      obj = Subfunctor.to_functor (Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom));
-      property' =
-          unfold law in
-          (IsSheaf-iff_IsSheaf_of_type _ _).1 (
-            Subfunctor.sheafify-IsSheaf (Subfunctor.range (⇓ f).hom)
-              ((IsSheaf-iff_IsSheaf_of_type _ _).0 F'.property'));
-    }
-
-    pub image-obj :
-        image.obj ≡ Subfunctor.to_functor (Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom))
-    image-obj = refl
-
-    -- A morphism factors through the image sheaf.
-    unfoldable pub to_image : F ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ image
-    to_image = ⇑ (InducedCategory.Hom.mk (Subfunctor.to_range_sheafify J (⇓ f).hom))
-
-    pub to_image-hom : (⇓ to_image).hom ≡ Subfunctor.to_range_sheafify J (⇓ f).hom
-    unfolding to_image Subfunctor.to_range_sheafify
-    to_image-hom = refl
-
-    -- The inclusion of the image sheaf to the target.
-    unfoldable pub image_ι : image ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ F'
-    image_ι = ⇑ (InducedCategory.Hom.mk (Subfunctor.ι
-          (Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom))))
-
-    pub image_ι-hom :
-        (⇓ image_ι).hom ≡ Subfunctor.ι (Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom))
-    unfolding image_ι Subfunctor.ι
-    image_ι-hom = refl
-
-    pub to_image-ι : to_image ≫ image_ι ≡ f
-    unfolding CategoryStruct-comp image_ι to_image Subfunctor.to_range_sheafify Subfunctor.lift
-        Subfunctor.to_range Subfunctor.ι
-    to_image-ι =
-        let p = (⇓ f).hom in
-        ObjectProperty.hom_ext _ (
-          Category.assoc (Subfunctor.to_range p)
-            (Subfunctor.hom_of_le (Subfunctor.le-sheafify J (Subfunctor.range p)))
-            (Subfunctor.ι (Subfunctor.sheafify J (Subfunctor.range p)))
-          ∙ ap (Subfunctor.to_range p ≫◌)
-              (Subfunctor.hom_of_le-ι (Subfunctor.le-sheafify J (Subfunctor.range p)))
-          ∙ unfold DFunLike.coe in refl)
-
-    pub to_image-ι_assoc :
-        {Z : Sheaf J ⌜ U {μ} ⌝} (h : F' ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ Z) → to_image ≫ image_ι ≫ h ≡ f ≫ h
-    unfolding CategoryStruct-comp DFunLike.coe image_ι to_image Subfunctor.to_range_sheafify
-        Subfunctor.hom_of_le Subfunctor.lift Subfunctor.to_range Subfunctor.ι
-    to_image-ι_assoc h = refl
-
-mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-    {F F' : Sheaf J ⌜ U {μ} ⌝} where
-  instance pub mono_sheaf_type_image_ι : (f : F ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ F') → Mono (Sheaf.image_ι f)
-  unfolding Sheaf.image_ι
-  mono_sheaf_type_image_ι f =
-      Functor.Mono-of_Mono-map (sheaf_to_presheaf J ⌜ U ⌝)
-        (Subfunctor.mono_functor_type_ι (Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom)))
-
-  instance pub epi_sheaf_type_to_image : (f : F ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ F') → Epi (Sheaf.to_image f)
-  unfolding CategoryStruct-comp DFunLike.coe Sheaf.to_image Subfunctor.sheafify
-      Subfunctor.to_range_sheafify Subfunctor.hom_of_le Subfunctor.lift Subfunctor.sieve_of_section
-      Subfunctor.to_range
-  epi_sheaf_type_to_image f = Epi.intro λ Z g₁ g₂ e. ObjectProperty.hom_ext _ (
-      NatTrans.ext' (
-        fun_ext λ X.
-          ConcreteCategory.ext ⦃cFC = λ a b. TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = b.coded⦄⦄
-            ⦃cCC = λ a. a.coded⦄ ⦃flFC = _⦄ ⦃conCFC = TypeCat.Fun.concrete_category⦄
-            (TypeCat.Fun.ext ⦃cX = ((Sheaf.image f).obj.obj X).coded⦄ ⦃cY = (Z.obj.obj X).coded⦄ (
-              fun_ext λ s.
-                Presieve.IsSeparatedFor.ext
-                  (Presieve.IsSheafFor.is_separated_for (
-                    Presieve.IsSheaf.unfold
-                      ((IsSheaf-iff_IsSheaf_of_type J _).0
-                        (ObjectProperty.FullSubcategory.property Z))
-                      _ (Subfunctor.sieve_of_section (Subfunctor.range (⇓ f).hom) s.0)
-                      unfold Set ◌∈ᵖ◌ in s.1))
-                  λ V i hy.
-                    obtain
-                      ⦃m = mere
-                        (is_set (Z.obj.obj (V ᵒᵖ₀)).carrier ⦃c = (Z.obj.obj (V ᵒᵖ₀)).coded⦄ _ _)⦄
-                      (out_ex unfold Set Set.range ◌∈ᵖ◌ in hy)
-                      λ y e'.
-                        let E : ⟦ (⇓ (⇓ (Sheaf.to_image f)).hom).app (V ᵒᵖ₀) ⟧ y
-                            ≡ ⟦ (Sheaf.image f).obj $₁ i ᵒᵖ₁ ⟧ s =
-                          Subtype.ext ⦃cα = (F'.obj.obj (V ᵒᵖ₀)).coded⦄
-                            (out_eq ⦃c = (F'.obj.obj (V ᵒᵖ₀)).coded⦄ e') in
-                        sym (
-                          NatTrans.naturality_apply
-                            ⦃cFD = λ a b. TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = b.coded⦄⦄
-                            ⦃cCD = λ a. a.coded⦄ ⦃flFD = _⦄ ⦃conDFD = TypeCat.Fun.concrete_category⦄
-                            (⇓ g₁).hom (i ᵒᵖ₁) s)
-                        ∙ ap (λ t. ⟦ (⇓ (⇓ g₁).hom).app (V ᵒᵖ₀) ⟧ t) (sym E)
-                        ∙ types_congr_hom ⦃cX = (F.obj.obj (V ᵒᵖ₀)).coded⦄
-                            ⦃cY = (Z.obj.obj (V ᵒᵖ₀)).coded⦄ (ap (λ α. (⇓ (⇓ α).hom).app (V ᵒᵖ₀)) e)
-                            y
-                        ∙ ap (λ t. ⟦ (⇓ (⇓ g₂).hom).app (V ᵒᵖ₀) ⟧ t) E
-                        ∙ NatTrans.naturality_apply
-                            ⦃cFD = λ a b. TypeCat.Fun.coded ⦃cX = a.coded⦄ ⦃cY = b.coded⦄⦄
-                            ⦃cCD = λ a. a.coded⦄ ⦃flFD = _⦄ ⦃conDFD = TypeCat.Fun.concrete_category⦄
-                            (⇓ g₂).hom (i ᵒᵖ₁) s))))
-
-  -- The mono factorization given by the image sheaf for a morphism.
-  abbrev pub image_mono_factorization : (f : F ⟶⟨ Sheafᶜ J ⌜ U {μ} ⌝ ⟩ F') → MonoFactorization f
-  image_mono_factorization f = record {
-    I = Sheaf.image f;
-    m = Sheaf.image_ι f;
-    m_mono = mono_sheaf_type_image_ι f;
-    e = Sheaf.to_image f;
-    fac' =
-        unfold CategoryStruct-comp DFunLike.coe Sheaf.image_ι Sheaf.to_image
-          Subfunctor.to_range_sheafify Subfunctor.hom_of_le Subfunctor.lift Subfunctor.to_range
-          Subfunctor.ι in
-        in_refl;
-  }
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-    {F F' : Sheaf J (types {ℓ ⊔ κ})} (f : F ⟶⟨ Sheafᶜ J (types {ℓ ⊔ κ}) ⟩ F') where
-  pub image_factorization-lift_fac-sheafify-range-le : (I : MonoFactorization f)
-      → Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom) ≤ Subfunctor.range (⇓ I.m).hom
-  unfolding CategoryStruct-comp
-  image_factorization-lift_fac-sheafify-range-le I =
-      Subfunctor.sheafify-le _ _
-        (subst (λ g. Subfunctor.range (⇓ g).hom ≤ Subfunctor.range (⇓ I.m).hom) (out_eq I.fac')
-          (Subfunctor.range-comp-le (⇓ I.e).hom (⇓ I.m).hom))
-        ((IsSheaf-iff_IsSheaf_of_type J _).0 F'.property')
-        let instance M' = M in
-          Presieve.IsSheaf.iso J (as_iso (Subfunctor.to_range (⇓ I.m).hom))
-            ((IsSheaf-iff_IsSheaf_of_type J _).0 I.I.property')
-    where
-      M : Mono (⇓ I.m).hom
-      M =
-          presheaf_mono_of_mono J _ ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFD = _⦄
-            ⦃conDFD = TypeCat.Fun.concrete_category⦄
-            ⦃h = GrothendieckTopology.diagram_comp_iso-naturality-has_multiequalizer_index J _
-              ⦃losD = λ J'. Types.has_limits_of_shape⦄⦄
-            I.m ⦃monof = I.m_mono⦄
-
-  pub image_factorization-lift_fac : (I : MonoFactorization f)
-      → ⇑ (InducedCategory.Hom.mk (
-          Subfunctor.hom_of_le (image_factorization-lift_fac-sheafify-range-le I)
-          ≫ CategoryTheory.inv
-              (Subfunctor.to_range (⇓ I.m).hom)
-              ⦃I = Subfunctor.is_iso_functor_type_to_range
-                (⇓ I.m).hom
-                ⦃monop = (Sheaf.Hom.Mono-iff_presheaf-Mono J
-                    (U {ℓ ⊔ κ})
-                    ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
-                    ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄
-                    ⦃flFD = _⦄
-                    ⦃conDFD = TypeCat.Fun.concrete_category {ℓ ⊔ κ}⦄
-                    ⦃h = λ P _ S. record {
-                      out =
-                          HasLimit.enc
-                            (MulticospanIndex.multicospan (GrothendieckTopology.Cover.index S P))
-                            (Types.has_limit (MulticospanIndex.multicospan
-                                (GrothendieckTopology.Cover.index S P)));
-                    }⦄
-                    I.m).0
-                  I.m_mono⦄⦄))
-          ≫ I.m
-        ≐ (image_mono_factorization f).m
-  unfolding CategoryStruct-comp Sheaf.image_ι
-  image_factorization-lift_fac = λ I.
-      let h = image_factorization-lift_fac-sheafify-range-le I in
-      in_eq (
-        ObjectProperty.hom_ext _ (
-          key (Subfunctor.hom_of_le h) (Subfunctor.to_range (⇓ I.m).hom) ⦃it = _⦄ (⇓ I.m).hom
-            (Subfunctor.ι (Subfunctor.range (⇓ I.m).hom)) (Subfunctor.to_range-ι (⇓ I.m).hom)
-          ∙ Subfunctor.hom_of_le-ι h))
-    where
-      key :
-          {A : Type ((ℓ + 1) ⊔ (κ + 1))} ⦃cA : Coded A⦄ ⦃𝒜 : Category {(ℓ + 1) ⊔ (κ + 1), ℓ ⊔ κ} A⦄
-          {X Y Z W : A} (a : X ⟶⟨ 𝒜 ⟩ Y) (t : Z ⟶⟨ 𝒜 ⟩ Y) ⦃it : IsIso t⦄ (m : Z ⟶⟨ 𝒜 ⟩ W)
-          (ι : Y ⟶⟨ 𝒜 ⟩ W) (e : t ≫ ι ≡ m)
-          → (a ≫ CategoryTheory.inv t) ≫ m ≡ a ≫ ι
-      key a t m ι e =
-          Category.assoc a (CategoryTheory.inv t) m ∙ ap (a ≫◌) ((IsIso.inv-comp-eq t).1 (sym e))
-
-  -- The mono factorization given by the image sheaf for a morphism is an image.
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
   unfoldable pub image_factorization : ImageFactorization f
-  image_factorization =
-      let instance i =
-        faithful_forget U ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-          ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-          ⦃conCFC = TypeCat.Fun.concrete_category {ℓ ⊔ κ}⦄ in
-      let mono : (I : MonoFactorization f) → Mono (⇓ I.m).hom = λ I.
-        (Sheaf.Hom.Mono-iff_presheaf-Mono J (U) ⦃cFD = TypeCat.Fun.concrete_category-hom_coded⦄
-            ⦃cCD = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFD = _⦄
-            ⦃conDFD = TypeCat.Fun.concrete_category⦄
-            ⦃h = λ P _ S. record {
-              out =
-                  HasLimit.enc (MulticospanIndex.multicospan (GrothendieckTopology.Cover.index S P))
-                    (Types.has_limit (MulticospanIndex.multicospan
-                        (GrothendieckTopology.Cover.index S P)));
-            }⦄
-            I.m).0
-          I.m_mono in
-      record {
-        F = image_mono_factorization f;
-        is_image = record {
-          lift = λ I. ⇑ (InducedCategory.Hom.mk (
-                Subfunctor.hom_of_le (le I (mono I))
-                ≫ CategoryTheory.inv (Subfunctor.to_range (⇓ I.m).hom)
-                    ⦃I = Subfunctor.is_iso_functor_type_to_range (⇓ I.m).hom ⦃monop = mono I⦄⦄));
-          lift_fac' = image_factorization-lift_fac;
-        };
-      }
-    where
-      le : (I : MonoFactorization f)
-          → Mono (⇓ I.m).hom
-          → Subfunctor.sheafify J (Subfunctor.range (⇓ f).hom) ≤ Subfunctor.range (⇓ I.m).hom
-      le I M =
-          Subfunctor.sheafify-le _ _
-            (subst (λ g. Subfunctor.range (⇓ g).hom ≤ Subfunctor.range (⇓ I.m).hom) (out_eq I.fac')
-              (subst (λ g. Subfunctor.range g ≤ Subfunctor.range (⇓ I.m).hom)
-                (sym (InducedCategory.comp-hom' (⇓ I.e) (⇓ I.m))) (Subfunctor.range-comp-le _ _)))
-            ((IsSheaf-iff_IsSheaf_of_type J _).0 F'.property')
-            (Presieve.IsSheaf.iso J
-              (as_iso (Subfunctor.to_range (⇓ I.m).hom)
-                ⦃isof = Subfunctor.is_iso_functor_type_to_range (⇓ I.m).hom ⦃monop = M⦄⦄)
-              ((IsSheaf-iff_IsSheaf_of_type J _).0 I.I.property'))
-
-pub mod Sheaf where
-  instance pub has_images {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
-      → HasImages (Sheafᶜ J (types {ℓ ⊔ κ}))
-  has_images = HasImages.mk λ X Y f. HasImage.mk' (Nonempty.intro (image_factorization f))
-
-pub from Sheaf use has_images as Sheaf-has_images
-
+  unfolding CategoryStruct-comp
+  unfolding CategoryStruct-comp DFunLike.coe Presieve.bind Sieve.bind sheafify sieve_of_section
+  unfolding CategoryStruct-comp DFunLike.coe Sheaf.to_image Subfunctor.sheafify
+  unfolding CategoryStruct-comp Sheaf.image_ι
+  unfolding Set Set.Subsetᵖ sheafify ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Sheaf.image_ι
+  }
+--
+--
+--
+--
+--   The descent of a map into a sheaf to the sheafification.
+--   The sheafification is a sheaf
+--   The sheafification of a subpresheaf as a subpresheaf. Note that this is a sheaf only when the
+--   whole sheaf is.
+-- # Subsheaf of types
+-- ## Main results
+-- - `image_factorization` : The image sheaf as an image factorization.
+-- - `Sheaf.image` : The image sheaf of a morphism.
+-- - `Subfunctor.sheafify-IsSheaf` :
+-- - `Subfunctor.sheafify_lift` :
+-- - `Subfunctor.sheafify` :
+-- Authors: Andrew Yang
+-- Copyright (c) 2022 Andrew Yang. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We define the subsheaf of a type-valued presheaf.
 -- ── rulesets
+from mathlib.Basic.UnivLe use UnivLe-self, UnivLe-small
+from mathlib.CategoryTheory.Adjunction.Basic use
+from mathlib.CategoryTheory.Adjunction.Limits use
+from mathlib.CategoryTheory.Category.Preorder use Preorder-small_category
+from mathlib.CategoryTheory.ConcreteCategory.Forget use faithful_forget
+from mathlib.CategoryTheory.ConcreteCategory.ReflectsIso use reflects_isomorphisms_forget_type_fun
+from mathlib.CategoryTheory.Limits.ConcreteCategory.Basic use Types-is_equivalence_forget_type_fun
+from mathlib.CategoryTheory.Limits.Constructions.EpiMono use
+from mathlib.CategoryTheory.Limits.Shapes.Images use
+from mathlib.CategoryTheory.Limits.Shapes.Multiequalizer use
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.CategoryTheory.Limits.Types.Colimits use Types-has_colimits_of_shape
+from mathlib.CategoryTheory.Limits.Types.Limits use Types-has_limit
+from mathlib.CategoryTheory.Sites.ConcreteSheafification use presheaf_mono_of_mono
+from mathlib.CategoryTheory.Sites.Grothendieck use
+from mathlib.CategoryTheory.Sites.Sheaf use
+from mathlib.CategoryTheory.Sites.Sieves.Basic use Sieve, Sieve-coded, Sieve-complete_lattice
+from mathlib.CategoryTheory.Subfunctor.Basic use
+from mathlib.CategoryTheory.Subfunctor.Image use Subfunctor-is_iso_functor_type_to_range
+from mathlib.Instances.Parts.Order use basics, orders
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
+mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {J : GrothendieckTopology 𝒞}
+mod Functor where
+mod GrothendieckTopology where
+mod NatTrans where
+mod Nonempty where
+mod Presieve where
+mod Set where
+mod TypeCat where
+pub from Sheaf use has_images as Sheaf-has_images
+pub mod CategoryTheory where
+pub mod Sheaf where
+pub mod Sheaf where
+pub mod Sheaf where
+pub mod Subfunctor where
+pub mod Subfunctor where
 pub ruleset simps = (Sheaf.image_ι-hom, Sheaf.to_image-hom,
-    Subfunctor.to_range_sheafify-app-hom_apply_coe, Sheaf.to_image-ι, Sheaf.to_image-ι_assoc)
+use mathlib.Basic.ExistsUnique.ExistsUnique
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.Opposite.Opposite
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Category.Basic.Epi
+use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
+use mathlib.CategoryTheory.InducedCategory.InducedCategory
+use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
+use mathlib.CategoryTheory.Limits.Shapes.Images.HasImage
+use mathlib.CategoryTheory.Limits.Shapes.Images.HasImages
+use mathlib.CategoryTheory.Limits.Shapes.Multiequalizer.MulticospanIndex
+use mathlib.CategoryTheory.Limits.Types.Limits.Types
+use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty
+use mathlib.CategoryTheory.Sites.Sieves.Basic.Sieve
+use mathlib.Combinatorics.Quiver.Basic.Quiver
+use mathlib.Core.Core.Subtype
+use std.Logic.Iff

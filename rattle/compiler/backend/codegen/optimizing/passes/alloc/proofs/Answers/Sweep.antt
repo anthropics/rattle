@@ -1,20 +1,20 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Sweep {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.register_alloc.crate.needs {𝓁} as goal
-from Rattle.wide_low.specs.TheConstants use INSTS
-from Rattle.wide_low.types use Inst
-from native.List use get_or-set_same, length
-from std.Path use ◌∙◌, ◌≡◌
 
-pub sweep-impl-Sweep-forward-reads-requires : goal.sweep-impl-Sweep-forward-reads-requires-goal
-sweep-impl-Sweep-forward-reads-requires generics known =
-    let long : length known.args.out.old.insts ≡ INSTS = known.inst-inst.ensures.value.1 in
-    let e : known.inst.result.now ≡ Inst.Op known.in-Some-renamed.field-0 =
+          (Inst.Op known.in-Some-renamed.field-0) Inst.Nop (omega (long, known.requires.1)) in
       known.inst.ensures.value.0 Inst.Nop
       ∙ get_or-set_same known.args.out.old.insts known.args.k
-          (Inst.Op known.in-Some-renamed.field-0) Inst.Nop (omega (long, known.requires.1)) in
+    let e : known.inst.result.now ≡ Inst.Op known.in-Some-renamed.field-0 =
+    let long : length known.args.out.old.insts ≡ INSTS = known.inst-inst.ensures.value.1 in
     rw e tt
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+from native.List use get_or-set_same, length
+from Prim.Native.Nat use ◌-◌
+from Rattle.wide_low.specs.TheConstants use INSTS
+from Rattle.wide_low.types use Inst
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌∙◌, ◌≡◌
+mod Sweep {𝓁} ⦃this_target : ThisTarget⦄ where
+pub sweep-impl-Sweep-forward-reads-requires : goal.sweep-impl-Sweep-forward-reads-requires-goal
+sweep-impl-Sweep-forward-reads-requires generics known =
+use Rattle.register_alloc.crate.needs {𝓁} as goal

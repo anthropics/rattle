@@ -1,59 +1,230 @@
--- Copyright (c) 2021 Yaël Dillies. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yaël Dillies, Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
---
--- # Intervals of finsets as finsets
---
--- This file provides the `LocallyFiniteOrder` instance for `Finset α` and calculates the
--- cardinality of finite intervals of finsets.
---
--- If `s t : Finset α`, then `Finset.Icc s t` is the finset of finsets which include `s` and are
--- included in `t`. For example,
--- Finset.Icc {0, 1} {0, 1, 2, 3} = {{0, 1}, {0, 1, 2}, {0, 1, 3}, {0, 1, 2, 3}}
--- and
--- Finset.Icc {0, 1, 2} {0, 1, 3} = {}.
---
--- In addition, this file gives characterizations of monotone and strictly monotone functions
--- out of `Finset α` in terms of `Finset.has_insert`
 
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Ext.Subtype
-from mathlib.Data.Finset.Defs use Finset-has_ssubset_sign, Finset-has_subset_sign
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_union, Finset-lattice
-from mathlib.Data.Finset.SDiff use Finset-generalized_boolean_algebra, Finset-has_sdiff
-use mathlib.Logic.Embedding.Basic.Embedding
-use mathlib.Order.Interval.Finset.Basic.Monotone
-use mathlib.Order.Interval.Finset.Basic.StrictMono
-from mathlib.Order.Interval.Finset.Defs use
-    LocallyFiniteOrder, LocallyFiniteOrder-to_locally_finite_order_bot
-use mathlib.Order.Interval.Finset.Defs.LocallyFiniteOrder
-use mathlib.Order.OrderDual.OrderDual
-from mathlib.Prelude.Algebra use Monoid-to_npow, NPow-to_pow, Nat-has_sub, Nat-monoid
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, U-coded, ap, by_em, dec, enc, fun_ext⁻, insert,
-    obtain, obtain₂, subst, sym, witness₂, ×_mere, Π_encodes, Σ_coded, ↔_mp, ↔_mpr, ∅, ⊥_encodes,
-    ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌↔◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
-from mathlib.Prelude.Basic use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          hst),
+                          ∙ disj_union-eq-union _ _ _
+                          ∙ sdiff-union_of_subset hsu)) ∣₁)))
+                        (Disjoint.sdiff_self_left {y = t})))
+                        (mem-attach _ _,
+                        fun_ext⁻ (Embedding.coe_fn-mk _ _) _
+                        sym (fun_ext⁻ (Embedding.coe_fn-mk _ _) a ∙ disj_union-eq-union _ _ _)
+                        union-subset (Subset.trans (mem-powerset.0 a.1) (sdiff-subset {t = s}))
+                        ∙ p.1 in
+                      (le_trans (sdiff-subset {t = s}) ht, Disjoint.sdiff_self_left {x = s})),
+                      Disjoint.mono_left (↔_mp mem-powerset u.1)
+                      let q : a.0 ∪ s ≡ u =
+                      rw (← q) (subset-union_right {s₁ = a.0},
+                      ∣ ((u ∖ s, mem-powerset.1 (sdiff-subset-sdiff hut (Subset.refl s))),
+                    disj_union u.0 s (
+                    subset-sdiff.1
+                    λ (hsu, hut). mem-map.1 (
+                  (Injective.fold λ _ _ h. ↔_mpr Subtype.ext_iff ((disj_union_inj_left _ _).0 h)))
+                  (mem-powerset.1 (
+                  (λ h. absurd (not_mem-empty u h), λ (hsu, hut). absurd (n (Subset.trans hsu hut)))
+                  (λ h. obtain (mem-map.0 h) λ a p.
+                  (λ u.
+                  sup-sdiff_cancel_right hs)) ∣₁),
+                  union_comm s (u' ∖ s) ∙ sdiff-union_of_subset hs)) ∣₁),
+                (attach (powerset (t ∖ s)))
+                (Embedding.mk
+                (witness₂ a (enc ha) (cons-eq-insert a s _ ∙ sym (cons-eq-insert a s ha)))),
+                rw (ite-eq_left hst)
+                rw (ite-eq_right n)
+                union-subset h (le_trans (mem-powerset.0 hv) (sdiff-subset {t = s})))))
+                λ x hx e. subst (λ c. f a < f c) e (h a x (dec hx)))
+                ∣ (u' ∖ s,
+                ∣ (u' ∖ s, (mem-ssubsets.1 (sdiff-lt-sdiff_right ht hs),
+              (witness₂ a (enc ha) (cons-eq-insert a s _ ∙ sym (cons-eq-insert a s ha)))),
+              (λ hst.
+              CovBy-iff_exists_cons.1
+              let (hs, ht) = mem-Icc.0 k in
+              let (hs, ht) = mem-Ico.0 k in
+              mem-Icc.1 (le-sup_left,
+              mem-image.1 (
+              mem-image.1 (
+              obtain₂ (CovBy-iff_exists_cons.0 hab)
+              rw (← e) (mem-Ico.1 (le-sup_left, sup-lt_of_lt-sdiff_left (mem-ssubsets.0 hv) h)))
+              λ n.
+              λ x hx e. subst (λ c. f a ≤ f c) e (h a x (dec hx)))
+            by_em (El (s ⊆ᵖ t))
+            CovBy-iff_exists_cons.1
+            else ∅)
+            if s ⊆ᵖ t
+            obtain₂ (CovBy-iff_exists_cons.0 hab)
+            then map
+            λ h. (StrictMono.iff_forall_CovBy f).1 λ a b hab.
+            λ h. let (a, b) = mem-filter.0 h in mem-Icc.1 (b, mem-powerset.0 a))
+            λ h. let (a, b) = mem-filter.0 h in mem-Ico.1 (b, mem-ssubsets.0 a))
+            λ h. let (a, b) = mem-filter.0 h in mem-Ioc.1 (b, mem-powerset.0 a))
+            λ h. let (a, b) = mem-filter.0 h in mem-Ioo.1 (b, mem-ssubsets.0 a))
+            λ k. obtain (mem-image.0 k) λ v (hv, e).
+            λ k. obtain (mem-image.0 k) λ v (hv, e). rw (← e) (
+          (λ h s a ha. (StrictMono.iff_forall_CovBy f).0 h s (cons a s ha) (
+          (λ h. let (a, b) = mem-Icc.0 h in mem-filter.1 (mem-powerset.1 b, a),
+          (λ h. let (a, b) = mem-Ico.0 h in mem-filter.1 (mem-ssubsets.1 b, a),
+          (λ h. let (a, b) = mem-Ioc.0 h in mem-filter.1 (mem-powerset.1 b, a),
+          (λ h. let (a, b) = mem-Ioo.0 h in mem-filter.1 (mem-ssubsets.1 b, a),
+          (λ k.
+          (λ k.
+          (λ s t.
+          (λ x s a ha. dec (h.0 x s a ha), λ x. h.1 λ s a ha. dec (x s a ha))
+          Antitone f ↔ ((s : Finset α) (a : α) (ha : a ∉ s) → f (cons a s ha) ≤ f s)
+          Antitone f ↔ ((s : Finset α) (a : α) → a ∉ s → f (insert a s) ≤ f s)
+          ap card (ite-eq_left h {e = mathlib.Base.Notation.∅})
+          let h = Monotone-iff_forall_le-cons ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ in
+          let instance iα = classical_eq {α = α} in
+          Monotone f ↔ ((s : Finset α) (a : α) → a ∉ s → f s ≤ f (insert a s))
+          rw (Iio-eq-ssubsets s, card-erase_of_mem (mem-powerset_self s), card-powerset s)
+          simp cons-eq-insert at (StrictAnti-iff_forall_cons-lt {f = f})
+          simp cons-eq-insert at (StrictMono-iff_forall_lt-cons {f = f})
+          StrictAnti f ↔ ((s : Finset α) (a : α) → a ∉ s → f (insert a s) < f s)
+          StrictMono f ↔ ((s : Finset α) (a : α) (ha : a ∉ s) → f s < f (cons a s ha))
+          StrictMono f ↔ ((s : Finset α) (a : α) → a ∉ s → f s < f (insert a s))
+          {t : Finset α} (h : s ⊆ t) → Icc s t ≡ image (s ∪◌) (powerset (t ∖ s))
+          {t : Finset α} (h : s ⊆ t) → Ico s t ≡ image (s ∪◌) (ssubsets (t ∖ s))
+          λ h. (Monotone.iff_forall_CovBy f).1 λ a b hab.
+          λ s t u.
+          ∙ ap (λ n. 2 ^ n) (card-sdiff_of_subset h)
+          ∙ card-attach
+          ∙ card-map _
+          ∙ card-powerset _
+        (λ h s a ha. (Monotone.iff_forall_CovBy f).0 h s (cons a s ha) (
+        (λ x s a ha. dec (h.0 x s a ha), λ x. h.1 λ s a ha. dec (x s a ha))
+        let h = StrictMono-iff_forall_lt-cons ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ in
+        let instance iα = classical_eq {α = α} in
+        LocallyFiniteOrder.of_icc (Finset α)
+        {f : Finset α → β} where
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : Finset α → β}
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : Finset α → β}
+        → Monotone f ↔ ((s : Finset α) (a : α) (ha : a ∉ s) → f s ≤ f (cons a s ha))
+        → StrictAnti f ↔ ((s : Finset α) (a : α) (ha : a ∉ s) → f (cons a s ha) < f s)
+      -- `s` and `a ∉ s`.
+      -- `s` and `a ∉ s`.
+      -- `s` and `a ∉ s`.
+      -- A function `f` from `Finset α` is antitone if and only if `f (cons a s ha) ≤ f s` for all
+      -- A function `f` from `Finset α` is antitone if and only if `f (insert a s) ≤ f s` for all
+      -- A function `f` from `Finset α` is monotone if and only if `f s ≤ f (insert a s)` for all
+      -- A function `f` from `Finset α` is strictly antitone if and only if `f (insert a s) < f s`
+      -- A function `f` from `Finset α` is strictly monotone if and only if `f s < f (cons a s ha)`
+      -- A function `f` from `Finset α` is strictly monotone if and only if `f s < f (insert a s)`
+      -- Cardinality of a `Finset.Ico` of finsets.
+      -- Cardinality of a `Finset.Iic` of finsets.
+      -- Cardinality of a `Finset.Iio` of finsets.
+      -- Cardinality of a `Finset.Ioc` of finsets.
+      -- Cardinality of a `Finset.Ioo` of finsets.
+      -- Cardinality of a non-empty `Finset.Icc` of finsets.
+      -- for all `s` and `a ∉ s`.
+      -- for all `s` and `a ∉ s`.
+      -- for all `s` and `a ∉ s`.
+      Antitone-iff_forall_cons-le =
+      Antitone-iff_forall_insert-le = simp cons-eq-insert at (Antitone-iff_forall_cons-le {f = f})
+      card, card-attach, card-erase_of_mem, card-map, card-sdiff_of_subset
+      card-Icc-Finset h =
+      card-Ico-eq-card-Icc-sub-one, card-Ioc-eq-card-Icc-sub-one, card-Ioo-eq-card-Icc-sub-two
+      card-Ico-Finset h = rw (card-Ico-eq-card-Icc-sub-one, card-Icc-Finset h)
+      card-Iic-Finset = rw (Iic-eq-powerset s, card-powerset s)
+      card-Iio-Finset =
+      card-Ioc-Finset {t} h = rw (card-Ioc-eq-card-Icc-sub-one s t, card-Icc-Finset h)
+      card-Ioo-Finset {t} h = rw (card-Ioo-eq-card-Icc-sub-two s t, card-Icc-Finset h)
+      card-powerset, mem-powerset, mem-powerset_self, mem-ssubsets, powerset
+      Icc-eq-filter-powerset t = ext λ u.
+      Icc-eq-image-powerset {t} h = ext λ u'.
+      Ico, Iic, Iio, Ioc, Ioo, mem-Icc, mem-Ico, mem-Iic, mem-Iio, mem-Ioc, mem-Ioo
+      Ico-eq-filter-ssubsets t = ext λ u.
+      Ico-eq-image-ssubsets h = ext λ u'.
+      Iic-eq-powerset = ext λ u'. Iff.trans mem-Iic (Iff.symm mem-powerset)
+      Iio-eq-ssubsets = ext λ u'. Iff.trans mem-Iio (Iff.symm mem-ssubsets)
+      Ioc-eq-filter-powerset t = ext λ u.
+      Ioo-eq-filter-ssubsets t = ext λ u.
+      Monotone-iff_forall_le-insert = simp cons-eq-insert at (Monotone-iff_forall_le-cons {f = f})
+      pub Antitone-iff_forall_cons-le :
+      pub Antitone-iff_forall_insert-le :
+      pub card-Icc-Finset : {t : Finset α} (h : s ⊆ t) → ♯ (Icc s t) ≡ 2 ^ (♯ t - ♯ s)
+      pub card-Ico-Finset : {t : Finset α} (h : s ⊆ t) → ♯ (Ico s t) ≡ 2 ^ (♯ t - ♯ s) - 1
+      pub card-Iic-Finset : ♯ (Iic s) ≡ 2 ^ ♯ s
+      pub card-Iio-Finset : ♯ (Iio s) ≡ 2 ^ ♯ s - 1
+      pub card-Ioc-Finset : {t : Finset α} (h : s ⊆ t) → ♯ (Ioc s t) ≡ 2 ^ (♯ t - ♯ s) - 1
+      pub card-Ioo-Finset : {t : Finset α} (h : s ⊆ t) → ♯ (Ioo s t) ≡ 2 ^ (♯ t - ♯ s) - 2
+      pub Icc-eq-filter-powerset : (t : Finset α) → Icc s t ≡ filter (s ⊆ᵖ◌) (powerset t)
+      pub Icc-eq-image-powerset :
+      pub Ico-eq-filter-ssubsets : (t : Finset α) → Ico s t ≡ filter (s ⊆ᵖ◌) (ssubsets t)
+      pub Ico-eq-image-ssubsets :
+      pub Iic-eq-powerset : Iic s ≡ powerset s
+      pub Iio-eq-ssubsets : Iio s ≡ ssubsets s
+      pub Ioc-eq-filter-powerset : (t : Finset α) → Ioc s t ≡ filter (s ⊂ᵖ◌) (powerset t)
+      pub Ioo-eq-filter-ssubsets : (t : Finset α) → Ioo s t ≡ filter (s ⊂ᵖ◌) (ssubsets t)
+      pub Monotone-iff_forall_le-insert :
+      pub StrictAnti-iff_forall_lt-insert :
+      pub StrictMono-iff_forall_lt-cons :
+      pub StrictMono-iff_forall_lt-insert :
+      sdiff-subset, sdiff-subset-sdiff, sdiff-union_of_subset, subset-sdiff
+      StrictAnti-iff_forall_lt-insert =
+      StrictMono-iff_forall_lt-cons =
+      StrictMono-iff_forall_lt-insert =
+      unfolding Antitoneᵖ Monotoneᵖ OrderDual ◌≤ᵖ◌
+      unfolding Icc
+      unfolding ssubsets
+    --
+    -- `LocallyFiniteOrder` instance for `Finset α`.
+    -- A function `f` from `Finset α` is monotone if and only if `f s ≤ f (cons a s ha)` for all `s`
+    -- A function `f` from `Finset α` is strictly antitone if and only if `f (cons a s ha) < f s`
+    -- and `a ∉ s`.
+    -- for all `s` and `a ∉ s`.
+    -- intervals based on `Finset.Icc`.
+    -- We provide a definition for `Finset.Icc s t` with `s t : Finset α`, then define the other
     Antitone, Antitoneᵖ, DecidableEq, Finset, Finset-coded, Finset-decidable_eq,
+    Coded, El, El-coded, El-encodes, El-mere, U-coded, ap, by_em, dec, enc, fun_ext⁻, insert,
     Finset-decidable_le, Finset-decidable_lt, Finset-has_empty_collection, Finset-has_insert,
     Finset-order_bot, Finset-partial_order, Finset-set_like, Finset-set_like-sort,
     GeneralizedBooleanAlgebra-to_generalized_coheyting_algebra, Lattice-to_semilattice_sup,
+    instance abbrev pub locally_finite_order : ⦃dα : DecidableEq α⦄ → LocallyFiniteOrder (Finset α)
+    locally_finite_order =
+    LocallyFiniteOrder, LocallyFiniteOrder-to_locally_finite_order_bot
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : Finset α → β} where
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ ⦃dα : DecidableEq α⦄
+    mod _ ⦃dα : DecidableEq α⦄ (s : Finset α) where
+    mod _ ⦃dα : DecidableEq α⦄ {s : Finset α} where
     Monotone, Monotoneᵖ, OrderDual, OrderDual-preorder, PartialOrder-to_preorder, Preorder,
+    Monotone-iff_forall_le-cons {f} =
+    obtain, obtain₂, subst, sym, witness₂, ×_mere, Π_encodes, Σ_coded, ↔_mp, ↔_mpr, ∅, ⊥_encodes,
     Preorder-to_le, Preorder-to_lt, SetLike-has_membership, StrictAnti, StrictAntiᵖ, StrictMono,
-    StrictMonoᵖ, classical_eq, ite-eq_left, ite-eq_right, le-sup_left, le_trans,
+    pub from mathlib.Data.Finset.Defs.Finset.Subset use refl, trans
+    pub Monotone-iff_forall_le-cons {κ} :
+    pub StrictAnti-iff_forall_cons-lt {κ} :
     sdiff-lt-sdiff_right, sup-lt_of_lt-sdiff_left, sup-sdiff_cancel_right, if◌then◌else◌, ◌⊂ᵖ◌,
+    StrictAnti-iff_forall_cons-lt {β} ⦃oβ⦄ =
+    StrictMonoᵖ, classical_eq, ite-eq_left, ite-eq_right, le-sup_left, le_trans,
+    unfolding OrderDual StrictAntiᵖ StrictMonoᵖ ◌<ᵖ◌
+    ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌↔◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∪◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌
     ◌⊆ᵖ◌, ◌⊆◌, ♯◌
-use std.Logic.Iff
-mod Disjoint where
-  pub from mathlib.Order.BooleanAlgebra.Basic.Disjoint use sdiff_self_left
-  pub from mathlib.Order.Disjoint.Disjoint use mono_left
-
-pub mod Finset where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
   pub from mathlib.Data.Finset.Attach.Finset use attach, mem-attach
   pub from mathlib.Data.Finset.Basic.Finset use disj_union-eq-union
   pub from mathlib.Data.Finset.Card.Finset use
-      card, card-attach, card-erase_of_mem, card-map, card-sdiff_of_subset
   pub from mathlib.Data.Finset.Defs.Finset use ext
   pub from mathlib.Data.Finset.Disjoint.Finset use disj_union, disj_union_inj_left
   pub from mathlib.Data.Finset.Empty.Finset use not_mem-empty
@@ -63,219 +234,48 @@ pub mod Finset where
   pub from mathlib.Data.Finset.Insert.Finset use cons, cons-eq-insert
   pub from mathlib.Data.Finset.Lattice.Basic.Finset use subset-union_right, union-subset, union_comm
   pub from mathlib.Data.Finset.Powerset.Finset use
-      card-powerset, mem-powerset, mem-powerset_self, mem-ssubsets, powerset
   pub from mathlib.Data.Finset.SDiff.Finset use
-      sdiff-subset, sdiff-subset-sdiff, sdiff-union_of_subset, subset-sdiff
+  pub from mathlib.Order.BooleanAlgebra.Basic.Disjoint use sdiff_self_left
+  pub from mathlib.Order.Disjoint.Disjoint use mono_left
   pub from mathlib.Order.Interval.Finset.Basic.Finset use
-      card-Ico-eq-card-Icc-sub-one, card-Ioc-eq-card-Icc-sub-one, card-Ioo-eq-card-Icc-sub-two
   pub from mathlib.Order.Interval.Finset.Defs.Finset use
-      Ico, Iic, Iio, Ioc, Ioo, mem-Icc, mem-Ico, mem-Iic, mem-Iio, mem-Ioc, mem-Ioo
+  pub mod Subset where
   unfoldable pub from mathlib.Data.Finset.Powerset.Finset use ssubsets
   unfoldable pub from mathlib.Order.Interval.Finset.Defs.Finset use Icc
-
-  pub mod Subset where
-    pub from mathlib.Data.Finset.Defs.Finset.Subset use refl, trans
-
-pub mod Finset where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- `LocallyFiniteOrder` instance for `Finset α`.
-    --
-    -- We provide a definition for `Finset.Icc s t` with `s t : Finset α`, then define the other
-    -- intervals based on `Finset.Icc`.
-    instance abbrev pub locally_finite_order : ⦃dα : DecidableEq α⦄ → LocallyFiniteOrder (Finset α)
-    locally_finite_order =
-        LocallyFiniteOrder.of_icc (Finset α)
-          (λ s t.
-            if s ⊆ᵖ t
-            then map
-                (Embedding.mk
-                  (λ u.
-                    disj_union u.0 s (
-                      Disjoint.mono_left (↔_mp mem-powerset u.1)
-                        (Disjoint.sdiff_self_left {y = t})))
-                  (Injective.fold λ _ _ h. ↔_mpr Subtype.ext_iff ((disj_union_inj_left _ _).0 h)))
-                (attach (powerset (t ∖ s)))
-            else ∅)
-          λ s t u.
-            by_em (El (s ⊆ᵖ t))
-              (λ hst.
-                rw (ite-eq_left hst)
-                  (λ h. obtain (mem-map.0 h) λ a p.
-                      let q : a.0 ∪ s ≡ u =
-                        sym (fun_ext⁻ (Embedding.coe_fn-mk _ _) a ∙ disj_union-eq-union _ _ _)
-                        ∙ p.1 in
-                      rw (← q) (subset-union_right {s₁ = a.0},
-                        union-subset (Subset.trans (mem-powerset.0 a.1) (sdiff-subset {t = s}))
-                          hst),
-                    λ (hsu, hut). mem-map.1 (
-                      ∣ ((u ∖ s, mem-powerset.1 (sdiff-subset-sdiff hut (Subset.refl s))),
-                        (mem-attach _ _,
-                        fun_ext⁻ (Embedding.coe_fn-mk _ _) _
-                          ∙ disj_union-eq-union _ _ _
-                          ∙ sdiff-union_of_subset hsu)) ∣₁)))
-              λ n.
-                rw (ite-eq_right n)
-                  (λ h. absurd (not_mem-empty u h), λ (hsu, hut). absurd (n (Subset.trans hsu hut)))
-
-    mod _ ⦃dα : DecidableEq α⦄ (s : Finset α) where
-      pub Icc-eq-filter-powerset : (t : Finset α) → Icc s t ≡ filter (s ⊆ᵖ◌) (powerset t)
-      Icc-eq-filter-powerset t = ext λ u.
-          (λ h. let (a, b) = mem-Icc.0 h in mem-filter.1 (mem-powerset.1 b, a),
-            λ h. let (a, b) = mem-filter.0 h in mem-Icc.1 (b, mem-powerset.0 a))
-
-      pub Ico-eq-filter-ssubsets : (t : Finset α) → Ico s t ≡ filter (s ⊆ᵖ◌) (ssubsets t)
-      Ico-eq-filter-ssubsets t = ext λ u.
-          (λ h. let (a, b) = mem-Ico.0 h in mem-filter.1 (mem-ssubsets.1 b, a),
-            λ h. let (a, b) = mem-filter.0 h in mem-Ico.1 (b, mem-ssubsets.0 a))
-
-      pub Ioc-eq-filter-powerset : (t : Finset α) → Ioc s t ≡ filter (s ⊂ᵖ◌) (powerset t)
-      Ioc-eq-filter-powerset t = ext λ u.
-          (λ h. let (a, b) = mem-Ioc.0 h in mem-filter.1 (mem-powerset.1 b, a),
-            λ h. let (a, b) = mem-filter.0 h in mem-Ioc.1 (b, mem-powerset.0 a))
-
-      pub Ioo-eq-filter-ssubsets : (t : Finset α) → Ioo s t ≡ filter (s ⊂ᵖ◌) (ssubsets t)
-      Ioo-eq-filter-ssubsets t = ext λ u.
-          (λ h. let (a, b) = mem-Ioo.0 h in mem-filter.1 (mem-ssubsets.1 b, a),
-            λ h. let (a, b) = mem-filter.0 h in mem-Ioo.1 (b, mem-ssubsets.0 a))
-
-      pub Iic-eq-powerset : Iic s ≡ powerset s
-      Iic-eq-powerset = ext λ u'. Iff.trans mem-Iic (Iff.symm mem-powerset)
-
-      pub Iio-eq-ssubsets : Iio s ≡ ssubsets s
-      Iio-eq-ssubsets = ext λ u'. Iff.trans mem-Iio (Iff.symm mem-ssubsets)
-
-    mod _ ⦃dα : DecidableEq α⦄ {s : Finset α} where
-      pub Icc-eq-image-powerset :
-          {t : Finset α} (h : s ⊆ t) → Icc s t ≡ image (s ∪◌) (powerset (t ∖ s))
-      Icc-eq-image-powerset {t} h = ext λ u'.
-          (λ k.
-              let (hs, ht) = mem-Icc.0 k in
-              mem-image.1 (
-                ∣ (u' ∖ s,
-                  (mem-powerset.1 (
-                    subset-sdiff.1
-                      (le_trans (sdiff-subset {t = s}) ht, Disjoint.sdiff_self_left {x = s})),
-                  union_comm s (u' ∖ s) ∙ sdiff-union_of_subset hs)) ∣₁),
-            λ k. obtain (mem-image.0 k) λ v (hv, e). rw (← e) (
-              mem-Icc.1 (le-sup_left,
-                union-subset h (le_trans (mem-powerset.0 hv) (sdiff-subset {t = s})))))
-
-      pub Ico-eq-image-ssubsets :
-          {t : Finset α} (h : s ⊆ t) → Ico s t ≡ image (s ∪◌) (ssubsets (t ∖ s))
-      Ico-eq-image-ssubsets h = ext λ u'.
-          (λ k.
-              let (hs, ht) = mem-Ico.0 k in
-              mem-image.1 (
-                ∣ (u' ∖ s, (mem-ssubsets.1 (sdiff-lt-sdiff_right ht hs),
-                  sup-sdiff_cancel_right hs)) ∣₁),
-            λ k. obtain (mem-image.0 k) λ v (hv, e).
-              rw (← e) (mem-Ico.1 (le-sup_left, sup-lt_of_lt-sdiff_left (mem-ssubsets.0 hv) h)))
-
-      -- Cardinality of a non-empty `Finset.Icc` of finsets.
-      pub card-Icc-Finset : {t : Finset α} (h : s ⊆ t) → ♯ (Icc s t) ≡ 2 ^ (♯ t - ♯ s)
-      unfolding Icc
-      card-Icc-Finset h =
-          ap card (ite-eq_left h {e = mathlib.Base.Notation.∅})
-          ∙ card-map _
-          ∙ card-attach
-          ∙ card-powerset _
-          ∙ ap (λ n. 2 ^ n) (card-sdiff_of_subset h)
-
-      -- Cardinality of a `Finset.Ico` of finsets.
-      pub card-Ico-Finset : {t : Finset α} (h : s ⊆ t) → ♯ (Ico s t) ≡ 2 ^ (♯ t - ♯ s) - 1
-      card-Ico-Finset h = rw (card-Ico-eq-card-Icc-sub-one, card-Icc-Finset h)
-
-      -- Cardinality of a `Finset.Ioc` of finsets.
-      pub card-Ioc-Finset : {t : Finset α} (h : s ⊆ t) → ♯ (Ioc s t) ≡ 2 ^ (♯ t - ♯ s) - 1
-      card-Ioc-Finset {t} h = rw (card-Ioc-eq-card-Icc-sub-one s t, card-Icc-Finset h)
-
-      -- Cardinality of a `Finset.Ioo` of finsets.
-      pub card-Ioo-Finset : {t : Finset α} (h : s ⊆ t) → ♯ (Ioo s t) ≡ 2 ^ (♯ t - ♯ s) - 2
-      card-Ioo-Finset {t} h = rw (card-Ioo-eq-card-Icc-sub-two s t, card-Icc-Finset h)
-
-      -- Cardinality of a `Finset.Iic` of finsets.
-      pub card-Iic-Finset : ♯ (Iic s) ≡ 2 ^ ♯ s
-      card-Iic-Finset = rw (Iic-eq-powerset s, card-powerset s)
-
-      -- Cardinality of a `Finset.Iio` of finsets.
-      pub card-Iio-Finset : ♯ (Iio s) ≡ 2 ^ ♯ s - 1
-      unfolding ssubsets
-      card-Iio-Finset =
-          rw (Iio-eq-ssubsets s, card-erase_of_mem (mem-powerset_self s), card-powerset s)
-
-    -- A function `f` from `Finset α` is monotone if and only if `f s ≤ f (cons a s ha)` for all `s`
-    -- and `a ∉ s`.
-    pub Monotone-iff_forall_le-cons {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : Finset α → β}
-        → Monotone f ↔ ((s : Finset α) (a : α) (ha : a ∉ s) → f s ≤ f (cons a s ha))
-    Monotone-iff_forall_le-cons {f} =
-        let instance iα = classical_eq {α = α} in
-        (λ h s a ha. (Monotone.iff_forall_CovBy f).0 h s (cons a s ha) (
-            CovBy-iff_exists_cons.1
-              (witness₂ a (enc ha) (cons-eq-insert a s _ ∙ sym (cons-eq-insert a s ha)))),
-          λ h. (Monotone.iff_forall_CovBy f).1 λ a b hab.
-            obtain₂ (CovBy-iff_exists_cons.0 hab)
-              λ x hx e. subst (λ c. f a ≤ f c) e (h a x (dec hx)))
-
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : Finset α → β} where
-      -- A function `f` from `Finset α` is antitone if and only if `f (cons a s ha) ≤ f s` for all
-      -- `s` and `a ∉ s`.
-      pub Antitone-iff_forall_cons-le :
-          Antitone f ↔ ((s : Finset α) (a : α) (ha : a ∉ s) → f (cons a s ha) ≤ f s)
-      unfolding Antitoneᵖ Monotoneᵖ OrderDual ◌≤ᵖ◌
-      Antitone-iff_forall_cons-le =
-          let h = Monotone-iff_forall_le-cons ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ in
-          (λ x s a ha. dec (h.0 x s a ha), λ x. h.1 λ s a ha. dec (x s a ha))
-
-      -- A function `f` from `Finset α` is strictly monotone if and only if `f s < f (cons a s ha)`
-      -- for all `s` and `a ∉ s`.
-      pub StrictMono-iff_forall_lt-cons :
-          StrictMono f ↔ ((s : Finset α) (a : α) (ha : a ∉ s) → f s < f (cons a s ha))
-      StrictMono-iff_forall_lt-cons =
-          let instance iα = classical_eq {α = α} in
-          (λ h s a ha. (StrictMono.iff_forall_CovBy f).0 h s (cons a s ha) (
-              CovBy-iff_exists_cons.1
-                (witness₂ a (enc ha) (cons-eq-insert a s _ ∙ sym (cons-eq-insert a s ha)))),
-            λ h. (StrictMono.iff_forall_CovBy f).1 λ a b hab.
-              obtain₂ (CovBy-iff_exists_cons.0 hab)
-                λ x hx e. subst (λ c. f a < f c) e (h a x (dec hx)))
-
-    -- A function `f` from `Finset α` is strictly antitone if and only if `f (cons a s ha) < f s`
-    -- for all `s` and `a ∉ s`.
-    pub StrictAnti-iff_forall_cons-lt {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ {f : Finset α → β}
-        → StrictAnti f ↔ ((s : Finset α) (a : α) (ha : a ∉ s) → f (cons a s ha) < f s)
-    unfolding OrderDual StrictAntiᵖ StrictMonoᵖ ◌<ᵖ◌
-    StrictAnti-iff_forall_cons-lt {β} ⦃oβ⦄ =
-        let h = StrictMono-iff_forall_lt-cons ⦃oβ = OrderDual.preorder β ⦃oα = oβ⦄⦄ in
-        (λ x s a ha. dec (h.0 x s a ha), λ x. h.1 λ s a ha. dec (x s a ha))
-
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ ⦃oβ : Preorder β⦄ ⦃dα : DecidableEq α⦄
-        {f : Finset α → β} where
-      -- A function `f` from `Finset α` is monotone if and only if `f s ≤ f (insert a s)` for all
-      -- `s` and `a ∉ s`.
-      pub Monotone-iff_forall_le-insert :
-          Monotone f ↔ ((s : Finset α) (a : α) → a ∉ s → f s ≤ f (insert a s))
-      Monotone-iff_forall_le-insert = simp cons-eq-insert at (Monotone-iff_forall_le-cons {f = f})
-
-      -- A function `f` from `Finset α` is antitone if and only if `f (insert a s) ≤ f s` for all
-      -- `s` and `a ∉ s`.
-      pub Antitone-iff_forall_insert-le :
-          Antitone f ↔ ((s : Finset α) (a : α) → a ∉ s → f (insert a s) ≤ f s)
-      Antitone-iff_forall_insert-le = simp cons-eq-insert at (Antitone-iff_forall_cons-le {f = f})
-
-      -- A function `f` from `Finset α` is strictly monotone if and only if `f s < f (insert a s)`
-      -- for all `s` and `a ∉ s`.
-      pub StrictMono-iff_forall_lt-insert :
-          StrictMono f ↔ ((s : Finset α) (a : α) → a ∉ s → f s < f (insert a s))
-      StrictMono-iff_forall_lt-insert =
-          simp cons-eq-insert at (StrictMono-iff_forall_lt-cons {f = f})
-
-      -- A function `f` from `Finset α` is strictly antitone if and only if `f (insert a s) < f s`
-      -- for all `s` and `a ∉ s`.
-      pub StrictAnti-iff_forall_lt-insert :
-          StrictAnti f ↔ ((s : Finset α) (a : α) → a ∉ s → f (insert a s) < f s)
-      StrictAnti-iff_forall_lt-insert =
-          simp cons-eq-insert at (StrictAnti-iff_forall_cons-lt {f = f})
-
+--
+--
+--
+--
+-- # Intervals of finsets as finsets
+-- and
+-- Authors: Yaël Dillies, Yury Kudryashov
+-- cardinality of finite intervals of finsets.
+-- Copyright (c) 2021 Yaël Dillies. All rights reserved.
+-- Finset.Icc {0, 1, 2} {0, 1, 3} = {}.
+-- Finset.Icc {0, 1} {0, 1, 2, 3} = {{0, 1}, {0, 1, 2}, {0, 1, 3}, {0, 1, 2, 3}}
+-- If `s t : Finset α`, then `Finset.Icc s t` is the finset of finsets which include `s` and are
+-- In addition, this file gives characterizations of monotone and strictly monotone functions
+-- included in `t`. For example,
+-- Modified by Anthropic, 2026-12-13
+-- out of `Finset α` in terms of `Finset.has_insert`
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file provides the `LocallyFiniteOrder` instance for `Finset α` and calculates the
+from mathlib.Data.Finset.Defs use Finset-has_ssubset_sign, Finset-has_subset_sign
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_union, Finset-lattice
+from mathlib.Data.Finset.SDiff use Finset-generalized_boolean_algebra, Finset-has_sdiff
+from mathlib.Order.Interval.Finset.Defs use
+from mathlib.Prelude.Algebra use Monoid-to_npow, NPow-to_pow, Nat-has_sub, Nat-monoid
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+mod Disjoint where
 pub from Finset use locally_finite_order as Finset-locally_finite_order
+pub mod Finset where
+pub mod Finset where
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Ext.Subtype
+use mathlib.Logic.Embedding.Basic.Embedding
+use mathlib.Order.Interval.Finset.Basic.Monotone
+use mathlib.Order.Interval.Finset.Basic.StrictMono
+use mathlib.Order.Interval.Finset.Defs.LocallyFiniteOrder
+use mathlib.Order.OrderDual.OrderDual
+use std.Logic.Iff

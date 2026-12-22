@@ -1,8 +1,122 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      is_a "ftruncate" call ≡ true
+      is_a "read" call ≡ true
+      → Compared true (history 1 earlier) (history 2 earlier)
+      → get_or call.request.arguments 1 1 ≡ 0
+      → IsBufferSize (get_or call.request.arguments 1 0)
+      → IsExpected earlier call 1
+      → IsExpected earlier call 2
+      → length (history 2 earlier) ≡ 2
+    (descriptor : ℕ) × (first.result ≡ pos descriptor) × (is_a "openat" first ≡ true)
+    (earlier : List Exchange) × (call : Exchange) × Is call
+    (earlier : List Exchange) × (call : Exchange) × Is earlier call × (earlier ++ [ call ] ≡ calls)
+    (index : ℕ) → let calls = history (suc index) log in (stage_of calls ≡ over) ⊎ (calls ≡ [])
+    AllExpected log
+    Copying log × NoneOpen log × (((status ≡ 0) × IsCopied log) ⊎ ((status ≡ 1) × MayGiveUp log))
+    HasEnded log
+    not (eqb from.device to.device && eqb from.inode to.inode) && not (is_directory from)
+    Succeeds "fstat" from × Succeeds "fstat" to
+    × (all_written (history 2 log) ≡ all_read (history 1 log))
+    × (can_copy (status_in from) (status_in to) ≡ answer)
+    × (later : List Exchange) × ((earlier ++ [ call ]) ++ later ≡ calls)
+    × (waiting : List ℕ) × (all_written (history 2 log) ++ waiting ≡ all_read (history 1 log))
+    × EndsWith (history 2 log) (λ _. Succeeds "close")
+    × NoneFailed (history 1 log) (history 2 log)
+    × WasEmptied (history 2 log)
+  closes : (file : ℕ) → is_a "close" call ≡ true → IsExpected earlier call file
+  creates : OpensTarget call → HasOpened (history 1 earlier) → IsExpected earlier call 2
+  empties :
+  inspects_source : is_a "fstat" call ≡ true → IsExpected earlier call 1
+  inspects_target : is_a "fstat" call ≡ true → IsExpected earlier call 2
+  opens : IsOpen source call → IsExpected earlier call 1
+  reads :
+  writes : is_a "write" call ≡ true → WasEmptied (history 2 earlier) → IsExpected earlier call 2
+-- "in" and "out".
+-- ---- At the end
+-- A file's first call is its `openat`.
+-- A file's second call is its `fstat`.
+-- After a failure, a read can give 0 before the source's end.
+-- After every call, what it has written is a prefix of what it has read.
+-- An empty read would pass for the end of the file, and a huge one would fail.
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- File 1 is the source, and file 2 the target.
-
+-- SPDX-License-Identifier: Apache-2.0
+-- The source's last call before its close is a read that gave 0.
+-- This creates it if need be, but doesn't empty it.
+abbrev pub all_read : List Exchange → List ℕ
+abbrev pub all_written : List Exchange → List ℕ
+abbrev pub AllExpected : Log → Type 0
+abbrev pub can_copy : (from to : Status) → Bool
+abbrev pub Compared : (answer : Bool) (from to : List Exchange) → Type 0
+abbrev pub Copying : Log → Type 0
+abbrev pub EndsAtEnd : List Exchange → Type 0
+abbrev pub EndsWith : List Exchange → (Is : (earlier : List Exchange) → Exchange → Type 0) → Type 0
+abbrev pub error_of : Exchange → List ℕ
+abbrev pub errors : (name : String) → List Exchange → List ℕ
+abbrev pub Exits : (status : ℕ) → Log → Type 0
+abbrev pub HasEnded : Log → Type 0
+abbrev pub HasFailed : Log → Type 0
+abbrev pub HasOpened : List Exchange → Type 0
+abbrev pub Includes : List Exchange → (Is : Exchange → Type 0) → Type 0
+abbrev pub is_a : (name : String) → Exchange → Bool
+abbrev pub IsBufferSize : ℕ → Type 0
+abbrev pub IsCopied : Log → Type 0
+abbrev pub IsFailure : Exchange → Type 0
+abbrev pub MayGiveUp : Log → Type 0
+abbrev pub moved : (name : String) (bytes : Exchange → List ℕ) → List Exchange → List ℕ
+abbrev pub NoneFailed : (from to : List Exchange) → Type 0
+abbrev pub NoneOpen : Log → Type 0
+abbrev pub OpensTarget : Exchange → Type 0
+abbrev pub source : List ℕ
+abbrev pub Succeeds : (name : String) → Exchange → Type 0
+abbrev pub target : List ℕ
+abbrev pub WasEmptied : List Exchange → Type 0
+all_read = moved "read" bytes_read
+all_written = moved "write" bytes_written
+AllExpected (then_call earlier file call) = AllExpected earlier × IsExpected earlier call file
+AllExpected no_calls = Unit {0}
+can_copy from to =
+Compared _ _ _ = ⊥
+Compared answer (_ ∷ from ∷ _) (_ ∷ to ∷ _) =
+Copying log =
+EndsAtEnd calls = EndsWith calls λ _ call. (is_a "read" call ≡ true) × (call.result ≡ pos 0)
+EndsWith calls Is =
+error_of call = elim call.result [ pos _ ↦ [] | negsuc error ↦ [ suc error ] ]
+errors name = moved name error_of
+Exits status log =
+from native.Bool use eqb
+from native.List use get_or, length
 from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
 from Prim.Native.String use String
 from Rattle.std.specs.System.Files use over, stage_of
@@ -13,142 +127,28 @@ from RattleDenotation.Platform use Exchange
 from RattleDescriptions.Io.Sessions use Log, history, no_calls, then_call
 from RattleGuarantees.Calls use is_named
 from RattleIntegers.Integer use negsuc, pos
-from native.Bool use eqb
-from native.List use get_or, length
 from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
-
--- "in" and "out".
-abbrev pub source : List ℕ
-source = [ 105, 110, 0 ]
-
-abbrev pub target : List ℕ
-target = [ 111, 117, 116, 0 ]
-
-abbrev pub is_a : (name : String) → Exchange → Bool
+HasEnded log = EndsWith (history 1 log) λ earlier _. EndsAtEnd earlier
+HasFailed log = (file : ℕ) × Includes (history file log) IsFailure
+HasOpened (first ∷ _) =
+HasOpened [] = ⊥
+Includes calls Is =
 is_a name call = is_named name call.request.name
-
-abbrev pub moved : (name : String) (bytes : Exchange → List ℕ) → List Exchange → List ℕ
+IsBufferSize size = 0 < size × size ≤ 4096
+IsCopied log =
+IsFailure call = (error : ℕ) × (call.result ≡ negsuc error)
+MayGiveUp log = HasFailed log ⊎ Compared false (history 1 log) (history 2 log)
 moved _ _ [] = []
 moved name bytes (call ∷ later) = cond (is_a name call) (bytes call) [] ++ moved name bytes later
-
-abbrev pub all_read : List Exchange → List ℕ
-all_read = moved "read" bytes_read
-
-abbrev pub all_written : List Exchange → List ℕ
-all_written = moved "write" bytes_written
-
--- An empty read would pass for the end of the file, and a huge one would fail.
-abbrev pub IsBufferSize : ℕ → Type 0
-IsBufferSize size = 0 < size × size ≤ 4096
-
--- A file's first call is its `openat`.
-abbrev pub HasOpened : List Exchange → Type 0
-HasOpened [] = ⊥
-HasOpened (first ∷ _) =
-    (descriptor : ℕ) × (first.result ≡ pos descriptor) × (is_a "openat" first ≡ true)
-
--- This creates it if need be, but doesn't empty it.
-abbrev pub OpensTarget : Exchange → Type 0
+NoneFailed from to = (errors "read" from ≡ []) × (errors "write" to ≡ [])
+NoneOpen log =
 OpensTarget = IsOpenWith 0x80141 0x1b6 target
-
-abbrev pub Succeeds : (name : String) → Exchange → Type 0
+pub data IsExpected (earlier : Log) (call : Exchange) : (file : ℕ) → Type 0 where
+source = [ 105, 110, 0 ]
 Succeeds name call = (is_a name call ≡ true) × (code : ℕ) × (call.result ≡ pos code)
-
-abbrev pub can_copy : (from to : Status) → Bool
-can_copy from to =
-    not (eqb from.device to.device && eqb from.inode to.inode) && not (is_directory from)
-
--- A file's second call is its `fstat`.
-abbrev pub Compared : (answer : Bool) (from to : List Exchange) → Type 0
-Compared answer (_ ∷ from ∷ _) (_ ∷ to ∷ _) =
-    Succeeds "fstat" from × Succeeds "fstat" to
-    × (can_copy (status_in from) (status_in to) ≡ answer)
-Compared _ _ _ = ⊥
-
-abbrev pub WasEmptied : List Exchange → Type 0
+target = [ 111, 117, 116, 0 ]
 WasEmptied (_ ∷ _ ∷ third ∷ _) = Succeeds "ftruncate" third
 WasEmptied _ = ⊥
-
-pub data IsExpected (earlier : Log) (call : Exchange) : (file : ℕ) → Type 0 where
-  opens : IsOpen source call → IsExpected earlier call 1
-  reads :
-      is_a "read" call ≡ true
-      → IsBufferSize (get_or call.request.arguments 1 0)
-      → IsExpected earlier call 1
-  creates : OpensTarget call → HasOpened (history 1 earlier) → IsExpected earlier call 2
-  inspects_source : is_a "fstat" call ≡ true → IsExpected earlier call 1
-  inspects_target : is_a "fstat" call ≡ true → IsExpected earlier call 2
-  empties :
-      is_a "ftruncate" call ≡ true
-      → get_or call.request.arguments 1 1 ≡ 0
-      → Compared true (history 1 earlier) (history 2 earlier)
-      → length (history 2 earlier) ≡ 2
-      → IsExpected earlier call 2
-  writes : is_a "write" call ≡ true → WasEmptied (history 2 earlier) → IsExpected earlier call 2
-  closes : (file : ℕ) → is_a "close" call ≡ true → IsExpected earlier call file
-
-abbrev pub AllExpected : Log → Type 0
-AllExpected no_calls = Unit {0}
-AllExpected (then_call earlier file call) = AllExpected earlier × IsExpected earlier call file
-
--- After every call, what it has written is a prefix of what it has read.
-abbrev pub Copying : Log → Type 0
-Copying log =
-    AllExpected log
-    × (waiting : List ℕ) × (all_written (history 2 log) ++ waiting ≡ all_read (history 1 log))
-
--- ---- At the end
-
-abbrev pub Includes : List Exchange → (Is : Exchange → Type 0) → Type 0
-Includes calls Is =
-    (earlier : List Exchange) × (call : Exchange) × Is call
-    × (later : List Exchange) × ((earlier ++ [ call ]) ++ later ≡ calls)
-
-abbrev pub EndsWith : List Exchange → (Is : (earlier : List Exchange) → Exchange → Type 0) → Type 0
-EndsWith calls Is =
-    (earlier : List Exchange) × (call : Exchange) × Is earlier call × (earlier ++ [ call ] ≡ calls)
-
-abbrev pub EndsAtEnd : List Exchange → Type 0
-EndsAtEnd calls = EndsWith calls λ _ call. (is_a "read" call ≡ true) × (call.result ≡ pos 0)
-
--- The source's last call before its close is a read that gave 0.
-abbrev pub HasEnded : Log → Type 0
-HasEnded log = EndsWith (history 1 log) λ earlier _. EndsAtEnd earlier
-
-abbrev pub error_of : Exchange → List ℕ
-error_of call = elim call.result [ pos _ ↦ [] | negsuc error ↦ [ suc error ] ]
-
-abbrev pub errors : (name : String) → List Exchange → List ℕ
-errors name = moved name error_of
-
--- After a failure, a read can give 0 before the source's end.
-abbrev pub NoneFailed : (from to : List Exchange) → Type 0
-NoneFailed from to = (errors "read" from ≡ []) × (errors "write" to ≡ [])
-
-abbrev pub IsCopied : Log → Type 0
-IsCopied log =
-    HasEnded log
-    × (all_written (history 2 log) ≡ all_read (history 1 log))
-    × WasEmptied (history 2 log)
-    × EndsWith (history 2 log) (λ _. Succeeds "close")
-    × NoneFailed (history 1 log) (history 2 log)
-
-abbrev pub IsFailure : Exchange → Type 0
-IsFailure call = (error : ℕ) × (call.result ≡ negsuc error)
-
-abbrev pub HasFailed : Log → Type 0
-HasFailed log = (file : ℕ) × Includes (history file log) IsFailure
-
-abbrev pub MayGiveUp : Log → Type 0
-MayGiveUp log = HasFailed log ⊎ Compared false (history 1 log) (history 2 log)
-
-abbrev pub NoneOpen : Log → Type 0
-NoneOpen log =
-    (index : ℕ) → let calls = history (suc index) log in (stage_of calls ≡ over) ⊎ (calls ≡ [])
-
-abbrev pub Exits : (status : ℕ) → Log → Type 0
-Exits status log =
-    Copying log × NoneOpen log × (((status ≡ 0) × IsCopied log) ⊎ ((status ≡ 1) × MayGiveUp log))

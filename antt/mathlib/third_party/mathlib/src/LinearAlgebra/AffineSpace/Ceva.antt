@@ -1,31 +1,380 @@
--- Copyright (c) 2025 Joseph Myers. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joseph Myers
--- Modified by Anthropic, 2026-12-13
---
--- # Ceva's theorem.
---
--- This file proves various versions of Ceva's theorem.
---
--- ## References
---
--- * https://en.wikipedia.org/wiki/Ceva%27s_theorem
 
-from mathlib.Algebra.Field.Basic use Field-is_domain
-use mathlib.Algebra.Ring.Basic.NoZeroDivisors
-from mathlib.Algebra.Torsor.Defs use AddTorsor
-use mathlib.Basic.Logic.Basic.Classical
-use mathlib.Basic.Nontrivial.Defs.Subsingleton
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Data.NeZero use ne_zero_nat_hadd_right
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
-use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
-from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use
-    mem-affine_span-pair_iff_exists_line_map-eq
-from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use AffineSubspace-set_like, affine_span
-from mathlib.LinearAlgebra.AffineSpace.Combination use Finset-add_torsor_forall
-from mathlib.LinearAlgebra.AffineSpace.Independent use AffineIndependent
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                (rw (e1, e3, e5) at (prodre c0 c1 c2 (𝟙 - r0) (𝟙 - r1) (𝟙 - r2)))))
+                            (sm I ri') (hr ∙ sym hri'))
+                            ∙ sym
+                          (indicator-eq_of_affine_combination-eq hp (fs i) (fs I) _ _ (sm i r)
+                          (rw (fe (#' 0) (#' 2) (#' 2) refl) at e2)
+                          (rw (fe (#' 1) (#' 1) (#' 2) refl) at e3)
+                          (rw (fe (#' 1) (#' 2) (#' 0) refl) at e4)
+                          (rw (fe (#' 2) (#' 1) (#' 0) refl) at e5)
+                          (rw (fe (#' 2) (#' 2) (#' 1) refl) at e6))
+                          (sym (rot b d a)
+                          Finset.affine_combination_line_map_weights_apply_left (n12 i) (r i))
+                          Finset.affine_combination_line_map_weights_apply_right (n12 i) (r i))
+                          j
+                          r)
+                          Set.indicator_of_mem ((Set.mem-sdiff j).1 (h, nn)) w''
+                          Set.indicator_of_not_mem (λ m. h ((Set.mem-sdiff j).0 m).0) w''
+                          zero-add (r * w i j)))
+                          ∙ sym (Set.indicator_of_mem h w''))
+                          ∙ sym (Set.indicator_of_not_mem h w'') in
+                        (rw (lm i r j, Pi.single-eq_of_ne {M = λ _. k} hj 𝟙, mul-zero (𝟙 - r),
+                        (Set.indicator ⟦ fs i ⟧ (w i)) j =
+                        (λ h.
+                        (⟦◌⟧ᵃ {V2 = ι → k} (AffineMap.line_map (Pi.single {M = λ _. k} i.0 𝟙) (w i))
+                        alg (rw Fin.sum-univ-three at hw') (rw (fe (#' 0) (#' 1) (#' 1) refl) at e1)
+                        at (hc (i + #' 1)),
+                        at (hc (i + #' 2)))) ∣₁ in
+                        r
+                        Set.indicator_of_mem ((Set.mem-sdiff j).0 h).0))
+                        t.points (Finset.mem-univ _) (Finset.mem-univ _) (r i.0))
+                        λ h.
+                        ≡ Set.indicator (⟦ fs' ⟧ ∖ ｛ i.0 ｝ˢ) w' j))
+                        ≡ Set.indicator (⟦ fs' ⟧ ∖ ｛ i.0 ｝ˢ) w' j))
+                        ≡ Set.indicator ⟦ fs'' ⟧ w'' j =
+                      ((Set.mem-sdiff j).1 (hm, λ h. hj (Set.mem-singleton_iff.0 h))) f,
+                      (Finset.affine_combination-affine_combination_line_map_weights Finset.univ
+                      (Finset.mem-univ _) (r i.0))
+                      (hp' i.0))
+                      (propext (λ _. in_true, λ _. hfs i)))
+                      (rw (Set.indicator_of_mem (m1 i) _, Set.indicator_of_mem (m1 i) _,
+                      (λ h. rw (Set.indicator_of_mem h, Set.indicator_of_mem h,
+                      by_em (j ∈ ⟦ fs'' ⟧)
+                      obtain (key (#' 2)) λ c2 (e5, e6).
+                      rot r0 r1 r2
+                      rw (Set.indicator_of_mem (m2 i) _, Set.indicator_of_mem (m2 i) _,
+                      sd ⟦ fs i ⟧ i.0 j hj (w i)
+                      Set.indicator_of_not_mem (ns ⟦ fs I ⟧ i.0 j hj) W))
+                      Set.insert-sdiff_of_mem ⟦ fs i ⟧ (simp Set.mem-singleton_iff))
+                      sym (rot r2 r0 r1)
+                      λ h. rw (Set.indicator_of_not_mem h, Set.indicator_of_not_mem h)) in
+                      λ m. (Set.mem-compl_iff ｛ i.0 ｝ˢ j).0 m (Set.mem-singleton_iff.1 hj) in
+                      → r * Set.indicator (⟦ fs i ⟧ ∖ ｛ i.0 ｝ˢ) (w i) j
+                      → r * Set.indicator (⟦ fs i ⟧ ∖ ｛ i.0 ｝ˢ) (w i) j
+                      → r * Set.indicator (｛ i.0 ｝ˢ ᶜ) (w i) j ≡ Set.indicator (｛ i.0 ｝ˢ ᶜ) w' j))
+                      → ∃ λ (c : k). c * (𝟙 - r i) ≡ w' (i + #' 1) × c * r i ≡ w' (i + #' 2) =
+                      ∙ fun_ext⁻
+                      ∙ one-mul _) ∣₁))
+                      ∙ rot (𝟙 - r2) (𝟙 - r0) (𝟙 - r1))
+                      ∙ rw (e2, e4, e6)
+                      ∙ sym (rot (𝟙 - r0) (𝟙 - r1) (𝟙 - r2)))
+                      ∙ sym (sd ⟦ fs I ⟧ i.0 j hj W W 𝟙 (one-mul (W j)))
+                      ∙ zc (rotadd d a b ∙ hs) e5 e6 e1 e2 e3 e4 h2
+                      ∙ zc (sym (rotadd a b d) ∙ hs) e3 e4 e5 e6 e1 e2 h1
+                    (by_em (j ∈ ⟦ fs i ⟧ ∖ ｛ i.0 ｝ˢ)
+                    (obtain (key (#' 0)) λ c0 (e1, e2). obtain (key (#' 1)) λ c1 (e3, e4).
+                    (prodre c0 c1 c2 r0 r1 r2
+                    (t.points (i + #' 1))
+                    (t.points (i + #' 1))
+                    (t.points (i + #' 2)) ⟧ᵃ
+                    (t.points (i + #' 2)) ⟧ᵃ
+                    (λ h01. or_elim (mul-eq-zero.0 h01) (zc hs e1 e2 e3 e4 e5 e6) λ h1.
+                    (λ hj. rw (Set.indicator_of_not_mem (ns ⟦ fs i ⟧ i.0 j hj) (w i), mul-zero r,
+                    ap (r *◌) (Set.indicator_of_mem c (w i))
+                    ap (r *◌) (Set.indicator_of_not_mem n (w i))
+                    Finset.affine_combination_line_map_weights (i.0 + #' 1) (i.0 + #' 2) (r i.0)}
+                    Finset.sum-affine_combination_line_map_weights Finset.univ (Finset.mem-univ _)
+                    let c : j ∈ ｛ i.0 ｝ˢ ᶜ = (Set.mem-compl_iff ｛ i.0 ｝ˢ j).1 nn in
+                    let e2 : Set.indicator (⟦ fs'' ⟧ ∖ ｛ i.0 ｝ˢ) w'' j
+                    let n : j ∉ ｛ i.0 ｝ˢ ᶜ =
+                    let nn : j ∉ ｛ i.0 ｝ˢ = λ m. hj (Set.mem-singleton_iff.0 m) in
+                    let u : j ∈ ⟦ Finset.univ {α = ι} ⟧ = rw Finset.coe-univ (Set.mem-univ j) in
+                    rw
+                    Set.indicator_of_mem hm g)
+                    Set.indicator_of_not_mem (simp (SetLike.mem-coe, ↔-false hi, logic) tt) (w i),
+                    zero-add _)
+                    λ _ a. Set.indicator_of_mem (simp SetLike.mem-coe a) (w i))) in
+                    λ h2.
+                    λ hj.
+                    λ i. obtain (h (i, Set.mem-univ i)) λ c hc. ∣ (c,
+                    ∙ e2
+                    ∙ hr j
+                    ∙ mul-zero r
+                    ∙ sym (ap (r *◌) (Set.indicator_of_mem ((Set.mem-sdiff j).1 (u, nn)) (w i)))
+                    ∙ sym (Set.indicator_of_mem c (Set.indicator ⟦ fs'' ⟧ w''))) ∣₁))) ∣₁
+                    ∙ sym (Set.indicator_of_not_mem n (Set.indicator ⟦ fs'' ⟧ w'')))
+                    ≡ Set.indicator (⟦ insert i.0 (fs i) ⟧ ∖ ｛ i.0 ｝ˢ)
+                    ⦃lcmzM₀ = (NoZeroDivisors.to_is_cancel_mul_zero k).to_is_left_cancel_mul_zero⦄ n
+                  (Finset.sum_congr refl
+                  (r i) ｝ˢ)
+                  (r i) ｝ˢ)
+                  (Set.indicator ⟦ fs i ⟧ (w i)) ｝ˢ =
+                  (Set.indicator_of_mem
+                  (Simplex.independent t) Set.univ_nonempty
+                  (λ hj.
+                  (λ i.
+                  by_em (j ≡ i.0)
+                  Finset.sum_congr refl λ _ a. Set.indicator_of_mem (simp SetLike.mem-coe a) (w i)))
+                  hfg)
+                  let key : (i : Fin 3)
+                  mul_left_cancel₀
+                  or_elim (mul-eq-zero.0 hC)
+                  rw (Fin.prod-univ-three r, Fin.prod-univ-three λ i. 𝟙 - r i)
+                  rw (Finset.coe-insert i.0 (fs i),
+                  {p' = p'}
+                  {w = λ i.
+                  λ hj.
+                  λ i.
+                  → ∃ λ (r : k). (j : ι)
+                  → ∃ λ (r : k). (j : ι)
+                  → ∃ λ (r : k). (j : ι)
+                  ∙ ite-eq_left_of_eq-true {α = k} {c = i.0 ∈ᵖ fs i} 𝟙 𝟘
+                (AffineIndependent.exists_affine_combination-eq-smul-eq_of_Fintype
+                (Finset.affine_combination k (fs i) p)
+                (Finset.subset-insert i.0 (fs i)))) in
+                (Finset.sum-pi-single' {M = k} i.0 𝟙 (fs i)
+                (fs i)
+                (hw i)
+                (rw Fin.val-add at (ap (λ z. z.val) (Set.mem-singleton_iff.0 e)))
+                (rw Fin.val-add at (ap (λ z. z.val) (Set.mem-singleton_iff.0 e)))
+                (sym (Finset.mul-sum (fs i) (w i) r))
+                (λ hC.
+                (⟦◌⟧ᵃ {V2 = ι → k} (AffineMap.line_map (Pi.single {M = λ _. k} i.0 𝟙) (w i)) r)
+                (⟦◌⟧ᵃ {V2 = ι → k} (AffineMap.line_map (Pi.single {M = λ _. k} i.0 𝟙) (w i)) r)
+                by_em (j ≡ i.0)
+                Finset.affine_combination-pi_single k (fs i) p (hfs i))
+                let e : Set.indicator (⟦ fs i ⟧ ∖ ｛ i.0 ｝ˢ) (w i) j
+                rw
+                rw (Finset.insert-eq_of_mem hi) (
+                rw (Finset.sum-insert hi,
+                rw e (hr j)) ∣₁))
+                Set.indicator_of_not_mem hm g, mul-zero c)
+                sym (one-mul (𝟙 - r1)) ∙ subst (λ z. z * (𝟙 - r1) ≡ 𝟘) hc1 (e3 ∙ hd) in
+                λ j.
+                λ n.
+                λ w' (hw', (he, h)).
+                ｛ p i.0 ， ⟦ Finset.affine_combination k (insert i.0 (fs i)) p ⟧ᵃ
+                ｛ t.points i ， ⟦ AffineMap.line_map {V1 = V}
+                ｛ t.points i ， ⟦ AffineMap.line_map {V1 = V}
+              (a b c : Fin 3) → (a.val + b.val) % 3 ≡ c.val → a + b ≡ c
+              (i : Fin 3) → i + #' 1 ∈ (｛ i ｝ˢ ᶜ)
+              (i : Fin 3) → i + #' 1 ≢ i + #' 2
+              (i : Fin 3) → i + #' 2 ∈ (｛ i ｝ˢ ᶜ)
+              (λ hi.
+              (λ hm.
+              (← Finset.affine_combination-indicator-subset _ _
+              by_em (c0 * c1 * c2 ≡ 𝟘)
+              hr) ∣₁
+              let ha : a ≡ 𝟙 = rw (hb, hd, add-zero a, add-zero a) at hs in
+              let hb : b ≡ 𝟘 = sym e1 ∙ rw (h0, zero-mul (𝟙 - r0)) in
+              let hc1 : c1 ≡ 𝟙 = split c1 r1 ∙ rw (e4, e3, ha, hd, add-zero 𝟙) in
+              let hc2 : c2 ≡ 𝟙 = split c2 r2 ∙ rw (e6, e5, hb, ha, zero-add 𝟙) in
+              let hd : d ≡ 𝟘 = sym e2 ∙ rw (h0, zero-mul r0) in
+              let hr1 : 𝟙 - r1 ≡ 𝟘 =
+              let hr2 : r2 ≡ 𝟘 = sym (one-mul r2) ∙ subst (λ z. z * r2 ≡ 𝟘) hc2 (e6 ∙ hb) in
+              let instance ii = ne_zero_nat_hadd_right {n = 2} {m = 1} in
+              let instance ii = ne_zero_nat_hadd_right {n = 2} {m = 1} in
+              let instance ii = ne_zero_nat_hadd_right {n = 2} {m = 1} in
+              let instance ii = ne_zero_nat_hadd_right {n = 2} {m = 1} in
+              na i.val (Fin.is_lt i)
+              nb i.val (Fin.is_lt i)
+              obtain
+              rw (hr1, hr2, mul-zero (r0 * r1), mul-zero (𝟙 - r0), zero-mul (𝟙 - 𝟘))
+              × ((i : ↥ s)
+              × ((i : ↥ s)
+              × ((i : ↥ s)
+              λ hi.
+              λ hm. rw (Set.indicator_of_not_mem (λ h. hm ((Set.mem-sdiff j).0 h).0) f,
+              λ i. obtain (hq i) λ r hr. ∣ (r,
+              λ j.
+              λ j.
+              → a + b + d ≡ 𝟙
+              → a + b + d ≡ 𝟙
+              → c0 * (𝟙 - r0) ≡ b
+              → c0 * (𝟙 - r0) ≡ b
+              → c0 * r0 ≡ d
+              → c0 * r0 ≡ d
+              → c0 ≡ 𝟘
+              → c1 * (𝟙 - r1) ≡ d
+              → c1 * (𝟙 - r1) ≡ d
+              → c1 * r1 ≡ a
+              → c1 * r1 ≡ a
+              → c2 * (𝟙 - r2) ≡ a
+              → c2 * (𝟙 - r2) ≡ a
+              → c2 * r2 ≡ b
+              → c2 * r2 ≡ b
+              → r0 * r1 * r2 ≡ (𝟙 - r0) * (𝟙 - r1) * (𝟙 - r2)
+              → r0 * r1 * r2 ≡ (𝟙 - r0) * (𝟙 - r1) * (𝟙 - r2)
+              ∙ hw''p',
+              ≡ (𝟙 - r) * Pi.single {M = λ _. k} i.0 𝟙 j + r * w i j
+              ≡ p'
+              ≡ 𝟙
+              ⟦◌⟧ᵃ {V2 = V}
+              ⟦◌⟧ᵃ {V2 = ι → k} (AffineMap.line_map (Pi.single {M = λ _. k} i' 𝟙) (w I)) ri' in
+              ｛ p i.0 ， ⟦ Finset.affine_combination k {V = V} (fs i) p ⟧ᵃ (w i) ｝ˢ)
+              ｛ p i.0 ， ⟦ Finset.affine_combination k {V = V} (fs i) p ⟧ᵃ (w i) ｝ˢ)
+              ｛ p i.0 ， ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ (w i) ｝ˢ)
+            (Finset.sum-indicator-subset w'' (Finset.subset-univ fs'') ∙ hw'',
+            (sym (Finset.affine_combination-indicator-subset w'' p (Finset.subset-univ fs''))
+            by_em (i.0 ∈ fs i)
+            by_em (j ∈ S)
+            div_self (Finset.prod-ne-zero_iff.1 λ a _. hr0 a))
+            Finset.sum_congr refl (λ j _. lm i r j)
+            fun_ext⁻ (AffineMap.line_map_apply_Module _ (w i) r) j
+            let W =
+            rw (AffineMap.apply_line_map (Finset.affine_combination k (fs i) p),
+            simp
+            witness₂ W (fs I) (sm I ri', (hri',
+            λ hn.
+            λ i. obtain (h.1.1 i) λ r hr. ∣ (r,
+            λ i. obtain (hi i) λ r hr. ∣ (r,
+            ← prod-eq-prod-one-sub_of_mem-line_point_line_map {t = t} hp',
+            → (f g : ι → k) (c : k) → c * f j ≡ g j
+            → (⟦◌⟧ᵃ {V2 = ι → k} (AffineMap.line_map (Pi.single {M = λ _. k} i.0 𝟙) (w i)) r) j
+            → c * Set.indicator (S ∖ ｛ a ｝ˢ) f j ≡ Set.indicator S g j
+            → j ≢ a
+            → p' ∈ affine_span k
+            → p' ∈ affine_span k {V = V}
+            → p' ∈ affine_span k {V = V}
+            → ∃ λ (r : k).
+            → ∑∈
+            ∙ ap₂ (λ x y. (𝟙 - r) * x + r * y)
+            ∙ ap₂ ◌+◌ (sym (Finset.mul-sum (fs i) (Pi.single {M = λ _. k} i.0 𝟙) (𝟙 - r)))
+            ∙ Finset.sum-add_distrib
+            ∙ grind only (Pi.add_apply, Pi.smul_apply, smul-eq-mul)
+            ∙ rw (mul-one (𝟙 - r), mul-one r, sub-add_cancel 𝟙 r)
+          (hp' : (i : Fin 3)
+          (hp' : (i : Fin 3)
+          alg : {a b d c0 c1 c2 r0 r1 r2 : k}
+          alg {a} {b} {d} {c0} {c1} {c2} {r0} {r1} {r2} hs e1 e2 e3 e4 e5 e6 =
+          fe :
+          fe = λ a b c e. Fin.ext (rw Fin.val-add e)
+          let I : ↥ s = (i', hi') in
+          let instance ii = ne_zero_nat_hadd_right {n = 2} {m = 1} in
+          m1 :
+          m1 = λ i. (Set.mem-compl_iff _ _).1 λ e.
+          m2 :
+          m2 = λ i. (Set.mem-compl_iff _ _).1 λ e.
+          n12 :
+          n12 = λ i e. nc i.val (Fin.is_lt i) (rw (Fin.val-add, Fin.val-add) at (ap (λ z. z.val) e))
+          na : (x : ℕ) → x < 3 → (x + 1 % 3) % 3 ≡ x → ⊥
+          na x hx e = omega nat_arith
+          nb : (x : ℕ) → x < 3 → (x + 2 % 3) % 3 ≡ x → ⊥
+          nb x hx e = omega nat_arith
+          nc : (x : ℕ) → x < 3 → (x + 1 % 3) % 3 ≡ (x + 2 % 3) % 3 → ⊥
+          nc x hx e = omega nat_arith
+          obtain (hq I) λ ri' hri'.
+          or_elim (Subsingleton.or-Nontrivial k) (λ hs. out_eq (hs.all_eq' _ _))
+          prodre : (c0 c1 c2 x y z : k) → c0 * c1 * c2 * (x * y * z) ≡ c0 * x * (c1 * y) * (c2 * z)
+          prodre c0 c1 c2 x y z = by_ring (reify terms) tt
+          rot : (x y z : k) → x * y * z ≡ y * z * x
+          rot x y z = by_ring (reify terms) tt
+          rotadd : (x y z : k) → x + y + z ≡ y + z + x
+          rotadd x y z = by_ring (reify terms) tt
+          rw (Finset.prod-div_distrib r λ i. 𝟙 - r i,
+          split : (c x : k) → c ≡ c * x + c * (𝟙 - x)
+          split c x = by_ring (reify terms) tt
+          witness₂ w' fs' (h.0, (h.1.0,
+          zc : {a b d c0 c1 c2 r0 r1 r2 : k}
+          zc {a} {b} {d} {c1 = c1} {c2 = c2} {r0 = r0} {r1 = r1} {r2 = r2} hs e1 e2 e3 e4 e5 e6 h0 =
+          {t : Triangle k V P} {r : Fin 3 → k} (hr0 : (i : Fin 3) → r i ≢ 𝟘) {p' : P}
+          × (⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w' ≡ p'
+          × (⟦ Finset.affine_combination k {V = V} fs' p ⟧ᵃ w' ≡ p'
+          × (⟦ Finset.affine_combination k {V = V} fs' p ⟧ᵃ w' ≡ p'
+          λ i. rw (← hw i) (
+          λ i. via (hp' i) (
+          → p' ∈ affine_span k {V = V}
+          → p' ∈ affine_span k {V = V}
+          → p' ∈ affine_span k {V = V}
+          → ∏ (λ (i : Fin 3). r i / (𝟙 - r i)) ≡ 𝟙
+          → ∏ r ≡ ∏ λ (i : Fin 3). 𝟙 - r i
+          ∑ w' ≡ 𝟙
+          ∑∈ fs' w' ≡ 𝟙
+          ∑∈ fs' w' ≡ 𝟙
+          ∣ (Set.indicator ⟦ fs'' ⟧ w'',
+          ⦃atVP : AddTorsor V P⦄ {t : Triangle k V P} {r : Fin 3 → k} {p' : P}
+          ⦃fk : Field k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄
+          ⦃rk : CommRing k⦄ ⦃nzdk : NoZeroDivisors k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
+        (hp' : (i : ↥ s)
+        (hp' : (i : ↥ s)
+        (hp' : (i : ↥ s)
+        (hs : Set.Nonempty s) {w : ↥ s → ι → k} (hw : (i : ↥ s) → ∑ (w i) ≡ 𝟙) {p' : P}
+        (hw : (i : ↥ s) → ∑∈ (fs i) (w i) ≡ 𝟙) {p' : P}
+        hq : ⦃dι : DecidableEq ι⦄ (i : ↥ s)
+        hq i = obtain (mem-affine_span-pair_iff_exists_line_map-eq.0 (hp' i)) λ r hr. ∣ (r,
+        let hfsx : (a : ↥ s) → a.0 ∈ insert a.0 (fs a) = λ _. simp (Finset.mem-insert, logic) tt in
+        let hp'x : (i : ↥ s)
+        let hwx : (i : ↥ s) → ∑∈ (insert i.0 (fs i)) (λ x. Set.indicator ⟦ fs i ⟧ (w i) x) ≡ 𝟙 =
+        let instance dι = Classical.dec_eq ι in
+        let instance iι = classical_eq {α = ι} in
+        lm : ⦃dι : DecidableEq ι⦄ (i : ↥ s) (r : k) (j : ι)
+        lm i r j =
+        ns : (S : Set ι) (a j : ι) → j ≡ a → j ∉ S ∖ ｛ a ｝ˢ
+        ns S a j h hm = ((Set.mem-sdiff j).0 hm).1 (Set.mem-singleton_iff.1 h)
+        obtain (Set.Nonempty.unfold hs) λ i' hi'.
+        obtain₂ (exists_affine_combination-eq-smul-eq hp hs hw hp') λ w'' fs'' (hw'', (hw''p', hi)).
+        obtain₂ (exists_affine_combination-eq-smul-eq_aux hp hs hfsx hwx hp'x) λ w' fs' h.
+        sd : (S : Set ι) (a j : ι)
+        sd S a j hj f g c hfg =
+        sm : ⦃dι : DecidableEq ι⦄ (i : ↥ s) (r : k)
+        sm i r =
+        where
+        {fs : ↥ s → Finset ι} (hfs : (i : ↥ s) → i.0 ∈ fs i) {w : ↥ s → ι → k}
+        {fs : ↥ s → Finset ι} {w : ↥ s → ι → k} (hw : (i : ↥ s) → ∑∈ (fs i) (w i) ≡ 𝟙) {p' : P}
+        {p : ι → P} (hp : AffineIndependent k V p) {s : Set ι} (hs : Set.Nonempty s)
+        {p : ι → P} (hp : AffineIndependent k V p) {s : Set ι} (hs : Set.Nonempty s)
+        → ∃ λ (w' : ι → k).
+        → ∃₂ λ (w' : ι → k) (fs' : Finset ι).
+        → ∃₂ λ (w' : ι → k) (fs' : Finset ι).
+        ⦃cP : Coded P⦄ where
+        ⦃ftι : Fintype ι⦄ {p : ι → P} (hp : AffineIndependent k V p) {s : Set ι}
+      -- **Ceva's theorem** for a triangle, expressed in terms of multiplying weights.
+      -- **Ceva's theorem** for a triangle, expressed using division.
+      affine_combination, affine_combination-affine_combination_line_map_weights,
+      affine_combination-indicator-subset, affine_combination-pi_single,
+      affine_combination_line_map_weights, affine_combination_line_map_weights_apply_left,
+      affine_combination_line_map_weights_apply_right, sum-affine_combination_line_map_weights
+      coe-insert, insert-eq_of_mem, mem-insert, subset-insert
+      indicator, indicator_of_mem, indicator_of_not_mem
+      indicator-eq_of_affine_combination-eq
+      prod-div-one-sub-eq-one_of_mem-line_point_line_map {t} {r} hr0 hp' =
+      prod-eq-prod-one-sub_of_mem-line_point_line_map {t} {r} {p'} hp' =
+      pub prod-div-one-sub-eq-one_of_mem-line_point_line_map :
+      pub prod-eq-prod-one-sub_of_mem-line_point_line_map :
+      sum-add_distrib, sum-insert, sum_congr
+      where
+      ⦃cP : Coded P⦄ {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄
+      ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄ where
+    #', Coded, El-encodes, El-mere, Fin, U-coded, ap, ap₂, by_em, fun_ext⁻, in_true, insert, logic,
+    -- A version of **Ceva's theorem** for a finite indexed affinely independent family of points:
+    -- A version of **Ceva's theorem** for an arbitrary indexed affinely independent family of
+    -- and suppose they concur at `p'`; then `p'` is an affine combination of the points with
+    -- Auxiliary lemma for `AffineIndependent.exists_affine_combination-eq-smul-eq`.
+    -- consider some lines, each through one of the points and an affine combination of the points,
+    -- points, and suppose they concur at `p'`; then `p'` is an affine combination of the points
+    -- points: consider some lines, each through one of the points and an affine combination of the
+    -- weights proportional to those in the respective affine combinations.
+    -- with weights proportional to those in the respective affine combinations.
+    add-zero, distrib_of_semiring, div_self, mul-eq-zero, mul-one, mul-zero, mul_left_cancel₀,
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommMonoid-to_add_monoid, AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one,
     AddMonoid-to_add_semigroup, AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one,
@@ -33,450 +382,101 @@ from mathlib.Prelude.Algebra use
     CommGroupWithZero-to_comm_monoid_with_zero, CommGroupWithZero-to_division_comm_monoid,
     CommMonoid-to_monoid, CommRing, CommRing-to_comm_monoid, CommRing-to_comm_semiring,
     CommRing-to_ring, CommSemiring-to_semiring, Distrib-to_mul, DivInvMonoid-to_div,
+    DecidableEq, Fin-coded, Fin-decidable_eq, Fin-fintype, Finset, Finset-coded,
     DivisionCommMonoid-to_comm_monoid, DivisionRing-to_div_inv_monoid, DivisionRing-to_nontrivial,
     DivisionRing-to_ring, DivisionSemiring-to_group_with_zero, Field, Field-to_comm_ring,
+    exists_affine_combination-eq-smul-eq {p} hp {s} hs {fs} {w} hw {p'} hp' =
+    exists_affine_combination-eq-smul-eq_aux :
+    exists_affine_combination-eq-smul-eq_aux {p} hp {s} hs {fs} hfs {w} hw {p'} hp' =
+    exists_affine_combination-eq-smul-eq_of_Fintype {p} hp hs {w} hw hp' =
     Field-to_division_ring, Field-to_semifield, Fin-has_add, Fin-has_of_nat, Fin-inhabited,
+    Finset-decidable_mem, Finset-has_insert, Finset-set_like, Finset-set_like-coe, Fintype,
     IsDomain-to_no_zero_divisors, Module, Module-to_distrib_mul_action, Monoid-to_mul_one_class,
+    mem-affine_span-pair_iff_exists_line_map-eq
+    mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
+    mul_zero_class_of_semiring, one-mul, smul-eq-mul, sub-add_cancel, zero-add, zero-mul, ∑∈, ∏◌, ∑◌
     MulOne-to_mul, MulOneClass-to_mul_one, MulZeroClass-to_zero, Nat-has_add, Nat-has_lt,
+    Nat-has_mod, Set, Set-Elem-sort, Set-has_compl, Set-has_membership, Set-has_sdiff,
     Nat-ne_zero_succ, NoZeroDivisors, NonAssocRing-to_non_unital_non_assoc_ring,
     NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring,
     NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalNonAssocSemiring-to_distrib,
+    obtain, obtain₂, or_elim, out_eq, propext, refl, subst, sym, via, witness₂, Π_coded, Π_encodes,
     Pi-Function-has_module, Pi-add_comm_group, Ring, Ring-to_add_comm_group,
+    pub exists_affine_combination-eq-smul-eq :
+    pub exists_affine_combination-eq-smul-eq_of_Fintype :
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+    pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine.Simplex use independent
     Ring-to_add_group_with_one, Ring-to_non_assoc_ring, Ring-to_semiring,
     Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
     Semiring-to_module, Semiring-to_monoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    add-zero, distrib_of_semiring, div_self, mul-eq-zero, mul-one, mul-zero, mul_left_cancel₀,
-    mul_zero_class_of_semiring, one-mul, smul-eq-mul, sub-add_cancel, zero-add, zero-mul, ∑∈, ∏◌, ∑◌
-from mathlib.Prelude.Base use
-    #', Coded, El-encodes, El-mere, Fin, U-coded, ap, ap₂, by_em, fun_ext⁻, in_true, insert, logic,
-    obtain, obtain₂, or_elim, out_eq, propext, refl, subst, sym, via, witness₂, Π_coded, Π_encodes,
+    SetLike-has_membership, classical_eq, ite-eq_left_of_eq-true, nonempty_of_inhabited, ◌ᶜ,
     ℕ, ↔-false, ∃, ∃₂, ∥∥₁_mere, ≡_encodes, ≡_mere, 𝟘, 𝟙, -◌, ↥◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
     ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, Fin-coded, Fin-decidable_eq, Fin-fintype, Finset, Finset-coded,
-    Finset-decidable_mem, Finset-has_insert, Finset-set_like, Finset-set_like-coe, Fintype,
-    Nat-has_mod, Set, Set-Elem-sort, Set-has_compl, Set-has_membership, Set-has_sdiff,
-    SetLike-has_membership, classical_eq, ite-eq_left_of_eq-true, nonempty_of_inhabited, ◌ᶜ,
     ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.Solve.Omega use nat_arith
-from mathlib.SolverAdapter.Plain use by_default
-from mathlib.SolverAdapter.Reading use terms
-from mathlib.SolverAdapter.Ring use by_ring
-from std.Logic use ◌≢◌
-
-pub mod Affine where
-  pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine use Triangle
-
-  pub mod Simplex where
-    pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine.Simplex use independent
-
-pub mod AffineIndependent where
-  pub from mathlib.LinearAlgebra.AffineSpace.Independent.AffineIndependent use
-      indicator-eq_of_affine_combination-eq
-
-mod Fin where
+  mod _ {ℓ κ μ ν} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
   pub from mathlib.Algebra.Arithmetic.FinLemmas use ext, val-add
   pub from mathlib.Algebra.Arithmetic.FinPrelude use is_lt
   pub from mathlib.Algebra.BigOperators.Fin.Fin use prod-univ-three, sum-univ-three
-
-mod Finset where
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use
-      sum-add_distrib, sum-insert, sum_congr
   pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-div_distrib
   pub from mathlib.Algebra.BigOperators.Group.Finset.Indicator.Finset use sum-indicator-subset
   pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use sum-pi-single'
   pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-ne-zero_iff
   pub from mathlib.Algebra.BigOperators.Ring.Finset.Finset use mul-sum
-  pub from mathlib.Data.Finset.Insert.Finset use
-      coe-insert, insert-eq_of_mem, mem-insert, subset-insert
-  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, mem-univ, subset-univ, univ
-  pub from mathlib.LinearAlgebra.AffineSpace.Combination.Finset use
-      affine_combination, affine_combination-affine_combination_line_map_weights,
-      affine_combination-indicator-subset, affine_combination-pi_single,
-      affine_combination_line_map_weights, affine_combination_line_map_weights_apply_left,
-      affine_combination_line_map_weights_apply_right, sum-affine_combination_line_map_weights
-
-mod Pi where
+  pub from mathlib.Algebra.Notation.Indicator.Set use
   pub from mathlib.Algebra.Notation.Pi.Basic.Pi use single, single-eq_of_ne
   pub from mathlib.Algebra.Notation.Pi.Defs.Pi use add_apply, smul_apply
-
-mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use
-      indicator, indicator_of_mem, indicator_of_not_mem
+  pub from mathlib.Data.Finset.Insert.Finset use
+  pub from mathlib.Data.Fintype.Defs.Finset use coe-univ, mem-univ, subset-univ, univ
   pub from mathlib.Data.Set.Basic.Set use univ_nonempty
   pub from mathlib.Data.Set.Defs.Set use Nonempty
   pub from mathlib.Data.Set.Insert.Set use mem-singleton_iff
   pub from mathlib.Data.Set.Operations.Set use mem-compl_iff, mem-sdiff, mem-univ
+  pub from mathlib.LinearAlgebra.AffineSpace.Combination.Finset use
+  pub from mathlib.LinearAlgebra.AffineSpace.Independent.AffineIndependent use
+  pub from mathlib.LinearAlgebra.AffineSpace.Simplex.Basic.Affine use Triangle
   pub from mathlib.Order.BooleanAlgebra.Set.Set use insert-sdiff_of_mem
-
   pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-
-pub mod AffineIndependent where
-  mod _ {ℓ κ μ ν} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-      ⦃cP : Coded P⦄ {ι : Type ν} ⦃cι : Coded ι⦄ ⦃rk : Ring k⦄ ⦃gV : AddCommGroup V⦄
-      ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄ where
-    -- Auxiliary lemma for `AffineIndependent.exists_affine_combination-eq-smul-eq`.
-    exists_affine_combination-eq-smul-eq_aux :
-        {p : ι → P} (hp : AffineIndependent k V p) {s : Set ι} (hs : Set.Nonempty s)
-        {fs : ↥ s → Finset ι} (hfs : (i : ↥ s) → i.0 ∈ fs i) {w : ↥ s → ι → k}
-        (hw : (i : ↥ s) → ∑∈ (fs i) (w i) ≡ 𝟙) {p' : P}
-        (hp' : (i : ↥ s)
-          → p' ∈ affine_span k {V = V}
-              ｛ p i.0 ， ⟦ Finset.affine_combination k {V = V} (fs i) p ⟧ᵃ (w i) ｝ˢ)
-        → ∃₂ λ (w' : ι → k) (fs' : Finset ι).
-          ∑∈ fs' w' ≡ 𝟙
-          × (⟦ Finset.affine_combination k {V = V} fs' p ⟧ᵃ w' ≡ p'
-              × ((i : ↥ s)
-                  → ∃ λ (r : k). (j : ι)
-                      → r * Set.indicator (⟦ fs i ⟧ ∖ ｛ i.0 ｝ˢ) (w i) j
-                        ≡ Set.indicator (⟦ fs' ⟧ ∖ ｛ i.0 ｝ˢ) w' j))
-    exists_affine_combination-eq-smul-eq_aux {p} hp {s} hs {fs} hfs {w} hw {p'} hp' =
-        let instance dι = Classical.dec_eq ι in
-        obtain (Set.Nonempty.unfold hs) λ i' hi'.
-          let I : ↥ s = (i', hi') in
-          obtain (hq I) λ ri' hri'.
-            let W =
-              ⟦◌⟧ᵃ {V2 = ι → k} (AffineMap.line_map (Pi.single {M = λ _. k} i' 𝟙) (w I)) ri' in
-            witness₂ W (fs I) (sm I ri', (hri',
-              λ i. obtain (hq i) λ r hr. ∣ (r,
-                λ j.
-                  by_em (j ≡ i.0)
-                    (λ hj. rw (Set.indicator_of_not_mem (ns ⟦ fs i ⟧ i.0 j hj) (w i), mul-zero r,
-                      Set.indicator_of_not_mem (ns ⟦ fs I ⟧ i.0 j hj) W))
-                    λ hj.
-                      sd ⟦ fs i ⟧ i.0 j hj (w i)
-                        (⟦◌⟧ᵃ {V2 = ι → k} (AffineMap.line_map (Pi.single {M = λ _. k} i.0 𝟙) (w i))
-                          r)
-                        r
-                        (rw (lm i r j, Pi.single-eq_of_ne {M = λ _. k} hj 𝟙, mul-zero (𝟙 - r),
-                          zero-add (r * w i j)))
-                      ∙ fun_ext⁻
-                          (indicator-eq_of_affine_combination-eq hp (fs i) (fs I) _ _ (sm i r)
-                            (sm I ri') (hr ∙ sym hri'))
-                          j
-                      ∙ sym (sd ⟦ fs I ⟧ i.0 j hj W W 𝟙 (one-mul (W j)))
-                      ∙ one-mul _) ∣₁))
-      where
-        ns : (S : Set ι) (a j : ι) → j ≡ a → j ∉ S ∖ ｛ a ｝ˢ
-        ns S a j h hm = ((Set.mem-sdiff j).0 hm).1 (Set.mem-singleton_iff.1 h)
-
-        sd : (S : Set ι) (a j : ι)
-            → j ≢ a
-            → (f g : ι → k) (c : k) → c * f j ≡ g j
-            → c * Set.indicator (S ∖ ｛ a ｝ˢ) f j ≡ Set.indicator S g j
-        sd S a j hj f g c hfg =
-            by_em (j ∈ S)
-              (λ hm.
-                rw
-                  (Set.indicator_of_mem
-                      ((Set.mem-sdiff j).1 (hm, λ h. hj (Set.mem-singleton_iff.0 h))) f,
-                    Set.indicator_of_mem hm g)
-                  hfg)
-              λ hm. rw (Set.indicator_of_not_mem (λ h. hm ((Set.mem-sdiff j).0 h).0) f,
-                Set.indicator_of_not_mem hm g, mul-zero c)
-
-        lm : ⦃dι : DecidableEq ι⦄ (i : ↥ s) (r : k) (j : ι)
-            → (⟦◌⟧ᵃ {V2 = ι → k} (AffineMap.line_map (Pi.single {M = λ _. k} i.0 𝟙) (w i)) r) j
-              ≡ (𝟙 - r) * Pi.single {M = λ _. k} i.0 𝟙 j + r * w i j
-        lm i r j =
-            fun_ext⁻ (AffineMap.line_map_apply_Module _ (w i) r) j
-            ∙ grind only (Pi.add_apply, Pi.smul_apply, smul-eq-mul)
-
-        sm : ⦃dι : DecidableEq ι⦄ (i : ↥ s) (r : k)
-            → ∑∈
-                (fs i)
-                (⟦◌⟧ᵃ {V2 = ι → k} (AffineMap.line_map (Pi.single {M = λ _. k} i.0 𝟙) (w i)) r)
-              ≡ 𝟙
-        sm i r =
-            Finset.sum_congr refl (λ j _. lm i r j)
-            ∙ Finset.sum-add_distrib
-            ∙ ap₂ ◌+◌ (sym (Finset.mul-sum (fs i) (Pi.single {M = λ _. k} i.0 𝟙) (𝟙 - r)))
-                (sym (Finset.mul-sum (fs i) (w i) r))
-            ∙ ap₂ (λ x y. (𝟙 - r) * x + r * y)
-                (Finset.sum-pi-single' {M = k} i.0 𝟙 (fs i)
-                  ∙ ite-eq_left_of_eq-true {α = k} {c = i.0 ∈ᵖ fs i} 𝟙 𝟘
-                      (propext (λ _. in_true, λ _. hfs i)))
-                (hw i)
-            ∙ rw (mul-one (𝟙 - r), mul-one r, sub-add_cancel 𝟙 r)
-
-        hq : ⦃dι : DecidableEq ι⦄ (i : ↥ s)
-            → ∃ λ (r : k).
-              ⟦◌⟧ᵃ {V2 = V}
-                (Finset.affine_combination k (fs i) p)
-                (⟦◌⟧ᵃ {V2 = ι → k} (AffineMap.line_map (Pi.single {M = λ _. k} i.0 𝟙) (w i)) r)
-              ≡ p'
-        hq i = obtain (mem-affine_span-pair_iff_exists_line_map-eq.0 (hp' i)) λ r hr. ∣ (r,
-            rw (AffineMap.apply_line_map (Finset.affine_combination k (fs i) p),
-                Finset.affine_combination-pi_single k (fs i) p (hfs i))
-              hr) ∣₁
-
-    -- A version of **Ceva's theorem** for an arbitrary indexed affinely independent family of
-    -- points: consider some lines, each through one of the points and an affine combination of the
-    -- points, and suppose they concur at `p'`; then `p'` is an affine combination of the points
-    -- with weights proportional to those in the respective affine combinations.
-    pub exists_affine_combination-eq-smul-eq :
-        {p : ι → P} (hp : AffineIndependent k V p) {s : Set ι} (hs : Set.Nonempty s)
-        {fs : ↥ s → Finset ι} {w : ↥ s → ι → k} (hw : (i : ↥ s) → ∑∈ (fs i) (w i) ≡ 𝟙) {p' : P}
-        (hp' : (i : ↥ s)
-          → p' ∈ affine_span k {V = V}
-              ｛ p i.0 ， ⟦ Finset.affine_combination k {V = V} (fs i) p ⟧ᵃ (w i) ｝ˢ)
-        → ∃₂ λ (w' : ι → k) (fs' : Finset ι).
-          ∑∈ fs' w' ≡ 𝟙
-          × (⟦ Finset.affine_combination k {V = V} fs' p ⟧ᵃ w' ≡ p'
-              × ((i : ↥ s)
-                  → ∃ λ (r : k). (j : ι)
-                      → r * Set.indicator (⟦ fs i ⟧ ∖ ｛ i.0 ｝ˢ) (w i) j
-                        ≡ Set.indicator (⟦ fs' ⟧ ∖ ｛ i.0 ｝ˢ) w' j))
-    exists_affine_combination-eq-smul-eq {p} hp {s} hs {fs} {w} hw {p'} hp' =
-        let instance iι = classical_eq {α = ι} in
-        let hfsx : (a : ↥ s) → a.0 ∈ insert a.0 (fs a) = λ _. simp (Finset.mem-insert, logic) tt in
-        let hwx : (i : ↥ s) → ∑∈ (insert i.0 (fs i)) (λ x. Set.indicator ⟦ fs i ⟧ (w i) x) ≡ 𝟙 =
-          λ i. rw (← hw i) (
-            by_em (i.0 ∈ fs i)
-              (λ hi.
-                rw (Finset.insert-eq_of_mem hi) (
-                  Finset.sum_congr refl λ _ a. Set.indicator_of_mem (simp SetLike.mem-coe a) (w i)))
-              λ hi.
-                rw (Finset.sum-insert hi,
-                    Set.indicator_of_not_mem (simp (SetLike.mem-coe, ↔-false hi, logic) tt) (w i),
-                    zero-add _)
-                  (Finset.sum_congr refl
-                    λ _ a. Set.indicator_of_mem (simp SetLike.mem-coe a) (w i))) in
-        let hp'x : (i : ↥ s)
-            → p' ∈ affine_span k
-                ｛ p i.0 ， ⟦ Finset.affine_combination k (insert i.0 (fs i)) p ⟧ᵃ
-                  (Set.indicator ⟦ fs i ⟧ (w i)) ｝ˢ =
-          λ i. via (hp' i) (
-            simp
-              (← Finset.affine_combination-indicator-subset _ _
-                (Finset.subset-insert i.0 (fs i)))) in
-        obtain₂ (exists_affine_combination-eq-smul-eq_aux hp hs hfsx hwx hp'x) λ w' fs' h.
-          witness₂ w' fs' (h.0, (h.1.0,
-            λ i. obtain (h.1.1 i) λ r hr. ∣ (r,
-              λ j.
-                let e : Set.indicator (⟦ fs i ⟧ ∖ ｛ i.0 ｝ˢ) (w i) j
-                    ≡ Set.indicator (⟦ insert i.0 (fs i) ⟧ ∖ ｛ i.0 ｝ˢ)
-                        (Set.indicator ⟦ fs i ⟧ (w i)) j =
-                  rw (Finset.coe-insert i.0 (fs i),
-                      Set.insert-sdiff_of_mem ⟦ fs i ⟧ (simp Set.mem-singleton_iff))
-                    (by_em (j ∈ ⟦ fs i ⟧ ∖ ｛ i.0 ｝ˢ)
-                      (λ h. rw (Set.indicator_of_mem h, Set.indicator_of_mem h,
-                        Set.indicator_of_mem ((Set.mem-sdiff j).0 h).0))
-                      λ h. rw (Set.indicator_of_not_mem h, Set.indicator_of_not_mem h)) in
-                rw e (hr j)) ∣₁))
-
-    -- A version of **Ceva's theorem** for a finite indexed affinely independent family of points:
-    -- consider some lines, each through one of the points and an affine combination of the points,
-    -- and suppose they concur at `p'`; then `p'` is an affine combination of the points with
-    -- weights proportional to those in the respective affine combinations.
-    pub exists_affine_combination-eq-smul-eq_of_Fintype :
-        ⦃ftι : Fintype ι⦄ {p : ι → P} (hp : AffineIndependent k V p) {s : Set ι}
-        (hs : Set.Nonempty s) {w : ↥ s → ι → k} (hw : (i : ↥ s) → ∑ (w i) ≡ 𝟙) {p' : P}
-        (hp' : (i : ↥ s)
-          → p' ∈ affine_span k {V = V}
-              ｛ p i.0 ， ⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ (w i) ｝ˢ)
-        → ∃ λ (w' : ι → k).
-          ∑ w' ≡ 𝟙
-          × (⟦ Finset.affine_combination k {V = V} Finset.univ p ⟧ᵃ w' ≡ p'
-              × ((i : ↥ s)
-                  → ∃ λ (r : k). (j : ι)
-                      → r * Set.indicator (｛ i.0 ｝ˢ ᶜ) (w i) j ≡ Set.indicator (｛ i.0 ｝ˢ ᶜ) w' j))
-    exists_affine_combination-eq-smul-eq_of_Fintype {p} hp hs {w} hw hp' =
-        obtain₂ (exists_affine_combination-eq-smul-eq hp hs hw hp') λ w'' fs'' (hw'', (hw''p', hi)).
-          ∣ (Set.indicator ⟦ fs'' ⟧ w'',
-            (Finset.sum-indicator-subset w'' (Finset.subset-univ fs'') ∙ hw'',
-            (sym (Finset.affine_combination-indicator-subset w'' p (Finset.subset-univ fs''))
-              ∙ hw''p',
-            λ i. obtain (hi i) λ r hr. ∣ (r,
-              λ j.
-                by_em (j ≡ i.0)
-                  (λ hj.
-                    let n : j ∉ ｛ i.0 ｝ˢ ᶜ =
-                      λ m. (Set.mem-compl_iff ｛ i.0 ｝ˢ j).0 m (Set.mem-singleton_iff.1 hj) in
-                    ap (r *◌) (Set.indicator_of_not_mem n (w i))
-                    ∙ mul-zero r
-                    ∙ sym (Set.indicator_of_not_mem n (Set.indicator ⟦ fs'' ⟧ w'')))
-                  λ hj.
-                    let nn : j ∉ ｛ i.0 ｝ˢ = λ m. hj (Set.mem-singleton_iff.0 m) in
-                    let c : j ∈ ｛ i.0 ｝ˢ ᶜ = (Set.mem-compl_iff ｛ i.0 ｝ˢ j).1 nn in
-                    let u : j ∈ ⟦ Finset.univ {α = ι} ⟧ = rw Finset.coe-univ (Set.mem-univ j) in
-                    let e2 : Set.indicator (⟦ fs'' ⟧ ∖ ｛ i.0 ｝ˢ) w'' j
-                        ≡ Set.indicator ⟦ fs'' ⟧ w'' j =
-                      by_em (j ∈ ⟦ fs'' ⟧)
-                        (λ h.
-                          Set.indicator_of_mem ((Set.mem-sdiff j).1 (h, nn)) w''
-                          ∙ sym (Set.indicator_of_mem h w''))
-                        λ h.
-                          Set.indicator_of_not_mem (λ m. h ((Set.mem-sdiff j).0 m).0) w''
-                          ∙ sym (Set.indicator_of_not_mem h w'') in
-                    ap (r *◌) (Set.indicator_of_mem c (w i))
-                    ∙ sym (ap (r *◌) (Set.indicator_of_mem ((Set.mem-sdiff j).1 (u, nn)) (w i)))
-                    ∙ hr j
-                    ∙ e2
-                    ∙ sym (Set.indicator_of_mem c (Set.indicator ⟦ fs'' ⟧ w''))) ∣₁))) ∣₁
-
-pub mod Affine where
+  pub mod Simplex where
   pub mod Triangle where
-    mod _ {ℓ κ μ} {k : Type ℓ} ⦃ck : Coded k⦄ {V : Type κ} ⦃cV : Coded V⦄ {P : Type μ}
-        ⦃cP : Coded P⦄ where
-      -- **Ceva's theorem** for a triangle, expressed in terms of multiplying weights.
-      pub prod-eq-prod-one-sub_of_mem-line_point_line_map :
-          ⦃rk : CommRing k⦄ ⦃nzdk : NoZeroDivisors k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄
-          ⦃atVP : AddTorsor V P⦄ {t : Triangle k V P} {r : Fin 3 → k} {p' : P}
-          (hp' : (i : Fin 3)
-            → p' ∈ affine_span k {V = V}
-                ｛ t.points i ， ⟦ AffineMap.line_map {V1 = V}
-                    (t.points (i + #' 1))
-                    (t.points (i + #' 2)) ⟧ᵃ
-                  (r i) ｝ˢ)
-          → ∏ r ≡ ∏ λ (i : Fin 3). 𝟙 - r i
-      prod-eq-prod-one-sub_of_mem-line_point_line_map {t} {r} {p'} hp' =
-          let instance ii = ne_zero_nat_hadd_right {n = 2} {m = 1} in
-          or_elim (Subsingleton.or-Nontrivial k) (λ hs. out_eq (hs.all_eq' _ _))
-            λ hn.
-              obtain
-                (AffineIndependent.exists_affine_combination-eq-smul-eq_of_Fintype
-                  (Simplex.independent t) Set.univ_nonempty
-                  {w = λ i.
-                    Finset.affine_combination_line_map_weights (i.0 + #' 1) (i.0 + #' 2) (r i.0)}
-                  (λ i.
-                    Finset.sum-affine_combination_line_map_weights Finset.univ (Finset.mem-univ _)
-                      (Finset.mem-univ _) (r i.0))
-                  {p' = p'}
-                  λ i.
-                    rw
-                      (Finset.affine_combination-affine_combination_line_map_weights Finset.univ
-                        t.points (Finset.mem-univ _) (Finset.mem-univ _) (r i.0))
-                      (hp' i.0))
-                λ w' (hw', (he, h)).
-                  let key : (i : Fin 3)
-                      → ∃ λ (c : k). c * (𝟙 - r i) ≡ w' (i + #' 1) × c * r i ≡ w' (i + #' 2) =
-                    λ i. obtain (h (i, Set.mem-univ i)) λ c hc. ∣ (c,
-                      (rw (Set.indicator_of_mem (m1 i) _, Set.indicator_of_mem (m1 i) _,
-                          Finset.affine_combination_line_map_weights_apply_left (n12 i) (r i))
-                        at (hc (i + #' 1)),
-                      rw (Set.indicator_of_mem (m2 i) _, Set.indicator_of_mem (m2 i) _,
-                          Finset.affine_combination_line_map_weights_apply_right (n12 i) (r i))
-                        at (hc (i + #' 2)))) ∣₁ in
-                  rw (Fin.prod-univ-three r, Fin.prod-univ-three λ i. 𝟙 - r i)
-                    (obtain (key (#' 0)) λ c0 (e1, e2). obtain (key (#' 1)) λ c1 (e3, e4).
-                      obtain (key (#' 2)) λ c2 (e5, e6).
-                        alg (rw Fin.sum-univ-three at hw') (rw (fe (#' 0) (#' 1) (#' 1) refl) at e1)
-                          (rw (fe (#' 0) (#' 2) (#' 2) refl) at e2)
-                          (rw (fe (#' 1) (#' 1) (#' 2) refl) at e3)
-                          (rw (fe (#' 1) (#' 2) (#' 0) refl) at e4)
-                          (rw (fe (#' 2) (#' 1) (#' 0) refl) at e5)
-                          (rw (fe (#' 2) (#' 2) (#' 1) refl) at e6))
-        where
-          na : (x : ℕ) → x < 3 → (x + 1 % 3) % 3 ≡ x → ⊥
-          na x hx e = omega nat_arith
-
-          nb : (x : ℕ) → x < 3 → (x + 2 % 3) % 3 ≡ x → ⊥
-          nb x hx e = omega nat_arith
-
-          nc : (x : ℕ) → x < 3 → (x + 1 % 3) % 3 ≡ (x + 2 % 3) % 3 → ⊥
-          nc x hx e = omega nat_arith
-
-          n12 :
-              let instance ii = ne_zero_nat_hadd_right {n = 2} {m = 1} in
-              (i : Fin 3) → i + #' 1 ≢ i + #' 2
-          n12 = λ i e. nc i.val (Fin.is_lt i) (rw (Fin.val-add, Fin.val-add) at (ap (λ z. z.val) e))
-
-          m1 :
-              let instance ii = ne_zero_nat_hadd_right {n = 2} {m = 1} in
-              (i : Fin 3) → i + #' 1 ∈ (｛ i ｝ˢ ᶜ)
-          m1 = λ i. (Set.mem-compl_iff _ _).1 λ e.
-              na i.val (Fin.is_lt i)
-                (rw Fin.val-add at (ap (λ z. z.val) (Set.mem-singleton_iff.0 e)))
-
-          m2 :
-              let instance ii = ne_zero_nat_hadd_right {n = 2} {m = 1} in
-              (i : Fin 3) → i + #' 2 ∈ (｛ i ｝ˢ ᶜ)
-          m2 = λ i. (Set.mem-compl_iff _ _).1 λ e.
-              nb i.val (Fin.is_lt i)
-                (rw Fin.val-add at (ap (λ z. z.val) (Set.mem-singleton_iff.0 e)))
-
-          fe :
-              let instance ii = ne_zero_nat_hadd_right {n = 2} {m = 1} in
-              (a b c : Fin 3) → (a.val + b.val) % 3 ≡ c.val → a + b ≡ c
-          fe = λ a b c e. Fin.ext (rw Fin.val-add e)
-
-          split : (c x : k) → c ≡ c * x + c * (𝟙 - x)
-          split c x = by_ring (reify terms) tt
-
-          rot : (x y z : k) → x * y * z ≡ y * z * x
-          rot x y z = by_ring (reify terms) tt
-
-          rotadd : (x y z : k) → x + y + z ≡ y + z + x
-          rotadd x y z = by_ring (reify terms) tt
-
-          prodre : (c0 c1 c2 x y z : k) → c0 * c1 * c2 * (x * y * z) ≡ c0 * x * (c1 * y) * (c2 * z)
-          prodre c0 c1 c2 x y z = by_ring (reify terms) tt
-
-          zc : {a b d c0 c1 c2 r0 r1 r2 : k}
-              → a + b + d ≡ 𝟙
-              → c0 * (𝟙 - r0) ≡ b
-              → c0 * r0 ≡ d
-              → c1 * (𝟙 - r1) ≡ d
-              → c1 * r1 ≡ a
-              → c2 * (𝟙 - r2) ≡ a
-              → c2 * r2 ≡ b
-              → c0 ≡ 𝟘
-              → r0 * r1 * r2 ≡ (𝟙 - r0) * (𝟙 - r1) * (𝟙 - r2)
-          zc {a} {b} {d} {c1 = c1} {c2 = c2} {r0 = r0} {r1 = r1} {r2 = r2} hs e1 e2 e3 e4 e5 e6 h0 =
-              let hb : b ≡ 𝟘 = sym e1 ∙ rw (h0, zero-mul (𝟙 - r0)) in
-              let hd : d ≡ 𝟘 = sym e2 ∙ rw (h0, zero-mul r0) in
-              let ha : a ≡ 𝟙 = rw (hb, hd, add-zero a, add-zero a) at hs in
-              let hc1 : c1 ≡ 𝟙 = split c1 r1 ∙ rw (e4, e3, ha, hd, add-zero 𝟙) in
-              let hc2 : c2 ≡ 𝟙 = split c2 r2 ∙ rw (e6, e5, hb, ha, zero-add 𝟙) in
-              let hr1 : 𝟙 - r1 ≡ 𝟘 =
-                sym (one-mul (𝟙 - r1)) ∙ subst (λ z. z * (𝟙 - r1) ≡ 𝟘) hc1 (e3 ∙ hd) in
-              let hr2 : r2 ≡ 𝟘 = sym (one-mul r2) ∙ subst (λ z. z * r2 ≡ 𝟘) hc2 (e6 ∙ hb) in
-              rw (hr1, hr2, mul-zero (r0 * r1), mul-zero (𝟙 - r0), zero-mul (𝟙 - 𝟘))
-
-          alg : {a b d c0 c1 c2 r0 r1 r2 : k}
-              → a + b + d ≡ 𝟙
-              → c0 * (𝟙 - r0) ≡ b
-              → c0 * r0 ≡ d
-              → c1 * (𝟙 - r1) ≡ d
-              → c1 * r1 ≡ a
-              → c2 * (𝟙 - r2) ≡ a
-              → c2 * r2 ≡ b
-              → r0 * r1 * r2 ≡ (𝟙 - r0) * (𝟙 - r1) * (𝟙 - r2)
-          alg {a} {b} {d} {c0} {c1} {c2} {r0} {r1} {r2} hs e1 e2 e3 e4 e5 e6 =
-              by_em (c0 * c1 * c2 ≡ 𝟘)
-                (λ hC.
-                  or_elim (mul-eq-zero.0 hC)
-                    (λ h01. or_elim (mul-eq-zero.0 h01) (zc hs e1 e2 e3 e4 e5 e6) λ h1.
-                      rot r0 r1 r2
-                      ∙ zc (sym (rotadd a b d) ∙ hs) e3 e4 e5 e6 e1 e2 h1
-                      ∙ sym (rot (𝟙 - r0) (𝟙 - r1) (𝟙 - r2)))
-                    λ h2.
-                      sym (rot r2 r0 r1)
-                      ∙ zc (rotadd d a b ∙ hs) e5 e6 e1 e2 e3 e4 h2
-                      ∙ rot (𝟙 - r2) (𝟙 - r0) (𝟙 - r1))
-                λ n.
-                  mul_left_cancel₀
-                    ⦃lcmzM₀ = (NoZeroDivisors.to_is_cancel_mul_zero k).to_is_left_cancel_mul_zero⦄ n
-                    (prodre c0 c1 c2 r0 r1 r2
-                      ∙ rw (e2, e4, e6)
-                          (sym (rot b d a)
-                            ∙ sym
-                                (rw (e1, e3, e5) at (prodre c0 c1 c2 (𝟙 - r0) (𝟙 - r1) (𝟙 - r2)))))
-
-      -- **Ceva's theorem** for a triangle, expressed using division.
-      pub prod-div-one-sub-eq-one_of_mem-line_point_line_map :
-          ⦃fk : Field k⦄ ⦃gV : AddCommGroup V⦄ ⦃modkV : Module k V⦄ ⦃atVP : AddTorsor V P⦄
-          {t : Triangle k V P} {r : Fin 3 → k} (hr0 : (i : Fin 3) → r i ≢ 𝟘) {p' : P}
-          (hp' : (i : Fin 3)
-            → p' ∈ affine_span k {V = V}
-                ｛ t.points i ， ⟦ AffineMap.line_map {V1 = V}
-                    (t.points (i + #' 1))
-                    (t.points (i + #' 2)) ⟧ᵃ
-                  (r i) ｝ˢ)
-          → ∏ (λ (i : Fin 3). r i / (𝟙 - r i)) ≡ 𝟙
-      prod-div-one-sub-eq-one_of_mem-line_point_line_map {t} {r} hr0 hp' =
-          rw (Finset.prod-div_distrib r λ i. 𝟙 - r i,
-            ← prod-eq-prod-one-sub_of_mem-line_point_line_map {t = t} hp',
-            div_self (Finset.prod-ne-zero_iff.1 λ a _. hr0 a))
+--
+--
+--
+--
+-- # Ceva's theorem.
+-- ## References
+-- * https://en.wikipedia.org/wiki/Ceva%27s_theorem
+-- Authors: Joseph Myers
+-- Copyright (c) 2025 Joseph Myers. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file proves various versions of Ceva's theorem.
+from mathlib.Algebra.Field.Basic use Field-is_domain
+from mathlib.Algebra.Torsor.Defs use AddTorsor
+from mathlib.Core.Data.NeZero use ne_zero_nat_hadd_right
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic use
+from mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs use AffineSubspace-set_like, affine_span
+from mathlib.LinearAlgebra.AffineSpace.Combination use Finset-add_torsor_forall
+from mathlib.LinearAlgebra.AffineSpace.Independent use AffineIndependent
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Solve.Omega use nat_arith
+from mathlib.SolverAdapter.Plain use by_default
+from mathlib.SolverAdapter.Reading use terms
+from mathlib.SolverAdapter.Ring use by_ring
+from std.Logic use ◌≢◌
+mod Fin where
+mod Finset where
+mod Pi where
+mod Set where
+pub mod Affine where
+pub mod Affine where
+pub mod AffineIndependent where
+pub mod AffineIndependent where
+use mathlib.Algebra.Ring.Basic.NoZeroDivisors
+use mathlib.Basic.Logic.Basic.Classical
+use mathlib.Basic.Nontrivial.Defs.Subsingleton
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap

@@ -1,15 +1,6 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
-from std.List use List, [], ◌∷◌
 
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", allocations),
   ("closures::captures::Capture::impl-Drop::drop", fallible_allocations),
   ("closures::captures::Captures::impl-Drop::drop", fallible_allocations),
@@ -19,18 +10,18 @@ allowances = [
   ("closures::shapes::Numbering::impl-Clone::clone", no_more),
   ("closures::shapes::Shape::impl-Clone::clone", no_more),
   ("closures::shapes::Subject::impl-Clone::clone", no_more),
+  ("context::answers::Answers::impl-Drop::drop", fallible_allocations),
   ("context::Check::impl-Clone::clone", no_more),
   ("context::Copying::impl-Clone::clone", no_more),
   ("context::Copying::impl-PartialEq::eq", no_more),
   ("context::Evidence::impl-Drop::drop", fallible_allocations),
   ("context::FieldAt::impl-Clone::clone", no_more),
   ("context::Found::impl-Clone::clone", no_more),
-  ("context::Wanted::impl-Clone::clone", no_more),
-  ("context::answers::Answers::impl-Drop::drop", fallible_allocations),
   ("context::lang::TraitMethod::impl-Clone::clone", no_more),
   ("context::own::OwnImpl::impl-Clone::clone", no_more),
   ("context::questions::Answer::impl-Drop::drop", fallible_allocations),
   ("context::questions::Question::impl-Clone::clone", no_more),
+  ("context::Wanted::impl-Clone::clone", no_more),
   ("decisions::Cases::impl-Clone::clone", no_more),
   ("decisions::Decision::impl-Drop::drop", fallible_allocations),
   ("decisions::Entry::impl-Drop::drop", fallible_allocations),
@@ -47,8 +38,11 @@ allowances = [
   ("decisions::Test::impl-Drop::drop", fallible_allocations),
   ("decisions::Values::impl-Clone::clone", no_more),
   ("decisions::Values::impl-PartialEq::eq", no_more),
-  ("derived::Method::impl-Drop::drop", fallible_allocations),
   ("derived::comparisons::Comparison::impl-Drop::drop", fallible_allocations),
+  ("derived::Method::impl-Drop::drop", fallible_allocations),
+  ("draft::balance::Mark::impl-Clone::clone", no_more),
+  ("draft::balance::Nesting::impl-Drop::drop", fallible_allocations),
+  ("draft::balance::Takes::impl-Clone::clone", no_more),
   ("draft::Captured::impl-Clone::clone", no_more),
   ("draft::Cleanup::impl-Clone::clone", no_more),
   ("draft::Cleanup::impl-PartialEq::eq", no_more),
@@ -60,24 +54,18 @@ allowances = [
   ("draft::Kind::impl-Clone::clone", no_more),
   ("draft::Kind::impl-PartialEq::eq", no_more),
   ("draft::Level::impl-Clone::clone", no_more),
-  ("draft::Scope::impl-Drop::drop", fallible_allocations),
-  ("draft::Target::impl-Clone::clone", no_more),
-  ("draft::Target::impl-PartialEq::eq", no_more),
-  ("draft::balance::Mark::impl-Clone::clone", no_more),
-  ("draft::balance::Nesting::impl-Drop::drop", fallible_allocations),
-  ("draft::balance::Takes::impl-Clone::clone", no_more),
   ("draft::opened::OpenedBox::impl-Clone::clone", no_more),
   ("draft::rewriting::Rewrite::impl-Drop::drop", fallible_allocations),
+  ("draft::Scope::impl-Drop::drop", fallible_allocations),
   ("draft::sharing::Open::impl-Clone::clone", no_more),
   ("draft::sharing::Role::impl-Clone::clone", no_more),
   ("draft::sharing::Sharing::impl-Drop::drop", fallible_allocations),
   ("draft::sharing::Usage::impl-Clone::clone", no_more),
   ("draft::tails::Tail::impl-Clone::clone", no_more),
   ("draft::tails::Tails::impl-Drop::drop", fallible_allocations),
+  ("draft::Target::impl-Clone::clone", no_more),
+  ("draft::Target::impl-PartialEq::eq", no_more),
   ("draft::variables::Variables::impl-Drop::drop", fallible_allocations),
-  ("drops::Plan::impl-Drop::drop", fallible_allocations),
-  ("drops::PlannedDrop::impl-Clone::clone", no_more),
-  ("drops::Unseen::impl-Clone::clone", no_more),
   ("drops::early::Effect::impl-Clone::clone", no_more),
   ("drops::moves::Affected::impl-Clone::clone", no_more),
   ("drops::moves::Arms::impl-Drop::drop", fallible_allocations),
@@ -87,6 +75,9 @@ allowances = [
   ("drops::moves::Fullness::impl-PartialEq::eq", no_more),
   ("drops::moves::Open::impl-Drop::drop", fallible_allocations),
   ("drops::moves::State::impl-Drop::drop", fallible_allocations),
+  ("drops::Plan::impl-Drop::drop", fallible_allocations),
+  ("drops::PlannedDrop::impl-Clone::clone", no_more),
+  ("drops::Unseen::impl-Clone::clone", no_more),
   ("emit::arithmetic::Reason::impl-Clone::clone", no_more),
   ("emit::location::Locations::impl-Drop::drop", fallible_allocations),
   ("emit::macro_names::Declared::impl-Drop::drop", fallible_allocations),
@@ -113,23 +104,21 @@ allowances = [
   ("op::impl-List::end", allocations),
   ("op::in_declared_order", allocations),
   ("place", no_more),
-  ("place::Places::impl-Drop::drop", fallible_allocations),
   ("place::bit", allocations),
+  ("place::impl-crate-fmt-Debug-for-Place::fmt", allocations),
   ("place::impl-Place::index", allocations),
   ("place::impl-Places", allocations),
-  ("place::impl-crate-fmt-Debug-for-Place::fmt", allocations),
   ("place::key", allocations),
+  ("place::Places::impl-Drop::drop", fallible_allocations),
   ("subtrees::Exprs::impl-Drop::drop", fallible_allocations),
   ("subtrees::Patterns::impl-Drop::drop", fallible_allocations),
   ("typed_body::Form::impl-Drop::drop", fallible_allocations),
   ("typed_body::TypedBody::impl-Drop::drop", fallible_allocations),
-  ("walk::Delivery::impl-Clone::clone", no_more),
-  ("walk::Open::impl-Drop::drop", fallible_allocations),
-  ("walk::Way::impl-Clone::clone", no_more),
   ("walk::arguments::Arguments::impl-Drop::drop", fallible_allocations),
   ("walk::arguments::Reservation::impl-Clone::clone", no_more),
   ("walk::array_patterns::Opened::impl-Clone::clone", no_more),
   ("walk::calls::Awaiting::impl-Clone::clone", no_more),
+  ("walk::Delivery::impl-Clone::clone", no_more),
   ("walk::effects::Effect::impl-Clone::clone", no_more),
   ("walk::effects::Effect::impl-PartialEq::eq", no_more),
   ("walk::exprs::Unfinished::impl-Clone::clone", no_more),
@@ -144,6 +133,7 @@ allowances = [
   ("walk::nested::Matching::impl-Clone::clone", no_more),
   ("walk::nested::Narrow::impl-Drop::drop", fallible_allocations),
   ("walk::nested::Narrowing::impl-Drop::drop", fallible_allocations),
+  ("walk::Open::impl-Drop::drop", fallible_allocations),
   ("walk::patterns::FirstOf::impl-Clone::clone", no_more),
   ("walk::patterns::Mismatch::impl-Clone::clone", no_more),
   ("walk::places::Need::impl-Clone::clone", no_more),
@@ -159,11 +149,21 @@ allowances = [
   ("walk::turns::Probe::impl-Clone::clone", no_more),
   ("walk::turns::Trying::impl-Drop::drop", fallible_allocations),
   ("walk::turns::Turn::impl-Clone::clone", no_more),
+  ("walk::Way::impl-Clone::clone", no_more),
+  ("writer::openings::Opened::impl-Drop::drop", fallible_allocations),
+  ("writer::openings::Openings::impl-Drop::drop", fallible_allocations),
   ("writer::Parts::impl-Drop::drop", fallible_allocations),
   ("writer::Root::impl-Drop::drop", fallible_allocations),
   ("writer::Style::impl-Clone::clone", no_more),
   ("writer::Top::impl-Drop::drop", fallible_allocations),
   ("writer::Writing::impl-Clone::clone", no_more),
-  ("writer::openings::Opened::impl-Drop::drop", fallible_allocations),
-  ("writer::openings::Openings::impl-Drop::drop", fallible_allocations),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

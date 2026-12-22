@@ -1,11 +1,11 @@
--- expect: reject [IllSorted] R
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
+  a : A
+  f : A → 𝕀 → A
 -- (docs/kernel/cubical.md, "The judgmental layer").
 -- A declared record is a type in `Type ℓ`, and so is each of its fields.
--- Here `A → 𝕀 → A`, a function whose codomain is a line, stands in that place.
+-- A function from 𝕀 is a pretype whatever its codomain, and so is a function from or into a pretype
 -- Accepted with `Ext (i. A) []` instead: accept/cubical/DeclaredRecordFieldIsALineTwin.core.antt.
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [IllSorted] R
+-- Here `A → 𝕀 → A`, a function whose codomain is a line, stands in that place.
+-- SPDX-License-Identifier: Apache-2.0
 record R (A : Type 0) : Type 0 where
-  f : A → 𝕀 → A
-  a : A

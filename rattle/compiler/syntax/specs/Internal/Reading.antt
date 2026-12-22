@@ -1,7 +1,26 @@
+
+
+
+
+
+    (i : ℕ)
+    (text_around it ≡ text)
+    let it = inner.node.node in
+    × (position ≤ end_of it)
+    × AreAhead it inner.next position
+    × IsInside text (end_of it) end outer
+    → first ≤ i
+    → i < (node_at it).child_count
+    → StartsFrom (node_at (child_at it i)) position
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The children from `first` on lie past the position.
 -- Where a reader is, among the nodes that it has entered.
+abbrev pub end_of : Subtree → ℕ
+abbrev pub IsInside : Text → (position end : ℕ) → List Entered → Type 0
+abbrev pub text_around : Subtree → Text
+AreAhead it first position =
+end_of it = (node_at it).start + (node_at it).len
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.base.specs.Text use Text
 from Rattle.syntax.specs.Internal.Spans use StartsFrom
@@ -9,26 +28,7 @@ from Rattle.syntax.specs.Internal.Subtree use child_at, node_at, text_of
 from Rattle.syntax.types use view-Subtree as Subtree, view-reader-Entered as Entered
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
-
-abbrev pub text_around : Subtree → Text
-text_around it = text_of it.tree.now.text
-
-abbrev pub end_of : Subtree → ℕ
-end_of it = (node_at it).start + (node_at it).len
-
--- The children from `first` on lie past the position.
-unfoldable pub AreAhead : Subtree → (first position : ℕ) → Type 0
-AreAhead it first position =
-    (i : ℕ)
-    → first ≤ i
-    → i < (node_at it).child_count
-    → StartsFrom (node_at (child_at it i)) position
-
-abbrev pub IsInside : Text → (position end : ℕ) → List Entered → Type 0
-IsInside text position end [] = position ≤ end
 IsInside text position end (inner ∷ outer) =
-    let it = inner.node.node in
-    (text_around it ≡ text)
-    × (position ≤ end_of it)
-    × AreAhead it inner.next position
-    × IsInside text (end_of it) end outer
+IsInside text position end [] = position ≤ end
+text_around it = text_of it.tree.now.text
+unfoldable pub AreAhead : Subtree → (first position : ℕ) → Type 0

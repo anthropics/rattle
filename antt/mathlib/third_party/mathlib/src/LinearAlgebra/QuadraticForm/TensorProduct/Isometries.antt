@@ -1,173 +1,151 @@
--- Copyright (c) 2023 Eric Wieser. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Eric Wieser
--- Modified by Anthropic, 2026-12-13
---
--- # Linear equivalences of tensor products as isometries
---
--- ## Main definitions
---
--- * `QuadraticMap.Isometry.tmul`: `TensorProduct.map` as an isometry of quadratic forms
--- * `QuadraticForm.tensor_comm`: `TensorProduct.comm` as a `QuadraticMap.IsometryEquiv`
--- * `QuadraticForm.tensor_assoc`: `TensorProduct.assoc` as a `QuadraticMap.IsometryEquiv`
--- * `QuadraticForm.tensor_r_id`: `TensorProduct.rid` as a `QuadraticMap.IsometryEquiv`
--- * `QuadraticForm.tensor_l_id`: `TensorProduct.lid` as a `QuadraticMap.IsometryEquiv`
 
-use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
-from mathlib.Algebra.Group.Invertible.Defs use Invertible
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Prelude.List
-from mathlib.Instances.Parts.Ring use algebras, direct_sums, encodings, rings, tensor_products
-from mathlib.LinearAlgebra.QuadraticForm.Basic use
-    QuadraticForm, QuadraticMap-add_comm_monoid, QuadraticMap-coded, QuadraticMap-fun_like-coe,
-    QuadraticMap-has_module, QuadraticMap-invertible_end
-from mathlib.LinearAlgebra.QuadraticForm.Isometry use QuadraticMap-Isometry-fun_like-coe
-from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv use QuadraticMap-IsometryEquiv-equiv_like-coe
-from mathlib.LinearAlgebra.QuadraticForm.TensorProduct use base_change_ext
-from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.RightInverse
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddZero-to_zero,
-    Algebra-id, Algebra-to_smul, CommMagma-to_mul, CommMonoid-to_monoid, CommRing,
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    CommSemiring-to_comm_monoid, IsScalarTower-to_smul_comm_class,
-    IsScalarTower-to_smul_comm_class', LinearMap-add_comm_monoid, LinearMap-coded,
-    LinearMap-fun_like-coe, LinearMap-has_module, LinearMap-is_scalar_tower,
-    LinearMap-smul_comm_class, Module, Ring-to_add_comm_group, RingHomInvPair-ids,
-    SMulZeroClass-to_smul, Semigroup-to_mul, SemigroupWithZero-to_semigroup,
-    Semiring-to_add_comm_monoid, mul-one, mul_assoc, mul_comm, one-smul, smul-eq-mul, smul-smul,
-    #⟨◌⟩, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌, ⟦◌⟧₂
-from mathlib.Prelude.Base use
-    Coded, ap, ap₂, fun_ext⁻, out_eq, recode, refl, sym, 𝟙, ◌•◌, ◌∙◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use EquivLike-to_fun_like, Quotient
-mod AddCon where
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
-  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk'
-mod LinearEquiv where
-  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use coe-coe, symm
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use
-      arrow_congr, arrow_congr_add_equiv, congr_right, of_linear_map
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl, trans
-  unfoldable pub from mathlib.LinearAlgebra.BilinearForm.Hom.LinearEquiv use congr_right₂
 
-mod LinearMap where
-  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul, mul_apply_apply
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use congr_fun, map-smul
-  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compl₁₂_apply, map-smul₂
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
-  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
-      compl₁₂, compl₂, compr₂, compr₂ₛₗ, flip, lcompₛₗ, lflip, llcomp, lsmul, mk₂, mk₂', mk₂'ₛₗ
 
-  pub mod BilinForm where
-    pub from mathlib.LinearAlgebra.BilinearForm.TensorProduct.LinearMap.BilinForm use
-        tensor_distrib-tmul, tmul
-    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.TensorProduct.LinearMap.BilinForm use
-        tensor_distrib
 
-  pub mod BilinMap where
-    pub from mathlib.LinearAlgebra.QuadraticForm.Basic.LinearMap.BilinMap use to_quadratic_map
-    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.TensorProduct.LinearMap.BilinMap use
-        tensor_distrib
 
-pub mod QuadraticForm where
-  pub from mathlib.LinearAlgebra.QuadraticForm.TensorProduct.QuadraticForm use
-      associated-tmul, tensor_distrib-tmul, tmul
 
-pub mod QuadraticMap where
-  pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap use
-      associated, associated-sq, associated_RightInverse, associated_comp, associated_hom, ext, sq,
-      sq_apply
-  pub from mathlib.LinearAlgebra.QuadraticForm.Isometry.QuadraticMap use Isometry
-  pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap use IsometryEquiv
-  unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap use comp
 
-  pub mod IsometryEquiv where
-    unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap.IsometryEquiv use
-        symm
 
-mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
 
-mod TensorProduct where
-  pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use
-      assoc, assoc_tmul, rid, rid-tmul
-  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      comm_tmul, ext', ext_threefold
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use lid
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
-      comm, curry, lcurry, lift, lift-equiv, lift_add_hom, lift_aux, uncurry
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
-  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
 
-  pub mod AlgebraTensorModule where
-    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
-        assoc, congr, curry, hom_tensor_hom_map, lcurry, lift, map, map_bilinear, mk, rid,
-        right_comm, tensor_tensor_tensor_comm, uncurry
 
-pub mod QuadraticForm where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {M₁ : Type ℓ₂} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₃}
-      ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₄} ⦃cM₃ : Coded M₃⦄ {M₄ : Type ℓ₅} ⦃cM₄ : Coded M₄⦄
-      ⦃rR : CommRing R⦄ ⦃gM₁ : AddCommGroup M₁⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃gM₃ : AddCommGroup M₃⦄
-      ⦃gM₄ : AddCommGroup M₄⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modRM₃ : Module R M₃⦄
-      ⦃modRM₄ : Module R M₄⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ {Q₁ : QuadraticForm R M₁}
-      {Q₂ : QuadraticForm R M₂} {Q₃ : QuadraticForm R M₃} {Q₄ : QuadraticForm R M₄}
-      (f : QuadraticMap.Isometry Q₁ Q₂) (g : QuadraticMap.Isometry Q₃ Q₄) where
-    pub tmul-comp-tensor_map :
-        QuadraticMap.comp (tmul Q₂ Q₄) (TensorProduct.map f.to_linear_map g.to_linear_map)
-        ≡ tmul Q₁ Q₃
-    tmul-comp-tensor_map =
-        Injective.unfold
-          (RightInverse.injective {g = LinearMap.BilinMap.to_quadratic_map {N = R}}
-            (QuadraticMap.associated_RightInverse R))
-          _ _
-          (QuadraticMap.associated_comp R (tmul Q₂ Q₄)
-              (TensorProduct.map f.to_linear_map g.to_linear_map)
-            ∙ ap
-                (λ B.
-                  LinearMap.compl₁₂ B (TensorProduct.map f.to_linear_map g.to_linear_map)
-                    (TensorProduct.map f.to_linear_map g.to_linear_map))
-                (associated-tmul Q₂ Q₄)
-            ∙ key
-            ∙ sym (
-                associated-tmul (QuadraticMap.comp Q₂ f.to_linear_map)
-                  (QuadraticMap.comp Q₄ g.to_linear_map)
-                ∙ ap₂ LinearMap.BilinForm.tmul (QuadraticMap.associated_comp R Q₂ f.to_linear_map)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                              m₁')
+                            (tmul Q₂ Q₁) ⟧
+                            (⟦ ⟦ QuadraticMap.associated {R = R} {M = M₃} {N = R} ⟧ Q₃ ⟧₂ c c') t)
+                          (tmul Q₁ (tmul Q₂ Q₃)) ⟧₂
+                          x
+                          x ⟧
+                          • ⟦ ⟦ ⟦ QuadraticMap.associated_hom R {R = R} {M = M₁} {N = R} ⟧ Q₁ ⟧ m₁ ⟧
+                          ∙ LinearMap.BilinForm.tensor_distrib-tmul R R _ _ a b a' b')))
+                          ◌•◌ {M = R}
+                        (LinearMap.congr_fun (LinearMap.congr_fun (associated-tmul Q₁ Q₂) _) _
+                        (LinearMap.mul R R) m₁ r m₁' r'))
+                        (LinearMap.mul_apply_apply R R r r'))
+                        (λ (t : R).
+                        (λ x.
+                        (⟦ QuadraticMap.associated {R = R} {M = M₁} {N = R} ⟧ Q₁)
+                        (⟦ QuadraticMap.associated {R = R} {M = M₁} {N = R} ⟧ Q₁))
+                        (⟦ ⟦ QuadraticMap.associated {R = R} {M = M₁} {N = R} ⟧ Q₁ ⟧₂ a a'))
+                        (⟦ ⟦ QuadraticMap.associated_hom R {R = R} {M = M₁} {N = R} ⟧ Q₁ ⟧ m₁) r'
+                        m₁')
+                        x y)
+                        y)
+                        ∙ TensorProduct.rid-tmul m₁ r)
+                        ∙ TensorProduct.rid-tmul m₁' r')
+                        ⟦ ⟦ ⟦ QuadraticMap.associated_hom R {R = R} {M = M₁} {N = R} ⟧ Q₁ ⟧ a ⟧ b)
+                      (associated-tmul {R = R} {A = R} Q₁ Q₂)
+                      (fun_ext⁻ (LinearEquiv.coe-coe (TensorProduct.rid R M₁)) (m₁ ⊗ₜ⟨ R ⟩ r)
+                      (fun_ext⁻ (LinearEquiv.coe-coe (TensorProduct.rid R M₁)) (m₁' ⊗ₜ⟨ R ⟩ r')
+                      (LinearMap.BilinForm.tmul
+                      (LinearMap.map-smul
+                      (QuadraticMap.associated-sq {R = R})))
+                      (λ a b.
+                      (⟦ QuadraticMap.associated_hom R {R = R} {M = M₁} {N = R} ⟧ Q₁) r m₁ _
+                      ap
+                      LinearMap.BilinForm.tensor_distrib-tmul R R
+                      ∙ LinearMap.BilinForm.tensor_distrib-tmul R R _ _ b c b' c')
+                      ◌•◌ {M = R} t
+                      ⟦ ⟦ QuadraticMap.associated {R = R} {M = M₁ ⊗⟨ R ⟩ (M₂ ⊗⟨ R ⟩ M₃)} {N = R} ⟧
+                      ⟦ ⟦ ⟦ QuadraticMap.associated_hom R {R = R} {M = M₂ ⊗⟨ R ⟩ M₁} {N = R} ⟧
+                    (associated-tmul {R = R} {A = R} Q₂ Q₁)
+                    (fun_ext⁻ (LinearEquiv.coe-coe _) _ ∙ TensorProduct.assoc_tmul a b c)
+                    (fun_ext⁻ (LinearEquiv.coe-coe _) _ ∙ TensorProduct.assoc_tmul a' b' c')
+                    (fun_ext⁻ (LinearEquiv.coe-coe _) _ ∙ TensorProduct.comm_tmul R M₁ M₂ m₁ m₂)
+                    (fun_ext⁻ (LinearEquiv.coe-coe _) _ ∙ TensorProduct.comm_tmul R M₁ M₂ m₁' m₂')
+                    (LinearMap.congr_fun (LinearMap.congr_fun (associated-tmul Q₂ Q₃) _) _
+                    (m₁ ⊗ₜ⟨ R ⟩ r) (m₁' ⊗ₜ⟨ R ⟩ r')
                     (QuadraticMap.associated_comp R Q₄ g.to_linear_map))
-            ∙ sym (
-                ap₂
+                    (TensorProduct.map f.to_linear_map g.to_linear_map))
+                    (TensorProduct.rid R M₁).to_linear_map (TensorProduct.rid R M₁).to_linear_map
+                    (λ (t : R).
+                    (λ (x y : M₁ ⊗⟨ R ⟩ (M₂ ⊗⟨ R ⟩ M₃)).
+                    (λ x y.
+                    (⟦ QuadraticMap.associated_hom R {R = R} {M = M₁} {N = R} ⟧ Q₁)
+                    ap (λ B. ⟦ ⟦ B ⟧ (m₁ ⊗ₜ⟨ R ⟩ m₂) ⟧ (m₁' ⊗ₜ⟨ R ⟩ m₂'))
+                    LinearMap.congr_fun (LinearMap.congr_fun (associated-tmul (tmul Q₁ Q₂) Q₃) _) _
+                    ∙ ap
+                    ∙ LinearMap.BilinForm.tensor_distrib-tmul R R _ _ _ _ _ _
+                    ∙ LinearMap.BilinForm.tensor_distrib-tmul R R _ _ m₁ m₂ m₁' m₂'
+                    ∙ smul-eq-mul _ _)))
+                  (QuadraticMap.comp Q₄ g.to_linear_map)
+                  (TensorProduct.assoc R M₁ M₂ M₃).to_linear_map
+                  (TensorProduct.assoc R M₁ M₂ M₃).to_linear_map _ _
                   (λ a b. ⟦ QuadraticMap.associated {R = R} {M = M₁ ⊗⟨ R ⟩ M₃} {N = R} ⟧ (tmul a b))
+                  (⟦ QuadraticMap.associated {R = R} {M = M₂} {N = R} ⟧ Q₂)
+                  (⟦ QuadraticMap.associated {R = R} {M = M₄} {N = R} ⟧ Q₄)
+                  associated-tmul {R = R} Q₁ QuadraticMap.sq
+                  f.to_linear_map f.to_linear_map)
+                  g.to_linear_map g.to_linear_map)
                   h₁ h₃))
-      where
-        h₁ : Q₁ ≡ QuadraticMap.comp Q₂ f.to_linear_map
-        h₁ =
-            QuadraticMap.ext
-              λ x. unfold DFunLike.coe QuadraticMap.comp in sym (out_eq (f.map_app'' x))
-
-        h₃ : Q₃ ≡ QuadraticMap.comp Q₄ g.to_linear_map
-        h₃ =
-            QuadraticMap.ext
-              λ x. unfold DFunLike.coe QuadraticMap.comp in sym (out_eq (g.map_app'' x))
-
-        key :
-            LinearMap.compl₁₂
-              (LinearMap.BilinForm.tmul
+                  LinearMap.compl₁₂ B (TensorProduct.map f.to_linear_map g.to_linear_map)
+                  LinearMap.compl₁₂_apply
+                  ∙ ap
+                  ∙ ap (λ x. r • x)
+                  ∙ ap₂
+                  ∙ LinearMap.map-smul₂
+                  ∙ smul-smul r r' _
+                  ∙ sym (
+                  ∙ sym (
+                (associated-tmul Q₂ Q₄)
+                (LinearMap.compl₁₂
+                (LinearMap.compl₁₂
+                (λ B.
                 (⟦ QuadraticMap.associated {R = R} {M = M₂} {N = R} ⟧ Q₂)
                 (⟦ QuadraticMap.associated {R = R} {M = M₄} {N = R} ⟧ Q₄))
+                ap₂
+                associated-tmul (QuadraticMap.comp Q₂ f.to_linear_map)
+                LinearMap.compl₁₂_apply _ _ _ (m₁ ⊗ₜ⟨ R ⟩ m₂) (m₁' ⊗ₜ⟨ R ⟩ m₂')
+                LinearMap.compl₁₂_apply {R₁ = R} {R₂ = R} {Pₗ = R} _
+                ∙ ap
+                ∙ ap (λ B. ⟦ ⟦ B ⟧ (m₂ ⊗ₜ⟨ R ⟩ m₁) ⟧ (m₂' ⊗ₜ⟨ R ⟩ m₁'))
+                ∙ ap₂
+                ∙ ap₂
+                ∙ ap₂ LinearMap.BilinForm.tmul (QuadraticMap.associated_comp R Q₂ f.to_linear_map)
+                ∙ LinearMap.BilinForm.tensor_distrib-tmul R R _ _ _ _ _ _
+                ∙ LinearMap.BilinForm.tensor_distrib-tmul R R _ _ m₂ m₁ m₂' m₁'
+                ∙ LinearMap.congr_fun (LinearMap.congr_fun (associated-tmul Q₁ (tmul Q₂ Q₃)) _) _
+                ∙ mul_assoc {G = R} _ _ _
+                ∙ mul_comm {G = R} _ _
+                ∙ smul-eq-mul _ _
+                ∙ sym (
+                ∙ sym (
+              (LinearMap.BilinForm.tmul
+              (QuadraticMap.associated_RightInverse R {M = M₁ ⊗⟨ R ⟩ M₂ ⊗⟨ R ⟩ M₃} {N = R}))
+              (QuadraticMap.associated_RightInverse R))
+              (TensorProduct.comm R M₁ M₂).to_linear_map
               (TensorProduct.map f.to_linear_map g.to_linear_map)
               (TensorProduct.map f.to_linear_map g.to_linear_map)
-            ≡ LinearMap.BilinForm.tmul
-                (LinearMap.compl₁₂
-                  (⟦ QuadraticMap.associated {R = R} {M = M₂} {N = R} ⟧ Q₂)
-                  f.to_linear_map f.to_linear_map)
-                (LinearMap.compl₁₂
-                  (⟦ QuadraticMap.associated {R = R} {M = M₄} {N = R} ⟧ Q₄)
-                  g.to_linear_map g.to_linear_map)
-        key = TensorProduct.ext' λ m₁ m₃. TensorProduct.ext' λ m₁' m₃'.
-            unfold AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe FreeAddMonoid.lift
+              (TensorProduct.map f.to_linear_map g.to_linear_map)
               FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
               LinearEquiv.arrow_congr LinearEquiv.arrow_congr_add_equiv LinearEquiv.congr_right
               LinearEquiv.congr_right₂ LinearEquiv.of_linear_map LinearEquiv.refl LinearEquiv.trans
@@ -188,306 +166,328 @@ pub mod QuadraticForm where
               TensorProduct.lift TensorProduct.lift-equiv TensorProduct.lift_add_hom
               TensorProduct.lift_aux TensorProduct.map TensorProduct.mk TensorProduct.tmul
               TensorProduct.uncurry in
-            refl
-
-    pub tmul-tensor_map_apply : (x : M₁ ⊗⟨ R ⟩ M₃)
-        → ⟦ tmul Q₂ Q₄ ⟧ (⟦ TensorProduct.map f.to_linear_map g.to_linear_map ⟧ x)
-          ≡ ⟦ tmul Q₁ Q₃ ⟧ x
-    unfolding DFunLike.coe QuadraticMap.comp
-    tmul-tensor_map_apply x = ap (λ Q. ⟦ Q ⟧ x) tmul-comp-tensor_map
-
-pub mod QuadraticMap where
-  pub mod Isometry where
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {M₁ : Type ℓ₂} ⦃cM₁ : Coded M₁⦄
-        {M₂ : Type ℓ₃} ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₄} ⦃cM₃ : Coded M₃⦄ {M₄ : Type ℓ₅}
-        ⦃cM₄ : Coded M₄⦄ ⦃rR : CommRing R⦄ ⦃gM₁ : AddCommGroup M₁⦄ ⦃gM₂ : AddCommGroup M₂⦄
-        ⦃gM₃ : AddCommGroup M₃⦄ ⦃gM₄ : AddCommGroup M₄⦄ ⦃modRM₁ : Module R M₁⦄
-        ⦃modRM₂ : Module R M₂⦄ ⦃modRM₃ : Module R M₃⦄ ⦃modRM₄ : Module R M₄⦄
-        ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ {Q₁ : QuadraticForm R M₁} {Q₂ : QuadraticForm R M₂}
-        {Q₃ : QuadraticForm R M₃} {Q₄ : QuadraticForm R M₄} (f : Isometry Q₁ Q₂)
-        (g : Isometry Q₃ Q₄) where
-      -- `TensorProduct.map` for `QuadraticMap.Isometry`s
-      unfoldable pub tmul : Isometry (QuadraticForm.tmul Q₁ Q₃) (QuadraticForm.tmul Q₂ Q₄)
-      tmul = record {
-        to_linear_map = TensorProduct.map f.to_linear_map g.to_linear_map;
-        map_app'' = unfold DFunLike.coe in recode (QuadraticForm.tmul-tensor_map_apply f g);
-      }
-
-      pub tmul_apply :
-          (x : M₁ ⊗⟨ R ⟩ M₃) → ⟦ tmul ⟧ x ≡ ⟦ TensorProduct.map f.to_linear_map g.to_linear_map ⟧ x
-      unfolding DFunLike.coe tmul
-      tmul_apply x = refl
-
-pub mod QuadraticForm where
-  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
-      ⦃cM₂ : Coded M₂⦄ ⦃rR : CommRing R⦄ ⦃gM₁ : AddCommGroup M₁⦄ ⦃gM₂ : AddCommGroup M₂⦄
-      ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
-      (Q₁ : QuadraticForm R M₁) (Q₂ : QuadraticForm R M₂) where
-    pub tmul-comp-tensor_comm :
-        QuadraticMap.comp (tmul Q₂ Q₁) (TensorProduct.comm R M₁ M₂).to_linear_map ≡ tmul Q₁ Q₂
-    tmul-comp-tensor_comm =
-        Injective.unfold {f = ⟦ QuadraticMap.associated_hom R {R = R} {M = M₁ ⊗⟨ R ⟩ M₂} {N = R} ⟧}
-          (RightInverse.injective {g = LinearMap.BilinMap.to_quadratic_map}
-            (QuadraticMap.associated_RightInverse R {R = R} {M = M₁ ⊗⟨ R ⟩ M₂} {N = R}))
-          _ _
-          (QuadraticMap.associated_comp R {R = R} (tmul Q₂ Q₁)
-              (TensorProduct.comm R M₁ M₂).to_linear_map
-            ∙ (TensorProduct.ext' λ m₁ m₂. TensorProduct.ext' λ m₁' m₂'.
-                LinearMap.compl₁₂_apply _ _ _ (m₁ ⊗ₜ⟨ R ⟩ m₂) (m₁' ⊗ₜ⟨ R ⟩ m₂')
-                ∙ ap₂
-                    (λ x y.
-                      ⟦ ⟦ ⟦ QuadraticMap.associated_hom R {R = R} {M = M₂ ⊗⟨ R ⟩ M₁} {N = R} ⟧
-                            (tmul Q₂ Q₁) ⟧
-                          x ⟧
-                        y)
-                    (fun_ext⁻ (LinearEquiv.coe-coe _) _ ∙ TensorProduct.comm_tmul R M₁ M₂ m₁ m₂)
-                    (fun_ext⁻ (LinearEquiv.coe-coe _) _ ∙ TensorProduct.comm_tmul R M₁ M₂ m₁' m₂')
-                ∙ ap (λ B. ⟦ ⟦ B ⟧ (m₂ ⊗ₜ⟨ R ⟩ m₁) ⟧ (m₂' ⊗ₜ⟨ R ⟩ m₁'))
-                    (associated-tmul {R = R} {A = R} Q₂ Q₁)
-                ∙ LinearMap.BilinForm.tensor_distrib-tmul R R _ _ m₂ m₁ m₂' m₁'
-                ∙ smul-eq-mul _ _
-                ∙ mul_comm {G = R} _ _
-                ∙ sym (
-                    ap (λ B. ⟦ ⟦ B ⟧ (m₁ ⊗ₜ⟨ R ⟩ m₂) ⟧ (m₁' ⊗ₜ⟨ R ⟩ m₂'))
-                      (associated-tmul {R = R} {A = R} Q₁ Q₂)
-                    ∙ LinearMap.BilinForm.tensor_distrib-tmul R R _ _ m₁ m₂ m₁' m₂'
-                    ∙ smul-eq-mul _ _)))
-
-    pub tmul-tensor_comm_apply : (x : M₁ ⊗⟨ R ⟩ M₂)
-        → ⟦ tmul Q₂ Q₁ ⟧ (DFunLike.coe (TensorProduct.comm R M₁ M₂) x) ≡ ⟦ tmul Q₁ Q₂ ⟧ x
-    unfolding DFunLike.coe QuadraticMap.comp
-    tmul-tensor_comm_apply x = ap (λ Q. ⟦ Q ⟧ x) tmul-comp-tensor_comm
-
-    -- `TensorProduct.comm` preserves tensor products of quadratic forms.
-    unfoldable pub tensor_comm : QuadraticMap.IsometryEquiv (tmul Q₁ Q₂) (tmul Q₂ Q₁)
-    tensor_comm = record {
-      to_linear_equiv = TensorProduct.comm R M₁ M₂;
-      map_app'' = unfold DFunLike.coe in recode tmul-tensor_comm_apply;
-    }
-
-    pub tensor_comm-to_linear_equiv : tensor_comm.to_linear_equiv ≡ TensorProduct.comm R M₁ M₂
-    unfolding tensor_comm
-    tensor_comm-to_linear_equiv = refl
-
-    pub tensor_comm_apply :
-        (x : M₁ ⊗⟨ R ⟩ M₂) → ⟦ tensor_comm ⟧ x ≡ DFunLike.coe (TensorProduct.comm R M₁ M₂) x
-    unfolding DFunLike.coe tensor_comm
-    tensor_comm_apply x = refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ where
-    pub tensor_comm_symm {μ} :
-        {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ ⦃rR : CommRing R⦄ ⦃gM₁ : AddCommGroup M₁⦄
-        ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄
-        ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ (Q₁ : QuadraticForm R M₁) (Q₂ : QuadraticForm R M₂)
-        → QuadraticMap.IsometryEquiv.symm (tensor_comm Q₁ Q₂) ≡ tensor_comm Q₂ Q₁
-    unfolding DFunLike.coe LinearEquiv.of_linear_map tensor_comm QuadraticMap.IsometryEquiv.symm
-        TensorProduct.comm
-    tensor_comm_symm Q₁ Q₂ = refl
-
-    mod _ {μ ν} {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃rR : CommRing R⦄
-        ⦃gM₁ : AddCommGroup M₁⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃gM₃ : AddCommGroup M₃⦄
-        ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modRM₃ : Module R M₃⦄
-        ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ (Q₁ : QuadraticForm R M₁) (Q₂ : QuadraticForm R M₂)
-        (Q₃ : QuadraticForm R M₃) where
-      pub tmul-comp-tensor_assoc :
-          QuadraticMap.comp (tmul Q₁ (tmul Q₂ Q₃)) (TensorProduct.assoc R M₁ M₂ M₃).to_linear_map
-          ≡ tmul (tmul Q₁ Q₂) Q₃
-      tmul-comp-tensor_assoc =
-          Injective.unfold
-            {f = ⟦ QuadraticMap.associated_hom R {R = R} {M = M₁ ⊗⟨ R ⟩ M₂ ⊗⟨ R ⟩ M₃} {N = R} ⟧}
-            (RightInverse.injective {g = LinearMap.BilinMap.to_quadratic_map}
-              (QuadraticMap.associated_RightInverse R {M = M₁ ⊗⟨ R ⟩ M₂ ⊗⟨ R ⟩ M₃} {N = R}))
-            _ _
-            (QuadraticMap.associated_comp R _ _
-              ∙ TensorProduct.ext_threefold λ a b c. TensorProduct.ext_threefold λ a' b' c'.
-                LinearMap.compl₁₂_apply {R₁ = R} {R₂ = R} {Pₗ = R} _
-                  (TensorProduct.assoc R M₁ M₂ M₃).to_linear_map
-                  (TensorProduct.assoc R M₁ M₂ M₃).to_linear_map _ _
-                ∙ ap₂
-                    (λ (x y : M₁ ⊗⟨ R ⟩ (M₂ ⊗⟨ R ⟩ M₃)).
-                      ⟦ ⟦ QuadraticMap.associated {R = R} {M = M₁ ⊗⟨ R ⟩ (M₂ ⊗⟨ R ⟩ M₃)} {N = R} ⟧
-                          (tmul Q₁ (tmul Q₂ Q₃)) ⟧₂
-                        x y)
-                    (fun_ext⁻ (LinearEquiv.coe-coe _) _ ∙ TensorProduct.assoc_tmul a b c)
-                    (fun_ext⁻ (LinearEquiv.coe-coe _) _ ∙ TensorProduct.assoc_tmul a' b' c')
-                ∙ LinearMap.congr_fun (LinearMap.congr_fun (associated-tmul Q₁ (tmul Q₂ Q₃)) _) _
-                ∙ LinearMap.BilinForm.tensor_distrib-tmul R R _ _ _ _ _ _
-                ∙ ap
-                    (λ (t : R).
-                      ◌•◌ {M = R} t
-                        (⟦ ⟦ QuadraticMap.associated {R = R} {M = M₁} {N = R} ⟧ Q₁ ⟧₂ a a'))
-                    (LinearMap.congr_fun (LinearMap.congr_fun (associated-tmul Q₂ Q₃) _) _
-                      ∙ LinearMap.BilinForm.tensor_distrib-tmul R R _ _ b c b' c')
-                ∙ mul_assoc {G = R} _ _ _
-                ∙ sym (
-                    LinearMap.congr_fun (LinearMap.congr_fun (associated-tmul (tmul Q₁ Q₂) Q₃) _) _
-                    ∙ LinearMap.BilinForm.tensor_distrib-tmul R R _ _ _ _ _ _
-                    ∙ ap
-                        (λ (t : R).
-                          ◌•◌ {M = R}
-                            (⟦ ⟦ QuadraticMap.associated {R = R} {M = M₃} {N = R} ⟧ Q₃ ⟧₂ c c') t)
-                        (LinearMap.congr_fun (LinearMap.congr_fun (associated-tmul Q₁ Q₂) _) _
-                          ∙ LinearMap.BilinForm.tensor_distrib-tmul R R _ _ a b a' b')))
-
-      pub tmul-tensor_assoc_apply : (x : M₁ ⊗⟨ R ⟩ M₂ ⊗⟨ R ⟩ M₃)
-          → ⟦ tmul Q₁ (tmul Q₂ Q₃) ⟧ (DFunLike.coe (TensorProduct.assoc R M₁ M₂ M₃) x)
-            ≡ ⟦ tmul (tmul Q₁ Q₂) Q₃ ⟧ x
-      unfolding DFunLike.coe QuadraticMap.comp
-      tmul-tensor_assoc_apply x = ap (λ Q. ⟦ Q ⟧ x) tmul-comp-tensor_assoc
-
-      -- `TensorProduct.assoc` preserves tensor products of quadratic forms.
-      unfoldable pub tensor_assoc :
-          QuadraticMap.IsometryEquiv (tmul (tmul Q₁ Q₂) Q₃) (tmul Q₁ (tmul Q₂ Q₃))
-      tensor_assoc = record {
-        to_linear_equiv = TensorProduct.assoc R M₁ M₂ M₃;
-        map_app'' = unfold DFunLike.coe in recode tmul-tensor_assoc_apply;
-      }
-
-      pub tensor_assoc-to_linear_equiv :
-          tensor_assoc.to_linear_equiv ≡ TensorProduct.assoc R M₁ M₂ M₃
-      unfolding tensor_assoc
-      tensor_assoc-to_linear_equiv = refl
-
-      pub tensor_assoc_apply : (x : M₁ ⊗⟨ R ⟩ M₂ ⊗⟨ R ⟩ M₃)
-          → ⟦ tensor_assoc ⟧ x ≡ DFunLike.coe (TensorProduct.assoc R M₁ M₂ M₃) x
-      unfolding DFunLike.coe tensor_assoc
-      tensor_assoc_apply x = refl
-
-      pub tensor_assoc_symm_apply : (x : M₁ ⊗⟨ R ⟩ (M₂ ⊗⟨ R ⟩ M₃))
-          → ⟦ QuadraticMap.IsometryEquiv.symm tensor_assoc ⟧ x
-            ≡ DFunLike.coe (LinearEquiv.symm (TensorProduct.assoc R M₁ M₂ M₃)) x
-      unfolding DFunLike.coe tensor_assoc QuadraticMap.IsometryEquiv.symm
-      tensor_assoc_symm_apply x = refl
-
-    mod _ ⦃rR : CommRing R⦄ ⦃gM₁ : AddCommGroup M₁⦄ ⦃modRM₁ : Module R M₁⦄
-        ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ (Q₁ : QuadraticForm R M₁) where
-      pub comp-tensor_r_id-eq :
-          QuadraticMap.comp Q₁ (TensorProduct.rid R M₁).to_linear_map ≡ tmul Q₁ QuadraticMap.sq
-      comp-tensor_r_id-eq =
-          Injective.unfold
-            (RightInverse.injective {g = LinearMap.BilinMap.to_quadratic_map}
-              (QuadraticMap.associated_RightInverse R))
-            _ _
-            (QuadraticMap.associated_comp R Q₁ (TensorProduct.rid R M₁).to_linear_map
+              λ x. unfold DFunLike.coe QuadraticMap.comp in sym (out_eq (f.map_app'' x))
+              λ x. unfold DFunLike.coe QuadraticMap.comp in sym (out_eq (g.map_app'' x))
               ∙ (TensorProduct.ext' λ m₁ r. TensorProduct.ext' λ m₁' r'.
-                  LinearMap.compl₁₂_apply
-                    (⟦ QuadraticMap.associated_hom R {R = R} {M = M₁} {N = R} ⟧ Q₁)
-                    (TensorProduct.rid R M₁).to_linear_map (TensorProduct.rid R M₁).to_linear_map
-                    (m₁ ⊗ₜ⟨ R ⟩ r) (m₁' ⊗ₜ⟨ R ⟩ r')
-                  ∙ ap₂
-                      (λ a b.
-                        ⟦ ⟦ ⟦ QuadraticMap.associated_hom R {R = R} {M = M₁} {N = R} ⟧ Q₁ ⟧ a ⟧ b)
-                      (fun_ext⁻ (LinearEquiv.coe-coe (TensorProduct.rid R M₁)) (m₁ ⊗ₜ⟨ R ⟩ r)
-                        ∙ TensorProduct.rid-tmul m₁ r)
-                      (fun_ext⁻ (LinearEquiv.coe-coe (TensorProduct.rid R M₁)) (m₁' ⊗ₜ⟨ R ⟩ r')
-                        ∙ TensorProduct.rid-tmul m₁' r')
-                  ∙ LinearMap.map-smul₂
-                      (⟦ QuadraticMap.associated_hom R {R = R} {M = M₁} {N = R} ⟧ Q₁) r m₁ _
-                  ∙ ap (λ x. r • x)
-                      (LinearMap.map-smul
-                        (⟦ ⟦ QuadraticMap.associated_hom R {R = R} {M = M₁} {N = R} ⟧ Q₁ ⟧ m₁) r'
-                        m₁')
-                  ∙ smul-smul r r' _
-                  ∙ sym (
-                      ap
-                        (λ x.
-                          x
-                          • ⟦ ⟦ ⟦ QuadraticMap.associated_hom R {R = R} {M = M₁} {N = R} ⟧ Q₁ ⟧ m₁ ⟧
-                              m₁')
-                        (LinearMap.mul_apply_apply R R r r'))
-                  ∙ sym (
-                      LinearMap.BilinForm.tensor_distrib-tmul R R
-                        (⟦ QuadraticMap.associated {R = R} {M = M₁} {N = R} ⟧ Q₁)
-                        (LinearMap.mul R R) m₁ r m₁' r'))
               ∙ sym (
-                  associated-tmul {R = R} Q₁ QuadraticMap.sq
-                  ∙ ap
-                      (LinearMap.BilinForm.tmul
-                        (⟦ QuadraticMap.associated {R = R} {M = M₁} {N = R} ⟧ Q₁))
-                      (QuadraticMap.associated-sq {R = R})))
-
-      pub tmul-tensor_r_id_apply : (x : M₁ ⊗⟨ R ⟩ R)
-          → ⟦ Q₁ ⟧ (DFunLike.coe (TensorProduct.rid R M₁) x)
-            ≡ ⟦ tmul Q₁ (QuadraticMap.sq {A = R}) ⟧ x
-      unfolding DFunLike.coe QuadraticMap.comp
-      tmul-tensor_r_id_apply x = ap (λ Q. ⟦ Q ⟧ x) comp-tensor_r_id-eq
-
-      -- `TensorProduct.rid` preserves tensor products of quadratic forms.
-      unfoldable pub tensor_r_id : QuadraticMap.IsometryEquiv (tmul Q₁ (QuadraticMap.sq {A = R})) Q₁
-      tensor_r_id = record {
-        to_linear_equiv = TensorProduct.rid R M₁;
-        map_app'' = unfold DFunLike.coe in recode tmul-tensor_r_id_apply;
-      }
-
-      pub tensor_r_id-to_linear_equiv : tensor_r_id.to_linear_equiv ≡ TensorProduct.rid R M₁
-      unfolding tensor_r_id
-      tensor_r_id-to_linear_equiv = refl
-
-      pub tensor_r_id_apply :
-          (x : M₁ ⊗⟨ R ⟩ R) → ⟦ tensor_r_id ⟧ x ≡ DFunLike.coe (TensorProduct.rid R M₁) x
-      unfolding DFunLike.coe tensor_r_id
-      tensor_r_id_apply x = refl
-
-      pub tensor_r_id_symm_apply : (x : M₁)
-          → ⟦ QuadraticMap.IsometryEquiv.symm tensor_r_id ⟧ x
+              ∙ TensorProduct.ext_threefold λ a b c. TensorProduct.ext_threefold λ a' b' c'.
+            (QuadraticMap.associated_comp R _ _
+            (QuadraticMap.associated_comp R Q₁ (TensorProduct.rid R M₁).to_linear_map
+            (QuadraticMap.associated_RightInverse R {R = R} {M = M₁ ⊗⟨ R ⟩ M₂} {N = R}))
+            (QuadraticMap.associated_RightInverse R))
+            (RightInverse.injective {g = LinearMap.BilinMap.to_quadratic_map}
+            (RightInverse.injective {g = LinearMap.BilinMap.to_quadratic_map}
+            _ _
+            _ _
+            LinearMap.compl₁₂
+            QuadraticMap.ext
+            QuadraticMap.ext
+            refl
+            tensor_distrib-tmul _ Q₂ 𝟙 m
+            unfold AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe FreeAddMonoid.lift
+            {f = ⟦ QuadraticMap.associated_hom R {R = R} {M = M₁ ⊗⟨ R ⟩ M₂ ⊗⟨ R ⟩ M₃} {N = R} ⟧}
+            ∙ (TensorProduct.ext' λ m₁ m₂. TensorProduct.ext' λ m₁' m₂'.
+            ∙ ap
+            ∙ ap (λ r. ⟦ Q₂ ⟧ m • r) (QuadraticMap.sq_apply 𝟙 ∙ mul-one 𝟙)
+            ∙ key
+            ∙ mul-one _)
+            ∙ sym (
+            ∙ sym (
+            ≡ DFunLike.coe (LinearEquiv.symm (TensorProduct.assoc R M₁ M₂ M₃)) x
             ≡ DFunLike.coe (LinearEquiv.symm (TensorProduct.rid R M₁)) x
-      unfolding DFunLike.coe tensor_r_id QuadraticMap.IsometryEquiv.symm
-      tensor_r_id_symm_apply x = refl
-
-  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃rR : CommRing R⦄
-      ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
-      (Q₂ : QuadraticForm R M₂) where
-    pub comp-tensor_l_id-eq :
-        QuadraticMap.comp Q₂ (TensorProduct.lid R M₂).to_linear_map ≡ tmul QuadraticMap.sq Q₂
-    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
+            ≡ LinearMap.BilinForm.tmul
+            ≡ ⟦ tmul (tmul Q₁ Q₂) Q₃ ⟧ x
+            ≡ ⟦ tmul Q₁ (QuadraticMap.sq {A = R}) ⟧ x
+          (QuadraticMap.associated_comp R (tmul Q₂ Q₄)
+          (QuadraticMap.associated_comp R {R = R} (tmul Q₂ Q₁)
+          (RightInverse.injective {g = LinearMap.BilinMap.to_quadratic_map {N = R}}
+          (RightInverse.injective {g = LinearMap.BilinMap.to_quadratic_map}
+          (x : M₁ ⊗⟨ R ⟩ M₃) → ⟦ tmul ⟧ x ≡ ⟦ TensorProduct.map f.to_linear_map g.to_linear_map ⟧ x
+          (x : M₁ ⊗⟨ R ⟩ R) → ⟦ tensor_r_id ⟧ x ≡ DFunLike.coe (TensorProduct.rid R M₁) x
+          _ _
+          _ _
+          Injective.unfold
+          Injective.unfold
+          QuadraticMap.comp (tmul Q₁ (tmul Q₂ Q₃)) (TensorProduct.assoc R M₁ M₂ M₃).to_linear_map
+          QuadraticMap.comp Q₁ (TensorProduct.rid R M₁).to_linear_map ≡ tmul Q₁ QuadraticMap.sq
+          QuadraticMap.IsometryEquiv (tmul (tmul Q₁ Q₂) Q₃) (tmul Q₁ (tmul Q₂ Q₃))
+          tensor_assoc.to_linear_equiv ≡ TensorProduct.assoc R M₁ M₂ M₃
+          → ⟦ QuadraticMap.IsometryEquiv.symm tensor_assoc ⟧ x
+          → ⟦ QuadraticMap.IsometryEquiv.symm tensor_r_id ⟧ x
+          → ⟦ Q₁ ⟧ (DFunLike.coe (TensorProduct.rid R M₁) x)
+          → ⟦ tensor_assoc ⟧ x ≡ DFunLike.coe (TensorProduct.assoc R M₁ M₂ M₃) x
+          → ⟦ tmul Q₁ (tmul Q₂ Q₃) ⟧ (DFunLike.coe (TensorProduct.assoc R M₁ M₂ M₃) x)
+          ≡ DFunLike.coe (LinearEquiv.symm (TensorProduct.lid R M₂)) x
+          ≡ tmul (tmul Q₁ Q₂) Q₃
+          ≡ ⟦ tmul Q₁ Q₃ ⟧ x
+        (g : Isometry Q₃ Q₄) where
+        (Q₃ : QuadraticForm R M₃) where
+        (x : M₁ ⊗⟨ R ⟩ M₂) → ⟦ tensor_comm ⟧ x ≡ DFunLike.coe (TensorProduct.comm R M₁ M₂) x
+        (x : R ⊗⟨ R ⟩ M₂) → ⟦ tensor_l_id ⟧ x ≡ DFunLike.coe (TensorProduct.lid R M₂) x
+        ap ⟦ Q₂ ⟧ (one-smul R m)
+        assoc, congr, curry, hom_tensor_hom_map, lcurry, lift, map, map_bilinear, mk, rid,
         FreeAddMonoid.of FreeAddMonoid.of_list FreeAddMonoid.sum_aux FreeAddMonoid.to_list
+        h₁ : Q₁ ≡ QuadraticMap.comp Q₂ f.to_linear_map
+        h₁ =
+        h₃ : Q₃ ≡ QuadraticMap.comp Q₄ g.to_linear_map
+        h₃ =
+        Injective.unfold
+        Injective.unfold {f = ⟦ QuadraticMap.associated_hom R {R = R} {M = M₁ ⊗⟨ R ⟩ M₂} {N = R} ⟧}
+        key :
+        key = TensorProduct.ext' λ m₁ m₃. TensorProduct.ext' λ m₁' m₃'.
         LinearEquiv.of_linear_map LinearMap.lsmul LinearMap.mk₂ LinearMap.mk₂' LinearMap.mk₂'ₛₗ
         LinearMap.to_add_monoid_hom LinearMap.to_add_monoid_hom' List.foldl QuadraticMap.comp
+        map_app'' = unfold DFunLike.coe in recode (QuadraticForm.tmul-tensor_map_apply f g);
+        map_app'' = unfold DFunLike.coe in recode tmul-tensor_assoc_apply;
+        map_app'' = unfold DFunLike.coe in recode tmul-tensor_r_id_apply;
+        QuadraticMap.comp (tmul Q₂ Q₁) (TensorProduct.comm R M₁ M₂).to_linear_map ≡ tmul Q₁ Q₂
+        QuadraticMap.comp (tmul Q₂ Q₄) (TensorProduct.map f.to_linear_map g.to_linear_map)
+        QuadraticMap.comp Q₂ (TensorProduct.lid R M₂).to_linear_map ≡ tmul QuadraticMap.sq Q₂
         Quotient.lift_on' Quotient.mk TensorProduct.lid TensorProduct.lift
+        right_comm, tensor_tensor_tensor_comm, uncurry
+        symm
+        tensor_distrib
+        tensor_distrib
+        tensor_distrib-tmul, tmul
+        TensorProduct.comm
         TensorProduct.lift_add_hom TensorProduct.lift_aux TensorProduct.tmul
-    comp-tensor_l_id-eq = base_change_ext λ m.
-        ap ⟦ Q₂ ⟧ (one-smul R m)
-        ∙ sym (
-            tensor_distrib-tmul _ Q₂ 𝟙 m
-            ∙ ap (λ r. ⟦ Q₂ ⟧ m • r) (QuadraticMap.sq_apply 𝟙 ∙ mul-one 𝟙)
-            ∙ mul-one _)
-
-    pub tmul-tensor_l_id_apply : (x : R ⊗⟨ R ⟩ M₂)
-        → ⟦ Q₂ ⟧ (DFunLike.coe (TensorProduct.lid R M₂) x) ≡ ⟦ tmul (QuadraticMap.sq {A = R}) Q₂ ⟧ x
-    unfolding DFunLike.coe QuadraticMap.comp
-    tmul-tensor_l_id_apply x = ap (λ Q. ⟦ Q ⟧ x) comp-tensor_l_id-eq
-
-    -- `TensorProduct.lid` preserves tensor products of quadratic forms.
-    unfoldable pub tensor_l_id : QuadraticMap.IsometryEquiv (tmul QuadraticMap.sq Q₂) Q₂
-    tensor_l_id = record {
-      to_linear_equiv = TensorProduct.lid R M₂;
-      map_app'' = unfold DFunLike.coe in recode tmul-tensor_l_id_apply;
-    }
-
-    pub tensor_l_id-to_linear_equiv : tensor_l_id.to_linear_equiv ≡ TensorProduct.lid R M₂
-    unfolding tensor_l_id
-    tensor_l_id-to_linear_equiv = refl
-
-    pub tensor_l_id_apply :
-        (x : R ⊗⟨ R ⟩ M₂) → ⟦ tensor_l_id ⟧ x ≡ DFunLike.coe (TensorProduct.lid R M₂) x
-    unfolding DFunLike.coe tensor_l_id
-    tensor_l_id_apply x = refl
-
-    pub tensor_l_id_symm_apply : (x : M₂)
+        to_linear_equiv = TensorProduct.assoc R M₁ M₂ M₃;
+        to_linear_equiv = TensorProduct.rid R M₁;
+        to_linear_map = TensorProduct.map f.to_linear_map g.to_linear_map;
+        {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ ⦃rR : CommRing R⦄ ⦃gM₁ : AddCommGroup M₁⦄
+        {M₂ : Type ℓ₃} ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₄} ⦃cM₃ : Coded M₃⦄ {M₄ : Type ℓ₅}
+        {Q₃ : QuadraticForm R M₃} {Q₄ : QuadraticForm R M₄} (f : Isometry Q₁ Q₂)
+        → QuadraticMap.IsometryEquiv.symm (tensor_comm Q₁ Q₂) ≡ tensor_comm Q₂ Q₁
         → ⟦ QuadraticMap.IsometryEquiv.symm tensor_l_id ⟧ x
-          ≡ DFunLike.coe (LinearEquiv.symm (TensorProduct.lid R M₂)) x
-    unfolding DFunLike.coe tensor_l_id QuadraticMap.IsometryEquiv.symm
-    tensor_l_id_symm_apply x = refl
-
--- ── rulesets
-pub ruleset simps = (QuadraticForm.tmul-comp-tensor_comm, QuadraticForm.tmul-tensor_comm_apply,
-    QuadraticForm.tmul-comp-tensor_map, QuadraticForm.tmul-tensor_map_apply,
-    QuadraticForm.tmul-comp-tensor_assoc, QuadraticMap.Isometry.tmul_apply,
-    QuadraticForm.tmul-tensor_l_id_apply, QuadraticForm.tensor_l_id-to_linear_equiv,
-    QuadraticForm.tmul-tensor_assoc_apply, QuadraticForm.tensor_assoc_apply,
-    QuadraticForm.tmul-tensor_r_id_apply, QuadraticForm.tensor_r_id_symm_apply,
-    QuadraticForm.tensor_assoc_symm_apply, QuadraticForm.tensor_comm_apply,
-    QuadraticForm.tensor_r_id-to_linear_equiv, QuadraticForm.tensor_comm_symm,
-    QuadraticForm.tensor_l_id_symm_apply, QuadraticForm.tensor_r_id_apply,
-    QuadraticForm.tensor_l_id_apply, QuadraticForm.tensor_comm-to_linear_equiv,
+        → ⟦ Q₂ ⟧ (DFunLike.coe (TensorProduct.lid R M₂) x) ≡ ⟦ tmul (QuadraticMap.sq {A = R}) Q₂ ⟧ x
+        → ⟦ tmul Q₂ Q₁ ⟧ (DFunLike.coe (TensorProduct.comm R M₁ M₂) x) ≡ ⟦ tmul Q₁ Q₂ ⟧ x
+        → ⟦ tmul Q₂ Q₄ ⟧ (⟦ TensorProduct.map f.to_linear_map g.to_linear_map ⟧ x)
+        ∙ sym (
+        ≡ tmul Q₁ Q₃
+        ⦃cM₄ : Coded M₄⦄ ⦃rR : CommRing R⦄ ⦃gM₁ : AddCommGroup M₁⦄ ⦃gM₂ : AddCommGroup M₂⦄
+        ⦃gM₁ : AddCommGroup M₁⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃gM₃ : AddCommGroup M₃⦄
+        ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄
+        ⦃gM₃ : AddCommGroup M₃⦄ ⦃gM₄ : AddCommGroup M₄⦄ ⦃modRM₁ : Module R M₁⦄
+        ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ (Q₁ : QuadraticForm R M₁) (Q₂ : QuadraticForm R M₂)
+        ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ (Q₁ : QuadraticForm R M₁) (Q₂ : QuadraticForm R M₂)
+        ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ (Q₁ : QuadraticForm R M₁) where
+        ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ {Q₁ : QuadraticForm R M₁} {Q₂ : QuadraticForm R M₂}
+        ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modRM₃ : Module R M₃⦄
+        ⦃modRM₂ : Module R M₂⦄ ⦃modRM₃ : Module R M₃⦄ ⦃modRM₄ : Module R M₄⦄
+      (f : QuadraticMap.Isometry Q₁ Q₂) (g : QuadraticMap.Isometry Q₃ Q₄) where
+      (Q₁ : QuadraticForm R M₁) (Q₂ : QuadraticForm R M₂) where
+      (Q₂ : QuadraticForm R M₂) where
+      -- `TensorProduct.assoc` preserves tensor products of quadratic forms.
+      -- `TensorProduct.map` for `QuadraticMap.Isometry`s
+      -- `TensorProduct.rid` preserves tensor products of quadratic forms.
+      arrow_congr, arrow_congr_add_equiv, congr_right, of_linear_map
+      assoc, assoc_tmul, rid, rid-tmul
+      associated, associated-sq, associated_RightInverse, associated_comp, associated_hom, ext, sq,
+      associated-tmul, tensor_distrib-tmul, tmul
+      comm, curry, lcurry, lift, lift-equiv, lift_add_hom, lift_aux, uncurry
+      comm_tmul, ext', ext_threefold
+      comp-tensor_r_id-eq =
+      compl₁₂, compl₂, compr₂, compr₂ₛₗ, flip, lcompₛₗ, lflip, llcomp, lsmul, mk₂, mk₂', mk₂'ₛₗ
+      map_app'' = unfold DFunLike.coe in recode tmul-tensor_comm_apply;
+      map_app'' = unfold DFunLike.coe in recode tmul-tensor_l_id_apply;
+      pub comp-tensor_r_id-eq :
+      pub tensor_assoc-to_linear_equiv :
+      pub tensor_assoc_apply : (x : M₁ ⊗⟨ R ⟩ M₂ ⊗⟨ R ⟩ M₃)
+      pub tensor_assoc_symm_apply : (x : M₁ ⊗⟨ R ⟩ (M₂ ⊗⟨ R ⟩ M₃))
+      pub tensor_r_id-to_linear_equiv : tensor_r_id.to_linear_equiv ≡ TensorProduct.rid R M₁
+      pub tensor_r_id_apply :
+      pub tensor_r_id_symm_apply : (x : M₁)
+      pub tmul-comp-tensor_assoc :
+      pub tmul-tensor_assoc_apply : (x : M₁ ⊗⟨ R ⟩ M₂ ⊗⟨ R ⟩ M₃)
+      pub tmul-tensor_r_id_apply : (x : M₁ ⊗⟨ R ⟩ R)
+      pub tmul_apply :
+      restrict_scalars, to_add_monoid_hom, to_add_monoid_hom'
+      sq_apply
+      tensor_assoc = record {
+      tensor_assoc-to_linear_equiv = refl
+      tensor_assoc_apply x = refl
+      tensor_assoc_symm_apply x = refl
+      tensor_r_id = record {
+      tensor_r_id-to_linear_equiv = refl
+      tensor_r_id_apply x = refl
+      tensor_r_id_symm_apply x = refl
+      tmul = record {
+      tmul-comp-tensor_assoc =
+      tmul-tensor_assoc_apply x = ap (λ Q. ⟦ Q ⟧ x) tmul-comp-tensor_assoc
+      tmul-tensor_r_id_apply x = ap (λ Q. ⟦ Q ⟧ x) comp-tensor_r_id-eq
+      tmul_apply x = refl
+      to_linear_equiv = TensorProduct.comm R M₁ M₂;
+      to_linear_equiv = TensorProduct.lid R M₂;
+      unfoldable pub tensor_assoc :
+      unfoldable pub tensor_r_id : QuadraticMap.IsometryEquiv (tmul Q₁ (QuadraticMap.sq {A = R})) Q₁
+      unfoldable pub tmul : Isometry (QuadraticForm.tmul Q₁ Q₃) (QuadraticForm.tmul Q₂ Q₄)
+      unfolding DFunLike.coe QuadraticMap.comp
+      unfolding DFunLike.coe QuadraticMap.comp
+      unfolding DFunLike.coe tensor_assoc
+      unfolding DFunLike.coe tensor_assoc QuadraticMap.IsometryEquiv.symm
+      unfolding DFunLike.coe tensor_r_id
+      unfolding DFunLike.coe tensor_r_id QuadraticMap.IsometryEquiv.symm
+      unfolding DFunLike.coe tmul
+      unfolding tensor_assoc
+      unfolding tensor_r_id
+      where
+      {Q₂ : QuadraticForm R M₂} {Q₃ : QuadraticForm R M₃} {Q₄ : QuadraticForm R M₄}
+      }
+      }
+      }
+      ⦃cM₂ : Coded M₂⦄ {M₃ : Type ℓ₄} ⦃cM₃ : Coded M₃⦄ {M₄ : Type ℓ₅} ⦃cM₄ : Coded M₄⦄
+      ⦃cM₂ : Coded M₂⦄ ⦃rR : CommRing R⦄ ⦃gM₁ : AddCommGroup M₁⦄ ⦃gM₂ : AddCommGroup M₂⦄
+      ⦃gM₂ : AddCommGroup M₂⦄ ⦃modRM₂ : Module R M₂⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      ⦃gM₄ : AddCommGroup M₄⦄ ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ ⦃modRM₃ : Module R M₃⦄
+      ⦃modRM₁ : Module R M₁⦄ ⦃modRM₂ : Module R M₂⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄
+      ⦃modRM₄ : Module R M₄⦄ ⦃inst : Invertible (#⟨ R ⟩ 2)⦄ {Q₁ : QuadraticForm R M₁}
+      ⦃rR : CommRing R⦄ ⦃gM₁ : AddCommGroup M₁⦄ ⦃gM₂ : AddCommGroup M₂⦄ ⦃gM₃ : AddCommGroup M₃⦄
+    #⟨◌⟩, ◌⊗ₜ⟨◌⟩◌, ◌⊗⟨◌⟩◌, ⟦◌⟧₂
+    -- `TensorProduct.comm` preserves tensor products of quadratic forms.
+    -- `TensorProduct.lid` preserves tensor products of quadratic forms.
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommMonoid-to_add_monoid, AddZero-to_zero,
+    Algebra-id, Algebra-to_smul, CommMagma-to_mul, CommMonoid-to_monoid, CommRing,
+    Coded, ap, ap₂, fun_ext⁻, out_eq, recode, refl, sym, 𝟙, ◌•◌, ◌∙◌, ◌≡◌, ⟦◌⟧
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    CommSemiring-to_comm_monoid, IsScalarTower-to_smul_comm_class,
+    comp-tensor_l_id-eq = base_change_ext λ m.
+    IsScalarTower-to_smul_comm_class', LinearMap-add_comm_monoid, LinearMap-coded,
+    LinearMap-fun_like-coe, LinearMap-has_module, LinearMap-is_scalar_tower,
+    LinearMap-smul_comm_class, Module, Ring-to_add_comm_group, RingHomInvPair-ids,
+    mod _ {μ ν} {M₂ : Type μ} ⦃cM₂ : Coded M₂⦄ {M₃ : Type ν} ⦃cM₃ : Coded M₃⦄ ⦃rR : CommRing R⦄
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {M₁ : Type ℓ₂} ⦃cM₁ : Coded M₁⦄
+    mod _ ⦃rR : CommRing R⦄ ⦃gM₁ : AddCommGroup M₁⦄ ⦃modRM₁ : Module R M₁⦄
+    pub comp-tensor_l_id-eq :
+    pub from mathlib.LinearAlgebra.BilinearForm.TensorProduct.LinearMap.BilinForm use
+    pub from mathlib.LinearAlgebra.QuadraticForm.Basic.LinearMap.BilinMap use to_quadratic_map
+    pub tensor_comm-to_linear_equiv : tensor_comm.to_linear_equiv ≡ TensorProduct.comm R M₁ M₂
+    pub tensor_comm_apply :
+    pub tensor_comm_symm {μ} :
+    pub tensor_l_id-to_linear_equiv : tensor_l_id.to_linear_equiv ≡ TensorProduct.lid R M₂
+    pub tensor_l_id_apply :
+    pub tensor_l_id_symm_apply : (x : M₂)
+    pub tmul-comp-tensor_comm :
+    pub tmul-comp-tensor_map :
+    pub tmul-tensor_comm_apply : (x : M₁ ⊗⟨ R ⟩ M₂)
+    pub tmul-tensor_l_id_apply : (x : R ⊗⟨ R ⟩ M₂)
+    pub tmul-tensor_map_apply : (x : M₁ ⊗⟨ R ⟩ M₃)
+    QuadraticForm, QuadraticMap-add_comm_monoid, QuadraticMap-coded, QuadraticMap-fun_like-coe,
     QuadraticForm.tensor_assoc-to_linear_equiv)
+    QuadraticForm.tensor_assoc_symm_apply, QuadraticForm.tensor_comm_apply,
+    QuadraticForm.tensor_l_id_apply, QuadraticForm.tensor_comm-to_linear_equiv,
+    QuadraticForm.tensor_l_id_symm_apply, QuadraticForm.tensor_r_id_apply,
+    QuadraticForm.tensor_r_id-to_linear_equiv, QuadraticForm.tensor_comm_symm,
+    QuadraticForm.tmul-comp-tensor_assoc, QuadraticMap.Isometry.tmul_apply,
+    QuadraticForm.tmul-comp-tensor_map, QuadraticForm.tmul-tensor_map_apply,
+    QuadraticForm.tmul-tensor_assoc_apply, QuadraticForm.tensor_assoc_apply,
+    QuadraticForm.tmul-tensor_l_id_apply, QuadraticForm.tensor_l_id-to_linear_equiv,
+    QuadraticForm.tmul-tensor_r_id_apply, QuadraticForm.tensor_r_id_symm_apply,
+    QuadraticMap-has_module, QuadraticMap-invertible_end
+    Semiring-to_add_comm_monoid, mul-one, mul_assoc, mul_comm, one-smul, smul-eq-mul, smul-smul,
+    SMulZeroClass-to_smul, Semigroup-to_mul, SemigroupWithZero-to_semigroup,
+    tensor_comm = record {
+    tensor_comm-to_linear_equiv = refl
+    tensor_comm_apply x = refl
+    tensor_comm_symm Q₁ Q₂ = refl
+    tensor_l_id = record {
+    tensor_l_id-to_linear_equiv = refl
+    tensor_l_id_apply x = refl
+    tensor_l_id_symm_apply x = refl
+    tmul-comp-tensor_comm =
+    tmul-comp-tensor_map =
+    tmul-tensor_comm_apply x = ap (λ Q. ⟦ Q ⟧ x) tmul-comp-tensor_comm
+    tmul-tensor_l_id_apply x = ap (λ Q. ⟦ Q ⟧ x) comp-tensor_l_id-eq
+    tmul-tensor_map_apply x = ap (λ Q. ⟦ Q ⟧ x) tmul-comp-tensor_map
+    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.TensorProduct.LinearMap.BilinForm use
+    unfoldable pub from mathlib.LinearAlgebra.BilinearForm.TensorProduct.LinearMap.BilinMap use
+    unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap.IsometryEquiv use
+    unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Tower.TensorProduct.AlgebraTensorModule use
+    unfoldable pub tensor_comm : QuadraticMap.IsometryEquiv (tmul Q₁ Q₂) (tmul Q₂ Q₁)
+    unfoldable pub tensor_l_id : QuadraticMap.IsometryEquiv (tmul QuadraticMap.sq Q₂) Q₂
+    unfolding AddCon.lift AddCon.lift_on AddCon.mk' DFunLike.coe Equiv.refl FreeAddMonoid.lift
+    unfolding DFunLike.coe LinearEquiv.of_linear_map tensor_comm QuadraticMap.IsometryEquiv.symm
+    unfolding DFunLike.coe QuadraticMap.comp
+    unfolding DFunLike.coe QuadraticMap.comp
+    unfolding DFunLike.coe QuadraticMap.comp
+    unfolding DFunLike.coe tensor_comm
+    unfolding DFunLike.coe tensor_l_id
+    unfolding DFunLike.coe tensor_l_id QuadraticMap.IsometryEquiv.symm
+    unfolding tensor_comm
+    unfolding tensor_l_id
+    }
+    }
+  mod _ {ℓ κ μ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ {M₂ : Type μ}
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₁ : Type κ} ⦃cM₁ : Coded M₁⦄ where
+  mod _ {ℓ κ} {R : Type ℓ} ⦃cR : Coded R⦄ {M₂ : Type κ} ⦃cM₂ : Coded M₂⦄ ⦃rR : CommRing R⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {R : Type ℓ₁} ⦃cR : Coded R⦄ {M₁ : Type ℓ₂} ⦃cM₁ : Coded M₁⦄ {M₂ : Type ℓ₃}
+  pub from mathlib.Algebra.Algebra.Bilinear.LinearMap use mul, mul_apply_apply
+  pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use coe-coe, symm
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use congr_fun, map-smul
+  pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use compl₁₂_apply, map-smul₂
+  pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap use
+  pub from mathlib.LinearAlgebra.QuadraticForm.Isometry.QuadraticMap use Isometry
+  pub from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv.QuadraticMap use IsometryEquiv
+  pub from mathlib.LinearAlgebra.QuadraticForm.TensorProduct.QuadraticForm use
+  pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use
+  pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
+  pub mod AlgebraTensorModule where
+  pub mod BilinForm where
+  pub mod BilinMap where
+  pub mod Isometry where
+  pub mod IsometryEquiv where
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.LinearEquiv use
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Defs.LinearEquiv use refl, trans
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+  unfoldable pub from mathlib.Core.Core.Quotient use mk
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on'
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use lift_on
+  unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use lift, mk'
+  unfoldable pub from mathlib.LinearAlgebra.BilinearForm.Hom.LinearEquiv use congr_right₂
+  unfoldable pub from mathlib.LinearAlgebra.BilinearMap.LinearMap use
+  unfoldable pub from mathlib.LinearAlgebra.QuadraticForm.Basic.QuadraticMap use comp
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Associator.TensorProduct use lid
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Basic.TensorProduct use
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Defs.TensorProduct use mk, tmul
+  unfoldable pub from mathlib.LinearAlgebra.TensorProduct.Map.TensorProduct use map
+--
+--
+--
+-- # Linear equivalences of tensor products as isometries
+-- ## Main definitions
+-- * `QuadraticForm.tensor_assoc`: `TensorProduct.assoc` as a `QuadraticMap.IsometryEquiv`
+-- * `QuadraticForm.tensor_comm`: `TensorProduct.comm` as a `QuadraticMap.IsometryEquiv`
+-- * `QuadraticForm.tensor_l_id`: `TensorProduct.lid` as a `QuadraticMap.IsometryEquiv`
+-- * `QuadraticForm.tensor_r_id`: `TensorProduct.rid` as a `QuadraticMap.IsometryEquiv`
+-- * `QuadraticMap.Isometry.tmul`: `TensorProduct.map` as an isometry of quadratic forms
+-- Authors: Eric Wieser
+-- Copyright (c) 2023 Eric Wieser. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- ── rulesets
+from mathlib.Algebra.Group.Invertible.Defs use Invertible
+from mathlib.Instances.Parts.Ring use algebras, direct_sums, encodings, rings, tensor_products
+from mathlib.LinearAlgebra.QuadraticForm.Basic use
+from mathlib.LinearAlgebra.QuadraticForm.Isometry use QuadraticMap-Isometry-fun_like-coe
+from mathlib.LinearAlgebra.QuadraticForm.IsometryEquiv use QuadraticMap-IsometryEquiv-equiv_like-coe
+from mathlib.LinearAlgebra.QuadraticForm.TensorProduct use base_change_ext
+from mathlib.LinearAlgebra.TensorProduct.Basic use TensorProduct-add_comm_group
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use EquivLike-to_fun_like, Quotient
+mod AddCon where
+mod LinearEquiv where
+mod LinearMap where
+mod Quotient where
+mod TensorProduct where
+pub mod QuadraticForm where
+pub mod QuadraticForm where
+pub mod QuadraticForm where
+pub mod QuadraticMap where
+pub mod QuadraticMap where
+pub ruleset simps = (QuadraticForm.tmul-comp-tensor_comm, QuadraticForm.tmul-tensor_comm_apply,
+use mathlib.Algebra.FreeMonoid.Basic.FreeAddMonoid
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.List
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Basic.RightInverse

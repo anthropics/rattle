@@ -1,8 +1,57 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    (f : R →+* S) (I : Ideal S)
+    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃oK : LinearOrder K⦄ ⦃sK : IsStrictOrderedRing K⦄
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
+    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nR : IsNoetherianRing R⦄ {M : Type κ}
+    → IsNoetherian R M
+    → let instance l = listed_of_fintype {α = ι} in f ∉ Finset.erase s f
+    → ⊥ₒ ≤ Ideal.comap {R = R} f I
+    → 𝟘 {α = K} < 𝟙
+    ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modM : Module R M⦄ ⦃f : Module.Finite R M⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃i : IsIso f⦄ where
+  by_file = search Iso.unmarked
+  by_hand = IsIso.hom-inv-id (F $₁ f) ⦃I = _⦄
+  by_let g h e = let instance j = Functor.map_is_iso F f in (cancel_Epi (F $₁ f)).0 e
+  by_search g h e = (cancel_Epi (F $₁ f) ⦃epif = search cat_instances⦄).0 e
+  pub by_file : IsIso (F $₁ f)
+  pub by_hand : F $₁ f ≫ CategoryTheory.inv (F $₁ f) ⦃I = Functor.map_is_iso F f⦄ ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
+  pub by_let : (g h : F.obj Y ⟶⟨ 𝒟 ⟩ F.obj X) → F $₁ f ≫ g ≡ F $₁ f ≫ h → g ≡ h
+  pub by_search : (g h : F.obj Y ⟶⟨ 𝒟 ⟩ F.obj X) → F $₁ f ≫ g ≡ F $₁ f ≫ h → g ≡ h
+  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
+  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
+  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+  pub from mathlib.CategoryTheory.Iso.IsIso use hom-inv-id
+  pub from mathlib.Data.Finset.Erase.Finset use erase, not_mem-erase
+  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
+  pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap
+-- `NeZero 𝟙` is such an instance.
+-- alone.
+-- An instance that Lean scopes is in no set. This header names the norm by the largest entry.
+-- Classes have no output parameters: write a type that only an instance would tell.
 -- Copyright 2026 Anthropic PBC
+-- Equality of functions on a finite type that is a variable.
+-- search.
+-- Some of Lean's instances can't be marked here. Pass them by hand, by `let instance`, or by a
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The code of a bundled type.
 -- Where a look-up needs help.
-
+-- Where Lean derives each of two classes from the other, the sets have one way for the usual types
+erase_self {ι} s f = let instance l = listed_of_fintype {α = ι} in Finset.not_mem-erase f s
 from mathlib.Algebra.Field.Defs use Field
 from mathlib.Algebra.Group.Defs use AddCommGroup
 from mathlib.Algebra.Module.Defs use Module
@@ -19,7 +68,6 @@ from mathlib.Basic.Complex.Basic use ℂ
 from mathlib.Basic.Real.Basic use ℝ
 from mathlib.CategoryTheory.Category.Basic use Category, cancel_Epi, ◌≫◌, ◌⟶⟨◌⟩◌, 𝟙⟨◌⟩
 from mathlib.CategoryTheory.Functor.Basic use ◌$₁◌, ◌⥤◌
-use mathlib.CategoryTheory.Iso as Iso
 from mathlib.CategoryTheory.Iso use IsIso
 from mathlib.Core.Prelude use infer_instance
 from mathlib.Data.Finset.Defs use Finset
@@ -41,79 +89,31 @@ from mathlib.RingTheory.Noetherian.Defs use IsNoetherian, IsNoetherianRing
 from mathlib.Rules.CatInstances use cat_instances
 from mathlib.Topology.Compactness.Lindelof use LindelofSpace
 from mathlib.Topology.MetricSpace.Polish use PolishSpace
-mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Iso.CategoryTheory use inv
-mod Finset where
-  pub from mathlib.Data.Finset.Erase.Finset use erase, not_mem-erase
-mod Functor where
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
-mod Ideal where
-  pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap
-mod IsIso where
-  pub from mathlib.CategoryTheory.Iso.IsIso use hom-inv-id
-mod Module where
-  pub from mathlib.RingTheory.Finiteness.Defs.Module use Finite
-mod NeZero where
-  pub from mathlib.Algebra.GroupWithZero.NeZero.NeZero use one
-
--- Classes have no output parameters: write a type that only an instance would tell.
-pub pull_back {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {S : Type κ} ⦃cS : Coded S⦄ ⦃rS : CommRing S⦄
-    (f : R →+* S) (I : Ideal S)
-    → ⊥ₒ ≤ Ideal.comap {R = R} f I
-pull_back f I = bot-le
-
--- Some of Lean's instances can't be marked here. Pass them by hand, by `let instance`, or by a
--- search.
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃i : IsIso f⦄ where
-  pub by_hand : F $₁ f ≫ CategoryTheory.inv (F $₁ f) ⦃I = Functor.map_is_iso F f⦄ ≡ 𝟙⟨ 𝒟 ⟩ (F.obj X)
-  by_hand = IsIso.hom-inv-id (F $₁ f) ⦃I = _⦄
-
-  pub by_let : (g h : F.obj Y ⟶⟨ 𝒟 ⟩ F.obj X) → F $₁ f ≫ g ≡ F $₁ f ≫ h → g ≡ h
-  by_let g h e = let instance j = Functor.map_is_iso F f in (cancel_Epi (F $₁ f)).0 e
-
-  pub by_search : (g h : F.obj Y ⟶⟨ 𝒟 ⟩ F.obj X) → F $₁ f ≫ g ≡ F $₁ f ≫ h → g ≡ h
-  by_search g h e = (cancel_Epi (F $₁ f) ⦃epif = search cat_instances⦄).0 e
-
-  pub by_file : IsIso (F $₁ f)
-  by_file = search Iso.unmarked
-
--- `NeZero 𝟙` is such an instance.
-pub unit_positive {ℓ} :
-    {K : Type ℓ} ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃oK : LinearOrder K⦄ ⦃sK : IsStrictOrderedRing K⦄
-    → 𝟘 {α = K} < 𝟙
-unit_positive = zero-lt-one ⦃h = NeZero.one⦄
-
--- An instance that Lean scopes is in no set. This header names the norm by the largest entry.
-pub matrix_norm_nonneg : (A : Matrix (Fin 2) (Fin 2) ℝ) → 𝟘 ≤ ‖ A ‖
 matrix_norm_nonneg A = norm_nonneg A
-
--- Equality of functions on a finite type that is a variable.
-pub erase_self {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃fι : Fintype ι⦄ (s : Finset (ι → ℕ)) (f : ι → ℕ)
-    → let instance l = listed_of_fintype {α = ι} in f ∉ Finset.erase s f
-erase_self {ι} s f = let instance l = listed_of_fintype {α = ι} in Finset.not_mem-erase f s
-
-pub meet_le : (s t : Finset (ℕ × ℕ)) → s ⊓ t ≤ s
 meet_le s t = inf-le_left {b = t}
-
--- The code of a bundled type.
-pub refl_code {ℓ} : (A : U {ℓ}) (a : A.carrier) → a ≡ a
-refl_code A a = let instance c = A.coded in out_eq in_refl
-
--- Where Lean derives each of two classes from the other, the sets have one way for the usual types
--- alone.
-pub plane_polish : PolishSpace (ℂ × (ℕ → Bool))
-plane_polish = infer_instance
-
-pub plane_lindelof : LindelofSpace (EuclideanSpace ℝ (Fin 2))
-plane_lindelof = infer_instance
-
-pub polynomials_dedekind : IsDedekindDomain (ZMod 5 [X])
-polynomials_dedekind = infer_instance
-
-pub noetherian_of_finite {ℓ κ} :
-    {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ ⦃nR : IsNoetherianRing R⦄ {M : Type κ}
-    ⦃cM : Coded M⦄ ⦃gM : AddCommGroup M⦄ ⦃modM : Module R M⦄ ⦃f : Module.Finite R M⦄
-    → IsNoetherian R M
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+mod CategoryTheory where
+mod Finset where
+mod Functor where
+mod Ideal where
+mod IsIso where
+mod Module where
+mod NeZero where
 noetherian_of_finite {R} {M} = is_noetherian_of_is_noetherian_ring_of_finite R M
+plane_lindelof = infer_instance
+plane_polish = infer_instance
+polynomials_dedekind = infer_instance
+pub erase_self {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃fι : Fintype ι⦄ (s : Finset (ι → ℕ)) (f : ι → ℕ)
+pub matrix_norm_nonneg : (A : Matrix (Fin 2) (Fin 2) ℝ) → 𝟘 ≤ ‖ A ‖
+pub meet_le : (s t : Finset (ℕ × ℕ)) → s ⊓ t ≤ s
+pub noetherian_of_finite {ℓ κ} :
+pub plane_lindelof : LindelofSpace (EuclideanSpace ℝ (Fin 2))
+pub plane_polish : PolishSpace (ℂ × (ℕ → Bool))
+pub polynomials_dedekind : IsDedekindDomain (ZMod 5 [X])
+pub pull_back {ℓ κ} :
+pub refl_code {ℓ} : (A : U {ℓ}) (a : A.carrier) → a ≡ a
+pub unit_positive {ℓ} :
+pull_back f I = bot-le
+refl_code A a = let instance c = A.coded in out_eq in_refl
+unit_positive = zero-lt-one ⦃h = NeZero.one⦄
+use mathlib.CategoryTheory.Iso as Iso

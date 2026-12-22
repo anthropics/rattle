@@ -1,10 +1,10 @@
--- expect: reject [TypeMismatch] bad
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- docs/kernel/interface.md, `add_assumed_definition`: the door checks that the type is a type or a pretype.
 
-data ℕ : Type 0 where
-  zero : ℕ
+
   suc : ℕ → ℕ
-
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
+-- docs/kernel/interface.md, `add_assumed_definition`: the door checks that the type is a type or a pretype.
+-- expect: reject [TypeMismatch] bad
+-- SPDX-License-Identifier: Apache-2.0
 axiom bad : Path ℕ zero ℕ
+data ℕ : Type 0 where

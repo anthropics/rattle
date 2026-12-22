@@ -1,69 +1,69 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! An enum's cast reads its tag. Goals know what they would after a `match`.
 
-#[derive(Clone, Copy)]
-pub enum Suit {
+
+
+
+
+
+
+
+
+
     Clubs,
     Diamonds,
+    Down = -1,
+    ensures { 254 ≤ result }
+    ensures { result < 3 }
+    February,
+    Flat,
+    Fourth,
     Hearts,
-}
-
-#[derive(Clone, Copy)]
-#[repr(u8)]
-pub enum Top {
+    it as u8
+    January = 1,
+    let step = *slope as i8;
+    month as u32 + word as u32
     Nearly = 254,
     Quite,
-}
-
+    scores[suit as usize]
+    step + 126
+    suit as u8
+    Third = 2,
+    Up,
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
 #[derive(Clone, Copy)]
 #[repr(i8)]
-pub enum Slope {
-    Down = -1,
-    Flat,
-    Up,
-}
-
-#[derive(Clone, Copy)]
-pub enum Month {
-    January = 1,
-    February,
-}
-
-#[derive(Clone, Copy)]
+#[repr(u8)]
 #[repr(usize)]
+#[total]
+#[total]
+#[total]
+#[total]
+#[total]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! An enum's cast reads its tag. Goals know what they would after a `match`.
+pub enum Month {
+pub enum Slope {
+pub enum Suit {
+pub enum Top {
 pub enum Word {
-    Third = 2,
-    Fourth,
-}
-
-#[total]
 pub fn number(suit: Suit) -> u8
-    ensures { result < 3 }
-{
-    suit as u8
-}
-
-#[total]
-pub fn score(suit: Suit, scores: &[u8; 3]) -> u8 {
-    scores[suit as usize]
-}
-
-#[total]
-pub fn top(it: Top) -> u8
-    ensures { 254 ≤ result }
-{
-    it as u8
-}
-
-#[total]
 pub fn rise(slope: &Slope) -> i8 {
-    let step = *slope as i8;
-    step + 126
-}
-
-#[total]
+pub fn score(suit: Suit, scores: &[u8; 3]) -> u8 {
 pub fn sum(month: Month, word: Word) -> u32 {
-    month as u32 + word as u32
+pub fn top(it: Top) -> u8
+{
+{
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

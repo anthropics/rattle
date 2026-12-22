@@ -1,103 +1,103 @@
+
+
+
+
+
+
+
+
+              × (result.entries ≡ specs.key_ranges.not_below query self.old.entries)
+              × (specs.nodes.value_of result ≡ specs.btree.lookup query self.old.entries)
+              ≡ specs.btree.lookup (specs.against Q-Ord.cmp K-Borrow.borrowed key) self.now.entries
+              ≡ specs.btree.lookup_key (specs.against Q-Ord.cmp K-Borrow.borrowed key) self.now.entries
+              ≡ specs.btree.lookup_key (specs.against Q-Ord.cmp K-Borrow.borrowed key) self.old.entries
+            let query = specs.against Q-Ord.cmp K-Borrow.borrowed key in
+            let query = specs.against Q-Ord.cmp K-Borrow.borrowed key in
+            Place::At(position) => return self.remove_at(position),
+            Place::End(FIRST) => return self.pop_first().unwrap(),
+            Place::End(LAST) => return self.pop_last().unwrap(),
+            specs.raw_tree.IsPlace self.old place
+            specs.raw_tree.IsValid K-Ord.cmp self.now
+            specs.raw_tree.IsValid K-Ord.cmp self.now
+            specs.raw_tree.IsValid K-Ord.cmp self.old
+            specs.raw_tree.IsValid K-Ord.cmp self.old
+            specs.raw_tree.IsValid K-Ord.cmp self.old
+            → (self.new.entries ≡ specs.key_ranges.below query self.old.entries)
+            → elim result [ Some it ↦ Some it.0.now | None ↦ None ]
+            → elim result [ Some it ↦ Some it.1.now | None ↦ None ]
+            → specs.entries.TakesAt self.old.entries self.new.entries (specs.raw_tree.index_of self.old place) result
+            → specs.nodes.key_of result
+            → specs.raw_tree.Alters K-Ord.cmp self.old self.new query None None
+        ensures kept { specs.raw_tree.KeepsValid self.old self.new }
+        ensures key {
+        ensures key {
+        ensures moved { specs.raw_tree.KeepsValid self.old result }
+        ensures parts {
+        ensures removes {
+        ensures takes {
+        ensures valid { specs.raw_tree.KeepsValid self.old self.new }
+        ensures value {
+        K: Drop,
+        K: OrdKey<Q>,
+        K: OrdKey<Q>,
+        K: OrdKey<Q>,
+        let gap = self.boundary_by(key, false, &|key: Q, stored: &K| against(key, stored));
+        match place {
+        panics_only_if { specs.raw_tree.IsNowhere self.old place ⊎ bounds-panic }
+        self.get_by(Query(key))
+        self.remove_by(Query(key))
+        self.split_off_at(gap)
+        V: Drop,
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+    #[inline]
+    #[inline]
+    #[never_panics]
+    #[partial]
+    /// Keeps the entries that are below the key, and returns the others.
+    At(Position),
+    End(bool),
+    ghost At = { λ position. specs.raw_tree.at_position position.field-0 };
+    ghost End = { specs.raw_tree.at_end };
+    ghost Value = { specs.raw_tree.Place };
+    pub(crate) fn get_key_value<Q: OrdQuery>(&self, key: Q) -> Option<(&K, &V)>
+    pub(crate) fn remove_entry<Q: OrdQuery>(&mut self, key: Q) -> Option<(K, V)>
+    pub(crate) fn split_off<Q: OrdQuery>(&mut self, key: Q) -> RawMap<K, V>
+    pub(super) fn remove_from(&mut self, place: Place) -> (K, V)
+    where
+    where
+    where
+    where
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The methods of a `RawMap` that reach a stored key, or a range of entries.
-
+/// Where an entry is. The first and the last can be reached with no position.
+impl Model for Place {
+impl<K, V> RawMap<K, V> {
+impl<K: Ord + Drop, V: Drop> RawMap<K, V> {
+impl<K: Ord, V> RawMap<K, V> {
+pub(super) enum Place {
+use core::marker::Model;
 use crate::collections::ord_key::{Query, against};
 use crate::collections::{OrdKey, OrdQuery};
 use super::leaves::{FIRST, LAST};
 use super::{Position, RawMap};
-use core::marker::Model;
-
-/// Where an entry is. The first and the last can be reached with no position.
-#[derive(Clone, Copy)]
-pub(super) enum Place {
-    End(bool),
-    At(Position),
 }
-
-impl Model for Place {
-    ghost Value = { specs.raw_tree.Place };
-    ghost End = { specs.raw_tree.at_end };
-    ghost At = { λ position. specs.raw_tree.at_position position.field-0 };
 }
-
-impl<K, V> RawMap<K, V> {
-    #[inline]
-    pub(super) fn remove_from(&mut self, place: Place) -> (K, V)
-    where
-        K: Drop,
-        V: Drop,
-        ensures valid { specs.raw_tree.KeepsValid self.old self.new }
-        ensures takes {
-            specs.raw_tree.IsPlace self.old place
-            → specs.entries.TakesAt self.old.entries self.new.entries (specs.raw_tree.index_of self.old place) result
-        }
-        panics_only_if { specs.raw_tree.IsNowhere self.old place ⊎ bounds-panic }
-    {
-        match place {
-            Place::At(position) => return self.remove_at(position),
-            Place::End(FIRST) => return self.pop_first().unwrap(),
-            Place::End(LAST) => return self.pop_last().unwrap(),
-        }
-    }
 }
-
-impl<K: Ord, V> RawMap<K, V> {
-    #[inline]
-    pub(crate) fn get_key_value<Q: OrdQuery>(&self, key: Q) -> Option<(&K, &V)>
-    where
-        K: OrdKey<Q>,
-        ensures key {
-            specs.raw_tree.IsValid K-Ord.cmp self.now
-            → elim result [ Some it ↦ Some it.0.now | None ↦ None ]
-              ≡ specs.btree.lookup_key (specs.against Q-Ord.cmp K-Borrow.borrowed key) self.now.entries
-        }
-        ensures value {
-            specs.raw_tree.IsValid K-Ord.cmp self.now
-            → elim result [ Some it ↦ Some it.1.now | None ↦ None ]
-              ≡ specs.btree.lookup (specs.against Q-Ord.cmp K-Borrow.borrowed key) self.now.entries
-        }
-    {
-        self.get_by(Query(key))
-    }
 }
-
-impl<K: Ord + Drop, V: Drop> RawMap<K, V> {
-    pub(crate) fn remove_entry<Q: OrdQuery>(&mut self, key: Q) -> Option<(K, V)>
-    where
-        K: OrdKey<Q>,
-        ensures key {
-            specs.raw_tree.IsValid K-Ord.cmp self.old
-            → specs.nodes.key_of result
-              ≡ specs.btree.lookup_key (specs.against Q-Ord.cmp K-Borrow.borrowed key) self.old.entries
-        }
-        ensures removes {
-            let query = specs.against Q-Ord.cmp K-Borrow.borrowed key in
-            specs.raw_tree.IsValid K-Ord.cmp self.old
-            → specs.raw_tree.Alters K-Ord.cmp self.old self.new query None None
-              × (specs.nodes.value_of result ≡ specs.btree.lookup query self.old.entries)
-        }
-    {
-        self.remove_by(Query(key))
-    }
-
-    /// Keeps the entries that are below the key, and returns the others.
-    #[partial]
-    #[never_panics]
-    pub(crate) fn split_off<Q: OrdQuery>(&mut self, key: Q) -> RawMap<K, V>
-    where
-        K: OrdKey<Q>,
-        ensures kept { specs.raw_tree.KeepsValid self.old self.new }
-        ensures moved { specs.raw_tree.KeepsValid self.old result }
-        ensures parts {
-            let query = specs.against Q-Ord.cmp K-Borrow.borrowed key in
-            specs.raw_tree.IsValid K-Ord.cmp self.old
-            → (self.new.entries ≡ specs.key_ranges.below query self.old.entries)
-              × (result.entries ≡ specs.key_ranges.not_below query self.old.entries)
-        }
-    {
-        let gap = self.boundary_by(key, false, &|key: Q, stored: &K| against(key, stored));
-        self.split_off_at(gap)
-    }
 }

@@ -1,43 +1,43 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+# a program of its own, not a libtest harness: its legs run one after another, each on many threads (tests/walks_oracle.rs)
 # antt command line: check a surface or core-format file, print normal forms, format surface files, serve the editor; hosts the fixture gates.
-[package]
-name = "antt"
-edition.workspace = true
-publish.workspace = true
-
-[dependencies]
-antt-cli = { path = "../antt-cli" }
+# Copyright 2026 Anthropic PBC
+# likewise (tests/one_session_oracle.rs)
+# Named for this crate, so that no two packages have a target of one name.
+# SPDX-License-Identifier: Apache-2.0
 # the process allocator
-mimalloc.workspace = true
-
+[[test]]
+[[test]]
+[[test]]
+[dependencies]
 [dev-dependencies]
+[lints]
+[package]
+antt-cli = { path = "../antt-cli" }
 antt-elab = { path = "../antt-elab" }
 antt-formats = { path = "../antt-formats" }
 antt-ide = { path = "../antt-ide" }
-antt-terms = { path = "../antt-terms" }
 antt-lsp = { path = "../antt-lsp" }
 antt-meter = { path = "../antt-meter" }
 antt-native = { path = "../antt-native" }
 antt-process-sys = { path = "../antt-process-sys" }
+antt-terms = { path = "../antt-terms" }
 antt-text = { path = "../antt-text" }
-serde_json.workspace = true
-
-# a program of its own, not a libtest harness: its legs run one after another, each on many threads (tests/walks_oracle.rs)
-[[test]]
-name = "walks_oracle"
+edition.workspace = true
 harness = false
-
-# likewise (tests/one_session_oracle.rs)
-[[test]]
-name = "one_session_oracle"
 harness = false
-
-# Named for this crate, so that no two packages have a target of one name.
-[[test]]
+mimalloc.workspace = true
+name = "antt"
 name = "antt_report"
+name = "one_session_oracle"
+name = "walks_oracle"
 path = "tests/report.rs"
-
-[lints]
+publish.workspace = true
+serde_json.workspace = true
 workspace = true

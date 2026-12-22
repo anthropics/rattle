@@ -1,74 +1,940 @@
--- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
---
--- # Maps on the unit circle
---
--- In this file we prove some basic lemmas about `Circle.exp` and the restriction of `Complex.arg`
--- to the unit circle. These two maps define a partial equivalence between `Circle` and `ℝ`, see
--- `Circle.arg_partial_equiv` and `Circle.arg_equiv`, that sends the whole circle to (-π, π].
 
-from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero_cast
-from mathlib.Algebra.Field.Basic use Field-to_grind_field
-from mathlib.Algebra.Group.Hom.Basic use pow_monoid_hom, zpow_group_hom, zpow_group_hom_apply
-use mathlib.Algebra.Group.Monoid.AddMonoid
-use mathlib.Algebra.Group.Monoid.AddZeroClass
-use mathlib.Algebra.Group.Semigroup as GroupSemigroup
-from mathlib.Algebra.Group.Subgroup.Actions use
-    AddSubgroup-add_action_subtype_mem, Subgroup-mul_action_subtype_mem
-use mathlib.Algebra.Group.Subgroup.Ker.MonoidHom
-use mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddSubgroup
-from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
-use mathlib.Algebra.Order.CauSeq.Completion.CauSeq
-from mathlib.Algebra.Order.Interval.Set.Instances use
-    Set-Icc-has_one, Set-Icc-has_zero, Set-Icc-is_bot_zero_class, Set-Icc-zero_le_one_class
-use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
-from mathlib.Algebra.Order.Monoid.NatCast use one-le-two
-use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Ring.Abs use abs-mul
-use mathlib.Algebra.Quotient.HasQuotient
-from mathlib.Algebra.Regular.SMul use IsSMulRegularᵖ
-use mathlib.Algebra.Ring.Defs.Ring
-from mathlib.Algebra.Ring.Periodic use Periodic, Periodicᵖ
-from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor
-from mathlib.Analysis.Complex.Basic use Complex-normed_field
-from mathlib.Analysis.Complex.Circle use
-    Circle, Circle-coded, Circle-comm_group, Circle-has_distrib_neg, Circle-is_topological_group,
-    Circle-metric_space, Circle-topological_space, Circle-unwrap-cast
-from mathlib.Analysis.Convex.PathConnected use segment-image-Ico, segment-image-Ioc
-from mathlib.Analysis.Convex.Segment use segment-eq-Icc
-from mathlib.Analysis.Normed.Order.Lattice use
-    HasSolidNorm-order_closed_topology, Real-has_solid_norm
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle use
-    Real-Angle-coded, Real-Angle-normed_add_comm_group, Real-Angle-unwrap-cast
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-from mathlib.Base.Notation use ◌≢◌
-from mathlib.Base.Real use Real-coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.NeZero use NeZero
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring
-use mathlib.Core.Prelude.Function
-from mathlib.Data.Int.Cast.Lemmas use zsmul-eq-mul
-use mathlib.Data.Quot.Quot
-use mathlib.Data.Set.Function.MapsTo
-from mathlib.GroupTheory.Coset.Defs use QuotientAddGroup-has_quotient_add_subgroup
-from mathlib.GroupTheory.QuotientGroup.Defs use
-    QuotientAddGroup-Quotient-add_comm_group, QuotientAddGroup-Quotient-add_group
-from mathlib.Instances.Parts.Topology use
-    basics, continuous_maps, monoids_with_zero, naturals, orders, real_field, sets, subtypes
-from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
-use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
-use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Equiv.PartialEquiv use PartialEquiv
-use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
-use mathlib.Order.Filter.AtTopBot.Basic.Eventually
-use mathlib.Order.Filter.Bases.Basic.Filter
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                            {α = ℝ}⦄⦄⦄⦄⦄⦄).zero;
+                                          ⦃i = NonUnitalNonAssocRing-to_add_comm_group
+                                        ⦃i = AddCommGroup-to_add_group {G = ℝ}
+                                      ⦃i = AddGroup-to_sub_neg_monoid {A = ℝ}
+                                    ⦃i = SubNegMonoid-to_add_monoid {G = ℝ}
+                                  (Nat.one-lt-of_nat {n = 2}))))))))))))))
+                                  ⦃i = AddMonoid.to_add_zero_class {M = ℝ}
+                                Tendsto.pow-at_top-at_top_of_one-lt {α = ℝ} {r = # 2}
+                                ⦃i = AddZeroClass.to_add_zero {M = ℝ}
+                              (mathlib.Algebra.Group.Monoid.AddZero-to_zero {M = ℝ}
+                              Tendsto.comp (Tendsto.inv-at_top-zero {𝕜 = ℝ}) (
+                            ((mem-centered_arc (div-le_self Real.pi_nonneg hn)).0 h1))))),
+                            Tendsto.const-mul (π * (# 2) ⁻¹) (
+                          Eq.mpr⁰ (ap (Tendstoᵖ _ _) (ap 𝓝◌ (sym (mul-zero (π * (# 2) ⁻¹))))) (
+                          zero =
+                        (Injective.ne (path-Injective_of_ne (Ne.symm h)) (ne_of_lt (ht ⬝₀ ⬝₁)))
+                        (Path.target (path y x)) (out_eq (ht ⬝₁) ∙ Set.mem-singleton_iff.0 m)))
+                        (Set.mem-Ioo.1 (abs-lt.0
+                        add_assoc' = Real.add_comm_group.add_assoc';
+                        add_zero' = Real.add_comm_group.add_zero';
+                        nsmul_succ' = Real.add_comm_group.nsmul_succ';
+                        nsmul_zero' = Real.add_comm_group.nsmul_zero';
+                        simp (← mul_assoc {G = ℝ} _) (
+                        sym (Path.symm_apply _ t) ∙ Set.mem-singleton_iff.0 m) ∣₁))) ∣₁))
+                        to_add = record { add = Real.add_comm_group.add };
+                        to_nsmul = record { nsmul = Real.add_comm_group.nsmul };
+                        to_zero = record {
+                        zero_add' = Real.add_comm_group.zero_add';
+                        };
+                        λ hB. absurd (Set.Disjoint.left.0 hD z hA hB)
+                        ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄
+                        ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄
+                      (x + 1)))
+                      ne_of_ne_of_eq
+                      or_elim (Set.mem-insert_iff.0 h2') (λ e. Set.mem-insert_iff.1 (or_inl e))
+                      rw (neg-div (ℕ↑ n) π, c)
+                      simp (mul-inv_rev {G = ℝ} _) (
+                      sub_eq_add_neg' = Real.add_comm_group.sub_eq_add_neg';
+                      to_add_monoid = record {
+                      to_neg = record { neg = Real.add_comm_group.neg };
+                      to_sub = Real.add_comm_group.to_sub;
+                      to_zsmul = record { zsmul = Real.add_comm_group.zsmul };
+                      zsmul_neg'' = Real.add_comm_group.zsmul_neg'';
+                      zsmul_succ'' = Real.add_comm_group.zsmul_succ'';
+                      zsmul_zero'' = Real.add_comm_group.zsmul_zero'';
+                      };
+                      ∣ (unit_interval-symm t,
+                      ⦃rcaN = GroupSemigroup.IsCancelAdd-to_is_right_cancel_add
+                      ⦃rcaN = GroupSemigroup.IsCancelAdd-to_is_right_cancel_add
+                    (Complex.arg x.0)).1
+                    (Complex.arg x.0)).1
+                    (QuotientAddGroup.IsQuotientMap-mk (AddSubgroup.zmultiples {G = ℝ} 𝟙)))
+                    (subst (λ z. x ∈ Set.range ⟦ path (- x) z ⟧) (sym e) hxP)))) in
+                    (sym (fun_ext (QuotientAddGroup.mk'_apply (AddSubgroup.zmultiples {G = ℝ} 𝟙))))
+                    (λ e. Set.mem-insert_iff.1 (or_inr (Set.mem-singleton_iff.1 e)))
+                    neg_add_cancel' = Real.add_comm_group.neg_add_cancel';
+                    not-false-eq-true))) ∣₁)))
+                    obtain (out_ex hz) λ t ht.
+                    out' = λ e. one-ne-zero ⦃h = NeZero.char_zero_one⦄ (ap (λ z. z.0) e);
+                    pow-pos {M₀ = ℝ} {a = # 2} (by_numbers (over_field ℝ) (reify terms) tt)
+                    Set.mem-Ioc_of_Ioo (
+                    simp (pow-succ {M = ℝ} _) (
+                    to_sub_neg_monoid = record {
+                    };
+                    λ h2'.
+                    λ m. hxP (Set.mem-range.1 (∣ (t, Set.mem-singleton_iff.0 m) ∣₁))) ∣₁))) ∣₁)
+                    ≡ exp-angle_diff-mul {x = x} {y = y} j)
+                    ⟦ exp ⟧ (angle_diff x y) * ⟦ exp ⟧ (Complex.arg x.0)
+                    ⦃arsmα = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℝ
+                    ⦃arsmα = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℝ
+                    ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄
+                  (angle_diff-pos h))))
+                  (angle_diff-pos h))))
+                  (Complex.ContinuousAt-arg-coe-Angle {x = x.0} (Circle.coe-ne-zero x))
+                  (ContinuousAt.Subtype-val ⦃cX = Complex.coded⦄ ⦃tX = _⦄);
+                  (dec (in_and (unit_interval-coe-pos.0 l) (unit_interval-coe-lt-one.0 r)))) ∣₁)))
+                  (j.
+                  (Real.Angle.nsmul-to_real-eq-mul hn0 {θ = Real.Angle-coe (Complex.arg z.0)}).1 (
+                  (Set.mem-compl_iff _ _).1
+                  (simp (div-eq-mul-inv {G = ℝ} _) (
+                  (simp (Eventually.at_top, exists_const, logic) tt)
+                  (simp Complex.exp-eq-exp_iff_exp-sub-eq-one at heq'))).0))
+                  (subst IsQuotientMap
+                  (λ (x : ℕ) _. div-pos Real.pi-pos (
+                  (λ e. e) λ z. absurd (nz z))
+                  add_comm' = (Ring.to_add_comm_group {R = ℝ}).add_comm';
+                  c)
+                  Circle.exp-add r s)
+                  exp-scaled-add T a b)
+                  Iff.rfl)))))
+                  n (IsUnit.iff_ne-zero.1 nz)))))
+                  or_elim (Set.mem-insert_iff.0 h2)
+                  rw (path_self, Path.refl_range) at
+                  rw (range-path-inter-range-path hne) at ((Set.mem-inter_iff x _ _).1 (hxP, m)) in
+                  Set.mem-insert_iff.1 (or_inl refl)))
+                  Set.Subset.fold λ z hz. (Set.mem-compl_iff ｛ x ｝ˢ z).1 λ m.
+                  simp (path_self, Path.refl_range, Set.mem-singleton_iffᵖ, neg-ne_selfᵖ,
+                  to_add_group = record {
+                  {g = ◌∘◌ Real.Angle-coe Complex.arg}
+                  };
+                  }⦄)))
+                  λ e. hyx' (sym (Set.mem-singleton_iff.0 e)) in
+                  λ i. ⟦ exp ⟧ (angle_diff x y) * exp-arg x i))
+                  λ t. (Set.mem-compl_iff _ _).1 λ m. hP₂ (Set.mem-range.1 (
+                  ← AddCircle.to_circle-zsmul, ← AddCircle.to_circle-zero {T = 𝟙})
+                  ⦃h = record {
+                  ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄).0
+                  ⦃rcaN = GroupSemigroup.IsCancelAdd-to_is_right_cancel_add
+                  ⦃tX = tc⦄ ⦃tY = _⦄ ⦃tZ = _⦄ {f = λ s. s.0} {x = x}
+                (# 2 * π + Complex.arg (⇓ q).0 - Complex.arg (⇓ p).0)
+                (Complex.arg (⇓ p).0 ≤ᵖ Complex.arg (⇓ q).0)
+                (Complex.arg (⇓ q).0 - Complex.arg (⇓ p).0)
+                (Complex.arg (⇓ x).0)).1
+                (div-le_self Real.pi_nonneg (one-le-two {α = ℝ})) (rw (Nat.cast-pow {α = ℝ} _) ih)
+                (hz _ (pow-pos {a = 2} (omega nat_arith) (n + 1))))
+                (Injective.eq_iff (AddCircle.Injective-to_circle h1)))))
+                (lt-add_iff_pos_left
+                (lt-add_iff_pos_left
+                (min (Complex.arg (⇓ u).0) (Complex.arg (⇓ v).0) + # 2 * π)
+                (min (Complex.arg (⇓ u).0) (Complex.arg (⇓ v).0) + # 2 * π)
+                (min (Complex.arg (⇓ u).0) (Complex.arg (⇓ v).0))
+                (min (Complex.arg (⇓ u).0) (Complex.arg (⇓ v).0))
+                (Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inl refl))),
+                (λ e. Set.mem-insert_iff.1 (or_inr (Set.mem-singleton_iff.1 e)))
+                AddCircle.homeomorph_circle_apply h1 (n • x)
+                ap (λ a. a.0) heq in
+                at ((mem-centered_arc hs).0 h2)))
+                Circle.exp);
+                coe 0 1
+                ContinuousAt.comp ⦃cX = Circle.coded⦄ ⦃cY = Complex.coded⦄ ⦃cZ = Real.Angle.coded⦄
+                homeomorph_circle'_apply_mk, to_circle_apply_mk z)
+                IsUnit.IsQuotientMap-zsmul (QuotientAddGroup.mk' (AddSubgroup.zmultiples {G = ℝ} 𝟙))
+                let h =
+                Metric.mk-uniformity-basis_of_Tendsto {α = ℝ} {p = λ _. ⊤ᵖ} {l = at_top}
+                of_true (
+                or_elim (mul-eq-mul_left_iff.0 (rw (zsmul-eq-mul a n, zsmul-eq-mul b n) at h))
+                or_elim (Set.mem-insert_iff.0 h) (λ e. neg-ne_self x (sym e))
+                rw (← sub-mul _, ← Complex.of_real-sub) at
+                Set.mem-image_of_mem _
+                Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inl refl))))))
+                simp (← Complex.of_real-mul, ← Complex.of_real-add, Complex.of_real_inj)
+                sym (Set.mem-singleton_iff.0 (
+                to_circle Angle Angle-coe in
+                two_pi}
+                unfold Periodic.lift Quotient.lift_on' Quotient.map₂ to_circle Angle Angle-coe in
+                unfold Set Set.Ioo Set.image ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                unfold to_circle Periodic.lift Quotient.lift_on' Quotient.map₂ Quotient.mk in
+                zero-lt-one
+                {t = Complex.arg (⇓ u).0 - Complex.arg (⇓ v).0})
+                {t = Complex.arg (⇓ u).0 - Complex.arg (⇓ v).0})
+                }⦄
+                λ hA.
+                λ t.
+                ⁻¹' ⟦ MonoidHom.ker (zpow_group_hom {α = Circle} n) ⟧
+                ∙ AddCircle.to_circle-zsmul x n
+                ∙ sym (ap (◌^ n) (AddCircle.homeomorph_circle_apply h1 x)))
+                ∣ (Path.symm (path y (- x)),
+                ⦃arrlα = IsRightCancelAdd.add_right_reflect_le_of_add_right_reflect_lt ℝ
+                ⦃g𝕜 = record {
+                ⦃rcaM = GroupSemigroup.IsCancelAdd-to_is_right_cancel_add
+                ⦃tY = QuotientAddGroup.topological_space ⦃cG = Real.coded⦄ ⦃tG = t⦄ ⦃gG = g⦄ z⦄).1
+                ⦃t₂ = tc⦄ {g = Real.Angle.to_circle}).1
+              (angle_diff_nonneg x y)),
+              (ap (λ r. ⟦ Circle.exp ⟧ r) (by_field (reify terms) tt)))
+              (ContinuousMap.continuous ⦃cX = Real.coded⦄ ⦃cY = Circle.coded⦄ ⦃tX = t⦄ ⦃tY = tc⦄
+              (fun_ext λ (x : AddCircle {𝕜 = ℝ} 𝟙).
+              (Iff.trans (mul_left_inj' Complex.I-ne-zero) (
+              (in_all λ w. in_eq (Circle.exp-arg w));
+              (in_all λ θ. in_eq (Real.Angle.arg-to_circle θ))
+              (IsQuotientMap.comp (Homeomorph.is_quotient_map (AddCircle.homeomorph_circle h1)) (
+              (ite-eq_left (le_of_lt l) {e = # 2 * π + Complex.arg (⇓ v).0 - Complex.arg (⇓ u).0})
+              (ite-eq_left (le_of_lt l) {e = # 2 * π + Complex.arg (⇓ v).0 - Complex.arg (⇓ u).0})
+              (mem-centered_arc-div {z = z} {n = 2 ^ (n + 1)}
+              (Path.target (path a b))
+              (rw (add-sub_cancel_left μ (# 2 * π)) (le_refl _)))
+              (rw (coe-pow z n, ← c, Complex.arg-pow-coe-Angle,
+              (Set.inter-eq_left.1
+              (Set.mem-inter_iff x _ _).1 (Set.mem-insert_iff.1 (or_inl refl),
+              (Set.mem-inter_iff y _ _).1
+              (simp Complex.ext_iff at (
+              (subst (λ m. z ∈ centered_arc (π / ℕ↑ m)) e hz)))
+              (λ x. QuotientAddGroup.mk ⦃cα = Real.coded⦄ ⦃gα = g⦄ {s = z} (Complex.arg x.0))
+              -- the sum of classes computes to the class of the sum
+              abs-mul {α = ℝ} (ℕ↑ n) (Complex.arg z.0)
+              Circle.exp-neg r)
+              e)))
+              i)
+              in_eq
+              in_eq
+              Injective.fold λ a b h.
+              ite-eq_right (λ m. lt_irrefl _ (lt_of_lt_of_le l (dec m)))
+              ite-eq_right (λ m. lt_irrefl _ (lt_of_lt_of_le l (dec m)))
+              JoinedIn.fold (
+              let e : angle_diff x y ≡ B - A = ite-eq_left l {e = # 2 * π + B - A} in
+              let e : angle_diff y x ≡ A - B = ite-eq_left l {e = # 2 * π + A - B} in
+              let hne : - x ≢ y = λ e. neg-ne_self x (
+              let hP₂ : x ∉ Set.range ⟦ path y (- x) ⟧ = λ m.
+              linarith (over_field ℝ ⨾ (rw e at p.1) ⨾ q.0) (reify terms) found tt)
+              linarith (over_field ℝ ⨾ (rw e at q.1) ⨾ p.0) (reify terms) found tt in
+              min_comm (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0))
+              nhds-basis-uniformity (
+              or_elim (Set.mem-insert_iff.0 h1')
+              rw (arg-exp (neg-lt_of_abs-lt q) (le_of_lt (lt_of_abs-lt q))) (dec (p ⬝₀)),
+              rw (zpow_group_hom_apply {α = Circle} n, AddCircle.homeomorph_circle_apply h1 x,
+              segment-image-Ico (
+              segment-image-Ioc (
+              to_circle (QuotientAddGroup.mk a + b)
+              unfold AddCircle.to_circle Periodic.lift Quotient.lift_on' Quotient.mk in p
+              {e = ◌-◌ (◌+◌ (◌*◌ ⦃i = Real.has_mul⦄ (ℝ# 2) π) (Complex.arg y.0)) (Complex.arg x.0)})
+              {α = AddCircle ⦃c𝕜 = Real.coded⦄
+              λ x.
+              ∙ ap (◌* ∣ Complex.arg z.0 ∣) (Nat.abs-cast {R = ℝ} n) in
+              ∣ (- x,
+              ∣ (path (- x) y,
+              ∣ (⟦ path y x ⟧ t,
+              ∩ insert y (insert x (⟦ path y x ⟧ '' Set.Ioo 𝟘 𝟙))
+              ∩ insert y (insert x (⟦ path y x ⟧ '' Set.Ioo 𝟘 𝟙))
+              ∪ Set.Ico (Complex.arg (⇓ v).0) (angle_diff v u + Complex.arg (⇓ v).0)
+              ∪ Set.Ioc (Complex.arg (⇓ v).0) (angle_diff v u + Complex.arg (⇓ v).0)
+              ≡ᵖ to_circle (QuotientAddGroup.mk a) * to_circle b)}
+              ⦃cα = c⦄ ⦃cβ = Circle.coded⦄ Real.Angle.to_circle
+              ⦃tR = _⦄⦄
+            (Complex.arg (⇓ x).0)).1
+            (continuous-zpow n)
+            (Continuous.coinduced_dom ⦃cα = Real.coded⦄ ⦃cβ = c⦄ ⦃cγ = Circle.coded⦄ ⦃t₁ = t⦄
+            (Continuous.iff_ContinuousAt ⦃cX = Circle.coded⦄ ⦃cY = c⦄ ⦃tX = tc⦄
+            (Disjoint.ne_of_mem hd ha hb))
+            (exp-InjOn-Icc (rw (add-sub_cancel_right _) (angle_diff-lt-two-pi x y)))
+            (exp-InjOn-Ico (linarith (over_field ℝ ⨾ hr) (reify terms) found tt))))
+            (exp-InjOn-Ioc {a = μ} {b = μ + # 2 * π}
+            (ite-eq_left c
+            (ite-eq_right (λ a. c (dec a)) {t = ◌-◌ (Complex.arg y.0) (Complex.arg x.0)})
+            (key _ _ l (Complex.arg-lt-arg-add-two-pi (⇓ x).0 (⇓ y).0))
+            (key _ _ l (Complex.arg-lt-arg-add-two-pi (⇓ y).0 (⇓ x).0)))
+            (le-add_iff_nonneg_left
+            (linarith (over_field ℝ ⨾ lt_of_not-ge n) (reify terms) found tt)
+            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0) + # 2 * π)
+            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0) + # 2 * π)
+            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0) + # 2 * π)
+            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0))
+            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0))
+            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0))
+            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0)))
+            (Periodic.unfold Circle.Periodic-exp (# 2 * π / T * x))
+            (reify terms) found tt)
+            (reify terms) found tt)
+            (reify terms) found tt))
+            (right_eq-add
+            (rw (Path.range-segment, segment-eq-Icc hab) (le_refl _))).1
+            (rw (← Ioc-union-Ioc-angle_diff-add-arg h) ((Set.mem-union a _ _).1 (or_inl ha)))
+            (rw (← Ioc-union-Ioc-angle_diff-add-arg h) ((Set.mem-union b _ _).1 (or_inr hb)))
+            (Set.Finite.of_preimage fin (Homeomorph.surjective (AddCircle.homeomorph_circle h1)))))
+            (Set.Icc.union-Icc-eq-Icc (le_of_lt l) (le_of_lt m))
+            (Set.Ico.union-Ico-eq-Ico (le_of_lt l) (le_of_lt (Complex.arg-lt-arg-add-two-pi _ _)))
+            (Set.image_mono Set.Ioo.subset-Ioc_self) (Disjoint-path-image-Ioc h)
+            (Set.Ioc.union-Ioc-eq-Ioc (le_of_lt l) (le_of_lt (Complex.arg-lt-arg-add-two-pi _ _)))
+            (Set.pair-subset_iff.1 (Path.source-mem-range _, Path.target-mem-range _)))
+            (Set.pair-subset_iff.1 (Path.target-mem-range _, Path.source-mem-range _)))
+            (subst IsQuotientMap
+            (sym (Set.Ioo.insert_right (
+            (λ e. rw e (
+            (λ hxP.
+            (λ l.
+            (∥∥₁_map (Circle.exp-eq-exp.0 e') λ (m, hm). (m, step u v m hm)))
+            (◌/◌ ⦃i = Real.div_inv_monoid.to_div⦄ (◌*◌ ⦃i = Real.has_mul⦄ (# 2) π) T)))
+            ap (◌+ Complex.arg (⇓ u).0)
+            ap (◌+ Complex.arg (⇓ u).0)
+            ap (◌+ Complex.arg (⇓ v).0) (
+            ap (◌+ Complex.arg (⇓ v).0) (
+            Circle.exp)
+            Complex.of_real-sin)
+            El (to_circle (QuotientAddGroup.mk u) ≡ᵖ to_circle b →ᵖ QuotientAddGroup.mk u ≡ᵖ b)}
+            Equiv.mk
+            field_simp (in_field ℝ ⨾ hT ⨾ (ne_of_gt Real.pi-pos) ⨾ hm) (reify terms) found tt in
+            Filter.HasBasis.map ⟦ exp ⟧ (
+            Iff.trans MonoidHom.mem-ker (
+            let heq' : Complex.exp (↑ℂ t₁ * Complex.I) ≡ Complex.exp (↑ℂ t₂ * Complex.I) =
+            let p = ap (λ t. ⟦ exp ⟧ t) (g r) in
+            let q : ∣ t ∣ < π = lt_of_lt_of_le (dec (p ⬝₀)) hr in
+            min-eq_left (le_of_lt l) in
+            min-eq_left (le_of_lt l) in
+            rw (Homeomorph.trans_apply, homeomorph_add_circle_apply_mk {𝕜 = ℝ} T (# 2 * π) hT _ z,
+            rw (← mul_assoc (ℤ↑ n) (# 2 * ↑ℂ π), ← add-mul {R = ℂ} _)
+            Set.Nonempty.fold (
+            Set.Nonempty.fold (
+            simp (Nat.cast-pow {α = ℝ} _, div-div {α = ℝ} _, ← pow-succ' {M = ℝ} _) at
+            simp (pow-one {M = ℝ} _) (simp (pow-one {M = Circle} _) at (hz 1 (omega nat_arith)))
+            subst (λ S. z ∈ S) (ap centered_arc p ∙ centered_arc-zero)
+            subst (λ t. t < s) q
+            unfold IsSMulRegularᵖ in
+            unfold Periodic.lift Quot.map Quotient Quotient.lift_on' Quotient.map' Quotient.mk
+            unfold to_circle Periodic.lift Quotient.lift_on' Quotient.mk in sym e in
+            y
+            y ≐ (coe 1 0 (j. exp-add (angle_diff x y) (Complex.arg x.0) j ≡ y) (
+            {C = λ b. El (
+            {e = ◌-◌ (◌+◌ (◌*◌ ⦃i = Real.has_mul⦄ (ℝ# 2) π) (Complex.arg x.0)) (Complex.arg x.0)}
+            {i = QuotientAddGroup.has_quotient_add_subgroup ⦃cα = Real.coded⦄ ⦃gα = l⦄}⦄
+            {p = λ b. El (to_circle (Angle-coe r + b) ≡ᵖ to_circle (Angle-coe r) * to_circle b)} θ₂
+            λ b.
+            λ e'. rw (Set.mem-singleton_iff.0 e') (
+            λ h1'.
+            λ hxP. JoinedIn.fold (
+            λ l.
+            λ s.
+            λ w m. obtain (out_ex m) λ x p. not-le.1 (lt_of_le_of_lt (abs_nonneg x) (p ⬝₀)) h)
+            ⁻¹' ⟦ MonoidHom.ker (zpow_group_hom {α = Circle} n) ⟧)
+            ↔ n • x ≡ 𝟘
+            ∙ add_comm _ _ in
+            ∙ add_comm _ _ in
+            ∙ sub-add_cancel _ _
+            ∙ sub-add_cancel _ _
+            ∙ sub-add_cancel _ _ in
+            ∙ sub-add_cancel _ _ in
+            ≡ ite
+            ≡ Set.Ico
+            ≡ Set.Ioc
+            ⟦ AddCircle.homeomorph_circle h1 ⟧
+            ⦃arrlα = IsRightCancelAdd.add_right_reflect_le_of_add_right_reflect_lt ℝ⦄
+            ⦃scmM = IsSemitopologicalSemiring-to_separately_continuous_mul ⦃cR = Real.coded⦄
+          (AddCircle.homeomorph_circle hT))
+          (angle_diff_nonneg x y)))
+          (continuous-const-mul ⦃cM = Real.coded⦄ ⦃tM = _⦄ ⦃mulM = _⦄
+          (ContinuousMap.continuous exp))
+          (ContinuousMap.continuous ⦃cX = Real.coded⦄ ⦃cY = Circle.coded⦄ ⦃tX = _⦄ ⦃tY = _⦄
+          (i.
+          (IsCompact.is_closed (IsCompact.range (Path.continuous _)))
+          (ne_of_gt (mul-pos (by_numbers (over_field ℝ) (reify terms) tt) Real.pi-pos)))
+          (Path.segment-Injective_of_ne λ e. ne_of_gt (angle_diff-pos hne) (
+          (rw (range-path-inter-range-path hxy) (Set.compl-inter_self _)))
+          (rw (range-path-union-range-path hxy) (Set.subset-univ _))
+          (Set.Ioo (- r) r) IsOpen.ioo)
+          (Set.mem-empty_iff_false _).0 (subst (λ S. z ^ n ∈ S) (centered_arc-eq-empty h) h2) in
+          (Set.range ⟦ path y x ⟧) (IsCompact.is_closed (IsCompact.range (Path.continuous _)))
+          (λ (x : Circle). x ^ n)
+          (λ (x : Circle). x ^ n)
+          (λ e hz. (Set.mem-empty_iff_false _).0 (
+          (λ h. rw (← h) (
+          (↥ (MonoidHom.ker (pow_monoid_hom {α = Circle} n)))
+          (↥ (MonoidHom.ker (zpow_group_hom {α = Circle} n)))
+          AddCircle.Finite-torsion_of_IsSMulRegular_int 𝟙 n
+          ap (λ r. ⟦ exp ⟧ r * x)
+          ap (λ r. ⟦ exp ⟧ r * x)
+          ap to_circle (neg_succ-zsmul x k)
+          b λ v. enc (go u v))
+          compl-path-image-Ioc h, exp-arg x)
+          Disjoint.mono (Set.image_mono Set.Ioo.subset-Ioc_self)
+          h1 in
+          Iff.trans SetLike.mem-coe (
+          in_eq
+          in_refl)
+          induction_on
+          InjOn.mono Set.Ioo.subset-Ico_self
+          InjOn.ne
+          IsQuotientMap.of_comp (Homeomorph.continuous (AddCircle.homeomorph_circle h1))
+          ite-eq_left (Std.le_refl (Complex.arg x.0))
+          let (h1, h2) = (Set.mem-inter_iff z _ _).0 hz in
+          let e' : ⟦ Circle.exp ⟧ (ℝ# 2 * π / T * v) ≡ ⟦ Circle.exp ⟧ (ℝ# 2 * π / T * u) =
+          let e1 : angle_diff u v + Complex.arg (⇓ u).0 ≡ Complex.arg (⇓ v).0 =
+          let e1 : angle_diff u v + Complex.arg (⇓ u).0 ≡ Complex.arg (⇓ v).0 =
+          let e2 : angle_diff v u + Complex.arg (⇓ v).0 ≡ Complex.arg (⇓ u).0 + # 2 * π =
+          let e2 : angle_diff v u + Complex.arg (⇓ v).0 ≡ Complex.arg (⇓ u).0 + # 2 * π =
+          let e3 : min (Complex.arg (⇓ u).0) (Complex.arg (⇓ v).0) ≡ Complex.arg (⇓ u).0 =
+          let e3 : min (Complex.arg (⇓ u).0) (Complex.arg (⇓ v).0) ≡ Complex.arg (⇓ u).0 =
+          let h' : v ≡ u + ℤ↑ m * T =
+          let hyx' : y ≢ x = λ e. (Set.mem-compl_iff _ _).0 hyx (Set.mem-singleton_iff.1 e) in
+          let p = Set.mem-Ioc.0 h₁ in
+          let q : ∣ ℕ↑ n * Complex.arg z.0 ∣ ≡ ℕ↑ n * ∣ Complex.arg z.0 ∣ =
+          let q = Set.mem-Ioc.0 h₂ in
+          linarith (over_field ℝ ⨾ (Complex.neg-pi-lt-arg x.0) ⨾ (Complex.arg-le-pi y.0))
+          linarith (over_field ℝ ⨾ (Complex.neg-pi-lt-arg y.0) ⨾ (Complex.arg-le-pi x.0))
+          linarith (over_field ℝ ⨾ (Complex.neg-pi-lt-arg y.0) ⨾ (Complex.arg-le-pi x.0))
+          obtain (Set.Nonempty.unfold (Set.Nonempty.iff_ne-empty.1 n))
+          or_elim (le_total A B)
+          or_elim (Set.mem-insert_iff.0 h1) (λ e. Set.mem-insert_iff.1 (or_inl e))
+          or_elim (Set.mem-insert_iff.0 hz)
+          or_elim (∨_em (x ∈ Set.range ⟦ path (- x) y ⟧))
+          Periodic.image-Icc Periodic-exp Real.two-pi-pos
+          QuotientAddGroup.eq.1 (AddSubgroup.mem-zmultiples_iff.1
+          QuotientAddGroup.induction_on
+          rw (ad1 x y (le_of_lt l), ad2 y x l)
+          rw (ad2 x y l, ad1 y x (le_of_lt l), Set.union_comm,
+          rw (AddCircle.homeomorph_circle_apply hT _)
+          rw (e1, e2, e3)
+          rw (e1, e2, e3)
+          rw (ite-eq_left a) (linarith (over_field ℝ ⨾ lt_of_le_of_ne a ne) (reify terms) found tt))
+          rw (ite-eq_right λ c. n c)
+          rw (min-eq_left (le_of_lt l), add_comm (# 2 * π) p)
+          rw (mul-add (# 2 * π / T) x T, div-mul_cancel₀ (# 2 * π) hT)
+          rw (zsmul-eq-mul T m) (linarith (over_field ℝ ⨾ h') (reify terms) found tt)
+          rw (← Complex.exp-of_real-mul-I-re)
+          rw (← out_eq (p ⬝₁))
+          Set.Finite (
+          Set.Finite.is_discrete
+          Set.image f (Set.Ico 𝟘 𝟙)
+          Set.image f (Set.Ioc 𝟘 𝟙)
+          Set.image-insert-eq, ← path-image-Ioc_of_ne h, ← Set.union-singleton, Set.compl-union,
+          Set.univ {α = ↥ unit_interval}
+          simp (Periodic.lift-coe, Circle.coe-exp, Complex.exp-mul-I, Complex.of_real-cos,
+          simp (← Real.ball-zero-eq-Ioo) (
+          sym (Set.union-eq_right.1
+          sym (Set.union-eq_right.1
+          sym Set.image-univ
+          unfold homeomorph_circle in
+          unfold Periodic.lift Quotient.lift_on' Quotient.mk to_circle Angle-coe in Circle.exp-zero
+          unit_interval-univ-eq-Icc
+          {C = λ b.
+          {i = QuotientAddGroup.has_quotient_add_subgroup ⦃cα = Real.coded⦄ ⦃gα = g⦄} {a = z} in
+          λ hne. rw (compl-range-path hne) (
+          ← Set.Ioc.insert_left (
+          → angle_diff p q
+          → angle_diff p q + Complex.arg (⇓ p).0 ≡ # 2 * π + Complex.arg (⇓ q).0
+          → angle_diff p q + Complex.arg (⇓ p).0 ≡ Complex.arg (⇓ q).0
+          → Complex.arg (⇓ p).0 ≤ Complex.arg (⇓ q).0
+          → Complex.arg (⇓ q).0 < Complex.arg (⇓ p).0
+          → Complex.arg (⇓ u).0 < Complex.arg (⇓ v).0
+          → Complex.arg (⇓ u).0 < Complex.arg (⇓ v).0
+          → m • T ≡ - u + v
+          → p < q
+          → q < p + # 2 * π
+          → QuotientAddGroup.mk u ≡ QuotientAddGroup.mk {s = AddSubgroup.zmultiples T} v
+          → Set.Icc p q ∪ Set.Icc q (# 2 * π + p) ≡ Set.Icc (min p q) (min p q + # 2 * π)
+          → Set.Ico (Complex.arg (⇓ u).0) (angle_diff u v + Complex.arg (⇓ u).0)
+          → Set.Ioc (Complex.arg (⇓ u).0) (angle_diff u v + Complex.arg (⇓ u).0)
+          → Set.range ⟦ path a b ⟧ ≡ insert a (insert b (⟦ path a b ⟧ '' Set.Ioo 𝟘 𝟙))
+          → to_circle {T = T} (QuotientAddGroup.mk u) ≡ to_circle {T = T} (QuotientAddGroup.mk v)
+          → x ∈ set_of (λ (y : AddCircle {𝕜 = ℝ} 𝟙). n • y ≡ᵖ 𝟘) ↔ n • x ≡ 𝟘
+          → x ∈ ⟦ AddCircle.homeomorph_circle h1 ⟧
+          → z ∈ insert x (insert y (⟦ path x y ⟧ '' Set.Ioo 𝟘 𝟙))
+          → z ∈ insert x (insert y (⟦ path x y ⟧ '' Set.Ioo 𝟘 𝟙))
+          → z ∈ ｛ x ， y ｝ˢ
+          → z ∈ ｛ x ， y ｝ˢ
+          → ℝ# 2 * π / T * v ≡ ℝ# 2 * π / T * u + ℤ↑ m * (ℝ# 2 * π)
+          ∃_congr λ n.
+          ∙ ap (insert (⟦ path a b ⟧ 𝟘)) Set.image-insert-eq
+          ∙ ap (insert {α = ↥ unit_interval} 𝟘) (sym (Set.Ioo.insert_right (zero-lt-one ⦃h = nz⦄)))
+          ∙ ap (Set.image ⟦ exp ⟧) (
+          ∙ ap (Set.image ⟦ exp ⟧) (
+          ∙ ap (λ r. ⟦ exp ⟧ r) (sub-add_cancel (# 2 * π + Y) X)
+          ∙ ap (λ r. ⟦ exp ⟧ r) (sub-add_cancel Y X)
+          ∙ ap (λ s. ⟦ path a b ⟧ '' s) e1
+          ∙ ap (λ z. z ⁻¹) (to_circle-nsmul x (k + 1))
+          ∙ ap (λ z. ⟦ exp ⟧ (# 2 * π + Y - X) * z) (sym (E x))
+          ∙ ap (λ z. ⟦ exp ⟧ (Y - X) * z) (sym (E x))
+          ∙ ap (◌* ⟦ exp ⟧ Y) exp-two-pi
+          ∙ ap₂ (λ p q. insert p (insert q (⟦ path a b ⟧ '' Set.Ioo 𝟘 𝟙))) (Path.source (path a b))
+          ∙ E y
+          ∙ E y)
+          ∙ exp-add (# 2 * π) Y
+          ∙ one-mul _
+          ∙ rw (Set.image-insert-eq, Set.insert-inter_of_not_mem h3)
+          ∙ Set.compl-subset_iff_union.0 s)
+          ∙ Set.compl-subset_iff_union.0 s))
+          ∙ Set.image-insert-eq
+          ∙ sub_self _ in
+          ∙ sym (exp-add (# 2 * π + Y - X) X)
+          ∙ sym (exp-add (Y - X) X)
+          ∙ sym (Set.Ioc.insert_left zero-le)
+          ∙ sym (zpow-neg_succ _ k)
+          ∙ to_circle-neg _
+          ∪ Set.Icc (Complex.arg (⇓ y).0) (angle_diff y x + Complex.arg (⇓ y).0)
+          ∪ Set.Ico (Complex.arg (⇓ y).0) (angle_diff y x + Complex.arg (⇓ y).0)
+          ∪ Set.Ioc (Complex.arg (⇓ y).0) (angle_diff y x + Complex.arg (⇓ y).0)
+          ≡ insert {α = ↥ unit_interval} 𝟘 (insert {α = ↥ unit_interval} 𝟙 (Set.Ioo 𝟘 𝟙))
+          ≡ ⟦ exp ⟧ '' Set.Ico (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0))
+          ≡ ⟦ exp ⟧ '' Set.Ioc (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0))
+          ⦃cβ = HasQuotient.Quotient-coded
+          ⦃cγ = Circle.coded⦄ ⦃t₁ = UniformSpace-to_topological_space⦄
+          ⦃i = PseudoMetricSpace-to_uniform_space ⦃i = Real.pseudo_metric_space⦄⦄ in
+          ⦃t₂ = Circle.topological_space⦄).1
+        (ap (λ S. ⟦ path y x ⟧ '' S ∩ ｛ x ｝ˢ ᶜ)
+        (coe 1 0
+        (coe 1 0 (i. x ≐ exp-arg x i) in_refl)
+        (Continuous.comp ⦃tX = _⦄ ⦃tY = _⦄ ⦃tZ = _⦄
+        (Disjoint.subset-compl_right (Disjoint-path-image-Ioc (Ne.symm h)))
+        (fun_ext (zpow_group_hom_apply n))
+        (homeomorph_add_circle T (# 2 * π) hT
+        (Iff.trans Complex.exp-eq-exp_iff_exists_int (
+        (in_all λ x. in_eq (Subtype.ext (PartialEquiv.right_inv arg_partial_equiv x.1)))
+        (InjOn.Injective-iff (Set.Icc a b)
+        (IsAddQuotientCoveringMap.Homeomorph-comp (AddCircle.IsAddQuotientCoveringMap-coe (# 2 * π))
+        (IsOpenMap.unfold (IsLocalHomeomorph.is_open_map IsLocalHomeomorph.circle_exp)
+        (IsPreconnected.iff_subset_of_disjoint_IsClosed.0 hc (Set.range ⟦ path x y ⟧)
+        (IsQuotientMap.IsQuotientCoveringMap-of_IsDiscrete-ker-MonoidHom hq (
+        (le-add_iff_nonneg_left
+        (linarith (over_field ℝ ⨾ h ⨾ x ⬝₁ ⨾ y ⬝₀) (reify terms) found tt))
+        (linarith (over_field ℝ ⨾ h ⨾ x ⬝₁ ⨾ y ⬝₀) (reify terms) found tt))
+        (linarith (over_field ℝ ⨾ h ⨾ x ⬝₁ ⨾ y ⬝₀) (reify terms) found tt))
+        (lt-div_iff₀' (lt_of_lt_of_le (one-pos ⦃h = NeZero.char_zero_one⦄) hn)).1
+        (Nat.one-le-cast {α = ℝ} {n = _}).1 (Nat.one-le_iff_ne-zero.1 hn0) in
+        (Path.map (Path.segment (Complex.arg x.0) (angle_diff x y + Complex.arg x.0))
+        (Set.Disjoint.image-image λ a ha b hb.
+        (Set.ext_iff.0 (Filter.HasBasis.ker HasBasis-centered_arc-div-two-pow) z)
+        (Set.image-comp _ _ _
+        (Set.image-comp _ _ _
+        (simp (abs-ltᵖ {α = ℝ} {a = _}) (
+        (Surjective.range-eq exp-Surjective)
+        (sym (coe-path x y))
+        (sym (coe-path x y))
+        (sym (Set.ext λ (_ : ℝ). Iff.trans abs-lt (Iff.symm Set.mem-Ioo)))
+        (λ a.
+        (λ a. rw (ite-eq_left a) (
+        (λ a. rw (ite-eq_left a, ite-eq_right λ c. ne (le_antisymm a c)) (by_ring (reify terms) tt))
+        (λ c.
+        (λ f.
+        (λ f.
+        (λ h. Periodic.fold λ x. rw (h, div-zero (# 2 * π), zero-mul (x + 𝟘), zero-mul x))
+        (λ h. rw (ite-eq_left h) (linarith (over_field ℝ ⨾ h) (reify terms) found tt))
+        (λ k. ap to_circle (nat_cast-zsmul x k) ∙ to_circle-nsmul x k ∙ sym (zpow-nat_cast _ k))
+        (λ l.
+        (λ n h.
+        (λ s. ne_of_lt (range-path-ssubset-univ x y) (
+        (⟦ exp ⟧ ∘ λ s. s.0) (in_all λ _. in_eq (PartialEquiv.left_inv arg_partial_equiv in_true))
+        Angle-coe
+        ap (λ r. ⟦ exp ⟧ (⟦ Path.segment (Complex.arg x.0) (r + Complex.arg x.0) ⟧ a)) d
+        coded, coe-zero, induction_on, nsmul-to_real-eq-mul
+        continuous_inv_fun' =
+        continuous_to_fun' =
+        Contrapose.contrapose₃
+        cos, sin, wrap
+        div-eq-oneᵖ {G = Circle}))
+        HasQuotient.Quotient-coded
+        homeomorph_circle'
+        hr
+        in_eq
+        induction_on {p = λ a. El (to_circle (a + θ₂) ≡ᵖ to_circle a * to_circle θ₂)} θ₁ λ r.
+        induction_on {p = λ t. El (to_circle (- t) ≡ᵖ to_circle t ⁻¹)} θ λ r.
+        induction_on {p = λ θ. (⇓ (to_circle θ)).0 ≡ ↑ℂ (cos θ) + ↑ℂ (sin θ) * Complex.I} θ λ _.
+        InjOn.BijOn-image (
+        insert_right, subset-Ico_self, subset-Ioc_self
+        let d : angle_diff x x ≡ 𝟘 =
+        lt_of_not-ge λ h.
+        mul-eq-mul_right_iffᵖ {M₀ = ℂ} {a = _}, Complex.I-ne-zeroᵖ, or-false, ← mul_assoc {G = ℝ} _,
+        or_elim (eq-or-ne x y)
+        QuotientAddGroup.induction_on
+        Set.Disjoint.left.1 λ t h₁ h₂.
+        simp (← Real.cos-eq-one_iff_of_lt_of_lt (rw (neg-mul (# 2) π) at h1) h2) (
+        subst (λ z. to_circle z ≡ 𝟙) coe-zero
+        to_equiv =
+        UniformSpace-to_topological_space
+        | suc (n → ih) ↦
+        | zero ↦
+        λ (m : ℤ). zsmul-eq-mul (# 2 * π) m, ← exp-eq-oneᵖ {r = s - r}, exp-sub s r,
+        λ a.
+        λ c.
+        λ h. dec (in_ex (Complex.arg z.0) (in_and h (in_eq (exp-arg z)))))
+        λ hT. Periodic.fold λ x.
+        λ k.
+        λ l.
+        λ l. rw Set.union_comm (g y x l ∙ ap (λ m. Set.Ico m (m + # 2 * π)) (min_comm _ _))
+        λ l. rw Set.union_comm (g y x l ∙ ap (λ m. Set.Ioc m (m + # 2 * π)) (min_comm _ _))
+        λ m. h2 (subst (λ p. p ∈ ｛ x ｝ˢ ᶜ) (Path.target (path y x)) m) in
+        λ n.
+        λ n. rw (ite-eq_right n, ite-eq_left (le_of_lt (lt_of_not-ge n))) (by_ring (reify terms) tt)
+        λ n. rw (ite-eq_right λ c. n c) (
+        λ n. rw (ite-eq_right λ e. n e) (
+        λ s. ne_of_lt (range-path-ssubset-univ y x) (
+        λ y hyx.
+        λ z hz. obtain (out_ex hz) λ a ha. in_ex a (in_and (lt_of_lt_of_le (ha ⬝₀) h) (ha ⬝₁)))
+        ← Complex.of_real_injᵖ, Complex.of_real-mul))
+        ∙ ap (λ f. ⟦ exp ⟧ (⟦ f ⟧ᵃ a.0)) (AffineMap.line_map_same (Complex.arg x.0))
+        ∙ ap (λ r. ⟦ exp ⟧ (⟦ Path.segment (Complex.arg x.0) r ⟧ a)) (zero-add _)
+        ∙ ap (λ r. ⟦ exp ⟧ r) (Path.segment_apply _ _ a)
+        ∙ exp-arg x
+        ∙ sym (Path.refl_apply x a))
+        ≡ Set.Icc
+        ≡ Set.Ico
+        ≡ Set.Ioc
+        ≡ ⟦ Circle.exp ⟧ (# 2 * π / T * a) * ⟦ Circle.exp ⟧ (# 2 * π / T * b)
+        ≡ ⟦ exp ⟧ '' Set.Icc (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0)
+        ≡ ⟦ exp ⟧ '' Set.Ico (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0)
+        ≡ ⟦ exp ⟧ '' Set.Ioc (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0)
+        ≡ ⟦ exp ⟧ (⟦ Path.segment (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0) ⟧ a)
+        ≡ ⟦ exp ⟧ ∘ ⟦ Path.segment (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0) ⟧
+      (Continuous.coinduced_dom ⦃cα = Real.coded⦄
+      (h2 : z ^ n ∈ centered_arc s)
+      (mem-centered_arc (le_trans (div-le_self (le_of_lt hs0) hn) hs)).1 (
+      (x : ℝ) → ⟦ homeomorph_circle' ⟧ (QuotientAddGroup.mk x) ≡ ⟦ Circle.exp ⟧ x
+      (θ : Real.Angle) → ⟦ homeomorph_circle' ⟧ (⇓ θ) ≡ Real.Angle.to_circle θ
+      (λ a. obtain (out_ex a) λ t p.
+      ] in
+      ad : (p q : Circle)
+      ad p q = refl
+      ad1 : (p q : Circle)
+      ad1 p q c = rw (ad p q, ite-eq_left c) (sub-add_cancel _ _)
+      ad2 : (p q : Circle)
+      ad2 p q c = rw (ad p q, ite-eq_right (not-le.1 c)) (sub-add_cancel _ _)
+      ap to_circle (succ-nsmul x n)
+      ap₂ (λ A B. A ∩ B) (r x y) (r y x) ∙ Set.ext λ z. (mp z, mpr z)
+      ap₂ (λ a c. a ∪ c) (path-image-Ioc_of_ne h) (path-image-Ioc_of_ne (Ne.symm h))
+      arg-cos-add-sin-mul-I-coe-Angle, arg-le-pi, arg-lt-arg-add-two-pi, arg-one, arg-pow-coe-Angle,
+      by_em (Complex.arg x.0 ≤ Complex.arg y.0)
+      by_em (Complex.arg x.0 ≤ Complex.arg y.0)
+      by_em (Complex.arg x.0 ≤ Complex.arg y.0)
+      by_em (Complex.arg x.0 ≤ Complex.arg y.0)
+      by_em (X ≤ Y)
+      coded, coe-exp, coe-ne-zero, coe-pow, comm_group, exp-add, exp-int_cast-mul, exp-neg, exp-sub,
+      compl-inter_self, compl-subset_iff_union, compl-union
+      continuous, ext, refl, refl_apply, refl_range, source, source-mem-range, symm, symm_apply,
+      ContinuousAt-arg-coe-Angle, arg, arg-coe-angle-to_real-eq-arg, arg-cos-add-sin-mul-I,
+      Contrapose.contrapose₁
+      cos-eq-one_iff_of_lt_of_lt, pi-pos, pi_nonneg, two-pi-pos
+      e : ⟦ AddCircle.homeomorph_circle hT ⟧ ∘ QuotientAddGroup.mk ≡ ⟦ exp ⟧
+      e = fun_ext λ r.
+      e1 :
+      e1 =
+      else # 2 * π + Complex.arg y.0 - Complex.arg x.0
+      eq, has_quotient_add_subgroup, induction_on, mk
+      eq-inv_of_mul-eq-one_left (rw (← to_circle-add, neg-add_cancel x) to_circle-zero)
+      Equiv.mk (λ z. (Complex.arg z.0, in_and (Complex.neg-pi-lt-arg z.0) (Complex.arg-le-pi z.0)))
+      exp-eq-exp_iff_exists_int, exp-eq-exp_iff_exp-sub-eq-one, exp-eq-one_iffᵖ
+      exp-mul-I, exp-of_real-mul-I-re, of_real-cos, of_real-sin
+      exp-zero, ext_iff, ext_iffᵖ, neg-ne_self, neg-ne_selfᵖ, norm-coe, topological_space
+      ext_norm-arg, neg-pi-lt-arg
+      Filter.HasBasis (𝓝 𝟙) (λ (_ : ℕ). ⊤ᵖ) λ n. centered_arc (π / # 2 ^ (n + 1))
+      fin :
+      fin = subst Set.Finite (Set.ext λ x. Iff.trans (mem1 x) (Iff.symm (mem2 x))) (
+      Finite-torsion_of_IsSMulRegular_int, homeomorph_add_circle, homeomorph_add_circle_apply_mk
+      fun_ext λ a.
+      g : (t : ℝ) → # 2 * π / (# 2 * π) * t ≡ t
+      g : (u v : Circle)
+      g : (u v : Circle)
+      g t = rw (div_self hT, one-mul)
+      g u v l =
+      g u v l =
+      go : (u v : ℝ)
+      go u v e =
+      h1 : ◌≢◌ {A = ℝ} 𝟙 𝟘
+      h1 = one-ne-zero ⦃h = NeZero.char_zero_one⦄
+      hD : Disjoint (⟦ path x y ⟧ '' Set.Ioo 𝟘 𝟙) (⟦ path y x ⟧ '' Set.Ioo 𝟘 𝟙)
+      hD =
+      Homeomorph.trans
+      hq : IsQuotientMap ⟦ zpow_group_hom {α = Circle} n ⟧
+      hq = subst IsQuotientMap (sym (fun_ext (zpow_group_hom_apply n))) (
+      hT : # 2 * π ≢ 𝟘
+      hT e = linarith (over_field ℝ ⨾ e ⨾ Real.pi-pos) (reify terms) found tt
+      I, I-ne-zero, I-ne-zeroᵖ, coded, ext_iff, of_real-add, of_real-mul, of_real-sub, of_real_inj,
+      if Complex.arg x.0 ≤ᵖ Complex.arg y.0
+      image-comp, image-insert-eq, image-union, image-univ, image_mono, range-comp
+      in_and (linarith (over_field ℝ ⨾ h ⨾ x ⬝₀ ⨾ y ⬝₁) (reify terms) found tt)
+      in_and (linarith (over_field ℝ ⨾ h ⨾ x ⬝₀ ⨾ y ⬝₁) (reify terms) found tt)
+      in_and (linarith (over_field ℝ ⨾ h ⨾ x ⬝₀ ⨾ y ⬝₁) (reify terms) found tt)
+      Injective.fold λ z w h. ext_iff.1 (Complex.ext_norm-arg (norm-coe z ∙ sym (norm-coe w)) h)
+      Injective.unfold Injective-arg _ _ (arg-exp (Complex.neg-pi-lt-arg _) (Complex.arg-le-pi _))
+      insert-inter_of_not_mem, mem-insert_iff, mem-singleton_iff, mem-singleton_iffᵖ,
+      Int.cases_on {motive = λ n. to_circle (n • x) ≡ to_circle x ^ n} n
+      inter-eq_left, mem-empty_iff_false, mem-inter_iff, mem-union, ssubset-univ_iff_Nonempty-compl,
+      IsAddQuotientCoveringMap ⟦ exp ⟧ (↥ (AddSubgroup.zmultiples (# 2 * π)))
+      IsQuotientCoveringMap-of_IsDiscrete-ker-MonoidHom
+      IsQuotientMap-mk, topological_space
+      key : (p q : ℝ)
+      key p q l m =
+      le_antisymm (Set.compl-subset_iff_union.1 (path-image-Ioc-union h))
+      let (h1, h2) = out_and (hs t₁ ht₁ t₂ ht₂) in
+      let A = Complex.arg (⇓ x).0 in
+      let a = Complex.arg x.0 in
+      let b = angle_diff x y + a in
+      let B = Complex.arg (⇓ y).0 in
+      let c =
+      let c = Complex.arg-coe-angle-to_real-eq-arg in
+      let E = exp-arg in
+      let e = λ (x : ℝ). let a : ∣◌∣ x <ᵖ r ≡ _ = abs-ltᵖ in a in
+      let g = AddCommGroup-to_add_group ⦃i = Real.add_comm_group⦄ in
+      let h : (n : ℕ) → z ∈ centered_arc (π / # 2 ^ (n + 1)) = elim [
+      let h = arg-eq-arg in (λ e. h.0 (e ∙ sym Complex.arg-one), λ e. h.1 e ∙ Complex.arg-one)
+      let h2 : x ∉ ｛ x ｝ˢ ᶜ = λ m. (Set.mem-compl_iff _ x).0 m (Set.mem-singleton_iff.1 refl) in
+      let h3 : ⟦ path y x ⟧ 𝟙 ∉ ｛ x ｝ˢ ᶜ =
+      let hab : a ≤ b = linarith (over_field ℝ ⨾ angle_diff_nonneg x y) (reify terms) found tt in
+      let hd : Disjoint (Set.Ioc A (angle_diff x y + A)) (Set.Ioc B (angle_diff y x + B)) =
+      let hn : 𝟙 {α = ℝ} ≤ ℕ↑ n =
+      let hn0 : n ≢ 0 =
+      let hs0 : 𝟘 < s =
+      let l : 𝟘 < (# 2) ⁻¹ = by_numbers (over_field ℝ) (reify terms) tt in
+      let l = Real.add_comm_group.to_add_group in
+      let ne : Complex.arg x.0 ≢ Complex.arg y.0 = λ e. h (arg-eq-arg.0 e) in
+      let ne : Complex.arg x.0 ≢ Complex.arg y.0 = λ e. h (arg-eq-arg.0 e) in
+      let p : π / ℕ↑ {R = ℝ} 0 ≡ 𝟘 = ap (π /◌) (Nat.cast-zero {R = ℝ}) ∙ div-zero {G₀ = ℝ} π in
+      let r : (# 2) ⁻¹ < 𝟙 = by_numbers (over_field ℝ) (reify terms) tt in
+      let t : ↥ unit_interval = ((# 2) ⁻¹, in_and (le_of_lt l) (le_of_lt r)) in
+      let t =
+      let tc = Circle.topological_space in
+      let two_pi = ◌*◌ ⦃i = Real.has_mul⦄ (ℝ# 2) π in
+      let X = Complex.arg x.0 in
+      let Y = Complex.arg y.0 in
+      let z = AddSubgroup.zmultiples ⦃cG = Real.coded⦄ ⦃gG = g⦄ two_pi in
+      let μ = min A B in
+      mem-compl_iff, mem-image_of_mem, mem-preimage, mem-range, range
+      mem1 : (x : AddCircle {𝕜 = ℝ} 𝟙)
+      mem1 x = unfold Set ◌∈ᵖ◌ in (out_eq, in_eq)
+      mem2 : (x : AddCircle {𝕜 = ℝ} 𝟙)
+      mem2 x = Iff.trans Set.mem-preimage (
+      mp : (z : Circle)
+      mp z hz =
+      mpr : (z : Circle)
+      mpr z hz =
+      nz : NeZero {R = ↥ unit_interval} 𝟙
+      nz : ℤ↑ {R = ℝ} n ≢ 𝟘
+      nz = record { out' = λ e. linarith (over_field ℝ ⨾ (ap (λ s. s.0) e)) (reify terms) found tt }
+      nz z = NeZero.ne n (Int.cast-eq-zero.0 z)
+      of_real_injᵖ
+      or_elim
+      or_elim (eq-or-ne T 𝟘)
+      or_elim (lt-or-gt_of_ne λ e. h (arg-eq-arg.0 e))
+      or_elim (lt-or-gt_of_ne λ e. h (arg-eq-arg.0 e)) (g x y)
+      or_elim (lt-or-gt_of_ne λ e. h (arg-eq-arg.0 e)) (g x y)
+      pair-subset_iff, union-singleton
+      Path.cast
+      Periodic.lift Quotient.lift_on' Quotient.mk Quotient.unwrap Real.Angle.to_circle Real.Angle
+      QuotientAddGroup.induction_on {C = λ a. El (to_circle (a + y) ≡ᵖ to_circle a * to_circle y)} x
+      QuotientAddGroup.induction_on {C = λ a. El (to_circle a ≡ᵖ to_circle b →ᵖ a ≡ᵖ b)} a λ u.
+      QuotientAddGroup.induction_on {C = λ x. El (⟦ homeomorph_circle hT ⟧ x ≡ᵖ to_circle x)} x λ z.
+      r : (a b : Circle)
+      r a b =
+      range-segment, segment, segment-Injective_of_ne, segment_apply
+      Real.Angle-coe Real.Angle.wrap Set Set.Unwrapᵖ Set.wrap
+      record {
+      rw (coe-exp x, coe-exp y)
+      rw (coe-exp x, Complex.exp-mul-I, Complex.arg-cos-add-sin-mul-I (in_and h₁ h₂))
+      rw (coe-path x y) (
+      rw (path-image-Ioc_of_ne h, path-image-Ioc_of_ne (Ne.symm h))
+      rw (range-path x y,
+      rw (range-path x y, range-path y x, ← Set.image-union, Icc-union-Icc-angle_diff-add-arg h,
+      rw (to_circle_apply_mk {T = T}, mul-zero {M₀ = ℝ} (((# 2) * π) / T), Circle.exp-zero)
+      rw (← exp-zero, ← IsLocalHomeomorph.map-nhds-eq IsLocalHomeomorph.circle_exp)
+      segment-eq-Icc (
+      Set.ssubset-univ_iff_Nonempty-compl.1 (
+      Set.Subset.fold
+      simp (eq_commᵖ {a = ⟦ exp ⟧ r} {b = ⟦ exp ⟧ s}, AddCommGroup.ModEq.iff_zsmul'ᵖ,
+      simp (ext_iffᵖ, Complex.exp-eq-one_iffᵖ, ← mul_assoc {G = ℂ} _,
+      simp (ker-nhds, Set.mem-singleton_iff, Set.i_inter-true, Set.mem-i_inter, h, logic) at
+      simp (← sub-eq-zero {b = t₂}) (
+      simp e (
+      step : (u v : ℝ) (m : ℤ)
+      step u v m hm =
+      subset-univ, union-eq_right, union_comm
+      subst
+      subst
+      subst (λ f. IsAddQuotientCoveringMap f (↥ (AddSubgroup.zmultiples (# 2 * π)))) e
+      subst (λ g. IsQuotientCoveringMap g (↥ (MonoidHom.ker (zpow_group_hom {α = Circle} n))))
+      subst (λ s. IsOpen (⟦ exp ⟧ '' s))
+      Surjective.path_connected_space exp-Surjective (ContinuousMap.continuous exp)
+      target, target-mem-range
+      then Complex.arg y.0 - Complex.arg x.0
+      {r : ℝ} (hr : r ≤ π) {z : Circle} → z ∈ centered_arc r ↔ ∣ Complex.arg (⇓ z).0 ∣ < r
+      {r : ℝ} (hr : r ≤ π) → BijOn ⟦ exp ⟧ (Set.Ioo (- r) r) (centered_arc r)
+      {s : Set ℝ} (hs : (x : ℝ) → x ∈ s → (y : ℝ) → y ∈ s → x - y ∈ Set.Ioo (-# 2 * π) (# 2 * π))
+      {T : ℝ} (hT : T ≢ 𝟘) (x : AddCircle T) → ⟦ homeomorph_circle hT ⟧ x ≡ to_circle x
+      {T : ℝ} (x : ℝ) → to_circle {T = T} (QuotientAddGroup.mk x) ≡ ⟦ Circle.exp ⟧ (# 2 * π / T * x)
+      {x y : Circle} (h : x ≢ y) → (Set.range ⟦ path x y ⟧) ᶜ ≡ ⟦ path y x ⟧ '' Set.Ioo 𝟘 𝟙
+      {x y : Circle} (h : x ≢ y) → (⟦ path x y ⟧ '' Set.Ioc 𝟘 𝟙) ᶜ ≡ ⟦ path y x ⟧ '' Set.Ioc 𝟘 𝟙
+      {x y : Circle} (h : x ≢ y) → angle_diff x y + angle_diff y x ≡ # 2 * π
+      {x y : Circle} (h : x ≢ y) → Set.range ⟦ path x y ⟧ ∩ Set.range ⟦ path y x ⟧ ≡ ｛ x ， y ｝ˢ
+      {x y : Circle} (h : x ≢ y) → Set.range ⟦ path x y ⟧ ∪ Set.range ⟦ path y x ⟧ ≡ Set.univ
+      {z : Circle} (hz : (n : ℕ) → n > 0 → z ^ n ∈ centered_arc (π / # 2)) → z ≡ 𝟙
+      {z : Circle} {s : ℝ} {n : ℕ} (hs : s ≤ π) (h1 : z ∈ centered_arc (π / ℕ↑ n))
+      }
+      «coe» as Angle-coe
+      → Disjoint (⟦ path x y ⟧ '' Set.Ioc 𝟘 𝟙) (⟦ path y x ⟧ '' Set.Ioc 𝟘 𝟙)
+      → InjOn ⟦ exp ⟧ s
+      → IsQuotientCoveringMap
+      → IsQuotientCoveringMap
+      → Set.Icc (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0)
+      → Set.Ico (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0)
+      → Set.Ioc (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0)
+      → Set.range ⟦ path x y ⟧
+      → z ∈ centered_arc (s / ℕ↑ n)
+      → ⟦ Circle.exp ⟧ (# 2 * π / T * (a + b))
+      → ⟦ Homeomorph.symm homeomorph_circle' ⟧ x ≡ QuotientAddGroup.mk (Complex.arg (⇓ x).0)
+      → ⟦ path x y ⟧
+      → ⟦ path x y ⟧ '' Set.Ico 𝟘 𝟙
+      → ⟦ path x y ⟧ '' Set.Ioc 𝟘 𝟙
+      → ⟦ path x y ⟧ '' Set.Ioc 𝟘 𝟙 ∪ ⟦ path y x ⟧ '' Set.Ioc 𝟘 𝟙 ≡ Set.univ
+      → ⟦ path x y ⟧ a
+      ∙ ap (Set.image _) (Ioc-union-Ioc-angle_diff-add-arg h)
+      ∙ ap (◌* to_circle x) (to_circle-nsmul x n)
+      ∙ Periodic.image-Ioc Periodic-exp Real.two-pi-pos _
+      ∙ Surjective.range-eq exp-Surjective
+      ∙ sym (pow-succ _ n)
+      ∙ sym (Set.image-union _ _ _)
+      ∙ to_circle-add _ x
+      ∣ (- x, ((Set.mem-compl_iff _ _).1 λ m. neg-ne_self x (Set.mem-singleton_iff.0 m),
+    -- `Circle.exp`, applied to a `Real.Angle`.
+    add-sub_cancel_right, add_comm, distrib_of_semiring, div-div, div-eq-mul-inv, div-eq-oneᵖ,
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add, AddCommMagma-to_is_commutative,
     AddCommMonoid-to_add_comm_semigroup, AddCommMonoidWithOne-to_add_monoid_with_one,
@@ -78,28 +944,73 @@ from mathlib.Prelude.Algebra use
     AddMonoidHom-fun_like-coe, AddMonoidWithOne-to_nat_cast,
     AddRightCancelSemigroup-to_is_right_cancel_add, AddRightMono-to_add_right_reflect_lt,
     AddSemigroup-to_add, AddSubgroup-normal_of_is_add_commutative, AddSubgroup-set_like,
+    AddSubgroup-add_action_subtype_mem, Subgroup-mul_action_subtype_mem
     AddSubgroup-set_like-sort, AddSubgroup-to_add_group, AddZero-to_add, AddZeroClass-to_add_zero,
+    arg-to_circle θ = rw (coe-to_circle θ) (Complex.arg-cos-add-sin-mul-I-coe-Angle θ)
+    at_top, ball, continuous-const-mul, ker-nhds, nhds-basis-uniformity, 𝓝◌
+    basics, continuous_maps, monoids_with_zero, naturals, orders, real_field, sets, subtypes
+    BijOn, BoundedOrder-to_order_bot, ChainCompletePartialOrder-of_complete_lattice,
+    ChainCompletePartialOrder-to_partial_order,
+    Circle, Circle-coded, Circle-comm_group, Circle-has_distrib_neg, Circle-is_topological_group,
+    Circle-metric_space, Circle-topological_space, Circle-unwrap-cast
+    Circle.angle_diff_nonneg, Circle.path_self, AddCircle.homeomorph_circle'_apply,
+    Circle.arg_equiv_apply_coe, AddCircle.to_circle-zero, AddCircle.homeomorph_circle'_symm_apply,
+    Circle.arg_partial_equiv-source, Circle.arg_equiv_symm_apply, Circle.angle_diff-add-angle_diff,
+    Circle.path_apply, Circle.coe-path, Circle.arg-eq-arg, Circle.centered_arc-zero,
+    coe-to_circle θ =
     CommGroup-to_comm_monoid, CommGroup-to_division_comm_monoid, CommGroup-to_group,
     CommGroupWithZero-to_division_comm_monoid, CommRing-to_non_assoc_comm_ring,
     CommRing-to_non_unital_comm_ring, CommSemiring-to_semiring, Distrib-left_distrib_class,
+    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
+    CompleteBooleanAlgebra-to_complete_lattice, Disjoint, DistribLattice-to_lattice,
+    Complex-coded, Complex-field, Complex-has_int_cast, Complex-has_nat_cast, Complex-has_one,
+    Complex-non_unital_comm_ring, NormedAddCommGroup-to_add_comm_group,
+    ConditionallyCompleteLinearOrder-to_compact_icc_space, compact_space_icc
+    Continuous, ContinuousMul-to_continuous_smul, EMetricSpace-metrizable_space,
     Distrib-right_distrib_class, Distrib-to_add, Distrib-to_mul, DivInvMonoid-to_div,
+    distrib_lattice_of_linear_order, eq-or-ne, exists_const, ite, ite-eq_left, ite-eq_right,
+    div-le_self, div-mul_cancel₀, div-pos, div-zero, div_self, eq-inv_of_mul-eq-one_left,
     DivInvMonoid-to_inv, DivInvMonoid-to_monoid, DivInvMonoid-to_zpow,
     DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid-to_division_monoid,
     DivisionMonoid-to_div_inv_monoid, DivisionMonoid-to_div_inv_one_monoid,
     DivisionRing-to_div_inv_monoid, DivisionRing-to_division_semiring, DivisionRing-to_ring,
     DivisionSemiring-to_group_with_zero, DivisionSemiring-to_semiring, Field-to_division_ring,
+    El, ap, ap₂, by_em, dec, enc, eq_commᵖ, eqv, fun_ext, iff_by, in_all, in_and, in_eq, in_ex,
+    Equiv-equiv_like-coe, EquivLike-to_fun_like, InjOn, Injective, InvOn,
     Field-to_semifield, FloorRing-to_floor_semiring, FloorSemiring-char_zero,
+    Filter-at_top_ne_bot, IsOpen, IsQuotientMap,
     Group-to_div_inv_monoid, Group-to_division_monoid, GroupWithZero-to_div_inv_monoid,
     GroupWithZero-to_monoid_with_zero, HasDistribNeg-to_involutive_neg, HasQuotient-Quotient,
     HasQuotient-Quotient-coded, HasQuotient-Quotient-wrap-cast, Int-has_nat_cast, Int-semiring,
+    HasSolidNorm-order_closed_topology, Real-has_solid_norm
+    if◌then◌else◌, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊂◌, ◌⊆◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ,
+    in_refl, in_true, insert, logic, min, obtain, of_true, or_elim, or_inl, or_inr, out_and, out_eq,
+    inv_fun = ⟦ exp ⟧;
     InvOneClass-to_inv, InvOneClass-to_one, InvolutiveNeg-to_neg,
+    is_domain_of_semifield, le-add_iff_nonneg_left, lt-add_iff_pos_left, lt-div_iff₀', lt_of_abs-lt,
     IsCancelMulZero-to_is_right_cancel_mul_zero, IsDomain-to_is_cancel_mul_zero,
     IsOrderedAddMonoid-to_add_left_mono, IsOrderedAddMonoid-to_add_right_mono,
+    IsPathConnected, PathConnectedSpace, Real-path_connected_space
     IsRightCancelAdd-add_right_strict_mono_of_add_right_mono,
+    IsSemitopologicalRing-to_is_semitopological_semiring,
+    IsSemitopologicalSemiring-to_continuous_add,
+    IsSemitopologicalSemiring-to_separately_continuous_mul,
     IsStrictOrderedRing-to_is_ordered_ring, IsStrictOrderedRing-to_pos_mul_strict_mono,
     IsStrictOrderedRing-to_zero_le_one_class, Monoid-to_mul_action, Monoid-to_mul_one_class,
+    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
+    IsTopologicalSemiring-to_continuous_mul, MetricSpace-to_emetric_space,
+    Lattice-to_semilattice_inf, LeftInverse, LinearOrder-to_partial_order, MapsToᵖ, Quotient,
+    le_antisymm, le_of_lt, le_refl, le_rfl, le_total, le_trans, lt-or-gt_of_ne, lt_irrefl,
+    left_inv'' = λ z _. in_eq (exp-arg z);
+    lt_of_le_of_lt, lt_of_le_of_ne, lt_of_lt_of_le, lt_of_not-ge, min-eq_left, min_comm, ne_of_gt,
+    map_source'' = λ x _. in_and (Complex.neg-pi-lt-arg x.0) (Complex.arg-le-pi x.0);
+    map_target'' = unfold MapsToᵖ in dec (MapsTo.univ ⟦ exp ⟧ (Set.Ioc (- π) π));
     MonoidHom-fun_like-coe, MonoidWithZero-to_mul_zero_one_class, MulOne-to_mul,
+    mul-add, mul-eq-mul_left_iff, mul-eq-mul_right_iffᵖ, mul-inv_rev, mul-pos, mul-zero, mul_assoc,
+    mul_comm, mul_left_inj', mul_zero_class_of_semiring, nat_cast-zsmul, neg-add_cancel, neg-div,
     MulZeroClass-to_mul, MulZeroOneClass-to_mul_zero_class, NSMul-to_smul, Nat-comm_semiring,
+    ne_of_lt, ne_of_ne_of_eq, nonempty_of_inhabited, not-false-eq-true, not-le, or-false, set_of,
+    neg-lt_of_abs-lt, neg-mul, neg_succ-zsmul, one-mul, one-ne-zero, one-pos, one-zpow, pow-one,
     NegZeroClass-to_neg, NegZeroClass-to_zero, NonAssocCommRing-to_non_assoc_ring,
     NonAssocSemiring-to_add_comm_monoid_with_one, NonUnitalCommRing-to_non_unital_comm_semiring,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
@@ -110,64 +1021,468 @@ from mathlib.Prelude.Algebra use
     NonUnitalNonAssocRing-to_has_distrib_neg,
     NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
     NonUnitalSemiring-to_non_unital_non_assoc_semiring, NonUnitalSemiring-to_semigroup_with_zero,
+    NormedAddCommGroup-to_seminormed_add_comm_group, NormedDivisionRing-to_norm_mul_class,
+    NormedField-to_normed_division_ring, Real-add_comm_group, Real-add_right_cancel_semigroup,
+    out_ex, refl, subst, suc, sym, zero, ℕ, ℤ, ⇓, ∃, ∃_congr, ∃ᵖ, ∅, ∥∥₁_map, ∨_em, ≡_encodes, ⊤ᵖ,
     PosMulReflectLe-to_pos_mul_reflect_lt, PosMulStrictMono-to_pos_mul_reflect_le,
+    pow-pos, pow-succ, pow-succ', pow-zero, right_eq-add, sub-add_cancel, sub-eq-zero, sub-mul,
+    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, Real-is_topological_add_group,
+    pub arg-to_circle : (θ : Angle) → Angle-coe (Complex.arg (⇓ (to_circle θ)).0) ≡ θ
+    pub coe-to_circle : (θ : Angle) → (⇓ (to_circle θ)).0 ≡ ↑ℂ (cos θ) + ↑ℂ (sin θ) * Complex.I
+    pub from mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq use iff_zsmul'ᵖ
+    pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real.Angle use
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use of_preimage
+    pub from mathlib.Data.Set.Image.Set.Disjoint use image-image
+    pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup.Quotient use add_comm_group
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use insert_left
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use
+    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Icc use union-Icc-eq-Icc
+    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Ico use union-Ico-eq-Ico
+    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Ioc use union-Ioc-eq-Ioc
+    pub from mathlib.Topology.Separation.Basic.Set.Finite use is_discrete
+    pub to_circle-add : (θ₁ θ₂ : Angle) → to_circle (θ₁ + θ₂) ≡ to_circle θ₁ * to_circle θ₂
+    pub to_circle-coe : (x : ℝ) → to_circle (Angle-coe x) ≡ ⟦ Circle.exp ⟧ x
+    pub to_circle-neg : (θ : Angle) → to_circle (- θ) ≡ (to_circle θ) ⁻¹
+    pub to_circle-zero : to_circle 𝟘 ≡ 𝟙
+    QuotientAddGroup-Quotient-add_comm_group, QuotientAddGroup-Quotient-add_group
+    Real-Angle-coded, Real-Angle-normed_add_comm_group, Real-Angle-unwrap-cast
+    Real-decidable_le, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
+    Real-is_topological_ring, Real-order_topology, Real-pseudo_metric_space,
+    Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space, ℂ, ℝ, ℝ#, ↑ℂ◌
+    Real.Angle.to_circle-add, Circle.arg-eq-zero, Real.Angle.to_circle-zero)
+    Real.Angle.to_circle-coe, Real.Angle.arg-to_circle, Circle.arg_partial_equiv-target,
+    Real.Angle.to_circle-neg, Circle.arg_partial_equiv_symm_apply, Circle.arg_partial_equiv_apply,
+    right_inv'' = λ _ hx. in_eq (arg-exp (hx ⬝₀) (hx ⬝₁));
     Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring,
     Semifield-to_comm_group_with_zero, Semifield-to_comm_semiring, Semifield-to_division_semiring,
     Semigroup-to_mul, SemigroupWithZero-to_semigroup, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
-    SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class, Subgroup-coded,
-    Subgroup-set_like, Subgroup-set_like-coe, Subgroup-set_like-sort, Subgroup-to_group,
-    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
-    ZPow-to_pow, ZSMul-to_smul, abs-lt, abs-ltᵖ, abs_nonneg, add-mul, add-sub_cancel_left,
-    add-sub_cancel_right, add_comm, distrib_of_semiring, div-div, div-eq-mul-inv, div-eq-oneᵖ,
-    div-le_self, div-mul_cancel₀, div-pos, div-zero, div_self, eq-inv_of_mul-eq-one_left,
-    is_domain_of_semifield, le-add_iff_nonneg_left, lt-add_iff_pos_left, lt-div_iff₀', lt_of_abs-lt,
-    mul-add, mul-eq-mul_left_iff, mul-eq-mul_right_iffᵖ, mul-inv_rev, mul-pos, mul-zero, mul_assoc,
-    mul_comm, mul_left_inj', mul_zero_class_of_semiring, nat_cast-zsmul, neg-add_cancel, neg-div,
-    neg-lt_of_abs-lt, neg-mul, neg_succ-zsmul, one-mul, one-ne-zero, one-pos, one-zpow, pow-one,
-    pow-pos, pow-succ, pow-succ', pow-zero, right_eq-add, sub-add_cancel, sub-eq-zero, sub-mul,
-    sub_self, succ-nsmul, zero-add, zero-le, zero-lt-one, zero-mul, zero-nsmul, zpow-nat_cast,
-    zpow-neg_succ, zpow_rec, ℕ↑, ℤ↑, #◌, -#◌, ∣◌∣
-from mathlib.Prelude.Analysis use
-    Complex-coded, Complex-field, Complex-has_int_cast, Complex-has_nat_cast, Complex-has_one,
-    Complex-non_unital_comm_ring, NormedAddCommGroup-to_add_comm_group,
-    NormedAddCommGroup-to_seminormed_add_comm_group, NormedDivisionRing-to_norm_mul_class,
-    NormedField-to_normed_division_ring, Real-add_comm_group, Real-add_right_cancel_semigroup,
-    Real-decidable_le, Real-div_inv_monoid, Real-field, Real-has_nat_cast,
-    Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space, ℂ, ℝ, ℝ#, ↑ℂ◌
-from mathlib.Prelude.Base use
-    El, ap, ap₂, by_em, dec, enc, eq_commᵖ, eqv, fun_ext, iff_by, in_all, in_and, in_eq, in_ex,
-    in_refl, in_true, insert, logic, min, obtain, of_true, or_elim, or_inl, or_inr, out_and, out_eq,
-    out_ex, refl, subst, suc, sym, zero, ℕ, ℤ, ⇓, ∃, ∃_congr, ∃ᵖ, ∅, ∥∥₁_map, ∨_em, ≡_encodes, ⊤ᵖ,
-    𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌,
-    ◌∣◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    BijOn, BoundedOrder-to_order_bot, ChainCompletePartialOrder-of_complete_lattice,
-    ChainCompletePartialOrder-to_partial_order,
-    CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
-    CompleteBooleanAlgebra-to_complete_lattice, Disjoint, DistribLattice-to_lattice,
-    Equiv-equiv_like-coe, EquivLike-to_fun_like, InjOn, Injective, InvOn,
-    Lattice-to_semilattice_inf, LeftInverse, LinearOrder-to_partial_order, MapsToᵖ, Quotient,
     SemilatticeInf-to_partial_order, Set, Set-bounded_order, SurjOn, Surjective,
-    distrib_lattice_of_linear_order, eq-or-ne, exists_const, ite, ite-eq_left, ite-eq_right,
-    le_antisymm, le_of_lt, le_refl, le_rfl, le_total, le_trans, lt-or-gt_of_ne, lt_irrefl,
-    lt_of_le_of_lt, lt_of_le_of_ne, lt_of_lt_of_le, lt_of_not-ge, min-eq_left, min_comm, ne_of_gt,
-    ne_of_lt, ne_of_ne_of_eq, nonempty_of_inhabited, not-false-eq-true, not-le, or-false, set_of,
-    if◌then◌else◌, ◌''◌, ◌ᶜ, ◌⁻¹'◌, ◌∘◌, ◌⊂◌, ◌⊆◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ,
-    ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.Prelude.Topology use
-    Continuous, ContinuousMul-to_continuous_smul, EMetricSpace-metrizable_space,
-    Filter-at_top_ne_bot, IsOpen, IsQuotientMap,
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add,
-    IsSemitopologicalSemiring-to_separately_continuous_mul,
-    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
-    IsTopologicalSemiring-to_continuous_mul, MetricSpace-to_emetric_space,
-    PseudoMetricSpace-to_dist, PseudoMetricSpace-to_uniform_space, Real-is_topological_add_group,
-    Real-is_topological_ring, Real-order_topology, Real-pseudo_metric_space,
+    Semiring-to_monoid_with_zero, Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid,
     SeparatelyContinuousMul-to_continuous_smul, Subtype-topological_space, T2Space-t1_space,
+    Set-Icc-has_one, Set-Icc-has_zero, Set-Icc-is_bot_zero_class, Set-Icc-zero_le_one_class
+    source = Set.univ;
+    sub_self, succ-nsmul, zero-add, zero-le, zero-lt-one, zero-mul, zero-nsmul, zpow-nat_cast,
+    Subgroup-set_like, Subgroup-set_like-coe, Subgroup-set_like-sort, Subgroup-to_group,
+    SubNegMonoid-to_sub, SubNegMonoid-to_zsmul, SubNegZeroMonoid-to_neg_zero_class, Subgroup-coded,
+    SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    target = Set.Ioc (- π) π;
     Tendstoᵖ, TopologicalSpace-t2_space_of_metrizable_space, UniformSpace-to_topological_space,
-    at_top, ball, continuous-const-mul, ker-nhds, nhds-basis-uniformity, 𝓝◌
+    to_circle θ = Periodic.lift Circle.Periodic-exp θ
+    to_circle-add θ₁ θ₂ = out_eq (
+    to_circle-coe x = refl
+    to_circle-neg θ = out_eq (
+    to_circle-zero =
+    to_fun = Complex.arg ∘ λ s. s.0;
+    unfoldable pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real.Angle use
+    unfoldable pub to_circle : (θ : Angle) → Circle
+    unfolding Angle
+    unfolding Circle.exp DFunLike.coe Periodic.lift Quotient.lift_on' Quotient.mk to_circle
+    unfolding to_circle Angle-coe cos sin
+    unit_interval, unit_interval-coe-lt-one, unit_interval-coe-pos, unit_interval-symm,
+    unit_interval-univ-eq-Icc
+    where
+    where
+    where
+    where
+    where
+    where
+    where
+    zpow-neg_succ, zpow_rec, ℕ↑, ℤ↑, #◌, -#◌, ∣◌∣
+    ZPow-to_pow, ZSMul-to_smul, abs-lt, abs-ltᵖ, abs_nonneg, add-mul, add-sub_cancel_left,
+    ◌∣◌, ◌∧ᵖ◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+    ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
+    𝟘, 𝟙, -◌, ↥◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌>◌, ◌^◌, ◌•◌, ◌⁻¹, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌,
+  -- `Complex.arg` and `Circle.exp` composed with the inclusion of (-π, π] into ℝ define an
+  -- `Complex.arg` composed with the inclusion of `Circle` into `ℂ`, and `Circle.exp`, define a
+  -- `target ≡ Set.Ioc (- π) π`.
+  -- arc.
+  -- equivalence between `Circle` and (-π, π].
+  -- If all positive powers of a point on the circle lie in the right half centered arc,
+  -- Length of the anti-clockwise arc from `x` to `y`.
+  -- partial equivalence between `Circle` and `ℝ` with `source ≡ Set.univ` and
+  -- Path from `x` to `y` on the circle traversing in anti-clockwise direction.
+  -- The canonical map x ↦ exp (2 π i x / T) from ℝ / ℤT to the unit circle in `ℂ`. If `T ≡ 𝟘` we
+  -- The centered arcs `centered_arc (π / # 2 ^ (n + 1))` form a neighborhood basis at `𝟙`.
+  -- The homeomorphism between `AddCircle (# 2 * π)` and `Circle`.
+  -- The homeomorphism between `AddCircle` and `Circle`.
+  -- The image under `Circle.exp` of the interval of angles (-r, r).
+  -- then the point is `𝟙`.
+  -- This basis is useful because multiplying two sufficiently small arcs stays inside an earlier
+  -- understand this as the constant function 1.
+  angle_diff x y =
+  angle_diff-add-angle_diff {x} {y} h =
+  angle_diff-lt-two-pi x y =
+  angle_diff-pos {x} {y} h =
+  angle_diff_nonneg x y =
+  arg-eq-arg = Injective.eq_iff Injective-arg
+  arg-eq-zero =
+  arg-exp {x} h₁ h₂ =
+  arg_equiv =
+  arg_equiv_apply_coe z = refl
+  arg_equiv_symm_apply = refl
+  arg_partial_equiv = record {
+  arg_partial_equiv-source = refl
+  arg_partial_equiv-target = refl
+  arg_partial_equiv_apply = refl
+  arg_partial_equiv_symm_apply = refl
+  BijOn-exp-Ioo-centered_arc {r} hr =
+  centered_arc r = ⟦ exp ⟧ '' set_of λ x. ∣ x ∣ <ᵖ r
+  centered_arc-eq-empty hr =
+  centered_arc-zero = centered_arc-eq-empty le_rfl
+  centered_arc_mono h = dec (
+  circle_exp = search (Circle.IsCoveringMap-exp, IsCoveringMap.is_local_homeomorph)
+  coe-path x y = fun_ext (path_apply x y)
+  compl-path-image-Ioc h =
+  compl-range-path {x} {y} h =
+  Continuous-to_circle {T} =
+  Disjoint-path-image-Ioc {x} {y} h =
+  eq-one_of_forall_pow-mem-centered_arc-pi-div-two {z} hz =
+  exp-add-two-pi x = out_eq (Periodic-exp ⬝ x)
+  exp-angle_diff-mul {x} {y} =
+  exp-arg z =
+  exp-eq-exp {x} {y} = Iff.trans Subtype.ext_iff (
+  exp-eq-one = iff_by (
+  exp-eq-oneᵖ : {r : ℝ} → ⟦ exp ⟧ r ≡ᵖ 𝟙 ≡ ∃ᵖ λ (n : ℤ). r ≡ᵖ ℤ↑ n * (# 2 * π)
+  exp-eq-oneᵖ {r} = eqv (exp-eq-one {r = r})
+  exp-InjOn-Icc h = exp-InjOn_of_forall_sub-mem-Ioo λ _ x _ y. dec (
+  exp-InjOn-Ico h = exp-InjOn_of_forall_sub-mem-Ioo λ _ x _ y. dec (
+  exp-InjOn-Ioc h = exp-InjOn_of_forall_sub-mem-Ioo λ _ x _ y. dec (
+  exp-InjOn_of_forall_sub-mem-Ioo hs = InjOn.fold λ t₁ ht₁ t₂ ht₂ heq.
+  exp-Int-mul-two-pi n = exp-int_cast-mul (# 2 * π) n ∙ rw exp-two-pi (one-zpow n)
+  exp-scaled-add : (T a b : ℝ)
+  exp-scaled-add T a b = ap (⟦◌⟧ Circle.exp) (mul-add (# 2 * π / T) a b) ∙ Circle.exp-add _ _
+  exp-sub-two-pi x = Periodic.sub-eq Periodic-exp x
+  exp-Surjective = Surjective.fold λ z. ∣ (Complex.arg (⇓ z).0, exp-arg z) ∣₁
+  exp-two-pi = Periodic.eq Periodic-exp ∙ exp-zero
+  exp-two-pi-mul_int n = rw (mul_comm (# 2 * π) (ℤ↑ n)) (exp-Int-mul-two-pi n)
+  exp_inj {r} {s} = iff_by (
+  HasBasis-centered_arc-div-two-pow =
+  homeomorph_circle {T} hT =
+  homeomorph_circle' =
+  homeomorph_circle'_apply θ = search
+  homeomorph_circle'_apply_mk x = refl
+  homeomorph_circle'_symm_apply x = search
+  homeomorph_circle_apply {T} hT x = out_eq (
+  Icc-union-Icc-angle_diff-add-arg {x} {y} h =
+  Ico-union-Ico-angle_diff-add-arg {x} {y} h =
+  Injective-arg =
+  Injective-to_circle {T} hT = Injective.fold λ a b. dec (
+  instance pub path_connected_space : PathConnectedSpace Circle
+  InvOn-arg-exp = PartialEquiv.inv_on (PartialEquiv.symm arg_partial_equiv)
+  Ioc-union-Ioc-angle_diff-add-arg {x} {y} h =
+  IsAddQuotientCoveringMap-exp =
+  IsCoveringMap-exp = IsAddQuotientCoveringMap.is_covering_map _ _ IsAddQuotientCoveringMap-exp
+  IsOpen-centered_arc r =
+  IsPathConnected-compl-singleton x = IsPathConnected.fold (
+  IsQuotientCoveringMap-npow n = IsQuotientCoveringMap-zpow (ℕ↑ n)
+  IsQuotientCoveringMap-zpow n =
+  LeftInverse-exp-arg = enc exp-arg
+  mem-centered_arc hr {z} =
+  mem-centered_arc-div {z} {s} {n} hs h1 h2 =
+  not-IsPreconnected-compl-pair {x} {y} hxy hc =
+  path x y =
+  path-image-Ico_of_ne {x} {y} h =
+  path-image-Ioc-union h =
+  path-image-Ioc_of_ne {x} {y} h =
+  path-Injective_of_ne {x} {y} hne =
+  path_apply x y a = refl
+  path_connected_space =
+  path_self x = Path.ext (
+  Periodic-exp = Periodic.fold λ _. exp-eq-exp.1 (∣ (# 1, rw (Int.cast-one, one-mul (# 2 * π))) ∣₁)
+  pub angle_diff-add-angle_diff :
+  pub angle_diff-lt-two-pi : (x y : Circle) → angle_diff x y < # 2 * π
+  pub angle_diff-pos : {x y : Circle} (h : x ≢ y) → 𝟘 < angle_diff x y
+  pub angle_diff_nonneg : (x y : Circle) → 𝟘 ≤ angle_diff x y
+  pub arg-eq-arg : {z w : Circle} → Complex.arg (⇓ z).0 ≡ Complex.arg (⇓ w).0 ↔ z ≡ w
+  pub arg-eq-zero : {z : Circle} → Complex.arg (⇓ z).0 ≡ 𝟘 ↔ z ≡ 𝟙
+  pub arg-exp : {x : ℝ} (h₁ : - π < x) (h₂ : x ≤ π) → Complex.arg (⇓ (⟦ exp ⟧ x)).0 ≡ x
+  pub arg_equiv_apply_coe : (z : Circle) → (⟦ arg_equiv ⟧ z).0 ≡ Complex.arg (⇓ z).0
+  pub arg_equiv_symm_apply : ⟦ Equiv.symm arg_equiv ⟧ ≡ ⟦ exp ⟧ ∘ λ s. s.0
+  pub arg_partial_equiv-source : arg_partial_equiv.source ≡ Set.univ
+  pub arg_partial_equiv-target : arg_partial_equiv.target ≡ Set.Ioc (- π) π
+  pub arg_partial_equiv_apply : arg_partial_equiv.to_fun ≡ Complex.arg ∘ λ a. (⇓ a).0
+  pub arg_partial_equiv_symm_apply : (PartialEquiv.symm arg_partial_equiv).to_fun ≡ ⟦ exp ⟧
+  pub BijOn-exp-Ioo-centered_arc :
+  pub centered_arc-eq-empty : {r : ℝ} (hr : r ≤ 𝟘) → centered_arc r ≡ ∅
+  pub centered_arc-zero : centered_arc 𝟘 ≡ ∅
+  pub centered_arc_mono : {r s : ℝ} (h : r ≤ s) → centered_arc r ⊆ centered_arc s
+  pub circle_exp : IsLocalHomeomorph ⟦ Circle.exp ⟧
+  pub coe-path : (x y : Circle)
+  pub compl-path-image-Ioc :
+  pub compl-range-path :
+  pub Continuous-to_circle : {T : ℝ} → Continuous (to_circle {T = T})
+  pub Disjoint-path-image-Ioc : {x y : Circle} (h : x ≢ y)
+  pub eq-one_of_forall_pow-mem-centered_arc-pi-div-two :
+  pub exp-add-two-pi : (x : ℝ) → ⟦ exp ⟧ (x + # 2 * π) ≡ ⟦ exp ⟧ x
+  pub exp-angle_diff-mul : {x y : Circle} → ⟦ exp ⟧ (angle_diff x y) * x ≡ y
+  pub exp-arg : (z : Circle) → ⟦ exp ⟧ (Complex.arg (⇓ z).0) ≡ z
+  pub exp-eq-exp : {x y : ℝ} → ⟦ exp ⟧ x ≡ ⟦ exp ⟧ y ↔ ∃ λ (m : ℤ). x ≡ y + ℤ↑ m * (# 2 * π)
+  pub exp-eq-one : {r : ℝ} → ⟦ exp ⟧ r ≡ 𝟙 ↔ ∃ λ (n : ℤ). r ≡ ℤ↑ n * (# 2 * π)
+  pub exp-InjOn-Icc : {a b : ℝ} (h : b - a < # 2 * π) → InjOn ⟦ exp ⟧ (Set.Icc a b)
+  pub exp-InjOn-Ico : {a b : ℝ} (h : b - a ≤ # 2 * π) → InjOn ⟦ exp ⟧ (Set.Ico a b)
+  pub exp-InjOn-Ioc : {a b : ℝ} (h : b - a ≤ # 2 * π) → InjOn ⟦ exp ⟧ (Set.Ioc a b)
+  pub exp-InjOn_of_forall_sub-mem-Ioo :
+  pub exp-Int-mul-two-pi : (n : ℤ) → ⟦ exp ⟧ (ℤ↑ n * (# 2 * π)) ≡ 𝟙
+  pub exp-sub-two-pi : (x : ℝ) → ⟦ exp ⟧ (x - # 2 * π) ≡ ⟦ exp ⟧ x
+  pub exp-Surjective : Surjective ⟦ exp ⟧
+  pub exp-two-pi : ⟦ exp ⟧ (# 2 * π) ≡ 𝟙
+  pub exp-two-pi-mul_int : (n : ℤ) → ⟦ exp ⟧ (# 2 * π * ℤ↑ n) ≡ 𝟙
+  pub exp_inj : {r s : ℝ} → ⟦ exp ⟧ r ≡ ⟦ exp ⟧ s ↔ AddCommGroup.ModEq (# 2 * π) r s
+  pub from mathlib.Algebra.Arithmetic.Int use cases_on
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le_iff_ne-zero
+  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
+  pub from mathlib.Algebra.Field.Periodic.Periodic use image-Icc, image-Ioc
+  pub from mathlib.Algebra.Group.Defs.AddCommGroup use to_add_comm_monoid
+  pub from mathlib.Algebra.Group.ModEq.AddCommGroup use ModEq
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use iff_ne-zero
+  pub from mathlib.Algebra.Ring.Periodic.Periodic use eq, fold, lift-coe, sub-eq, «unfold»
+  pub from mathlib.Analysis.Complex.Circle.Circle use
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use
+  pub from mathlib.Analysis.Convex.PathConnected.Path use
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use
+  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use pow-at_top-at_top_of_one-lt
+  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
+  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Base.Real.Cut.Real use coded
+  pub from mathlib.Basic.Complex.Basic.Complex use
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
+  pub from mathlib.Basic.Real.Basic.Real use add_comm_group, div_inv_monoid, has_mul
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Data.Function.Surjective use fold
+  pub from mathlib.Core.Data.NeZero.NeZero use ne
+  pub from mathlib.Core.Ext.Subtype use ext_iff
+  pub from mathlib.Data.Int.Cast.Basic.Int use cast-one
+  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-eq-zero
+  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-pow
+  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
+  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use one-le-cast, one-lt-of_nat
+  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use abs-cast
+  pub from mathlib.Data.Set.Basic.Set use
+  pub from mathlib.Data.Set.Defs.Set use ext, ext_iff
+  pub from mathlib.Data.Set.Disjoint.Disjoint use ne_of_mem
+  pub from mathlib.Data.Set.Function.InjOn use BijOn-image, Injective-iff, mono, ne
+  pub from mathlib.Data.Set.Image.Set use
+  pub from mathlib.Data.Set.Image.Surjective use range-eq
+  pub from mathlib.Data.Set.Insert.Set use
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter-true
+  pub from mathlib.Data.Set.Operations.InjOn use fold
+  pub from mathlib.Data.Set.Operations.Set use
+  pub from mathlib.GroupTheory.Coset.Defs.QuotientAddGroup use
+  pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup use mk', mk'_apply
+  pub from mathlib.Order.BooleanAlgebra.Set.Disjoint use subset-compl_right
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use
+  pub from mathlib.Order.Disjoint.Disjoint use mono
+  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
+  pub from mathlib.Order.Interval.Set.Basic.Set use mem-Ioc_of_Ioo
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioc, mem-Ioo
+  pub from mathlib.Order.SetNotation.Set use mem-i_inter
+  pub from mathlib.Topology.Algebra.ConstMulAction.IsUnit use IsQuotientMap-zsmul
+  pub from mathlib.Topology.Algebra.Group.Quotient.QuotientAddGroup use
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use const-mul
+  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use inv-at_top-zero
+  pub from mathlib.Topology.Compactness.Compact.IsCompact use range
+  pub from mathlib.Topology.Connected.PathConnected.Surjective use path_connected_space
+  pub from mathlib.Topology.Constructions.ContinuousAt use Subtype-val
+  pub from mathlib.Topology.Continuous.Continuous use comp, iff_ContinuousAt
+  pub from mathlib.Topology.Continuous.ContinuousAt use comp
+  pub from mathlib.Topology.Covering.AddCircle.AddCircle use IsAddQuotientCoveringMap-coe
+  pub from mathlib.Topology.Covering.Quotient.IsQuotientMap use
+  pub from mathlib.Topology.Instances.AddCircle.Defs.AddCircle use
+  pub from mathlib.Topology.IsLocalHomeomorph.IsLocalHomeomorph use is_open_map, map-nhds-eq
+  pub from mathlib.Topology.Maps.Basic.IsQuotientMap use comp, of_comp
+  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use ball-zero-eq-Ioo, pseudo_metric_space
+  pub from mathlib.Topology.Order.Defs.Continuous use coinduced_dom
+  pub from mathlib.Topology.Path.Path use
+  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
+  pub HasBasis-centered_arc-div-two-pow :
+  pub homeomorph_circle'_apply :
+  pub homeomorph_circle'_apply_mk :
+  pub homeomorph_circle'_symm_apply : (x : Circle)
+  pub homeomorph_circle_apply :
+  pub Icc-union-Icc-angle_diff-add-arg : {x y : Circle} (h : x ≢ y)
+  pub Ico-union-Ico-angle_diff-add-arg : {x y : Circle} (h : x ≢ y)
+  pub Injective-arg : Injective λ (z : Circle). Complex.arg (⇓ z).0
+  pub Injective-to_circle : {T : ℝ} (hT : T ≢ 𝟘) → Injective (to_circle {T = T})
+  pub InvOn-arg-exp : InvOn (Complex.arg ∘ λ a. (⇓ a).0) ⟦ exp ⟧ (Set.Ioc (- π) π) Set.univ
+  pub Ioc-union-Ioc-angle_diff-add-arg : {x y : Circle} (h : x ≢ y)
+  pub IsAddQuotientCoveringMap-exp :
+  pub IsCoveringMap-exp : IsCoveringMap ⟦ exp ⟧
+  pub IsOpen-centered_arc : (r : ℝ) → IsOpen (centered_arc r)
+  pub IsPathConnected-compl-singleton : (x : Circle) → IsPathConnected (｛ x ｝ˢ ᶜ)
+  pub IsQuotientCoveringMap-npow : (n : ℕ) ⦃nzn : NeZero n⦄
+  pub IsQuotientCoveringMap-zpow : (n : ℤ) ⦃nzn : NeZero n⦄
+  pub LeftInverse-exp-arg : LeftInverse ⟦ exp ⟧ (Complex.arg ∘ λ a. (⇓ a).0)
+  pub mem-centered_arc :
+  pub mem-centered_arc-div :
+  pub mod Angle where
+  pub mod Angle where
+  pub mod Disjoint where
+  pub mod Finite where
+  pub mod Icc where
+  pub mod Ico where
+  pub mod Ioc where
+  pub mod Ioo where
+  pub mod ModEq where
+  pub mod Nonempty where
+  pub mod Quotient where
+  pub mod Subset where
+  pub not-IsPreconnected-compl-pair : {x y : Circle} (hxy : x ≢ y) → ¬ IsPreconnected (｛ x ， y ｝ˢ ᶜ)
+  pub path-image-Ico_of_ne : {x y : Circle} (h : x ≢ y)
+  pub path-image-Ioc-union : {x y : Circle} (h : x ≢ y)
+  pub path-image-Ioc_of_ne : {x y : Circle} (h : x ≢ y)
+  pub path-Injective_of_ne : {x y : Circle} (hne : x ≢ y) → Injective ⟦ path x y ⟧
+  pub path_apply : (x y : Circle) (a : ↥ unit_interval)
+  pub path_self : (x : Circle) → path x x ≡ Path.refl x
+  pub Periodic-exp : Periodic ⟦ exp ⟧ (# 2 * π)
+  pub range-path : (x y : Circle)
+  pub range-path-inter-range-path :
+  pub range-path-ssubset-univ : (x y : Circle) → Set.range ⟦ path x y ⟧ ⊂ Set.univ
+  pub range-path-union-range-path :
+  pub scaled_exp-map-Periodic : {T : ℝ} → Periodic (λ x. ⟦ Circle.exp ⟧ (# 2 * π / T * x)) T
+  pub SurjOn-exp-neg-pi-pi : SurjOn ⟦ exp ⟧ (Set.Ioc (- π) π) Set.univ
+  pub to_circle-add : {T : ℝ} (x y : AddCircle T) → to_circle (x + y) ≡ to_circle x * to_circle y
+  pub to_circle-neg : {T : ℝ} (x : AddCircle T) → to_circle (- x) ≡ (to_circle x) ⁻¹
+  pub to_circle-nsmul : {T : ℝ} (x : AddCircle T) (n : ℕ) → to_circle (n • x) ≡ to_circle x ^ n
+  pub to_circle-zero : {T : ℝ} → to_circle {T = T} 𝟘 ≡ 𝟙
+  pub to_circle-zsmul : {T : ℝ} (x : AddCircle T) (n : ℤ) → to_circle (n • x) ≡ to_circle x ^ n
+  pub to_circle_apply_mk :
+  range-path x y = rw (coe-path x y, Set.range-comp, Path.range-segment,
+  range-path-inter-range-path {x} {y} h =
+  range-path-ssubset-univ x y =
+  range-path-union-range-path {x} {y} h =
+  scaled_exp-map-Periodic {T} =
+  SurjOn-exp-neg-pi-pi = PartialEquiv.surj_on (PartialEquiv.symm arg_partial_equiv)
+  to_circle a = Periodic.lift scaled_exp-map-Periodic a
+  to_circle-add {T} x y = out_eq (
+  to_circle-neg x =
+  to_circle-nsmul x (suc n) =
+  to_circle-nsmul x zero = ap to_circle (zero-nsmul x) ∙ to_circle-zero ∙ sym (pow-zero _)
+  to_circle-zero {T} =
+  to_circle-zsmul x n =
+  to_circle_apply_mk x = refl
+  unfoldable pub angle_diff : (x y : Circle) → ℝ
+  unfoldable pub arg_equiv : Circle ≃ ↥ (Set.Ioc (- π) π)
+  unfoldable pub arg_partial_equiv : PartialEquiv Circle ℝ
+  unfoldable pub centered_arc : (r : ℝ) → Set Circle
+  unfoldable pub from mathlib.Algebra.Ring.Periodic.Periodic use lift
+  unfoldable pub from mathlib.Analysis.Complex.Circle.Circle use exp, unwrap, wrap
+  unfoldable pub from mathlib.Analysis.Complex.Exponential.Complex use exp
+  unfoldable pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real use Angle
+  unfoldable pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real.Angle use
+  unfoldable pub from mathlib.Base.Int.Int use computes
+  unfoldable pub from mathlib.Core.Core.Quotient use mk, unwrap
+  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on', map', map₂
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image, univ, wrap
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ico, Ioc, Ioo
+  unfoldable pub from mathlib.Topology.Path.Path use cast, map, map'
+  unfoldable pub homeomorph_circle : {T : ℝ} (hT : T ≢ 𝟘) → AddCircle T ≃ₜ Circle
+  unfoldable pub homeomorph_circle' : AddCircle (# 2 * π) ≃ₜ Circle
+  unfoldable pub path : (x y : Circle) → Path' x y
+  unfoldable pub to_circle : {T : ℝ} → AddCircle T → Circle
+  unfolding AffineMap.const angle_diff path DFunLike.coe Function.const Path.cast Path.map Path.map'
+  unfolding angle_diff
+  unfolding angle_diff
+  unfolding angle_diff
+  unfolding angle_diff
+  unfolding angle_diff
+  unfolding arg_equiv DFunLike.coe
+  unfolding arg_equiv DFunLike.coe
+  unfolding arg_partial_equiv
+  unfolding arg_partial_equiv
+  unfolding arg_partial_equiv
+  unfolding arg_partial_equiv PartialEquiv.symm
+  unfolding arg_partial_equiv PartialEquiv.symm
+  unfolding arg_partial_equiv PartialEquiv.symm
+  unfolding arg_partial_equiv PartialEquiv.symm Set.univ
+  unfolding CauSeq.lim angle_diff path Complex.exp DFunLike.coe Path.cast Path.map Path.map'
+  unfolding centered_arc Set Set.image ◌∈ᵖ◌
+  unfolding centered_arc Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding centered_arc Set Set.Ioo ball ◌∈ᵖ◌
+  unfolding centered_arc Set ◌∈ᵖ◌
+  unfolding centered_arc Set.Ioo
+  unfolding Circle
+  unfolding Circle
+  unfolding Circle
+  unfolding Circle
+  unfolding Circle
+  unfolding Circle
+  unfolding Circle
+  unfolding Circle
+  unfolding Circle angle_diff
+  unfolding Circle angle_diff
+  unfolding Circle angle_diff
+  unfolding Circle angle_diff
+  unfolding Circle centered_arc Set Set.image ◌∈ᵖ◌
+  unfolding Circle Circle.unwrap Circle.wrap HasQuotient-Quotient HasQuotient.Quotient-wrap
+  unfolding Circle Set Set.Ioc ◌∈ᵖ◌
+  unfolding DFunLike.coe
+  unfolding exp DFunLike.coe
+  unfolding exp DFunLike.coe Set.Ioo ◌∈ᵖ◌
+  unfolding homeomorph_circle' DFunLike.coe
+  unfolding homeomorph_circle' DFunLike.coe
+  unfolding homeomorph_circle' DFunLike.coe Homeomorph.symm
+  unfolding Int.computes pow_monoid_hom zpow_group_hom zpow_rec Circle
+  unfolding Periodicᵖ
+  unfolding Set Set.Icc Set.Ioo ◌∈ᵖ◌
+  unfolding Set Set.Icc Set.Ioo ◌∈ᵖ◌
+  unfolding Set Set.Ico Set.Ioo ◌∈ᵖ◌
+  unfolding Set Set.Ioc Set.Ioo ◌∈ᵖ◌
+  unfolding Set.Ioc Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
+  unfolding to_circle Circle.exp DFunLike.coe Periodic.lift Quotient.lift_on' Quotient.mk
+  unfolding to_circle Periodic.lift Quotient.lift_on' Quotient.mk Set
+  }
+--
+--
+-- # Maps on the unit circle
+-- ### Map from `AddCircle` to `Circle`
+-- `Circle.arg_partial_equiv` and `Circle.arg_equiv`, that sends the whole circle to (-π, π].
+-- Authors: Yury Kudryashov
+-- Copyright (c) 2021 Yury Kudryashov. All rights reserved.
+-- In this file we prove some basic lemmas about `Circle.exp` and the restriction of `Complex.arg`
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- to the unit circle. These two maps define a partial equivalence between `Circle` and `ℝ`, see
+-- ── rulesets
+from mathlib.Algebra.Arithmetic.IntDivModLemmas use ne_zero_cast
+from mathlib.Algebra.Field.Basic use Field-to_grind_field
+from mathlib.Algebra.Group.Hom.Basic use pow_monoid_hom, zpow_group_hom, zpow_group_hom_apply
+from mathlib.Algebra.Group.Subgroup.Actions use
+from mathlib.Algebra.Order.Archimedean.Basic use is_directed_order
+from mathlib.Algebra.Order.Interval.Set.Instances use
+from mathlib.Algebra.Order.Monoid.NatCast use one-le-two
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
+from mathlib.Algebra.Order.Ring.Abs use abs-mul
+from mathlib.Algebra.Regular.SMul use IsSMulRegularᵖ
+from mathlib.Algebra.Ring.Periodic use Periodic, Periodicᵖ
+from mathlib.Algebra.Torsor.Defs use AddGroup-add_torsor
+from mathlib.Analysis.Complex.Basic use Complex-normed_field
+from mathlib.Analysis.Complex.Circle use
+from mathlib.Analysis.Convex.PathConnected use segment-image-Ico, segment-image-Ioc
+from mathlib.Analysis.Convex.Segment use segment-eq-Icc
+from mathlib.Analysis.Normed.Order.Lattice use
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle use
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Base.Real use Real-coded
+from mathlib.Core.Data.NeZero use NeZero
+from mathlib.Core.Grind.Ring.Field use Grind-Field-to_comm_ring
+from mathlib.Data.Int.Cast.Lemmas use zsmul-eq-mul
+from mathlib.GroupTheory.Coset.Defs use QuotientAddGroup-has_quotient_add_subgroup
+from mathlib.GroupTheory.QuotientGroup.Defs use
+from mathlib.Instances.Parts.Topology use
+from mathlib.LinearAlgebra.AffineSpace.AffineMap use ⟦◌⟧ᵃ
+from mathlib.Logic.Equiv.PartialEquiv use PartialEquiv
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
 from mathlib.Solve.Omega use nat_arith
 from mathlib.SolverAdapter.Clearing use field_simp
 from mathlib.SolverAdapter.Field use by_field
@@ -177,1402 +1492,87 @@ from mathlib.SolverAdapter.Order use by_numbers, over_field
 from mathlib.SolverAdapter.Plain use by_default
 from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
-use mathlib.Tactic.Contrapose.Contrapose
 from mathlib.Topology.Algebra.Group.Quotient use QuotientAddGroup-topological_space
 from mathlib.Topology.Algebra.Group.ZPow use continuous-zpow
 from mathlib.Topology.Connected.Basic use IsPreconnected
-use mathlib.Topology.Connected.Clopen.IsPreconnected
 from mathlib.Topology.Connected.PathConnected use
-    IsPathConnected, PathConnectedSpace, Real-path_connected_space
-use mathlib.Topology.Connected.PathConnected.IsPathConnected
-use mathlib.Topology.Connected.PathConnected.JoinedIn
-use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
 from mathlib.Topology.Covering.Basic use IsCoveringMap
-use mathlib.Topology.Covering.Basic.IsCoveringMap
 from mathlib.Topology.Covering.Quotient use IsAddQuotientCoveringMap, IsQuotientCoveringMap
-use mathlib.Topology.Covering.Quotient.IsAddQuotientCoveringMap
-use mathlib.Topology.Defs.Basic.IsOpenMap
 from mathlib.Topology.Homeomorph.Defs use ◌≃ₜ◌
-use mathlib.Topology.Homeomorph.Defs.Homeomorph
 from mathlib.Topology.Instances.AddCircle.Defs use AddCircle
 from mathlib.Topology.Instances.ZMultiples use Int-discrete_topology_subtype_real
 from mathlib.Topology.IsLocalHomeomorph use IsLocalHomeomorph
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
 from mathlib.Topology.Order.Compact use
-    ConditionallyCompleteLinearOrder-to_compact_icc_space, compact_space_icc
-use mathlib.Topology.Order.OrderClosed.IsOpen
 from mathlib.Topology.Path use Path', Path-fun_like-coe
 from mathlib.Topology.UnitInterval use
-    unit_interval, unit_interval-coe-lt-one, unit_interval-coe-pos, unit_interval-symm,
-    unit_interval-univ-eq-Icc
 from std.Equiv use ◌≃◌
-use std.Logic.Iff
-pub mod AddCircle where
-  pub from mathlib.Topology.Covering.AddCircle.AddCircle use IsAddQuotientCoveringMap-coe
-  pub from mathlib.Topology.Instances.AddCircle.Defs.AddCircle use
-      Finite-torsion_of_IsSMulRegular_int, homeomorph_add_circle, homeomorph_add_circle_apply_mk
-
 mod AddCommGroup where
-  pub from mathlib.Algebra.Group.Defs.AddCommGroup use to_add_comm_monoid
-  pub from mathlib.Algebra.Group.ModEq.AddCommGroup use ModEq
-
-  pub mod ModEq where
-    pub from mathlib.Algebra.Group.ModEq.AddCommGroup.ModEq use iff_zsmul'ᵖ
-
-pub mod Circle where
-  pub from mathlib.Analysis.Complex.Circle.Circle use
-      coded, coe-exp, coe-ne-zero, coe-pow, comm_group, exp-add, exp-int_cast-mul, exp-neg, exp-sub,
-      exp-zero, ext_iff, ext_iffᵖ, neg-ne_self, neg-ne_selfᵖ, norm-coe, topological_space
-  unfoldable pub from mathlib.Analysis.Complex.Circle.Circle use exp, unwrap, wrap
-
 mod Complex where
-  pub from mathlib.Analysis.Complex.Trigonometric.Complex use
-      exp-mul-I, exp-of_real-mul-I-re, of_real-cos, of_real-sin
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use
-      ContinuousAt-arg-coe-Angle, arg, arg-coe-angle-to_real-eq-arg, arg-cos-add-sin-mul-I,
-      arg-cos-add-sin-mul-I-coe-Angle, arg-le-pi, arg-lt-arg-add-two-pi, arg-one, arg-pow-coe-Angle,
-      ext_norm-arg, neg-pi-lt-arg
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Log.Complex use
-      exp-eq-exp_iff_exists_int, exp-eq-exp_iff_exp-sub-eq-one, exp-eq-one_iffᵖ
-  pub from mathlib.Basic.Complex.Basic.Complex use
-      I, I-ne-zero, I-ne-zeroᵖ, coded, ext_iff, of_real-add, of_real-mul, of_real-sub, of_real_inj,
-      of_real_injᵖ
-  unfoldable pub from mathlib.Analysis.Complex.Exponential.Complex use exp
-
 mod Continuous where
-  pub from mathlib.Topology.Continuous.Continuous use comp, iff_ContinuousAt
-  pub from mathlib.Topology.Order.Defs.Continuous use coinduced_dom
-
 mod ContinuousAt where
-  pub from mathlib.Topology.Constructions.ContinuousAt use Subtype-val
-  pub from mathlib.Topology.Continuous.ContinuousAt use comp
-
 mod Disjoint where
-  pub from mathlib.Data.Set.Disjoint.Disjoint use ne_of_mem
-  pub from mathlib.Order.BooleanAlgebra.Set.Disjoint use subset-compl_right
-  pub from mathlib.Order.Disjoint.Disjoint use mono
-
 mod Eq where
-  pub from mathlib.Base.Exact.Aliases.Eq use mpr⁰
-
 mod InjOn where
-  pub from mathlib.Data.Set.Function.InjOn use BijOn-image, Injective-iff, mono, ne
-  pub from mathlib.Data.Set.Operations.InjOn use fold
-
 mod Int where
-  pub from mathlib.Algebra.Arithmetic.Int use cases_on
-  pub from mathlib.Data.Int.Cast.Basic.Int use cast-one
-  pub from mathlib.Data.Int.Cast.Lemmas.Int use cast-eq-zero
-  unfoldable pub from mathlib.Base.Int.Int use computes
-
 mod IsCompact where
-  pub from mathlib.Topology.Compactness.Compact.IsCompact use range
-  pub from mathlib.Topology.Separation.Hausdorff.IsCompact use is_closed
-
-pub mod IsLocalHomeomorph where
-  pub from mathlib.Topology.IsLocalHomeomorph.IsLocalHomeomorph use is_open_map, map-nhds-eq
-
 mod IsQuotientMap where
-  pub from mathlib.Topology.Covering.Quotient.IsQuotientMap use
-      IsQuotientCoveringMap-of_IsDiscrete-ker-MonoidHom
-  pub from mathlib.Topology.Maps.Basic.IsQuotientMap use comp, of_comp
-
 mod IsUnit where
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.IsUnit use iff_ne-zero
-  pub from mathlib.Topology.Algebra.ConstMulAction.IsUnit use IsQuotientMap-zsmul
-
 mod Nat where
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use one-le_iff_ne-zero
-  pub from mathlib.Data.Nat.Cast.Basic.Nat use cast-pow
-  pub from mathlib.Data.Nat.Cast.Defs.Nat use cast-zero
-  pub from mathlib.Data.Nat.Cast.Order.Basic.Nat use one-le-cast, one-lt-of_nat
-  pub from mathlib.Data.Nat.Cast.Order.Ring.Nat use abs-cast
-
 mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
 mod NeZero where
-  pub from mathlib.Algebra.CharZero.Defs.NeZero use char_zero_one
-  pub from mathlib.Core.Data.NeZero.NeZero use ne
-
 mod Path where
-  pub from mathlib.Analysis.Convex.PathConnected.Path use
-      range-segment, segment, segment-Injective_of_ne, segment_apply
-  pub from mathlib.Topology.Path.Path use
-      continuous, ext, refl, refl_apply, refl_range, source, source-mem-range, symm, symm_apply,
-      target, target-mem-range
-  unfoldable pub from mathlib.Topology.Path.Path use cast, map, map'
-
 mod Periodic where
-  pub from mathlib.Algebra.Field.Periodic.Periodic use image-Icc, image-Ioc
-  pub from mathlib.Algebra.Ring.Periodic.Periodic use eq, fold, lift-coe, sub-eq, «unfold»
-  unfoldable pub from mathlib.Algebra.Ring.Periodic.Periodic use lift
-
 mod Quotient where
-  unfoldable pub from mathlib.Core.Core.Quotient use mk, unwrap
-  unfoldable pub from mathlib.Data.Quot.Quotient use lift_on', map', map₂
-
 mod QuotientAddGroup where
-  pub from mathlib.GroupTheory.Coset.Defs.QuotientAddGroup use
-      eq, has_quotient_add_subgroup, induction_on, mk
-  pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup use mk', mk'_apply
-  pub from mathlib.Topology.Algebra.Group.Quotient.QuotientAddGroup use
-      IsQuotientMap-mk, topological_space
-
-  pub mod Quotient where
-    pub from mathlib.GroupTheory.QuotientGroup.Defs.QuotientAddGroup.Quotient use add_comm_group
-
-pub mod Real where
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use
-      cos-eq-one_iff_of_lt_of_lt, pi-pos, pi_nonneg, two-pi-pos
-  pub from mathlib.Basic.Real.Basic.Real use add_comm_group, div_inv_monoid, has_mul
-  pub from mathlib.Topology.MetricSpace.Pseudo.Defs.Real use ball-zero-eq-Ioo, pseudo_metric_space
-  unfoldable pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real use Angle
-  unfoldable pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real.Angle use
-      «coe» as Angle-coe
-  pub from mathlib.Base.Real.Cut.Real use coded
-
-  pub mod Angle where
-    pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real.Angle use
-        coded, coe-zero, induction_on, nsmul-to_real-eq-mul
-    unfoldable pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Angle.Real.Angle use
-        cos, sin, wrap
-
 mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
-  pub from mathlib.Data.Set.Basic.Set use
-      inter-eq_left, mem-empty_iff_false, mem-inter_iff, mem-union, ssubset-univ_iff_Nonempty-compl,
-      subset-univ, union-eq_right, union_comm
-  pub from mathlib.Data.Set.Defs.Set use ext, ext_iff
-  pub from mathlib.Data.Set.Image.Set use
-      image-comp, image-insert-eq, image-union, image-univ, image_mono, range-comp
-  pub from mathlib.Data.Set.Insert.Set use
-      insert-inter_of_not_mem, mem-insert_iff, mem-singleton_iff, mem-singleton_iffᵖ,
-      pair-subset_iff, union-singleton
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter-true
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-compl_iff, mem-image_of_mem, mem-preimage, mem-range, range
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      compl-inter_self, compl-subset_iff_union, compl-union
-  pub from mathlib.Order.Interval.Set.Basic.Set use mem-Ioc_of_Ioo
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioc, mem-Ioo
-  pub from mathlib.Order.SetNotation.Set use mem-i_inter
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, image, univ, wrap
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Icc, Ico, Ioc, Ioo
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Disjoint.Set.Disjoint use left
-    pub from mathlib.Data.Set.Image.Set.Disjoint use image-image
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use of_preimage
-    pub from mathlib.Topology.Separation.Basic.Set.Finite use is_discrete
-
-  pub mod Icc where
-    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Icc use union-Icc-eq-Icc
-
-  pub mod Ico where
-    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Ico use union-Ico-eq-Ico
-
-  pub mod Ioc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioc use insert_left
-    pub from mathlib.Order.Interval.Set.LinearOrder.Set.Ioc use union-Ioc-eq-Ioc
-
-  pub mod Ioo where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use
-        insert_right, subset-Ico_self, subset-Ioc_self
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use iff_ne-empty
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
 mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Core.Ext.Subtype use ext_iff
-
 mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use fold
-  pub from mathlib.Data.Set.Image.Surjective use range-eq
-  pub from mathlib.Topology.Connected.PathConnected.Surjective use path_connected_space
-
 mod Tendsto where
-  pub from mathlib.Analysis.SpecificLimits.Basic.Tendsto use pow-at_top-at_top_of_one-lt
-  pub from mathlib.Order.Filter.Tendsto.Tendsto use comp
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Tendsto use const-mul
-  pub from mathlib.Topology.Algebra.Order.Field.Tendsto use inv-at_top-zero
-
-pub mod Circle where
-  pub Injective-arg : Injective λ (z : Circle). Complex.arg (⇓ z).0
-  Injective-arg =
-      Injective.fold λ z w h. ext_iff.1 (Complex.ext_norm-arg (norm-coe z ∙ sym (norm-coe w)) h)
-
-  pub arg-eq-arg : {z w : Circle} → Complex.arg (⇓ z).0 ≡ Complex.arg (⇓ w).0 ↔ z ≡ w
-  arg-eq-arg = Injective.eq_iff Injective-arg
-
-  pub arg-eq-zero : {z : Circle} → Complex.arg (⇓ z).0 ≡ 𝟘 ↔ z ≡ 𝟙
-  unfolding Circle
-  arg-eq-zero =
-      let h = arg-eq-arg in (λ e. h.0 (e ∙ sym Complex.arg-one), λ e. h.1 e ∙ Complex.arg-one)
-
-  pub arg-exp : {x : ℝ} (h₁ : - π < x) (h₂ : x ≤ π) → Complex.arg (⇓ (⟦ exp ⟧ x)).0 ≡ x
-  unfolding Set.Ioc Set.Unwrapᵖ ◌∈ᵖ◌ ◌∧ᵖ◌
-  arg-exp {x} h₁ h₂ =
-      rw (coe-exp x, Complex.exp-mul-I, Complex.arg-cos-add-sin-mul-I (in_and h₁ h₂))
-
-  pub exp-arg : (z : Circle) → ⟦ exp ⟧ (Complex.arg (⇓ z).0) ≡ z
-  exp-arg z =
-      Injective.unfold Injective-arg _ _ (arg-exp (Complex.neg-pi-lt-arg _) (Complex.arg-le-pi _))
-
-  -- `Complex.arg` composed with the inclusion of `Circle` into `ℂ`, and `Circle.exp`, define a
-  -- partial equivalence between `Circle` and `ℝ` with `source ≡ Set.univ` and
-  -- `target ≡ Set.Ioc (- π) π`.
-  unfoldable pub arg_partial_equiv : PartialEquiv Circle ℝ
-  unfolding Circle Set Set.Ioc ◌∈ᵖ◌
-  arg_partial_equiv = record {
-    to_fun = Complex.arg ∘ λ s. s.0;
-    inv_fun = ⟦ exp ⟧;
-    source = Set.univ;
-    target = Set.Ioc (- π) π;
-    map_source'' = λ x _. in_and (Complex.neg-pi-lt-arg x.0) (Complex.arg-le-pi x.0);
-    map_target'' = unfold MapsToᵖ in dec (MapsTo.univ ⟦ exp ⟧ (Set.Ioc (- π) π));
-    left_inv'' = λ z _. in_eq (exp-arg z);
-    right_inv'' = λ _ hx. in_eq (arg-exp (hx ⬝₀) (hx ⬝₁));
-  }
-
-  pub arg_partial_equiv-target : arg_partial_equiv.target ≡ Set.Ioc (- π) π
-  unfolding arg_partial_equiv
-  arg_partial_equiv-target = refl
-
-  pub arg_partial_equiv-source : arg_partial_equiv.source ≡ Set.univ
-  unfolding arg_partial_equiv
-  arg_partial_equiv-source = refl
-
-  pub arg_partial_equiv_symm_apply : (PartialEquiv.symm arg_partial_equiv).to_fun ≡ ⟦ exp ⟧
-  unfolding arg_partial_equiv PartialEquiv.symm
-  arg_partial_equiv_symm_apply = refl
-
-  pub arg_partial_equiv_apply : arg_partial_equiv.to_fun ≡ Complex.arg ∘ λ a. (⇓ a).0
-  unfolding arg_partial_equiv
-  arg_partial_equiv_apply = refl
-
-  -- `Complex.arg` and `Circle.exp` composed with the inclusion of (-π, π] into ℝ define an
-  -- equivalence between `Circle` and (-π, π].
-  unfoldable pub arg_equiv : Circle ≃ ↥ (Set.Ioc (- π) π)
-  unfolding arg_partial_equiv PartialEquiv.symm Set.univ
-  arg_equiv =
-      Equiv.mk (λ z. (Complex.arg z.0, in_and (Complex.neg-pi-lt-arg z.0) (Complex.arg-le-pi z.0)))
-        (⟦ exp ⟧ ∘ λ s. s.0) (in_all λ _. in_eq (PartialEquiv.left_inv arg_partial_equiv in_true))
-        (in_all λ x. in_eq (Subtype.ext (PartialEquiv.right_inv arg_partial_equiv x.1)))
-
-  pub arg_equiv_symm_apply : ⟦ Equiv.symm arg_equiv ⟧ ≡ ⟦ exp ⟧ ∘ λ s. s.0
-  unfolding arg_equiv DFunLike.coe
-  arg_equiv_symm_apply = refl
-
-  pub arg_equiv_apply_coe : (z : Circle) → (⟦ arg_equiv ⟧ z).0 ≡ Complex.arg (⇓ z).0
-  unfolding arg_equiv DFunLike.coe
-  arg_equiv_apply_coe z = refl
-
-  pub LeftInverse-exp-arg : LeftInverse ⟦ exp ⟧ (Complex.arg ∘ λ a. (⇓ a).0)
-  LeftInverse-exp-arg = enc exp-arg
-
-  pub InvOn-arg-exp : InvOn (Complex.arg ∘ λ a. (⇓ a).0) ⟦ exp ⟧ (Set.Ioc (- π) π) Set.univ
-  unfolding arg_partial_equiv PartialEquiv.symm
-  InvOn-arg-exp = PartialEquiv.inv_on (PartialEquiv.symm arg_partial_equiv)
-
-  pub SurjOn-exp-neg-pi-pi : SurjOn ⟦ exp ⟧ (Set.Ioc (- π) π) Set.univ
-  unfolding arg_partial_equiv PartialEquiv.symm
-  SurjOn-exp-neg-pi-pi = PartialEquiv.surj_on (PartialEquiv.symm arg_partial_equiv)
-
-  pub exp-eq-exp : {x y : ℝ} → ⟦ exp ⟧ x ≡ ⟦ exp ⟧ y ↔ ∃ λ (m : ℤ). x ≡ y + ℤ↑ m * (# 2 * π)
-  unfolding Circle
-  exp-eq-exp {x} {y} = Iff.trans Subtype.ext_iff (
-      rw (coe-exp x, coe-exp y)
-        (Iff.trans Complex.exp-eq-exp_iff_exists_int (
-          ∃_congr λ n.
-            rw (← mul_assoc (ℤ↑ n) (# 2 * ↑ℂ π), ← add-mul {R = ℂ} _)
-              (Iff.trans (mul_left_inj' Complex.I-ne-zero) (
-                simp (← Complex.of_real-mul, ← Complex.of_real-add, Complex.of_real_inj)
-                  Iff.rfl)))))
-
-  pub Periodic-exp : Periodic ⟦ exp ⟧ (# 2 * π)
-  Periodic-exp = Periodic.fold λ _. exp-eq-exp.1 (∣ (# 1, rw (Int.cast-one, one-mul (# 2 * π))) ∣₁)
-
-  pub exp-two-pi : ⟦ exp ⟧ (# 2 * π) ≡ 𝟙
-  exp-two-pi = Periodic.eq Periodic-exp ∙ exp-zero
-
-  pub exp-Int-mul-two-pi : (n : ℤ) → ⟦ exp ⟧ (ℤ↑ n * (# 2 * π)) ≡ 𝟙
-  exp-Int-mul-two-pi n = exp-int_cast-mul (# 2 * π) n ∙ rw exp-two-pi (one-zpow n)
-
-  pub exp-two-pi-mul_int : (n : ℤ) → ⟦ exp ⟧ (# 2 * π * ℤ↑ n) ≡ 𝟙
-  exp-two-pi-mul_int n = rw (mul_comm (# 2 * π) (ℤ↑ n)) (exp-Int-mul-two-pi n)
-
-  pub exp-eq-one : {r : ℝ} → ⟦ exp ⟧ r ≡ 𝟙 ↔ ∃ λ (n : ℤ). r ≡ ℤ↑ n * (# 2 * π)
-  unfolding exp DFunLike.coe
-  exp-eq-one = iff_by (
-      simp (ext_iffᵖ, Complex.exp-eq-one_iffᵖ, ← mul_assoc {G = ℂ} _,
-        mul-eq-mul_right_iffᵖ {M₀ = ℂ} {a = _}, Complex.I-ne-zeroᵖ, or-false, ← mul_assoc {G = ℝ} _,
-        ← Complex.of_real_injᵖ, Complex.of_real-mul))
-
-  exp-eq-oneᵖ : {r : ℝ} → ⟦ exp ⟧ r ≡ᵖ 𝟙 ≡ ∃ᵖ λ (n : ℤ). r ≡ᵖ ℤ↑ n * (# 2 * π)
-  exp-eq-oneᵖ {r} = eqv (exp-eq-one {r = r})
-
-  pub exp_inj : {r s : ℝ} → ⟦ exp ⟧ r ≡ ⟦ exp ⟧ s ↔ AddCommGroup.ModEq (# 2 * π) r s
-  exp_inj {r} {s} = iff_by (
-      simp (eq_commᵖ {a = ⟦ exp ⟧ r} {b = ⟦ exp ⟧ s}, AddCommGroup.ModEq.iff_zsmul'ᵖ,
-        λ (m : ℤ). zsmul-eq-mul (# 2 * π) m, ← exp-eq-oneᵖ {r = s - r}, exp-sub s r,
-        div-eq-oneᵖ {G = Circle}))
-
-  pub exp-sub-two-pi : (x : ℝ) → ⟦ exp ⟧ (x - # 2 * π) ≡ ⟦ exp ⟧ x
-  exp-sub-two-pi x = Periodic.sub-eq Periodic-exp x
-
-  pub exp-add-two-pi : (x : ℝ) → ⟦ exp ⟧ (x + # 2 * π) ≡ ⟦ exp ⟧ x
-  unfolding Periodicᵖ
-  exp-add-two-pi x = out_eq (Periodic-exp ⬝ x)
-
-  pub exp-InjOn_of_forall_sub-mem-Ioo :
-      {s : Set ℝ} (hs : (x : ℝ) → x ∈ s → (y : ℝ) → y ∈ s → x - y ∈ Set.Ioo (-# 2 * π) (# 2 * π))
-      → InjOn ⟦ exp ⟧ s
-  unfolding exp DFunLike.coe Set.Ioo ◌∈ᵖ◌
-  exp-InjOn_of_forall_sub-mem-Ioo hs = InjOn.fold λ t₁ ht₁ t₂ ht₂ heq.
-      let (h1, h2) = out_and (hs t₁ ht₁ t₂ ht₂) in
-      simp (← sub-eq-zero {b = t₂}) (
-        simp (← Real.cos-eq-one_iff_of_lt_of_lt (rw (neg-mul (# 2) π) at h1) h2) (
-          rw (← Complex.exp-of_real-mul-I-re)
-            let heq' : Complex.exp (↑ℂ t₁ * Complex.I) ≡ Complex.exp (↑ℂ t₂ * Complex.I) =
-                ap (λ a. a.0) heq in
-              (simp Complex.ext_iff at (
-                rw (← sub-mul _, ← Complex.of_real-sub) at
-                  (simp Complex.exp-eq-exp_iff_exp-sub-eq-one at heq'))).0))
-
-  pub exp-InjOn-Icc : {a b : ℝ} (h : b - a < # 2 * π) → InjOn ⟦ exp ⟧ (Set.Icc a b)
-  unfolding Set Set.Icc Set.Ioo ◌∈ᵖ◌
-  exp-InjOn-Icc h = exp-InjOn_of_forall_sub-mem-Ioo λ _ x _ y. dec (
-      in_and (linarith (over_field ℝ ⨾ h ⨾ x ⬝₀ ⨾ y ⬝₁) (reify terms) found tt)
-        (linarith (over_field ℝ ⨾ h ⨾ x ⬝₁ ⨾ y ⬝₀) (reify terms) found tt))
-
-  pub exp-InjOn-Ico : {a b : ℝ} (h : b - a ≤ # 2 * π) → InjOn ⟦ exp ⟧ (Set.Ico a b)
-  unfolding Set Set.Ico Set.Ioo ◌∈ᵖ◌
-  exp-InjOn-Ico h = exp-InjOn_of_forall_sub-mem-Ioo λ _ x _ y. dec (
-      in_and (linarith (over_field ℝ ⨾ h ⨾ x ⬝₀ ⨾ y ⬝₁) (reify terms) found tt)
-        (linarith (over_field ℝ ⨾ h ⨾ x ⬝₁ ⨾ y ⬝₀) (reify terms) found tt))
-
-  pub exp-InjOn-Ioc : {a b : ℝ} (h : b - a ≤ # 2 * π) → InjOn ⟦ exp ⟧ (Set.Ioc a b)
-  unfolding Set Set.Ioc Set.Ioo ◌∈ᵖ◌
-  exp-InjOn-Ioc h = exp-InjOn_of_forall_sub-mem-Ioo λ _ x _ y. dec (
-      in_and (linarith (over_field ℝ ⨾ h ⨾ x ⬝₀ ⨾ y ⬝₁) (reify terms) found tt)
-        (linarith (over_field ℝ ⨾ h ⨾ x ⬝₁ ⨾ y ⬝₀) (reify terms) found tt))
-
-  -- The image under `Circle.exp` of the interval of angles (-r, r).
-  unfoldable pub centered_arc : (r : ℝ) → Set Circle
-  centered_arc r = ⟦ exp ⟧ '' set_of λ x. ∣ x ∣ <ᵖ r
-
-  pub BijOn-exp-Ioo-centered_arc :
-      {r : ℝ} (hr : r ≤ π) → BijOn ⟦ exp ⟧ (Set.Ioo (- r) r) (centered_arc r)
-  unfolding centered_arc Set.Ioo
-  BijOn-exp-Ioo-centered_arc {r} hr =
-      let e = λ (x : ℝ). let a : ∣◌∣ x <ᵖ r ≡ _ = abs-ltᵖ in a in
-      simp e (
-        InjOn.BijOn-image (
-          InjOn.mono Set.Ioo.subset-Ico_self
-            (exp-InjOn-Ico (linarith (over_field ℝ ⨾ hr) (reify terms) found tt))))
-
-  pub centered_arc_mono : {r s : ℝ} (h : r ≤ s) → centered_arc r ⊆ centered_arc s
-  unfolding centered_arc Set Set.image ◌∈ᵖ◌ ◌≤ᵖ◌
-  centered_arc_mono h = dec (
-      Set.Subset.fold
-        λ z hz. obtain (out_ex hz) λ a ha. in_ex a (in_and (lt_of_lt_of_le (ha ⬝₀) h) (ha ⬝₁)))
-
-  pub mem-centered_arc :
-      {r : ℝ} (hr : r ≤ π) {z : Circle} → z ∈ centered_arc r ↔ ∣ Complex.arg (⇓ z).0 ∣ < r
-  unfolding Circle centered_arc Set Set.image ◌∈ᵖ◌
-  mem-centered_arc hr {z} =
-      (λ a. obtain (out_ex a) λ t p.
-          rw (← out_eq (p ⬝₁))
-            let q : ∣ t ∣ < π = lt_of_lt_of_le (dec (p ⬝₀)) hr in
-              rw (arg-exp (neg-lt_of_abs-lt q) (le_of_lt (lt_of_abs-lt q))) (dec (p ⬝₀)),
-        λ h. dec (in_ex (Complex.arg z.0) (in_and h (in_eq (exp-arg z)))))
-
-  pub centered_arc-eq-empty : {r : ℝ} (hr : r ≤ 𝟘) → centered_arc r ≡ ∅
-  unfolding centered_arc Set Set.image ◌∈ᵖ◌
-  centered_arc-eq-empty hr =
-      Contrapose.contrapose₁
-        (λ n h.
-          obtain (Set.Nonempty.unfold (Set.Nonempty.iff_ne-empty.1 n))
-            λ w m. obtain (out_ex m) λ x p. not-le.1 (lt_of_le_of_lt (abs_nonneg x) (p ⬝₀)) h)
-        hr
-
-  pub centered_arc-zero : centered_arc 𝟘 ≡ ∅
-  centered_arc-zero = centered_arc-eq-empty le_rfl
-
-  pub mem-centered_arc-div :
-      {z : Circle} {s : ℝ} {n : ℕ} (hs : s ≤ π) (h1 : z ∈ centered_arc (π / ℕ↑ n))
-      (h2 : z ^ n ∈ centered_arc s)
-      → z ∈ centered_arc (s / ℕ↑ n)
-  unfolding Circle
-  mem-centered_arc-div {z} {s} {n} hs h1 h2 =
-      let c = Complex.arg-coe-angle-to_real-eq-arg in
-      let hs0 : 𝟘 < s =
-        lt_of_not-ge λ h.
-          (Set.mem-empty_iff_false _).0 (subst (λ S. z ^ n ∈ S) (centered_arc-eq-empty h) h2) in
-      let p : π / ℕ↑ {R = ℝ} 0 ≡ 𝟘 = ap (π /◌) (Nat.cast-zero {R = ℝ}) ∙ div-zero {G₀ = ℝ} π in
-      let hn0 : n ≢ 0 =
-        Contrapose.contrapose₃
-          (λ e hz. (Set.mem-empty_iff_false _).0 (
-            subst (λ S. z ∈ S) (ap centered_arc p ∙ centered_arc-zero)
-              (subst (λ m. z ∈ centered_arc (π / ℕ↑ m)) e hz)))
-          h1 in
-      let hn : 𝟙 {α = ℝ} ≤ ℕ↑ n =
-        (Nat.one-le-cast {α = ℝ} {n = _}).1 (Nat.one-le_iff_ne-zero.1 hn0) in
-      (mem-centered_arc (le_trans (div-le_self (le_of_lt hs0) hn) hs)).1 (
-        (lt-div_iff₀' (lt_of_lt_of_le (one-pos ⦃h = NeZero.char_zero_one⦄) hn)).1
-          let q : ∣ ℕ↑ n * Complex.arg z.0 ∣ ≡ ℕ↑ n * ∣ Complex.arg z.0 ∣ =
-              abs-mul {α = ℝ} (ℕ↑ n) (Complex.arg z.0)
-              ∙ ap (◌* ∣ Complex.arg z.0 ∣) (Nat.abs-cast {R = ℝ} n) in
-            subst (λ t. t < s) q
-              (rw (coe-pow z n, ← c, Complex.arg-pow-coe-Angle,
-                  (Real.Angle.nsmul-to_real-eq-mul hn0 {θ = Real.Angle-coe (Complex.arg z.0)}).1 (
-                    Set.mem-Ioc_of_Ioo (
-                      rw (neg-div (ℕ↑ n) π, c)
-                        (Set.mem-Ioo.1 (abs-lt.0
-                            ((mem-centered_arc (div-le_self Real.pi_nonneg hn)).0 h1))))),
-                  c)
-                at ((mem-centered_arc hs).0 h2)))
-
-  pub exp-Surjective : Surjective ⟦ exp ⟧
-  exp-Surjective = Surjective.fold λ z. ∣ (Complex.arg (⇓ z).0, exp-arg z) ∣₁
-
-  instance pub path_connected_space : PathConnectedSpace Circle
-  path_connected_space =
-      Surjective.path_connected_space exp-Surjective (ContinuousMap.continuous exp)
-
-  -- Length of the anti-clockwise arc from `x` to `y`.
-  unfoldable pub angle_diff : (x y : Circle) → ℝ
-  unfolding Circle
-  angle_diff x y =
-      if Complex.arg x.0 ≤ᵖ Complex.arg y.0
-      then Complex.arg y.0 - Complex.arg x.0
-      else # 2 * π + Complex.arg y.0 - Complex.arg x.0
-
-  pub angle_diff_nonneg : (x y : Circle) → 𝟘 ≤ angle_diff x y
-  unfolding Circle angle_diff
-  angle_diff_nonneg x y =
-      by_em (Complex.arg x.0 ≤ Complex.arg y.0)
-        (λ h. rw (ite-eq_left h) (linarith (over_field ℝ ⨾ h) (reify terms) found tt))
-        λ n. rw (ite-eq_right λ e. n e) (
-          linarith (over_field ℝ ⨾ (Complex.neg-pi-lt-arg y.0) ⨾ (Complex.arg-le-pi x.0))
-            (reify terms) found tt)
-
-  pub angle_diff-pos : {x y : Circle} (h : x ≢ y) → 𝟘 < angle_diff x y
-  unfolding Circle angle_diff
-  angle_diff-pos {x} {y} h =
-      let ne : Complex.arg x.0 ≢ Complex.arg y.0 = λ e. h (arg-eq-arg.0 e) in
-      by_em (Complex.arg x.0 ≤ Complex.arg y.0)
-        (λ a.
-          rw (ite-eq_left a) (linarith (over_field ℝ ⨾ lt_of_le_of_ne a ne) (reify terms) found tt))
-        λ n. rw (ite-eq_right λ c. n c) (
-          linarith (over_field ℝ ⨾ (Complex.neg-pi-lt-arg y.0) ⨾ (Complex.arg-le-pi x.0))
-            (reify terms) found tt)
-
-  pub angle_diff-lt-two-pi : (x y : Circle) → angle_diff x y < # 2 * π
-  unfolding Circle angle_diff
-  angle_diff-lt-two-pi x y =
-      by_em (Complex.arg x.0 ≤ Complex.arg y.0)
-        (λ a. rw (ite-eq_left a) (
-          linarith (over_field ℝ ⨾ (Complex.neg-pi-lt-arg x.0) ⨾ (Complex.arg-le-pi y.0))
-            (reify terms) found tt))
-        λ n.
-          rw (ite-eq_right λ c. n c)
-            (linarith (over_field ℝ ⨾ lt_of_not-ge n) (reify terms) found tt)
-
-  pub angle_diff-add-angle_diff :
-      {x y : Circle} (h : x ≢ y) → angle_diff x y + angle_diff y x ≡ # 2 * π
-  unfolding Circle angle_diff
-  angle_diff-add-angle_diff {x} {y} h =
-      let ne : Complex.arg x.0 ≢ Complex.arg y.0 = λ e. h (arg-eq-arg.0 e) in
-      by_em (Complex.arg x.0 ≤ Complex.arg y.0)
-        (λ a. rw (ite-eq_left a, ite-eq_right λ c. ne (le_antisymm a c)) (by_ring (reify terms) tt))
-        λ n. rw (ite-eq_right n, ite-eq_left (le_of_lt (lt_of_not-ge n))) (by_ring (reify terms) tt)
-
-  pub exp-angle_diff-mul : {x y : Circle} → ⟦ exp ⟧ (angle_diff x y) * x ≡ y
-  unfolding angle_diff
-  exp-angle_diff-mul {x} {y} =
-      let E = exp-arg in
-      let X = Complex.arg x.0 in
-      let Y = Complex.arg y.0 in
-      by_em (X ≤ Y)
-        (λ c.
-          ap (λ r. ⟦ exp ⟧ r * x)
-            (ite-eq_left c
-              {e = ◌-◌ (◌+◌ (◌*◌ ⦃i = Real.has_mul⦄ (ℝ# 2) π) (Complex.arg y.0)) (Complex.arg x.0)})
-          ∙ ap (λ z. ⟦ exp ⟧ (Y - X) * z) (sym (E x))
-          ∙ sym (exp-add (Y - X) X)
-          ∙ ap (λ r. ⟦ exp ⟧ r) (sub-add_cancel Y X)
-          ∙ E y)
-        λ c.
-          ap (λ r. ⟦ exp ⟧ r * x)
-            (ite-eq_right (λ a. c (dec a)) {t = ◌-◌ (Complex.arg y.0) (Complex.arg x.0)})
-          ∙ ap (λ z. ⟦ exp ⟧ (# 2 * π + Y - X) * z) (sym (E x))
-          ∙ sym (exp-add (# 2 * π + Y - X) X)
-          ∙ ap (λ r. ⟦ exp ⟧ r) (sub-add_cancel (# 2 * π + Y) X)
-          ∙ exp-add (# 2 * π) Y
-          ∙ ap (◌* ⟦ exp ⟧ Y) exp-two-pi
-          ∙ one-mul _
-          ∙ E y
-
-  pub Icc-union-Icc-angle_diff-add-arg : {x y : Circle} (h : x ≢ y)
-      → Set.Icc (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0)
-          ∪ Set.Icc (Complex.arg (⇓ y).0) (angle_diff y x + Complex.arg (⇓ y).0)
-        ≡ Set.Icc
-            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0))
-            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0) + # 2 * π)
-  unfolding angle_diff
-  Icc-union-Icc-angle_diff-add-arg {x} {y} h =
-      or_elim (lt-or-gt_of_ne λ e. h (arg-eq-arg.0 e))
-        (λ l.
-          rw (ad1 x y (le_of_lt l), ad2 y x l)
-            (key _ _ l (Complex.arg-lt-arg-add-two-pi (⇓ y).0 (⇓ x).0)))
-        λ l.
-          rw (ad2 x y l, ad1 y x (le_of_lt l), Set.union_comm,
-              min_comm (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0))
-            (key _ _ l (Complex.arg-lt-arg-add-two-pi (⇓ x).0 (⇓ y).0))
-    where
-      ad : (p q : Circle)
-          → angle_diff p q
-            ≡ ite
-                (Complex.arg (⇓ p).0 ≤ᵖ Complex.arg (⇓ q).0)
-                (Complex.arg (⇓ q).0 - Complex.arg (⇓ p).0)
-                (# 2 * π + Complex.arg (⇓ q).0 - Complex.arg (⇓ p).0)
-      ad p q = refl
-
-      ad1 : (p q : Circle)
-          → Complex.arg (⇓ p).0 ≤ Complex.arg (⇓ q).0
-          → angle_diff p q + Complex.arg (⇓ p).0 ≡ Complex.arg (⇓ q).0
-      ad1 p q c = rw (ad p q, ite-eq_left c) (sub-add_cancel _ _)
-
-      ad2 : (p q : Circle)
-          → Complex.arg (⇓ q).0 < Complex.arg (⇓ p).0
-          → angle_diff p q + Complex.arg (⇓ p).0 ≡ # 2 * π + Complex.arg (⇓ q).0
-      ad2 p q c = rw (ad p q, ite-eq_right (not-le.1 c)) (sub-add_cancel _ _)
-
-      key : (p q : ℝ)
-          → p < q
-          → q < p + # 2 * π
-          → Set.Icc p q ∪ Set.Icc q (# 2 * π + p) ≡ Set.Icc (min p q) (min p q + # 2 * π)
-      key p q l m =
-          rw (min-eq_left (le_of_lt l), add_comm (# 2 * π) p)
-            (Set.Icc.union-Icc-eq-Icc (le_of_lt l) (le_of_lt m))
-
-  pub Ico-union-Ico-angle_diff-add-arg : {x y : Circle} (h : x ≢ y)
-      → Set.Ico (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0)
-          ∪ Set.Ico (Complex.arg (⇓ y).0) (angle_diff y x + Complex.arg (⇓ y).0)
-        ≡ Set.Ico
-            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0))
-            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0) + # 2 * π)
-  unfolding angle_diff
-  Ico-union-Ico-angle_diff-add-arg {x} {y} h =
-      or_elim (lt-or-gt_of_ne λ e. h (arg-eq-arg.0 e)) (g x y)
-        λ l. rw Set.union_comm (g y x l ∙ ap (λ m. Set.Ico m (m + # 2 * π)) (min_comm _ _))
-    where
-      g : (u v : Circle)
-          → Complex.arg (⇓ u).0 < Complex.arg (⇓ v).0
-          → Set.Ico (Complex.arg (⇓ u).0) (angle_diff u v + Complex.arg (⇓ u).0)
-              ∪ Set.Ico (Complex.arg (⇓ v).0) (angle_diff v u + Complex.arg (⇓ v).0)
-            ≡ Set.Ico
-                (min (Complex.arg (⇓ u).0) (Complex.arg (⇓ v).0))
-                (min (Complex.arg (⇓ u).0) (Complex.arg (⇓ v).0) + # 2 * π)
-      g u v l =
-          let e1 : angle_diff u v + Complex.arg (⇓ u).0 ≡ Complex.arg (⇓ v).0 =
-            ap (◌+ Complex.arg (⇓ u).0)
-              (ite-eq_left (le_of_lt l) {e = # 2 * π + Complex.arg (⇓ v).0 - Complex.arg (⇓ u).0})
-            ∙ sub-add_cancel _ _ in
-          let e2 : angle_diff v u + Complex.arg (⇓ v).0 ≡ Complex.arg (⇓ u).0 + # 2 * π =
-            ap (◌+ Complex.arg (⇓ v).0) (
-              ite-eq_right (λ m. lt_irrefl _ (lt_of_lt_of_le l (dec m)))
-                {t = Complex.arg (⇓ u).0 - Complex.arg (⇓ v).0})
-            ∙ sub-add_cancel _ _
-            ∙ add_comm _ _ in
-          let e3 : min (Complex.arg (⇓ u).0) (Complex.arg (⇓ v).0) ≡ Complex.arg (⇓ u).0 =
-            min-eq_left (le_of_lt l) in
-          rw (e1, e2, e3)
-            (Set.Ico.union-Ico-eq-Ico (le_of_lt l) (le_of_lt (Complex.arg-lt-arg-add-two-pi _ _)))
-
-  pub Ioc-union-Ioc-angle_diff-add-arg : {x y : Circle} (h : x ≢ y)
-      → Set.Ioc (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0)
-          ∪ Set.Ioc (Complex.arg (⇓ y).0) (angle_diff y x + Complex.arg (⇓ y).0)
-        ≡ Set.Ioc
-            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0))
-            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0) + # 2 * π)
-  unfolding angle_diff
-  Ioc-union-Ioc-angle_diff-add-arg {x} {y} h =
-      or_elim (lt-or-gt_of_ne λ e. h (arg-eq-arg.0 e)) (g x y)
-        λ l. rw Set.union_comm (g y x l ∙ ap (λ m. Set.Ioc m (m + # 2 * π)) (min_comm _ _))
-    where
-      g : (u v : Circle)
-          → Complex.arg (⇓ u).0 < Complex.arg (⇓ v).0
-          → Set.Ioc (Complex.arg (⇓ u).0) (angle_diff u v + Complex.arg (⇓ u).0)
-              ∪ Set.Ioc (Complex.arg (⇓ v).0) (angle_diff v u + Complex.arg (⇓ v).0)
-            ≡ Set.Ioc
-                (min (Complex.arg (⇓ u).0) (Complex.arg (⇓ v).0))
-                (min (Complex.arg (⇓ u).0) (Complex.arg (⇓ v).0) + # 2 * π)
-      g u v l =
-          let e1 : angle_diff u v + Complex.arg (⇓ u).0 ≡ Complex.arg (⇓ v).0 =
-            ap (◌+ Complex.arg (⇓ u).0)
-              (ite-eq_left (le_of_lt l) {e = # 2 * π + Complex.arg (⇓ v).0 - Complex.arg (⇓ u).0})
-            ∙ sub-add_cancel _ _ in
-          let e2 : angle_diff v u + Complex.arg (⇓ v).0 ≡ Complex.arg (⇓ u).0 + # 2 * π =
-            ap (◌+ Complex.arg (⇓ v).0) (
-              ite-eq_right (λ m. lt_irrefl _ (lt_of_lt_of_le l (dec m)))
-                {t = Complex.arg (⇓ u).0 - Complex.arg (⇓ v).0})
-            ∙ sub-add_cancel _ _
-            ∙ add_comm _ _ in
-          let e3 : min (Complex.arg (⇓ u).0) (Complex.arg (⇓ v).0) ≡ Complex.arg (⇓ u).0 =
-            min-eq_left (le_of_lt l) in
-          rw (e1, e2, e3)
-            (Set.Ioc.union-Ioc-eq-Ioc (le_of_lt l) (le_of_lt (Complex.arg-lt-arg-add-two-pi _ _)))
-
-  -- Path from `x` to `y` on the circle traversing in anti-clockwise direction.
-  unfoldable pub path : (x y : Circle) → Path' x y
-  unfolding Circle
-  path x y =
-      Path.cast
-        (Path.map (Path.segment (Complex.arg x.0) (angle_diff x y + Complex.arg x.0))
-          (ContinuousMap.continuous exp))
-        (coe 1 0 (i. x ≐ exp-arg x i) in_refl)
-        (coe 1 0
-          (i.
-            y ≐ (coe 1 0 (j. exp-add (angle_diff x y) (Complex.arg x.0) j ≡ y) (
-                coe 0 1
-                  (j.
-                    ⟦ exp ⟧ (angle_diff x y) * ⟦ exp ⟧ (Complex.arg x.0)
-                    ≡ exp-angle_diff-mul {x = x} {y = y} j)
-                  λ i. ⟦ exp ⟧ (angle_diff x y) * exp-arg x i))
-              i)
-          in_refl)
-
-  pub path_apply : (x y : Circle) (a : ↥ unit_interval)
-      → ⟦ path x y ⟧ a
-        ≡ ⟦ exp ⟧ (⟦ Path.segment (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0) ⟧ a)
-  unfolding CauSeq.lim angle_diff path Complex.exp DFunLike.coe Path.cast Path.map Path.map'
-  path_apply x y a = refl
-
-  pub coe-path : (x y : Circle)
-      → ⟦ path x y ⟧
-        ≡ ⟦ exp ⟧ ∘ ⟦ Path.segment (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0) ⟧
-  coe-path x y = fun_ext (path_apply x y)
-
-  pub path_self : (x : Circle) → path x x ≡ Path.refl x
-  unfolding AffineMap.const angle_diff path DFunLike.coe Function.const Path.cast Path.map Path.map'
-  path_self x = Path.ext (
-      fun_ext λ a.
-        let d : angle_diff x x ≡ 𝟘 =
-          ite-eq_left (Std.le_refl (Complex.arg x.0))
-            {e = ◌-◌ (◌+◌ (◌*◌ ⦃i = Real.has_mul⦄ (ℝ# 2) π) (Complex.arg x.0)) (Complex.arg x.0)}
-          ∙ sub_self _ in
-        ap (λ r. ⟦ exp ⟧ (⟦ Path.segment (Complex.arg x.0) (r + Complex.arg x.0) ⟧ a)) d
-        ∙ ap (λ r. ⟦ exp ⟧ (⟦ Path.segment (Complex.arg x.0) r ⟧ a)) (zero-add _)
-        ∙ ap (λ r. ⟦ exp ⟧ r) (Path.segment_apply _ _ a)
-        ∙ ap (λ f. ⟦ exp ⟧ (⟦ f ⟧ᵃ a.0)) (AffineMap.line_map_same (Complex.arg x.0))
-        ∙ exp-arg x
-        ∙ sym (Path.refl_apply x a))
-
-  pub path-Injective_of_ne : {x y : Circle} (hne : x ≢ y) → Injective ⟦ path x y ⟧
-  unfolding Circle
-  path-Injective_of_ne {x} {y} hne =
-      let a = Complex.arg x.0 in
-      let b = angle_diff x y + a in
-      let hab : a ≤ b = linarith (over_field ℝ ⨾ angle_diff_nonneg x y) (reify terms) found tt in
-      rw (coe-path x y) (
-        (InjOn.Injective-iff (Set.Icc a b)
-            (exp-InjOn-Icc (rw (add-sub_cancel_right _) (angle_diff-lt-two-pi x y)))
-            (rw (Path.range-segment, segment-eq-Icc hab) (le_refl _))).1
-          (Path.segment-Injective_of_ne λ e. ne_of_gt (angle_diff-pos hne) (
-            (right_eq-add
-                ⦃rcaM = GroupSemigroup.IsCancelAdd-to_is_right_cancel_add
-                  ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄).0
-              e)))
-
-  pub range-path : (x y : Circle)
-      → Set.range ⟦ path x y ⟧
-        ≡ ⟦ exp ⟧ '' Set.Icc (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0)
-  range-path x y = rw (coe-path x y, Set.range-comp, Path.range-segment,
-      segment-eq-Icc (
-        (le-add_iff_nonneg_left
-            ⦃arrlα = IsRightCancelAdd.add_right_reflect_le_of_add_right_reflect_lt ℝ⦄
-            (Complex.arg (⇓ x).0)).1
-          (angle_diff_nonneg x y)))
-
-  pub path-image-Ico_of_ne : {x y : Circle} (h : x ≢ y)
-      → ⟦ path x y ⟧ '' Set.Ico 𝟘 𝟙
-        ≡ ⟦ exp ⟧ '' Set.Ico (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0)
-  unfolding Circle
-  path-image-Ico_of_ne {x} {y} h =
-      subst
-        (λ f.
-          Set.image f (Set.Ico 𝟘 𝟙)
-          ≡ ⟦ exp ⟧ '' Set.Ico (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0))
-        (sym (coe-path x y))
-        (Set.image-comp _ _ _
-          ∙ ap (Set.image ⟦ exp ⟧) (
-              segment-image-Ico (
-                (lt-add_iff_pos_left
-                    ⦃arsmα = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℝ
-                      ⦃rcaN = GroupSemigroup.IsCancelAdd-to_is_right_cancel_add
-                        ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄
-                    (Complex.arg x.0)).1
-                  (angle_diff-pos h))))
-
-  pub path-image-Ioc_of_ne : {x y : Circle} (h : x ≢ y)
-      → ⟦ path x y ⟧ '' Set.Ioc 𝟘 𝟙
-        ≡ ⟦ exp ⟧ '' Set.Ioc (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0)
-  unfolding Circle
-  path-image-Ioc_of_ne {x} {y} h =
-      subst
-        (λ f.
-          Set.image f (Set.Ioc 𝟘 𝟙)
-          ≡ ⟦ exp ⟧ '' Set.Ioc (Complex.arg (⇓ x).0) (angle_diff x y + Complex.arg (⇓ x).0))
-        (sym (coe-path x y))
-        (Set.image-comp _ _ _
-          ∙ ap (Set.image ⟦ exp ⟧) (
-              segment-image-Ioc (
-                (lt-add_iff_pos_left
-                    ⦃arsmα = IsRightCancelAdd.add_right_strict_mono_of_add_right_mono ℝ
-                      ⦃rcaN = GroupSemigroup.IsCancelAdd-to_is_right_cancel_add
-                        ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄
-                    (Complex.arg x.0)).1
-                  (angle_diff-pos h))))
-
-  pub range-path-union-range-path :
-      {x y : Circle} (h : x ≢ y) → Set.range ⟦ path x y ⟧ ∪ Set.range ⟦ path y x ⟧ ≡ Set.univ
-  range-path-union-range-path {x} {y} h =
-      rw (range-path x y, range-path y x, ← Set.image-union, Icc-union-Icc-angle_diff-add-arg h,
-          Periodic.image-Icc Periodic-exp Real.two-pi-pos
-            (min (Complex.arg (⇓ x).0) (Complex.arg (⇓ y).0)))
-        (Surjective.range-eq exp-Surjective)
-
-  pub path-image-Ioc-union : {x y : Circle} (h : x ≢ y)
-      → ⟦ path x y ⟧ '' Set.Ioc 𝟘 𝟙 ∪ ⟦ path y x ⟧ '' Set.Ioc 𝟘 𝟙 ≡ Set.univ
-  path-image-Ioc-union h =
-      ap₂ (λ a c. a ∪ c) (path-image-Ioc_of_ne h) (path-image-Ioc_of_ne (Ne.symm h))
-      ∙ sym (Set.image-union _ _ _)
-      ∙ ap (Set.image _) (Ioc-union-Ioc-angle_diff-add-arg h)
-      ∙ Periodic.image-Ioc Periodic-exp Real.two-pi-pos _
-      ∙ Surjective.range-eq exp-Surjective
-
-  pub Disjoint-path-image-Ioc : {x y : Circle} (h : x ≢ y)
-      → Disjoint (⟦ path x y ⟧ '' Set.Ioc 𝟘 𝟙) (⟦ path y x ⟧ '' Set.Ioc 𝟘 𝟙)
-  unfolding angle_diff
-  Disjoint-path-image-Ioc {x} {y} h =
-      let A = Complex.arg (⇓ x).0 in
-      let B = Complex.arg (⇓ y).0 in
-      let μ = min A B in
-      let hd : Disjoint (Set.Ioc A (angle_diff x y + A)) (Set.Ioc B (angle_diff y x + B)) =
-        Set.Disjoint.left.1 λ t h₁ h₂.
-          let p = Set.mem-Ioc.0 h₁ in
-          let q = Set.mem-Ioc.0 h₂ in
-          or_elim (le_total A B)
-            (λ l.
-              let e : angle_diff x y ≡ B - A = ite-eq_left l {e = # 2 * π + B - A} in
-              linarith (over_field ℝ ⨾ (rw e at p.1) ⨾ q.0) (reify terms) found tt)
-            λ l.
-              let e : angle_diff y x ≡ A - B = ite-eq_left l {e = # 2 * π + A - B} in
-              linarith (over_field ℝ ⨾ (rw e at q.1) ⨾ p.0) (reify terms) found tt in
-      rw (path-image-Ioc_of_ne h, path-image-Ioc_of_ne (Ne.symm h))
-        (Set.Disjoint.image-image λ a ha b hb.
-          InjOn.ne
-            (exp-InjOn-Ioc {a = μ} {b = μ + # 2 * π}
-              (rw (add-sub_cancel_left μ (# 2 * π)) (le_refl _)))
-            (rw (← Ioc-union-Ioc-angle_diff-add-arg h) ((Set.mem-union a _ _).1 (or_inl ha)))
-            (rw (← Ioc-union-Ioc-angle_diff-add-arg h) ((Set.mem-union b _ _).1 (or_inr hb)))
-            (Disjoint.ne_of_mem hd ha hb))
-
-  pub compl-path-image-Ioc :
-      {x y : Circle} (h : x ≢ y) → (⟦ path x y ⟧ '' Set.Ioc 𝟘 𝟙) ᶜ ≡ ⟦ path y x ⟧ '' Set.Ioc 𝟘 𝟙
-  compl-path-image-Ioc h =
-      le_antisymm (Set.compl-subset_iff_union.1 (path-image-Ioc-union h))
-        (Disjoint.subset-compl_right (Disjoint-path-image-Ioc (Ne.symm h)))
-
-  pub compl-range-path :
-      {x y : Circle} (h : x ≢ y) → (Set.range ⟦ path x y ⟧) ᶜ ≡ ⟦ path y x ⟧ '' Set.Ioo 𝟘 𝟙
-  compl-range-path {x} {y} h =
-      let h2 : x ∉ ｛ x ｝ˢ ᶜ = λ m. (Set.mem-compl_iff _ x).0 m (Set.mem-singleton_iff.1 refl) in
-      let h3 : ⟦ path y x ⟧ 𝟙 ∉ ｛ x ｝ˢ ᶜ =
-        λ m. h2 (subst (λ p. p ∈ ｛ x ｝ˢ ᶜ) (Path.target (path y x)) m) in
-      rw (range-path x y,
-          ← Set.Ioc.insert_left (
-            (le-add_iff_nonneg_left
-                ⦃arrlα = IsRightCancelAdd.add_right_reflect_le_of_add_right_reflect_lt ℝ
-                  ⦃rcaN = GroupSemigroup.IsCancelAdd-to_is_right_cancel_add
-                    ⦃i = IsOrderedCancelAddMonoid.to_is_cancel_add⦄⦄⦄
-                (Complex.arg (⇓ x).0)).1
-              (angle_diff_nonneg x y)),
-          Set.image-insert-eq, ← path-image-Ioc_of_ne h, ← Set.union-singleton, Set.compl-union,
-          compl-path-image-Ioc h, exp-arg x)
-        (ap (λ S. ⟦ path y x ⟧ '' S ∩ ｛ x ｝ˢ ᶜ)
-            (sym (Set.Ioo.insert_right (
-                zero-lt-one
-                  ⦃h = record {
-                    out' = λ e. one-ne-zero ⦃h = NeZero.char_zero_one⦄ (ap (λ z. z.0) e);
-                  }⦄)))
-          ∙ rw (Set.image-insert-eq, Set.insert-inter_of_not_mem h3)
-              (Set.inter-eq_left.1
-                unfold Set Set.Ioo Set.image ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                  Set.Subset.fold λ z hz. (Set.mem-compl_iff ｛ x ｝ˢ z).1 λ m.
-                    obtain (out_ex hz) λ t ht.
-                      ne_of_ne_of_eq
-                        (Injective.ne (path-Injective_of_ne (Ne.symm h)) (ne_of_lt (ht ⬝₀ ⬝₁)))
-                        (Path.target (path y x)) (out_eq (ht ⬝₁) ∙ Set.mem-singleton_iff.0 m)))
-
-  pub range-path-ssubset-univ : (x y : Circle) → Set.range ⟦ path x y ⟧ ⊂ Set.univ
-  unfolding Set Set.Icc Set.Ioo ◌∈ᵖ◌
-  range-path-ssubset-univ x y =
-      let l : 𝟘 < (# 2) ⁻¹ = by_numbers (over_field ℝ) (reify terms) tt in
-      let r : (# 2) ⁻¹ < 𝟙 = by_numbers (over_field ℝ) (reify terms) tt in
-      let t : ↥ unit_interval = ((# 2) ⁻¹, in_and (le_of_lt l) (le_of_lt r)) in
-      Set.ssubset-univ_iff_Nonempty-compl.1 (
-        or_elim (eq-or-ne x y)
-          (λ h. rw (← h) (
-            Set.Nonempty.fold (
-              ∣ (- x,
-                of_true (
-                  simp (path_self, Path.refl_range, Set.mem-singleton_iffᵖ, neg-ne_selfᵖ,
-                    not-false-eq-true))) ∣₁)))
-          λ hne. rw (compl-range-path hne) (
-            Set.Nonempty.fold (
-              ∣ (⟦ path y x ⟧ t,
-                Set.mem-image_of_mem _
-                  (dec (in_and (unit_interval-coe-pos.0 l) (unit_interval-coe-lt-one.0 r)))) ∣₁)))
-
-  pub range-path-inter-range-path :
-      {x y : Circle} (h : x ≢ y) → Set.range ⟦ path x y ⟧ ∩ Set.range ⟦ path y x ⟧ ≡ ｛ x ， y ｝ˢ
-  range-path-inter-range-path {x} {y} h =
-      ap₂ (λ A B. A ∩ B) (r x y) (r y x) ∙ Set.ext λ z. (mp z, mpr z)
-    where
-      nz : NeZero {R = ↥ unit_interval} 𝟙
-      nz = record { out' = λ e. linarith (over_field ℝ ⨾ (ap (λ s. s.0) e)) (reify terms) found tt }
-
-      e1 :
-          Set.univ {α = ↥ unit_interval}
-          ≡ insert {α = ↥ unit_interval} 𝟘 (insert {α = ↥ unit_interval} 𝟙 (Set.Ioo 𝟘 𝟙))
-      e1 =
-          unit_interval-univ-eq-Icc
-          ∙ sym (Set.Ioc.insert_left zero-le)
-          ∙ ap (insert {α = ↥ unit_interval} 𝟘) (sym (Set.Ioo.insert_right (zero-lt-one ⦃h = nz⦄)))
-
-      r : (a b : Circle)
-          → Set.range ⟦ path a b ⟧ ≡ insert a (insert b (⟦ path a b ⟧ '' Set.Ioo 𝟘 𝟙))
-      r a b =
-          sym Set.image-univ
-          ∙ ap (λ s. ⟦ path a b ⟧ '' s) e1
-          ∙ Set.image-insert-eq
-          ∙ ap (insert (⟦ path a b ⟧ 𝟘)) Set.image-insert-eq
-          ∙ ap₂ (λ p q. insert p (insert q (⟦ path a b ⟧ '' Set.Ioo 𝟘 𝟙))) (Path.source (path a b))
-              (Path.target (path a b))
-
-      hD : Disjoint (⟦ path x y ⟧ '' Set.Ioo 𝟘 𝟙) (⟦ path y x ⟧ '' Set.Ioo 𝟘 𝟙)
-      hD =
-          Disjoint.mono (Set.image_mono Set.Ioo.subset-Ioc_self)
-            (Set.image_mono Set.Ioo.subset-Ioc_self) (Disjoint-path-image-Ioc h)
-
-      mp : (z : Circle)
-          → z ∈ insert x (insert y (⟦ path x y ⟧ '' Set.Ioo 𝟘 𝟙))
-              ∩ insert y (insert x (⟦ path y x ⟧ '' Set.Ioo 𝟘 𝟙))
-          → z ∈ ｛ x ， y ｝ˢ
-      mp z hz =
-          let (h1, h2) = (Set.mem-inter_iff z _ _).0 hz in
-          or_elim (Set.mem-insert_iff.0 h1) (λ e. Set.mem-insert_iff.1 (or_inl e))
-            λ h1'.
-              or_elim (Set.mem-insert_iff.0 h1')
-                (λ e. Set.mem-insert_iff.1 (or_inr (Set.mem-singleton_iff.1 e)))
-                λ hA.
-                  or_elim (Set.mem-insert_iff.0 h2)
-                    (λ e. Set.mem-insert_iff.1 (or_inr (Set.mem-singleton_iff.1 e)))
-                    λ h2'.
-                      or_elim (Set.mem-insert_iff.0 h2') (λ e. Set.mem-insert_iff.1 (or_inl e))
-                        λ hB. absurd (Set.Disjoint.left.0 hD z hA hB)
-
-      mpr : (z : Circle)
-          → z ∈ ｛ x ， y ｝ˢ
-          → z ∈ insert x (insert y (⟦ path x y ⟧ '' Set.Ioo 𝟘 𝟙))
-              ∩ insert y (insert x (⟦ path y x ⟧ '' Set.Ioo 𝟘 𝟙))
-      mpr z hz =
-          or_elim (Set.mem-insert_iff.0 hz)
-            (λ e. rw e (
-              (Set.mem-inter_iff x _ _).1 (Set.mem-insert_iff.1 (or_inl refl),
-                Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inl refl))))))
-            λ e'. rw (Set.mem-singleton_iff.0 e') (
-              (Set.mem-inter_iff y _ _).1
-                (Set.mem-insert_iff.1 (or_inr (Set.mem-insert_iff.1 (or_inl refl))),
-                  Set.mem-insert_iff.1 (or_inl refl)))
-
-  pub IsPathConnected-compl-singleton : (x : Circle) → IsPathConnected (｛ x ｝ˢ ᶜ)
-  IsPathConnected-compl-singleton x = IsPathConnected.fold (
-      ∣ (- x, ((Set.mem-compl_iff _ _).1 λ m. neg-ne_self x (Set.mem-singleton_iff.0 m),
-        λ y hyx.
-          let hyx' : y ≢ x = λ e. (Set.mem-compl_iff _ _).0 hyx (Set.mem-singleton_iff.1 e) in
-          or_elim (∨_em (x ∈ Set.range ⟦ path (- x) y ⟧))
-            (λ hxP.
-              let hne : - x ≢ y = λ e. neg-ne_self x (
-                sym (Set.mem-singleton_iff.0 (
-                  rw (path_self, Path.refl_range) at
-                    (subst (λ z. x ∈ Set.range ⟦ path (- x) z ⟧) (sym e) hxP)))) in
-              let hP₂ : x ∉ Set.range ⟦ path y (- x) ⟧ = λ m.
-                let h =
-                  rw (range-path-inter-range-path hne) at ((Set.mem-inter_iff x _ _).1 (hxP, m)) in
-                or_elim (Set.mem-insert_iff.0 h) (λ e. neg-ne_self x (sym e))
-                  λ e. hyx' (sym (Set.mem-singleton_iff.0 e)) in
-              JoinedIn.fold (
-                ∣ (Path.symm (path y (- x)),
-                  λ t. (Set.mem-compl_iff _ _).1 λ m. hP₂ (Set.mem-range.1 (
-                      ∣ (unit_interval-symm t,
-                        sym (Path.symm_apply _ t) ∙ Set.mem-singleton_iff.0 m) ∣₁))) ∣₁))
-            λ hxP. JoinedIn.fold (
-              ∣ (path (- x) y,
-                λ t.
-                  (Set.mem-compl_iff _ _).1
-                    λ m. hxP (Set.mem-range.1 (∣ (t, Set.mem-singleton_iff.0 m) ∣₁))) ∣₁))) ∣₁)
-
-  pub not-IsPreconnected-compl-pair : {x y : Circle} (hxy : x ≢ y) → ¬ IsPreconnected (｛ x ， y ｝ˢ ᶜ)
-  not-IsPreconnected-compl-pair {x} {y} hxy hc =
-      or_elim
-        (IsPreconnected.iff_subset_of_disjoint_IsClosed.0 hc (Set.range ⟦ path x y ⟧)
-          (Set.range ⟦ path y x ⟧) (IsCompact.is_closed (IsCompact.range (Path.continuous _)))
-          (IsCompact.is_closed (IsCompact.range (Path.continuous _)))
-          (rw (range-path-union-range-path hxy) (Set.subset-univ _))
-          (rw (range-path-inter-range-path hxy) (Set.compl-inter_self _)))
-        (λ s. ne_of_lt (range-path-ssubset-univ x y) (
-          sym (Set.union-eq_right.1
-            (Set.pair-subset_iff.1 (Path.source-mem-range _, Path.target-mem-range _)))
-          ∙ Set.compl-subset_iff_union.0 s))
-        λ s. ne_of_lt (range-path-ssubset-univ y x) (
-          sym (Set.union-eq_right.1
-            (Set.pair-subset_iff.1 (Path.target-mem-range _, Path.source-mem-range _)))
-          ∙ Set.compl-subset_iff_union.0 s)
-
 pub from Circle use path_connected_space as Circle-path_connected_space
-
-pub mod Real where
-  pub mod Angle where
-    -- `Circle.exp`, applied to a `Real.Angle`.
-    unfoldable pub to_circle : (θ : Angle) → Circle
-    unfolding Angle
-    to_circle θ = Periodic.lift Circle.Periodic-exp θ
-
-    pub to_circle-coe : (x : ℝ) → to_circle (Angle-coe x) ≡ ⟦ Circle.exp ⟧ x
-    unfolding Circle.exp DFunLike.coe Periodic.lift Quotient.lift_on' Quotient.mk to_circle
-        Angle-coe
-    to_circle-coe x = refl
-
-    pub coe-to_circle : (θ : Angle) → (⇓ (to_circle θ)).0 ≡ ↑ℂ (cos θ) + ↑ℂ (sin θ) * Complex.I
-    unfolding to_circle Angle-coe cos sin
-    coe-to_circle θ =
-        induction_on {p = λ θ. (⇓ (to_circle θ)).0 ≡ ↑ℂ (cos θ) + ↑ℂ (sin θ) * Complex.I} θ λ _.
-          simp (Periodic.lift-coe, Circle.coe-exp, Complex.exp-mul-I, Complex.of_real-cos,
-            Complex.of_real-sin)
-
-    pub to_circle-zero : to_circle 𝟘 ≡ 𝟙
-    to_circle-zero =
-        subst (λ z. to_circle z ≡ 𝟙) coe-zero
-          unfold Periodic.lift Quotient.lift_on' Quotient.mk to_circle Angle-coe in Circle.exp-zero
-
-    pub to_circle-neg : (θ : Angle) → to_circle (- θ) ≡ (to_circle θ) ⁻¹
-    to_circle-neg θ = out_eq (
-        induction_on {p = λ t. El (to_circle (- t) ≡ᵖ to_circle t ⁻¹)} θ λ r.
-          in_eq
-            unfold Periodic.lift Quot.map Quotient Quotient.lift_on' Quotient.map' Quotient.mk
-                to_circle Angle Angle-coe in
-              Circle.exp-neg r)
-
-    pub to_circle-add : (θ₁ θ₂ : Angle) → to_circle (θ₁ + θ₂) ≡ to_circle θ₁ * to_circle θ₂
-    to_circle-add θ₁ θ₂ = out_eq (
-        induction_on {p = λ a. El (to_circle (a + θ₂) ≡ᵖ to_circle a * to_circle θ₂)} θ₁ λ r.
-          induction_on
-            {p = λ b. El (to_circle (Angle-coe r + b) ≡ᵖ to_circle (Angle-coe r) * to_circle b)} θ₂
-            λ s.
-              in_eq
-                unfold Periodic.lift Quotient.lift_on' Quotient.map₂ to_circle Angle Angle-coe in
-                  Circle.exp-add r s)
-
-    pub arg-to_circle : (θ : Angle) → Angle-coe (Complex.arg (⇓ (to_circle θ)).0) ≡ θ
-    arg-to_circle θ = rw (coe-to_circle θ) (Complex.arg-cos-add-sin-mul-I-coe-Angle θ)
-
--- ### Map from `AddCircle` to `Circle`
-
 pub mod AddCircle where
-  pub scaled_exp-map-Periodic : {T : ℝ} → Periodic (λ x. ⟦ Circle.exp ⟧ (# 2 * π / T * x)) T
-  scaled_exp-map-Periodic {T} =
-      or_elim (eq-or-ne T 𝟘)
-        (λ h. Periodic.fold λ x. rw (h, div-zero (# 2 * π), zero-mul (x + 𝟘), zero-mul x))
-        λ hT. Periodic.fold λ x.
-          rw (mul-add (# 2 * π / T) x T, div-mul_cancel₀ (# 2 * π) hT)
-            (Periodic.unfold Circle.Periodic-exp (# 2 * π / T * x))
-
-  -- The canonical map x ↦ exp (2 π i x / T) from ℝ / ℤT to the unit circle in `ℂ`. If `T ≡ 𝟘` we
-  -- understand this as the constant function 1.
-  unfoldable pub to_circle : {T : ℝ} → AddCircle T → Circle
-  to_circle a = Periodic.lift scaled_exp-map-Periodic a
-
-  pub to_circle_apply_mk :
-      {T : ℝ} (x : ℝ) → to_circle {T = T} (QuotientAddGroup.mk x) ≡ ⟦ Circle.exp ⟧ (# 2 * π / T * x)
-  unfolding to_circle Circle.exp DFunLike.coe Periodic.lift Quotient.lift_on' Quotient.mk
-  to_circle_apply_mk x = refl
-
-  exp-scaled-add : (T a b : ℝ)
-      → ⟦ Circle.exp ⟧ (# 2 * π / T * (a + b))
-        ≡ ⟦ Circle.exp ⟧ (# 2 * π / T * a) * ⟦ Circle.exp ⟧ (# 2 * π / T * b)
-  exp-scaled-add T a b = ap (⟦◌⟧ Circle.exp) (mul-add (# 2 * π / T) a b) ∙ Circle.exp-add _ _
-
-  pub to_circle-add : {T : ℝ} (x y : AddCircle T) → to_circle (x + y) ≡ to_circle x * to_circle y
-  to_circle-add {T} x y = out_eq (
-      QuotientAddGroup.induction_on {C = λ a. El (to_circle (a + y) ≡ᵖ to_circle a * to_circle y)} x
-        λ a.
-          QuotientAddGroup.induction_on
-            {C = λ b. El (
-              to_circle (QuotientAddGroup.mk a + b)
-              ≡ᵖ to_circle (QuotientAddGroup.mk a) * to_circle b)}
-            y
-            λ b.
-              -- the sum of classes computes to the class of the sum
-              in_eq
-                unfold to_circle Periodic.lift Quotient.lift_on' Quotient.map₂ Quotient.mk in
-                  exp-scaled-add T a b)
-
-  pub to_circle-zero : {T : ℝ} → to_circle {T = T} 𝟘 ≡ 𝟙
-  to_circle-zero {T} =
-      rw (to_circle_apply_mk {T = T}, mul-zero {M₀ = ℝ} (((# 2) * π) / T), Circle.exp-zero)
-
-  pub to_circle-neg : {T : ℝ} (x : AddCircle T) → to_circle (- x) ≡ (to_circle x) ⁻¹
-  to_circle-neg x =
-      eq-inv_of_mul-eq-one_left (rw (← to_circle-add, neg-add_cancel x) to_circle-zero)
-
-  pub to_circle-nsmul : {T : ℝ} (x : AddCircle T) (n : ℕ) → to_circle (n • x) ≡ to_circle x ^ n
-  to_circle-nsmul x zero = ap to_circle (zero-nsmul x) ∙ to_circle-zero ∙ sym (pow-zero _)
-  to_circle-nsmul x (suc n) =
-      ap to_circle (succ-nsmul x n)
-      ∙ to_circle-add _ x
-      ∙ ap (◌* to_circle x) (to_circle-nsmul x n)
-      ∙ sym (pow-succ _ n)
-
-  pub to_circle-zsmul : {T : ℝ} (x : AddCircle T) (n : ℤ) → to_circle (n • x) ≡ to_circle x ^ n
-  to_circle-zsmul x n =
-      Int.cases_on {motive = λ n. to_circle (n • x) ≡ to_circle x ^ n} n
-        (λ k. ap to_circle (nat_cast-zsmul x k) ∙ to_circle-nsmul x k ∙ sym (zpow-nat_cast _ k))
-        λ k.
-          ap to_circle (neg_succ-zsmul x k)
-          ∙ to_circle-neg _
-          ∙ ap (λ z. z ⁻¹) (to_circle-nsmul x (k + 1))
-          ∙ sym (zpow-neg_succ _ k)
-
-  pub Continuous-to_circle : {T : ℝ} → Continuous (to_circle {T = T})
-  unfolding to_circle Periodic.lift Quotient.lift_on' Quotient.mk Set
-  Continuous-to_circle {T} =
-      let l = Real.add_comm_group.to_add_group in
-      (Continuous.coinduced_dom ⦃cα = Real.coded⦄
-          ⦃cβ = HasQuotient.Quotient-coded
-            {i = QuotientAddGroup.has_quotient_add_subgroup ⦃cα = Real.coded⦄ ⦃gα = l⦄}⦄
-          ⦃cγ = Circle.coded⦄ ⦃t₁ = UniformSpace-to_topological_space⦄
-          ⦃t₂ = Circle.topological_space⦄).1
-        (Continuous.comp ⦃tX = _⦄ ⦃tY = _⦄ ⦃tZ = _⦄
-          (ContinuousMap.continuous ⦃cX = Real.coded⦄ ⦃cY = Circle.coded⦄ ⦃tX = _⦄ ⦃tY = _⦄
-            Circle.exp)
-          (continuous-const-mul ⦃cM = Real.coded⦄ ⦃tM = _⦄ ⦃mulM = _⦄
-            ⦃scmM = IsSemitopologicalSemiring-to_separately_continuous_mul ⦃cR = Real.coded⦄
-              ⦃tR = _⦄⦄
-            (◌/◌ ⦃i = Real.div_inv_monoid.to_div⦄ (◌*◌ ⦃i = Real.has_mul⦄ (# 2) π) T)))
-
-  pub Injective-to_circle : {T : ℝ} (hT : T ≢ 𝟘) → Injective (to_circle {T = T})
-  Injective-to_circle {T} hT = Injective.fold λ a b. dec (
-      QuotientAddGroup.induction_on {C = λ a. El (to_circle a ≡ᵖ to_circle b →ᵖ a ≡ᵖ b)} a λ u.
-        QuotientAddGroup.induction_on
-          {C = λ b.
-            El (to_circle (QuotientAddGroup.mk u) ≡ᵖ to_circle b →ᵖ QuotientAddGroup.mk u ≡ᵖ b)}
-          b λ v. enc (go u v))
-    where
-      step : (u v : ℝ) (m : ℤ)
-          → ℝ# 2 * π / T * v ≡ ℝ# 2 * π / T * u + ℤ↑ m * (ℝ# 2 * π)
-          → m • T ≡ - u + v
-      step u v m hm =
-          let h' : v ≡ u + ℤ↑ m * T =
-            field_simp (in_field ℝ ⨾ hT ⨾ (ne_of_gt Real.pi-pos) ⨾ hm) (reify terms) found tt in
-          rw (zsmul-eq-mul T m) (linarith (over_field ℝ ⨾ h') (reify terms) found tt)
-
-      go : (u v : ℝ)
-          → to_circle {T = T} (QuotientAddGroup.mk u) ≡ to_circle {T = T} (QuotientAddGroup.mk v)
-          → QuotientAddGroup.mk u ≡ QuotientAddGroup.mk {s = AddSubgroup.zmultiples T} v
-      go u v e =
-          let e' : ⟦ Circle.exp ⟧ (ℝ# 2 * π / T * v) ≡ ⟦ Circle.exp ⟧ (ℝ# 2 * π / T * u) =
-            unfold to_circle Periodic.lift Quotient.lift_on' Quotient.mk in sym e in
-          QuotientAddGroup.eq.1 (AddSubgroup.mem-zmultiples_iff.1
-            (∥∥₁_map (Circle.exp-eq-exp.0 e') λ (m, hm). (m, step u v m hm)))
-
-  -- The homeomorphism between `AddCircle (# 2 * π)` and `Circle`.
-  unfoldable pub homeomorph_circle' : AddCircle (# 2 * π) ≃ₜ Circle
-  unfolding Circle Circle.unwrap Circle.wrap HasQuotient-Quotient HasQuotient.Quotient-wrap
-      Periodic.lift Quotient.lift_on' Quotient.mk Quotient.unwrap Real.Angle.to_circle Real.Angle
-      Real.Angle-coe Real.Angle.wrap Set Set.Unwrapᵖ Set.wrap
-  homeomorph_circle' =
-      let two_pi = ◌*◌ ⦃i = Real.has_mul⦄ (ℝ# 2) π in
-      let g = AddCommGroup-to_add_group ⦃i = Real.add_comm_group⦄ in
-      let z = AddSubgroup.zmultiples ⦃cG = Real.coded⦄ ⦃gG = g⦄ two_pi in
-      let c =
-        HasQuotient.Quotient-coded
-          {i = QuotientAddGroup.has_quotient_add_subgroup ⦃cα = Real.coded⦄ ⦃gα = g⦄} {a = z} in
-      let t =
-        UniformSpace-to_topological_space
-          ⦃i = PseudoMetricSpace-to_uniform_space ⦃i = Real.pseudo_metric_space⦄⦄ in
-      let tc = Circle.topological_space in
-      record {
-        to_equiv =
-            Equiv.mk
-              {α = AddCircle ⦃c𝕜 = Real.coded⦄
-                ⦃g𝕜 = record {
-                  to_add_group = record {
-                    to_sub_neg_monoid = record {
-                      to_add_monoid = record {
-                        to_zero = record {
-                          zero =
-                              (mathlib.Algebra.Group.Monoid.AddZero-to_zero {M = ℝ}
-                                ⦃i = AddZeroClass.to_add_zero {M = ℝ}
-                                  ⦃i = AddMonoid.to_add_zero_class {M = ℝ}
-                                    ⦃i = SubNegMonoid-to_add_monoid {G = ℝ}
-                                      ⦃i = AddGroup-to_sub_neg_monoid {A = ℝ}
-                                        ⦃i = AddCommGroup-to_add_group {G = ℝ}
-                                          ⦃i = NonUnitalNonAssocRing-to_add_comm_group
-                                            {α = ℝ}⦄⦄⦄⦄⦄⦄).zero;
-                        };
-                        to_add = record { add = Real.add_comm_group.add };
-                        add_assoc' = Real.add_comm_group.add_assoc';
-                        zero_add' = Real.add_comm_group.zero_add';
-                        add_zero' = Real.add_comm_group.add_zero';
-                        to_nsmul = record { nsmul = Real.add_comm_group.nsmul };
-                        nsmul_zero' = Real.add_comm_group.nsmul_zero';
-                        nsmul_succ' = Real.add_comm_group.nsmul_succ';
-                      };
-                      to_neg = record { neg = Real.add_comm_group.neg };
-                      to_sub = Real.add_comm_group.to_sub;
-                      to_zsmul = record { zsmul = Real.add_comm_group.zsmul };
-                      sub_eq_add_neg' = Real.add_comm_group.sub_eq_add_neg';
-                      zsmul_zero'' = Real.add_comm_group.zsmul_zero'';
-                      zsmul_succ'' = Real.add_comm_group.zsmul_succ'';
-                      zsmul_neg'' = Real.add_comm_group.zsmul_neg'';
-                    };
-                    neg_add_cancel' = Real.add_comm_group.neg_add_cancel';
-                  };
-                  add_comm' = (Ring.to_add_comm_group {R = ℝ}).add_comm';
-                }⦄
-                two_pi}
-              ⦃cα = c⦄ ⦃cβ = Circle.coded⦄ Real.Angle.to_circle
-              (λ x. QuotientAddGroup.mk ⦃cα = Real.coded⦄ ⦃gα = g⦄ {s = z} (Complex.arg x.0))
-              (in_all λ θ. in_eq (Real.Angle.arg-to_circle θ))
-              (in_all λ w. in_eq (Circle.exp-arg w));
-        continuous_to_fun' =
-            (Continuous.coinduced_dom ⦃cα = Real.coded⦄ ⦃cβ = c⦄ ⦃cγ = Circle.coded⦄ ⦃t₁ = t⦄
-                ⦃t₂ = tc⦄ {g = Real.Angle.to_circle}).1
-              (ContinuousMap.continuous ⦃cX = Real.coded⦄ ⦃cY = Circle.coded⦄ ⦃tX = t⦄ ⦃tY = tc⦄
-                Circle.exp);
-        continuous_inv_fun' =
-            (Continuous.iff_ContinuousAt ⦃cX = Circle.coded⦄ ⦃cY = c⦄ ⦃tX = tc⦄
-                ⦃tY = QuotientAddGroup.topological_space ⦃cG = Real.coded⦄ ⦃tG = t⦄ ⦃gG = g⦄ z⦄).1
-              λ x.
-                ContinuousAt.comp ⦃cX = Circle.coded⦄ ⦃cY = Complex.coded⦄ ⦃cZ = Real.Angle.coded⦄
-                  ⦃tX = tc⦄ ⦃tY = _⦄ ⦃tZ = _⦄ {f = λ s. s.0} {x = x}
-                  {g = ◌∘◌ Real.Angle-coe Complex.arg}
-                  (Complex.ContinuousAt-arg-coe-Angle {x = x.0} (Circle.coe-ne-zero x))
-                  (ContinuousAt.Subtype-val ⦃cX = Complex.coded⦄ ⦃tX = _⦄);
-      }
-
-  pub homeomorph_circle'_apply :
-      (θ : Real.Angle) → ⟦ homeomorph_circle' ⟧ (⇓ θ) ≡ Real.Angle.to_circle θ
-  unfolding homeomorph_circle' DFunLike.coe
-  homeomorph_circle'_apply θ = search
-
-  pub homeomorph_circle'_symm_apply : (x : Circle)
-      → ⟦ Homeomorph.symm homeomorph_circle' ⟧ x ≡ QuotientAddGroup.mk (Complex.arg (⇓ x).0)
-  unfolding homeomorph_circle' DFunLike.coe Homeomorph.symm
-  homeomorph_circle'_symm_apply x = search
-
-  pub homeomorph_circle'_apply_mk :
-      (x : ℝ) → ⟦ homeomorph_circle' ⟧ (QuotientAddGroup.mk x) ≡ ⟦ Circle.exp ⟧ x
-  unfolding homeomorph_circle' DFunLike.coe
-  homeomorph_circle'_apply_mk x = refl
-
-  -- The homeomorphism between `AddCircle` and `Circle`.
-  unfoldable pub homeomorph_circle : {T : ℝ} (hT : T ≢ 𝟘) → AddCircle T ≃ₜ Circle
-  homeomorph_circle {T} hT =
-      Homeomorph.trans
-        (homeomorph_add_circle T (# 2 * π) hT
-          (ne_of_gt (mul-pos (by_numbers (over_field ℝ) (reify terms) tt) Real.pi-pos)))
-        homeomorph_circle'
-
-  pub homeomorph_circle_apply :
-      {T : ℝ} (hT : T ≢ 𝟘) (x : AddCircle T) → ⟦ homeomorph_circle hT ⟧ x ≡ to_circle x
-  homeomorph_circle_apply {T} hT x = out_eq (
-      QuotientAddGroup.induction_on {C = λ x. El (⟦ homeomorph_circle hT ⟧ x ≡ᵖ to_circle x)} x λ z.
-        in_eq
-          unfold homeomorph_circle in
-            rw (Homeomorph.trans_apply, homeomorph_add_circle_apply_mk {𝕜 = ℝ} T (# 2 * π) hT _ z,
-                homeomorph_circle'_apply_mk, to_circle_apply_mk z)
-              (ap (λ r. ⟦ Circle.exp ⟧ r) (by_field (reify terms) tt)))
-
+pub mod AddCircle where
 pub mod Circle where
-  pub IsAddQuotientCoveringMap-exp :
-      IsAddQuotientCoveringMap ⟦ exp ⟧ (↥ (AddSubgroup.zmultiples (# 2 * π)))
-  IsAddQuotientCoveringMap-exp =
-      subst (λ f. IsAddQuotientCoveringMap f (↥ (AddSubgroup.zmultiples (# 2 * π)))) e
-        (IsAddQuotientCoveringMap.Homeomorph-comp (AddCircle.IsAddQuotientCoveringMap-coe (# 2 * π))
-          (AddCircle.homeomorph_circle hT))
-    where
-      hT : # 2 * π ≢ 𝟘
-      hT e = linarith (over_field ℝ ⨾ e ⨾ Real.pi-pos) (reify terms) found tt
-
-      g : (t : ℝ) → # 2 * π / (# 2 * π) * t ≡ t
-      g t = rw (div_self hT, one-mul)
-
-      e : ⟦ AddCircle.homeomorph_circle hT ⟧ ∘ QuotientAddGroup.mk ≡ ⟦ exp ⟧
-      e = fun_ext λ r.
-          rw (AddCircle.homeomorph_circle_apply hT _)
-            let p = ap (λ t. ⟦ exp ⟧ t) (g r) in
-              unfold AddCircle.to_circle Periodic.lift Quotient.lift_on' Quotient.mk in p
-
-  pub IsCoveringMap-exp : IsCoveringMap ⟦ exp ⟧
-  IsCoveringMap-exp = IsAddQuotientCoveringMap.is_covering_map _ _ IsAddQuotientCoveringMap-exp
-
+pub mod Circle where
+pub mod Circle where
+pub mod Circle where
 pub mod IsLocalHomeomorph where
-  pub circle_exp : IsLocalHomeomorph ⟦ Circle.exp ⟧
-  circle_exp = search (Circle.IsCoveringMap-exp, IsCoveringMap.is_local_homeomorph)
-
-pub mod Circle where
-  -- The centered arcs `centered_arc (π / # 2 ^ (n + 1))` form a neighborhood basis at `𝟙`.
-  -- This basis is useful because multiplying two sufficiently small arcs stays inside an earlier
-  -- arc.
-  pub HasBasis-centered_arc-div-two-pow :
-      Filter.HasBasis (𝓝 𝟙) (λ (_ : ℕ). ⊤ᵖ) λ n. centered_arc (π / # 2 ^ (n + 1))
-  unfolding centered_arc Set Set.Ioo ball ◌∈ᵖ◌
-  HasBasis-centered_arc-div-two-pow =
-      rw (← exp-zero, ← IsLocalHomeomorph.map-nhds-eq IsLocalHomeomorph.circle_exp)
-        (simp (abs-ltᵖ {α = ℝ} {a = _}) (
-          simp (← Real.ball-zero-eq-Ioo) (
-            Filter.HasBasis.map ⟦ exp ⟧ (
-              nhds-basis-uniformity (
-                Metric.mk-uniformity-basis_of_Tendsto {α = ℝ} {p = λ _. ⊤ᵖ} {l = at_top}
-                  (λ (x : ℕ) _. div-pos Real.pi-pos (
-                    pow-pos {M₀ = ℝ} {a = # 2} (by_numbers (over_field ℝ) (reify terms) tt)
-                      (x + 1)))
-                  (simp (Eventually.at_top, exists_const, logic) tt)
-                  (simp (div-eq-mul-inv {G = ℝ} _) (
-                    simp (pow-succ {M = ℝ} _) (
-                      simp (mul-inv_rev {G = ℝ} _) (
-                        simp (← mul_assoc {G = ℝ} _) (
-                          Eq.mpr⁰ (ap (Tendstoᵖ _ _) (ap 𝓝◌ (sym (mul-zero (π * (# 2) ⁻¹))))) (
-                            Tendsto.const-mul (π * (# 2) ⁻¹) (
-                              Tendsto.comp (Tendsto.inv-at_top-zero {𝕜 = ℝ}) (
-                                Tendsto.pow-at_top-at_top_of_one-lt {α = ℝ} {r = # 2}
-                                  (Nat.one-lt-of_nat {n = 2}))))))))))))))
-
-  pub IsOpen-centered_arc : (r : ℝ) → IsOpen (centered_arc r)
-  unfolding centered_arc Set ◌∈ᵖ◌
-  IsOpen-centered_arc r =
-      subst (λ s. IsOpen (⟦ exp ⟧ '' s))
-        (sym (Set.ext λ (_ : ℝ). Iff.trans abs-lt (Iff.symm Set.mem-Ioo)))
-        (IsOpenMap.unfold (IsLocalHomeomorph.is_open_map IsLocalHomeomorph.circle_exp)
-          (Set.Ioo (- r) r) IsOpen.ioo)
-
-  -- If all positive powers of a point on the circle lie in the right half centered arc,
-  -- then the point is `𝟙`.
-  pub eq-one_of_forall_pow-mem-centered_arc-pi-div-two :
-      {z : Circle} (hz : (n : ℕ) → n > 0 → z ^ n ∈ centered_arc (π / # 2)) → z ≡ 𝟙
-  eq-one_of_forall_pow-mem-centered_arc-pi-div-two {z} hz =
-      let h : (n : ℕ) → z ∈ centered_arc (π / # 2 ^ (n + 1)) = elim [
-        | zero ↦
-            simp (pow-one {M = ℝ} _) (simp (pow-one {M = Circle} _) at (hz 1 (omega nat_arith)))
-        | suc (n → ih) ↦
-            simp (Nat.cast-pow {α = ℝ} _, div-div {α = ℝ} _, ← pow-succ' {M = ℝ} _) at
-              (mem-centered_arc-div {z = z} {n = 2 ^ (n + 1)}
-                (div-le_self Real.pi_nonneg (one-le-two {α = ℝ})) (rw (Nat.cast-pow {α = ℝ} _) ih)
-                (hz _ (pow-pos {a = 2} (omega nat_arith) (n + 1))))
-      ] in
-      simp (ker-nhds, Set.mem-singleton_iff, Set.i_inter-true, Set.mem-i_inter, h, logic) at
-        (Set.ext_iff.0 (Filter.HasBasis.ker HasBasis-centered_arc-div-two-pow) z)
-
-  pub IsQuotientCoveringMap-zpow : (n : ℤ) ⦃nzn : NeZero n⦄
-      → IsQuotientCoveringMap
-          (λ (x : Circle). x ^ n)
-          (↥ (MonoidHom.ker (zpow_group_hom {α = Circle} n)))
-  unfolding DFunLike.coe
-  IsQuotientCoveringMap-zpow n =
-      subst (λ g. IsQuotientCoveringMap g (↥ (MonoidHom.ker (zpow_group_hom {α = Circle} n))))
-        (fun_ext (zpow_group_hom_apply n))
-        (IsQuotientMap.IsQuotientCoveringMap-of_IsDiscrete-ker-MonoidHom hq (
-          Set.Finite.is_discrete
-            (Set.Finite.of_preimage fin (Homeomorph.surjective (AddCircle.homeomorph_circle h1)))))
-    where
-      h1 : ◌≢◌ {A = ℝ} 𝟙 𝟘
-      h1 = one-ne-zero ⦃h = NeZero.char_zero_one⦄
-
-      nz : ℤ↑ {R = ℝ} n ≢ 𝟘
-      nz z = NeZero.ne n (Int.cast-eq-zero.0 z)
-
-      hq : IsQuotientMap ⟦ zpow_group_hom {α = Circle} n ⟧
-      hq = subst IsQuotientMap (sym (fun_ext (zpow_group_hom_apply n))) (
-          IsQuotientMap.of_comp (Homeomorph.continuous (AddCircle.homeomorph_circle h1))
-            (continuous-zpow n)
-            (subst IsQuotientMap
-              (fun_ext λ (x : AddCircle {𝕜 = ℝ} 𝟙).
-                AddCircle.homeomorph_circle_apply h1 (n • x)
-                ∙ AddCircle.to_circle-zsmul x n
-                ∙ sym (ap (◌^ n) (AddCircle.homeomorph_circle_apply h1 x)))
-              (IsQuotientMap.comp (Homeomorph.is_quotient_map (AddCircle.homeomorph_circle h1)) (
-                IsUnit.IsQuotientMap-zsmul (QuotientAddGroup.mk' (AddSubgroup.zmultiples {G = ℝ} 𝟙))
-                  (subst IsQuotientMap
-                    (sym (fun_ext (QuotientAddGroup.mk'_apply (AddSubgroup.zmultiples {G = ℝ} 𝟙))))
-                    (QuotientAddGroup.IsQuotientMap-mk (AddSubgroup.zmultiples {G = ℝ} 𝟙)))
-                  n (IsUnit.iff_ne-zero.1 nz)))))
-
-      mem1 : (x : AddCircle {𝕜 = ℝ} 𝟙)
-          → x ∈ set_of (λ (y : AddCircle {𝕜 = ℝ} 𝟙). n • y ≡ᵖ 𝟘) ↔ n • x ≡ 𝟘
-      mem1 x = unfold Set ◌∈ᵖ◌ in (out_eq, in_eq)
-
-      mem2 : (x : AddCircle {𝕜 = ℝ} 𝟙)
-          → x ∈ ⟦ AddCircle.homeomorph_circle h1 ⟧
-                ⁻¹' ⟦ MonoidHom.ker (zpow_group_hom {α = Circle} n) ⟧
-            ↔ n • x ≡ 𝟘
-      mem2 x = Iff.trans Set.mem-preimage (
-          Iff.trans SetLike.mem-coe (
-            Iff.trans MonoidHom.mem-ker (
-              rw (zpow_group_hom_apply {α = Circle} n, AddCircle.homeomorph_circle_apply h1 x,
-                  ← AddCircle.to_circle-zsmul, ← AddCircle.to_circle-zero {T = 𝟙})
-                (Injective.eq_iff (AddCircle.Injective-to_circle h1)))))
-
-      fin :
-          Set.Finite (
-            ⟦ AddCircle.homeomorph_circle h1 ⟧
-            ⁻¹' ⟦ MonoidHom.ker (zpow_group_hom {α = Circle} n) ⟧)
-      fin = subst Set.Finite (Set.ext λ x. Iff.trans (mem1 x) (Iff.symm (mem2 x))) (
-          AddCircle.Finite-torsion_of_IsSMulRegular_int 𝟙 n
-            unfold IsSMulRegularᵖ in
-              Injective.fold λ a b h.
-                or_elim (mul-eq-mul_left_iff.0 (rw (zsmul-eq-mul a n, zsmul-eq-mul b n) at h))
-                  (λ e. e) λ z. absurd (nz z))
-
-  pub IsQuotientCoveringMap-npow : (n : ℕ) ⦃nzn : NeZero n⦄
-      → IsQuotientCoveringMap
-          (λ (x : Circle). x ^ n)
-          (↥ (MonoidHom.ker (pow_monoid_hom {α = Circle} n)))
-  unfolding Int.computes pow_monoid_hom zpow_group_hom zpow_rec Circle
-  IsQuotientCoveringMap-npow n = IsQuotientCoveringMap-zpow (ℕ↑ n)
-
--- ── rulesets
-pub ruleset simps = (Circle.exp-arg, Circle.exp-two-pi, Circle.exp-angle_diff-mul,
-    Circle.path_apply, Circle.coe-path, Circle.arg-eq-arg, Circle.centered_arc-zero,
-    Real.Angle.to_circle-coe, Real.Angle.arg-to_circle, Circle.arg_partial_equiv-target,
-    Circle.arg_partial_equiv-source, Circle.arg_equiv_symm_apply, Circle.angle_diff-add-angle_diff,
-    Circle.angle_diff_nonneg, Circle.path_self, AddCircle.homeomorph_circle'_apply,
-    Circle.arg_equiv_apply_coe, AddCircle.to_circle-zero, AddCircle.homeomorph_circle'_symm_apply,
-    Real.Angle.to_circle-neg, Circle.arg_partial_equiv_symm_apply, Circle.arg_partial_equiv_apply,
-    Real.Angle.to_circle-add, Circle.arg-eq-zero, Real.Angle.to_circle-zero)
-
-pub ruleset fun_prop = (AddCircle.Continuous-to_circle)
-
+pub mod IsLocalHomeomorph where
+pub mod Real where
+pub mod Real where
 pub ruleset continuity = (AddCircle.Continuous-to_circle)
+pub ruleset fun_prop = (AddCircle.Continuous-to_circle)
+pub ruleset simps = (Circle.exp-arg, Circle.exp-two-pi, Circle.exp-angle_diff-mul,
+use mathlib.Algebra.Group.Monoid.AddMonoid
+use mathlib.Algebra.Group.Monoid.AddZeroClass
+use mathlib.Algebra.Group.Semigroup as GroupSemigroup
+use mathlib.Algebra.Group.Subgroup.Ker.MonoidHom
+use mathlib.Algebra.Group.Subgroup.ZPowers.Basic.AddSubgroup
+use mathlib.Algebra.Order.CauSeq.Completion.CauSeq
+use mathlib.Algebra.Order.Monoid.Defs.IsOrderedCancelAddMonoid
+use mathlib.Algebra.Order.Monoid.Unbundled.Defs.IsRightCancelAdd
+use mathlib.Algebra.Quotient.HasQuotient
+use mathlib.Algebra.Ring.Defs.Ring
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Prelude.Function
+use mathlib.Data.Quot.Quot
+use mathlib.Data.Set.Function.MapsTo
+use mathlib.LinearAlgebra.AffineSpace.AffineMap.AffineMap
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
+use mathlib.Order.Filter.AtTopBot.Basic.Eventually
+use mathlib.Order.Filter.Bases.Basic.Filter
+use mathlib.Tactic.Contrapose.Contrapose
+use mathlib.Topology.Connected.Clopen.IsPreconnected
+use mathlib.Topology.Connected.PathConnected.IsPathConnected
+use mathlib.Topology.Connected.PathConnected.JoinedIn
+use mathlib.Topology.ContinuousMap.Defs.ContinuousMap
+use mathlib.Topology.Covering.Basic.IsCoveringMap
+use mathlib.Topology.Covering.Quotient.IsAddQuotientCoveringMap
+use mathlib.Topology.Defs.Basic.IsOpenMap
+use mathlib.Topology.Homeomorph.Defs.Homeomorph
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
+use mathlib.Topology.Order.OrderClosed.IsOpen
+use std.Logic.Iff

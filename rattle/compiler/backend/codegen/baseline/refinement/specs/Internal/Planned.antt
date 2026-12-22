@@ -1,8 +1,35 @@
+
+
+
+
+
+      → all is_some environment ≡ true
+      → all is_some environment ≡ true
+      → AreSound plan.shapes (context_in program environment) (Describes environment)
+      → declared other ≡ signature
+      → MayRunIn program plan.f environment
+      → MayRunIn program plan.f environment
+      → plan.shapes.terms_have_values ≡ true
+      → plan.signatures other ≡ some signature
+      ≡ some (context_in program environment))
+    (generic_args : List Concrete) × (context_of program.declarations f generic_args
+    (system_call_id : String → ℕ) (id : FunctionId) (plan : Plan) : Type 1 where
+  declarations = program.declarations;
+  environment = environment;
+  pub Describes : Environment → ShapeId → Concrete → Type 0
+  pub has_function : program.functions id ≡ some plan.f
+  pub has_shapes : (environment : Environment)
+  pub has_signatures : (other : FunctionId) (signature : Signature)
+  pub has_system_calls : plan.system_call_id ≡ system_call_id
+  pub has_values : (environment : Environment)
+  pub is_declared : 0 < plan.f.generics.parameter_count → declared id ≡ own_signature plan
+-- `Layouts` promises nothing about an environment in which a term has no value.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What `compile` knows of its plan, before anything is linked.
-
+abbrev pub context_in : Program → Environment → Context
+abbrev pub MayRunIn : Program → Function → Environment → Type 0
+context_in program environment = record {
 from Prim.Native.Nat use ℕ, ◌<◌
 from Prim.Native.String use String
 from Rattle.x64_refinement.specs.Convention use Signature
@@ -18,33 +45,6 @@ from std.Bool use true
 from std.List use List
 from std.Option use some
 from std.Path use ◌≡◌
-
-abbrev pub context_in : Program → Environment → Context
-context_in program environment = record {
-  declarations = program.declarations;
-  environment = environment;
-}
-
-abbrev pub MayRunIn : Program → Function → Environment → Type 0
 MayRunIn program f environment =
-    (generic_args : List Concrete) × (context_of program.declarations f generic_args
-      ≡ some (context_in program environment))
-
--- `Layouts` promises nothing about an environment in which a term has no value.
 pub record IsPlanFor (program : Program) (declared : FunctionId → Signature)
-    (system_call_id : String → ℕ) (id : FunctionId) (plan : Plan) : Type 1 where
-  pub Describes : Environment → ShapeId → Concrete → Type 0
-  pub has_function : program.functions id ≡ some plan.f
-  pub has_values : (environment : Environment)
-      → MayRunIn program plan.f environment
-      → plan.shapes.terms_have_values ≡ true
-      → all is_some environment ≡ true
-  pub has_shapes : (environment : Environment)
-      → MayRunIn program plan.f environment
-      → all is_some environment ≡ true
-      → AreSound plan.shapes (context_in program environment) (Describes environment)
-  pub has_system_calls : plan.system_call_id ≡ system_call_id
-  pub is_declared : 0 < plan.f.generics.parameter_count → declared id ≡ own_signature plan
-  pub has_signatures : (other : FunctionId) (signature : Signature)
-      → plan.signatures other ≡ some signature
-      → declared other ≡ signature
+}

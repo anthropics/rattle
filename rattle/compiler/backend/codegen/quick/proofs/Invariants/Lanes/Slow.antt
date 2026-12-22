@@ -1,42 +1,42 @@
+
+
+
+                (fair_in now.args.made.lane now.args.a now.args.b now.args.c now.args.each)
+                (right_in now.args.made.lane now.args.a now.args.b now.args.c now.args.each)
+                now.args.made.lane.size index-at;
+                now.total;
+              Folds now.args.l.old now.args.operator now.args.a now.args.b now.l.old index-at
+              Gathers now.args.l.old now.l.old now.args.a now.args.b now.args.c
+          exists : StaysListed now.args.l.old now.l.old;
+          exists : YieldsExisting now.args.l.old now.l.old now.total;
+          flows : KeepsFlow now.args.l.old.b now.l.old.b;
+          flows : KeepsFlow now.args.l.old.b now.l.old.b;
+          meaning :
+          meaning :
+        now.index
+        now.index
+        };
+        };
+        λ index-at. record {
+        λ index-at. record {
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+  loop-index = λ now.
+  loop-index = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Slow {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub lanes-slow-build : goal.lanes-slow-build-given {1}
+abbrev pub lanes-slow-fold : goal.lanes-slow-fold-given {1}
 from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.flat.crate.given {𝓁} as goal
 from Rattle.flat.specs.Internal.Flow use KeepsFlow
 from Rattle.flat.specs.Internal.Holding use StaysListed, YieldsExisting
 from Rattle.flat.specs.Internal.Operating.Slow use Gathers, fair_in, right_in
 from Rattle.flat.specs.Lemmas.Readers.Values.Tasks use Folds
-use Rattle.goal_lemmas.specs.LargeLoops as loops
-
-abbrev pub lanes-slow-build : goal.lanes-slow-build-given {1}
+from RattleGenerated.Prelude use ThisTarget
 lanes-slow-build = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. record {
-          meaning :
-              Gathers now.args.l.old now.l.old now.args.a now.args.b now.args.c
-                (fair_in now.args.made.lane now.args.a now.args.b now.args.c now.args.each)
-                (right_in now.args.made.lane now.args.a now.args.b now.args.c now.args.each)
-                now.args.made.lane.size index-at;
-          flows : KeepsFlow now.args.l.old.b now.l.old.b;
-          exists : StaysListed now.args.l.old now.l.old;
-        };
-}
-
-abbrev pub lanes-slow-fold : goal.lanes-slow-fold-given {1}
 lanes-slow-fold = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at. record {
-          meaning :
-              Folds now.args.l.old now.args.operator now.args.a now.args.b now.l.old index-at
-                now.total;
-          flows : KeepsFlow now.args.l.old.b now.l.old.b;
-          exists : YieldsExisting now.args.l.old now.l.old now.total;
-        };
+mod Slow {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.flat.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.LargeLoops as loops
+}
 }

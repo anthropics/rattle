@@ -1,109 +1,109 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-use sorted::{Key, Pair, Point};
 
-fn by_x(point: Point) -> Pair<across::ByX> {
-    Pair::new(point, point)
-}
 
-fn under_another_order(point: Point) -> Pair<up::ByY> {
-    by_x(point)
-}
 
-fn under_the_default(point: Point) {
-    let pair: Pair<Point> = by_x(point);
-}
 
-fn under_the_reverse(point: Point) -> Pair<up::Reversed<across::ByX>> {
-    by_x(point)
-}
 
-fn as_a_type(point: Point) {
-    let copy: across::ByX = point;
-}
 
-fn with_no_bound() {
-    let none: Option<across::ByX> = None;
-}
 
-trait Fine: Key {}
 
-impl Fine for Point {}
 
-fn fine<T: Key + Fine>(pair: &Pair<T>) {}
 
-fn written_under_a_subtrait(point: Point) {
-    fine::<across::ByX>(&by_x(point));
-}
 
-fn inferred_under_a_subtrait(point: Point) {
-    fine(&by_x(point));
-}
 
-impl Key for Point as Halved {
-    fn key(&self) -> u8 {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        false
+        number == 0
+        point.key()
         self.key() / 2
-    }
-}
-
-mod two_imports {
+        set.contains(&0u8)
+    by_x(point)
+    by_x(point)
+    contains(&by_x(point), &point);
+    fine(&by_x(point));
+    fine::<across::ByX>(&by_x(point));
+    fn eq(&self, other: &u8) -> bool {
+    fn has_zero(set: &std::collections::HashSet<u8>) -> bool {
+    fn is_zero(number: u8) -> bool {
+    fn key(&self) -> u8 {
+    fn key(point: Point) -> u8 {
+    Heap(first)
+    heap::<across::ByX>(point)
+    let copy: across::ByX = point;
+    let none: Option<across::ByX> = None;
+    let pair: Pair<Point> = by_x(point);
+    Pair::new(point, point)
+    search::<across::ByX>(wrapper);
     use across::ByX;
     use sorted::{Key, Point};
+    use super::Never;
+    use super::Never;
     use up::ByY;
-
-    fn key(point: Point) -> u8 {
-        point.key()
     }
-}
-
-impl PartialEq for u8 as Never {
-    fn eq(&self, other: &u8) -> bool {
-        false
     }
-}
-
-impl Eq for u8 as Never {}
-
-mod operator {
-    use super::Never;
-
-    fn is_zero(number: u8) -> bool {
-        number == 0
     }
-}
-
-struct Heap<T: Key>(T);
-
-fn heap<T: Key>(first: T) -> Heap<T> {
-    Heap(first)
-}
-
-fn into_a_type_with_no_key(point: Point) -> Heap<Point> {
-    heap::<across::ByX>(point)
-}
-
+    }
+    }
 #[keyed_by(Key)]
-struct Unbounded<T>(T);
-
-struct Wrapper<T>(Unbounded<T>);
-
-fn search<T: Key>(wrapper: &Wrapper<T>) {}
-
-fn through_a_wrapper(wrapper: &Wrapper<Point>) {
-    search::<across::ByX>(wrapper);
-}
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+fn as_a_type(point: Point) {
+fn by_x(point: Point) -> Pair<across::ByX> {
 fn contains<T: Key, Q: Key>(pair: &Pair<T>, key: &Q) {}
-
+fn fine<T: Key + Fine>(pair: &Pair<T>) {}
+fn heap<T: Key>(first: T) -> Heap<T> {
+fn inferred_under_a_subtrait(point: Point) {
+fn into_a_type_with_no_key(point: Point) -> Heap<Point> {
 fn looked_up_by_the_default(point: Point) {
-    contains(&by_x(point), &point);
-}
-
+fn search<T: Key>(wrapper: &Wrapper<T>) {}
+fn through_a_wrapper(wrapper: &Wrapper<Point>) {
+fn under_another_order(point: Point) -> Pair<up::ByY> {
+fn under_the_default(point: Point) {
+fn under_the_reverse(point: Point) -> Pair<up::Reversed<across::ByX>> {
+fn with_no_bound() {
+fn written_under_a_subtrait(point: Point) {
+impl Eq for u8 as Never {}
+impl Fine for Point {}
+impl Key for Point as Halved {
+impl PartialEq for u8 as Never {
 mod hash_set {
-    use super::Never;
-
-    fn has_zero(set: &std::collections::HashSet<u8>) -> bool {
-        set.contains(&0u8)
-    }
+mod operator {
+mod two_imports {
+struct Heap<T: Key>(T);
+struct Unbounded<T>(T);
+struct Wrapper<T>(Unbounded<T>);
+trait Fine: Key {}
+use sorted::{Key, Pair, Point};
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

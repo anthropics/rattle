@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `ExpectedDataType`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/expected_data_type.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `elim-with-a-motive-on-an-open-type` | `ElimWithAMotiveOnAnOpenType` | The type of what an `elim … as` matches on is not determined yet. The error's place is the whole `elim`. | `undetermined: Box<Undetermined>` |
 | `elim-with-a-motive-on-no-data-type` | `ElimWithAMotiveOnNoDataType` | What an `elim … as` matches on is an element of no data type. The error's place is the whole `elim`. | `actual: ShownTerm`; `reason: Reason` |
 | `fcoe-at-a-data-type-without-indices` | `FcoeAtADataTypeWithoutIndices` | The line of an `fcoe` is a data type that has no indices. | `data_type: NamedItem` |
@@ -17,3 +15,5 @@ Declared in `crates/antt-elab/src/matter/expected_data_type.rs`. What the column
 | `tcoe-at-a-data-type-without-indices` | `TcoeAtADataTypeWithoutIndices` | What a `tcoe` moves is an element of a data type that has no indices. | `data_type: NamedItem` |
 | `tcoe-of-an-open-type` | `TcoeOfAnOpenType` | The type of what a `tcoe` moves is not determined yet. | `undetermined: Box<Undetermined>` |
 | `tcoe-of-no-data-type` | `TcoeOfNoDataType` | What a `tcoe` moves is an element of no data type. | `actual: ShownTerm`; `reason: Reason` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

@@ -1,51 +1,51 @@
-error: this is borrowed while it is mutably borrowed
- --> refused.rs:9:14
-  |
-9 |     all.push(all.len() + unsafe { other.read() }.len());
-  |              ^^^
-note: the borrow is at refused.rs:9:5
-  |
-9 |     all.push(all.len() + unsafe { other.read() }.len());
-  |     ^^^
 
-error: this is borrowed while it is mutably borrowed
-  --> refused.rs:13:75
+
+
+
+
    |
-13 |     all.push(unsafe { std::mem::transmute_copy::<_, &mut &mut Vec<usize>>(&all) }.len());
+   |
+   |
+   |
+   |
+   |
+   |
+   |
    |                                                                           ^^^^
-note: the borrow is at refused.rs:13:5
-   |
-13 |     all.push(unsafe { std::mem::transmute_copy::<_, &mut &mut Vec<usize>>(&all) }.len());
-   |     ^^^
-
-error: this is mutably borrowed while it is already borrowed
-  --> refused.rs:19:23
-   |
-19 |     let second = &mut pair.1;
    |                       ^^^^
-note: the borrow is at refused.rs:17:22
-   |
-17 |     let first = &mut pair.0;
    |                      ^^^^
-
-error: this is borrowed while it is mutably borrowed
-  --> refused.rs:26:9
-   |
-26 |         all.len()
-   |         ^^^
-note: the borrow is at refused.rs:25:5
-   |
-25 |     all.push(
-   |     ^^^
-
-error: this is borrowed while it is mutably borrowed
-  --> refused.rs:34:14
-   |
-34 |     all.push(all.len() + usize::from(unsafe { other.add(1).sub(1) } == other));
    |              ^^^
-note: the borrow is at refused.rs:34:5
-   |
-34 |     all.push(all.len() + usize::from(unsafe { other.add(1).sub(1) } == other));
+   |         ^^^
    |     ^^^
-
+   |     ^^^
+   |     ^^^
+  --> refused.rs:13:75
+  --> refused.rs:19:23
+  --> refused.rs:26:9
+  --> refused.rs:34:14
+  |
+  |
+  |              ^^^
+  |     ^^^
+ --> refused.rs:9:14
+13 |     all.push(unsafe { std::mem::transmute_copy::<_, &mut &mut Vec<usize>>(&all) }.len());
+13 |     all.push(unsafe { std::mem::transmute_copy::<_, &mut &mut Vec<usize>>(&all) }.len());
+17 |     let first = &mut pair.0;
+19 |     let second = &mut pair.1;
+25 |     all.push(
+26 |         all.len()
+34 |     all.push(all.len() + usize::from(unsafe { other.add(1).sub(1) } == other));
+34 |     all.push(all.len() + usize::from(unsafe { other.add(1).sub(1) } == other));
+9 |     all.push(all.len() + unsafe { other.read() }.len());
+9 |     all.push(all.len() + unsafe { other.read() }.len());
+error: this is borrowed while it is mutably borrowed
+error: this is borrowed while it is mutably borrowed
+error: this is borrowed while it is mutably borrowed
+error: this is borrowed while it is mutably borrowed
+error: this is mutably borrowed while it is already borrowed
 found 5 errors
+note: the borrow is at refused.rs:13:5
+note: the borrow is at refused.rs:17:22
+note: the borrow is at refused.rs:25:5
+note: the borrow is at refused.rs:34:5
+note: the borrow is at refused.rs:9:5

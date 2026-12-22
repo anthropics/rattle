@@ -1,8 +1,58 @@
+
+
+
+
+
+
+        (core_of host.chip start.cpu).register R15 + planned.plan.size + 8
+        context_of host.setting.program.declarations f site.callee.generic_args ≡ some context
+        ≤ (core_of host.chip start.cpu).register Rsp
+    (is_entry : IsOwnEntry (the_processor (runner_of host)) host.setting site start) where
+    (start : State (the_processor (runner_of host)))
+    by_words = planned.by_words;
+    context = planned.context;
+    f = planned.f;
+    has_context = planned.has_context;
+    has_function = planned.has_function;
+    has_result = entered.has_result;
+    has_room = entered.has_room;
+    has_started = planned.has_started;
+    host = host;
+    is_entry = is_entry;
+    is_planned = planned.is_planned;
+    is_valid = entered.is_valid;
+    plan = planned.plan;
+    pub by_words : site.way ≡ 1
+    pub context : Context
+    pub f : Function
+    pub has_context :
+    pub has_function : host.setting.program.functions site.callee.id ≡ some f
+    pub has_result : concrete planned.context planned.f.result ≡ some site.result_type
+    pub has_room :
+    pub has_started : can_start context f ≡ true
+    pub is_planned : IsPlanFor context (local_types f) plan
+    pub is_valid : IsWellFormed host.setting start.memory start.cpu.bytes
+    pub plan : Plan
+    pub same_declarations : context.declarations ≡ host.setting.program.declarations
+    same_declarations = planned.same_declarations;
+    site = site;
+    start = start;
+  -- What is known before the call.
+  -- What is known once the prologue has run.
+  abbrev pub activation_of : (planned : Planned) → Entered planned → Activation linked
+  activation_of planned entered = record {
+  blocks = no_slots;
+  frames = this.start.frames;
+  has_blocks = λ _ _ never. absurd (cc only never);
+  has_top = omega only this.is_planned.is_ordered;
+  pub record Entered (planned : Planned) : Type 0 where
+  pub record Planned : Type 0 where
+  top = this.plan.homes_end;
+  }
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What is known of a call as it starts.
-
+abbrev pub outermost : {linked : Linked} (this : Activation linked) → Scope this
 from Prim.Native.Nat use ◌+◌, ◌≤◌
 from Rattle.assembler.specs.Follows use core_of
 from Rattle.assembler.specs.Instructions use R15, Rsp
@@ -21,56 +71,6 @@ from RattleMiniProof.Invariant use Activation, IsPlanFor, Scope
 from std.Bool use true
 from std.Option use some
 from std.Path use ◌≡◌
-
 mod _ {linked : Linked} (host : Host linked) (site : CallSite)
-    (start : State (the_processor (runner_of host)))
-    (is_entry : IsOwnEntry (the_processor (runner_of host)) host.setting site start) where
-  -- What is known before the call.
-  pub record Planned : Type 0 where
-    pub f : Function
-    pub context : Context
-    pub plan : Plan
-    pub by_words : site.way ≡ 1
-    pub has_function : host.setting.program.functions site.callee.id ≡ some f
-    pub has_context :
-        context_of host.setting.program.declarations f site.callee.generic_args ≡ some context
-    pub same_declarations : context.declarations ≡ host.setting.program.declarations
-    pub has_started : can_start context f ≡ true
-    pub is_planned : IsPlanFor context (local_types f) plan
-
-  -- What is known once the prologue has run.
-  pub record Entered (planned : Planned) : Type 0 where
-    pub is_valid : IsWellFormed host.setting start.memory start.cpu.bytes
-    pub has_result : concrete planned.context planned.f.result ≡ some site.result_type
-    pub has_room :
-        (core_of host.chip start.cpu).register R15 + planned.plan.size + 8
-        ≤ (core_of host.chip start.cpu).register Rsp
-
-  abbrev pub activation_of : (planned : Planned) → Entered planned → Activation linked
-  activation_of planned entered = record {
-    host = host;
-    f = planned.f;
-    context = planned.context;
-    plan = planned.plan;
-    site = site;
-    start = start;
-    is_entry = is_entry;
-    is_valid = entered.is_valid;
-    by_words = planned.by_words;
-    has_function = planned.has_function;
-    has_context = planned.has_context;
-    same_declarations = planned.same_declarations;
-    has_started = planned.has_started;
-    has_result = entered.has_result;
-    is_planned = planned.is_planned;
-    has_room = entered.has_room;
-  }
-
-abbrev pub outermost : {linked : Linked} (this : Activation linked) → Scope this
 outermost this = record {
-  top = this.plan.homes_end;
-  blocks = no_slots;
-  frames = this.start.frames;
-  has_top = omega only this.is_planned.is_ordered;
-  has_blocks = λ _ _ never. absurd (cc only never);
 }

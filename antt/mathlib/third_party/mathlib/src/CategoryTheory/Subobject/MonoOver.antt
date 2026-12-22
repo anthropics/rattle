@@ -1,50 +1,1221 @@
--- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Bhavik Mehta, Kim Morrison
--- Modified by Anthropic, 2026-12-13
---
--- # Monomorphisms over a fixed object
---
--- As preparation for defining `Subobject X`, we set up the theory for `MonoOver X`, the objects f
--- of `Over X` such that f.hom is a monomorphism.
---
--- Here `MonoOver 𝒞 X` is a thin category (a pair of objects has at most one morphism between them),
--- so we can think of it as a preorder. However as it is not skeletal, it is not a partial order.
---
--- `Subobject X` will be defined as the skeletalization of `MonoOver X`.
---
--- We provide
--- * the functor of pullback along f : X ⟶ Y, from monomorphisms over Y to monomorphisms over X,
---   when C has pullbacks
--- * the functor map along a monomorphism f : X ⟶ Y, from monomorphisms over X to monomorphisms over
---   Y
--- * the functor exists along f : X ⟶ Y, from monomorphisms over X to monomorphisms over Y, when C
---   has images
---
--- and prove their basic properties and relationships.
---
--- ## Notes
---
--- This development originally appeared in Bhavik Mehta's "Topos theory for Lean" repository,
--- and was ported to mathlib by Kim Morrison.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                              (strong_epi_mono_factorization_sigma_desc).to_mono_factorization)
+                            (Discrete.functor 𝒞 λ (i : J). (F.obj i).obj.left))⦄
+                            Functor.map_mono e.inverse f.obj.hom)
+                            Functor.map_mono e.inverse f.obj.hom)
+                            let instance j = mono {X = e.functor.obj X} f in
+                            let instance j = mono {X = e.functor.obj X} f in
+                            MonoFactorization.fac
+                          (Discrete.functor 𝒞 λ i. (F.obj i).obj.left)) in
+                          (Over.post e.inverse)
+                          (Over.post {X = e.functor.obj X} e.inverse)
+                          (Over.post {X = e.functor.obj X} e.inverse)
+                          (strong_epi_mono_factorization_sigma_desc).e
+                          (strong_epi_mono_factorization_sigma_desc).m
+                          (λ f.
+                          (λ f.
+                          (λ f. let instance j = mono f in Functor.map_mono e.inverse f.obj.hom)
+                          has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ J ⟩)⦄
+                        (Over.post e.functor)
+                        (Over.post e.inverse)
+                        (λ f. let instance j = mono f in Functor.map_mono e.functor f.obj.hom)
+                        (λ f. let instance j = mono f in Functor.map_mono e.inverse f.obj.hom)
+                        Category.assoc (Limits.Sigma.ι 𝒞 (λ i. (F.obj i).obj.left) j)
+                        Category.comp-id, Iso.hom-inv-id-app_assoc))))
+                        dec {P = HasColimitsOfShape ⌜ Discrete J ⌝ₛ 𝒞} (copC.out ⬝ ⟨ J ⟩) in
+                        Equivalence.counit_inv-functor-comp, Category.comp-id))))
+                        Functor.map_mono e.inverse f.obj.hom)
+                        Functor.map_mono e.inverse f.obj.hom)
+                        has_colimit_of_has_colimits_of_shape
+                        j
+                        let instance j = mono {X = e.functor.obj X} f in
+                        let instance j = mono {X = e.functor.obj X} f in
+                        let instance j = mono {X = X} f in Functor.map_mono e.functor f.obj.hom)
+                        let instance j = mono {X = X} f in Functor.map_mono e.functor f.obj.hom).obj
+                        ∙ ap (◌≫◌ (Limits.Sigma.ι 𝒞 (λ i. (F.obj i).obj.left) j)) (
+                        ∙ colimit-ι-desc (Cofan.mk Y λ i. arrow (F.obj i)) (Discrete.mk j));
+                        ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor)
+                        ⦃copf = recode (
+                      (Over.post {X = e.functor.obj X} e.inverse)
+                      (Over.post {X = e.functor.obj X} e.inverse)
+                      (Over.post {X = X} e.functor)
+                      (simp (Category.assoc, Over.w) e)
+                      (λ f.
+                      (λ f.
+                      e = Over.Hom.left k;
+                      fac' = in_eq (Over.w k);
+                      I = g.obj.left;
+                      in_eq (
+                      let instance iF = recode {Q = HasCoproduct 𝒞 λ i. (F.obj i).obj.left} (
+                      let instance j = mono {X = X} f in Functor.map_mono e.functor f.obj.hom).obj
+                      m = arrow g;
+                      m_mono = mono g;
+                      simp (Equivalence.inv-fun-map, Category.assoc, Iso.hom-inv-id-app,
+                      simp (Functor.map-comp, Equivalence.fun-inv-map, Category.assoc,
+                      λ f. let instance j = mono {X = X} f in Functor.map_mono e.functor f.obj.hom)
+                      ≫ s.e)
+                      ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor)
+                      ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor).obj
+                      ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor).obj
+                      ⋙ lift
+                      ⋙ lift {X = e.functor.obj X} {Y = X} (Over.post {X = X} e.functor) λ f.
+                      ⋙ lift {X = e.inverse.obj (e.functor.obj X)} {Y = e.functor.obj X}
+                    (cancel_Mono (v.diag.obj j).hom ⦃monof = dec (v.prop_diag_obj' j)⦄).0
+                    (image-lift (record {
+                    (image-ι g.hom)
+                    (in_eq (image-lift_fac _)))
+                    (in_eq (rw (Category.assoc, Over.w (⇓ k).hom) (Root.image-fac (Over.hom f)))))
+                    (Limits.image g.hom)
+                    (Limits.Sigma.ι 𝒞 (λ i. (F.obj i).obj.left)
+                    (Over.Hom.left k ≫ factor_thru_image g.hom)
+                    (Over.Hom.left {X = X} k ≫ factor_thru_image g.hom) (image-fac {X = X} k)))
+                    (Over.post {X = X} e.functor)
+                    (λ f. let instance j = mono {X = X} f in Functor.map_mono e.functor f.obj.hom)
+                    in_eq (
+                    in_eq (
+                    let instance icJ =
+                    unfold law in in_eq (rw (Category.assoc, Root.image-fac, Over.w))))
+                    Y)
+                    Y}
+                    Y}
+                    }))
+                    ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor)
+                    ⋙ lift {Y = X} (Over.post {X = X} e.functor) λ f.
+                  (congr-counit_iso_w Y)).hom
+                  (congr-unit_iso_w Y)).hom
+                  (Iso.app e.counit_iso Y.obj.left)
+                  (Iso.app e.unit_iso Y.obj.left)
+                  (lift
+                  (Over.w (⇓ a).hom ∙ sym (Over.w (⇓ b).hom)))))))
+                  (strong_epi_mono_factorization_sigma_desc).to_mono_factorization)))
+                  (λ f. let instance i = mono f in Functor.map_mono e.inverse f.obj.hom)
+                  (λ Y. iso_mk (Iso.app e.counit_iso Y.obj.left) (
+                  (λ Y. iso_mk (Iso.app e.unit_iso Y.obj.left) (
+                  ap_proof (λ x x'. map x ⦃monof = x'⦄) (Iso.hom-inv-id e) (mono_comp e.hom e.inv)))
+                  ap_proof (λ x x'. map x ⦃monof = x'⦄) (Iso.inv-hom-id e) (mono_comp e.inv e.hom)))
+                  e = Over.Hom.left {X = X} k ≫ factor_thru_image g.hom;
+                  fac' = image-fac k;
+                  hom_mk
+                  hom_mk
+                  I = Limits.image g.hom;
+                  in_eq (Subsingleton.elim ⦃h = dec ((is_thin).out ⬝ F.obj X ⬝ mk s.m)⦄ _ _);
+                  m = image-ι g.hom;
+                  m_mono = mono_image_ι (Over.hom g);
+                  MonoFactorization.mk
+                  MonoFactorization.mk (Limits.image g.hom) (image-ι g.hom)
+                  obj = (Over.map f).obj ((forget 𝒞 X).obj f');
+                  Over.hom_mk (factor_thru_image f.hom ≫ Over.Hom.left (⇓ k).hom)
+                  property' = enc (mono_comp (arrow {X = X} f') f);
+                  Y)
+                  {f = ((lift {X = e.inverse.obj (e.functor.obj X)} {Y = e.functor.obj X}
+                  {g = (lift {X = e.functor.obj X} {Y = X} (Over.post {X = X} e.functor) (λ f.
+                  {g = (𝟭 (MonoOverᶜ 𝒟 (e.functor.obj X))).obj Y}
+                  λ _ _ _. in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ _ ⬝ _)⦄ _ _);
+                  λ _ _ _. in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ _ ⬝ _)⦄ _ _);
+                  λ f. let instance i = mono f in Functor.map_mono e.functor f.obj.hom;
+                  λ x. in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ (image 𝒞).obj f ⬝ g)⦄ _ _))
+                  ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor)
+                  ⋙ lift {X = e.functor.obj X} {Y = X}
+                  ⋙ lift {X = e.inverse.obj (e.functor.obj X)} {Y = e.functor.obj X}
+                $₁ f
+                $₁ f
+                ((lift {X = e.inverse.obj (e.functor.obj X)} {Y = e.functor.obj X}
+                (arrow (record {
+                (arrow c.pt) (mono c.pt)⦄
+                (cancel_Mono (arrow g) ⦃monof = mono g⦄).0
+                (congr-counit_iso_w X')).hom
+                (congr-unit_iso_w X')).hom
+                (image-lift (
+                (image-lift (
+                (image-map_w k))
+                (image-ι g.hom)
+                (in_all
+                (in_all λ k. in_eq (Over.OverMorphism-ext (image-fac_lift _)));
+                (in_eq (image-lift_fac (record {
+                (in_eq (image_mono_iso_source-hom_self (arrow Z ≫ f))) in
+                (is_thin ⦃𝒞 = 𝒞⦄ {X = Y}).out
+                (Iso.app e.counit_iso X'.obj.left)
+                (Iso.app e.unit_iso X'.obj.left)
+                (Limits.image g.hom)
+                (Over.Hom.left {X = X} k ≫ factor_thru_image g.hom)
+                (λ g. let instance ig = mono {X = X} g in mono_comp (arrow g) f)
+                (λ k.
+                (λ k.
+                g)
+                h₁ h₂);
+                in_eq (
+                in_eq (
+                Iso.symm (map_comp e.hom e.inv)
+                Iso.symm (map_comp e.inv e.hom)
+                lift (Over.post e.functor)
+                lift (Over.post e.inverse)
+                MonoFactorization.fac
+                NatIso.of_components
+                NatIso.of_components
+                obj = (Over.iterated_slice_equiv f).functor.obj ((forget (Overᶜ 𝒞 A) f).obj f');
+                obj = (Over.iterated_slice_equiv f).inverse.obj ((forget 𝒞 f.left).obj f');
+                obj = (Over.map f).obj ((forget 𝒞 X).obj f');
+                property' = enc (h₁ f');
+                property' = enc (h₂ f');
+                property' = enc (mono_comp (arrow {X = X} f') f);
+                unfold law in in_eq (rw (Category.assoc, Root.image-fac, Over.w)))
+                | WithTerminal.of j ↦
+                | WithTerminal.star ↦ e
+                }))
+                }))));
+                λ _. in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ _ ⬝ _)⦄ _ _);
+                λ g'. let instance ig = mono {X = Y} g' in mono_comp (arrow g') g)
+                ≅⟨ Overᶜ 𝒞 Y ⟩ (forget 𝒞 Y).obj ((map f).obj Z) =
+                ≪≫ eq_to_iso _ (mapeq (Iso.hom-inv-id e))
+                ≪≫ eq_to_iso _ (mapeq (Iso.inv-hom-id e))
+                ≪≫ map_id 𝒞 A);
+                ≪≫ map_id 𝒞 B;
+                ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor;
+                ⦃paf = dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))⦄))
+                ⦃paf = dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))⦄))
+                ⬝ (cocone_of_has_strong_epi_mono_factorization).pt
+                ⬝ s.pt)⦄
+              (Adjunction.comp (exists_pullback_adj f) (exists_pullback_adj g))) ⟧
+              (arrow c.pt)
+              (comm_sq_of_has_strong_epi_mono_factorization c)).exists_lift'
+              (Discrete.functor 𝒞 λ (i : J). (F.obj i).obj.left)) in
+              (Discrete.functor 𝒞 λ (i : J). (F.obj i).obj.left)) in
+              (Discrete.functor 𝒞 λ i. (F.obj i).obj.left) in
+              (hom_mk h.hom w ≫ hom_mk h.inv iso_mk-inv_w)
+              (hom_mk h.inv iso_mk-inv_w ≫ hom_mk h.hom w)
+              (lift_struct_of_has_strong_epi_mono_factorization c)));
+              (Limits.Sigma.desc (λ i. Over.Hom.left (⇓ ((⇓ c.ι).app i)).hom) ≫ arrow c.pt)
+              (Limits.Sigma.desc λ (i : J). Over.Hom.left (⇓ ((⇓ c.ι).app i)).hom)
+              (Limits.Sigma.desc λ i. arrow (F.obj i))
+              (Over.iterated_slice_equiv f).unit_iso
+              (Over.post e.inverse)
+              (pullback-obj-Mono f))
+              (Subsingleton.elim ⦃h = dec ((is_thin ⦃𝒞 = 𝒞⦄ {X = Y}).out ⬝ F.obj j ⬝ s.pt)⦄ _ _);
+              (Subsingleton.elim ⦃h = dec ((is_thin).out ⬝ (exists f).obj X' ⬝ (map f).obj Y')⦄ _ _)
+              (w ((⇓ (exists_pullback_adj f).counit).app B))
+              (λ _. simp (colimit-ι-desc_assoc, Cofan.mk-ι-app, Over.w, colimit-ι-desc))
+              (λ f'. h₁ (record {
+              (λ f'. h₂ (record {
+              (λ f. dec f.property') (Over.iterated_slice_equiv f).counit_iso
+              (λ f. let instance i = mono f in Functor.map_mono e.inverse f.obj.hom)
+              (𝟙⟨ FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) ⟩ f));
+              (𝟙⟨ FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) ⟩ g));
+              ]))))
+              _ _);
+              app = λ j.
+              Equiv.mk
+              in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ (image 𝒞).obj X' ⬝ Y)⦄ _ _);
+              IsLimit.hom_ext (Equiv.inv_fun (WithTerminal.is_limit_equiv 𝒞 𝒥) v.is_limit) (elim [
+              let instance if' = mono {X = X} f' in
+              let instance if'' = mono ⦃𝒞 = 𝒞⦄ {X = Y} (record {
+              lift_comp (Over.iterated_slice_equiv f).functor (Over.iterated_slice_equiv f).inverse
+              lift_comp {X = X} {Z = Z} {Y = Y} (Over.map f) (Over.map g)
+              mono_comp
+              MonoFactorization.mk {f = Over.hom f}
+              naturality' = in_all₃ λ X Y' f.
+              Over.hom_mk
+              Over.hom_mk {X = X}
+              Over.iso_mk (image_mono_iso_source (arrow Z ≫ f))
+              strong_epi_mono_factorization_sigma_desc.e
+              strong_epi_mono_factorization_sigma_desc.m
+              {X Y : MonoOver 𝒞 B} (f g : X ⟶⟨ FullSubcategoryᶜ (Overᶜ 𝒞 B) (Over.is_mono 𝒞 B) ⟩ Y)
+              }) in
+              }))
+              }))
+              λ _ _ _ _ _. in_eq (Over.OverMorphism-ext (sym (Category.assoc _ _ _)));
+              → f ≡ g
+              ≫ (iso_mk
+              ≫ (iso_mk {f = (𝟭 (MonoOverᶜ 𝒞 X)).obj Y}
+              ≫ (lift {X = e.functor.obj X} {Y = X}
+              ≫ arrow (
+              ≫ arrow ((𝟭 (MonoOverᶜ 𝒟 (e.functor.obj X))).obj Y)
+              ≫ 𝟭 (MonoOverᶜ 𝒟 (e.functor.obj X)) $₁ f
+              ⥤ᶜ FullSubcategoryᶜ (Overᶜ 𝒞 Y) (Over.is_mono 𝒞 Y))
+              ⦃h = dec (
+              ⦃lpip = (strong_epi_mono_factorization_sigma_desc).e_strong_epi.llp c.pt.obj.left Y
+              ⦃paf = dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))⦄)
+            (forget 𝒞 X ⋙ Over.map f ⋙ image 𝒞))
+            (forget 𝒞 X ⋙ Over.map f))
+            (FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X)
+            (HasLiftingProperty.sq-HasLift
+            (image_forget_adj 𝒞))
+            (in_eq (grind only (IsPullback.iso_pullback-inv-snd h, El-prop)))
+            (in_eq (image-iso_strong_epi_mono-inv-comp-Mono e m fac))
+            (Iso.app e.counit_iso Y.obj.left).hom
+            (Iso.app e.unit_iso Y.obj.left).hom
+            (Limits.Sigma.desc {f = λ i. (F.obj i).obj.left} λ (i : J). arrow (F.obj i)))
+            (Over.map_comp f g)
+            (Over.map_pullback_adj f
+            (Over.post e.functor)
+            (λ f'.
+            (λ Y. iso_mk (Iso.app e.counit_iso Y.obj.left) (congr-counit_iso_w Y))
+            (λ Y. iso_mk (Iso.app e.unit_iso Y.obj.left) (congr-unit_iso_w Y))
+            cocone = _;
+            CommSq
+            congr-counit_naturality
+            congr-naturality
+            conjugate-Iso-Equiv (exists_pullback_adj (f ≫ g))
+            counit_iso =
+            counit_iso =
+            Equivalence.counit_inv-functor-comp, Category.comp-id))
+            forget 𝒞 Y
+            functor =
+            functor = map e.hom;
+            Functor.preimage_iso (forget 𝒞 Y) this)
+            functor_unit_iso_comp' =
+            functor_unit_iso_comp' = λ X. in_eq (thin _ _);
+            has_colimit_of_has_colimits_of_shape
+            has_colimit_of_has_colimits_of_shape
+            has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ J ⟩)⦄
+            h₁
+            in_eq
+            in_eq
+            in_eq (CommSq.LiftStruct.fac_right
+            inverse =
+            inverse = map e.inv;
+            is_colimit = is_colimit_cocone_of_has_strong_epi_mono_factorization ⦃𝒥 = i⦄ F;
+            Iso.hom-inv-id-app_assoc))
+            Iso.symm (map_comp e.hom e.inv)
+            let instance i = Equivalence.is_equivalence_functor e in
+            let instance i = Equivalence.is_equivalence_inverse e in
+            let instance iZ = mono {X = X} Z in
+            let this : (forget 𝒞 Y).obj ((exists f).obj Z)
+            let this : Mono ((forget 𝒞 X).obj g).hom = mono g in
+            let this : Mono ((forget 𝒞 Y).obj g).hom = mono g in
+            lift_comp (Over.pullback g) (Over.pullback f) (pullback-obj-Mono g)
+            Limits.Sigma.hom_ext
+            Mono.mk λ _ _ _ e. in_eq (
+            obj = (Over.pullback g).obj ((forget 𝒞 Z).obj f');
+            property' = enc (pullback-obj-Mono g f');
+            pt = mk s.m;
+            pullback-snd_of_mono {g = f} ⦃monof = this⦄
+            pullback-snd_of_mono {g = 𝟙⟨ 𝒞 ⟩ X} ⦃monof = this⦄)
+            refl) ∣₁
+            Subsingleton.elim
+            Subsingleton.elim ⦃h = dec (is_thin.out ⬝ f ⬝ f)⦄
+            Subsingleton.elim ⦃h = dec (is_thin.out ⬝ g ⬝ g)⦄
+            Subsingleton.intro λ a b. in_eq (InducedCategory.hom_ext' (Over.OverMorphism-ext (
+            unit_iso =
+            unit_iso = Iso.symm (
+            });
+            ι = ⇑ (record {
+            λ f. let instance i = mono f in Functor.map_mono e.functor f.obj.hom
+            ∙ sym (
+            ≐ (iso_mk {f = (𝟭 (MonoOverᶜ 𝒞 X)).obj X'}
+            ≐ (iso_mk {g = (𝟭 (MonoOverᶜ 𝒟 (e.functor.obj X))).obj X'}
+            ≐ arrow (
+            ≐ arrow ((𝟭 (MonoOverᶜ 𝒞 X)).obj Y)
+            ≪≫ eq_to_iso (MonoOverᶜ 𝒞 A ⥤ᶜ MonoOverᶜ 𝒞 A) (
+            ≪≫ eq_to_iso (MonoOverᶜ 𝒞 B ⥤ᶜ MonoOverᶜ 𝒞 B) (
+            ≪≫ map_id 𝒞 A)
+            ≪≫ map_id 𝒞 B
+            ≫ h
+            ≫ image-ι g.hom
+            ≫ Over.Hom.left (⇓ ((⇓ (exists_pullback_adj f).counit).app B)).hom
+            ≫ Over.Hom.left (⇓ ((⇓ (exists_pullback_adj f).counit).app B)).hom
+            ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor
+            ⋙ forget 𝒞 Y
+            ⋙ Over.pullback f
+            ⋙ Over.pullback f
+            ⦃paf = dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))⦄)
+            ⦃paf = dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))⦄)
+            ⦃𝒥 = 𝒥⦄ ⦃finJ = fJ⦄⦄
+            𝟭 (FullSubcategoryᶜ (Overᶜ 𝒞 Y) (Over.is_mono 𝒞 Y))
+          ((lift F h₁ ⋙ lift G h₂) ⋙ forget 𝒞 Z))
+          (Adjunction.comp
+          (c : Cocone F) → CommSq.LiftStruct (comm_sq_of_has_strong_epi_mono_factorization c)
+          (Discrete.functor 𝒞 λ (i : J). (F.obj i).obj.left))
+          (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ (g : MonoOver 𝒞 X) → arrow ((map f).obj g) ≡ arrow g ≫ f
+          (f' : T.obj.left ⟶⟨ 𝒞 ⟩ S.obj.left) (h : IsPullback f' (arrow T) (arrow S) f)
+          (fully_faithful_forget 𝒞 X)
+          (fully_faithful_forget 𝒞 X) (fully_faithful_forget 𝒞 Y)
+          (Functor.FullyFaithful.id (FullSubcategoryᶜ (Overᶜ 𝒞 Y) (Over.is_mono 𝒞 Y)))
+          (g : MonoOver 𝒞 Y) → Mono ((Over.pullback f).obj ((forget 𝒞 Y).obj g)).hom
+          (Iso.refl
+          (Iso.refl (FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) ⥤ᶜ Overᶜ 𝒞 Y)
+          (Iso.refl (FullSubcategoryᶜ (Overᶜ 𝒞 Y) (Over.is_mono 𝒞 Y) ⥤ᶜ Overᶜ 𝒞 X) (
+          (Iso.refl (FullSubcategoryᶜ (Overᶜ 𝒞 Y) (Over.is_mono 𝒞 Y) ⥤ᶜ Overᶜ 𝒞 X) (
+          (iso_mk).inv ≡ hom_mk {X = X} h.inv unfold law in rw (Iso.inv-comp-eqᵖ, out_eq w) in_refl
+          (lift (𝟭 (Overᶜ 𝒞 X)) (λ f. dec f.property') ⋙ forget 𝒞 X))
+          (Over.map_id 𝒞 X)
+          (Over.map_pullback_adj f
+          (Over.pullback f
+          (Over.pullback_comp f g)
+          (pullback_comp f g))
+          (X' Y : MonoOver 𝒞 X) (f : X' ⟶⟨ MonoOverᶜ 𝒞 X ⟩ Y)
+          (X' Y : MonoOver 𝒟 (e.functor.obj X)) (f : X' ⟶⟨ MonoOverᶜ 𝒟 (e.functor.obj X) ⟩ Y)
+          (λ f'. pullback-obj-Mono f (record {
+          (λ f. dec f.property') (Over.pullback_id 𝒞)
+          (λ g.
+          (λ Z.
+          (⇓ (⇓ exists_obj_iso.hom).hom).left ≡ (image-iso_strong_epi_mono e m fac).inv
+          (⇓ (⇓ exists_obj_iso.inv).hom).left ≡ (image-iso_strong_epi_mono e m fac).hom
+          (⇓ (⇓ image_obj_iso.hom).hom).left ≡ (image-iso_strong_epi_mono e m fac).inv
+          (⇓ (⇓ image_obj_iso.inv).hom).left ≡ (image-iso_strong_epi_mono e m fac).hom
+          Category.assoc _ _ _
+          Classical.choice
+          Classical.choice (HasStrongEpiMonoFactorizations.has_fac
+          CommSq.mk (in_eq (
+          congr.counit_iso ≡ NatIso.of_components
+          congr.functor ≡ lift
+          congr.inverse ≡ lift
+          congr.unit_iso ≡ NatIso.of_components
+          enc {P = Subsingleton (f ⟶⟨ FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) ⟩ g)} (
+          hom_equiv = λ f g.
+          hom_equiv_naturality_left_symm' = λ X' _ Y _ _.
+          hom_equiv_naturality_right' =
+          in_all₂ λ F x. nonempty_elim x λ v. enc (
+          IsColimit cocone_of_has_strong_epi_mono_factorization
+          Iso.symm (lift_id (Overᶜ 𝒞 A))
+          iso_mk (Iso.symm (image-iso_strong_epi_mono e m fac))
+          iso_mk (Iso.symm (IsPullback.iso_pullback h))
+          let instance h : HasCoproduct 𝒞 (λ i. (F.obj i).obj.left) = recode k in
+          let instance i = Equivalence.is_equivalence_functor e in
+          let instance i = Equivalence.is_equivalence_inverse e in
+          let instance i = Iso.is_iso_hom e in
+          let instance i = Iso.is_iso_inv e in
+          let instance icJ = dec {P = HasColimitsOfShape ⌜ Discrete J ⌝ₛ 𝒞} (copC.out ⬝ ⟨ J ⟩) in
+          let instance icJ = dec {P = HasColimitsOfShape ⌜ Discrete J ⌝ₛ 𝒞} (copC.out ⬝ ⟨ J ⟩) in
+          let instance ie = Equivalence.is_equivalence_functor e in
+          let instance ie = Equivalence.is_equivalence_functor e in
+          let instance ie = Equivalence.is_equivalence_functor e in
+          let instance ie = Equivalence.is_equivalence_inverse e in
+          let instance ie = Equivalence.is_equivalence_inverse e in
+          let instance ie = Iso.is_iso_hom e in
+          let instance ie = Iso.is_iso_hom e in
+          let instance ie = Iso.is_iso_inv e in
+          let instance ie' = Equivalence.is_equivalence_inverse e in
+          let instance ie' = Iso.is_iso_inv e in
+          let instance iF = recode {Q = HasCoproduct 𝒞 λ (i : J). (F.obj i).obj.left} (
+          let instance iF = recode {Q = HasCoproduct 𝒞 λ (i : J). (F.obj i).obj.left} (
+          let instance iF = s.m_mono in
+          let instance iF = strong_epi_mono_factorization_sigma_desc-has_coproduct F in
+          let instance k =
+          let s = strong_epi_mono_factorization_sigma_desc in
+          lift_comp (Over.iterated_slice_equiv f).inverse (Over.iterated_slice_equiv f).functor h₂
+          lift_iso {X = Z} {Y = X} (λ g'. mono_comp (arrow g') ⦃monog = mono g'⦄ (f ≫ g))
+          map = λ _ g k. Functor.preimage (forget 𝒞 X) (
+          map_comp' = λ _ _ _ _ _. (unbox ((is_thin ⦃𝒞 = 𝒞⦄ {X = X}).out ⬝ _ ⬝ _)).all_eq' _ _;
+          map_id' = λ _. (unbox ((is_thin ⦃𝒞 = 𝒞⦄ {X = X}).out ⬝ _ ⬝ _)).all_eq' _ _;
+          map_iso.counit_iso ≡ Iso.symm (map_comp e.inv e.hom)
+          map_iso.unit_iso ≡ Iso.symm (
+          mapeq : {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} ⦃hf : Mono f⦄ ⦃hg : Mono g⦄ → f ≡ g → map f ≐ map g
+          mapeq ⦃hf⦄ p = in_eq (simp (ap_proof (λ x x'. map x ⦃monof = x'⦄) p hf) refl)
+          Nonempty.intro (record {
+          obj = λ f. image_mono_over f.hom;
+          record {
+          record {
+          record {
+          simp (Equivalence.inv-fun-map, Category.assoc, Iso.hom-inv-id-app, Category.comp-id,
+          simp (Functor.map-comp, Equivalence.fun-inv-map, Category.assoc,
+          StrongEpiMonoFactorization (Limits.Sigma.desc λ (i : J). arrow (F.obj i))
+          thin :
+          thin {X} {Y} f g = Subsingleton.elim ⦃h = dec ((is_thin).out ⬝ X ⬝ Y)⦄ f g
+          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃monof : Mono f⦄ ⦃monog : Mono g⦄
+          }
+          }
+          }
+          }))
+          }))
+          λ g.
+          λ X' Y' f'.
+          → ((lift {X = e.inverse.obj (e.functor.obj X)} {Y = e.functor.obj X}
+          → ((map f).obj g).obj.left ≡ g.obj.left
+          → ((pullback f).obj g).obj.left ≡ Root.pullback (arrow g) f
+          → (pullback f).obj S ≅⟨ MonoOverᶜ 𝒞 Y ⟩ T
+          → arrow ((pullback f).obj g) ≡ pullback-snd ((forget 𝒞 Y).obj g).hom f
+          → let instance ie = Equivalence.is_equivalence_functor e in
+          → let instance ie = Equivalence.is_equivalence_inverse e in
+          → let instance iF = strong_epi_mono_factorization_sigma_desc-has_coproduct F in
+          → map (f ≫ g) ≅ᶠ map f ⋙ map g
+          → Mono ((Over.iterated_slice_equiv f).functor.obj ((forget (Overᶜ 𝒞 A) f).obj g)).hom)
+          → Mono ((Over.iterated_slice_equiv f).inverse.obj ((forget 𝒞 f.left).obj g)).hom)
+          → 𝟭 (MonoOverᶜ 𝒞 X) $₁ f
+          ∙ ap (factor_thru_image (pullback-snd (arrow B) f ≫ f) ≫◌)
+          ∙ Root.image-fac _
+          ∙ sym pullback-condition)
+          ∣ (hom_mk (Over.Hom.left (⇓ e).hom) (rw (← cancel_Monoᵖ f, Category.assoc) (in_eq (w e))),
+          ≅ᶠ lift (F ⋙ G) λ f. h₂ (FullSubcategory.mk (F.obj ((forget 𝒞 X).obj f)) (enc (h₁ f)))
+          ≐ image-ι f.hom
+          ≡ Functor.preimage (forget 𝒞 X) (
+          ≡ pullback-fst (arrow B) f
+          ≡ pullback-fst (arrow B) f ≫ h
+          ≪≫ Iso.symm (
+          ≪≫ Iso.symm (
+          ≪≫ lift_id 𝒞;
+          ≪≫ lift_iso
+          ≪≫ lift_iso (λ f. dec f.property')
+          ⦃isof = Adjunction.counit_is_iso_of_r_fully_faithful (image_forget_adj 𝒞)⦄
+          ⦃isof = Adjunction.unit_is_iso_of_l_fully_faithful (map_pullback_adj f)⦄)
+          ⦃losJX = has_limits_of_shape_of_has_finite_limits (Over 𝒞 X) K.carrier ⦃cJ = K.coded⦄
+          ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (S : MonoOver 𝒞 X) (T : MonoOver 𝒞 Y)
+          ⦃riF = reflects_isomorphisms_comp (forget 𝒞 X) (Over.forget 𝒞 X)⦄)
+        (cancel_Mono (arrow B) ⦃monof = mono B⦄).0 (
+        (f : MonoOver 𝒟 Y)
+        (F : Overᶜ 𝒟 Y ⥤ Overᶜ 𝒞 X) (h : (f : MonoOver 𝒟 Y) → Mono (F.obj ((forget 𝒟 Y).obj f)).hom)
+        (F : Overᶜ 𝒟 Y ⥤ Overᶜ 𝒞 X) (h : (f : MonoOver 𝒟 Y) → Mono (F.obj ((forget 𝒟 Y).obj f)).hom)
+        (f : X₂ ⟶⟨ MonoOverᶜ 𝒟 Y₁ ⟩ Y₂)
+        (h : (f : MonoOver 𝒞 Y) → Mono (F.obj ((forget 𝒞 Y).obj f)).hom)
+        (h : (f : MonoOver 𝒟 Y) → Mono (F.obj ((forget 𝒟 Y).obj f)).hom) (X₂ : MonoOver 𝒟 Y)
+        (h : (f : MonoOver 𝒟 Y₁) → Mono (F.obj ((forget 𝒟 Y₁).obj f)).hom) {X₂ Y₂ : MonoOver 𝒟 Y₁}
+        (h : B.obj.left ⟶⟨ 𝒞 ⟩ Z)
+        (h₁ : (f : MonoOver 𝒞 X) → Mono (F.obj ((forget 𝒞 X).obj f)).hom)
+        (h₁ : (f : MonoOver 𝒟 Y) → Mono (F₁.obj ((forget 𝒟 Y).obj f)).hom)
+        (h₁ : (g : MonoOver (Overᶜ 𝒞 A) f)
+        (h₂ : (f : MonoOver 𝒟 Y) → Mono (F₂.obj ((forget 𝒟 Y).obj f)).hom) (i : F₁ ≅ᶠ F₂)
+        (h₂ : (f : MonoOver 𝒟 Y) → Mono (G.obj ((forget 𝒟 Y).obj f)).hom)
+        (h₂ : (g : MonoOver 𝒞 f.left)
+        (k : f ⟶⟨ Overᶜ 𝒞 X ⟩ g)
+        (w : h.hom ≫ arrow g ≐ arrow f) where
+        (X : C) ⦃flX : HasFiniteLimits (Overᶜ 𝒞 X)⦄ → HasFiniteLimits (MonoOverᶜ 𝒞 X)
+        (X : C) ⦃losX : HasLimitsOfSize {ℓ ⊔ κ, κ, μ, ν} (Overᶜ 𝒞 X)⦄
+        (𝒞 : Category {ℓ, κ} C) (X : C) → Functor.FullyFaithful (forget 𝒞 X)
+        (𝒞 : Category {ℓ, κ} C) (X : C) → let instance i𝒞 = 𝒞 in map (𝟙⟨ 𝒞 ⟩ X) ≅ᶠ 𝟭 (MonoOverᶜ 𝒞 X)
+        (𝒞 : Category {ℓ, κ} C) {X : C} ⦃imaC : HasImages 𝒞⦄ → image 𝒞 ⊣ forget 𝒞 X
+        (𝒞 : Category {ℓ, κ} C) {X : C} ⦃imaC : HasImages 𝒞⦄ → Overᶜ 𝒞 X ⥤ MonoOverᶜ 𝒞 X
+        Adjunction.mk_of_hom_equiv (record {
+        Adjunction.restrict_fully_faithful
+        Adjunction.restrict_fully_faithful
+        as_iso (image_forget_adj 𝒞).counit
+        as_iso (map_pullback_adj f).unit
+        coded, property
+        dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))
+        desc = λ c. hom_mk {X = Y} (lift_struct_of_has_strong_epi_mono_factorization c).l (
+        fac' = λ s j.
+        Functor.fully_faithful_cancel_right (forget 𝒞 X) (Functor.iso_whisker_left (forget 𝒟 Y) i)
+        Functor.IsRightAdjoint.intro (∣ (image 𝒞, Nonempty.intro (image_forget_adj 𝒞)) ∣₁)
+        has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ J ⟩)⦄
+        has_limits_of_shape ⦃cJ = K.coded⦄ ⦃𝒥 = 𝒥⦄ X
+        HasColimitsOfShape.mk ⦃𝒥 = i⦄ λ F. HasColimit.mk' ⦃𝒥 = i⦄ (
+        hom = hom_mk h.hom w;
+        hom_inv_id' = in_eq (
+        in_all₂ λ f g.
+        inv = hom_mk h.inv iso_mk-inv_w;
+        inv_hom_id' = in_eq (
+        IsIso.iff_of_reflects_iso f (forget 𝒞 X ⋙ Over.forget 𝒞 X)
+        Iso.refl (FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) ⥤ᶜ Overᶜ 𝒞 X)
+        Iso.refl (FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) ⥤ᶜ Overᶜ 𝒞 Z)
+        iso_mk (Iso.refl 𝒞 (mk (arrow f)).obj.left) (in_eq (simp Category.id-comp))
+        let instance cx = x.coded in
+        let instance if' = mono {X = X} f in
+        let instance ig = pa g in
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒞 = 𝒞 in
+        let instance i𝒞 = 𝒞 in
+        let instance jf = pa f in
+        let this : Mono ((forget 𝒞 Y).obj g).hom = mono g in pullback-snd_of_mono ⦃monof = this⦄
+        lift
+        lift_iso
+        lift_iso (pullback-obj-Mono (f ≫ g))
+        lift_iso (λ g. mono_comp (arrow g) ⦃monog = mono g⦄ (𝟙⟨ 𝒞 ⟩ X)) (λ f. dec f.property')
+        mk
+        NatIso.of_components
+        ObjectProperty.IsClosedUnderLimitsOfShape.mk (
+        pa : {A B : C} (h : A ⟶⟨ 𝒞 ⟩ B) → HasPullbacksAlong h
+        pa h = dec (in_all₂ λ _ k. enc (has_limit_of_has_limits_of_shape (cospan k h)))
+        record {
+        sym (Category.assoc _ _ h)
+        uniq' = λ s m _. in_eq (
+        where
+        {A : C} {f : Over 𝒞 A}
+        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {X : C} {Y : D}
+        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {X : C} {Y : D}
+        {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (X : C)
+        {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (X : C)
+        {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (X : C) (F : 𝒥 ⥤ MonoOverᶜ 𝒞 X)
+        {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ {Y : C} (F : 𝒥 ⥤ MonoOverᶜ 𝒞 Y) where
+        {X : C} (f : MonoOver 𝒞 X) → (⇓ (⇓ (mk_arrow_iso f).hom).hom).left ≡ 𝟙⟨ 𝒞 ⟩ f.obj.left
+        {X : C} (f : MonoOver 𝒞 X) → (⇓ (⇓ (mk_arrow_iso f).inv).hom).left ≡ 𝟙⟨ 𝒞 ⟩ f.obj.left
+        {X : C} (f : MonoOver 𝒞 X) → mk (arrow f) ⦃hf = mono f⦄ ≅⟨ MonoOverᶜ 𝒞 X ⟩ f
+        {X : C} {f g : MonoOver 𝒞 X} (h : f.obj.left ⟶⟨ 𝒞 ⟩ g.obj.left) (w : h ≫ arrow g ≐ arrow f)
+        {X : C} {Y : D} {F₁ F₂ : Overᶜ 𝒟 Y ⥤ Overᶜ 𝒞 X}
+        {X Y : C} (F : Overᶜ 𝒞 Y ⥤ Overᶜ 𝒞 X)
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃imagef : HasImage f⦄ → arrow (image_mono_over f) ≡ image-ι f
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃pulC : HasPullbacks 𝒞⦄ (B : MonoOver 𝒞 Y)
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃pulC : HasPullbacks 𝒞⦄ (B : MonoOver 𝒞 Y) {Z : C}
+        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃pulC : HasPullbacks 𝒞⦄ → exists f ⊣ pullback f
+        {X Y : C} ⦃pulC : HasPullbacks 𝒞⦄ (f : X ⟶⟨ 𝒞 ⟩ Y) → HasPullbacksAlong f
+        {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃pulC : HasPullbacks 𝒞⦄
+        {X Z : C} {Y : D} (F : Overᶜ 𝒞 X ⥤ Overᶜ 𝒟 Y) (G : Overᶜ 𝒟 Y ⥤ Overᶜ 𝒞 Z)
+        {X₁ : C} {Y : D} (F : Overᶜ 𝒟 Y ⥤ Overᶜ 𝒞 X₁)
+        {X₁ : C} {Y₁ : D} (F : Overᶜ 𝒟 Y₁ ⥤ Overᶜ 𝒞 X₁)
+        {Y : C} ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ {J : Type μ} ⦃cJ : Coded J⦄
+        }
+        })
+        → ((lift F h).obj X₂).obj ≡ F.obj X₂.obj
+        → (image 𝒞).obj f ≡ image_mono_over f.hom
+        → (Over.Hom.left k ≫ factor_thru_image g.hom) ≫ image-ι g.hom ≐ Over.hom f
+        → (⇓ (lift F h $₁ f)).hom ≡ F $₁ (⇓ f).hom
+        → arrow ((lift F h).obj f) ≡ Over.hom (F.obj ((forget 𝒟 Y).obj f))
+        → exists (f ≫ g) ≅ᶠ exists f ⋙ exists g
+        → f ⟶⟨ MonoOverᶜ 𝒞 X ⟩ g
+        → factor_thru_image (pullback-snd (arrow B) f ≫ f)
+        → factor_thru_image (pullback-snd (arrow B) f ≫ f)
+        → forget 𝒞 X ⋙ image 𝒞 ≅ᶠ 𝟭 (MonoOverᶜ 𝒞 X)
+        → HasColimitsOfSize {ℓ ⊔ κ, κ, ν, μ} (MonoOverᶜ 𝒞 Y)
+        → HasCoproduct 𝒞 λ (i : J). (F.obj i).obj.left
+        → HasLimit F
+        → HasLimitsOfShape 𝒥 (MonoOverᶜ 𝒞 X)
+        → HasLimitsOfSize {ℓ ⊔ κ, κ, μ, ν} (MonoOverᶜ 𝒞 X)
+        → image 𝒞 $₁ k
+        → image-lift (
+        → IsIso (Over.Hom.left (⇓ f).hom)
+        → IsIso f ↔ IsIso (Over.Hom.left (⇓ f).hom)
+        → let instance i = pullback-has_pullbacks_along f in
+        → let instance i𝒞 = 𝒞 in pullback (𝟙⟨ 𝒞 ⟩ X) ≅ᶠ 𝟭 (MonoOverᶜ 𝒞 X)
+        → lift F h ⋙ forget 𝒞 X ≡ forget 𝒞 Y ⋙ F
+        → lift F h₁ ⋙ lift G h₂
+        → lift F₁ h₁ ≅ᶠ lift F₂ h₂
+        → map f ⋙ pullback f ≅ᶠ 𝟭 (MonoOverᶜ 𝒞 X)
+        → MonoOverᶜ (Overᶜ 𝒞 A) f ≌ MonoOverᶜ 𝒞 f.left
+        → MonoOverᶜ 𝒟 Y ⥤ MonoOverᶜ 𝒞 X
+        → ObjectProperty.IsClosedUnderLimitsOfShape (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) 𝒥
+        → Over.Hom.left (⇓ k).hom ≫ arrow g ≡ arrow f
+        → Over.Hom.left (⇓ k).hom ≫ arrow g ≫ h ≡ arrow f ≫ h
+        → pullback (f ≫ g) ≅ᶠ pullback g ⋙ pullback f
+        ∙ Reassoc.eq-whisker' (factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left f B) h
+        ≪≫ Iso.symm (
+        ≪≫ lift_id 𝒞
+        ≪≫ lift_id 𝒞
+        ⟦ Equiv.symm (
+        ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃semfC : HasStrongEpiMonoFactorizations 𝒞⦄ {Y : C}
+        ⦃limitFX : HasLimit (F ⋙ ObjectProperty.ι (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X))⦄
+        ⦃losJX : HasLimitsOfShape 𝒥 (Overᶜ 𝒞 X)⦄
+        ⦃monom : Mono m⦄ (fac : e ≫ m ≐ Over.hom f) where
+        ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → MonoOverᶜ 𝒞 Y ⥤ MonoOverᶜ 𝒞 X
+        ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
+        ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → map f ⊣ pullback f
+        ⦃pulC : HasPullbacks 𝒞⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
+        ⦃see : StrongEpi e⦄ (m : Z ⟶⟨ 𝒞 ⟩ Y) ⦃monom : Mono m⦄ (fac : e ≫ m ≐ arrow f ≫ p) where
+        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄ {X : C} {f g : Over 𝒞 X}
+        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄ {X : C} → Functor.IsRightAdjoint (forget 𝒞 X)
+        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄ {X : C} → Reflective (forget 𝒞 X)
+        ⦃𝒥 : Category {μ, ν} J⦄ (F : 𝒥 ⥤ MonoOverᶜ 𝒞 Y)
+      --
+      --
+      --        v                   v
+      --        Y -------f--------> X
+      --        |                   |
+      --        |                   |
+      --   T.obj.left --f'---> S.obj.left
+      -- ```
+      -- ```
+      -- `arrow f ≫ p` as `e ≫ m`, `(exists p).obj f` is isomorphic to
+      -- `F : 𝒥 ⥤ MonoOver Y`, there is a cocone under F.
+      -- `map` commutes with composition (up to a natural isomorphism).
+      -- `mk m`.
+      -- `MonoOver X` and `MonoOver (e.functor.obj X)` whenever `X` is an object of `C`.
+      -- A helper function, providing the lift structure used to construct colimits.
+      -- A helper function, providing the strong epi-mono factorization used to construct colimits.
+      -- An equivalence of categories `e` between `C` and `D` induces an equivalence between
+      -- arrow T    arrow S
+      -- by post-composition with a monomorphism `f : X ⟶ Y`.
+      -- Construct a `MonoOver X`.
+      -- Convenience constructor for an isomorphism in monomorphisms over `X`.
+      -- functor.
+      -- Given `p : X ⟶ Y`, `f : MonoOver X`, and a strong-epi-mono factorization of
+      -- Given a strong epi-mono factorization of `f : Over X` as `e ≫ m`, the image of `f` is
+      -- Given two monomorphisms `S` and `T` over `X` and `Y` and two morphisms `f` and `f'` between
+      -- If a category `C` has strong epi-mono factorization, for any `Y : C` and functor
+      -- Isomorphic objects have equivalent `MonoOver` categories.
+      -- isomorphic to `mk m`.
+      -- The cocone `cocone_of_has_strong_epi_mono_factorization F` is a colimit
+      -- The underlying arrow of a monomorphism over X.
+      -- them forming the following pullback square:
+      -- We can map monomorphisms over `X` to monomorphisms over `Y`
+      -- we get an isomorphism between `T` and the pullback of `S` along `f` through the `pullback`
+      abbrev pub arrow : (f : MonoOver 𝒞 X) → f.obj.left ⟶⟨ 𝒞 ⟩ X
+      abbrev pub cocone_of_has_strong_epi_mono_factorization : Cocone F
+      abbrev pub congr : MonoOverᶜ 𝒞 X ≌ MonoOverᶜ 𝒟 (e.functor.obj X)
+      abbrev pub map : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → MonoOverᶜ 𝒞 X ⥤ MonoOverᶜ 𝒞 Y
+      abbrev pub map_iso : MonoOverᶜ 𝒞 A ≌ MonoOverᶜ 𝒞 B
+      abbrev pub mk : {A : C} (f : A ⟶⟨ 𝒞 ⟩ X) ⦃hf : Mono f⦄ → MonoOver 𝒞 X
+      adj = image_forget_adj 𝒞;
+      arrow f = Over.hom f.obj
+      cocone_of_has_strong_epi_mono_factorization =
+      comm_sq_of_has_strong_epi_mono_factorization c =
+      congr =
+      congr-counit_iso_w Y = in_eq (
+      congr-counit_naturality X' Y f = in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ _ ⬝ Y)⦄ _ _)
+      congr-naturality X' Y f = in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ X' ⬝ _)⦄ _ _)
+      congr-unit_iso_w Y = in_eq (
+      congr_counit_iso = refl
+      congr_functor = refl
+      congr_inverse = refl
+      congr_unit_iso = refl
+      counit_is_iso_of_r_fully_faithful, unit_is_iso_of_l_fully_faithful
+      counit_iso =
+      e = Over.Hom.left k ≫ factor_thru_image g.hom;
+      exists_obj_iso = image_obj_iso (Over.mk (arrow f ≫ p)) e m fac
+      exists_obj_iso-hom-hom_left = refl
+      exists_obj_iso-inv-hom_left = refl
+      fac' = in_eq (rw (Category.assoc, Root.image-fac, Over.w));
+      Faithful, Full, FullyFaithful, faithful, fully_faithful_cancel_right, preimage, preimage_iso
+      faithful_map f = Functor.faithful (map f)
+      forget-obj-hom = refl
+      forget-obj_left = refl
+      full_map f = Functor.Full.mk λ g h. Surjective.fold λ e.
+      FullSubcategory, faithful_ι, full_ι, fully_faithful_ι, lift, ι
+      functor = lift (Over.iterated_slice_equiv f).functor h₁;
+      Functor.fully_faithful_cancel_right (forget 𝒞 X) (
+      functor_unit_iso_comp' = λ X. in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ _ ⬝ _)⦄ _ _);
+      hom-inv-id, inv-comp-eq, inv-comp-eqᵖ, inv-hom-id, is_iso_hom, is_iso_inv, refl, symm
+      I = Limits.image g.hom;
+      image_obj_iso =
+      image_obj_iso-hom-hom_left = refl
+      image_obj_iso-inv-hom_left = refl
+      instance pub faithful_map : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → Functor.Faithful (map f)
+      instance pub full_map : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → Functor.Full (map f)
+      inverse = lift (Over.iterated_slice_equiv f).inverse h₂;
+      is_colimit_cocone_of_has_strong_epi_mono_factorization = record {
+      IsClosedUnderLimitsOfShape
+      iso_mk = record {
+      iso_mk-hom = refl
+      iso_mk-inv = refl
+      iso_mk-inv_w = in_eq ((Iso.inv-comp-eq h).1 (rw (out_eq w)))
+      L = image 𝒞;
+      let instance i𝒞 = 𝒞 in
+      lift_struct_of_has_strong_epi_mono_factorization c =
+      limits_of_shape
+      m = image-ι g.hom;
+      m_mono = mono_image_ι (Over.hom g);
+      map f = lift (Over.map f) λ g. mono_comp (arrow g) ⦃monog = mono g⦄ f
+      map-obj-arrow f g = refl
+      map-obj_left f g = refl
+      map_comp {X} {Y} {Z} f g =
+      map_iso =
+      map_iso-counit_iso = refl
+      map_iso-functor = refl
+      map_iso-inverse = refl
+      map_iso-unit_iso = refl
+      map_pullback_adj, pullback, pullback_comp, pullback_id
+      mk f ⦃hf⦄ = record { obj = Over.mk f; property' = enc hf }
+      mk, post, w
+      mk-arrow f = refl
+      mk-coe f = refl
+      mk-obj f = refl
+      mono_obj_hom S = dec (ObjectProperty.FullSubcategory.property S)
+      OverMorphism-ext, forget, hom, hom_mk, iso_mk, iterated_slice_equiv, map, map_comp, map_id,
+      pub comm_sq_of_has_strong_epi_mono_factorization : (c : Cocone F)
+      pub congr-counit_iso_w : (Y : MonoOver 𝒟 (e.functor.obj X))
+      pub congr-counit_naturality :
+      pub congr-naturality :
+      pub congr-unit_iso_w : (Y : MonoOver 𝒞 X)
+      pub congr_counit_iso :
+      pub congr_functor :
+      pub congr_inverse :
+      pub congr_unit_iso :
+      pub exists_obj_iso-hom-hom_left :
+      pub exists_obj_iso-inv-hom_left :
+      pub forget-obj-hom : {f : MonoOver 𝒞 X} → ((forget 𝒞 X).obj f).hom ≡ arrow f
+      pub forget-obj_left : {f : MonoOver 𝒞 X} → ((forget 𝒞 X).obj f).left ≡ f.obj.left
+      pub image_obj_iso-hom-hom_left :
+      pub image_obj_iso-inv-hom_left :
+      pub iso_mk-hom : iso_mk.hom ≡ hom_mk h.hom w
+      pub iso_mk-inv :
+      pub iso_mk-inv_w : h.inv ≫ arrow f ≐ arrow g
+      pub map-obj-arrow :
+      pub map-obj_left : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ (g : MonoOver 𝒞 X)
+      pub map_iso-counit_iso :
+      pub map_iso-functor : let instance ie = Iso.is_iso_hom e in map_iso.functor ≡ map e.hom
+      pub map_iso-inverse : let instance ie = Iso.is_iso_inv e in map_iso.inverse ≡ map e.inv
+      pub map_iso-unit_iso :
+      pub mk-arrow : {A : C} (f : A ⟶⟨ 𝒞 ⟩ X) ⦃monof : Mono f⦄ → arrow (mk f) ≡ f
+      pub mk-coe : {A : C} (f : A ⟶⟨ 𝒞 ⟩ X) ⦃monof : Mono f⦄ → (mk f).obj.left ≡ A
+      pub mk-obj : {A : C} (f : A ⟶⟨ 𝒞 ⟩ X) ⦃hf : Mono f⦄ → (mk f).obj ≡ Over.mk f
+      pub mono_obj_hom : (S : MonoOver 𝒞 X) → Mono S.obj.hom
+      pub pullback-obj-arrow : ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : MonoOver 𝒞 Y)
+      pub pullback-obj_left : ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : MonoOver 𝒞 Y)
+      pullback-obj-arrow f g = refl
+      pullback-obj_left f g = refl
+      pullback_obj_iso_of_is_pullback f S T f' h =
+      strong_epi_mono_factorization_sigma_desc =
+      to_faithful = ObjectProperty.faithful_ι (Over.is_mono 𝒞 X);
+      to_full = ObjectProperty.full_ι (Over.is_mono 𝒞 X);
+      unfoldable pub exists_obj_iso : (exists p).obj f ≅⟨ MonoOverᶜ 𝒞 Y ⟩ mk m
+      unfoldable pub image_obj_iso : (image 𝒞).obj f ≅⟨ MonoOverᶜ 𝒞 X ⟩ mk m
+      unfoldable pub is_colimit_cocone_of_has_strong_epi_mono_factorization :
+      unfoldable pub iso_mk : f ≅⟨ MonoOverᶜ 𝒞 X ⟩ g
+      unfoldable pub lift_struct_of_has_strong_epi_mono_factorization :
+      unfoldable pub map_comp :
+      unfoldable pub pullback_obj_iso_of_is_pullback :
+      unfoldable pub strong_epi_mono_factorization_sigma_desc :
+      unfolding exists_obj_iso image_obj_iso iso_mk
+      unfolding exists_obj_iso image_obj_iso iso_mk
+      unfolding image_obj_iso iso_mk
+      unfolding image_obj_iso iso_mk
+      unfolding iso_mk
+      unfolding iso_mk
+      unit_iso =
+      where
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X : C) → ObjectProperty ((Overᶜ 𝒞 X) ˢᵗ)
+      }
+      }
+      → let instance i𝒞 = 𝒞 in lift (𝟭 (Overᶜ 𝒞 X)) (λ f. dec f.property') ≅ᶠ 𝟭 (MonoOverᶜ 𝒞 X)
+      ⦃semfC : HasStrongEpiMonoFactorizations 𝒞⦄ where
+      ⦃𝒟 : Category {μ, ν} D⦄ where
+    -- `exists` commutes with composition (up to isomorphism).
+    -- `exists` is left adjoint to `pullback` when images exist
+    -- `forget : MonoOver X ⥤ Over X`
+    -- `image : Over X ⥤ MonoOver X` is left adjoint to
+    -- `lift` commutes with composition of functors.
+    -- `map f` followed by `pullback f` is the identity.
+    -- `map f` is left adjoint to `pullback f` when `f` is a monomorphism
+    -- `map` preserves the identity (up to a natural isomorphism).
+    -- are equivalent to monomorphisms over the source of `f`.
+    -- by pulling back a monomorphism along `f`.
+    -- Convenience constructor for a morphism in monomorphisms over `X`.
+    -- Forgetting that a monomorphism over `X` is a monomorphism, then taking its image,
+    -- given suitable evidence that morphisms are taken to monomorphisms.
+    -- If `f : MonoOver 𝒞 X`, then `mk (arrow f)` is of course just `f`, and we
+    -- In the case where `f` is not a monomorphism but `C` has images,
+    -- is the identity functor.
+    -- Isomorphic functors `Over Y ⥤ Over X` lift to isomorphic functors `MonoOver Y ⥤ MonoOver X`.
+    -- Lift a functor between over categories to a functor between `MonoOver` categories,
+    -- Monomorphisms over an object `f : Over A` in an over category
+    -- package this as an isomorphism.
+    -- pullback commutes with composition (up to a natural isomorphism)
+    -- pullback preserves the identity (up to a natural isomorphism)
+    -- Taking the image of a morphism gives a functor `Over X ⥤ MonoOver X`.
+    -- The `MonoOver Y` for the image inclusion for a morphism `f : X ⟶ Y`.
+    -- The category of monomorphisms over X is a thin category,
+    -- The forget functor `MonoOver X ⥤ Over X` is fully faithful.
+    -- The inclusion from monomorphisms over X to morphisms over X.
+    -- we can still take the "forward map" under it, which agrees with `map f`.
+    -- When `C` has pullbacks, a morphism `f : X ⟶ Y` induces a functor `MonoOver Y ⥤ MonoOver X`,
+    -- When `f : X ⟶ Y` is a monomorphism, `exists f` agrees with `map f`.
+    -- which makes defining its skeleton easy.
+    abbrev pub coded {κ} : {𝒞 : Category {ℓ, κ} C} {X : C} → Coded (MonoOver 𝒞 X)
+    abbrev pub exists : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → MonoOverᶜ 𝒞 X ⥤ MonoOverᶜ 𝒞 Y
+    abbrev pub forget {κ} : (𝒞 : Category {ℓ, κ} C) (X : C) → MonoOverᶜ 𝒞 X ⥤ Overᶜ 𝒞 X
+    abbrev pub hom_mk :
+    abbrev pub image {κ} :
+    abbrev pub image_mono_over : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃imagef : HasImage f⦄ → MonoOver 𝒞 Y
+    abbrev pub lift {μ ν} :
+    abbrev pub pullback :
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Cocone,
+    coded = ObjectProperty.FullSubcategory.coded
+    Coded, El-prop, ap, ap_proof, dec, enc, in_all, in_all₃, in_eq, in_refl, law, nonempty_elim,
+    Comma-coded, Discrete, Discrete-coded, FullSubcategoryᶜ, Functor-category, Functor-coded,
+    discrete_category, has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape,
+    Equiv-equiv_like-coe, Subsingleton, Subsingleton-encodes, Subsingleton-mere
+    exists {X} f = forget 𝒞 X ⋙ Over.map f ⋙ image 𝒞
+    exists_comp f g = Iso.symm (
+    exists_iso_map {X} {Y} f =
+    exists_pullback_adj {X} {Y} f =
+    factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left f B =
+    factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left_assoc f B h =
+    faithful_exists f = Functor.faithful (exists f)
+    forget 𝒞 X = ObjectProperty.ι (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X)
+    forget_image 𝒞 =
+    full_exists as MonoOver-full_exists
+    full_exists f = Functor.Full.of_iso (Iso.symm (exists_iso_map f))
+    full_map as MonoOver-full_map, faithful_map as MonoOver-faithful_map,
+    fully_faithful_forget 𝒞 X = ObjectProperty.fully_faithful_ι (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X)
+    has_colimits_of_size_of_has_strong_epi_mono_factorizations = HasColimitsOfSize.mk λ x i.
+    has_colimits_of_size_of_has_strong_epi_mono_factorizations as MonoOver-has_colimits_of_size_of_has_strong_epi_mono_factorizations,
+    has_finite_limits as MonoOver-has_finite_limits,
+    has_finite_limits X = HasFiniteLimits.mk λ K 𝒥 fJ.
+    has_images_of_has_strong_epi_mono_factorizations, image-fac, image-fac_lift,
+    has_limit as MonoOver-has_limit, has_limits_of_shape as MonoOver-has_limits_of_shape,
+    has_limit X F = HasLimit.of_closed_under_limits _ _ _
+    has_limits_of_shape X = HasLimitsOfShape.mk (dec (in_all λ F. enc (has_limit X F)))
+    has_limits_of_shape_of_has_limits_of_size, mono_comp, mono_id, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌ᵠ, ◌≅ᶠ◌,
+    has_limits_of_size as MonoOver-has_limits_of_size,
+    has_limits_of_size X = HasLimitsOfSize.mk λ J i. has_limits_of_shape ⦃cJ = J.coded⦄ ⦃𝒥 = i⦄ X
+    HasColimit-encodes, HasColimitsOfShape, HasColimitsOfShape-encodes, HasColimitsOfSize, HasLimit,
+    HasCoproduct, HasCoproduct-encodes, HasCoproducts
+    HasFiniteLimits, has_limits_of_shape_of_has_finite_limits
+    HasImage, HasImages, HasImages-has_image, HasStrongEpiMonoFactorizations,
+    HasLimit-encodes, HasLimitsOfShape, HasLimitsOfSize, IsColimit, IsIso, Iso-coded, Mono,
+    HasPullback-encodes, HasPullback-of, HasPullbacks, HasPullbacksAlong, HasPullbacksAlong-encodes,
+    hom_mk {X} h w = InducedCategory.hom_mk' {D = Over 𝒞 X} {F = λ a. a.obj} (Over.hom_mk h w)
+    image 𝒞 {X} =
+    image-fac k = in_eq (rw (Category.assoc, Root.image-fac, Over.w))
+    image-iso_strong_epi_mono, image-iso_strong_epi_mono-inv-comp-Mono, image-lift, image-lift_fac,
+    image-map k = refl
+    image-map_w {g} k = in_eq (image-lift_fac (record {
+    image-obj f = refl
+    image-ι, image_mono_iso_source, image_mono_iso_source-hom_self, mono_has_image, mono_image_ι
+    image_forget_adj 𝒞 =
+    image_mono_over f = mk (image-ι f)
+    image_mono_over-arrow f = refl
+    instance abbrev pub reflective {κ} :
+    instance pub faithful_exists : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → Functor.Faithful (exists f)
+    instance pub full_exists : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → Functor.Full (exists f)
+    instance pub has_colimits_of_size_of_has_strong_epi_mono_factorizations {μ ν} :
+    instance pub has_finite_limits :
+    instance pub has_limit {μ ν} :
+    instance pub has_limits_of_shape {μ ν} :
+    instance pub has_limits_of_size {μ ν} :
+    instance pub is_closed_under_limits_of_shape_over_is_mono {μ ν} :
+    instance pub is_right_adjoint_over_forget {κ} :
+    instance pub is_thin : {X : C} → Quiver.IsThin ((MonoOverᶜ 𝒞 X) ᵠ)
+    is_closed_under_limits_of_shape_over_is_mono as MonoOver-is_closed_under_limits_of_shape_over_is_mono,
+    is_closed_under_limits_of_shape_over_is_mono ⦃𝒥⦄ X =
+    is_iso_left_hom {X} f = Functor.map_is_iso (Functor.comp (forget 𝒞 X) (Over.forget 𝒞 X)) f
+    is_right_adjoint_over_forget as MonoOver-is_right_adjoint_over_forget,
+    is_right_adjoint_over_forget ⦃𝒞⦄ =
+    is_thin as MonoOver-is_thin,
+    is_thin {X} = dec (
+    IsIso-iff_IsIso-hom_left {X} f = Iff.symm (
+    lift ⦃𝒟⦄ {X} {Y} F h = ObjectProperty.lift (Over.is_mono 𝒞 X) (forget 𝒟 Y ⋙ F) (recode h)
+    lift-map-hom F h f = refl
+    lift-obj-arrow F h f = refl
+    lift-obj-obj F h X₂ = refl
+    lift_comm F h = refl
+    lift_comp {X} {Z} F G h₁ h₂ = Functor.fully_faithful_cancel_right (forget 𝒞 Z) (
+    lift_iso {X} {Y} h₁ h₂ i =
+    map_id 𝒞 X =
+    map_pullback_adj {X} {Y} f =
+    mk_arrow_iso {X} f =
+    mk_arrow_iso-hom-hom_left f = refl
+    mk_arrow_iso-inv-hom_left f = refl
+    mod _ {A B : C} (e : A ≅⟨ 𝒞 ⟩ B) where
+    mod _ {X : C} (f : Over 𝒞 X) {Z : C} (e : f.left ⟶⟨ 𝒞 ⟩ Z) ⦃see : StrongEpi e⦄ (m : Z ⟶⟨ 𝒞 ⟩ X)
+    mod _ {X : C} {f g : MonoOver 𝒞 X} (h : f.obj.left ≅⟨ 𝒞 ⟩ g.obj.left)
+    mod _ {X Y : C} (p : X ⟶⟨ 𝒞 ⟩ Y) (f : MonoOver 𝒞 X) {Z : C} (e : f.obj.left ⟶⟨ 𝒞 ⟩ Z)
+    mod _ {X Y : C} where
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} where
+    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} where
+    mod _ {μ ν} (X : C) {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (e : 𝒞 ≌ 𝒟) where
+    mod _ {μ ν} ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃semfC : HasStrongEpiMonoFactorizations 𝒞⦄
+    mono f = dec (ObjectProperty.FullSubcategory.property f)
+    Mono-encodes, Monoᵖ, ObjectProperty-FullSubcategory-category,
+    mono_hom_obj_over_forget = search mono
+    MonoOver.exists_obj_iso-hom-hom_left, MonoOver.iso_mk-inv, MonoOver.iso_mk-hom,
+    MonoOver.exists_obj_iso-inv-hom_left,
+    MonoOver.factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left,
+    MonoOver.factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left_assoc)
+    MonoOver.image_obj_iso-hom-hom_left, MonoOver.mk_arrow_iso-inv-hom_left,
+    MonoOver.mono_hom_obj_over_forget)
+    ObjectProperty-FullSubcategory-coded, ObjectProperty-faithful_ι, ObjectProperty-full_ι,
+    out_eq, recode, refl, sym, unbox, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
+    Over, Over-category, Over-forget_reflects_iso, Overᶜ
+    pub factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left :
+    pub factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left_assoc :
+    pub from mathlib.CategoryTheory.Adjunction.Basic.Functor.IsRightAdjoint use intro
+    pub from mathlib.CategoryTheory.Comma.Over.Basic.Over.Hom use left
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk, of_iso
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use id
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use desc, hom_ext, ι
+    pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory use
+    pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.IsClosedUnderLimitsOfShape use
+    pub image-fac : ⦃imaC : HasImages 𝒞⦄ {X : C} {f g : Over 𝒞 X} (k : f ⟶⟨ Overᶜ 𝒞 X ⟩ g)
+    pub image-map {κ} :
+    pub image-map_w : ⦃imaC : HasImages 𝒞⦄ {X : C} {f g : Over 𝒞 X} (k : f ⟶⟨ Overᶜ 𝒞 X ⟩ g)
+    pub image-obj {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄ {X : C} (f : Over 𝒞 X)
+    pub image_mono_over-arrow :
+    pub is_iso_left_hom : {X : C} {A B : MonoOver 𝒞 X} (f : A ⟶⟨ MonoOverᶜ 𝒞 X ⟩ B) ⦃isof : IsIso f⦄
+    pub IsIso-iff_IsIso-hom_left : {X : C} {A B : MonoOver 𝒞 X} (f : A ⟶⟨ MonoOverᶜ 𝒞 X ⟩ B)
+    pub lift-map-hom :
+    pub lift-obj-arrow {μ ν} :
+    pub lift-obj-obj :
+    pub lift_comm :
+    pub mk_arrow_iso-hom-hom_left :
+    pub mk_arrow_iso-inv-hom_left :
+    pub mono : {X : C} (f : MonoOver 𝒞 X) → Mono (arrow f)
+    pub mono_hom_obj_over_forget : {X : C} {f : MonoOver 𝒞 X} → Mono ((forget 𝒞 X).obj f).hom
+    pub pullback-has_pullbacks_along :
+    pub pullback-obj-Mono : ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    pub strong_epi_mono_factorization_sigma_desc-has_coproduct {μ ν} :
+    pub w : {X : C} {f g : MonoOver 𝒞 X} (k : f ⟶⟨ MonoOverᶜ 𝒞 X ⟩ g)
+    pub w_assoc : {X : C} {f g : MonoOver 𝒞 X} (k : f ⟶⟨ MonoOverᶜ 𝒞 X ⟩ g) {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
+    pullback {Y} f =
+    pullback, pullback-condition, pullback-fst, pullback-snd
+    pullback-has_pullbacks_along f =
+    pullback-obj-Mono {Y} f g =
+    pullback_comp {X} {Y} {Z} f g =
+    pullback_id 𝒞 {X} =
+    pullback_map_self f = Iso.symm (
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, Quiver-IsThin-encodes,
+    reflective as MonoOver-reflective, faithful_exists as MonoOver-faithful_exists,
+    reflective ⦃𝒞⦄ {X} = record {
+    reflects_isomorphisms_comp, reflects_isomorphisms_of_full_and_faithful
+    slice {A} {f} h₁ h₂ = record {
+    strong_epi_mono_factorization_sigma_desc-has_coproduct ⦃copC⦄ {J} F = recode (
+    StrongEpi, StrongMono-mono, strong_mono_of_is_iso
+    StrongEpiMonoFactorization, StrongEpiMonoFactorization-coded, factor_thru_image,
+    unfoldable pub exists_comp :
+    unfoldable pub exists_iso_map : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → exists f ≅ᶠ map f
+    unfoldable pub exists_pullback_adj :
+    unfoldable pub forget_image {κ} : (𝒞 : Category {ℓ, κ} C) {X : C} ⦃imaC : HasImages 𝒞⦄
+    unfoldable pub fully_faithful_forget {κ} :
+    unfoldable pub image_forget_adj {κ} :
+    unfoldable pub lift_comp :
+    unfoldable pub lift_iso :
+    unfoldable pub map_id {κ} :
+    unfoldable pub map_pullback_adj :
+    unfoldable pub mk_arrow_iso :
+    unfoldable pub pullback_comp :
+    unfoldable pub pullback_id {κ} : (𝒞 : Category {ℓ, κ} C) {X : C} ⦃pulC : HasPullbacks 𝒞⦄
+    unfoldable pub pullback_map_self :
+    unfoldable pub slice :
+    unfolding CategoryStruct-comp DFunLike.coe
+    unfolding CategoryStruct-id iso_mk mk_arrow_iso
+    unfolding CategoryStruct-id iso_mk mk_arrow_iso
+    unfolding ObjectProperty.limits_of_shape ◌≤ᵖ◌
+    w k = Over.w (⇓ k).hom
+    w_assoc k h = rw Category.assoc at (Reassoc.eq-whisker' (w k) h)
+    WalkingPair-coded, as_iso, cancel_Mono, cancel_Monoᵖ, colimit-ι-desc, colimit-ι-desc_assoc,
+    WithTerminal, WithTerminal-category, WithTerminal-coded
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X : C) → Category {ℓ ⊔ κ, κ} (MonoOver 𝒞 X)
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X : C) → Type (ℓ ⊔ κ)
+    }
+    }
+    }))
+    ◌≅⟨◌⟩◌, ◌≌◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+  -- `lift` preserves the identity functor.
+  -- The object property in `Over X` of the structure morphism being a monomorphism.
+  abbrev pub is_mono {ℓ κ} :
+  is_mono 𝒞 X = let instance i𝒞 = 𝒞 in λ f. Monoᵖ f.hom
+  lift_id 𝒞 {X} =
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄ where
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+  pub from mathlib.Base.Primitives.Classical use choice
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use comp, mk_of_hom_equiv
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsRightAdjoint
+  pub from mathlib.CategoryTheory.Adjunction.FullyFaithful.Adjunction use
+  pub from mathlib.CategoryTheory.Adjunction.Restrict.Adjunction use restrict_fully_faithful
+  pub from mathlib.CategoryTheory.Comma.Over.Basic.Over use
+  pub from mathlib.CategoryTheory.Comma.Over.Pullback.Over use
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use comp, map-comp
+  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use map_mono
+  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
+  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
+  pub from mathlib.CategoryTheory.Iso.Iso use
+  pub from mathlib.CategoryTheory.Limits.Shapes.Images use image-fac
+  pub from mathlib.CategoryTheory.Limits.Shapes.Images.Limits use image
+  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use pullback
+  pub from mathlib.CategoryTheory.NatIso.Iso use app, hom-inv-id-app, hom-inv-id-app_assoc
+  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
+  pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
+  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left
+  pub mod Full where
+  pub mod FullSubcategory where
+  pub mod FullyFaithful where
+  pub mod Hom where
+  pub mod IsClosedUnderLimitsOfShape where
+  pub mod IsRightAdjoint where
+  pub mod Sigma where
+  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
+  unfoldable pub lift_id {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {X : C}
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   has images
+--   when C has pullbacks
+--   Y
+-- # Monomorphisms over a fixed object
+-- ## Notes
+-- * the functor exists along f : X ⟶ Y, from monomorphisms over X to monomorphisms over Y, when C
+-- * the functor map along a monomorphism f : X ⟶ Y, from monomorphisms over X to monomorphisms over
+-- * the functor of pullback along f : X ⟶ Y, from monomorphisms over Y to monomorphisms over X,
+-- `Subobject X` will be defined as the skeletalization of `MonoOver X`.
+-- and prove their basic properties and relationships.
+-- and was ported to mathlib by Kim Morrison.
+-- As preparation for defining `Subobject X`, we set up the theory for `MonoOver X`, the objects f
+-- Authors: Bhavik Mehta, Kim Morrison
+-- Copyright (c) 2020 Bhavik Mehta. All rights reserved.
+-- Here `MonoOver 𝒞 X` is a thin category (a pair of objects has at most one morphism between them),
+-- Later we define `Subobject X` as the quotient of this by isomorphisms.
+-- Modified by Anthropic, 2026-12-13
+-- of `Over X` such that f.hom is a monomorphism.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- so we can think of it as a preorder. However as it is not skeletal, it is not a partial order.
+-- The category of monomorphisms into `X` as a full subcategory of the over category.
+-- This development originally appeared in Bhavik Mehta's "Topos theory for Lean" repository,
+-- This isn't skeletal, so it's not a partial order.
+-- We provide
+-- ── rulesets
+abbrev pub MonoOver {ℓ κ} :
+abbrev pub MonoOverᶜ {ℓ κ} :
 from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
 from mathlib.CategoryTheory.Adjunction.Basic use Functor-is_right_adjoint_of_is_equivalence, ◌⊣◌
 from mathlib.CategoryTheory.Adjunction.Mates use conjugate-Iso-Equiv
 from mathlib.CategoryTheory.Adjunction.Reflective use Reflective
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Category.Basic.Mono
-from mathlib.CategoryTheory.CommSq use CommSq, CommSq-LiftStruct-coded
-use mathlib.CategoryTheory.CommSq.CommSq
 from mathlib.CategoryTheory.Comma.Over.Basic use
-    Over, Over-category, Over-forget_reflects_iso, Overᶜ
-use mathlib.CategoryTheory.Discrete.Basic.Discrete
+from mathlib.CategoryTheory.CommSq use CommSq, CommSq-LiftStruct-coded
 from mathlib.CategoryTheory.EqToHom use eq_to_iso
-use mathlib.CategoryTheory.Equivalence.Equivalence
 from mathlib.CategoryTheory.Functor.EpiMono use Functor-preserves_monomorphisms_of_is_right_adjoint
 from mathlib.CategoryTheory.Functor.ReflectsIso.Basic use
-    reflects_isomorphisms_comp, reflects_isomorphisms_of_full_and_faithful
+from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
+from mathlib.CategoryTheory.Limits.Shapes.Images use
+from mathlib.CategoryTheory.Limits.Shapes.Products use
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback
+from mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono use pullback-snd_of_mono
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use
+from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
+from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
+from mathlib.CategoryTheory.WithTerminal.Basic use
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
+mod Adjunction where
+mod Classical where
+mod Functor where
+mod Iso where
+mod Limits where
+mod Nonempty where
+mod ObjectProperty where
+mod Root where
+MonoOver 𝒞 X = ObjectProperty.FullSubcategory (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X)
+MonoOverᶜ 𝒞 X = FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X)
+pub from MonoOver use
+pub mod MonoOver where
+pub mod Over where
+pub mod Over where
+pub ruleset simps = (MonoOver.image_obj_iso-inv-hom_left, MonoOver.mk_arrow_iso-hom-hom_left,
+pub ruleset unmarked = (MonoOver.mono, MonoOver.mono_obj_hom, MonoOver.is_iso_left_hom,
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Category.Basic.Mono
+use mathlib.CategoryTheory.CommSq.CommSq
+use mathlib.CategoryTheory.Discrete.Basic.Discrete
+use mathlib.CategoryTheory.Equivalence.Equivalence
 use mathlib.CategoryTheory.Functor.ReflectsIso.Basic.IsIso
 use mathlib.CategoryTheory.InducedCategory.InducedCategory
 use mathlib.CategoryTheory.LiftingProperties.Basic.HasLiftingProperty
@@ -55,1188 +1226,17 @@ use mathlib.CategoryTheory.Limits.HasLimits.HasColimitsOfSize
 use mathlib.CategoryTheory.Limits.HasLimits.HasLimitsOfShape
 use mathlib.CategoryTheory.Limits.HasLimits.HasLimitsOfSize
 use mathlib.CategoryTheory.Limits.IsLimit.IsLimit
-from mathlib.CategoryTheory.Limits.Shapes.FiniteLimits use
-    HasFiniteLimits, has_limits_of_shape_of_has_finite_limits
 use mathlib.CategoryTheory.Limits.Shapes.FiniteLimits.HasFiniteLimits
-from mathlib.CategoryTheory.Limits.Shapes.Images use
-    HasImage, HasImages, HasImages-has_image, HasStrongEpiMonoFactorizations,
-    StrongEpiMonoFactorization, StrongEpiMonoFactorization-coded, factor_thru_image,
-    has_images_of_has_strong_epi_mono_factorizations, image-fac, image-fac_lift,
-    image-iso_strong_epi_mono, image-iso_strong_epi_mono-inv-comp-Mono, image-lift, image-lift_fac,
-    image-ι, image_mono_iso_source, image_mono_iso_source-hom_self, mono_has_image, mono_image_ι
 use mathlib.CategoryTheory.Limits.Shapes.Images.HasStrongEpiMonoFactorizations
 use mathlib.CategoryTheory.Limits.Shapes.Images.MonoFactorization
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    HasCoproduct, HasCoproduct-encodes, HasCoproducts
 use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Cospan use cospan
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use
-    HasPullback-encodes, HasPullback-of, HasPullbacks, HasPullbacksAlong, HasPullbacksAlong-encodes,
-    pullback, pullback-condition, pullback-fst, pullback-snd
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs use IsPullback
 use mathlib.CategoryTheory.Limits.Shapes.Pullback.IsPullback.Defs.IsPullback
-from mathlib.CategoryTheory.Limits.Shapes.Pullback.Mono use pullback-snd_of_mono
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use
-    StrongEpi, StrongMono-mono, strong_mono_of_is_iso
-from mathlib.CategoryTheory.Limits.Shapes.WidePullbacks use WidePullbackShape-category
 use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.CategoryTheory.ObjectProperty.Basic use ObjectProperty
 use mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory
-from mathlib.CategoryTheory.WithTerminal.Basic use
-    WithTerminal, WithTerminal-category, WithTerminal-coded
 use mathlib.CategoryTheory.WithTerminal.Cone.WithTerminal
 use mathlib.Combinatorics.Quiver.Basic.Quiver
 use mathlib.Core.Core.Subsingleton
 use mathlib.Core.Data.Function.Surjective
-from mathlib.Instances.Parts.Base use basics
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Prelude.Base use
-    Coded, El-prop, ap, ap_proof, dec, enc, in_all, in_all₃, in_eq, in_refl, law, nonempty_elim,
-    out_eq, recode, refl, sym, unbox, ⇑, ⇓, ◌↔◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩
-from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, Subsingleton, Subsingleton-encodes, Subsingleton-mere
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Cocone,
-    Comma-coded, Discrete, Discrete-coded, FullSubcategoryᶜ, Functor-category, Functor-coded,
-    HasColimit-encodes, HasColimitsOfShape, HasColimitsOfShape-encodes, HasColimitsOfSize, HasLimit,
-    HasLimit-encodes, HasLimitsOfShape, HasLimitsOfSize, IsColimit, IsIso, Iso-coded, Mono,
-    Mono-encodes, Monoᵖ, ObjectProperty-FullSubcategory-category,
-    ObjectProperty-FullSubcategory-coded, ObjectProperty-faithful_ι, ObjectProperty-full_ι,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, Quiver-IsThin-encodes,
-    WalkingPair-coded, as_iso, cancel_Mono, cancel_Monoᵖ, colimit-ι-desc, colimit-ι-desc_assoc,
-    discrete_category, has_colimit_of_has_colimits_of_shape, has_limit_of_has_limits_of_shape,
-    has_limits_of_shape_of_has_limits_of_size, mono_comp, mono_id, 𝟭, ⌜◌⌝ₛ, ◌$₁◌, ◌ˢᵗ, ◌ᵠ, ◌≅ᶠ◌,
-    ◌≅⟨◌⟩◌, ◌≌◌, ◌≪≫◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
 use std.Logic.Iff
-mod Adjunction where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use comp, mk_of_hom_equiv
-  pub from mathlib.CategoryTheory.Adjunction.FullyFaithful.Adjunction use
-      counit_is_iso_of_r_fully_faithful, unit_is_iso_of_l_fully_faithful
-  pub from mathlib.CategoryTheory.Adjunction.Restrict.Adjunction use restrict_fully_faithful
-mod Classical where
-  pub from mathlib.Base.Primitives.Classical use choice
-
-mod Functor where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsRightAdjoint
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use comp, map-comp
-  pub from mathlib.CategoryTheory.Functor.EpiMono.Functor use map_mono
-  pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
-      Faithful, Full, FullyFaithful, faithful, fully_faithful_cancel_right, preimage, preimage_iso
-  pub from mathlib.CategoryTheory.Iso.Functor use map_is_iso
-  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left
-
-  pub mod Full where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk, of_iso
-
-  pub mod FullyFaithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.FullyFaithful use id
-
-  pub mod IsRightAdjoint where
-    pub from mathlib.CategoryTheory.Adjunction.Basic.Functor.IsRightAdjoint use intro
-
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use
-      hom-inv-id, inv-comp-eq, inv-comp-eqᵖ, inv-hom-id, is_iso_hom, is_iso_inv, refl, symm
-  pub from mathlib.CategoryTheory.NatIso.Iso use app, hom-inv-id-app, hom-inv-id-app_assoc
-
-mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Images.Limits use image
-
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use desc, hom_ext, ι
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod ObjectProperty where
-  pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty use
-      FullSubcategory, faithful_ι, full_ι, fully_faithful_ι, lift, ι
-  pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
-      IsClosedUnderLimitsOfShape
-  unfoldable pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty use
-      limits_of_shape
-
-  pub mod FullSubcategory where
-    pub from mathlib.CategoryTheory.ObjectProperty.FullSubcategory.ObjectProperty.FullSubcategory use
-        coded, property
-
-  pub mod IsClosedUnderLimitsOfShape where
-    pub from mathlib.CategoryTheory.ObjectProperty.LimitsOfShape.ObjectProperty.IsClosedUnderLimitsOfShape use
-        mk
-
-pub mod Over where
-  pub from mathlib.CategoryTheory.Comma.Over.Basic.Over use
-      OverMorphism-ext, forget, hom, hom_mk, iso_mk, iterated_slice_equiv, map, map_comp, map_id,
-      mk, post, w
-  pub from mathlib.CategoryTheory.Comma.Over.Pullback.Over use
-      map_pullback_adj, pullback, pullback_comp, pullback_id
-
-  pub mod Hom where
-    pub from mathlib.CategoryTheory.Comma.Over.Basic.Over.Hom use left
-
-mod Root where
-  pub from mathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback use pullback
-  pub from mathlib.CategoryTheory.Limits.Shapes.Images use image-fac
-
-pub mod Over where
-  -- The object property in `Over X` of the structure morphism being a monomorphism.
-  abbrev pub is_mono {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X : C) → ObjectProperty ((Overᶜ 𝒞 X) ˢᵗ)
-  is_mono 𝒞 X = let instance i𝒞 = 𝒞 in λ f. Monoᵖ f.hom
-
--- The category of monomorphisms into `X` as a full subcategory of the over category.
--- This isn't skeletal, so it's not a partial order.
---
--- Later we define `Subobject X` as the quotient of this by isomorphisms.
-abbrev pub MonoOver {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X : C) → Type (ℓ ⊔ κ)
-MonoOver 𝒞 X = ObjectProperty.FullSubcategory (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X)
-
-abbrev pub MonoOverᶜ {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) (X : C) → Category {ℓ ⊔ κ, κ} (MonoOver 𝒞 X)
-MonoOverᶜ 𝒞 X = FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X)
-
-pub mod MonoOver where
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    abbrev pub coded {κ} : {𝒞 : Category {ℓ, κ} C} {X : C} → Coded (MonoOver 𝒞 X)
-    coded = ObjectProperty.FullSubcategory.coded
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} where
-      pub mono_obj_hom : (S : MonoOver 𝒞 X) → Mono S.obj.hom
-      mono_obj_hom S = dec (ObjectProperty.FullSubcategory.property S)
-
-      -- Construct a `MonoOver X`.
-      abbrev pub mk : {A : C} (f : A ⟶⟨ 𝒞 ⟩ X) ⦃hf : Mono f⦄ → MonoOver 𝒞 X
-      mk f ⦃hf⦄ = record { obj = Over.mk f; property' = enc hf }
-
-      pub mk-obj : {A : C} (f : A ⟶⟨ 𝒞 ⟩ X) ⦃hf : Mono f⦄ → (mk f).obj ≡ Over.mk f
-      mk-obj f = refl
-
-    -- The inclusion from monomorphisms over X to morphisms over X.
-    abbrev pub forget {κ} : (𝒞 : Category {ℓ, κ} C) (X : C) → MonoOverᶜ 𝒞 X ⥤ Overᶜ 𝒞 X
-    forget 𝒞 X = ObjectProperty.ι (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X)
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ {X : C} where
-      pub forget-obj_left : {f : MonoOver 𝒞 X} → ((forget 𝒞 X).obj f).left ≡ f.obj.left
-      forget-obj_left = refl
-
-      pub mk-coe : {A : C} (f : A ⟶⟨ 𝒞 ⟩ X) ⦃monof : Mono f⦄ → (mk f).obj.left ≡ A
-      mk-coe f = refl
-
-      -- The underlying arrow of a monomorphism over X.
-      abbrev pub arrow : (f : MonoOver 𝒞 X) → f.obj.left ⟶⟨ 𝒞 ⟩ X
-      arrow f = Over.hom f.obj
-
-      pub mk-arrow : {A : C} (f : A ⟶⟨ 𝒞 ⟩ X) ⦃monof : Mono f⦄ → arrow (mk f) ≡ f
-      mk-arrow f = refl
-
-      pub forget-obj-hom : {f : MonoOver 𝒞 X} → ((forget 𝒞 X).obj f).hom ≡ arrow f
-      forget-obj-hom = refl
-
-    -- The forget functor `MonoOver X ⥤ Over X` is fully faithful.
-    unfoldable pub fully_faithful_forget {κ} :
-        (𝒞 : Category {ℓ, κ} C) (X : C) → Functor.FullyFaithful (forget 𝒞 X)
-    fully_faithful_forget 𝒞 X = ObjectProperty.fully_faithful_ι (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X)
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub mono : {X : C} (f : MonoOver 𝒞 X) → Mono (arrow f)
-    mono f = dec (ObjectProperty.FullSubcategory.property f)
-
-    pub mono_hom_obj_over_forget : {X : C} {f : MonoOver 𝒞 X} → Mono ((forget 𝒞 X).obj f).hom
-    mono_hom_obj_over_forget = search mono
-
-    -- The category of monomorphisms over X is a thin category,
-    -- which makes defining its skeleton easy.
-    instance pub is_thin : {X : C} → Quiver.IsThin ((MonoOverᶜ 𝒞 X) ᵠ)
-    is_thin {X} = dec (
-        in_all₂ λ f g.
-          enc {P = Subsingleton (f ⟶⟨ FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) ⟩ g)} (
-            Subsingleton.intro λ a b. in_eq (InducedCategory.hom_ext' (Over.OverMorphism-ext (
-                (cancel_Mono (arrow g) ⦃monof = mono g⦄).0
-                  (Over.w (⇓ a).hom ∙ sym (Over.w (⇓ b).hom)))))))
-
-    pub w : {X : C} {f g : MonoOver 𝒞 X} (k : f ⟶⟨ MonoOverᶜ 𝒞 X ⟩ g)
-        → Over.Hom.left (⇓ k).hom ≫ arrow g ≡ arrow f
-    w k = Over.w (⇓ k).hom
-
-    pub w_assoc : {X : C} {f g : MonoOver 𝒞 X} (k : f ⟶⟨ MonoOverᶜ 𝒞 X ⟩ g) {Z : C} (h : X ⟶⟨ 𝒞 ⟩ Z)
-        → Over.Hom.left (⇓ k).hom ≫ arrow g ≫ h ≡ arrow f ≫ h
-    w_assoc k h = rw Category.assoc at (Reassoc.eq-whisker' (w k) h)
-
-    -- Convenience constructor for a morphism in monomorphisms over `X`.
-    abbrev pub hom_mk :
-        {X : C} {f g : MonoOver 𝒞 X} (h : f.obj.left ⟶⟨ 𝒞 ⟩ g.obj.left) (w : h ≫ arrow g ≐ arrow f)
-        → f ⟶⟨ MonoOverᶜ 𝒞 X ⟩ g
-    hom_mk {X} h w = InducedCategory.hom_mk' {D = Over 𝒞 X} {F = λ a. a.obj} (Over.hom_mk h w)
-
-    mod _ {X : C} {f g : MonoOver 𝒞 X} (h : f.obj.left ≅⟨ 𝒞 ⟩ g.obj.left)
-        (w : h.hom ≫ arrow g ≐ arrow f) where
-      pub iso_mk-inv_w : h.inv ≫ arrow f ≐ arrow g
-      iso_mk-inv_w = in_eq ((Iso.inv-comp-eq h).1 (rw (out_eq w)))
-
-      -- Convenience constructor for an isomorphism in monomorphisms over `X`.
-      unfoldable pub iso_mk : f ≅⟨ MonoOverᶜ 𝒞 X ⟩ g
-      iso_mk = record {
-        hom = hom_mk h.hom w;
-        inv = hom_mk h.inv iso_mk-inv_w;
-        hom_inv_id' = in_eq (
-            Subsingleton.elim ⦃h = dec (is_thin.out ⬝ f ⬝ f)⦄
-              (hom_mk h.hom w ≫ hom_mk h.inv iso_mk-inv_w)
-              (𝟙⟨ FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) ⟩ f));
-        inv_hom_id' = in_eq (
-            Subsingleton.elim ⦃h = dec (is_thin.out ⬝ g ⬝ g)⦄
-              (hom_mk h.inv iso_mk-inv_w ≫ hom_mk h.hom w)
-              (𝟙⟨ FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) ⟩ g));
-      }
-
-      pub iso_mk-inv :
-          (iso_mk).inv ≡ hom_mk {X = X} h.inv unfold law in rw (Iso.inv-comp-eqᵖ, out_eq w) in_refl
-      unfolding iso_mk
-      iso_mk-inv = refl
-
-      pub iso_mk-hom : iso_mk.hom ≡ hom_mk h.hom w
-      unfolding iso_mk
-      iso_mk-hom = refl
-
-    -- If `f : MonoOver 𝒞 X`, then `mk (arrow f)` is of course just `f`, and we
-    -- package this as an isomorphism.
-    unfoldable pub mk_arrow_iso :
-        {X : C} (f : MonoOver 𝒞 X) → mk (arrow f) ⦃hf = mono f⦄ ≅⟨ MonoOverᶜ 𝒞 X ⟩ f
-    mk_arrow_iso {X} f =
-        let instance if' = mono {X = X} f in
-        iso_mk (Iso.refl 𝒞 (mk (arrow f)).obj.left) (in_eq (simp Category.id-comp))
-
-    pub mk_arrow_iso-hom-hom_left :
-        {X : C} (f : MonoOver 𝒞 X) → (⇓ (⇓ (mk_arrow_iso f).hom).hom).left ≡ 𝟙⟨ 𝒞 ⟩ f.obj.left
-    unfolding CategoryStruct-id iso_mk mk_arrow_iso
-    mk_arrow_iso-hom-hom_left f = refl
-
-    pub mk_arrow_iso-inv-hom_left :
-        {X : C} (f : MonoOver 𝒞 X) → (⇓ (⇓ (mk_arrow_iso f).inv).hom).left ≡ 𝟙⟨ 𝒞 ⟩ f.obj.left
-    unfolding CategoryStruct-id iso_mk mk_arrow_iso
-    mk_arrow_iso-inv-hom_left f = refl
-
-    pub is_iso_left_hom : {X : C} {A B : MonoOver 𝒞 X} (f : A ⟶⟨ MonoOverᶜ 𝒞 X ⟩ B) ⦃isof : IsIso f⦄
-        → IsIso (Over.Hom.left (⇓ f).hom)
-    is_iso_left_hom {X} f = Functor.map_is_iso (Functor.comp (forget 𝒞 X) (Over.forget 𝒞 X)) f
-
-    pub IsIso-iff_IsIso-hom_left : {X : C} {A B : MonoOver 𝒞 X} (f : A ⟶⟨ MonoOverᶜ 𝒞 X ⟩ B)
-        → IsIso f ↔ IsIso (Over.Hom.left (⇓ f).hom)
-    IsIso-iff_IsIso-hom_left {X} f = Iff.symm (
-        IsIso.iff_of_reflects_iso f (forget 𝒞 X ⋙ Over.forget 𝒞 X)
-          ⦃riF = reflects_isomorphisms_comp (forget 𝒞 X) (Over.forget 𝒞 X)⦄)
-
-    -- Lift a functor between over categories to a functor between `MonoOver` categories,
-    -- given suitable evidence that morphisms are taken to monomorphisms.
-    abbrev pub lift {μ ν} :
-        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {X : C} {Y : D}
-        (F : Overᶜ 𝒟 Y ⥤ Overᶜ 𝒞 X) (h : (f : MonoOver 𝒟 Y) → Mono (F.obj ((forget 𝒟 Y).obj f)).hom)
-        → MonoOverᶜ 𝒟 Y ⥤ MonoOverᶜ 𝒞 X
-    lift ⦃𝒟⦄ {X} {Y} F h = ObjectProperty.lift (Over.is_mono 𝒞 X) (forget 𝒟 Y ⋙ F) (recode h)
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ where
-    pub lift-map-hom :
-        {X₁ : C} {Y₁ : D} (F : Overᶜ 𝒟 Y₁ ⥤ Overᶜ 𝒞 X₁)
-        (h : (f : MonoOver 𝒟 Y₁) → Mono (F.obj ((forget 𝒟 Y₁).obj f)).hom) {X₂ Y₂ : MonoOver 𝒟 Y₁}
-        (f : X₂ ⟶⟨ MonoOverᶜ 𝒟 Y₁ ⟩ Y₂)
-        → (⇓ (lift F h $₁ f)).hom ≡ F $₁ (⇓ f).hom
-    lift-map-hom F h f = refl
-
-    pub lift-obj-obj :
-        {X₁ : C} {Y : D} (F : Overᶜ 𝒟 Y ⥤ Overᶜ 𝒞 X₁)
-        (h : (f : MonoOver 𝒟 Y) → Mono (F.obj ((forget 𝒟 Y).obj f)).hom) (X₂ : MonoOver 𝒟 Y)
-        → ((lift F h).obj X₂).obj ≡ F.obj X₂.obj
-    lift-obj-obj F h X₂ = refl
-
-    -- Isomorphic functors `Over Y ⥤ Over X` lift to isomorphic functors `MonoOver Y ⥤ MonoOver X`.
-    unfoldable pub lift_iso :
-        {X : C} {Y : D} {F₁ F₂ : Overᶜ 𝒟 Y ⥤ Overᶜ 𝒞 X}
-        (h₁ : (f : MonoOver 𝒟 Y) → Mono (F₁.obj ((forget 𝒟 Y).obj f)).hom)
-        (h₂ : (f : MonoOver 𝒟 Y) → Mono (F₂.obj ((forget 𝒟 Y).obj f)).hom) (i : F₁ ≅ᶠ F₂)
-        → lift F₁ h₁ ≅ᶠ lift F₂ h₂
-    lift_iso {X} {Y} h₁ h₂ i =
-        Functor.fully_faithful_cancel_right (forget 𝒞 X) (Functor.iso_whisker_left (forget 𝒟 Y) i)
-
-    -- `lift` commutes with composition of functors.
-    unfoldable pub lift_comp :
-        {X Z : C} {Y : D} (F : Overᶜ 𝒞 X ⥤ Overᶜ 𝒟 Y) (G : Overᶜ 𝒟 Y ⥤ Overᶜ 𝒞 Z)
-        (h₁ : (f : MonoOver 𝒞 X) → Mono (F.obj ((forget 𝒞 X).obj f)).hom)
-        (h₂ : (f : MonoOver 𝒟 Y) → Mono (G.obj ((forget 𝒟 Y).obj f)).hom)
-        → lift F h₁ ⋙ lift G h₂
-          ≅ᶠ lift (F ⋙ G) λ f. h₂ (FullSubcategory.mk (F.obj ((forget 𝒞 X).obj f)) (enc (h₁ f)))
-    lift_comp {X} {Z} F G h₁ h₂ = Functor.fully_faithful_cancel_right (forget 𝒞 Z) (
-        Iso.refl (FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) ⥤ᶜ Overᶜ 𝒞 Z)
-          ((lift F h₁ ⋙ lift G h₂) ⋙ forget 𝒞 Z))
-
-  -- `lift` preserves the identity functor.
-  unfoldable pub lift_id {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) {X : C}
-      → let instance i𝒞 = 𝒞 in lift (𝟭 (Overᶜ 𝒞 X)) (λ f. dec f.property') ≅ᶠ 𝟭 (MonoOverᶜ 𝒞 X)
-  lift_id 𝒞 {X} =
-      let instance i𝒞 = 𝒞 in
-      Functor.fully_faithful_cancel_right (forget 𝒞 X) (
-        Iso.refl (FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) ⥤ᶜ Overᶜ 𝒞 X)
-          (lift (𝟭 (Overᶜ 𝒞 X)) (λ f. dec f.property') ⋙ forget 𝒞 X))
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub lift_comm :
-        {X Y : C} (F : Overᶜ 𝒞 Y ⥤ Overᶜ 𝒞 X)
-        (h : (f : MonoOver 𝒞 Y) → Mono (F.obj ((forget 𝒞 Y).obj f)).hom)
-        → lift F h ⋙ forget 𝒞 X ≡ forget 𝒞 Y ⋙ F
-    lift_comm F h = refl
-
-    pub lift-obj-arrow {μ ν} :
-        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {X : C} {Y : D}
-        (F : Overᶜ 𝒟 Y ⥤ Overᶜ 𝒞 X) (h : (f : MonoOver 𝒟 Y) → Mono (F.obj ((forget 𝒟 Y).obj f)).hom)
-        (f : MonoOver 𝒟 Y)
-        → arrow ((lift F h).obj f) ≡ Over.hom (F.obj ((forget 𝒟 Y).obj f))
-    lift-obj-arrow F h f = refl
-
-    -- Monomorphisms over an object `f : Over A` in an over category
-    -- are equivalent to monomorphisms over the source of `f`.
-    unfoldable pub slice :
-        {A : C} {f : Over 𝒞 A}
-        (h₁ : (g : MonoOver (Overᶜ 𝒞 A) f)
-          → Mono ((Over.iterated_slice_equiv f).functor.obj ((forget (Overᶜ 𝒞 A) f).obj g)).hom)
-        (h₂ : (g : MonoOver 𝒞 f.left)
-          → Mono ((Over.iterated_slice_equiv f).inverse.obj ((forget 𝒞 f.left).obj g)).hom)
-        → MonoOverᶜ (Overᶜ 𝒞 A) f ≌ MonoOverᶜ 𝒞 f.left
-    slice {A} {f} h₁ h₂ = record {
-      functor = lift (Over.iterated_slice_equiv f).functor h₁;
-      inverse = lift (Over.iterated_slice_equiv f).inverse h₂;
-      unit_iso =
-          Iso.symm (lift_id (Overᶜ 𝒞 A))
-          ≪≫ lift_iso (λ f. dec f.property')
-              (λ f'. h₂ (record {
-                obj = (Over.iterated_slice_equiv f).functor.obj ((forget (Overᶜ 𝒞 A) f).obj f');
-                property' = enc (h₁ f');
-              }))
-              (Over.iterated_slice_equiv f).unit_iso
-          ≪≫ Iso.symm (
-              lift_comp (Over.iterated_slice_equiv f).functor (Over.iterated_slice_equiv f).inverse
-                h₁ h₂);
-      counit_iso =
-          lift_comp (Over.iterated_slice_equiv f).inverse (Over.iterated_slice_equiv f).functor h₂
-            h₁
-          ≪≫ lift_iso
-              (λ f'. h₁ (record {
-                obj = (Over.iterated_slice_equiv f).inverse.obj ((forget 𝒞 f.left).obj f');
-                property' = enc (h₂ f');
-              }))
-              (λ f. dec f.property') (Over.iterated_slice_equiv f).counit_iso
-          ≪≫ lift_id 𝒞;
-      functor_unit_iso_comp' = λ X. in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ _ ⬝ _)⦄ _ _);
-    }
-
-    instance pub is_closed_under_limits_of_shape_over_is_mono {μ ν} :
-        {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (X : C)
-        → ObjectProperty.IsClosedUnderLimitsOfShape (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) 𝒥
-    unfolding ObjectProperty.limits_of_shape ◌≤ᵖ◌
-    is_closed_under_limits_of_shape_over_is_mono ⦃𝒥⦄ X =
-        ObjectProperty.IsClosedUnderLimitsOfShape.mk (
-          in_all₂ λ F x. nonempty_elim x λ v. enc (
-            Mono.mk λ _ _ _ e. in_eq (
-              IsLimit.hom_ext (Equiv.inv_fun (WithTerminal.is_limit_equiv 𝒞 𝒥) v.is_limit) (elim [
-                | WithTerminal.of j ↦
-                    (cancel_Mono (v.diag.obj j).hom ⦃monof = dec (v.prop_diag_obj' j)⦄).0
-                      (simp (Category.assoc, Over.w) e)
-                | WithTerminal.star ↦ e
-              ]))))
-
-    instance pub has_limit {μ ν} :
-        {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (X : C) (F : 𝒥 ⥤ MonoOverᶜ 𝒞 X)
-        ⦃limitFX : HasLimit (F ⋙ ObjectProperty.ι (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X))⦄
-        → HasLimit F
-    has_limit X F = HasLimit.of_closed_under_limits _ _ _
-
-    instance pub has_limits_of_shape {μ ν} :
-        {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ (X : C)
-        ⦃losJX : HasLimitsOfShape 𝒥 (Overᶜ 𝒞 X)⦄
-        → HasLimitsOfShape 𝒥 (MonoOverᶜ 𝒞 X)
-    has_limits_of_shape X = HasLimitsOfShape.mk (dec (in_all λ F. enc (has_limit X F)))
-
-    instance pub has_finite_limits :
-        (X : C) ⦃flX : HasFiniteLimits (Overᶜ 𝒞 X)⦄ → HasFiniteLimits (MonoOverᶜ 𝒞 X)
-    has_finite_limits X = HasFiniteLimits.mk λ K 𝒥 fJ.
-        has_limits_of_shape ⦃cJ = K.coded⦄ ⦃𝒥 = 𝒥⦄ X
-          ⦃losJX = has_limits_of_shape_of_has_finite_limits (Over 𝒞 X) K.carrier ⦃cJ = K.coded⦄
-            ⦃𝒥 = 𝒥⦄ ⦃finJ = fJ⦄⦄
-
-    instance pub has_limits_of_size {μ ν} :
-        (X : C) ⦃losX : HasLimitsOfSize {ℓ ⊔ κ, κ, μ, ν} (Overᶜ 𝒞 X)⦄
-        → HasLimitsOfSize {ℓ ⊔ κ, κ, μ, ν} (MonoOverᶜ 𝒞 X)
-    has_limits_of_size X = HasLimitsOfSize.mk λ J i. has_limits_of_shape ⦃cJ = J.coded⦄ ⦃𝒥 = i⦄ X
-
-    pub strong_epi_mono_factorization_sigma_desc-has_coproduct {μ ν} :
-        {Y : C} ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ {J : Type μ} ⦃cJ : Coded J⦄
-        ⦃𝒥 : Category {μ, ν} J⦄ (F : 𝒥 ⥤ MonoOverᶜ 𝒞 Y)
-        → HasCoproduct 𝒞 λ (i : J). (F.obj i).obj.left
-    strong_epi_mono_factorization_sigma_desc-has_coproduct ⦃copC⦄ {J} F = recode (
-        has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ J ⟩)⦄
-          (Discrete.functor 𝒞 λ (i : J). (F.obj i).obj.left))
-
-    mod _ {μ ν} ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃semfC : HasStrongEpiMonoFactorizations 𝒞⦄
-        {J : Type μ} ⦃cJ : Coded J⦄ ⦃𝒥 : Category {μ, ν} J⦄ {Y : C} (F : 𝒥 ⥤ MonoOverᶜ 𝒞 Y) where
-      -- A helper function, providing the strong epi-mono factorization used to construct colimits.
-      unfoldable pub strong_epi_mono_factorization_sigma_desc :
-          let instance iF = strong_epi_mono_factorization_sigma_desc-has_coproduct F in
-          StrongEpiMonoFactorization (Limits.Sigma.desc λ (i : J). arrow (F.obj i))
-      strong_epi_mono_factorization_sigma_desc =
-          let instance icJ = dec {P = HasColimitsOfShape ⌜ Discrete J ⌝ₛ 𝒞} (copC.out ⬝ ⟨ J ⟩) in
-          let instance iF = recode {Q = HasCoproduct 𝒞 λ (i : J). (F.obj i).obj.left} (
-            has_colimit_of_has_colimits_of_shape
-              (Discrete.functor 𝒞 λ (i : J). (F.obj i).obj.left)) in
-          Classical.choice (HasStrongEpiMonoFactorizations.has_fac
-            (Limits.Sigma.desc {f = λ i. (F.obj i).obj.left} λ (i : J). arrow (F.obj i)))
-
-      -- If a category `C` has strong epi-mono factorization, for any `Y : C` and functor
-      -- `F : 𝒥 ⥤ MonoOver Y`, there is a cocone under F.
-      abbrev pub cocone_of_has_strong_epi_mono_factorization : Cocone F
-      cocone_of_has_strong_epi_mono_factorization =
-          let s = strong_epi_mono_factorization_sigma_desc in
-          let instance iF = s.m_mono in
-          record {
-            pt = mk s.m;
-            ι = ⇑ (record {
-              app = λ j.
-                  hom_mk
-                    (Limits.Sigma.ι 𝒞 (λ i. (F.obj i).obj.left)
-                        ⦃copf = recode (
-                          has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ J ⟩)⦄
-                            (Discrete.functor 𝒞 λ (i : J). (F.obj i).obj.left))⦄
-                        j
-                      ≫ s.e)
-                    let instance icJ =
-                        dec {P = HasColimitsOfShape ⌜ Discrete J ⌝ₛ 𝒞} (copC.out ⬝ ⟨ J ⟩) in
-                      let instance iF = recode {Q = HasCoproduct 𝒞 λ i. (F.obj i).obj.left} (
-                        has_colimit_of_has_colimits_of_shape
-                          (Discrete.functor 𝒞 λ i. (F.obj i).obj.left)) in
-                      in_eq (
-                        Category.assoc (Limits.Sigma.ι 𝒞 (λ i. (F.obj i).obj.left) j)
-                          (strong_epi_mono_factorization_sigma_desc).e
-                          (strong_epi_mono_factorization_sigma_desc).m
-                        ∙ ap (◌≫◌ (Limits.Sigma.ι 𝒞 (λ i. (F.obj i).obj.left) j)) (
-                            MonoFactorization.fac
-                              (strong_epi_mono_factorization_sigma_desc).to_mono_factorization)
-                        ∙ colimit-ι-desc (Cofan.mk Y λ i. arrow (F.obj i)) (Discrete.mk j));
-              naturality' = in_all₃ λ X Y' f.
-                  in_eq (Subsingleton.elim ⦃h = dec ((is_thin).out ⬝ F.obj X ⬝ mk s.m)⦄ _ _);
-            });
-          }
-
-      pub comm_sq_of_has_strong_epi_mono_factorization : (c : Cocone F)
-          → let instance iF = strong_epi_mono_factorization_sigma_desc-has_coproduct F in
-            CommSq
-              (Limits.Sigma.desc λ (i : J). Over.Hom.left (⇓ ((⇓ c.ι).app i)).hom)
-              strong_epi_mono_factorization_sigma_desc.e
-              (arrow c.pt)
-              strong_epi_mono_factorization_sigma_desc.m
-      comm_sq_of_has_strong_epi_mono_factorization c =
-          let instance k =
-            has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ ⟨ J ⟩)⦄
-              (Discrete.functor 𝒞 λ i. (F.obj i).obj.left) in
-          let instance h : HasCoproduct 𝒞 (λ i. (F.obj i).obj.left) = recode k in
-          CommSq.mk (in_eq (
-            Limits.Sigma.hom_ext
-              (Limits.Sigma.desc (λ i. Over.Hom.left (⇓ ((⇓ c.ι).app i)).hom) ≫ arrow c.pt)
-              (Limits.Sigma.desc λ i. arrow (F.obj i))
-              (λ _. simp (colimit-ι-desc_assoc, Cofan.mk-ι-app, Over.w, colimit-ι-desc))
-            ∙ sym (
-                MonoFactorization.fac
-                  (strong_epi_mono_factorization_sigma_desc).to_mono_factorization)))
-
-      -- A helper function, providing the lift structure used to construct colimits.
-      unfoldable pub lift_struct_of_has_strong_epi_mono_factorization :
-          (c : Cocone F) → CommSq.LiftStruct (comm_sq_of_has_strong_epi_mono_factorization c)
-      lift_struct_of_has_strong_epi_mono_factorization c =
-          let instance icJ = dec {P = HasColimitsOfShape ⌜ Discrete J ⌝ₛ 𝒞} (copC.out ⬝ ⟨ J ⟩) in
-          let instance iF = recode {Q = HasCoproduct 𝒞 λ (i : J). (F.obj i).obj.left} (
-            has_colimit_of_has_colimits_of_shape
-              (Discrete.functor 𝒞 λ (i : J). (F.obj i).obj.left)) in
-          Classical.choice
-            (HasLiftingProperty.sq-HasLift
-              ⦃lpip = (strong_epi_mono_factorization_sigma_desc).e_strong_epi.llp c.pt.obj.left Y
-                (arrow c.pt) (mono c.pt)⦄
-              (comm_sq_of_has_strong_epi_mono_factorization c)).exists_lift'
-
-      -- The cocone `cocone_of_has_strong_epi_mono_factorization F` is a colimit
-      unfoldable pub is_colimit_cocone_of_has_strong_epi_mono_factorization :
-          IsColimit cocone_of_has_strong_epi_mono_factorization
-      is_colimit_cocone_of_has_strong_epi_mono_factorization = record {
-        desc = λ c. hom_mk {X = Y} (lift_struct_of_has_strong_epi_mono_factorization c).l (
-            in_eq (CommSq.LiftStruct.fac_right
-              (lift_struct_of_has_strong_epi_mono_factorization c)));
-        fac' = λ s j.
-            in_eq
-              (Subsingleton.elim ⦃h = dec ((is_thin ⦃𝒞 = 𝒞⦄ {X = Y}).out ⬝ F.obj j ⬝ s.pt)⦄ _ _);
-        uniq' = λ s m _. in_eq (
-            Subsingleton.elim
-              ⦃h = dec (
-                (is_thin ⦃𝒞 = 𝒞⦄ {X = Y}).out
-                ⬝ (cocone_of_has_strong_epi_mono_factorization).pt
-                ⬝ s.pt)⦄
-              _ _);
-      }
-
-    instance pub has_colimits_of_size_of_has_strong_epi_mono_factorizations {μ ν} :
-        ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄ ⦃semfC : HasStrongEpiMonoFactorizations 𝒞⦄ {Y : C}
-        → HasColimitsOfSize {ℓ ⊔ κ, κ, ν, μ} (MonoOverᶜ 𝒞 Y)
-    has_colimits_of_size_of_has_strong_epi_mono_factorizations = HasColimitsOfSize.mk λ x i.
-        let instance cx = x.coded in
-        HasColimitsOfShape.mk ⦃𝒥 = i⦄ λ F. HasColimit.mk' ⦃𝒥 = i⦄ (
-          Nonempty.intro (record {
-            cocone = _;
-            is_colimit = is_colimit_cocone_of_has_strong_epi_mono_factorization ⦃𝒥 = i⦄ F;
-          }))
-
-    pub pullback-has_pullbacks_along :
-        {X Y : C} ⦃pulC : HasPullbacks 𝒞⦄ (f : X ⟶⟨ 𝒞 ⟩ Y) → HasPullbacksAlong f
-    pullback-has_pullbacks_along f =
-        dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))
-
-    pub pullback-obj-Mono : ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → let instance i = pullback-has_pullbacks_along f in
-          (g : MonoOver 𝒞 Y) → Mono ((Over.pullback f).obj ((forget 𝒞 Y).obj g)).hom
-    pullback-obj-Mono {Y} f g =
-        let this : Mono ((forget 𝒞 Y).obj g).hom = mono g in pullback-snd_of_mono ⦃monof = this⦄
-
-    -- When `C` has pullbacks, a morphism `f : X ⟶ Y` induces a functor `MonoOver Y ⥤ MonoOver X`,
-    -- by pulling back a monomorphism along `f`.
-    abbrev pub pullback :
-        ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → MonoOverᶜ 𝒞 Y ⥤ MonoOverᶜ 𝒞 X
-    pullback {Y} f =
-        lift
-          (Over.pullback f
-            ⦃paf = dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))⦄)
-          λ g.
-            let this : Mono ((forget 𝒞 Y).obj g).hom = mono g in
-            pullback-snd_of_mono {g = f} ⦃monof = this⦄
-
-    -- pullback commutes with composition (up to a natural isomorphism)
-    unfoldable pub pullback_comp :
-        ⦃pulC : HasPullbacks 𝒞⦄ {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z)
-        → pullback (f ≫ g) ≅ᶠ pullback g ⋙ pullback f
-    pullback_comp {X} {Y} {Z} f g =
-        let instance ig = pa g in
-        let instance jf = pa f in
-        lift_iso (pullback-obj-Mono (f ≫ g))
-          (λ f'. pullback-obj-Mono f (record {
-            obj = (Over.pullback g).obj ((forget 𝒞 Z).obj f');
-            property' = enc (pullback-obj-Mono g f');
-          }))
-          (Over.pullback_comp f g)
-        ≪≫ Iso.symm (
-            lift_comp (Over.pullback g) (Over.pullback f) (pullback-obj-Mono g)
-              (pullback-obj-Mono f))
-      where
-        pa : {A B : C} (h : A ⟶⟨ 𝒞 ⟩ B) → HasPullbacksAlong h
-        pa h = dec (in_all₂ λ _ k. enc (has_limit_of_has_limits_of_shape (cospan k h)))
-
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- pullback preserves the identity (up to a natural isomorphism)
-    unfoldable pub pullback_id {κ} : (𝒞 : Category {ℓ, κ} C) {X : C} ⦃pulC : HasPullbacks 𝒞⦄
-        → let instance i𝒞 = 𝒞 in pullback (𝟙⟨ 𝒞 ⟩ X) ≅ᶠ 𝟭 (MonoOverᶜ 𝒞 X)
-    pullback_id 𝒞 {X} =
-        let instance i𝒞 = 𝒞 in
-        lift_iso
-          (λ g.
-            let this : Mono ((forget 𝒞 X).obj g).hom = mono g in
-            pullback-snd_of_mono {g = 𝟙⟨ 𝒞 ⟩ X} ⦃monof = this⦄)
-          (λ f. dec f.property') (Over.pullback_id 𝒞)
-        ≪≫ lift_id 𝒞
-
-    mod _ {κ} ⦃𝒞 : Category {ℓ, κ} C⦄ where
-      pub pullback-obj_left : ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : MonoOver 𝒞 Y)
-          → ((pullback f).obj g).obj.left ≡ Root.pullback (arrow g) f
-      pullback-obj_left f g = refl
-
-      pub pullback-obj-arrow : ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : MonoOver 𝒞 Y)
-          → arrow ((pullback f).obj g) ≡ pullback-snd ((forget 𝒞 Y).obj g).hom f
-      pullback-obj-arrow f g = refl
-
-      -- Given two monomorphisms `S` and `T` over `X` and `Y` and two morphisms `f` and `f'` between
-      -- them forming the following pullback square:
-      --
-      -- ```
-      --   T.obj.left --f'---> S.obj.left
-      --        |                   |
-      -- arrow T    arrow S
-      --        |                   |
-      --        v                   v
-      --        Y -------f--------> X
-      -- ```
-      --
-      -- we get an isomorphism between `T` and the pullback of `S` along `f` through the `pullback`
-      -- functor.
-      unfoldable pub pullback_obj_iso_of_is_pullback :
-          ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : Y ⟶⟨ 𝒞 ⟩ X) (S : MonoOver 𝒞 X) (T : MonoOver 𝒞 Y)
-          (f' : T.obj.left ⟶⟨ 𝒞 ⟩ S.obj.left) (h : IsPullback f' (arrow T) (arrow S) f)
-          → (pullback f).obj S ≅⟨ MonoOverᶜ 𝒞 Y ⟩ T
-      pullback_obj_iso_of_is_pullback f S T f' h =
-          iso_mk (Iso.symm (IsPullback.iso_pullback h))
-            (in_eq (grind only (IsPullback.iso_pullback-inv-snd h, El-prop)))
-
-      -- We can map monomorphisms over `X` to monomorphisms over `Y`
-      -- by post-composition with a monomorphism `f : X ⟶ Y`.
-      abbrev pub map : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → MonoOverᶜ 𝒞 X ⥤ MonoOverᶜ 𝒞 Y
-      map f = lift (Over.map f) λ g. mono_comp (arrow g) ⦃monog = mono g⦄ f
-
-      -- `map` commutes with composition (up to a natural isomorphism).
-      unfoldable pub map_comp :
-          {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃monof : Mono f⦄ ⦃monog : Mono g⦄
-          → map (f ≫ g) ≅ᶠ map f ⋙ map g
-      map_comp {X} {Y} {Z} f g =
-          lift_iso {X = Z} {Y = X} (λ g'. mono_comp (arrow g') ⦃monog = mono g'⦄ (f ≫ g))
-            (λ f'.
-              let instance if' = mono {X = X} f' in
-              let instance if'' = mono ⦃𝒞 = 𝒞⦄ {X = Y} (record {
-                obj = (Over.map f).obj ((forget 𝒞 X).obj f');
-                property' = enc (mono_comp (arrow {X = X} f') f);
-              }) in
-              mono_comp
-                (arrow (record {
-                  obj = (Over.map f).obj ((forget 𝒞 X).obj f');
-                  property' = enc (mono_comp (arrow {X = X} f') f);
-                }))
-                g)
-            (Over.map_comp f g)
-          ≪≫ Iso.symm (
-              lift_comp {X = X} {Z = Z} {Y = Y} (Over.map f) (Over.map g)
-                (λ g. let instance ig = mono {X = X} g in mono_comp (arrow g) f)
-                λ g'. let instance ig = mono {X = Y} g' in mono_comp (arrow g') g)
-
-    -- `map` preserves the identity (up to a natural isomorphism).
-    unfoldable pub map_id {κ} :
-        (𝒞 : Category {ℓ, κ} C) (X : C) → let instance i𝒞 = 𝒞 in map (𝟙⟨ 𝒞 ⟩ X) ≅ᶠ 𝟭 (MonoOverᶜ 𝒞 X)
-    map_id 𝒞 X =
-        let instance i𝒞 = 𝒞 in
-        lift_iso (λ g. mono_comp (arrow g) ⦃monog = mono g⦄ (𝟙⟨ 𝒞 ⟩ X)) (λ f. dec f.property')
-          (Over.map_id 𝒞 X)
-        ≪≫ lift_id 𝒞
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {X Y : C} where
-      pub map-obj_left : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ (g : MonoOver 𝒞 X)
-          → ((map f).obj g).obj.left ≡ g.obj.left
-      map-obj_left f g = refl
-
-      pub map-obj-arrow :
-          (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ (g : MonoOver 𝒞 X) → arrow ((map f).obj g) ≡ arrow g ≫ f
-      map-obj-arrow f g = refl
-
-      instance pub full_map : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → Functor.Full (map f)
-      full_map f = Functor.Full.mk λ g h. Surjective.fold λ e.
-          ∣ (hom_mk (Over.Hom.left (⇓ e).hom) (rw (← cancel_Monoᵖ f, Category.assoc) (in_eq (w e))),
-            refl) ∣₁
-
-      instance pub faithful_map : (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → Functor.Faithful (map f)
-      faithful_map f = Functor.faithful (map f)
-
-    mod _ {A B : C} (e : A ≅⟨ 𝒞 ⟩ B) where
-      -- Isomorphic objects have equivalent `MonoOver` categories.
-      abbrev pub map_iso : MonoOverᶜ 𝒞 A ≌ MonoOverᶜ 𝒞 B
-      map_iso =
-          let instance ie = Iso.is_iso_hom e in
-          let instance ie' = Iso.is_iso_inv e in
-          record {
-            functor = map e.hom;
-            inverse = map e.inv;
-            unit_iso = Iso.symm (
-                Iso.symm (map_comp e.hom e.inv)
-                ≪≫ eq_to_iso _ (mapeq (Iso.hom-inv-id e))
-                ≪≫ map_id 𝒞 A);
-            counit_iso =
-                Iso.symm (map_comp e.inv e.hom)
-                ≪≫ eq_to_iso _ (mapeq (Iso.inv-hom-id e))
-                ≪≫ map_id 𝒞 B;
-            functor_unit_iso_comp' = λ X. in_eq (thin _ _);
-          }
-        where
-          mapeq : {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} ⦃hf : Mono f⦄ ⦃hg : Mono g⦄ → f ≡ g → map f ≐ map g
-          mapeq ⦃hf⦄ p = in_eq (simp (ap_proof (λ x x'. map x ⦃monof = x'⦄) p hf) refl)
-
-          thin :
-              {X Y : MonoOver 𝒞 B} (f g : X ⟶⟨ FullSubcategoryᶜ (Overᶜ 𝒞 B) (Over.is_mono 𝒞 B) ⟩ Y)
-              → f ≡ g
-          thin {X} {Y} f g = Subsingleton.elim ⦃h = dec ((is_thin).out ⬝ X ⬝ Y)⦄ f g
-
-      pub map_iso-functor : let instance ie = Iso.is_iso_hom e in map_iso.functor ≡ map e.hom
-      map_iso-functor = refl
-
-      pub map_iso-inverse : let instance ie = Iso.is_iso_inv e in map_iso.inverse ≡ map e.inv
-      map_iso-inverse = refl
-
-      pub map_iso-counit_iso :
-          let instance ie = Iso.is_iso_inv e in
-          let instance i = Iso.is_iso_hom e in
-          map_iso.counit_iso ≡ Iso.symm (map_comp e.inv e.hom)
-            ≪≫ eq_to_iso (MonoOverᶜ 𝒞 B ⥤ᶜ MonoOverᶜ 𝒞 B) (
-                in_eq (
-                  ap_proof (λ x x'. map x ⦃monof = x'⦄) (Iso.inv-hom-id e) (mono_comp e.inv e.hom)))
-            ≪≫ map_id 𝒞 B
-      map_iso-counit_iso = refl
-
-      pub map_iso-unit_iso :
-          let instance ie = Iso.is_iso_hom e in
-          let instance i = Iso.is_iso_inv e in
-          map_iso.unit_iso ≡ Iso.symm (
-            Iso.symm (map_comp e.hom e.inv)
-            ≪≫ eq_to_iso (MonoOverᶜ 𝒞 A ⥤ᶜ MonoOverᶜ 𝒞 A) (
-                in_eq (
-                  ap_proof (λ x x'. map x ⦃monof = x'⦄) (Iso.hom-inv-id e) (mono_comp e.hom e.inv)))
-            ≪≫ map_id 𝒞 A)
-      map_iso-unit_iso = refl
-
-    mod _ {μ ν} (X : C) {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (e : 𝒞 ≌ 𝒟) where
-      pub congr-unit_iso_w : (Y : MonoOver 𝒞 X)
-          → let instance ie = Equivalence.is_equivalence_functor e in
-            let instance i = Equivalence.is_equivalence_inverse e in
-            (Iso.app e.unit_iso Y.obj.left).hom
-              ≫ arrow (
-                  (lift
-                        (Over.post e.functor)
-                        (λ f. let instance j = mono f in Functor.map_mono e.functor f.obj.hom)
-                      ⋙ lift
-                          (Over.post e.inverse)
-                          (λ f. let instance j = mono f in Functor.map_mono e.inverse f.obj.hom)
-                      ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor).obj
-                    Y)
-            ≐ arrow ((𝟭 (MonoOverᶜ 𝒞 X)).obj Y)
-      congr-unit_iso_w Y = in_eq (
-          simp (Equivalence.inv-fun-map, Category.assoc, Iso.hom-inv-id-app, Category.comp-id,
-            Iso.hom-inv-id-app_assoc))
-
-      pub congr-naturality :
-          let instance ie = Equivalence.is_equivalence_inverse e in
-          let instance i = Equivalence.is_equivalence_functor e in
-          (X' Y : MonoOver 𝒞 X) (f : X' ⟶⟨ MonoOverᶜ 𝒞 X ⟩ Y)
-          → 𝟭 (MonoOverᶜ 𝒞 X) $₁ f
-              ≫ (iso_mk {f = (𝟭 (MonoOverᶜ 𝒞 X)).obj Y}
-                  {g = (lift {X = e.functor.obj X} {Y = X} (Over.post {X = X} e.functor) (λ f.
-                        let instance j = mono {X = X} f in Functor.map_mono e.functor f.obj.hom)
-                      ⋙ lift {X = e.inverse.obj (e.functor.obj X)} {Y = e.functor.obj X}
-                          (Over.post {X = e.functor.obj X} e.inverse)
-                          (λ f.
-                            let instance j = mono {X = e.functor.obj X} f in
-                            Functor.map_mono e.inverse f.obj.hom)
-                      ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor).obj
-                    Y}
-                  (Iso.app e.unit_iso Y.obj.left)
-                  (congr-unit_iso_w Y)).hom
-            ≐ (iso_mk {f = (𝟭 (MonoOverᶜ 𝒞 X)).obj X'}
-                (Iso.app e.unit_iso X'.obj.left)
-                (congr-unit_iso_w X')).hom
-              ≫ (lift {X = e.functor.obj X} {Y = X}
-                    (Over.post {X = X} e.functor)
-                    (λ f. let instance j = mono {X = X} f in Functor.map_mono e.functor f.obj.hom)
-                  ⋙ lift {X = e.inverse.obj (e.functor.obj X)} {Y = e.functor.obj X}
-                      (Over.post {X = e.functor.obj X} e.inverse)
-                      (λ f.
-                        let instance j = mono {X = e.functor.obj X} f in
-                        Functor.map_mono e.inverse f.obj.hom)
-                  ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor)
-                $₁ f
-      congr-naturality X' Y f = in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ X' ⬝ _)⦄ _ _)
-
-      pub congr-counit_iso_w : (Y : MonoOver 𝒟 (e.functor.obj X))
-          → let instance ie = Equivalence.is_equivalence_inverse e in
-            let instance i = Equivalence.is_equivalence_functor e in
-            (Iso.app e.counit_iso Y.obj.left).hom
-              ≫ arrow ((𝟭 (MonoOverᶜ 𝒟 (e.functor.obj X))).obj Y)
-            ≐ arrow (
-                ((lift {X = e.inverse.obj (e.functor.obj X)} {Y = e.functor.obj X}
-                        (Over.post e.inverse)
-                        (λ f. let instance j = mono f in Functor.map_mono e.inverse f.obj.hom)
-                      ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor)
-                    ⋙ lift {Y = X} (Over.post {X = X} e.functor) λ f.
-                      let instance j = mono {X = X} f in Functor.map_mono e.functor f.obj.hom).obj
-                  Y)
-      congr-counit_iso_w Y = in_eq (
-          simp (Functor.map-comp, Equivalence.fun-inv-map, Category.assoc,
-            Equivalence.counit_inv-functor-comp, Category.comp-id))
-
-      pub congr-counit_naturality :
-          let instance ie = Equivalence.is_equivalence_functor e in
-          let instance i = Equivalence.is_equivalence_inverse e in
-          (X' Y : MonoOver 𝒟 (e.functor.obj X)) (f : X' ⟶⟨ MonoOverᶜ 𝒟 (e.functor.obj X) ⟩ Y)
-          → ((lift {X = e.inverse.obj (e.functor.obj X)} {Y = e.functor.obj X}
-                      (Over.post {X = e.functor.obj X} e.inverse)
-                      (λ f.
-                        let instance j = mono {X = e.functor.obj X} f in
-                        Functor.map_mono e.inverse f.obj.hom)
-                    ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor)
-                  ⋙ lift {X = e.functor.obj X} {Y = X}
-                      (Over.post {X = X} e.functor)
-                      λ f. let instance j = mono {X = X} f in Functor.map_mono e.functor f.obj.hom)
-                $₁ f
-              ≫ (iso_mk
-                  {f = ((lift {X = e.inverse.obj (e.functor.obj X)} {Y = e.functor.obj X}
-                          (Over.post {X = e.functor.obj X} e.inverse)
-                          (λ f.
-                            let instance j = mono {X = e.functor.obj X} f in
-                            Functor.map_mono e.inverse f.obj.hom)
-                        ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor)
-                      ⋙ lift {X = e.functor.obj X} {Y = X} (Over.post {X = X} e.functor) λ f.
-                        let instance j = mono {X = X} f in Functor.map_mono e.functor f.obj.hom).obj
-                    Y}
-                  {g = (𝟭 (MonoOverᶜ 𝒟 (e.functor.obj X))).obj Y}
-                  (Iso.app e.counit_iso Y.obj.left)
-                  (congr-counit_iso_w Y)).hom
-            ≐ (iso_mk {g = (𝟭 (MonoOverᶜ 𝒟 (e.functor.obj X))).obj X'}
-                (Iso.app e.counit_iso X'.obj.left)
-                (congr-counit_iso_w X')).hom
-              ≫ 𝟭 (MonoOverᶜ 𝒟 (e.functor.obj X)) $₁ f
-      congr-counit_naturality X' Y f = in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ _ ⬝ Y)⦄ _ _)
-
-      -- An equivalence of categories `e` between `C` and `D` induces an equivalence between
-      -- `MonoOver X` and `MonoOver (e.functor.obj X)` whenever `X` is an object of `C`.
-      abbrev pub congr : MonoOverᶜ 𝒞 X ≌ MonoOverᶜ 𝒟 (e.functor.obj X)
-      congr =
-          let instance ie = Equivalence.is_equivalence_functor e in
-          let instance ie' = Equivalence.is_equivalence_inverse e in
-          record {
-            functor =
-                lift (Over.post e.functor)
-                  λ f. let instance i = mono f in Functor.map_mono e.functor f.obj.hom;
-            inverse =
-                lift (Over.post e.inverse)
-                  (λ f. let instance i = mono f in Functor.map_mono e.inverse f.obj.hom)
-                ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor;
-            unit_iso =
-                NatIso.of_components
-                  (λ Y. iso_mk (Iso.app e.unit_iso Y.obj.left) (
-                    in_eq (
-                      simp (Equivalence.inv-fun-map, Category.assoc, Iso.hom-inv-id-app,
-                        Category.comp-id, Iso.hom-inv-id-app_assoc))))
-                  λ _ _ _. in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ _ ⬝ _)⦄ _ _);
-            counit_iso =
-                NatIso.of_components
-                  (λ Y. iso_mk (Iso.app e.counit_iso Y.obj.left) (
-                    in_eq (
-                      simp (Functor.map-comp, Equivalence.fun-inv-map, Category.assoc,
-                        Equivalence.counit_inv-functor-comp, Category.comp-id))))
-                  λ _ _ _. in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ _ ⬝ _)⦄ _ _);
-            functor_unit_iso_comp' =
-                λ _. in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ _ ⬝ _)⦄ _ _);
-          }
-
-      pub congr_functor :
-          let instance ie = Equivalence.is_equivalence_functor e in
-          congr.functor ≡ lift
-            (Over.post e.functor)
-            λ f. let instance i = mono f in Functor.map_mono e.functor f.obj.hom
-      congr_functor = refl
-
-      pub congr_inverse :
-          let instance ie = Equivalence.is_equivalence_inverse e in
-          congr.inverse ≡ lift
-              (Over.post e.inverse)
-              (λ f. let instance i = mono f in Functor.map_mono e.inverse f.obj.hom)
-            ⋙ (map_iso (Iso.app (Iso.symm e.unit_iso) X)).functor
-      congr_inverse = refl
-
-      pub congr_unit_iso :
-          congr.unit_iso ≡ NatIso.of_components
-            (λ Y. iso_mk (Iso.app e.unit_iso Y.obj.left) (congr-unit_iso_w Y))
-            congr-naturality
-      congr_unit_iso = refl
-
-      pub congr_counit_iso :
-          congr.counit_iso ≡ NatIso.of_components
-            (λ Y. iso_mk (Iso.app e.counit_iso Y.obj.left) (congr-counit_iso_w Y))
-            congr-counit_naturality
-      congr_counit_iso = refl
-
-    -- `map f` is left adjoint to `pullback f` when `f` is a monomorphism
-    unfoldable pub map_pullback_adj :
-        ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → map f ⊣ pullback f
-    map_pullback_adj {X} {Y} f =
-        Adjunction.restrict_fully_faithful
-          (Over.map_pullback_adj f
-            ⦃paf = dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))⦄)
-          (fully_faithful_forget 𝒞 X) (fully_faithful_forget 𝒞 Y)
-          (Iso.refl (FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X) ⥤ᶜ Overᶜ 𝒞 Y)
-            (forget 𝒞 X ⋙ Over.map f))
-          (Iso.refl (FullSubcategoryᶜ (Overᶜ 𝒞 Y) (Over.is_mono 𝒞 Y) ⥤ᶜ Overᶜ 𝒞 X) (
-            forget 𝒞 Y
-            ⋙ Over.pullback f
-                ⦃paf = dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))⦄))
-
-    -- `map f` followed by `pullback f` is the identity.
-    unfoldable pub pullback_map_self :
-        ⦃pulC : HasPullbacks 𝒞⦄ {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄
-        → map f ⋙ pullback f ≅ᶠ 𝟭 (MonoOverᶜ 𝒞 X)
-    pullback_map_self f = Iso.symm (
-        as_iso (map_pullback_adj f).unit
-          ⦃isof = Adjunction.unit_is_iso_of_l_fully_faithful (map_pullback_adj f)⦄)
-
-    -- The `MonoOver Y` for the image inclusion for a morphism `f : X ⟶ Y`.
-    abbrev pub image_mono_over : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃imagef : HasImage f⦄ → MonoOver 𝒞 Y
-    image_mono_over f = mk (image-ι f)
-
-    pub image_mono_over-arrow :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃imagef : HasImage f⦄ → arrow (image_mono_over f) ≡ image-ι f
-    image_mono_over-arrow f = refl
-
-    pub image-fac : ⦃imaC : HasImages 𝒞⦄ {X : C} {f g : Over 𝒞 X} (k : f ⟶⟨ Overᶜ 𝒞 X ⟩ g)
-        → (Over.Hom.left k ≫ factor_thru_image g.hom) ≫ image-ι g.hom ≐ Over.hom f
-    image-fac k = in_eq (rw (Category.assoc, Root.image-fac, Over.w))
-
-    pub image-map_w : ⦃imaC : HasImages 𝒞⦄ {X : C} {f g : Over 𝒞 X} (k : f ⟶⟨ Overᶜ 𝒞 X ⟩ g)
-        → image-lift (
-              MonoFactorization.mk {f = Over.hom f}
-                (Limits.image g.hom)
-                (image-ι g.hom)
-                (Over.Hom.left {X = X} k ≫ factor_thru_image g.hom)
-                unfold law in in_eq (rw (Category.assoc, Root.image-fac, Over.w)))
-            ≫ image-ι g.hom
-          ≐ image-ι f.hom
-    image-map_w {g} k = in_eq (image-lift_fac (record {
-      I = Limits.image g.hom;
-      m = image-ι g.hom;
-      m_mono = mono_image_ι (Over.hom g);
-      e = Over.Hom.left k ≫ factor_thru_image g.hom;
-      fac' = in_eq (rw (Category.assoc, Root.image-fac, Over.w));
-    }))
-
-  mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-    -- Taking the image of a morphism gives a functor `Over X ⥤ MonoOver X`.
-    abbrev pub image {κ} :
-        (𝒞 : Category {ℓ, κ} C) {X : C} ⦃imaC : HasImages 𝒞⦄ → Overᶜ 𝒞 X ⥤ MonoOverᶜ 𝒞 X
-    image 𝒞 {X} =
-        let instance i𝒞 = 𝒞 in
-        record {
-          obj = λ f. image_mono_over f.hom;
-          map = λ _ g k. Functor.preimage (forget 𝒞 X) (
-              Over.hom_mk {X = X}
-                (image-lift (
-                  MonoFactorization.mk (Limits.image g.hom) (image-ι g.hom)
-                    (Over.Hom.left {X = X} k ≫ factor_thru_image g.hom) (image-fac {X = X} k)))
-                (in_eq (image-lift_fac (record {
-                  I = Limits.image g.hom;
-                  m = image-ι g.hom;
-                  m_mono = mono_image_ι (Over.hom g);
-                  e = Over.Hom.left {X = X} k ≫ factor_thru_image g.hom;
-                  fac' = image-fac k;
-                }))));
-          map_id' = λ _. (unbox ((is_thin ⦃𝒞 = 𝒞⦄ {X = X}).out ⬝ _ ⬝ _)).all_eq' _ _;
-          map_comp' = λ _ _ _ _ _. (unbox ((is_thin ⦃𝒞 = 𝒞⦄ {X = X}).out ⬝ _ ⬝ _)).all_eq' _ _;
-        }
-
-    pub image-map {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄ {X : C} {f g : Over 𝒞 X}
-        (k : f ⟶⟨ Overᶜ 𝒞 X ⟩ g)
-        → image 𝒞 $₁ k
-          ≡ Functor.preimage (forget 𝒞 X) (
-              Over.hom_mk
-                (image-lift (
-                  MonoFactorization.mk
-                    (Limits.image g.hom)
-                    (image-ι g.hom)
-                    (Over.Hom.left k ≫ factor_thru_image g.hom)
-                    unfold law in in_eq (rw (Category.assoc, Root.image-fac, Over.w))))
-                (image-map_w k))
-    image-map k = refl
-
-    pub image-obj {κ} : ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄ {X : C} (f : Over 𝒞 X)
-        → (image 𝒞).obj f ≡ image_mono_over f.hom
-    image-obj f = refl
-
-    -- `image : Over X ⥤ MonoOver X` is left adjoint to
-    -- `forget : MonoOver X ⥤ Over X`
-    unfoldable pub image_forget_adj {κ} :
-        (𝒞 : Category {ℓ, κ} C) {X : C} ⦃imaC : HasImages 𝒞⦄ → image 𝒞 ⊣ forget 𝒞 X
-    unfolding CategoryStruct-comp DFunLike.coe
-    image_forget_adj 𝒞 =
-        let instance i𝒞 = 𝒞 in
-        Adjunction.mk_of_hom_equiv (record {
-          hom_equiv = λ f g.
-              Equiv.mk
-                (λ k.
-                  Over.hom_mk (factor_thru_image f.hom ≫ Over.Hom.left (⇓ k).hom)
-                    (in_eq (rw (Category.assoc, Over.w (⇓ k).hom) (Root.image-fac (Over.hom f)))))
-                (λ k.
-                  hom_mk
-                    (image-lift (record {
-                      I = g.obj.left;
-                      m = arrow g;
-                      m_mono = mono g;
-                      e = Over.Hom.left k;
-                      fac' = in_eq (Over.w k);
-                    }))
-                    (in_eq (image-lift_fac _)))
-                (in_all
-                  λ x. in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ (image 𝒞).obj f ⬝ g)⦄ _ _))
-                (in_all λ k. in_eq (Over.OverMorphism-ext (image-fac_lift _)));
-          hom_equiv_naturality_left_symm' = λ X' _ Y _ _.
-              in_eq (Subsingleton.elim ⦃h = dec (is_thin.out ⬝ (image 𝒞).obj X' ⬝ Y)⦄ _ _);
-          hom_equiv_naturality_right' =
-              λ _ _ _ _ _. in_eq (Over.OverMorphism-ext (sym (Category.assoc _ _ _)));
-        })
-
-    instance pub is_right_adjoint_over_forget {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄ {X : C} → Functor.IsRightAdjoint (forget 𝒞 X)
-    is_right_adjoint_over_forget ⦃𝒞⦄ =
-        Functor.IsRightAdjoint.intro (∣ (image 𝒞, Nonempty.intro (image_forget_adj 𝒞)) ∣₁)
-
-    instance abbrev pub reflective {κ} :
-        ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄ {X : C} → Reflective (forget 𝒞 X)
-    reflective ⦃𝒞⦄ {X} = record {
-      to_full = ObjectProperty.full_ι (Over.is_mono 𝒞 X);
-      to_faithful = ObjectProperty.faithful_ι (Over.is_mono 𝒞 X);
-      L = image 𝒞;
-      adj = image_forget_adj 𝒞;
-    }
-
-    -- Forgetting that a monomorphism over `X` is a monomorphism, then taking its image,
-    -- is the identity functor.
-    unfoldable pub forget_image {κ} : (𝒞 : Category {ℓ, κ} C) {X : C} ⦃imaC : HasImages 𝒞⦄
-        → forget 𝒞 X ⋙ image 𝒞 ≅ᶠ 𝟭 (MonoOverᶜ 𝒞 X)
-    forget_image 𝒞 =
-        as_iso (image_forget_adj 𝒞).counit
-          ⦃isof = Adjunction.counit_is_iso_of_r_fully_faithful (image_forget_adj 𝒞)⦄
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃imaC : HasImages 𝒞⦄ where
-    -- In the case where `f` is not a monomorphism but `C` has images,
-    -- we can still take the "forward map" under it, which agrees with `map f`.
-    abbrev pub exists : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → MonoOverᶜ 𝒞 X ⥤ MonoOverᶜ 𝒞 Y
-    exists {X} f = forget 𝒞 X ⋙ Over.map f ⋙ image 𝒞
-
-    instance pub faithful_exists : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → Functor.Faithful (exists f)
-    faithful_exists f = Functor.faithful (exists f)
-
-    -- When `f : X ⟶ Y` is a monomorphism, `exists f` agrees with `map f`.
-    unfoldable pub exists_iso_map : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → exists f ≅ᶠ map f
-    exists_iso_map {X} {Y} f =
-        NatIso.of_components
-          (λ Z.
-            let instance iZ = mono {X = X} Z in
-            let this : (forget 𝒞 Y).obj ((exists f).obj Z)
-                ≅⟨ Overᶜ 𝒞 Y ⟩ (forget 𝒞 Y).obj ((map f).obj Z) =
-              Over.iso_mk (image_mono_iso_source (arrow Z ≫ f))
-                (in_eq (image_mono_iso_source-hom_self (arrow Z ≫ f))) in
-            Functor.preimage_iso (forget 𝒞 Y) this)
-          λ X' Y' f'.
-            in_eq
-              (Subsingleton.elim ⦃h = dec ((is_thin).out ⬝ (exists f).obj X' ⬝ (map f).obj Y')⦄ _ _)
-
-    instance pub full_exists : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃monof : Mono f⦄ → Functor.Full (exists f)
-    full_exists f = Functor.Full.of_iso (Iso.symm (exists_iso_map f))
-
-    -- `exists` is left adjoint to `pullback` when images exist
-    unfoldable pub exists_pullback_adj :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃pulC : HasPullbacks 𝒞⦄ → exists f ⊣ pullback f
-    exists_pullback_adj {X} {Y} f =
-        Adjunction.restrict_fully_faithful
-          (Adjunction.comp
-            (Over.map_pullback_adj f
-              ⦃paf = dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))⦄)
-            (image_forget_adj 𝒞))
-          (fully_faithful_forget 𝒞 X)
-          (Functor.FullyFaithful.id (FullSubcategoryᶜ (Overᶜ 𝒞 Y) (Over.is_mono 𝒞 Y)))
-          (Iso.refl
-            (FullSubcategoryᶜ (Overᶜ 𝒞 X) (Over.is_mono 𝒞 X)
-              ⥤ᶜ FullSubcategoryᶜ (Overᶜ 𝒞 Y) (Over.is_mono 𝒞 Y))
-            (forget 𝒞 X ⋙ Over.map f ⋙ image 𝒞))
-          (Iso.refl (FullSubcategoryᶜ (Overᶜ 𝒞 Y) (Over.is_mono 𝒞 Y) ⥤ᶜ Overᶜ 𝒞 X) (
-            𝟭 (FullSubcategoryᶜ (Overᶜ 𝒞 Y) (Over.is_mono 𝒞 Y))
-            ⋙ forget 𝒞 Y
-            ⋙ Over.pullback f
-                ⦃paf = dec (in_all₂ λ _ h. enc (has_limit_of_has_limits_of_shape (cospan h f)))⦄))
-
-    pub factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃pulC : HasPullbacks 𝒞⦄ (B : MonoOver 𝒞 Y)
-        → factor_thru_image (pullback-snd (arrow B) f ≫ f)
-            ≫ Over.Hom.left (⇓ ((⇓ (exists_pullback_adj f).counit).app B)).hom
-          ≡ pullback-fst (arrow B) f
-    factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left f B =
-        (cancel_Mono (arrow B) ⦃monof = mono B⦄).0 (
-          Category.assoc _ _ _
-          ∙ ap (factor_thru_image (pullback-snd (arrow B) f ≫ f) ≫◌)
-              (w ((⇓ (exists_pullback_adj f).counit).app B))
-          ∙ Root.image-fac _
-          ∙ sym pullback-condition)
-
-    pub factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left_assoc :
-        {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) ⦃pulC : HasPullbacks 𝒞⦄ (B : MonoOver 𝒞 Y) {Z : C}
-        (h : B.obj.left ⟶⟨ 𝒞 ⟩ Z)
-        → factor_thru_image (pullback-snd (arrow B) f ≫ f)
-            ≫ Over.Hom.left (⇓ ((⇓ (exists_pullback_adj f).counit).app B)).hom
-            ≫ h
-          ≡ pullback-fst (arrow B) f ≫ h
-    factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left_assoc f B h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left f B) h
-
-    -- `exists` commutes with composition (up to isomorphism).
-    unfoldable pub exists_comp :
-        {X Y Z : C} (f : X ⟶⟨ 𝒞 ⟩ Y) (g : Y ⟶⟨ 𝒞 ⟩ Z) ⦃pulC : HasPullbacks 𝒞⦄
-        → exists (f ≫ g) ≅ᶠ exists f ⋙ exists g
-    exists_comp f g = Iso.symm (
-        ⟦ Equiv.symm (
-            conjugate-Iso-Equiv (exists_pullback_adj (f ≫ g))
-              (Adjunction.comp (exists_pullback_adj f) (exists_pullback_adj g))) ⟧
-          (pullback_comp f g))
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      ⦃semfC : HasStrongEpiMonoFactorizations 𝒞⦄ where
-    mod _ {X : C} (f : Over 𝒞 X) {Z : C} (e : f.left ⟶⟨ 𝒞 ⟩ Z) ⦃see : StrongEpi e⦄ (m : Z ⟶⟨ 𝒞 ⟩ X)
-        ⦃monom : Mono m⦄ (fac : e ≫ m ≐ Over.hom f) where
-      -- Given a strong epi-mono factorization of `f : Over X` as `e ≫ m`, the image of `f` is
-      -- isomorphic to `mk m`.
-      unfoldable pub image_obj_iso : (image 𝒞).obj f ≅⟨ MonoOverᶜ 𝒞 X ⟩ mk m
-      image_obj_iso =
-          iso_mk (Iso.symm (image-iso_strong_epi_mono e m fac))
-            (in_eq (image-iso_strong_epi_mono-inv-comp-Mono e m fac))
-
-      pub image_obj_iso-inv-hom_left :
-          (⇓ (⇓ image_obj_iso.inv).hom).left ≡ (image-iso_strong_epi_mono e m fac).hom
-      unfolding image_obj_iso iso_mk
-      image_obj_iso-inv-hom_left = refl
-
-      pub image_obj_iso-hom-hom_left :
-          (⇓ (⇓ image_obj_iso.hom).hom).left ≡ (image-iso_strong_epi_mono e m fac).inv
-      unfolding image_obj_iso iso_mk
-      image_obj_iso-hom-hom_left = refl
-
-    mod _ {X Y : C} (p : X ⟶⟨ 𝒞 ⟩ Y) (f : MonoOver 𝒞 X) {Z : C} (e : f.obj.left ⟶⟨ 𝒞 ⟩ Z)
-        ⦃see : StrongEpi e⦄ (m : Z ⟶⟨ 𝒞 ⟩ Y) ⦃monom : Mono m⦄ (fac : e ≫ m ≐ arrow f ≫ p) where
-      -- Given `p : X ⟶ Y`, `f : MonoOver X`, and a strong-epi-mono factorization of
-      -- `arrow f ≫ p` as `e ≫ m`, `(exists p).obj f` is isomorphic to
-      -- `mk m`.
-      unfoldable pub exists_obj_iso : (exists p).obj f ≅⟨ MonoOverᶜ 𝒞 Y ⟩ mk m
-      exists_obj_iso = image_obj_iso (Over.mk (arrow f ≫ p)) e m fac
-
-      pub exists_obj_iso-hom-hom_left :
-          (⇓ (⇓ exists_obj_iso.hom).hom).left ≡ (image-iso_strong_epi_mono e m fac).inv
-      unfolding exists_obj_iso image_obj_iso iso_mk
-      exists_obj_iso-hom-hom_left = refl
-
-      pub exists_obj_iso-inv-hom_left :
-          (⇓ (⇓ exists_obj_iso.inv).hom).left ≡ (image-iso_strong_epi_mono e m fac).hom
-      unfolding exists_obj_iso image_obj_iso iso_mk
-      exists_obj_iso-inv-hom_left = refl
-
-pub from MonoOver use
-    is_thin as MonoOver-is_thin,
-    is_closed_under_limits_of_shape_over_is_mono as MonoOver-is_closed_under_limits_of_shape_over_is_mono,
-    has_limit as MonoOver-has_limit, has_limits_of_shape as MonoOver-has_limits_of_shape,
-    has_finite_limits as MonoOver-has_finite_limits,
-    has_limits_of_size as MonoOver-has_limits_of_size,
-    has_colimits_of_size_of_has_strong_epi_mono_factorizations as MonoOver-has_colimits_of_size_of_has_strong_epi_mono_factorizations,
-    full_map as MonoOver-full_map, faithful_map as MonoOver-faithful_map,
-    is_right_adjoint_over_forget as MonoOver-is_right_adjoint_over_forget,
-    reflective as MonoOver-reflective, faithful_exists as MonoOver-faithful_exists,
-    full_exists as MonoOver-full_exists
-
--- ── rulesets
-pub ruleset unmarked = (MonoOver.mono, MonoOver.mono_obj_hom, MonoOver.is_iso_left_hom,
-    MonoOver.mono_hom_obj_over_forget)
-
-pub ruleset simps = (MonoOver.image_obj_iso-inv-hom_left, MonoOver.mk_arrow_iso-hom-hom_left,
-    MonoOver.image_obj_iso-hom-hom_left, MonoOver.mk_arrow_iso-inv-hom_left,
-    MonoOver.exists_obj_iso-hom-hom_left, MonoOver.iso_mk-inv, MonoOver.iso_mk-hom,
-    MonoOver.exists_obj_iso-inv-hom_left,
-    MonoOver.factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left,
-    MonoOver.factor_thru_image-comp-exists_pullback_adj-counit-app-hom_left_assoc)

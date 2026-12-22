@@ -1,1132 +1,1132 @@
--- Copyright (c) 2014 Jeremy Avigad. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Leonardo de Moura, Simon Hudon, Mario Carneiro
--- Modified by Anthropic, 2026-12-13
---
--- # Semigroups and algebraic structures without identities
---
--- This file defines additive and multiplicative semigroups and related structures that do not
--- require a distinguished one or zero. This includes cancellation and commutativity mixins and
--- their basic supporting lemmas and instances.
 
-use mathlib.Algebra.Group as Up
-from mathlib.Algebra.Regular.Defs use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                  λ a₁ a₂ e. Injective.unfold i a₁ a₂ (rw (add_comm a a₁, add_comm a a₂) at e);
+                  λ a₁ a₂ e. Injective.unfold i a₁ a₂ (rw (mul_comm a a₁, mul_comm a a₂) at e);
+                Injective.fold
+                Injective.fold
+              add_comm' = k;
+              mul_comm' = k;
+              to_add_semigroup = record { to_add = record { add = m }; add_assoc' = l };
+              to_add_semigroup = record { to_add = record { add = m }; add_assoc' = l };
+              to_is_right_cancel_add = record { add_right_cancel' = r };
+              to_semigroup = record { to_mul = record { mul = m }; mul_assoc' = l };
+            (c : let instance j = s in IsLeftCancelAdd G)
+            (c : let instance j = s in IsLeftCancelMul G)
+            (c : let instance j = s in IsRightCancelMul G)
+            (k : (a b : G) → El (m a b ≡ᵖ m b a))
+            (k : (a b : G) → El (m a b ≡ᵖ m b a))
+            (k : (a b : G) → El (m a b ≡ᵖ m b a))
+            (k : (a b : G) → El (m a b ≡ᵖ m b a))
+            (l : (a b c : G) → El (m (m a b) c ≡ᵖ m a (m b c)))
+            (l : (a b c : G) → El (m (m a b) c ≡ᵖ m a (m b c)))
+            (l : (a b c : G) → El (m (m a b) c ≡ᵖ m a (m b c)))
+            (l : (a b c : G) → El (m (m a b) c ≡ᵖ m a (m b c)))
+            (l : (a b c : G) → El (m (m a b) c ≡ᵖ m a (m b c)))
+            (r : (a : G) → IsAddRightRegular ⦃addR = record { add = m }⦄ a)
+            left' =
+            left' =
+            right' = h;
+            right' = h;
+            })
+            })
+            })
+            → acmG ≡ record { to_add = record { add = m }; add_comm' = k })
+            → cmG ≡ record { to_mul = record { mul = m }; mul_comm' = k })
+            → record { to_add_semigroup = s; to_is_left_cancel_add = c } ≡ y)
+            → record { to_semigroup = s; to_is_left_cancel_mul = c } ≡ y)
+            → record { to_semigroup = s; to_is_right_cancel_mul = c } ≡ y)
+            → sgG ≡ record {
+            → sgG ≡ record {
+            → sgG ≡ record {
+            → sgG ≡ record { to_add = record { add = m }; add_assoc' = l })
+            → sgG ≡ record { to_mul = record { mul = m }; mul_assoc' = l })
+          (simp (forall_andᵖ, IsLeftCancelAdd.iffᵖ, IsRightCancelAdd.iffᵖ, iffᵖ, IsAddRegular.iffᵖ))
+          (sym (AddSemigroup.ext add)) (λ _. refl) sgG.to_is_left_cancel_add
+          (sym (Semigroup.ext mul)) (λ _. refl) sgG.to_is_left_cancel_mul
+          (sym (Semigroup.ext mul)) (λ _. refl) sgG.to_is_right_cancel_mul
+          (λ m.
+          (λ m.
+          (λ m.
+          (λ m.
+          (λ m.
+          (λ m.
+          (λ m.
+          (λ s.
+          (λ s.
+          (λ s.
+          add (λ k. refl) y.add_comm'
+          add (λ l k. refl) y.to_add_semigroup.add_assoc' y.add_comm'
+          add (λ l r. refl) y.to_add_semigroup.add_assoc' y.to_is_right_cancel_add.add_right_cancel'
+          add (λ l. refl) y.add_assoc'
+          let i = h in
+          let i = h in
+          mul (λ k. refl) y.mul_comm'
+          mul (λ l k. refl) y.to_semigroup.mul_assoc' y.mul_comm'
+          mul (λ l. refl) y.mul_assoc'
+          record {
+          record {
+          to_is_left_cancel_mul = IsLeftCancelMul.mk λ a. (f a).left';
+          to_is_right_cancel_mul = IsRightCancelMul.mk λ a. (f a).right';
+          },
+          },
+        iff_by
+        left' = h.to_is_left_cancel_mul.mul_left_cancel' r;
+        right' = h.to_is_right_cancel_mul.mul_right_cancel' r;
+        subst
+        subst
+        subst
+        subst
+        subst
+        subst
+        subst
+        subst
+        subst
+        subst
+        })
+        λ (a, b). mk ⦃to_is_left_cancel_add = a⦄ ⦃to_is_right_cancel_add = b⦄)
+        λ b c h. add_left_cancel (Up.Semigroup.add_comm a b ∙ h ∙ Up.Semigroup.add_comm c a) in
+        λ b c h. add_right_cancel (Up.Semigroup.add_comm b a ∙ h ∙ Up.Semigroup.add_comm a c) in
+        λ b c h. mul_left_cancel (Up.Semigroup.mul_comm a b ∙ h ∙ Up.Semigroup.mul_comm c a) in
+        λ b c h. mul_right_cancel (Up.Semigroup.mul_comm b a ∙ h ∙ Up.Semigroup.mul_comm a c) in
+        λ f. record {
+        λ r. r.right')
+        λ r. r.right')
+        → IsCancelAdd G
+        → IsCancelMul G
+        ⦃to_is_left_cancel_add : IsLeftCancelAdd G⦄ ⦃to_is_right_cancel_add : IsRightCancelAdd G⦄
+        ⦃to_is_left_cancel_mul : IsLeftCancelMul G⦄ ⦃to_is_right_cancel_mul : IsRightCancelMul G⦄
+      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ ⦃lcaG : IsLeftCancelAdd G⦄
+      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ → IsCancelAdd G
+      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ ⦃rcaG : IsRightCancelAdd G⦄
+      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ ⦃rcaG : IsRightCancelAdd G⦄
+      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ ⦃lcmG : IsLeftCancelMul G⦄
+      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ ⦃lcmG : IsLeftCancelMul G⦄ → IsCancelMul G
+      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ ⦃rcmG : IsRightCancelMul G⦄
+      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ ⦃rcmG : IsRightCancelMul G⦄ → IsCancelMul G
+      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mulG : Mul G⦄ → IsLeftCancelMul G ↔ ((a : G) → IsLeftRegular a)
+      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mulG : Mul G⦄ → IsRightCancelMul G ↔ ((a : G) → IsRightRegular a)
+      (λ h r. record {
+      (λ h.
+      (λ h.
+      helper : (x y : G) → a * x ≡ a * y → x ≡ y
+      helper : (x y : G) → a + x ≡ a + y → x ≡ y
+      helper x y e = add_left_cancel e
+      helper x y e = mul_left_cancel e
+      let f : (b c : G) → a * b ≡ a * c → b ≡ c =
+      let f : (b c : G) → a + b ≡ a + c → b ≡ c =
+      let f : (b c : G) → b * a ≡ c * a → b ≡ c =
+      let f : (b c : G) → b + a ≡ c + a → b ≡ c =
+      let IsAddCommutative-is_comm = IsAddCommutative-is_comm {M = M} in
+      let IsMulCommutative-is_comm = IsMulCommutative-is_comm {M = M} in
+      r : (x y : G) → x * a ≡ y * a → x ≡ y
+      r : (x y : G) → x + a ≡ y + a → x ≡ y
+      r x y h = add_right_cancel h
+      r x y h = mul_right_cancel h
+      recode f
+      recode f
+      recode f
+      recode f
+      search (IsAddCommutative-is_comm, Std.Commutative.comm)
+      search (IsMulCommutative-is_comm, Std.Commutative.comm)
+      to_is_left_cancel_add = to_is_left_cancel_add;
+      to_is_left_cancel_mul = to_is_left_cancel_mul;
+      to_is_right_cancel_add = to_is_right_cancel_add;
+      to_is_right_cancel_mul = to_is_right_cancel_mul;
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ → IsAddCommutative G
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃addG : Add G⦄ ⦃i : IsLeftCancelAdd G⦄ (a : G)
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃addG : Add G⦄ ⦃i : IsRightCancelAdd G⦄ (a : G)
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ {a : G} → IsLeftRegular a ↔ IsRegular a
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ {a : G} → IsRightRegular a ↔ IsRegular a
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ → IsMulCommutative G
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃i : AddSemigroup G⦄ (a b c : G) → a + b + c ≡ a + (b + c)
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mulG : Mul G⦄ ⦃i : IsLeftCancelMul G⦄ (a : G) → IsLeftRegular a
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mulG : Mul G⦄ ⦃i : IsRightCancelMul G⦄ (a : G) → IsRightRegular a
+      {G : Type ℓ} ⦃to_add : Add G⦄ (add_assoc : (a b c : G) → a + b + c ≐ a + (b + c))
+      {G : Type ℓ} ⦃to_mul : Mul G⦄ (mul_assoc : (a b c : G) → a * b * c ≐ a * (b * c))
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ (a b : M) → AddCommute a b ↔ a + b ≡ b + a
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ {a b : M} (h : AddCommute a b) → a + b ≡ b + a
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ → ((a b : M) → a + b ≡ b + a) → IsAddCommutative M
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ → IsAddCommutative M ↔ ((a b : M) → a + b ≡ b + a)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ (a b : M) → Commuteᵖ a b ≡ SemiconjByᵖ a b b
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ {a b : M} (h : Commute a b) → a * b ≡ b * a
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ → ((a b : M) → a * b ≡ b * a) → IsMulCommutative M
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ → IsMulCommutative M ↔ ((a b : M) → a * b ≡ b * a)
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃caR : IsCancelAdd R⦄ (g : R) → IsAddRegular g
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ → IsCancelMul R ↔ ((r : R) → IsRegular r)
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃cmR : IsCancelMul R⦄ (g : R) → IsRegular g
+      },
+      λ (a, b). mk ⦃to_is_left_cancel_mul = a⦄ ⦃to_is_right_cancel_mul = b⦄)
+      → a + x ≡ y + a
+      → AddSemigroup G
+      → IsAddLeftRegular a
+      → IsAddLeftRegular a ↔ IsAddRegular a
+      → IsAddLeftRegular g
+      → IsAddLeftRegularᵖ a ≡ IsAddRegularᵖ a
+      → IsAddRightRegular a
+      → IsAddRightRegular a ↔ IsAddRegular a
+      → IsAddRightRegular g
+      → IsCancelAdd G
+      → IsCancelMul G ↔ IsLeftCancelMul G × IsRightCancelMul G
+      → IsLeftCancelAdd G
+      → IsLeftCancelMul G
+      → IsLeftRegular g
+      → IsRightCancelAdd G
+      → IsRightCancelMul G
+      → IsRightRegular g
+      → Semigroup G
+      ⦃addG : Add G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ (a : G) {b c : G} → a + b ≡ a + c ↔ b ≡ c
+      ⦃addG : Add G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ (a : G) {b c : G} → a + b ≡ᵖ a + c ≡ b ≡ᵖ c
+      ⦃addG : Add G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ (a : G) {b c : G} → a + b ≢ a + c ↔ b ≢ c
+      ⦃addG : Add G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ (a : G) → Injective λ (x : G). a + x
+      ⦃addG : Add G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ {a b c : G} → a + b ≡ a + c → b ≡ c
+      ⦃addG : Add G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ {a b c : G} → a + b ≡ a + c ↔ b ≡ c
+      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ (a : G) {b c : G} → b + a ≡ c + a ↔ b ≡ c
+      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ (a : G) {b c : G} → b + a ≡ᵖ c + a ≡ b ≡ᵖ c
+      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ (a : G) {b c : G} → b + a ≢ c + a ↔ b ≢ c
+      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ (a : G) → Injective λ (x : G). x + a
+      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ {a b c : G} → a + b ≡ c + b → a ≡ c
+      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ {a b c : G} → b + a ≡ c + a ↔ b ≡ c
+      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ {a b c : G} → b + a ≡ᵖ c + a ≡ b ≡ᵖ c
+      ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ (a : G) {b c : G} → a * b ≡ a * c ↔ b ≡ c
+      ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ (a : G) {b c : G} → a * b ≡ᵖ a * c ≡ b ≡ᵖ c
+      ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ (a : G) {b c : G} → a * b ≢ a * c ↔ b ≢ c
+      ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ (a : G) → Injective λ (x : G). a * x
+      ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ {a b c : G} → a * b ≡ a * c → b ≡ c
+      ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ {a b c : G} → a * b ≡ a * c ↔ b ≡ c
+      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ (a : G) {b c : G} → b * a ≡ c * a ↔ b ≡ c
+      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ (a : G) {b c : G} → b * a ≡ᵖ c * a ≡ b ≡ᵖ c
+      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ (a : G) {b c : G} → b * a ≢ c * a ↔ b ≢ c
+      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ (a : G) → Injective λ (x : G). x * a
+      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ {a b c : G} → a * b ≡ c * b → a ≡ c
+      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ {a b c : G} → b * a ≡ c * a ↔ b ≡ c
+      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ {a b c : G} → b * a ≡ᵖ c * a ≡ b ≡ᵖ c
+    -- Two elements `a` and `b` commute if `a * b ≡ b * a`.
+    Add, Add-coded, Coded, El, Enc, Mere, Mul, Mul-coded, ap, by_prf, codes, dec, enc, eqv, iff_by,
+    add_right_injᵖ, IsAddLeftRegular.iff_IsAddRegular, IsAddLeftRegular.iff_IsAddRegularᵖ,
+    encodes = by_prf λ x _ _. x
+    encodes = by_prf λ x _ _. x
+    encodes = by_prf λ x _ _. x
+    encodes = by_prf λ x _ _. x
+    encodes = by_prf λ x _ _. x
+    encodes = by_prf λ x _ _. x
+    encodes = by_prf λ x _ _. x
+    encodes = by_prf λ x _ _. x
+    ext add =
+    ext add =
+    ext add =
+    ext add =
+    ext add =
+    ext mul =
+    ext mul =
+    ext mul =
+    ext {cmG} {y} mul =
+    ext {sgG} {y} mul =
+    ext_iff = (ap λ r. ◌+◌ ⦃i = r.to_add⦄, ext)
+    ext_iff = (ap λ s. ◌*◌ ⦃i = s.to_mul⦄, ext)
+    ext_iff = (ap λ s. ◌*◌ ⦃i = s.to_mul⦄, ext)
+    ext_iff = (ap λ s. ◌*◌ ⦃i = s.to_mul⦄, ext)
+    ext_iff = (ap λ s. ◌*◌ ⦃i = s.to_mul⦄, ext)
+    ext_iff = (ap λ s. ◌+◌ ⦃i = s.to_add⦄, ext)
+    ext_iff = (ap λ s. ◌+◌ ⦃i = s.to_add⦄, ext)
+    ext_iff = (ap λ z. ◌*◌ ⦃i = z.to_mul⦄, ext)
+    ext_iff = (ap λ z. ◌+◌ ⦃i = z.to_add⦄, ext)
+    ext_iff = (λ h. subst (λ s. ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = s.to_add⦄) h refl, ext)
+    fold h = in_eq h
+    fold h = in_eq h
+    fold h = in_eq h
+    iff = (λ h. (h.to_is_left_cancel_add, h.to_is_right_cancel_add),
+    iff = (λ i a. i.add_left_cancel' a, λ hh. mk (dec (in_all hh)))
+    iff = (λ i a. i.add_right_cancel' a, λ hh. mk (dec (in_all hh)))
+    iff_eq = (out_eq, in_eq)
+    iff_eqᵖ = eqv iff_eq
+    iff_forall_IsAddRegular =
+    iff_forall_IsAddRegularᵖ = eqv iff_forall_IsAddRegular
+    iffᵖ : IsCancelAddᵖ G ≡ IsLeftCancelAddᵖ G ∧ᵖ IsRightCancelAddᵖ G
+    iffᵖ = eqv iff
+    iffᵖ = eqv iff
+    iffᵖ = eqv iff
+    in_all, in_eq, mere, out_eq, recode, refl, subst, sym, Ω, ∀ᵖ, ◌*◌, ◌+◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌,
+    instance abbrev pub encodes : Enc (IsAddCommutative M)
+    instance abbrev pub encodes : Enc (IsCancelAdd G)
+    instance abbrev pub encodes : Enc (IsCancelMul G)
+    instance abbrev pub encodes : Enc (IsLeftCancelAdd G)
+    instance abbrev pub encodes : Enc (IsLeftCancelMul G)
+    instance abbrev pub encodes : Enc (IsMulCommutative M)
+    instance abbrev pub encodes : Enc (IsRightCancelAdd G)
+    instance abbrev pub encodes : Enc (IsRightCancelMul G)
+    instance pub mere : Mere (IsMulCommutative M)
     IsAddLeftRegular, IsAddLeftRegularᵖ, IsAddRegular, IsAddRegular-encodes, IsAddRegularᵖ,
     IsAddRightRegular, IsAddRightRegularᵖ, IsLeftRegular, IsRegular, IsRightRegular
-use mathlib.Core.Core.Std
+    IsLeftRegular.iff_IsRegular)
+    IsRightRegular.iff_IsRegular, mul_right_inj, mul_right_injᵖ, IsAddRightRegular.iff_IsAddRegular,
+    mere = Root.mere λ x _ _. x
+    mk add_left_cancel = record { add_left_cancel' = add_left_cancel }
+    mk add_right_cancel = record { add_right_cancel' = add_right_cancel }
+    mk is_comm = record { is_comm = is_comm }
+    mk is_comm = record { is_comm = is_comm }
+    mk mul_left_cancel = record { mul_left_cancel' = mul_left_cancel }
+    mk mul_right_cancel = record { mul_right_cancel' = mul_right_cancel }
+    mk ⦃to_is_left_cancel_add⦄ ⦃to_is_right_cancel_add⦄ = record {
+    mk ⦃to_is_left_cancel_mul⦄ ⦃to_is_right_cancel_mul⦄ = record {
+    mul_assoc ⦃i⦄ = recode i.mul_assoc'
+    mul_comm ⦃i⦄ = recode i.mul_comm'
+    pub ext : (add : ◌+◌ ⦃i = acmG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄) → acmG ≡ y
+    pub ext : (add : ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄) → sgG ≡ y
+    pub ext : (add : ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄) → sgG ≡ y
+    pub ext : (add : ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄) → sgG ≡ y
+    pub ext : (add : ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄) → sgG ≡ y
+    pub ext : (mul : ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄) → sgG ≡ y
+    pub ext : (mul : ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄) → sgG ≡ y
+    pub ext : (mul : ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄) → sgG ≡ y
+    pub ext : {cmG y : CommMagma G} (mul : ◌*◌ ⦃i = cmG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄) → cmG ≡ y
+    pub ext : {sgG y : Semigroup G} (mul : ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄) → sgG ≡ y
+    pub ext_iff : acmG ≡ y ↔ ◌+◌ ⦃i = acmG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄
+    pub ext_iff : sgG ≡ y ↔ ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄
+    pub ext_iff : sgG ≡ y ↔ ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄
+    pub ext_iff : sgG ≡ y ↔ ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄
+    pub ext_iff : sgG ≡ y ↔ ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄
+    pub ext_iff : sgG ≡ y ↔ ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄
+    pub ext_iff : sgG ≡ y ↔ ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄
+    pub ext_iff : sgG ≡ y ↔ ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄
+    pub ext_iff : {cmG y : CommMagma G} → cmG ≡ y ↔ ◌*◌ ⦃i = cmG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄
+    pub ext_iff : {sgG y : Semigroup G} → sgG ≡ y ↔ ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄
+    pub fold : (h : a * b ≡ b * a) → Commute a b
+    pub fold : (h : a + b ≡ b + a) → AddCommute a b
+    pub fold : (h : a + x ≡ y + a) → AddSemiconjBy a x y
+    pub iff : IsCancelAdd G ↔ IsLeftCancelAdd G × IsRightCancelAdd G
+    pub iff : IsLeftCancelAdd G ↔ ((a : G) → IsAddLeftRegular a)
+    pub iff : IsRightCancelAdd G ↔ ((a : G) → IsAddRightRegular a)
+    pub iff_eq : Commute a b ↔ a * b ≡ b * a
+    pub iff_eqᵖ : Commuteᵖ a b ≡ a * b ≡ᵖ b * a
+    pub iff_forall_IsAddRegular : IsCancelAdd R ↔ ((r : R) → IsAddRegular r)
+    pub iff_forall_IsAddRegularᵖ : IsCancelAddᵖ R ≡ ∀ᵖ λ (r : R). IsAddRegularᵖ r
+    pub iffᵖ : IsLeftCancelAddᵖ G ≡ ∀ᵖ λ (a : G). IsAddLeftRegularᵖ a
+    pub iffᵖ : IsRightCancelAddᵖ G ≡ ∀ᵖ λ (a : G). IsAddRightRegularᵖ a
+    pub mk :
+    pub mk :
+    pub mk : (add_left_cancel : (a : G) → IsAddLeftRegular a) → IsLeftCancelAdd G
+    pub mk : (add_right_cancel : (a : G) → IsAddRightRegular a) → IsRightCancelAdd G
+    pub mk : (is_comm : Std.Commutative λ (x₁ x₂ : M). x₁ * x₂) → IsMulCommutative M
+    pub mk : (is_comm : Std.Commutative λ (x₁ x₂ : M). x₁ + x₂) → IsAddCommutative M
+    pub mk : (mul_left_cancel : (a : G) → IsLeftRegular a) → IsLeftCancelMul G
+    pub mk : (mul_right_cancel : (a : G) → IsRightRegular a) → IsRightCancelMul G
+    pub mul_assoc : ⦃i : Semigroup G⦄ (a b c : G) → a * b * c ≡ a * (b * c)
+    pub mul_comm : ⦃i : CommMagma G⦄ (a b : G) → a * b ≡ b * a
+    pub «unfold» : (h : AddCommute a b) → a + b ≡ b + a
+    pub «unfold» : (h : AddSemiconjBy a x y) → a + x ≡ y + a
+    pub «unfold» : (h : Commute a b) → a * b ≡ b * a
+    unfolding AddCommuteᵖ AddSemiconjByᵖ
+    unfolding AddCommuteᵖ AddSemiconjByᵖ
+    unfolding AddSemiconjByᵖ
+    unfolding AddSemiconjByᵖ
+    unfolding Commuteᵖ SemiconjByᵖ
+    unfolding Commuteᵖ SemiconjByᵖ
+    unfolding Commuteᵖ SemiconjByᵖ
+    where
+    where
+    where
+    where
+    {G : Type ℓ} ⦃i : AddCommSemigroup G⦄ → AddSemigroup G
+    {G : Type ℓ} ⦃i : CommSemigroup G⦄ → Semigroup G
+    {M : Type ℓ} ⦃addM : Add M⦄ ⦃i : IsAddCommutative M⦄ → Std.Commutative λ (x₁ x₂ : M). x₁ + x₂
+    {M : Type ℓ} ⦃mulM : Mul M⦄ ⦃i : IsMulCommutative M⦄ → Std.Commutative λ (x₁ x₂ : M). x₁ * x₂
+    }
+    }
+    «unfold» h = out_eq h
+    «unfold» h = out_eq h
+    «unfold» h = out_eq h
+    ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟪◌⟫
+  -- `IsLeftCancelAdd G` also satisfies `IsCancelAdd G`.
+  -- `IsRightCancelAdd G` also satisfies `IsCancelAdd G`.
+  -- `x` is additive semiconjugate to `y` by `a` if `a + x ≡ y + a`
+  -- `x` is semiconjugate to `y` by `a`, if `a * x ≡ y * a`.
+  -- Addition is associative
+  -- Addition is commutative in a commutative additive magma.
+  -- Addition is left cancellative (i.e. left regular).
+  -- Addition is right cancellative (i.e. right regular).
+  -- An alternative to `add_comm` which uses the mixin `IsAddCommutative` instead of bundled
+  -- An alternative to `mul_comm` which uses the mixin `IsMulCommutative` instead of bundled
+  -- Any `AddCommMagma G` that
+  -- Any `AddCommMagma G` that
+  -- Any `AddCommMagma G` that satisfies
+  -- Any `AddCommMagma G` that satisfies
+  -- Any `AddLeftCancelSemigroup` satisfies `IsLeftCancelAdd`.
+  -- Any `AddLeftCancelSemigroup` satisfies `IsLeftCancelAdd`.
+  -- Any `AddRightCancelSemigroup` satisfies `IsRightCancelAdd`.
+  -- Any `AddRightCancelSemigroup` satisfies `IsRightCancelAdd`.
+  -- Any `CommMagma G` that satisfies `IsLeftCancelMul G` also satisfies `IsCancelMul G`.
+  -- Any `CommMagma G` that satisfies `IsLeftCancelMul G` also satisfies `IsRightCancelMul G`.
+  -- Any `CommMagma G` that satisfies `IsRightCancelMul G` also satisfies `IsCancelMul G`.
+  -- Any `CommMagma G` that satisfies `IsRightCancelMul G` also satisfies `IsLeftCancelMul G`.
+  -- Any `LeftCancelSemigroup` satisfies `IsLeftCancelMul`.
+  -- Any `LeftCancelSemigroup` satisfies `IsLeftCancelMul`.
+  -- Any `RightCancelSemigroup` satisfies `IsRightCancelMul`.
+  -- Any `RightCancelSemigroup` satisfies `IsRightCancelMul`.
+  -- commutative algebraic structures. In general, you should prefer `add_comm` unless you are
+  -- commutative algebraic structures. In general, you should prefer `mul_comm` unless you are
+  -- Equality behind `AddCommute a b`.
+  -- Equality behind `AddSemiconjBy a x y`.
+  -- Equality behind `Commute a b`.
+  -- Equality behind `SemiconjBy a x y`.
+  -- If all additions cancel on the left then every element is add-left-regular.
+  -- If all additions cancel on the right then every element is add-right-regular.
+  -- If all additions cancel then every element is add-regular.
+  -- If all multiplications cancel on the left then every element is left-regular.
+  -- If all multiplications cancel on the right then every element is right-regular.
+  -- If all multiplications cancel then every element is regular.
+  -- Multiplication is associative
+  -- Multiplication is commutative in a commutative multiplicative magma.
+  -- Multiplication is left cancellative (i.e. left regular).
+  -- Multiplication is right cancellative (i.e. right regular).
+  -- satisfies `IsLeftCancelAdd G` also satisfies `IsRightCancelAdd G`.
+  -- satisfies `IsRightCancelAdd G` also satisfies `IsLeftCancelAdd G`.
+  -- Two elements `a` and `b` additively commute if `a + b ≡ b + a`.
+  -- Two elements additively commute if `a + b ≡ b + a`
+  -- Two elements commute if `a * b ≡ b * a`.
+  -- working with commutative subobjects in a noncommutative algebraic structure.
+  -- working with commutative subobjects in a noncommutative algebraic structure.
+  abbrev pub AddCommute : M → (b : M) → Type 0
+  abbrev pub AddSemiconjBy : M → (x y : M) → Type 0
+  abbrev pub Commute : M → (b : M) → Type 0
+  abbrev pub mk {ℓ} :
+  abbrev pub mk {ℓ} :
+  abbrev pub SemiconjBy : M → (x y : M) → Type 0
+  add-ne-add_left a = Injective.ne_iff (add_left_Injective a)
+  add-ne-add_right a = Injective.ne_iff (add_right_Injective a)
+  add_assoc a b c = AddSemigroup.add_assoc _ _ _
+  add_assoc ⦃i⦄ = recode i.add_assoc'
+  add_comm a b = AddCommMagma.add_comm _ _
+  add_comm ⦃i⦄ = recode i.add_comm'
+  add_comm ⦃i⦄ = recode i.add_comm'
+  add_comm' a b =
+  add_left_cancel {a} {b} {c} h = Injective.unfold (IsLeftCancelAdd.add_left_cancel a) b c h
+  add_left_cancel ⦃i⦄ = i.add_left_cancel'
+  add_left_cancel_iff = grind add_left_cancel
+  add_left_inj a = Injective.eq_iff (add_left_Injective a)
+  add_left_Injective a = enc r
+  add_left_injᵖ a {b} {c} = eqv (add_left_inj a {b = b} {c = c})
+  add_right_cancel {a} {b} {c} h = out_eq (IsRightCancelAdd.add_right_cancel b ⬝ a ⬝ c ⬝ in_eq h)
+  add_right_cancel ⦃i⦄ = i.add_right_cancel'
+  add_right_cancel_iff = grind add_right_cancel
+  add_right_cancel_iffᵖ {a} {b} {c} = eqv (add_right_cancel_iff {a = a} {b = b} {c = c})
+  add_right_inj a = Injective.eq_iff (add_right_Injective a)
+  add_right_Injective a = enc helper
+  add_right_injᵖ a {b} {c} = eqv (add_right_inj a {b = b} {c = c})
+  AddCommute a b = El (AddCommuteᵖ a b)
+  AddCommuteᵖ a b = AddSemiconjByᵖ a b b
+  AddLeftCancelSemigroup-to_add_semigroup = i.to_add_semigroup
+  AddLeftCancelSemigroup-to_is_left_cancel_add = i.to_is_left_cancel_add
+  AddRightCancelSemigroup-to_add_semigroup = i.to_add_semigroup
+  AddRightCancelSemigroup-to_is_right_cancel_add = i.to_is_right_cancel_add
+  AddSemiconjBy a x y = El (AddSemiconjByᵖ a x y)
+  AddSemiconjByᵖ a x y = a + x ≡ᵖ y + a
+  all g = grind IsLeftCancelAdd.iff
+  all g = grind IsLeftCancelMul.iff
+  all g = grind IsRightCancelAdd.iff
+  all g = grind IsRightCancelMul.iff
+  all g = search (IsAddLeftRegular.all, IsAddRightRegular.all)
+  all g = search (IsRightRegular.all, IsLeftRegular.all)
+  coded = hlevel (codes, Add.coded)
+  coded = hlevel (codes, Add.coded)
+  coded = hlevel (codes, AddSemigroup.coded)
+  coded = hlevel (codes, AddSemigroup.coded)
+  coded = hlevel (codes, AddSemigroup.coded)
+  coded = hlevel (codes, Mul.coded)
+  coded = hlevel (codes, Mul.coded)
+  coded = hlevel (codes, Semigroup.coded)
+  coded = hlevel (codes, Semigroup.coded)
+  coded = hlevel (codes, Semigroup.coded)
+  Commute a b = El (Commuteᵖ a b)
+  Commuteᵖ a b = SemiconjByᵖ a b b
+  eq h = dec h
+  eq h = out_eq h
+  eq h = out_eq h
+  eq h = out_eq h
+  eq_1 a b = refl
+  eq_1 a x y = refl
+  fold h = in_eq h
+  iff = (λ h a b. out_eq (h.is_comm.comm' a b), λ f. mk (Std.Commutative.mk λ a b. in_eq (f a b)))
+  iff = (λ h a b. out_eq (h.is_comm.comm' a b), λ f. mk (Std.Commutative.mk λ a b. in_eq (f a b)))
+  iff G = (λ h a. h.mul_left_cancel' a, λ h. mk (dec (in_all h)))
+  iff G = (λ h. (h.to_is_left_cancel_mul, h.to_is_right_cancel_mul),
+  iff G = (λ h. h.mul_right_cancel', mk)
+  iff_eq a b = (out_eq, in_eq)
+  iff_forall_IsRegular =
+  iff_IsAddRegular = grind (add_comm, IsAddRegular.iff, funextˢ⁰)
+  iff_IsAddRegular {a} =
+  iff_IsAddRegularᵖ {a} = eqv (iff_IsAddRegular {a = a})
+  iff_IsRegular = grind (IsRegular.iff, mul_comm, funextˢ⁰)
+  iff_IsRegular {a} =
+  instance abbrev pub AddLeftCancelSemigroup-to_add_semigroup : AddSemigroup G
+  instance abbrev pub AddRightCancelSemigroup-to_add_semigroup : AddSemigroup G
+  instance abbrev pub LeftCancelSemigroup-to_semigroup : Semigroup G
+  instance abbrev pub RightCancelSemigroup-to_semigroup : Semigroup G
+  instance abbrev pub to_add_comm_magma {ℓ} : {G : Type ℓ} ⦃i : AddCommSemigroup G⦄ → AddCommMagma G
+  instance abbrev pub to_comm_magma {ℓ} : {G : Type ℓ} ⦃i : CommSemigroup G⦄ → CommMagma G
+  instance pub AddLeftCancelSemigroup-to_is_left_cancel_add : IsLeftCancelAdd G
+  instance pub AddRightCancelSemigroup-to_is_right_cancel_add : IsRightCancelAdd G
+  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (AddCommMagma G)
+  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (AddCommSemigroup G)
+  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (AddLeftCancelSemigroup G)
+  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (AddRightCancelSemigroup G)
+  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (AddSemigroup G)
+  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (CommMagma G)
+  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (CommSemigroup G)
+  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (LeftCancelSemigroup G)
+  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (RightCancelSemigroup G)
+  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (Semigroup G)
+  instance pub IsCancelAdd-to_is_left_cancel_add : IsLeftCancelAdd G
+  instance pub IsCancelAdd-to_is_right_cancel_add : IsRightCancelAdd G
+  instance pub IsCancelMul-to_is_left_cancel_mul : IsLeftCancelMul G
+  instance pub IsCancelMul-to_is_right_cancel_mul : IsRightCancelMul G
+  instance pub LeftCancelSemigroup-to_is_left_cancel_mul : IsLeftCancelMul G
+  instance pub RightCancelSemigroup-to_is_right_cancel_mul : IsRightCancelMul G
+  instance pub to_is_commutative {ℓ} :
+  instance pub to_is_commutative {ℓ} :
+  IsCancelAdd-to_is_left_cancel_add = i.to_is_left_cancel_add
+  IsCancelAdd-to_is_right_cancel_add = i.to_is_right_cancel_add
+  IsCancelMul-to_is_left_cancel_mul = i.to_is_left_cancel_mul
+  IsCancelMul-to_is_right_cancel_mul = i.to_is_right_cancel_mul
+  IsLeftCancelAdd-to_is_cancel_add G = search IsLeftCancelAdd-to_is_right_cancel_add
+  IsLeftCancelAdd-to_is_right_cancel_add G = IsRightCancelAdd.mk λ a.
+  IsLeftCancelMul-to_is_cancel_mul G = search IsLeftCancelMul-to_is_right_cancel_mul
+  IsLeftCancelMul-to_is_right_cancel_mul G = IsRightCancelMul.mk λ a.
+  IsRightCancelAdd-to_is_cancel_add G = search IsRightCancelAdd-to_is_left_cancel_add
+  IsRightCancelAdd-to_is_left_cancel_add G = IsLeftCancelAdd.mk λ a.
+  IsRightCancelMul-to_is_cancel_mul G = search IsRightCancelMul-to_is_left_cancel_mul
+  IsRightCancelMul-to_is_left_cancel_mul G = IsLeftCancelMul.mk λ a.
+  LeftCancelSemigroup-to_is_left_cancel_mul = i.to_is_left_cancel_mul
+  LeftCancelSemigroup-to_semigroup = i.to_semigroup
+  mk ⦃to_add⦄ add_assoc = record { to_add = to_add; add_assoc' = add_assoc }
+  mk ⦃to_mul⦄ mul_assoc = record { to_mul = to_mul; mul_assoc' = mul_assoc }
+  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃addG : Add G⦄ where
+  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃addG : Add G⦄ where
+  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃addG : Add G⦄ where
+  mod _ {ℓ} {G : Type ℓ} ⦃addG : Add G⦄ where
+  mod _ {ℓ} {G : Type ℓ} ⦃addG : Add G⦄ where
+  mod _ {ℓ} {G : Type ℓ} ⦃addG : Add G⦄ where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {acmG y : AddCommMagma G} where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : AddCommSemigroup G} where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : AddLeftCancelSemigroup G} where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : AddRightCancelSemigroup G} where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : AddSemigroup G} where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : CommSemigroup G} where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : LeftCancelSemigroup G} where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : RightCancelSemigroup G} where
+  mod _ {ℓ} {G : Type ℓ} ⦃mulG : Mul G⦄ where
+  mod _ {ℓ} {G : Type ℓ} ⦃mulG : Mul G⦄ where
+  mod _ {ℓ} {G : Type ℓ} ⦃mulG : Mul G⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃addM : Add M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ {a b : M} where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ {a x y : M} where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ (a b : M) where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ {a b : M} where
+  mod _ {ℓ} {M : Type ℓ} ⦃mulM : Mul M⦄ where
+  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ where
+  mul-ne-mul_left a = Injective.ne_iff (mul_left_Injective a)
+  mul-ne-mul_right a = Injective.ne_iff (mul_right_Injective a)
+  mul_assoc a b c = Semigroup.mul_assoc _ _ _
+  mul_comm a b = CommMagma.mul_comm _ _
+  mul_comm ⦃i⦄ = recode i.mul_comm'
+  mul_comm' a b =
+  mul_left_cancel {a} {b} {c} h = Injective.unfold (IsLeftCancelMul.mul_left_cancel a) b c h
+  mul_left_cancel ⦃i⦄ = i.mul_left_cancel'
+  mul_left_cancel_iff = grind mul_left_cancel
+  mul_left_inj a = Injective.eq_iff (mul_left_Injective a)
+  mul_left_Injective a = enc r
+  mul_left_injᵖ a {b} {c} = eqv (mul_left_inj a {b = b} {c = c})
+  mul_right_cancel {a} {b} {c} h = out_eq (IsRightCancelMul.mul_right_cancel b ⬝ a ⬝ c ⬝ in_eq h)
+  mul_right_cancel ⦃i⦄ = i.mul_right_cancel'
+  mul_right_cancel_iff = grind mul_right_cancel
+  mul_right_cancel_iffᵖ {a} {b} {c} = eqv (mul_right_cancel_iff {a = a} {b = b} {c = c})
+  mul_right_inj a = Injective.eq_iff (mul_right_Injective a)
+  mul_right_Injective a = enc helper
+  mul_right_injᵖ a {b} {c} = eqv (mul_right_inj a {b = b} {c = c})
+  of_comm h = grind iff
+  of_comm h = grind iff
+  pub add-ne-add_left :
+  pub add-ne-add_right :
+  pub add_assoc : ⦃sgG : AddSemigroup G⦄ (a b c : G) → a + b + c ≡ a + (b + c)
+  pub add_assoc {ℓ} :
+  pub add_assoc' : let instance i = to_add in (a b c : G) → a + b + c ≐ a + (b + c)
+  pub add_comm : ⦃acmG : AddCommMagma G⦄ (a b : G) → a + b ≡ b + a
+  pub add_comm {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃i : AddCommMagma G⦄ (a b : G) → a + b ≡ b + a
+  pub add_comm {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃i : AddCommSemigroup G⦄ (a b : G) → a + b ≡ b + a
+  pub add_comm' : let instance i = to_add in (a b : G) → a + b ≐ b + a
+  pub add_comm' : let instance i = to_add_semigroup in (a b : G) → a + b ≐ b + a
+  pub add_comm' : ⦃addM : Add M⦄ ⦃acM : IsAddCommutative M⦄ (a b : M) → a + b ≡ b + a
+  pub add_left_cancel :
+  pub add_left_cancel {ℓ} :
+  pub add_left_cancel' : (a : G) → IsAddLeftRegular a
+  pub add_left_cancel_iff :
+  pub add_left_inj :
+  pub add_left_Injective :
+  pub add_left_injᵖ :
+  pub add_right_cancel :
+  pub add_right_cancel {ℓ} :
+  pub add_right_cancel' : (a : G) → IsAddRightRegular a
+  pub add_right_cancel_iff :
+  pub add_right_cancel_iffᵖ :
+  pub add_right_inj :
+  pub add_right_Injective :
+  pub add_right_injᵖ :
+  pub all {ℓ} :
+  pub all {ℓ} :
+  pub all {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃lcaR : IsLeftCancelAdd R⦄ (g : R)
+  pub all {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃rcaR : IsRightCancelAdd R⦄ (g : R)
+  pub all {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃lcmR : IsLeftCancelMul R⦄ (g : R)
+  pub all {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃rcmR : IsRightCancelMul R⦄ (g : R)
+  pub eq : {a x y : M} (h : SemiconjBy a x y) → a * x ≡ y * a
+  pub eq {ℓ} :
+  pub eq {ℓ} :
+  pub eq {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ {a x y : M} (h : AddSemiconjBy a x y)
+  pub eq_1 : (a x y : M) → SemiconjByᵖ a x y ≡ a * x ≡ᵖ y * a
+  pub eq_1 {ℓ} :
+  pub fold : {a x y : M} (h : a * x ≡ y * a) → SemiconjBy a x y
+  pub from mathlib.Algebra.Regular.Defs.IsAddRegular use iff, iffᵖ
+  pub from mathlib.Algebra.Regular.Defs.IsRegular use iff
+  pub from mathlib.Base.Notation.Add use coded
+  pub from mathlib.Base.Notation.Mul use coded
+  pub from mathlib.Prelude.Base use mere
+  pub iff {ℓ} :
+  pub iff {ℓ} :
+  pub iff {ℓ} :
+  pub iff {ℓ} :
+  pub iff {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mulG : Mul G⦄
+  pub iff_eq {ℓ} :
+  pub iff_forall_IsRegular {ℓ} :
+  pub iff_IsAddRegular {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ {a : G}
+  pub iff_IsAddRegular {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ {a : G}
+  pub iff_IsAddRegularᵖ {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ {a : G}
+  pub iff_IsRegular {ℓ} :
+  pub iff_IsRegular {ℓ} :
+  pub is_comm : Std.Commutative λ (x₁ x₂ : M). x₁ * x₂
+  pub is_comm : Std.Commutative λ (x₁ x₂ : M). x₁ + x₂
+  pub IsLeftCancelAdd-to_is_cancel_add {ℓ} :
+  pub IsLeftCancelAdd-to_is_right_cancel_add {ℓ} :
+  pub IsLeftCancelMul-to_is_cancel_mul {ℓ} :
+  pub IsLeftCancelMul-to_is_right_cancel_mul {ℓ} :
+  pub IsRightCancelAdd-to_is_cancel_add {ℓ} :
+  pub IsRightCancelAdd-to_is_left_cancel_add {ℓ} :
+  pub IsRightCancelMul-to_is_cancel_mul {ℓ} :
+  pub IsRightCancelMul-to_is_left_cancel_mul {ℓ} :
+  pub mul-ne-mul_left :
+  pub mul-ne-mul_right :
+  pub mul_assoc : ⦃sgG : Semigroup G⦄ (a b c : G) → a * b * c ≡ a * (b * c)
+  pub mul_assoc' : let instance i = to_mul in (a b c : G) → a * b * c ≐ a * (b * c)
+  pub mul_comm : ⦃cmG : CommMagma G⦄ (a b : G) → a * b ≡ b * a
+  pub mul_comm {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃i : CommSemigroup G⦄ (a b : G) → a * b ≡ b * a
+  pub mul_comm' : let instance i = to_mul in (a b : G) → a * b ≐ b * a
+  pub mul_comm' : let instance i = to_semigroup in (a b : G) → a * b ≐ b * a
+  pub mul_comm' : ⦃mulM : Mul M⦄ ⦃mcM : IsMulCommutative M⦄ (a b : M) → a * b ≡ b * a
+  pub mul_left_cancel :
+  pub mul_left_cancel {ℓ} :
+  pub mul_left_cancel' : (a : G) → IsLeftRegular a
+  pub mul_left_cancel_iff :
+  pub mul_left_inj :
+  pub mul_left_Injective :
+  pub mul_left_injᵖ :
+  pub mul_right_cancel :
+  pub mul_right_cancel {ℓ} :
+  pub mul_right_cancel' : (a : G) → IsRightRegular a
+  pub mul_right_cancel_iff :
+  pub mul_right_cancel_iffᵖ :
+  pub mul_right_inj :
+  pub mul_right_Injective :
+  pub mul_right_injᵖ :
+  pub of_comm {ℓ} :
+  pub of_comm {ℓ} :
+  pub open to_add use *
+  pub open to_add use *
+  pub open to_add_semigroup use *
+  pub open to_add_semigroup use *
+  pub open to_add_semigroup use *
+  pub open to_is_left_cancel_add use *
+  pub open to_is_left_cancel_add use *
+  pub open to_is_left_cancel_mul use *
+  pub open to_is_left_cancel_mul use *
+  pub open to_is_right_cancel_add use *
+  pub open to_is_right_cancel_add use *
+  pub open to_is_right_cancel_mul use *
+  pub open to_is_right_cancel_mul use *
+  pub open to_mul use *
+  pub open to_mul use *
+  pub open to_semigroup use *
+  pub open to_semigroup use *
+  pub open to_semigroup use *
+  pub to_add : Add G
+  pub to_add : Add G
+  pub to_add_semigroup : AddSemigroup G
+  pub to_add_semigroup : AddSemigroup G
+  pub to_add_semigroup : AddSemigroup G
+  pub to_is_left_cancel_add : IsLeftCancelAdd G
+  pub to_is_left_cancel_add : let instance i = to_add_semigroup in IsLeftCancelAdd G
+  pub to_is_left_cancel_mul : IsLeftCancelMul G
+  pub to_is_left_cancel_mul : let instance i = to_semigroup in IsLeftCancelMul G
+  pub to_is_right_cancel_add : IsRightCancelAdd G
+  pub to_is_right_cancel_add : let instance i = to_add_semigroup in IsRightCancelAdd G
+  pub to_is_right_cancel_mul : IsRightCancelMul G
+  pub to_is_right_cancel_mul : let instance i = to_semigroup in IsRightCancelMul G
+  pub to_mul : Mul G
+  pub to_mul : Mul G
+  pub to_semigroup : Semigroup G
+  pub to_semigroup : Semigroup G
+  pub to_semigroup : Semigroup G
+  pub «unfold» : {a x y : M} (h : SemiconjBy a x y) → a * x ≡ y * a
+  RightCancelSemigroup-to_is_right_cancel_mul = i.to_is_right_cancel_mul
+  RightCancelSemigroup-to_semigroup = i.to_semigroup
+  SemiconjBy a x y = El (SemiconjByᵖ a x y)
+  SemiconjByᵖ a x y = a * x ≡ᵖ y * a
+  to_add_comm_magma ⦃i⦄ = record { to_add = i.to_add; add_comm' = i.add_comm' }
+  to_comm_magma ⦃i⦄ = record { to_mul = i.to_mul; mul_comm' = i.mul_comm' }
+  to_is_commutative = search Up.Semigroup.add_comm
+  to_is_commutative = search Up.Semigroup.mul_comm
+  unfoldable pub AddCommuteᵖ : M → (b : M) → Ω
+  unfoldable pub AddSemiconjByᵖ : M → (x y : M) → Ω
+  unfoldable pub Commuteᵖ : M → (b : M) → Ω
+  unfoldable pub SemiconjByᵖ : M → (x y : M) → Ω
+  unfolding AddCommuteᵖ AddSemiconjByᵖ
+  unfolding AddCommuteᵖ AddSemiconjByᵖ
+  unfolding AddSemiconjByᵖ
+  unfolding Commuteᵖ
+  unfolding Commuteᵖ SemiconjByᵖ
+  unfolding Injectiveᵖ
+  unfolding Injectiveᵖ
+  unfolding Injectiveᵖ
+  unfolding Injectiveᵖ
+  unfolding Injectiveᵖ
+  unfolding Injectiveᵖ
+  unfolding Injectiveᵖ
+  unfolding Injectiveᵖ
+  unfolding Injectiveᵖ
+  unfolding Injectiveᵖ
+  unfolding SemiconjByᵖ
+  unfolding SemiconjByᵖ
+  unfolding SemiconjByᵖ
+  unfolding SemiconjByᵖ
+  «unfold» h = out_eq h
+--
+--
+-- # Semigroups and algebraic structures without identities
+-- `a + b ≡ a + c` implies `b ≡ c`.
+-- `a + b ≡ c + b` implies `a ≡ c`.
+-- A `LeftCancelSemigroup` is a semigroup such that `a * b ≡ a * c` implies `b ≡ c`.
+-- A `RightCancelSemigroup` is a semigroup such that `a * b ≡ c * b` implies `a ≡ c`.
+-- A commutative additive magma is a type with an addition which commutes.
+-- A commutative additive semigroup is a type with an associative commutative `◌+◌`.
+-- A commutative multiplicative magma is a type with a multiplication which commutes.
+-- A commutative semigroup is a type with an associative commutative `◌*◌`.
+-- A mixin for cancellative addition.
+-- A mixin for cancellative multiplication.
+-- A mixin for left cancellative addition.
+-- A mixin for left cancellative multiplication.
+-- A mixin for right cancellative addition.
+-- A mixin for right cancellative multiplication.
+-- A semigroup is a type with an associative `◌*◌`.
+-- A structure stating that the addition is commutative.
+-- A structure stating that the multiplication is commutative.
+-- An `AddLeftCancelSemigroup` is an additive semigroup such that
+-- An `AddRightCancelSemigroup` is an additive semigroup such that
+-- An additive semigroup is a type with an associative `◌+◌`.
+-- Authors: Jeremy Avigad, Leonardo de Moura, Simon Hudon, Mario Carneiro
+-- Copyright (c) 2014 Jeremy Avigad. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- require a distinguished one or zero. This includes cancellation and commutativity mixins and
+-- their basic supporting lemmas and instances.
+-- This file defines additive and multiplicative semigroups and related structures that do not
+-- ── rulesets
+abbrev pub IsAddCommutativeᵖ {ℓ} : (M : Type ℓ) ⦃addM : Add M⦄ → Ω
+abbrev pub IsCancelAddᵖ {ℓ} : (G : Type ℓ) ⦃addG : Add G⦄ → Ω
+abbrev pub IsCancelMulᵖ {ℓ} : (G : Type ℓ) ⦃mulG : Mul G⦄ → Ω
+abbrev pub IsLeftCancelAddᵖ {ℓ} : (G : Type ℓ) ⦃addG : Add G⦄ → Ω
+abbrev pub IsLeftCancelMulᵖ {ℓ} : (G : Type ℓ) ⦃mulG : Mul G⦄ → Ω
+abbrev pub IsMulCommutativeᵖ {ℓ} : (M : Type ℓ) ⦃mulM : Mul M⦄ → Ω
+abbrev pub IsRightCancelAddᵖ {ℓ} : (G : Type ℓ) ⦃addG : Add G⦄ → Ω
+abbrev pub IsRightCancelMulᵖ {ℓ} : (G : Type ℓ) ⦃mulG : Mul G⦄ → Ω
+AddCommMagma-to_add ⦃i⦄ = i.to_add
+AddCommSemigroup-to_add_semigroup ⦃i⦄ = i.to_add_semigroup
+AddSemigroup-to_add ⦃i⦄ = i.to_add
+CommMagma-to_mul ⦃i⦄ = i.to_mul
+CommSemigroup-to_semigroup ⦃i⦄ = i.to_semigroup
+from mathlib.Algebra.Regular.Defs use
 from mathlib.Core.Data.Function use Injective, Injectiveᵖ
-use mathlib.Core.Data.Function.Injective
 from mathlib.Core.Prelude use funextˢ⁰
 from mathlib.Core.PropLemmas use forall_andᵖ
 from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use
-    Add, Add-coded, Coded, El, Enc, Mere, Mul, Mul-coded, ap, by_prf, codes, dec, enc, eqv, iff_by,
-    in_all, in_eq, mere, out_eq, recode, refl, subst, sym, Ω, ∀ᵖ, ◌*◌, ◌+◌, ◌↔◌, ◌∙◌, ◌∧ᵖ◌, ◌≐◌,
-    ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟪◌⟫
 from std.Logic use ◌≢◌
-mod Add where
-  pub from mathlib.Base.Notation.Add use coded
-mod Mul where
-  pub from mathlib.Base.Notation.Mul use coded
-pub mod IsAddRegular where
-  pub from mathlib.Algebra.Regular.Defs.IsAddRegular use iff, iffᵖ
-pub mod IsRegular where
-  pub from mathlib.Algebra.Regular.Defs.IsRegular use iff
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- A mixin for left cancellative multiplication.
-pub record IsLeftCancelMul {ℓ} (G : Type ℓ) ⦃mulG : Mul G⦄ : Type ℓ where
-  -- Multiplication is left cancellative (i.e. left regular).
-  pub mul_left_cancel' : (a : G) → IsLeftRegular a
-
-abbrev pub IsLeftCancelMulᵖ {ℓ} : (G : Type ℓ) ⦃mulG : Mul G⦄ → Ω
-IsLeftCancelMulᵖ G = ⟪ IsLeftCancelMul G ⟫
-
-pub mod IsLeftCancelMul where
-  mod _ {ℓ} {G : Type ℓ} ⦃mulG : Mul G⦄ where
-    instance abbrev pub encodes : Enc (IsLeftCancelMul G)
-    encodes = by_prf λ x _ _. x
-
-    pub mk : (mul_left_cancel : (a : G) → IsLeftRegular a) → IsLeftCancelMul G
-    mk mul_left_cancel = record { mul_left_cancel' = mul_left_cancel }
-
-  pub mul_left_cancel {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mulG : Mul G⦄ ⦃i : IsLeftCancelMul G⦄ (a : G) → IsLeftRegular a
-  mul_left_cancel ⦃i⦄ = i.mul_left_cancel'
-
-  pub iff {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mulG : Mul G⦄ → IsLeftCancelMul G ↔ ((a : G) → IsLeftRegular a)
-  iff G = (λ h a. h.mul_left_cancel' a, λ h. mk (dec (in_all h)))
-
-pub from IsLeftCancelMul use encodes as IsLeftCancelMul-encodes
-
--- A mixin for right cancellative multiplication.
-pub record IsRightCancelMul {ℓ} (G : Type ℓ) ⦃mulG : Mul G⦄ : Type ℓ where
-  -- Multiplication is right cancellative (i.e. right regular).
-  pub mul_right_cancel' : (a : G) → IsRightRegular a
-
-abbrev pub IsRightCancelMulᵖ {ℓ} : (G : Type ℓ) ⦃mulG : Mul G⦄ → Ω
-IsRightCancelMulᵖ G = ⟪ IsRightCancelMul G ⟫
-
-pub mod IsRightCancelMul where
-  mod _ {ℓ} {G : Type ℓ} ⦃mulG : Mul G⦄ where
-    instance abbrev pub encodes : Enc (IsRightCancelMul G)
-    encodes = by_prf λ x _ _. x
-
-    pub mk : (mul_right_cancel : (a : G) → IsRightRegular a) → IsRightCancelMul G
-    mk mul_right_cancel = record { mul_right_cancel' = mul_right_cancel }
-
-  pub mul_right_cancel {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃mulG : Mul G⦄ ⦃i : IsRightCancelMul G⦄ (a : G) → IsRightRegular a
-  mul_right_cancel ⦃i⦄ = i.mul_right_cancel'
-
-  pub iff {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mulG : Mul G⦄ → IsRightCancelMul G ↔ ((a : G) → IsRightRegular a)
-  iff G = (λ h. h.mul_right_cancel', mk)
-
-pub from IsRightCancelMul use encodes as IsRightCancelMul-encodes
-
--- A mixin for cancellative multiplication.
-pub record IsCancelMul {ℓ} (G : Type ℓ) ⦃mulG : Mul G⦄ : Type ℓ where
-  pub to_is_left_cancel_mul : IsLeftCancelMul G
-  pub open to_is_left_cancel_mul use *
-  pub to_is_right_cancel_mul : IsRightCancelMul G
-  pub open to_is_right_cancel_mul use *
-
-abbrev pub IsCancelMulᵖ {ℓ} : (G : Type ℓ) ⦃mulG : Mul G⦄ → Ω
-IsCancelMulᵖ G = ⟪ IsCancelMul G ⟫
-
-pub mod IsCancelMul where
-  mod _ {ℓ} {G : Type ℓ} ⦃mulG : Mul G⦄ where
-    instance abbrev pub encodes : Enc (IsCancelMul G)
-    encodes = by_prf λ x _ _. x
-
-    pub mk :
-        ⦃to_is_left_cancel_mul : IsLeftCancelMul G⦄ ⦃to_is_right_cancel_mul : IsRightCancelMul G⦄
-        → IsCancelMul G
-    mk ⦃to_is_left_cancel_mul⦄ ⦃to_is_right_cancel_mul⦄ = record {
-      to_is_left_cancel_mul = to_is_left_cancel_mul;
-      to_is_right_cancel_mul = to_is_right_cancel_mul;
-    }
-
-pub from IsCancelMul use encodes as IsCancelMul-encodes
-
-mod _ {ℓ} {G : Type ℓ} ⦃mulG : Mul G⦄ ⦃i : IsCancelMul G⦄ where
-  instance pub IsCancelMul-to_is_left_cancel_mul : IsLeftCancelMul G
-  IsCancelMul-to_is_left_cancel_mul = i.to_is_left_cancel_mul
-
-  instance pub IsCancelMul-to_is_right_cancel_mul : IsRightCancelMul G
-  IsCancelMul-to_is_right_cancel_mul = i.to_is_right_cancel_mul
-
-pub mod IsCancelMul where
-  pub iff {ℓ} : (G : Type ℓ) ⦃cG : Coded G⦄ ⦃mulG : Mul G⦄
-      → IsCancelMul G ↔ IsLeftCancelMul G × IsRightCancelMul G
-  iff G = (λ h. (h.to_is_left_cancel_mul, h.to_is_right_cancel_mul),
-      λ (a, b). mk ⦃to_is_left_cancel_mul = a⦄ ⦃to_is_right_cancel_mul = b⦄)
-
--- A mixin for left cancellative addition.
-pub record IsLeftCancelAdd {ℓ} (G : Type ℓ) ⦃addG : Add G⦄ : Type ℓ where
-  -- Addition is left cancellative (i.e. left regular).
-  pub add_left_cancel' : (a : G) → IsAddLeftRegular a
-
-abbrev pub IsLeftCancelAddᵖ {ℓ} : (G : Type ℓ) ⦃addG : Add G⦄ → Ω
-IsLeftCancelAddᵖ G = ⟪ IsLeftCancelAdd G ⟫
-
-pub mod IsLeftCancelAdd where
-  mod _ {ℓ} {G : Type ℓ} ⦃addG : Add G⦄ where
-    instance abbrev pub encodes : Enc (IsLeftCancelAdd G)
-    encodes = by_prf λ x _ _. x
-
-    pub mk : (add_left_cancel : (a : G) → IsAddLeftRegular a) → IsLeftCancelAdd G
-    mk add_left_cancel = record { add_left_cancel' = add_left_cancel }
-
-  pub add_left_cancel {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃addG : Add G⦄ ⦃i : IsLeftCancelAdd G⦄ (a : G)
-      → IsAddLeftRegular a
-  add_left_cancel ⦃i⦄ = i.add_left_cancel'
-
-  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃addG : Add G⦄ where
-    pub iff : IsLeftCancelAdd G ↔ ((a : G) → IsAddLeftRegular a)
-    iff = (λ i a. i.add_left_cancel' a, λ hh. mk (dec (in_all hh)))
-
-    pub iffᵖ : IsLeftCancelAddᵖ G ≡ ∀ᵖ λ (a : G). IsAddLeftRegularᵖ a
-    iffᵖ = eqv iff
-
-pub from IsLeftCancelAdd use encodes as IsLeftCancelAdd-encodes
-
--- A mixin for right cancellative addition.
-pub record IsRightCancelAdd {ℓ} (G : Type ℓ) ⦃addG : Add G⦄ : Type ℓ where
-  -- Addition is right cancellative (i.e. right regular).
-  pub add_right_cancel' : (a : G) → IsAddRightRegular a
-
-abbrev pub IsRightCancelAddᵖ {ℓ} : (G : Type ℓ) ⦃addG : Add G⦄ → Ω
-IsRightCancelAddᵖ G = ⟪ IsRightCancelAdd G ⟫
-
-pub mod IsRightCancelAdd where
-  mod _ {ℓ} {G : Type ℓ} ⦃addG : Add G⦄ where
-    instance abbrev pub encodes : Enc (IsRightCancelAdd G)
-    encodes = by_prf λ x _ _. x
-
-    pub mk : (add_right_cancel : (a : G) → IsAddRightRegular a) → IsRightCancelAdd G
-    mk add_right_cancel = record { add_right_cancel' = add_right_cancel }
-
-  pub add_right_cancel {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃addG : Add G⦄ ⦃i : IsRightCancelAdd G⦄ (a : G)
-      → IsAddRightRegular a
-  add_right_cancel ⦃i⦄ = i.add_right_cancel'
-
-  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃addG : Add G⦄ where
-    pub iff : IsRightCancelAdd G ↔ ((a : G) → IsAddRightRegular a)
-    iff = (λ i a. i.add_right_cancel' a, λ hh. mk (dec (in_all hh)))
-
-    pub iffᵖ : IsRightCancelAddᵖ G ≡ ∀ᵖ λ (a : G). IsAddRightRegularᵖ a
-    iffᵖ = eqv iff
-
-pub from IsRightCancelAdd use encodes as IsRightCancelAdd-encodes
-
--- A mixin for cancellative addition.
-pub record IsCancelAdd {ℓ} (G : Type ℓ) ⦃addG : Add G⦄ : Type ℓ where
-  pub to_is_left_cancel_add : IsLeftCancelAdd G
-  pub open to_is_left_cancel_add use *
-  pub to_is_right_cancel_add : IsRightCancelAdd G
-  pub open to_is_right_cancel_add use *
-
-abbrev pub IsCancelAddᵖ {ℓ} : (G : Type ℓ) ⦃addG : Add G⦄ → Ω
-IsCancelAddᵖ G = ⟪ IsCancelAdd G ⟫
-
-pub mod IsCancelAdd where
-  mod _ {ℓ} {G : Type ℓ} ⦃addG : Add G⦄ where
-    instance abbrev pub encodes : Enc (IsCancelAdd G)
-    encodes = by_prf λ x _ _. x
-
-    pub mk :
-        ⦃to_is_left_cancel_add : IsLeftCancelAdd G⦄ ⦃to_is_right_cancel_add : IsRightCancelAdd G⦄
-        → IsCancelAdd G
-    mk ⦃to_is_left_cancel_add⦄ ⦃to_is_right_cancel_add⦄ = record {
-      to_is_left_cancel_add = to_is_left_cancel_add;
-      to_is_right_cancel_add = to_is_right_cancel_add;
-    }
-
-pub from IsCancelAdd use encodes as IsCancelAdd-encodes
-
-mod _ {ℓ} {G : Type ℓ} ⦃addG : Add G⦄ ⦃i : IsCancelAdd G⦄ where
-  instance pub IsCancelAdd-to_is_left_cancel_add : IsLeftCancelAdd G
-  IsCancelAdd-to_is_left_cancel_add = i.to_is_left_cancel_add
-
-  instance pub IsCancelAdd-to_is_right_cancel_add : IsRightCancelAdd G
-  IsCancelAdd-to_is_right_cancel_add = i.to_is_right_cancel_add
-
-pub mod IsCancelAdd where
-  mod _ {ℓ} (G : Type ℓ) ⦃cG : Coded G⦄ ⦃addG : Add G⦄ where
-    pub iff : IsCancelAdd G ↔ IsLeftCancelAdd G × IsRightCancelAdd G
-    iff = (λ h. (h.to_is_left_cancel_add, h.to_is_right_cancel_add),
-        λ (a, b). mk ⦃to_is_left_cancel_add = a⦄ ⦃to_is_right_cancel_add = b⦄)
-
-    iffᵖ : IsCancelAddᵖ G ≡ IsLeftCancelAddᵖ G ∧ᵖ IsRightCancelAddᵖ G
-    iffᵖ = eqv iff
-
-pub mod IsCancelMul where
-  pub iff_forall_IsRegular {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ → IsCancelMul R ↔ ((r : R) → IsRegular r)
-  iff_forall_IsRegular =
-      (λ h r. record {
-        left' = h.to_is_left_cancel_mul.mul_left_cancel' r;
-        right' = h.to_is_right_cancel_mul.mul_right_cancel' r;
-      },
-        λ f. record {
-          to_is_left_cancel_mul = IsLeftCancelMul.mk λ a. (f a).left';
-          to_is_right_cancel_mul = IsRightCancelMul.mk λ a. (f a).right';
-        })
-
-pub mod IsCancelAdd where
-  mod _ {ℓ} {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ where
-    pub iff_forall_IsAddRegular : IsCancelAdd R ↔ ((r : R) → IsAddRegular r)
-    iff_forall_IsAddRegular =
-        iff_by
-          (simp (forall_andᵖ, IsLeftCancelAdd.iffᵖ, IsRightCancelAdd.iffᵖ, iffᵖ, IsAddRegular.iffᵖ))
-
-    pub iff_forall_IsAddRegularᵖ : IsCancelAddᵖ R ≡ ∀ᵖ λ (r : R). IsAddRegularᵖ r
-    iff_forall_IsAddRegularᵖ = eqv iff_forall_IsAddRegular
-
-pub mod IsLeftRegular where
-  -- If all multiplications cancel on the left then every element is left-regular.
-  pub all {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃lcmR : IsLeftCancelMul R⦄ (g : R)
-      → IsLeftRegular g
-  all g = grind IsLeftCancelMul.iff
-
-pub mod IsAddLeftRegular where
-  -- If all additions cancel on the left then every element is add-left-regular.
-  pub all {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃lcaR : IsLeftCancelAdd R⦄ (g : R)
-      → IsAddLeftRegular g
-  all g = grind IsLeftCancelAdd.iff
-
-pub mod IsRightRegular where
-  -- If all multiplications cancel on the right then every element is right-regular.
-  pub all {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃rcmR : IsRightCancelMul R⦄ (g : R)
-      → IsRightRegular g
-  all g = grind IsRightCancelMul.iff
-
-pub mod IsAddRightRegular where
-  -- If all additions cancel on the right then every element is add-right-regular.
-  pub all {ℓ} : {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃rcaR : IsRightCancelAdd R⦄ (g : R)
-      → IsAddRightRegular g
-  all g = grind IsRightCancelAdd.iff
-
-pub mod IsRegular where
-  -- If all multiplications cancel then every element is regular.
-  pub all {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃mulR : Mul R⦄ ⦃cmR : IsCancelMul R⦄ (g : R) → IsRegular g
-  all g = search (IsRightRegular.all, IsLeftRegular.all)
-
-pub mod IsAddRegular where
-  -- If all additions cancel then every element is add-regular.
-  pub all {ℓ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃addR : Add R⦄ ⦃caR : IsCancelAdd R⦄ (g : R) → IsAddRegular g
-  all g = search (IsAddLeftRegular.all, IsAddRightRegular.all)
-
-mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-  pub mul_left_cancel :
-      ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ {a b c : G} → a * b ≡ a * c → b ≡ c
-  mul_left_cancel {a} {b} {c} h = Injective.unfold (IsLeftCancelMul.mul_left_cancel a) b c h
-
-  pub add_left_cancel :
-      ⦃addG : Add G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ {a b c : G} → a + b ≡ a + c → b ≡ c
-  add_left_cancel {a} {b} {c} h = Injective.unfold (IsLeftCancelAdd.add_left_cancel a) b c h
-
-  pub add_left_cancel_iff :
-      ⦃addG : Add G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ {a b c : G} → a + b ≡ a + c ↔ b ≡ c
-  add_left_cancel_iff = grind add_left_cancel
-
-  pub mul_left_cancel_iff :
-      ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ {a b c : G} → a * b ≡ a * c ↔ b ≡ c
-  mul_left_cancel_iff = grind mul_left_cancel
-
-  pub mul_right_Injective :
-      ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ (a : G) → Injective λ (x : G). a * x
-  unfolding Injectiveᵖ
-  mul_right_Injective a = enc helper
-    where
-      helper : (x y : G) → a * x ≡ a * y → x ≡ y
-      helper x y e = mul_left_cancel e
-
-  pub add_right_Injective :
-      ⦃addG : Add G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ (a : G) → Injective λ (x : G). a + x
-  unfolding Injectiveᵖ
-  add_right_Injective a = enc helper
-    where
-      helper : (x y : G) → a + x ≡ a + y → x ≡ y
-      helper x y e = add_left_cancel e
-
-  pub add_right_inj :
-      ⦃addG : Add G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ (a : G) {b c : G} → a + b ≡ a + c ↔ b ≡ c
-  add_right_inj a = Injective.eq_iff (add_right_Injective a)
-
-  pub mul_right_inj :
-      ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ (a : G) {b c : G} → a * b ≡ a * c ↔ b ≡ c
-  mul_right_inj a = Injective.eq_iff (mul_right_Injective a)
-
-  pub add_right_injᵖ :
-      ⦃addG : Add G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ (a : G) {b c : G} → a + b ≡ᵖ a + c ≡ b ≡ᵖ c
-  add_right_injᵖ a {b} {c} = eqv (add_right_inj a {b = b} {c = c})
-
-  pub mul_right_injᵖ :
-      ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ (a : G) {b c : G} → a * b ≡ᵖ a * c ≡ b ≡ᵖ c
-  mul_right_injᵖ a {b} {c} = eqv (mul_right_inj a {b = b} {c = c})
-
-  pub mul-ne-mul_right :
-      ⦃mulG : Mul G⦄ ⦃lcmG : IsLeftCancelMul G⦄ (a : G) {b c : G} → a * b ≢ a * c ↔ b ≢ c
-  mul-ne-mul_right a = Injective.ne_iff (mul_right_Injective a)
-
-  pub add-ne-add_right :
-      ⦃addG : Add G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ (a : G) {b c : G} → a + b ≢ a + c ↔ b ≢ c
-  add-ne-add_right a = Injective.ne_iff (add_right_Injective a)
-
-  pub mul_right_cancel :
-      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ {a b c : G} → a * b ≡ c * b → a ≡ c
-  unfolding Injectiveᵖ
-  mul_right_cancel {a} {b} {c} h = out_eq (IsRightCancelMul.mul_right_cancel b ⬝ a ⬝ c ⬝ in_eq h)
-
-  pub add_right_cancel :
-      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ {a b c : G} → a + b ≡ c + b → a ≡ c
-  unfolding Injectiveᵖ
-  add_right_cancel {a} {b} {c} h = out_eq (IsRightCancelAdd.add_right_cancel b ⬝ a ⬝ c ⬝ in_eq h)
-
-  pub add_right_cancel_iff :
-      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ {a b c : G} → b + a ≡ c + a ↔ b ≡ c
-  add_right_cancel_iff = grind add_right_cancel
-
-  pub add_right_cancel_iffᵖ :
-      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ {a b c : G} → b + a ≡ᵖ c + a ≡ b ≡ᵖ c
-  add_right_cancel_iffᵖ {a} {b} {c} = eqv (add_right_cancel_iff {a = a} {b = b} {c = c})
-
-  pub mul_right_cancel_iff :
-      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ {a b c : G} → b * a ≡ c * a ↔ b ≡ c
-  mul_right_cancel_iff = grind mul_right_cancel
-
-  pub mul_right_cancel_iffᵖ :
-      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ {a b c : G} → b * a ≡ᵖ c * a ≡ b ≡ᵖ c
-  mul_right_cancel_iffᵖ {a} {b} {c} = eqv (mul_right_cancel_iff {a = a} {b = b} {c = c})
-
-  pub mul_left_Injective :
-      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ (a : G) → Injective λ (x : G). x * a
-  unfolding Injectiveᵖ
-  mul_left_Injective a = enc r
-    where
-      r : (x y : G) → x * a ≡ y * a → x ≡ y
-      r x y h = mul_right_cancel h
-
-  pub add_left_Injective :
-      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ (a : G) → Injective λ (x : G). x + a
-  unfolding Injectiveᵖ
-  add_left_Injective a = enc r
-    where
-      r : (x y : G) → x + a ≡ y + a → x ≡ y
-      r x y h = add_right_cancel h
-
-  pub add_left_inj :
-      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ (a : G) {b c : G} → b + a ≡ c + a ↔ b ≡ c
-  add_left_inj a = Injective.eq_iff (add_left_Injective a)
-
-  pub mul_left_inj :
-      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ (a : G) {b c : G} → b * a ≡ c * a ↔ b ≡ c
-  mul_left_inj a = Injective.eq_iff (mul_left_Injective a)
-
-  pub mul_left_injᵖ :
-      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ (a : G) {b c : G} → b * a ≡ᵖ c * a ≡ b ≡ᵖ c
-  mul_left_injᵖ a {b} {c} = eqv (mul_left_inj a {b = b} {c = c})
-
-  pub add_left_injᵖ :
-      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ (a : G) {b c : G} → b + a ≡ᵖ c + a ≡ b ≡ᵖ c
-  add_left_injᵖ a {b} {c} = eqv (add_left_inj a {b = b} {c = c})
-
-  pub mul-ne-mul_left :
-      ⦃mulG : Mul G⦄ ⦃rcmG : IsRightCancelMul G⦄ (a : G) {b c : G} → b * a ≢ c * a ↔ b ≢ c
-  mul-ne-mul_left a = Injective.ne_iff (mul_left_Injective a)
-
-  pub add-ne-add_left :
-      ⦃addG : Add G⦄ ⦃rcaG : IsRightCancelAdd G⦄ (a : G) {b c : G} → b + a ≢ c + a ↔ b ≢ c
-  add-ne-add_left a = Injective.ne_iff (add_left_Injective a)
-
--- A semigroup is a type with an associative `◌*◌`.
-pub record Semigroup {ℓ} (G : Type ℓ) : Type ℓ where
-  pub to_mul : Mul G
-  pub open to_mul use *
-  -- Multiplication is associative
-  pub mul_assoc' : let instance i = to_mul in (a b c : G) → a * b * c ≐ a * (b * c)
-
-pub mod Semigroup where
-  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (Semigroup G)
-  coded = hlevel (codes, Mul.coded)
-
-  abbrev pub mk {ℓ} :
-      {G : Type ℓ} ⦃to_mul : Mul G⦄ (mul_assoc : (a b c : G) → a * b * c ≐ a * (b * c))
-      → Semigroup G
-  mk ⦃to_mul⦄ mul_assoc = record { to_mul = to_mul; mul_assoc' = mul_assoc }
-
-pub from Semigroup use coded as Semigroup-coded
-
-instance abbrev pub Semigroup-to_mul {ℓ} : {G : Type ℓ} ⦃i : Semigroup G⦄ → Mul G
-Semigroup-to_mul ⦃i⦄ = i.to_mul
-
-pub mod Semigroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    pub mul_assoc : ⦃i : Semigroup G⦄ (a b c : G) → a * b * c ≡ a * (b * c)
-    mul_assoc ⦃i⦄ = recode i.mul_assoc'
-
-    pub ext : {sgG y : Semigroup G} (mul : ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄) → sgG ≡ y
-    ext {sgG} {y} mul =
-        subst
-          (λ m.
-            (l : (a b c : G) → El (m (m a b) c ≡ᵖ m a (m b c)))
-            → sgG ≡ record { to_mul = record { mul = m }; mul_assoc' = l })
-          mul (λ l. refl) y.mul_assoc'
-
-    pub ext_iff : {sgG y : Semigroup G} → sgG ≡ y ↔ ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄
-    ext_iff = (ap λ s. ◌*◌ ⦃i = s.to_mul⦄, ext)
-
--- An additive semigroup is a type with an associative `◌+◌`.
-pub record AddSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
-  pub to_add : Add G
-  pub open to_add use *
-  -- Addition is associative
-  pub add_assoc' : let instance i = to_add in (a b c : G) → a + b + c ≐ a + (b + c)
-
-pub mod AddSemigroup where
-  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (AddSemigroup G)
-  coded = hlevel (codes, Add.coded)
-
-  abbrev pub mk {ℓ} :
-      {G : Type ℓ} ⦃to_add : Add G⦄ (add_assoc : (a b c : G) → a + b + c ≐ a + (b + c))
-      → AddSemigroup G
-  mk ⦃to_add⦄ add_assoc = record { to_add = to_add; add_assoc' = add_assoc }
-
-pub from AddSemigroup use coded as AddSemigroup-coded
-
-instance abbrev pub AddSemigroup-to_add {ℓ} : {G : Type ℓ} ⦃i : AddSemigroup G⦄ → Add G
-AddSemigroup-to_add ⦃i⦄ = i.to_add
-
-pub mod AddSemigroup where
-  pub add_assoc {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃i : AddSemigroup G⦄ (a b c : G) → a + b + c ≡ a + (b + c)
-  add_assoc ⦃i⦄ = recode i.add_assoc'
-
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : AddSemigroup G} where
-    pub ext : (add : ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄) → sgG ≡ y
-    ext add =
-        subst
-          (λ m.
-            (l : (a b c : G) → El (m (m a b) c ≡ᵖ m a (m b c)))
-            → sgG ≡ record { to_add = record { add = m }; add_assoc' = l })
-          add (λ l. refl) y.add_assoc'
-
-    pub ext_iff : sgG ≡ y ↔ ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄
-    ext_iff = (λ h. subst (λ s. ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = s.to_add⦄) h refl, ext)
-
-mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-  pub add_assoc : ⦃sgG : AddSemigroup G⦄ (a b c : G) → a + b + c ≡ a + (b + c)
-  add_assoc a b c = AddSemigroup.add_assoc _ _ _
-
-  pub mul_assoc : ⦃sgG : Semigroup G⦄ (a b c : G) → a * b * c ≡ a * (b * c)
-  mul_assoc a b c = Semigroup.mul_assoc _ _ _
-
--- A structure stating that the addition is commutative.
-pub record IsAddCommutative {ℓ} (M : Type ℓ) ⦃addM : Add M⦄ : Type ℓ where
-  pub is_comm : Std.Commutative λ (x₁ x₂ : M). x₁ + x₂
-
-abbrev pub IsAddCommutativeᵖ {ℓ} : (M : Type ℓ) ⦃addM : Add M⦄ → Ω
-IsAddCommutativeᵖ M = ⟪ IsAddCommutative M ⟫
-
-pub mod IsAddCommutative where
-  mod _ {ℓ} {M : Type ℓ} ⦃addM : Add M⦄ where
-    instance abbrev pub encodes : Enc (IsAddCommutative M)
-    encodes = by_prf λ x _ _. x
-
-    pub mk : (is_comm : Std.Commutative λ (x₁ x₂ : M). x₁ + x₂) → IsAddCommutative M
-    mk is_comm = record { is_comm = is_comm }
-
-pub from IsAddCommutative use encodes as IsAddCommutative-encodes
-
-pub IsAddCommutative-is_comm {ℓ} :
-    {M : Type ℓ} ⦃addM : Add M⦄ ⦃i : IsAddCommutative M⦄ → Std.Commutative λ (x₁ x₂ : M). x₁ + x₂
-IsAddCommutative-is_comm ⦃i⦄ = i.is_comm
-
--- A structure stating that the multiplication is commutative.
-pub record IsMulCommutative {ℓ} (M : Type ℓ) ⦃mulM : Mul M⦄ : Type ℓ where
-  pub is_comm : Std.Commutative λ (x₁ x₂ : M). x₁ * x₂
-
-abbrev pub IsMulCommutativeᵖ {ℓ} : (M : Type ℓ) ⦃mulM : Mul M⦄ → Ω
-IsMulCommutativeᵖ M = ⟪ IsMulCommutative M ⟫
-
-pub mod IsMulCommutative where
-  mod _ {ℓ} {M : Type ℓ} ⦃mulM : Mul M⦄ where
-    instance abbrev pub encodes : Enc (IsMulCommutative M)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (IsMulCommutative M)
-    mere = Root.mere λ x _ _. x
-
-    pub mk : (is_comm : Std.Commutative λ (x₁ x₂ : M). x₁ * x₂) → IsMulCommutative M
-    mk is_comm = record { is_comm = is_comm }
-
-pub from IsMulCommutative use encodes as IsMulCommutative-encodes, mere as IsMulCommutative-mere
-
-pub IsMulCommutative-is_comm {ℓ} :
-    {M : Type ℓ} ⦃mulM : Mul M⦄ ⦃i : IsMulCommutative M⦄ → Std.Commutative λ (x₁ x₂ : M). x₁ * x₂
-IsMulCommutative-is_comm ⦃i⦄ = i.is_comm
-
-pub mod IsMulCommutative where
-  pub iff {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ → IsMulCommutative M ↔ ((a b : M) → a * b ≡ b * a)
-  iff = (λ h a b. out_eq (h.is_comm.comm' a b), λ f. mk (Std.Commutative.mk λ a b. in_eq (f a b)))
-
-pub mod IsAddCommutative where
-  pub iff {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ → IsAddCommutative M ↔ ((a b : M) → a + b ≡ b + a)
-  iff = (λ h a b. out_eq (h.is_comm.comm' a b), λ f. mk (Std.Commutative.mk λ a b. in_eq (f a b)))
-
-pub mod IsMulCommutative where
-  pub of_comm {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ → ((a b : M) → a * b ≡ b * a) → IsMulCommutative M
-  of_comm h = grind iff
-
-pub mod IsAddCommutative where
-  pub of_comm {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ → ((a b : M) → a + b ≡ b + a) → IsAddCommutative M
-  of_comm h = grind iff
-
-mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-  -- An alternative to `mul_comm` which uses the mixin `IsMulCommutative` instead of bundled
-  -- commutative algebraic structures. In general, you should prefer `mul_comm` unless you are
-  -- working with commutative subobjects in a noncommutative algebraic structure.
-  pub mul_comm' : ⦃mulM : Mul M⦄ ⦃mcM : IsMulCommutative M⦄ (a b : M) → a * b ≡ b * a
-  mul_comm' a b =
-      let IsMulCommutative-is_comm = IsMulCommutative-is_comm {M = M} in
-      search (IsMulCommutative-is_comm, Std.Commutative.comm)
-
-  -- An alternative to `add_comm` which uses the mixin `IsAddCommutative` instead of bundled
-  -- commutative algebraic structures. In general, you should prefer `add_comm` unless you are
-  -- working with commutative subobjects in a noncommutative algebraic structure.
-  pub add_comm' : ⦃addM : Add M⦄ ⦃acM : IsAddCommutative M⦄ (a b : M) → a + b ≡ b + a
-  add_comm' a b =
-      let IsAddCommutative-is_comm = IsAddCommutative-is_comm {M = M} in
-      search (IsAddCommutative-is_comm, Std.Commutative.comm)
-
-mod _ {ℓ} {M : Type ℓ} ⦃mulM : Mul M⦄ where
-  unfoldable pub SemiconjByᵖ : M → (x y : M) → Ω
-  SemiconjByᵖ a x y = a * x ≡ᵖ y * a
-
-  -- `x` is semiconjugate to `y` by `a`, if `a * x ≡ y * a`.
-  abbrev pub SemiconjBy : M → (x y : M) → Type 0
-  SemiconjBy a x y = El (SemiconjByᵖ a x y)
-
-pub mod SemiconjBy {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ where
-  pub «unfold» : {a x y : M} (h : SemiconjBy a x y) → a * x ≡ y * a
-  unfolding SemiconjByᵖ
-  «unfold» h = out_eq h
-
-  pub fold : {a x y : M} (h : a * x ≡ y * a) → SemiconjBy a x y
-  unfolding SemiconjByᵖ
-  fold h = in_eq h
-
-  -- Equality behind `SemiconjBy a x y`.
-  pub eq : {a x y : M} (h : SemiconjBy a x y) → a * x ≡ y * a
-  unfolding SemiconjByᵖ
-  eq h = dec h
-
-  pub eq_1 : (a x y : M) → SemiconjByᵖ a x y ≡ a * x ≡ᵖ y * a
-  unfolding SemiconjByᵖ
-  eq_1 a x y = refl
-
-mod _ {ℓ} {M : Type ℓ} ⦃addM : Add M⦄ where
-  unfoldable pub AddSemiconjByᵖ : M → (x y : M) → Ω
-  AddSemiconjByᵖ a x y = a + x ≡ᵖ y + a
-
-  -- `x` is additive semiconjugate to `y` by `a` if `a + x ≡ y + a`
-  abbrev pub AddSemiconjBy : M → (x y : M) → Type 0
-  AddSemiconjBy a x y = El (AddSemiconjByᵖ a x y)
-
-pub mod AddSemiconjBy where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ {a x y : M} where
-    pub fold : (h : a + x ≡ y + a) → AddSemiconjBy a x y
-    unfolding AddSemiconjByᵖ
-    fold h = in_eq h
-
-    pub «unfold» : (h : AddSemiconjBy a x y) → a + x ≡ y + a
-    unfolding AddSemiconjByᵖ
-    «unfold» h = out_eq h
-
-  -- Equality behind `AddSemiconjBy a x y`.
-  pub eq {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ {a x y : M} (h : AddSemiconjBy a x y)
-      → a + x ≡ y + a
-  unfolding AddSemiconjByᵖ
-  eq h = out_eq h
-
-mod _ {ℓ} {M : Type ℓ} ⦃mulM : Mul M⦄ where
-  unfoldable pub Commuteᵖ : M → (b : M) → Ω
-  Commuteᵖ a b = SemiconjByᵖ a b b
-
-  -- Two elements commute if `a * b ≡ b * a`.
-  abbrev pub Commute : M → (b : M) → Type 0
-  Commute a b = El (Commuteᵖ a b)
-
-pub mod Commute where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ {a b : M} where
-    pub fold : (h : a * b ≡ b * a) → Commute a b
-    unfolding Commuteᵖ SemiconjByᵖ
-    fold h = in_eq h
-
-    pub «unfold» : (h : Commute a b) → a * b ≡ b * a
-    unfolding Commuteᵖ SemiconjByᵖ
-    «unfold» h = out_eq h
-
-  pub eq_1 {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ (a b : M) → Commuteᵖ a b ≡ SemiconjByᵖ a b b
-  unfolding Commuteᵖ
-  eq_1 a b = refl
-
-mod _ {ℓ} {M : Type ℓ} ⦃addM : Add M⦄ where
-  unfoldable pub AddCommuteᵖ : M → (b : M) → Ω
-  AddCommuteᵖ a b = AddSemiconjByᵖ a b b
-
-  -- Two elements additively commute if `a + b ≡ b + a`
-  abbrev pub AddCommute : M → (b : M) → Type 0
-  AddCommute a b = El (AddCommuteᵖ a b)
-
-pub mod AddCommute where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ {a b : M} where
-    pub fold : (h : a + b ≡ b + a) → AddCommute a b
-    unfolding AddCommuteᵖ AddSemiconjByᵖ
-    fold h = in_eq h
-
-    pub «unfold» : (h : AddCommute a b) → a + b ≡ b + a
-    unfolding AddCommuteᵖ AddSemiconjByᵖ
-    «unfold» h = out_eq h
-
-pub mod Commute where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ (a b : M) where
-    -- Two elements `a` and `b` commute if `a * b ≡ b * a`.
-    pub iff_eq : Commute a b ↔ a * b ≡ b * a
-    unfolding Commuteᵖ SemiconjByᵖ
-    iff_eq = (out_eq, in_eq)
-
-    pub iff_eqᵖ : Commuteᵖ a b ≡ a * b ≡ᵖ b * a
-    iff_eqᵖ = eqv iff_eq
-
-pub mod AddCommute where
-  -- Two elements `a` and `b` additively commute if `a + b ≡ b + a`.
-  pub iff_eq {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ (a b : M) → AddCommute a b ↔ a + b ≡ b + a
-  unfolding AddCommuteᵖ AddSemiconjByᵖ
-  iff_eq a b = (out_eq, in_eq)
-
-pub mod Commute where
-  -- Equality behind `Commute a b`.
-  pub eq {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ {a b : M} (h : Commute a b) → a * b ≡ b * a
-  unfolding Commuteᵖ SemiconjByᵖ
-  eq h = out_eq h
-
-pub mod AddCommute where
-  -- Equality behind `AddCommute a b`.
-  pub eq {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃addM : Add M⦄ {a b : M} (h : AddCommute a b) → a + b ≡ b + a
-  unfolding AddCommuteᵖ AddSemiconjByᵖ
-  eq h = out_eq h
-
--- A commutative additive magma is a type with an addition which commutes.
-pub record AddCommMagma {ℓ} (G : Type ℓ) : Type ℓ where
-  pub to_add : Add G
-  pub open to_add use *
-  -- Addition is commutative in a commutative additive magma.
-  pub add_comm' : let instance i = to_add in (a b : G) → a + b ≐ b + a
-
-pub mod AddCommMagma where
-  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (AddCommMagma G)
-  coded = hlevel (codes, Add.coded)
-
-pub from AddCommMagma use coded as AddCommMagma-coded
-
 instance abbrev pub AddCommMagma-to_add {ℓ} : {G : Type ℓ} ⦃i : AddCommMagma G⦄ → Add G
-AddCommMagma-to_add ⦃i⦄ = i.to_add
-
-pub mod AddCommMagma where
-  pub add_comm {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃i : AddCommMagma G⦄ (a b : G) → a + b ≡ b + a
-  add_comm ⦃i⦄ = recode i.add_comm'
-
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {acmG y : AddCommMagma G} where
-    pub ext : (add : ◌+◌ ⦃i = acmG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄) → acmG ≡ y
-    ext add =
-        subst
-          (λ m.
-            (k : (a b : G) → El (m a b ≡ᵖ m b a))
-            → acmG ≡ record { to_add = record { add = m }; add_comm' = k })
-          add (λ k. refl) y.add_comm'
-
-    pub ext_iff : acmG ≡ y ↔ ◌+◌ ⦃i = acmG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄
-    ext_iff = (ap λ z. ◌+◌ ⦃i = z.to_add⦄, ext)
-
--- A commutative multiplicative magma is a type with a multiplication which commutes.
-pub record CommMagma {ℓ} (G : Type ℓ) : Type ℓ where
-  pub to_mul : Mul G
-  pub open to_mul use *
-  -- Multiplication is commutative in a commutative multiplicative magma.
-  pub mul_comm' : let instance i = to_mul in (a b : G) → a * b ≐ b * a
-
-pub mod CommMagma where
-  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (CommMagma G)
-  coded = hlevel (codes, Mul.coded)
-
-pub from CommMagma use coded as CommMagma-coded
-
-instance abbrev pub CommMagma-to_mul {ℓ} : {G : Type ℓ} ⦃i : CommMagma G⦄ → Mul G
-CommMagma-to_mul ⦃i⦄ = i.to_mul
-
-pub mod CommMagma where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    pub mul_comm : ⦃i : CommMagma G⦄ (a b : G) → a * b ≡ b * a
-    mul_comm ⦃i⦄ = recode i.mul_comm'
-
-    pub ext : {cmG y : CommMagma G} (mul : ◌*◌ ⦃i = cmG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄) → cmG ≡ y
-    ext {cmG} {y} mul =
-        subst
-          (λ m.
-            (k : (a b : G) → El (m a b ≡ᵖ m b a))
-            → cmG ≡ record { to_mul = record { mul = m }; mul_comm' = k })
-          mul (λ k. refl) y.mul_comm'
-
-    pub ext_iff : {cmG y : CommMagma G} → cmG ≡ y ↔ ◌*◌ ⦃i = cmG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄
-    ext_iff = (ap λ s. ◌*◌ ⦃i = s.to_mul⦄, ext)
-
--- A commutative semigroup is a type with an associative commutative `◌*◌`.
-pub record CommSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
-  pub to_semigroup : Semigroup G
-  pub open to_semigroup use *
-  pub mul_comm' : let instance i = to_semigroup in (a b : G) → a * b ≐ b * a
-
-pub mod CommSemigroup where
-  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (CommSemigroup G)
-  coded = hlevel (codes, Semigroup.coded)
-
-pub from CommSemigroup use coded as CommSemigroup-coded
-
-instance abbrev pub CommSemigroup-to_semigroup {ℓ} :
-    {G : Type ℓ} ⦃i : CommSemigroup G⦄ → Semigroup G
-CommSemigroup-to_semigroup ⦃i⦄ = i.to_semigroup
-
-pub mod CommSemigroup where
-  pub mul_comm {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃i : CommSemigroup G⦄ (a b : G) → a * b ≡ b * a
-  mul_comm ⦃i⦄ = recode i.mul_comm'
-
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : CommSemigroup G} where
-    pub ext : (mul : ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄) → sgG ≡ y
-    ext mul =
-        subst
-          (λ m.
-            (l : (a b c : G) → El (m (m a b) c ≡ᵖ m a (m b c)))
-            (k : (a b : G) → El (m a b ≡ᵖ m b a))
-            → sgG ≡ record {
-              to_semigroup = record { to_mul = record { mul = m }; mul_assoc' = l };
-              mul_comm' = k;
-            })
-          mul (λ l k. refl) y.to_semigroup.mul_assoc' y.mul_comm'
-
-    pub ext_iff : sgG ≡ y ↔ ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄
-    ext_iff = (ap λ s. ◌*◌ ⦃i = s.to_mul⦄, ext)
-
-  instance abbrev pub to_comm_magma {ℓ} : {G : Type ℓ} ⦃i : CommSemigroup G⦄ → CommMagma G
-  to_comm_magma ⦃i⦄ = record { to_mul = i.to_mul; mul_comm' = i.mul_comm' }
-
-pub from CommSemigroup use to_comm_magma as CommSemigroup-to_comm_magma
-
--- A commutative additive semigroup is a type with an associative commutative `◌+◌`.
-pub record AddCommSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
-  pub to_add_semigroup : AddSemigroup G
-  pub open to_add_semigroup use *
-  pub add_comm' : let instance i = to_add_semigroup in (a b : G) → a + b ≐ b + a
-
-pub mod AddCommSemigroup where
-  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (AddCommSemigroup G)
-  coded = hlevel (codes, AddSemigroup.coded)
-
-pub from AddCommSemigroup use coded as AddCommSemigroup-coded
-
 instance abbrev pub AddCommSemigroup-to_add_semigroup {ℓ} :
-    {G : Type ℓ} ⦃i : AddCommSemigroup G⦄ → AddSemigroup G
-AddCommSemigroup-to_add_semigroup ⦃i⦄ = i.to_add_semigroup
-
-pub mod AddCommSemigroup where
-  pub add_comm {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃i : AddCommSemigroup G⦄ (a b : G) → a + b ≡ b + a
-  add_comm ⦃i⦄ = recode i.add_comm'
-
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : AddCommSemigroup G} where
-    pub ext : (add : ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄) → sgG ≡ y
-    ext add =
-        subst
-          (λ m.
-            (l : (a b c : G) → El (m (m a b) c ≡ᵖ m a (m b c)))
-            (k : (a b : G) → El (m a b ≡ᵖ m b a))
-            → sgG ≡ record {
-              to_add_semigroup = record { to_add = record { add = m }; add_assoc' = l };
-              add_comm' = k;
-            })
-          add (λ l k. refl) y.to_add_semigroup.add_assoc' y.add_comm'
-
-    pub ext_iff : sgG ≡ y ↔ ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄
-    ext_iff = (ap λ r. ◌+◌ ⦃i = r.to_add⦄, ext)
-
-  instance abbrev pub to_add_comm_magma {ℓ} : {G : Type ℓ} ⦃i : AddCommSemigroup G⦄ → AddCommMagma G
-  to_add_comm_magma ⦃i⦄ = record { to_add = i.to_add; add_comm' = i.add_comm' }
-
-pub from AddCommSemigroup use to_add_comm_magma as AddCommSemigroup-to_add_comm_magma
-
+instance abbrev pub AddSemigroup-to_add {ℓ} : {G : Type ℓ} ⦃i : AddSemigroup G⦄ → Add G
+instance abbrev pub CommMagma-to_mul {ℓ} : {G : Type ℓ} ⦃i : CommMagma G⦄ → Mul G
+instance abbrev pub CommSemigroup-to_semigroup {ℓ} :
+instance abbrev pub Semigroup-to_mul {ℓ} : {G : Type ℓ} ⦃i : Semigroup G⦄ → Mul G
+IsAddCommutative-is_comm ⦃i⦄ = i.is_comm
+IsAddCommutativeᵖ M = ⟪ IsAddCommutative M ⟫
+IsCancelAddᵖ G = ⟪ IsCancelAdd G ⟫
+IsCancelMulᵖ G = ⟪ IsCancelMul G ⟫
+IsLeftCancelAddᵖ G = ⟪ IsLeftCancelAdd G ⟫
+IsLeftCancelMulᵖ G = ⟪ IsLeftCancelMul G ⟫
+IsMulCommutative-is_comm ⦃i⦄ = i.is_comm
+IsMulCommutativeᵖ M = ⟪ IsMulCommutative M ⟫
+IsRightCancelAddᵖ G = ⟪ IsRightCancelAdd G ⟫
+IsRightCancelMulᵖ G = ⟪ IsRightCancelMul G ⟫
+mod _ {ℓ} {G : Type ℓ} ⦃addG : Add G⦄ ⦃i : IsCancelAdd G⦄ where
 mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-  pub add_comm : ⦃acmG : AddCommMagma G⦄ (a b : G) → a + b ≡ b + a
-  add_comm a b = AddCommMagma.add_comm _ _
-
-  pub mul_comm : ⦃cmG : CommMagma G⦄ (a b : G) → a * b ≡ b * a
-  mul_comm a b = CommMagma.mul_comm _ _
-
-pub mod CommMagma where
-  instance pub to_is_commutative {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ → IsMulCommutative G
-  to_is_commutative = search Up.Semigroup.mul_comm
-
-pub from CommMagma use to_is_commutative as CommMagma-to_is_commutative
-
-pub mod AddCommMagma where
-  instance pub to_is_commutative {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ → IsAddCommutative G
-  to_is_commutative = search Up.Semigroup.add_comm
-
-pub from AddCommMagma use to_is_commutative as AddCommMagma-to_is_commutative
-
-pub mod IsAddLeftRegular where
-  pub iff_IsAddRegular {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ {a : G}
-      → IsAddLeftRegular a ↔ IsAddRegular a
-  iff_IsAddRegular = grind (add_comm, IsAddRegular.iff, funextˢ⁰)
-
-pub mod IsLeftRegular where
-  pub iff_IsRegular {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ {a : G} → IsLeftRegular a ↔ IsRegular a
-  iff_IsRegular = grind (IsRegular.iff, mul_comm, funextˢ⁰)
-
-pub mod IsAddLeftRegular where
-  pub iff_IsAddRegularᵖ {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ {a : G}
-      → IsAddLeftRegularᵖ a ≡ IsAddRegularᵖ a
-  iff_IsAddRegularᵖ {a} = eqv (iff_IsAddRegular {a = a})
-
-pub mod IsRightRegular where
-  pub iff_IsRegular {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ {a : G} → IsRightRegular a ↔ IsRegular a
-  iff_IsRegular {a} =
-      (λ h.
-          let i = h in
-          record {
-            left' =
-                Injective.fold
-                  λ a₁ a₂ e. Injective.unfold i a₁ a₂ (rw (mul_comm a a₁, mul_comm a a₂) at e);
-            right' = h;
-          },
-        λ r. r.right')
-
-pub mod IsAddRightRegular where
-  pub iff_IsAddRegular {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ {a : G}
-      → IsAddRightRegular a ↔ IsAddRegular a
-  iff_IsAddRegular {a} =
-      (λ h.
-          let i = h in
-          record {
-            left' =
-                Injective.fold
-                  λ a₁ a₂ e. Injective.unfold i a₁ a₂ (rw (add_comm a a₁, add_comm a a₂) at e);
-            right' = h;
-          },
-        λ r. r.right')
-
-pub mod CommMagma where
-  -- Any `CommMagma G` that satisfies `IsRightCancelMul G` also satisfies `IsLeftCancelMul G`.
-  pub IsRightCancelMul-to_is_left_cancel_mul {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ ⦃rcmG : IsRightCancelMul G⦄
-      → IsLeftCancelMul G
-  unfolding Injectiveᵖ
-  IsRightCancelMul-to_is_left_cancel_mul G = IsLeftCancelMul.mk λ a.
-      let f : (b c : G) → a * b ≡ a * c → b ≡ c =
-        λ b c h. mul_right_cancel (Up.Semigroup.mul_comm b a ∙ h ∙ Up.Semigroup.mul_comm a c) in
-      recode f
-
-pub mod AddCommMagma where
-  -- Any `AddCommMagma G` that
-  -- satisfies `IsRightCancelAdd G` also satisfies `IsLeftCancelAdd G`.
-  pub IsRightCancelAdd-to_is_left_cancel_add {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ ⦃rcaG : IsRightCancelAdd G⦄
-      → IsLeftCancelAdd G
-  unfolding Injectiveᵖ
-  IsRightCancelAdd-to_is_left_cancel_add G = IsLeftCancelAdd.mk λ a.
-      let f : (b c : G) → a + b ≡ a + c → b ≡ c =
-        λ b c h. add_right_cancel (Up.Semigroup.add_comm b a ∙ h ∙ Up.Semigroup.add_comm a c) in
-      recode f
-
-pub mod CommMagma where
-  -- Any `CommMagma G` that satisfies `IsLeftCancelMul G` also satisfies `IsRightCancelMul G`.
-  pub IsLeftCancelMul-to_is_right_cancel_mul {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ ⦃lcmG : IsLeftCancelMul G⦄
-      → IsRightCancelMul G
-  unfolding Injectiveᵖ
-  IsLeftCancelMul-to_is_right_cancel_mul G = IsRightCancelMul.mk λ a.
-      let f : (b c : G) → b * a ≡ c * a → b ≡ c =
-        λ b c h. mul_left_cancel (Up.Semigroup.mul_comm a b ∙ h ∙ Up.Semigroup.mul_comm c a) in
-      recode f
-
-pub mod AddCommMagma where
-  -- Any `AddCommMagma G` that
-  -- satisfies `IsLeftCancelAdd G` also satisfies `IsRightCancelAdd G`.
-  pub IsLeftCancelAdd-to_is_right_cancel_add {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ ⦃lcaG : IsLeftCancelAdd G⦄
-      → IsRightCancelAdd G
-  unfolding Injectiveᵖ
-  IsLeftCancelAdd-to_is_right_cancel_add G = IsRightCancelAdd.mk λ a.
-      let f : (b c : G) → b + a ≡ c + a → b ≡ c =
-        λ b c h. add_left_cancel (Up.Semigroup.add_comm a b ∙ h ∙ Up.Semigroup.add_comm c a) in
-      recode f
-
-pub mod CommMagma where
-  -- Any `CommMagma G` that satisfies `IsLeftCancelMul G` also satisfies `IsCancelMul G`.
-  pub IsLeftCancelMul-to_is_cancel_mul {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ ⦃lcmG : IsLeftCancelMul G⦄ → IsCancelMul G
-  IsLeftCancelMul-to_is_cancel_mul G = search IsLeftCancelMul-to_is_right_cancel_mul
-
-pub mod AddCommMagma where
-  -- Any `AddCommMagma G` that satisfies
-  -- `IsLeftCancelAdd G` also satisfies `IsCancelAdd G`.
-  pub IsLeftCancelAdd-to_is_cancel_add {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ ⦃lcaG : IsLeftCancelAdd G⦄ → IsCancelAdd G
-  IsLeftCancelAdd-to_is_cancel_add G = search IsLeftCancelAdd-to_is_right_cancel_add
-
-pub mod CommMagma where
-  -- Any `CommMagma G` that satisfies `IsRightCancelMul G` also satisfies `IsCancelMul G`.
-  pub IsRightCancelMul-to_is_cancel_mul {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃cmG : CommMagma G⦄ ⦃rcmG : IsRightCancelMul G⦄ → IsCancelMul G
-  IsRightCancelMul-to_is_cancel_mul G = search IsRightCancelMul-to_is_left_cancel_mul
-
-pub mod AddCommMagma where
-  -- Any `AddCommMagma G` that satisfies
-  -- `IsRightCancelAdd G` also satisfies `IsCancelAdd G`.
-  pub IsRightCancelAdd-to_is_cancel_add {ℓ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ ⦃acmG : AddCommMagma G⦄ ⦃rcaG : IsRightCancelAdd G⦄
-      → IsCancelAdd G
-  IsRightCancelAdd-to_is_cancel_add G = search IsRightCancelAdd-to_is_left_cancel_add
-
--- A `LeftCancelSemigroup` is a semigroup such that `a * b ≡ a * c` implies `b ≡ c`.
-pub record LeftCancelSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
-  pub to_semigroup : Semigroup G
-  pub open to_semigroup use *
-  -- Any `LeftCancelSemigroup` satisfies `IsLeftCancelMul`.
-  pub to_is_left_cancel_mul : let instance i = to_semigroup in IsLeftCancelMul G
-  pub open to_is_left_cancel_mul use *
-
-pub mod LeftCancelSemigroup where
-  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (LeftCancelSemigroup G)
-  coded = hlevel (codes, Semigroup.coded)
-
-pub from LeftCancelSemigroup use coded as LeftCancelSemigroup-coded
-
-mod _ {ℓ} {G : Type ℓ} ⦃i : LeftCancelSemigroup G⦄ where
-  instance abbrev pub LeftCancelSemigroup-to_semigroup : Semigroup G
-  LeftCancelSemigroup-to_semigroup = i.to_semigroup
-
-  -- Any `LeftCancelSemigroup` satisfies `IsLeftCancelMul`.
-  instance pub LeftCancelSemigroup-to_is_left_cancel_mul : IsLeftCancelMul G
-  LeftCancelSemigroup-to_is_left_cancel_mul = i.to_is_left_cancel_mul
-
-pub mod LeftCancelSemigroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : LeftCancelSemigroup G} where
-    pub ext : (mul : ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄) → sgG ≡ y
-    ext mul =
-        subst
-          (λ s.
-            (c : let instance j = s in IsLeftCancelMul G)
-            → record { to_semigroup = s; to_is_left_cancel_mul = c } ≡ y)
-          (sym (Semigroup.ext mul)) (λ _. refl) sgG.to_is_left_cancel_mul
-
-    pub ext_iff : sgG ≡ y ↔ ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄
-    ext_iff = (ap λ s. ◌*◌ ⦃i = s.to_mul⦄, ext)
-
--- An `AddLeftCancelSemigroup` is an additive semigroup such that
--- `a + b ≡ a + c` implies `b ≡ c`.
-pub record AddLeftCancelSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
-  pub to_add_semigroup : AddSemigroup G
-  pub open to_add_semigroup use *
-  -- Any `AddLeftCancelSemigroup` satisfies `IsLeftCancelAdd`.
-  pub to_is_left_cancel_add : let instance i = to_add_semigroup in IsLeftCancelAdd G
-  pub open to_is_left_cancel_add use *
-
-pub mod AddLeftCancelSemigroup where
-  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (AddLeftCancelSemigroup G)
-  coded = hlevel (codes, AddSemigroup.coded)
-
-pub from AddLeftCancelSemigroup use coded as AddLeftCancelSemigroup-coded
-
+mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
 mod _ {ℓ} {G : Type ℓ} ⦃i : AddLeftCancelSemigroup G⦄ where
-  instance abbrev pub AddLeftCancelSemigroup-to_add_semigroup : AddSemigroup G
-  AddLeftCancelSemigroup-to_add_semigroup = i.to_add_semigroup
-
-  -- Any `AddLeftCancelSemigroup` satisfies `IsLeftCancelAdd`.
-  instance pub AddLeftCancelSemigroup-to_is_left_cancel_add : IsLeftCancelAdd G
-  AddLeftCancelSemigroup-to_is_left_cancel_add = i.to_is_left_cancel_add
-
-pub mod AddLeftCancelSemigroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : AddLeftCancelSemigroup G} where
-    pub ext : (add : ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄) → sgG ≡ y
-    ext add =
-        subst
-          (λ s.
-            (c : let instance j = s in IsLeftCancelAdd G)
-            → record { to_add_semigroup = s; to_is_left_cancel_add = c } ≡ y)
-          (sym (AddSemigroup.ext add)) (λ _. refl) sgG.to_is_left_cancel_add
-
-    pub ext_iff : sgG ≡ y ↔ ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄
-    ext_iff = (ap λ s. ◌+◌ ⦃i = s.to_add⦄, ext)
-
--- A `RightCancelSemigroup` is a semigroup such that `a * b ≡ c * b` implies `a ≡ c`.
-pub record RightCancelSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
-  pub to_semigroup : Semigroup G
-  pub open to_semigroup use *
-  -- Any `RightCancelSemigroup` satisfies `IsRightCancelMul`.
-  pub to_is_right_cancel_mul : let instance i = to_semigroup in IsRightCancelMul G
-  pub open to_is_right_cancel_mul use *
-
-pub mod RightCancelSemigroup where
-  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (RightCancelSemigroup G)
-  coded = hlevel (codes, Semigroup.coded)
-
-pub from RightCancelSemigroup use coded as RightCancelSemigroup-coded
-
-mod _ {ℓ} {G : Type ℓ} ⦃i : RightCancelSemigroup G⦄ where
-  instance abbrev pub RightCancelSemigroup-to_semigroup : Semigroup G
-  RightCancelSemigroup-to_semigroup = i.to_semigroup
-
-  -- Any `RightCancelSemigroup` satisfies `IsRightCancelMul`.
-  instance pub RightCancelSemigroup-to_is_right_cancel_mul : IsRightCancelMul G
-  RightCancelSemigroup-to_is_right_cancel_mul = i.to_is_right_cancel_mul
-
-pub mod RightCancelSemigroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : RightCancelSemigroup G} where
-    pub ext : (mul : ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄) → sgG ≡ y
-    ext mul =
-        subst
-          (λ s.
-            (c : let instance j = s in IsRightCancelMul G)
-            → record { to_semigroup = s; to_is_right_cancel_mul = c } ≡ y)
-          (sym (Semigroup.ext mul)) (λ _. refl) sgG.to_is_right_cancel_mul
-
-    pub ext_iff : sgG ≡ y ↔ ◌*◌ ⦃i = sgG.to_mul⦄ ≡ ◌*◌ ⦃i = y.to_mul⦄
-    ext_iff = (ap λ z. ◌*◌ ⦃i = z.to_mul⦄, ext)
-
--- An `AddRightCancelSemigroup` is an additive semigroup such that
--- `a + b ≡ c + b` implies `a ≡ c`.
-pub record AddRightCancelSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
-  pub to_add_semigroup : AddSemigroup G
-  pub open to_add_semigroup use *
-  -- Any `AddRightCancelSemigroup` satisfies `IsRightCancelAdd`.
-  pub to_is_right_cancel_add : let instance i = to_add_semigroup in IsRightCancelAdd G
-  pub open to_is_right_cancel_add use *
-
-pub mod AddRightCancelSemigroup where
-  instance pub coded {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ → Coded (AddRightCancelSemigroup G)
-  coded = hlevel (codes, AddSemigroup.coded)
-
-pub from AddRightCancelSemigroup use coded as AddRightCancelSemigroup-coded
-
 mod _ {ℓ} {G : Type ℓ} ⦃i : AddRightCancelSemigroup G⦄ where
-  instance abbrev pub AddRightCancelSemigroup-to_add_semigroup : AddSemigroup G
-  AddRightCancelSemigroup-to_add_semigroup = i.to_add_semigroup
-
-  -- Any `AddRightCancelSemigroup` satisfies `IsRightCancelAdd`.
-  instance pub AddRightCancelSemigroup-to_is_right_cancel_add : IsRightCancelAdd G
-  AddRightCancelSemigroup-to_is_right_cancel_add = i.to_is_right_cancel_add
-
+mod _ {ℓ} {G : Type ℓ} ⦃i : LeftCancelSemigroup G⦄ where
+mod _ {ℓ} {G : Type ℓ} ⦃i : RightCancelSemigroup G⦄ where
+mod _ {ℓ} {G : Type ℓ} ⦃mulG : Mul G⦄ ⦃i : IsCancelMul G⦄ where
+mod _ {ℓ} {M : Type ℓ} ⦃addM : Add M⦄ where
+mod _ {ℓ} {M : Type ℓ} ⦃addM : Add M⦄ where
+mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+mod _ {ℓ} {M : Type ℓ} ⦃mulM : Mul M⦄ where
+mod _ {ℓ} {M : Type ℓ} ⦃mulM : Mul M⦄ where
+mod Add where
+mod Mul where
+mod Root where
+pub from AddCommMagma use coded as AddCommMagma-coded
+pub from AddCommMagma use to_is_commutative as AddCommMagma-to_is_commutative
+pub from AddCommSemigroup use coded as AddCommSemigroup-coded
+pub from AddCommSemigroup use to_add_comm_magma as AddCommSemigroup-to_add_comm_magma
+pub from AddLeftCancelSemigroup use coded as AddLeftCancelSemigroup-coded
+pub from AddRightCancelSemigroup use coded as AddRightCancelSemigroup-coded
+pub from AddSemigroup use coded as AddSemigroup-coded
+pub from CommMagma use coded as CommMagma-coded
+pub from CommMagma use to_is_commutative as CommMagma-to_is_commutative
+pub from CommSemigroup use coded as CommSemigroup-coded
+pub from CommSemigroup use to_comm_magma as CommSemigroup-to_comm_magma
+pub from IsAddCommutative use encodes as IsAddCommutative-encodes
+pub from IsCancelAdd use encodes as IsCancelAdd-encodes
+pub from IsCancelMul use encodes as IsCancelMul-encodes
+pub from IsLeftCancelAdd use encodes as IsLeftCancelAdd-encodes
+pub from IsLeftCancelMul use encodes as IsLeftCancelMul-encodes
+pub from IsMulCommutative use encodes as IsMulCommutative-encodes, mere as IsMulCommutative-mere
+pub from IsRightCancelAdd use encodes as IsRightCancelAdd-encodes
+pub from IsRightCancelMul use encodes as IsRightCancelMul-encodes
+pub from LeftCancelSemigroup use coded as LeftCancelSemigroup-coded
+pub from RightCancelSemigroup use coded as RightCancelSemigroup-coded
+pub from Semigroup use coded as Semigroup-coded
+pub IsAddCommutative-is_comm {ℓ} :
+pub IsMulCommutative-is_comm {ℓ} :
+pub mod AddCommMagma where
+pub mod AddCommMagma where
+pub mod AddCommMagma where
+pub mod AddCommMagma where
+pub mod AddCommMagma where
+pub mod AddCommMagma where
+pub mod AddCommMagma where
+pub mod AddCommSemigroup where
+pub mod AddCommSemigroup where
+pub mod AddCommute where
+pub mod AddCommute where
+pub mod AddCommute where
+pub mod AddLeftCancelSemigroup where
+pub mod AddLeftCancelSemigroup where
 pub mod AddRightCancelSemigroup where
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ {sgG y : AddRightCancelSemigroup G} where
-    pub ext : (add : ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄) → sgG ≡ y
-    ext add =
-        subst
-          (λ m.
-            (l : (a b c : G) → El (m (m a b) c ≡ᵖ m a (m b c)))
-            (r : (a : G) → IsAddRightRegular ⦃addR = record { add = m }⦄ a)
-            → sgG ≡ record {
-              to_add_semigroup = record { to_add = record { add = m }; add_assoc' = l };
-              to_is_right_cancel_add = record { add_right_cancel' = r };
-            })
-          add (λ l r. refl) y.to_add_semigroup.add_assoc' y.to_is_right_cancel_add.add_right_cancel'
-
-    pub ext_iff : sgG ≡ y ↔ ◌+◌ ⦃i = sgG.to_add⦄ ≡ ◌+◌ ⦃i = y.to_add⦄
-    ext_iff = (ap λ s. ◌+◌ ⦃i = s.to_add⦄, ext)
-
--- ── rulesets
-pub ruleset unmarked = (IsMulCommutative-is_comm, IsAddCommutative-is_comm)
-
+pub mod AddRightCancelSemigroup where
+pub mod AddSemiconjBy where
+pub mod AddSemigroup where
+pub mod AddSemigroup where
+pub mod CommMagma where
+pub mod CommMagma where
+pub mod CommMagma where
+pub mod CommMagma where
+pub mod CommMagma where
+pub mod CommMagma where
+pub mod CommMagma where
+pub mod CommSemigroup where
+pub mod CommSemigroup where
+pub mod Commute where
+pub mod Commute where
+pub mod Commute where
+pub mod IsAddCommutative where
+pub mod IsAddCommutative where
+pub mod IsAddCommutative where
+pub mod IsAddLeftRegular where
+pub mod IsAddLeftRegular where
+pub mod IsAddLeftRegular where
+pub mod IsAddRegular where
+pub mod IsAddRegular where
+pub mod IsAddRightRegular where
+pub mod IsAddRightRegular where
+pub mod IsCancelAdd where
+pub mod IsCancelAdd where
+pub mod IsCancelAdd where
+pub mod IsCancelMul where
+pub mod IsCancelMul where
+pub mod IsCancelMul where
+pub mod IsLeftCancelAdd where
+pub mod IsLeftCancelMul where
+pub mod IsLeftRegular where
+pub mod IsLeftRegular where
+pub mod IsMulCommutative where
+pub mod IsMulCommutative where
+pub mod IsMulCommutative where
+pub mod IsRegular where
+pub mod IsRegular where
+pub mod IsRightCancelAdd where
+pub mod IsRightCancelMul where
+pub mod IsRightRegular where
+pub mod IsRightRegular where
+pub mod LeftCancelSemigroup where
+pub mod LeftCancelSemigroup where
+pub mod RightCancelSemigroup where
+pub mod RightCancelSemigroup where
+pub mod SemiconjBy {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mulM : Mul M⦄ where
+pub mod Semigroup where
+pub mod Semigroup where
+pub record AddCommMagma {ℓ} (G : Type ℓ) : Type ℓ where
+pub record AddCommSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
+pub record AddLeftCancelSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
+pub record AddRightCancelSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
+pub record AddSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
+pub record CommMagma {ℓ} (G : Type ℓ) : Type ℓ where
+pub record CommSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
+pub record IsAddCommutative {ℓ} (M : Type ℓ) ⦃addM : Add M⦄ : Type ℓ where
+pub record IsCancelAdd {ℓ} (G : Type ℓ) ⦃addG : Add G⦄ : Type ℓ where
+pub record IsCancelMul {ℓ} (G : Type ℓ) ⦃mulG : Mul G⦄ : Type ℓ where
+pub record IsLeftCancelAdd {ℓ} (G : Type ℓ) ⦃addG : Add G⦄ : Type ℓ where
+pub record IsLeftCancelMul {ℓ} (G : Type ℓ) ⦃mulG : Mul G⦄ : Type ℓ where
+pub record IsMulCommutative {ℓ} (M : Type ℓ) ⦃mulM : Mul M⦄ : Type ℓ where
+pub record IsRightCancelAdd {ℓ} (G : Type ℓ) ⦃addG : Add G⦄ : Type ℓ where
+pub record IsRightCancelMul {ℓ} (G : Type ℓ) ⦃mulG : Mul G⦄ : Type ℓ where
+pub record LeftCancelSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
+pub record RightCancelSemigroup {ℓ} (G : Type ℓ) : Type ℓ where
+pub record Semigroup {ℓ} (G : Type ℓ) : Type ℓ where
 pub ruleset simps = (add_left_inj, add_left_injᵖ, mul_left_inj, mul_left_injᵖ, add_right_inj,
-    add_right_injᵖ, IsAddLeftRegular.iff_IsAddRegular, IsAddLeftRegular.iff_IsAddRegularᵖ,
-    IsRightRegular.iff_IsRegular, mul_right_inj, mul_right_injᵖ, IsAddRightRegular.iff_IsAddRegular,
-    IsLeftRegular.iff_IsRegular)
+pub ruleset unmarked = (IsMulCommutative-is_comm, IsAddCommutative-is_comm)
+Semigroup-to_mul ⦃i⦄ = i.to_mul
+use mathlib.Algebra.Group as Up
+use mathlib.Core.Core.Std
+use mathlib.Core.Data.Function.Injective

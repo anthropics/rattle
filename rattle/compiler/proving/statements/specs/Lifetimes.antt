@@ -1,14 +1,14 @@
+
+
+
 -- Copyright 2026 Anthropic PBC
+-- It is `'static`, or it is declared no later than this one.
 -- SPDX-License-Identifier: Apache-2.0
-
 -- Which lifetime a contract has in place of a declared one.
-
+abbrev pub IsAtMost : (index : ℕ) → Lifetime → Type 0
 from Prim.Native.Nat use ℕ, ◌≤◌
 from Rattle.types.types use head-Lifetime as Lifetime
 from RattleGenerated.Prelude use ⊤
-
--- It is `'static`, or it is declared no later than this one.
-abbrev pub IsAtMost : (index : ℕ) → Lifetime → Type 0
-IsAtMost index (Lifetime.Declared other) = other ≤ index
-IsAtMost _ Lifetime.Static = ⊤
 IsAtMost _ _ = ⊥
+IsAtMost _ Lifetime.Static = ⊤
+IsAtMost index (Lifetime.Declared other) = other ≤ index

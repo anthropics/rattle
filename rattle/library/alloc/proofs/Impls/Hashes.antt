@@ -1,31 +1,31 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+      hash_laws.of_slices T-PartialEq.eq T-Hash.hash T-Hash.respects_eq T-Hash.is_byte
+      hash_laws.Respects (cmp.list_eq T-PartialEq.eq) (hash.slice T-Hash.is_byte T-Hash.hash)
+      hash_laws.Respects (cmp.list_eq T-PartialEq.eq) (hash.slice T-Hash.is_byte T-Hash.hash)
+    (A-Allocator : core.alloc-allocator-Allocator-Members A) where
+    (T-Eq : core.cmp-Eq-Members T T-PartialEq)
+    (T-Eq : core.cmp-Eq-Members T T-PartialEq) (T-Hash : core.hash-Hash-Members T T-PartialEq T-Eq)
+    (T-Hash : core.hash-Hash-Members T T-PartialEq T-Eq) where
+  box-respects_eq = T-Hash.respects_eq
+  pub box-respects_eq : hash_laws.Respects T-PartialEq.eq T-Hash.hash
+  pub slice-respects_eq :
+  pub vec-respects_eq :
+  slice-respects_eq =
+  vec-respects_eq = hash_laws.of_slices T-PartialEq.eq T-Hash.hash T-Hash.respects_eq T-Hash.is_byte
+-- Copyright 2026 Anthropic PBC
 -- Equal values hash alike.
+-- SPDX-License-Identifier: Apache-2.0
 from RattleGenerated.Prelude use ThisTarget
+mod _ (T : Type 0) (T-PartialEq : core.cmp-PartialEq-Members T)
+mod _ (T A : Type 0) (T-PartialEq : core.cmp-PartialEq-Members T)
 mod Hashes {𝓁} ⦃this_target : ThisTarget⦄ where
+pub text-respects_eq : hash_laws.Respects cmp.text_eq hash.text
+text-respects_eq = λ x y e. hash_laws.by_value hash.text (hash_laws.same_text x y e)
 use Rattle.core.contracts {𝓁} as core
 use Rattle.core.specs.Lemmas.Traits.Hash as hash_laws
 use Rattle.core.specs.Traits.Cmp as cmp
 use Rattle.core.specs.Traits.Hash as hash
-
-pub text-respects_eq : hash_laws.Respects cmp.text_eq hash.text
-text-respects_eq = λ x y e. hash_laws.by_value hash.text (hash_laws.same_text x y e)
-
-mod _ (T A : Type 0) (T-PartialEq : core.cmp-PartialEq-Members T)
-    (T-Eq : core.cmp-Eq-Members T T-PartialEq) (T-Hash : core.hash-Hash-Members T T-PartialEq T-Eq)
-    (A-Allocator : core.alloc-allocator-Allocator-Members A) where
-  pub box-respects_eq : hash_laws.Respects T-PartialEq.eq T-Hash.hash
-  box-respects_eq = T-Hash.respects_eq
-
-  pub vec-respects_eq :
-      hash_laws.Respects (cmp.list_eq T-PartialEq.eq) (hash.slice T-Hash.is_byte T-Hash.hash)
-  vec-respects_eq = hash_laws.of_slices T-PartialEq.eq T-Hash.hash T-Hash.respects_eq T-Hash.is_byte
-
-mod _ (T : Type 0) (T-PartialEq : core.cmp-PartialEq-Members T)
-    (T-Eq : core.cmp-Eq-Members T T-PartialEq)
-    (T-Hash : core.hash-Hash-Members T T-PartialEq T-Eq) where
-  pub slice-respects_eq :
-      hash_laws.Respects (cmp.list_eq T-PartialEq.eq) (hash.slice T-Hash.is_byte T-Hash.hash)
-  slice-respects_eq =
-      hash_laws.of_slices T-PartialEq.eq T-Hash.hash T-Hash.respects_eq T-Hash.is_byte

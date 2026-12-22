@@ -1,110 +1,110 @@
+
+
+
+
+
+
+
+
+
+
+
+            align: 1,
+            discriminants: List::new(&[0]),
+            orders: List::empty(),
+            parameter_count: 0,
+            parameter_count: 0,
+            tag: None,
+            terms: List::empty(),
+            terms: terms.as_list(),
+            valid: None,
+        .any(|it| it[0] == 0x0F && it[1] == 0x6E);
+        .bytes()
+        .windows(2)
+        body: body.as_body(),
+        body: Some(function),
+        entry: Entry::Start,
+        Err(_idle) => None,
+        generics: Generics {
+        generics: Generics {
+        header: None,
+        hides_niche: false,
+        hint: Hint::Unmarked,
+        is_generic: false,
+        name,
+        Ok(mut written) => flat::Backend::new().compile_code(&mut written),
+        parameters: List::new(&parameters),
+        repr: Repr {
+        result: DOUBLE,
+        variables: List::new(&[DOUBLE, DOUBLE, DOUBLE]),
+        variants: variants.as_list(),
+        },
+        },
+        },
+    // `movq` to a register for floats.
+    BinaryOp, BodyBuf, Declaration, Entry, Format, Function, Generics, List, Mode,
+    body.push(&Statement::Assign(1, Rvalue::Extract(Copy(0), 0, 0)));
+    body.push(&Statement::Assign(2, Rvalue::Extract(Copy(0), 0, 1)));
+    body.push(&Statement::Assign(3, both));
+    body.push(&Statement::Return(Copy(3)));
+    declaration: &'a PackedDeclaration,
+    function: &'a PackedFunction,
+    let (name, declaration, function) = (Name::new("sum"), point(), sum());
+    let both = Rvalue::Binary(BinaryOp::Add(Mode::AnyNan), DOUBLE, Copy(1), Copy(2));
+    let code = specialized_from(&shelf).expect("it is compiled");
+    let defined = Defined {
+    let library = Library::new(shelf, Vec::new(), CompilationConfig::default());
+    let moves = code
+    let mut body = BodyBuf::new();
+    let mut session = Session::new(ItemId::root("sum"), library, Policy::new(DEFAULT_FUEL));
+    let mut shelf = Shelf::new();
+    let mut terms = TermBuf::new();
+    let mut variants = VariantBuf::new();
+    let named = Term::Named(ItemId::root("Point"), List::empty());
+    let parameters = [Ty::Term(terms.push(&named))];
+    let shelf = shelf_with(&name, &declaration, &function);
+    match session.function(ItemId::root("sum")) {
+    name: &'a Name,
+    PackedDeclaration, PackedFunction, Repr, Rvalue, Statement, Term, TermBuf, Ty, TypeDefinition,
+    PackedDeclaration::new(&Declaration::Type(TypeDefinition {
+    PackedFunction::new(&Function {
+    println!("a float goes through a general register: {}", moves);
+    shelf
+    shelf.declare(ItemId::root("Point"), Declared { name, declaration });
+    shelf.define(ItemId::root("sum"), defined);
+    specialized(&mut session)
+    specialized_in(&library)
+    VariantBuf,
+    variants.push(&List::new(&[DOUBLE, DOUBLE, DOUBLE]));
+    }
+    })
+    }))
+    };
+) -> Shelf<'a> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Checks that the flat backend loads the floats of a struct as floats.
-
+/// A struct of three floats, which is passed by its address.
+/// Adds the first two fields.
+const DOUBLE: Ty = Ty::Float(Format::Binary64);
+fn main() {
+fn point() -> PackedDeclaration {
+fn shelf_with<'a>(
+fn specialized(session: &mut Session<'_>) -> Option<Code> {
+fn specialized_from<'s, 'a>(shelf: &'s Shelf<'a>) -> Option<Code> {
+fn specialized_in<'a>(library: &'a Library<'a, 'a>) -> Option<Code> {
+fn sum() -> PackedFunction {
 use base::{ItemId, Name};
 use limits::CompilationConfig;
 use mir::Operand::Copy;
 use mir::{
-    BinaryOp, BodyBuf, Declaration, Entry, Format, Function, Generics, List, Mode,
-    PackedDeclaration, PackedFunction, Repr, Rvalue, Statement, Term, TermBuf, Ty, TypeDefinition,
-    VariantBuf,
-};
 use object::Code;
 use specializer::{DEFAULT_FUEL, Declared, Defined, Hint, Library, Policy, Session, Shelf};
-
-const DOUBLE: Ty = Ty::Float(Format::Binary64);
-
-/// A struct of three floats, which is passed by its address.
-fn point() -> PackedDeclaration {
-    let mut variants = VariantBuf::new();
-    variants.push(&List::new(&[DOUBLE, DOUBLE, DOUBLE]));
-    PackedDeclaration::new(&Declaration::Type(TypeDefinition {
-        generics: Generics {
-            parameter_count: 0,
-            terms: List::empty(),
-        },
-        variants: variants.as_list(),
-        repr: Repr {
-            orders: List::empty(),
-            discriminants: List::new(&[0]),
-            tag: None,
-            align: 1,
-            valid: None,
-        },
-        hides_niche: false,
-    }))
 }
-
-/// Adds the first two fields.
-fn sum() -> PackedFunction {
-    let mut terms = TermBuf::new();
-    let named = Term::Named(ItemId::root("Point"), List::empty());
-    let parameters = [Ty::Term(terms.push(&named))];
-
-    let mut body = BodyBuf::new();
-    body.push(&Statement::Assign(1, Rvalue::Extract(Copy(0), 0, 0)));
-    body.push(&Statement::Assign(2, Rvalue::Extract(Copy(0), 0, 1)));
-    let both = Rvalue::Binary(BinaryOp::Add(Mode::AnyNan), DOUBLE, Copy(1), Copy(2));
-    body.push(&Statement::Assign(3, both));
-    body.push(&Statement::Return(Copy(3)));
-    PackedFunction::new(&Function {
-        generics: Generics {
-            parameter_count: 0,
-            terms: terms.as_list(),
-        },
-        parameters: List::new(&parameters),
-        result: DOUBLE,
-        variables: List::new(&[DOUBLE, DOUBLE, DOUBLE]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    })
 }
-
-fn shelf_with<'a>(
-    name: &'a Name,
-    declaration: &'a PackedDeclaration,
-    function: &'a PackedFunction,
-) -> Shelf<'a> {
-    let mut shelf = Shelf::new();
-    shelf.declare(ItemId::root("Point"), Declared { name, declaration });
-    let defined = Defined {
-        name,
-        header: None,
-        body: Some(function),
-        hint: Hint::Unmarked,
-        is_generic: false,
-    };
-    shelf.define(ItemId::root("sum"), defined);
-    shelf
 }
-
-fn specialized_from<'s, 'a>(shelf: &'s Shelf<'a>) -> Option<Code> {
-    let library = Library::new(shelf, Vec::new(), CompilationConfig::default());
-    specialized_in(&library)
 }
-
-fn specialized_in<'a>(library: &'a Library<'a, 'a>) -> Option<Code> {
-    let mut session = Session::new(ItemId::root("sum"), library, Policy::new(DEFAULT_FUEL));
-    specialized(&mut session)
 }
-
-fn specialized(session: &mut Session<'_>) -> Option<Code> {
-    match session.function(ItemId::root("sum")) {
-        Ok(mut written) => flat::Backend::new().compile_code(&mut written),
-        Err(_idle) => None,
-    }
 }
-
-fn main() {
-    let (name, declaration, function) = (Name::new("sum"), point(), sum());
-    let shelf = shelf_with(&name, &declaration, &function);
-    let code = specialized_from(&shelf).expect("it is compiled");
-    // `movq` to a register for floats.
-    let moves = code
-        .bytes()
-        .windows(2)
-        .any(|it| it[0] == 0x0F && it[1] == 0x6E);
-    println!("a float goes through a general register: {}", moves);
 }
+};

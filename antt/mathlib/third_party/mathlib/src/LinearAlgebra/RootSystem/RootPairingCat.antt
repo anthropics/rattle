@@ -1,87 +1,87 @@
--- Copyright (c) 2024 Scott Carnahan. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Scott Carnahan
--- Modified by Anthropic, 2026-12-13
---
--- # The category of root pairings
---
--- This file defines the category of root pairings, following the definition of category of root
--- data given in SGA III Exp. 21 Section 6.
---
--- ## Main definitions:
--- * `RootPairingCat`: Objects are root pairings.
 
-use mathlib.Algebra.Group.Defs.AddCommGroup
-use mathlib.Algebra.Module.Defs.Module
-from mathlib.LinearAlgebra.RootSystem.Defs use RootPairing, RootPairing-coded
-from mathlib.LinearAlgebra.RootSystem.Hom use RootPairing-Hom-coded
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommGroup-coded, AddCommGroup-to_add_comm_monoid, CommRing,
-    CommRing-to_comm_semiring, CommSemiring-to_semiring, Module, Module-coded,
-    Semiring-to_non_assoc_semiring
-from mathlib.Prelude.Base use Coded, El-coded, U, U-coded, codes, in_eq, Π_coded, Σ_coded, ⇑, ⇓, ⟨◌⟩
-from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast
 
-mod RootPairing where
-  pub from mathlib.LinearAlgebra.RootSystem.Defs.RootPairing use coded
-  pub from mathlib.LinearAlgebra.RootSystem.Hom.RootPairing use Hom
 
-  pub mod Hom where
-    pub from mathlib.LinearAlgebra.RootSystem.Hom.RootPairing.Hom use
+
+
+
+
+              Q.pairing ⟩;
+              ⦃cι₂ = _⦄ ⦃cM₂ = _⦄ ⦃cN₂ = _⦄ ⦃gM₂ = _⦄ ⦃modRM₂ = _⦄ ⦃gN₂ = _⦄ ⦃modRN₂ = _⦄ P.pairing
+            P.pairing);
+            ⟨ RootPairing.Hom ⦃cι = _⦄ ⦃cM = _⦄ ⦃cN = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄
+            ⦃cι₁ = _⦄ ⦃cM₁ = _⦄ ⦃cN₁ = _⦄ ⦃cι₂ = _⦄ ⦃cM₂ = _⦄ ⦃cN₂ = _⦄ ⦃gM₁ = _⦄ ⦃modRM₁ = _⦄
+            ⦃gN₁ = _⦄ ⦃modRN₁ = _⦄ ⦃gM₂ = _⦄ ⦃modRM₂ = _⦄ ⦃gN₂ = _⦄ ⦃modRN₂ = _⦄ (⇓ g) (⇓ f));
+          RootPairing.Hom.comp ⦃cι = _⦄ ⦃cM = _⦄ ⦃cN = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄
+          RootPairing.Hom.id ⦃cι = _⦄ ⦃cM = _⦄ ⦃cN = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄
         comp, comp-id, comp_assoc, id, id-comp
-
--- Objects in the category of root pairings.
-pub record RootPairingCat {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
-    : Type (ℓ ⊔ (κ + 1)) where
-  -- The weight space of a root pairing.
-  pub weight : U {κ}
-  pub weight_is_add_comm_group : AddCommGroup weight.carrier
-  pub weight_is_module : let instance i = weight_is_add_comm_group in Module R weight.carrier
-  -- The coweight space of a root pairing.
-  pub coweight : U {κ}
-  pub coweight_is_add_comm_group : AddCommGroup coweight.carrier
-  pub coweight_is_module : let instance i = coweight_is_add_comm_group in Module R coweight.carrier
-  -- The set that indexes roots and coroots.
-  pub index : U {κ}
-  -- The root pairing structure.
-  pub pairing :
+        coweight.carrier ⦃cN = coweight.coded⦄
+        Hom = λ P Q.
+        unfold CategoryStruct-comp CategoryStruct-id in λ _ _ f. in_eq (rw RootPairing.Hom.comp-id);
+        unfold CategoryStruct-comp CategoryStruct-id in λ _ _ f. in_eq (rw RootPairing.Hom.id-comp);
+        unfold CategoryStruct-comp in λ _ _ _ _ f g h. in_eq (rw (← RootPairing.Hom.comp_assoc));
+      comp = λ _ _ _ f g. ⇑ (
+      id = λ P. ⇑ (
       let instance i = weight_is_add_comm_group in
       let instance j = weight_is_module in
       let instance k = coweight_is_add_comm_group in
       let instance l = coweight_is_module in
       RootPairing index.carrier ⦃cι = index.coded⦄ R weight.carrier ⦃cM = weight.coded⦄
-        coweight.carrier ⦃cN = coweight.coded⦄
-
-pub mod RootPairingCat where
-  instance pub coded {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Coded (RootPairingCat {ℓ, κ} R)
-  coded = hlevel (codes, AddCommGroup.coded, Module.coded, RootPairing.coded)
-
-  instance abbrev pub category {ℓ κ} :
-      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Category {ℓ ⊔ (κ + 1), κ} (RootPairingCat R)
-  category = record {
-    to_category_struct = record {
       to_quiver = record {
-        Hom = λ P Q.
-            ⟨ RootPairing.Hom ⦃cι = _⦄ ⦃cM = _⦄ ⦃cN = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄
-              ⦃cι₂ = _⦄ ⦃cM₂ = _⦄ ⦃cN₂ = _⦄ ⦃gM₂ = _⦄ ⦃modRM₂ = _⦄ ⦃gN₂ = _⦄ ⦃modRN₂ = _⦄ P.pairing
-              Q.pairing ⟩;
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Category {ℓ ⊔ (κ + 1), κ} (RootPairingCat R)
+      {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ → Coded (RootPairingCat {ℓ, κ} R)
       };
-      id = λ P. ⇑ (
-          RootPairing.Hom.id ⦃cι = _⦄ ⦃cM = _⦄ ⦃cN = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄
-            P.pairing);
-      comp = λ _ _ _ f g. ⇑ (
-          RootPairing.Hom.comp ⦃cι = _⦄ ⦃cM = _⦄ ⦃cN = _⦄ ⦃gM = _⦄ ⦃modRM = _⦄ ⦃gN = _⦄ ⦃modRN = _⦄
-            ⦃cι₁ = _⦄ ⦃cM₁ = _⦄ ⦃cN₁ = _⦄ ⦃cι₂ = _⦄ ⦃cM₂ = _⦄ ⦃cN₂ = _⦄ ⦃gM₁ = _⦄ ⦃modRM₁ = _⦄
-            ⦃gN₁ = _⦄ ⦃modRN₁ = _⦄ ⦃gM₂ = _⦄ ⦃modRM₂ = _⦄ ⦃gN₂ = _⦄ ⦃modRN₂ = _⦄ (⇓ g) (⇓ f));
-    };
-    id_comp' =
-        unfold CategoryStruct-comp CategoryStruct-id in λ _ _ f. in_eq (rw RootPairing.Hom.id-comp);
-    comp_id' =
-        unfold CategoryStruct-comp CategoryStruct-id in λ _ _ f. in_eq (rw RootPairing.Hom.comp-id);
+    : Type (ℓ ⊔ (κ + 1)) where
+    AddCommGroup, AddCommGroup-coded, AddCommGroup-to_add_comm_monoid, CommRing,
     assoc' =
-        unfold CategoryStruct-comp in λ _ _ _ _ f g h. in_eq (rw (← RootPairing.Hom.comp_assoc));
+    Category, CategoryStruct-comp, CategoryStruct-id, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast
+    CommRing-to_comm_semiring, CommSemiring-to_semiring, Module, Module-coded,
+    comp_id' =
+    id_comp' =
+    pub from mathlib.LinearAlgebra.RootSystem.Hom.RootPairing.Hom use
+    Semiring-to_non_assoc_semiring
+    to_category_struct = record {
+    };
+  -- The coweight space of a root pairing.
+  -- The root pairing structure.
+  -- The set that indexes roots and coroots.
+  -- The weight space of a root pairing.
+  category = record {
+  coded = hlevel (codes, AddCommGroup.coded, Module.coded, RootPairing.coded)
+  instance abbrev pub category {ℓ κ} :
+  instance pub coded {ℓ κ} :
+  pub coweight : U {κ}
+  pub coweight_is_add_comm_group : AddCommGroup coweight.carrier
+  pub coweight_is_module : let instance i = coweight_is_add_comm_group in Module R coweight.carrier
+  pub from mathlib.LinearAlgebra.RootSystem.Defs.RootPairing use coded
+  pub from mathlib.LinearAlgebra.RootSystem.Hom.RootPairing use Hom
+  pub index : U {κ}
+  pub mod Hom where
+  pub pairing :
+  pub weight : U {κ}
+  pub weight_is_add_comm_group : AddCommGroup weight.carrier
+  pub weight_is_module : let instance i = weight_is_add_comm_group in Module R weight.carrier
   }
-
+--
+--
+--
+-- # The category of root pairings
+-- ## Main definitions:
+-- * `RootPairingCat`: Objects are root pairings.
+-- Authors: Scott Carnahan
+-- Copyright (c) 2024 Scott Carnahan. All rights reserved.
+-- data given in SGA III Exp. 21 Section 6.
+-- Modified by Anthropic, 2026-12-13
+-- Objects in the category of root pairings.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file defines the category of root pairings, following the definition of category of root
+from mathlib.LinearAlgebra.RootSystem.Defs use RootPairing, RootPairing-coded
+from mathlib.LinearAlgebra.RootSystem.Hom use RootPairing-Hom-coded
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use Coded, El-coded, U, U-coded, codes, in_eq, Π_coded, Σ_coded, ⇑, ⇓, ⟨◌⟩
+from mathlib.Prelude.Category use
+mod RootPairing where
 pub from RootPairingCat use coded as RootPairingCat-coded, category as RootPairingCat-category
+pub mod RootPairingCat where
+pub record RootPairingCat {ℓ κ} (R : Type ℓ) ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄
+use mathlib.Algebra.Group.Defs.AddCommGroup
+use mathlib.Algebra.Module.Defs.Module

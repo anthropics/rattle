@@ -1,69 +1,69 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Where a text and its characters start and end.
 
-use super::RefStr;
-use crate::slice::SliceIndex;
 
-impl<'a> RefStr<'a> {
-    #[inline]
-    pub const fn as_ptr(self) -> *const u8 {
-        self.bytes.as_ptr()
-    }
 
-    /// The last boundary that isn't after this position.
-    pub fn floor_char_boundary(self, position: usize) -> usize
-        ensures within { result ≤ position × specs.str.IsBoundary self.now result }
-        ensures last { (i : ℕ) → i ≤ position → specs.str.IsBoundary self.now i → i ≤ result }
-    {
-        let len = self.bytes.len();
-        let mut found = if position < len { position } else { len };
-        while found > 0 && !self.is_char_boundary(found) {
+
+
+
+
+
+            found += 1;
             found -= 1;
-        }
-        found
-    }
-
-    /// The first that isn't before it, or else the end.
-    pub fn ceil_char_boundary(self, position: usize) -> usize
-        ensures within { min position (length self.now) ≤ result × specs.str.IsBoundary self.now result }
         ensures first { (i : ℕ) → position ≤ i → specs.str.IsBoundary self.now i → result ≤ i }
-    {
+        ensures last { (i : ℕ) → i ≤ position → specs.str.IsBoundary self.now i → i ≤ result }
+        ensures within { min position (length self.now) ≤ result × specs.str.IsBoundary self.now result }
+        ensures within { result ≤ position × specs.str.IsBoundary self.now result }
+        ensures { I-SliceIndex.picks range self result }
+        ensures { specs.pattern.Trims specs.char.is_ascii_whitespace self.now result.now }
+        ensures { specs.pattern.TrimsEnd specs.char.is_ascii_whitespace self.now result.now }
+        ensures { specs.pattern.TrimsStart specs.char.is_ascii_whitespace self.now result.now }
+        found
+        found
+        let len = self.bytes.len();
         let len = self.len();
         let mut found = if position < len { position } else { len };
-        while found < len && !self.is_char_boundary(found) {
-            found += 1;
-        }
-        found
-    }
-
-    #[inline]
-    pub unsafe fn get_unchecked<I: SliceIndex<&'a str>>(self, range: I) -> I::Output
-        requires { I-SliceIndex.fits range self }
-        ensures { I-SliceIndex.picks range self result }
-    {
+        let mut found = if position < len { position } else { len };
         range.index(self)
-    }
-
-    #[inline]
-    pub fn trim_ascii(self) -> &'a str
-        ensures { specs.pattern.Trims specs.char.is_ascii_whitespace self.now result.now }
-    {
-        self.trim_ascii_start().trim_ascii_end()
-    }
-
-    #[inline]
-    pub fn trim_ascii_start(self) -> &'a str
-        ensures { specs.pattern.TrimsStart specs.char.is_ascii_whitespace self.now result.now }
-    {
-        RefStr { bytes: self.bytes.trim_ascii_start() }
-    }
-
-    #[inline]
-    pub fn trim_ascii_end(self) -> &'a str
-        ensures { specs.pattern.TrimsEnd specs.char.is_ascii_whitespace self.now result.now }
-    {
         RefStr { bytes: self.bytes.trim_ascii_end() }
+        RefStr { bytes: self.bytes.trim_ascii_start() }
+        requires { I-SliceIndex.fits range self }
+        self.bytes.as_ptr()
+        self.trim_ascii_start().trim_ascii_end()
+        while found < len && !self.is_char_boundary(found) {
+        while found > 0 && !self.is_char_boundary(found) {
+        }
+        }
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    /// The first that isn't before it, or else the end.
+    /// The last boundary that isn't after this position.
+    pub const fn as_ptr(self) -> *const u8 {
+    pub fn ceil_char_boundary(self, position: usize) -> usize
+    pub fn floor_char_boundary(self, position: usize) -> usize
+    pub fn trim_ascii(self) -> &'a str
+    pub fn trim_ascii_end(self) -> &'a str
+    pub fn trim_ascii_start(self) -> &'a str
+    pub unsafe fn get_unchecked<I: SliceIndex<&'a str>>(self, range: I) -> I::Output
+    {
+    {
+    {
+    {
+    {
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Where a text and its characters start and end.
+impl<'a> RefStr<'a> {
+use crate::slice::SliceIndex;
+use super::RefStr;
 }

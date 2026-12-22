@@ -1,226 +1,226 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                return false;
+                return false;
+            declarations,
+            declarations,
+            functions,
+            functions,
+            ids.push(it.id());
+            ids.push(it.id());
+            if a.id != b.id || a.name != b.name || !a.item.is_same(&b.item) {
+            if a.id != b.id || a.name != b.name || !a.item.is_same(&b.item) {
+            let (a, b) = (&self.declarations[index], &other.declarations[index]);
+            let (a, b) = (&self.functions[index], &other.functions[index]);
+            result ≡ record { functions = functions; declarations = declarations }
+            return false;
+            return Some(found);
+            || self.declarations.len() != other.declarations.len()
+            }
+            }
+        &self.declarations
+        &self.functions
+        &self.item
+        &self.name
+        ..
+        body: body.as_body(),
+        declarations: &'u [Named<PackedDeclaration>],
+        declarations: Vec<Named<PackedDeclaration>>,
+        ensures {
+        ensures { result ≡ record { id = id; name = name; item = item } }
+        ensures { result ≡ self.now.id }
+        ensures { result.now ≡ self.now.declarations }
+        ensures { result.now ≡ self.now.functions }
+        ensures { result.now ≡ self.now.item }
+        ensures { result.now ≡ self.now.name }
+        entry: Entry::Start,
+        for index in 0..self.declarations.len() {
+        for index in 0..self.functions.len() {
+        for it in self.declarations() {
+        for it in self.functions() {
+        functions: &'u [Named<PackedFunction>],
+        functions: Vec<Named<PackedFunction>>,
+        generics,
+        generics,
+        ids
+        if found.id().to_bits() == id.to_bits() {
+        if self.functions.len() != other.functions.len()
+        let declarations = input.read_list()?;
+        let functions = input.read_list()?;
+        let id = ItemId::decode(input)?;
+        let item = T::decode(input)?;
+        let mut ids = Vec::new();
+        let name = Name::decode(input)?;
+        Named { id, name, item }
+        Ok(Named::new(id, name, item))
+        Ok(Unit::new(functions, declarations))
+        out.write_list(self.declarations());
+        out.write_list(self.functions());
+        parameters,
+        parameters,
+        Part {
+        result,
+        result,
+        self.declarations.iter().find(|it| it.id == id)
+        self.id
+        self.id().encode(out);
+        self.item().encode(out);
+        self.name().encode(out);
+        true
+        Unit {
+        variables: List::new(&[]),
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        λ functions declarations. record { functions = functions; declarations = declarations }
+    #[never_panics]
+    #[never_panics]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    #[total]
+    ) -> Self
+    ) -> Self {
+    declarations: Vec<Named<PackedDeclaration>>,
+    ensures { IfSome result (λ it. IsIn it.now items.now × (it.now.id ≡ id)) }
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    fn encode(&self, out: &mut Encoder) {
+    fn encode(&self, out: &mut Encoder) {
+    for found in items {
+    functions: Vec<Named<PackedFunction>>,
+    ghost format = { format_of_Named T-Encode.format };
+    ghost format = { format_of_Unit };
+    ghost Unit = {
+    ghost Value = { Crate };
+    id: ItemId,
+    item: T,
+    let body = BodyBuf::new();
+    let Function {
+    name: Name,
+    None
+    PackedFunction::new(&Function {
+    pub fn declaration(&self, id: ItemId) -> Option<&Named<PackedDeclaration>> {
+    pub fn declarations(&self) -> &[Named<PackedDeclaration>]
+    pub fn functions(&self) -> &[Named<PackedFunction>]
+    pub fn id(&self) -> ItemId
+    pub fn ids(&self) -> Vec<ItemId> {
+    pub fn is_same(&self, other: &Self) -> bool {
+    pub fn item(&self) -> &T
+    pub fn name(&self) -> &Name
+    pub fn new(
+    pub fn new(
+    pub fn new(id: ItemId, name: Name, item: T) -> Self
+    pub(crate) declarations: &'u [Named<PackedDeclaration>],
+    pub(crate) functions: &'u [Named<PackedFunction>],
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } = function.get();
+    })
+    };
+#[derive(Clone, Copy)]
+#[derive(Clone, Drop)]
+#[derive(Drop)]
+#[never_panics]
+#[never_panics]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! MIR items, with their names.
-
+/// The MIR of any number of items.
+/// The MIR of one source item, such as a function and its closures.
+/// The name is for messages and the symbol table.
 ghost { from Rattle.codegen.specs.Crate use Crate };
 ghost { from Rattle.codegen.specs.Formats.Unit use format as format_of_Unit };
 ghost { from Rattle.codegen.specs.Formats.UnitNamed use format as format_of_Named };
 ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleTables.Table use IsIn };
-
+impl Encode for Unit {
+impl Model for Unit {
+impl Unit {
+impl<'u> Part<'u> {
+impl<T: Encode> Encode for Named<T> {
+impl<T> Named<T> {
+pub fn without_body(function: &PackedFunction) -> PackedFunction {
+pub struct Named<T> {
+pub struct Part<'u> {
+pub struct Unit {
+pub(crate) fn find<T>(items: &[Named<T>], id: ItemId) -> Option<&Named<T>>
 use base::{ItemId, Name};
 use encoding::{DecodeError, Decoder, Encode, Encoder};
 use mir::{BodyBuf, Entry, Function, List, PackedDeclaration, PackedFunction};
 use std::marker::Model;
-
-/// The name is for messages and the symbol table.
-#[derive(Clone, Drop)]
-pub struct Named<T> {
-    id: ItemId,
-    name: Name,
-    item: T,
-}
-
-impl<T> Named<T> {
-    #[total]
-    pub fn new(id: ItemId, name: Name, item: T) -> Self
-        ensures { result ≡ record { id = id; name = name; item = item } }
-    {
-        Named { id, name, item }
-    }
-
-    #[total]
-    pub fn id(&self) -> ItemId
-        ensures { result ≡ self.now.id }
-    {
-        self.id
-    }
-
-    #[total]
-    pub fn name(&self) -> &Name
-        ensures { result.now ≡ self.now.name }
-    {
-        &self.name
-    }
-
-    #[total]
-    pub fn item(&self) -> &T
-        ensures { result.now ≡ self.now.item }
-    {
-        &self.item
-    }
-}
-
-impl<T: Encode> Encode for Named<T> {
-    ghost format = { format_of_Named T-Encode.format };
-
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        self.id().encode(out);
-        self.name().encode(out);
-        self.item().encode(out);
-    }
-
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let id = ItemId::decode(input)?;
-        let name = Name::decode(input)?;
-        let item = T::decode(input)?;
-        Ok(Named::new(id, name, item))
-    }
-}
-
-/// The MIR of one source item, such as a function and its closures.
-#[derive(Clone, Copy)]
-pub struct Part<'u> {
-    pub(crate) functions: &'u [Named<PackedFunction>],
-    pub(crate) declarations: &'u [Named<PackedDeclaration>],
-}
-
-impl<'u> Part<'u> {
-    #[total]
-    pub fn new(
-        functions: &'u [Named<PackedFunction>],
-        declarations: &'u [Named<PackedDeclaration>],
-    ) -> Self {
-        Part {
-            functions,
-            declarations,
-        }
-    }
-}
-
-/// The MIR of any number of items.
-#[derive(Drop)]
-pub struct Unit {
-    functions: Vec<Named<PackedFunction>>,
-    declarations: Vec<Named<PackedDeclaration>>,
-}
-
-impl Model for Unit {
-    ghost Value = { Crate };
-
-    ghost Unit = {
-        λ functions declarations. record { functions = functions; declarations = declarations }
-    };
-}
-
-impl Unit {
-    #[total]
-    pub fn new(
-        functions: Vec<Named<PackedFunction>>,
-        declarations: Vec<Named<PackedDeclaration>>,
-    ) -> Self
-        ensures {
-            result ≡ record { functions = functions; declarations = declarations }
-        }
-    {
-        Unit {
-            functions,
-            declarations,
-        }
-    }
-
-    #[total]
-    pub fn functions(&self) -> &[Named<PackedFunction>]
-        ensures { result.now ≡ self.now.functions }
-    {
-        &self.functions
-    }
-
-    #[total]
-    pub fn declarations(&self) -> &[Named<PackedDeclaration>]
-        ensures { result.now ≡ self.now.declarations }
-    {
-        &self.declarations
-    }
-
-    #[never_panics]
-    pub fn ids(&self) -> Vec<ItemId> {
-        let mut ids = Vec::new();
-        for it in self.functions() {
-            ids.push(it.id());
-        }
-        for it in self.declarations() {
-            ids.push(it.id());
-        }
-        ids
-    }
-
-    #[never_panics]
-    pub fn declaration(&self, id: ItemId) -> Option<&Named<PackedDeclaration>> {
-        self.declarations.iter().find(|it| it.id == id)
-    }
-
-    #[total]
-    pub fn is_same(&self, other: &Self) -> bool {
-        if self.functions.len() != other.functions.len()
-            || self.declarations.len() != other.declarations.len()
-        {
-            return false;
-        }
-        for index in 0..self.functions.len() {
-            let (a, b) = (&self.functions[index], &other.functions[index]);
-            if a.id != b.id || a.name != b.name || !a.item.is_same(&b.item) {
-                return false;
-            }
-        }
-        for index in 0..self.declarations.len() {
-            let (a, b) = (&self.declarations[index], &other.declarations[index]);
-            if a.id != b.id || a.name != b.name || !a.item.is_same(&b.item) {
-                return false;
-            }
-        }
-        true
-    }
-}
-
-impl Encode for Unit {
-    ghost format = { format_of_Unit };
-
-    #[total]
-    fn encode(&self, out: &mut Encoder) {
-        out.write_list(self.functions());
-        out.write_list(self.declarations());
-    }
-
-    #[total]
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let functions = input.read_list()?;
-        let declarations = input.read_list()?;
-        Ok(Unit::new(functions, declarations))
-    }
-}
-
-#[never_panics]
-pub fn without_body(function: &PackedFunction) -> PackedFunction {
-    let Function {
-        generics,
-        parameters,
-        result,
-        ..
-    } = function.get();
-    let body = BodyBuf::new();
-    PackedFunction::new(&Function {
-        generics,
-        parameters,
-        result,
-        variables: List::new(&[]),
-        entry: Entry::Start,
-        body: body.as_body(),
-    })
-}
-
-#[never_panics]
-pub(crate) fn find<T>(items: &[Named<T>], id: ItemId) -> Option<&Named<T>>
-    ensures { IfSome result (λ it. IsIn it.now items.now × (it.now.id ≡ id)) }
 {
-    for found in items {
-        if found.id().to_bits() == id.to_bits() {
-            return Some(found);
-        }
-    }
-    None
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

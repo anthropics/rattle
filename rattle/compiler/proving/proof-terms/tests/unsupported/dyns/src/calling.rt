@@ -1,375 +1,375 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Calling through a `dyn`.
 
-// Limit: Opening a `dyn` that has a lifetime in its arguments.
-// Error: opening a `dyn` that has a lifetime
-pub mod opens_with_lifetime {
-    pub trait Source<T> {
-        final fn skip(&self) {}
-    }
 
-    pub fn case(source: &dyn Source<&u8>) {
-        source.skip()
-    }
-}
 
-// Limit: Opening a `dyn` whose trait has a supertrait or a bound with an argument or an associated type.
-// Error: a `dyn` of this trait
-pub mod supertrait_with_type {
-    pub trait Source {
-        type Item;
 
-        fn skip(&self);
-    }
 
-    pub trait Shape: Source + Clone + Drop {}
 
-    pub fn case(shape: &dyn Shape<Item = u8>) {
-        shape.clone();
-    }
-}
 
-// Limit: Opening a `dyn` whose trait has a supertrait or a bound with an argument or an associated type.
-// Error: a `dyn` of this trait
-pub mod supertrait_with_argument {
-    pub trait Takes<T> {}
 
-    pub trait Shape: Takes<u8> + Clone + Drop {}
 
-    pub fn case(shape: &dyn Shape) {
-        shape.clone();
-    }
-}
 
-// Limit: A call of a generic method through a `dyn`.
-// Error: a method that its `dyn` doesn't list
-pub mod generic_method {
-    pub trait Sink {
-        fn put<T>(&self, it: &T);
-    }
 
-    pub fn case(sink: &dyn Sink) {
-        sink.put(&true)
-    }
-}
 
-// Limit: Using the future of a `dyn`'s `async` method without boxing it.
-// Error: without making it a `dyn Future`
-pub mod unboxed_future {
-    use core::future::Future;
 
-    pub trait Store {
-        fn get(&self) -> impl Future<Output = u8> + Drop;
-    }
 
-    pub fn case(store: &dyn Store) {
-        let _future = store.get();
-    }
-}
 
-// Limit: A call through a `dyn` while a lock with a level is held.
-// Error: has goals that its tactic doesn't prove
-pub mod under_lock {
-    use std::sync::{Leveled, Mutex};
 
-    pub trait Named {
-        fn name(&self);
-    }
 
-    pub fn case(mutex: &Mutex<bool, Leveled>, it: &dyn Named)
-        requires { CallsEnd this-call it.now }
-    {
-        let guard = mutex.lock();
-        it.name();
-        guard.unlock();
-    }
-}
 
-// Limit: A total call through a `dyn` that uses up its box, or whose caller limits its effects.
-// Error: a total call through a `dyn`
-pub mod total_box {
-    #[total]
-    pub fn case(job: Box<dyn FnOnce() + Unconditional>) {
-        job()
-    }
-}
 
-// Limit: A total call through a `dyn` that uses up its box, or whose caller limits its effects.
-// Error: a total call through a `dyn`
-pub mod total_limited {
-    pub trait Named {
-        fn name(&self);
-    }
 
-    pub fn case(it: &dyn Named)
-        total_if { CallsEnd this-call it.now }
-        spec { λ run. limited_to (λ _ _. all_but system_calls) this-clauses run }
-    {
-        it.name()
-    }
-}
 
-// Limit: Opening a `dyn` in a total function, if it has ghost members or a method with a `spec`.
-// Error: in a function that promises to end
-pub mod total_opening {
-    pub trait Shape: Clone + Drop {
-        ghost sides: { ℕ } = { 0 };
-    }
 
-    #[total]
-    pub fn case(shape: &dyn Shape) {
-        shape.clone();
-    }
-}
 
-// Limit: A call through a `dyn` in a field, if its trait has a ghost member with no default.
-// Error: a `dyn` whose ghost members nothing gives
-pub mod member_in_field {
-    pub trait Limited {
-        ghost limit: { ℕ };
 
-        fn get(&self);
-    }
 
-    pub struct Holder<'a>(&'a dyn Limited);
 
-    pub fn case(holder: &Holder<'_>) {
-        holder.0.get()
-    }
-}
 
-// Limit: A call through a `dyn` of a method with a ghost parameter.
-// Error: a method that is generic or has ghosts
-pub mod ghost_call {
-    pub trait Sink {
-        fn put(&self)
-            ghost count: { ℕ };
-    }
 
-    pub fn case(sink: &dyn Sink) {
-        sink.put()
-    }
-}
 
-// Limit: A call through a `dyn` with starred clauses, if it has to end or mustn't panic.
-// Error: a call with starred clauses through a `dyn`
-pub mod total_starred {
-    pub trait Job {
-        fn run(&self)
-            requires* { specs.ftrue };
-    }
 
-    #[total]
-    pub fn case(job: &dyn Job) {
-        job.run()
-    }
-}
 
-// Limit: Opening a `dyn` whose trait has a const parameter or a generic associated type.
-// Error: a `dyn` of this trait
-pub mod opens_with_constant {
-    pub trait Shape<const N: usize>: Clone + Drop {}
 
-    pub fn case(shape: &dyn Shape<3>) {
-        shape.clone();
-    }
-}
 
-// Limit: Opening a `dyn` whose trait has a const parameter or a generic associated type.
-// Error: a `dyn` of this trait
-pub mod opens_with_family {
-    pub trait Lends: Clone + Drop {
-        type Item<'a>;
-    }
 
-    pub fn case(it: &dyn for<'a> Lends<Item<'a> = &'a u8>) {
-        it.clone();
-    }
-}
 
-// Limit: Opening a `dyn` that has a method with a ghost parameter or starred clauses.
-// Error: opening a `dyn` whose methods have ghosts or starred clauses
-pub mod opens_starred {
-    pub trait Job: Clone + Drop {
-        fn run(&self)
-            requires* { specs.ftrue };
-    }
 
-    pub fn case(job: &dyn Job) {
-        job.clone();
-    }
-}
 
-// Limit: Using a method whose types depend on the impl that a `dyn` hides.
-// Error: depend on the impl that it hides
-pub mod calls_with_view {
-    pub struct View<T: Shape>(T::Part);
 
-    pub trait Shape {
-        type Part;
 
-        fn view(&self) -> &View<Self>;
-    }
 
-    pub fn case(shape: &dyn Shape<Part = u8>) {
-        shape.view();
-    }
-}
 
-// Limit: Using a method whose types depend on the impl that a `dyn` hides.
-// Error: depend on the impl that it hides
-pub mod passes_with_view {
-    pub struct View<T: Shape>(T::Part);
 
-    pub trait Shape {
-        type Part;
 
-        fn show(&self, view: &View<Self>);
 
-        final fn touch(&self) {}
-    }
 
-    pub fn case(shape: &dyn Shape<Part = u8>) {
-        shape.touch()
-    }
-}
 
-// Limit: Using an opened `dyn`'s hidden type as `Copy`.
-// Error: a copy of an opened `dyn`'s hidden type
-pub mod hidden_copy {
-    pub trait Shape: Copy {
-        fn twin(&self) -> Self;
-    }
 
-    pub fn case(shape: &dyn Shape) {
-        let twin = shape.twin();
-        let _pair = (twin, twin);
-    }
-}
 
-// Limit: Passing an opened `dyn`'s hidden type for a `Clone` bound, if its trait has ghost members.
-// Error: passing on an opened `dyn`'s `Clone`
-pub mod clone_with_members {
-    pub trait Shape: Clone + Drop {
-        ghost sides: { ℕ } = { 0 };
-    }
 
-    fn twin<T: Shape>(it: T) {
-        it.clone();
-    }
 
-    pub fn case(shape: &dyn Shape) {
-        twin(shape.clone())
-    }
-}
 
-// Limit: Passing on an opened `dyn`'s bound on its associated type, if that has clauses or outlasts the `dyn`.
-// Error: its bound with clauses
-pub mod bound_with_clauses {
-    pub trait Small {
-        fn get(&self) -> u8
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            borrow = &number;
             ensures { result < 2 };
-    }
-
-    pub trait Source {
-        type Item: Small;
-
-        final fn read(&self, it: &Self::Item) {
-            it.get();
-        }
-    }
-
-    pub fn case<T: Small>(source: &dyn Source<Item = T>, it: &T) {
-        source.read(it)
-    }
-}
-
-// Limit: Passing on an opened `dyn`'s bound on its associated type, if that has clauses or outlasts the `dyn`.
-// Error: needs a bound between lifetimes
-pub mod bound_outlasts {
-    pub trait Named {
-        fn name(&self);
-    }
-
-    pub trait Source {
-        type Item: Named;
-
-        final fn hide<'a>(&self, it: &'a Self::Item) -> &'a dyn Named {
-            it
-        }
-    }
-
-    pub fn case<'a, T: Named>(source: &dyn Source<Item = T>, it: &'a T) -> &'a dyn Named {
-        source.hide(it)
-    }
-}
-
-// Limit: Proving a statement by hand while a `dyn` is open.
-// Error: while a `dyn` is open
-pub mod by_hand_while_open {
-    pub trait Shape: Clone + Drop {}
-
-    pub fn case(shape: &dyn Shape, mut byte: u8) {
-        let _twin = shape.clone();
-        let _pointer = &raw mut byte;
-    }
-}
-
-// Limit: Relating the ghost members of an opened `dyn` to those of a new one of its hidden type.
-// Error: has goals that its tactic doesn't prove
-pub mod members_of_new_dyn {
-    pub trait Shape: Drop + 'static {
-        ghost sides: { ℕ } = { 0 };
-
-        fn twin(&self) -> Self;
-
-        fn count(&self) -> u8
             ensures { result ≡ sides };
-    }
-
-    pub fn case(shape: &(dyn Shape + 'static)) -> u8
-        ensures { result ≡ dyn-Shape.sides }
-    {
-        let twin = shape.twin();
-        let again: &dyn Shape = &twin;
+            ghost count: { ℕ };
+            it
+            it.get();
+            it.twice();
+            let it: &dyn Count = &borrow;
+            number = 2;
+            requires* { specs.ftrue };
+            requires* { specs.ftrue };
         again.count()
-    }
-}
-
-// Limit: Opening a `dyn` in code that can't be reached.
-// Error: only in dead code
-pub mod dead_opening {
-    pub trait Shape: Clone + Drop {}
-
-    pub fn case(shape: &dyn Shape) {
+        ensures { result ≡ dyn-Shape.sides }
+        final fn hide<'a>(&self, it: &'a Self::Item) -> &'a dyn Named {
+        final fn read(&self, it: &Self::Item) {
+        final fn skip(&self) {}
+        final fn touch(&self) {}
+        final fn twice(&self) {}
+        fn count(&self) -> u8
+        fn count(&self) {}
+        fn count(&self);
+        fn get(&self) -> impl Future<Output = u8> + Drop;
+        fn get(&self) -> u8
+        fn get(&self);
+        fn name(&self);
+        fn name(&self);
+        fn name(&self);
+        fn put(&self)
+        fn put<T>(&self, it: &T);
+        fn run(&self)
+        fn run(&self)
+        fn show(&self, view: &View<Self>);
+        fn skip(&self);
+        fn twin(&self) -> Self;
+        fn twin(&self) -> Self;
+        fn view(&self) -> &View<Self>;
+        ghost limit: { ℕ };
+        ghost sides: { ℕ } = { 0 };
+        ghost sides: { ℕ } = { 0 };
+        ghost sides: { ℕ } = { 0 };
+        guard.unlock();
+        holder.0.get()
+        it.clone();
+        it.clone();
+        it.name()
+        it.name();
+        job()
+        job.clone();
+        job.run()
+        let _future = store.get();
+        let _pair = (twin, twin);
+        let _pointer = &raw mut byte;
+        let _twin = shape.clone();
+        let again: &dyn Shape = &twin;
+        let guard = mutex.lock();
+        let mut borrow = &number;
+        let mut number = 1u8;
+        let twin = shape.twin();
+        let twin = shape.twin();
+        requires { CallsEnd this-call it.now }
         return;
         shape.clone();
-    }
-}
-
-// Limit: Opening a `dyn` that borrows a local, if a later statement of that branch borrows it again for that `dyn`.
-// Error: begins again later in its branch
-pub mod borrowed_again {
-    pub trait Count {
-        fn count(&self);
-
-        final fn twice(&self) {}
-    }
-
-    impl Count for &u8 {
-        fn count(&self) {}
-    }
-
-    pub fn case(again: bool) {
-        let mut number = 1u8;
-        let mut borrow = &number;
+        shape.clone();
+        shape.clone();
+        shape.clone();
+        shape.clone();
+        shape.touch()
+        shape.view();
+        sink.put(&true)
+        sink.put()
+        source.hide(it)
+        source.read(it)
+        source.skip()
+        spec { λ run. limited_to (λ _ _. all_but system_calls) this-clauses run }
+        total_if { CallsEnd this-call it.now }
+        twin(shape.clone())
+        type Item: Named;
+        type Item: Small;
+        type Item;
+        type Item<'a>;
+        type Part;
+        type Part;
         while again {
-            let it: &dyn Count = &borrow;
-            it.twice();
-            number = 2;
-            borrow = &number;
         }
+        }
+        }
+    #[total]
+    #[total]
+    #[total]
+    fn twin<T: Shape>(it: T) {
+    impl Count for &u8 {
+    pub fn case(again: bool) {
+    pub fn case(holder: &Holder<'_>) {
+    pub fn case(it: &dyn for<'a> Lends<Item<'a> = &'a u8>) {
+    pub fn case(it: &dyn Named)
+    pub fn case(job: &dyn Job) {
+    pub fn case(job: &dyn Job) {
+    pub fn case(job: Box<dyn FnOnce() + Unconditional>) {
+    pub fn case(mutex: &Mutex<bool, Leveled>, it: &dyn Named)
+    pub fn case(shape: &(dyn Shape + 'static)) -> u8
+    pub fn case(shape: &dyn Shape) {
+    pub fn case(shape: &dyn Shape) {
+    pub fn case(shape: &dyn Shape) {
+    pub fn case(shape: &dyn Shape) {
+    pub fn case(shape: &dyn Shape) {
+    pub fn case(shape: &dyn Shape, mut byte: u8) {
+    pub fn case(shape: &dyn Shape<3>) {
+    pub fn case(shape: &dyn Shape<Item = u8>) {
+    pub fn case(shape: &dyn Shape<Part = u8>) {
+    pub fn case(shape: &dyn Shape<Part = u8>) {
+    pub fn case(sink: &dyn Sink) {
+    pub fn case(sink: &dyn Sink) {
+    pub fn case(source: &dyn Source<&u8>) {
+    pub fn case(store: &dyn Store) {
+    pub fn case<'a, T: Named>(source: &dyn Source<Item = T>, it: &'a T) -> &'a dyn Named {
+    pub fn case<T: Small>(source: &dyn Source<Item = T>, it: &T) {
+    pub struct Holder<'a>(&'a dyn Limited);
+    pub struct View<T: Shape>(T::Part);
+    pub struct View<T: Shape>(T::Part);
+    pub trait Count {
+    pub trait Job {
+    pub trait Job: Clone + Drop {
+    pub trait Lends: Clone + Drop {
+    pub trait Limited {
+    pub trait Named {
+    pub trait Named {
+    pub trait Named {
+    pub trait Shape {
+    pub trait Shape {
+    pub trait Shape: Clone + Drop {
+    pub trait Shape: Clone + Drop {
+    pub trait Shape: Clone + Drop {}
+    pub trait Shape: Clone + Drop {}
+    pub trait Shape: Copy {
+    pub trait Shape: Drop + 'static {
+    pub trait Shape: Source + Clone + Drop {}
+    pub trait Shape: Takes<u8> + Clone + Drop {}
+    pub trait Shape<const N: usize>: Clone + Drop {}
+    pub trait Sink {
+    pub trait Sink {
+    pub trait Small {
+    pub trait Source {
+    pub trait Source {
+    pub trait Source {
+    pub trait Source<T> {
+    pub trait Store {
+    pub trait Takes<T> {}
+    use core::future::Future;
+    use std::sync::{Leveled, Mutex};
+    {
+    {
+    {
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// Error: a `dyn` of this trait
+// Error: a `dyn` of this trait
+// Error: a `dyn` of this trait
+// Error: a `dyn` of this trait
+// Error: a `dyn` whose ghost members nothing gives
+// Error: a call with starred clauses through a `dyn`
+// Error: a copy of an opened `dyn`'s hidden type
+// Error: a method that is generic or has ghosts
+// Error: a method that its `dyn` doesn't list
+// Error: a total call through a `dyn`
+// Error: a total call through a `dyn`
+// Error: begins again later in its branch
+// Error: depend on the impl that it hides
+// Error: depend on the impl that it hides
+// Error: has goals that its tactic doesn't prove
+// Error: has goals that its tactic doesn't prove
+// Error: in a function that promises to end
+// Error: its bound with clauses
+// Error: needs a bound between lifetimes
+// Error: only in dead code
+// Error: opening a `dyn` that has a lifetime
+// Error: opening a `dyn` whose methods have ghosts or starred clauses
+// Error: passing on an opened `dyn`'s `Clone`
+// Error: while a `dyn` is open
+// Error: without making it a `dyn Future`
+// Limit: A call of a generic method through a `dyn`.
+// Limit: A call through a `dyn` in a field, if its trait has a ghost member with no default.
+// Limit: A call through a `dyn` of a method with a ghost parameter.
+// Limit: A call through a `dyn` while a lock with a level is held.
+// Limit: A call through a `dyn` with starred clauses, if it has to end or mustn't panic.
+// Limit: A total call through a `dyn` that uses up its box, or whose caller limits its effects.
+// Limit: A total call through a `dyn` that uses up its box, or whose caller limits its effects.
+// Limit: Opening a `dyn` in a total function, if it has ghost members or a method with a `spec`.
+// Limit: Opening a `dyn` in code that can't be reached.
+// Limit: Opening a `dyn` that borrows a local, if a later statement of that branch borrows it again for that `dyn`.
+// Limit: Opening a `dyn` that has a lifetime in its arguments.
+// Limit: Opening a `dyn` that has a method with a ghost parameter or starred clauses.
+// Limit: Opening a `dyn` whose trait has a const parameter or a generic associated type.
+// Limit: Opening a `dyn` whose trait has a const parameter or a generic associated type.
+// Limit: Opening a `dyn` whose trait has a supertrait or a bound with an argument or an associated type.
+// Limit: Opening a `dyn` whose trait has a supertrait or a bound with an argument or an associated type.
+// Limit: Passing an opened `dyn`'s hidden type for a `Clone` bound, if its trait has ghost members.
+// Limit: Passing on an opened `dyn`'s bound on its associated type, if that has clauses or outlasts the `dyn`.
+// Limit: Passing on an opened `dyn`'s bound on its associated type, if that has clauses or outlasts the `dyn`.
+// Limit: Proving a statement by hand while a `dyn` is open.
+// Limit: Relating the ghost members of an opened `dyn` to those of a new one of its hidden type.
+// Limit: Using a method whose types depend on the impl that a `dyn` hides.
+// Limit: Using a method whose types depend on the impl that a `dyn` hides.
+// Limit: Using an opened `dyn`'s hidden type as `Copy`.
+// Limit: Using the future of a `dyn`'s `async` method without boxing it.
+// SPDX-License-Identifier: Apache-2.0
+//! Calling through a `dyn`.
+pub mod borrowed_again {
+pub mod bound_outlasts {
+pub mod bound_with_clauses {
+pub mod by_hand_while_open {
+pub mod calls_with_view {
+pub mod clone_with_members {
+pub mod dead_opening {
+pub mod generic_method {
+pub mod ghost_call {
+pub mod hidden_copy {
+pub mod member_in_field {
+pub mod members_of_new_dyn {
+pub mod opens_starred {
+pub mod opens_with_constant {
+pub mod opens_with_family {
+pub mod opens_with_lifetime {
+pub mod passes_with_view {
+pub mod supertrait_with_argument {
+pub mod supertrait_with_type {
+pub mod total_box {
+pub mod total_limited {
+pub mod total_opening {
+pub mod total_starred {
+pub mod unboxed_future {
+pub mod under_lock {
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

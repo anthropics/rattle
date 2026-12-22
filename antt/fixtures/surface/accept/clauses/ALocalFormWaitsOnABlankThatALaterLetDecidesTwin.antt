@@ -1,25 +1,25 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- ALocalFormWaitsOnABlankThatALaterLetDecides written otherwise: the `let` that decides the blank `n` stands BEFORE
--- the `elim` whose motive's type hangs on it.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
+
+
+
+
   rfl : Eq A a a
-
-data U : Type 1 where
+  suc : ℕ → ℕ
   u : U
-
-abbrev M : ℕ → Type 1
-M zero = ℕ → Type 0
-M (suc n) = U
-
-abbrev mot : (n : ℕ) → M n
-mot zero = λ _. ℕ
-mot (suc n) = u
-
+  zero : ℕ
+-- ALocalFormWaitsOnABlankThatALaterLetDecides written otherwise: the `let` that decides the blank `n` stands BEFORE
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+-- the `elim` whose motive's type hangs on it.
 abbrev f : ℕ
+abbrev M : ℕ → Type 1
+abbrev mot : (n : ℕ) → M n
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+data U : Type 1 where
+data ℕ : Type 0 where
 f = let n : ℕ = _ in let q : Eq ℕ n zero = rfl in let r : ℕ = elim zero as (mot n) [ zero ↦ zero | suc k ↦ suc k ] in r
+M (suc n) = U
+M zero = ℕ → Type 0
+mot (suc n) = u
+mot zero = λ _. ℕ

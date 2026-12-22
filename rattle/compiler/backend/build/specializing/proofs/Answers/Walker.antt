@@ -1,68 +1,68 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Walker {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-pub mod WriteInstance
-pub mod WriteFunction
-pub mod PassInstance
-pub mod PassFunction
-pub mod ImplWalkerASpecialize
-pub mod ImplWalkerASetAside
-pub mod ImplWalkerARecall
-pub mod ImplWalkerAQueueExposed
-pub mod ImplWalkerAPassNext
-pub mod ImplWalkerAPassInstance
-pub mod ImplWalkerAPassFunction
-pub mod ImplWalkerANext
-pub mod ImplWalkerANew
-from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.specializing.crate.needs {𝓁} as goal
-from Rattle.specializing.specs.Internal.Walking use Stands
-from Rattle.specializing.specs.Lemmas.Walking use walks_then
-from std.Path use refl
 
-pub walker-impl-Walker-a-instantiate-returns-else-next-clause-keeps :
-    goal.walker-impl-Walker-a-instantiate-returns-else-next-clause-keeps-goal
-walker-impl-Walker-a-instantiate-returns-else-next-clause-keeps known =
-    bridge.but known.args.named.new (
-      simp (known.end-named, known.end-self)
-        (walks_then
-            ((simp (known.end-named, known.end-self) at
-              (bridge.beside known.args.named.new known.queue_exposed-is_exposed.ensures.value)).0)
-            known.next-instance.ensures.keeps,
-          refl))
 
-pub walker-impl-Walker-a-instantiate-returns-then-not-make-clause-keeps :
-    goal.walker-impl-Walker-a-instantiate-returns-then-not-make-clause-keeps-goal
-walker-impl-Walker-a-instantiate-returns-then-not-make-clause-keeps known =
-    bridge.but known.args.named.new (
-      simp known.end-named
-        (walks_then known.queue_exposed-is_exposed.ensures.value
-            (walks_then known.next-instance.ensures.keeps known.set_aside.ensures.value),
-          refl))
 
-pub walker-impl-Walker-a-instantiate-returns-clause-keeps :
-    goal.walker-impl-Walker-a-instantiate-returns-clause-keeps-goal
-walker-impl-Walker-a-instantiate-returns-clause-keeps known = bridge.but known.args.self.new (
-    simp known.end-self
-      (record {
-        at = λ program before.
-            let walking =
-              ((simp known.end-self at (
-                  bridge.beside known.args.self.new
+                    (rw known.in-Some.is at known.next-instance.ensures).gives program walking had);
                     known.queue_exposed-is_exposed.ensures.value.at)).0)
-                program before in
-            let works = known.write_instance-is_written.ensures.value in
-            let taken = known.next-instance.ensures.keeps.at program walking in
-            record {
-              is_lender = works.lends.is_lender taken.is_lender;
-              has_limits = rw works.lends.same_library taken.has_limits;
-              is_working = λ lent.
+                  bridge.beside known.args.self.new
                   let had : Stands known.borrow-next.new program = works.lends.had_lent _ lent in
                   works.at program (taken.is_working had) lent (
-                    (rw known.in-Some.is at known.next-instance.ensures).gives program walking had);
+                program before in
+              ((simp known.end-self at (
+              (bridge.beside known.args.named.new known.queue_exposed-is_exposed.ensures.value)).0)
+              has_limits = rw works.lends.same_library taken.has_limits;
+              is_lender = works.lends.is_lender taken.is_lender;
+              is_working = λ lent.
+            ((simp (known.end-named, known.end-self) at
+            (walks_then known.next-instance.ensures.keeps known.set_aside.ensures.value),
+            known.next-instance.ensures.keeps,
+            let taken = known.next-instance.ensures.keeps.at program walking in
+            let walking =
+            let works = known.write_instance-is_written.ensures.value in
+            record {
             };
-      },
+          refl))
+          refl))
+        (walks_then
+        (walks_then known.queue_exposed-is_exposed.ensures.value
+        at = λ program before.
         refl))
+      (record {
+      simp (known.end-named, known.end-self)
+      simp known.end-named
+      },
+    bridge.but known.args.named.new (
+    bridge.but known.args.named.new (
+    goal.walker-impl-Walker-a-instantiate-returns-clause-keeps-goal
+    goal.walker-impl-Walker-a-instantiate-returns-else-next-clause-keeps-goal
+    goal.walker-impl-Walker-a-instantiate-returns-then-not-make-clause-keeps-goal
+    simp known.end-self
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ◌-◌
+from Rattle.specializing.specs.Internal.Walking use Stands
+from Rattle.specializing.specs.Lemmas.Walking use walks_then
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use refl
+mod Walker {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+pub mod ImplWalkerANew
+pub mod ImplWalkerANext
+pub mod ImplWalkerAPassFunction
+pub mod ImplWalkerAPassInstance
+pub mod ImplWalkerAPassNext
+pub mod ImplWalkerAQueueExposed
+pub mod ImplWalkerARecall
+pub mod ImplWalkerASetAside
+pub mod ImplWalkerASpecialize
+pub mod PassFunction
+pub mod PassInstance
+pub mod WriteFunction
+pub mod WriteInstance
+pub walker-impl-Walker-a-instantiate-returns-clause-keeps :
+pub walker-impl-Walker-a-instantiate-returns-else-next-clause-keeps :
+pub walker-impl-Walker-a-instantiate-returns-then-not-make-clause-keeps :
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.specializing.crate.needs {𝓁} as goal
+walker-impl-Walker-a-instantiate-returns-clause-keeps known = bridge.but known.args.self.new (
+walker-impl-Walker-a-instantiate-returns-else-next-clause-keeps known =
+walker-impl-Walker-a-instantiate-returns-then-not-make-clause-keeps known =

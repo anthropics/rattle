@@ -1,83 +1,83 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Early {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-from Rattle.elaborate.crate.given {𝓁} use
-    draft-enclosing-early-impl-Draft-barrier-given,
-    draft-enclosing-early-impl-Draft-copy_opening-given,
-    draft-enclosing-early-impl-Draft-first_need-given,
-    draft-enclosing-early-impl-Draft-insert_scope-given,
-    draft-enclosing-early-impl-Draft-is_in_scope-given,
-    draft-enclosing-early-impl-Draft-is_left_out-given,
-    draft-enclosing-early-impl-Draft-open_before_calls-given,
-    draft-enclosing-early-impl-Draft-open_early-given,
-    draft-enclosing-early-impl-Draft-pointer_to-given
-from Rattle.elaborate.specs.Internal.Drafting use CanInsert, Declares, Edits, Has
-use Rattle.goal_lemmas.specs.Loops as loops
 
-abbrev pub draft-enclosing-early-impl-Draft-barrier :
-    draft-enclosing-early-impl-Draft-barrier-given {0}
-draft-enclosing-early-impl-Draft-barrier = record {
-  loop-outer =
-      λ now. loops.Counted now.outer-iterator-initial now.outer-iterator λ outer-index. Unit;
-}
 
-abbrev pub draft-enclosing-early-impl-Draft-copy_opening :
-    draft-enclosing-early-impl-Draft-copy_opening-given {0}
-draft-enclosing-early-impl-Draft-copy_opening = record {
-  loop-source = λ now.
+
+
+
+
+
+
+
+        λ opening-index. Edits now.self-initial.old now.self.old;
       Edits now.self-initial.old now.self.old
+      Edits now.self-initial.old now.self.old × (now.self-initial.old.ops ≤ now.self.old.ops);
+      loops.Counted now.opening-iterator-initial now.opening-iterator
+      loops.Counted now.variable-iterator-initial now.variable-iterator λ variable-index. Unit;
       × (now.self-initial.old.ops ≤ now.self.old.ops)
-      × Has now.self.old now.target.place
       × CanInsert now.self.old now.copies
       × Declares now.self.old now.declared;
-}
-
-abbrev pub draft-enclosing-early-impl-Draft-first_need :
-    draft-enclosing-early-impl-Draft-first_need-given {0}
-draft-enclosing-early-impl-Draft-first_need = record {
-  loop-first = λ now. now.first ≤ now.args.call;
-}
-
-abbrev pub draft-enclosing-early-impl-Draft-insert_scope :
-    draft-enclosing-early-impl-Draft-insert_scope-given {0}
-draft-enclosing-early-impl-Draft-insert_scope = record {
-  loop-op = λ now. loops.Counted now.op-iterator-initial now.op-iterator λ op-index.
-      Edits now.self-initial.old now.self.old × (now.self-initial.old.ops ≤ now.self.old.ops);
-}
-
-abbrev pub draft-enclosing-early-impl-Draft-is_in_scope :
-    draft-enclosing-early-impl-Draft-is_in_scope-given {0}
-draft-enclosing-early-impl-Draft-is_in_scope = record {
-  loop-outer =
+      × Has now.self.old now.target.place
       λ now. loops.Counted now.outer-iterator-initial now.outer-iterator λ outer-index. Unit;
-}
-
-abbrev pub draft-enclosing-early-impl-Draft-is_left_out :
+      λ now. loops.Counted now.outer-iterator-initial now.outer-iterator λ outer-index. Unit;
+    draft-enclosing-early-impl-Draft-barrier-given {0}
+    draft-enclosing-early-impl-Draft-barrier-given,
+    draft-enclosing-early-impl-Draft-copy_opening-given {0}
+    draft-enclosing-early-impl-Draft-copy_opening-given,
+    draft-enclosing-early-impl-Draft-first_need-given {0}
+    draft-enclosing-early-impl-Draft-first_need-given,
+    draft-enclosing-early-impl-Draft-insert_scope-given {0}
+    draft-enclosing-early-impl-Draft-insert_scope-given,
+    draft-enclosing-early-impl-Draft-is_in_scope-given {0}
+    draft-enclosing-early-impl-Draft-is_in_scope-given,
     draft-enclosing-early-impl-Draft-is_left_out-given {0}
-draft-enclosing-early-impl-Draft-is_left_out = record {
-  loop-variable = λ now.
-      loops.Counted now.variable-iterator-initial now.variable-iterator λ variable-index. Unit;
-}
-
-abbrev pub draft-enclosing-early-impl-Draft-open_before_calls :
+    draft-enclosing-early-impl-Draft-is_left_out-given,
     draft-enclosing-early-impl-Draft-open_before_calls-given {0}
-draft-enclosing-early-impl-Draft-open_before_calls = record {
-  loop-left = λ now. Edits now.self-initial.old now.self.old × (now.left ≤ now.self.old.ops);
-}
-
-abbrev pub draft-enclosing-early-impl-Draft-open_early :
+    draft-enclosing-early-impl-Draft-open_before_calls-given,
     draft-enclosing-early-impl-Draft-open_early-given {0}
-draft-enclosing-early-impl-Draft-open_early = record {
-  loop-opening = λ now.
-      loops.Counted now.opening-iterator-initial now.opening-iterator
-        λ opening-index. Edits now.self-initial.old now.self.old;
-}
-
-abbrev pub draft-enclosing-early-impl-Draft-pointer_to :
+    draft-enclosing-early-impl-Draft-open_early-given,
+    draft-enclosing-early-impl-Draft-pointer_to-given
     draft-enclosing-early-impl-Draft-pointer_to-given {0}
-draft-enclosing-early-impl-Draft-pointer_to = record {
+  loop-first = λ now. now.first ≤ now.args.call;
+  loop-left = λ now. Edits now.self-initial.old now.self.old × (now.left ≤ now.self.old.ops);
+  loop-op = λ now. loops.Counted now.op-iterator-initial now.op-iterator λ op-index.
+  loop-opening = λ now.
+  loop-outer =
+  loop-outer =
   loop-self = λ now. Has now.self.now now.current;
+  loop-source = λ now.
+  loop-variable = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub draft-enclosing-early-impl-Draft-barrier :
+abbrev pub draft-enclosing-early-impl-Draft-copy_opening :
+abbrev pub draft-enclosing-early-impl-Draft-first_need :
+abbrev pub draft-enclosing-early-impl-Draft-insert_scope :
+abbrev pub draft-enclosing-early-impl-Draft-is_in_scope :
+abbrev pub draft-enclosing-early-impl-Draft-is_left_out :
+abbrev pub draft-enclosing-early-impl-Draft-open_before_calls :
+abbrev pub draft-enclosing-early-impl-Draft-open_early :
+abbrev pub draft-enclosing-early-impl-Draft-pointer_to :
+draft-enclosing-early-impl-Draft-barrier = record {
+draft-enclosing-early-impl-Draft-copy_opening = record {
+draft-enclosing-early-impl-Draft-first_need = record {
+draft-enclosing-early-impl-Draft-insert_scope = record {
+draft-enclosing-early-impl-Draft-is_in_scope = record {
+draft-enclosing-early-impl-Draft-is_left_out = record {
+draft-enclosing-early-impl-Draft-open_before_calls = record {
+draft-enclosing-early-impl-Draft-open_early = record {
+draft-enclosing-early-impl-Draft-pointer_to = record {
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.elaborate.crate.given {𝓁} use
+from Rattle.elaborate.specs.Internal.Drafting use CanInsert, Declares, Edits, Has
+from RattleGenerated.Prelude use ThisTarget
+mod Early {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+}
+}
+}
+}
+}
+}
+}
+}
 }

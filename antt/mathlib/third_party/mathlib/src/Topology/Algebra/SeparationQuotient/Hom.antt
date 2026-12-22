@@ -1,103 +1,103 @@
--- Copyright (c) 2024 Yoh Tanimoto. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yoh Tanimoto
--- Modified by Anthropic, 2026-12-13
---
--- # Lift of `MonoidHom M N` to `MonoidHom (SeparationQuotient M) N`
---
--- In this file we define the lift of a continuous monoid homomorphism `f` from `M` to `N` to
--- `SeparationQuotient M`, assuming that `f` maps two inseparable elements to the same element.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.Core use Quotient-coded
-from mathlib.Instances.Parts.Algebra use add_monoids, encodings
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+                (map-add f) q₁ q₂);
+                (map-mul f) q₁ q₂);
+                {motive = λ x x'. lift ⟦ f ⟧ hf (x * x') ≡ lift ⟦ f ⟧ hf x * lift ⟦ f ⟧ hf x'}
+                {motive = λ x x'. lift ⟦ f ⟧ hf (x + x') ≡ lift ⟦ f ⟧ hf x + lift ⟦ f ⟧ hf x'}
+              Quotient.ind₂ {s₁ = inseparable_setoid M} {s₂ = inseparable_setoid M}
+              Quotient.ind₂ {s₁ = inseparable_setoid M} {s₂ = inseparable_setoid M}
+            unfold Quotient.map₂ in
+            unfold Quotient.map₂ in
+            λ q₁ q₂. in_eq (
+            λ q₁ q₂. in_eq (
+          Continuous-lift {hf = recode hf} (ContinuousAddMonoidHom.Continuous-to_fun f);
+          Continuous-lift {hf = recode hf} (ContinuousMonoidHom.Continuous-to_fun f);
+          unfold DFunLike.coe in
+          unfold DFunLike.coe in
+        (hf : (x y : M) → x ~ᵢ y → ⟦ f ⟧ x ≐ ⟦ f ⟧ y)
+        (hf : (x y : M) → x ~ᵢ y → ⟦ f ⟧ x ≐ ⟦ f ⟧ y)
+        (hf : (x y : M) → x ~ᵢ y → ⟦ f ⟧ x ≐ ⟦ f ⟧ y) (x : M)
+        (hf : (x y : M) → x ~ᵢ y → ⟦ f ⟧ x ≐ ⟦ f ⟧ y) (x : M)
+        map_add'' =
+        map_mul'' =
+        to_one_hom = record { to_fun = lift ⟦ f ⟧ hf; map_one'' = in_eq (map-one f) };
+        to_zero_hom = record { to_fun = lift ⟦ f ⟧ hf; map_zero'' = in_eq (map-zero f) };
+        → SeparationQuotient M →ₜ* N
+        → SeparationQuotient M →ₜ+ N
+        → ⟦ lift_continuous_add_monoid_hom f hf ⟧ (mk x) ≡ ⟦ f ⟧ x
+        → ⟦ lift_continuous_monoid_hom f hf ⟧ (mk x) ≡ ⟦ f ⟧ x
+        ⦃mM : AddCommMonoid M⦄ ⦃caM : ContinuousAdd M⦄ ⦃mN : AddCommMonoid N⦄ (f : M →ₜ+ N)
+        ⦃mM : AddCommMonoid M⦄ ⦃caM : ContinuousAdd M⦄ ⦃mN : AddCommMonoid N⦄ (f : M →ₜ+ N)
+        ⦃mM : CommMonoid M⦄ ⦃cmM : ContinuousMul M⦄ ⦃mN : CommMonoid N⦄ (f : M →ₜ* N)
+        ⦃mM : CommMonoid M⦄ ⦃cmM : ContinuousMul M⦄ ⦃mN : CommMonoid N⦄ (f : M →ₜ* N)
+      continuous_to_fun' =
+      continuous_to_fun' =
+      to_add_monoid_hom = record {
+      to_monoid_hom = record {
+      };
+      };
+      ⦃tN : TopologicalSpace N⦄ where
+    -- `SeparationQuotient M`.
+    -- The lift of a monoid hom from `M` to a monoid hom from `SeparationQuotient M`.
+    -- The lift of an additive monoid hom from `M` to an additive monoid hom from
     AddCommMonoid, AddCommMonoid-to_add_monoid, AddMonoidHomClass-to_add_hom_class,
     AddMonoidHomClass-to_zero_hom_class, AddZero-to_add, AddZero-to_zero, CommMonoid,
     CommMonoid-to_monoid, Monoid-to_mul_one_class, MonoidHomClass-to_mul_hom_class,
-    MonoidHomClass-to_one_hom_class, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one, map-add,
-    map-mul, map-one, map-zero
-from mathlib.Prelude.Base use Coded, El-coded, in_eq, recode, refl, ≡_mere, ◌*◌, ◌+◌, ◌≐◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Topology use
     ContinuousAdd, ContinuousMul, SeparationQuotient, TopologicalSpace, inseparable_setoid, ◌~ᵢ◌
-from mathlib.Topology.Algebra.ContinuousMonoidHom use
     ContinuousAddMonoidHom-add_monoid_hom_class, ContinuousAddMonoidHom-coded,
     ContinuousAddMonoidHom-fun_like, ContinuousAddMonoidHom-fun_like-coe, ContinuousMonoidHom-coded,
     ContinuousMonoidHom-fun_like, ContinuousMonoidHom-fun_like-coe,
     ContinuousMonoidHom-monoid_hom_class, ◌→ₜ*◌, ◌→ₜ+◌
-use mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousAddMonoidHom
-use mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom
-from mathlib.Topology.Algebra.SeparationQuotient.Basic use
+    lift_continuous_add_comm_monoid_hom-mk f hf x = refl
+    lift_continuous_add_monoid_hom f hf = record {
+    lift_continuous_comm_monoid_hom-mk f hf x = refl
+    lift_continuous_monoid_hom f hf = record {
+    map-mul, map-one, map-zero
+    MonoidHomClass-to_one_hom_class, MulOne-to_mul, MulOne-to_one, MulOneClass-to_mul_one, map-add,
+    pub lift_continuous_add_comm_monoid_hom-mk :
+    pub lift_continuous_comm_monoid_hom-mk :
     SeparationQuotient-add_monoid, SeparationQuotient-monoid
-from mathlib.Topology.Inseparable use SeparationQuotient-topological_space
-mod Quotient where
+    SeparationQuotient.lift_continuous_comm_monoid_hom-mk)
+    unfoldable pub lift_continuous_add_monoid_hom :
+    unfoldable pub lift_continuous_monoid_hom :
+    unfolding DFunLike.coe lift_continuous_add_monoid_hom
+    unfolding DFunLike.coe lift_continuous_monoid_hom
+    unfolding Quotient.lift_on' Quotient.mk lift mk
+    unfolding Quotient.lift_on' Quotient.mk lift mk
+    }
+    }
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃tM : TopologicalSpace M⦄
   pub from mathlib.Core.Core.Quotient use ind₂
+  pub from mathlib.Topology.Inseparable.SeparationQuotient use Continuous-lift
   unfoldable pub from mathlib.Core.Core.Quotient use mk
   unfoldable pub from mathlib.Data.Quot.Quotient use lift_on', map₂
-pub mod SeparationQuotient where
-  pub from mathlib.Topology.Inseparable.SeparationQuotient use Continuous-lift
   unfoldable pub from mathlib.Topology.Inseparable.SeparationQuotient use lift, mk
-
-pub mod SeparationQuotient where
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃tN : TopologicalSpace N⦄ where
-    -- The lift of a monoid hom from `M` to a monoid hom from `SeparationQuotient M`.
-    unfoldable pub lift_continuous_monoid_hom :
-        ⦃mM : CommMonoid M⦄ ⦃cmM : ContinuousMul M⦄ ⦃mN : CommMonoid N⦄ (f : M →ₜ* N)
-        (hf : (x y : M) → x ~ᵢ y → ⟦ f ⟧ x ≐ ⟦ f ⟧ y)
-        → SeparationQuotient M →ₜ* N
-    unfolding Quotient.lift_on' Quotient.mk lift mk
-    lift_continuous_monoid_hom f hf = record {
-      to_monoid_hom = record {
-        to_one_hom = record { to_fun = lift ⟦ f ⟧ hf; map_one'' = in_eq (map-one f) };
-        map_mul'' =
-            unfold Quotient.map₂ in
-            λ q₁ q₂. in_eq (
-              Quotient.ind₂ {s₁ = inseparable_setoid M} {s₂ = inseparable_setoid M}
-                {motive = λ x x'. lift ⟦ f ⟧ hf (x * x') ≡ lift ⟦ f ⟧ hf x * lift ⟦ f ⟧ hf x'}
-                (map-mul f) q₁ q₂);
-      };
-      continuous_to_fun' =
-          unfold DFunLike.coe in
-          Continuous-lift {hf = recode hf} (ContinuousMonoidHom.Continuous-to_fun f);
-    }
-
-    -- The lift of an additive monoid hom from `M` to an additive monoid hom from
-    -- `SeparationQuotient M`.
-    unfoldable pub lift_continuous_add_monoid_hom :
-        ⦃mM : AddCommMonoid M⦄ ⦃caM : ContinuousAdd M⦄ ⦃mN : AddCommMonoid N⦄ (f : M →ₜ+ N)
-        (hf : (x y : M) → x ~ᵢ y → ⟦ f ⟧ x ≐ ⟦ f ⟧ y)
-        → SeparationQuotient M →ₜ+ N
-    unfolding Quotient.lift_on' Quotient.mk lift mk
-    lift_continuous_add_monoid_hom f hf = record {
-      to_add_monoid_hom = record {
-        to_zero_hom = record { to_fun = lift ⟦ f ⟧ hf; map_zero'' = in_eq (map-zero f) };
-        map_add'' =
-            unfold Quotient.map₂ in
-            λ q₁ q₂. in_eq (
-              Quotient.ind₂ {s₁ = inseparable_setoid M} {s₂ = inseparable_setoid M}
-                {motive = λ x x'. lift ⟦ f ⟧ hf (x + x') ≡ lift ⟦ f ⟧ hf x + lift ⟦ f ⟧ hf x'}
-                (map-add f) q₁ q₂);
-      };
-      continuous_to_fun' =
-          unfold DFunLike.coe in
-          Continuous-lift {hf = recode hf} (ContinuousAddMonoidHom.Continuous-to_fun f);
-    }
-
-    pub lift_continuous_add_comm_monoid_hom-mk :
-        ⦃mM : AddCommMonoid M⦄ ⦃caM : ContinuousAdd M⦄ ⦃mN : AddCommMonoid N⦄ (f : M →ₜ+ N)
-        (hf : (x y : M) → x ~ᵢ y → ⟦ f ⟧ x ≐ ⟦ f ⟧ y) (x : M)
-        → ⟦ lift_continuous_add_monoid_hom f hf ⟧ (mk x) ≡ ⟦ f ⟧ x
-    unfolding DFunLike.coe lift_continuous_add_monoid_hom
-    lift_continuous_add_comm_monoid_hom-mk f hf x = refl
-
-    pub lift_continuous_comm_monoid_hom-mk :
-        ⦃mM : CommMonoid M⦄ ⦃cmM : ContinuousMul M⦄ ⦃mN : CommMonoid N⦄ (f : M →ₜ* N)
-        (hf : (x y : M) → x ~ᵢ y → ⟦ f ⟧ x ≐ ⟦ f ⟧ y) (x : M)
-        → ⟦ lift_continuous_monoid_hom f hf ⟧ (mk x) ≡ ⟦ f ⟧ x
-    unfolding DFunLike.coe lift_continuous_monoid_hom
-    lift_continuous_comm_monoid_hom-mk f hf x = refl
-
+--
+--
+-- # Lift of `MonoidHom M N` to `MonoidHom (SeparationQuotient M) N`
+-- `SeparationQuotient M`, assuming that `f` maps two inseparable elements to the same element.
+-- Authors: Yoh Tanimoto
+-- Copyright (c) 2024 Yoh Tanimoto. All rights reserved.
+-- In this file we define the lift of a continuous monoid homomorphism `f` from `M` to `N` to
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- ── rulesets
+from mathlib.Core.Core use Quotient-coded
+from mathlib.Instances.Parts.Algebra use add_monoids, encodings
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use Coded, El-coded, in_eq, recode, refl, ≡_mere, ◌*◌, ◌+◌, ◌≐◌, ◌≡◌, ⟦◌⟧
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.ContinuousMonoidHom use
+from mathlib.Topology.Algebra.SeparationQuotient.Basic use
+from mathlib.Topology.Inseparable use SeparationQuotient-topological_space
+mod Quotient where
+pub mod SeparationQuotient where
+pub mod SeparationQuotient where
 pub ruleset simps = (SeparationQuotient.lift_continuous_add_comm_monoid_hom-mk,
-    SeparationQuotient.lift_continuous_comm_monoid_hom-mk)
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousAddMonoidHom
+use mathlib.Topology.Algebra.ContinuousMonoidHom.ContinuousMonoidHom

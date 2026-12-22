@@ -1,151 +1,151 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        from to
+      (AllocateFrom inner (length (local_types plan.f)) (length variables))
+      (inner.needs.within ≡ some plan.nest.item)
+      (LoadScalar plan Rdx table ▹ Is (Mov Rsi (Mem tables_home)) ▹ WithRecipe id entering_scope) at
+      Given (first.allocations ≡ 0) (Detours (suc count) rest ▹ Detour count first.label)
+      × (inner.needs.first_checked ≡ 0)
+      × (inner.needs.generics.terms ≡ terms)
+      → has_lane_spare inner local ≡ true
+      → has_lane_spare plan local ≡ true
+      → IsIn (generic term) (inner.f.result ∷ local_types inner.f)
+      → IsIn term inner.needs.required
+      → IsIn term inner.needs.required
+      → IsIn ty (inner.f.result ∷ local_types inner.f)
+      → local < length (local_types plan.f)
+      → repr_of inner.shapes ty ≡ open_repr term
+    (flat_terms generics ++ [ given_term (length (flat_terms generics)) ]) ++ own
+    (from to : ℕ) : Type 0 where
+    (plan inner : Plan) → Nesting → List ExitTarget → List Term → (table : Operand) → Fragment
+    AllocateIfOpen plan repr (first + index) ▹ ReserveRoom plan repr (first + index)
+    Binds, ForEach, Fragment, Given, Is, Label, Nothing, Placement, RefersToLabel, WithLabel, ◌▹◌
+    body = body;
+    Body, Generics, Local, Operand, Term, TermIndex, Ty, generic, local_types, type_term
+    generics = record { parameter_count = 0; terms = opened_terms plan.f.generics terms };
+    Given (FitsScope plan inner)
+    let repr = local_repr plan (first + index) in
+    Plan, SparesAreClosed, below, deeper, local_repr, locals_depth, no_repr, open_repr, repr_of,
+    SaveForScope plan nesting.depth
+    Spill plan depth Rsp ▹ Is (Mov Rax (Mem tables_home)) ▹ Spill plan (saved_rsp depth) Rax
+    tables_home, type_repr
+    variables = plan.f.variables ++ variables;
+    ▹ FindScopeTable plan inner terms table
+    ▹ SkipDetours nesting targets
+    ▹ StoreWord tables_home Rax
+  -- The body's targets. The first leaves the scope, and then does `exit count`.
+  abbrev pub Detour : (count : ℕ) → Label → Fragment
+  abbrev pub Detours : (count : ℕ) → List ExitTarget → Fragment
+  abbrev pub SkipDetours : List ExitTarget → Fragment
+  allocations = [];
+  depth = saved_table nesting.depth;
+  Detour count label = Binds label ▹ LeaveScope nesting.depth ▹ ExitCode nesting count
+  Detours _ [] = Nothing
+  Detours count (first ∷ rest) =
+  f = record plan.f {
+  greatest_depth = plan.greatest_depth;
+  is_elided = plan.is_elided;
+  nest = record own.nest { scopes = plan.nest.scopes };
+  pub are_flat : (ty : Ty) → IsIn ty (local_types inner.f) → is_flat ty ≡ true
+  pub code :
+  pub has_header :
+  pub has_outer : IsPlainFunction plan ⊎ ((plan.is_plain ≡ false) × (plan.instantiates ≡ true))
+  pub has_reprs : (local : Local) → ¬ (type_repr inner local ≡ no_repr)
+  pub has_room : locals_depth inner ≤ plan.room
+  pub id : ℕ
+  pub is_inner : (inner.nest.item ≡ scope_item id) × (inner.is_plain ≡ false)
+  pub is_listed : plan.nest.scopes id ≡ some inner.needs
+  pub keeps_rooms : (local : Local)
+  pub only_locals : (term : TermIndex)
+  pub requires_open : (ty : Ty) (term : TermIndex)
+  pub spares_are_closed : SparesAreClosed inner
+  pub suits : SuitsScope plan inner id terms
+  resume_points = λ _. none;
+  room = plan.room;
+  shapes = plan.shapes;
+  signatures = plan.signatures;
+  SkipDetours targets = WithLabel λ past. RefersToLabel Jump past ▹ Detours 0 targets ▹ Binds past
+  system_call_id = plan.system_call_id;
+  targets = targets;
+  };
+-- A scope's table has every term in a slot. One that it is given is written as naming itself.
 -- Copyright 2026 Anthropic PBC
+-- Leaves the scope's table in `rax`.
+-- So the runtime enters the scope just when MIR can.
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The body is compiled as a function that shares the frame. `own` says what its table has.
 -- The code that `src/scopes/witness.rt` emits around a scope's body.
-
+-- The scope has spares of its own. It gives rooms only to its own variables.
+abbrev pub AllocateFrom : Plan → (first count : ℕ) → Fragment
+abbrev pub EnterScope :
+abbrev pub flat_terms : Generics → List Term
+abbrev pub given_term : TermIndex → Term
+abbrev pub given_terms : (count : ℕ) → List Term
+abbrev pub LeaveFrom : (rsp table : Address) → Fragment
+abbrev pub LeaveScope : (depth : ℕ) → Fragment
+abbrev pub opened_terms : Generics → (own : List Term) → List Term
+abbrev pub saved_rsp : (depth : ℕ) → ℕ
+abbrev pub saved_table : (depth : ℕ) → ℕ
+abbrev pub SaveForScope : Plan → (depth : ℕ) → Fragment
+abbrev pub scope_nesting : Nesting → List ExitTarget → Nesting
+abbrev pub scope_plan : (plan own : Plan) → List Term → (variables : List Ty) → Body → Plan
+abbrev pub SetUpScope : (plan inner : Plan) (variables : List Ty) → Fragment
+AllocateFrom plan first count = ForEach count λ index.
+EnterScope plan inner nesting targets terms table =
+flat_terms generics = given_terms generics.parameter_count ++ generics.terms
+from native.List use length
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.assembler.specs.Assembler use
-    Binds, ForEach, Fragment, Given, Is, Label, Nothing, Placement, RefersToLabel, WithLabel, ◌▹◌
 from Rattle.x64_refinement.specs.Instructions use Address, Jump, Mem, Mov, Rax, Rbp, Rdx, Rsi, Rsp
 from Rattle.x64_refinement.specs.Internal.Codegen use LoadScalar, Spill, StoreWord
 from Rattle.x64_refinement.specs.Internal.Frame use
-    Plan, SparesAreClosed, below, deeper, local_repr, locals_depth, no_repr, open_repr, repr_of,
-    tables_home, type_repr
 from Rattle.x64_refinement.specs.Internal.Generic use WithRecipe, entering_scope, is_flat
 from Rattle.x64_refinement.specs.Internal.Instance use IsPlainFunction
 from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanes use has_lane_spare
 from Rattle.x64_refinement.specs.Internal.Nesting use ExitCode, ExitTarget, Nesting
 from Rattle.x64_refinement.specs.Internal.Prologue use AllocateIfOpen, ReserveRoom
 from RattleLanguage.Syntax use
-    Body, Generics, Local, Operand, Term, TermIndex, Ty, generic, local_types, type_term
 from RattleTables.Table use IsIn, scope_item
-from native.List use length
 from std.Bool use false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Option use none, some
 from std.Path use ◌≡◌
-
--- A scope's table has every term in a slot. One that it is given is written as naming itself.
-abbrev pub given_term : TermIndex → Term
 given_term index = type_term (generic index)
-
-abbrev pub given_terms : (count : ℕ) → List Term
-given_terms zero = []
 given_terms (suc count) = given_terms count ++ [ given_term count ]
-
-abbrev pub flat_terms : Generics → List Term
-flat_terms generics = given_terms generics.parameter_count ++ generics.terms
-
-abbrev pub opened_terms : Generics → (own : List Term) → List Term
-opened_terms generics own =
-    (flat_terms generics ++ [ given_term (length (flat_terms generics)) ]) ++ own
-
--- The body is compiled as a function that shares the frame. `own` says what its table has.
-abbrev pub scope_plan : (plan own : Plan) → List Term → (variables : List Ty) → Body → Plan
-scope_plan plan own terms variables body = record own {
-  f = record plan.f {
-    generics = record { parameter_count = 0; terms = opened_terms plan.f.generics terms };
-    variables = plan.f.variables ++ variables;
-    body = body;
-  };
-  is_elided = plan.is_elided;
-  shapes = plan.shapes;
-  signatures = plan.signatures;
-  system_call_id = plan.system_call_id;
-  room = plan.room;
-  nest = record own.nest { scopes = plan.nest.scopes };
-  greatest_depth = plan.greatest_depth;
-}
-
-abbrev pub saved_rsp : (depth : ℕ) → ℕ
-saved_rsp depth = deeper depth 8 8
-
-abbrev pub saved_table : (depth : ℕ) → ℕ
-saved_table depth = deeper (saved_rsp depth) 8 8
-
-abbrev pub scope_nesting : Nesting → List ExitTarget → Nesting
-scope_nesting nesting targets = record {
-  depth = saved_table nesting.depth;
-  targets = targets;
-  allocations = [];
-  resume_points = λ _. none;
-}
-
-abbrev pub SaveForScope : Plan → (depth : ℕ) → Fragment
-SaveForScope plan depth =
-    Spill plan depth Rsp ▹ Is (Mov Rax (Mem tables_home)) ▹ Spill plan (saved_rsp depth) Rax
-
-abbrev pub LeaveFrom : (rsp table : Address) → Fragment
+given_terms zero = []
 LeaveFrom rsp table = Is (Mov Rsp (Mem rsp)) ▹ Is (Mov Rax (Mem table)) ▹ StoreWord tables_home Rax
-
-abbrev pub LeaveScope : (depth : ℕ) → Fragment
 LeaveScope depth = LeaveFrom (below Rbp (saved_rsp depth)) (below Rbp (saved_table depth))
-
 mod _ (nesting : Nesting) where
-  abbrev pub Detour : (count : ℕ) → Label → Fragment
-  Detour count label = Binds label ▹ LeaveScope nesting.depth ▹ ExitCode nesting count
-
-  -- The body's targets. The first leaves the scope, and then does `exit count`.
-  abbrev pub Detours : (count : ℕ) → List ExitTarget → Fragment
-  Detours _ [] = Nothing
-  Detours count (first ∷ rest) =
-      Given (first.allocations ≡ 0) (Detours (suc count) rest ▹ Detour count first.label)
-
-  abbrev pub SkipDetours : List ExitTarget → Fragment
-  SkipDetours targets = WithLabel λ past. RefersToLabel Jump past ▹ Detours 0 targets ▹ Binds past
-
--- So the runtime enters the scope just when MIR can.
-pub record SuitsScope (plan inner : Plan) (id : ℕ) (terms : List Term) : Type 0 where
-  pub is_listed : plan.nest.scopes id ≡ some inner.needs
-  pub is_inner : (inner.nest.item ≡ scope_item id) × (inner.is_plain ≡ false)
-  pub has_outer : IsPlainFunction plan ⊎ ((plan.is_plain ≡ false) × (plan.instantiates ≡ true))
-  pub has_header :
-      (inner.needs.within ≡ some plan.nest.item)
-      × (inner.needs.generics.terms ≡ terms)
-      × (inner.needs.first_checked ≡ 0)
-  pub requires_open : (ty : Ty) (term : TermIndex)
-      → IsIn ty (inner.f.result ∷ local_types inner.f)
-      → repr_of inner.shapes ty ≡ open_repr term
-      → IsIn term inner.needs.required
-  pub are_flat : (ty : Ty) → IsIn ty (local_types inner.f) → is_flat ty ≡ true
-  pub only_locals : (term : TermIndex)
-      → IsIn term inner.needs.required
-      → IsIn (generic term) (inner.f.result ∷ local_types inner.f)
-
--- Leaves the scope's table in `rax`.
+opened_terms generics own =
 pub record FindScopeTable (plan inner : Plan) (terms : List Term) (table : Operand) (at : Placement)
-    (from to : ℕ) : Type 0 where
-  pub id : ℕ
-  pub suits : SuitsScope plan inner id terms
-  pub code :
-      (LoadScalar plan Rdx table ▹ Is (Mov Rsi (Mem tables_home)) ▹ WithRecipe id entering_scope) at
-        from to
-
-abbrev pub AllocateFrom : Plan → (first count : ℕ) → Fragment
-AllocateFrom plan first count = ForEach count λ index.
-    let repr = local_repr plan (first + index) in
-    AllocateIfOpen plan repr (first + index) ▹ ReserveRoom plan repr (first + index)
-
-abbrev pub EnterScope :
-    (plan inner : Plan) → Nesting → List ExitTarget → List Term → (table : Operand) → Fragment
-EnterScope plan inner nesting targets terms table =
-    SaveForScope plan nesting.depth
-    ▹ SkipDetours nesting targets
-    ▹ FindScopeTable plan inner terms table
-    ▹ StoreWord tables_home Rax
-
--- The scope has spares of its own. It gives rooms only to its own variables.
 pub record FitsScope (plan inner : Plan) : Type 0 where
-  pub has_room : locals_depth inner ≤ plan.room
-  pub has_reprs : (local : Local) → ¬ (type_repr inner local ≡ no_repr)
-  pub spares_are_closed : SparesAreClosed inner
-  pub keeps_rooms : (local : Local)
-      → local < length (local_types plan.f)
-      → has_lane_spare inner local ≡ true
-      → has_lane_spare plan local ≡ true
-
-abbrev pub SetUpScope : (plan inner : Plan) (variables : List Ty) → Fragment
+pub record SuitsScope (plan inner : Plan) (id : ℕ) (terms : List Term) : Type 0 where
+saved_rsp depth = deeper depth 8 8
+saved_table depth = deeper (saved_rsp depth) 8 8
+SaveForScope plan depth =
+scope_nesting nesting targets = record {
+scope_plan plan own terms variables body = record own {
 SetUpScope plan inner variables =
-    Given (FitsScope plan inner)
-      (AllocateFrom inner (length (local_types plan.f)) (length variables))
+}
+}

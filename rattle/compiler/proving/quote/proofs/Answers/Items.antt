@@ -1,22 +1,22 @@
+
+
+
+
+    known.quote_each.ensures.value _ (search rules) ∙ quote_mapped _ _ known.args.list
+    known.quote_each.ensures.value _ (search rules) ∙ quote_mapped _ _ known.args.list
+    known.quote_each.ensures.value _ (search rules) ∙ quote_mapped _ _ known.args.list
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Items {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
-use Rattle.quote.crate.needs {𝓁} as goal
 from Rattle.quote.specs.Lemmas.Lists use quote_mapped
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use bounds as rules
 from std.Path use ◌∙◌
-
-pub items-quote_impl_constants-returns : goal.items-quote_impl_constants-returns-goal
 items-quote_impl_constants-returns known =
-    known.quote_each.ensures.value _ (search rules) ∙ quote_mapped _ _ known.args.list
-
-pub items-quote_methods-returns : goal.items-quote_methods-returns-goal
 items-quote_methods-returns known =
-    known.quote_each.ensures.value _ (search rules) ∙ quote_mapped _ _ known.args.list
-
-pub items-quote_variants-returns : goal.items-quote_variants-returns-goal
 items-quote_variants-returns known =
-    known.quote_each.ensures.value _ (search rules) ∙ quote_mapped _ _ known.args.list
+mod Items {𝓁} ⦃this_target : ThisTarget⦄ where
+pub items-quote_impl_constants-returns : goal.items-quote_impl_constants-returns-goal
+pub items-quote_methods-returns : goal.items-quote_methods-returns-goal
+pub items-quote_variants-returns : goal.items-quote_variants-returns-goal
+use Rattle.quote.crate.needs {𝓁} as goal

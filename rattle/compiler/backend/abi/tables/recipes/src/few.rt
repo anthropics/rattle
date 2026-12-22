@@ -1,120 +1,120 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Short lists, and steps on vectors that are reused.
 
-ghost { from Rattle.recipes.specs.Short use Short };
-ghost { from native.List use replicate };
 
-use std::marker::Model;
 
-/// How many items to make room for in a `Few` that spills. The allocator still counts the block as small.
-const SPILLED_ROOM: usize = 40;
 
-/// A list that allocates only once it has more than `INLINE` items.
-#[derive(Drop)]
-pub struct Few<T: Copy, const INLINE: usize> {
-    inline: [T; INLINE],
-    /// How many of those are in use, which is none once it has spilled.
-    count: usize,
-    spilled: Vec<T>,
-    ghost invariant: {
-        count ≤ INLINE
-          × (length inline ≡ INLINE)
-          × (0 < length spilled → count ≡ 0)
-    },
-}
 
-impl<T: Copy, const INLINE: usize> Model for Few<T, INLINE> {
-    ghost Value = { Short T };
 
-    ghost Few = {
-        λ inline count spilled. record { items = take count inline ++ spilled }
-    };
-}
 
-impl<T: Copy, const INLINE: usize> Few<T, INLINE> {
-    /// Nothing reads `filler`.
-    #[inline(always)]
-    pub fn new(filler: T) -> Self
-        ensures items { result.items ≡ [] }
-    {
-        Few {
-            inline: [filler; INLINE],
-            count: 0,
-            spilled: Vec::new(),
-        }
-    }
 
-    #[inline(always)]
-    pub fn as_slice(&self) -> &[T]
-        ensures value { result.now ≡ self.now.items }
-    {
-        if self.spilled.len() == 0 {
+
+
+
+
+
+
             &self.inline[..self.count]
-        } else {
-            self.spilled.as_slice()
-        }
-    }
-
-    #[inline(always)]
-    pub fn push(&mut self, item: T)
-        ensures items { self.new.items ≡ self.old.items ++ [ item ] }
-    {
-        let count = self.count;
-        if self.spilled.len() > 0 {
-            self.spilled.push(item);
-        } else if count < INLINE {
-            self.inline[count] = item;
-            self.count = count + 1;
-        } else {
-            spill(&mut self.spilled, &self.inline[..count], item);
+            count: 0,
+            inline: [filler; INLINE],
             self.count = 0;
+            self.count = count + 1;
+            self.inline[count] = item;
+            self.spilled.as_slice()
+            self.spilled.push(item);
+            spill(&mut self.spilled, &self.inline[..count], item);
+            spilled: Vec::new(),
+          × (0 < length spilled → count ≡ 0)
+          × (length inline ≡ INLINE)
+        count ≤ INLINE
+        ensures items { result.items ≡ [] }
+        ensures items { self.new.items ≡ self.old.items ++ [ item ] }
+        ensures value { result.now ≡ self.now.items }
+        Few {
+        if self.spilled.len() == 0 {
+        if self.spilled.len() > 0 {
+        items.push(*item);
+        items.reserve(count);
+        let count = self.count;
         }
-    }
-}
-
-fn spill<T: Copy>(spilled: &mut Vec<T>, inline: &[T], item: T)
+        }
+        }
+        } else if count < INLINE {
+        } else {
+        } else {
+        λ inline count spilled. record { items = take count inline ++ spilled }
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    /// How many of those are in use, which is none once it has spilled.
+    /// Nothing reads `filler`.
+    count: usize,
+    ensures { items.new ≡ items.old ++ more.now }
+    ensures { items.new ≡ items.old }
+    ensures { items.new ≡ replicate count item }
+    ensures { result ≡ [] }
     ensures { spilled.new ≡ spilled.old ++ inline.now ++ [ item ] }
-{
+    for item in more {
+    ghost Few = {
+    ghost invariant: {
+    ghost Value = { Short T };
+    if items.capacity() == 0 {
+    inline: [T; INLINE],
+    items
+    items.clear();
+    items.reserve(count);
+    items.resize_with_copies(count, item);
+    let mut items = Vec::new();
     make_room(spilled, SPILLED_ROOM);
+    pub fn as_slice(&self) -> &[T]
+    pub fn new(filler: T) -> Self
+    pub fn push(&mut self, item: T)
     spilled.extend_from_copies(inline);
     spilled.push(item);
-}
-
+    spilled: Vec<T>,
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    },
+    };
+#[derive(Drop)]
 #[inline(always)]
-pub fn push_all<T: Copy>(items: &mut Vec<T>, more: &[T])
-    ensures { items.new ≡ items.old ++ more.now }
-{
-    for item in more {
-        items.push(*item);
-    }
-}
-
-/// Replaces the items by `count` of this one.
 #[inline]
-pub fn fill<T: Copy>(items: &mut Vec<T>, item: T, count: usize)
-    ensures { items.new ≡ replicate count item }
-{
-    items.clear();
-    items.resize_with_copies(count, item);
-}
-
+#[inline]
+#[inline]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Short lists, and steps on vectors that are reused.
+/// A list that allocates only once it has more than `INLINE` items.
 /// Does nothing if it has already allocated.
-#[inline]
+/// How many items to make room for in a `Few` that spills. The allocator still counts the block as small.
+/// Replaces the items by `count` of this one.
+const SPILLED_ROOM: usize = 40;
+fn spill<T: Copy>(spilled: &mut Vec<T>, inline: &[T], item: T)
+ghost { from native.List use replicate };
+ghost { from Rattle.recipes.specs.Short use Short };
+impl<T: Copy, const INLINE: usize> Few<T, INLINE> {
+impl<T: Copy, const INLINE: usize> Model for Few<T, INLINE> {
+pub fn fill<T: Copy>(items: &mut Vec<T>, item: T, count: usize)
 pub fn make_room<T: Drop>(items: &mut Vec<T>, count: usize)
-    ensures { items.new ≡ items.old }
-{
-    if items.capacity() == 0 {
-        items.reserve(count);
-    }
-}
-
-#[inline]
+pub fn push_all<T: Copy>(items: &mut Vec<T>, more: &[T])
 pub fn with_room<T: Drop>(count: usize) -> Vec<T>
-    ensures { result ≡ [] }
+pub struct Few<T: Copy, const INLINE: usize> {
+use std::marker::Model;
 {
-    let mut items = Vec::new();
-    items.reserve(count);
-    items
+{
+{
+{
+{
+}
+}
+}
+}
+}
+}
+}
 }

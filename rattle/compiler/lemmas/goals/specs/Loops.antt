@@ -1,156 +1,156 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        ((first_dropped items it.index (it.rest_is ∙ steps)).2 other)
+        (all_dropped items it.index (it.rest_is ∙ ended))
+        (first_dropped items it.index (it.rest_is ∙ steps)).0
+        counts = λ few. omega only (it.counts few, counted, inside, few);
+        fits = omega only inside;
+        fits = omega only inside;
+        holds = holds;
+        holds = holds;
+        index = it.index + 1;
+        index = it.index + 1;
+        rest_is = subst (λ at. drop at items ≡ later) next after;
+        rest_is = subst (λ at. drop at items ≡ later) next after;
+        × ((other : A) → item ≡ get_or items index other)
+        × (drop (suc index) items ≡ later)
+      let (inside, _, at) = first_dropped items it.index (it.rest_is ∙ steps) in (inside, at item)
+      let (inside, after, _) = first_dropped items it.index (it.rest_is ∙ steps) in
+      let (inside, after, _) = first_dropped items it.index (it.rest_is ∙ steps) in
+      let (inside, after, at) = first_dropped rest index is in (omega only inside, after, at)
+      let next : suc it.index ≡ it.index + 1 = omega in
+      let next : suc it.index ≡ it.index + 1 = omega in
+      record {
+      record {
+      subst (λ source. it.index < length source) same
+      subst (λ source. item ≡ get_or source it.index other) same
+      subst (λ source. length source ≤ it.index) same
+      }
+      }
+      × (item ≡ get_or (front ++ item ∷ back) (length front) item)
+      → (index < length items)
+      → (next ≡ count + 1) ⊎ limit ≤ count + 1
+      → (other : A) → item ≡ get_or source it.index other
+      → Counted items later Q
+      → drop index items ≡ item ∷ later
+      → it.index < length source
+      → items ≡ source
+      → items ≡ source
+      → Numbered limit items later next Q
+      → Q
+      → Q (it.index + 1)
+      → rest ≡ item ∷ later
+      → rest ≡ item ∷ later
+      → rest ≡ item ∷ later
+    (it : Numbered limit items rest count P) (steps : rest ≡ item ∷ later) where
+    (it : Yielded items rest P)
+    (steps : rest ≡ later ++ [ item ]) where
+    : Type 0 where
+    let (inside, at) = at_join front item back in (omega only inside, at)
+    {A : Type 0} {items rest later : List A} {item : A} {P Q : List A → Type 0}
+    → (length front < length (front ++ item ∷ back))
+    → given ≡ at
+    → Q (it.yielded ++ [ item ])
+    → Ranged low Stays at P
+    → Ranged low Stays given P
+    → rest ≡ item ∷ later
+    → Yielded items later Q
+  all_dropped (_ ∷ _) zero is = absurd (cc only is)
+  all_dropped (_ ∷ rest) (suc index) is = omega only (all_dropped rest index is)
+  all_dropped : (items : List A) (index : ℕ) → drop index items ≡ [] → length items ≤ index
+  all_dropped [] _ _ = omega
+  around : items ≡ later ++ item ∷ it.gone
+  around = cc only (it.whole, steps, append_assoc later [ item ] it.gone)
+  backward_item = rw around (at_join later item it.gone)
+  backward_step holds = record { gone = item ∷ it.gone; whole = around; holds = holds }
+  counted_ended same ended =
+  counted_fits same = subst (λ source. it.index ≤ length source) same it.fits
+  counted_inside same steps =
+  counted_item {item} same steps other =
+  counted_step {later} steps holds =
+  first_dropped (_ ∷ _) zero is = (omega, cc only is, λ _. cc only is)
+  first_dropped (_ ∷ rest) (suc index) is =
+  first_dropped : (items : List A) (index : ℕ) {item : A} {later : List A}
+  first_dropped [] (suc _) is = absurd (cc only is)
+  first_dropped [] zero is = absurd (cc only is)
+  holds = holds;
+  numbered_item =
+  numbered_step counted holds =
+  pub backward_item : (length later < length items) × (item ≡ get_or items (length later) item)
+  pub backward_step : {Q : Type 0} → Q → Backward items later Q
+  pub counted_ended : {source : List A} → items ≡ source → rest ≡ [] → length source ≤ it.index
+  pub counted_fits : {source : List A} → items ≡ source → it.index ≤ length source
+  pub counted_inside : {source later : List A} {item : A}
+  pub counted_item : {source later : List A} {item : A}
+  pub counted_step : {later : List A} {item : A} {Q : ℕ → Type 0}
+  pub counts : length items < limit → count ≡ index
+  pub fits : index ≤ length items
+  pub fits : index ≤ length items
+  pub gone : List A
+  pub holds : P
+  pub holds : P
+  pub holds : P at
+  pub holds : P index
+  pub holds : P yielded
+  pub index : ℕ
+  pub index : ℕ
+  pub numbered_item : (it.index < length items) × (item ≡ get_or items it.index item)
+  pub numbered_step : {next : ℕ} {Q : Type 0}
+  pub rest_is : drop index items ≡ rest
+  pub rest_is : drop index items ≡ rest
+  pub starts : low ≤ at
+  pub stays : Stays at
+  pub whole : items ≡ rest ++ gone
+  pub whole : items ≡ yielded ++ rest
+  pub yielded : List A
+  whole = cc only (it.whole, steps, append_assoc it.yielded [ item ] later);
+  yielded = it.yielded ++ [ item ];
+-- A slice that is read from its end.
+-- An enumerated slice. Its count wraps at the limit, which no slice reaches.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What is known in a `for`, as invariants.
-from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+at_join (_ ∷ front) item back =
+at_join : {A : Type 0} (front : List A) (item : A) (back : List A)
+at_join [] _ _ = (omega, refl)
+backward_start {items} holds = record { gone = []; whole = sym (append-nil items); holds = holds }
 from native.List use drop, get_or, length
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
 from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
-
-pub record Ranged (low : ℕ) (Stays : ℕ → Type 0) (at : ℕ) (P : ℕ → Type 0) : Type 0 where
-  pub starts : low ≤ at
-  pub stays : Stays at
-  pub holds : P at
-
-pub ranged_at : {low given : ℕ} {Stays P : ℕ → Type 0} (at : ℕ)
-    → given ≡ at
-    → Ranged low Stays at P
-    → Ranged low Stays given P
-ranged_at {low} {Stays} {P} _ same = subst (λ at. Ranged low Stays at P) (sym same)
-
-pub record Counted {A : Type 0} (items rest : List A) (P : ℕ → Type 0) : Type 0 where
-  pub index : ℕ
-  pub fits : index ≤ length items
-  pub rest_is : drop index items ≡ rest
-  pub holds : P index
-
-pub record Yielded {A : Type 0} (items rest : List A) (P : List A → Type 0) : Type 0 where
-  pub yielded : List A
-  pub whole : items ≡ yielded ++ rest
-  pub holds : P yielded
-
 mod _ {A : Type 0} where
-  first_dropped : (items : List A) (index : ℕ) {item : A} {later : List A}
-      → drop index items ≡ item ∷ later
-      → (index < length items)
-        × (drop (suc index) items ≡ later)
-        × ((other : A) → item ≡ get_or items index other)
-  first_dropped [] zero is = absurd (cc only is)
-  first_dropped [] (suc _) is = absurd (cc only is)
-  first_dropped (_ ∷ _) zero is = (omega, cc only is, λ _. cc only is)
-  first_dropped (_ ∷ rest) (suc index) is =
-      let (inside, after, at) = first_dropped rest index is in (omega only inside, after, at)
-
-  all_dropped : (items : List A) (index : ℕ) → drop index items ≡ [] → length items ≤ index
-  all_dropped [] _ _ = omega
-  all_dropped (_ ∷ _) zero is = absurd (cc only is)
-  all_dropped (_ ∷ rest) (suc index) is = omega only (all_dropped rest index is)
-
 mod _ {A : Type 0} {items rest : List A} {P : ℕ → Type 0} (it : Counted items rest P) where
-  pub counted_fits : {source : List A} → items ≡ source → it.index ≤ length source
-  counted_fits same = subst (λ source. it.index ≤ length source) same it.fits
-
-  pub counted_inside : {source later : List A} {item : A}
-      → items ≡ source
-      → rest ≡ item ∷ later
-      → it.index < length source
-  counted_inside same steps =
-      subst (λ source. it.index < length source) same
-        (first_dropped items it.index (it.rest_is ∙ steps)).0
-
-  pub counted_item : {source later : List A} {item : A}
-      → items ≡ source
-      → rest ≡ item ∷ later
-      → (other : A) → item ≡ get_or source it.index other
-  counted_item {item} same steps other =
-      subst (λ source. item ≡ get_or source it.index other) same
-        ((first_dropped items it.index (it.rest_is ∙ steps)).2 other)
-
-  pub counted_ended : {source : List A} → items ≡ source → rest ≡ [] → length source ≤ it.index
-  counted_ended same ended =
-      subst (λ source. length source ≤ it.index) same
-        (all_dropped items it.index (it.rest_is ∙ ended))
-
-  pub counted_step : {later : List A} {item : A} {Q : ℕ → Type 0}
-      → rest ≡ item ∷ later
-      → Q (it.index + 1)
-      → Counted items later Q
-  counted_step {later} steps holds =
-      let next : suc it.index ≡ it.index + 1 = omega in
-      let (inside, after, _) = first_dropped items it.index (it.rest_is ∙ steps) in
-      record {
-        index = it.index + 1;
-        fits = omega only inside;
-        rest_is = subst (λ at. drop at items ≡ later) next after;
-        holds = holds;
-      }
-
-pub yielded_step :
-    {A : Type 0} {items rest later : List A} {item : A} {P Q : List A → Type 0}
-    (it : Yielded items rest P)
-    → rest ≡ item ∷ later
-    → Q (it.yielded ++ [ item ])
-    → Yielded items later Q
-yielded_step {later} {item} it steps holds = record {
-  yielded = it.yielded ++ [ item ];
-  whole = cc only (it.whole, steps, append_assoc it.yielded [ item ] later);
-  holds = holds;
-}
-
--- An enumerated slice. Its count wraps at the limit, which no slice reaches.
-pub record Numbered {A : Type 0} (limit : ℕ) (items rest : List A) (count : ℕ) (P : Type 0)
-    : Type 0 where
-  pub index : ℕ
-  pub fits : index ≤ length items
-  pub rest_is : drop index items ≡ rest
-  pub counts : length items < limit → count ≡ index
-  pub holds : P
-
-mod _ {A : Type 0} {limit count : ℕ} {items rest later : List A} {item : A} {P : Type 0}
-    (it : Numbered limit items rest count P) (steps : rest ≡ item ∷ later) where
-  pub numbered_item : (it.index < length items) × (item ≡ get_or items it.index item)
-  numbered_item =
-      let (inside, _, at) = first_dropped items it.index (it.rest_is ∙ steps) in (inside, at item)
-
-  pub numbered_step : {next : ℕ} {Q : Type 0}
-      → (next ≡ count + 1) ⊎ limit ≤ count + 1
-      → Q
-      → Numbered limit items later next Q
-  numbered_step counted holds =
-      let next : suc it.index ≡ it.index + 1 = omega in
-      let (inside, after, _) = first_dropped items it.index (it.rest_is ∙ steps) in
-      record {
-        index = it.index + 1;
-        fits = omega only inside;
-        rest_is = subst (λ at. drop at items ≡ later) next after;
-        counts = λ few. omega only (it.counts few, counted, inside, few);
-        holds = holds;
-      }
-
--- A slice that is read from its end.
-pub record Backward {A : Type 0} (items rest : List A) (P : Type 0) : Type 0 where
-  pub gone : List A
-  pub whole : items ≡ rest ++ gone
-  pub holds : P
-
-at_join : {A : Type 0} (front : List A) (item : A) (back : List A)
-    → (length front < length (front ++ item ∷ back))
-      × (item ≡ get_or (front ++ item ∷ back) (length front) item)
-at_join [] _ _ = (omega, refl)
-at_join (_ ∷ front) item back =
-    let (inside, at) = at_join front item back in (omega only inside, at)
-
 mod _ {A : Type 0} {items rest later : List A} {item : A} {P : Type 0} (it : Backward items rest P)
-    (steps : rest ≡ later ++ [ item ]) where
-  around : items ≡ later ++ item ∷ it.gone
-  around = cc only (it.whole, steps, append_assoc later [ item ] it.gone)
-
-  pub backward_item : (length later < length items) × (item ≡ get_or items (length later) item)
-  backward_item = rw around (at_join later item it.gone)
-
-  pub backward_step : {Q : Type 0} → Q → Backward items later Q
-  backward_step holds = record { gone = item ∷ it.gone; whole = around; holds = holds }
-
+mod _ {A : Type 0} {limit count : ℕ} {items rest later : List A} {item : A} {P : Type 0}
 pub backward_start : {A : Type 0} {items : List A} {P : Type 0} → P → Backward items items P
-backward_start {items} holds = record { gone = []; whole = sym (append-nil items); holds = holds }
+pub ranged_at : {low given : ℕ} {Stays P : ℕ → Type 0} (at : ℕ)
+pub record Backward {A : Type 0} (items rest : List A) (P : Type 0) : Type 0 where
+pub record Counted {A : Type 0} (items rest : List A) (P : ℕ → Type 0) : Type 0 where
+pub record Numbered {A : Type 0} (limit : ℕ) (items rest : List A) (count : ℕ) (P : Type 0)
+pub record Ranged (low : ℕ) (Stays : ℕ → Type 0) (at : ℕ) (P : ℕ → Type 0) : Type 0 where
+pub record Yielded {A : Type 0} (items rest : List A) (P : List A → Type 0) : Type 0 where
+pub yielded_step :
+ranged_at {low} {Stays} {P} _ same = subst (λ at. Ranged low Stays at P) (sym same)
+yielded_step {later} {item} it steps holds = record {
+}

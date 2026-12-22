@@ -1,370 +1,370 @@
--- Copyright (c) 2024 Rémy Degenne. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne, Lorenzo Luccioli
--- Modified by Anthropic, 2026-12-13
---
--- # Parallel composition of kernels
---
--- Two kernels `κ : Kernel α β` and `η : Kernel γ δ` can be applied in parallel to give a kernel
--- `κ ∥ₖ η` from `α × γ` to `β × δ`: `(κ ∥ₖ η) (a, c) ≡ Measure.prod (κ a) (η c)`.
---
--- ## Main definitions
---
--- * `Kernel.parallel_comp : (κ : Kernel α β) (η : Kernel γ δ) → Kernel (α × γ) (β × δ)`: parallel
---   composition of two s-finite kernels. The notation `κ ∥ₖ η` stands for
---   `Kernel.parallel_comp κ η`. `∫⁻∂ (⟦ κ ∥ₖ η ⟧ ac) (λ bd. g bd) ≡ ∫⁻∂ (⟦ κ ⟧ ac.0) (λ b. ∫⁻∂ (⟦ η
---   ⟧ ac.1) (λ d. g (b, d)))`
---
--- ## Notation
---
--- * `κ ∥ₖ η ≡ Kernel.parallel_comp κ η`
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    (Measurable.prod_mk (Measurable.snd measurable-fst) measurable-snd) s hs)))
+                    ⦃sfkκ = Kernel.IsSFiniteKernel.prod_mk_left η ⦃sfkκ = hη⦄⦄⦄
+                  (Measurable.unfold
+                  (parallel_comp-definition-Measurable-prod κ η (dec h)))
+                  (simp parallel_comp-sum_right is_sfinite_kernel_sum))
+                  (λ x. Measure.prod (⟦ κ ⟧ x.0) (⟦ η ⟧ x.1))
+                  IsFiniteKernel.is_sfinite_kernel)
+                  mathlib.Probability.Kernel.Defs.IsSFiniteKernel.sfinite ⦃sfkκ = sfkη i⦄ x.1⦄
+                  ⦃h = is_markov_kernel_prod_parallel_comp ⦃mkκ = h⦄ ⦃mkη = h2⦄⦄
+                  ⦃hν = mathlib.Probability.Kernel.Defs.IsSFiniteKernel.sfinite ⦃sfkκ = hη⦄ b.1⦄ hs)
+                  ⦃sfkκ = Kernel.IsSFiniteKernel.prod_mk_right (prod_mk_left α η)
+                (Measurable-Kernel-prod_mk_left
+                (mul-le-mul' (measure-le-bound κ a.0 Set.univ) (measure-le-bound η a.1 Set.univ)))))
+                IsMarkovKernel.is_zero_or_markov_kernel
+                Kernel.mk
+                Measure.prod_apply {μ = ⟦ κ ⟧ b.0}
+                rw (parallel_comp_of_not-IsSFiniteKernel_right _ h)
+                rw (← Kernel-sum-seq κ ⦃h = h⦄, ← Kernel-sum-seq η ⦃h = h'⦄, parallel_comp-sum_left)
+                ⦃sfkκ = Kernel.IsSFiniteKernel.prod_mk_right κ ⦃sfkκ = hκ⦄⦄
+                ⦃sfm' = λ i.
+                ⦃sfμ = mathlib.Probability.Kernel.Defs.IsSFiniteKernel.sfinite ⦃sfkκ = hη⦄ x.1⦄
+              (IsSFiniteKernelᵖ κ ∧ᵖ IsSFiniteKernelᵖ η)
+              (Measurable.lintegral-Kernel-prod_right'
+              (λ (b : α × γ).
+              (λ e. rw (e, parallel_comp-zero_right) is_zero_or_markov_kernel_of_nat_kernel)
+              (λ h'.
+              (λ h.
+              le_of_eq_of_le parallel_comp_apply_univ
+              λ _. 𝟘
+              λ h.
+              λ h2.
+              ⦃h = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄
+            by_em (Root.IsSFiniteKernel η)
+            in_all λ a.
+            measurable'' = parallel_comp-definition-Measurable-prod κ η (dec h);
+            Measure.prod_apply {μ = ⟦ κ ⟧ x.0} {ν = ⟦ η ⟧ x.1} (MeasurableSet.univ {α = β × δ}),
+            mul_comm {G = ℝ≥0∞} _)
+            or_elim (eq-zero-or-IsMarkovKernel η)
+            parallel_comp_apply (sum κ) ⦃sfkκ = is_sfinite_kernel_sum⦄ η ⦃sfkη = hη⦄ x
+            parallel_comp_apply κ ⦃sfkκ = hk⦄ (sum η) ⦃sfkη = is_sfinite_kernel_sum⦄ x
+            parallel_comp_of_not-IsSFiniteKernel_left (sum η) n
+            parallel_comp_of_not-IsSFiniteKernel_right (sum κ) n
+            simp
+            to_fun = λ x. Measure.prod (⟦ κ ⟧ x.0) (⟦ η ⟧ x.1);
+            ∙ ap Measure.sum (fun_ext λ i. sym (parallel_comp_apply (κ i) η ⦃sfkη = hη⦄ x)))
+            ∙ ap Measure.sum (fun_ext λ i. sym (parallel_comp_apply κ ⦃sfkκ = hk⦄ (η i) x)))
+            ∙ ap sum (fun_ext λ i. sym (parallel_comp_of_not-IsSFiniteKernel_left (η i) n))
+            ∙ ap sum (fun_ext λ i. sym (parallel_comp_of_not-IsSFiniteKernel_right (κ i) n))
+            ∙ Measure.prod-sum_left (λ i. ⟦ κ i ⟧ x.0) (⟦ η ⟧ x.1)
+            ∙ Measure.prod-sum_right (⟦ κ ⟧ x.0) (λ i. ⟦ η i ⟧ x.1)
+            ∙ sym sum-zero
+            ∙ sym sum-zero
+          (rw (parallel_comp_apply_univ, measure-univ, measure-univ, mul-one)))
+          (simp lintegral-const)
+          (λ e. rw (e, parallel_comp-zero_left) is_zero_or_markov_kernel_of_nat_kernel)
+          (λ h.
+          (λ h. record {
+          (λ hk. ext λ x.
+          (λ hη. ext λ x.
+          in_and (EnnReal.mul-lt-top (bound-lt-top κ) (bound-lt-top η)) (
+          let instance imβ = mβ in
+          let instance imγ = mγ in let instance imδ = mδ in Kernel (α × γ) (β × δ)
+          })
+          λ _. 𝟘
+          λ h.
+          λ h. rw (parallel_comp_of_not-IsSFiniteKernel_left _ h) IsFiniteKernel.is_sfinite_kernel
+          λ n.
+          λ n.
+          λ s hs.
+          ≡ deterministic (Prod.map f g) (Measurable.prod_map hf hg)
+          ≡ dite
+          ⦃h = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄
+        (h : Root.IsSFiniteKernel κ × Root.IsSFiniteKernel η)
+        (parallel_comp_of_not-IsSFiniteKernel_left 𝟘)
+        (parallel_comp_of_not-IsSFiniteKernel_right 𝟘)
+        (η : Kernel γ δ ⦃msα = mγ⦄ ⦃msβ = mδ⦄)
+        (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ (η : Kernel γ δ)
+        (λ h. ext λ _. Measure.ext λ _ _. simp (parallel_comp_apply _ _, Measure.zero-prod))
+        (λ h. ext λ _. Measure.ext λ _ _. simp (parallel_comp_apply _, Measure.prod-zero))
+        by_em (mathlib.Probability.Kernel.Defs.IsSFiniteKernel η)
+        by_em (mathlib.Probability.Kernel.Defs.IsSFiniteKernel κ)
+        by_em (Root.IsSFiniteKernel κ)
+        dite (IsSFiniteKernelᵖ κ ∧ᵖ IsSFiniteKernelᵖ η)
+        ext λ a. simp (parallel_comp_apply, id_apply, Measure.dirac-prod-dirac) refl
+        ext λ x. rw parallel_comp_apply Measure.dirac-prod-dirac
+        in_ex (bound κ * bound η) (
+        let hη = h.1 in
+        let hκ = h.0 in
+        let instance imα = mα in
+        let instance imβ = mβ in
+        let instance imγ = mγ in
+        let instance imδ = mδ in
+        Measure.Measurable-of_Measurable-coe (λ x. Measure.prod (⟦ κ ⟧ x.0) (⟦ η ⟧ x.1))
+        or_elim (eq-zero-or-IsMarkovKernel κ)
+        prod_mk_left, prod_mk_right
+        rw (parallel_comp_apply,
+        rw (parallel_comp_def κ η, dite-eq_left (in_and (enc sfkκ) (enc sfkη))) refl
+        rw (parallel_comp_def κ η, dite-eq_right λ p. h (dec (out_and p).0))
+        rw (parallel_comp_def κ η, dite-eq_right λ p. h (dec (out_and p).1))
+        rw parallel_comp_apply (lintegral-prod _ (Measurable.aemeasurable hg))
+        rw parallel_comp_apply (lintegral-prod_symm g (Measurable.aemeasurable hg))
+        {g : β → δ} (hf : Measurable f) (hg : Measurable g)
+        {mα : MeasurableSpace α} {mβ : MeasurableSpace β} {mγ : MeasurableSpace γ}
+        {mδ : MeasurableSpace δ} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃mα : MeasurableSpace α⦄
+        {η : Kernel γ δ} (κ : Kernel α β) (h : ¬ Root.IsSFiniteKernel η) → κ ∥ₖ η ≡ 𝟘
+        {ι : Type ℓ₅} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ (κ : Kernel α β) (η : ι → Kernel γ δ)
+        {ι : Type ℓ₅} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ (κ : ι → Kernel α β)
+        {κ : Kernel α β} (η : Kernel γ δ) (h : ¬ Root.IsSFiniteKernel κ) → κ ∥ₖ η ≡ 𝟘
+        {κ : Kernel α β} {η : Kernel γ δ} {x : α × γ} ⦃sfkκ : Root.IsSFiniteKernel κ⦄
+        {κ : Kernel α β} {η : Kernel γ δ} {x : α × γ} ⦃sfkκ : Root.IsSFiniteKernel κ⦄
+        {κ : Kernel α β} {η : Kernel γ δ} {x : α × γ} ⦃sfkκ : Root.IsSFiniteKernel κ⦄
+        {κ : Kernel α β} {η : Kernel γ δ} → Root.IsSFiniteKernel (κ ∥ₖ η)
+        {κ : Kernel α β} {η : Kernel γ δ} ⦃fkκ : Root.IsFiniteKernel κ⦄
+        {κ : Kernel α β} {η : Kernel γ δ} ⦃mkκ : IsMarkovKernel κ⦄ ⦃mkη : IsMarkovKernel η⦄
+        {κ : Kernel α β} {η : Kernel γ δ} ⦃sfkκ : Root.IsSFiniteKernel κ⦄
+        {κ : Kernel α β} {η : Kernel γ δ} ⦃sfkκ : Root.IsSFiniteKernel κ⦄
+        {κ : Kernel α β} {η : Kernel γ δ} ⦃zomkκ : IsZeroOrMarkovKernel κ⦄
+        → deterministic f hf ∥ₖ deterministic g hg
+        → IsMarkovKernel (κ ∥ₖ η)
+        → IsZeroOrMarkovKernel (κ ∥ₖ η)
+        → let instance imα = mα in
+        → Measurable λ (x : α × γ). Measure.prod (⟦ κ ⟧ x.0) (⟦ η ⟧ x.1)
+        → Root.IsFiniteKernel (κ ∥ₖ η)
+        → sum κ ∥ₖ η ≡ sum λ (i : ι). κ i ∥ₖ η
+        → κ ∥ₖ sum η ≡ sum λ (i : ι). κ ∥ₖ η i
+        → κ ∥ₖ η
+        → ∫⁻∂ (⟦ κ ∥ₖ η ⟧ ac) g ≡ ∫⁻∂ (⟦ η ⟧ ac.1) λ d. ∫⁻∂ (⟦ κ ⟧ ac.0) λ b. g (b, d)
+        → ∫⁻∂ (⟦ κ ∥ₖ η ⟧ ac) g ≡ ∫⁻∂ (⟦ κ ⟧ ac.0) λ b. ∫⁻∂ (⟦ η ⟧ ac.1) λ d. g (b, d)
+        → ⟦ κ ∥ₖ η ⟧ x ≡ Measure.prod (⟦ κ ⟧ x.0) (⟦ η ⟧ x.1)
+        → ⟦ κ ∥ₖ η ⟧ᵏ x (s ×ˢ t) ≡ ⟦ κ ⟧ᵏ x.0 s * ⟦ η ⟧ᵏ x.1 t
+        → ⟦ κ ∥ₖ η ⟧ᵏ x s ≡ ∫⁻∂ (⟦ κ ⟧ x.0) λ b. ⟦ η ⟧ᵏ x.1 (（◌，◌） b ⁻¹' s)
+        → ⟦ κ ∥ₖ η ⟧ᵏ x Set.univ ≡ ⟦ κ ⟧ᵏ x.0 Set.univ * ⟦ η ⟧ᵏ x.1 Set.univ
+        ⦃fkη : Root.IsFiniteKernel η⦄
+        ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ → id {α = α} ∥ₖ id {α = β} ≡ id
+        ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ ⦃mγ : MeasurableSpace γ⦄
+        ⦃mβ : MeasurableSpace β⦄ ⦃mγ : MeasurableSpace γ⦄ ⦃mδ : MeasurableSpace δ⦄ {f : α → γ}
+        ⦃mδ : MeasurableSpace δ⦄ (κ : Kernel α β) (η : Kernel γ δ)
+        ⦃sfkη : (i : ι) → Root.IsSFiniteKernel (η i)⦄
+        ⦃sfkη : Root.IsSFiniteKernel η⦄
+        ⦃sfkη : Root.IsSFiniteKernel η⦄ (ac : α × γ) {g : β × δ → ℝ≥0∞} (hg : Measurable g)
+        ⦃sfkη : Root.IsSFiniteKernel η⦄ (ac : α × γ) {g : β × δ → ℝ≥0∞} (hg : Measurable g)
+        ⦃sfkη : Root.IsSFiniteKernel η⦄ (s : Set β) (t : Set δ)
+        ⦃sfkη : Root.IsSFiniteKernel η⦄ (x : α × γ)
+        ⦃sfkη : Root.IsSFiniteKernel η⦄ {s : Set (β × δ)} (hs : MeasurableSet s)
+        ⦃sfkκ : (i : ι) → Root.IsSFiniteKernel (κ i)⦄ (η : Kernel γ δ)
+        ⦃zomkη : IsZeroOrMarkovKernel η⦄
+      by_em (Root.IsSFiniteKernel η)
+      by_em (Root.IsSFiniteKernel κ)
+      comap, prod_mk_left, prod_mk_right
+      dirac-prod-dirac, prod-prod, prod-sum_left, prod-sum_right, prod-zero, prod_apply, zero-prod
+      Kernel-sum-seq, bound, bound-lt-top, ext, is_sfinite_kernel_sum, measure-le-bound, sum-zero
+      let instance ccδ = cδ in
+      let instance imα = mα in
+      let instance imβ = mβ in
+      let instance imγ = mγ in let instance imδ = mδ in Kernel (α × γ) (β × δ)
+      lintegral-Kernel-prod_right'
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
+      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
+      {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
+      {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
+      → κ ∥ₖ 𝟘 {α = Kernel γ δ} ≡ 𝟘
+      → 𝟘 {α = Kernel α β} ∥ₖ η ≡ 𝟘
+      ⦃cγ : Coded γ⦄ {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ where
+      ⦃cγ : Coded γ⦄ {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
+      ⦃cγ : Coded γ⦄ {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
+      ⦃mγ : MeasurableSpace γ⦄ ⦃mδ : MeasurableSpace δ⦄ (η : Kernel γ δ)
+      ⦃mγ : MeasurableSpace γ⦄ ⦃mδ : MeasurableSpace δ⦄ (κ : Kernel α β)
+      ⦃mγ : MeasurableSpace γ⦄ ⦃mδ : MeasurableSpace δ⦄ where
+      ⦃mγ : MeasurableSpace γ⦄ ⦃mδ : MeasurableSpace δ⦄ where
+    (η : Kernel γ δ ⦃cβ = cδ⦄ ⦃msα = mγ⦄ ⦃msβ = mδ⦄)
+    (κ : Kernel α β ⦃cβ = cβ⦄ ⦃msα = mα⦄ ⦃msβ = mβ⦄)
+    -- Parallel product of two kernels.
+    And-decidable, Countable, Nat-countable, Set, classical, dite, dite-eq_left, dite-eq_right,
+    Coded, ap, by_em, dec, enc, fun_ext, in_all, in_and, in_eq, in_ex, le_of_eq_of_le, or_elim,
+    CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
+    deterministic-parallel_comp-deterministic hf hg =
+    EnnReal-measurable_space, Measurable, MeasurableSet, MeasurableSpace
+    id-parallel_comp-id =
+    instance pub is_finite_kernel_prod_parallel_comp :
+    instance pub is_markov_kernel_prod_parallel_comp :
+    instance pub is_sfinite_kernel_prod_parallel_comp :
+    instance pub is_zero_or_markov_kernel_prod_parallel_comp :
+    is_finite_kernel_prod_parallel_comp as Kernel-is_finite_kernel_prod_parallel_comp,
+    is_finite_kernel_prod_parallel_comp {κ} {η} = Root.IsFiniteKernel.mk (
+    is_markov_kernel_prod_parallel_comp = IsMarkovKernel.mk λ x. IsProbabilityMeasure.mk (in_eq
+    is_markov_kernel_prod_parallel_comp as Kernel-is_markov_kernel_prod_parallel_comp,
+    is_sfinite_kernel_prod_parallel_comp as Kernel-is_sfinite_kernel_prod_parallel_comp
+    is_sfinite_kernel_prod_parallel_comp {κ} {η} =
+    is_zero_or_markov_kernel as IsMarkovKernel-is_zero_or_markov_kernel
+    is_zero_or_markov_kernel_of_nat_kernel, ⟦◌⟧ᵏ
+    is_zero_or_markov_kernel_prod_parallel_comp as Kernel-is_zero_or_markov_kernel_prod_parallel_comp,
+    is_zero_or_markov_kernel_prod_parallel_comp {κ} {η} =
+    IsFiniteKernel, IsMarkovKernel, IsMarkovKernel-is_probability_measure', IsSFiniteKernel,
+    IsSFiniteKernel-encodes, IsSFiniteKernel-mere, IsSFiniteKernel-sfinite, IsSFiniteKernelᵖ,
+    IsZeroOrMarkovKernel, IsZeroOrMarkovKernel-is_finite_kernel, IsZeroOrMarkovKernel-mere, Kernel,
+    Kernel-is_finite_kernel_seq, Kernel-is_sfinite_kernel_sum, eq-zero-or-IsMarkovKernel,
+    Kernel-is_markov_kernel_deterministic, Kernel-is_markov_kernel_id
+    Kernel-IsFiniteKernel-is_sfinite_kernel, Kernel-coded, Kernel-fun_like-coe, Kernel-has_zero,
+    Kernel-IsSFiniteKernel-prod_mk_left, Kernel-IsSFiniteKernel-prod_mk_right
+    Kernel.parallel_comp-zero_left, Kernel.id-parallel_comp-id)
+    Kernel.parallel_comp_of_not-IsSFiniteKernel_left, Kernel.parallel_comp-zero_right,
+    Kernel.parallel_comp_of_not-IsSFiniteKernel_right,
+    lintegral-parallel_comp ac hg =
+    lintegral-parallel_comp_symm ac {g} hg =
+    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, mul-le-mul', mul-one, mul_comm
+    out_and, refl, sym, ×_encodes, Σ_coded, 𝟘, ◌*◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ⟦◌⟧
+    parallel_comp {mα} {mβ} {mγ} {mδ} κ η =
+    parallel_comp-definition-Measurable-prod κ η h =
+    parallel_comp-sum_left κ η =
+    parallel_comp-sum_right κ η ⦃sfkη⦄ =
+    parallel_comp_apply κ ⦃sfkκ⦄ η ⦃sfkη⦄ x =
+    parallel_comp_apply' {κ} {η} {x} hs = rw (parallel_comp_apply κ η x, Measure.prod_apply hs)
+    parallel_comp_apply_prod {κ} {η} {x} s t = rw (parallel_comp_apply κ η x, Measure.prod-prod s t)
+    parallel_comp_apply_univ {κ} {η} {x} =
+    parallel_comp_def κ η = refl
+    parallel_comp_of_not-IsSFiniteKernel_left {κ} η h =
+    parallel_comp_of_not-IsSFiniteKernel_right {η} κ h =
+    Prod-measurable_space, measurable-fst, measurable-snd
+    pub deterministic-parallel_comp-deterministic {μ ν} :
+    pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel.IsSFiniteKernel use
+    pub from mathlib.Probability.Kernel.Defs.IsFiniteKernel use mk
+    pub from mathlib.Probability.Kernel.Defs.Kernel.IsFiniteKernel use is_sfinite_kernel
+    pub id-parallel_comp-id :
+    pub lintegral-parallel_comp :
+    pub lintegral-parallel_comp_symm :
+    pub parallel_comp-definition-Measurable-prod :
+    pub parallel_comp-sum_left {ℓ₅} :
+    pub parallel_comp-sum_right {ℓ₅} :
+    pub parallel_comp_apply :
+    pub parallel_comp_apply' :
+    pub parallel_comp_apply_prod :
+    pub parallel_comp_apply_univ :
+    pub parallel_comp_def : (κ : Kernel α β) (η : Kernel γ δ)
+    pub parallel_comp_of_not-IsSFiniteKernel_left :
+    pub parallel_comp_of_not-IsSFiniteKernel_right :
+    unfoldable pub parallel_comp :
+    unfolding DFunLike.coe comap prod_mk_left prod_mk_right Set ◌∈ᵖ◌
+    unfolding DFunLike.coe deterministic
+    unfolding DFunLike.coe Measure.prod
+    unfolding DFunLike.coe sum
+    unfolding DFunLike.coe sum
+    unfolding parallel_comp
+    unfolding Set Set.univ ◌∈ᵖ◌
+    {mγ : MeasurableSpace γ} {mδ : MeasurableSpace δ}
+    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} {cβ : Coded β} {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
+    {δ : Type ℓ₄} {cδ : Coded δ} {mα : MeasurableSpace α} {mβ : MeasurableSpace β}
+    → let instance ccβ = cβ in
+    ◌×ˢ◌, ◌⁻¹'◌, （◌，◌）
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃}
+  parallel_comp-zero_left η =
+  parallel_comp-zero_right κ =
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use prod_map, prod_mk, snd
+  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use «unfold»
+  pub from mathlib.MeasureTheory.Measure.GiryMonad.Measure use Measurable-of_Measurable-coe
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use ext
+  pub from mathlib.MeasureTheory.Measure.Prod.Measure use
+  pub from mathlib.MeasureTheory.Measure.Sum.Measure use sum
+  pub from mathlib.Probability.Kernel.Basic.Kernel use id, id_apply
+  pub from mathlib.Probability.Kernel.Defs use IsSFiniteKernel, IsFiniteKernel
+  pub from mathlib.Probability.Kernel.Defs.IsMarkovKernel use is_zero_or_markov_kernel, mk
+  pub from mathlib.Probability.Kernel.Defs.Kernel use
+  pub from mathlib.Probability.Kernel.Defs.Kernel use mk
+  pub from mathlib.Probability.Kernel.MeasurableLIntegral.Kernel use Measurable-Kernel-prod_mk_left
+  pub from mathlib.Probability.Kernel.MeasurableLIntegral.Measurable use
+  pub mod IsFiniteKernel where
+  pub mod IsFiniteKernel where
+  pub mod IsSFiniteKernel where
+  pub parallel_comp-zero_left {ℓ κ μ ν} :
+  pub parallel_comp-zero_right {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
+  unfoldable pub from mathlib.MeasureTheory.Measure.Prod.Measure use prod
+  unfoldable pub from mathlib.Probability.Kernel.Basic.Kernel use deterministic
+  unfoldable pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel use
+  unfoldable pub from mathlib.Probability.Kernel.Defs.Kernel use sum
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe
+--
+--
+--
+--
+--
+--
+--   `Kernel.parallel_comp κ η`. `∫⁻∂ (⟦ κ ∥ₖ η ⟧ ac) (λ bd. g bd) ≡ ∫⁻∂ (⟦ κ ⟧ ac.0) (λ b. ∫⁻∂ (⟦ η
+--   composition of two s-finite kernels. The notation `κ ∥ₖ η` stands for
+--   ⟧ ac.1) (λ d. g (b, d)))`
+-- # Parallel composition of kernels
+-- ## Main definitions
+-- ## Notation
+-- * `Kernel.parallel_comp : (κ : Kernel α β) (η : Kernel γ δ) → Kernel (α × γ) (β × δ)`: parallel
+-- * `κ ∥ₖ η ≡ Kernel.parallel_comp κ η`
+-- `κ ∥ₖ η` from `α × γ` to `β × δ`: `(κ ∥ₖ η) (a, c) ≡ Measure.prod (κ a) (η c)`.
+-- Authors: Rémy Degenne, Lorenzo Luccioli
+-- Copyright (c) 2024 Rémy Degenne. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Two kernels `κ : Kernel α β` and `η : Kernel γ δ` can be applied in parallel to give a kernel
+-- ── rulesets
+abbrev pub ◌∥ₖ◌ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
 from mathlib.Base.Data use ℕ_coded
 from mathlib.Basic.EnnReal.Basic use EnnReal-comm_semiring, ℝ≥0∞
+from mathlib.Instances.Parts.Ring use extended_reals, ordered_monoids, orders, semirings
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral-const, ∫⁻∂
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use
+from mathlib.MeasureTheory.Measure.GiryMonad use Measure-measurable_space
+from mathlib.MeasureTheory.Measure.Prod use lintegral-prod, lintegral-prod_symm
+from mathlib.MeasureTheory.Measure.Typeclasses.Probability use measure-univ
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Measure use
+from mathlib.Probability.Kernel.Basic use
+from mathlib.Probability.Kernel.Composition.MapComap use
+from mathlib.Probability.Kernel.Defs use
+from mathlib.Probability.Kernel.Defs.IsMarkovKernel use
+infixl 100 ◌∥ₖ◌
+mod IsMarkovKernel where
+mod Measurable where
+mod Measure where
+mod Root where
+pub from Kernel use
+pub mod Kernel where
+pub mod Kernel where
+pub mod Kernel where
+pub ruleset simps = (Kernel.parallel_comp_apply_univ,
 use mathlib.Basic.EnnReal.Operations.EnnReal
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Core.Core.Prod
 use mathlib.Core.Prelude.And
 use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Ring use extended_reals, ordered_monoids, orders, semirings
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use lintegral-const, ∫⁻∂
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    Prod-measurable_space, measurable-fst, measurable-snd
 use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
-from mathlib.MeasureTheory.Measure.GiryMonad use Measure-measurable_space
-from mathlib.MeasureTheory.Measure.Prod use lintegral-prod, lintegral-prod_symm
-from mathlib.MeasureTheory.Measure.Typeclasses.Probability use measure-univ
 use mathlib.MeasureTheory.Measure.Typeclasses.Probability.IsProbabilityMeasure
-from mathlib.Prelude.Algebra use
-    CommSemiring-to_comm_monoid, CommSemiring-to_non_unital_comm_semiring,
-    NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring, mul-le-mul', mul-one, mul_comm
-from mathlib.Prelude.Base use
-    Coded, ap, by_em, dec, enc, fun_ext, in_all, in_and, in_eq, in_ex, le_of_eq_of_le, or_elim,
-    out_and, refl, sym, ×_encodes, Σ_coded, 𝟘, ◌*◌, ◌∈ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    And-decidable, Countable, Nat-countable, Set, classical, dite, dite-eq_left, dite-eq_right,
-    ◌×ˢ◌, ◌⁻¹'◌, （◌，◌）
-from mathlib.Prelude.Measure use
-    EnnReal-measurable_space, Measurable, MeasurableSet, MeasurableSpace
-from mathlib.Probability.Kernel.Basic use
-    Kernel-is_markov_kernel_deterministic, Kernel-is_markov_kernel_id
-from mathlib.Probability.Kernel.Composition.MapComap use
-    Kernel-IsSFiniteKernel-prod_mk_left, Kernel-IsSFiniteKernel-prod_mk_right
-from mathlib.Probability.Kernel.Defs use
-    IsFiniteKernel, IsMarkovKernel, IsMarkovKernel-is_probability_measure', IsSFiniteKernel,
-    IsSFiniteKernel-encodes, IsSFiniteKernel-mere, IsSFiniteKernel-sfinite, IsSFiniteKernelᵖ,
-    IsZeroOrMarkovKernel, IsZeroOrMarkovKernel-is_finite_kernel, IsZeroOrMarkovKernel-mere, Kernel,
-    Kernel-IsFiniteKernel-is_sfinite_kernel, Kernel-coded, Kernel-fun_like-coe, Kernel-has_zero,
-    Kernel-is_finite_kernel_seq, Kernel-is_sfinite_kernel_sum, eq-zero-or-IsMarkovKernel,
-    is_zero_or_markov_kernel_of_nat_kernel, ⟦◌⟧ᵏ
 use mathlib.Probability.Kernel.Defs.IsFiniteKernel
-from mathlib.Probability.Kernel.Defs.IsMarkovKernel use
-    is_zero_or_markov_kernel as IsMarkovKernel-is_zero_or_markov_kernel
 use mathlib.Probability.Kernel.Defs.IsSFiniteKernel
-mod IsMarkovKernel where
-  pub from mathlib.Probability.Kernel.Defs.IsMarkovKernel use is_zero_or_markov_kernel, mk
-
-pub mod Kernel where
-  pub from mathlib.Probability.Kernel.Defs.Kernel use mk
-  pub from mathlib.Probability.Kernel.Basic.Kernel use id, id_apply
-  pub from mathlib.Probability.Kernel.Defs.Kernel use
-      Kernel-sum-seq, bound, bound-lt-top, ext, is_sfinite_kernel_sum, measure-le-bound, sum-zero
-  pub from mathlib.Probability.Kernel.MeasurableLIntegral.Kernel use Measurable-Kernel-prod_mk_left
-  unfoldable pub from mathlib.Probability.Kernel.Basic.Kernel use deterministic
-  unfoldable pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel use
-      comap, prod_mk_left, prod_mk_right
-  unfoldable pub from mathlib.Probability.Kernel.Defs.Kernel use sum
-
-  pub mod IsFiniteKernel where
-    pub from mathlib.Probability.Kernel.Defs.Kernel.IsFiniteKernel use is_sfinite_kernel
-
-  pub mod IsSFiniteKernel where
-    pub from mathlib.Probability.Kernel.Composition.MapComap.Kernel.IsSFiniteKernel use
-        prod_mk_left, prod_mk_right
-
-mod Measurable where
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.Measurable use prod_map, prod_mk, snd
-  pub from mathlib.MeasureTheory.MeasurableSpace.Defs.Measurable use «unfold»
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
-  pub from mathlib.Probability.Kernel.MeasurableLIntegral.Measurable use
-      lintegral-Kernel-prod_right'
-
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.GiryMonad.Measure use Measurable-of_Measurable-coe
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measure use ext
-  pub from mathlib.MeasureTheory.Measure.Prod.Measure use
-      dirac-prod-dirac, prod-prod, prod-sum_left, prod-sum_right, prod-zero, prod_apply, zero-prod
-  pub from mathlib.MeasureTheory.Measure.Sum.Measure use sum
-  unfoldable pub from mathlib.MeasureTheory.Measure.Prod.Measure use prod
-
-mod Root where
-  pub from mathlib.Probability.Kernel.Defs use IsSFiniteKernel, IsFiniteKernel
-
-  pub mod IsFiniteKernel where
-    pub from mathlib.Probability.Kernel.Defs.IsFiniteKernel use mk
-
-pub mod Kernel where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃}
-      ⦃cγ : Coded γ⦄ {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ where
-    pub parallel_comp-definition-Measurable-prod :
-        ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ ⦃mγ : MeasurableSpace γ⦄
-        ⦃mδ : MeasurableSpace δ⦄ (κ : Kernel α β) (η : Kernel γ δ)
-        (h : Root.IsSFiniteKernel κ × Root.IsSFiniteKernel η)
-        → Measurable λ (x : α × γ). Measure.prod (⟦ κ ⟧ x.0) (⟦ η ⟧ x.1)
-    unfolding DFunLike.coe comap prod_mk_left prod_mk_right Set ◌∈ᵖ◌
-    parallel_comp-definition-Measurable-prod κ η h =
-        let hκ = h.0 in
-        let hη = h.1 in
-        Measure.Measurable-of_Measurable-coe (λ x. Measure.prod (⟦ κ ⟧ x.0) (⟦ η ⟧ x.1))
-          λ s hs.
-            simp
-              (λ (b : α × γ).
-                Measure.prod_apply {μ = ⟦ κ ⟧ b.0}
-                  ⦃hν = mathlib.Probability.Kernel.Defs.IsSFiniteKernel.sfinite ⦃sfkκ = hη⦄ b.1⦄ hs)
-              (Measurable.lintegral-Kernel-prod_right'
-                ⦃sfkκ = Kernel.IsSFiniteKernel.prod_mk_right κ ⦃sfkκ = hκ⦄⦄
-                (Measurable-Kernel-prod_mk_left
-                  ⦃sfkκ = Kernel.IsSFiniteKernel.prod_mk_right (prod_mk_left α η)
-                    ⦃sfkκ = Kernel.IsSFiniteKernel.prod_mk_left η ⦃sfkκ = hη⦄⦄⦄
-                  (Measurable.unfold
-                    (Measurable.prod_mk (Measurable.snd measurable-fst) measurable-snd) s hs)))
-
-    -- Parallel product of two kernels.
-    unfoldable pub parallel_comp :
-        {mα : MeasurableSpace α} {mβ : MeasurableSpace β} {mγ : MeasurableSpace γ}
-        {mδ : MeasurableSpace δ} (κ : Kernel α β ⦃msα = mα⦄ ⦃msβ = mβ⦄)
-        (η : Kernel γ δ ⦃msα = mγ⦄ ⦃msβ = mδ⦄)
-        → let instance imα = mα in
-          let instance imβ = mβ in
-          let instance imγ = mγ in let instance imδ = mδ in Kernel (α × γ) (β × δ)
-    parallel_comp {mα} {mβ} {mγ} {mδ} κ η =
-        let instance imα = mα in
-        let instance imβ = mβ in
-        let instance imγ = mγ in
-        let instance imδ = mδ in
-        dite (IsSFiniteKernelᵖ κ ∧ᵖ IsSFiniteKernelᵖ η)
-          ⦃h = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄
-          (λ h. record {
-            to_fun = λ x. Measure.prod (⟦ κ ⟧ x.0) (⟦ η ⟧ x.1);
-            measurable'' = parallel_comp-definition-Measurable-prod κ η (dec h);
-          })
-          λ _. 𝟘
-
-infixl 100 ◌∥ₖ◌
-abbrev pub ◌∥ₖ◌ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-    {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} {cβ : Coded β} {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
-    {δ : Type ℓ₄} {cδ : Coded δ} {mα : MeasurableSpace α} {mβ : MeasurableSpace β}
-    {mγ : MeasurableSpace γ} {mδ : MeasurableSpace δ}
-    (κ : Kernel α β ⦃cβ = cβ⦄ ⦃msα = mα⦄ ⦃msβ = mβ⦄)
-    (η : Kernel γ δ ⦃cβ = cδ⦄ ⦃msα = mγ⦄ ⦃msβ = mδ⦄)
-    → let instance ccβ = cβ in
-      let instance imα = mα in
-      let instance imβ = mβ in
-      let instance ccδ = cδ in
-      let instance imγ = mγ in let instance imδ = mδ in Kernel (α × γ) (β × δ)
 ◌∥ₖ◌ {cβ} {cδ} κ η = Kernel.parallel_comp ⦃cβ = cβ⦄ ⦃cδ = cδ⦄ κ η
-
-pub mod Kernel where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃}
-      ⦃cγ : Coded γ⦄ {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
-      ⦃mγ : MeasurableSpace γ⦄ ⦃mδ : MeasurableSpace δ⦄ where
-    pub parallel_comp_def : (κ : Kernel α β) (η : Kernel γ δ)
-        → κ ∥ₖ η
-          ≡ dite
-              (IsSFiniteKernelᵖ κ ∧ᵖ IsSFiniteKernelᵖ η)
-              ⦃h = And.decidable ⦃dp = classical⦄ ⦃dq = classical⦄⦄
-              (λ h.
-                Kernel.mk
-                  (λ x. Measure.prod (⟦ κ ⟧ x.0) (⟦ η ⟧ x.1))
-                  (parallel_comp-definition-Measurable-prod κ η (dec h)))
-              λ _. 𝟘
-    unfolding parallel_comp
-    parallel_comp_def κ η = refl
-
-    pub parallel_comp_of_not-IsSFiniteKernel_left :
-        {κ : Kernel α β} (η : Kernel γ δ) (h : ¬ Root.IsSFiniteKernel κ) → κ ∥ₖ η ≡ 𝟘
-    parallel_comp_of_not-IsSFiniteKernel_left {κ} η h =
-        rw (parallel_comp_def κ η, dite-eq_right λ p. h (dec (out_and p).0))
-
-    pub parallel_comp_of_not-IsSFiniteKernel_right :
-        {η : Kernel γ δ} (κ : Kernel α β) (h : ¬ Root.IsSFiniteKernel η) → κ ∥ₖ η ≡ 𝟘
-    parallel_comp_of_not-IsSFiniteKernel_right {η} κ h =
-        rw (parallel_comp_def κ η, dite-eq_right λ p. h (dec (out_and p).1))
-
-    pub parallel_comp_apply :
-        (κ : Kernel α β) ⦃sfkκ : Root.IsSFiniteKernel κ⦄ (η : Kernel γ δ)
-        ⦃sfkη : Root.IsSFiniteKernel η⦄ (x : α × γ)
-        → ⟦ κ ∥ₖ η ⟧ x ≡ Measure.prod (⟦ κ ⟧ x.0) (⟦ η ⟧ x.1)
-    unfolding DFunLike.coe Measure.prod
-    parallel_comp_apply κ ⦃sfkκ⦄ η ⦃sfkη⦄ x =
-        rw (parallel_comp_def κ η, dite-eq_left (in_and (enc sfkκ) (enc sfkη))) refl
-
-    pub parallel_comp_apply' :
-        {κ : Kernel α β} {η : Kernel γ δ} {x : α × γ} ⦃sfkκ : Root.IsSFiniteKernel κ⦄
-        ⦃sfkη : Root.IsSFiniteKernel η⦄ {s : Set (β × δ)} (hs : MeasurableSet s)
-        → ⟦ κ ∥ₖ η ⟧ᵏ x s ≡ ∫⁻∂ (⟦ κ ⟧ x.0) λ b. ⟦ η ⟧ᵏ x.1 (（◌，◌） b ⁻¹' s)
-    parallel_comp_apply' {κ} {η} {x} hs = rw (parallel_comp_apply κ η x, Measure.prod_apply hs)
-
-    pub parallel_comp_apply_prod :
-        {κ : Kernel α β} {η : Kernel γ δ} {x : α × γ} ⦃sfkκ : Root.IsSFiniteKernel κ⦄
-        ⦃sfkη : Root.IsSFiniteKernel η⦄ (s : Set β) (t : Set δ)
-        → ⟦ κ ∥ₖ η ⟧ᵏ x (s ×ˢ t) ≡ ⟦ κ ⟧ᵏ x.0 s * ⟦ η ⟧ᵏ x.1 t
-    parallel_comp_apply_prod {κ} {η} {x} s t = rw (parallel_comp_apply κ η x, Measure.prod-prod s t)
-
-    pub parallel_comp_apply_univ :
-        {κ : Kernel α β} {η : Kernel γ δ} {x : α × γ} ⦃sfkκ : Root.IsSFiniteKernel κ⦄
-        ⦃sfkη : Root.IsSFiniteKernel η⦄
-        → ⟦ κ ∥ₖ η ⟧ᵏ x Set.univ ≡ ⟦ κ ⟧ᵏ x.0 Set.univ * ⟦ η ⟧ᵏ x.1 Set.univ
-    unfolding Set Set.univ ◌∈ᵖ◌
-    parallel_comp_apply_univ {κ} {η} {x} =
-        rw (parallel_comp_apply,
-            Measure.prod_apply {μ = ⟦ κ ⟧ x.0} {ν = ⟦ η ⟧ x.1} (MeasurableSet.univ {α = β × δ}),
-            mul_comm {G = ℝ≥0∞} _)
-          (simp lintegral-const)
-
-  pub parallel_comp-zero_left {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {γ : Type μ} ⦃cγ : Coded γ⦄
-      {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
-      ⦃mγ : MeasurableSpace γ⦄ ⦃mδ : MeasurableSpace δ⦄ (η : Kernel γ δ)
-      → 𝟘 {α = Kernel α β} ∥ₖ η ≡ 𝟘
-  unfolding DFunLike.coe
-  parallel_comp-zero_left η =
-      by_em (Root.IsSFiniteKernel η)
-        (λ h. ext λ _. Measure.ext λ _ _. simp (parallel_comp_apply _ _, Measure.zero-prod))
-        (parallel_comp_of_not-IsSFiniteKernel_right 𝟘)
-
-  pub parallel_comp-zero_right {ℓ₁ ℓ₂ ℓ₃ ℓ₄} :
-      {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃} ⦃cγ : Coded γ⦄
-      {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
-      ⦃mγ : MeasurableSpace γ⦄ ⦃mδ : MeasurableSpace δ⦄ (κ : Kernel α β)
-      → κ ∥ₖ 𝟘 {α = Kernel γ δ} ≡ 𝟘
-  unfolding DFunLike.coe
-  parallel_comp-zero_right κ =
-      by_em (Root.IsSFiniteKernel κ)
-        (λ h. ext λ _. Measure.ext λ _ _. simp (parallel_comp_apply _, Measure.prod-zero))
-        (parallel_comp_of_not-IsSFiniteKernel_left 𝟘)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub id-parallel_comp-id :
-        ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄ → id {α = α} ∥ₖ id {α = β} ≡ id
-    id-parallel_comp-id =
-        ext λ a. simp (parallel_comp_apply, id_apply, Measure.dirac-prod-dirac) refl
-
-    pub deterministic-parallel_comp-deterministic {μ ν} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ {δ : Type ν} ⦃cδ : Coded δ⦄ ⦃mα : MeasurableSpace α⦄
-        ⦃mβ : MeasurableSpace β⦄ ⦃mγ : MeasurableSpace γ⦄ ⦃mδ : MeasurableSpace δ⦄ {f : α → γ}
-        {g : β → δ} (hf : Measurable f) (hg : Measurable g)
-        → deterministic f hf ∥ₖ deterministic g hg
-          ≡ deterministic (Prod.map f g) (Measurable.prod_map hf hg)
-    unfolding DFunLike.coe deterministic
-    deterministic-parallel_comp-deterministic hf hg =
-        ext λ x. rw parallel_comp_apply Measure.dirac-prod-dirac
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {γ : Type ℓ₃}
-      ⦃cγ : Coded γ⦄ {δ : Type ℓ₄} ⦃cδ : Coded δ⦄ ⦃mα : MeasurableSpace α⦄ ⦃mβ : MeasurableSpace β⦄
-      ⦃mγ : MeasurableSpace γ⦄ ⦃mδ : MeasurableSpace δ⦄ where
-    pub lintegral-parallel_comp :
-        {κ : Kernel α β} {η : Kernel γ δ} ⦃sfkκ : Root.IsSFiniteKernel κ⦄
-        ⦃sfkη : Root.IsSFiniteKernel η⦄ (ac : α × γ) {g : β × δ → ℝ≥0∞} (hg : Measurable g)
-        → ∫⁻∂ (⟦ κ ∥ₖ η ⟧ ac) g ≡ ∫⁻∂ (⟦ κ ⟧ ac.0) λ b. ∫⁻∂ (⟦ η ⟧ ac.1) λ d. g (b, d)
-    lintegral-parallel_comp ac hg =
-        rw parallel_comp_apply (lintegral-prod _ (Measurable.aemeasurable hg))
-
-    pub lintegral-parallel_comp_symm :
-        {κ : Kernel α β} {η : Kernel γ δ} ⦃sfkκ : Root.IsSFiniteKernel κ⦄
-        ⦃sfkη : Root.IsSFiniteKernel η⦄ (ac : α × γ) {g : β × δ → ℝ≥0∞} (hg : Measurable g)
-        → ∫⁻∂ (⟦ κ ∥ₖ η ⟧ ac) g ≡ ∫⁻∂ (⟦ η ⟧ ac.1) λ d. ∫⁻∂ (⟦ κ ⟧ ac.0) λ b. g (b, d)
-    lintegral-parallel_comp_symm ac {g} hg =
-        rw parallel_comp_apply (lintegral-prod_symm g (Measurable.aemeasurable hg))
-
-    pub parallel_comp-sum_left {ℓ₅} :
-        {ι : Type ℓ₅} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ (κ : ι → Kernel α β)
-        ⦃sfkκ : (i : ι) → Root.IsSFiniteKernel (κ i)⦄ (η : Kernel γ δ)
-        → sum κ ∥ₖ η ≡ sum λ (i : ι). κ i ∥ₖ η
-    unfolding DFunLike.coe sum
-    parallel_comp-sum_left κ η =
-        by_em (mathlib.Probability.Kernel.Defs.IsSFiniteKernel η)
-          (λ hη. ext λ x.
-            parallel_comp_apply (sum κ) ⦃sfkκ = is_sfinite_kernel_sum⦄ η ⦃sfkη = hη⦄ x
-            ∙ Measure.prod-sum_left (λ i. ⟦ κ i ⟧ x.0) (⟦ η ⟧ x.1)
-                ⦃sfμ = mathlib.Probability.Kernel.Defs.IsSFiniteKernel.sfinite ⦃sfkκ = hη⦄ x.1⦄
-            ∙ ap Measure.sum (fun_ext λ i. sym (parallel_comp_apply (κ i) η ⦃sfkη = hη⦄ x)))
-          λ n.
-            parallel_comp_of_not-IsSFiniteKernel_right (sum κ) n
-            ∙ sym sum-zero
-            ∙ ap sum (fun_ext λ i. sym (parallel_comp_of_not-IsSFiniteKernel_right (κ i) n))
-
-    pub parallel_comp-sum_right {ℓ₅} :
-        {ι : Type ℓ₅} ⦃cι : Coded ι⦄ ⦃cntι : Countable ι⦄ (κ : Kernel α β) (η : ι → Kernel γ δ)
-        ⦃sfkη : (i : ι) → Root.IsSFiniteKernel (η i)⦄
-        → κ ∥ₖ sum η ≡ sum λ (i : ι). κ ∥ₖ η i
-    unfolding DFunLike.coe sum
-    parallel_comp-sum_right κ η ⦃sfkη⦄ =
-        by_em (mathlib.Probability.Kernel.Defs.IsSFiniteKernel κ)
-          (λ hk. ext λ x.
-            parallel_comp_apply κ ⦃sfkκ = hk⦄ (sum η) ⦃sfkη = is_sfinite_kernel_sum⦄ x
-            ∙ Measure.prod-sum_right (⟦ κ ⟧ x.0) (λ i. ⟦ η i ⟧ x.1)
-                ⦃sfm' = λ i.
-                  mathlib.Probability.Kernel.Defs.IsSFiniteKernel.sfinite ⦃sfkκ = sfkη i⦄ x.1⦄
-            ∙ ap Measure.sum (fun_ext λ i. sym (parallel_comp_apply κ ⦃sfkκ = hk⦄ (η i) x)))
-          λ n.
-            parallel_comp_of_not-IsSFiniteKernel_left (sum η) n
-            ∙ sym sum-zero
-            ∙ ap sum (fun_ext λ i. sym (parallel_comp_of_not-IsSFiniteKernel_left (η i) n))
-
-    instance pub is_markov_kernel_prod_parallel_comp :
-        {κ : Kernel α β} {η : Kernel γ δ} ⦃mkκ : IsMarkovKernel κ⦄ ⦃mkη : IsMarkovKernel η⦄
-        → IsMarkovKernel (κ ∥ₖ η)
-    is_markov_kernel_prod_parallel_comp = IsMarkovKernel.mk λ x. IsProbabilityMeasure.mk (in_eq
-          (rw (parallel_comp_apply_univ, measure-univ, measure-univ, mul-one)))
-
-    instance pub is_zero_or_markov_kernel_prod_parallel_comp :
-        {κ : Kernel α β} {η : Kernel γ δ} ⦃zomkκ : IsZeroOrMarkovKernel κ⦄
-        ⦃zomkη : IsZeroOrMarkovKernel η⦄
-        → IsZeroOrMarkovKernel (κ ∥ₖ η)
-    is_zero_or_markov_kernel_prod_parallel_comp {κ} {η} =
-        or_elim (eq-zero-or-IsMarkovKernel κ)
-          (λ e. rw (e, parallel_comp-zero_left) is_zero_or_markov_kernel_of_nat_kernel)
-          λ h.
-            or_elim (eq-zero-or-IsMarkovKernel η)
-              (λ e. rw (e, parallel_comp-zero_right) is_zero_or_markov_kernel_of_nat_kernel)
-              λ h2.
-                IsMarkovKernel.is_zero_or_markov_kernel
-                  ⦃h = is_markov_kernel_prod_parallel_comp ⦃mkκ = h⦄ ⦃mkη = h2⦄⦄
-
-    instance pub is_finite_kernel_prod_parallel_comp :
-        {κ : Kernel α β} {η : Kernel γ δ} ⦃fkκ : Root.IsFiniteKernel κ⦄
-        ⦃fkη : Root.IsFiniteKernel η⦄
-        → Root.IsFiniteKernel (κ ∥ₖ η)
-    is_finite_kernel_prod_parallel_comp {κ} {η} = Root.IsFiniteKernel.mk (
-        in_ex (bound κ * bound η) (
-          in_and (EnnReal.mul-lt-top (bound-lt-top κ) (bound-lt-top η)) (
-            in_all λ a.
-              le_of_eq_of_le parallel_comp_apply_univ
-                (mul-le-mul' (measure-le-bound κ a.0 Set.univ) (measure-le-bound η a.1 Set.univ)))))
-
-    instance pub is_sfinite_kernel_prod_parallel_comp :
-        {κ : Kernel α β} {η : Kernel γ δ} → Root.IsSFiniteKernel (κ ∥ₖ η)
-    is_sfinite_kernel_prod_parallel_comp {κ} {η} =
-        by_em (Root.IsSFiniteKernel κ)
-          (λ h.
-            by_em (Root.IsSFiniteKernel η)
-              (λ h'.
-                rw (← Kernel-sum-seq κ ⦃h = h⦄, ← Kernel-sum-seq η ⦃h = h'⦄, parallel_comp-sum_left)
-                  (simp parallel_comp-sum_right is_sfinite_kernel_sum))
-              λ h.
-                rw (parallel_comp_of_not-IsSFiniteKernel_right _ h)
-                  IsFiniteKernel.is_sfinite_kernel)
-          λ h. rw (parallel_comp_of_not-IsSFiniteKernel_left _ h) IsFiniteKernel.is_sfinite_kernel
-
-pub from Kernel use
-    is_markov_kernel_prod_parallel_comp as Kernel-is_markov_kernel_prod_parallel_comp,
-    is_zero_or_markov_kernel_prod_parallel_comp as Kernel-is_zero_or_markov_kernel_prod_parallel_comp,
-    is_finite_kernel_prod_parallel_comp as Kernel-is_finite_kernel_prod_parallel_comp,
-    is_sfinite_kernel_prod_parallel_comp as Kernel-is_sfinite_kernel_prod_parallel_comp
-
--- ── rulesets
-pub ruleset simps = (Kernel.parallel_comp_apply_univ,
-    Kernel.parallel_comp_of_not-IsSFiniteKernel_right,
-    Kernel.parallel_comp_of_not-IsSFiniteKernel_left, Kernel.parallel_comp-zero_right,
-    Kernel.parallel_comp-zero_left, Kernel.id-parallel_comp-id)

@@ -1,89 +1,89 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-use crate::{Expression, Operator, apply};
-use collections::List;
 
-#[derive(Clone, Copy)]
-pub enum Code {
-    Push(i64),
-    Load(u32),
-    Apply(Operator),
-    JumpIfZero(usize),
-    Jump(usize),
-}
 
-#[derive(Clone, Copy)]
-pub enum Fault {
-    Division,
-    Unset(u32),
-    Empty,
-}
 
-pub fn compile(expression: &Expression, code: &mut List<Code>) {
-    match expression {
-        Expression::Number(value) => code.push(Code::Push(*value)),
-        Expression::Variable(number) => code.push(Code::Load(*number)),
-        Expression::Negate(inner) => {
-            code.push(Code::Push(0));
-            compile(inner, code);
+
+
+                    next = target;
+                    return Err(Fault::Division);
+                if pop(&mut stack)? == 0 {
+                let left = pop(&mut stack)?;
+                let right = pop(&mut stack)?;
+                let Some(value) = apply(operator, left, right) else {
+                None => return Err(Fault::Unset(number)),
+                Some(value) => stack.push(value),
+                stack.push(value);
+                }
+                };
+            code.push(Code::Apply(*operator));
             code.push(Code::Apply(Operator::Subtract));
-        }
-        Expression::Binary(operator, left, right) => {
+            code.push(Code::Jump(0));
+            code.push(Code::JumpIfZero(0));
+            code.push(Code::Push(0));
+            code.set(to_end, Code::Jump(end));
+            code.set(to_second, Code::JumpIfZero(second_start));
+            Code::Apply(operator) => {
+            Code::Jump(target) => next = target,
+            Code::JumpIfZero(target) => {
+            Code::Load(number) => match variables.get(number as usize) {
+            Code::Push(value) => stack.push(value),
+            compile(first, code);
+            compile(inner, code);
             compile(left, code);
             compile(right, code);
-            code.push(Code::Apply(*operator));
-        }
-        Expression::Choose(test, first, second) => {
-            compile(test, code);
-            let to_second = code.len();
-            code.push(Code::JumpIfZero(0));
-            compile(first, code);
-            let to_end = code.len();
-            code.push(Code::Jump(0));
-            let second_start = code.len();
-            code.set(to_second, Code::JumpIfZero(second_start));
             compile(second, code);
+            compile(test, code);
             let end = code.len();
-            code.set(to_end, Code::Jump(end));
-        }
-    }
-}
-
-fn pop(stack: &mut List<i64>) -> Result<i64, Fault> {
-    match stack.pop() {
-        Some(value) => Ok(value),
-        None => Err(Fault::Empty),
-    }
-}
-
-pub fn run(code: &List<Code>, variables: &List<Option<i64>>) -> Result<i64, Fault> {
-    let mut stack = List::new();
-    let mut next = 0;
-    while next < code.len() {
-        let step = code.get(next);
-        next += 1;
-        match step {
-            Code::Push(value) => stack.push(value),
-            Code::Load(number) => match variables.get(number as usize) {
-                Some(value) => stack.push(value),
-                None => return Err(Fault::Unset(number)),
+            let second_start = code.len();
+            let to_end = code.len();
+            let to_second = code.len();
+            }
+            }
             },
-            Code::Apply(operator) => {
-                let right = pop(&mut stack)?;
-                let left = pop(&mut stack)?;
-                let Some(value) = apply(operator, left, right) else {
-                    return Err(Fault::Division);
-                };
-                stack.push(value);
-            }
-            Code::JumpIfZero(target) => {
-                if pop(&mut stack)? == 0 {
-                    next = target;
-                }
-            }
-            Code::Jump(target) => next = target,
+        Expression::Binary(operator, left, right) => {
+        Expression::Choose(test, first, second) => {
+        Expression::Negate(inner) => {
+        Expression::Number(value) => code.push(Code::Push(*value)),
+        Expression::Variable(number) => code.push(Code::Load(*number)),
+        let step = code.get(next);
+        match step {
+        next += 1;
+        None => Err(Fault::Empty),
+        Some(value) => Ok(value),
         }
-    }
+        }
+        }
+        }
+    Apply(Operator),
+    Division,
+    Empty,
+    Jump(usize),
+    JumpIfZero(usize),
+    let mut next = 0;
+    let mut stack = List::new();
+    Load(u32),
+    match expression {
+    match stack.pop() {
     pop(&mut stack)
+    Push(i64),
+    Unset(u32),
+    while next < code.len() {
+    }
+    }
+    }
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+fn pop(stack: &mut List<i64>) -> Result<i64, Fault> {
+pub enum Code {
+pub enum Fault {
+pub fn compile(expression: &Expression, code: &mut List<Code>) {
+pub fn run(code: &List<Code>, variables: &List<Option<i64>>) -> Result<i64, Fault> {
+use collections::List;
+use crate::{Expression, Operator, apply};
+}
+}
+}
+}
 }

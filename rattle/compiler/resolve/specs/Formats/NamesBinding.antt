@@ -1,6 +1,21 @@
+
+
+    name = name;
+    namespace = namespace;
+    parent = parent;
+    target = target;
+    visibility = visibility;
+  name ← text
+  namespace ← format_of_Namespace
+  parent ← format_of_ItemId
+  return (record {
+  target ← format_of_Target
+  visibility ← format_of_Visibility
+  })
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub format : Format Of-Binding
+format = do
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
 from Rattle.encoding.specs.Formats.ItemItemId use format as format_of_ItemId
 from Rattle.encoding.specs.Primitives use text
@@ -9,18 +24,3 @@ from Rattle.resolve.specs.Formats.NamesBindingTarget use format as format_of_Tar
 from Rattle.resolve.types use names-binding-Binding as Of-Binding
 from Rattle.types.specs.Formats.Items.ItemVisibility use format as format_of_Visibility
 from std.List use [], ◌∷◌
-
-abbrev pub format : Format Of-Binding
-format = do
-  parent ← format_of_ItemId
-  name ← text
-  namespace ← format_of_Namespace
-  target ← format_of_Target
-  visibility ← format_of_Visibility
-  return (record {
-    parent = parent;
-    name = name;
-    namespace = namespace;
-    target = target;
-    visibility = visibility;
-  })

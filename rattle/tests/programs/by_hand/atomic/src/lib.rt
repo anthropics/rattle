@@ -1,31 +1,31 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A source of even numbers that threads share with no lock.
 
-#![total]
 
-use std::marker::Owns;
-use std::sync::atomic::{AtomicU32, Ordering};
 
-#[derive(Drop)]
-pub struct Evens(AtomicU32);
 
-unsafe impl Owns for Evens {
-    ghost Value = { Unit };
+
+
+        ensures { result % 2 ≡ 0 }
+        Evens(AtomicU32::new(0))
+        self.0.fetch_add(2, Ordering::Relaxed)
+    /// It wraps, which keeps the number even.
     ghost decode = { λ _ _. tt };
     ghost definition = { specs.definition Self-mir };
-}
-
-impl Evens {
+    ghost Value = { Unit };
     pub fn new() -> Evens {
-        Evens(AtomicU32::new(0))
-    }
-
-    /// It wraps, which keeps the number even.
     pub fn next(&self) -> u32
-        ensures { result % 2 ≡ 0 }
     {
-        self.0.fetch_add(2, Ordering::Relaxed)
     }
+    }
+#![total]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A source of even numbers that threads share with no lock.
+impl Evens {
+pub struct Evens(AtomicU32);
+unsafe impl Owns for Evens {
+use std::marker::Owns;
+use std::sync::atomic::{AtomicU32, Ordering};
+}
 }

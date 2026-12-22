@@ -1,119 +1,119 @@
+
+
+
+
+
+
+
+
+
+
+
+            arguments.foreign_stack,
+            arguments.runtime(),
+            Err(error) => return Err(format!("error: {}", messages::adapter_error(&error))),
+            items.insert(it.id(), &it.item().get());
+            Ok(adapter) => all.push(adapter),
+            pool,
+            verdict.limits(),
+        'declarations: for it in unit.declarations() {
+        )
+        .join(program)
+        .link_hosted(
+        .map_err(|error| image_error(path, &error))
+        .map_err(|error| image_error(path, &error))?;
+        .map_err(|error| link_error(arguments, &error))?;
+        .stubs(&Boundary::importing(symbols.collect(), verdict.main()), &[])
+        assembly: &foreign,
+        crates: verdict.crates(),
+        disk::remove_old(&disk::axioms_beside(arguments.output))?;
+        foreign.append(&mut batch.definitions().to_vec());
+        hints: &hints,
+        limits: verdict.limits(),
+        main: verdict.main(),
+        match adapters::define(&mut types, import.crossing()) {
+        return Err(message);
+        return Err(String::from("error: expected an `--image`"));
+        runtime: arguments.runtime(),
+        }
+        }
+    'crates: for unit in verdict.crates() {
+    'imports: for import in verdict.imports() {
+    'stubs: for batch in stubs.batches() {
+    // No executable is left without its list.
+    // No type is aligned to more than a page, so the stubs don't depend on the program's code.
+    arguments: &Arguments<'_>,
+    arguments: &Arguments<'_>,
+    arguments: &Arguments<'_>,
+    axioms::check(&arguments.axioms, verdict.imports())?;
+    disk::note(list.trim_end())?;
+    disk::write(&disk::axioms_beside(arguments.output), list.as_bytes())?;
+    ids.with_own()?;
+    ids: Ids,
+    if let Err(message) = disk::write_executable(arguments.output, &bytes) {
+    image
+    let (mut types, mut all) = (Types::new(&items), Vec::new());
+    let bytes = executable(arguments, verdict, pool)?;
+    let config = config::of(arguments).keeping_atomics();
+    let hints = bodies::read_all(&arguments.bodies, verdict.limits())?;
+    let list = axioms::list(verdict.imports(), logic_axioms);
+    let mut foreign = adapters_of(verdict)?;
+    let mut image = Image::new(disk::read(path)?).map_err(|error| image_error(path, &error))?;
+    let mut items = ItemMap::new(verdict.limits());
+    let program = compile(arguments, verdict, &stubs, pool)?
+    let program = Program {
+    let Some(path) = arguments.image else {
+    let stubs = image
+    let symbols = verdict.imports().iter().map(|it| it.symbol().clone());
+    logic_axioms: &[String],
+    Ok(())
+    Ok(all)
+    Ok(proved::build(arguments, program, config, pool)?.unlinked)
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    stubs: &Object,
+    verdict: &ConditionalVerdict,
+    verdict: &ConditionalVerdict,
+    verdict: &ConditionalVerdict,
+    }
+    }
+    }
+    }
+    };
+    };
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[unconfined]
+#[unconfined]
+#[unconfined]
+) -> Result<(), String> {
+) -> Result<Rope, String> {
+) -> Result<Unlinked, String> {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! Makes the executable of a conditional verdict. The proved backend builds and checks it, with the adapters
 //! and the image's stubs as code that has no MIR. No theorem covers those, or the second link, which gives
+//! Makes the executable of a conditional verdict. The proved backend builds and checks it, with the adapters
 //! the same code the hosted runtime.
-
-use crate::ids::Ids;
-use crate::{axioms, bodies, config, proved};
+fn adapters_of(verdict: &ConditionalVerdict) -> Result<Vec<Definition>, String> {
+fn compile(
+fn executable(
+pub fn write_executable(
 use backend::Program;
 use cli::arguments::Arguments;
 use cli::steps::{image_error, link_error};
 use cli::{disk, messages};
 use codegen::Unlinked;
+use crate::ids::Ids;
+use crate::{axioms, bodies, config, proved};
 use hosted::{Boundary, Image};
 use layout::{ItemMap, Types};
 use object::{Definition, Object, Rope};
 use pool::Pool;
 use prover::ConditionalVerdict;
-
-#[never_panics]
-#[unconfined]
-pub fn write_executable(
-    arguments: &Arguments<'_>,
-    verdict: &ConditionalVerdict,
-    ids: Ids,
-    logic_axioms: &[String],
-    pool: &Pool,
-) -> Result<(), String> {
-    axioms::check(&arguments.axioms, verdict.imports())?;
-    let bytes = executable(arguments, verdict, pool)?;
-    ids.with_own()?;
-
-    // No executable is left without its list.
-    let list = axioms::list(verdict.imports(), logic_axioms);
-    disk::note(list.trim_end())?;
-    disk::write(&disk::axioms_beside(arguments.output), list.as_bytes())?;
-    if let Err(message) = disk::write_executable(arguments.output, &bytes) {
-        disk::remove_old(&disk::axioms_beside(arguments.output))?;
-        return Err(message);
-    }
-    Ok(())
 }
-
-#[never_panics]
-#[unconfined]
-fn executable(
-    arguments: &Arguments<'_>,
-    verdict: &ConditionalVerdict,
-    pool: &Pool,
-) -> Result<Rope, String> {
-    let Some(path) = arguments.image else {
-        return Err(String::from("error: expected an `--image`"));
-    };
-    let mut image = Image::new(disk::read(path)?).map_err(|error| image_error(path, &error))?;
-
-    // No type is aligned to more than a page, so the stubs don't depend on the program's code.
-    let symbols = verdict.imports().iter().map(|it| it.symbol().clone());
-    let stubs = image
-        .stubs(&Boundary::importing(symbols.collect(), verdict.main()), &[])
-        .map_err(|error| image_error(path, &error))?;
-
-    let program = compile(arguments, verdict, &stubs, pool)?
-        .link_hosted(
-            verdict.limits(),
-            arguments.runtime(),
-            arguments.foreign_stack,
-            pool,
-        )
-        .map_err(|error| link_error(arguments, &error))?;
-    image
-        .join(program)
-        .map_err(|error| image_error(path, &error))
 }
-
-#[never_panics]
-#[unconfined]
-fn compile(
-    arguments: &Arguments<'_>,
-    verdict: &ConditionalVerdict,
-    stubs: &Object,
-    pool: &Pool,
-) -> Result<Unlinked, String> {
-    let mut foreign = adapters_of(verdict)?;
-    'stubs: for batch in stubs.batches() {
-        foreign.append(&mut batch.definitions().to_vec());
-    }
-
-    let hints = bodies::read_all(&arguments.bodies, verdict.limits())?;
-    let program = Program {
-        crates: verdict.crates(),
-        hints: &hints,
-        assembly: &foreign,
-        main: verdict.main(),
-        limits: verdict.limits(),
-        runtime: arguments.runtime(),
-    };
-    let config = config::of(arguments).keeping_atomics();
-    Ok(proved::build(arguments, program, config, pool)?.unlinked)
 }
-
-#[never_panics]
-fn adapters_of(verdict: &ConditionalVerdict) -> Result<Vec<Definition>, String> {
-    let mut items = ItemMap::new(verdict.limits());
-    'crates: for unit in verdict.crates() {
-        'declarations: for it in unit.declarations() {
-            items.insert(it.id(), &it.item().get());
-        }
-    }
-
-    let (mut types, mut all) = (Types::new(&items), Vec::new());
-    'imports: for import in verdict.imports() {
-        match adapters::define(&mut types, import.crossing()) {
-            Ok(adapter) => all.push(adapter),
-            Err(error) => return Err(format!("error: {}", messages::adapter_error(&error))),
-        }
-    }
-    Ok(all)
 }

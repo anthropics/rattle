@@ -1,8 +1,33 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
+
+
+
+
+
+
+        coded
+        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {d : IsDedekindDomain R} {K : Type κ}
+        {v : HeightOneSpectrum R}
+        → Coded (HeightOneSpectrum.AdicCompletion ⦃ddR = d⦄ K ⦃frRK = f⦄ v)
+        ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ {f : IsFractionRing R K}
+      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
+      {s : ℝ} {p : ℝ≥0∞} {h : Fact (𝟙 ≤ᵖ p)}
+      → Coded (BesselPotentialSpace E F ⦃fdE = d⦄ ⦃borelE = b⦄ ⦃cplF = c⦄ s p ⦃hp = h⦄)
+      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ {d : FiniteDimensional ℝ E}
+      ⦃msE : MeasurableSpace E⦄ {b : BorelSpace E} {c : CompleteSpace F} ⦃nF : NormedSpace ℂ F⦄
+    coded' {d} {f} = HeightOneSpectrum.AdicCompletion.coded ⦃ddR = d⦄ ⦃frRK = f⦄
+    instance abbrev pub coded' {ℓ κ} :
+    pub from mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.AdicCompletion use
+  coded' {d} {b} {c} {h} = BesselPotentialSpace.coded ⦃fdE = d⦄ ⦃borelE = b⦄ ⦃cplF = c⦄ ⦃hp = h⦄
+  instance abbrev pub coded' {ℓ κ} :
+  pub from mathlib.Analysis.FunctionalSpaces.BesselPotentialSpace.BesselPotentialSpace use coded
+  pub from mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum use AdicCompletion
+  pub mod AdicCompletion where
+  pub mod AdicCompletion where
 -- `Coded` for the `all_` sets; `Coded.antt` says why.
+-- Copyright 2026 Anthropic PBC
+-- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+-- SPDX-License-Identifier: Apache-2.0
 from mathlib.Algebra.Algebra.Defs use Algebra
 from mathlib.Algebra.Field.Defs use Field
 from mathlib.Algebra.Ring.Defs use CommRing
@@ -23,34 +48,9 @@ from mathlib.RingTheory.DedekindDomain.Basic use IsDedekindDomain
 from mathlib.RingTheory.DedekindDomain.Ideal.Lemmas use HeightOneSpectrum
 from mathlib.RingTheory.Localization.FractionRing use IsFractionRing
 from mathlib.Topology.UniformSpace.Cauchy use CompleteSpace
-pub mod BesselPotentialSpace where
-  pub from mathlib.Analysis.FunctionalSpaces.BesselPotentialSpace.BesselPotentialSpace use coded
-
-pub mod HeightOneSpectrum where
-  pub from mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum use AdicCompletion
-
-  pub mod AdicCompletion where
-    pub from mathlib.RingTheory.DedekindDomain.AdicValuation.HeightOneSpectrum.AdicCompletion use
-        coded
-
-pub mod BesselPotentialSpace where
-  instance abbrev pub coded' {ℓ κ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ {F : Type κ} ⦃cF : Coded F⦄ ⦃gE : NormedAddCommGroup E⦄
-      ⦃gF : NormedAddCommGroup F⦄ ⦃ipE : InnerProductSpace ℝ E⦄ {d : FiniteDimensional ℝ E}
-      ⦃msE : MeasurableSpace E⦄ {b : BorelSpace E} {c : CompleteSpace F} ⦃nF : NormedSpace ℂ F⦄
-      {s : ℝ} {p : ℝ≥0∞} {h : Fact (𝟙 ≤ᵖ p)}
-      → Coded (BesselPotentialSpace E F ⦃fdE = d⦄ ⦃borelE = b⦄ ⦃cplF = c⦄ s p ⦃hp = h⦄)
-  coded' {d} {b} {c} {h} = BesselPotentialSpace.coded ⦃fdE = d⦄ ⦃borelE = b⦄ ⦃cplF = c⦄ ⦃hp = h⦄
-
 pub from BesselPotentialSpace use coded' as BesselPotentialSpace-coded'
-
-pub mod HeightOneSpectrum where
-  pub mod AdicCompletion where
-    instance abbrev pub coded' {ℓ κ} :
-        {R : Type ℓ} ⦃cR : Coded R⦄ ⦃rR : CommRing R⦄ {d : IsDedekindDomain R} {K : Type κ}
-        ⦃cK : Coded K⦄ ⦃fK : Field K⦄ ⦃algRK : Algebra R K⦄ {f : IsFractionRing R K}
-        {v : HeightOneSpectrum R}
-        → Coded (HeightOneSpectrum.AdicCompletion ⦃ddR = d⦄ K ⦃frRK = f⦄ v)
-    coded' {d} {f} = HeightOneSpectrum.AdicCompletion.coded ⦃ddR = d⦄ ⦃frRK = f⦄
-
 pub from HeightOneSpectrum.AdicCompletion use coded' as HeightOneSpectrum-AdicCompletion-coded'
+pub mod BesselPotentialSpace where
+pub mod BesselPotentialSpace where
+pub mod HeightOneSpectrum where
+pub mod HeightOneSpectrum where

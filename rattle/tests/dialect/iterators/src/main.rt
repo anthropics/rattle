@@ -1,159 +1,159 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Loops and iterators, with no proof written. The status is that of the first check to fail.
 
-#![dialect(Rust)]
 
-use core::iter::Peekable;
-use core::slice;
 
-/// The items, read as a decimal number.
-fn number<I: IntoIterator<Item = u32>>(digits: I) -> u32 {
-    let mut value = 0;
-    for digit in digits {
-        value = value * 10 + digit;
-    }
-    value
-}
 
-fn counted_loops() -> bool {
-    let mut pairs = 0;
-    'rows: for row in 0..4u8 {
-        for column in row..255 {
-            if column == 4 {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
                 continue 'rows;
-            }
+            *cell += 2 * index as u32;
+            if column == 4 {
+            length += 1;
             pairs += 1;
-        }
-    }
-
-    // Neither the variable nor the bound is the loop's own state.
-    let (mut end, mut steps) = (3, 0);
-    for mut index in 0..end {
-        index += 10;
-        end += index;
-        steps += 1;
-    }
-    pairs == 10 && steps == 3 && end == 36
-}
-
-fn ranges() -> bool {
-    number((1..=4).rev()) == 4321
-        && number((1..).step_by(3).take(3)) == 147
-        && number((0..8).step_by(3).rev()) == 630
-        && (254..=255u8).count() == 2
+            self.items.next();
+            }
         && (-1..=1).sum::<i32>() == 0
-}
-
-fn characters_skip_surrogates() -> bool {
-    ('\u{d7ff}'..='\u{e000}').count() == 2
-}
-
-fn adapters(digits: &[u32]) -> bool {
-    let mut calls = 0;
-    let doubled = number(digits.iter().filter(|&&digit| digit < 4).map(|digit| {
-        calls += 1;
-        digit * 2
-    }));
-
-    let weighted =
-        digits.iter().enumerate().skip(1).rev().map(|(index, digit)| index as u32 * digit);
-    let rises = digits.windows(2).filter(|pair| pair[0] < pair[1]).count();
-    let sums = digits.iter().zip(1..3u32).rev().map(|(left, right)| left + right);
-
-    (doubled, calls) == (622, 3)
+        && (0..4).max_by_key(|&index| digits[index] % 2) == Some(3)
+        && (0..4).min_by_key(|&index| digits[index]) == Some(1)
+        && (254..=255u8).count() == 2
+        && digits.iter().copied().max() == Some(4)
+        && digits.iter().position(|&digit| digit == 4) == Some(2)
+        && number((0..8).step_by(3).rev()) == 630
+        && number((1..).step_by(3).take(3)) == 147
+        && number(sums.chain([9])) == 349
         && number(weighted) == 381
         && rises == 1
-        && number(sums.chain([9])) == 349
-}
-
-fn consumers(digits: &[u32]) -> bool {
-    digits.iter().sum::<u32>() == 9
-        && digits.iter().position(|&digit| digit == 4) == Some(2)
-        && digits.iter().copied().max() == Some(4)
-        && (0..4).min_by_key(|&index| digits[index]) == Some(1)
-        && (0..4).max_by_key(|&index| digits[index] % 2) == Some(3)
-}
-
-fn first_even(items: &mut [u32]) -> Option<&mut u32> {
-    items.iter_mut().find(|item| **item % 2 == 0)
-}
-
-fn mutation() -> bool {
-    let mut grid = [[1, 2], [3, 4]];
-    for row in &mut grid {
-        for (index, cell) in row.iter_mut().enumerate() {
-            *cell += 2 * index as u32;
-        }
-    }
-    if let Some(cell) = first_even(&mut grid[0]) {
-        *cell = 9;
-    }
-
-    // This loan ends at its last use, and not where the iterator is dropped.
-    let mut cells = grid[1].iter_mut();
-    if let Some(cell) = cells.next_back() {
         *cell += 1;
-    }
-    number(grid.into_iter().flatten()) == 1937
-}
-
-struct Counted<'a>(&'a mut u32);
-
-impl Drop for Counted<'_> {
-    fn drop(&mut self) {
+        *cell = 9;
         *self.0 += 1;
-    }
-}
-
-fn early_exit_drops_the_rest() -> bool {
-    let (mut first, mut second) = (0, 0);
-    for _item in [Counted(&mut first), Counted(&mut second)] {
+        adapters(&digits),
         break;
-    }
-    first == 1 && second == 1
-}
-
-/// The length of each run of equal items.
-struct Runs<'a> {
-    items: Peekable<slice::Iter<'a, u32>>,
-}
-
-impl Iterator for Runs<'_> {
-    type Item = u32;
-
-    fn next(&mut self) -> Option<u32> {
+        calls += 1;
+        characters_skip_surrogates(),
+        consumers(&digits),
+        counted_loops(),
+        digit * 2
+        digits.iter().enumerate().skip(1).rev().map(|(index, digit)| index as u32 * digit);
+        early_exit_drops_the_rest(),
+        end += index;
+        for (index, cell) in row.iter_mut().enumerate() {
+        for column in row..255 {
+        index += 10;
         let first = self.items.next()?;
         let mut length = 1;
-        while self.items.peek() == Some(&first) {
-            self.items.next();
-            length += 1;
-        }
-        Some(length)
-    }
-}
-
-fn own_iterator() -> bool {
-    let items = [7, 7, 1, 2, 2, 2];
-    number(Runs { items: items.iter().peekable() }.map(|length| length + 1)) == 324
-}
-
-fn main() -> u8 {
-    let digits = [3, 1, 4, 1];
-    let checks = [
-        counted_loops(),
-        ranges(),
-        characters_skip_surrogates(),
-        adapters(&digits),
-        consumers(&digits),
         mutation(),
-        early_exit_drops_the_rest(),
-        own_iterator(),
-    ];
-
-    match checks.iter().position(|&passes| !passes) {
-        Some(index) => index as u8 + 1,
         None => 0,
+        own_iterator(),
+        ranges(),
+        Some(index) => index as u8 + 1,
+        Some(length)
+        steps += 1;
+        value = value * 10 + digit;
+        while self.items.peek() == Some(&first) {
+        }
+        }
+        }
+    'rows: for row in 0..4u8 {
+    ('\u{d7ff}'..='\u{e000}').count() == 2
+    (doubled, calls) == (622, 3)
+    // Neither the variable nor the bound is the loop's own state.
+    // This loan ends at its last use, and not where the iterator is dropped.
+    ];
+    digits.iter().sum::<u32>() == 9
+    first == 1 && second == 1
+    fn drop(&mut self) {
+    fn next(&mut self) -> Option<u32> {
+    for _item in [Counted(&mut first), Counted(&mut second)] {
+    for digit in digits {
+    for mut index in 0..end {
+    for row in &mut grid {
+    if let Some(cell) = cells.next_back() {
+    if let Some(cell) = first_even(&mut grid[0]) {
+    items.iter_mut().find(|item| **item % 2 == 0)
+    items: Peekable<slice::Iter<'a, u32>>,
+    let (mut end, mut steps) = (3, 0);
+    let (mut first, mut second) = (0, 0);
+    let checks = [
+    let digits = [3, 1, 4, 1];
+    let doubled = number(digits.iter().filter(|&&digit| digit < 4).map(|digit| {
+    let items = [7, 7, 1, 2, 2, 2];
+    let mut calls = 0;
+    let mut cells = grid[1].iter_mut();
+    let mut grid = [[1, 2], [3, 4]];
+    let mut pairs = 0;
+    let mut value = 0;
+    let rises = digits.windows(2).filter(|pair| pair[0] < pair[1]).count();
+    let sums = digits.iter().zip(1..3u32).rev().map(|(left, right)| left + right);
+    let weighted =
+    match checks.iter().position(|&passes| !passes) {
+    number((1..=4).rev()) == 4321
+    number(grid.into_iter().flatten()) == 1937
+    number(Runs { items: items.iter().peekable() }.map(|length| length + 1)) == 324
+    pairs == 10 && steps == 3 && end == 36
+    type Item = u32;
+    value
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }));
+#![dialect(Rust)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Loops and iterators, with no proof written. The status is that of the first check to fail.
+/// The items, read as a decimal number.
+/// The length of each run of equal items.
+fn adapters(digits: &[u32]) -> bool {
+fn characters_skip_surrogates() -> bool {
+fn consumers(digits: &[u32]) -> bool {
+fn counted_loops() -> bool {
+fn early_exit_drops_the_rest() -> bool {
+fn first_even(items: &mut [u32]) -> Option<&mut u32> {
+fn main() -> u8 {
+fn mutation() -> bool {
+fn number<I: IntoIterator<Item = u32>>(digits: I) -> u32 {
+fn own_iterator() -> bool {
+fn ranges() -> bool {
+impl Drop for Counted<'_> {
+impl Iterator for Runs<'_> {
+struct Counted<'a>(&'a mut u32);
+struct Runs<'a> {
+use core::iter::Peekable;
+use core::slice;
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

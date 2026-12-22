@@ -1,7 +1,25 @@
+
+
+
+
+
+
+        is_lock (lock_at (level_of m) β (lock_of c p) names) (guarded T β δ (value_of c p));
+    lent = λ β m p. fsome (ℕ × LockNames × IsPlace c p) λ (δ, names, _).
+    owned = λ m v. fsome Model λ x. fown T x (value_in v) ⋆ at_rest (level_of m) (lock_in v);
+    pinned = none;
+  abbrev pub definition_by {𝓁} : (level_of : Model → Option ℕ) → Concrete → Name {𝓁} → Definition {𝓁}
+  abbrev pub lock_of : (mutex : Concrete) → Pointer → Pointer
+  abbrev pub value_of : (mutex : Concrete) → Pointer → Pointer
+  definition_by level_of c T = record {
+  lock_of c = field_pointer c 0 0
+  value_of c = field_pointer c 0 1
+  }
+-- A lock and the value that it guards, each in a cell.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A lock and the value that it guards, each in a cell.
+abbrev pub lock_at : (level : Option ℕ) → Lifetime → Pointer → LockNames → Lock
+abbrev pub lock_in : (mutex : Value) → Value
 from Prim.Native.Nat use ℕ
 from Rattle.core.specs.Threads.Guarded use guarded, value_in
 from Rattle.os.specs.Lock.Whole use Lock, LockNames, at_rest, is_lock
@@ -14,24 +32,6 @@ from RattleOwnership.Model use Model
 from RattleOwnership.Name use Name
 from RattleOwnership.Values use IsPlace, field_pointer, first_value, values_in
 from std.Option use Option, none
-
-abbrev pub lock_in : (mutex : Value) → Value
-lock_in v = first_value (values_in (first_value (values_in v)))
-
-abbrev pub lock_at : (level : Option ℕ) → Lifetime → Pointer → LockNames → Lock
 lock_at level β p names = record { pointer = p; level = level; lifetime = β; names = names }
-
+lock_in v = first_value (values_in (first_value (values_in v)))
 mod _ ⦃D : Declarations⦄ where
-  abbrev pub lock_of : (mutex : Concrete) → Pointer → Pointer
-  lock_of c = field_pointer c 0 0
-
-  abbrev pub value_of : (mutex : Concrete) → Pointer → Pointer
-  value_of c = field_pointer c 0 1
-
-  abbrev pub definition_by {𝓁} : (level_of : Model → Option ℕ) → Concrete → Name {𝓁} → Definition {𝓁}
-  definition_by level_of c T = record {
-    owned = λ m v. fsome Model λ x. fown T x (value_in v) ⋆ at_rest (level_of m) (lock_in v);
-    lent = λ β m p. fsome (ℕ × LockNames × IsPlace c p) λ (δ, names, _).
-        is_lock (lock_at (level_of m) β (lock_of c p) names) (guarded T β δ (value_of c p));
-    pinned = none;
-  }

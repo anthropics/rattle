@@ -1,17 +1,17 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Any {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.syntax.crate.given {𝓁} as goal
 
-abbrev pub view-any-impl-AnyNode-a-descendants : goal.view-any-impl-AnyNode-a-descendants-given {0}
-view-any-impl-AnyNode-a-descendants = record {
-  loop-pending = λ now.
-      loops.Ranged now.for-counter-initial
         (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
         λ pending-at. Unit;
+      loops.Ranged now.for-counter-initial
   loop-index = λ now. now.index-iterator.end ≤ now.index-iterator-initial.end;
+  loop-pending = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub view-any-impl-AnyNode-a-descendants : goal.view-any-impl-AnyNode-a-descendants-given {0}
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use ThisTarget
+mod Any {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.syntax.crate.given {𝓁} as goal
+view-any-impl-AnyNode-a-descendants = record {
 }

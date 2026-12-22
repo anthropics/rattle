@@ -1,13 +1,13 @@
--- expect: accept
+
+
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Module HeaderPassedTo: brings in the rows that HeaderPasses passes on. It uses `py` nowhere: with the field gone from Base's `Point`,
--- HeaderPasses stops, and so does this module. It writes `◌⊛◌` infix, by the fixity in HeaderPasses's table: when HeaderOps changes that,
+-- expect: accept
 -- HeaderPasses must be read again, though it has no declaration that read anything of the field.
-from incr.HeaderPasses use ℕ, one, ◌+◌, py, Acts, ◌⊛◌
-
-abbrev takesIt : ℕ
-takesIt = one
-
+-- HeaderPasses stops, and so does this module. It writes `◌⊛◌` infix, by the fixity in HeaderPasses's table: when HeaderOps changes that,
+-- Module HeaderPassedTo: brings in the rows that HeaderPasses passes on. It uses `py` nowhere: with the field gone from Base's `Point`,
+-- SPDX-License-Identifier: Apache-2.0
 abbrev infixed : Acts → ℕ
+abbrev takesIt : ℕ
+from incr.HeaderPasses use ℕ, one, ◌+◌, py, Acts, ◌⊛◌
 infixed a = a ⊛ one + one
+takesIt = one

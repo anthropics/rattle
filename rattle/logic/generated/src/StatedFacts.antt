@@ -1,9 +1,54 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+      (ϝ : Lifetime)
+      → Every (HasFacts ϝ) it.parameters
+      → Every (λ (κ : Lifetime). ϝ ⊑ κ) it.lifetimes
+      → HasFacts ϝ it.whole
+      → it.kept_again ≡ it.kept
+      → ϝ ⊑ meet_of it.bounded
+    pub owned : OwnedIn ϝ it.source.name (of_decoded it.source.Value it.source.decode it.Holds)
+    pub shared : SharedIn ϝ it.source.name (of_decoded it.source.Value it.source.decode it.Holds)
+  -- An owner and a `&` each have the fact, for as long as ϝ is alive.
+  -- How long each type lasts that an `unsafe trait` bounds.
+  -- The names that keep those bounds' members, and what keeping the members again gives.
+  abbrev pub IsShown : FactsCase → Type (𝓁 + 1)
+  Holds = λ ⦃R⦄ ⦃S⦄ _. (B : HasBuiltins) → each S.declarations (IsShown ⦃B = B⦄);
+  IsShown it =
+  pub bounded : List Lifetime
+  pub Holds : FactsOf source.Value
+  pub kept : List Name
+  pub kept_again : List Name
+  pub lifetimes : List Lifetime
+  pub parameters : List WithFacts
+  pub record HasFacts (ϝ : Lifetime) (it : WithFacts) : Type (𝓁 + 1) where
+  pub source : SourceType
+  pub whole : WithFacts
 -- A type may state a plain fact of its values, given its parameters' facts. Its crate proves this law once.
-
-mod StatedFacts {𝓁} where
+-- Copyright 2026 Anthropic PBC
+-- It says that something holds of each case.
+-- SPDX-License-Identifier: Apache-2.0
+-- The type at some arguments.
+-- Unlike `meet`, it computes.
+abbrev pub facts_law : FactsLaw → Law
+abbrev pub facts_use : (id : ℕ) → FactsLaw → Use
+abbrev pub FactsLaw : Type (𝓁 + 2)
+abbrev pub FactsOf : Type 0 → Type 1
+abbrev pub meet_of : List Lifetime → Lifetime
+abbrev pub of_decoded : (A : Type 0) → (Ends → Model → A) → FactsOf A → TypeFacts
+facts_law each = record {
+facts_use id each = a_law id (facts_law each)
+FactsLaw = Declarations → (FactsCase → Type (𝓁 + 1)) → Type (𝓁 + 1)
+FactsOf A = A → Type 0
 from Prim.Native.Nat use ℕ
 from RattleAssertions.Assertion {𝓁} use Resources
 from RattleDescriptions.Crate {𝓁} use Every
@@ -20,56 +65,11 @@ from RattleOwnership.Source {𝓁} use SourceType
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use Lift
 from std.Path use ◌≡◌
-
-abbrev pub FactsOf : Type 0 → Type 1
-FactsOf A = A → Type 0
-
-abbrev pub of_decoded : (A : Type 0) → (Ends → Model → A) → FactsOf A → TypeFacts
-of_decoded _ decode Holds m π = Lift {0, 𝓁} (Holds (decode π m))
-
-pub record WithFacts : Type (𝓁 + 1) where
-  pub source : SourceType
-  pub Holds : FactsOf source.Value
-
--- The type at some arguments.
-pub record FactsCase : Type (𝓁 + 1) where
-  pub whole : WithFacts
-  pub parameters : List WithFacts
-  pub lifetimes : List Lifetime
-  -- How long each type lasts that an `unsafe trait` bounds.
-  pub bounded : List Lifetime
-  -- The names that keep those bounds' members, and what keeping the members again gives.
-  pub kept : List Name
-  pub kept_again : List Name
-
--- Unlike `meet`, it computes.
-abbrev pub meet_of : List Lifetime → Lifetime
-meet_of [] = []
 meet_of (first ∷ rest) = first ++ meet_of rest
-
--- It says that something holds of each case.
-abbrev pub FactsLaw : Type (𝓁 + 2)
-FactsLaw = Declarations → (FactsCase → Type (𝓁 + 1)) → Type (𝓁 + 1)
-
+meet_of [] = []
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  -- An owner and a `&` each have the fact, for as long as ϝ is alive.
-  pub record HasFacts (ϝ : Lifetime) (it : WithFacts) : Type (𝓁 + 1) where
-    pub owned : OwnedIn ϝ it.source.name (of_decoded it.source.Value it.source.decode it.Holds)
-    pub shared : SharedIn ϝ it.source.name (of_decoded it.source.Value it.source.decode it.Holds)
-
-  abbrev pub IsShown : FactsCase → Type (𝓁 + 1)
-  IsShown it =
-      (ϝ : Lifetime)
-      → Every (λ (κ : Lifetime). ϝ ⊑ κ) it.lifetimes
-      → ϝ ⊑ meet_of it.bounded
-      → it.kept_again ≡ it.kept
-      → Every (HasFacts ϝ) it.parameters
-      → HasFacts ϝ it.whole
-
-abbrev pub facts_law : FactsLaw → Law
-facts_law each = record {
-  Holds = λ ⦃R⦄ ⦃S⦄ _. (B : HasBuiltins) → each S.declarations (IsShown ⦃B = B⦄);
+mod StatedFacts {𝓁} where
+of_decoded _ decode Holds m π = Lift {0, 𝓁} (Holds (decode π m))
+pub record FactsCase : Type (𝓁 + 1) where
+pub record WithFacts : Type (𝓁 + 1) where
 }
-
-abbrev pub facts_use : (id : ℕ) → FactsLaw → Use
-facts_use id each = a_law id (facts_law each)

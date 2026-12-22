@@ -1,8 +1,121 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+            regroups line ≡ true
+            → can_operate own operator x y ≡ true
+            → operate own operator x y ≡ on_lane line own.width x y)
+          (λ it. IfSome it λ line.
+          found (agrees x y operator own.width own.signed a b) can
+          ≡ on_lane by own.width start (up_to (on_lane by own.width) done lanes)
+        (sym (mod-eq_of_lt (omega only (a, bit_and-le_left x y))))
+        let before = so_far done (omega only h) in
+        let begun : start < 2 ^ bits (width own.width) = rw (bits_of_bytes own.width) first in
+        let laws = (lines_regroup by own.width can).1 in
+        let sum = up_to_fits _ _ laws done lanes λ i later. fits i (omega only (h, later)) in
+        step _ _ (rw before (laws.fits _ _ begun sum)) (fits _ h) (each (suc done) h)
+        subst
+        × Agrees (BinaryOp.Add Mode.Wrapping) w signed x y
+        × Agrees (BinaryOp.Mul Mode.Wrapping) w signed x y
+        → can_operate own operator x y ≡ true
+        → done < suc last
+        → folded φ (Scalar.Int own) operator start lanes (suc done)
+        → operate own operator x y ≡ on_lane by own.width x y
+        → x < 2 ^ bits (width own.width)
+        → y < 2 ^ bits (width own.width)
+        ∙ ap (λ n. on_lane by own.width n (lanes (suc done))) before
+        ∙ laws.groups _ _ _ begun sum (fits _ h)
+      (products w signed (uncut w x a) (uncut w y b)).1
+      rw ((uncut w x a).0, (uncut w y b).0)
+      rw ((uncut w x a).0, (uncut w y b).0) (sym (mod-eq_of_lt (bit_or-lt-two-pow _ x y a b)))
+      rw ((uncut w x a).0, (uncut w y b).0) (sym (mod-eq_of_lt (bit_xor-lt-two-pow _ x y a b)))
+      rw (a.0, b.0, a.1, b.1) (λ _ can. grind_qf only can, λ _ _. omega only)
+      → (truncate (size (size_for w)) x ≡ x) × (truncate w64 x ≡ x)
+      → (truncate (size (size_for w)) y ≡ y) × (truncate w64 y ≡ y)
+      → Agrees (BinaryOp.Add Mode.Strict) w signed x y
+      → Agrees (BinaryOp.Min mode) w signed x y × Agrees (BinaryOp.Max mode) w signed x y
+      → Agrees (BinaryOp.Mul Mode.Strict) w signed x y
+      → Agrees operator w signed x y
+      → x < 2 ^ bits (width w)
+      → x < 2 ^ bits (width w)
+      → x < 2 ^ bits (width w)
+      → y < 2 ^ bits (width w)
+      → y < 2 ^ bits (width w)
+      → y < 2 ^ bits (width w)
+      ≡ folded φ (Scalar.Int own) operator start lanes count
+    (φ : Floats) (operator : BinaryOp) (own : Int) (by : LaneOp) (start count : ℕ) (lanes : Bits)
+    fits : (i : ℕ) → i < suc last → lanes i < 2 ^ bits (width own.width)
+    fits i h = rw (bits_of_bytes own.width) (small i h)
+    let less : suc last - 1 ≡ last = omega only in rw less (sym (so_far last (omega only)))
+    regroups by ≡ true
+    so_far (suc done) h =
+    so_far : (done : ℕ)
+    so_far zero h = step _ _ (rw (bits_of_bytes own.width) first) (fits 0 h) (each 0 h)
+    step : (x y : ℕ)
+    step x y a b =
+    → ((i : ℕ) → i < count → lanes i < 256 ^ bytes_in own.width)
+    → (direct operator own ≡ Some by) × (regroups by ≡ true)
+    → (truncate (size (size_for w)) x ≡ x) × (truncate w64 x ≡ x)
+    → 0 < count
+    → can_operate (int w signed) operator x y ≡ true
+    → CanFold φ (Scalar.Int own) operator start lanes count
+    → on_lane by own.width start (total by own.width count lanes)
+    → operate (int w signed) operator x y ≡ on_lane by w x y
+    → start < 256 ^ bytes_in own.width
+    → x < 2 ^ bits (width w)
+  agrees (BinaryOp.Add _) _ _ _ _ = λ never. absurd (cc only never)
+  agrees (BinaryOp.Add Mode.AnyNan) _ _ _ _ = tt
+  agrees (BinaryOp.Add Mode.Strict) w signed a b = (sums w signed a b).0
+  agrees (BinaryOp.Add Mode.Wrapping) w signed a b = (sums w signed a b).1
+  agrees (BinaryOp.Max mode) w signed a b = (extremes w signed mode a b).1
+  agrees (BinaryOp.Min mode) w signed a b = (extremes w signed mode a b).0
+  agrees (BinaryOp.Mul _) _ _ _ _ = tt
+  agrees (BinaryOp.Mul Mode.Strict) w signed a b = (products w signed (uncut w x a) (uncut w y b)).0
+  agrees (BinaryOp.Mul Mode.Wrapping) w signed a b =
+  agrees (BinaryOp.Sub _) _ _ _ _ = λ never. absurd (cc only never)
+  agrees (BinaryOp.Sub Mode.AnyNan) _ _ _ _ = tt
+  agrees : (operator : BinaryOp) (w : Width) (signed : Bool)
+  agrees _ _ _ _ _ = tt
+  agrees BinaryOp.BitAnd w _ a b = λ _ _.
+  agrees BinaryOp.BitOr w _ a b = λ _ _.
+  agrees BinaryOp.BitXor w _ a b = λ _ _.
+  extremes : (w : Width) (signed : Bool) (mode : Mode)
+  extremes _ false _ a b = (λ _ _. grind_qf only (a, b), λ _ _. grind_qf only (a, b))
+  extremes _ true _ a b = (λ _ _. grind_qf only (a, b), λ _ _. grind_qf only (a, b))
+  extremes Width.W8 false _ a b = (λ _ _. grind_qf only (a, b), λ _ _. grind_qf only (a, b))
+  extremes Width.W8 true _ a b = (λ _ _. grind_qf only (a, b), λ _ _. grind_qf only (a, b))
+  products : (w : Width) (signed : Bool)
+  products _ false a b = rw (a.0, b.0, a.1, b.1) (λ _ can. grind_qf only can, λ _ _. omega only)
+  products _ true a b = rw (a.0, b.0) (λ _ _. omega only, λ _ _. omega only)
+  products Width.W64 false a b = rw (a.0, b.0) (λ _ _. omega only, λ _ _. omega only)
+  products Width.W8 false a b =
+  products Width.W8 true a b = rw (a.0, b.0) (λ _ _. omega only, λ _ _. omega only)
+  sums : (w : Width) (signed : Bool)
+  sums _ false a b = (λ _ can. grind_qf only (a, b, can), λ _ _. omega only (a, b))
+  sums _ true a b = (λ _ _. omega only (a, b), λ _ _. omega only (a, b))
+  sums Width.W8 false a b = (λ _ can. grind_qf only (a, b, can), λ _ _. omega only (a, b))
+  sums Width.W8 true a b = (λ _ _. omega only (a, b), λ _ _. omega only (a, b))
+  unfolding bin compare
+  where
+-- A fold, one lane after another, is the total that lines on words give.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A fold, one lane after another, is the total that lines on words give.
-
+abbrev Agrees : BinaryOp → Width → Bool → (x y : ℕ) → Type 0
+abbrev int : Width → Bool → Int
+Agrees operator w signed x y = IfSome (direct operator (int w signed)) λ by.
+folds_in_any_order _ _ _ _ _ zero _ _ never _ _ _ = absurd (omega only never)
+folds_in_any_order φ operator own by start (suc last) lanes (found, can) _ first small each =
+from native.Bits use bit_and-le_left, bit_or-lt-two-pow, bit_xor-lt-two-pow
+from native.Nat use mod-eq_of_lt
 from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌, ◌^◌
 from Rattle.machine.specs.Sizes use size, width
 from Rattle.machine.types use Width
@@ -22,125 +135,12 @@ from Rattle.wide_run.specs.Run use Floats
 from RattleLemmas.Options use IfSome
 from RattleLemmas.Widths use bits, w64
 from RattleLemmas.Words use truncate
-from native.Bits use bit_and-le_left, bit_or-lt-two-pow, bit_xor-lt-two-pow
-from native.Nat use mod-eq_of_lt
 from std.Bool use Bool, false, true
 from std.Option use some as Some
 from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
-
-abbrev int : Width → Bool → Int
 int w signed = record { width = w; signed = signed }
-
-uncut : (w : Width) (x : ℕ)
-    → x < 2 ^ bits (width w)
-    → (truncate (size (size_for w)) x ≡ x) × (truncate w64 x ≡ x)
-uncut Width.W8 _ small = omega only small
-uncut _ _ small = omega only small
-
-abbrev Agrees : BinaryOp → Width → Bool → (x y : ℕ) → Type 0
-Agrees operator w signed x y = IfSome (direct operator (int w signed)) λ by.
-    regroups by ≡ true
-    → can_operate (int w signed) operator x y ≡ true
-    → operate (int w signed) operator x y ≡ on_lane by w x y
-
 mod _ (x y : ℕ) where
-  unfolding bin compare
-
-  sums : (w : Width) (signed : Bool)
-      → x < 2 ^ bits (width w)
-      → y < 2 ^ bits (width w)
-      → Agrees (BinaryOp.Add Mode.Strict) w signed x y
-        × Agrees (BinaryOp.Add Mode.Wrapping) w signed x y
-  sums Width.W8 true a b = (λ _ _. omega only (a, b), λ _ _. omega only (a, b))
-  sums Width.W8 false a b = (λ _ can. grind_qf only (a, b, can), λ _ _. omega only (a, b))
-  sums _ true a b = (λ _ _. omega only (a, b), λ _ _. omega only (a, b))
-  sums _ false a b = (λ _ can. grind_qf only (a, b, can), λ _ _. omega only (a, b))
-
-  products : (w : Width) (signed : Bool)
-      → (truncate (size (size_for w)) x ≡ x) × (truncate w64 x ≡ x)
-      → (truncate (size (size_for w)) y ≡ y) × (truncate w64 y ≡ y)
-      → Agrees (BinaryOp.Mul Mode.Strict) w signed x y
-        × Agrees (BinaryOp.Mul Mode.Wrapping) w signed x y
-  products Width.W8 true a b = rw (a.0, b.0) (λ _ _. omega only, λ _ _. omega only)
-  products Width.W8 false a b =
-      rw (a.0, b.0, a.1, b.1) (λ _ can. grind_qf only can, λ _ _. omega only)
-  products Width.W64 false a b = rw (a.0, b.0) (λ _ _. omega only, λ _ _. omega only)
-  products _ true a b = rw (a.0, b.0) (λ _ _. omega only, λ _ _. omega only)
-  products _ false a b = rw (a.0, b.0, a.1, b.1) (λ _ can. grind_qf only can, λ _ _. omega only)
-
-  extremes : (w : Width) (signed : Bool) (mode : Mode)
-      → x < 2 ^ bits (width w)
-      → y < 2 ^ bits (width w)
-      → Agrees (BinaryOp.Min mode) w signed x y × Agrees (BinaryOp.Max mode) w signed x y
-  extremes Width.W8 true _ a b = (λ _ _. grind_qf only (a, b), λ _ _. grind_qf only (a, b))
-  extremes Width.W8 false _ a b = (λ _ _. grind_qf only (a, b), λ _ _. grind_qf only (a, b))
-  extremes _ true _ a b = (λ _ _. grind_qf only (a, b), λ _ _. grind_qf only (a, b))
-  extremes _ false _ a b = (λ _ _. grind_qf only (a, b), λ _ _. grind_qf only (a, b))
-
-  agrees : (operator : BinaryOp) (w : Width) (signed : Bool)
-      → x < 2 ^ bits (width w)
-      → y < 2 ^ bits (width w)
-      → Agrees operator w signed x y
-  agrees (BinaryOp.Add Mode.Strict) w signed a b = (sums w signed a b).0
-  agrees (BinaryOp.Add Mode.Wrapping) w signed a b = (sums w signed a b).1
-  agrees (BinaryOp.Mul Mode.Strict) w signed a b = (products w signed (uncut w x a) (uncut w y b)).0
-  agrees (BinaryOp.Mul Mode.Wrapping) w signed a b =
-      (products w signed (uncut w x a) (uncut w y b)).1
-  agrees (BinaryOp.Min mode) w signed a b = (extremes w signed mode a b).0
-  agrees (BinaryOp.Max mode) w signed a b = (extremes w signed mode a b).1
-  agrees BinaryOp.BitAnd w _ a b = λ _ _.
-      rw ((uncut w x a).0, (uncut w y b).0)
-        (sym (mod-eq_of_lt (omega only (a, bit_and-le_left x y))))
-  agrees BinaryOp.BitOr w _ a b = λ _ _.
-      rw ((uncut w x a).0, (uncut w y b).0) (sym (mod-eq_of_lt (bit_or-lt-two-pow _ x y a b)))
-  agrees BinaryOp.BitXor w _ a b = λ _ _.
-      rw ((uncut w x a).0, (uncut w y b).0) (sym (mod-eq_of_lt (bit_xor-lt-two-pow _ x y a b)))
-  agrees (BinaryOp.Add Mode.AnyNan) _ _ _ _ = tt
-  agrees (BinaryOp.Sub Mode.AnyNan) _ _ _ _ = tt
-  agrees (BinaryOp.Add _) _ _ _ _ = λ never. absurd (cc only never)
-  agrees (BinaryOp.Sub _) _ _ _ _ = λ never. absurd (cc only never)
-  agrees (BinaryOp.Mul _) _ _ _ _ = tt
-  agrees _ _ _ _ _ = tt
-
 pub folds_in_any_order :
-    (φ : Floats) (operator : BinaryOp) (own : Int) (by : LaneOp) (start count : ℕ) (lanes : Bits)
-    → (direct operator own ≡ Some by) × (regroups by ≡ true)
-    → 0 < count
-    → start < 256 ^ bytes_in own.width
-    → ((i : ℕ) → i < count → lanes i < 256 ^ bytes_in own.width)
-    → CanFold φ (Scalar.Int own) operator start lanes count
-    → on_lane by own.width start (total by own.width count lanes)
-      ≡ folded φ (Scalar.Int own) operator start lanes count
-folds_in_any_order _ _ _ _ _ zero _ _ never _ _ _ = absurd (omega only never)
-folds_in_any_order φ operator own by start (suc last) lanes (found, can) _ first small each =
-    let less : suc last - 1 ≡ last = omega only in rw less (sym (so_far last (omega only)))
-  where
-    step : (x y : ℕ)
-        → x < 2 ^ bits (width own.width)
-        → y < 2 ^ bits (width own.width)
-        → can_operate own operator x y ≡ true
-        → operate own operator x y ≡ on_lane by own.width x y
-    step x y a b =
-        subst
-          (λ it. IfSome it λ line.
-            regroups line ≡ true
-            → can_operate own operator x y ≡ true
-            → operate own operator x y ≡ on_lane line own.width x y)
-          found (agrees x y operator own.width own.signed a b) can
-
-    fits : (i : ℕ) → i < suc last → lanes i < 2 ^ bits (width own.width)
-    fits i h = rw (bits_of_bytes own.width) (small i h)
-
-    so_far : (done : ℕ)
-        → done < suc last
-        → folded φ (Scalar.Int own) operator start lanes (suc done)
-          ≡ on_lane by own.width start (up_to (on_lane by own.width) done lanes)
-    so_far zero h = step _ _ (rw (bits_of_bytes own.width) first) (fits 0 h) (each 0 h)
-    so_far (suc done) h =
-        let laws = (lines_regroup by own.width can).1 in
-        let before = so_far done (omega only h) in
-        let begun : start < 2 ^ bits (width own.width) = rw (bits_of_bytes own.width) first in
-        let sum = up_to_fits _ _ laws done lanes λ i later. fits i (omega only (h, later)) in
-        step _ _ (rw before (laws.fits _ _ begun sum)) (fits _ h) (each (suc done) h)
-        ∙ ap (λ n. on_lane by own.width n (lanes (suc done))) before
-        ∙ laws.groups _ _ _ begun sum (fits _ h)
+uncut : (w : Width) (x : ℕ)
+uncut _ _ small = omega only small
+uncut Width.W8 _ small = omega only small

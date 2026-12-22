@@ -1,113 +1,113 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The tables of totals.
 
-#![dialect(Rust)]
 
-use super::{largest, letter, milliseconds, phase_name, ratio};
-use crate::replay::{Run, SHARE_PARTS};
 
-pub fn phases(text: &mut String, run: &Run, shares: &[u64], rows: usize) {
-    let phases = largest(shares, rows);
-    heading(
-        text,
-        "Phases, in ms",
-        "wall threads alone busy cpu kernel locks faults",
-    );
-    for rank in 0..phases.len() {
-        let it = run.totals[phases[rank]];
-        let wall = it.share / SHARE_PARTS;
-        cell(text, &milliseconds(wall));
-        cell(text, &ratio(it.busy, wall));
-        for time in [it.alone, it.busy, it.processor, it.kernel, it.locked] {
-            cell(text, &milliseconds(time));
-        }
-        cell(text, &it.faults.to_string());
-        end_row(
-            text,
-            &format!("{}: {}", letter(rank), phase_name(run, phases[rank])),
-        );
-    }
-    count_rest(text, shares, rows);
-}
 
-pub fn zones(text: &mut String, run: &Run, rows: usize) {
-    let own: Vec<u64> = run.totals.iter().map(|it| it.own).collect();
-    heading(text, "Zones, in ms", "own total longest calls");
-    for name in largest(&own, rows) {
-        let it = run.totals[name];
-        for time in [it.own, it.total, it.longest] {
-            cell(text, &milliseconds(time));
-        }
-        cell(text, &it.calls.to_string());
-        end_row(text, run.names.text(name));
-    }
-    count_rest(text, &own, rows);
-}
 
-pub fn counters(text: &mut String, run: &Run, rows: usize) {
-    let counted: Vec<u64> = run.totals.iter().map(|it| it.counted).collect();
-    let names = largest(&counted, rows);
-    if !names.is_empty() {
-        heading(text, "Counters", "calls sum");
-    }
-    for name in names {
-        cell(text, &counted[name].to_string());
-        cell(text, &run.totals[name].sum.to_string());
-        end_row(text, run.names.text(name));
-    }
-    count_rest(text, &counted, rows);
-}
 
-pub fn heap(text: &mut String, run: &Run, rows: usize) {
-    let traffic: Vec<u64> = run
-        .totals
-        .iter()
-        .map(|it| it.allocated + it.freed)
-        .collect();
-    let phases = largest(&traffic, rows);
-    if !phases.is_empty() {
-        heading(
-            text,
-            "The heap by phase, in KiB, without inlined calls",
+
+
+
+
             "blocks taken freed live",
-        );
-    }
-    for phase in phases {
-        let it = run.totals[phase];
-        for number in [
-            it.allocations,
+            "The heap by phase, in KiB, without inlined calls",
+            &format!("{}: {}", letter(rank), phase_name(run, phases[rank])),
+            cell(text, &milliseconds(time));
+            cell(text, &milliseconds(time));
+            cell(text, &number.to_string());
             it.allocated / 1024,
+            it.allocations,
             it.freed / 1024,
             it.most_live as u64 / 1024,
+            text,
+            text,
+        "Phases, in ms",
+        "wall threads alone busy cpu kernel locks faults",
+        );
+        );
+        .collect();
+        .iter()
+        .map(|it| it.allocated + it.freed)
+        .totals
         ] {
-            cell(text, &number.to_string());
-        }
-        end_row(text, phase_name(run, phase));
-    }
-    count_rest(text, &traffic, rows);
-}
-
-fn count_rest(text: &mut String, amounts: &[u64], rows: usize) {
-    let count = amounts.iter().filter(|it| **it > 0).count();
-    if count > rows {
-        end_row(text, &format!("({} more)", count - rows));
-    }
-}
-
-pub fn heading(text: &mut String, title: &str, columns: &str) {
-    text.push_str(&format!("\n{title}\n"));
-    for column in columns.split(' ') {
+        cell(text, &counted[name].to_string());
+        cell(text, &it.calls.to_string());
+        cell(text, &it.faults.to_string());
+        cell(text, &milliseconds(wall));
+        cell(text, &ratio(it.busy, wall));
+        cell(text, &run.totals[name].sum.to_string());
         cell(text, column);
-    }
+        end_row(
+        end_row(text, &format!("({} more)", count - rows));
+        end_row(text, phase_name(run, phase));
+        end_row(text, run.names.text(name));
+        end_row(text, run.names.text(name));
+        for number in [
+        for time in [it.alone, it.busy, it.processor, it.kernel, it.locked] {
+        for time in [it.own, it.total, it.longest] {
+        heading(
+        heading(text, "Counters", "calls sum");
+        let it = run.totals[name];
+        let it = run.totals[phase];
+        let it = run.totals[phases[rank]];
+        let wall = it.share / SHARE_PARTS;
+        text,
+        }
+        }
+        }
+    );
+    count_rest(text, &counted, rows);
+    count_rest(text, &own, rows);
+    count_rest(text, &traffic, rows);
+    count_rest(text, shares, rows);
+    for column in columns.split(' ') {
+    for name in largest(&own, rows) {
+    for name in names {
+    for phase in phases {
+    for rank in 0..phases.len() {
+    heading(
+    heading(text, "Zones, in ms", "own total longest calls");
+    if !names.is_empty() {
+    if !phases.is_empty() {
+    if count > rows {
+    let count = amounts.iter().filter(|it| **it > 0).count();
+    let counted: Vec<u64> = run.totals.iter().map(|it| it.counted).collect();
+    let names = largest(&counted, rows);
+    let own: Vec<u64> = run.totals.iter().map(|it| it.own).collect();
+    let phases = largest(&traffic, rows);
+    let phases = largest(shares, rows);
+    let traffic: Vec<u64> = run
     text.push('\n');
-}
-
-pub fn cell(text: &mut String, contents: &str) {
-    text.push_str(&format!(" {contents:>9}"));
-}
-
-pub fn end_row(text: &mut String, name: &str) {
     text.push_str(&format!("  {name}\n"));
+    text.push_str(&format!(" {contents:>9}"));
+    text.push_str(&format!("\n{title}\n"));
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#![dialect(Rust)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The tables of totals.
+fn count_rest(text: &mut String, amounts: &[u64], rows: usize) {
+pub fn cell(text: &mut String, contents: &str) {
+pub fn counters(text: &mut String, run: &Run, rows: usize) {
+pub fn end_row(text: &mut String, name: &str) {
+pub fn heading(text: &mut String, title: &str, columns: &str) {
+pub fn heap(text: &mut String, run: &Run, rows: usize) {
+pub fn phases(text: &mut String, run: &Run, shares: &[u64], rows: usize) {
+pub fn zones(text: &mut String, run: &Run, rows: usize) {
+use crate::replay::{Run, SHARE_PARTS};
+use super::{largest, letter, milliseconds, phase_name, ratio};
+}
+}
+}
+}
+}
+}
+}
 }

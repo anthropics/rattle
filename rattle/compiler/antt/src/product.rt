@@ -1,90 +1,90 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The form of a term, by antt's parser.
 
-ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
 
-use crate::facade;
-use crate::parsed::{Form, Part, parse};
 
-/// The parts of `λ variable. A × B × ..`.
-#[derive(Drop)]
-pub struct Product {
-    pub variable: String,
-    /// The body is split at each outermost `×`, whatever other operators it has. A text of another
-    /// form has none.
-    pub factors: Vec<Factor>,
-}
 
-#[derive(Drop)]
-pub struct Factor {
-    /// The name that it starts with, or else empty.
-    pub head: String,
-    /// These two count bytes from the start of the text.
-    pub start: usize,
-    pub end: usize,
-}
 
-impl Product {
-    pub fn new(text: &str) -> Product
-        total_if { bounds-end }
-        panics_only_if { AnttMayPanic }
-    {
-        let found = facade::product(text);
 
-        let mut factors = Vec::new();
-        for index in 0..facade::factor_count(&found) {
-            factors.push(Factor {
+
+
+
+                end: facade::factor_end(&found, index),
                 head: String::from(facade::factor_head(&found, index)),
                 start: facade::factor_start(&found, index),
-                end: facade::factor_end(&found, index),
-            });
-        }
-        Product {
-            variable: String::from(facade::product_variable(&found)),
             factors,
-        }
-    }
-}
-
-/// Whether each factor of `λ variable. A × B × ..` only applies a name to λs and the variable. A factor's
-/// head says nothing of what follows it, and any other name there could be an imported operator.
-#[partial]
-pub fn is_just_triples(text: &str) -> bool
-    panics_only_if { AnttMayPanic }
-{
-    let nodes = parse(text);
-    let Form::Lambda(mut rest) = Part::whole(nodes.as_slice()).form() else {
-        return false;
-    };
-    while let Form::Product(first, later) = rest.form() {
+            factors.push(Factor {
+            return false;
+            return false;
+            variable: String::from(facade::product_variable(&found)),
+            });
+        for index in 0..facade::factor_count(&found) {
         if !is_just_a_triple(first) {
-            return false;
-        }
-        rest = later;
-    }
-    is_just_a_triple(rest)
-}
-
-fn is_just_a_triple(factor: Part<'_>) -> bool {
-    let Form::Applied(_, arguments) = factor.form() else {
-        return false;
-    };
-    for argument in &arguments {
         if !matches!(argument.form(), Form::Lambda(_) | Form::Variable(0)) {
-            return false;
+        let found = facade::product(text);
+        let mut factors = Vec::new();
+        panics_only_if { AnttMayPanic }
+        Product {
+        rest = later;
+        return false;
+        return false;
+        total_if { bounds-end }
         }
-    }
+        }
+        }
+        }
+    /// form has none.
+    /// The body is split at each outermost `×`, whatever other operators it has. A text of another
+    /// The name that it starts with, or else empty.
+    /// These two count bytes from the start of the text.
+    facade::binds_elsewhere(text, name, position)
+    for argument in &arguments {
+    is_just_a_triple(rest)
+    let Form::Applied(_, arguments) = factor.form() else {
+    let Form::Lambda(mut rest) = Part::whole(nodes.as_slice()).form() else {
+    let nodes = parse(text);
+    panics_only_if { AnttMayPanic }
+    panics_only_if { AnttMayPanic }
+    pub end: usize,
+    pub factors: Vec<Factor>,
+    pub fn new(text: &str) -> Product
+    pub head: String,
+    pub start: usize,
+    pub variable: String,
+    total_if { bounds-end }
     true
-}
-
-/// Whether some λ in a term has this name at any other position among its binders. It skips tuple,
+    while let Form::Product(first, later) = rest.form() {
+    {
+    }
+    }
+    }
+    };
+    };
+#[derive(Drop)]
+#[derive(Drop)]
+#[partial]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The form of a term, by antt's parser.
+/// head says nothing of what follows it, and any other name there could be an imported operator.
 /// record and implicit binders. It reads the text as a snippet at column 0, and finds no binders if
 /// that doesn't parse.
+/// The parts of `λ variable. A × B × ..`.
+/// Whether each factor of `λ variable. A × B × ..` only applies a name to λs and the variable. A factor's
+/// Whether some λ in a term has this name at any other position among its binders. It skips tuple,
+fn is_just_a_triple(factor: Part<'_>) -> bool {
+ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
+impl Product {
 pub fn binds_elsewhere(text: &str, name: &str, position: usize) -> bool
-    total_if { bounds-end }
-    panics_only_if { AnttMayPanic }
+pub fn is_just_triples(text: &str) -> bool
+pub struct Factor {
+pub struct Product {
+use crate::facade;
+use crate::parsed::{Form, Part, parse};
 {
-    facade::binds_elsewhere(text, name, position)
+{
+}
+}
+}
+}
+}
 }

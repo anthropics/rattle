@@ -1,16 +1,16 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Every field fits the record's universe, Θ ≤ ℓ (docs/kernel/theory-data.md, row Δ4a): both are of types in Type 1 or
--- below.
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-record R : Type 1 where
+
   a : ℕ
+  suc : ℕ → ℕ
   T : Type 0
-
+  zero : ℕ
+-- below.
+-- Copyright 2026 Anthropic PBC
+-- Every field fits the record's universe, Θ ≤ ℓ (docs/kernel/theory-data.md, row Δ4a): both are of types in Type 1 or
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+data ℕ : Type 0 where
+record R : Type 1 where
 use : R
 use = record {a = zero; T = ℕ}

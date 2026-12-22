@@ -1,16 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//compiler/test-harness:defs.bzl", "printing_test")
 
-# Not proved, since it makes its tables out of zeroed bytes. Run it only in a sandbox.
-# Copied in part from the earlier Rattle's tests.
-printing_test(
-    name = "share_tests",
-    const_eval = True,
-    in_source = True,
-    proved = False,
-    deps = [
         "//compiler/backend/codegen/optimizing/ir/equation_func",
         "//compiler/backend/codegen/optimizing/ir/ids",
         "//compiler/backend/codegen/optimizing/ir/low:wide_low",
@@ -25,4 +14,15 @@ printing_test(
         "//compiler/backend/x86/machine",
         "//library/std",
     ],
+    const_eval = True,
+    deps = [
+    in_source = True,
+    name = "share_tests",
+    proved = False,
+# Copied in part from the earlier Rattle's tests.
+# Copyright 2026 Anthropic PBC
+# Not proved, since it makes its tables out of zeroed bytes. Run it only in a sandbox.
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//compiler/test-harness:defs.bzl", "printing_test")
+printing_test(

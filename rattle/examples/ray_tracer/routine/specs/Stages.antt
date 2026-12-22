@@ -1,8 +1,40 @@
+
+
+
+
+
+
+
+
+      within area index is_at (if_held _ (then f next _) met)
+      within area index is_at (then f (next _) c met)
+      → ((s : Registers) (c : Contents) → P s c → Q s c)
+      → (step : Step) (c : Contents) → Needs (areas_in it) step c P
+      → Finishes it code s c
+      → Needs (areas_in it) step c Q
+      → Rest it code s c
+      → Rest it code s c
+      → Stage it n code s c
+    block = then (λ _ _ later. (stage n later).block) (step_of operation s) c met;
+    Needs (areas_in it) (step_of operation s) c (Stage it n rest)
+  begins rest = run rest.block
+  pub begins : {code : List Instruction} {s : Registers} {c : Contents}
+  pub block : Block it code s c
+  pub stage : (n : ℕ) {code : List Instruction} {s : Registers} {c : Contents}
+  stage (suc _) never = absurd never
+  stage (suc n) {code = perform operation ∷ code} {s = s} {c = c} met = record {
+  stage zero rest = rest
+  then : {P Q : Registers → Contents → Type 0}
+  then f (done s) c met = f s c met
+  then f (load _ _ next) c (within area index is_at met) =
+  then f (only_if _ next) c met = (met.0, then f next c met.1)
+  then f (store _ _ _ next) c (within area index is_at met) =
+  }
+-- A block's code in stages, each from registers of which only the stated facts are known.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A block's code in stages, each from registers of which only the stated facts are known.
-
+-- What is left to show of n instructions, and then of the rest.
+abbrev pub Stage : Job → ℕ → List Instruction → Registers → Contents → Type 0
 from Prim.Native.Nat use suc, zero, ℕ
 from RattleAssembly.Machine use Instruction, perform
 from RattleAssembly.Operations use step_of
@@ -10,43 +42,11 @@ from RattleAssembly.Proofs.Running use Block, Contents, Finishes, Job, Needs, ar
 from RattleAssembly.State use Registers, Step, done, load, only_if, store
 from std.Bool use Bool, cond, false, true
 from std.List use List, ◌∷◌
-
-pub record Rest (it : Job) (code : List Instruction) (s : Registers) (c : Contents) : Type 0 where
-  pub block : Block it code s c
-
--- What is left to show of n instructions, and then of the rest.
-abbrev pub Stage : Job → ℕ → List Instruction → Registers → Contents → Type 0
-Stage it zero code s c = Rest it code s c
-Stage it (suc n) (perform operation ∷ rest) s c =
-    Needs (areas_in it) (step_of operation s) c (Stage it n rest)
-Stage _ (suc _) _ _ _ = ⊥
-
 if_held : (holds : Bool) {A B : Type 0} → (A → B) → cond holds A ⊥ → cond holds B ⊥
-if_held true f a = f a
 if_held false _ never = never
-
+if_held true f a = f a
 mod _ {it : Job} where
-  then : {P Q : Registers → Contents → Type 0}
-      → ((s : Registers) (c : Contents) → P s c → Q s c)
-      → (step : Step) (c : Contents) → Needs (areas_in it) step c P
-      → Needs (areas_in it) step c Q
-  then f (done s) c met = f s c met
-  then f (only_if _ next) c met = (met.0, then f next c met.1)
-  then f (load _ _ next) c (within area index is_at met) =
-      within area index is_at (then f (next _) c met)
-  then f (store _ _ _ next) c (within area index is_at met) =
-      within area index is_at (if_held _ (then f next _) met)
-
-  pub stage : (n : ℕ) {code : List Instruction} {s : Registers} {c : Contents}
-      → Stage it n code s c
-      → Rest it code s c
-  stage zero rest = rest
-  stage (suc n) {code = perform operation ∷ code} {s = s} {c = c} met = record {
-    block = then (λ _ _ later. (stage n later).block) (step_of operation s) c met;
-  }
-  stage (suc _) never = absurd never
-
-  pub begins : {code : List Instruction} {s : Registers} {c : Contents}
-      → Rest it code s c
-      → Finishes it code s c
-  begins rest = run rest.block
+pub record Rest (it : Job) (code : List Instruction) (s : Registers) (c : Contents) : Type 0 where
+Stage _ (suc _) _ _ _ = ⊥
+Stage it (suc n) (perform operation ∷ rest) s c =
+Stage it zero code s c = Rest it code s c

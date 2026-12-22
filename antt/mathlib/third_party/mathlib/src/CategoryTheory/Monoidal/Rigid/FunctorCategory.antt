@@ -1,274 +1,274 @@
--- Copyright (c) 2022 Kim Morrison. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison
--- Modified by Anthropic, 2026-12-13
---
--- # Functors from a groupoid into a right/left rigid category form a right/left rigid category.
---
--- (Using the pointwise monoidal structure on the functor category.)
 
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Functor.Category.NatTrans
-from mathlib.CategoryTheory.Groupoid.Defs use
-    Groupoid, Groupoid-to_category, IsGroupoid-all_is_iso, is_groupoid_groupoid
-use mathlib.CategoryTheory.Iso.CategoryTheory
-use mathlib.CategoryTheory.Iso.IsIso
-from mathlib.CategoryTheory.Monoidal.Category use
-    MonoidalCategory, MonoidalCategory-to_monoidal_category_struct, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᶜ⟨◌⟩◌
-use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
-from mathlib.CategoryTheory.Monoidal.FunctorCategory use Monoidal-functor_category_monoidal
-from mathlib.CategoryTheory.Monoidal.Rigid.Basic use
-    HasLeftDual, HasLeftDual-exact, HasLeftDual-left_dual, HasRightDual, HasRightDual-exact,
-    HasRightDual-right_dual, LeftRigidCategory, LeftRigidCategory-left_dual, RightRigidCategory,
-    RightRigidCategory-right_dual, RigidCategory, RigidCategory-to_left_rigid_category,
-    RigidCategory-to_right_rigid_category, coevaluation-comp-left_adjoint_mate_assoc,
-    coevaluation-comp-right_adjoint_mate, comp-left_adjoint_mate, comp-right_adjoint_mate,
-    left_adjoint_mate, left_adjoint_mate-comp-evaluation, left_adjoint_mate-id, right_adjoint_mate,
-    right_adjoint_mate-comp-evaluation, right_adjoint_mate-id
-use mathlib.CategoryTheory.Monoidal.Rigid.Basic.ExactPairing
-from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, ap_left, enc, fun_ext, in_all₃, in_eq, in_refl, law, sym, Π_encodes, ◌∙◌,
-    ◌≐◌, ◌≡◌
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, Functor-category, Functor-coded,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
-mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
-  pub from mathlib.CategoryTheory.Iso.Functor use map-inv
 
-pub mod Monoidal where
-  pub from mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal use
-      associator-hom-app, associator-inv-app, left_unitor-hom-app, left_unitor-inv-app,
-      right_unitor-hom-app, right_unitor-inv-app, tensor_obj-map, tensor_unit-map, whisker_left-app,
-      whisker_right-app
 
-  pub mod FunctorCategory where
-    unfoldable pub from mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal.FunctorCategory use
-        whisker_left, whisker_right
 
-pub mod Monoidal where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃groC : Groupoid {ℓ, μ} C⦄
-      ⦃𝒟 : Category {κ, ν} D⦄ ⦃monD : MonoidalCategory 𝒟⦄ where
-    pub functor_has_right_dual-map-id :
-        ⦃rrD : RightRigidCategory 𝒟⦄ (F : groC.to_category ⥤ 𝒟) (X : C)
-        → right_adjoint_mate (F $₁ CategoryTheory.inv (𝟙⟨ groC.to_category ⟩ X))
-          ≐ 𝟙⟨ 𝒟 ⟩ (HasRightDual-right_dual 𝒟 (F.obj X))
-    functor_has_right_dual-map-id F X =
-        in_eq
-          let e : CategoryTheory.inv (𝟙⟨ groC.to_category ⟩ X) ≡ _ = IsIso.inv-id in
-            simp (e, Functor.map-id, right_adjoint_mate-id)
 
-    pub functor_has_right_dual-map-comp :
-        ⦃rrD : RightRigidCategory 𝒟⦄ (F : groC.to_category ⥤ 𝒟) (X Y Z : C)
-        (f : X ⟶⟨ groC.to_category ⟩ Y) (g : Y ⟶⟨ groC.to_category ⟩ Z)
-        → right_adjoint_mate (F $₁ CategoryTheory.inv (f ≫ g))
-          ≐ right_adjoint_mate (F $₁ CategoryTheory.inv f)
-            ≫ right_adjoint_mate (F $₁ CategoryTheory.inv g)
-    functor_has_right_dual-map-comp F X Y Z f g = in_eq (
-        ap right_adjoint_mate (
-          ap (λ (x : Z ⟶⟨ groC.to_category ⟩ X). F $₁ x) IsIso.inv-comp
-          ∙ Functor.map-comp F _ _
-          ∙ ap_left ◌≫◌ (Functor.map-inv F g)
-          ∙ ap (◌≫◌ _) (Functor.map-inv F f))
-        ∙ comp-right_adjoint_mate ⦃rdX = RightRigidCategory-right_dual (F.obj Z)⦄
-            ⦃rdZ = RightRigidCategory-right_dual (F.obj X)⦄
-        ∙ sym (
-            ap_left ◌≫◌ (ap right_adjoint_mate (Functor.map-inv F f))
-            ∙ ap (◌≫◌ _) (ap right_adjoint_mate (Functor.map-inv F g))))
 
-    instance abbrev pub functor_has_right_dual :
-        ⦃rrD : RightRigidCategory 𝒟⦄ (F : groC.to_category ⥤ 𝒟)
-        → HasRightDual (groC.to_category ⥤ᶜ 𝒟) F
-    functor_has_right_dual F = record {
-      right_dual = record {
-        obj = λ X. HasRightDual-right_dual 𝒟 (F.obj X);
-        map = λ _ _ f. right_adjoint_mate (F $₁ CategoryTheory.inv f);
-        map_id' = functor_has_right_dual-map-id F;
-        map_comp' = functor_has_right_dual-map-comp F;
-      };
-      exact = record {
-        coevaluation' = record {
-          out = record {
-            app = λ x.
-                let instance ix = HasRightDual-exact ⦃𝒞 = 𝒟⦄ {X = F.obj x} in
-                ExactPairing.coevaluation 𝒟 (F.obj x) (HasRightDual-right_dual 𝒟 (F.obj x));
-            naturality' =
-                unfold law in
-                enc
-                  {P = (X Y : C) (f : X ⟶⟨ groC.to_category ⟩ Y)
-                    → 𝟙ᵗ ⌜ groC.to_category ⥤ᶜ 𝒟 ⌝ᵐ $₁ f
-                        ≫ ExactPairing.coevaluation 𝒟 (F.obj Y)
+
+
+
+
+
+
+
                             (HasRightDual-right_dual 𝒟 (F.obj Y))
-                      ≐ ExactPairing.coevaluation 𝒟 (F.obj X) (HasRightDual-right_dual 𝒟 (F.obj X))
-                        ≫ (F ⊗ᶜ⟨ ⌜ groC.to_category ⥤ᶜ 𝒟 ⌝ᵐ ⟩ record {
-                          obj = λ X. HasRightDual-right_dual 𝒟 (F.obj X);
-                          map = λ _ _ f. right_adjoint_mate (F $₁ CategoryTheory.inv f);
-                          map_id' = functor_has_right_dual-map-id F;
-                          map_comp' = functor_has_right_dual-map-comp F;
-                        })
+                            ⊗ᶜ⟨ ⌜ groC.to_category ⥤ᶜ 𝒟 ⌝ᵐ ⟩ F)
+                          $₁ f
                           $₁ f}
-                  λ _ _ _.
-                    rw (Functor.map-inv, Category.id-comp,
-                        ← MonoidalCategory.id-tensor-comp-tensor-id, MonoidalCategory.id-tensor_hom,
-                        MonoidalCategory.tensor_hom-id, ← Category.assoc,
+                          $₁ f}
+                          map = λ _ _ f. left_adjoint_mate (F $₁ CategoryTheory.inv f);
+                          map = λ _ _ f. right_adjoint_mate (F $₁ CategoryTheory.inv f);
+                          map_comp' = functor_has_left_dual-map-comp F;
+                          map_comp' = functor_has_right_dual-map-comp F;
+                          map_id' = functor_has_left_dual-map-id F;
+                          map_id' = functor_has_right_dual-map-id F;
+                          obj = λ X. HasLeftDual-left_dual 𝒟 (F.obj X);
+                          obj = λ X. HasRightDual-right_dual 𝒟 (F.obj X);
                         coevaluation-comp-right_adjoint_mate, Category.assoc,
-                        ← MonoidalCategory.comp-whisker_right, IsIso.inv-hom-id,
                         MonoidalCategory.id-whisker_right, Category.comp-id)
+                        MonoidalCategory.tensor_hom-id, ← Category.assoc,
+                        }
+                        })
+                        ← MonoidalCategory.comp-whisker_right, IsIso.inv-hom-id,
+                        ← MonoidalCategory.id-tensor-comp-tensor-id, MonoidalCategory.id-tensor_hom,
+                        ≫ (F ⊗ᶜ⟨ ⌜ groC.to_category ⥤ᶜ 𝒟 ⌝ᵐ ⟩ record {
+                        ≫ (record {
+                        ≫ ExactPairing.coevaluation 𝒟 (F.obj Y)
+                        ≫ ExactPairing.coevaluation 𝒟 (HasLeftDual-left_dual 𝒟 (F.obj Y)) (F.obj Y)
+                        ≫ ExactPairing.evaluation 𝒟 (HasLeftDual-left_dual 𝒟 (F.obj Y)) (F.obj Y)
+                        ≫ 𝟙ᵗ ⌜ groC.to_category ⥤ᶜ 𝒟 ⌝ᵐ $₁ f}
+                      coevaluation-comp-left_adjoint_mate_assoc,
                       in_refl;
-          };
-        };
-        evaluation' = record {
-          out = record {
-            app = λ x.
-                let instance ix = HasRightDual-exact ⦃𝒞 = 𝒟⦄ {X = F.obj x} in
-                ExactPairing.evaluation 𝒟 (F.obj x) (HasRightDual-right_dual 𝒟 (F.obj x));
-            naturality' =
-                unfold law in
-                in_all₃ λ X Y f. in_eq (
-                  rw (tensor_obj-map, tensor_unit-map, Category.comp-id, Functor.map-inv,
-                    ← MonoidalCategory.id-tensor-comp-tensor-id, Category.assoc,
+                      left_adjoint_mate-comp-evaluation,
+                      map = λ _ _ f. left_adjoint_mate (F $₁ CategoryTheory.inv f);
+                      map_comp' = functor_has_left_dual-map-comp F;
+                      map_id' = functor_has_left_dual-map-id F;
+                      MonoidalCategory.hom-inv-whisker_right'_assoc, Category.comp-id));
+                      MonoidalCategory.whisker_left-inv-hom', Category.comp-id));
+                      obj = λ X. HasLeftDual-left_dual 𝒟 (F.obj X);
+                      ≐ ExactPairing.coevaluation 𝒟 (F.obj X) (HasRightDual-right_dual 𝒟 (F.obj X))
+                      ≐ ExactPairing.coevaluation 𝒟 (HasLeftDual-left_dual 𝒟 (F.obj X)) (F.obj X)
+                      ≐ ExactPairing.evaluation 𝒟 (HasLeftDual-left_dual 𝒟 (F.obj X)) (F.obj X)
+                    (HasLeftDual-left_dual 𝒟 (F.obj X)) (F.obj X) ⦃epXY = _⦄)));
+                    (HasLeftDual-left_dual 𝒟 (F.obj X)) (F.obj X) ⦃epXY = _⦄)));
+                    associator-hom-app {C = C} {D = D}, right_unitor-inv-app {C = C} {D = D},
+                    associator-inv-app {C = C} {D = D}, right_unitor-hom-app {C = C} {D = D},
+                    grind only (Category.id-comp, Functor.map-inv, MonoidalCategory.tensor_hom_def,
+                    grind only (Functor.map-inv, MonoidalCategory.tensor_hom_def, Category.assoc,
+                    IsIso.hom-inv-id, MonoidalCategory.whisker_left-id, Category.id-comp));
+                    left_unitor-hom-app {C = C} {D = D})
+                    left_unitor-inv-app {C = C} {D = D})
                     MonoidalCategory.id-tensor_hom, MonoidalCategory.tensor_hom-id,
                     right_adjoint_mate-comp-evaluation, ← MonoidalCategory.whisker_left-comp_assoc,
-                    IsIso.hom-inv-id, MonoidalCategory.whisker_left-id, Category.id-comp));
-          };
-        };
-        coevaluation_evaluation'' =
-            unfold CategoryStruct-comp FunctorCategory.whisker_left FunctorCategory.whisker_right in
-            in_eq (NatTrans.ext' (fun_ext λ _. simp ExactPairing.coevaluation-evaluation));
-        evaluation_coevaluation'' =
-            unfold CategoryStruct-comp FunctorCategory.whisker_left FunctorCategory.whisker_right in
-            in_eq (NatTrans.ext' (fun_ext λ _. simp ExactPairing.evaluation-coevaluation));
-      };
-    }
-
-    instance abbrev pub right_rigid_functor_category :
-        ⦃rrD : RightRigidCategory 𝒟⦄ → RightRigidCategory (groC.to_category ⥤ᶜ 𝒟)
-    right_rigid_functor_category = record { right_dual = functor_has_right_dual }
-
-    pub functor_has_left_dual-map-id :
-        ⦃lrD : LeftRigidCategory 𝒟⦄ (F : groC.to_category ⥤ 𝒟) (X : C)
-        → left_adjoint_mate (F $₁ CategoryTheory.inv (𝟙⟨ groC.to_category ⟩ X))
-          ≐ 𝟙⟨ 𝒟 ⟩ (HasLeftDual-left_dual 𝒟 (F.obj X))
-    functor_has_left_dual-map-id F X =
-        in_eq
-          let e : CategoryTheory.inv (𝟙⟨ groC.to_category ⟩ X) ≡ _ = IsIso.inv-id in
-            simp (e, Functor.map-id, left_adjoint_mate-id)
-
-    pub functor_has_left_dual-map-comp :
-        ⦃lrD : LeftRigidCategory 𝒟⦄ (F : groC.to_category ⥤ 𝒟) (X Y Z : C)
-        (f : X ⟶⟨ groC.to_category ⟩ Y) (g : Y ⟶⟨ groC.to_category ⟩ Z)
-        → left_adjoint_mate (F $₁ CategoryTheory.inv (f ≫ g))
-          ≐ left_adjoint_mate (F $₁ CategoryTheory.inv f)
-            ≫ left_adjoint_mate (F $₁ CategoryTheory.inv g)
-    functor_has_left_dual-map-comp F X Y Z f g = in_eq (
-        ap left_adjoint_mate (
-          ap (λ (x : Z ⟶⟨ groC.to_category ⟩ X). F $₁ x) IsIso.inv-comp
-          ∙ Functor.map-comp F _ _
-          ∙ ap_left ◌≫◌ (Functor.map-inv F g)
-          ∙ ap (◌≫◌ _) (Functor.map-inv F f))
-        ∙ comp-left_adjoint_mate ⦃ldX = LeftRigidCategory-left_dual (F.obj Z)⦄
-            ⦃ldZ = LeftRigidCategory-left_dual (F.obj X)⦄
-        ∙ sym (
-            ap_left ◌≫◌ (ap left_adjoint_mate (Functor.map-inv F f))
-            ∙ ap (◌≫◌ _) (ap left_adjoint_mate (Functor.map-inv F g))))
-
-    instance abbrev pub functor_has_left_dual :
-        ⦃lrD : LeftRigidCategory 𝒟⦄ (F : groC.to_category ⥤ 𝒟)
-        → HasLeftDual (groC.to_category ⥤ᶜ 𝒟) F
-    functor_has_left_dual F = record {
-      left_dual = record {
-        obj = λ X. HasLeftDual-left_dual 𝒟 (F.obj X);
-        map = λ _ _ f. left_adjoint_mate (F $₁ CategoryTheory.inv f);
-        map_id' = functor_has_left_dual-map-id F;
-        map_comp' = functor_has_left_dual-map-comp F;
-      };
-      exact = record {
-        coevaluation' = record {
-          out = record {
-            app = λ x.
-                let instance ix = HasLeftDual-exact ⦃𝒞 = 𝒟⦄ {Y = F.obj x} in
-                ExactPairing.coevaluation 𝒟 (HasLeftDual-left_dual 𝒟 (F.obj x)) (F.obj x);
-            naturality' =
-                unfold law in
-                enc
-                  {P = (X Y : C) (f : X ⟶⟨ groC.to_category ⟩ Y)
-                    → 𝟙ᵗ ⌜ groC.to_category ⥤ᶜ 𝒟 ⌝ᵐ $₁ f
-                        ≫ ExactPairing.coevaluation 𝒟 (HasLeftDual-left_dual 𝒟 (F.obj Y)) (F.obj Y)
-                      ≐ ExactPairing.coevaluation 𝒟 (HasLeftDual-left_dual 𝒟 (F.obj X)) (F.obj X)
-                        ≫ (record {
-                          obj = λ X. HasLeftDual-left_dual 𝒟 (F.obj X);
-                          map = λ _ _ f. left_adjoint_mate (F $₁ CategoryTheory.inv f);
-                          map_id' = functor_has_left_dual-map-id F;
-                          map_comp' = functor_has_left_dual-map-comp F;
-                        }
-                            ⊗ᶜ⟨ ⌜ groC.to_category ⥤ᶜ 𝒟 ⌝ᵐ ⟩ F)
-                          $₁ f}
-                  λ _ _ _. in_eq (
-                    grind only (Category.id-comp, Functor.map-inv, MonoidalCategory.tensor_hom_def,
-                      coevaluation-comp-left_adjoint_mate_assoc,
-                      MonoidalCategory.whisker_left-inv-hom', Category.comp-id));
-          };
-        };
-        evaluation' = record {
-          out = record {
-            app = λ x.
-                let instance ix = HasLeftDual-exact ⦃𝒞 = 𝒟⦄ {Y = F.obj x} in
-                ExactPairing.evaluation 𝒟 (HasLeftDual-left_dual 𝒟 (F.obj x)) (F.obj x);
-            naturality' =
-                unfold law in
-                enc
-                  {P = (X Y : C) (f : X ⟶⟨ groC.to_category ⟩ Y)
-                    → (F ⊗ᶜ⟨ ⌜ groC.to_category ⥤ᶜ 𝒟 ⌝ᵐ ⟩ record {
-                      obj = λ X. HasLeftDual-left_dual 𝒟 (F.obj X);
-                      map = λ _ _ f. left_adjoint_mate (F $₁ CategoryTheory.inv f);
-                      map_id' = functor_has_left_dual-map-id F;
-                      map_comp' = functor_has_left_dual-map-comp F;
+                    rw (Functor.map-inv, Category.id-comp,
                     })
-                          $₁ f
-                        ≫ ExactPairing.evaluation 𝒟 (HasLeftDual-left_dual 𝒟 (F.obj Y)) (F.obj Y)
-                      ≐ ExactPairing.evaluation 𝒟 (HasLeftDual-left_dual 𝒟 (F.obj X)) (F.obj X)
-                        ≫ 𝟙ᵗ ⌜ groC.to_category ⥤ᶜ 𝒟 ⌝ᵐ $₁ f}
-                  λ _ _ _. in_eq (
-                    grind only (Functor.map-inv, MonoidalCategory.tensor_hom_def, Category.assoc,
-                      left_adjoint_mate-comp-evaluation,
-                      MonoidalCategory.hom-inv-whisker_right'_assoc, Category.comp-id));
-          };
-        };
-        coevaluation_evaluation'' =
-            unfold law in
-            in_eq (NatTrans.ext' (
-              fun_ext λ X.
-                simp (NatTrans.comp-app, whisker_left-app, whisker_right-app,
-                    associator-inv-app {C = C} {D = D}, right_unitor-hom-app {C = C} {D = D},
-                    left_unitor-inv-app {C = C} {D = D})
+                    ← MonoidalCategory.id-tensor-comp-tensor-id, Category.assoc,
+                    → (F ⊗ᶜ⟨ ⌜ groC.to_category ⥤ᶜ 𝒟 ⌝ᵐ ⟩ record {
+                    → 𝟙ᵗ ⌜ groC.to_category ⥤ᶜ 𝒟 ⌝ᵐ $₁ f
+                    → 𝟙ᵗ ⌜ groC.to_category ⥤ᶜ 𝒟 ⌝ᵐ $₁ f
                   (ExactPairing.coevaluation-evaluation ⦃monC = monD⦄
-                    (HasLeftDual-left_dual 𝒟 (F.obj X)) (F.obj X) ⦃epXY = _⦄)));
-        evaluation_coevaluation'' =
-            unfold law in
-            in_eq (NatTrans.ext' (
-              fun_ext λ X.
-                simp (NatTrans.comp-app, whisker_left-app, whisker_right-app,
-                    associator-hom-app {C = C} {D = D}, right_unitor-inv-app {C = C} {D = D},
-                    left_unitor-hom-app {C = C} {D = D})
                   (ExactPairing.evaluation-coevaluation ⦃monC = monD⦄
-                    (HasLeftDual-left_dual 𝒟 (F.obj X)) (F.obj X) ⦃epXY = _⦄)));
-      };
-    }
-
-    instance abbrev pub left_rigid_functor_category :
+                  rw (tensor_obj-map, tensor_unit-map, Category.comp-id, Functor.map-inv,
+                  {P = (X Y : C) (f : X ⟶⟨ groC.to_category ⟩ Y)
+                  {P = (X Y : C) (f : X ⟶⟨ groC.to_category ⟩ Y)
+                  {P = (X Y : C) (f : X ⟶⟨ groC.to_category ⟩ Y)
+                  λ _ _ _.
+                  λ _ _ _. in_eq (
+                  λ _ _ _. in_eq (
+                enc
+                enc
+                enc
+                ExactPairing.coevaluation 𝒟 (F.obj x) (HasRightDual-right_dual 𝒟 (F.obj x));
+                ExactPairing.coevaluation 𝒟 (HasLeftDual-left_dual 𝒟 (F.obj x)) (F.obj x);
+                ExactPairing.evaluation 𝒟 (F.obj x) (HasRightDual-right_dual 𝒟 (F.obj x));
+                ExactPairing.evaluation 𝒟 (HasLeftDual-left_dual 𝒟 (F.obj x)) (F.obj x);
+                in_all₃ λ X Y f. in_eq (
+                let instance ix = HasLeftDual-exact ⦃𝒞 = 𝒟⦄ {Y = F.obj x} in
+                let instance ix = HasLeftDual-exact ⦃𝒞 = 𝒟⦄ {Y = F.obj x} in
+                let instance ix = HasRightDual-exact ⦃𝒞 = 𝒟⦄ {X = F.obj x} in
+                let instance ix = HasRightDual-exact ⦃𝒞 = 𝒟⦄ {X = F.obj x} in
+                simp (NatTrans.comp-app, whisker_left-app, whisker_right-app,
+                simp (NatTrans.comp-app, whisker_left-app, whisker_right-app,
+                unfold law in
+                unfold law in
+                unfold law in
+                unfold law in
+              fun_ext λ X.
+              fun_ext λ X.
+            ap_left ◌≫◌ (ap left_adjoint_mate (Functor.map-inv F f))
+            ap_left ◌≫◌ (ap right_adjoint_mate (Functor.map-inv F f))
+            app = λ x.
+            app = λ x.
+            app = λ x.
+            app = λ x.
+            in_eq (NatTrans.ext' (
+            in_eq (NatTrans.ext' (
+            in_eq (NatTrans.ext' (fun_ext λ _. simp ExactPairing.coevaluation-evaluation));
+            in_eq (NatTrans.ext' (fun_ext λ _. simp ExactPairing.evaluation-coevaluation));
+            naturality' =
+            naturality' =
+            naturality' =
+            naturality' =
+            simp (e, Functor.map-id, left_adjoint_mate-id)
+            simp (e, Functor.map-id, right_adjoint_mate-id)
+            unfold CategoryStruct-comp FunctorCategory.whisker_left FunctorCategory.whisker_right in
+            unfold CategoryStruct-comp FunctorCategory.whisker_left FunctorCategory.whisker_right in
+            unfold law in
+            unfold law in
+            ∙ ap (◌≫◌ _) (ap left_adjoint_mate (Functor.map-inv F g))))
+            ∙ ap (◌≫◌ _) (ap right_adjoint_mate (Functor.map-inv F g))))
+            ≫ left_adjoint_mate (F $₁ CategoryTheory.inv g)
+            ≫ right_adjoint_mate (F $₁ CategoryTheory.inv g)
+            ⦃ldZ = LeftRigidCategory-left_dual (F.obj X)⦄
+            ⦃rdZ = RightRigidCategory-right_dual (F.obj X)⦄
+          ap (λ (x : Z ⟶⟨ groC.to_category ⟩ X). F $₁ x) IsIso.inv-comp
+          ap (λ (x : Z ⟶⟨ groC.to_category ⟩ X). F $₁ x) IsIso.inv-comp
+          let e : CategoryTheory.inv (𝟙⟨ groC.to_category ⟩ X) ≡ _ = IsIso.inv-id in
+          let e : CategoryTheory.inv (𝟙⟨ groC.to_category ⟩ X) ≡ _ = IsIso.inv-id in
+          out = record {
+          out = record {
+          out = record {
+          out = record {
+          };
+          };
+          };
+          };
+          ∙ ap (◌≫◌ _) (Functor.map-inv F f))
+          ∙ ap (◌≫◌ _) (Functor.map-inv F f))
+          ∙ ap_left ◌≫◌ (Functor.map-inv F g)
+          ∙ ap_left ◌≫◌ (Functor.map-inv F g)
+          ∙ Functor.map-comp F _ _
+          ∙ Functor.map-comp F _ _
+          ≐ left_adjoint_mate (F $₁ CategoryTheory.inv f)
+          ≐ right_adjoint_mate (F $₁ CategoryTheory.inv f)
+          ≐ 𝟙⟨ 𝒟 ⟩ (HasLeftDual-left_dual 𝒟 (F.obj X))
+          ≐ 𝟙⟨ 𝒟 ⟩ (HasRightDual-right_dual 𝒟 (F.obj X))
+        (f : X ⟶⟨ groC.to_category ⟩ Y) (g : Y ⟶⟨ groC.to_category ⟩ Z)
+        (f : X ⟶⟨ groC.to_category ⟩ Y) (g : Y ⟶⟨ groC.to_category ⟩ Z)
+        ap left_adjoint_mate (
+        ap right_adjoint_mate (
+        coevaluation' = record {
+        coevaluation' = record {
+        coevaluation_evaluation'' =
+        coevaluation_evaluation'' =
+        evaluation' = record {
+        evaluation' = record {
+        evaluation_coevaluation'' =
+        evaluation_coevaluation'' =
+        in_eq
+        in_eq
+        map = λ _ _ f. left_adjoint_mate (F $₁ CategoryTheory.inv f);
+        map = λ _ _ f. right_adjoint_mate (F $₁ CategoryTheory.inv f);
+        map_comp' = functor_has_left_dual-map-comp F;
+        map_comp' = functor_has_right_dual-map-comp F;
+        map_id' = functor_has_left_dual-map-id F;
+        map_id' = functor_has_right_dual-map-id F;
+        obj = λ X. HasLeftDual-left_dual 𝒟 (F.obj X);
+        obj = λ X. HasRightDual-right_dual 𝒟 (F.obj X);
+        whisker_left, whisker_right
+        };
+        };
+        };
+        };
+        → HasLeftDual (groC.to_category ⥤ᶜ 𝒟) F
+        → HasRightDual (groC.to_category ⥤ᶜ 𝒟) F
+        → left_adjoint_mate (F $₁ CategoryTheory.inv (f ≫ g))
+        → left_adjoint_mate (F $₁ CategoryTheory.inv (𝟙⟨ groC.to_category ⟩ X))
+        → right_adjoint_mate (F $₁ CategoryTheory.inv (f ≫ g))
+        → right_adjoint_mate (F $₁ CategoryTheory.inv (𝟙⟨ groC.to_category ⟩ X))
+        ∙ comp-left_adjoint_mate ⦃ldX = LeftRigidCategory-left_dual (F.obj Z)⦄
+        ∙ comp-right_adjoint_mate ⦃rdX = RightRigidCategory-right_dual (F.obj Z)⦄
+        ∙ sym (
+        ∙ sym (
+        ⦃lrD : LeftRigidCategory 𝒟⦄ (F : groC.to_category ⥤ 𝒟)
+        ⦃lrD : LeftRigidCategory 𝒟⦄ (F : groC.to_category ⥤ 𝒟) (X : C)
+        ⦃lrD : LeftRigidCategory 𝒟⦄ (F : groC.to_category ⥤ 𝒟) (X Y Z : C)
         ⦃lrD : LeftRigidCategory 𝒟⦄ → LeftRigidCategory (groC.to_category ⥤ᶜ 𝒟)
-    left_rigid_functor_category = record { left_dual = functor_has_left_dual }
-
-    instance abbrev pub rigid_functor_category :
         ⦃rigidD : RigidCategory 𝒟⦄ → RigidCategory (groC.to_category ⥤ᶜ 𝒟)
-    rigid_functor_category = record {
-      to_right_rigid_category = right_rigid_functor_category;
+        ⦃rrD : RightRigidCategory 𝒟⦄ (F : groC.to_category ⥤ 𝒟)
+        ⦃rrD : RightRigidCategory 𝒟⦄ (F : groC.to_category ⥤ 𝒟) (X : C)
+        ⦃rrD : RightRigidCategory 𝒟⦄ (F : groC.to_category ⥤ 𝒟) (X Y Z : C)
+        ⦃rrD : RightRigidCategory 𝒟⦄ → RightRigidCategory (groC.to_category ⥤ᶜ 𝒟)
+      associator-hom-app, associator-inv-app, left_unitor-hom-app, left_unitor-inv-app,
+      exact = record {
+      exact = record {
+      left_dual = record {
+      right_dual = record {
+      right_unitor-hom-app, right_unitor-inv-app, tensor_obj-map, tensor_unit-map, whisker_left-app,
       to_left_rigid_category = left_rigid_functor_category;
-    }
-
-pub from Monoidal use
-    functor_has_right_dual as Monoidal-functor_has_right_dual,
-    right_rigid_functor_category as Monoidal-right_rigid_functor_category,
+      to_right_rigid_category = right_rigid_functor_category;
+      whisker_right-app
+      };
+      };
+      };
+      };
+      ⦃𝒟 : Category {κ, ν} D⦄ ⦃monD : MonoidalCategory 𝒟⦄ where
+    Category, Category-to_category_struct, CategoryStruct-comp, Functor-category, Functor-coded,
+    Coded, El-encodes, ap, ap_left, enc, fun_ext, in_all₃, in_eq, in_refl, law, sym, Π_encodes, ◌∙◌,
+    coevaluation-comp-right_adjoint_mate, comp-left_adjoint_mate, comp-right_adjoint_mate,
     functor_has_left_dual as Monoidal-functor_has_left_dual,
+    functor_has_left_dual F = record {
+    functor_has_left_dual-map-comp F X Y Z f g = in_eq (
+    functor_has_left_dual-map-id F X =
+    functor_has_right_dual as Monoidal-functor_has_right_dual,
+    functor_has_right_dual F = record {
+    functor_has_right_dual-map-comp F X Y Z f g = in_eq (
+    functor_has_right_dual-map-id F X =
+    Groupoid, Groupoid-to_category, IsGroupoid-all_is_iso, is_groupoid_groupoid
+    HasLeftDual, HasLeftDual-exact, HasLeftDual-left_dual, HasRightDual, HasRightDual-exact,
+    HasRightDual-right_dual, LeftRigidCategory, LeftRigidCategory-left_dual, RightRigidCategory,
+    instance abbrev pub functor_has_left_dual :
+    instance abbrev pub functor_has_right_dual :
+    instance abbrev pub left_rigid_functor_category :
+    instance abbrev pub right_rigid_functor_category :
+    instance abbrev pub rigid_functor_category :
+    left_adjoint_mate, left_adjoint_mate-comp-evaluation, left_adjoint_mate-id, right_adjoint_mate,
+    left_rigid_functor_category = record { left_dual = functor_has_left_dual }
     left_rigid_functor_category as Monoidal-left_rigid_functor_category,
+    MonoidalCategory, MonoidalCategory-to_monoidal_category_struct, 𝟙ᵗ, ⌜◌⌝ᵐ, ◌⊗ᶜ⟨◌⟩◌
+    pub functor_has_left_dual-map-comp :
+    pub functor_has_left_dual-map-id :
+    pub functor_has_right_dual-map-comp :
+    pub functor_has_right_dual-map-id :
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    right_adjoint_mate-comp-evaluation, right_adjoint_mate-id
+    right_rigid_functor_category = record { right_dual = functor_has_right_dual }
+    right_rigid_functor_category as Monoidal-right_rigid_functor_category,
+    RightRigidCategory-right_dual, RigidCategory, RigidCategory-to_left_rigid_category,
+    rigid_functor_category = record {
     rigid_functor_category as Monoidal-rigid_functor_category
+    RigidCategory-to_right_rigid_category, coevaluation-comp-left_adjoint_mate_assoc,
+    unfoldable pub from mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal.FunctorCategory use
+    }
+    }
+    }
+    ◌≐◌, ◌≡◌
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃groC : Groupoid {ℓ, μ} C⦄
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp, map-id
+  pub from mathlib.CategoryTheory.Iso.Functor use map-inv
+  pub from mathlib.CategoryTheory.Monoidal.FunctorCategory.Monoidal use
+  pub mod FunctorCategory where
+--
+--
+-- # Functors from a groupoid into a right/left rigid category form a right/left rigid category.
+-- (Using the pointwise monoidal structure on the functor category.)
+-- Authors: Kim Morrison
+-- Copyright (c) 2022 Kim Morrison. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.CategoryTheory.Groupoid.Defs use
+from mathlib.CategoryTheory.Monoidal.Category use
+from mathlib.CategoryTheory.Monoidal.FunctorCategory use Monoidal-functor_category_monoidal
+from mathlib.CategoryTheory.Monoidal.Rigid.Basic use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Category use
+mod Functor where
+pub from Monoidal use
+pub mod Monoidal where
+pub mod Monoidal where
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+use mathlib.CategoryTheory.Iso.CategoryTheory
+use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory
+use mathlib.CategoryTheory.Monoidal.Rigid.Basic.ExactPairing

@@ -1,8 +1,35 @@
+
+
+
+
+          (starting_at config (with_items second after) main result)
+          (starting_at config source main result)
+          (λ _. refl) calls)
+        (optimizing config first functions (call (plain_callee main) [] result) optimized
+        (pruning_composes config source main before result early))
+      (before after : Items) (functions : Functions)
+      (pruning_composes config second main after result late)
+      (twice _ (starting_at config first main result) _
+      calls =
+      IsPruned source main before
+      let second = with_functions first functions in
+      → AreDerived first functions
+      → CallsIgnoreIds source.system_calls
+      → IsPruned second main after
+      → MayReplace
+    (last, λ may_hang behavior allowed. outer may_hang behavior (inner may_hang behavior allowed))
+    let (last, inner) = first middle in
+    let (middle, outer) = second safe in
+    let first = with_items source before in
+    let second = with_functions first functions in
+    OptimizingComposes
+    twice _ (starting_at config second main result) _
+    → (config : RuntimeConfig) (source : Program) (main : ℕ) (result : Concrete)
+    → let first = with_items source before in
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- Pruning chains with the other passes, before and after them.
-
+-- SPDX-License-Identifier: Apache-2.0
+around_optimizing optimizing config source main result before after functions early optimized late
 from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
 from RattleBehavior.Behavior use Source
 from RattleBehavior.Budget use RuntimeConfig
@@ -16,33 +43,6 @@ from RattlePruning.Proofs.Theorem use pruning_composes
 from RattlePruning.Pruned use IsPruned, Items, MayReplace, starting_at, with_items
 from std.List use []
 from std.Path use refl
-
+pub around_optimizing :
 twice : (a b c : Source) → MayReplace a b → MayReplace b c → MayReplace a c
 twice _ _ _ first second safe =
-    let (middle, outer) = second safe in
-    let (last, inner) = first middle in
-    (last, λ may_hang behavior allowed. outer may_hang behavior (inner may_hang behavior allowed))
-
-pub around_optimizing :
-    OptimizingComposes
-    → (config : RuntimeConfig) (source : Program) (main : ℕ) (result : Concrete)
-      (before after : Items) (functions : Functions)
-    → let first = with_items source before in
-      let second = with_functions first functions in
-      IsPruned source main before
-      → AreDerived first functions
-      → IsPruned second main after
-      → CallsIgnoreIds source.system_calls
-      → MayReplace
-          (starting_at config (with_items second after) main result)
-          (starting_at config source main result)
-around_optimizing optimizing config source main result before after functions early optimized late
-      calls =
-    let first = with_items source before in
-    let second = with_functions first functions in
-    twice _ (starting_at config second main result) _
-      (pruning_composes config second main after result late)
-      (twice _ (starting_at config first main result) _
-        (optimizing config first functions (call (plain_callee main) [] result) optimized
-          (λ _. refl) calls)
-        (pruning_composes config source main before result early))

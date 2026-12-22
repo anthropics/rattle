@@ -1,218 +1,218 @@
--- Copyright (c) 2018 Kenny Lau. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin, Kenny Lau, Robert Y. Lewis
--- Modified by Anthropic, 2026-12-13
---
--- # Eckmann-Hilton argument
---
--- The Eckmann-Hilton argument says that if a type carries two monoid structures that distribute
--- over one another, then they are equal, and in addition commutative. The main application lies in
--- proving that higher homotopy groups (πₙ for n ≥ 2) are commutative.
---
--- ## Main declarations
---
--- * `EckmannHilton.comm_monoid`: If a type carries a unital magma structure that distributes
---   over a unital binary operation, then the magma is a commutative monoid.
--- * `EckmannHilton.comm_group`: If a type carries a group structure that distributes
---   over a unital binary operation, then the group is commutative.
 
-use mathlib.Algebra.Group.Monoid.AddZeroClass
-use mathlib.Algebra.Group.Monoid.MulOneClass
-from mathlib.Core.Core use
-    Std-LawfulIdentity-to_lawful_left_identity, Std-LawfulIdentity-to_lawful_right_identity
-use mathlib.Core.Core.Std
-from mathlib.Core.Data.Zero use npow_rec, nsmul_rec
-from mathlib.Prelude.Algebra use
-    AddCommGroup, AddCommMonoid, AddGroup, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
-    AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, CommGroup, CommMonoid,
-    DivInvMonoid-to_monoid, Group, Group-to_div_inv_monoid, Monoid-to_mul_one_class, MulOne-to_mul,
-    MulOne-to_one, MulOneClass, MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, Nat-has_add,
-    SubNegMonoid-to_add_monoid, npow_rec_auto, nsmul_rec_auto
-from mathlib.Prelude.Base use
-    Coded, El-encodes, Enc, Mere, SameCode-refl, ap, ap_left, by_prf, fun_ext, in_eq, in_refl, law,
-    recode, via, Π_encodes, Ω, ≡_encodes, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
-mod Root where
-  pub from mathlib.Prelude.Base use mere
 
-pub mod EckmannHilton where
-  -- `IsUnital m e` expresses that `e : X` is a left and right unit
-  -- for the binary operation `m : X → X → X`.
-  pub record IsUnital {ℓ} {X : Type ℓ} (m : X → X → X) (e : X) : Type ℓ where
-    pub to_lawful_identity' : Std.LawfulIdentity m e
-    pub open to_lawful_identity' use *
 
-  abbrev pub IsUnitalᵖ {ℓ} : {X : Type ℓ} (m : X → X → X) (e : X) → Ω
-  IsUnitalᵖ m e = ⟪ IsUnital m e ⟫
 
-  pub mod IsUnital where
-    mod _ {ℓ} {X : Type ℓ} {m : X → X → X} {e : X} where
-      instance abbrev pub encodes : Enc (IsUnital m e)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                ⦃i = mul_assoc h₁ AddZeroClass-is_unital (recode distrib)⦄)
+                ⦃i = mul_assoc h₁ MulOneClass-is_unital (recode distrib)⦄)
+              (Std.Commutative.comm ⦃i = mul_comm h₁ AddZeroClass-is_unital (recode distrib)⦄);
+              (Std.Commutative.comm ⦃i = mul_comm h₁ MulOneClass-is_unital (recode distrib)⦄);
+              Std.Associative.assoc {op = ◌*◌}
+              Std.Associative.assoc {op = ◌+◌}
+              Std.LawfulLeftIdentity.left_id {op = m₁} e₁,
+              Std.LawfulLeftIdentity.left_id {op = m₁} e₂,
+              Std.LawfulLeftIdentity.left_id {op = m₂} b))
+              Std.LawfulLeftIdentity.left_id {op = m₂} e₂)
+              Std.LawfulLeftIdentity.left_id {op = m₂} {o = e₂} b,
+              Std.LawfulRightIdentity.right_id {op = m₁} e₂,
+              Std.LawfulRightIdentity.right_id {op = m₂} e₁,
+              Std.LawfulRightIdentity.right_id {op = m₂} {o = e₂} a))
+              Std.LawfulRightIdentity.right_id {op = m₂} {o = e₂} a))
+              Std.LawfulRightIdentity.right_id {op = m₂} {o = e₂} b,
+            (rw (one, Std.LawfulRightIdentity.right_id {op = m₂} a,
+            at (distrib e₂ e₁ e₁ e₂)
+            npow = npow_rec_auto ⦃sgM = record { to_mul = h.to_mul; mul_assoc' = as₁ }⦄;
+            nsmul = nsmul_rec_auto ⦃sgM = record { to_add = h.to_add; add_assoc' = as₁ }⦄;
+            recode {P = (a b : X) → a * b ≡ b * a}
+            recode {P = (a b : X) → a + b ≡ b + a}
+            simp (mul, Std.LawfulLeftIdentity.left_id {op = m₂} {o = e₂} a,
+            simp (mul, Std.LawfulLeftIdentity.left_id {op = m₂} {o = e₂} c,
+            unfold law in
+            unfold law in
+            ∙ ap (m₂ a) (Std.LawfulLeftIdentity.left_id {op = m₁} b)
+            ∙ ap_left m₂ (Std.LawfulRightIdentity.right_id {op = m₁} a)
+            ∙ distrib a e₁ e₁ b
+            ⦃to_left_identity = Std.LeftIdentity.mk⦄ λ a. in_eq (AddZeroClass.zero-add a)⦄
+            ⦃to_left_identity = Std.LeftIdentity.mk⦄ λ a. in_eq (MulOneClass.one-mul a)⦄
+            ⦃to_right_identity = Std.RightIdentity.mk⦄ λ a. in_eq (AddZeroClass.add-zero a)⦄)
+            ⦃to_right_identity = Std.RightIdentity.mk⦄ λ a. in_eq (MulOneClass.mul-one a)⦄)
+          add_assoc' = as₁;
+          add_zero' = h.add_zero';
+          as₁ : (a b c : X) → a * b * c ≐ a * (b * c)
+          as₁ : (a b c : X) → a + b + c ≐ a + (b + c)
+          as₁ = recode {P = (a b c : X) → a * b * c ≡ a * (b * c)} (
+          as₁ = recode {P = (a b c : X) → a + b + c ≡ a + (b + c)} (
+          fun_ext λ a. fun_ext λ b.
+          let instance ih₁ = h₁.to_lawful_identity' in
+          let instance ih₁ = h₁.to_lawful_identity' in
+          let instance ih₂ = h₂.to_lawful_identity' in
+          let instance ih₂ = h₂.to_lawful_identity' in
+          let instance ih₂ = h₂.to_lawful_identity' in
+          let instance ih₂ = h₂.to_lawful_identity' in
+          mul_assoc' = as₁;
+          mul_one' = h.mul_one';
+          npow_succ' = unfold npow_rec in λ _ _. in_refl;
+          npow_zero' = unfold npow_rec in λ _. in_refl;
+          nsmul_succ' = unfold nsmul_rec in λ _ _. in_refl;
+          nsmul_zero' = unfold nsmul_rec in λ _. in_refl;
+          one_mul' = h.one_mul';
+          simp (Std.LawfulLeftIdentity.left_id {op = m₂} e₁,
+          Std.Associative.mk λ a b c. via (distrib a b e₂ c) (
+          Std.Commutative.mk λ a b. via (distrib e₂ a b e₂) (
+          to_add = h.to_add;
+          to_mul = h.to_mul;
+          to_npow = record {
+          to_nsmul = record {
+          to_one = h.to_one;
+          to_zero = h.to_zero;
+          zero_add' = h.zero_add';
+          };
+          };
+          → AddCommGroup X
+          → AddCommMonoid X
+          → CommGroup X
+          → CommMonoid X
+          ⦃G : AddGroup X⦄ (distrib : (a b c d : X) → m₁ (a + b) (c + d) ≐ m₁ a c + m₁ b d)
+          ⦃G : Group X⦄ (distrib : (a b c d : X) → m₁ (a * b) (c * d) ≐ m₁ a c * m₁ b d)
+          ⦃h : AddZeroClass X⦄ (distrib : (a b c d : X) → m₁ (a + b) (c + d) ≐ m₁ a c + m₁ b d)
+          ⦃h : MulOneClass X⦄ (distrib : (a b c d : X) → m₁ (a * b) (c * d) ≐ m₁ a c * m₁ b d)
+          ⦃to_identity = Std.Identity.mk ⦃to_left_identity = Std.LeftIdentity.mk⦄⦄
+          ⦃to_identity = Std.Identity.mk ⦃to_left_identity = Std.LeftIdentity.mk⦄⦄
+          ⦃to_lawful_left_identity = Std.LawfulLeftIdentity.mk
+          ⦃to_lawful_left_identity = Std.LawfulLeftIdentity.mk
+          ⦃to_lawful_right_identity = Std.LawfulRightIdentity.mk
+          ⦃to_lawful_right_identity = Std.LawfulRightIdentity.mk
+        (distrib : (a b c d : X) → m₁ (m₂ a b) (m₂ c d) ≡ m₂ (m₁ a c) (m₁ b d)) where
+        add_comm' =
+        add_comm' = (add_comm_monoid distrib).add_comm';
+        mul_comm' =
+        Std.LawfulIdentity.mk
+        Std.LawfulIdentity.mk
+        to_add_group = G;
+        to_add_monoid = record {
+        to_monoid = record {
+        where
+        where
+        {X : Type ℓ} {m : X → X → X} {e : X} (h : IsUnital m e) → Std.LawfulIdentity m e
+        };
+        };
+      --
+      --
+      --
+      --
+      -- If a type carries a group structure that distributes over a unital binary operation,
+      -- If a type carries a unital additive magma structure that distributes over a unital binary
+      -- If a type carries a unital magma structure that distributes over a unital binary
+      -- If a type carries an additive group structure that distributes over a unital binary
+      -- If a type carries two unital binary operations that distribute over each other,
+      -- If a type carries two unital binary operations that distribute over each other,
+      -- If a type carries two unital binary operations that distribute over each other,
+      -- If a type carries two unital binary operations that distribute over each other,
+      -- In fact, the two operations are the same, and give a commutative monoid structure,
+      -- In fact, they give a commutative monoid structure, see `EckmannHilton.comm_monoid`.
+      -- In fact, they give a commutative monoid structure, see `EckmannHilton.comm_monoid`.
+      -- In fact, they give a commutative monoid structure, see `EckmannHilton.comm_monoid`.
+      -- operation, then the additive group is commutative.
+      -- operation, then the additive magma structure is a commutative additive monoid.
+      -- operation, then the magma structure is a commutative monoid.
+      -- see `EckmannHilton.comm_monoid`.
+      -- then the group is commutative.
+      -- then these operations are associative.
+      -- then these operations are commutative.
+      -- then these operations are equal.
+      -- then they have the same unit elements.
+      abbrev pub add_comm_group :
+      abbrev pub add_comm_monoid :
+      abbrev pub comm_group :
+      abbrev pub comm_monoid :
+      add_comm_group ⦃G⦄ distrib = record {
+      add_comm_monoid ⦃h⦄ distrib = record {
+      comm_group ⦃G⦄ distrib = record { to_group = G; mul_comm' = (comm_monoid distrib).mul_comm' }
+      comm_monoid ⦃h⦄ distrib = record {
       encodes = by_prf λ x _ _. x
-
+      instance abbrev pub encodes : Enc (IsUnital m e)
       instance pub mere : Mere (IsUnital m e)
       mere = Root.mere λ x _ _. x
-
-      pub mk : (to_lawful_identity : Std.LawfulIdentity m e) → IsUnital m e
       mk to_lawful_identity = record { to_lawful_identity' = to_lawful_identity }
-
-    pub to_lawful_identity {ℓ} :
-        {X : Type ℓ} {m : X → X → X} {e : X} (h : IsUnital m e) → Std.LawfulIdentity m e
-    to_lawful_identity h = h.to_lawful_identity'
-
-  from IsUnital use encodes as IsUnital-encodes, mere as IsUnital-mere
-
-  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
-    pub AddZeroClass-is_unital : ⦃G : AddZeroClass X⦄ → IsUnital (λ (x₁ x₂ : X). x₁ + x₂) 𝟘
-    AddZeroClass-is_unital = IsUnital.mk (
-        Std.LawfulIdentity.mk
-          ⦃to_identity = Std.Identity.mk ⦃to_left_identity = Std.LeftIdentity.mk⦄⦄
-          ⦃to_lawful_left_identity = Std.LawfulLeftIdentity.mk
-            ⦃to_left_identity = Std.LeftIdentity.mk⦄ λ a. in_eq (AddZeroClass.zero-add a)⦄
-          ⦃to_lawful_right_identity = Std.LawfulRightIdentity.mk
-            ⦃to_right_identity = Std.RightIdentity.mk⦄ λ a. in_eq (AddZeroClass.add-zero a)⦄)
-
-    pub MulOneClass-is_unital : ⦃G : MulOneClass X⦄ → IsUnital (λ (x₁ x₂ : X). x₁ * x₂) 𝟙
-    MulOneClass-is_unital = IsUnital.mk (
-        Std.LawfulIdentity.mk
-          ⦃to_identity = Std.Identity.mk ⦃to_left_identity = Std.LeftIdentity.mk⦄⦄
-          ⦃to_lawful_left_identity = Std.LawfulLeftIdentity.mk
-            ⦃to_left_identity = Std.LeftIdentity.mk⦄ λ a. in_eq (MulOneClass.one-mul a)⦄
-          ⦃to_lawful_right_identity = Std.LawfulRightIdentity.mk
-            ⦃to_right_identity = Std.RightIdentity.mk⦄ λ a. in_eq (MulOneClass.mul-one a)⦄)
-
-    mod _ {m₁ m₂ : X → X → X} {e₁ e₂ : X} (h₁ : IsUnital m₁ e₁) (h₂ : IsUnital m₂ e₂)
-        (distrib : (a b c d : X) → m₁ (m₂ a b) (m₂ c d) ≡ m₂ (m₁ a c) (m₁ b d)) where
-      -- If a type carries two unital binary operations that distribute over each other,
-      -- then they have the same unit elements.
-      --
-      -- In fact, the two operations are the same, and give a commutative monoid structure,
-      -- see `EckmannHilton.comm_monoid`.
-      pub one : e₁ ≡ e₂
-      one =
-          let instance ih₁ = h₁.to_lawful_identity' in
-          let instance ih₂ = h₂.to_lawful_identity' in
-          simp (Std.LawfulLeftIdentity.left_id {op = m₂} e₁,
-              Std.LawfulRightIdentity.right_id {op = m₂} e₁,
-              Std.LawfulLeftIdentity.left_id {op = m₁} e₁,
-              Std.LawfulRightIdentity.right_id {op = m₁} e₂,
-              Std.LawfulLeftIdentity.left_id {op = m₁} e₂,
-              Std.LawfulLeftIdentity.left_id {op = m₂} e₂)
-            at (distrib e₂ e₁ e₁ e₂)
-
-      -- If a type carries two unital binary operations that distribute over each other,
-      -- then these operations are equal.
-      --
-      -- In fact, they give a commutative monoid structure, see `EckmannHilton.comm_monoid`.
-      pub mul : m₁ ≡ m₂
       mul =
-          let instance ih₂ = h₂.to_lawful_identity' in
-          let instance ih₁ = h₁.to_lawful_identity' in
-          fun_ext λ a. fun_ext λ b.
-            (rw (one, Std.LawfulRightIdentity.right_id {op = m₂} a,
-              Std.LawfulLeftIdentity.left_id {op = m₂} b))
-            ∙ distrib a e₁ e₁ b
-            ∙ ap_left m₂ (Std.LawfulRightIdentity.right_id {op = m₁} a)
-            ∙ ap (m₂ a) (Std.LawfulLeftIdentity.left_id {op = m₁} b)
-
-      -- If a type carries two unital binary operations that distribute over each other,
-      -- then these operations are commutative.
-      --
-      -- In fact, they give a commutative monoid structure, see `EckmannHilton.comm_monoid`.
-      pub mul_comm : Std.Commutative m₂
-      mul_comm =
-          let instance ih₂ = h₂.to_lawful_identity' in
-          Std.Commutative.mk λ a b. via (distrib e₂ a b e₂) (
-            simp (mul, Std.LawfulLeftIdentity.left_id {op = m₂} {o = e₂} a,
-              Std.LawfulRightIdentity.right_id {op = m₂} {o = e₂} b,
-              Std.LawfulLeftIdentity.left_id {op = m₂} {o = e₂} b,
-              Std.LawfulRightIdentity.right_id {op = m₂} {o = e₂} a))
-
-      -- If a type carries two unital binary operations that distribute over each other,
-      -- then these operations are associative.
-      --
-      -- In fact, they give a commutative monoid structure, see `EckmannHilton.comm_monoid`.
-      pub mul_assoc : Std.Associative m₂
       mul_assoc =
-          let instance ih₂ = h₂.to_lawful_identity' in
-          Std.Associative.mk λ a b c. via (distrib a b e₂ c) (
-            simp (mul, Std.LawfulLeftIdentity.left_id {op = m₂} {o = e₂} c,
-              Std.LawfulRightIdentity.right_id {op = m₂} {o = e₂} a))
-
-    mod _ {m₁ : X → X → X} {e₁ : X} (h₁ : IsUnital m₁ e₁) where
-      -- If a type carries a unital magma structure that distributes over a unital binary
-      -- operation, then the magma structure is a commutative monoid.
-      abbrev pub comm_monoid :
-          ⦃h : MulOneClass X⦄ (distrib : (a b c d : X) → m₁ (a * b) (c * d) ≐ m₁ a c * m₁ b d)
-          → CommMonoid X
-      comm_monoid ⦃h⦄ distrib = record {
-        to_monoid = record {
-          to_one = h.to_one;
-          to_mul = h.to_mul;
-          mul_assoc' = as₁;
-          one_mul' = h.one_mul';
-          mul_one' = h.mul_one';
-          to_npow = record {
-            npow = npow_rec_auto ⦃sgM = record { to_mul = h.to_mul; mul_assoc' = as₁ }⦄;
-          };
-          npow_zero' = unfold npow_rec in λ _. in_refl;
-          npow_succ' = unfold npow_rec in λ _ _. in_refl;
-        };
-        mul_comm' =
-            unfold law in
-            recode {P = (a b : X) → a * b ≡ b * a}
-              (Std.Commutative.comm ⦃i = mul_comm h₁ MulOneClass-is_unital (recode distrib)⦄);
+      mul_comm =
+      one =
+      pub mk : (to_lawful_identity : Std.LawfulIdentity m e) → IsUnital m e
+      pub mul : m₁ ≡ m₂
+      pub mul_assoc : Std.Associative m₂
+      pub mul_comm : Std.Commutative m₂
+      pub one : e₁ ≡ e₂
       }
-        where
-          as₁ : (a b c : X) → a * b * c ≐ a * (b * c)
-          as₁ = recode {P = (a b c : X) → a * b * c ≡ a * (b * c)} (
-              Std.Associative.assoc {op = ◌*◌}
-                ⦃i = mul_assoc h₁ MulOneClass-is_unital (recode distrib)⦄)
-
-      -- If a type carries a unital additive magma structure that distributes over a unital binary
-      -- operation, then the additive magma structure is a commutative additive monoid.
-      abbrev pub add_comm_monoid :
-          ⦃h : AddZeroClass X⦄ (distrib : (a b c d : X) → m₁ (a + b) (c + d) ≐ m₁ a c + m₁ b d)
-          → AddCommMonoid X
-      add_comm_monoid ⦃h⦄ distrib = record {
-        to_add_monoid = record {
-          to_zero = h.to_zero;
-          to_add = h.to_add;
-          add_assoc' = as₁;
-          zero_add' = h.zero_add';
-          add_zero' = h.add_zero';
-          to_nsmul = record {
-            nsmul = nsmul_rec_auto ⦃sgM = record { to_add = h.to_add; add_assoc' = as₁ }⦄;
-          };
-          nsmul_zero' = unfold nsmul_rec in λ _. in_refl;
-          nsmul_succ' = unfold nsmul_rec in λ _ _. in_refl;
-        };
-        add_comm' =
-            unfold law in
-            recode {P = (a b : X) → a + b ≡ b + a}
-              (Std.Commutative.comm ⦃i = mul_comm h₁ AddZeroClass-is_unital (recode distrib)⦄);
       }
-        where
-          as₁ : (a b c : X) → a + b + c ≐ a + (b + c)
-          as₁ = recode {P = (a b c : X) → a + b + c ≡ a + (b + c)} (
-              Std.Associative.assoc {op = ◌+◌}
-                ⦃i = mul_assoc h₁ AddZeroClass-is_unital (recode distrib)⦄)
-
-      -- If a type carries a group structure that distributes over a unital binary operation,
-      -- then the group is commutative.
-      abbrev pub comm_group :
-          ⦃G : Group X⦄ (distrib : (a b c d : X) → m₁ (a * b) (c * d) ≐ m₁ a c * m₁ b d)
-          → CommGroup X
-      comm_group ⦃G⦄ distrib = record { to_group = G; mul_comm' = (comm_monoid distrib).mul_comm' }
-
-      -- If a type carries an additive group structure that distributes over a unital binary
-      -- operation, then the additive group is commutative.
-      abbrev pub add_comm_group :
-          ⦃G : AddGroup X⦄ (distrib : (a b c d : X) → m₁ (a + b) (c + d) ≐ m₁ a c + m₁ b d)
-          → AddCommGroup X
-      add_comm_group ⦃G⦄ distrib = record {
-        to_add_group = G;
-        add_comm' = (add_comm_monoid distrib).add_comm';
       }
-
-pub from EckmannHilton.IsUnital use
+    AddCommGroup, AddCommMonoid, AddGroup, AddGroup-to_sub_neg_monoid, AddMonoid-to_add_zero_class,
+    AddZero-to_add, AddZero-to_zero, AddZeroClass, AddZeroClass-to_add_zero, CommGroup, CommMonoid,
+    AddZeroClass-is_unital = IsUnital.mk (
+    Coded, El-encodes, Enc, Mere, SameCode-refl, ap, ap_left, by_prf, fun_ext, in_eq, in_refl, law,
+    DivInvMonoid-to_monoid, Group, Group-to_div_inv_monoid, Monoid-to_mul_one_class, MulOne-to_mul,
     encodes as EckmannHilton-IsUnital-encodes, mere as EckmannHilton-IsUnital-mere
+    mod _ {m₁ : X → X → X} {e₁ : X} (h₁ : IsUnital m₁ e₁) where
+    mod _ {m₁ m₂ : X → X → X} {e₁ e₂ : X} (h₁ : IsUnital m₁ e₁) (h₂ : IsUnital m₂ e₂)
+    mod _ {ℓ} {X : Type ℓ} {m : X → X → X} {e : X} where
+    MulOne-to_one, MulOneClass, MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, Nat-has_add,
+    MulOneClass-is_unital = IsUnital.mk (
+    pub AddZeroClass-is_unital : ⦃G : AddZeroClass X⦄ → IsUnital (λ (x₁ x₂ : X). x₁ + x₂) 𝟘
+    pub MulOneClass-is_unital : ⦃G : MulOneClass X⦄ → IsUnital (λ (x₁ x₂ : X). x₁ * x₂) 𝟙
+    pub open to_lawful_identity' use *
+    pub to_lawful_identity {ℓ} :
+    pub to_lawful_identity' : Std.LawfulIdentity m e
+    recode, via, Π_encodes, Ω, ≡_encodes, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌∙◌, ◌≐◌, ◌≡◌, ⟪◌⟫
+    Std-LawfulIdentity-to_lawful_left_identity, Std-LawfulIdentity-to_lawful_right_identity
+    SubNegMonoid-to_add_monoid, npow_rec_auto, nsmul_rec_auto
+    to_lawful_identity h = h.to_lawful_identity'
+  -- `IsUnital m e` expresses that `e : X` is a left and right unit
+  -- for the binary operation `m : X → X → X`.
+  abbrev pub IsUnitalᵖ {ℓ} : {X : Type ℓ} (m : X → X → X) (e : X) → Ω
+  from IsUnital use encodes as IsUnital-encodes, mere as IsUnital-mere
+  IsUnitalᵖ m e = ⟪ IsUnital m e ⟫
+  mod _ {ℓ} {X : Type ℓ} ⦃cX : Coded X⦄ where
+  pub from mathlib.Prelude.Base use mere
+  pub mod IsUnital where
+  pub record IsUnital {ℓ} {X : Type ℓ} (m : X → X → X) (e : X) : Type ℓ where
+--
+--
+--
+--
+--   over a unital binary operation, then the group is commutative.
+--   over a unital binary operation, then the magma is a commutative monoid.
+-- # Eckmann-Hilton argument
+-- ## Main declarations
+-- * `EckmannHilton.comm_group`: If a type carries a group structure that distributes
+-- * `EckmannHilton.comm_monoid`: If a type carries a unital magma structure that distributes
+-- Authors: Johan Commelin, Kenny Lau, Robert Y. Lewis
+-- Copyright (c) 2018 Kenny Lau. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- over one another, then they are equal, and in addition commutative. The main application lies in
+-- proving that higher homotopy groups (πₙ for n ≥ 2) are commutative.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The Eckmann-Hilton argument says that if a type carries two monoid structures that distribute
+from mathlib.Core.Core use
+from mathlib.Core.Data.Zero use npow_rec, nsmul_rec
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+mod Root where
+pub from EckmannHilton.IsUnital use
+pub mod EckmannHilton where
+use mathlib.Algebra.Group.Monoid.AddZeroClass
+use mathlib.Algebra.Group.Monoid.MulOneClass
+use mathlib.Core.Core.Std

@@ -1,263 +1,263 @@
-================
-Blocks by layout
-================
 
-use a.B.{c, !}
 
-data Bool : Type 0 where
-  true false : Bool
 
-{- c -}
-module _ (A : Type 0) where
-  pub f {ℓ} : A
-    → A
-  unfolding g
-  f x = go x where
-    go : A
-    go = do
-      a
-      b
 
-record Unit : Type 0 where
-x = record r { a = 1 }
 
----
 
-(source_file
-  (use_declaration
-    (keyword)
-    (qualified_name
-      (name)
-      (projection))
-    (group
-      (name)
-      (name)))
-  (data_declaration
-    (keyword)
-    (name)
-    (sign)
-    (keyword)
-    (numeral)
-    (keyword)
-    (block
-      (signature
-        (name)
-        (name)
-        (sign)
-        (term
-          (name)))
-      (block_comment)))
-  (module_declaration
-    (keyword)
-    (sign)
-    (parentheses
-      (name)
-      (sign)
-      (keyword)
-      (numeral))
-    (keyword)
-    (block
-      (signature
-        (keyword)
-        (name)
-        (braces
-          (name))
-        (sign)
-        (term
-          (name)
-          (sign)
-          (name)))
-      (unfolding_declaration
-        (keyword)
-        (name))
-      (clause
-        (name)
-        (name)
-        (sign)
-        (name)
-        (name)
-        (keyword)
-        (block
-          (signature
-            (name)
-            (sign)
-            (term
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
               (name)))
-          (clause
-            (name)
-            (sign)
             (keyword)
             (name)
+            (name)
+            (name)
             (name))))))
-  (record_declaration
-    (keyword)
-    (name)
-    (sign)
-    (keyword)
-    (numeral)
-    (keyword))
-  (clause
-    (name)
-    (sign)
-    (keyword)
-    (name)
-    (braces
+            (sign)
+            (sign)
+            (term
+          (clause
+          (name)
+          (name))
+          (name)))
+          (name)))
+          (sign)
+          (signature
+        (block
+        (braces
+        (keyword)
+        (keyword)
+        (keyword)
+        (name)
+        (name)
+        (name)
+        (name)
+        (name)
+        (name)
+        (name)
+        (name))
+        (sign)
+        (sign)
+        (sign)
+        (term
+        (term
+      (block_comment)))
+      (clause
+      (keyword)
+      (MISSING ")")))
       (name)
-      (sign)
+      (name)
+      (name)
+      (name)
+      (name)
+      (name)
+      (name)
+      (name)
+      (name)
+      (name))
+      (name))
+      (name))
+      (name))
+      (name)))
+      (name)))
+      (name)))
+      (name)))
+      (name))))
+      (numeral))
       (numeral))))
-
-===========================
-Marks that are not reserved
-===========================
-
-instance m : T
-instance : T
-instance a {B} b = a
-pattern abbrev p : T
-pattern = «in»
-
----
-
-(source_file
-  (signature
-    (keyword)
-    (name)
-    (sign)
-    (term
-      (name)))
-  (signature
-    (name)
-    (sign)
-    (term
-      (name)))
-  (clause
-    (name)
-    (name)
-    (braces
-      (name))
-    (name)
-    (sign)
-    (name))
-  (signature
-    (keyword)
-    (keyword)
-    (name)
-    (sign)
-    (term
-      (name)))
-  (clause
-    (name)
-    (sign)
-    (name)))
-
-=====
-Words
-=====
-
-f = λ x. M.in (g x).0 0≤n 0x1f b'"' "-- a" ?h {! a !} a--b [] [ a ↦ b ] ◌«in»◌ «in»-- c
-
----
-
-(source_file
-  (clause
-    (name)
-    (sign)
-    (keyword)
-    (name)
-    (qualified_name
-      (name)
       (projection))
-    (parentheses
-      (name)
-      (name))
-    (projection)
-    (name)
-    (numeral)
+      (projection))
+      (projection)))
+      (sign)
+      (sign)
+      (sign)
+      (signature
+      (signature
+      (unfolding_declaration
+      a
+      b
+    (block
+    (block
+    (braces
+    (braces
+    (brackets
     (byte)
-    (text)
+    (group
     (hole)
     (hole_braces
-      (name))
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword)
+    (keyword))
     (name)
     (name)
-    (brackets
-      (name)
-      (sign)
-      (name))
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
+    (name)
     (name)
     (name))
-  (comment))
-
-==================================
-A term that another language holds
-==================================
-
-  let n : ℕ = 1 in
-  n ≡ x.now
-× y
-
----
-
-(source_file
-  (clause
-    (keyword)
-    (name)
-    (sign)
-    (name)
-    (sign)
-    (numeral)
-    (keyword)
-    (name)
-    (name)
-    (qualified_name
-      (name)
-      (projection)))
-  (clause
-    (sign)
+    (name))
+    (name))
     (name)))
-
-=============================================
-An unclosed bracket stops at its declaration
-=============================================
-
-f = (a
-g : B
-
----
-
-(source_file
-  (clause
-    (name)
-    (sign)
+    (name)))
+    (name)))
+    (numeral)
+    (numeral)
+    (numeral)
+    (numeral)
     (parentheses
-      (name)
-      (MISSING ")")))
-  (signature
-    (name)
+    (parentheses
+    (parentheses
+    (projection)
+    (qualified_name
+    (qualified_name
+    (qualified_name
+    (sign)
+    (sign)
+    (sign)
+    (sign)
+    (sign)
+    (sign)
+    (sign)
+    (sign)
+    (sign)
+    (sign)
+    (sign)
+    (sign)
+    (sign)
+    (sign)
+    (sign)
     (sign)
     (term
-      (name))))
-
-============================
-A from line, and from a name
-============================
-
-pub from a x use b, c
-from x = from
-
----
-
-(source_file
-  (use_declaration
-    (keyword)
-    (keyword)
-    (name)
-    (name)
-    (keyword)
-    (name)
-    (name))
+    (term
+    (term
+    (term
+    (text)
+    go : A
+    go = do
+    → A
   (clause
-    (name)
-    (name)
-    (sign)
-    (name)))
+  (clause
+  (clause
+  (clause
+  (clause
+  (clause
+  (clause
+  (clause
+  (comment))
+  (data_declaration
+  (module_declaration
+  (record_declaration
+  (signature
+  (signature
+  (signature
+  (signature
+  (use_declaration
+  (use_declaration
+  f x = go x where
+  let n : ℕ = 1 in
+  n ≡ x.now
+  pub f {ℓ} : A
+  true false : Bool
+  unfolding g
+(source_file
+(source_file
+(source_file
+(source_file
+(source_file
+(source_file
+---
+---
+---
+---
+---
+---
+=====
+=====
+================
+================
+===========================
+===========================
+============================
+============================
+==================================
+==================================
+=============================================
+=============================================
+A from line, and from a name
+A term that another language holds
+An unclosed bracket stops at its declaration
+Blocks by layout
+data Bool : Type 0 where
+f = (a
+f = λ x. M.in (g x).0 0≤n 0x1f b'"' "-- a" ?h {! a !} a--b [] [ a ↦ b ] ◌«in»◌ «in»-- c
+from x = from
+g : B
+instance : T
+instance a {B} b = a
+instance m : T
+Marks that are not reserved
+module _ (A : Type 0) where
+pattern = «in»
+pattern abbrev p : T
+pub from a x use b, c
+record Unit : Type 0 where
+use a.B.{c, !}
+Words
+x = record r { a = 1 }
+{- c -}
+× y

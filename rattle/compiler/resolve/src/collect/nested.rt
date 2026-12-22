@@ -1,50 +1,50 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Visiting items in written order, with those inside the ones that are entered.
 
-use syntax::ItemIn;
 
-#[derive(Drop)]
-pub(crate) struct Nested<'s, C: Drop> {
-    /// What is left of the innermost list, last first.
-    rest: Vec<ItemIn<'s>>,
-    context: C,
-    outer: Vec<(Vec<ItemIn<'s>>, C)>,
-}
 
-impl<'s, C: Drop> Nested<'s, C> {
-    pub(crate) fn new(mut rest: Vec<ItemIn<'s>>, context: C) -> Self {
-        rest.reverse();
-        Nested {
-            rest,
+
+
+
+
+            .push((rest, std::mem::replace(&mut self.context, context)));
             context,
             outer: Vec::new(),
-        }
-    }
-
-    pub(crate) fn context(&self) -> &C {
-        &self.context
-    }
-
-    pub(crate) fn enter(&mut self, mut items: Vec<ItemIn<'s>>, context: C) {
-        items.reverse();
-        let rest = std::mem::replace(&mut self.rest, items);
-        self.outer
-            .push((rest, std::mem::replace(&mut self.context, context)));
-    }
-
-    pub(crate) fn next(&mut self) -> Option<ItemIn<'s>> {
-        while self.rest.is_empty() {
+            rest,
             self.leave()?;
-        }
-        self.rest.pop()
-    }
-
-    fn leave(&mut self) -> Option<()> {
+        &self.context
+        items.reverse();
         let (rest, context) = self.outer.pop()?;
-        self.rest = rest;
+        let rest = std::mem::replace(&mut self.rest, items);
+        Nested {
+        rest.reverse();
         self.context = context;
+        self.outer
+        self.rest = rest;
+        self.rest.pop()
         Some(())
+        while self.rest.is_empty() {
+        }
+        }
+    /// What is left of the innermost list, last first.
+    context: C,
+    fn leave(&mut self) -> Option<()> {
+    outer: Vec<(Vec<ItemIn<'s>>, C)>,
+    pub(crate) fn context(&self) -> &C {
+    pub(crate) fn enter(&mut self, mut items: Vec<ItemIn<'s>>, context: C) {
+    pub(crate) fn new(mut rest: Vec<ItemIn<'s>>, context: C) -> Self {
+    pub(crate) fn next(&mut self) -> Option<ItemIn<'s>> {
+    rest: Vec<ItemIn<'s>>,
     }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Visiting items in written order, with those inside the ones that are entered.
+impl<'s, C: Drop> Nested<'s, C> {
+pub(crate) struct Nested<'s, C: Drop> {
+use syntax::ItemIn;
+}
 }

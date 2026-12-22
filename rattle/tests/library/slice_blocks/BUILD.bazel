@@ -1,101 +1,101 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-# The interpreter gives a function a new address each time, so it never goes by blocks.
-[
-    program_test(
-        name = name,
-        srcs = [name + ".rt"],
-        const_eval = True,
-        interpret = False,
-        output = name + ".stdout",
-        root = name + ".rt",
-        deps = ["//library/std"],
-    )
-    for name in [
-        "loose",
-        "order",
-    ]
-]
 
-# Their comparisons that count calls owe laws, and they have no proofs/.
-[
-    program_test(
-        name = name,
-        srcs = [name + ".rt"],
-        interpret = False,
-        proved = False,
-        root = name + ".rt",
-        deps = ["//library/std"],
-    )
-    for name in [
+
+
+
+
+
+
+
         "lawful",
         "lawful_order",
+        "loose",
+        "order",
+        const_eval = True,
+        deps = ["//library/std"],
+        deps = ["//library/std"],
+        interpret = False,
+        interpret = False,
+        name = name,
+        name = name,
+        output = name + ".stdout",
+        proved = False,
+        root = name + ".rt",
+        root = name + ".rt",
+        srcs = [name + ".rt"],
+        srcs = [name + ".rt"],
+    )
+    )
     ]
-]
-
-program_test(
+    ]
+    const_eval = True,
+    const_eval = True,
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    for name in [
+    for name in [
+    interpret = False,
+    interpret = False,
+    interpret = False,
+    interpret = False,
+    interpret = False,
+    interpret = False,
     name = "ascii_runs",
-    srcs = ["ascii_runs.rt"],
-    interpret = False,
-    output = "ascii_runs.stdout",
-    root = "ascii_runs.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "mixed",
-    srcs = ["mixed.rt"],
-    const_eval = True,
-    interpret = False,
-    output = "mixed.stdout",
-    root = "mixed.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "short_text",
-    srcs = ["short_text.rt"],
-    interpret = False,
-    output = "short_text.stdout",
-    root = "short_text.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
     name = "case_copies",
-    srcs = ["case_copies.rt"],
-    interpret = False,
-    output = "case_copies.stdout",
-    root = "case_copies.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
     name = "case_runs",
-    srcs = ["case_runs.rt"],
-    interpret = False,
-    output = "case_runs.stdout",
-    root = "case_runs.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "sorted",
-    srcs = ["sorted.rt"],
-    const_eval = True,
-    interpret = False,
-    output = "sorted.stdout",
-    root = "sorted.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
     name = "chunks_back",
-    srcs = ["chunks_back.rt"],
+    name = "mixed",
+    name = "short_text",
+    name = "sorted",
+    output = "ascii_runs.stdout",
+    output = "case_copies.stdout",
+    output = "case_runs.stdout",
     output = "chunks_back.stdout",
+    output = "mixed.stdout",
+    output = "short_text.stdout",
+    output = "sorted.stdout",
+    program_test(
+    program_test(
+    root = "ascii_runs.rt",
+    root = "case_copies.rt",
+    root = "case_runs.rt",
     root = "chunks_back.rt",
-    deps = ["//library/std"],
+    root = "mixed.rt",
+    root = "short_text.rt",
+    root = "sorted.rt",
+    srcs = ["ascii_runs.rt"],
+    srcs = ["case_copies.rt"],
+    srcs = ["case_runs.rt"],
+    srcs = ["chunks_back.rt"],
+    srcs = ["mixed.rt"],
+    srcs = ["short_text.rt"],
+    srcs = ["sorted.rt"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+# The interpreter gives a function a new address each time, so it never goes by blocks.
+# Their comparisons that count calls owe laws, and they have no proofs/.
 )
+)
+)
+)
+)
+)
+)
+[
+[
+]
+]
+load("//tests:defs.bzl", "program_test")
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(

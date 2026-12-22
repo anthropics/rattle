@@ -1,22 +1,22 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- A parameter the declarations depend on: a record whose second field's type mentions the
--- first, a data type with such a field, and an indexed family with a parameter of its own.
-module DepParam (A : Set) (P : A → Set) where
 
-record Sig : Set where
-  constructor _,_
-  field
+
+
+
     fst : A
     snd : P fst
-
-data Tree : Set where
+  constructor _,_
+  field
   leaf : Tree
   node : (a : A) → P a → Tree → Tree
-
-data Pointed (a₀ : A) : A → Set where
   pt : Pointed a₀ a₀
-
+-- A parameter the declarations depend on: a record whose second field's type mentions the
+-- Copyright 2026 Anthropic PBC
+-- first, a data type with such a field, and an indexed family with a parameter of its own.
+-- SPDX-License-Identifier: Apache-2.0
+data Pointed (a₀ : A) : A → Set where
+data Tree : Set where
 getFst : Sig → A
 getFst s = Sig.fst s
+module DepParam (A : Set) (P : A → Set) where
+record Sig : Set where

@@ -1,61 +1,61 @@
+
+
+
+
+
+                r.add(loc, places[at]);
+                r.add(vs.loc_of(vreg), places[at]);
+            if at < MAX_NAMES {
+            if at < MAX_NAMES {
+            let at = os.row_of(vreg);
+            let at = os.row_of(vs.bundle(vreg));
+            }
+            }
+        if let Kind::Virtual { vreg } = vs.bundle_of(loc) {
+        if vreg.id < vs.count {
+        let loc = locs.locs[k];
+        let vreg = names.at(span, k);
+        }
+        }
+    ensures { Names4 r.new }
+    ensures { Names4 result }
+    for k in 0..locs.len {
+    for k in 0..span.all() {
+    let mut r = rename::Renaming::new();
+    let span = names.span(nth);
+    locs: &Locs,
+    names: &Names,
+    nth: u32,
+    os: &Operands,
+    os: &Operands,
+    places: &[Loc; MAX_NAMES],
+    places: &[Loc; MAX_NAMES],
+    r
+    r: &mut rename::Renaming,
+    requires { Ranged vs.now × (os.now.len ≤ 4) }
+    requires { Ranged vs.now × (os.now.len ≤ 4) × (locs.now.len ≤ 272) × Names4 r.old }
+    vs: &VRegs,
+    vs: &VRegs,
+    }
+    }
+)
+) -> rename::Renaming
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The places that an instruction's operands get, as new names.
-
+/// The new names of the function's nth instruction.
 ghost { from Rattle.low_func.specs.Named use Names4 };
 ghost { from Rattle.register_alloc.specs.Ranges use Ranged };
-
+pub fn add_all(
+pub fn of_inst(
 use crate::names::Names;
 use crate::operands::Operands;
 use crate::vregs::{Kind, VRegs};
 use low_func::regs::Locs;
-use low_func::rename;
 use low_func::rename::MAX_NAMES;
+use low_func::rename;
 use wide_low::Loc;
-
-pub fn add_all(
-    vs: &VRegs,
-    os: &Operands,
-    places: &[Loc; MAX_NAMES],
-    locs: &Locs,
-    r: &mut rename::Renaming,
-)
-    requires { Ranged vs.now × (os.now.len ≤ 4) × (locs.now.len ≤ 272) × Names4 r.old }
-    ensures { Names4 r.new }
 {
-    for k in 0..locs.len {
-        let loc = locs.locs[k];
-        if let Kind::Virtual { vreg } = vs.bundle_of(loc) {
-            let at = os.row_of(vreg);
-            if at < MAX_NAMES {
-                r.add(loc, places[at]);
-            }
-        }
-    }
+{
 }
-
-/// The new names of the function's nth instruction.
-pub fn of_inst(
-    vs: &VRegs,
-    os: &Operands,
-    places: &[Loc; MAX_NAMES],
-    names: &Names,
-    nth: u32,
-) -> rename::Renaming
-    requires { Ranged vs.now × (os.now.len ≤ 4) }
-    ensures { Names4 result }
-{
-    let mut r = rename::Renaming::new();
-    let span = names.span(nth);
-    for k in 0..span.all() {
-        let vreg = names.at(span, k);
-        if vreg.id < vs.count {
-            let at = os.row_of(vs.bundle(vreg));
-            if at < MAX_NAMES {
-                r.add(vs.loc_of(vreg), places[at]);
-            }
-        }
-    }
-    r
 }

@@ -1,44 +1,44 @@
+
+
+
+
+          ∷ known.borrow-next.new =
+          ∷ known.borrow-next.new =
+          ∷ known.borrow-next.new =
+      loops.counted_item child-loop child-same child-steps known.in-Some.field-0.now in
+      loops.counted_item child-loop child-same child-steps known.in-Some.field-0.now in
+      rw known.in-Some.is at known.next.ensures.value.lower in
+      rw known.in-Some.is at known.next.ensures.value.lower in
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    goal.table-binder-has_bound_argument-has_bound_lifetime-requires-goal
+    goal.table-binder-has_bound_argument-loop-child-preserved-goal
+    goal.table-binder-has_bound_argument-matches!head_at-requires-goal
+    grind usual
+    grind usual
+    let child-item =
+    let child-item =
+    let child-loop = known.loop-child.invariant in
+    let child-loop = known.loop-child.invariant in
+    let child-loop = known.loop-child.invariant in
+    let child-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
+    let child-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
+    let child-steps : known.loop-child.child-iterator ≡ known.in-Some.field-0.now
+    let child-steps : known.loop-child.child-iterator ≡ known.in-Some.field-0.now
+    let child-steps : known.loop-child.child-iterator ≡ known.in-Some.field-0.now
+    loops.counted_step child-loop child-steps grind_qf
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Binder {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.types.crate.needs {𝓁} as goal
+from RattleGenerated.Prelude use ThisTarget
 from std.List use ◌∷◌
 from std.Path use ◌≡◌
-
-pub table-binder-has_bound_argument-matches!head_at-requires :
-    goal.table-binder-has_bound_argument-matches!head_at-requires-goal
-table-binder-has_bound_argument-matches!head_at-requires known =
-    let child-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let child-loop = known.loop-child.invariant in
-    let child-steps : known.loop-child.child-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let child-item =
-      loops.counted_item child-loop child-same child-steps known.in-Some.field-0.now in
-    grind usual
-
+mod Binder {𝓁} ⦃this_target : ThisTarget⦄ where
 pub table-binder-has_bound_argument-has_bound_lifetime-requires :
-    goal.table-binder-has_bound_argument-has_bound_lifetime-requires-goal
-table-binder-has_bound_argument-has_bound_lifetime-requires known =
-    let child-same : known.into_iter.result ≡ known.children_at.result.now = grind_qf in
-    let child-loop = known.loop-child.invariant in
-    let child-steps : known.loop-child.child-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    let child-item =
-      loops.counted_item child-loop child-same child-steps known.in-Some.field-0.now in
-    grind usual
-
 pub table-binder-has_bound_argument-loop-child-preserved :
-    goal.table-binder-has_bound_argument-loop-child-preserved-goal
+pub table-binder-has_bound_argument-matches!head_at-requires :
+table-binder-has_bound_argument-has_bound_lifetime-requires known =
 table-binder-has_bound_argument-loop-child-preserved known =
-    let child-loop = known.loop-child.invariant in
-    let child-steps : known.loop-child.child-iterator ≡ known.in-Some.field-0.now
-          ∷ known.borrow-next.new =
-      rw known.in-Some.is at known.next.ensures.value.lower in
-    loops.counted_step child-loop child-steps grind_qf
+table-binder-has_bound_argument-matches!head_at-requires known =
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.types.crate.needs {𝓁} as goal

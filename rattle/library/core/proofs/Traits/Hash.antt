@@ -1,160 +1,160 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- The goals that the generator leaves for `hash.rt` and its modules.
-from RattleGenerated.Prelude use ThisTarget
-mod Hash {𝓁} ⦃this_target : ThisTarget⦄ where
-from Rattle.core.specs.Lemmas.Traits.Hash use default_hasher
-from Prim.Native.Nat use bit_and, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
-use Rattle.core.crate.needs {𝓁} as needs
-from Rattle.core.crate.proofs.Numbers.Operators.Arithmetic use word_width
-from Rattle.core.specs.Traits.Hash use Admits, blocks, folded, read_short, read_u32, read_u64, write
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_at
-from Rattle.core.specs.Lemmas.Traits.FoldHash use of_u128, of_u16, of_u32, of_u64, of_u8
-from Rattle.core.specs.Lemmas.Traits.Hash use own_bytes
-from native.Bits use bit_and-le_right
-from native.List use drop_of_length-le, get_elem?, get_elem?-eq-get_or, get_or, length
-from std.List use List
-from std.Option use some
-from std.Path use ap, refl, subst, ◌≡◌
 
-pub hash-hasher-Hasher-write_usize-cast-wide : needs.hash-hasher-Hasher-write_usize-cast-wide-goal
-hash-hasher-Hasher-write_usize-cast-wide _ it = let word = word_width it.target in grind
 
-pub hash-sip-impl-DefaultHasher-write_byte :
-    needs.hash-sip-impl-DefaultHasher-write_byte-needs
-hash-sip-impl-DefaultHasher-write_byte = record {
-  cast-tail = λ it. grind;
-  overflow_mul-tail = λ it. let masked = bit_and-le_right it.args.self.old.length 7 in grind;
-  overflow_shl-tail = λ it. let masked = bit_and-le_right it.args.self.old.length 7 in grind;
-}
 
-pub hash-sip-impl-Hasher-for-DefaultHasher-write :
-    needs.hash-sip-impl-Hasher-for-DefaultHasher-write-needs
-hash-sip-impl-Hasher-for-DefaultHasher-write = record {
-  loop-at-init = λ it. grind;
-  in_bounds-bytes = λ it. grind;
-  overflow_add-at = λ it. let word = word_width it.target in grind;
-  loop-at-preserved = λ it. grind;
-  loop-at-smaller = λ it. grind;
-  loop-len-init = λ it. grind;
-  overflow_sub-len = λ it. grind;
-  overflow_add-at-2 = λ it. let word = word_width it.target in grind;
-  read_u64-requires = λ it. grind;
-  overflow_add-at-3 = λ it. let word = word_width it.target in grind;
-  loop-len-preserved = λ it. grind;
-  loop-len-smaller = λ it. grind;
-  loop-at-2-init = λ it. grind;
-  in_bounds-bytes-2 = λ it. grind;
-  overflow_add-at-4 = λ it. let word = word_width it.target in grind;
-  loop-at-2-preserved = λ it. grind;
-  loop-at-2-smaller = λ it. grind;
-  returns = λ _. refl;
-}
 
--- ---- `FoldHasher`
 
-byte_is : (bytes : List ℕ) (i : ℕ) {byte : ℕ} → get_elem? bytes i ≡ some byte → get_or bytes i 0 ≡ byte
-byte_is bytes i found = cc only (found, get_elem?-eq-get_or bytes 0 (at_bound bytes i found))
 
-pub hash-fold-folded_multiply-returns :
-    needs.hash-fold-folded_multiply-returns-goal
-unfolding folded
-hash-fold-folded_multiply-returns it = grind
 
-pub hash-fold-read_u32-returns :
-    needs.hash-fold-read_u32-returns-goal
-unfolding read_u32
-hash-fold-read_u32-returns it = grind only (
-    byte_is it.args.bytes.now _ it.element-bytes.is, byte_is it.args.bytes.now _ it.element-bytes-2.is,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        it.finish.ensures.value;
+      subst (λ state. Admits (g.S-Hasher-Hasher.digest state) it.finish.result) it.hash.ensures.value
+    (refl, it.default.result, it.default.ensures.value, refl)
     byte_is it.args.bytes.now _ it.element-bytes-3.is, byte_is it.args.bytes.now _ it.element-bytes-4.is)
-
-pub hash-fold-gather_u64-returns :
-    needs.hash-fold-gather_u64-returns-goal
-unfolding read_u64
-hash-fold-gather_u64-returns it = grind only (
-    byte_is it.args.bytes.now _ it.element-bytes.is, byte_is it.args.bytes.now _ it.element-bytes-2.is,
     byte_is it.args.bytes.now _ it.element-bytes-3.is, byte_is it.args.bytes.now _ it.element-bytes-4.is,
     byte_is it.args.bytes.now _ it.element-bytes-5.is, byte_is it.args.bytes.now _ it.element-bytes-6.is,
     byte_is it.args.bytes.now _ it.element-bytes-7.is, byte_is it.args.bytes.now _ it.element-bytes-8.is)
-
-pub hash-fold-read_short-returns :
-    needs.hash-fold-read_short-returns-goal
-unfolding read_short
-hash-fold-read_short-returns it = grind byte_is
-
-pub hash-fold-impl-FoldHasher-mix_bytes-returns-then-len-le8 :
-    needs.hash-fold-impl-FoldHasher-mix_bytes-returns-then-len-le8-goal
-unfolding write
-hash-fold-impl-FoldHasher-mix_bytes-returns-then-len-le8 it = grind
-
-pub hash-fold-impl-FoldHasher-mix_bytes-returns :
-    needs.hash-fold-impl-FoldHasher-mix_bytes-returns-goal
-unfolding write
-hash-fold-impl-FoldHasher-mix_bytes-returns it =
-    let count : it.loop-len.at / 16 ≡ (length it.args.bytes.now - 1) / 16 = omega in grind
-
-pub hash-fold-impl-Hasher-for-FoldHasher-write_u8-returns :
-    needs.hash-fold-impl-Hasher-for-FoldHasher-write_u8-returns-goal
-hash-fold-impl-Hasher-for-FoldHasher-write_u8-returns it =
-    grind (of_u8 it.args.i it.args.self.old it.ranges.i)
-
-pub hash-fold-impl-Hasher-for-FoldHasher-write_u16-returns :
-    needs.hash-fold-impl-Hasher-for-FoldHasher-write_u16-returns-goal
-hash-fold-impl-Hasher-for-FoldHasher-write_u16-returns it =
-    grind (of_u16 it.args.i it.args.self.old it.ranges.i)
-
-pub hash-fold-impl-Hasher-for-FoldHasher-write_u32-returns :
-    needs.hash-fold-impl-Hasher-for-FoldHasher-write_u32-returns-goal
-hash-fold-impl-Hasher-for-FoldHasher-write_u32-returns it =
-    grind (of_u32 it.args.i it.args.self.old it.ranges.i)
-
-pub hash-fold-impl-Hasher-for-FoldHasher-write_u64-returns :
-    needs.hash-fold-impl-Hasher-for-FoldHasher-write_u64-returns-goal
-hash-fold-impl-Hasher-for-FoldHasher-write_u64-returns it =
-    grind (of_u64 it.args.i it.args.self.old it.ranges.i)
-
-pub hash-fold-impl-Hasher-for-FoldHasher-write_usize-cast-i :
-    needs.hash-fold-impl-Hasher-for-FoldHasher-write_usize-cast-i-goal
-hash-fold-impl-Hasher-for-FoldHasher-write_usize-cast-i it = let word = word_width it.target in grind
-
-pub hash-fold-impl-Hasher-for-FoldHasher-write_u128-returns :
-    needs.hash-fold-impl-Hasher-for-FoldHasher-write_u128-returns-goal
-hash-fold-impl-Hasher-for-FoldHasher-write_u128-returns it =
-    grind (of_u128 it.args.i it.args.self.old)
-
-pub hash-Hash-hash_slice-loop-index-preserved :
-    needs.hash-Hash-hash_slice-loop-index-preserved-goal
-hash-Hash-hash_slice-loop-index-preserved _ it =
-    grind (drop_at it.args.items.now it.loop-index.index it.element-items.is)
-
-pub hash-Hash-hash_slice-returns :
-    needs.hash-Hash-hash_slice-returns-goal
-hash-Hash-hash_slice-returns _ it =
-    grind (drop_of_length-le it.args.items.now {i = it.loop-index.index} omega)
-
--- ---- Building a hasher
-
-pub hash-build-hash_with-returns : needs.hash-build-hash_with-returns-goal
-hash-build-hash_with-returns g it = record {
-  digest = g.S-Hasher-Hasher.digest;
-  start = g.S-Hasher-Hasher.state it.build_hasher-hasher.result;
-  is_start = it.build_hasher-hasher.ensures.value;
-  is_number =
-      subst (λ state. Admits (g.S-Hasher-Hasher.digest state) it.finish.result) it.hash.ensures.value
-        it.finish.ensures.value;
-}
-
-pub hash-build-impl-BuildHasher-for-BuildHasherDefault-H-build_hasher-returns :
-    needs.hash-build-impl-BuildHasher-for-BuildHasherDefault-H-build_hasher-returns-goal
-hash-build-impl-BuildHasher-for-BuildHasherDefault-H-build_hasher-returns _ it =
-    (refl, it.default.result, it.default.ensures.value, refl)
-
-pub hash-impl-Hash-for-u8-hash_slice-returns :
-    needs.hash-impl-Hash-for-u8-hash_slice-returns-goal
-hash-impl-Hash-for-u8-hash_slice-returns _ it = grind (own_bytes it.args.items.now)
-
-pub hash-build-impl-BuildHasher-for-FoldState-is_fixed-returns :
-    needs.hash-build-impl-BuildHasher-for-FoldState-is_fixed-returns-goal
-hash-build-impl-BuildHasher-for-FoldState-is_fixed-returns _ _ =
+    byte_is it.args.bytes.now _ it.element-bytes.is, byte_is it.args.bytes.now _ it.element-bytes-2.is,
+    byte_is it.args.bytes.now _ it.element-bytes.is, byte_is it.args.bytes.now _ it.element-bytes-2.is,
     default_hasher
+    grind (drop_at it.args.items.now it.loop-index.index it.element-items.is)
+    grind (drop_of_length-le it.args.items.now {i = it.loop-index.index} omega)
+    grind (of_u128 it.args.i it.args.self.old)
+    grind (of_u16 it.args.i it.args.self.old it.ranges.i)
+    grind (of_u32 it.args.i it.args.self.old it.ranges.i)
+    grind (of_u64 it.args.i it.args.self.old it.ranges.i)
+    grind (of_u8 it.args.i it.args.self.old it.ranges.i)
+    let count : it.loop-len.at / 16 ≡ (length it.args.bytes.now - 1) / 16 = omega in grind
+    needs.hash-build-impl-BuildHasher-for-BuildHasherDefault-H-build_hasher-returns-goal
+    needs.hash-build-impl-BuildHasher-for-FoldState-is_fixed-returns-goal
+    needs.hash-fold-folded_multiply-returns-goal
+    needs.hash-fold-gather_u64-returns-goal
+    needs.hash-fold-impl-FoldHasher-mix_bytes-returns-goal
+    needs.hash-fold-impl-FoldHasher-mix_bytes-returns-then-len-le8-goal
+    needs.hash-fold-impl-Hasher-for-FoldHasher-write_u128-returns-goal
+    needs.hash-fold-impl-Hasher-for-FoldHasher-write_u16-returns-goal
+    needs.hash-fold-impl-Hasher-for-FoldHasher-write_u32-returns-goal
+    needs.hash-fold-impl-Hasher-for-FoldHasher-write_u64-returns-goal
+    needs.hash-fold-impl-Hasher-for-FoldHasher-write_u8-returns-goal
+    needs.hash-fold-impl-Hasher-for-FoldHasher-write_usize-cast-i-goal
+    needs.hash-fold-read_short-returns-goal
+    needs.hash-fold-read_u32-returns-goal
+    needs.hash-Hash-hash_slice-loop-index-preserved-goal
+    needs.hash-Hash-hash_slice-returns-goal
+    needs.hash-impl-Hash-for-u8-hash_slice-returns-goal
+    needs.hash-sip-impl-DefaultHasher-write_byte-needs
+    needs.hash-sip-impl-Hasher-for-DefaultHasher-write-needs
+  cast-tail = λ it. grind;
+  digest = g.S-Hasher-Hasher.digest;
+  in_bounds-bytes = λ it. grind;
+  in_bounds-bytes-2 = λ it. grind;
+  is_number =
+  is_start = it.build_hasher-hasher.ensures.value;
+  loop-at-2-init = λ it. grind;
+  loop-at-2-preserved = λ it. grind;
+  loop-at-2-smaller = λ it. grind;
+  loop-at-init = λ it. grind;
+  loop-at-preserved = λ it. grind;
+  loop-at-smaller = λ it. grind;
+  loop-len-init = λ it. grind;
+  loop-len-preserved = λ it. grind;
+  loop-len-smaller = λ it. grind;
+  overflow_add-at = λ it. let word = word_width it.target in grind;
+  overflow_add-at-2 = λ it. let word = word_width it.target in grind;
+  overflow_add-at-3 = λ it. let word = word_width it.target in grind;
+  overflow_add-at-4 = λ it. let word = word_width it.target in grind;
+  overflow_mul-tail = λ it. let masked = bit_and-le_right it.args.self.old.length 7 in grind;
+  overflow_shl-tail = λ it. let masked = bit_and-le_right it.args.self.old.length 7 in grind;
+  overflow_sub-len = λ it. grind;
+  read_u64-requires = λ it. grind;
+  returns = λ _. refl;
+  start = g.S-Hasher-Hasher.state it.build_hasher-hasher.result;
+-- ---- `FoldHasher`
+-- ---- Building a hasher
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- The goals that the generator leaves for `hash.rt` and its modules.
+byte_is : (bytes : List ℕ) (i : ℕ) {byte : ℕ} → get_elem? bytes i ≡ some byte → get_or bytes i 0 ≡ byte
+byte_is bytes i found = cc only (found, get_elem?-eq-get_or bytes 0 (at_bound bytes i found))
+from native.Bits use bit_and-le_right
+from native.List use drop_of_length-le, get_elem?, get_elem?-eq-get_or, get_or, length
+from Prim.Native.Nat use bit_and, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.crate.proofs.Numbers.Operators.Arithmetic use word_width
+from Rattle.core.specs.Lemmas.Traits.FoldHash use of_u128, of_u16, of_u32, of_u64, of_u8
+from Rattle.core.specs.Lemmas.Traits.Hash use default_hasher
+from Rattle.core.specs.Lemmas.Traits.Hash use own_bytes
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_at
+from Rattle.core.specs.Traits.Hash use Admits, blocks, folded, read_short, read_u32, read_u64, write
+from RattleGenerated.Prelude use ThisTarget
+from std.List use List
+from std.Option use some
+from std.Path use ap, refl, subst, ◌≡◌
+hash-build-hash_with-returns g it = record {
+hash-build-impl-BuildHasher-for-BuildHasherDefault-H-build_hasher-returns _ it =
+hash-build-impl-BuildHasher-for-FoldState-is_fixed-returns _ _ =
+hash-fold-folded_multiply-returns it = grind
+hash-fold-gather_u64-returns it = grind only (
+hash-fold-impl-FoldHasher-mix_bytes-returns it =
+hash-fold-impl-FoldHasher-mix_bytes-returns-then-len-le8 it = grind
+hash-fold-impl-Hasher-for-FoldHasher-write_u128-returns it =
+hash-fold-impl-Hasher-for-FoldHasher-write_u16-returns it =
+hash-fold-impl-Hasher-for-FoldHasher-write_u32-returns it =
+hash-fold-impl-Hasher-for-FoldHasher-write_u64-returns it =
+hash-fold-impl-Hasher-for-FoldHasher-write_u8-returns it =
+hash-fold-impl-Hasher-for-FoldHasher-write_usize-cast-i it = let word = word_width it.target in grind
+hash-fold-read_short-returns it = grind byte_is
+hash-fold-read_u32-returns it = grind only (
+hash-Hash-hash_slice-loop-index-preserved _ it =
+hash-Hash-hash_slice-returns _ it =
+hash-hasher-Hasher-write_usize-cast-wide _ it = let word = word_width it.target in grind
+hash-impl-Hash-for-u8-hash_slice-returns _ it = grind (own_bytes it.args.items.now)
+hash-sip-impl-DefaultHasher-write_byte = record {
+hash-sip-impl-Hasher-for-DefaultHasher-write = record {
+mod Hash {𝓁} ⦃this_target : ThisTarget⦄ where
+pub hash-build-hash_with-returns : needs.hash-build-hash_with-returns-goal
+pub hash-build-impl-BuildHasher-for-BuildHasherDefault-H-build_hasher-returns :
+pub hash-build-impl-BuildHasher-for-FoldState-is_fixed-returns :
+pub hash-fold-folded_multiply-returns :
+pub hash-fold-gather_u64-returns :
+pub hash-fold-impl-FoldHasher-mix_bytes-returns :
+pub hash-fold-impl-FoldHasher-mix_bytes-returns-then-len-le8 :
+pub hash-fold-impl-Hasher-for-FoldHasher-write_u128-returns :
+pub hash-fold-impl-Hasher-for-FoldHasher-write_u16-returns :
+pub hash-fold-impl-Hasher-for-FoldHasher-write_u32-returns :
+pub hash-fold-impl-Hasher-for-FoldHasher-write_u64-returns :
+pub hash-fold-impl-Hasher-for-FoldHasher-write_u8-returns :
+pub hash-fold-impl-Hasher-for-FoldHasher-write_usize-cast-i :
+pub hash-fold-read_short-returns :
+pub hash-fold-read_u32-returns :
+pub hash-Hash-hash_slice-loop-index-preserved :
+pub hash-Hash-hash_slice-returns :
+pub hash-hasher-Hasher-write_usize-cast-wide : needs.hash-hasher-Hasher-write_usize-cast-wide-goal
+pub hash-impl-Hash-for-u8-hash_slice-returns :
+pub hash-sip-impl-DefaultHasher-write_byte :
+pub hash-sip-impl-Hasher-for-DefaultHasher-write :
+unfolding folded
+unfolding read_short
+unfolding read_u32
+unfolding read_u64
+unfolding write
+unfolding write
+use Rattle.core.crate.needs {𝓁} as needs
+}
+}
+}

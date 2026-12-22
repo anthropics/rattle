@@ -1,54 +1,54 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- Lists of clones.
 
-from Prim.Native.Nat use suc, zero, ℕ
-from Rattle.core.specs.Traits.Clone use AreClones, Relation
-from native.List use drop, length, replicate, take
-from std.List use List, [], reverse, reverse_aux, ◌++◌, ◌∷◌
 
-mod _ {A : Type 0} (is_clone : Relation A) where
-  pub take-clones : (count : ℕ) (xs ys : List A)
-      → AreClones is_clone xs ys
-      → AreClones is_clone (take count xs) (take count ys)
-  take-clones zero _ _ _ = tt
-  take-clones (suc _) [] [] _ = tt
-  take-clones (suc count) (_ ∷ xs) (_ ∷ ys) (first, rest) = (first, take-clones count xs ys rest)
-  take-clones (suc _) [] (_ ∷ _) never = absurd never
-  take-clones (suc _) (_ ∷ _) [] never = absurd never
 
-  pub drop-clones : (count : ℕ) (xs ys : List A)
-      → AreClones is_clone xs ys
+
+
+
+
+      (xs ys : List A) → AreClones is_clone xs ys → AreClones is_clone (reverse xs) (reverse ys)
+      reverse_aux-clones xs ys (x ∷ done_xs) (y ∷ done_ys) rest (first, done)
       → AreClones is_clone (drop count xs) (drop count ys)
-  drop-clones zero _ _ all = all
+      → AreClones is_clone (replicate (length (ys ++ [ y ])) x) (ys ++ [ y ])
+      → AreClones is_clone (replicate (length ys) x) ys
+      → AreClones is_clone (reverse_aux xs done_xs) (reverse_aux ys done_ys)
+      → AreClones is_clone (take count xs) (take count ys)
+      → AreClones is_clone done_xs done_ys
+      → AreClones is_clone xs ys
+      → AreClones is_clone xs ys
+      → AreClones is_clone xs ys
+      → is_clone x y
+  drop-clones (suc _) (_ ∷ _) [] never = absurd never
+  drop-clones (suc _) [] (_ ∷ _) never = absurd never
   drop-clones (suc _) [] [] _ = tt
   drop-clones (suc count) (_ ∷ xs) (_ ∷ ys) (_, rest) = drop-clones count xs ys rest
-  drop-clones (suc _) [] (_ ∷ _) never = absurd never
-  drop-clones (suc _) (_ ∷ _) [] never = absurd never
-
-  reverse_aux-clones : (xs ys done_xs done_ys : List A)
-      → AreClones is_clone xs ys
-      → AreClones is_clone done_xs done_ys
-      → AreClones is_clone (reverse_aux xs done_xs) (reverse_aux ys done_ys)
-  reverse_aux-clones [] [] _ _ _ done = done
-  reverse_aux-clones (x ∷ xs) (y ∷ ys) done_xs done_ys (first, rest) done =
-      reverse_aux-clones xs ys (x ∷ done_xs) (y ∷ done_ys) rest (first, done)
-  reverse_aux-clones [] (_ ∷ _) _ _ never _ = absurd never
-  reverse_aux-clones (_ ∷ _) [] _ _ never _ = absurd never
-
-  pub reverse-clones :
-      (xs ys : List A) → AreClones is_clone xs ys → AreClones is_clone (reverse xs) (reverse ys)
-  reverse-clones xs ys all = reverse_aux-clones xs ys [] [] all tt
-
-  pub no_clones : (x : A) → AreClones is_clone (replicate 0 x) []
-  unfolding replicate
+  drop-clones zero _ _ all = all
   no_clones _ = tt
-
+  pub drop-clones : (count : ℕ) (xs ys : List A)
+  pub no_clones : (x : A) → AreClones is_clone (replicate 0 x) []
   pub replicate-clones : (x y : A) (ys : List A)
-      → AreClones is_clone (replicate (length ys) x) ys
-      → is_clone x y
-      → AreClones is_clone (replicate (length (ys ++ [ y ])) x) (ys ++ [ y ])
-  unfolding replicate
+  pub reverse-clones :
+  pub take-clones : (count : ℕ) (xs ys : List A)
   replicate-clones _ _ [] _ last = (last, tt)
   replicate-clones x y (_ ∷ ys) (first, rest) last = (first, replicate-clones x y ys rest last)
+  reverse-clones xs ys all = reverse_aux-clones xs ys [] [] all tt
+  reverse_aux-clones (_ ∷ _) [] _ _ never _ = absurd never
+  reverse_aux-clones (x ∷ xs) (y ∷ ys) done_xs done_ys (first, rest) done =
+  reverse_aux-clones : (xs ys done_xs done_ys : List A)
+  reverse_aux-clones [] (_ ∷ _) _ _ never _ = absurd never
+  reverse_aux-clones [] [] _ _ _ done = done
+  take-clones (suc _) (_ ∷ _) [] never = absurd never
+  take-clones (suc _) [] (_ ∷ _) never = absurd never
+  take-clones (suc _) [] [] _ = tt
+  take-clones (suc count) (_ ∷ xs) (_ ∷ ys) (first, rest) = (first, take-clones count xs ys rest)
+  take-clones zero _ _ _ = tt
+  unfolding replicate
+  unfolding replicate
+-- Copyright 2026 Anthropic PBC
+-- Lists of clones.
+-- SPDX-License-Identifier: Apache-2.0
+from native.List use drop, length, replicate, take
+from Prim.Native.Nat use suc, zero, ℕ
+from Rattle.core.specs.Traits.Clone use AreClones, Relation
+from std.List use List, [], reverse, reverse_aux, ◌++◌, ◌∷◌
+mod _ {A : Type 0} (is_clone : Relation A) where

@@ -1,14 +1,127 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        record sent.1 { trace = world.trace ++ [ requested me it ] })
+      address = get_or (read_digits 8 bytes) 0;
+      holding (range 48 8) (digits list.address list.provenance) ];
+      let it : List Buffer = [ record { start = start; size = size } ] in
+      let start : Pointer = record { address = address; provenance = read_provenance 8 list } in
+      provenance = read_provenance 8 bytes;
+      some (record { arguments = []; sent = cond fills [] it; filled = cond fills it [] })
+      start_call target me (some with_no_list) name operands junk world ≡ without_loading
+    (junk : ℕ → ℕ) (world : World) where
+    bind (read_digits 8 (from_offset 8 list)) λ size.
+    Bytes, Range, digits, from_offset, overwrite, range, read_digits, read_provenance
+    calling false list (item (record buffer { provenance = no_provenance }) (number 1)) ≡ undefined
+    calling true list one_byte ≡ done ([], [ record { start = buffer; size = 1 } ])
+    done (record { row = with_no_list; request = it; filled = footprint.filled },
+    during_the_call (perform_plain x86_64 1 (load list 8 1) tt) ≡ done true
+    during_the_call (perform_plain x86_64 1 (store list 8 1 (number 0)) tt) ≡ undefined
+    footprint ← required (row.footprint (λ _. uninit) (λ _. uninit) operands)
+    header = λ _. record { start = null; size = 0 };
+    let it : SystemRequest = record { name = name; arguments = footprint.arguments; sent = sent.0 }
+    list = λ _ _. record { start = null; size = 0 };
+    require (row.accepts sent.0)
+    sent ← send_buffers target me junk footprint.sent world
+    size = 16;
+    start = record {
+    through_the_header (perform_plain x86_64 1 (load header 8 1) tt) ≡ done [ [ 65 ] ]
+    through_the_header (perform_plain x86_64 1 (store header 8 1 (number 0)) tt) ≡ undefined
+    through_the_header (perform_plain x86_64 1 (store list 8 1 (number 0)) tt) ≡ undefined
+    };
+  _ ← other it.1
+  _ ← other it.1
+  abbrev with_no_list : SystemCall
+  abbrev without_loading : Result (OpenCall × World)
+  done (it.0.request.sent, it.0.filled)
+  done it.0.request.sent
+  done true
+  footprint = λ _ list _. one_item fills list;
+  header = λ operands. record { start = elim operands [ [ ptr it ] ↦ it | _ ↦ null ]; size = 8 };
+  history = empty_history;
+  it ← start_call x86_64 0 (some (vectored false)) "" [ ptr list ] (λ _. 0) (world_with one_byte)
+  it ← start_call x86_64 0 (some (vectored fills)) "" [ ptr start ] (λ _. 0) (world_with listed)
+  it ← start_call x86_64 0 (some with_header) "" [ ptr header ] (λ _. 0) (world_with one_byte)
+  list = λ _ operands. record { start = elim operands [ [ ptr it ] ↦ it | _ ↦ null ]; size = 16 };
+  list = λ bytes _. record {
+  memory = [ holding (range 16 1) (number 65), holding (range 32 16) listed,
+  other_calls_load_nothing :
+  other_calls_load_nothing = refl
+  sleepers = [];
+  trace = [];
+  with_no_list = record row {
+  without_loading = do
+  }
+  };
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- System calls that load a list of buffers, as `readv`, `writev` and `sendmsg` do.
-
+-- The operand points to a pointer and a size.
+-- The operand points to a pointer to such a list.
+-- What the call sends, and what it may fill.
+a_listed_buffer_is_filled :
+a_listed_buffer_is_filled = refl
+a_write_to_its_list_races :
+a_write_to_its_list_races = refl
+a_write_to_the_header_races :
+a_write_to_the_header_races = refl
+a_write_to_the_list_races :
+a_write_to_the_list_races = refl
+abbrev buffer : Pointer
+abbrev calling : (fills : Bool) → Pointer → (listed : Bytes) → Result (List (List ℕ) × List Buffer)
+abbrev during_the_call : {A : Type 0} → (World → Result A) → Result Bool
+abbrev header : Pointer
+abbrev holding : Range → Bytes → Block
+abbrev item : Pointer → (size : Bytes) → Bytes
+abbrev list : Pointer
+abbrev number : ℕ → Bytes
+abbrev one_byte : Bytes
+abbrev one_item : (fills : Bool) (list : Bytes) → Option Footprint
+abbrev through_the_header : {A : Type 0} → (World → Result A) → Result (List (List ℕ))
+abbrev vectored : (fills : Bool) → SystemCall
+abbrev with_header : SystemCall
+abbrev world_with : (listed : Bytes) → World
+an_address_alone_faults :
+an_address_alone_faults = refl
+an_unset_size_faults : calling false list (item buffer λ _. uninit) ≡ undefined
+an_unset_size_faults = refl
+another_thread_may_read_the_list :
+another_thread_may_read_the_list = refl
+buffer = pointer_into 0 16
+calling fills start listed = do
+during_the_call other = do
 from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from RattleDenotation.Intrinsics use null
 from RattleDenotation.Platform use Buffer, Footprint, OpenCall, SystemCall, SystemRequest, requested
 from RattleLanguage.Bytes use
-    Bytes, Range, digits, from_offset, overwrite, range, read_digits, read_provenance
 from RattleLanguage.MemoryOp use load, store
 from RattleLanguage.Options use bind
 from RattleLanguage.Target use Target, x86_64
@@ -22,139 +135,26 @@ from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, get_or, none, some
 from std.Path use refl, ◌≡◌
-
-abbrev one_item : (fills : Bool) (list : Bytes) → Option Footprint
-one_item fills list = bind (read_digits 8 list) λ address.
-    bind (read_digits 8 (from_offset 8 list)) λ size.
-      let start : Pointer = record { address = address; provenance = read_provenance 8 list } in
-      let it : List Buffer = [ record { start = start; size = size } ] in
-      some (record { arguments = []; sent = cond fills [] it; filled = cond fills it [] })
-
--- The operand points to a pointer and a size.
-abbrev vectored : (fills : Bool) → SystemCall
-vectored fills = record (fallible (λ _. none) λ _ _ _. true) {
-  list = λ _ operands. record { start = elim operands [ [ ptr it ] ↦ it | _ ↦ null ]; size = 16 };
-  footprint = λ _ list _. one_item fills list;
-}
-
--- The operand points to a pointer to such a list.
-abbrev with_header : SystemCall
-with_header = record (vectored false) {
-  header = λ operands. record { start = elim operands [ [ ptr it ] ↦ it | _ ↦ null ]; size = 8 };
-  list = λ bytes _. record {
-    start = record {
-      address = get_or (read_digits 8 bytes) 0;
-      provenance = read_provenance 8 bytes;
-    };
-    size = 16;
-  };
-}
-
-abbrev buffer : Pointer
-buffer = pointer_into 0 16
-
-abbrev list : Pointer
-list = pointer_into 1 32
-
-abbrev header : Pointer
 header = pointer_into 2 48
-
-abbrev number : ℕ → Bytes
-number n = digits n no_provenance
-
-abbrev item : Pointer → (size : Bytes) → Bytes
-item start size = overwrite (range 8 8) size (digits start.address start.provenance)
-
-abbrev one_byte : Bytes
-one_byte = item buffer (number 1)
-
-abbrev holding : Range → Bytes → Block
 holding addresses bytes = new_block pages addresses (overwrite addresses bytes λ _. uninit)
-
-abbrev world_with : (listed : Bytes) → World
-world_with listed = record {
-  memory = [ holding (range 16 1) (number 65), holding (range 32 16) listed,
-      holding (range 48 8) (digits list.address list.provenance) ];
-  history = empty_history;
-  sleepers = [];
-  trace = [];
-}
-
--- What the call sends, and what it may fill.
-abbrev calling : (fills : Bool) → Pointer → (listed : Bytes) → Result (List (List ℕ) × List Buffer)
-calling fills start listed = do
-  it ← start_call x86_64 0 (some (vectored fills)) "" [ ptr start ] (λ _. 0) (world_with listed)
-  done (it.0.request.sent, it.0.filled)
-
+item start size = overwrite (range 8 8) size (digits start.address start.provenance)
+list = pointer_into 1 32
+mod _ (target : Target) (me : ℕ) (row : SystemCall) (name : String) (operands : List Value)
+number n = digits n no_provenance
+one_byte = item buffer (number 1)
+one_item fills list = bind (read_digits 8 list) λ address.
 only_the_buffer_shows : calling false list one_byte ≡ done ([ [ 65 ] ], [])
 only_the_buffer_shows = refl
-
-a_listed_buffer_is_filled :
-    calling true list one_byte ≡ done ([], [ record { start = buffer; size = 1 } ])
-a_listed_buffer_is_filled = refl
-
-too_short_a_list_faults : calling false (pointer_into 1 40) one_byte ≡ undefined
-too_short_a_list_faults = refl
-
+the_header_is_hidden_and_may_be_read :
+the_header_is_hidden_and_may_be_read = refl
+through_the_header other = do
 too_large_a_size_faults : calling false list (item buffer (number 2)) ≡ undefined
 too_large_a_size_faults = refl
-
-an_unset_size_faults : calling false list (item buffer λ _. uninit) ≡ undefined
-an_unset_size_faults = refl
-
-an_address_alone_faults :
-    calling false list (item (record buffer { provenance = no_provenance }) (number 1)) ≡ undefined
-an_address_alone_faults = refl
-
-abbrev during_the_call : {A : Type 0} → (World → Result A) → Result Bool
-during_the_call other = do
-  it ← start_call x86_64 0 (some (vectored false)) "" [ ptr list ] (λ _. 0) (world_with one_byte)
-  _ ← other it.1
-  done true
-
-another_thread_may_read_the_list :
-    during_the_call (perform_plain x86_64 1 (load list 8 1) tt) ≡ done true
-another_thread_may_read_the_list = refl
-
-a_write_to_the_list_races :
-    during_the_call (perform_plain x86_64 1 (store list 8 1 (number 0)) tt) ≡ undefined
-a_write_to_the_list_races = refl
-
-abbrev through_the_header : {A : Type 0} → (World → Result A) → Result (List (List ℕ))
-through_the_header other = do
-  it ← start_call x86_64 0 (some with_header) "" [ ptr header ] (λ _. 0) (world_with one_byte)
-  _ ← other it.1
-  done it.0.request.sent
-
-the_header_is_hidden_and_may_be_read :
-    through_the_header (perform_plain x86_64 1 (load header 8 1) tt) ≡ done [ [ 65 ] ]
-the_header_is_hidden_and_may_be_read = refl
-
-a_write_to_the_header_races :
-    through_the_header (perform_plain x86_64 1 (store header 8 1 (number 0)) tt) ≡ undefined
-a_write_to_the_header_races = refl
-
-a_write_to_its_list_races :
-    through_the_header (perform_plain x86_64 1 (store list 8 1 (number 0)) tt) ≡ undefined
-a_write_to_its_list_races = refl
-
-mod _ (target : Target) (me : ℕ) (row : SystemCall) (name : String) (operands : List Value)
-    (junk : ℕ → ℕ) (world : World) where
-  abbrev with_no_list : SystemCall
-  with_no_list = record row {
-    header = λ _. record { start = null; size = 0 };
-    list = λ _ _. record { start = null; size = 0 };
-  }
-
-  abbrev without_loading : Result (OpenCall × World)
-  without_loading = do
-    footprint ← required (row.footprint (λ _. uninit) (λ _. uninit) operands)
-    sent ← send_buffers target me junk footprint.sent world
-    require (row.accepts sent.0)
-    let it : SystemRequest = record { name = name; arguments = footprint.arguments; sent = sent.0 }
-    done (record { row = with_no_list; request = it; filled = footprint.filled },
-        record sent.1 { trace = world.trace ++ [ requested me it ] })
-
-  other_calls_load_nothing :
-      start_call target me (some with_no_list) name operands junk world ≡ without_loading
-  other_calls_load_nothing = refl
+too_short_a_list_faults : calling false (pointer_into 1 40) one_byte ≡ undefined
+too_short_a_list_faults = refl
+vectored fills = record (fallible (λ _. none) λ _ _ _. true) {
+with_header = record (vectored false) {
+world_with listed = record {
+}
+}
+}

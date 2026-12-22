@@ -1,16 +1,7 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use
+
     Allowance, allocations, fallible_allocations, no_more, unrestricted
-from std.List use List, [], ◌∷◌
-
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", allocations),
   ("code::optimize::NoBackend::impl-Drop::drop", no_more),
   ("compare::at_once::check_crate", unrestricted),
@@ -61,14 +52,23 @@ allowances = [
   ("system_calls::in_object", unrestricted),
   ("system_calls::in_objects", unrestricted),
   ("system_calls::in_origins", unrestricted),
-  ("unit::Named::impl-Drop::drop", fallible_allocations),
-  ("unit::Part::impl-Clone::clone", no_more),
-  ("unit::Unit::impl-Drop::drop", fallible_allocations),
   ("unit::impl-Named-T", no_more),
   ("unit::impl-Part-u::new", no_more),
   ("unit::impl-Unit::declarations", no_more),
   ("unit::impl-Unit::functions", no_more),
   ("unit::impl-Unit::is_same", fallible_allocations),
   ("unit::impl-Unit::new", no_more),
+  ("unit::Named::impl-Drop::drop", fallible_allocations),
+  ("unit::Part::impl-Clone::clone", no_more),
+  ("unit::Unit::impl-Drop::drop", fallible_allocations),
   ("unlinked::impl-Unlinked::link_hosted", unrestricted),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

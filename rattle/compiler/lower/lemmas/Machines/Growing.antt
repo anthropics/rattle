@@ -1,8 +1,60 @@
+
+
+
+
+
+
+
+
+
+
+        later.declarations ∙ ap (◌++ others) adds.declarations ∙ append_assoc _ declared others;
+      → Adds a c (defined ++ more) (declared ++ others)
+      → Adds a c (defined ++ more) declared
+      → Adds a c defined (declared ++ more)
+      → Adds a c defined declared
+      → Adds b c more others
+      → c.declarations ≡ b.declarations
+      → c.declarations ≡ b.declarations
+      → c.declarations ≡ b.declarations ++ more
+      → c.functions ≡ b.functions
+      → c.functions ≡ b.functions
+      → c.functions ≡ b.functions ++ more
+    (adds : Adds a b defined declared) where
+    (declared : List (ℕ × Declaration)) : Type 0 where
+    declarations =
+    declarations = ap (λ it. it) declarations ∙ adds.declarations;
+    declarations = ap (λ it. it) declarations ∙ adds.declarations;
+    declarations = declarations ∙ ap (◌++ more) adds.declarations ∙ append_assoc _ declared more;
+    functions = ap (λ it. it) functions ∙ adds.functions;
+    functions = ap (λ it. it) functions ∙ adds.functions;
+    functions = functions ∙ ap (◌++ more) adds.functions ∙ append_assoc _ defined more;
+    functions = later.functions ∙ ap (◌++ more) adds.functions ∙ append_assoc _ defined more;
+    {old new : Lowered} {defined : List (ℕ × Function)} {declared : List (ℕ × Declaration)}
+    → Adds old new defined declared
+    → OnlyGrows old new
+  declarations = (declared, sym adds.declarations);
+  declarations = prefix_trans _ _ _ first.declarations second.declarations;
+  functions = (defined, sym adds.functions);
+  functions = prefix_trans _ _ _ first.functions second.functions;
+  pub declarations : new.declarations ≡ old.declarations ++ declared
+  pub functions : new.functions ≡ old.functions ++ defined
+  pub then_adds : {c : Lowered} {more : List (ℕ × Function)} {others : List (ℕ × Declaration)}
+  pub then_declares : (c : Lowered) (more : List (ℕ × Declaration))
+  pub then_defines : (c : Lowered) (more : List (ℕ × Function))
+  pub then_reports : (c : Lowered)
+  then_adds {more} {others} later = record {
+  then_declares _ more functions declarations = record {
+  then_defines _ more functions declarations = record {
+  then_reports _ functions declarations = record {
+  }
+  }
+  }
+  }
+-- A `Lowered` that only grows.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A `Lowered` that only grows.
-
+adds_nothing _ = record { functions = sym (append-nil _); declarations = sym (append-nil _) }
 from Prim.Native.Nat use ℕ
 from Rattle.lower.specs.Lemmas.Lists use prefix_trans
 from Rattle.lower.specs.Lowers use OnlyGrows
@@ -11,64 +63,12 @@ from Rattle.mir.specs.Types.Items.ItemDeclaration use Declaration
 from Rattle.mir.specs.Types.Items.ItemFunction use Function
 from std.List use List, [], append-nil, append_assoc, ◌++◌
 from std.Path use ap, sym, ◌∙◌, ◌≡◌
-
-pub grows_twice : {a b c : Lowered} → OnlyGrows a b → OnlyGrows b c → OnlyGrows a c
-grows_twice first second = record {
-  functions = prefix_trans _ _ _ first.functions second.functions;
-  declarations = prefix_trans _ _ _ first.declarations second.declarations;
-}
-
-pub record Adds (old new : Lowered) (defined : List (ℕ × Function))
-    (declared : List (ℕ × Declaration)) : Type 0 where
-  pub functions : new.functions ≡ old.functions ++ defined
-  pub declarations : new.declarations ≡ old.declarations ++ declared
-
-pub grows_by :
-    {old new : Lowered} {defined : List (ℕ × Function)} {declared : List (ℕ × Declaration)}
-    → Adds old new defined declared
-    → OnlyGrows old new
 grows_by {defined} {declared} adds = record {
-  functions = (defined, sym adds.functions);
-  declarations = (declared, sym adds.declarations);
-}
-
+grows_twice first second = record {
 mod _ {a b : Lowered} {defined : List (ℕ × Function)} {declared : List (ℕ × Declaration)}
-    (adds : Adds a b defined declared) where
-  pub then_reports : (c : Lowered)
-      → c.functions ≡ b.functions
-      → c.declarations ≡ b.declarations
-      → Adds a c defined declared
-  then_reports _ functions declarations = record {
-    functions = ap (λ it. it) functions ∙ adds.functions;
-    declarations = ap (λ it. it) declarations ∙ adds.declarations;
-  }
-
-  pub then_defines : (c : Lowered) (more : List (ℕ × Function))
-      → c.functions ≡ b.functions ++ more
-      → c.declarations ≡ b.declarations
-      → Adds a c (defined ++ more) declared
-  then_defines _ more functions declarations = record {
-    functions = functions ∙ ap (◌++ more) adds.functions ∙ append_assoc _ defined more;
-    declarations = ap (λ it. it) declarations ∙ adds.declarations;
-  }
-
-  pub then_declares : (c : Lowered) (more : List (ℕ × Declaration))
-      → c.functions ≡ b.functions
-      → c.declarations ≡ b.declarations ++ more
-      → Adds a c defined (declared ++ more)
-  then_declares _ more functions declarations = record {
-    functions = ap (λ it. it) functions ∙ adds.functions;
-    declarations = declarations ∙ ap (◌++ more) adds.declarations ∙ append_assoc _ declared more;
-  }
-
-  pub then_adds : {c : Lowered} {more : List (ℕ × Function)} {others : List (ℕ × Declaration)}
-      → Adds b c more others
-      → Adds a c (defined ++ more) (declared ++ others)
-  then_adds {more} {others} later = record {
-    functions = later.functions ∙ ap (◌++ more) adds.functions ∙ append_assoc _ defined more;
-    declarations =
-        later.declarations ∙ ap (◌++ others) adds.declarations ∙ append_assoc _ declared others;
-  }
-
 pub adds_nothing : (out : Lowered) → Adds out out [] []
-adds_nothing _ = record { functions = sym (append-nil _); declarations = sym (append-nil _) }
+pub grows_by :
+pub grows_twice : {a b c : Lowered} → OnlyGrows a b → OnlyGrows b c → OnlyGrows a c
+pub record Adds (old new : Lowered) (defined : List (ℕ × Function))
+}
+}

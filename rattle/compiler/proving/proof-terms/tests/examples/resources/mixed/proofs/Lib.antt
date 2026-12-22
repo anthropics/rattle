@@ -1,14 +1,129 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            (mono (observed_mono λ _ _. (refl, tt)) (mono (along mean (sym is_nothing)) itself))));
+            (mono (observed_mono λ _ _. (refl, tt)) (mono (along mean is_nothing) itself))));
+            (mono itself (mono itself alone)))
+          (mono (observed_mono λ _ _. (refl, record { lower = refl }))
+          (mono (observed_mono λ _ _. (refl, record { lower = refl })) (mono itself alone)) itself
+          (mono itself (mono itself alone)))
+          (needs.waiting-between_awaits-copy-after e h (record { kept = (flag.model, flag.value) }))
+          (λ _ _ _. ⊤ × Unit {𝓁})
+          (λ _ _. after)
+          [ "requires", "flag", "copy" ] refl
+          [ "requires", "flag", "copy", "rest" ] refl
+          choosing _ (needs.make-returns*-after e h (record {})).0
+          choosing _ (needs.spend-returns*-after e h (record {})).0
+          itself tt
+          tt
+          λ _. after
+        (e : Entry needs.waiting-between_awaits-future-impl-Future-poll-subject)
+        (e : Entry needs.waiting-between_awaits-future-impl-Future-poll-subject)
+        (e : Entry needs.waiting-between_awaits-future-impl-Future-poll-subject)
+        (e : Entry needs.waiting-between_awaits-future-impl-Future-poll-subject)
+        (mono (observed_mono λ _ _. (refl, record { lower = refl }))
+        (mono (observed_mono λ _ _. (refl, record { lower = refl })) (mono itself alone)) itself tt
+        [ "requires", "flag", "copy" ] refl
+        [ "requires", "flag", "copy", "rest" ] refl
+        entailed (mono itself (choosing _ nil (mono (observed_mono λ _ _. (tt, tt)) (first _))));
+        itself tt
+        mono itself (
+        mono itself (
+        → needs.waiting-between_awaits-copy-goal e
+        → needs.waiting-between_awaits-make*-goal e
+        → needs.waiting-between_awaits-make-2*-goal e
+        → needs.waiting-between_awaits-spend*-goal e
+        → needs.waiting-copy_flag-copy-goal e
+      (before after : Formula)
+      (e : Entry needs.bump_between-subject) → needs.bump_between-spend*-goal e
+      (e : Entry needs.copy_between-subject) → needs.copy_between-spend*-goal e
+      (e : Entry needs.printing-copy_flag-subject) → needs.printing-copy_flag-copy-goal e
+      (e : Entry needs.printing-keep_a_ticket-subject) → needs.printing-keep_a_ticket-make*-goal e
+      (e : Entry needs.printing-keep_a_ticket-subject) → needs.printing-keep_a_ticket-spend*-goal e
+      arriving
+      arriving (needs.waiting-copy_flag-copy-after e h (record { kept = (flag.model, flag.value) }))
+      assigning refl
+      assigning refl
+      have [ "flag" ] [ "flag", "copy" ] (scalar_twice Ty.bool flag.model flag.value)
+      have [ "flag" ] [ "flag", "copy" ] (scalar_twice Ty.bool flag.model flag.value)
+      let flag = (needs.waiting-between_awaits-copy-before e h).flag
+      let flag = (needs.waiting-copy_flag-copy-before e h).flag
+      {during : Lifetime} {Known : Ends → Type 𝓁} {Ensured : Model → Ends → Type 𝓁}
+      → CallExchange during Known before before Ensured
+    arriving (needs.copy_between-copy-after e h (record { kept = (flag.model, flag.value) }))
+    arriving (needs.printing-copy_flag-copy-after e h (record { kept = (flag.model, flag.value) }))
+    assigning refl
+    assigning refl
+    gives = λ _ _. entailed (mono itself (second _ ⨾ alone));
+    have [ "flag" ] [ "flag", "copy" ] (scalar_twice Ty.bool flag.model flag.value)
+    have [ "flag" ] [ "flag", "copy" ] (scalar_twice Ty.bool flag.model flag.value)
+    kept = emp;
+    let flag = (needs.copy_between-copy-before e h).flag
+    let flag = (needs.printing-copy_flag-copy-before e h).flag
+    pub waiting-between_awaits-copy :
+    pub waiting-between_awaits-make* :
+    pub waiting-between_awaits-make-2* :
+    pub waiting-between_awaits-spend* :
+    pub waiting-copy_flag-copy : (e : Entry needs.waiting-copy_flag-future-impl-Future-poll-subject)
+    same_locals = refl;
+    same_locals = refl;
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    steps = entailed (
+    steps = entailed (
+    takes = λ _ _ _ _.
+    waiting-between_awaits-copy e h _ _ = do
+    waiting-between_awaits-make* _ _ _ _ _ _ _ = passing ftrue ticket
+    waiting-between_awaits-make-2* _ _ _ _ _ _ _ = passing ftrue ticket
+    waiting-between_awaits-spend* _ _ _ _ _ _ _ = passing ticket ftrue
+    waiting-copy_flag-copy e h _ _ = do
+  -- The caller passes all that it has, and keeps all that it gets.
+  bump_between-make* _ _ _ _ _ _ _ = passing ftrue ticket
+  bump_between-spend* _ _ _ _ _ _ _ = passing ticket ftrue
+  copy_between-copy e h _ _ = do
+  copy_between-make* _ _ _ _ _ _ _ = passing ftrue ticket
+  copy_between-spend* _ _ _ _ _ _ _ = passing ticket ftrue
+  make-returns* e _ h = record {
+  mod _ ⦃hidden : waiting-pause-future-Hidden⦄ where
+  passing :
+  passing _ _ = record {
+  printing-copy_flag-copy e h _ _ = do
+  printing-keep_a_ticket-make* _ _ _ _ _ _ _ = passing ftrue ticket
+  printing-keep_a_ticket-spend* _ _ _ _ _ _ _ = passing ticket ftrue
+  pub bump_between-make* : (e : Entry needs.bump_between-subject) → needs.bump_between-make*-goal e
+  pub bump_between-spend* :
+  pub copy_between-copy : (e : Entry needs.copy_between-subject) → needs.copy_between-copy-goal e
+  pub copy_between-make* : (e : Entry needs.copy_between-subject) → needs.copy_between-make*-goal e
+  pub copy_between-spend* :
+  pub make-returns* : (e : Entry needs.make-subject) → needs.make-returns*-goal e
+  pub printing-copy_flag-copy :
+  pub printing-keep_a_ticket-make* :
+  pub printing-keep_a_ticket-spend* :
+  pub spend-returns* : (e : Entry needs.spend-subject) → needs.spend-returns*-goal e
+  spend-returns* e _ h = record {
+  }
+  }
+  }
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.mixed.contracts {𝓁} use waiting-pause-future-Hidden
-use Rattle.mixed.crate.needs {𝓁} as needs
 from Rattle.mixed.specs use is_nothing, ticket
 from RattleAssertions.Assertion {𝓁} use Resources, emp
 from RattleChecker.Starred {𝓁} use CallExchange
+from RattleGenerated.Prelude use ThisTarget
 from RattleGenerated.Prelude use ⊤
 from RattleLanguage.Syntax use Ty
 from RattleOwnership.Builtin {𝓁} use HasBuiltins
@@ -18,7 +133,6 @@ from RattleOwnership.Lifetime use Lifetime
 from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Model use Model, nil
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleSep.Statements.Steps {𝓁} use arriving, assigning
 from RattleSpecs.Contract {𝓁} use the_logic
 from RattleSpecs.Proofs.SepAssertion {𝓁} use alone, along, first, itself, mono, second, ◌⨾◌
@@ -29,121 +143,7 @@ from RattleTypes.Observing use observed_mono
 from RattleTyping.Entry {𝓁} use Entry
 from std.List use [], ◌∷◌
 from std.Path use refl, sym
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ ⦃B : HasBuiltins⦄ where
-  -- The caller passes all that it has, and keeps all that it gets.
-  passing :
-      {during : Lifetime} {Known : Ends → Type 𝓁} {Ensured : Model → Ends → Type 𝓁}
-      (before after : Formula)
-      → CallExchange during Known before before Ensured
-          (λ _ _. after)
-          (λ _ _ _. ⊤ × Unit {𝓁})
-          λ _. after
-  passing _ _ = record {
-    kept = emp;
-    gives = λ _ _. entailed (mono itself (second _ ⨾ alone));
-    takes = λ _ _ _ _.
-        entailed (mono itself (choosing _ nil (mono (observed_mono λ _ _. (tt, tt)) (first _))));
-  }
-
-  pub make-returns* : (e : Entry needs.make-subject) → needs.make-returns*-goal e
-  make-returns* e _ h = record {
-    same_locals = refl;
-    steps = entailed (
-        mono itself (
-          choosing _ (needs.make-returns*-after e h (record {})).0
-            (mono (observed_mono λ _ _. (refl, tt)) (mono (along mean (sym is_nothing)) itself))));
-  }
-
-  pub spend-returns* : (e : Entry needs.spend-subject) → needs.spend-returns*-goal e
-  spend-returns* e _ h = record {
-    same_locals = refl;
-    steps = entailed (
-        mono itself (
-          choosing _ (needs.spend-returns*-after e h (record {})).0
-            (mono (observed_mono λ _ _. (refl, tt)) (mono (along mean is_nothing) itself))));
-  }
-
-  pub bump_between-make* : (e : Entry needs.bump_between-subject) → needs.bump_between-make*-goal e
-  bump_between-make* _ _ _ _ _ _ _ = passing ftrue ticket
-
-  pub bump_between-spend* :
-      (e : Entry needs.bump_between-subject) → needs.bump_between-spend*-goal e
-  bump_between-spend* _ _ _ _ _ _ _ = passing ticket ftrue
-
-  pub copy_between-make* : (e : Entry needs.copy_between-subject) → needs.copy_between-make*-goal e
-  copy_between-make* _ _ _ _ _ _ _ = passing ftrue ticket
-
-  pub copy_between-spend* :
-      (e : Entry needs.copy_between-subject) → needs.copy_between-spend*-goal e
-  copy_between-spend* _ _ _ _ _ _ _ = passing ticket ftrue
-
-  pub printing-keep_a_ticket-make* :
-      (e : Entry needs.printing-keep_a_ticket-subject) → needs.printing-keep_a_ticket-make*-goal e
-  printing-keep_a_ticket-make* _ _ _ _ _ _ _ = passing ftrue ticket
-
-  pub printing-keep_a_ticket-spend* :
-      (e : Entry needs.printing-keep_a_ticket-subject) → needs.printing-keep_a_ticket-spend*-goal e
-  printing-keep_a_ticket-spend* _ _ _ _ _ _ _ = passing ticket ftrue
-
-  pub copy_between-copy : (e : Entry needs.copy_between-subject) → needs.copy_between-copy-goal e
-  copy_between-copy e h _ _ = do
-    let flag = (needs.copy_between-copy-before e h).flag
-    assigning refl
-    have [ "flag" ] [ "flag", "copy" ] (scalar_twice Ty.bool flag.model flag.value)
-    arriving (needs.copy_between-copy-after e h (record { kept = (flag.model, flag.value) }))
-        [ "requires", "flag", "copy", "rest" ] refl
-        (mono (observed_mono λ _ _. (refl, record { lower = refl }))
-          (mono itself (mono itself alone)))
-        itself tt
-
-  pub printing-copy_flag-copy :
-      (e : Entry needs.printing-copy_flag-subject) → needs.printing-copy_flag-copy-goal e
-  printing-copy_flag-copy e h _ _ = do
-    let flag = (needs.printing-copy_flag-copy-before e h).flag
-    assigning refl
-    have [ "flag" ] [ "flag", "copy" ] (scalar_twice Ty.bool flag.model flag.value)
-    arriving (needs.printing-copy_flag-copy-after e h (record { kept = (flag.model, flag.value) }))
-        [ "requires", "flag", "copy" ] refl
-        (mono (observed_mono λ _ _. (refl, record { lower = refl })) (mono itself alone)) itself tt
-
-  mod _ ⦃hidden : waiting-pause-future-Hidden⦄ where
-    pub waiting-copy_flag-copy : (e : Entry needs.waiting-copy_flag-future-impl-Future-poll-subject)
-        → needs.waiting-copy_flag-copy-goal e
-    waiting-copy_flag-copy e h _ _ = do
-      let flag = (needs.waiting-copy_flag-copy-before e h).flag
-      assigning refl
-      have [ "flag" ] [ "flag", "copy" ] (scalar_twice Ty.bool flag.model flag.value)
-      arriving (needs.waiting-copy_flag-copy-after e h (record { kept = (flag.model, flag.value) }))
-          [ "requires", "flag", "copy" ] refl
-          (mono (observed_mono λ _ _. (refl, record { lower = refl })) (mono itself alone)) itself
-          tt
-
-    pub waiting-between_awaits-make* :
-        (e : Entry needs.waiting-between_awaits-future-impl-Future-poll-subject)
-        → needs.waiting-between_awaits-make*-goal e
-    waiting-between_awaits-make* _ _ _ _ _ _ _ = passing ftrue ticket
-
-    pub waiting-between_awaits-copy :
-        (e : Entry needs.waiting-between_awaits-future-impl-Future-poll-subject)
-        → needs.waiting-between_awaits-copy-goal e
-    waiting-between_awaits-copy e h _ _ = do
-      let flag = (needs.waiting-between_awaits-copy-before e h).flag
-      assigning refl
-      have [ "flag" ] [ "flag", "copy" ] (scalar_twice Ty.bool flag.model flag.value)
-      arriving
-          (needs.waiting-between_awaits-copy-after e h (record { kept = (flag.model, flag.value) }))
-          [ "requires", "flag", "copy", "rest" ] refl
-          (mono (observed_mono λ _ _. (refl, record { lower = refl }))
-            (mono itself (mono itself alone)))
-          itself tt
-
-    pub waiting-between_awaits-spend* :
-        (e : Entry needs.waiting-between_awaits-future-impl-Future-poll-subject)
-        → needs.waiting-between_awaits-spend*-goal e
-    waiting-between_awaits-spend* _ _ _ _ _ _ _ = passing ticket ftrue
-
-    pub waiting-between_awaits-make-2* :
-        (e : Entry needs.waiting-between_awaits-future-impl-Future-poll-subject)
-        → needs.waiting-between_awaits-make-2*-goal e
-    waiting-between_awaits-make-2* _ _ _ _ _ _ _ = passing ftrue ticket
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use Rattle.mixed.crate.needs {𝓁} as needs

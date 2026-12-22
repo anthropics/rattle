@@ -1,15 +1,45 @@
+
+
+
+
+
+
+
+          | false ↦ λ _. refl
+          | true ↦ λ e. (refl, is_char (number_of m) e)
+        ]
+        cond b (is_scalar_value (number_of m)) true ≡ true
+        → cond b ((m ≡ m) × IsChar (number_of m)) (m ≡ m)) [
+      as (λ b.
+      λ n e. (grind only e, λ low. grind only (e, low)) in
+    (values : Values)
+    ap (pair (models T (first_value values))) (is_trimmed models rest (other_values values))
+    elim (is_for_char a)
+    IsMet, IsOwned, Models, copies_of, field_models, field_parts, is_scalar_value, never_met
+    let is_char : (n : ℕ) → is_scalar_value n ≡ true → IsChar n =
+    let m = scalar_model v in
+    → cond (is_for_char a) (is_scalar_value (number_of (scalar_model v))) true ≡ true
+    → Every (IsOwned W models) (field_parts fields values)
+    → HasModel a (scalar_model v) v
+    → trimmed fields (field_models models fields values) ≡ field_models models fields values
+    → Update W emp (defining (ffields fields (field_models models fields values) values))
+    ⦃R : Resources⦄ ⦃S : Setting⦄ {W : Assertion} (models : Models) (fields : Name)
+  begin [ "first" ]
+  finish [ "first", "rest" ] itself
+  update [ "first" ] [ "first" ] each.0
+  update [] [ "rest" ] (fields_owned models rest (other_values values) each.1)
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- Lemmas that a definition of this library is built from. They aren't trusted.
-
-mod FirstValues {𝓁} where
+-- SPDX-License-Identifier: Apache-2.0
+are_elements _ zero = refl
+are_elements T (suc count) = ap (args T) (are_elements T count)
+fields_owned _ _ _ _ = entailed itself
+fields_owned models (args _ rest) values each = by do
 from Prim.Native.Nat use suc, zero, ℕ
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp
 from RattleAssertions.Derived {𝓁} use Update
 from RattleDescriptions.Crate {𝓁} use Every
 from RattleGenerated.Statics.FirstValues {𝓁} use
-    IsMet, IsOwned, Models, copies_of, field_models, field_parts, is_scalar_value, never_met
 from RattleLanguage.Value use Value, Values
 from RattleOwnership.Builtin {𝓁} use HasModel, IsChar, ffields, is_for_char, trimmed
 from RattleOwnership.Meaning {𝓁} use defining
@@ -24,44 +54,14 @@ from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, update
 from std.Bool use cond, false, true
 from std.List use [], ◌∷◌
 from std.Path use ap, refl, ◌≡◌
-
-pub is_never_met : IsMet never_met → ⊥
-is_never_met clash = cc only clash.lower
-
-pub has_its_model : (a : Name) (v : Value)
-    → cond (is_for_char a) (is_scalar_value (number_of (scalar_model v))) true ≡ true
-    → HasModel a (scalar_model v) v
 has_its_model a v =
-    let m = scalar_model v in
-    let is_char : (n : ℕ) → is_scalar_value n ≡ true → IsChar n =
-      λ n e. (grind only e, λ low. grind only (e, low)) in
-    elim (is_for_char a)
-      as (λ b.
-        cond b (is_scalar_value (number_of m)) true ≡ true
-        → cond b ((m ≡ m) × IsChar (number_of m)) (m ≡ m)) [
-          | true ↦ λ e. (refl, is_char (number_of m) e)
-          | false ↦ λ _. refl
-        ]
-
-pub fields_owned :
-    ⦃R : Resources⦄ ⦃S : Setting⦄ {W : Assertion} (models : Models) (fields : Name)
-    (values : Values)
-    → Every (IsOwned W models) (field_parts fields values)
-    → Update W emp (defining (ffields fields (field_models models fields values) values))
-fields_owned models (args _ rest) values each = by do
-  begin [ "first" ]
-  update [ "first" ] [ "first" ] each.0
-  update [] [ "rest" ] (fields_owned models rest (other_values values) each.1)
-  finish [ "first", "rest" ] itself
-fields_owned _ _ _ _ = entailed itself
-
-pub is_trimmed : (models : Models) (fields : Name) (values : Values)
-    → trimmed fields (field_models models fields values) ≡ field_models models fields values
-is_trimmed models (args T rest) values =
-    ap (pair (models T (first_value values))) (is_trimmed models rest (other_values values))
+is_never_met clash = cc only clash.lower
 is_trimmed _ _ _ = refl
-
+is_trimmed models (args T rest) values =
+mod FirstValues {𝓁} where
 pub are_elements : (T : Name) (count : ℕ) → copies_of T count ≡ element_names T count
+pub fields_owned :
+pub has_its_model : (a : Name) (v : Value)
+pub is_never_met : IsMet never_met → ⊥
+pub is_trimmed : (models : Models) (fields : Name) (values : Values)
 unfolding element_names
-are_elements _ zero = refl
-are_elements T (suc count) = ap (args T) (are_elements T count)

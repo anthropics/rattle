@@ -1,47 +1,47 @@
+
+
+
+
+
+
+
+
+
+
+
+        it
+        it
+        panics_only_if { length self.now ≤ index }
+        panics_only_if { length self.old ≤ index }
+        slice::checked_index(self, index)
+        slice::checked_index_mut(self, index)
+    fn index(&self, index: usize) -> &T
+    fn index_mut(&mut self, index: usize) -> &mut T
+    fn to_target(it: &'a mut Vec<T>) -> &'a mut [T] {
+    fn to_target(it: &'a Vec<T>) -> &'a [T] {
+    ghost to_target_gives = { λ it target. (target.old ≡ it.old) × (it.new ≡ target.new) };
+    ghost to_target_gives = { λ it target. target.now ≡ it.now };
+    type Output = T;
+    type Target = &'a [T];
+    type Target = &'a mut [T];
+    {
+    {
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Impls that only meet bounds. `vector[index]` goes through the slice.
-
-use super::Vec;
+impl<'a, T> ToTarget for &'a mut Vec<T> {
+impl<'a, T> ToTarget for &'a Vec<T> {
+impl<T> Index<usize> for Vec<T> {
+impl<T> IndexMut<usize> for Vec<T> {
 use core::ops::{Index, IndexMut};
 use core::option::ToTarget;
 use core::slice;
-
-impl<T> Index<usize> for Vec<T> {
-    type Output = T;
-
-    fn index(&self, index: usize) -> &T
-        panics_only_if { length self.now ≤ index }
-    {
-        slice::checked_index(self, index)
-    }
+use super::Vec;
 }
-
-impl<T> IndexMut<usize> for Vec<T> {
-    fn index_mut(&mut self, index: usize) -> &mut T
-        panics_only_if { length self.old ≤ index }
-    {
-        slice::checked_index_mut(self, index)
-    }
 }
-
-impl<'a, T> ToTarget for &'a Vec<T> {
-    type Target = &'a [T];
-
-    ghost to_target_gives = { λ it target. target.now ≡ it.now };
-
-    fn to_target(it: &'a Vec<T>) -> &'a [T] {
-        it
-    }
 }
-
-impl<'a, T> ToTarget for &'a mut Vec<T> {
-    type Target = &'a mut [T];
-
-    ghost to_target_gives = { λ it target. (target.old ≡ it.old) × (it.new ≡ target.new) };
-
-    fn to_target(it: &'a mut Vec<T>) -> &'a mut [T] {
-        it
-    }
 }

@@ -1,17 +1,17 @@
--- expect: reject [NotStructural] f
--- message: and after each argument whose type is a pretype
+
+
+  suc : ℕ → ℕ
+  zero : ℕ
+-- A dimension stays where an argument at a pretype follows it (matches §15.3). `g` follows the advice.
 -- code: match-call-changes-an-argument-that-the-recursion-keeps f
 -- Copyright 2026 Anthropic PBC
+-- expect: reject [NotStructural] f
+-- message: and after each argument whose type is a pretype
 -- SPDX-License-Identifier: Apache-2.0
--- A dimension stays where an argument at a pretype follows it (matches §15.3). `g` follows the advice.
 data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-g : ℕ → (φ : 𝔽) → (i : 𝕀) → ℕ
-g zero φ i = zero
-g (suc n) φ i = g n φ 0
-
+f (suc n) i φ = f n 0 φ
 f : ℕ → (i : 𝕀) → (φ : 𝔽) → ℕ
 f zero i φ = zero
-f (suc n) i φ = f n 0 φ
+g (suc n) φ i = g n φ 0
+g : ℕ → (φ : 𝔽) → (i : 𝕀) → ℕ
+g zero φ i = zero

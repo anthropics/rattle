@@ -1,21 +1,21 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Module Blocks: an anonymous `mod _ (k : ℕ)` block between two ordinary groups. The block's
--- members carry their block's NUMBER in their interface rows, so a block inserted above this
--- one renumbers it: `inBlock`, `alsoInBlock` and `below` (which applies a member) must then
--- re-elaborate, `above` must not.
-from incr.Base use ℕ, suc, ◌+◌, one
 
-abbrev above : ℕ
-above = one
 
-mod _ (k : ℕ) where
-  abbrev inBlock : ℕ
-  inBlock = k + one
+
 
   abbrev alsoInBlock : ℕ → ℕ
+  abbrev inBlock : ℕ
   alsoInBlock n = inBlock + n
-
+  inBlock = k + one
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- members carry their block's NUMBER in their interface rows, so a block inserted above this
+-- Module Blocks: an anonymous `mod _ (k : ℕ)` block between two ordinary groups. The block's
+-- one renumbers it: `inBlock`, `alsoInBlock` and `below` (which applies a member) must then
+-- re-elaborate, `above` must not.
+-- SPDX-License-Identifier: Apache-2.0
+abbrev above : ℕ
 abbrev below : ℕ
+above = one
 below = alsoInBlock one one
+from incr.Base use ℕ, suc, ◌+◌, one
+mod _ (k : ℕ) where

@@ -1,112 +1,112 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "errors_test", "program_test")
 
-program_test(
-    name = "in_place",
-    srcs = ["in_place.rt"],
-    output = "in_place.stdout",
-    root = "in_place.rt",
-    deps = ["//library/std"],
-)
 
-program_test(
-    name = "in_static",
-    srcs = ["in_static.rt"],
-    const_eval = True,
-    output = "in_static.stdout",
-    root = "in_static.rt",
-    deps = ["//library/std"],
-)
 
-# Its allocator has no proofs.
-program_test(
-    name = "no_room",
-    srcs = ["no_room.rt"],
-    output = "no_room.stdout",
-    proved = False,
-    root = "no_room.rt",
-    deps = ["//library/std"],
-)
 
-program_test(
-    name = "shifting",
-    srcs = ["shifting.rt"],
-    output = "shifting.stdout",
-    root = "shifting.rt",
-    deps = ["//library/std"],
-)
 
-program_test(
-    name = "to_array",
-    srcs = ["to_array.rt"],
-    const_eval = True,
-    output = "to_array.stdout",
-    root = "to_array.rt",
-    deps = ["//library/std"],
-)
 
-program_test(
-    name = "dangling",
-    srcs = ["dangling.rt"],
-    root = "dangling.rt",
-    deps = ["//library/std"],
-)
 
-errors_test(
-    name = "read_at_drop_test",
-    src = "read_at_drop.rt",
-    expected = "read_at_drop.stderr",
-    deps = [
+
+
+
+
+
         "//library/core",
         "//library/std",
-    ],
-)
-
-program_test(
-    name = "same_block",
-    srcs = ["same_block.rt"],
-    # It grows vectors by one element 129,000 times, which takes the interpreter too many steps.
-    interpret = False,
-    output = "same_block.stdout",
     # `realloc` has no contract.
-    proved = False,
-    root = "same_block.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "joined",
-    srcs = ["joined.rt"],
-    output = "joined.stdout",
-    root = "joined.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "jumps",
-    srcs = ["jumps.rt"],
-    output = "jumps.stdout",
-    root = "jumps.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "retaining",
-    srcs = ["retaining.rt"],
-    interpret = False,
-    output = "retaining.stdout",
-    root = "retaining.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "zeros",
-    srcs = ["zeros.rt"],
+    # It grows vectors by one element 129,000 times, which takes the interpreter too many steps.
+    ],
     const_eval = True,
+    const_eval = True,
+    const_eval = True,
+    deps = [
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    expected = "read_at_drop.stderr",
+    interpret = False,
+    interpret = False,
+    name = "dangling",
+    name = "in_place",
+    name = "in_static",
+    name = "joined",
+    name = "jumps",
+    name = "no_room",
+    name = "read_at_drop_test",
+    name = "retaining",
+    name = "same_block",
+    name = "shifting",
+    name = "to_array",
+    name = "zeros",
+    output = "in_place.stdout",
+    output = "in_static.stdout",
+    output = "joined.stdout",
+    output = "jumps.stdout",
+    output = "no_room.stdout",
+    output = "retaining.stdout",
+    output = "same_block.stdout",
+    output = "shifting.stdout",
+    output = "to_array.stdout",
     output = "zeros.stdout",
     proved = False,
+    proved = False,
+    proved = False,
+    root = "dangling.rt",
+    root = "in_place.rt",
+    root = "in_static.rt",
+    root = "joined.rt",
+    root = "jumps.rt",
+    root = "no_room.rt",
+    root = "retaining.rt",
+    root = "same_block.rt",
+    root = "shifting.rt",
+    root = "to_array.rt",
     root = "zeros.rt",
-    deps = ["//library/std"],
+    src = "read_at_drop.rt",
+    srcs = ["dangling.rt"],
+    srcs = ["in_place.rt"],
+    srcs = ["in_static.rt"],
+    srcs = ["joined.rt"],
+    srcs = ["jumps.rt"],
+    srcs = ["no_room.rt"],
+    srcs = ["retaining.rt"],
+    srcs = ["same_block.rt"],
+    srcs = ["shifting.rt"],
+    srcs = ["to_array.rt"],
+    srcs = ["zeros.rt"],
+# Copyright 2026 Anthropic PBC
+# Its allocator has no proofs.
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+)
+)
+)
+)
+)
+)
+)
+)
+)
+errors_test(
+load("//tests:defs.bzl", "errors_test", "program_test")
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(

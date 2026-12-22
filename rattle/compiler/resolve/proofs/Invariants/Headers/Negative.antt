@@ -1,48 +1,48 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Negative {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.resolve.crate.given {𝓁} use
+
+
+
+
+
+        now.index λ index-at. Unit;
+        now.index λ index-at. Unit;
+        λ parameter-index. Grows now.types-initial.old.table now.types.old.table;
+        λ parameter-index. Grows now.types-initial.table now.types.table;
+        λ written-index. Grows now.types-initial.old.table now.types.old.table;
+      loops.Counted now.parameter-iterator-initial now.parameter-iterator
+      loops.Counted now.parameter-iterator-initial now.parameter-iterator
+      loops.Counted now.written-iterator-initial now.written-iterator
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
     headers-negative-are_general_lifetimes-given, headers-negative-are_general_types-given,
     headers-negative-heads_of-given, headers-negative-is_declared-given,
     headers-negative-is_unconditional-given
-from Rattle.types.specs.Ranges use Grows
-
-abbrev pub headers-negative-are_general_lifetimes : headers-negative-are_general_lifetimes-given {0}
-headers-negative-are_general_lifetimes = record {
   loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub headers-negative-are_general_types : headers-negative-are_general_types-given {0}
-headers-negative-are_general_types = record {
   loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-}
-
-abbrev pub headers-negative-heads_of : headers-negative-heads_of-given {0}
-headers-negative-heads_of = record {
+  loop-parameter = λ now.
+  loop-parameter = λ now.
   loop-term = λ now. loops.Counted now.term-iterator-initial now.term-iterator λ term-index. Unit;
-}
-
-abbrev pub headers-negative-is_declared : headers-negative-is_declared-given {0}
-headers-negative-is_declared = record {
-  loop-parameter = λ now.
-      loops.Counted now.parameter-iterator-initial now.parameter-iterator
-        λ parameter-index. Grows now.types-initial.old.table now.types.old.table;
   loop-written = λ now.
-      loops.Counted now.written-iterator-initial now.written-iterator
-        λ written-index. Grows now.types-initial.old.table now.types.old.table;
-}
-
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub headers-negative-are_general_lifetimes : headers-negative-are_general_lifetimes-given {0}
+abbrev pub headers-negative-are_general_types : headers-negative-are_general_types-given {0}
+abbrev pub headers-negative-heads_of : headers-negative-heads_of-given {0}
+abbrev pub headers-negative-is_declared : headers-negative-is_declared-given {0}
 abbrev pub headers-negative-is_unconditional : headers-negative-is_unconditional-given {0}
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.resolve.crate.given {𝓁} use
+from Rattle.types.specs.Ranges use Grows
+from RattleGenerated.Prelude use ThisTarget
+headers-negative-are_general_lifetimes = record {
+headers-negative-are_general_types = record {
+headers-negative-heads_of = record {
+headers-negative-is_declared = record {
 headers-negative-is_unconditional = record {
-  loop-parameter = λ now.
-      loops.Counted now.parameter-iterator-initial now.parameter-iterator
-        λ parameter-index. Grows now.types-initial.table now.types.table;
+mod Negative {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+}
+}
+}
+}
 }

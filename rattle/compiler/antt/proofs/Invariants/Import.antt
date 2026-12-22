@@ -1,13 +1,13 @@
+
+
+  loop-name = λ now. loops.Counted now.name-iterator-initial now.name-iterator λ name-index. Unit;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Import {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub import-impl-Import-is_from : goal.import-impl-Import-is_from-given {0}
 from Prim.Native.Nat use ◌-◌
+from RattleGenerated.Prelude use ThisTarget
+import-impl-Import-is_from = record {
+mod Import {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.antt.crate.given {𝓁} as goal
 use Rattle.goal_lemmas.specs.Loops as loops
-
-abbrev pub import-impl-Import-is_from : goal.import-impl-Import-is_from-given {0}
-import-impl-Import-is_from = record {
-  loop-name = λ now. loops.Counted now.name-iterator-initial now.name-iterator λ name-index. Unit;
 }

@@ -1,84 +1,84 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Takes one lowered function from Mid to relocatable x86-64 code.
 
+
+
+
+
+
+
+
+
+        &pool,
+        Err(pass) => return Err(Declined::Pass(pass)),
+        Err(reason) => Err(Declined::Emit(reason)),
+        graph,
+        Ok(emitted) => Ok(emitted),
+        Ok(pool) => pool,
+        tables.emitter,
+        tables.passes.back.allocated,
+        tables.passes.signatures,
+    );
+    /// A pass ran out of room, or its checker rejected what its search found.
+    /// Lowering refused the plan for the latest function's large locals.
+    Emit(o3_emit::Declined),
+    ensures has_bytes { IfOk result λ it. 0 < length it.bytes }
+    ensures optimizes { IfOk result λ it. Optimizes graph.now it }
+    ensures ready { Ready_ tables.new }
+    ensures { Ready_ tables.new }
+    ensures { Ready_ tables.new }
+    graph: &Graph,
+    l >= 1,
+    let counts = of_allocated(&tables.passes.back);
+    let emitted = o3_emit::emit(
+    let outcome = o3_passes::run(graph, options, &mut tables.passes);
+    let pool = match outcome {
+    logic l
+    match emitted {
+    options: Options,
+    Pass(Pass),
+    pub emitter: &'static mut o3_emit::Tables,
+    pub passes: o3_passes::Tables,
+    pub refused_plan: bool,
+    requires { Ready_ tables.old }
+    requires { Ready_ tables.old }
+    requires { Ready_ tables.old }
+    tables.emitter.layout.take_counts(&counts);
+    tables.passes.back.trained = Trained::marked(shape, counts, marks);
+    tables.passes.back.trained = Trained::none();
+    tables.passes.back.trained.meet(graph);
+    tables.refused_plan = was_refused;
+    tables: &mut Tables,
+    }
+    };
+#![never_panics]
 #![targets("x86_64-linux")]
 #![total(derives)]
-#![never_panics]
-
+#[derive(Clone, Copy, Debug)]
+#[derive(Drop)]
+) -> Result<Code, Declined>
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Takes one lowered function from Mid to relocatable x86-64 code.
+/// How often the blocks of the next function ran in training, when it had this shape and these marks.
+/// Whether lowering refused the plan for the next function's large locals.
 ghost { from Rattle.o3_graph.specs.Halves use Optimizes };
 ghost { from Rattle.o3_pipeline.specs.Ready use Ready as Ready_ };
 ghost { from RattleLemmas.Results use IfOk };
-
+pub enum Declined {
+pub fn note_plan(tables: &mut Tables, was_refused: bool)
+pub fn optimize<level l>(
+pub fn take_counts(tables: &mut Tables, shape: u32, counts: &[u8], marks: &[u16])
+pub struct Tables {
+pub use o3_passes::{Options, Pass};
 use o3_graph::Graph;
 use o3_passes::counts::{Trained, of_allocated};
-pub use o3_passes::{Options, Pass};
 use object::Code;
-
-#[derive(Drop)]
-pub struct Tables {
-    pub passes: o3_passes::Tables,
-    pub emitter: &'static mut o3_emit::Tables,
-    /// Lowering refused the plan for the latest function's large locals.
-    pub refused_plan: bool,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum Declined {
-    /// A pass ran out of room, or its checker rejected what its search found.
-    Pass(Pass),
-    Emit(o3_emit::Declined),
-}
-
-/// How often the blocks of the next function ran in training, when it had this shape and these marks.
-pub fn take_counts(tables: &mut Tables, shape: u32, counts: &[u8], marks: &[u16])
-    requires { Ready_ tables.old }
-    ensures { Ready_ tables.new }
-{
-    tables.passes.back.trained = Trained::marked(shape, counts, marks);
-}
-
-/// Whether lowering refused the plan for the next function's large locals.
-pub fn note_plan(tables: &mut Tables, was_refused: bool)
-    requires { Ready_ tables.old }
-    ensures { Ready_ tables.new }
-{
-    tables.refused_plan = was_refused;
-}
-
-pub fn optimize<level l>(
-    graph: &Graph,
-    options: Options,
-    tables: &mut Tables,
-) -> Result<Code, Declined>
 where
-    l >= 1,
-    logic l
-    requires { Ready_ tables.old }
-    ensures ready { Ready_ tables.new }
-    ensures has_bytes { IfOk result λ it. 0 < length it.bytes }
-    ensures optimizes { IfOk result λ it. Optimizes graph.now it }
 {
-    tables.passes.back.trained.meet(graph);
-    let outcome = o3_passes::run(graph, options, &mut tables.passes);
-    let counts = of_allocated(&tables.passes.back);
-    tables.passes.back.trained = Trained::none();
-    let pool = match outcome {
-        Ok(pool) => pool,
-        Err(pass) => return Err(Declined::Pass(pass)),
-    };
-    tables.emitter.layout.take_counts(&counts);
-    let emitted = o3_emit::emit(
-        graph,
-        tables.passes.back.allocated,
-        tables.passes.signatures,
-        &pool,
-        tables.emitter,
-    );
-
-    match emitted {
-        Ok(emitted) => Ok(emitted),
-        Err(reason) => Err(Declined::Emit(reason)),
-    }
+{
+{
+}
+}
+}
+}
 }

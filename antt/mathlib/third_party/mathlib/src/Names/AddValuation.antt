@@ -1,28 +1,14 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AddValuation`.
 
-unfoldable pub from mathlib.RingTheory.Valuation.Basic use AddValuation
-pub from mathlib.RingTheory.Valuation.Basic.AddValuation use
+
+      comap, fold, map, ne-top, of_eq, refl, symm, trans, «unfold», val-eq
+    comap-on_quot-eq, comap-supp, on_quot-comap-eq, self_le-supp-comap, supp-quot, supp-quot-supp
     IsEquiv, comap-comp, comap-id, ext, ext_iff, fun_like, map-add, map-add', map-add-eq_of_lt_left,
+    IsEquivᵖ, coded, comap, map, of, of_valuation, supp, to_valuation, unwrap, wrap
     map-add-eq_of_lt_right, map-add-supp, map-add_of_distinct_val, map-div, map-eq_of_lt-sub,
     map-inv, map-le-add, map-le-sub, map-le-sum, map-lt-add, map-lt-sum, map-lt-sum', map-mul,
     map-neg, map-one, map-pow, map-sub, map-sub-eq_of_lt_left, map-sub-eq_of_lt_right, map-sub-swap,
     map-zero, map_apply, mem-supp_iff, ne-top_iff, of_apply, of_valuation-to_valuation,
-    of_valuation_apply, of_valuation_symm_eq, to_preorder, to_valuation-of_valuation,
-    to_valuation_apply, to_valuation_symm_eq, top_iff
-unfoldable pub from mathlib.RingTheory.Valuation.Basic.AddValuation use
-    IsEquivᵖ, coded, comap, map, of, of_valuation, supp, to_valuation, unwrap, wrap
-pub from mathlib.RingTheory.Valuation.Quotient.AddValuation use
-    comap-on_quot-eq, comap-supp, on_quot-comap-eq, self_le-supp-comap, supp-quot, supp-quot-supp
-unfoldable pub from mathlib.RingTheory.Valuation.Quotient.AddValuation use on_quot, on_quot_val
-pub mod IsEquiv where
-  pub from mathlib.RingTheory.Valuation.Basic.AddValuation.IsEquiv use
-      comap, fold, map, ne-top, of_eq, refl, symm, trans, «unfold», val-eq
-
--- ── rulesets
-pub ruleset simps = (mathlib.RingTheory.Valuation.Basic.AddValuation.comap-id,
     mathlib.RingTheory.Valuation.Basic.AddValuation.map-add',
     mathlib.RingTheory.Valuation.Basic.AddValuation.map-div,
     mathlib.RingTheory.Valuation.Basic.AddValuation.map-inv,
@@ -43,3 +29,17 @@ pub ruleset simps = (mathlib.RingTheory.Valuation.Basic.AddValuation.comap-id,
     mathlib.RingTheory.Valuation.Basic.AddValuation.top_iff,
     mathlib.RingTheory.Valuation.Quotient.AddValuation.comap-on_quot-eq,
     mathlib.RingTheory.Valuation.Quotient.AddValuation.on_quot-comap-eq)
+    of_valuation_apply, of_valuation_symm_eq, to_preorder, to_valuation-of_valuation,
+    to_valuation_apply, to_valuation_symm_eq, top_iff
+  pub from mathlib.RingTheory.Valuation.Basic.AddValuation.IsEquiv use
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `AddValuation`.
+-- ── rulesets
+pub from mathlib.RingTheory.Valuation.Basic.AddValuation use
+pub from mathlib.RingTheory.Valuation.Quotient.AddValuation use
+pub mod IsEquiv where
+pub ruleset simps = (mathlib.RingTheory.Valuation.Basic.AddValuation.comap-id,
+unfoldable pub from mathlib.RingTheory.Valuation.Basic use AddValuation
+unfoldable pub from mathlib.RingTheory.Valuation.Basic.AddValuation use
+unfoldable pub from mathlib.RingTheory.Valuation.Quotient.AddValuation use on_quot, on_quot_val

@@ -1,105 +1,105 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! What a function's MIR needs of the machine that it runs on.
 
-use crate::{Declared, Group, Groups, Plan, Planned, linking, mentions, system_calls};
-use base::ItemId;
-use mir::{IntTy, Intrinsic, PackedFunction, Ty};
 
-#[derive(Clone, Default, Drop)]
-pub struct OfTheHost {
-    pub has_wide_word: bool,
-    maps_pages: bool,
-    uses_threads: bool,
-    reads_inputs: bool,
-    system_calls: Vec<Vec<u8>>,
-}
 
-impl<'a> Plan<'a> {
-    /// What a static's goal asks of the host.
-    pub fn static_host(&self, id: ItemId) -> Groups {
-        let mut groups = Vec::new();
-        if self.held.contains_key(&id) && self.has_negative_word(id) {
-            groups.push((Group::WidePointers, linking("wide_pointer_uses")));
-        }
-        groups
-    }
 
-    /// What a function asks of the host, beyond `Group::Linked`.
-    pub fn of_the_host(&self, function: &Planned) -> Groups {
-        let mut groups = vec![(Group::Target, linking("target_uses"))];
-        if function.of_the_host.has_wide_word || self.knows_word_size {
-            groups.push((Group::WidePointers, linking("wide_pointer_uses")));
-        }
-        if function.of_the_host.maps_pages {
-            groups.push((Group::Mapping, linking("mapping_uses")));
-        }
-        if function.of_the_host.uses_threads {
-            groups.push((Group::Threads, linking("thread_uses")));
-        }
-        if function.of_the_host.reads_inputs {
-            groups.push((Group::Inputs, linking("input_uses")));
-        }
 
-        // MIR has only a call's name, so each declaration of that name has to fit the host.
-        for name in &function.of_the_host.system_calls {
-            for declaration in &self.system_calls {
-                if let Some(uses) = system_calls::uses_for(declaration, name) {
+
+
+
+
                     groups.push((Group::SystemCall(declaration.id()), uses));
-                }
-            }
-        }
-        groups
-    }
-
-    /// Whether a static, or one that it points to, holds a negative `isize`.
-    pub fn holds_a_negative_word(&self, id: ItemId) -> bool {
-        let reached = self.reached_from(vec![id]);
-        reached
-            .iter()
-            .any(|it| self.with_negative_words.contains(it))
-    }
-
-    /// A name that no other declaration has, in any crate.
-    pub fn name_among_crates(&self, declared: &Declared) -> String {
-        if declared.krate.as_str() == self.krate {
-            String::from(declared.name())
-        } else {
-            format!("crate-{}-{}", declared.krate.as_str(), declared.name())
-        }
-    }
-}
-
-pub fn asked_of_the_host(mir: &PackedFunction, mentioned: &[ItemId]) -> OfTheHost {
-    let mut intrinsics = Vec::new();
-    mentions::intrinsics(mir.get().body, &mut intrinsics);
-
-    let (mut maps_pages, mut uses_threads) = (false, false);
-    let mut has_wide_word = mentions::has_wide_word(mir.get());
-    let mut system_calls = Vec::new();
-    for intrinsic in intrinsics {
-        match intrinsic {
-            Intrinsic::MapPages | Intrinsic::UnmapPages | Intrinsic::RemapPages => {
+                if let Some(uses) = system_calls::uses_for(declaration, name) {
                 maps_pages = true
-            }
+                matches!(ty, Ty::Int(IntTy::U64 | IntTy::I64)),
+                }
+            .any(|it| self.with_negative_words.contains(it))
+            .iter()
+            // Only a word is known to fit an atomic.
+            _ => {}
+            for declaration in &self.system_calls {
+            format!("crate-{}-{}", declared.krate.as_str(), declared.name())
+            groups.push((Group::Inputs, linking("input_uses")));
+            groups.push((Group::Mapping, linking("mapping_uses")));
+            groups.push((Group::Threads, linking("thread_uses")));
+            groups.push((Group::WidePointers, linking("wide_pointer_uses")));
+            groups.push((Group::WidePointers, linking("wide_pointer_uses")));
+            Intrinsic::AtomicLoad(_, ty)
+            Intrinsic::MapPages | Intrinsic::UnmapPages | Intrinsic::RemapPages => {
             Intrinsic::Spawn | Intrinsic::Wait | Intrinsic::Wake => uses_threads = true,
             Intrinsic::SystemCall(call) => system_calls.push(call.name().to_vec()),
-            // Only a word is known to fit an atomic.
-            Intrinsic::AtomicLoad(_, ty)
+            String::from(declared.name())
             | Intrinsic::AtomicStore(_, ty)
-            | Intrinsic::Swap(_, ty)
             | Intrinsic::CompareExchange(_, ty)
             | Intrinsic::Fetch(_, _, ty) => has_wide_word |=
-                matches!(ty, Ty::Int(IntTy::U64 | IntTy::I64)),
-            _ => {}
-        }
-    }
-    OfTheHost {
+            | Intrinsic::Swap(_, ty)
+            }
+            }
+        // MIR has only a call's name, so each declaration of that name has to fit the host.
+        for name in &function.of_the_host.system_calls {
+        groups
+        groups
         has_wide_word,
+        if declared.krate.as_str() == self.krate {
+        if function.of_the_host.has_wide_word || self.knows_word_size {
+        if function.of_the_host.maps_pages {
+        if function.of_the_host.reads_inputs {
+        if function.of_the_host.uses_threads {
+        if self.held.contains_key(&id) && self.has_negative_word(id) {
+        let mut groups = vec![(Group::Target, linking("target_uses"))];
+        let mut groups = Vec::new();
+        let reached = self.reached_from(vec![id]);
         maps_pages,
-        uses_threads,
+        match intrinsic {
+        reached
         reads_inputs: mentioned.contains(&ItemId::input_bounds()),
         system_calls,
+        uses_threads,
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+    /// A name that no other declaration has, in any crate.
+    /// What a function asks of the host, beyond `Group::Linked`.
+    /// What a static's goal asks of the host.
+    /// Whether a static, or one that it points to, holds a negative `isize`.
+    for intrinsic in intrinsics {
+    let (mut maps_pages, mut uses_threads) = (false, false);
+    let mut has_wide_word = mentions::has_wide_word(mir.get());
+    let mut intrinsics = Vec::new();
+    let mut system_calls = Vec::new();
+    maps_pages: bool,
+    mentions::intrinsics(mir.get().body, &mut intrinsics);
+    OfTheHost {
+    pub fn holds_a_negative_word(&self, id: ItemId) -> bool {
+    pub fn name_among_crates(&self, declared: &Declared) -> String {
+    pub fn of_the_host(&self, function: &Planned) -> Groups {
+    pub fn static_host(&self, id: ItemId) -> Groups {
+    pub has_wide_word: bool,
+    reads_inputs: bool,
+    system_calls: Vec<Vec<u8>>,
+    uses_threads: bool,
     }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Default, Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! What a function's MIR needs of the machine that it runs on.
+impl<'a> Plan<'a> {
+pub fn asked_of_the_host(mir: &PackedFunction, mentioned: &[ItemId]) -> OfTheHost {
+pub struct OfTheHost {
+use base::ItemId;
+use crate::{Declared, Group, Groups, Plan, Planned, linking, mentions, system_calls};
+use mir::{IntTy, Intrinsic, PackedFunction, Ty};
+}
+}
 }

@@ -1,24 +1,24 @@
+
+
+        count : length now.bought.old ≡ length now.args.bought.old;
+        resets : Resets now.args.bought.old now.bought.old;
+      record {
+      };
+    count : length now.bought.old ≡ length now.bought-initial.old;
+    resets : Resets now.bought-initial.old now.bought.old;
+  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. record {
+  loop-share = λ now. loops.Counted now.share-iterator-initial now.share-iterator λ share-index.
+  };
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Forget {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub targets-forget : goal.targets-forget-given {0}
+from native.List use length
 from Prim.Native.Nat use ◌-◌
+from Rattle.specializer.specs.Internal.Links use Resets
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌≡◌
+mod Forget {𝓁} ⦃this_target : ThisTarget⦄ where
+targets-forget = record {
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.specializer.crate.given {𝓁} as goal
-from Rattle.specializer.specs.Internal.Links use Resets
-from native.List use length
-from std.Path use ◌≡◌
-
-abbrev pub targets-forget : goal.targets-forget-given {0}
-targets-forget = record {
-  loop-id = λ now. loops.Counted now.id-iterator-initial now.id-iterator λ id-index. record {
-    resets : Resets now.bought-initial.old now.bought.old;
-    count : length now.bought.old ≡ length now.bought-initial.old;
-  };
-  loop-share = λ now. loops.Counted now.share-iterator-initial now.share-iterator λ share-index.
-      record {
-        resets : Resets now.args.bought.old now.bought.old;
-        count : length now.bought.old ≡ length now.args.bought.old;
-      };
 }

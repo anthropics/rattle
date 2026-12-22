@@ -1,79 +1,79 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Impls at a private type, and two impls that only a bound keeps apart.
 
-use std::collections::{LinkedList, VecDeque};
-use std::ops::{Range, ShlAssign, Sub};
 
-struct Soot;
 
-pub trait Stains<Surface> {}
 
-impl<Surface> Stains<Surface> for LinkedList<Soot> {}
 
-pub struct Tray<Contents>(pub Contents);
 
-impl<Brush> Sub<Brush> for Tray<Soot> {
-    type Output = Tray<()>;
 
-    fn sub(self, _brush: Brush) -> Tray<()> {
-        Tray(())
-    }
-}
 
-impl<Brush> Sub<Brush> for Box<Tray<Soot>> {
-    type Output = Box<Tray<()>>;
 
-    fn sub(self, _brush: Brush) -> Box<Tray<()>> {
+
+
+
+
+
+
+
+
+
+            self.heat = *newest;
         Box::new(Tray(()))
-    }
-}
-
-pub trait Firing {
-    type Heat: Copy;
-
-    fn peak(&self) -> Self::Heat;
-}
-
-impl<Heat: Copy> Firing for Range<Heat> {
-    type Heat = Heat;
-
-    fn peak(&self) -> Heat {
-        self.end
-    }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub enum SetBy {
-    Hand,
-    Plan,
-    Readings,
-}
-
-pub struct Kiln<F: Firing> {
-    pub heat: F::Heat,
-    pub set_by: SetBy,
-}
-
-impl<F: Firing> Kiln<F> {
-    pub fn at(heat: F::Heat) -> Kiln<F> {
+        if let Some(newest) = readings.back() {
         Kiln { heat, set_by: SetBy::Hand }
-    }
-}
-
-impl<F: Firing> ShlAssign<F> for Kiln<F> {
-    fn shl_assign(&mut self, plan: F) {
+        self.end
         self.heat = plan.peak();
         self.set_by = SetBy::Plan;
-    }
-}
-
-impl<F: Firing> ShlAssign<VecDeque<F::Heat>> for Kiln<F> {
-    fn shl_assign(&mut self, readings: VecDeque<F::Heat>) {
-        if let Some(newest) = readings.back() {
-            self.heat = *newest;
-        }
         self.set_by = SetBy::Readings;
+        Tray(())
+        }
+    fn peak(&self) -> Heat {
+    fn peak(&self) -> Self::Heat;
+    fn shl_assign(&mut self, plan: F) {
+    fn shl_assign(&mut self, readings: VecDeque<F::Heat>) {
+    fn sub(self, _brush: Brush) -> Box<Tray<()>> {
+    fn sub(self, _brush: Brush) -> Tray<()> {
+    Hand,
+    Plan,
+    pub fn at(heat: F::Heat) -> Kiln<F> {
+    pub heat: F::Heat,
+    pub set_by: SetBy,
+    Readings,
+    type Heat = Heat;
+    type Heat: Copy;
+    type Output = Box<Tray<()>>;
+    type Output = Tray<()>;
     }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy, PartialEq)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Impls at a private type, and two impls that only a bound keeps apart.
+impl<Brush> Sub<Brush> for Box<Tray<Soot>> {
+impl<Brush> Sub<Brush> for Tray<Soot> {
+impl<F: Firing> Kiln<F> {
+impl<F: Firing> ShlAssign<F> for Kiln<F> {
+impl<F: Firing> ShlAssign<VecDeque<F::Heat>> for Kiln<F> {
+impl<Heat: Copy> Firing for Range<Heat> {
+impl<Surface> Stains<Surface> for LinkedList<Soot> {}
+pub enum SetBy {
+pub struct Kiln<F: Firing> {
+pub struct Tray<Contents>(pub Contents);
+pub trait Firing {
+pub trait Stains<Surface> {}
+struct Soot;
+use std::collections::{LinkedList, VecDeque};
+use std::ops::{Range, ShlAssign, Sub};
+}
+}
+}
+}
+}
+}
+}
+}
 }

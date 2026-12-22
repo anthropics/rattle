@@ -1,8 +1,34 @@
+
+
+
+
+
+
+
+
+
+        IsSetOf declared.imported (map (λ it. it.symbol) declared.owner.object.now.imports)
+    pub each : All (λ it. AllTargets (IsKnownIn object) it.definition.now) items
+    pub has_imports : All (Provides layout) declared.owner.object.now.imports
+    pub has_imports : All (Provides layout) object.imports
+    pub has_targets : All (AllTargets (IsKnownIn object)) object.definitions
+    pub imported :
+    pub owns : Owns layout declared.owner
+  abbrev pub IsKnownIn : Object → Symbol → Type 0
+  IsKnownIn object = IsKnownBy layout (Contains (declared_symbols object))
+  pub has_each : (symbol : Symbol) → IsTrue (has_key set symbol) ↔ Contains symbols symbol
+  pub record Declares (declared : Declared) : Type 0 where
+  pub record HasReferences (object : Object) : Type 0 where
+  pub record KnowsTargets (object : Object) (items : List Placed) : Type 0 where
+  | false ↦ IsDeclared symbol
+  | true ↦ IsSome (find layout symbol)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What `references.rt` checks.
-
+]
+abbrev pub has_key : Set ℕ → Symbol → Bool
+abbrev pub IsKnownBy : Layout → (IsDeclared : Symbol → Type 0) → Symbol → Type 0
+from native.Bool use eqb
 from Prim.Native.Nat use ℕ
 from Rattle.link.specs.Internal.Layout use Owns, Provides, find
 from Rattle.link.specs.Link use AllTargets, declared_symbols, is_from_runtime
@@ -17,37 +43,11 @@ from RattleGenerated.Prelude use ⊤
 from RattleLemmas.Options use IsSome
 from RattleLemmas.Quantifiers use All, Contains
 from RattleLemmas.Tests use IsTrue
-from native.Bool use eqb
 from std.Bool use Bool, false, true
 from std.List use List, map
 from std.Logic use ◌↔◌
-
-abbrev pub has_key : Set ℕ → Symbol → Bool
 has_key set symbol = contains eqb set (key_of symbol)
-
-pub record IsSetOf (set : Set ℕ) (symbols : List Symbol) : Type 0 where
-  pub has_each : (symbol : Symbol) → IsTrue (has_key set symbol) ↔ Contains symbols symbol
-
-abbrev pub IsKnownBy : Layout → (IsDeclared : Symbol → Type 0) → Symbol → Type 0
 IsKnownBy _ _ (Marker _) = ⊤
 IsKnownBy layout IsDeclared symbol = elim (is_from_runtime symbol) [
-  | true ↦ IsSome (find layout symbol)
-  | false ↦ IsDeclared symbol
-]
-
 mod _ (layout : Layout) where
-  abbrev pub IsKnownIn : Object → Symbol → Type 0
-  IsKnownIn object = IsKnownBy layout (Contains (declared_symbols object))
-
-  pub record KnowsTargets (object : Object) (items : List Placed) : Type 0 where
-    pub each : All (λ it. AllTargets (IsKnownIn object) it.definition.now) items
-
-  pub record Declares (declared : Declared) : Type 0 where
-    pub owns : Owns layout declared.owner
-    pub has_imports : All (Provides layout) declared.owner.object.now.imports
-    pub imported :
-        IsSetOf declared.imported (map (λ it. it.symbol) declared.owner.object.now.imports)
-
-  pub record HasReferences (object : Object) : Type 0 where
-    pub has_imports : All (Provides layout) object.imports
-    pub has_targets : All (AllTargets (IsKnownIn object)) object.definitions
+pub record IsSetOf (set : Set ℕ) (symbols : List Symbol) : Type 0 where

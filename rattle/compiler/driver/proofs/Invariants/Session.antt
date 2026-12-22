@@ -1,14 +1,14 @@
+
+
+    goal.session-impl-Session-share_object_with-given {0}
+  loop-name = λ now. loops.Counted now.name-iterator-initial now.name-iterator λ name-index. Unit;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub session-impl-Session-share_object_with :
+from Prim.Native.Nat use ◌-◌
 from RattleGenerated.Prelude use ThisTarget
 mod Session {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
+session-impl-Session-share_object_with = record {
 use Rattle.driver.crate.given {𝓁} as goal
 use Rattle.goal_lemmas.specs.Loops as loops
-
-abbrev pub session-impl-Session-share_object_with :
-    goal.session-impl-Session-share_object_with-given {0}
-session-impl-Session-share_object_with = record {
-  loop-name = λ now. loops.Counted now.name-iterator-initial now.name-iterator λ name-index. Unit;
 }

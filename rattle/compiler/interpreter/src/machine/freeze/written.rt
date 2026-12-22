@@ -1,223 +1,223 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! How items write their types. A concrete type has `u64` for `usize`, which MIR's type checker tells
-//! apart, so a static's terms follow these.
 
-use super::Entry;
-use crate::types::Types;
-use base::ItemId;
-use mir::{Declaration, List, Term, TermIndex, Ty};
 
-#[derive(Clone, Copy)]
-pub(super) enum Written {
-    /// Only the concrete type says what it is.
-    Plain,
-    /// `usize` or `isize`.
-    Word(Ty),
-    /// One of the static's terms.
-    Listed(TermIndex),
-    /// One of the `Forms`.
-    Form(usize),
-}
 
-impl Written {
-    /// `scope` has an item's generic arguments, and then its terms.
-    pub(super) fn of(scope: &[Written], ty: Ty) -> Written {
-        match ty {
-            Ty::Usize | Ty::Isize => Written::Word(ty),
-            Ty::Term(index) => nth(scope, index as usize),
-            _ => Written::Plain,
-        }
-    }
 
-    pub(super) fn word(self) -> Option<Ty> {
-        match self {
-            Written::Word(ty) => Some(ty),
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    return None;
+                arguments.extend_from_slice(more);
+                Form::Type(vec![Written::of(scope, part)]),
+                let (id, arguments) = self.as_witness(entries, written)?;
+                let Declaration::Impl(item) = types.declaration(id)? else {
+                let scope = self.instantiate(arguments, item.generics.terms.clone());
+                nth(scope, witness as usize),
+                return Some(written);
+                select(scope, more),
+                self.steps_left = self.steps_left.checked_sub(1)?;
+                Some(nth(&select(&scope, item.parts.clone()), index as usize))
+                Some(self.add(Form::Witness(id, arguments)))
+                vec![nth(scope, part as usize)],
+                waiting.push(written);
+                written = self.reduce(types, outer, id, arguments)?;
+                written = witness;
+                };
+            &Form::Part(_, index) => {
+            ),
+            ),
             _ => None,
-        }
-    }
-}
-
-pub(super) fn nth(all: &[Written], index: usize) -> Written {
-    all.get(index).copied().unwrap_or(Written::Plain)
-}
-
-pub(super) fn listed(indices: &[TermIndex]) -> Vec<Written> {
-    let mut all = Vec::new();
-    for index in indices {
-        all.push(Written::Listed(*index));
-    }
-    all
-}
-
-fn select(scope: &[Written], indices: List<'_, TermIndex>) -> Vec<Written> {
-    let mut all = Vec::new();
-    for index in indices {
-        all.push(nth(scope, index as usize));
-    }
-    all
-}
-
-/// An item's term, at some arguments.
-#[derive(Drop)]
-enum Form {
-    /// With its element or its arguments.
-    Type(Vec<Written>),
-    Witness(ItemId, Vec<Written>),
-    Part(Written, u32),
-    Apply(Written, Vec<Written>),
-}
-
-#[derive(Drop)]
-pub(super) struct Forms {
-    all: Vec<Form>,
-    /// A type can be written in exponentially many parts, so each is followed for only this many steps.
-    max_steps: u32,
-    steps_left: u32,
-}
-
-impl Forms {
-    pub(super) fn new(max_steps: u32) -> Self {
-        Forms {
+            _ => None,
+            _ => None,
+            _ => None,
+            _ => None,
+            _ => Vec::new(),
+            _ => Written::Plain,
             all: Vec::new(),
-            max_steps,
-            steps_left: max_steps,
-        }
-    }
-
-    pub(super) fn start_type(&mut self) {
-        self.steps_left = self.max_steps;
-    }
-
-    pub(super) fn len(&self) -> usize {
-        self.all.len()
-    }
-
-    pub(super) fn truncate(&mut self, length: usize) {
-        self.all.truncate(length);
-    }
-
-    /// Adds an item's terms to its arguments.
-    pub(super) fn instantiate(
-        &mut self,
-        arguments: Vec<Written>,
-        terms: List<'_, Term<'_>>,
-    ) -> Vec<Written> {
-        let mut scope = arguments;
-        for term in terms {
+            Form::Apply(_, more) => {
+            Form::Part(witness, _) | Form::Apply(witness, _) => Some(*witness),
+            Form::Witness(id, arguments) => Some((*id, arguments.clone())),
+            if let Some(witness) = self.witness_in(written) {
+            if let Written::Form(_) = written {
+            let entry = entries.get(index as usize)?;
             let written = self.add_term(&scope, term);
+            max_steps,
+            return Some((entry.impl_id?, listed(&entry.parts)));
             scope.push(written);
-        }
-        scope
-    }
-
-    fn add_term(&mut self, scope: &[Written], term: Term<'_>) -> Written {
-        let form = match term {
-            Term::Type(ty) => return Written::of(scope, ty),
+            Some(Form::Type(parts) | Form::Witness(_, parts)) => parts.clone(),
+            steps_left: max_steps,
+            Term::Apply(witness, more) => Form::Apply(
+            Term::Array(part, _) | Term::Simd(part, _) => Form::Type(
             Term::Const(_) => return Written::Plain,
             Term::FixedArray(part, _) | Term::FixedSimd(part, _) | Term::MaybeUninit(part) =>
-                Form::Type(vec![Written::of(scope, part)]),
-            Term::Array(part, _) | Term::Simd(part, _) => Form::Type(
-                vec![nth(scope, part as usize)],
-            ),
-            Term::Named(_, arguments) => Form::Type(select(scope, arguments)),
             Term::Impl(id, arguments) => Form::Witness(id, select(scope, arguments)),
+            Term::Named(_, arguments) => Form::Type(select(scope, arguments)),
             Term::Part(witness, index) => Form::Part(nth(scope, witness as usize), index),
-            Term::Apply(witness, more) => Form::Apply(
-                nth(scope, witness as usize),
-                select(scope, more),
-            ),
-        };
-        self.add(form)
-    }
-
-    fn add(&mut self, form: Form) -> Written {
-        let index = self.all.len();
-        self.all.push(form);
-        Written::Form(index)
-    }
-
-    fn get(&self, written: Written) -> Option<&Form> {
-        match written {
+            Term::Type(ty) => return Written::of(scope, ty),
+            Ty::Term(index) => nth(scope, index as usize),
+            Ty::Usize | Ty::Isize => Written::Word(ty),
             Written::Form(index) => self.all.get(index),
-            _ => None,
-        }
-    }
-
-    /// The element or the arguments of what `resolve` gave.
-    pub(super) fn parts_of(&self, written: Written) -> Vec<Written> {
-        match self.get(written) {
-            Some(Form::Type(parts) | Form::Witness(_, parts)) => parts.clone(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// Follows a witness's part to what its impl writes for it. Gives `None` once the steps run out.
-    pub(super) fn resolve(
-        &mut self,
-        types: &Types<'_>,
-        entries: &[Entry],
-        whole: Written,
-    ) -> Option<Written> {
-        let (mut written, mut waiting) = (whole, Vec::new());
-        loop {
-            if let Written::Form(_) = written {
-                self.steps_left = self.steps_left.checked_sub(1)?;
+            Written::Word(ty) => Some(ty),
             }
-
-            if let Some(witness) = self.witness_in(written) {
-                waiting.push(written);
-                written = witness;
+            }
+            }
+            }
             } else if let Some(outer) = waiting.pop() {
-                let (id, arguments) = self.as_witness(entries, written)?;
-                written = self.reduce(types, outer, id, arguments)?;
             } else {
-                return Some(written);
-            }
-        }
-    }
-
-    /// The witness that it is a part of, or that it applies.
-    fn witness_in(&self, written: Written) -> Option<Written> {
-        match self.get(written)? {
-            Form::Part(witness, _) | Form::Apply(witness, _) => Some(*witness),
-            _ => None,
-        }
-    }
-
-    fn as_witness(&self, entries: &[Entry], written: Written) -> Option<(ItemId, Vec<Written>)> {
-        if let Written::Listed(index) = written {
-            let entry = entries.get(index as usize)?;
-            return Some((entry.impl_id?, listed(&entry.parts)));
-        }
-        match self.get(written)? {
-            Form::Witness(id, arguments) => Some((*id, arguments.clone())),
-            _ => None,
-        }
-    }
-
-    /// What `outer` stands for, if the witness in it is this impl.
-    fn reduce(
         &mut self,
-        types: &Types<'_>,
-        outer: Written,
+        &mut self,
+        &mut self,
+        all.push(nth(scope, index as usize));
+        all.push(Written::Listed(*index));
+        arguments: Vec<Written>,
+        entries: &[Entry],
+        for term in terms {
+        Forms {
         id: ItemId,
-        mut arguments: Vec<Written>,
-    ) -> Option<Written> {
+        if let Written::Listed(index) = written {
+        let (mut written, mut waiting) = (whole, Vec::new());
+        let form = match term {
+        let index = self.all.len();
+        let mut scope = arguments;
+        loop {
+        match self {
         match self.get(outer)? {
-            Form::Apply(_, more) => {
-                arguments.extend_from_slice(more);
-                Some(self.add(Form::Witness(id, arguments)))
-            }
-            &Form::Part(_, index) => {
-                let Declaration::Impl(item) = types.declaration(id)? else {
-                    return None;
-                };
-                let scope = self.instantiate(arguments, item.generics.terms.clone());
-                Some(nth(&select(&scope, item.parts.clone()), index as usize))
-            }
-            _ => None,
+        match self.get(written) {
+        match self.get(written)? {
+        match self.get(written)? {
+        match ty {
+        match written {
+        mut arguments: Vec<Written>,
+        outer: Written,
+        scope
+        self.add(form)
+        self.all.len()
+        self.all.push(form);
+        self.all.truncate(length);
+        self.steps_left = self.max_steps;
+        terms: List<'_, Term<'_>>,
+        types: &Types<'_>,
+        types: &Types<'_>,
+        whole: Written,
+        Written::Form(index)
         }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        };
+    ) -> Option<Written> {
+    ) -> Option<Written> {
+    ) -> Vec<Written> {
+    /// `scope` has an item's generic arguments, and then its terms.
+    /// `usize` or `isize`.
+    /// A type can be written in exponentially many parts, so each is followed for only this many steps.
+    /// Adds an item's terms to its arguments.
+    /// Follows a witness's part to what its impl writes for it. Gives `None` once the steps run out.
+    /// One of the `Forms`.
+    /// One of the static's terms.
+    /// Only the concrete type says what it is.
+    /// The element or the arguments of what `resolve` gave.
+    /// The witness that it is a part of, or that it applies.
+    /// What `outer` stands for, if the witness in it is this impl.
+    /// With its element or its arguments.
+    all
+    all
+    all.get(index).copied().unwrap_or(Written::Plain)
+    all: Vec<Form>,
+    Apply(Written, Vec<Written>),
+    fn add(&mut self, form: Form) -> Written {
+    fn add_term(&mut self, scope: &[Written], term: Term<'_>) -> Written {
+    fn as_witness(&self, entries: &[Entry], written: Written) -> Option<(ItemId, Vec<Written>)> {
+    fn get(&self, written: Written) -> Option<&Form> {
+    fn reduce(
+    fn witness_in(&self, written: Written) -> Option<Written> {
+    for index in indices {
+    for index in indices {
+    Form(usize),
+    let mut all = Vec::new();
+    let mut all = Vec::new();
+    Listed(TermIndex),
+    max_steps: u32,
+    Part(Written, u32),
+    Plain,
+    pub(super) fn instantiate(
+    pub(super) fn len(&self) -> usize {
+    pub(super) fn new(max_steps: u32) -> Self {
+    pub(super) fn of(scope: &[Written], ty: Ty) -> Written {
+    pub(super) fn parts_of(&self, written: Written) -> Vec<Written> {
+    pub(super) fn resolve(
+    pub(super) fn start_type(&mut self) {
+    pub(super) fn truncate(&mut self, length: usize) {
+    pub(super) fn word(self) -> Option<Ty> {
+    steps_left: u32,
+    Type(Vec<Written>),
+    Witness(ItemId, Vec<Written>),
+    Word(Ty),
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
+#[derive(Drop)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! apart, so a static's terms follow these.
+//! How items write their types. A concrete type has `u64` for `usize`, which MIR's type checker tells
+/// An item's term, at some arguments.
+enum Form {
+fn select(scope: &[Written], indices: List<'_, TermIndex>) -> Vec<Written> {
+impl Forms {
+impl Written {
+pub(super) enum Written {
+pub(super) fn listed(indices: &[TermIndex]) -> Vec<Written> {
+pub(super) fn nth(all: &[Written], index: usize) -> Written {
+pub(super) struct Forms {
+use base::ItemId;
+use crate::types::Types;
+use mir::{Declaration, List, Term, TermIndex, Ty};
+use super::Entry;
+}
+}
+}
+}
+}
+}
+}
 }

@@ -1,140 +1,140 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          (Either (WriteFew local source array) (FillArray depth array (FindArray local) source)))
+          (FillBytes array (FindArray local) source)
+        (cond (has_equal_bytes (operand_repr plan source) source)
+        (FillArray depth array Find source))
+        (Given (is_kept plan local ≡ true) (Write plan (above Rdi 0) source))
+      cond (has_equal_bytes (operand_repr plan source) source) (FillBytes array Find source)
+      cond (is_open_constant source)
+      Find
+      ForEach count λ index. Write plan (plus (home plan local) (index * size)) source
+      Given (0 < size) (WriteEach local source size (total / size))
+      let array = local_repr plan local in
+      let size = fixed_size (operand_repr plan source) in
+      LoadSize Rax (operand_repr plan source)
+      LoadSize Rcx array
+      LoadSize Rdx array
+      LoadSize Rdx array
+      ▹ Binds finished
+      ▹ Binds start
+      ▹ CallRuntime Runtime.Copy
+      ▹ CallRuntime Runtime.Fill
+      ▹ CopyFilled depth array Find
+      ▹ CopyPart Find (below Rbp (deeper depth 8 8))
+      ▹ Find
+      ▹ Find
+      ▹ Is (Alu Add Rdi (Reg Rcx))
+      ▹ Is (Alu Add Rdi (Reg Rcx))
+      ▹ Is (Alu Add Rsi (Reg Rdx))
+      ▹ Is (Alu Sub Rcx (Reg Rax))
+      ▹ Is (Mov Rcx (Mem (below Rbp (deeper depth 8 8))))
+      ▹ Is (Mov Rcx (Mem left))
+      ▹ Is (Mov Rsi (Reg Rdi))
+      ▹ Is (ZeroExtend Rsi Bits8)
+      ▹ JumpWhen Rcx Equal (small 0) finished
+      ▹ JumpWhen Rcx Equal (small 0) finished
+      ▹ LoadScalar plan Rsi source
+      ▹ RefersToLabel Jump start
+      ▹ Spill plan depth Rcx
+      ▹ Spill plan depth Rcx
+      ▹ TakeNextPart
+      ▹ Write plan (above Rdi 0) source
+      ▹ WriteLast depth Find source
+    Add, Address, Alu, Below, Bits8, Cmov, Cmp, Equal, Jump, Mem, Mov, Rax, Rbp, Rcx, Rdi, Rdx, Reg,
+    Binds, ForEach, Fragment, Given, Is, RefersToLabel, WithLabel, ◌▹◌
+    CallRuntime, Either, FindLocal, JumpWhen, LoadScalar, LoadTable, LoadWord, Never, PutAddress,
+    Is (Alu Sub Rdx (Reg Rcx))
+    Plan, Repr, above, below, deeper, fixed_repr, home, is_kept, local_repr, no_repr, open_repr,
+    plus, repr_of, scalar_repr, unit_repr
+    Register, Rsi, Sub, ZeroExtend
+    Spill, Write, local_address, operand_repr, scalar_width, size_in, small
+    ▹ Is (Alu Cmp Rcx (Reg Rdx))
+    ▹ Is (Alu Sub Rcx (Reg Rdx))
+    ▹ Is (Cmov Below Rdx Rcx)
+  -- A constant of an open type is uninitialized, so `Write` only checks its type.
+  -- Doubles what is filled, from `rcx` bytes into the array, as far as its start.
+  -- In what follows, `Find` puts the array's address in `rdi`.
+  -- Writes the element that ends `rcx` bytes into the array, and leaves its start there.
+  abbrev pub CopyFilled : (depth : ℕ) (array : Repr) (Find : Fragment) → Fragment
+  abbrev pub CopyPart : (Find : Fragment) (left : Address) → Fragment
+  abbrev pub FillArray : (depth : ℕ) (array : Repr) (Find : Fragment) → Operand → Fragment
+  abbrev pub FillBytes : (array : Repr) (Find : Fragment) → Operand → Fragment
+  abbrev pub FindArray : Local → Fragment
+  abbrev pub is_open_constant : Operand → Bool
+  abbrev pub LoadSize : (to : Register) → Repr → Fragment
+  abbrev pub RepeatAt : (depth : ℕ) (array : Repr) (Find : Fragment) → Operand → Fragment
+  abbrev pub RepeatCode : (depth : ℕ) → Local → List Operand → Fragment
+  abbrev pub WriteEach : Local → Operand → (size count : ℕ) → Fragment
+  abbrev pub WriteFew : Local → Operand → (array : Repr) → Fragment
+  abbrev pub WriteLast : (depth : ℕ) (Find : Fragment) → Operand → Fragment
+  CopyFilled depth array Find =
+  CopyPart Find left =
+  FillArray depth array Find source = WithLabel λ start. WithLabel λ finished.
+  FillBytes array Find source =
+  FindArray local = FindLocal plan Rdi local ▹ PutAddress Rdi (local_address plan Rdi local)
+  is_open_constant (constant ty _) = is_open (repr_of plan.shapes ty)
+  is_open_constant (copy _) = false
+  LoadSize _ no_repr = Never
+  LoadSize to (fixed_repr size _) = LoadWord to size
+  LoadSize to (open_repr term) = LoadTable plan to term ▹ Is (Mov to (Mem (size_in to)))
+  LoadSize to (scalar_repr kind) = LoadWord to (byte_count (scalar_width kind))
+  LoadSize to unit_repr = LoadWord to 0
+  RepeatAt depth array Find source = Given (is_open_constant source ≡ false) (
+  RepeatCode _ _ [] = Never
+  RepeatCode depth local (source ∷ _) =
+  WriteEach local source size count =
+  WriteFew _ _ _ = Never
+  WriteFew local source (fixed_repr total _) =
+  WriteLast depth Find source =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The code that `src/memory/repeat.rt` emits.
-
+-- This is 0 if the code finds the size in a table.
+-- With the array's size in `rdx`, and the bytes still to fill in `rcx`.
+abbrev pub fixed_size : Repr → ℕ
+abbrev pub has_equal_bytes : Repr → Operand → Bool
+abbrev pub is_open : Repr → Bool
+abbrev pub is_zero : Operand → Bool
+abbrev pub TakeNextPart : Fragment
+fixed_size (fixed_repr size _) = size
+fixed_size (scalar_repr kind) = byte_count (scalar_width kind)
+fixed_size _ = 0
+from native.Bool use eqb
 from Prim.Native.Nat use ℕ, ◌*◌, ◌/◌, ◌<◌
 from Rattle.assembler.specs.Assembler use
-    Binds, ForEach, Fragment, Given, Is, RefersToLabel, WithLabel, ◌▹◌
 from Rattle.assembler.specs.Machine use byte_count
 from Rattle.object.types use symbol-Runtime as Runtime
 from Rattle.x64_refinement.specs.Instructions use
-    Add, Address, Alu, Below, Bits8, Cmov, Cmp, Equal, Jump, Mem, Mov, Rax, Rbp, Rcx, Rdi, Rdx, Reg,
-    Register, Rsi, Sub, ZeroExtend
 from Rattle.x64_refinement.specs.Internal.Codegen use
-    CallRuntime, Either, FindLocal, JumpWhen, LoadScalar, LoadTable, LoadWord, Never, PutAddress,
-    Spill, Write, local_address, operand_repr, scalar_width, size_in, small
 from Rattle.x64_refinement.specs.Internal.Frame use
-    Plan, Repr, above, below, deeper, fixed_repr, home, is_kept, local_repr, no_repr, open_repr,
-    plus, repr_of, scalar_repr, unit_repr
 from RattleLanguage.Syntax use Local, Operand, constant, copy
-from native.Bool use eqb
 from std.Bool use Bool, cond, false, true, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
-
-abbrev pub is_open : Repr → Bool
-is_open (open_repr _) = true
-is_open _ = false
-
-abbrev pub is_zero : Operand → Bool
-is_zero (copy _) = false
-is_zero (constant _ bits) = eqb bits 0
-
-abbrev pub has_equal_bytes : Repr → Operand → Bool
 has_equal_bytes (scalar_repr kind) source = eqb (byte_count (scalar_width kind)) 1 || is_zero source
 has_equal_bytes _ _ = false
-
--- This is 0 if the code finds the size in a table.
-abbrev pub fixed_size : Repr → ℕ
-fixed_size (scalar_repr kind) = byte_count (scalar_width kind)
-fixed_size (fixed_repr size _) = size
-fixed_size _ = 0
-
--- With the array's size in `rdx`, and the bytes still to fill in `rcx`.
-abbrev pub TakeNextPart : Fragment
-TakeNextPart =
-    Is (Alu Sub Rdx (Reg Rcx))
-    ▹ Is (Alu Cmp Rcx (Reg Rdx))
-    ▹ Is (Cmov Below Rdx Rcx)
-    ▹ Is (Alu Sub Rcx (Reg Rdx))
-
+is_open (open_repr _) = true
+is_open _ = false
+is_zero (constant _ bits) = eqb bits 0
+is_zero (copy _) = false
 mod _ (plan : Plan) where
-  abbrev pub LoadSize : (to : Register) → Repr → Fragment
-  LoadSize to unit_repr = LoadWord to 0
-  LoadSize to (scalar_repr kind) = LoadWord to (byte_count (scalar_width kind))
-  LoadSize to (fixed_repr size _) = LoadWord to size
-  LoadSize to (open_repr term) = LoadTable plan to term ▹ Is (Mov to (Mem (size_in to)))
-  LoadSize _ no_repr = Never
-
-  abbrev pub FindArray : Local → Fragment
-  FindArray local = FindLocal plan Rdi local ▹ PutAddress Rdi (local_address plan Rdi local)
-
-  -- In what follows, `Find` puts the array's address in `rdi`.
-
-  -- Writes the element that ends `rcx` bytes into the array, and leaves its start there.
-  abbrev pub WriteLast : (depth : ℕ) (Find : Fragment) → Operand → Fragment
-  WriteLast depth Find source =
-      LoadSize Rax (operand_repr plan source)
-      ▹ Is (Alu Sub Rcx (Reg Rax))
-      ▹ Spill plan depth Rcx
-      ▹ Find
-      ▹ Is (Alu Add Rdi (Reg Rcx))
-      ▹ Write plan (above Rdi 0) source
-      ▹ Is (Mov Rcx (Mem (below Rbp (deeper depth 8 8))))
-
-  abbrev pub CopyPart : (Find : Fragment) (left : Address) → Fragment
-  CopyPart Find left =
-      Find
-      ▹ Is (Alu Add Rdi (Reg Rcx))
-      ▹ Is (Mov Rsi (Reg Rdi))
-      ▹ Is (Alu Add Rsi (Reg Rdx))
-      ▹ CallRuntime Runtime.Copy
-      ▹ Is (Mov Rcx (Mem left))
-
-  -- Doubles what is filled, from `rcx` bytes into the array, as far as its start.
-  abbrev pub CopyFilled : (depth : ℕ) (array : Repr) (Find : Fragment) → Fragment
-  CopyFilled depth array Find =
-      LoadSize Rdx array
-      ▹ TakeNextPart
-      ▹ Spill plan depth Rcx
-      ▹ CopyPart Find (below Rbp (deeper depth 8 8))
-
-  abbrev pub FillBytes : (array : Repr) (Find : Fragment) → Operand → Fragment
-  FillBytes array Find source =
-      LoadSize Rdx array
-      ▹ LoadScalar plan Rsi source
-      ▹ Is (ZeroExtend Rsi Bits8)
-      ▹ Find
-      ▹ CallRuntime Runtime.Fill
-
-  abbrev pub WriteEach : Local → Operand → (size count : ℕ) → Fragment
-  WriteEach local source size count =
-      ForEach count λ index. Write plan (plus (home plan local) (index * size)) source
-
-  abbrev pub WriteFew : Local → Operand → (array : Repr) → Fragment
-  WriteFew local source (fixed_repr total _) =
-      let size = fixed_size (operand_repr plan source) in
-      Given (0 < size) (WriteEach local source size (total / size))
-  WriteFew _ _ _ = Never
-
-  abbrev pub FillArray : (depth : ℕ) (array : Repr) (Find : Fragment) → Operand → Fragment
-  FillArray depth array Find source = WithLabel λ start. WithLabel λ finished.
-      LoadSize Rcx array
-      ▹ JumpWhen Rcx Equal (small 0) finished
-      ▹ WriteLast depth Find source
-      ▹ Binds start
-      ▹ JumpWhen Rcx Equal (small 0) finished
-      ▹ CopyFilled depth array Find
-      ▹ RefersToLabel Jump start
-      ▹ Binds finished
-
-  abbrev pub is_open_constant : Operand → Bool
-  is_open_constant (copy _) = false
-  is_open_constant (constant ty _) = is_open (repr_of plan.shapes ty)
-
-  -- A constant of an open type is uninitialized, so `Write` only checks its type.
-  abbrev pub RepeatCode : (depth : ℕ) → Local → List Operand → Fragment
-  RepeatCode _ _ [] = Never
-  RepeatCode depth local (source ∷ _) =
-      let array = local_repr plan local in
-      cond (is_open_constant source)
-        (Given (is_kept plan local ≡ true) (Write plan (above Rdi 0) source))
-        (cond (has_equal_bytes (operand_repr plan source) source)
-          (FillBytes array (FindArray local) source)
-          (Either (WriteFew local source array) (FillArray depth array (FindArray local) source)))
-
-  abbrev pub RepeatAt : (depth : ℕ) (array : Repr) (Find : Fragment) → Operand → Fragment
-  RepeatAt depth array Find source = Given (is_open_constant source ≡ false) (
-      cond (has_equal_bytes (operand_repr plan source) source) (FillBytes array Find source)
-        (FillArray depth array Find source))
+TakeNextPart =

@@ -1,48 +1,48 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod OnArguments {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Readers.Mir.Intrinsics use computes_intrinsic
-from Rattle.flat.specs.Lemmas.Tables.Numbering use got
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from std.Path use refl
 
-pub from_mir-rvalues-on_arguments-accessed-accessed-requires :
-    goal.from_mir-rvalues-on_arguments-accessed-accessed-requires-goal
-from_mir-rvalues-on_arguments-accessed-accessed-requires known = grind_qf
 
-pub from_mir-rvalues-on_arguments-list-requires :
-    goal.from_mir-rvalues-on_arguments-list-requires-goal
-from_mir-rvalues-on_arguments-list-requires known = grind_qf
 
-pub from_mir-rvalues-on_arguments-room-room-requires-clause-exist :
-    goal.from_mir-rvalues-on_arguments-room-room-requires-clause-exist-goal
-from_mir-rvalues-on_arguments-room-room-requires-clause-exist known = grind_qf
 
-pub from_mir-rvalues-on_arguments-any_intrinsic-requires-clause-exist :
-    goal.from_mir-rvalues-on_arguments-any_intrinsic-requires-clause-exist-goal
-from_mir-rvalues-on_arguments-any_intrinsic-requires-clause-exist known = grind_qf
 
-pub from_mir-rvalues-on_arguments-returns-clause-meaning :
-    goal.from_mir-rvalues-on_arguments-returns-clause-meaning-goal
-from_mir-rvalues-on_arguments-returns-clause-meaning known = bridge.but known.args.r.new (
-    simp known.end-r
-      (computes_intrinsic _ _ _ known.borrow-any_intrinsic.new _ _ known.home-ty.result _ _ _ _
-          (got known.args.r.old.homes known.args.local (
+
+            (bridge.beside known.args.r.new known.accessed-accessed.ensures.meaning)).0)
             (simp known.end-r at (bridge.beside known.args.r.new known.home-ty.ensures.meaning)).0))
           ((simp known.end-r at
-            (bridge.beside known.args.r.new known.accessed-accessed.ensures.meaning)).0)
-          known.list.ensures.meaning known.room-room.ensures.meaning
+          (got known.args.r.old.homes known.args.local (
           known.any_intrinsic.ensures.repeats known.any_intrinsic.ensures.acts,
+          known.list.ensures.meaning known.room-room.ensures.meaning
         refl))
-
-pub from_mir-rvalues-on_arguments-returns-clause-exists :
-    goal.from_mir-rvalues-on_arguments-returns-clause-exists-goal
-from_mir-rvalues-on_arguments-returns-clause-exists known = rw known.end-r (
-    grind_qf only (known.requires.given, known.requires.exist, known.requires.shaped,
+      (computes_intrinsic _ _ _ known.borrow-any_intrinsic.new _ _ known.home-ty.result _ _ _ _
+      known.any_intrinsic.ensures.exists))
       known.home-ty.ensures.exists, known.accessed-accessed.ensures.exists,
       known.list.ensures.exists, known.room-room.ensures.exists,
-      known.any_intrinsic.ensures.exists))
+    goal.from_mir-rvalues-on_arguments-accessed-accessed-requires-goal
+    goal.from_mir-rvalues-on_arguments-any_intrinsic-requires-clause-exist-goal
+    goal.from_mir-rvalues-on_arguments-list-requires-goal
+    goal.from_mir-rvalues-on_arguments-returns-clause-exists-goal
+    goal.from_mir-rvalues-on_arguments-returns-clause-meaning-goal
+    goal.from_mir-rvalues-on_arguments-room-room-requires-clause-exist-goal
+    grind_qf only (known.requires.given, known.requires.exist, known.requires.shaped,
+    simp known.end-r
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ◌-◌
+from Rattle.flat.specs.Lemmas.Readers.Mir.Intrinsics use computes_intrinsic
+from Rattle.flat.specs.Lemmas.Tables.Numbering use got
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use refl
+from_mir-rvalues-on_arguments-accessed-accessed-requires known = grind_qf
+from_mir-rvalues-on_arguments-any_intrinsic-requires-clause-exist known = grind_qf
+from_mir-rvalues-on_arguments-list-requires known = grind_qf
+from_mir-rvalues-on_arguments-returns-clause-exists known = rw known.end-r (
+from_mir-rvalues-on_arguments-returns-clause-meaning known = bridge.but known.args.r.new (
+from_mir-rvalues-on_arguments-room-room-requires-clause-exist known = grind_qf
+mod OnArguments {𝓁} ⦃this_target : ThisTarget⦄ where
+pub from_mir-rvalues-on_arguments-accessed-accessed-requires :
+pub from_mir-rvalues-on_arguments-any_intrinsic-requires-clause-exist :
+pub from_mir-rvalues-on_arguments-list-requires :
+pub from_mir-rvalues-on_arguments-returns-clause-exists :
+pub from_mir-rvalues-on_arguments-returns-clause-meaning :
+pub from_mir-rvalues-on_arguments-room-room-requires-clause-exist :
+use Rattle.flat.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge

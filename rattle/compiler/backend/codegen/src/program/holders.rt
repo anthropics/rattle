@@ -1,87 +1,87 @@
+
+
+
+
+
+
+
+
+
+
+                    .of_each
+                    .push((Arc::clone(object), fills::holders_in(object))),
+                None => self
+                Some(old) => has_changed |= renew(old, object),
+                Some(old) if Arc::ptr_eq(&old.0, object) => {}
+            all.append(&mut it.1.clone());
+            found.push(batch.clone());
+            match self.of_each.get_mut(position) {
+            of_each: Vec::new(),
+            old.1.push(batch);
+            return true;
+            }
+        for (position, object) in objects.iter().enumerate() {
+        for it in &self.of_each {
+        has_changed
+        Holders {
+        if fills::may_be_in(&batch) {
+        if is_among(batch, wanted) {
+        if it.is_shared_with(batch) {
+        let mut all = Vec::new();
+        let mut has_changed = self.of_each.len() != objects.len();
+        Object::from_batches(all, Vec::new())
+        self.of_each.truncate(objects.len());
+        }
+        }
+        }
+        }
+        }
+        }
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    *old = (Arc::clone(object), among(object.batches(), &old.1));
+    /// Whether these objects may have others than the last call's had.
+    add_new(old.0.batches(), object.batches(), &mut added);
+    false
+    for batch in added {
+    for batch in all {
+    for it in all {
+    found
+    has_more || old.1.len() != before
+    let (mut added, before) = (Vec::new(), old.1.len());
+    let has_more = old.1.len() != before;
+    let mut found = Vec::new();
+    of_each: Vec<(Arc<Object>, Vec<Batch>)>,
+    pub fn new() -> Self {
+    pub fn to_object(&self) -> Object {
+    pub fn update(&mut self, objects: &[Arc<Object>]) -> bool {
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+#[inline(always)]
+#[never_panics]
+#[never_panics]
+#[never_panics]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The batches in which the start code may have something to fill.
-
-use super::seen::add_new;
+/// Those of `wanted` that `all` has, in its order.
+fn among(all: &[Batch], wanted: &[Batch]) -> Vec<Batch> {
+fn is_among(batch: &Batch, all: &[Batch]) -> bool {
+fn renew(old: &mut (Arc<Object>, Vec<Batch>), object: &Arc<Object>) -> bool {
+impl Holders {
+pub struct Holders {
 use crate::fills;
 use object::{Batch, Object};
 use std::sync::Arc;
-
-#[derive(Drop)]
-pub struct Holders {
-    of_each: Vec<(Arc<Object>, Vec<Batch>)>,
+use super::seen::add_new;
 }
-
-impl Holders {
-    #[never_panics]
-    pub fn new() -> Self {
-        Holders {
-            of_each: Vec::new(),
-        }
-    }
-
-    /// Whether these objects may have others than the last call's had.
-    #[never_panics]
-    pub fn update(&mut self, objects: &[Arc<Object>]) -> bool {
-        let mut has_changed = self.of_each.len() != objects.len();
-        self.of_each.truncate(objects.len());
-        for (position, object) in objects.iter().enumerate() {
-            match self.of_each.get_mut(position) {
-                Some(old) if Arc::ptr_eq(&old.0, object) => {}
-                Some(old) => has_changed |= renew(old, object),
-                None => self
-                    .of_each
-                    .push((Arc::clone(object), fills::holders_in(object))),
-            }
-        }
-        has_changed
-    }
-
-    #[never_panics]
-    pub fn to_object(&self) -> Object {
-        let mut all = Vec::new();
-        for it in &self.of_each {
-            all.append(&mut it.1.clone());
-        }
-        Object::from_batches(all, Vec::new())
-    }
 }
-
-#[never_panics]
-fn renew(old: &mut (Arc<Object>, Vec<Batch>), object: &Arc<Object>) -> bool {
-    let (mut added, before) = (Vec::new(), old.1.len());
-    add_new(old.0.batches(), object.batches(), &mut added);
-    for batch in added {
-        if fills::may_be_in(&batch) {
-            old.1.push(batch);
-        }
-    }
-
-    let has_more = old.1.len() != before;
-    *old = (Arc::clone(object), among(object.batches(), &old.1));
-    has_more || old.1.len() != before
 }
-
-/// Those of `wanted` that `all` has, in its order.
-#[never_panics]
-fn among(all: &[Batch], wanted: &[Batch]) -> Vec<Batch> {
-    let mut found = Vec::new();
-    for batch in all {
-        if is_among(batch, wanted) {
-            found.push(batch.clone());
-        }
-    }
-    found
 }
-
-#[inline(always)]
-#[never_panics]
-fn is_among(batch: &Batch, all: &[Batch]) -> bool {
-    for it in all {
-        if it.is_shared_with(batch) {
-            return true;
-        }
-    }
-    false
 }

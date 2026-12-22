@@ -1,8 +1,25 @@
+
+
+
+
+
+
+        (λ regs _. IsIn it now (it.operand regs word) value × it.operand regs word < 2 ^ 64) target
+        value
+    (it : Reader) → Taken → (from to : it.Code) → Local → (word : it.Word) → Type 0
+    (known : Known) (now : MirState) (value : Value)
+    → has_nan value ≡ false
+    → Sets it taken from to known now
+-- A routine is passed each in one word.
+-- All but these are one action.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The code gives the local the value whose bytes are the word's low ones.
 -- The parts of a statement that gives a local what an intrinsic gives.
-
+abbrev pub IsOneStep : Intrinsic → Type 0
+abbrev pub running : Reader → Intrinsic → List Mir.Operand → Option Action → Tree (Op ⊕ Call) Value
+abbrev pub SetsFromWord :
+abbrev pub TakeWords : List Value → Type 0
 from Prim.Native.Nat use ◌<◌, ◌^◌
 from Rattle.o3_interface.specs.Lowered use MirState
 from Rattle.o3_tracking.specs.Known use Known
@@ -13,7 +30,6 @@ from Rattle.x64_refinement.specs.Convention use in_word, type_of, word_passing
 from RattleDenotation.Context use Action
 from RattleDenotation.Denotation use run_rvalue
 from RattleDenotation.Operations use Call, Op
-use RattleLanguage.Syntax as Mir
 from RattleLanguage.Syntax use BinaryOp, Intrinsic, Local
 from RattleLanguage.Value use Value, has_nan
 from RattleTrees.Node use ◌⊕◌
@@ -22,28 +38,12 @@ from std.Bool use false
 from std.List use List, [], ◌∷◌
 from std.Option use Option
 from std.Path use ◌≡◌
-
-abbrev pub running : Reader → Intrinsic → List Mir.Operand → Option Action → Tree (Op ⊕ Call) Value
-running it name sources = run_rvalue it.context.declarations.target (Mir.intrinsic name sources)
-
--- All but these are one action.
-abbrev pub IsOneStep : Intrinsic → Type 0
 IsOneStep (Intrinsic.fetch (BinaryOp.add _) _ _) = Unit
 IsOneStep (Intrinsic.fetch (BinaryOp.sub _) _ _) = Unit
 IsOneStep (Intrinsic.fetch _ _ _) = ⊥
 IsOneStep _ = Unit
-
--- The code gives the local the value whose bytes are the word's low ones.
-abbrev pub SetsFromWord :
-    (it : Reader) → Taken → (from to : it.Code) → Local → (word : it.Word) → Type 0
+running it name sources = run_rvalue it.context.declarations.target (Mir.intrinsic name sources)
 SetsFromWord it taken from to target word =
-    (known : Known) (now : MirState) (value : Value)
-    → has_nan value ≡ false
-    → Sets it taken from to known now
-        (λ regs _. IsIn it now (it.operand regs word) value × it.operand regs word < 2 ^ 64) target
-        value
-
--- A routine is passed each in one word.
-abbrev pub TakeWords : List Value → Type 0
-TakeWords [] = Unit
 TakeWords (value ∷ values) = (word_passing (type_of value) ≡ in_word) × TakeWords values
+TakeWords [] = Unit
+use RattleLanguage.Syntax as Mir

@@ -1,17 +1,272 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            lane-joined size64 (k / 2) (LANES / 2) (pairs order a) (omega only few)
+            ∙ ap (lane size64 from) same)
+            ∙ mod-eq_of_lt (lane-lt size64 from _)
+          (F.neg_if t (value (word k c))))
+          (on (F.fused p t F.roles231) c a b)
+          λ k. fma (F.neg_if p (x k)) (y k) (F.neg_if t (z k))
+          → is_negative size32 (bit_and (cond p DEAD 0) (cond q DEAD 0) % 2 ^ 32) ≡ (p && q)
+        (mul_add-fits binary32 (F.neg_if p (value (word k a))) (value (word k b))
+        (p : Bool) (n : ℕ) → n < 2 ^ 32 → bit_or n (cond (not p) DEAD 0) % 2 ^ 32 ≡ cond p n DEAD
+        (to_bits-lt binary32 a valid, of_bits-to_bits binary32 a valid) in
+        (≈-both (h.at k few) (l.at k few) minus minus_forgets)
+        (≈-both (h.at k few) (l.at k few) plus plus_forgets)
+        (≈-both (h.at k few) (l.at k few) times times_forgets)
+        (≈-fma (signed p (h.at k few)) (l.at k few) (signed t (m.at k few)))
+        ap (λ i. word i (joined size64 (LANES / 2) (pairs order a))) split
+        ap (λ n. is_set n k) h.is ∙ choose (filled_sign f k few) (has_bit-with_bits LANES f k few);
+        ap₂ (λ a b. is_set (by_width anded bit_and a b) k) h.is l.is
+        let from = source order (k / 2) in
+        let part = λ (j vector : ℕ). lane-lane size32 size64 2 (k % 2) j vector refl omega in
+        let same : by_width a (cond (ltb (k / 2) 4) a a) ≡ a = grind_qf in
+        let split : k ≡ 2 * (k / 2) + k % 2 = omega in
+        omega only (le-bit_or_right n DEAD, bit_or-lt-two-pow 32 n DEAD small omega)
+        record { same = (each k few).1 };
+        λ k few. ap₂ ltb (h.at k few) (l.at k few)
+        λ k few. rw (filled_word missed k few, ← h.at k few) (table (f k) _ (lane-lt size32 k a)) in
+        ∙ ap (word (k % 2)) (
+        ∙ choose (both_words f g k few) (both_bits f g k few);
+        ∙ h.at (quarters order k) (omega only few);
+        ∙ part from a
+        ∙ sym (part (k / 2) _)
+      (order : ℕ) → Has (joined size64 (LANES / 2) (pairs order a)) λ k. x (quarters order k)
+      also (blend ones h (selects (says missed λ _ _. refl))) λ _ _. grind_qf in
+      ap (is_negative size32) (lane-joined size32 k LANES _ few)
+      chosen (λ k. ltb (word k a) (word k b)) (λ k. ltb (x k) (y k))
+      grind_qf only (same k few, h.at k few, l.at k few, lane-lt size32 k a, lane-lt size32 k b)
+      joined-cong size32 LANES _ _ λ k few. ap (λ (b : Bool). cond b DEAD 0) (same k few) in
+      result-value width32 operands a
+      rounds _
+      rounds _ (add-fits binary32 (value (word k a)) (value (word k b)))
+      rounds _ (mul-fits binary32 (value (word k a)) (value (word k b)))
+      rounds _ (sub-fits binary32 (value (word k a)) (value (word k b)))
+      sym (to_bits-of_bits binary32 _ (lane-lt size32 k (on F.greatest 0 a b)))
+      table : (p q : Bool)
+      table _ _ = refl
+      table false true = refl
+      table true true = refl
+      test_bit-bit_and (with_bits LANES f) (with_bits LANES g) k
+      wrapping _
+      → ((k : ℕ) → k < LANES → f k ≡ g k)
+      → (one other : Bool) → one ≡ other
+      → (p t : Bool)
+      → Has (blended flags a b) λ k. cond (f k) (x k) (y k)
+      → Has (packed λ k. cond (f k) (word k a) (word k b)) λ k. cond (g k) (x k) (y k)
+      → Holds
+      → Holds c z
+      → k < LANES
+      → Says other g
+      → Selects (by_width anded bit_and flags other) λ k. f k && g k
+      → Selects flags f
+      → StandsFor width32 (cond one (word k a) (word k b)) (cond other (x k) (y k))
+      ∙ ap bits (≈-number _ _ ((max h l).at k few) (time_is_number (x k)));
+      ∙ ap₂ ◌&&◌ (has_bit-with_bits LANES f k few) (has_bit-with_bits LANES g k few)
+      ∙ rw (filled_word f k few, filled_word g k few) (table (f k) (g k))
+      ≈-trans (alike (ap value (lane-joined size32 k LANES f few ∙ mod-eq_of_lt (each k few).0)))
+    (f : Words) {x : Words} → ((k : ℕ) → k < LANES → f k % 2 ^ 32 ≡ x k) → Has (packed f) x
+    (it.0, it.1 ∙ ap canonicalize same)
+    alike, lt_forgets, minus_forgets, plus_forgets, time_is_number, times_forgets, ≈-both,
+    at = λ k few.
+    at = λ k few.
+    at = λ k few.
+    by : (test : Bool) → cond test A B
+    by false = b
+    by true = a
+    by_lanes _ λ k few. rounds _ (sqrt-fits binary32 (value (word k a))) (≈-sqrt (h.at k few))
+    let by_blend : Has (blended (flagged missed) dead a) keys =
+    let by_or : Has (ored a (filled missed)) keys =
+    let it =
+    let keys = λ (k : ℕ). cond (f k) (x k) DEAD in
+    let missed = λ (k : ℕ). not (f k) in
+    let words : filled f ≡ filled g =
+    record { is = choose words (with_bits-cong LANES f g same) }
+    subst⁻¹ (λ n. Has (by_width (ored a n) (blended n dead a)) keys) l.is (choose by_or by_blend)
+    table :
+    table false n small =
+    table true n small = omega only (small, bit_or-zero n)
+    where
+    → ((k : ℕ) → k < LANES → StandsFor width32 (f k) (x k))
+    → a ≡ x
+    → Has (by_width (ored a flags) (blended flags dead a)) λ k. cond (f k) (x k) DEAD
+    → Has (on F.greatest 0 a b) λ k. bits (greater (x k) nought)
+    → Has a x
+    → Has dead (λ _. DEAD)
+    → Holds (packed f) x
+    → Holds (packed λ k. F.of_float F.root width32 (word k a)) λ k. sqrt binary32 (x k)
+    → Holds a x
+    → Holds a x
+    → Holds b (λ _. nought)
+    → Says flags (λ k. not (f k))
+    → StandsFor width32 (F.result width32 operands a) x
+    → T (fits binary32 a)
+    ≈-canonical, ≈-fma, ≈-neg, ≈-number, ≈-sqrt, ≈-trans, ◌≈◌
+  add = by_lanes _ λ k few.
+  also same = record { at = λ k few. h.at k few ∙ same k few }
+  at = λ k few.
+  at = λ k few.
+  blend {flags} {f} it = chosen (is_set flags) f it.at
+  both {g} l = record {
+  both_bits : has_bit (bit_and (with_bits LANES f) (with_bits LANES g)) k ≡ (f k && g k)
+  both_bits =
+  both_words : is_negative size32 (word k (anded (filled f) (filled g))) ≡ (f k && g k)
+  both_words =
+  chosen _ _ same = wrapping _ λ k few.
+  compared k few = ≈-both (h.at k few) (l.at k few) lt lt_forgets
+  equal = says (λ k. eqb (word k a) (word k b)) λ k few. ap₂ eqb (h.at k few) (l.at k few)
+  filled_sign : is_negative size32 (word k (filled f)) ≡ f k
+  filled_sign = grind_qf only filled_word
+  filled_word : word k (filled f) ≡ cond (f k) DEAD 0
+  filled_word = lane-joined size32 k LANES (λ i. cond (f i) DEAD 0) few ∙ grind_qf
+  floats = record { at = λ k few. ≈-trans (alike (ap value (h.at k few))) (≈-canonical _) }
+  fused {c} m p t = by_lanes _ λ k few.
+  less = says (is_less a b) compared
+  lower =
+  max = by_lanes _ λ k few. picks k few _ _ (≈-both (l.at k few) (h.at k few) lt lt_forgets)
+  min = by_lanes _ λ k few. picks k few _ _ (compared k few)
+  mul = by_lanes _ λ k few.
+  not_less = says (λ k. not (is_less a b k)) λ k few. ap not (compared k few)
+  picks : (k : ℕ)
+  picks k few false _ same = (lane-lt size32 k b, rw (← same) (l.at k few).same)
+  picks k few true _ same = (lane-lt size32 k a, rw (← same) (h.at k few).same)
+  pub add : Holds (on F.sum 0 a b) λ k. plus (x k) (y k)
+  pub also : {y : Words} → ((k : ℕ) → k < LANES → x k ≡ y k) → Has a y
+  pub at : (k : ℕ) → k < LANES → is_set flags k ≡ all k
+  pub at : (k : ℕ) → k < LANES → value (word k vector) ≈ all k
+  pub at : (k : ℕ) → k < LANES → word k vector ≡ all k
+  pub blend : {flags : ℕ} {f : ℕ → Bool}
+  pub both : {other : ℕ} {g : ℕ → Bool}
+  pub chosen : (f g : ℕ → Bool)
+  pub compared : (k : ℕ) → k < LANES → lt (value (word k a)) (value (word k b)) ≡ lt (x k) (y k)
+  pub equal : Says (flagged λ k. eqb (word k a) (word k b)) λ k. eqb (x k) (y k)
+  pub floats : Holds a λ k. float (x k)
+  pub fused : {c : ℕ} {z : Numbers}
+  pub is : flags ≡ flagged all
+  pub less : Says (flagged (is_less a b)) λ k. lt (x k) (y k)
+  pub lower : Has (packed λ k. smaller (word k a) (word k b)) λ k. smaller (x k) (y k)
+  pub max : Holds (on F.greatest 0 a b) λ k. greater (x k) (y k)
+  pub min : Holds (on F.least 0 a b) λ k. lesser (x k) (y k)
+  pub mul : Holds (on F.product 0 a b) λ k. times (x k) (y k)
+  pub not_less : Says (flagged λ k. not (is_less a b k)) λ k. not (lt (x k) (y k))
+  pub selects : Selects flags f
+  pub shuffled : (order : ℕ) → Has (packed λ k. word (picked order k) a) λ k. x (picked order k)
+  pub signs : by_width (with_bits LANES (is_set flags)) flags ≡ with_bits LANES f
+  pub sub : Holds (on F.difference 0 a b) λ k. minus (x k) (y k)
+  pub sums : Has (packed λ k. word k a + word k b) λ k. (x k + y k) % 2 ^ 32
+  pub swapped :
+  selects = record {
+  shuffled order = wrapping _ λ k few. fitted _ a ∙ h.at (picked order k) (omega only few)
+  signs = choose (with_bits-cong LANES (is_set flags) f selects.at) h.is
+  sub = by_lanes _ λ k few.
+  sums = wrapping _ λ k few. rw (h.at k few, l.at k few)
+  swapped order = record {
+  unfolding float
+  unfolding test_bit
+  where
+  where
+  }
+  }
+  }
+-- ---- Flags are a vector's words in AVX2, and a mask's bits in AVX-512.
+-- ---- Floats
+-- ---- Words
+-- A time is never a NaN, so its bits are known.
+-- Both are proved, and the width picks one.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- What each instruction does to the words, floats or flags that a register stands for.
-
+-- Where each 64 bits come from, when a vector's quarters are put in this order.
+abbrev pub anded : ℕ → ℕ → ℕ
+abbrev pub blended : (flags new old : ℕ) → ℕ
+abbrev pub filled : (ℕ → Bool) → ℕ
+abbrev pub flagged : (ℕ → Bool) → ℕ
+abbrev pub is_less : (a b k : ℕ) → Bool
+abbrev pub is_set : (flags k : ℕ) → Bool
+abbrev pub on : F.OnFloats → (old a b : ℕ) → ℕ
+abbrev pub ored : ℕ → ℕ → ℕ
+abbrev pub packed : Words → ℕ
+abbrev pub pairs : (order vector j : ℕ) → ℕ
+abbrev pub quarters : (order k : ℕ) → ℕ
+abbrev pub smaller : ℕ → ℕ → ℕ
+abbrev pub source : (order j : ℕ) → ℕ
+abbrev pub value : ℕ → Float
+abbrev pub word : (k vector : ℕ) → ℕ
+anded a b = packed λ k. bit_and (word k a) (word k b)
+blended flags new old = packed λ k. cond (is_set flags k) (word k new) (word k old)
+by_lanes f each = record {
+choose {A} {B} a b = by (eqb LANES 8)
+filled f = packed λ k. cond (f k) DEAD 0
+fitted k vector = mod-eq_of_lt (lane-lt size32 k vector)
+flagged f = by_width (filled f) (with_bits LANES f)
+from native.Bits use bit_or-lt-two-pow, bit_or-zero, le-bit_or_right, test_bit, test_bit-bit_and
+from native.Bool use eqb, ltb
+from native.Nat use mod-eq_of_lt
 from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
 from Rattle.kernel.specs.Steps use DEAD, LANES, Words
 from Rattle.kernel.specs.Tests use Numbers, bits, float, fma
 from Rattle.lanes.specs.Lanes use greater, lesser, lt, minus, nought, plus, times
 from Rattle.routine.specs.Alike use
-    alike, lt_forgets, minus_forgets, plus_forgets, time_is_number, times_forgets, ≈-both,
-    ≈-canonical, ≈-fma, ≈-neg, ≈-number, ≈-sqrt, ≈-trans, ◌≈◌
 from Rattle.routine.specs.Code use by_width
-use RattleAssembly.Floats as F
 from RattleAssembly.Operands use is_negative, width32
 from RattleAssembly.Proofs.Bits use with_bits-cong
 from RattleAssembly.Proofs.Floats use StandsFor, result-value
@@ -27,307 +282,52 @@ from RattleSep.Proofs.Ieee.Bits use of_bits-to_bits, to_bits-lt, to_bits-of_bits
 from RattleSep.Proofs.Ieee.Class use fits
 from RattleSep.Proofs.Ieee.Fits use add-fits, mul-fits, mul_add-fits, sqrt-fits, sub-fits
 from RattleTriples.Tests use T
-from native.Bits use bit_or-lt-two-pow, bit_or-zero, le-bit_or_right, test_bit, test_bit-bit_and
-from native.Bool use eqb, ltb
-from native.Nat use mod-eq_of_lt
 from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List
 from std.Path use ap, ap₂, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
-
-abbrev pub value : ℕ → Float
-value = of_bits binary32
-
-abbrev pub word : (k vector : ℕ) → ℕ
-word = lane size32
-
-abbrev pub packed : Words → ℕ
-packed = joined size32 LANES
-
-pub record Has (vector : ℕ) (all : Words) : Type 0 where
-  pub at : (k : ℕ) → k < LANES → word k vector ≡ all k
-
-pub record Holds (vector : ℕ) (all : Numbers) : Type 0 where
-  pub at : (k : ℕ) → k < LANES → value (word k vector) ≈ all k
-
--- Both are proved, and the width picks one.
-pub choose : {A B : Type 0} → A → B → cond (eqb LANES 8) A B
-choose {A} {B} a b = by (eqb LANES 8)
-  where
-    by : (test : Bool) → cond test A B
-    by true = a
-    by false = b
-
--- ---- Words
-
-pub wrapping :
-    (f : Words) {x : Words} → ((k : ℕ) → k < LANES → f k % 2 ^ 32 ≡ x k) → Has (packed f) x
-wrapping f each = record { at = λ k few. lane-joined size32 k LANES f few ∙ each k few }
-
-pub fitted : (k vector : ℕ) → word k vector % 2 ^ 32 ≡ word k vector
-fitted k vector = mod-eq_of_lt (lane-lt size32 k vector)
-
-pub spread : (n : ℕ) {x : ℕ} → word 0 n ≡ x → Has (packed λ _. word 0 n) λ _. x
-spread n is = wrapping _ λ _ _. fitted 0 n ∙ is
-
-pub spread_word : (n : ℕ) {x : ℕ} → n % 2 ^ 32 ≡ x → Has (packed λ _. word 0 n) λ _. x
-spread_word n is = spread n (lane-first size32 0 n omega ∙ is)
-
--- Where each 64 bits come from, when a vector's quarters are put in this order.
-abbrev pub source : (order j : ℕ) → ℕ
-source order j = by_width (picked order j) (picked order (j / 2) * 2 + j % 2)
-
-abbrev pub quarters : (order k : ℕ) → ℕ
-quarters order k = 2 * source order (k / 2) + k % 2
-
-abbrev pub pairs : (order vector j : ℕ) → ℕ
-pairs order a j = lane size64 (source order j) (by_width a (cond (ltb j 4) a a))
-
-mod _ {a : ℕ} {x : Words} (h : Has a x) where
-  pub also : {y : Words} → ((k : ℕ) → k < LANES → x k ≡ y k) → Has a y
-  also same = record { at = λ k few. h.at k few ∙ same k few }
-
-  pub floats : Holds a λ k. float (x k)
-  unfolding float
-  floats = record { at = λ k few. ≈-trans (alike (ap value (h.at k few))) (≈-canonical _) }
-
-  pub shuffled : (order : ℕ) → Has (packed λ k. word (picked order k) a) λ k. x (picked order k)
-  shuffled order = wrapping _ λ k few. fitted _ a ∙ h.at (picked order k) (omega only few)
-
-  pub swapped :
-      (order : ℕ) → Has (joined size64 (LANES / 2) (pairs order a)) λ k. x (quarters order k)
-  swapped order = record {
-    at = λ k few.
-        let from = source order (k / 2) in
-        let part = λ (j vector : ℕ). lane-lane size32 size64 2 (k % 2) j vector refl omega in
-        let split : k ≡ 2 * (k / 2) + k % 2 = omega in
-        let same : by_width a (cond (ltb (k / 2) 4) a a) ≡ a = grind_qf in
-        ap (λ i. word i (joined size64 (LANES / 2) (pairs order a))) split
-        ∙ sym (part (k / 2) _)
-        ∙ ap (word (k % 2)) (
-            lane-joined size64 (k / 2) (LANES / 2) (pairs order a) (omega only few)
-            ∙ mod-eq_of_lt (lane-lt size64 from _)
-            ∙ ap (lane size64 from) same)
-        ∙ part from a
-        ∙ h.at (quarters order k) (omega only few);
-  }
-
--- ---- Flags are a vector's words in AVX2, and a mask's bits in AVX-512.
-
-abbrev pub filled : (ℕ → Bool) → ℕ
-filled f = packed λ k. cond (f k) DEAD 0
-
-abbrev pub flagged : (ℕ → Bool) → ℕ
-flagged f = by_width (filled f) (with_bits LANES f)
-
-abbrev pub is_set : (flags k : ℕ) → Bool
-is_set flags k = by_width (is_negative size32 (word k flags)) (has_bit flags k)
-
-pub record Says (flags : ℕ) (all : ℕ → Bool) : Type 0 where
-  pub is : flags ≡ flagged all
-
-pub record Selects (flags : ℕ) (all : ℕ → Bool) : Type 0 where
-  pub at : (k : ℕ) → k < LANES → is_set flags k ≡ all k
-
-pub says : (f : ℕ → Bool) {g : ℕ → Bool} → ((k : ℕ) → k < LANES → f k ≡ g k) → Says (flagged f) g
-says f {g} same =
-    let words : filled f ≡ filled g =
-      joined-cong size32 LANES _ _ λ k few. ap (λ (b : Bool). cond b DEAD 0) (same k few) in
-    record { is = choose words (with_bits-cong LANES f g same) }
-
-mod _ (f : ℕ → Bool) (k : ℕ) (few : k < LANES) where
-  filled_word : word k (filled f) ≡ cond (f k) DEAD 0
-  filled_word = lane-joined size32 k LANES (λ i. cond (f i) DEAD 0) few ∙ grind_qf
-
-  filled_sign : is_negative size32 (word k (filled f)) ≡ f k
-  filled_sign = grind_qf only filled_word
-
-abbrev pub anded : ℕ → ℕ → ℕ
-anded a b = packed λ k. bit_and (word k a) (word k b)
-
-mod _ (f g : ℕ → Bool) (k : ℕ) (few : k < LANES) where
-  both_words : is_negative size32 (word k (anded (filled f) (filled g))) ≡ (f k && g k)
-  both_words =
-      ap (is_negative size32) (lane-joined size32 k LANES _ few)
-      ∙ rw (filled_word f k few, filled_word g k few) (table (f k) (g k))
-    where
-      table : (p q : Bool)
-          → is_negative size32 (bit_and (cond p DEAD 0) (cond q DEAD 0) % 2 ^ 32) ≡ (p && q)
-      table true true = refl
-      table false true = refl
-      table _ _ = refl
-
-  both_bits : has_bit (bit_and (with_bits LANES f) (with_bits LANES g)) k ≡ (f k && g k)
-  unfolding test_bit
-  both_bits =
-      test_bit-bit_and (with_bits LANES f) (with_bits LANES g) k
-      ∙ ap₂ ◌&&◌ (has_bit-with_bits LANES f k few) (has_bit-with_bits LANES g k few)
-
-mod _ {flags : ℕ} {f : ℕ → Bool} (h : Says flags f) where
-  pub selects : Selects flags f
-  selects = record {
-    at = λ k few.
-        ap (λ n. is_set n k) h.is ∙ choose (filled_sign f k few) (has_bit-with_bits LANES f k few);
-  }
-
-  pub signs : by_width (with_bits LANES (is_set flags)) flags ≡ with_bits LANES f
-  signs = choose (with_bits-cong LANES (is_set flags) f selects.at) h.is
-
-  pub both : {other : ℕ} {g : ℕ → Bool}
-      → Says other g
-      → Selects (by_width anded bit_and flags other) λ k. f k && g k
-  both {g} l = record {
-    at = λ k few.
-        ap₂ (λ a b. is_set (by_width anded bit_and a b) k) h.is l.is
-        ∙ choose (both_words f g k few) (both_bits f g k few);
-  }
-
-abbrev pub blended : (flags new old : ℕ) → ℕ
-blended flags new old = packed λ k. cond (is_set flags k) (word k new) (word k old)
-
-abbrev pub smaller : ℕ → ℕ → ℕ
-smaller a b = cond (ltb a b) a b
-
-mod _ {a b : ℕ} {x y : Words} (h : Has a x) (l : Has b y) where
-  pub chosen : (f g : ℕ → Bool)
-      → ((k : ℕ) → k < LANES → f k ≡ g k)
-      → Has (packed λ k. cond (f k) (word k a) (word k b)) λ k. cond (g k) (x k) (y k)
-  chosen _ _ same = wrapping _ λ k few.
-      grind_qf only (same k few, h.at k few, l.at k few, lane-lt size32 k a, lane-lt size32 k b)
-
-  pub blend : {flags : ℕ} {f : ℕ → Bool}
-      → Selects flags f
-      → Has (blended flags a b) λ k. cond (f k) (x k) (y k)
-  blend {flags} {f} it = chosen (is_set flags) f it.at
-
-  pub lower : Has (packed λ k. smaller (word k a) (word k b)) λ k. smaller (x k) (y k)
-  lower =
-      chosen (λ k. ltb (word k a) (word k b)) (λ k. ltb (x k) (y k))
-        λ k few. ap₂ ltb (h.at k few) (l.at k few)
-
-  pub sums : Has (packed λ k. word k a + word k b) λ k. (x k + y k) % 2 ^ 32
-  sums = wrapping _ λ k few. rw (h.at k few, l.at k few)
-
-  pub equal : Says (flagged λ k. eqb (word k a) (word k b)) λ k. eqb (x k) (y k)
-  equal = says (λ k. eqb (word k a) (word k b)) λ k few. ap₂ eqb (h.at k few) (l.at k few)
-
-abbrev pub ored : ℕ → ℕ → ℕ
-ored a b = packed λ k. bit_or (word k a) (word k b)
-
-pub or_dead : {a flags dead : ℕ} {x : Words} (f : ℕ → Bool)
-    → Has a x
-    → Has dead (λ _. DEAD)
-    → Says flags (λ k. not (f k))
-    → Has (by_width (ored a flags) (blended flags dead a)) λ k. cond (f k) (x k) DEAD
-or_dead {a} {dead} {x} f h ones l =
-    let missed = λ (k : ℕ). not (f k) in
-    let keys = λ (k : ℕ). cond (f k) (x k) DEAD in
-    let by_or : Has (ored a (filled missed)) keys =
-      wrapping _
-        λ k few. rw (filled_word missed k few, ← h.at k few) (table (f k) _ (lane-lt size32 k a)) in
-    let by_blend : Has (blended (flagged missed) dead a) keys =
-      also (blend ones h (selects (says missed λ _ _. refl))) λ _ _. grind_qf in
-    subst⁻¹ (λ n. Has (by_width (ored a n) (blended n dead a)) keys) l.is (choose by_or by_blend)
-  where
-    table :
-        (p : Bool) (n : ℕ) → n < 2 ^ 32 → bit_or n (cond (not p) DEAD 0) % 2 ^ 32 ≡ cond p n DEAD
-    table true n small = omega only (small, bit_or-zero n)
-    table false n small =
-        omega only (le-bit_or_right n DEAD, bit_or-lt-two-pow 32 n DEAD small omega)
-
--- ---- Floats
-
-pub by_lanes : (f : Words) {x : Numbers}
-    → ((k : ℕ) → k < LANES → StandsFor width32 (f k) (x k))
-    → Holds (packed f) x
-by_lanes f each = record {
-  at = λ k few.
-      ≈-trans (alike (ap value (lane-joined size32 k LANES f few ∙ mod-eq_of_lt (each k few).0)))
-        record { same = (each k few).1 };
-}
-
-rounds : {operands : List ℕ} (a : Float) {x : Float}
-    → T (fits binary32 a)
-    → a ≡ x
-    → StandsFor width32 (F.result width32 operands a) x
-rounds {operands} a valid same =
-    let it =
-      result-value width32 operands a
-        (to_bits-lt binary32 a valid, of_bits-to_bits binary32 a valid) in
-    (it.0, it.1 ∙ ap canonicalize same)
-
-abbrev pub on : F.OnFloats → (old a b : ℕ) → ℕ
-on o old a b = packed (float_lanes o width32 old a b)
-
-signed : (negates : Bool) {a x : Float} → a ≈ x → F.neg_if negates a ≈ F.neg_if negates x
-signed true h = ≈-neg h
-signed false h = h
-
-pub root : {a : ℕ} {x : Numbers}
-    → Holds a x
-    → Holds (packed λ k. F.of_float F.root width32 (word k a)) λ k. sqrt binary32 (x k)
-root {a} h =
-    by_lanes _ λ k few. rounds _ (sqrt-fits binary32 (value (word k a))) (≈-sqrt (h.at k few))
-
-abbrev pub is_less : (a b k : ℕ) → Bool
 is_less a b k = lt (value (word k a)) (value (word k b))
-
+is_set flags k = by_width (is_negative size32 (word k flags)) (has_bit flags k)
+mod _ (f : ℕ → Bool) (k : ℕ) (few : k < LANES) where
+mod _ (f g : ℕ → Bool) (k : ℕ) (few : k < LANES) where
+mod _ {a : ℕ} {x : Words} (h : Has a x) where
 mod _ {a b : ℕ} {x y : Numbers} (h : Holds a x) (l : Holds b y) where
-  pub compared : (k : ℕ) → k < LANES → lt (value (word k a)) (value (word k b)) ≡ lt (x k) (y k)
-  compared k few = ≈-both (h.at k few) (l.at k few) lt lt_forgets
-
-  pub less : Says (flagged (is_less a b)) λ k. lt (x k) (y k)
-  less = says (is_less a b) compared
-
-  pub not_less : Says (flagged λ k. not (is_less a b k)) λ k. not (lt (x k) (y k))
-  not_less = says (λ k. not (is_less a b k)) λ k few. ap not (compared k few)
-
-  picks : (k : ℕ)
-      → k < LANES
-      → (one other : Bool) → one ≡ other
-      → StandsFor width32 (cond one (word k a) (word k b)) (cond other (x k) (y k))
-  picks k few true _ same = (lane-lt size32 k a, rw (← same) (h.at k few).same)
-  picks k few false _ same = (lane-lt size32 k b, rw (← same) (l.at k few).same)
-
-  pub min : Holds (on F.least 0 a b) λ k. lesser (x k) (y k)
-  min = by_lanes _ λ k few. picks k few _ _ (compared k few)
-
-  pub max : Holds (on F.greatest 0 a b) λ k. greater (x k) (y k)
-  max = by_lanes _ λ k few. picks k few _ _ (≈-both (l.at k few) (h.at k few) lt lt_forgets)
-
-  pub add : Holds (on F.sum 0 a b) λ k. plus (x k) (y k)
-  add = by_lanes _ λ k few.
-      rounds _ (add-fits binary32 (value (word k a)) (value (word k b)))
-        (≈-both (h.at k few) (l.at k few) plus plus_forgets)
-
-  pub sub : Holds (on F.difference 0 a b) λ k. minus (x k) (y k)
-  sub = by_lanes _ λ k few.
-      rounds _ (sub-fits binary32 (value (word k a)) (value (word k b)))
-        (≈-both (h.at k few) (l.at k few) minus minus_forgets)
-
-  pub mul : Holds (on F.product 0 a b) λ k. times (x k) (y k)
-  mul = by_lanes _ λ k few.
-      rounds _ (mul-fits binary32 (value (word k a)) (value (word k b)))
-        (≈-both (h.at k few) (l.at k few) times times_forgets)
-
-  pub fused : {c : ℕ} {z : Numbers}
-      → Holds c z
-      → (p t : Bool)
-      → Holds
-          (on (F.fused p t F.roles231) c a b)
-          λ k. fma (F.neg_if p (x k)) (y k) (F.neg_if t (z k))
-  fused {c} m p t = by_lanes _ λ k few.
-      rounds _
-        (mul_add-fits binary32 (F.neg_if p (value (word k a))) (value (word k b))
-          (F.neg_if t (value (word k c))))
-        (≈-fma (signed p (h.at k few)) (l.at k few) (signed t (m.at k few)))
-
--- A time is never a NaN, so its bits are known.
+mod _ {a b : ℕ} {x y : Words} (h : Has a x) (l : Has b y) where
+mod _ {flags : ℕ} {f : ℕ → Bool} (h : Says flags f) where
+on o old a b = packed (float_lanes o width32 old a b)
+or_dead {a} {dead} {x} f h ones l =
+ored a b = packed λ k. bit_or (word k a) (word k b)
+packed = joined size32 LANES
+pairs order a j = lane size64 (source order j) (by_width a (cond (ltb j 4) a a))
+pub by_lanes : (f : Words) {x : Numbers}
+pub choose : {A B : Type 0} → A → B → cond (eqb LANES 8) A B
+pub fitted : (k vector : ℕ) → word k vector % 2 ^ 32 ≡ word k vector
+pub or_dead : {a flags dead : ℕ} {x : Words} (f : ℕ → Bool)
+pub record Has (vector : ℕ) (all : Words) : Type 0 where
+pub record Holds (vector : ℕ) (all : Numbers) : Type 0 where
+pub record Says (flags : ℕ) (all : ℕ → Bool) : Type 0 where
+pub record Selects (flags : ℕ) (all : ℕ → Bool) : Type 0 where
+pub root : {a : ℕ} {x : Numbers}
+pub says : (f : ℕ → Bool) {g : ℕ → Bool} → ((k : ℕ) → k < LANES → f k ≡ g k) → Says (flagged f) g
+pub spread : (n : ℕ) {x : ℕ} → word 0 n ≡ x → Has (packed λ _. word 0 n) λ _. x
+pub spread_word : (n : ℕ) {x : ℕ} → n % 2 ^ 32 ≡ x → Has (packed λ _. word 0 n) λ _. x
 pub time : {a b : ℕ} {x : Numbers}
-    → Holds a x
-    → Holds b (λ _. nought)
-    → Has (on F.greatest 0 a b) λ k. bits (greater (x k) nought)
+pub wrapping :
+quarters order k = 2 * source order (k / 2) + k % 2
+root {a} h =
+rounds : {operands : List ℕ} (a : Float) {x : Float}
+rounds {operands} a valid same =
+says f {g} same =
+signed : (negates : Bool) {a x : Float} → a ≈ x → F.neg_if negates a ≈ F.neg_if negates x
+signed false h = h
+signed true h = ≈-neg h
+smaller a b = cond (ltb a b) a b
+source order j = by_width (picked order j) (picked order (j / 2) * 2 + j % 2)
+spread n is = wrapping _ λ _ _. fitted 0 n ∙ is
+spread_word n is = spread n (lane-first size32 0 n omega ∙ is)
 time {a} {b} {x} h l = record {
-  at = λ k few.
-      sym (to_bits-of_bits binary32 _ (lane-lt size32 k (on F.greatest 0 a b)))
-      ∙ ap bits (≈-number _ _ ((max h l).at k few) (time_is_number (x k)));
+use RattleAssembly.Floats as F
+value = of_bits binary32
+word = lane size32
+wrapping f each = record { at = λ k few. lane-joined size32 k LANES f few ∙ each k few }
+}
 }

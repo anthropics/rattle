@@ -1,226 +1,226 @@
--- Copyright (c) 2022 Junyan Xu. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Damiano Testa, Junyan Xu
--- Modified by Anthropic, 2026-12-13
---
--- # Locus of unequal values of finitely supported dependent functions
---
--- Let `N : α → Type ℓ` be a type family, assume that `N a` has a `𝟘` for all `a : α` and let
--- `f g : Π₀ N` be finitely supported dependent functions.
---
--- ## Main definition
---
--- * `DFinsupp.ne_locus f g : Finset α`, the finite subset of `α` where `f` and `g` differ. In the
---   case in which `N a` is an additive group for all `a`, `DFinsupp.ne_locus f g` coincides with
---   `DFinsupp.support (f - g)`.
 
-from mathlib.Algebra.Group.Basic use neg-Injective
-from mathlib.Algebra.Group.Defs use AddGroup, AddGroup-to_subtraction_monoid, add-neg_cancel
-from mathlib.Algebra.Group.DivInvMonoid use
-    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
-    SubtractionMonoid-to_involutive_neg, neg-neg, neg-zero, sub-eq-add-neg
-from mathlib.Algebra.Group.Monoid use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              (Finset.eq-empty_iff_forall_not_mem.1 λ x m. mem-ne_locus.0 m refl))
+              enc n))
+              → a ∈ ne_locus (map_range F (recode F0) f) (map_range F (recode F0) g)
+              → a ∈ ne_locus f g
+            (Finset.mem-union.1 (Or.imp mem-support_iff.1 mem-support_iff.1 (Ne.ne-or-ne 𝟘 n)),
+            (Iff.trans (Injective.ne_iff (hF a (⟦ f ⟧ a))) (Iff.symm mem-ne_locus))
+            (Iff.trans (Injective.ne_iff (hF a (⟦ g ⟧ a))) (Iff.symm mem-ne_locus))
+            Iff.trans mem-ne_locus (Iff.trans (Injective.ne_iff (hF a)) (Iff.symm mem-ne_locus))
+            let n : ⟦ p ⟧ x ≢ ⟦ q ⟧ x = dec h in let m : ⟦ q ⟧ x ≢ ⟦ p ⟧ x = Ne.symm n in enc m
+            subst (λ k. ne_locus f k ≡ ∅) e
+          (Finset.filter_congr λ x _. (sw f g x, sw g f x))
+          (hF : (a : α) (f : M a) → Injective (F a f))
+          (hF : (a : α) (g : N a) → Injective λ (f : M a). F a f g)
+          ap (λ x. ne_locus x (f + g)) (sym (add-zero f))
+          Finset.ext λ a.
+          Finset.mem-filter.1
+          h : (a : α)
+          h a m = mem-ne_locus.1 λ e. mem-ne_locus.0 m (ap (F a) e)
+          Iff.trans mem-ne_locus
+          Iff.trans mem-ne_locus
+          ne_locus-add_left f (- g₁) (- g₂), ne_locus-neg-neg g₁ g₂)
+          ne_locus-zero_right, sub-eq-add-neg f g)
+          rw (sub-eq-add-neg f g, ne_locus_self_add_right f (- g), support-neg)
+          rw (sub-eq-add-neg f₁ g, sub-eq-add-neg f₂ g, ne_locus-add_right f₁ f₂ (- g))
+          zip_with-ne_locus-eq_left (λ a. in_eq (add-zero 𝟘)) f g h λ a. add_right_Injective
+          zip_with-ne_locus-eq_right (λ a. in_eq (add-zero 𝟘)) f g h λ a. add_left_Injective
+          {F : (a : α) → M a → N a → P a} (F0 : (a : α) → F a 𝟘 𝟘 ≐ 𝟘) (f : Π₀ M) (g₁ g₂ : Π₀ N)
+          {F : (a : α) → M a → N a → P a} (F0 : (a : α) → F a 𝟘 𝟘 ≐ 𝟘) (f₁ f₂ : Π₀ M) (g : Π₀ N)
+          {F : (a : α) → N a → M a} (F0 : (a : α) → F a 𝟘 ≐ 𝟘)
+          {F : (a : α) → N a → M a} (F0 : (a : α) → F a 𝟘 ≐ 𝟘) (hF : (a : α) → Injective (F a))
+          {P : α → Type ν} ⦃cP : (a : α) → Coded (P a)⦄ ⦃zeroN : (a : α) → Zero (N a)⦄
+          {P : α → Type ν} ⦃cP : (a : α) → Coded (P a)⦄ ⦃zeroN : (a : α) → Zero (N a)⦄
+          λ e.
+          → ne_locus (f + g) (f + h) ≡ ne_locus g h
+          → ne_locus (f + h) (g + h) ≡ ne_locus f g
+          → ne_locus (map_range F F0 f) (map_range F F0 g) ≡ ne_locus f g
+          → ne_locus (map_range F F0 f) (map_range F F0 g) ⊆ ne_locus f g
+          → ne_locus (zip_with F F0 f g₁) (zip_with F F0 f g₂) ≡ ne_locus g₁ g₂
+          → ne_locus (zip_with F F0 f₁ g) (zip_with F F0 f₂ g) ≡ ne_locus f₁ f₂
+          ∙ ne_locus-add_left f 𝟘 g
+          ∙ ne_locus-zero_left g
+          ⦃dM : (a : α) → DecidableEq (M a)⦄ ⦃dP : (a : α) → DecidableEq (P a)⦄
+          ⦃dN : (a : α) → DecidableEq (N a)⦄ ⦃dM : (a : α) → DecidableEq (M a)⦄ (f g : Π₀ N)
+          ⦃dN : (a : α) → DecidableEq (N a)⦄ ⦃dM : (a : α) → DecidableEq (M a)⦄ (f g : Π₀ N)
+          ⦃dN : (a : α) → DecidableEq (N a)⦄ ⦃dP : (a : α) → DecidableEq (P a)⦄
+          ⦃zeroM : (a : α) → Zero (M a)⦄ ⦃zeroP : (a : α) → Zero (P a)⦄
+          ⦃zeroM : (a : α) → Zero (M a)⦄ ⦃zeroP : (a : α) → Zero (P a)⦄
+          ⦃zeroN : (a : α) → Zero (N a)⦄ ⦃zeroM : (a : α) → Zero (M a)⦄
+          ⦃zeroN : (a : α) → Zero (N a)⦄ ⦃zeroM : (a : α) → Zero (M a)⦄
+        (λ h. ext λ a. suppose_not λ n. Finset.eq-empty_iff_forall_not_mem.0 h a (mem-ne_locus.1 n),
+        rw (Finset.union_comm (support f) (support g))
+        sw : (p q : Π₀ N) (x : α) → El (⟦ p ⟧ x ≢ᵖ ⟦ q ⟧ x) → El (⟦ q ⟧ x ≢ᵖ ⟦ p ⟧ x)
+        sw p q x h =
+        where
+        λ n.
+      map_range-ne_locus-eq f g F0 hF =
+      ne_locus-add_left f g h =
+      ne_locus-add_right f g h =
+      ne_locus-eq-support-sub f g = rw (← ne_locus-add_right f g (- g), add-neg_cancel g,
+      ne_locus-neg f g = rw (← ne_locus-neg-neg (- f) g, neg-neg f)
+      ne_locus-neg-neg f g = map_range-ne_locus-eq f g (λ a. in_eq neg-zero) λ a. neg-Injective
+      ne_locus-sub_left f g₁ g₂ = rw (sub-eq-add-neg f g₁, sub-eq-add-neg f g₂,
+      ne_locus-sub_right f₁ f₂ g =
+      ne_locus_self_add_left f g = rw (ne_locus_comm, ne_locus_self_add_right)
+      ne_locus_self_add_right f g =
+      ne_locus_self_sub_left f g = rw (ne_locus_comm (f - g) f, ne_locus_self_sub_right f g)
+      ne_locus_self_sub_right f g =
+      pub map_range-ne_locus-eq :
+      pub ne_locus-add_left : ⦃mN : (a : α) → AddLeftCancelMonoid (N a)⦄ (f g h : Π₀ N)
+      pub ne_locus-add_right : ⦃mN : (a : α) → AddRightCancelMonoid (N a)⦄ (f g h : Π₀ N)
+      pub ne_locus-eq-support-sub : (f g : Π₀ N) → ne_locus f g ≡ support (f - g)
+      pub ne_locus-neg : (f g : Π₀ N) → ne_locus (- f) g ≡ ne_locus f (- g)
+      pub ne_locus-neg-neg : (f g : Π₀ N) → ne_locus (- f) (- g) ≡ ne_locus f g
+      pub ne_locus-sub_left : (f g₁ g₂ : Π₀ N) → ne_locus (f - g₁) (f - g₂) ≡ ne_locus g₁ g₂
+      pub ne_locus-sub_right : (f₁ f₂ g : Π₀ N) → ne_locus (f₁ - g) (f₂ - g) ≡ ne_locus f₁ f₂
+      pub ne_locus_self_add_left : (f g : Π₀ N) → ne_locus (f + g) f ≡ support g
+      pub ne_locus_self_add_right : (f g : Π₀ N) → ne_locus f (f + g) ≡ support g
+      pub ne_locus_self_sub_left : (f g : Π₀ N) → ne_locus (f - g) f ≡ support g
+      pub ne_locus_self_sub_right : (f g : Π₀ N) → ne_locus f (f - g) ≡ support g
+      pub subset-map_range-ne_locus :
+      pub zip_with-ne_locus-eq_left {ν} :
+      pub zip_with-ne_locus-eq_right {ν} :
+      subset-map_range-ne_locus f g {F} F0 = enc h
+      unfolding map_range DFunLike.coe
+      unfolding map_range DFunLike.coe ◌≤ᵖ◌
+      unfolding zip_with DFunLike.coe
+      unfolding zip_with DFunLike.coe
+      where
+      zip_with-ne_locus-eq_left F0 f g₁ g₂ hF = Finset.ext λ a.
+      zip_with-ne_locus-eq_right F0 f₁ f₂ g hF = Finset.ext λ a.
+      {a b : Π₀ α₂} {c : WithTop α₁} {h : Finset.min (ne_locus a b) ≐ c}
+      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : α₁ → Type κ} ⦃cα₂ : (a : α₁) → Coded (α₂ a)⦄
+      → Finset.min (ne_locus a b) ≐ ⇑ (⇓ c)
+      ⦃dα : DecidableEq α⦄ where
+      ⦃dα : DecidableEq α⦄ ⦃dN : (a : α) → DecidableEq (N a)⦄ ⦃zeroN : (a : α) → Zero (N a)⦄ where
+      ⦃zeroα₂ : (i : α₁) → Zero (α₂ i)⦄ ⦃oα₁ : LinearOrder α₁⦄ ⦃oα₂ : (i : α₁) → LinearOrder (α₂ i)⦄
+    -- Given two finitely supported functions `f g : α →₀ N`, `Finsupp.ne_locus f g` is the `Finset`
+    -- subtraction.
+    -- where `f` and `g` differ. This generalizes `DFinsupp.support (f - g)` to situations without
     AddCancelMonoid-to_add_left_cancel_monoid, AddLeftCancelMonoid,
     AddLeftCancelMonoid-to_add_monoid, AddRightCancelMonoid, AddRightCancelMonoid-to_add_monoid,
-    AddZero-to_add, AddZero-to_zero, add-zero
-from mathlib.Algebra.Group.Semigroup use
     AddRightCancelSemigroup-to_is_right_cancel_add, add_left_Injective, add_right_Injective
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Data.DFinsupp.Defs use
+    AddZero-to_add, AddZero-to_zero, add-zero
+    Coded, El, El-coded, Zero, ap, dec, enc, in_eq, recode, refl, subst, suppose_not, sym, ⇑, ⇓, ∅,
+    coe-ne_locus f g = Set.ext λ x. Iff.trans Finset.mem-coe (Iff.trans mem-ne_locus (enc, dec))
+    DecidableEq, Finset, Finset-has_empty_collection, Finset-partial_order, Finset-set_like,
     DFinsupp-add_group, DFinsupp-add_zero_class, DFinsupp-coded, DFinsupp-dfun_like-coe,
     DFinsupp-has_sub, DFinsupp-has_zero, Π₀◌
-from mathlib.Data.Finset.Defs use Finset-has_subset_sign
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Algebra use add_groups, encodings, orders
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, Zero, ap, dec, enc, in_eq, recode, refl, subst, suppose_not, sym, ⇑, ⇓, ∅,
-    ≡_mere, 𝟘, -◌, ◌+◌, ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DecidableEq, Finset, Finset-has_empty_collection, Finset-partial_order, Finset-set_like,
+    DFinsupp.coe-ne_locus, DFinsupp.ne_locus-sub_right, DFinsupp.ne_locus-add_left,
+    DFinsupp.ne_locus-sub_left, DFinsupp.ne_locus-eq-empty, DFinsupp.Nonempty-ne_locus_iff,
+    DFinsupp.ne_locus-zero_right, DFinsupp.ne_locus-zero_left, DFinsupp.ne_locus-neg-neg,
+    DFinsupp.ne_locus_self_add_left, DFinsupp.ne_locus_self_sub_left)
+    DFinsupp.ne_locus_self_add_right, DFinsupp.ne_locus_self_sub_right,
     Finset-set_like-coe, Injective, LinearOrder, LinearOrder-to_decidable_eq, Not-decidable, Set,
+    mem-ne_locus = (λ h. dec (Finset.mem-filter.0 h).1,
+    mod _ {μ} {M : α → Type μ} ⦃cM : (a : α) → Coded (M a)⦄ where
+    mod _ ⦃dN : (a : α) → DecidableEq (N a)⦄ where
+    mod _ ⦃dN : (a : α) → DecidableEq (N a)⦄ ⦃gN : (a : α) → AddGroup (N a)⦄ where
+    ne_locus f g = Finset.filter (λ x. ⟦ f ⟧ x ≢ᵖ ⟦ g ⟧ x) (support f ∪ support g)
+    ne_locus-eq-empty {f} =
+    ne_locus-zero_left f = simp (ne_locus_comm, ne_locus-zero_right)
+    ne_locus-zero_right f = Finset.ext λ a. simp (mem-ne_locus, mem-support_iff) Iff.rfl
+    ne_locus_comm f g =
+    NegZeroClass-to_zero, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg,
+    Nonempty-ne_locus_iff = simp (ne_locus-eq-empty, Finset.Nonempty.iff_ne-empty) Iff.rfl
+    not_mem-ne_locus = simp (mem-ne_locus, not-ne_iff) Iff.rfl
+    pub coe-ne_locus : (f g : Π₀ N) → ⟦ ne_locus f g ⟧ ≡ set_of λ x. ⟦ f ⟧ x ≢ᵖ ⟦ g ⟧ x
+    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use iff_ne-empty
+    pub mem-ne_locus : {f g : Π₀ N} {a : α} → a ∈ ne_locus f g ↔ ⟦ f ⟧ a ≢ ⟦ g ⟧ a
+    pub ne_locus-eq-empty : {f g : Π₀ N} → ne_locus f g ≡ ∅ ↔ f ≡ g
+    pub ne_locus-zero_left : (f : Π₀ N) → ne_locus 𝟘 f ≡ support f
+    pub ne_locus-zero_right : (f : Π₀ N) → ne_locus f 𝟘 ≡ support f
+    pub ne_locus_comm : (f g : Π₀ N) → ne_locus f g ≡ ne_locus g f
+    pub Nonempty-ne_locus_iff : {f g : Π₀ N} → Finset.Nonempty (ne_locus f g) ↔ f ≢ g
+    pub not_mem-ne_locus : {f g : Π₀ N} {a : α} → a ∉ ne_locus f g ↔ ⟦ f ⟧ a ≡ ⟦ g ⟧ a
     SetLike-has_membership, WithTop, WithTop-unwrap-cast, WithTop-wrap-cast, not-ne_iff, set_of, ◌⊆◌
-use std.Logic.Iff
-use std.Logic.Or
-pub mod DFinsupp where
+    SubtractionMonoid-to_involutive_neg, neg-neg, neg-zero, sub-eq-add-neg
+    unfoldable pub ne_locus : (f g : Π₀ N) → Finset α
+    unfolding DFunLike.coe
+    unfolding ne_locus
+    unfolding ne_locus
+    unfolding Set ◌∈ᵖ◌
+    ≡_mere, 𝟘, -◌, ◌+◌, ◌-◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∪◌, ◌≐◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ⟦◌⟧
+  lt_trichotomy_rec-cast-min-eq-cast {h} = h
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {N : α → Type κ} ⦃cN : (a : α) → Coded (N a)⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {N : α → Type κ} ⦃cN : (a : α) → Coded (N a)⦄
+  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Basic.Logic.Basic.Ne use ne-or-ne
   pub from mathlib.Data.DFinsupp.Defs.DFinsupp use ext, mem-support_iff, support, support-neg
-  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use map_range, zip_with
-
-mod Finset where
   pub from mathlib.Data.Finset.Defs.Finset use ext, mem-coe
   pub from mathlib.Data.Finset.Empty.Finset use Nonempty, eq-empty_iff_forall_not_mem
   pub from mathlib.Data.Finset.Filter.Finset use filter, filter_congr, mem-filter
   pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union, union_comm
   pub from mathlib.Data.Finset.Max.Finset use min
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Finset.Empty.Finset.Nonempty use iff_ne-empty
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-  pub from mathlib.Basic.Logic.Basic.Ne use ne-or-ne
-
-pub mod DFinsupp where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {N : α → Type κ} ⦃cN : (a : α) → Coded (N a)⦄
-      ⦃dα : DecidableEq α⦄ ⦃dN : (a : α) → DecidableEq (N a)⦄ ⦃zeroN : (a : α) → Zero (N a)⦄ where
-    -- Given two finitely supported functions `f g : α →₀ N`, `Finsupp.ne_locus f g` is the `Finset`
-    -- where `f` and `g` differ. This generalizes `DFinsupp.support (f - g)` to situations without
-    -- subtraction.
-    unfoldable pub ne_locus : (f g : Π₀ N) → Finset α
-    ne_locus f g = Finset.filter (λ x. ⟦ f ⟧ x ≢ᵖ ⟦ g ⟧ x) (support f ∪ support g)
-
-    pub mem-ne_locus : {f g : Π₀ N} {a : α} → a ∈ ne_locus f g ↔ ⟦ f ⟧ a ≢ ⟦ g ⟧ a
-    unfolding ne_locus
-    mem-ne_locus = (λ h. dec (Finset.mem-filter.0 h).1,
-        λ n.
-          Finset.mem-filter.1
-            (Finset.mem-union.1 (Or.imp mem-support_iff.1 mem-support_iff.1 (Ne.ne-or-ne 𝟘 n)),
-              enc n))
-
-    pub not_mem-ne_locus : {f g : Π₀ N} {a : α} → a ∉ ne_locus f g ↔ ⟦ f ⟧ a ≡ ⟦ g ⟧ a
-    not_mem-ne_locus = simp (mem-ne_locus, not-ne_iff) Iff.rfl
-
-    pub coe-ne_locus : (f g : Π₀ N) → ⟦ ne_locus f g ⟧ ≡ set_of λ x. ⟦ f ⟧ x ≢ᵖ ⟦ g ⟧ x
-    unfolding Set ◌∈ᵖ◌
-    coe-ne_locus f g = Set.ext λ x. Iff.trans Finset.mem-coe (Iff.trans mem-ne_locus (enc, dec))
-
-    pub ne_locus-eq-empty : {f g : Π₀ N} → ne_locus f g ≡ ∅ ↔ f ≡ g
-    ne_locus-eq-empty {f} =
-        (λ h. ext λ a. suppose_not λ n. Finset.eq-empty_iff_forall_not_mem.0 h a (mem-ne_locus.1 n),
-          λ e.
-            subst (λ k. ne_locus f k ≡ ∅) e
-              (Finset.eq-empty_iff_forall_not_mem.1 λ x m. mem-ne_locus.0 m refl))
-
-    pub Nonempty-ne_locus_iff : {f g : Π₀ N} → Finset.Nonempty (ne_locus f g) ↔ f ≢ g
-    Nonempty-ne_locus_iff = simp (ne_locus-eq-empty, Finset.Nonempty.iff_ne-empty) Iff.rfl
-
-    pub ne_locus_comm : (f g : Π₀ N) → ne_locus f g ≡ ne_locus g f
-    unfolding ne_locus
-    ne_locus_comm f g =
-        rw (Finset.union_comm (support f) (support g))
-          (Finset.filter_congr λ x _. (sw f g x, sw g f x))
-      where
-        sw : (p q : Π₀ N) (x : α) → El (⟦ p ⟧ x ≢ᵖ ⟦ q ⟧ x) → El (⟦ q ⟧ x ≢ᵖ ⟦ p ⟧ x)
-        sw p q x h =
-            let n : ⟦ p ⟧ x ≢ ⟦ q ⟧ x = dec h in let m : ⟦ q ⟧ x ≢ ⟦ p ⟧ x = Ne.symm n in enc m
-
-    pub ne_locus-zero_right : (f : Π₀ N) → ne_locus f 𝟘 ≡ support f
-    unfolding DFunLike.coe
-    ne_locus-zero_right f = Finset.ext λ a. simp (mem-ne_locus, mem-support_iff) Iff.rfl
-
-    pub ne_locus-zero_left : (f : Π₀ N) → ne_locus 𝟘 f ≡ support f
-    ne_locus-zero_left f = simp (ne_locus_comm, ne_locus-zero_right)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {N : α → Type κ} ⦃cN : (a : α) → Coded (N a)⦄
-      ⦃dα : DecidableEq α⦄ where
-    mod _ {μ} {M : α → Type μ} ⦃cM : (a : α) → Coded (M a)⦄ where
-      pub subset-map_range-ne_locus :
-          ⦃zeroN : (a : α) → Zero (N a)⦄ ⦃zeroM : (a : α) → Zero (M a)⦄
-          ⦃dN : (a : α) → DecidableEq (N a)⦄ ⦃dM : (a : α) → DecidableEq (M a)⦄ (f g : Π₀ N)
-          {F : (a : α) → N a → M a} (F0 : (a : α) → F a 𝟘 ≐ 𝟘)
-          → ne_locus (map_range F F0 f) (map_range F F0 g) ⊆ ne_locus f g
-      unfolding map_range DFunLike.coe ◌≤ᵖ◌
-      subset-map_range-ne_locus f g {F} F0 = enc h
-        where
-          h : (a : α)
-              → a ∈ ne_locus (map_range F (recode F0) f) (map_range F (recode F0) g)
-              → a ∈ ne_locus f g
-          h a m = mem-ne_locus.1 λ e. mem-ne_locus.0 m (ap (F a) e)
-
-      pub zip_with-ne_locus-eq_left {ν} :
-          {P : α → Type ν} ⦃cP : (a : α) → Coded (P a)⦄ ⦃zeroN : (a : α) → Zero (N a)⦄
-          ⦃zeroM : (a : α) → Zero (M a)⦄ ⦃zeroP : (a : α) → Zero (P a)⦄
-          ⦃dN : (a : α) → DecidableEq (N a)⦄ ⦃dP : (a : α) → DecidableEq (P a)⦄
-          {F : (a : α) → M a → N a → P a} (F0 : (a : α) → F a 𝟘 𝟘 ≐ 𝟘) (f : Π₀ M) (g₁ g₂ : Π₀ N)
-          (hF : (a : α) (f : M a) → Injective (F a f))
-          → ne_locus (zip_with F F0 f g₁) (zip_with F F0 f g₂) ≡ ne_locus g₁ g₂
-      unfolding zip_with DFunLike.coe
-      zip_with-ne_locus-eq_left F0 f g₁ g₂ hF = Finset.ext λ a.
-          Iff.trans mem-ne_locus
-            (Iff.trans (Injective.ne_iff (hF a (⟦ f ⟧ a))) (Iff.symm mem-ne_locus))
-
-      pub zip_with-ne_locus-eq_right {ν} :
-          {P : α → Type ν} ⦃cP : (a : α) → Coded (P a)⦄ ⦃zeroN : (a : α) → Zero (N a)⦄
-          ⦃zeroM : (a : α) → Zero (M a)⦄ ⦃zeroP : (a : α) → Zero (P a)⦄
-          ⦃dM : (a : α) → DecidableEq (M a)⦄ ⦃dP : (a : α) → DecidableEq (P a)⦄
-          {F : (a : α) → M a → N a → P a} (F0 : (a : α) → F a 𝟘 𝟘 ≐ 𝟘) (f₁ f₂ : Π₀ M) (g : Π₀ N)
-          (hF : (a : α) (g : N a) → Injective λ (f : M a). F a f g)
-          → ne_locus (zip_with F F0 f₁ g) (zip_with F F0 f₂ g) ≡ ne_locus f₁ f₂
-      unfolding zip_with DFunLike.coe
-      zip_with-ne_locus-eq_right F0 f₁ f₂ g hF = Finset.ext λ a.
-          Iff.trans mem-ne_locus
-            (Iff.trans (Injective.ne_iff (hF a (⟦ g ⟧ a))) (Iff.symm mem-ne_locus))
-
-      pub map_range-ne_locus-eq :
-          ⦃zeroN : (a : α) → Zero (N a)⦄ ⦃zeroM : (a : α) → Zero (M a)⦄
-          ⦃dN : (a : α) → DecidableEq (N a)⦄ ⦃dM : (a : α) → DecidableEq (M a)⦄ (f g : Π₀ N)
-          {F : (a : α) → N a → M a} (F0 : (a : α) → F a 𝟘 ≐ 𝟘) (hF : (a : α) → Injective (F a))
-          → ne_locus (map_range F F0 f) (map_range F F0 g) ≡ ne_locus f g
-      unfolding map_range DFunLike.coe
-      map_range-ne_locus-eq f g F0 hF =
-          Finset.ext λ a.
-            Iff.trans mem-ne_locus (Iff.trans (Injective.ne_iff (hF a)) (Iff.symm mem-ne_locus))
-
-    mod _ ⦃dN : (a : α) → DecidableEq (N a)⦄ where
-      pub ne_locus-add_left : ⦃mN : (a : α) → AddLeftCancelMonoid (N a)⦄ (f g h : Π₀ N)
-          → ne_locus (f + g) (f + h) ≡ ne_locus g h
-      ne_locus-add_left f g h =
-          zip_with-ne_locus-eq_left (λ a. in_eq (add-zero 𝟘)) f g h λ a. add_right_Injective
-
-      pub ne_locus-add_right : ⦃mN : (a : α) → AddRightCancelMonoid (N a)⦄ (f g h : Π₀ N)
-          → ne_locus (f + h) (g + h) ≡ ne_locus f g
-      ne_locus-add_right f g h =
-          zip_with-ne_locus-eq_right (λ a. in_eq (add-zero 𝟘)) f g h λ a. add_left_Injective
-
-    mod _ ⦃dN : (a : α) → DecidableEq (N a)⦄ ⦃gN : (a : α) → AddGroup (N a)⦄ where
-      pub ne_locus-neg-neg : (f g : Π₀ N) → ne_locus (- f) (- g) ≡ ne_locus f g
-      ne_locus-neg-neg f g = map_range-ne_locus-eq f g (λ a. in_eq neg-zero) λ a. neg-Injective
-
-      pub ne_locus-neg : (f g : Π₀ N) → ne_locus (- f) g ≡ ne_locus f (- g)
-      ne_locus-neg f g = rw (← ne_locus-neg-neg (- f) g, neg-neg f)
-
-      pub ne_locus-eq-support-sub : (f g : Π₀ N) → ne_locus f g ≡ support (f - g)
-      ne_locus-eq-support-sub f g = rw (← ne_locus-add_right f g (- g), add-neg_cancel g,
-          ne_locus-zero_right, sub-eq-add-neg f g)
-
-      pub ne_locus-sub_left : (f g₁ g₂ : Π₀ N) → ne_locus (f - g₁) (f - g₂) ≡ ne_locus g₁ g₂
-      ne_locus-sub_left f g₁ g₂ = rw (sub-eq-add-neg f g₁, sub-eq-add-neg f g₂,
-          ne_locus-add_left f (- g₁) (- g₂), ne_locus-neg-neg g₁ g₂)
-
-      pub ne_locus-sub_right : (f₁ f₂ g : Π₀ N) → ne_locus (f₁ - g) (f₂ - g) ≡ ne_locus f₁ f₂
-      ne_locus-sub_right f₁ f₂ g =
-          rw (sub-eq-add-neg f₁ g, sub-eq-add-neg f₂ g, ne_locus-add_right f₁ f₂ (- g))
-
-      pub ne_locus_self_add_right : (f g : Π₀ N) → ne_locus f (f + g) ≡ support g
-      ne_locus_self_add_right f g =
-          ap (λ x. ne_locus x (f + g)) (sym (add-zero f))
-          ∙ ne_locus-add_left f 𝟘 g
-          ∙ ne_locus-zero_left g
-
-      pub ne_locus_self_add_left : (f g : Π₀ N) → ne_locus (f + g) f ≡ support g
-      ne_locus_self_add_left f g = rw (ne_locus_comm, ne_locus_self_add_right)
-
-      pub ne_locus_self_sub_right : (f g : Π₀ N) → ne_locus f (f - g) ≡ support g
-      ne_locus_self_sub_right f g =
-          rw (sub-eq-add-neg f g, ne_locus_self_add_right f (- g), support-neg)
-
-      pub ne_locus_self_sub_left : (f g : Π₀ N) → ne_locus (f - g) f ≡ support g
-      ne_locus_self_sub_left f g = rw (ne_locus_comm (f - g) f, ne_locus_self_sub_right f g)
-
   pub lt_trichotomy_rec-cast-min-eq-cast {ℓ κ μ} :
-      {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ {α₂ : α₁ → Type κ} ⦃cα₂ : (a : α₁) → Coded (α₂ a)⦄
-      ⦃zeroα₂ : (i : α₁) → Zero (α₂ i)⦄ ⦃oα₁ : LinearOrder α₁⦄ ⦃oα₂ : (i : α₁) → LinearOrder (α₂ i)⦄
-      {a b : Π₀ α₂} {c : WithTop α₁} {h : Finset.min (ne_locus a b) ≐ c}
-      → Finset.min (ne_locus a b) ≐ ⇑ (⇓ c)
+  pub mod Nonempty where
+  unfoldable pub from mathlib.Data.DFinsupp.Defs.DFinsupp use map_range, zip_with
   unfolding WithTop
-  lt_trichotomy_rec-cast-min-eq-cast {h} = h
-
+--
+--
+--
+--
+--   `DFinsupp.support (f - g)`.
+--   case in which `N a` is an additive group for all `a`, `DFinsupp.ne_locus f g` coincides with
+-- # Locus of unequal values of finitely supported dependent functions
+-- ## Main definition
+-- * `DFinsupp.ne_locus f g : Finset α`, the finite subset of `α` where `f` and `g` differ. In the
+-- `f g : Π₀ N` be finitely supported dependent functions.
+-- Authors: Damiano Testa, Junyan Xu
+-- Copyright (c) 2022 Junyan Xu. All rights reserved.
+-- Let `N : α → Type ℓ` be a type family, assume that `N a` has a `𝟘` for all `a : α` and let
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- ── rulesets
+from mathlib.Algebra.Group.Basic use neg-Injective
+from mathlib.Algebra.Group.Defs use AddGroup, AddGroup-to_subtraction_monoid, add-neg_cancel
+from mathlib.Algebra.Group.DivInvMonoid use
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Semigroup use
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Data.DFinsupp.Defs use
+from mathlib.Data.Finset.Defs use Finset-has_subset_sign
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
+from mathlib.Instances.Parts.Algebra use add_groups, encodings, orders
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+mod Finset where
+mod Ne where
+pub mod DFinsupp where
+pub mod DFinsupp where
 pub ruleset simps = (DFinsupp.mem-ne_locus, DFinsupp.ne_locus-add_right,
-    DFinsupp.ne_locus-zero_right, DFinsupp.ne_locus-zero_left, DFinsupp.ne_locus-neg-neg,
-    DFinsupp.coe-ne_locus, DFinsupp.ne_locus-sub_right, DFinsupp.ne_locus-add_left,
-    DFinsupp.ne_locus-sub_left, DFinsupp.ne_locus-eq-empty, DFinsupp.Nonempty-ne_locus_iff,
-    DFinsupp.ne_locus_self_add_right, DFinsupp.ne_locus_self_sub_right,
-    DFinsupp.ne_locus_self_add_left, DFinsupp.ne_locus_self_sub_left)
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Set.Defs.Set
+use std.Logic.Iff
+use std.Logic.Or

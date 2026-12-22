@@ -1,82 +1,82 @@
+
+
+
+
+    → AreBelow targets (length g.records)
+    → EndBelow g.plans.all (length edges)
+    → IsGraph (record g { bought = bought })
+    → IsGraph (record g { edges = edges })
+    → IsGraph (record g { targets = targets })
+    → IsGraph g
+    → IsGraph g
+    → IsGraph g
+    → JoinBelow edges (length g.records)
+    → LeadToOwn g.links edges
+    → length bought ≡ length g.records
+    → length targets ≡ length g.records
+  buying = it.buying;
+  buying = it.buying;
+  buying = it.buying;
+  has_bought = count;
+  has_bought = it.has_bought;
+  has_bought = it.has_bought;
+  has_links = it.has_links;
+  has_links = it.has_links;
+  has_links = it.has_links;
+  has_names = it.has_names;
+  has_names = it.has_names;
+  has_names = it.has_names;
+  has_owners = it.has_owners;
+  has_owners = it.has_owners;
+  has_owners = it.has_owners;
+  has_targets = count;
+  has_targets = it.has_targets;
+  has_targets = it.has_targets;
+  joined = it.joined;
+  joined = it.joined;
+  joined = joined;
+  linked = it.linked;
+  linked = it.linked;
+  linked = linked;
+  opened = it.opened;
+  opened = it.opened;
+  opened = it.opened;
+  planned = it.planned;
+  planned = it.planned;
+  planned = it.planned;
+  queued = it.queued;
+  queued = it.queued;
+  queued = it.queued;
+  spanned = it.spanned;
+  spanned = it.spanned;
+  spanned = spanned;
+  surveyed = it.surveyed;
+  surveyed = it.surveyed;
+  surveyed = it.surveyed;
+  targeted = below;
+  targeted = it.targeted;
+  targeted = it.targeted;
+  visited = it.visited;
+  visited = it.visited;
+  visited = it.visited;
+-- A graph's invariant, once one of its tables has changed.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A graph's invariant, once one of its tables has changed.
-from RattleGenerated.Prelude use ThisTarget
-mod Graphs {𝓁} ⦃this_target : ThisTarget⦄ where
+from native.List use length
 from Prim.Native.Nat use ℕ
 from Rattle.specializer.contracts {𝓁} use graph-Graph-invariant-as-written as IsGraph
 from Rattle.specializer.specs.Internal.Ids use AreBelow, EndBelow, JoinBelow, LeadToOwn
 from Rattle.specializer.specs.Types.Graph use Graph
-from native.List use length
+from RattleGenerated.Prelude use ThisTarget
 from std.List use List
 from std.Path use ◌≡◌
-
+mod Graphs {𝓁} ⦃this_target : ThisTarget⦄ where
 pub with_bought : (g : Graph) (bought : List ℕ)
-    → IsGraph g
-    → length bought ≡ length g.records
-    → IsGraph (record g { bought = bought })
-with_bought _ _ it count = record {
-  planned = it.planned;
-  has_targets = it.has_targets;
-  targeted = it.targeted;
-  joined = it.joined;
-  visited = it.visited;
-  queued = it.queued;
-  opened = it.opened;
-  buying = it.buying;
-  has_bought = count;
-  spanned = it.spanned;
-  has_names = it.has_names;
-  has_owners = it.has_owners;
-  has_links = it.has_links;
-  linked = it.linked;
-  surveyed = it.surveyed;
-}
-
-pub with_targets : (g : Graph) (targets : List ℕ)
-    → IsGraph g
-    → length targets ≡ length g.records
-    → AreBelow targets (length g.records)
-    → IsGraph (record g { targets = targets })
-with_targets _ _ it count below = record {
-  planned = it.planned;
-  has_targets = count;
-  targeted = below;
-  joined = it.joined;
-  visited = it.visited;
-  queued = it.queued;
-  opened = it.opened;
-  buying = it.buying;
-  has_bought = it.has_bought;
-  spanned = it.spanned;
-  has_names = it.has_names;
-  has_owners = it.has_owners;
-  has_links = it.has_links;
-  linked = it.linked;
-  surveyed = it.surveyed;
-}
-
 pub with_edges : (g : Graph) (edges : List _)
-    → IsGraph g
-    → JoinBelow edges (length g.records)
-    → EndBelow g.plans.all (length edges)
-    → LeadToOwn g.links edges
-    → IsGraph (record g { edges = edges })
+pub with_targets : (g : Graph) (targets : List ℕ)
+with_bought _ _ it count = record {
 with_edges _ _ it joined spanned linked = record {
-  planned = it.planned;
-  has_targets = it.has_targets;
-  targeted = it.targeted;
-  joined = joined;
-  visited = it.visited;
-  queued = it.queued;
-  opened = it.opened;
-  buying = it.buying;
-  has_bought = it.has_bought;
-  spanned = spanned;
-  has_names = it.has_names;
-  has_owners = it.has_owners;
-  has_links = it.has_links;
-  linked = linked;
-  surveyed = it.surveyed;
+with_targets _ _ it count below = record {
+}
+}
 }

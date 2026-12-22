@@ -1,16 +1,7 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use
+
     Allowance, allocations, fallible_allocations, no_more, unrestricted
-from std.List use List, [], ◌∷◌
-
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", allocations),
   ("advice::Earlier::impl-Drop::drop", no_more),
   ("checks::estimate::Depth::impl-Clone::clone", no_more),
@@ -48,20 +39,19 @@ allowances = [
   ("heuristics::turns::Turn::impl-Clone::clone", no_more),
   ("heuristics::turns::Turns::impl-Drop::drop", fallible_allocations),
   ("numbering::Numbering::impl-Drop::drop", fallible_allocations),
-  ("passes::control::Control::impl-Drop::drop", fallible_allocations),
-  ("passes::control::Writing::impl-Drop::drop", no_more),
   ("passes::control::arms::Arms::impl-Drop::drop", fallible_allocations),
   ("passes::control::arms::Open::impl-Clone::clone", no_more),
   ("passes::control::blocks::Block::impl-Clone::clone", no_more),
   ("passes::control::blocks::Blocks::impl-Drop::drop", fallible_allocations),
+  ("passes::control::Control::impl-Drop::drop", fallible_allocations),
   ("passes::control::cursor::Cursor::impl-Drop::drop", no_more),
   ("passes::control::kind::Kind::impl-Clone::clone", no_more),
   ("passes::control::lent::Loan::impl-Clone::clone", no_more),
   ("passes::control::lent::Survey::impl-Drop::drop", fallible_allocations),
   ("passes::control::points", no_more),
-  ("passes::control::points::Points::impl-Drop::drop", fallible_allocations),
   ("passes::control::points::impl-Points-b", allocations),
   ("passes::control::points::is_assignment", allocations),
+  ("passes::control::points::Points::impl-Drop::drop", fallible_allocations),
   ("passes::control::shapes::Arms::impl-Drop::drop", no_more),
   ("passes::control::shapes::Candidate::impl-Clone::clone", no_more),
   ("passes::control::shapes::Frame::impl-Drop::drop", fallible_allocations),
@@ -76,6 +66,7 @@ allowances = [
   ("passes::control::tasks", no_more),
   ("passes::control::tasks::Frame::impl-Drop::drop", fallible_allocations),
   ("passes::control::tasks::Split::impl-Drop::drop", fallible_allocations),
+  ("passes::control::Writing::impl-Drop::drop", no_more),
   ("passes::devirtualize::Part::impl-Clone::clone", no_more),
   ("passes::devirtualize::Pointer::impl-Clone::clone", no_more),
   ("passes::devirtualize::Redirector::impl-Drop::drop", fallible_allocations),
@@ -109,9 +100,6 @@ allowances = [
   ("passes::promote::types::Fields::impl-Clone::clone", no_more),
   ("passes::promote::types::Search::impl-Clone::clone", no_more),
   ("passes::promote::views::Usage::impl-Clone::clone", no_more),
-  ("passes::propagate::Join::impl-Drop::drop", fallible_allocations),
-  ("passes::propagate::Spare::impl-Clone::clone", no_more),
-  ("passes::propagate::Targets::impl-Drop::drop", fallible_allocations),
   ("passes::propagate::bodies::Arms::impl-Drop::drop", fallible_allocations),
   ("passes::propagate::bodies::Closing::impl-Drop::drop", fallible_allocations),
   ("passes::propagate::bodies::Outside::impl-Drop::drop", fallible_allocations),
@@ -121,10 +109,13 @@ allowances = [
   ("passes::propagate::facts::Facts::impl-Drop::drop", fallible_allocations),
   ("passes::propagate::facts::PlaceBuf::impl-Drop::drop", fallible_allocations),
   ("passes::propagate::guesses::Value::impl-Clone::clone", no_more),
+  ("passes::propagate::Join::impl-Drop::drop", fallible_allocations),
   ("passes::propagate::lending::Usage::impl-Clone::clone", no_more),
   ("passes::propagate::rebuilding::Readers::impl-Drop::drop", fallible_allocations),
   ("passes::propagate::rvalues::Knowledge::impl-Drop::drop", fallible_allocations),
   ("passes::propagate::rvalues::Scratch::impl-Drop::drop", fallible_allocations),
+  ("passes::propagate::Spare::impl-Clone::clone", no_more),
+  ("passes::propagate::Targets::impl-Drop::drop", fallible_allocations),
   ("passes::propagate::turns::Around::impl-Clone::clone", no_more),
   ("passes::propagate::turns::End::impl-Clone::clone", no_more),
   ("passes::propagate::turns::Mark::impl-Clone::clone", no_more),
@@ -132,7 +123,6 @@ allowances = [
   ("passes::separate::OldLocals::impl-Clone::clone", no_more),
   ("passes::separate::Separator::impl-Drop::drop", fallible_allocations),
   ("passes::specialize::Specialized::impl-Drop::drop", fallible_allocations),
-  ("passes::split::Splitter::impl-Drop::drop", fallible_allocations),
   ("passes::split::groups::Group::impl-Clone::clone", no_more),
   ("passes::split::groups::Groups::impl-Drop::drop", fallible_allocations),
   ("passes::split::groups::Use::impl-Clone::clone", no_more),
@@ -146,6 +136,7 @@ allowances = [
   ("passes::split::plan::Opening::impl-Clone::clone", no_more),
   ("passes::split::plan::Plan::impl-Drop::drop", fallible_allocations),
   ("passes::split::plan::Shape::impl-Drop::drop", fallible_allocations),
+  ("passes::split::Splitter::impl-Drop::drop", fallible_allocations),
   ("passes::split::wholes::Wholes::impl-Drop::drop", fallible_allocations),
   ("passes::sweep::contents::Contents::impl-Clone::clone", no_more),
   ("passes::sweep::contents::Inventory::impl-Drop::drop", fallible_allocations),
@@ -208,4 +199,13 @@ allowances = [
   ("worker::Optimized::impl-Drop::drop", fallible_allocations),
   ("worker::Pass::impl-Clone::clone", no_more),
   ("writer::Writer::impl-Drop::drop", fallible_allocations),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

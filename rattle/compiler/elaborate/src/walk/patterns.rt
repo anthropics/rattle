@@ -1,636 +1,636 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            Task::Compare(span, place, below, target)
+                            Task::Compare(span, place, below, target),
+                            Task::Compare(span, place, BinaryOp::Ge, target)
+                            Task::Compare(span, place, BinaryOp::Ge, target),
+                            Task::Operand(to),
+                        ]);
+                        ]);
+                        ]);
+                        Task::Bind(inner, place),
+                        Task::BindFields(span, whole, variant, later, is_open),
+                        Task::BindOrConsume(inner, field, is_used_up),
+                        Task::BindVariable(span, variable, mode, place),
+                        then!(self, todo, after self.operand(todo, from), [
+                        then!(self, todo, after self.operand(todo, from), [
+                        then!(self, todo, after self.operand(todo, to), [
+                        walk.push(first);
+                    && self.need_of(pattern) == Need::Move
+                    && self.owns(place)
+                    (None, None) => {}
+                    (None, Some(to)) => {
+                    (Some(from), None) => {
+                    (Some(from), Some(to)) => {
+                    [
+                    [
+                    ]
+                    ]
+                    BinaryOp::Le
+                    BinaryOp::Lt
+                    if let Some(&(_, first)) = self.tree.subpatterns(alternatives).first() {
+                    Need::Move
+                    Need::Read
+                    self,
+                    self,
+                    self.unpack(pattern, place, variant, fields);
+                    Task::Compare(span, place, BinaryOp::Eq, target)
+                    Task::TestFields(span, place, variant, self.tree.subpatterns(fields), target)
+                    Task::TestFields(span, whole, variant, later, target)
+                    todo,
+                    todo,
+                    walk.enter(fields)
+                    }
+                    }
+                    }
+                    }
+                );
+                );
+                ]);
+                ]);
+                ]);
+                _ => {}
+                crate::exhaustive::check_range(&mut self.cx, self.tree, pattern);
+                if !is_built_in(self.cx.types.head(self.tree.ty(constant))) => {
+                if self.cx.is_dropped_whole(self.ty_of(place))
+                let below = if is_inclusive {
+                let place = self.variable(variable);
+                let pointee = self.step(place, Step::Deref, self.tree.pattern_ty(inner));
+                let pointee = self.step(place, Step::Deref, self.tree.pattern_ty(inner));
+                match (low, high) {
+                None => if self.cx.is_copy(self.tree.variable(variable).ty()) {
+                Op::Ascribe(place, variance, ty),
+                PatternKind::Binding(_, _, Some(inner)) => walk.enter_binding(part, inner),
+                PatternKind::Binding(variable, mode, None) => found.push((variable, mode)),
+                PatternKind::Construct(_, fields) | PatternKind::Slice(fields, ..) => {
+                PatternKind::Deref(inner) => walk.push(inner),
+                PatternKind::Or(alternatives) => {
+                PatternKind::Or(alternatives) if in_every_alternative => walk.enter(alternatives),
+                return then!(
+                return then!(self, todo, after self.test_only(todo, inner, field, target), [
+                return true;
+                self.abort(it.span);
+                self.bind_array(todo, pattern, elements, place)
+                self.bind_fields(todo, span, place, variant, fields);
+                self.bind_slice(todo, pattern, parts, rest, place)
+                self.compare_by_impl(todo, span, place, constant, target)
+                self.first_of(todo, span, alternatives, place, None, true)
+                self.first_of(todo, span, alternatives, place, target, false)
+                self.open.named.push(place);
+                self.push(span, Op::Ascribe(place, types::Variance::Invariant, ty));
+                self.test_slice(todo, pattern, parts, rest, place, target)
+                self.tree.pattern_span(pattern),
+                Some(access) => need_for(access),
+                Task::Alternatives(it, later),
+                Task::Alternatives(it, self.tree.subpatterns(alternatives)),
+                Task::Close(it.span),
+                Task::Close(span),
+                Task::Exit(it.span, it.matched),
+                then!(
+                then!(self, todo, [Task::Bind(inner, pointee)]);
+                then!(self, todo, [Task::Bind(only, place)]);
+                then!(self, todo, [Task::Test(inner, place, target)]),
+                then!(self, todo, [Task::Test(inner, pointee, target)]);
+                then!(self, todo, [Task::Test(only, place, target)]);
+                then!(self, todo, after self.operand(todo, constant), [
+                then!(self, todo, after self.test_variant(todo, span, place, variant, mismatch), [
+                {
+                }
+                }
+                }
+                }
+                } else {
+                } else {
+                },
+                };
+            );
+            // Such an element has already matched, and binding it needs no comparison.
+            [
+            [
+            ]
+            ]
+            _ => {}
+            _ if target.is_none() && self.is_in_taken_element(place) => {}
+            aborts: binds && self.checks_at_run_time(),
+            binds,
+            if !self.takes_any_value(inner) {
+            if annotated.index() == variable.index() {
+            if is_used_up || !self.takes_any_value(inner) {
+            if it.aborts {
+            if mode.is_some() {
+            IsReady self.now
+            IsReady self.old × HasRun self.old.tree.now Column.subpatterns alternatives
+            it.otherwise
+            let ((index, inner), later) = (left[position], &left[position + 1..]);
+            let ((index, inner), later) = (left[position], &left[position + 1..]);
+            let field = self.part(span, whole, variant, index, inner);
+            let field = self.part(span, whole, variant, index, inner);
+            let is_used_up = is_open && self.is_field_used_up(inner, field);
+            match kind {
+            matched: self.open.draft.open(span, Name::None, Op::Block),
+            most = most.max(match mode {
+            None => Name::None,
+            None => Rvalue::Value(self.consume(span, place)),
+            Op::Ascribe(whole, types::Variance::Invariant, written),
+            otherwise,
+            PatternKind::Between(low, high, is_inclusive) => {
+            PatternKind::Binding(_, _, Some(inner)) =>
+            PatternKind::Binding(variable, mode, Some(inner)) => {
+            PatternKind::Construct(_, elements) if self.is_array_pattern(pattern) => {
+            PatternKind::Construct(variant, fields) => {
+            PatternKind::Construct(variant, fields) => {
+            PatternKind::Deref(inner) => {
+            PatternKind::Deref(inner) => {
+            PatternKind::Equal(constant)
+            PatternKind::Equal(constant) => {
+            PatternKind::Or(all) if let Some(only) = self.chosen_for(all) => {
+            PatternKind::Or(all) if let Some(only) = self.chosen_for(all) => {
+            PatternKind::Or(alternatives) => {
+            PatternKind::Or(alternatives) if !self.bindings(pattern).is_empty() => {
+            PatternKind::Slice(parts, rest, _) => {
+            PatternKind::Slice(parts, rest, _) => {
+            PatternKind::Wild | PatternKind::Binding(_, _, None) => {}
+            place,
+            position,
+            return self.bind(todo, pattern, place);
+            return self.bind_whole(pattern, place);
+            return self.field(whole, variant, index, ty);
+            return true;
+            return;
+            return;
+            Rvalue::Value(Value::Constant(self.cx.types.index(), index)),
+            self,
+            self,
+            self.ascribe_variable(span, variable);
+            self.bind_whole(inner, field);
+            self.open.draft.mark(place, Use::Pinned);
+            self.open.draft.mark(place, Use::Switched);
+            self.open.unpacked.pop();
+            self.push(
+            self.unpack(pattern, place, variant, fields);
+            self.unpack_any_but(span, place, &[wanted as u64]);
+            Some(&(variable, _)) => Name::Written(self.tree.variable(variable).name()),
+            Some(access) => self.borrow_as(span, access, place, self.local_for(variable).1),
+            Some(next)
+            span,
+            span,
+            span,
+            target,
+            todo,
+            todo,
+            todo.push(self, Task::Bind(pattern, it.place));
+            unpacks: false,
+            whole = self.move_aside(pattern, place);
+            || self.open.unpacked.contains(&whole);
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            });
+            × All (λ it. HasVariable self.now it.0) found.old
+            × HasPattern self.now pattern
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &self,
+        );
+        );
+        );
+        );
+        // A closure captures it whole, as it would if there were more variants.
+        alternatives: Run,
+        binds: bool,
+        ensures has { Has self.new result }
+        ensures has { Has self.new result }
+        ensures keeps { Keeps self.old self.new }
+        ensures keeps { Keeps self.old self.new }
+        ensures typed { All (λ it. HasVariable self.now it.0) found.new }
+        ensures typed { All (λ it. HasVariable self.now it.0) result }
+        ensures typed { All (λ it. HasVariable self.now it.0) result }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Keeps self.old self.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        ensures { Settles self.old self.new todo.new }
+        false
+        false
+        fields: Run,
+        for &(_, mode) in self.all_bindings(pattern).as_slice() {
+        for &(annotated, ty) in self.tree.annotations() {
+        for &(variable, _) in found.as_slice() {
+        for &(variable, mode) in self.all_bindings(pattern).as_slice() {
+        for position in 0..left.len() {
+        for position in 0..left.len() {
+        found
+        found
+        found: &mut SmallVec<(Variable, Option<Access>)>,
+        if !self.look_at_variant(place) {
+        if it.binds {
+        if let Some((variance, ty)) = self.tree.written_type(pattern) {
+        if mismatch.unpacks {
+        if self.cx.is_dropped_whole(ty) {
+        if self.cx.is_non_exhaustive(self.ty_of(place)) {
+        if self.cx.types.head(self.ty_of(whole)) != Head::Array {
+        if self.cx.variant_count(self.ty_of(place)) != 1 {
+        if self.open.unpacked.last() == Some(&whole) {
+        if self.takes_any_value(pattern) {
+        if self.tree.variable(variable).is_pinned() {
+        in_every_alternative: bool,
+        index: u32,
+        is_open: bool,
+        it: FirstOf,
+        left: &'a [(u32, Pattern)],
+        left: &'a [(u32, Pattern)],
+        left: &'a [(u32, Pattern)],
+        let (ty, span) = (self.ty_of(place), self.tree.pattern_span(pattern));
+        let all = self.tree.subpatterns(fields);
+        let is_open = !self.cx.is_dropped_whole(self.ty_of(whole))
+        let it = FirstOf {
+        let length = self.cx.matched_length(self.ty_of(whole));
+        let mismatch = Mismatch {
+        let mut found = SmallVec::new();
+        let mut found = SmallVec::new();
+        let mut found = SmallVec::new();
+        let mut most = Need::Read;
+        let mut walk = Patterns::new(self.tree, pattern);
+        let mut whole = place;
+        let next = self.open.draft.open(it.span, Name::None, Op::Block);
+        let PatternKind::Construct(variant, fields) = self.tree.pattern_kind(pattern) else {
+        let position = self.temporary(span, self.cx.types.index());
+        let rvalue = match mode {
+        let Some((&(_, pattern), later)) = left.split_first() else {
+        let span = self.tree.pattern_span(pattern);
+        let span = self.tree.pattern_span(pattern);
+        let span = self.tree.pattern_span(pattern);
+        let target = if later.is_empty() && !it.aborts {
+        let target = mismatch.target;
+        let target = self.variable(variable);
+        let ty = self.tree.pattern_ty(pattern);
+        let whole = self.temporary(span, self.tree.pattern_ty(pattern));
+        match self.bindings(pattern).as_slice().first() {
+        match self.tree.pattern_kind(pattern) {
+        match self.tree.pattern_kind(pattern) {
+        mismatch: Mismatch,
+        mismatch: Mismatch,
+        mode: Option<Access>,
+        most
+        otherwise: Option<Depth>,
+        pattern: Pattern,
+        pattern: Pattern,
+        pattern: Pattern,
+        pattern: Pattern,
+        place: Place,
+        place: Place,
+        place: Place,
+        place: Place,
+        place: Place,
+        requires exits { CanExit self.old it.otherwise × (it.matched < depth_of self.old) }
+        requires known {
+        requires known {
+        requires known { IsReady self.now × HasPattern self.now pattern }
+        requires known { IsReady self.now × HasPattern self.now pattern }
+        requires known { IsReady self.now × HasPattern self.now pattern }
+        requires known { IsReady self.now × HasPattern self.now pattern }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old }
+        requires known { IsReady self.old × All (HasSubpattern self.old) left.now }
+        requires known { IsReady self.old × All (HasSubpattern self.old) left.now }
+        requires known { IsReady self.old × All (HasSubpattern self.old) left.now }
+        requires known { IsReady self.old × HasPattern self.old pattern }
+        requires known { IsReady self.old × HasPattern self.old pattern }
+        requires known { IsReady self.old × HasPattern self.old pattern }
+        requires known { IsReady self.old × HasPattern self.old pattern }
+        requires known { IsReady self.old × HasPattern self.old pattern }
+        requires known { IsReady self.old × HasPattern self.old pattern }
+        requires known { IsReady self.old × HasPattern self.old pattern }
+        requires known { IsReady self.old × HasPattern self.old pattern × HasTy self.old written }
+        requires known { IsReady self.old × HasRun self.old.tree.now Column.subpatterns fields }
+        requires known { IsReady self.old × HasTy self.old ty }
+        requires known { IsReady self.old × HasVariable self.old variable }
+        requires known { IsReady self.old × HasVariable self.old variable }
+        requires known { IsReady self.old × HasVariable self.old variable }
+        requires mismatch { CanExit self.old mismatch.target }
+        requires mismatch { CanExit self.old mismatch.target }
+        requires otherwise { CanExit self.old otherwise }
+        requires place { Has self.old it.place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires place { Has self.old place }
+        requires target { CanExit self.old target }
+        requires target { CanExit self.old target }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { IsSettled self.old todo.old }
+        requires todo { IsSettled self.old todo.old }
+        requires whole { Has self.old whole }
+        requires whole { Has self.old whole }
+        requires whole { Has self.old whole }
+        requires whole { Has self.old whole }
+        requires whole { Has self.old whole }
+        self.abort_unless_provable(span, place, mismatch.target);
+        self.ascribe(pattern, place);
+        self.ascribe(pattern, place);
+        self.ascribe_variable(span, variable);
+        self.assign(
+        self.assign(span, target, rvalue);
+        self.bind_each_field(todo, span, whole, variant, all, is_open);
+        self.bind_fields(todo, span, whole, variant, fields);
+        self.collect_bindings(pattern, false, &mut found);
+        self.collect_bindings(pattern, false, &mut found);
+        self.collect_bindings(pattern, true, &mut found);
+        self.element(span, whole, element_index(index, length), ty)
+        self.new_step(whole, Step::Element(position), ty)
+        self.open.draft.arm(span, &[wanted as u64]);
+        self.open.draft.open(span, Name::None, Op::Switch(place));
+        self.open.draft.otherwise(span);
+        self.open.draft.set_variable(variable, place);
+        self.pending(position);
+        self.push(
+        self.test(todo, pattern, place, mismatch);
+        self.test_only(todo, pattern, it.place, target);
+        span: Span,
+        span: Span,
+        span: Span,
+        span: Span,
+        span: Span,
+        span: Span,
+        span: Span,
+        target: Option<Depth>,
+        target: Option<Depth>,
+        then!(
+        then!(
+        then!(self, todo, after self.fail(todo, span, mismatch.target), [Task::Close(span)]);
+        todo: &mut Tasks<'a>,
+        todo: &mut Tasks<'a>,
+        todo: &mut Tasks<'a>,
+        todo: &mut Tasks<'a>,
+        todo: &mut Tasks<'a>,
+        todo: &mut Tasks<'a>,
+        todo: &mut Tasks<'a>,
+        todo: &mut Tasks<'a>,
+        variable: Variable,
+        variant: u32,
+        variant: u32,
+        variant: u32,
+        variant: u32,
+        wanted: u32,
+        while let Some((part, kind)) = walk.next() {
+        whole: Place,
+        whole: Place,
+        whole: Place,
+        whole: Place,
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if self.need_of(pattern) != Need::Move {
+        } else {
+        };
+        };
+        };
+        };
+        };
+        };
+    )
+    )
+    )
+    )
+    )
+    )
+    )
+    )
+    )
+    )
+    ) -> Place
+    // A pattern's variables
+    /// A test that takes nothing apart.
+    /// A variable is here once for each alternative, since they may bind it in different ways.
+    /// For a `let` with a type and no value.
+    /// Goes on after the first alternative that matches.
+    /// Like `bind`, but the value is used up even if no binding moves a field.
+    /// Says whether that takes a switch.
+    /// The block that a match exits.
+    /// The field or the array element that a subpattern is about.
+    /// The pattern has been tested, and its variables declared.
+    /// Whether it aborts if none matches, where an earlier test rules that out.
+    /// Whether to take the value apart first, since it is linear and nothing else will.
+    /// With none, it must match.
+    aborts: bool,
+    binds: bool,
+    CanExit, Has, HasPattern, HasSubpattern, HasTy, HasVariable, IsReady, Keeps, depth_of
+    fn ascribe_variable(&mut self, span: Span, variable: Variable)
+    fn collect_bindings(
+    fn first_of(
+    matched: Depth,
+    matches!(head, Head::Scalar(scalar) if scalar != Scalar::Unit)
+    otherwise: Option<Depth>,
+    place: Place,
+    pub(crate) fn all_bindings(&self, pattern: Pattern) -> SmallVec<(Variable, Option<Access>)>
+    pub(crate) fn ascribe(&mut self, pattern: Pattern, place: Place)
+    pub(crate) fn ascribe_unbound(&mut self, pattern: Pattern, written: Ty)
+    pub(crate) fn bind(&mut self, todo: &mut Tasks<'a>, pattern: Pattern, place: Place)
+    pub(crate) fn bind_and_consume(&mut self, todo: &mut Tasks<'a>, pattern: Pattern, place: Place)
+    pub(crate) fn bind_each_field(
+    pub(crate) fn bind_fields(
+    pub(crate) fn bind_variable(
+    pub(crate) fn bindings(&self, pattern: Pattern) -> SmallVec<(Variable, Option<Access>)>
+    pub(crate) fn element(&mut self, span: Span, whole: Place, index: u64, ty: Ty) -> Place
+    pub(crate) fn first_binding(&self, pattern: Pattern) -> Name
+    pub(crate) fn has_borrowing_binding(&self, pattern: Pattern) -> bool
+    pub(crate) fn look_at_variant(&mut self, place: Place) -> bool
+    pub(crate) fn need_of(&mut self, pattern: Pattern) -> Need
+    pub(crate) fn part(
+    pub(crate) fn set_variable(&mut self, variable: Variable, place: Place)
+    pub(crate) fn test(
+    pub(crate) fn test_fields(
+    pub(crate) fn test_only(
+    pub(crate) fn test_variant(
+    pub(crate) fn try_alternatives(
+    pub(crate) target: Option<Depth>,
+    pub(crate) unpacks: bool,
+    span: Span,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.elaborate.specs.Internal.Walking use
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A pattern is tested first, which only reads, and bound afterwards.
-
-mod constants;
-mod unpacking;
-
-ghost { from Rattle.elaborate.specs.Internal.Scheduling use IsSettled, Settles };
+/// A `|` whose alternatives are tried in turn.
+/// What to do when a pattern doesn't match.
+/// Whether `==` needs no impl for such a type.
+fn is_built_in(head: Head) -> bool {
 ghost {
-  from Rattle.elaborate.specs.Internal.Walking use
-    CanExit, Has, HasPattern, HasSubpattern, HasTy, HasVariable, IsReady, Keeps, depth_of
-};
+ghost { from Rattle.elaborate.specs.Internal.Scheduling use IsSettled, Settles };
 ghost { from Rattle.typeck.specs.Ids use Column, HasRun };
 ghost { from RattleLemmas.Quantifiers use All };
-
+impl<'a> Walk<'a> {
+mod constants;
+mod unpacking;
+pub(crate) struct FirstOf {
+pub(crate) struct Mismatch {
+use base::{SmallVec, Span};
+use body::BinaryOp;
 use crate::draft::Depth;
 use crate::op::{Name, Op, Rvalue, Value};
 use crate::place::{Place, Step, Use};
 use crate::subtrees::Patterns;
-use crate::walk::Walk;
 use crate::walk::places::{Need, need_for};
 use crate::walk::task::Task;
 use crate::walk::tasks::{Tasks, then};
-use base::{SmallVec, Span};
-use body::BinaryOp;
+use crate::walk::Walk;
 use typeck::{Pattern, PatternKind, Run, Variable, element_index};
 use types::{Access, Head, Scalar, Ty};
-
-/// What to do when a pattern doesn't match.
-#[derive(Clone, Copy)]
-pub(crate) struct Mismatch {
-    /// With none, it must match.
-    pub(crate) target: Option<Depth>,
-    /// Whether to take the value apart first, since it is linear and nothing else will.
-    pub(crate) unpacks: bool,
 }
-
-/// A `|` whose alternatives are tried in turn.
-#[derive(Clone, Copy)]
-pub(crate) struct FirstOf {
-    span: Span,
-    place: Place,
-    otherwise: Option<Depth>,
-    binds: bool,
-    /// Whether it aborts if none matches, where an earlier test rules that out.
-    aborts: bool,
-    /// The block that a match exits.
-    matched: Depth,
 }
-
-impl<'a> Walk<'a> {
-    pub(crate) fn test(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        pattern: Pattern,
-        place: Place,
-        mismatch: Mismatch,
-    )
-        requires place { Has self.old place }
-        requires mismatch { CanExit self.old mismatch.target }
-        requires known { IsReady self.old × HasPattern self.old pattern }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let span = self.tree.pattern_span(pattern);
-        let target = mismatch.target;
-        match self.tree.pattern_kind(pattern) {
-            PatternKind::Wild | PatternKind::Binding(_, _, None) => {}
-            PatternKind::Binding(_, _, Some(inner)) =>
-                then!(self, todo, [Task::Test(inner, place, target)]),
-            PatternKind::Deref(inner) => {
-                let pointee = self.step(place, Step::Deref, self.tree.pattern_ty(inner));
-                then!(self, todo, [Task::Test(inner, pointee, target)]);
-            }
-            PatternKind::Construct(variant, fields) => {
-                then!(self, todo, after self.test_variant(todo, span, place, variant, mismatch), [
-                    Task::TestFields(span, place, variant, self.tree.subpatterns(fields), target)
-                ]);
-            }
-            PatternKind::Slice(parts, rest, _) => {
-                self.test_slice(todo, pattern, parts, rest, place, target)
-            }
-            PatternKind::Or(all) if let Some(only) = self.chosen_for(all) => {
-                then!(self, todo, [Task::Test(only, place, target)]);
-            }
-            // Such an element has already matched, and binding it needs no comparison.
-            _ if target.is_none() && self.is_in_taken_element(place) => {}
-            PatternKind::Equal(constant)
-                if !is_built_in(self.cx.types.head(self.tree.ty(constant))) => {
-                self.compare_by_impl(todo, span, place, constant, target)
-            }
-            PatternKind::Equal(constant) => {
-                then!(self, todo, after self.operand(todo, constant), [
-                    Task::Compare(span, place, BinaryOp::Eq, target)
-                ]);
-            }
-            PatternKind::Between(low, high, is_inclusive) => {
-                crate::exhaustive::check_range(&mut self.cx, self.tree, pattern);
-                let below = if is_inclusive {
-                    BinaryOp::Le
-                } else {
-                    BinaryOp::Lt
-                };
-                match (low, high) {
-                    (Some(from), Some(to)) => {
-                        then!(self, todo, after self.operand(todo, from), [
-                            Task::Compare(span, place, BinaryOp::Ge, target),
-                            Task::Operand(to),
-                            Task::Compare(span, place, below, target),
-                        ]);
-                    }
-                    (Some(from), None) => {
-                        then!(self, todo, after self.operand(todo, from), [
-                            Task::Compare(span, place, BinaryOp::Ge, target)
-                        ]);
-                    }
-                    (None, Some(to)) => {
-                        then!(self, todo, after self.operand(todo, to), [
-                            Task::Compare(span, place, below, target)
-                        ]);
-                    }
-                    (None, None) => {}
-                }
-            }
-            PatternKind::Or(alternatives) => {
-                self.first_of(todo, span, alternatives, place, target, false)
-            }
-        }
-    }
-
-    /// A test that takes nothing apart.
-    pub(crate) fn test_only(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        pattern: Pattern,
-        place: Place,
-        target: Option<Depth>,
-    )
-        requires place { Has self.old place }
-        requires target { CanExit self.old target }
-        requires known { IsReady self.old × HasPattern self.old pattern }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let mismatch = Mismatch {
-            target,
-            unpacks: false,
-        };
-        self.test(todo, pattern, place, mismatch);
-    }
-
-    pub(crate) fn test_fields(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        span: Span,
-        whole: Place,
-        variant: u32,
-        left: &'a [(u32, Pattern)],
-        target: Option<Depth>,
-    )
-        requires whole { Has self.old whole }
-        requires target { CanExit self.old target }
-        requires known { IsReady self.old × All (HasSubpattern self.old) left.now }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        for position in 0..left.len() {
-            let ((index, inner), later) = (left[position], &left[position + 1..]);
-            let field = self.part(span, whole, variant, index, inner);
-            if !self.takes_any_value(inner) {
-                return then!(self, todo, after self.test_only(todo, inner, field, target), [
-                    Task::TestFields(span, whole, variant, later, target)
-                ]);
-            }
-        }
-    }
-
-    /// The pattern has been tested, and its variables declared.
-    pub(crate) fn bind(&mut self, todo: &mut Tasks<'a>, pattern: Pattern, place: Place)
-        requires place { Has self.old place }
-        requires known { IsReady self.old × HasPattern self.old pattern }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        if self.takes_any_value(pattern) {
-            return self.bind_whole(pattern, place);
-        }
-        let span = self.tree.pattern_span(pattern);
-        self.ascribe(pattern, place);
-        match self.tree.pattern_kind(pattern) {
-            PatternKind::Binding(variable, mode, Some(inner)) => {
-                self.open.named.push(place);
-                then!(
-                    self,
-                    todo,
-                    [
-                        Task::Bind(inner, place),
-                        Task::BindVariable(span, variable, mode, place),
-                    ]
-                );
-            }
-            PatternKind::Deref(inner) => {
-                let pointee = self.step(place, Step::Deref, self.tree.pattern_ty(inner));
-                then!(self, todo, [Task::Bind(inner, pointee)]);
-            }
-            PatternKind::Construct(_, elements) if self.is_array_pattern(pattern) => {
-                self.bind_array(todo, pattern, elements, place)
-            }
-            PatternKind::Construct(variant, fields) => {
-                if self.cx.is_dropped_whole(self.ty_of(place))
-                    && self.need_of(pattern) == Need::Move
-                    && self.owns(place)
-                {
-                    self.unpack(pattern, place, variant, fields);
-                }
-                self.bind_fields(todo, span, place, variant, fields);
-            }
-            PatternKind::Slice(parts, rest, _) => {
-                self.bind_slice(todo, pattern, parts, rest, place)
-            }
-            PatternKind::Or(all) if let Some(only) = self.chosen_for(all) => {
-                then!(self, todo, [Task::Bind(only, place)]);
-            }
-            PatternKind::Or(alternatives) if !self.bindings(pattern).is_empty() => {
-                self.first_of(todo, span, alternatives, place, None, true)
-            }
-            _ => {}
-        }
-    }
-
-    pub(crate) fn bind_variable(
-        &mut self,
-        span: Span,
-        variable: Variable,
-        mode: Option<Access>,
-        place: Place,
-    )
-        requires place { Has self.old place }
-        requires known { IsReady self.old × HasVariable self.old variable }
-        ensures { Keeps self.old self.new }
-    {
-        let rvalue = match mode {
-            Some(access) => self.borrow_as(span, access, place, self.local_for(variable).1),
-            None => Rvalue::Value(self.consume(span, place)),
-        };
-        let target = self.variable(variable);
-        self.assign(span, target, rvalue);
-        self.ascribe_variable(span, variable);
-    }
-
-    /// Like `bind`, but the value is used up even if no binding moves a field.
-    pub(crate) fn bind_and_consume(&mut self, todo: &mut Tasks<'a>, pattern: Pattern, place: Place)
-        requires place { Has self.old place }
-        requires known { IsReady self.old × HasPattern self.old pattern }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let PatternKind::Construct(variant, fields) = self.tree.pattern_kind(pattern) else {
-            return self.bind(todo, pattern, place);
-        };
-        let (ty, span) = (self.ty_of(place), self.tree.pattern_span(pattern));
-        self.ascribe(pattern, place);
-
-        let mut whole = place;
-        if self.cx.is_dropped_whole(ty) {
-            self.unpack(pattern, place, variant, fields);
-        } else if self.need_of(pattern) != Need::Move {
-            whole = self.move_aside(pattern, place);
-        }
-        self.bind_fields(todo, span, whole, variant, fields);
-    }
-
-    // A pattern's variables
-
-    pub(crate) fn bindings(&self, pattern: Pattern) -> SmallVec<(Variable, Option<Access>)>
-        requires known { IsReady self.now × HasPattern self.now pattern }
-        ensures typed { All (λ it. HasVariable self.now it.0) result }
-    {
-        let mut found = SmallVec::new();
-        self.collect_bindings(pattern, false, &mut found);
-        found
-    }
-
-    pub(crate) fn set_variable(&mut self, variable: Variable, place: Place)
-        requires place { Has self.old place }
-        requires known { IsReady self.old × HasVariable self.old variable }
-        ensures { Keeps self.old self.new }
-    {
-        if self.tree.variable(variable).is_pinned() {
-            self.open.draft.mark(place, Use::Pinned);
-        }
-        self.open.draft.set_variable(variable, place);
-    }
-
-    pub(crate) fn first_binding(&self, pattern: Pattern) -> Name
-        requires known { IsReady self.now × HasPattern self.now pattern }
-    {
-        match self.bindings(pattern).as_slice().first() {
-            Some(&(variable, _)) => Name::Written(self.tree.variable(variable).name()),
-            None => Name::None,
-        }
-    }
-
-    /// A variable is here once for each alternative, since they may bind it in different ways.
-    pub(crate) fn all_bindings(&self, pattern: Pattern) -> SmallVec<(Variable, Option<Access>)>
-        requires known { IsReady self.now × HasPattern self.now pattern }
-        ensures typed { All (λ it. HasVariable self.now it.0) result }
-    {
-        let mut found = SmallVec::new();
-        self.collect_bindings(pattern, true, &mut found);
-        found
-    }
-
-    pub(crate) fn has_borrowing_binding(&self, pattern: Pattern) -> bool
-        requires known { IsReady self.now × HasPattern self.now pattern }
-    {
-        for &(_, mode) in self.all_bindings(pattern).as_slice() {
-            if mode.is_some() {
-                return true;
-            }
-        }
-        false
-    }
-
-    pub(crate) fn need_of(&mut self, pattern: Pattern) -> Need
-        requires known { IsReady self.old × HasPattern self.old pattern }
-        ensures { Keeps self.old self.new }
-    {
-        let mut most = Need::Read;
-        for &(variable, mode) in self.all_bindings(pattern).as_slice() {
-            most = most.max(match mode {
-                Some(access) => need_for(access),
-                None => if self.cx.is_copy(self.tree.variable(variable).ty()) {
-                    Need::Read
-                } else {
-                    Need::Move
-                },
-            });
-        }
-        most
-    }
-
-    /// The field or the array element that a subpattern is about.
-    pub(crate) fn part(
-        &mut self,
-        span: Span,
-        whole: Place,
-        variant: u32,
-        index: u32,
-        pattern: Pattern,
-    ) -> Place
-        requires whole { Has self.old whole }
-        requires known { IsReady self.old × HasPattern self.old pattern }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { Has self.new result }
-    {
-        let ty = self.tree.pattern_ty(pattern);
-        if self.cx.types.head(self.ty_of(whole)) != Head::Array {
-            return self.field(whole, variant, index, ty);
-        }
-        let length = self.cx.matched_length(self.ty_of(whole));
-        self.element(span, whole, element_index(index, length), ty)
-    }
-
-    pub(crate) fn element(&mut self, span: Span, whole: Place, index: u64, ty: Ty) -> Place
-        requires whole { Has self.old whole }
-        requires known { IsReady self.old × HasTy self.old ty }
-        ensures keeps { Keeps self.old self.new }
-        ensures has { Has self.new result }
-    {
-        let position = self.temporary(span, self.cx.types.index());
-        self.assign(
-            span,
-            position,
-            Rvalue::Value(Value::Constant(self.cx.types.index(), index)),
-        );
-        self.pending(position);
-        self.new_step(whole, Step::Element(position), ty)
-    }
-
-    /// For a `let` with a type and no value.
-    pub(crate) fn ascribe_unbound(&mut self, pattern: Pattern, written: Ty)
-        requires known { IsReady self.old × HasPattern self.old pattern × HasTy self.old written }
-        ensures { Keeps self.old self.new }
-    {
-        let span = self.tree.pattern_span(pattern);
-        let whole = self.temporary(span, self.tree.pattern_ty(pattern));
-        self.push(
-            span,
-            Op::Ascribe(whole, types::Variance::Invariant, written),
-        );
-
-        let mut found = SmallVec::new();
-        self.collect_bindings(pattern, false, &mut found);
-        for &(variable, _) in found.as_slice() {
-            self.ascribe_variable(span, variable);
-        }
-    }
-
-    fn ascribe_variable(&mut self, span: Span, variable: Variable)
-        requires known { IsReady self.old × HasVariable self.old variable }
-        ensures { Keeps self.old self.new }
-    {
-        for &(annotated, ty) in self.tree.annotations() {
-            if annotated.index() == variable.index() {
-                let place = self.variable(variable);
-                self.push(span, Op::Ascribe(place, types::Variance::Invariant, ty));
-            }
-        }
-    }
-
-    pub(crate) fn ascribe(&mut self, pattern: Pattern, place: Place)
-        requires place { Has self.old place }
-        requires known { IsReady self.old × HasPattern self.old pattern }
-        ensures { Keeps self.old self.new }
-    {
-        if let Some((variance, ty)) = self.tree.written_type(pattern) {
-            self.push(
-                self.tree.pattern_span(pattern),
-                Op::Ascribe(place, variance, ty),
-            );
-        }
-    }
-
-    fn collect_bindings(
-        &self,
-        pattern: Pattern,
-        in_every_alternative: bool,
-        found: &mut SmallVec<(Variable, Option<Access>)>,
-    )
-        requires known {
-            IsReady self.now
-            × HasPattern self.now pattern
-            × All (λ it. HasVariable self.now it.0) found.old
-        }
-        ensures typed { All (λ it. HasVariable self.now it.0) found.new }
-    {
-        let mut walk = Patterns::new(self.tree, pattern);
-        while let Some((part, kind)) = walk.next() {
-            match kind {
-                PatternKind::Binding(variable, mode, None) => found.push((variable, mode)),
-                PatternKind::Binding(_, _, Some(inner)) => walk.enter_binding(part, inner),
-                PatternKind::Deref(inner) => walk.push(inner),
-                PatternKind::Construct(_, fields) | PatternKind::Slice(fields, ..) => {
-                    walk.enter(fields)
-                }
-                PatternKind::Or(alternatives) if in_every_alternative => walk.enter(alternatives),
-                PatternKind::Or(alternatives) => {
-                    if let Some(&(_, first)) = self.tree.subpatterns(alternatives).first() {
-                        walk.push(first);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    pub(crate) fn bind_fields(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        span: Span,
-        whole: Place,
-        variant: u32,
-        fields: Run,
-    )
-        requires whole { Has self.old whole }
-        requires known { IsReady self.old × HasRun self.old.tree.now Column.subpatterns fields }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let is_open = !self.cx.is_dropped_whole(self.ty_of(whole))
-            || self.open.unpacked.contains(&whole);
-        let all = self.tree.subpatterns(fields);
-        self.bind_each_field(todo, span, whole, variant, all, is_open);
-    }
-
-    pub(crate) fn bind_each_field(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        span: Span,
-        whole: Place,
-        variant: u32,
-        left: &'a [(u32, Pattern)],
-        is_open: bool,
-    )
-        requires whole { Has self.old whole }
-        requires known { IsReady self.old × All (HasSubpattern self.old) left.now }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        for position in 0..left.len() {
-            let ((index, inner), later) = (left[position], &left[position + 1..]);
-            let field = self.part(span, whole, variant, index, inner);
-            let is_used_up = is_open && self.is_field_used_up(inner, field);
-            if is_used_up || !self.takes_any_value(inner) {
-                return then!(
-                    self,
-                    todo,
-                    [
-                        Task::BindOrConsume(inner, field, is_used_up),
-                        Task::BindFields(span, whole, variant, later, is_open),
-                    ]
-                );
-            }
-            self.bind_whole(inner, field);
-        }
-        if self.open.unpacked.last() == Some(&whole) {
-            self.open.unpacked.pop();
-        }
-    }
-
-    /// Says whether that takes a switch.
-    pub(crate) fn look_at_variant(&mut self, place: Place) -> bool
-        requires place { Has self.old place }
-        requires known { IsReady self.old }
-        ensures { Keeps self.old self.new }
-    {
-        if self.cx.variant_count(self.ty_of(place)) != 1 {
-            return true;
-        }
-
-        // A closure captures it whole, as it would if there were more variants.
-        if self.cx.is_non_exhaustive(self.ty_of(place)) {
-            self.open.draft.mark(place, Use::Switched);
-        }
-        false
-    }
-
-    pub(crate) fn test_variant(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        span: Span,
-        place: Place,
-        wanted: u32,
-        mismatch: Mismatch,
-    )
-        requires place { Has self.old place }
-        requires mismatch { CanExit self.old mismatch.target }
-        requires known { IsReady self.old }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        if !self.look_at_variant(place) {
-            return;
-        }
-        self.open.draft.open(span, Name::None, Op::Switch(place));
-        self.open.draft.arm(span, &[wanted as u64]);
-        self.open.draft.otherwise(span);
-        if mismatch.unpacks {
-            self.unpack_any_but(span, place, &[wanted as u64]);
-        }
-        self.abort_unless_provable(span, place, mismatch.target);
-        then!(self, todo, after self.fail(todo, span, mismatch.target), [Task::Close(span)]);
-    }
-
-    /// Goes on after the first alternative that matches.
-    fn first_of(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        span: Span,
-        alternatives: Run,
-        place: Place,
-        otherwise: Option<Depth>,
-        binds: bool,
-    )
-        requires place { Has self.old place }
-        requires otherwise { CanExit self.old otherwise }
-        requires known {
-            IsReady self.old × HasRun self.old.tree.now Column.subpatterns alternatives
-        }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let it = FirstOf {
-            span,
-            place,
-            otherwise,
-            binds,
-            aborts: binds && self.checks_at_run_time(),
-            matched: self.open.draft.open(span, Name::None, Op::Block),
-        };
-        then!(
-            self,
-            todo,
-            [
-                Task::Alternatives(it, self.tree.subpatterns(alternatives)),
-                Task::Close(span),
-            ]
-        );
-    }
-
-    pub(crate) fn try_alternatives(
-        &mut self,
-        todo: &mut Tasks<'a>,
-        it: FirstOf,
-        left: &'a [(u32, Pattern)],
-    )
-        requires place { Has self.old it.place }
-        requires exits { CanExit self.old it.otherwise × (it.matched < depth_of self.old) }
-        requires known { IsReady self.old × All (HasSubpattern self.old) left.now }
-        requires todo { IsSettled self.old todo.old }
-        ensures { Settles self.old self.new todo.new }
-    {
-        let Some((&(_, pattern), later)) = left.split_first() else {
-            if it.aborts {
-                self.abort(it.span);
-            }
-            return;
-        };
-        let next = self.open.draft.open(it.span, Name::None, Op::Block);
-        let target = if later.is_empty() && !it.aborts {
-            it.otherwise
-        } else {
-            Some(next)
-        };
-        then!(
-            self,
-            todo,
-            [
-                Task::Exit(it.span, it.matched),
-                Task::Close(it.span),
-                Task::Alternatives(it, later),
-            ]
-        );
-        if it.binds {
-            todo.push(self, Task::Bind(pattern, it.place));
-        }
-        self.test_only(todo, pattern, it.place, target);
-    }
 }
-
-/// Whether `==` needs no impl for such a type.
-fn is_built_in(head: Head) -> bool {
-    matches!(head, Head::Scalar(scalar) if scalar != Scalar::Unit)
 }
+};

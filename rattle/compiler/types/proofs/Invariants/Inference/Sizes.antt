@@ -1,28 +1,28 @@
+
+
+
+
+      λ now. loops.Counted now.child-iterator-initial now.child-iterator λ child-index. Unit;
+    goal.inference-sizes-impl-Inference-fits_without_witnesses-given {0}
+    goal.inference-sizes-impl-Inference-is_smaller-given {0}
+    goal.inference-sizes-impl-Inference-survey_within-given {0}
+  loop-child =
+  loop-walk = λ now. HasAll now.self.now.table now.walk;
+  loop-walk = λ now. HasAll now.self.now.table now.walk;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Sizes {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub inference-sizes-impl-Inference-fits_without_witnesses :
+abbrev pub inference-sizes-impl-Inference-is_smaller :
+abbrev pub inference-sizes-impl-Inference-survey_within :
 from Prim.Native.Nat use ◌-◌
+from Rattle.types.specs.Ranges use HasAll
+from RattleGenerated.Prelude use ThisTarget
+inference-sizes-impl-Inference-fits_without_witnesses = record {
+inference-sizes-impl-Inference-is_smaller = record {
+inference-sizes-impl-Inference-survey_within = record {
+mod Sizes {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.types.crate.given {𝓁} as goal
-from Rattle.types.specs.Ranges use HasAll
-
-abbrev pub inference-sizes-impl-Inference-is_smaller :
-    goal.inference-sizes-impl-Inference-is_smaller-given {0}
-inference-sizes-impl-Inference-is_smaller = record {
-  loop-child =
-      λ now. loops.Counted now.child-iterator-initial now.child-iterator λ child-index. Unit;
 }
-
-abbrev pub inference-sizes-impl-Inference-fits_without_witnesses :
-    goal.inference-sizes-impl-Inference-fits_without_witnesses-given {0}
-inference-sizes-impl-Inference-fits_without_witnesses = record {
-  loop-walk = λ now. HasAll now.self.now.table now.walk;
 }
-
-abbrev pub inference-sizes-impl-Inference-survey_within :
-    goal.inference-sizes-impl-Inference-survey_within-given {0}
-inference-sizes-impl-Inference-survey_within = record {
-  loop-walk = λ now. HasAll now.self.now.table now.walk;
 }

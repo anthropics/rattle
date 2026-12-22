@@ -1,44 +1,44 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-# Don't regenerate the output with the compiler that it tests.
-program_test(
+
+
+
+
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
+    deps = ["//library/std"],
     name = "arithmetic",
-    srcs = ["arithmetic.rt"],
-    output = "arithmetic.stdout",
-    root = "arithmetic.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
     name = "bits",
-    srcs = ["bits.rt"],
-    output = "bits.stdout",
-    root = "bits.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "overflowing",
-    srcs = ["overflowing.rt"],
-    output = "overflowing.stdout",
-    root = "overflowing.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
-    name = "hashing",
-    srcs = ["hashing.rt"],
-    root = "hashing.rt",
-    deps = ["//library/std"],
-)
-
-program_test(
     name = "division",
-    srcs = ["division.rt"],
+    name = "hashing",
+    name = "overflowing",
+    output = "arithmetic.stdout",
+    output = "bits.stdout",
     output = "division.stdout",
+    output = "overflowing.stdout",
+    root = "arithmetic.rt",
+    root = "bits.rt",
     root = "division.rt",
-    deps = ["//library/std"],
+    root = "hashing.rt",
+    root = "overflowing.rt",
+    srcs = ["arithmetic.rt"],
+    srcs = ["bits.rt"],
+    srcs = ["division.rt"],
+    srcs = ["hashing.rt"],
+    srcs = ["overflowing.rt"],
+# Copyright 2026 Anthropic PBC
+# Don't regenerate the output with the compiler that it tests.
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+)
+)
+)
+load("//tests:defs.bzl", "program_test")
+program_test(
+program_test(
+program_test(
+program_test(
+program_test(

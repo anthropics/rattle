@@ -1,34 +1,34 @@
--- expect: reject [TypeMismatch] f
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- accept/clauses/AMemberWhoseTypeNamesAVariableThatAMatchFixedIsFittedAtTheCallsValues.antt with the clause's own `mkq (plus n n) a` at the fourth argument: once `b` is decided as `zero`
--- the call is at `suc n`, and that argument does not have the type `Q (plus (suc n) (suc n))`.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Eq (A : Type 0) (a : A) : A → Type 0 where
-  rfl : Eq A a a
 
-abbrev F : ℕ → Type 0
-F zero = ℕ → ℕ
-F (suc n) = ℕ
 
-abbrev pt : (n : ℕ) → F n
-pt zero = λ k. k
-pt (suc n) = zero
 
-abbrev plus : ℕ → ℕ → ℕ
-plus zero m = m
-plus (suc n) m = suc (plus n m)
 
-abbrev pk : ℕ → ℕ → ℕ
-pk zero n = suc n
-pk (suc b) n = n
 
-data Q : ℕ → Type 0 where
+
   mkq : (m : ℕ) → (a : F m) → Q m
-
+  rfl : Eq A a a
+  suc : ℕ → ℕ
+  zero : ℕ
+-- accept/clauses/AMemberWhoseTypeNamesAVariableThatAMatchFixedIsFittedAtTheCallsValues.antt with the clause's own `mkq (plus n n) a` at the fourth argument: once `b` is decided as `zero`
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [TypeMismatch] f
+-- SPDX-License-Identifier: Apache-2.0
+-- the call is at `suc n`, and that argument does not have the type `Q (plus (suc n) (suc n))`.
 abbrev f : (n m : ℕ) → Id ℕ (plus n n) m → Q m → ℕ → ℕ
-f n m refl (mkq m' a) zero = m'
+abbrev F : ℕ → Type 0
+abbrev pk : ℕ → ℕ → ℕ
+abbrev plus : ℕ → ℕ → ℕ
+abbrev pt : (n : ℕ) → F n
+data Eq (A : Type 0) (a : A) : A → Type 0 where
+data Q : ℕ → Type 0 where
+data ℕ : Type 0 where
+F (suc n) = ℕ
 f n m refl (mkq m' a) (suc j) = let b : ℕ = _ in let r : ℕ = f (pk b n) (plus (pk b n) (pk b n)) refl (mkq (plus n n) a) j in let e : Eq ℕ b zero = rfl in suc r
+f n m refl (mkq m' a) zero = m'
+F zero = ℕ → ℕ
+pk (suc b) n = n
+pk zero n = suc n
+plus (suc n) m = suc (plus n m)
+plus zero m = m
+pt (suc n) = zero
+pt zero = λ k. k

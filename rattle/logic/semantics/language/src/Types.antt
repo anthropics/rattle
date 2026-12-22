@@ -1,151 +1,151 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+          (from_args arguments)
+        (add_terms generics.terms (map some arguments))
+        environment_by declarations.target (λ w i. part_of depth w i) impl.generics
+        λ arguments. some (instance_of id (to_args arguments))
+        λ more. bind (lookup earlier witness) (apply_witness more)
+        λ ty. bind (bind (lookup earlier count) as_const) λ n. some (array_of ty n)
+        λ ty. bind (bind (lookup earlier count) as_const) λ n. some (simd_of ty n)
+      bind (lookup earlier element)
+      bind (lookup earlier lane)
+      bind (lookup earlier witness) λ found. part found index
+      bind (traverse (lookup earlier) indices)
+      bind (traverse (lookup earlier) indices)
+      bind (traverse (lookup earlier) indices) λ arguments. some (witness_of id (to_args arguments))
+      only_if (eqb (length arguments) generics.parameter_count)
+      refl
+      | false ↦ λ differ. no ((eqb-eq-false_iff m n).0 differ)
+      | true ↦ λ same. yes ((eqb-eq-true_iff m n).0 same)
+    (elim (eqb m n) as (λ b. eqb m n ≡ b → Dec (m ≡ n)) [
+    ])
+    a_const : ℕ → Concrete
+    array_of : Concrete → (length : ℕ) → Concrete
+    bind (get_elem? impl.parts index) (lookup environment)
+    definition ← declarations.types id
+    environment ←
+    environment ← instantiate definition.generics (from_args arguments)
+    Generics, Impl, ImplId, StaticId, Term, TermIndex, ThreadLocal, TraitId, Ty, TypeDefinition,
+    impl ← declarations.impls id
+    instance_of : TypeId → GenericArgs → Concrete
+    maybe_uninit_of : Concrete → Concrete
+    named, named_term, part_term, simd, simd_term, type_term, usize
+    next_arg : Concrete → GenericArgs → GenericArgs
+    no_args : GenericArgs
+    scalar : Ty → Concrete
+    simd_of : (lane : Concrete) (count : ℕ) → Concrete
+    some (witness_of id (to_args (from_args arguments ++ more)))
+    traverse (traverse (concrete_type declarations.target environment)) definition.variants
+    TypeId, apply_term, array, array_term, const_term, generic, impl_term, int, isize, maybe_uninit,
+    witness_of : ImplId → GenericArgs → Concrete
+  -- An impl's parts may be defined by other impls' parts, up to a depth.
+  -- The field types of each variant.
+  abbrev pub add_terms : List Term → Environment → Environment
+  abbrev pub concrete_term : Environment → Term → Option Concrete
+  abbrev pub concrete_type : Ty → Option Concrete
+  abbrev pub environment_by : Generics → List Concrete → Option Environment
+  abbrev pub instantiate : Generics → List Concrete → Option Environment
+  abbrev pub part_of : (depth : ℕ) (witness : Concrete) (index : ℕ) → Option Concrete
+  abbrev pub variants_of : Concrete → Option (List (List Concrete))
+  add_terms (term ∷ rest) earlier = add_terms rest (earlier ++ [ concrete_term earlier term ])
+  add_terms [] earlier = earlier
+  concrete_term _ (const_term n) = only_if (fits_usize target n) (a_const n)
+  concrete_term earlier (apply_term witness indices) =
+  concrete_term earlier (array_term element count) =
+  concrete_term earlier (impl_term id indices) =
+  concrete_term earlier (named_term id indices) =
+  concrete_term earlier (part_term witness index) =
+  concrete_term earlier (simd_term lane count) =
+  concrete_term earlier (type_term ty) = concrete_type target earlier ty
+  concrete_type (array ty count) = bind (concrete_type ty) λ element. some (array_of element count)
+  concrete_type (generic index) = lookup environment index
+  concrete_type (maybe_uninit ty) = bind (concrete_type ty) λ inner. some (maybe_uninit_of inner)
+  concrete_type (named id) = some (instance_of id no_args)
+  concrete_type (simd ty count) = bind (concrete_type ty) λ lane. some (simd_of lane count)
+  concrete_type isize = some (scalar (int (signed_word target)))
+  concrete_type ty = some (scalar ty)
+  concrete_type usize = some (scalar (int (unsigned_word target)))
+  environment_by generics arguments =
+  instantiate = environment_by declarations.target (part_of declarations.limits.max_type_depth)
+  part_of (suc depth) (witness_of id arguments) index = do
+  part_of _ _ _ = none
+  pub any_trait : TraitId  -- the only trait whose witnesses `is_same` compares
+  pub data Concrete : Type 0 where
+  pub data GenericArgs : Type 0 where
+  pub impls : ImplId → Option Impl
+  pub limits : CompilationConfig
+  pub target : Target
+  pub thread_locals : StaticId → Option ThreadLocal
+  pub types : TypeId → Option TypeDefinition
+  variants_of (array_of element count) = some [ repeat count element ]
+  variants_of (instance_of id arguments) = do
+  variants_of (simd_of lane count) = some [ repeat count lane ]
+  variants_of _ = none
+-- All that a function's meaning depends on besides the function itself. It has no function bodies.
+-- antt derives the equality of types from one of numbers, which has to unfold.
 -- Copyright 2026 Anthropic PBC
+-- harmless until it is used.
 -- SPDX-License-Identifier: Apache-2.0
-
+-- The first test is redundant, but computes when the target is unknown.
+-- The values of an item's parameters and terms. In a type or an impl, a term with no value is
 -- Types and witnesses with the target and generic arguments filled in.
-
+abbrev pub apply_witness : (more : List Concrete) → Concrete → Option Concrete
+abbrev pub as_const : Concrete → Option ℕ
+abbrev pub compare_concrete : Discrete Concrete
+abbrev pub compare_numbers : Discrete ℕ
+abbrev pub Environment : Type 0
+abbrev pub fits_usize : Target → ℕ → Bool
+abbrev pub from_args : GenericArgs → List Concrete
+abbrev pub lookup : Environment → TermIndex → Option Concrete
+abbrev pub same_type : Concrete → Concrete → Bool
+abbrev pub to_args : List Concrete → GenericArgs
+apply_witness _ _ = none
+apply_witness more (witness_of id arguments) =
+as_const (a_const n) = some n
+as_const _ = none
+compare_concrete = hlevel compare_numbers
+compare_numbers m n =
+Environment = List (Option Concrete)
+fits_usize target n = ltb n 0x100000000 || ltb n (address_space target)
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff, ltb
+from native.List use get_elem?, length
 from Prim.Native.Nat use suc, ℕ
 from RattleLanguage.Limits use CompilationConfig
 from RattleLanguage.Options use bind, only_if, repeat, traverse, ◌>>=◌
 from RattleLanguage.Syntax use
-    Generics, Impl, ImplId, StaticId, Term, TermIndex, ThreadLocal, TraitId, Ty, TypeDefinition,
-    TypeId, apply_term, array, array_term, const_term, generic, impl_term, int, isize, maybe_uninit,
-    named, named_term, part_term, simd, simd_term, type_term, usize
 from RattleLanguage.Target use Target, address_space, signed_word, unsigned_word
-from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff, ltb
-from native.List use get_elem?, length
 from std.Bool use Bool, false, true, ◌||◌
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Option use Option, none, some
 from std.Path use refl, ◌≡◌
-
--- All that a function's meaning depends on besides the function itself. It has no function bodies.
-pub record Declarations : Type 0 where
-  pub target : Target
-  pub limits : CompilationConfig
-  pub types : TypeId → Option TypeDefinition
-  pub impls : ImplId → Option Impl
-  pub any_trait : TraitId  -- the only trait whose witnesses `is_same` compares
-  pub thread_locals : StaticId → Option ThreadLocal
-
-mutual
-  pub data Concrete : Type 0 where
-    scalar : Ty → Concrete
-    array_of : Concrete → (length : ℕ) → Concrete
-    simd_of : (lane : Concrete) (count : ℕ) → Concrete
-    maybe_uninit_of : Concrete → Concrete
-    instance_of : TypeId → GenericArgs → Concrete
-    a_const : ℕ → Concrete
-    witness_of : ImplId → GenericArgs → Concrete
-
-  pub data GenericArgs : Type 0 where
-    no_args : GenericArgs
-    next_arg : Concrete → GenericArgs → GenericArgs
-
-abbrev pub as_const : Concrete → Option ℕ
-as_const (a_const n) = some n
-as_const _ = none
-
-abbrev pub to_args : List Concrete → GenericArgs
-to_args [] = no_args
-to_args (first ∷ rest) = next_arg first (to_args rest)
-
-abbrev pub from_args : GenericArgs → List Concrete
-from_args no_args = []
 from_args (next_arg first rest) = first ∷ from_args rest
-
-abbrev pub apply_witness : (more : List Concrete) → Concrete → Option Concrete
-apply_witness more (witness_of id arguments) =
-    some (witness_of id (to_args (from_args arguments ++ more)))
-apply_witness _ _ = none
-
--- antt derives the equality of types from one of numbers, which has to unfold.
-abbrev pub compare_numbers : Discrete ℕ
-compare_numbers m n =
-    (elim (eqb m n) as (λ b. eqb m n ≡ b → Dec (m ≡ n)) [
-      | true ↦ λ same. yes ((eqb-eq-true_iff m n).0 same)
-      | false ↦ λ differ. no ((eqb-eq-false_iff m n).0 differ)
-    ])
-      refl
-
-abbrev pub compare_concrete : Discrete Concrete
-compare_concrete = hlevel compare_numbers
-
-abbrev pub same_type : Concrete → Concrete → Bool
-same_type a b = elim (compare_concrete a b) [ yes _ ↦ true | no _ ↦ false ]
-
--- The values of an item's parameters and terms. In a type or an impl, a term with no value is
--- harmless until it is used.
-abbrev pub Environment : Type 0
-Environment = List (Option Concrete)
-
-abbrev pub lookup : Environment → TermIndex → Option Concrete
+from_args no_args = []
 lookup environment index = bind (get_elem? environment index) λ found. found
-
-mod _ (target : Target) (environment : Environment) where
-  abbrev pub concrete_type : Ty → Option Concrete
-  concrete_type usize = some (scalar (int (unsigned_word target)))
-  concrete_type isize = some (scalar (int (signed_word target)))
-  concrete_type (array ty count) = bind (concrete_type ty) λ element. some (array_of element count)
-  concrete_type (simd ty count) = bind (concrete_type ty) λ lane. some (simd_of lane count)
-  concrete_type (maybe_uninit ty) = bind (concrete_type ty) λ inner. some (maybe_uninit_of inner)
-  concrete_type (named id) = some (instance_of id no_args)
-  concrete_type (generic index) = lookup environment index
-  concrete_type ty = some (scalar ty)
-
--- The first test is redundant, but computes when the target is unknown.
-abbrev pub fits_usize : Target → ℕ → Bool
-fits_usize target n = ltb n 0x100000000 || ltb n (address_space target)
-
-mod _ (target : Target) (part : (witness : Concrete) (index : ℕ) → Option Concrete) where
-  abbrev pub concrete_term : Environment → Term → Option Concrete
-  concrete_term earlier (type_term ty) = concrete_type target earlier ty
-  concrete_term earlier (named_term id indices) =
-      bind (traverse (lookup earlier) indices)
-        λ arguments. some (instance_of id (to_args arguments))
-  concrete_term _ (const_term n) = only_if (fits_usize target n) (a_const n)
-  concrete_term earlier (array_term element count) =
-      bind (lookup earlier element)
-        λ ty. bind (bind (lookup earlier count) as_const) λ n. some (array_of ty n)
-  concrete_term earlier (simd_term lane count) =
-      bind (lookup earlier lane)
-        λ ty. bind (bind (lookup earlier count) as_const) λ n. some (simd_of ty n)
-  concrete_term earlier (impl_term id indices) =
-      bind (traverse (lookup earlier) indices) λ arguments. some (witness_of id (to_args arguments))
-  concrete_term earlier (apply_term witness indices) =
-      bind (traverse (lookup earlier) indices)
-        λ more. bind (lookup earlier witness) (apply_witness more)
-  concrete_term earlier (part_term witness index) =
-      bind (lookup earlier witness) λ found. part found index
-
-  abbrev pub add_terms : List Term → Environment → Environment
-  add_terms [] earlier = earlier
-  add_terms (term ∷ rest) earlier = add_terms rest (earlier ++ [ concrete_term earlier term ])
-
-  abbrev pub environment_by : Generics → List Concrete → Option Environment
-  environment_by generics arguments =
-      only_if (eqb (length arguments) generics.parameter_count)
-        (add_terms generics.terms (map some arguments))
-
 mod _ (declarations : Declarations) where
-  -- An impl's parts may be defined by other impls' parts, up to a depth.
-  abbrev pub part_of : (depth : ℕ) (witness : Concrete) (index : ℕ) → Option Concrete
-  part_of (suc depth) (witness_of id arguments) index = do
-    impl ← declarations.impls id
-    environment ←
-        environment_by declarations.target (λ w i. part_of depth w i) impl.generics
-          (from_args arguments)
-    bind (get_elem? impl.parts index) (lookup environment)
-  part_of _ _ _ = none
-
-  abbrev pub instantiate : Generics → List Concrete → Option Environment
-  instantiate = environment_by declarations.target (part_of declarations.limits.max_type_depth)
-
-  -- The field types of each variant.
-  abbrev pub variants_of : Concrete → Option (List (List Concrete))
-  variants_of (array_of element count) = some [ repeat count element ]
-  variants_of (simd_of lane count) = some [ repeat count lane ]
-  variants_of (instance_of id arguments) = do
-    definition ← declarations.types id
-    environment ← instantiate definition.generics (from_args arguments)
-    traverse (traverse (concrete_type declarations.target environment)) definition.variants
-  variants_of _ = none
+mod _ (target : Target) (environment : Environment) where
+mod _ (target : Target) (part : (witness : Concrete) (index : ℕ) → Option Concrete) where
+mutual
+pub record Declarations : Type 0 where
+same_type a b = elim (compare_concrete a b) [ yes _ ↦ true | no _ ↦ false ]
+to_args (first ∷ rest) = next_arg first (to_args rest)
+to_args [] = no_args

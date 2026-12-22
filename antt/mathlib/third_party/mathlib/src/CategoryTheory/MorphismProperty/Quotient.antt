@@ -1,132 +1,132 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # Classes of morphisms induced on quotient categories
---
--- Let `W : MorphismProperty C` and let hom_rel be a relation on the morphisms of C. We assume that
--- hom_rel is stable under pre- and postcomposition. We introduce a property expressing that `W`
--- induces a property of morphisms on the quotient category, i.e. `W f ↔ W g` when hom_rel f g
--- holds. We also define the induced property of morphisms on the quotient category: a morphism f in
--- `C` satisfies `W` iff its image under the quotient functor does.
 
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
-from mathlib.CategoryTheory.Quotient use
-    CategoryTheory-Quotient-category, CategoryTheory-Quotient-coded, HomRel
-use mathlib.CategoryTheory.Quotient.Functor
-use mathlib.Logic.Relation.Relation
-from mathlib.Prelude.Base use
-    Coded, El, El-mere, Enc, Mere, by_prf, in_ex, in_refl, obtain, out_eq, out_ex, ×_mere, Π_mere,
-    Ω, ∃₂ᵖ, ◌↔◌, ◌≡ᵖ◌, ◌≡◌, ⟪◌⟫
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, Quiver-Hom-coded, ◌$₁◌, ◌ˢᵗ, ◌ᵠ, ◌⟶⟨◌⟩◌
-use std.Logic.Iff
 
-mod CategoryTheory where
-  pub mod HomRel where
-    pub from mathlib.CategoryTheory.Quotient.CategoryTheory.HomRel use
-        CompClosure-eq_self, IsStableUnderPostcomp, IsStableUnderPrecomp
 
-  pub mod Quotient where
-    pub from mathlib.CategoryTheory.Quotient.CategoryTheory.Quotient use
-        category, functor, functor-hom_rel-eq-CompClosure-EqvGen
 
-pub mod MorphismProperty where
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use ext
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      inverse_image
 
-mod Root where
-  pub from mathlib.Prelude.Base use mere
 
-pub mod MorphismProperty where
-  -- Let `W : MorphismProperty C` and `hom_rel : HomRel C`. We say that `W` induces
-  -- a class of morphisms on the quotient category by `hom_rel` if `hom_rel` is stable under
-  -- pre- and postcomposition and if `W f ↔ W g` whenever `hom_rel f g` hold.
-  pub record HasQuotient {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
-      (hom_rel : HomRel (𝒞 ᵠ)) ⦃h : CategoryTheory.HomRel.IsStableUnderPrecomp hom_rel⦄
-      ⦃h' : CategoryTheory.HomRel.IsStableUnderPostcomp hom_rel⦄ : Type (ℓ ⊔ κ) where
-    pub iff' :
-        (X Y : C) (f g : X ⟶⟨ 𝒞 ⟩ Y) (h'' : El (hom_rel X Y f g)) → El (W X Y f) ↔ El (W X Y g)
 
-  abbrev pub HasQuotientᵖ {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ)) (hom_rel : HomRel (𝒞 ᵠ))
-      ⦃h : CategoryTheory.HomRel.IsStableUnderPrecomp hom_rel⦄
-      ⦃h' : CategoryTheory.HomRel.IsStableUnderPostcomp hom_rel⦄
-      → Ω
-  HasQuotientᵖ W hom_rel = ⟪ HasQuotient W hom_rel ⟫
 
-  pub mod HasQuotient where
-    mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
-        {hom_rel : HomRel (𝒞 ᵠ)} ⦃h : CategoryTheory.HomRel.IsStableUnderPrecomp hom_rel⦄
-        ⦃h' : CategoryTheory.HomRel.IsStableUnderPostcomp hom_rel⦄ where
-      instance abbrev pub encodes : Enc (HasQuotient W hom_rel)
-      encodes = by_prf λ x _ _. x
 
-      instance pub mere : Mere (HasQuotient W hom_rel)
-      mere = Root.mere λ x _ _. x
 
-      pub mk :
-          (iff : (X Y : C) (f g : X ⟶⟨ 𝒞 ⟩ Y) (h'' : El (hom_rel X Y f g))
-            → El (W X Y f) ↔ El (W X Y g))
-          → HasQuotient W hom_rel
-      mk iff = record { iff' = iff }
 
-    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
-        {hom_rel : HomRel (𝒞 ᵠ)} ⦃h' : CategoryTheory.HomRel.IsStableUnderPrecomp hom_rel⦄
-        ⦃h'' : CategoryTheory.HomRel.IsStableUnderPostcomp hom_rel⦄ where
-      pub iff : ⦃i : HasQuotient W hom_rel⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} (h : El (hom_rel X Y f g))
-          → El (W X Y f) ↔ El (W X Y g)
-      iff ⦃i⦄ {X} {Y} {f} {g} h = i.iff' X Y f g h
 
-      pub iff_of_EqvGen :
-          ⦃quoW : HasQuotient W hom_rel⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
-          (h : Relation.EqvGen (hom_rel X Y) f g)
-          → El (W X Y f) ↔ El (W X Y g)
-      iff_of_EqvGen ⦃quoW⦄ {X} {Y} h = Relation.EqvGen.open h λ d.
-          elim d as (λ f g _. El (W X Y f) ↔ El (W X Y g)) [
-            | Relation.EqvGen.relᴰ x y h ↦ iff ⦃i = quoW⦄ h
-            | Relation.EqvGen.reflᴰ _ ↦ Iff.rfl
-            | Relation.EqvGen.symmᴰ _ _ (_ → h) ↦ Iff.symm h
-            | Relation.EqvGen.transᴰ _ _ _ (_ → h₁) (_ → h₂) ↦ Iff.trans h₁ h₂
-          ]
 
-  from HasQuotient use encodes as HasQuotient-encodes, mere as HasQuotient-mere
 
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
-      (hom_rel : HomRel (𝒞 ᵠ)) ⦃h : CategoryTheory.HomRel.IsStableUnderPrecomp hom_rel⦄
-      ⦃h' : CategoryTheory.HomRel.IsStableUnderPostcomp hom_rel⦄
-      ⦃quoW : HasQuotient W hom_rel⦄ where
-    -- The property of morphisms that is induced by `W : MorphismProperty C` on the quotient
-    -- category by `hom_rel : HomRel C` when `HasQuotient W hom_rel` holds.
-    unfoldable pub quotient : MorphismProperty ((CategoryTheory.Quotient.category hom_rel) ˢᵗ)
-    quotient x x' f = ∃₂ᵖ λ (f' : x.as' ⟶⟨ 𝒞 ⟩ x'.as') (_ : El (W x.as' x'.as' f')).
-        f ≡ᵖ CategoryTheory.Quotient.functor hom_rel $₁ f'
 
-    pub quotient_iff : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
-        → El (
-            quotient
+
+
+                  (out_eq e)) in
+                (Functor.hom_rel_iff (CategoryTheory.Quotient.functor hom_rel) f f').1
+                (rw (CategoryTheory.HomRel.CompClosure-eq_self hom_rel) at k)).1
               ((CategoryTheory.Quotient.functor hom_rel).obj X)
               ((CategoryTheory.Quotient.functor hom_rel).obj Y)
               (CategoryTheory.Quotient.functor hom_rel $₁ f))
-          ↔ El (W X Y f)
-    unfolding quotient
-    quotient_iff f =
-        (λ hq. obtain (out_ex hq) λ f' r. obtain (out_ex r) λ hf' e.
-            let k =
               (CategoryTheory.Quotient.functor-hom_rel-eq-CompClosure-EqvGen hom_rel f f').0 (
-                (Functor.hom_rel_iff (CategoryTheory.Quotient.functor hom_rel) f f').1
-                  (out_eq e)) in
-            (HasQuotient.iff_of_EqvGen W {hom_rel = hom_rel}
-                (rw (CategoryTheory.HomRel.CompClosure-eq_self hom_rel) at k)).1
               hf',
+            (HasQuotient.iff_of_EqvGen W {hom_rel = hom_rel}
+            let k =
+            quotient
+            | Relation.EqvGen.reflᴰ _ ↦ Iff.rfl
+            | Relation.EqvGen.relᴰ x y h ↦ iff ⦃i = quoW⦄ h
+            | Relation.EqvGen.symmᴰ _ _ (_ → h) ↦ Iff.symm h
+            | Relation.EqvGen.transᴰ _ _ _ (_ → h₁) (_ → h₂) ↦ Iff.trans h₁ h₂
+            → El (W X Y f) ↔ El (W X Y g))
+          (h : Relation.EqvGen (hom_rel X Y) f g)
+          (iff : (X Y : C) (f g : X ⟶⟨ 𝒞 ⟩ Y) (h'' : El (hom_rel X Y f g))
+          ]
+          elim d as (λ f g _. El (W X Y f) ↔ El (W X Y g)) [
           λ hf. in_ex f (in_ex hf in_refl))
-
-    pub eq-inverse_image-quotient_functor :
+          → El (W X Y f) ↔ El (W X Y g)
+          → El (W X Y f) ↔ El (W X Y g)
+          → HasQuotient W hom_rel
+          ↔ El (W X Y f)
+          ⦃quoW : HasQuotient W hom_rel⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y}
+        (X Y : C) (f g : X ⟶⟨ 𝒞 ⟩ Y) (h'' : El (hom_rel X Y f g)) → El (W X Y f) ↔ El (W X Y g)
+        (λ hq. obtain (out_ex hq) λ f' r. obtain (out_ex r) λ hf' e.
+        category, functor, functor-hom_rel-eq-CompClosure-EqvGen
+        CompClosure-eq_self, IsStableUnderPostcomp, IsStableUnderPrecomp
+        f ≡ᵖ CategoryTheory.Quotient.functor hom_rel $₁ f'
         W ≡ inverse_image quotient (CategoryTheory.Quotient.functor hom_rel)
-    unfolding inverse_image
-    eq-inverse_image-quotient_functor = ext _ _ λ X Y f. Iff.symm (quotient_iff f)
-
-pub from MorphismProperty.HasQuotient use
+        {hom_rel : HomRel (𝒞 ᵠ)} ⦃h : CategoryTheory.HomRel.IsStableUnderPrecomp hom_rel⦄
+        {hom_rel : HomRel (𝒞 ᵠ)} ⦃h' : CategoryTheory.HomRel.IsStableUnderPrecomp hom_rel⦄
+        → El (
+        ⦃h' : CategoryTheory.HomRel.IsStableUnderPostcomp hom_rel⦄ where
+        ⦃h'' : CategoryTheory.HomRel.IsStableUnderPostcomp hom_rel⦄ where
+      (hom_rel : HomRel (𝒞 ᵠ)) ⦃h : CategoryTheory.HomRel.IsStableUnderPrecomp hom_rel⦄
+      (hom_rel : HomRel (𝒞 ᵠ)) ⦃h : CategoryTheory.HomRel.IsStableUnderPrecomp hom_rel⦄
+      encodes = by_prf λ x _ _. x
+      iff ⦃i⦄ {X} {Y} {f} {g} h = i.iff' X Y f g h
+      iff_of_EqvGen ⦃quoW⦄ {X} {Y} h = Relation.EqvGen.open h λ d.
+      instance abbrev pub encodes : Enc (HasQuotient W hom_rel)
+      instance pub mere : Mere (HasQuotient W hom_rel)
+      inverse_image
+      mere = Root.mere λ x _ _. x
+      mk iff = record { iff' = iff }
+      pub iff : ⦃i : HasQuotient W hom_rel⦄ {X Y : C} {f g : X ⟶⟨ 𝒞 ⟩ Y} (h : El (hom_rel X Y f g))
+      pub iff_of_EqvGen :
+      pub mk :
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ)) (hom_rel : HomRel (𝒞 ᵠ))
+      → Ω
+      ⦃h : CategoryTheory.HomRel.IsStableUnderPrecomp hom_rel⦄
+      ⦃h' : CategoryTheory.HomRel.IsStableUnderPostcomp hom_rel⦄
+      ⦃h' : CategoryTheory.HomRel.IsStableUnderPostcomp hom_rel⦄
+      ⦃h' : CategoryTheory.HomRel.IsStableUnderPostcomp hom_rel⦄ : Type (ℓ ⊔ κ) where
+      ⦃quoW : HasQuotient W hom_rel⦄ where
+    -- category by `hom_rel : HomRel C` when `HasQuotient W hom_rel` holds.
+    -- The property of morphisms that is induced by `W : MorphismProperty C` on the quotient
+    Category, Category-to_category_struct, Quiver-Hom-coded, ◌$₁◌, ◌ˢᵗ, ◌ᵠ, ◌⟶⟨◌⟩◌
+    CategoryTheory-Quotient-category, CategoryTheory-Quotient-coded, HomRel
+    Coded, El, El-mere, Enc, Mere, by_prf, in_ex, in_refl, obtain, out_eq, out_ex, ×_mere, Π_mere,
     encodes as MorphismProperty-HasQuotient-encodes, mere as MorphismProperty-HasQuotient-mere
+    eq-inverse_image-quotient_functor = ext _ _ λ X Y f. Iff.symm (quotient_iff f)
+    mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
+    mod _ {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
+    pub eq-inverse_image-quotient_functor :
+    pub from mathlib.CategoryTheory.Quotient.CategoryTheory.HomRel use
+    pub from mathlib.CategoryTheory.Quotient.CategoryTheory.Quotient use
+    pub iff' :
+    pub quotient_iff : {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y)
+    quotient x x' f = ∃₂ᵖ λ (f' : x.as' ⟶⟨ 𝒞 ⟩ x'.as') (_ : El (W x.as' x'.as' f')).
+    quotient_iff f =
+    unfoldable pub quotient : MorphismProperty ((CategoryTheory.Quotient.category hom_rel) ˢᵗ)
+    unfolding inverse_image
+    unfolding quotient
+    Ω, ∃₂ᵖ, ◌↔◌, ◌≡ᵖ◌, ◌≡◌, ⟪◌⟫
+  -- a class of morphisms on the quotient category by `hom_rel` if `hom_rel` is stable under
+  -- Let `W : MorphismProperty C` and `hom_rel : HomRel C`. We say that `W` induces
+  -- pre- and postcomposition and if `W f ↔ W g` whenever `hom_rel f g` hold.
+  abbrev pub HasQuotientᵖ {ℓ κ} :
+  from HasQuotient use encodes as HasQuotient-encodes, mere as HasQuotient-mere
+  HasQuotientᵖ W hom_rel = ⟪ HasQuotient W hom_rel ⟫
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use ext
+  pub from mathlib.Prelude.Base use mere
+  pub mod HasQuotient where
+  pub mod HomRel where
+  pub mod Quotient where
+  pub record HasQuotient {ℓ κ} {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ (W : MorphismProperty (𝒞 ˢᵗ))
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+--
+--
+-- # Classes of morphisms induced on quotient categories
+-- `C` satisfies `W` iff its image under the quotient functor does.
+-- Authors: Joël Riou
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- holds. We also define the induced property of morphisms on the quotient category: a morphism f in
+-- hom_rel is stable under pre- and postcomposition. We introduce a property expressing that `W`
+-- induces a property of morphisms on the quotient category, i.e. `W f ↔ W g` when hom_rel f g
+-- Let `W : MorphismProperty C` and let hom_rel be a relation on the morphisms of C. We assume that
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
+from mathlib.CategoryTheory.Quotient use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Category use
+mod CategoryTheory where
+mod Root where
+pub from MorphismProperty.HasQuotient use
+pub mod MorphismProperty where
+pub mod MorphismProperty where
+use mathlib.CategoryTheory.Quotient.Functor
+use mathlib.Logic.Relation.Relation
+use std.Logic.Iff

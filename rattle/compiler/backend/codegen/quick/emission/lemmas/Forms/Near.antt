@@ -1,8 +1,195 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                              (rw is_value rest))))
+                              Atomicity.ordinary Choice.repeatedLoads {Then = Then} permitted fills
+                            (ofNat 128 0)) in
+                            Wp_load_repeatedly {regs = regs} represents.mem 128 size
+                          rw (has_first_lane Length.v128 size) at (
+                          setLanes_all (Size-bits size) fills (λ _. ofNat (Size-bits size) value)
+                          Wp-load represents.mem permitted (Wp-pure _ (rw (is_value, each) rest)))
+                        let each = rw (has_first_lane Length.v128 size) at (
+                        Wp-bind (
+                    | false ↦
+                    | true ↦ Wp-bind (Wp-cpu (
+                  (after_modrm lane) {displacement = spelt.0} {rest = []} (rw low)
+                  (rw (top, low) spelt.1)));
+                  (tv (record { n = register }) is_real) (omega only) _ (in_each_lane lane it)
+                  ])))))))))
+                  refl)))));
+                  Wp-shows _ (elim [
+                (IsFlat.ds, is_at) (rw (lane_bytes lane) loaded) (
+                (reads_without_sib model apx seen.head seen.modrm ordinary (rw top) unused
+                Wp-bind (
+                Wp-set_vector Encoding.vex related Length.v128 size
+              (is_real, omega only, omega only) (grind_qf only)
+              loads_at size (located Seg.ds AddrOrigin.rip (back lane)) related fresh
+              rw (top, low, value) at
+              Wp-locate access can_fault.can_page (
+            head_ok model apx Prefix.P66 false false (before register) (broadcast_opcode lane) rest
+            Wp-effectiveAddress address (
+            Wp-pure _ (
+            λ unused.
+            ∙ ap (λ first. some (it.head, byte first ∷ after_modrm lane)) field))
+          (is_simulated apx lane);
+          (reading lane register) (is_short lane register)
+          (rw (← is_laid lane register wide is_real) (
+          (rw (← related.rip) (sym (toNat-mod regs.rip))) in
+          Wp-bind (Wp-bind (
+          Wp-bind (Wp-bind (
+        ((register % 8 * 8 + 5) ∷ little 4 (of_ℤ w32 (back lane)) [])
+        (before register)
+        (broadcast_opcode lane)
+        (loadBroadcast 128 size address Masking.none (range (128 / Size-bits size)))
+        (O.mem (located Seg.ds AddrOrigin.rip (back lane)))))
+        (Size-bytes size) = record {
+        (vreg (record { n = register }))
+        (λ it. some (at next (spread it))) ran
+        decodes_as_simulated it (is_valid model apx lane register is_real has) _
+        ea_past Seg.ds AddrOrigin.rip (back lane) regs next
+        features = has;
+        head = ordinary;
+        immediate = nothing;
+        let field : register % 8 * 8 + 5 ≡ 0 * 64 + register % 8 * 8 + 5 % 8 = omega only in
+        let it = seen model apx lane register in
+        let rest = (register % 8 * 8 + 5) ∷ little 4 (of_ℤ w32 (back lane)) [] in
+        operand = (grind_qf only top,
+        reg = λ _. grind_qf only (middle_field 0 register 5, small);
+        regs memory Then
+        vvvv = grind_qf only;
+        Wp-pure tt (
+        λ it loaded ends. rw (← same_some ends) (
+      by_bind (load core (bytes (width lane)) (displace next (back lane)))
+      fits_page = omega only bounds;
+      is_at = is_at;
+      is_flat = flat;
+      is_user = Represents_is_user represents;
+      let is_at =
+      let low = low_field 0 register 5 in
+      let ordinary : IsOrdinary seen.head = grind_qf only in
+      let size = Lane-size (lz lane) in
+      let spelt = z32 64 (back lane) (omega only) (grind_qf only) in
+      let spread = λ (it : ℕ). set_vec core register (broadcast_val Length.v128 (width lane) it) in
+      let top = top_field 0 register 5 (omega only) in
+      let value : spelt.0 ≡ ofNat 64 (distance lane) = sym (zext_self spelt.0) ∙ spelt.2 in
+      loads rest =
+      not_empty = bounds.0;
+      O.vex O.v128
+      permitted = permitted;
+      record {
+      Wp-bind (
+      }
+      → Decodes model (map byte (reading_bytes lane register)) (reading lane register)
+      → IsWide lane
+      → let it = seen model apx lane register in simulate it ≡ everywhere (reading lane register) (simulate it)
+      → Needs model (between lane)
+      → register < 16
+      ≡ broadcast_val Length.v128 (width lane) it
+      ≡ reading_bytes lane register
+    (size : Size) (address : Address) {first value : ℕ} {Then : Post (Bits 128)}
+    after_modrm = after_modrm lane;
+    cpu = model;
+    features = needs (between lane);
+    has_apx = apx;
+    head = head_of Prefix.P66 false false (before register) (broadcast_opcode lane);
+    immediate = constant false 0 0 0;
+    immediate_bytes = tail Trailer.None;
+    Inst.Op Coding.Vex (Op.Vector (Whole.Spread lane) first first (Xm.Xmm first))
+    is_operand_low = false;
+    is_reg_low = false;
+    Length-bits, Shape-lanes, Unary-operands, VecDest-shape, VecDest-src, VecForm-shape,
+    let (permitted, is_value) = Represents-load represents (Size-bytes size) first loads in
+    let access : CanAccess env regs address.seg (offset_of address regs) AccessKind.read first
+    let bounds = Size-bytes_bounds size in
+    let fills = lanes_fill Length.v128 size in
+    let first : Vreg = record { n = 0 } in
+    modrm = byte (fields 0 register 5);
+    operand = Operand.in_memory (parts lane) (located Seg.ds AddrOrigin.rip (back lane));
+    out = λ apx.
+    reg = register;
+    rw (has_first_lane Length.v128 size) (
+    S.vbroadcast (lz lane) (
+    Shape-lanes AddrOrigin-value
+    some (at next (set_vec core register (broadcast_val Length.v128 (width lane) it)))
+    VecDest-shape VecDest-src VecDest-write ShuffleOp-lane readBroadcast activeLanes activeAmong
+    VecMem-source, VexLength-length
+    } in
+    → CanFault env memory
+    → Executes view Encoding.vex (reads lane register) (reading lane register)
+    → IsFlat address.seg × (toNat (offset_of address regs) ≡ first)
+    → IsWide lane
+    → lay_start Prefix.P66 false false
+    → load core (Size-bytes size) first ≡ some value
+    → register < 16
+    → register < 16
+    → Represents view env core pc regs memory
+    → Then (replicate 128 (ofNat (Size-bits size) value)) regs memory
+    → toNat (replicate 128 (ofNat (Size-bits (Lane-size (lz lane))) it))
+    → Wp env
+  abbrev seen : Fields
+  base = none;
+  disp = ofNat 64 (distance lane);
+  index = none;
+  is_read lane wide is_real has = record {
+  is_simulated : (apx : Bool) (lane : Width)
+  is_simulated _ Width.W16 = refl
+  is_simulated _ Width.W32 = refl
+  is_simulated _ Width.W64 = refl
+  is_simulated _ Width.W8 = refl
+  is_valid : register < 16 → Needs model (between lane) → IsValid seen
+  is_valid small has =
+  out = λ _ _ core next regs _ _ related fresh ran _.
+  pub is_read : (lane : Width)
+  ripRelative = true;
+  scale = Scale.x1;
+  seen = record {
+  unfolding empty little
+  unfolding little
+  unfolding simulation
+  }
+  }
+-- ## How it is read
+-- ## What it does
 -- A broadcast of the bytes that lie just before the instruction.
-
+-- As `Wp-loadBroadcast`, for an address that no general register gives.
+-- Copyright 2026 Anthropic PBC
+-- From the end of its nine bytes back to the lane's first.
+-- SPDX-License-Identifier: Apache-2.0
+-- The same operation between registers, which needs the same of the processor.
+abbrev after_modrm : Width → List Byte
+abbrev before : (register : ℕ) → Operands
+abbrev distance : Width → ℕ
+abbrev parts : Width → ModrmAddress
+abbrev pub back : Width → ℤ
+abbrev pub between : Width → Inst
+abbrev pub IsWide : Width → Type 0
+abbrev pub reading : Width → (register : ℕ) → Instr
+abbrev pub reads : Width → (register next : ℕ) → Core → Option State
+after_modrm lane = tail (Trailer.Four (of_ℤ w32 (back lane)))
+back lane = negsuc (8 + bytes (width lane))
+before register = Operands.Vex register 0 false (Rm.Reg (record { n = 0 }))
+between lane =
+distance lane = of_ℤ w64 (back lane)
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.flat_machine.specs.Internal.Spelling use reading_bytes
 from Rattle.machine.specs.Sizes use width
@@ -17,7 +204,6 @@ from Rattle.x64.specs.Needs use Needs, needs
 from Rattle.x64.specs.Operand use byte, located, lz, vreg
 from Rattle.x64.specs.Shuffles use broadcast_val
 from Rattle.x64.specs.State use Core, State
-use Rattle.x64.specs.Syntax as S
 from Rattle.x64.types use Coding, Inst, Op-Type as Op, Rm, Xm, vector-Whole as Whole
 from Rattle.x64_performs.specs.Lemmas.General.Scalar use ea_past
 from Rattle.x64_performs.specs.Lemmas.Performs use view
@@ -49,6 +235,10 @@ from RattleX86Instructions.Proofs.Vectors.Shapes use has_first_lane
 from RattleX86Words.Proofs.Lanes use setLanes_all
 from RattleX86Words.Proofs.Sizes use Size-bytes_bounds, lanes_fill
 from RattleX86Words.Proofs.Words use toNat-mod, zext_self
+from std.Bool use Bool, false, true
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 from X86.Arith.Shuffle use replicate
 from X86.Base.Address use Contents
 from X86.Base.Bits use Bits, Byte, ofNat, toNat
@@ -57,242 +247,52 @@ from X86.Config.Choice use Choice
 from X86.Config.Config use CpuModel
 from X86.Decode.DecodeM use ModrmAddress
 from X86.Decode.Head use empty
-use X86.Insn.Instr as Running
 from X86.Insn.ReadWrite use AddrOrigin-value, locateMem
-use X86.Insn.Simd.SimdShuffle
 from X86.Insn.Simd.SimdShuffle use readBroadcast
 from X86.Insn.Simd.VecMemory use activeAmong, activeLanes, checkElementRange, loadBroadcast
 from X86.Insn.Simd.VecOperand use VecDest-write
 from X86.Sem.Physical use Atomicity
 from X86.State.Regs use Regs, Seg
 from X86.State.Translation use AccessKind
-use X86.Std.List as L
 from X86.Std.List use range
 from X86.Syntax.Instr use Instr
 from X86.Syntax.LaneSize use Lane-size, ShuffleOp-lane
-use X86.Syntax.Operand as O
 from X86.Syntax.Operand use AddrOrigin, Address, Encoding, Length, Masking, Scale
 from X86.Syntax.VecShape use
-    Length-bits, Shape-lanes, Unary-operands, VecDest-shape, VecDest-src, VecForm-shape,
-    VecMem-source, VexLength-length
-from std.Bool use Bool, false, true
-from std.List use List, [], map, ◌∷◌
-from std.Option use Option, none, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-
--- From the end of its nine bytes back to the lane's first.
-abbrev pub back : Width → ℤ
-back lane = negsuc (8 + bytes (width lane))
-
-abbrev pub reading : Width → (register : ℕ) → Instr
-reading lane register = S.simdShuffle (
-    S.vbroadcast (lz lane) (
-      O.vex O.v128
-        (vreg (record { n = register }))
-        (O.mem (located Seg.ds AddrOrigin.rip (back lane)))))
-
-abbrev pub reads : Width → (register next : ℕ) → Core → Option State
-reads lane register next core = load core (bytes (width lane)) (displace next (back lane)) >>= λ it.
-    some (at next (set_vec core register (broadcast_val Length.v128 (width lane) it)))
-
-abbrev pub IsWide : Width → Type 0
-IsWide Width.W32 = Unit
-IsWide Width.W64 = Unit
-IsWide _ = ⊥
-
--- The same operation between registers, which needs the same of the processor.
-abbrev pub between : Width → Inst
-between lane =
-    let first : Vreg = record { n = 0 } in
-    Inst.Op Coding.Vex (Op.Vector (Whole.Spread lane) first first (Xm.Xmm first))
-
--- ## What it does
-
--- As `Wp-loadBroadcast`, for an address that no general register gives.
-loads_at : {env : Environment} {core : Core} {pc : ℕ} {regs : Regs} {memory : Contents}
-    (size : Size) (address : Address) {first value : ℕ} {Then : Post (Bits 128)}
-    → Represents view env core pc regs memory
-    → CanFault env memory
-    → IsFlat address.seg × (toNat (offset_of address regs) ≡ first)
-    → load core (Size-bytes size) first ≡ some value
-    → Then (replicate 128 (ofNat (Size-bits size) value)) regs memory
-    → Wp env
-        (loadBroadcast 128 size address Masking.none (range (128 / Size-bits size)))
-        regs memory Then
-unfolding loadBroadcast checkElementRange locateMem replicate
-loads_at {env} {regs = regs} size address {first} {value} {Then} represents can_fault (flat, is_at)
-      loads rest =
-    let (permitted, is_value) = Represents-load represents (Size-bytes size) first loads in
-    let bounds = Size-bytes_bounds size in
-    let fills = lanes_fill Length.v128 size in
-    let access : CanAccess env regs address.seg (offset_of address regs) AccessKind.read first
-        (Size-bytes size) = record {
-      is_user = Represents_is_user represents;
-      is_flat = flat;
-      is_at = is_at;
-      not_empty = bounds.0;
-      fits_page = omega only bounds;
-      permitted = permitted;
-    } in
-    rw (has_first_lane Length.v128 size) (
-      Wp-bind (
-        Wp-pure tt (
-          Wp-bind (Wp-bind (
-            Wp-effectiveAddress address (
-              Wp-locate access can_fault.can_page (
-                Wp-bind (
-                  Wp-shows _ (elim [
-                    | true ↦ Wp-bind (Wp-cpu (
-                          rw (has_first_lane Length.v128 size) at (
-                            Wp_load_repeatedly {regs = regs} represents.mem 128 size
-                              Atomicity.ordinary Choice.repeatedLoads {Then = Then} permitted fills
-                              (rw is_value rest))))
-                    | false ↦
-                        let each = rw (has_first_lane Length.v128 size) at (
-                          setLanes_all (Size-bits size) fills (λ _. ofNat (Size-bits size) value)
-                            (ofNat 128 0)) in
-                        Wp-bind (
-                          Wp-load represents.mem permitted (Wp-pure _ (rw (is_value, each) rest)))
-                  ])))))))))
-
-lane_bytes : (lane : Width) → Size-bytes (Lane-size (lz lane)) ≡ bytes (width lane)
-unfolding Size-bytes
-lane_bytes Width.W8 = refl
-lane_bytes _ = refl
-
 in_each_lane : (lane : Width) (it : ℕ)
-    → toNat (replicate 128 (ofNat (Size-bits (Lane-size (lz lane))) it))
-      ≡ broadcast_val Length.v128 (width lane) it
-unfolding broadcast_val
-in_each_lane Width.W8 _ = refl
 in_each_lane _ _ = refl
-
-pub reading_runs : (lane : Width) (register : ℕ)
-    → register < 16
-    → Executes view Encoding.vex (reads lane register) (reading lane register)
-unfolding Running.exec SimdShuffle.run Unary-operands VecMem-source VexLength-length VecForm-shape
-    VecDest-shape VecDest-src VecDest-write ShuffleOp-lane readBroadcast activeLanes activeAmong
-    Shape-lanes AddrOrigin-value
-reading_runs lane register is_real = record {
-  out = λ _ _ core next regs _ _ related fresh ran _.
-      let size = Lane-size (lz lane) in
-      let spread = λ (it : ℕ). set_vec core register (broadcast_val Length.v128 (width lane) it) in
-      let is_at =
-        ea_past Seg.ds AddrOrigin.rip (back lane) regs next
-          (rw (← related.rip) (sym (toNat-mod regs.rip))) in
-      by_bind (load core (bytes (width lane)) (displace next (back lane)))
-        (λ it. some (at next (spread it))) ran
-        λ it loaded ends. rw (← same_some ends) (
-          Wp-bind (Wp-bind (
-            Wp-pure _ (
-              loads_at size (located Seg.ds AddrOrigin.rip (back lane)) related fresh
-                (IsFlat.ds, is_at) (rw (lane_bytes lane) loaded) (
-                Wp-set_vector Encoding.vex related Length.v128 size
-                  (tv (record { n = register }) is_real) (omega only) _ (in_each_lane lane it)
-                  refl)))));
-}
-
--- ## How it is read
-
-abbrev before : (register : ℕ) → Operands
-before register = Operands.Vex register 0 false (Rm.Reg (record { n = 0 }))
-
-abbrev distance : Width → ℕ
-distance lane = of_ℤ w64 (back lane)
-
-abbrev after_modrm : Width → List Byte
-after_modrm lane = tail (Trailer.Four (of_ℤ w32 (back lane)))
-
-abbrev parts : Width → ModrmAddress
-parts lane = record {
-  ripRelative = true;
-  base = none;
-  index = none;
-  scale = Scale.x1;
-  disp = ofNat 64 (distance lane);
-}
-
-mod _ (model : CpuModel) (apx : Bool) (lane : Width) (register : ℕ) where
-  abbrev seen : Fields
-  seen = record {
-    cpu = model;
-    has_apx = apx;
-    features = needs (between lane);
-    head = head_of Prefix.P66 false false (before register) (broadcast_opcode lane);
-    reg = register;
-    operand = Operand.in_memory (parts lane) (located Seg.ds AddrOrigin.rip (back lane));
-    is_reg_low = false;
-    is_operand_low = false;
-    immediate = constant false 0 0 0;
-    modrm = byte (fields 0 register 5);
-    after_modrm = after_modrm lane;
-    immediate_bytes = tail Trailer.None;
-  }
-
-  is_valid : register < 16 → Needs model (between lane) → IsValid seen
-  unfolding empty little
-  is_valid small has =
-      let ordinary : IsOrdinary seen.head = grind_qf only in
-      let top = top_field 0 register 5 (omega only) in
-      let low = low_field 0 register 5 in
-      let spelt = z32 64 (back lane) (omega only) (grind_qf only) in
-      let value : spelt.0 ≡ ofNat 64 (distance lane) = sym (zext_self spelt.0) ∙ spelt.2 in
-      record {
-        features = has;
-        head = ordinary;
-        vvvv = grind_qf only;
-        reg = λ _. grind_qf only (middle_field 0 register 5, small);
-        operand = (grind_qf only top,
-            λ unused.
-              rw (top, low, value) at
-                (reads_without_sib model apx seen.head seen.modrm ordinary (rw top) unused
-                  (after_modrm lane) {displacement = spelt.0} {rest = []} (rw low)
-                  (rw (top, low) spelt.1)));
-        immediate = nothing;
-      }
-
+in_each_lane Width.W8 _ = refl
 is_laid : (lane : Width) (register : ℕ)
-    → IsWide lane
-    → register < 16
-    → lay_start Prefix.P66 false false
-        (before register)
-        (broadcast_opcode lane)
-        ((register % 8 * 8 + 5) ∷ little 4 (of_ℤ w32 (back lane)) [])
-      ≡ reading_bytes lane register
-unfolding lay_vex little
+is_laid _ _ never _ = absurd never
 is_laid Width.W32 _ _ is_real = grind_qf only is_real
 is_laid Width.W64 _ _ is_real = grind_qf only is_real
-is_laid _ _ never _ = absurd never
-
 is_short : (lane : Width) (register : ℕ) → L.length (map byte (reading_bytes lane register)) ≤ 15
-is_short Width.W64 _ = omega only
 is_short _ _ = omega only
-
+is_short Width.W64 _ = omega only
+IsWide _ = ⊥
+IsWide Width.W32 = Unit
+IsWide Width.W64 = Unit
+lane_bytes : (lane : Width) → Size-bytes (Lane-size (lz lane)) ≡ bytes (width lane)
+lane_bytes _ = refl
+lane_bytes Width.W8 = refl
+loads_at : {env : Environment} {core : Core} {pc : ℕ} {regs : Regs} {memory : Contents}
+loads_at {env} {regs = regs} size address {first} {value} {Then} represents can_fault (flat, is_at)
+mod _ (model : CpuModel) (apx : Bool) (lane : Width) (register : ℕ) where
 mod _ (model : CpuModel) (register : ℕ) where
-  is_simulated : (apx : Bool) (lane : Width)
-      → let it = seen model apx lane register in simulate it ≡ everywhere (reading lane register) (simulate it)
-  unfolding simulation
-  is_simulated _ Width.W8 = refl
-  is_simulated _ Width.W16 = refl
-  is_simulated _ Width.W32 = refl
-  is_simulated _ Width.W64 = refl
-
-  pub is_read : (lane : Width)
-      → IsWide lane
-      → register < 16
-      → Needs model (between lane)
-      → Decodes model (map byte (reading_bytes lane register)) (reading lane register)
-  unfolding little
-  is_read lane wide is_real has = record {
-    out = λ apx.
-        let it = seen model apx lane register in
-        let rest = (register % 8 * 8 + 5) ∷ little 4 (of_ℤ w32 (back lane)) [] in
-        let field : register % 8 * 8 + 5 ≡ 0 * 64 + register % 8 * 8 + 5 % 8 = omega only in
-        decodes_as_simulated it (is_valid model apx lane register is_real has) _
-          (reading lane register) (is_short lane register)
-          (rw (← is_laid lane register wide is_real) (
-            head_ok model apx Prefix.P66 false false (before register) (broadcast_opcode lane) rest
-              (is_real, omega only, omega only) (grind_qf only)
-            ∙ ap (λ first. some (it.head, byte first ∷ after_modrm lane)) field))
-          (is_simulated apx lane);
-  }
+parts lane = record {
+pub reading_runs : (lane : Width) (register : ℕ)
+reading lane register = S.simdShuffle (
+reading_runs lane register is_real = record {
+reads lane register next core = load core (bytes (width lane)) (displace next (back lane)) >>= λ it.
+unfolding broadcast_val
+unfolding lay_vex little
+unfolding loadBroadcast checkElementRange locateMem replicate
+unfolding Running.exec SimdShuffle.run Unary-operands VecMem-source VexLength-length VecForm-shape
+unfolding Size-bytes
+use Rattle.x64.specs.Syntax as S
+use X86.Insn.Instr as Running
+use X86.Insn.Simd.SimdShuffle
+use X86.Std.List as L
+use X86.Syntax.Operand as O
+}
+}

@@ -1,12 +1,108 @@
+
+
+
+
+                                          way.wrapping-negated.ensures.exists.1)),
+                                        word_is_earlier negated
+                                      (is_early ready negated (
+                                      (still_early source grows early.1.0))
+                                    has_kind))
+                                    same_operand (taken_by ready) regs last source leaves.registers
+                                  (same_operand (taken_by ready) regs last negated leaves.registers
+                                  cancels))
+                                  has_width ty known.args.scalar it.context (is_for_x86 it)
+                                (ap (λ (callee : Callee). callee.action) line.is_callee)
+                                (rw known.as_int-int.ensures.value (
+                                known.args.pointer source negated line.found line.is_fresh values);
+                                rw
+                                values early,
+                              (fetch_sub_operates order ty (size_of int.width) line.number to
+                              λ _ _ _. tt)
+                              λ _ regs _ _ last _ leaves cancels.
+                            (exactly_in_lasts it scope (taken_by old) [ known.args.pointer, source ]
+                            AreExactlyIn it later regs [ known.args.pointer, source ] values)
+                            calls.calls.keeps.1)) in
+                            computed knowledge now tree points scope Extra fits lasts settled
+                            rw (line.is_code, line.is_result)
+                          (λ _ _ given. given)
+                          (λ later regs _.
+                          (λ scope.
+                          (λ tree points scope Extra fits lasts settled _.
+                          _ grows
+                          has_kind.
+                          omega only (negates.advances.registers, negates.advances.depth,
+                          λ _.
+                        let grows = is_more hosts old ready (
+                        operates_after (taken_by ready) middle
+                      (has_width ty known.args.scalar it.context (is_for_x86 it) has_kind))
+                      λ it _ _ to hosts (middle, computed, (line, _)) knowledge now _ values
+                    (ap (λ (callee : Callee). callee.action) is_callee) is_fresh),
+                    (negation_cancels int (operand regs source))) in
+                    (rw known.as_int-int.ensures.value
+                    acts_so _ (negates ▸▸ acts_by_calling calls)
+                    known.args.pointer known.args.operand found values
+                  (word_is_earlier known.args.pointer known.requires.0),
+                  fetch_add_operates order ty (size_of known.as_int-int.result.width) number to
+                  rw (is_negated, way.number.ensures.value)
+                (computes_less _ _ way.wrapping-negated.ensures.value λ regs is_negated.
+                (grind_qf only (way.is_retried.ensures.value, way.if-not-is_retried.is)),
+                (grind_qf only (way.is_retried.ensures.value, way.if-not-is_retried.is)),
+                (grind_qf only (way.is_retried.ensures.value, way.if-not-is_retried.is)),
+                (is_early old source (word_is_earlier source known.requires.1), tt)) in
+                (λ regs. (operand regs negated + operand regs source) % 256 ^ size_of int.width ≡ 0)
+                acts =
+                is_there = result_is_there calls;
+                λ it _ number found to is_callee is_fresh _ _ _ values has_kind.
+              (is_early old known.args.pointer
+              (performs_by_call way.call_with_words.ensures.value _ _
+              (record {
+              acts_by_computing
+              way.fetch_by_retrying.ensures.value order ty
+              way.fetch_by_retrying.ensures.value order ty
+              way.fetch_by_retrying.ensures.value order ty
+              }),
+            let calls = way.call_with_words-in-Wrapping.ensures.value in
+            let early : AreEarly (taken_by old) [ known.args.pointer, source ] =
+            let int = known.as_int-int.result in
+            let negated = way.wrapping-negated.result in
+            let negates =
+            let old = known.args.out.old in
+            let ready = way.borrow-wrapping.new in
+            let source = known.args.operand in
+            refl))
+            refl))
+            refl))
+            rw (way.in-Add.is, way.in-Wrapping.is)
+            rw (way.in-Sub.is, way.in-Wrapping-op.is)
+          (λ order ty.
+          (λ order ty.
+          (λ order ty.
+          refl))
+          refl))
+        (λ order ty.
+        (λ order ty.
+        simp way.value-is
+        simp way.value-is
+        simp way.value-is
+      simp way.value-is
+      simp way.value-is
+    acts_by_calling, acts_by_computing, acts_so, is_early, is_more, performs_by_call,
+    goal.intrinsic-atomic-fetch-returns-then-not-is_retried-goal
+    result_is_there, ◌▸▸◌
+    | inl way_2 ↦ bridge.but (way.value-is 0) (
+    | inr (inl way_2) ↦ bridge.but (way.value-is 0) (
+    | inr (inr way_2) ↦ bridge.but (way.value-is 0) (
+    λ _ _. known.decline-then-not-is_retried.ensures.value _ _ _
+  ]
+  | inl way ↦ bridge.but (way.value-is 0) (
+  | inr (inl way) ↦ bridge.but (way.value-is 0) (
+  | inr (inr way) ↦ elim way.match-op.branch [
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Fetch {𝓁} ⦃this_target : ThisTarget⦄ where
+]
+from native.List use length, set
 from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
-use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.mid.specs.Meaning use operand
 from Rattle.o3_graph.specs.Meaning use size_of
 from Rattle.o3_interface.specs.Names use Callee
@@ -17,122 +113,26 @@ from Rattle.o3_rules.specs.Lemmas.Builtins.Operating use AreExactlyIn
 from Rattle.o3_rules.specs.Lemmas.Reading.Mid use mid_obeys
 from Rattle.o3_rules.specs.Lemmas.Within use same_operand, still_early
 from Rattle.o3_tracking.specs.Within use AreEarly
-use Rattle.to_mid.crate.needs {𝓁} as goal
-use Rattle.to_mid.crate.proofs.Help as help
 from Rattle.to_mid.specs.Internal.Builtins.Acting use taken_by
 from Rattle.to_mid.specs.Lemmas.Building.Acting use
-    acts_by_calling, acts_by_computing, acts_so, is_early, is_more, performs_by_call,
-    result_is_there, ◌▸▸◌
 from Rattle.to_mid.specs.Lemmas.Building.Known use word_is_earlier
-use Rattle.to_mid.specs.Lemmas.Building.Structures as declining
 from Rattle.to_mid.specs.Lemmas.Building.Temporaries use computes_less
 from Rattle.to_mid.specs.Lemmas.Statements.Atomics use has_width, negation_cancels
+from RattleGenerated.Prelude use ThisTarget
 from RattleLanguage.Target use address_space
 from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
-from native.List use length, set
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use ap, refl, sym, ◌≡◌
-
-pub intrinsic-atomic-fetch-returns-in-Float : goal.intrinsic-atomic-fetch-returns-in-Float-goal
-intrinsic-atomic-fetch-returns-in-Float known = λ _ _. known.decline.ensures.value _ _ _
-
-pub intrinsic-atomic-fetch-returns-then-not-is_retried :
-    goal.intrinsic-atomic-fetch-returns-then-not-is_retried-goal
-intrinsic-atomic-fetch-returns-then-not-is_retried known =
-    λ _ _. known.decline-then-not-is_retried.ensures.value _ _ _
-
-pub intrinsic-atomic-fetch-returns : goal.intrinsic-atomic-fetch-returns-goal
 intrinsic-atomic-fetch-returns known = elim known.after-match-op.branch [
-  | inl way ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ order ty.
-            rw (way.in-Add.is, way.in-Wrapping.is)
-              (performs_by_call way.call_with_words.ensures.value _ _
-                λ it _ number found to is_callee is_fresh _ _ _ values has_kind.
-                  fetch_add_operates order ty (size_of known.as_int-int.result.width) number to
-                    known.args.pointer known.args.operand found values
-                    (rw known.as_int-int.ensures.value
-                      (has_width ty known.args.scalar it.context (is_for_x86 it) has_kind))
-                    (ap (λ (callee : Callee). callee.action) is_callee) is_fresh),
-          refl))
-  | inr (inl way) ↦ bridge.but (way.value-is 0) (
-      simp way.value-is
-        (λ order ty.
-            let int = known.as_int-int.result in
-            let old = known.args.out.old in
-            let ready = way.borrow-wrapping.new in
-            let negated = way.wrapping-negated.result in
-            let source = known.args.operand in
-            let calls = way.call_with_words-in-Wrapping.ensures.value in
-            let negates =
-              acts_by_computing
-                (λ regs. (operand regs negated + operand regs source) % 256 ^ size_of int.width ≡ 0)
-                (computes_less _ _ way.wrapping-negated.ensures.value λ regs is_negated.
-                  rw (is_negated, way.number.ensures.value)
-                    (negation_cancels int (operand regs source))) in
-            let early : AreEarly (taken_by old) [ known.args.pointer, source ] =
-              (is_early old known.args.pointer
-                  (word_is_earlier known.args.pointer known.requires.0),
-                (is_early old source (word_is_earlier source known.requires.1), tt)) in
-            rw (way.in-Sub.is, way.in-Wrapping-op.is)
-              (record {
-                acts =
-                    acts_so _ (negates ▸▸ acts_by_calling calls)
-                      λ it _ _ to hosts (middle, computed, (line, _)) knowledge now _ values
-                          has_kind.
-                        let grows = is_more hosts old ready (
-                          omega only (negates.advances.registers, negates.advances.depth,
-                            calls.calls.keeps.1)) in
-                        operates_after (taken_by ready) middle
-                          (λ later regs _.
-                            AreExactlyIn it later regs [ known.args.pointer, source ] values)
-                          _ grows
-                          (λ tree points scope Extra fits lasts settled _.
-                            computed knowledge now tree points scope Extra fits lasts settled
-                              λ _ _ _. tt)
-                          (λ _ _ given. given)
-                          (λ scope.
-                            (exactly_in_lasts it scope (taken_by old) [ known.args.pointer, source ]
-                                values early,
-                              λ _ regs _ _ last _ leaves cancels.
-                                rw
-                                  (same_operand (taken_by ready) regs last negated leaves.registers
-                                      (is_early ready negated (
-                                        word_is_earlier negated
-                                          way.wrapping-negated.ensures.exists.1)),
-                                    same_operand (taken_by ready) regs last source leaves.registers
-                                      (still_early source grows early.1.0))
-                                  cancels))
-                          λ _.
-                            rw (line.is_code, line.is_result)
-                              (fetch_sub_operates order ty (size_of int.width) line.number to
-                                (rw known.as_int-int.ensures.value (
-                                  has_width ty known.args.scalar it.context (is_for_x86 it)
-                                    has_kind))
-                                (ap (λ (callee : Callee). callee.action) line.is_callee)
-                                known.args.pointer source negated line.found line.is_fresh values);
-                is_there = result_is_there calls;
-              }),
-          refl))
-  | inr (inr way) ↦ elim way.match-op.branch [
-    | inl way_2 ↦ bridge.but (way.value-is 0) (
-        simp way.value-is
-          (λ order ty.
-              way.fetch_by_retrying.ensures.value order ty
-                (grind_qf only (way.is_retried.ensures.value, way.if-not-is_retried.is)),
-            refl))
-    | inr (inl way_2) ↦ bridge.but (way.value-is 0) (
-        simp way.value-is
-          (λ order ty.
-              way.fetch_by_retrying.ensures.value order ty
-                (grind_qf only (way.is_retried.ensures.value, way.if-not-is_retried.is)),
-            refl))
-    | inr (inr way_2) ↦ bridge.but (way.value-is 0) (
-        simp way.value-is
-          (λ order ty.
-              way.fetch_by_retrying.ensures.value order ty
-                (grind_qf only (way.is_retried.ensures.value, way.if-not-is_retried.is)),
-            refl))
-  ]
-]
+intrinsic-atomic-fetch-returns-in-Float known = λ _ _. known.decline.ensures.value _ _ _
+intrinsic-atomic-fetch-returns-then-not-is_retried known =
+mod Fetch {𝓁} ⦃this_target : ThisTarget⦄ where
+pub intrinsic-atomic-fetch-returns : goal.intrinsic-atomic-fetch-returns-goal
+pub intrinsic-atomic-fetch-returns-in-Float : goal.intrinsic-atomic-fetch-returns-in-Float-goal
+pub intrinsic-atomic-fetch-returns-then-not-is_retried :
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.to_mid.crate.needs {𝓁} as goal
+use Rattle.to_mid.crate.proofs.Help as help
+use Rattle.to_mid.specs.Lemmas.Building.Structures as declining

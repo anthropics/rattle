@@ -1,123 +1,123 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- Which variables keep vectors.
 
-from Prim.Native.Nat use ℕ, ◌+◌
-from Rattle.flat.specs.Internal.Code.Reading use
-    HasForm, Source, frame_in, is_pair, is_vector, type_for
-from Rattle.flat.specs.Internal.Code.Vectors use IsHomeFor
-from Rattle.flat.specs.Internal.Data use IsVariable
-from Rattle.flat.specs.Internal.Operating.Vectors use
-    IsPairHome, IsVectorVariable, used_size, vector_home
-from Rattle.flat.specs.Lemmas.Readers.Mir.Types use size_of_form
-from Rattle.flat.specs.Lemmas.Readers.Values.Pairs use of_pair_home
-from Rattle.flat.types use
-    data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer, data-Type as Written-Type
-from Rattle.o3_tracking.specs.Known use size_in
-from RattleLists.Cases use by_test
-from RattleSpecializer.Meaning use variable
-from native.Bool use eqb
-from native.List use get_elem?
-from std.Bool use false, true
-from std.Logic use inl, inr
-from std.Path use refl, sym, ◌∙◌, ◌≡◌
 
-pub keeps_vector : (l : Lowerer) (held : Datum)
-    → IsVariable l held
-    → held.ty ≡ vector_home
-    → IsVectorVariable l held.at
-keeps_vector _ held made float =
-    let (known, exists, kind, small) =
-      made.variables (λ never. cc only (rw float at never)) 0 (rw float (omega only)) in
-    let same : held.at + 0 ≡ held.at = omega only in
-    (known, rw same at exists, rw float at kind, rw same at small)
 
-mod _ (source : Source) (number : ℕ) (held : Datum) where
-  abbrev declared_size : ℕ
-  declared_size =
-      size_in (frame_in source).context
-        (get_elem? (frame_in source).types (variable (frame_in source) number))
 
-  sized : (ty : Written-Type)
-      → HasForm source (variable (frame_in source) number) ty
-      → declared_size ≡ ty.size
-  sized ty (own, exists, meant, is_meant, form) =
-      rw exists (size_of_form (frame_in source).context own meant is_meant ty form)
 
-  pub is_plain : held.ty.form ≡ Form.Memory → is_vector source number held ≡ false
-  is_plain form = rw form
 
-  pub of_vector :
-      is_vector source number held ≡ true → (held.ty ≡ vector_home) × (declared_size ≡ 16)
-  of_vector = by_form held.ty.form refl
-    where
-      by_form : (form : Form)
-          → held.ty.form ≡ form
-          → is_vector source number held ≡ true
-          → (held.ty ≡ vector_home) × (declared_size ≡ 16)
-      by_form Form.Float form is =
-          let both = rw form at is in
-          let size : held.ty.size ≡ 8 = grind_qf only both in
-          (λ i. record { form = form i; size = size i }, grind_qf only both)
-      by_form _ form never = absurd (cc only (rw form at never))
 
-  pub is_other : ¬ (held.ty ≡ vector_home) → false ≡ is_vector source number held
-  is_other other =
-      by_test (is_vector source number held) (λ is. absurd (other (of_vector is).0))
-        λ plain. rw plain
 
-  pub of_pair :
-      is_pair source number held ≡ true
-      → IsPairHome held.ty × (declared_size ≡ used_size held.ty.size)
-  of_pair = by_form held.ty.form refl
-    where
-      by_form : (form : Form)
-          → held.ty.form ≡ form
-          → is_pair source number held ≡ true
-          → IsPairHome held.ty × (declared_size ≡ used_size held.ty.size)
-      by_form Form.Memory form is =
-          let both = rw form at is in
-          let home : (n : ℕ) → held.ty.size ≡ n → held.ty ≡ record { form = Form.Memory; size = n } =
-            λ _ size i. record { form = form i; size = size i } in
-          (by_test (eqb held.ty.size 80) (λ is. inl (home 80 (grind_qf only is)))
-              λ other. inr (home 96 (grind_qf only (both, other))),
-            grind_qf only both)
-      by_form _ form never = absurd (cc only (rw form at never))
 
-  pub is_single : ¬ (IsPairHome held.ty) → false ≡ is_pair source number held
-  is_single other =
-      by_test (is_pair source number held) (λ is. absurd (other (of_pair is).0)) λ plain. rw plain
 
-  mod _ (ty : Written-Type) (form : HasForm source (variable (frame_in source) number) ty) where
-    pub by_size : held.ty ≡ vector_home → eqb ty.size 16 ≡ is_vector source number held
-    by_size float = rw (float, sized ty form)
 
-    pub by_pair_size :
-        IsPairHome held.ty → eqb ty.size (used_size held.ty.size) ≡ is_pair source number held
-    by_pair_size (inl pair) = rw (pair, sized ty form)
-    by_pair_size (inr quad) = rw (quad, sized ty form)
 
-    pub is_declared :
-        IsHomeFor ty held.ty
-        → HasForm source (variable (frame_in source) number) (type_for source number held)
-    is_declared (inr (inl (float, pair))) = rw (← by_size float, pair) (rw pair at form)
-    is_declared (inr (inr (room, four))) =
-        let paired : is_pair source number held ≡ true =
-          sym (by_pair_size room) ∙ rw four (grind_qf only) in
-        rw (is_plain (of_pair_home held.ty room).0, paired) (rw four at form)
-    is_declared (inl same) =
-        by_test (is_vector source number held)
-          (λ is.
-            let (float, size) = of_vector is in
-            absurd (omega only (size, rw (← same, float) at (sized ty form))))
-          λ plain.
-            by_test (is_pair source number held)
-              (λ is.
-                let (room, size) = of_pair is in
-                let both = rw (← same) at (sized ty form) in
-                absurd (elim room [
                   | inl pair ↦ omega only (rw pair at size, rw pair at both)
                   | inr quad ↦ omega only (rw quad at size, rw quad at both)
                 ]))
+                absurd (elim room [
+                let (room, size) = of_pair is in
+                let both = rw (← same) at (sized ty form) in
+              (λ is.
+              λ other. inr (home 96 (grind_qf only (both, other))),
               λ other. rw (plain, other, same) form
+            absurd (omega only (size, rw (← same, float) at (sized ty form))))
+            by_test (is_pair source number held)
+            grind_qf only both)
+            let (float, size) = of_vector is in
+            λ _ size i. record { form = form i; size = size i } in
+          (by_test (eqb held.ty.size 80) (λ is. inl (home 80 (grind_qf only is)))
+          (λ i. record { form = form i; size = size i }, grind_qf only both)
+          (λ is.
+          let both = rw form at is in
+          let both = rw form at is in
+          let home : (n : ℕ) → held.ty.size ≡ n → held.ty ≡ record { form = Form.Memory; size = n } =
+          let size : held.ty.size ≡ 8 = grind_qf only both in
+          sym (by_pair_size room) ∙ rw four (grind_qf only) in
+          λ plain.
+          → (held.ty ≡ vector_home) × (declared_size ≡ 16)
+          → held.ty.form ≡ form
+          → held.ty.form ≡ form
+          → is_pair source number held ≡ true
+          → is_vector source number held ≡ true
+          → IsPairHome held.ty × (declared_size ≡ used_size held.ty.size)
+        (get_elem? (frame_in source).types (variable (frame_in source) number))
+        by_test (is_vector source number held)
+        IsHomeFor ty held.ty
+        IsPairHome held.ty → eqb ty.size (used_size held.ty.size) ≡ is_pair source number held
+        let paired : is_pair source number held ≡ true =
+        rw (is_plain (of_pair_home held.ty room).0, paired) (rw four at form)
+        λ plain. rw plain
+        → HasForm source (variable (frame_in source) number) (type_for source number held)
+      by_form : (form : Form)
+      by_form : (form : Form)
+      by_form _ form never = absurd (cc only (rw form at never))
+      by_form _ form never = absurd (cc only (rw form at never))
+      by_form Form.Float form is =
+      by_form Form.Memory form is =
+      by_test (is_pair source number held) (λ is. absurd (other (of_pair is).0)) λ plain. rw plain
+      by_test (is_vector source number held) (λ is. absurd (other (of_vector is).0))
+      is_pair source number held ≡ true
+      is_vector source number held ≡ true → (held.ty ≡ vector_home) × (declared_size ≡ 16)
+      made.variables (λ never. cc only (rw float at never)) 0 (rw float (omega only)) in
+      rw exists (size_of_form (frame_in source).context own meant is_meant ty form)
+      size_in (frame_in source).context
+      → declared_size ≡ ty.size
+      → HasForm source (variable (frame_in source) number) ty
+      → IsPairHome held.ty × (declared_size ≡ used_size held.ty.size)
+    (known, rw same at exists, rw float at kind, rw same at small)
+    by_pair_size (inl pair) = rw (pair, sized ty form)
+    by_pair_size (inr quad) = rw (quad, sized ty form)
+    by_size float = rw (float, sized ty form)
+    data-Datum as Datum, data-Form as Form, data-Lowerer as Lowerer, data-Type as Written-Type
+    HasForm, Source, frame_in, is_pair, is_vector, type_for
+    is_declared (inl same) =
+    is_declared (inr (inl (float, pair))) = rw (← by_size float, pair) (rw pair at form)
+    is_declared (inr (inr (room, four))) =
+    IsPairHome, IsVectorVariable, used_size, vector_home
+    let (known, exists, kind, small) =
+    let same : held.at + 0 ≡ held.at = omega only in
+    pub by_pair_size :
+    pub by_size : held.ty ≡ vector_home → eqb ty.size 16 ≡ is_vector source number held
+    pub is_declared :
+    where
+    where
+    → held.ty ≡ vector_home
+    → IsVariable l held
+    → IsVectorVariable l held.at
+  abbrev declared_size : ℕ
+  declared_size =
+  is_other other =
+  is_plain form = rw form
+  is_single other =
+  mod _ (ty : Written-Type) (form : HasForm source (variable (frame_in source) number) ty) where
+  of_pair = by_form held.ty.form refl
+  of_vector = by_form held.ty.form refl
+  pub is_other : ¬ (held.ty ≡ vector_home) → false ≡ is_vector source number held
+  pub is_plain : held.ty.form ≡ Form.Memory → is_vector source number held ≡ false
+  pub is_single : ¬ (IsPairHome held.ty) → false ≡ is_pair source number held
+  pub of_pair :
+  pub of_vector :
+  sized : (ty : Written-Type)
+  sized ty (own, exists, meant, is_meant, form) =
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Which variables keep vectors.
+from native.Bool use eqb
+from native.List use get_elem?
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.flat.specs.Internal.Code.Reading use
+from Rattle.flat.specs.Internal.Code.Vectors use IsHomeFor
+from Rattle.flat.specs.Internal.Data use IsVariable
+from Rattle.flat.specs.Internal.Operating.Vectors use
+from Rattle.flat.specs.Lemmas.Readers.Mir.Types use size_of_form
+from Rattle.flat.specs.Lemmas.Readers.Values.Pairs use of_pair_home
+from Rattle.flat.types use
+from Rattle.o3_tracking.specs.Known use size_in
+from RattleLists.Cases use by_test
+from RattleSpecializer.Meaning use variable
+from std.Bool use false, true
+from std.Logic use inl, inr
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+keeps_vector _ held made float =
+mod _ (source : Source) (number : ℕ) (held : Datum) where
+pub keeps_vector : (l : Lowerer) (held : Datum)

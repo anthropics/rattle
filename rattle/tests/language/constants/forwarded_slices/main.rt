@@ -1,42 +1,42 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-#![dialect(Rust)]
 
-// A generic impl forwards a constant that is a slice, text or a `dyn` pointer.
 
-use std::fmt::Debug;
 
-trait Described {
-    const NUMBERS: &'static [u16];
-    const NAME: &'static str;
-    const SHOWN: &'static dyn Debug;
-}
 
-struct Plain;
 
-struct Wrapped<T>(T);
 
-impl Described for Plain {
-    const NUMBERS: &'static [u16] = &[1, 2, 3];
+
+
+
+
     const NAME: &'static str = "plain";
-    const SHOWN: &'static dyn Debug = &7u8;
-}
-
-impl<T: Described> Described for Wrapped<T> {
-    const NUMBERS: &'static [u16] = T::NUMBERS;
     const NAME: &'static str = T::NAME;
+    const NAME: &'static str;
+    const NUMBERS: &'static [u16] = &[1, 2, 3];
+    const NUMBERS: &'static [u16] = T::NUMBERS;
+    const NUMBERS: &'static [u16];
+    const SHOWN: &'static dyn Debug = &7u8;
     const SHOWN: &'static dyn Debug = T::SHOWN;
-}
-
-const LENGTH: usize = <Wrapped<Wrapped<Plain>>>::NUMBERS.len();
-
-fn show<T: Described>() {
+    const SHOWN: &'static dyn Debug;
     println!("{:?} {} {:?}", T::NUMBERS, T::NAME, T::SHOWN);
-}
-
-fn main() {
+    println!("{} {LENGTH}", Wrapped::<Plain>::NAME);
     show::<Plain>();
     show::<Wrapped<Wrapped<Plain>>>();
-    println!("{} {LENGTH}", Wrapped::<Plain>::NAME);
+#![dialect(Rust)]
+// A generic impl forwards a constant that is a slice, text or a `dyn` pointer.
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+const LENGTH: usize = <Wrapped<Wrapped<Plain>>>::NUMBERS.len();
+fn main() {
+fn show<T: Described>() {
+impl Described for Plain {
+impl<T: Described> Described for Wrapped<T> {
+struct Plain;
+struct Wrapped<T>(T);
+trait Described {
+use std::fmt::Debug;
+}
+}
+}
+}
 }

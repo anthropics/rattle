@@ -1,38 +1,38 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Liveness {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.borrowck.crate.given {𝓁} as goal
-from Rattle.borrowck.specs.Ids.Rows use IsBelow
 
-abbrev pub loans-liveness-impl-Liveness-add_all :
+
+
+
+
+
     goal.loans-liveness-impl-Liveness-add_all-given {0}
-loans-liveness-impl-Liveness-add_all = record { loop-offset = λ now. Unit }
-
-abbrev pub loans-liveness-impl-StepSets-2-compute :
     goal.loans-liveness-impl-StepSets-2-compute-given {0}
-loans-liveness-impl-StepSets-2-compute = record {
-  loop-next = λ now. IsBelow now.next now.facts.now.accesses;
-}
-
-abbrev pub loans-liveness-impl-StepSets-2-compute_with_drops :
     goal.loans-liveness-impl-StepSets-2-compute_with_drops-given {0}
-loans-liveness-impl-StepSets-2-compute_with_drops = record {
-  loop-next = λ now. IsBelow now.next now.facts.now.accesses;
-}
-
-abbrev pub loans-liveness-impl-StepSets-2-may_be_full :
     goal.loans-liveness-impl-StepSets-2-may_be_full-given {0}
-loans-liveness-impl-StepSets-2-may_be_full = record {
+    goal.loans-liveness-impl-StepSets-2-spread_backward-given {0}
+  loop-next = λ now. IsBelow now.next now.facts.now.accesses;
+  loop-next = λ now. IsBelow now.next now.facts.now.accesses;
   loop-next = λ now. IsBelow now.next now.facts.now.accesses;
   loop-self = λ now. Unit;
-}
-
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub loans-liveness-impl-Liveness-add_all :
+abbrev pub loans-liveness-impl-StepSets-2-compute :
+abbrev pub loans-liveness-impl-StepSets-2-compute_with_drops :
+abbrev pub loans-liveness-impl-StepSets-2-may_be_full :
 abbrev pub loans-liveness-impl-StepSets-2-spread_backward :
-    goal.loans-liveness-impl-StepSets-2-spread_backward-given {0}
-loans-liveness-impl-StepSets-2-spread_backward = record { loop-next = λ now. Unit }
-
 abbrev pub loans-liveness-impl-StepSets-insert : goal.loans-liveness-impl-StepSets-insert-given {0}
+from Prim.Native.Nat use ◌-◌
+from Rattle.borrowck.specs.Ids.Rows use IsBelow
+from RattleGenerated.Prelude use ThisTarget
+loans-liveness-impl-Liveness-add_all = record { loop-offset = λ now. Unit }
+loans-liveness-impl-StepSets-2-compute = record {
+loans-liveness-impl-StepSets-2-compute_with_drops = record {
+loans-liveness-impl-StepSets-2-may_be_full = record {
+loans-liveness-impl-StepSets-2-spread_backward = record { loop-next = λ now. Unit }
 loans-liveness-impl-StepSets-insert = record { loop-self = λ now. Unit }
+mod Liveness {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.borrowck.crate.given {𝓁} as goal
+}
+}
+}

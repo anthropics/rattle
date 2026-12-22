@@ -1,21 +1,101 @@
+
+
+
+
+
+
+
+
+
+
+            (Task.Builds (Each.Computes (Recipe.Binary operator)))
+            (Task.Builds (Each.Computes (Recipe.Unary UnaryOp.Not)))
+            (Task.Builds (Each.Tests (Recipe.Binary operator)))
+            ty made a b c result
+            ty made a b c result
+            ty made a b c result
+        && (a.lane.form == Form::Signed || a.lane.form == Form::Unsigned)
+        && b.lane == a.lane
+        && is_beside(a, made)
+        && is_beside(b, made)
+        (ty : _) (made : _) (b : _) (c : _)
+        (ty : _) (made : _) (c : _)
+        (ty : _) (made : _) (c : _)
+        _ => None,
+        _ => None,
+        Each::Computes(Recipe::Binary(it)) if fits(made, a, b) && computes(it, a.lane) => Some(it),
+        Each::Tests(Recipe::Binary(it)) if fits(made, a, b) => Some(it),
+        IfSome result λ it. (each ≡ Each.Computes (Recipe.Binary it)) × Fits made a b
+        → DoesVector l.old l.new
+        → DoesVector l.old l.new
+        → DoesVector l.old l.new
+        → Fits made a a
+        → Fits made a b
+        → Fits made a b
+    ensures exists { YieldsExisting l.old l.new result }
+    ensures exists { YieldsExisting l.old l.new result }
+    ensures exists { YieldsExisting l.old l.new result }
+    ensures flows { KeepsFlow l.old.b l.new.b }
+    ensures flows { KeepsFlow l.old.b l.new.b }
+    ensures flows { KeepsFlow l.old.b l.new.b }
+    ensures meaning {
+    ensures meaning {
+    ensures meaning {
+    ensures {
+    ensures { IfSome result λ it. (each ≡ Each.Tests (Recipe.Binary it)) × Fits made a b }
+    ensures { IsTrue result → (each ≡ Each.Computes (Recipe.Unary UnaryOp.Not)) × Fits made a a }
+    ensures { IsTrue result → Fits made a b }
+    is_sixteen(made)
+    l >= 1,
+    l >= 1,
+    l >= 1,
+    lanes-tasks-Each as Each, lanes-tasks-Recipe as Recipe, lanes-tasks-Task as Task
+    let first = whole(l, a);
+    let first = whole(l, a);
+    let first = whole(l, a);
+    let second = whole(l, b);
+    let second = whole(l, b);
+    let vector = compare(l, operator, a.lane, first, second);
+    let vector = computed(l, operator, a.lane, first, second);
+    let vector = flipped(l, first);
+    logic l
+    logic l
+    logic l
+    match each {
+    match each {
+    matches!(each, Each::Computes(Recipe::Unary(UnaryOp::Not))) && fits(made, a, a)
+    requires { IsBacked l.old × SideExists l.old a }
+    requires { IsBacked l.old × SideExists l.old a × SideExists l.old b }
+    requires { IsBacked l.old × SideExists l.old a × SideExists l.old b }
+    unpacked(l, vector)
+    unpacked(l, vector)
+    unpacked(l, vector)
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.flat.types use
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Operators on sixteen bytes of integers, as a part of a longer vector.
-
+fn fits(made: Side, a: Side, b: Side) -> bool
+ghost {
 ghost { from Rattle.flat.specs.Internal.Flow use KeepsFlow };
 ghost { from Rattle.flat.specs.Internal.Holding use IsBacked, YieldsExisting };
 ghost { from Rattle.flat.specs.Internal.Operating.Integers use Fits };
 ghost { from Rattle.flat.specs.Internal.Operating.Sides use SideExists };
 ghost { from Rattle.flat.specs.Internal.Operating.Slow use DoesVector };
-ghost {
-  from Rattle.flat.types use
-    lanes-tasks-Each as Each, lanes-tasks-Recipe as Recipe, lanes-tasks-Task as Task
-};
 ghost { from Rattle.mir.types use operator-UnaryOp as UnaryOp };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Tests use IsTrue };
-
+pub fn compute<level l>(l: &mut Lowerer, operator: BinaryOp, a: Side, b: Side) -> Datum
+pub fn flip<level l>(l: &mut Lowerer, a: Side) -> Datum
+pub fn flips(each: Each, made: Side, a: Side) -> bool
+pub fn operator(each: Each, made: Side, a: Side, b: Side) -> Option<BinaryOp>
+pub fn test(each: Each, made: Side, a: Side, b: Side) -> Option<BinaryOp>
+pub fn weigh<level l>(l: &mut Lowerer, operator: BinaryOp, a: Side, b: Side) -> Datum
 use crate::data::vectors::unpacked;
 use crate::data::{Datum, Form, Lowerer};
 use crate::lanes::flags::{is_beside, is_sixteen};
@@ -24,101 +104,21 @@ use crate::lanes::sides::Side;
 use crate::lanes::tasks::{Each, Recipe, computes};
 use crate::lanes::{compare, computed, flipped};
 use mir::{BinaryOp, UnaryOp};
-
-fn fits(made: Side, a: Side, b: Side) -> bool
-    ensures { IsTrue result → Fits made a b }
-{
-    is_sixteen(made)
-        && is_beside(a, made)
-        && is_beside(b, made)
-        && b.lane == a.lane
-        && (a.lane.form == Form::Signed || a.lane.form == Form::Unsigned)
-}
-
-pub fn operator(each: Each, made: Side, a: Side, b: Side) -> Option<BinaryOp>
-    ensures {
-        IfSome result λ it. (each ≡ Each.Computes (Recipe.Binary it)) × Fits made a b
-    }
-{
-    match each {
-        Each::Computes(Recipe::Binary(it)) if fits(made, a, b) && computes(it, a.lane) => Some(it),
-        _ => None,
-    }
-}
-
-pub fn test(each: Each, made: Side, a: Side, b: Side) -> Option<BinaryOp>
-    ensures { IfSome result λ it. (each ≡ Each.Tests (Recipe.Binary it)) × Fits made a b }
-{
-    match each {
-        Each::Tests(Recipe::Binary(it)) if fits(made, a, b) => Some(it),
-        _ => None,
-    }
-}
-
-pub fn flips(each: Each, made: Side, a: Side) -> bool
-    ensures { IsTrue result → (each ≡ Each.Computes (Recipe.Unary UnaryOp.Not)) × Fits made a a }
-{
-    matches!(each, Each::Computes(Recipe::Unary(UnaryOp::Not))) && fits(made, a, a)
-}
-
-pub fn flip<level l>(l: &mut Lowerer, a: Side) -> Datum
 where
-    l >= 1,
-    logic l
-    requires { IsBacked l.old × SideExists l.old a }
-    ensures meaning {
-        (ty : _) (made : _) (b : _) (c : _)
-        → Fits made a a
-        → DoesVector l.old l.new
-            (Task.Builds (Each.Computes (Recipe.Unary UnaryOp.Not)))
-            ty made a b c result
-    }
-    ensures exists { YieldsExisting l.old l.new result }
-    ensures flows { KeepsFlow l.old.b l.new.b }
-{
-    let first = whole(l, a);
-    let vector = flipped(l, first);
-    unpacked(l, vector)
-}
-
-pub fn compute<level l>(l: &mut Lowerer, operator: BinaryOp, a: Side, b: Side) -> Datum
 where
-    l >= 1,
-    logic l
-    requires { IsBacked l.old × SideExists l.old a × SideExists l.old b }
-    ensures meaning {
-        (ty : _) (made : _) (c : _)
-        → Fits made a b
-        → DoesVector l.old l.new
-            (Task.Builds (Each.Computes (Recipe.Binary operator)))
-            ty made a b c result
-    }
-    ensures exists { YieldsExisting l.old l.new result }
-    ensures flows { KeepsFlow l.old.b l.new.b }
-{
-    let first = whole(l, a);
-    let second = whole(l, b);
-    let vector = computed(l, operator, a.lane, first, second);
-    unpacked(l, vector)
-}
-
-pub fn weigh<level l>(l: &mut Lowerer, operator: BinaryOp, a: Side, b: Side) -> Datum
 where
-    l >= 1,
-    logic l
-    requires { IsBacked l.old × SideExists l.old a × SideExists l.old b }
-    ensures meaning {
-        (ty : _) (made : _) (c : _)
-        → Fits made a b
-        → DoesVector l.old l.new
-            (Task.Builds (Each.Tests (Recipe.Binary operator)))
-            ty made a b c result
-    }
-    ensures exists { YieldsExisting l.old l.new result }
-    ensures flows { KeepsFlow l.old.b l.new.b }
 {
-    let first = whole(l, a);
-    let second = whole(l, b);
-    let vector = compare(l, operator, a.lane, first, second);
-    unpacked(l, vector)
+{
+{
+{
+{
+{
+{
 }
+}
+}
+}
+}
+}
+}
+};

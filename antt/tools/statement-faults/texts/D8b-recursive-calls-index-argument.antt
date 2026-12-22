@@ -1,13 +1,13 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- Dropped text: the hypothesis for `xs` has its index from the type of `xs`, so the call's first argument is read, compared and dropped.
--- WATCH: len
 
-data Vc : ℕ → Type 0 where
-  nil : Vc zero
+
   cons : (n : ℕ) → Vc n → Vc (suc n)
-
+  nil : Vc zero
+-- Copyright 2026 Anthropic PBC
+-- Dropped text: the hypothesis for `xs` has its index from the type of `xs`, so the call's first argument is read, compared and dropped.
+-- SPDX-License-Identifier: Apache-2.0
+-- WATCH: len
 abbrev len : (n : ℕ) → Vc n → ℕ
-len k nil = zero
+data Vc : ℕ → Type 0 where
 len k (cons m xs) = suc (len (ign bt m) xs)
+len k nil = zero

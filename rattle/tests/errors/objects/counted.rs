@@ -1,32 +1,32 @@
+
+
+
+
+
+
+
+
+
+        Self: 'static;
+    fn get(self: Arc<Self>) -> &'a u8;
+    fn keep(self: Arc<Self>) -> Box<dyn Fn()>
+    object
+    object.get()
+    object.keep()
+    where
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-use std::sync::Arc;
-
-trait Base {}
-
-trait Both: Base {}
-
-fn upcast<'a>(object: Arc<dyn Both + 'a>) -> Arc<dyn Base + 'static> {
-    object
-}
-
-trait Lends<'a> {
-    fn get(self: Arc<Self>) -> &'a u8;
-}
-
-fn opened<'a>(object: Arc<dyn Lends<'a> + 'a>) -> &'static u8 {
-    object.get()
-}
-
-trait Keeps {
-    fn keep(self: Arc<Self>) -> Box<dyn Fn()>
-    where
-        Self: 'static;
-}
-
 fn kept<'a>(object: Arc<dyn Keeps + 'a>) -> Box<dyn Fn()> {
-    object.keep()
-}
-
 fn main() {}
+fn opened<'a>(object: Arc<dyn Lends<'a> + 'a>) -> &'static u8 {
+fn upcast<'a>(object: Arc<dyn Both + 'a>) -> Arc<dyn Base + 'static> {
+trait Base {}
+trait Both: Base {}
+trait Keeps {
+trait Lends<'a> {
+use std::sync::Arc;
+}
+}
+}
+}
+}

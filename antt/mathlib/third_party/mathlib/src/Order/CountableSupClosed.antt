@@ -1,52 +1,576 @@
--- Copyright (c) 2026 Rémy Degenne. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
--- Modified by Anthropic, 2026-12-13
---
--- # Sets closed under countable join/meet
---
--- This file defines predicates for sets closed under countable supremum and dually for countable
--- infimum.
---
--- ## Main declarations
---
--- * `CountableSupClosed`: Predicate for a set to be closed under countable supremum.
--- * `CountableInfClosed`: Predicate for a set to be closed under countable infimum.
--- * `countable_sup_closure`: countable Sup-closure. Smallest countable sup-closed set containing
---   a given set.
--- * `countable_inf_closure`: countable Inf-closure. Smallest countable inf-closed set containing
---   a given set.
---
--- ## Implementation notes
---
--- The list of properties in this file is copied and adapted from the file about `SupClosed`.
 
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Core.Classical.Classical
-from mathlib.Data.Nat.Pairing use i_inf-unpair, i_sup-unpair
-use mathlib.Data.Nat.Pairing.Nat
-use mathlib.Data.Set.Image.Subtype
-from mathlib.Instances.Parts.Order use basics, lattices
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order as Up
-from mathlib.Order.Bounds.Basic use le-IsGlb_iff, lower_bounds_mono_Set, upper_bounds_mono_Set
-from mathlib.Order.Bounds.Image use is_glb-prod, is_lub-prod
-from mathlib.Order.Closure use ClosureOperator, ClosureOperator-fun_like-coe
-use mathlib.Order.Closure.ClosureOperator
-use mathlib.Order.CompleteBooleanAlgebra.Order
-from mathlib.Order.ConditionallyCompletePartialOrder.Indexed use ci_inf-const, ci_sup-const
-from mathlib.Order.Directed use DirectedOn
-use mathlib.Order.Hom.Basic.OrderHom
-use mathlib.Order.Monotone.Defs.Monotone
-use mathlib.Order.OrderDual.OrderDual
-from mathlib.Order.SupClosed use InfClosed, InfClosedᵖ, SupClosed, SupClosedᵖ
-from mathlib.Prelude.Base use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        (u (Nat.unpair n).1) (hu (Nat.unpair n).1),
+                      (IsGlb.prod hun hvn hug hvg)) ∣₁)))
+                      (Set.Countable.prod huc hvc) (IsLub.prod hun hvn hug hvg)) ∣₁)))
+                      SupClosed.unfold hs (t (Nat.unpair n).0) (ht (Nat.unpair n).0)
+                    (fun_ext λ i. out_eq (Classical.choose_spec (in_exists (hB A hA i)) ⬝₁)))))
+                    (fun_ext λ i. out_eq (Classical.choose_spec (in_exists (hB A hA i)) ⬝₁)))))
+                    (λ n.
+                    rw (i_inf-unpair λ n j. t n ⊔ u j, i_inf-prod'))) ∣₁)))
+                    witness₃ (Set.prod_mono (dec hu) (dec hv)) (Set.prod-Nonempty_iff.1 (hun, hvn))
+                    witness₃ hst (Set.prod-Nonempty_iff.1 (hun, hvn)) (Set.Countable.prod huc hvc)
+                    λ y q. rw (← q.1) (Set.mem-prod.0 (Set.Subset.unfold h y q.0)).0))
+                    λ y q. rw (← q.1) (Set.mem-prod.0 (Set.Subset.unfold h y q.0)).1))
+                  (λ n. InfClosed.unfold hs _ (ht (Nat.unpair n).0) _ (hu (Nat.unpair n).1),
+                  (∣ (λ n. t (Nat.unpair n).0 ⊔ u (Nat.unpair n).1,
+                  let hst : u ×ˢ v ⊆ s ×ˢ t = Set.prod_mono (dec hu) (dec hv) in
+                  obtain ((Set.mem-image (λ a. a.0) A x).0 hx)
+                  obtain ((Set.mem-image (λ a. a.1) A x).0 hx)
+                  rw (i_sup-unpair λ n j. t n ⊓ u' j, i_sup-prod'))) ∣₁))
+                  {t = ⟦ countable_inf_closure {α = β} ⟧ t}).0
+                  {t = ⟦◌⟧ (countable_sup_closure {α = β}) t}).0
+                  λ y q. rw (← q.1) (Set.mem-prod.0 (Set.Subset.unfold h y q.0)).0))
+                  λ y q. rw (← q.1) (Set.mem-prod.0 (Set.Subset.unfold h y q.0)).1))
+                  ∣ (u ×ˢ v,
+                  ∣ (u ×ˢ v,
+                (∣ (λ n. t (Nat.unpair n).0 ⊓ u' (Nat.unpair n).1,
+                Classical.choose_spec (in_exists (hB A hA (Nat.unpair k).0)) ⬝₀ ⬝ (Nat.unpair k).1)
+                Classical.choose_spec (in_exists (hB A hA (Nat.unpair k).0)) ⬝₀ ⬝ (Nat.unpair k).1)
+                h in
+                h in
+                i_inf-unpair (λ i. Classical.choose (in_exists (hB A hA i)))
+                i_sup-unpair (λ i. Classical.choose (in_exists (hB A hA i)))
+                obtain ((Set.mem-image (λ a. a.0) A x).0 hx)
+                obtain ((Set.mem-image (λ a. a.1) A x).0 hx)
+                obtain (mem-countable_inf_closure_iff.0 p.1) λ v h. obtain₃ h λ hv hvn hvc hvg.
+                obtain (mem-countable_sup_closure_iff.0 p.1) λ v h. obtain₃ h λ hv hvn hvc hvg.
+                rw (← right', i_inf-sup-i_inf)
+                Set.Subset.fold λ x hx.
+                Set.Subset.fold λ x hx.
+                λ h. rw (Set.mem-singleton_iff.0 h) hb))
+                λ u' _ _ g. (le-IsGlb_iff g).1 (Set.Subset.unfold (lower_bounds_mono_Set u') a h))))
+                ∃ᵖ λ (_ : Set.Nonempty (B i)). ∃ᵖ λ (_ : Set.Countable (B i)). IsGlbᵖ (B i) i.0) =
+                ∃ᵖ λ (_ : Set.Nonempty (B i)). ∃ᵖ λ (_ : Set.Countable (B i)). IsLubᵖ (B i) i.0) =
+                ∙ ap i_inf
+                ∙ ap i_sup
+              ((IsGlb.i_union_iff_of_IsGlb h4 x).0 (rw Subtype.range-coe-Subtype hx)))))
+              ((IsLub.i_union_iff_of_IsLub h4 x).0 (rw Subtype.range-coe-Subtype hx)))))
+              (dec (
+              (dec (
+              (enc (CountableInfClosed.countable_inf_closure {s = s})))))
+              (enc (CountableSupClosed.countable_sup_closure {s = s})))))
+              (in_all λ k.
+              (in_all λ k.
+              (in_eq (
+              (in_eq (
+              (le_trans {a = A} {b = s} {c = t} hAs hst) hA hc a hg
+              (le_trans {a = A} {b = s} {c = t} hAs hst) hA_ne hA_c a hA_lub
+              (Set.image-Nonempty.1 ne) (Set.Countable.image c λ a. a.0) p.0 (is_lub-prod.0 hp).0,
+              (Set.image-Nonempty.1 ne) (Set.Countable.image c λ a. a.1) p.1 (is_lub-prod.0 hp).1)
+              (Set.mem-prod {s = ⟦◌⟧ (countable_sup_closure {α = α}) s}
+              (Set.mem-prod {α = α} {β = β} {s = ⟦ countable_inf_closure {α = α} ⟧ s}
+              (Set.subset-s_inter_iff.0 ht u' h) n c x g))
+              (Set.subset-s_inter_iff.0 ht u' h) n c x g))
+              (∥∥₁_map (Set.Nonempty.unfold hne) λ (a, ha). ((a, ha), h2 (a, ha))))
+              (∥∥₁_map (Set.Nonempty.unfold hne) λ (a, ha). ((a, ha), h2 (a, ha))))
+              obtain ((mem-countable_inf_closure_iff_i_inf {α = α}).0 hb) λ u (hu, right').
+              obtain (mem-countable_inf_closure_iff.0 p.0) λ u h. obtain₃ h λ hu hun huc hug.
+              obtain (mem-countable_sup_closure_iff.0 p.0) λ u h. obtain₃ h λ hu hun huc hug.
+              obtain₃ p
+              or_elim (Set.mem-insert_iff.0 hy) (λ e. rw e ha)
+              rw (← e, ← e', i_sup-inf-i_sup)
+              Set.Subset.fold λ x hx.
+              Set.Subset.fold λ x hx.
+              λ h. rw (Set.mem-singleton_iff.0 h) hb))
+              ∃ᵖ λ (_ : El (B i ⊆ᵖ s)).
+              ∃ᵖ λ (_ : El (B i ⊆ᵖ s)).
+            (CountableInfClosed.countable_inf_closure {s = t})))
+            (dec (
+            (dec (
+            (dec {P = CountableInfClosed t} ht).is_glb_mem' A
+            (dec {P = CountableSupClosed t} ht).is_lub_mem' A
+            (in_and
+            (in_and
+            (in_ex (Set.Countable.i_union ⦃cntι = Set.Countable.coe_iff.1 hc⦄ h3)
+            (in_ex (Set.Countable.i_union ⦃cntι = Set.Countable.coe_iff.1 hc⦄ h3)
+            (in_ex (Set.singleton-Nonempty x) (in_ex (Set.Countable.singleton x) IsGlb.singleton))))
+            (in_ex (Set.singleton-Nonempty x) (in_ex (Set.Countable.singleton x) IsLub.singleton))))
+            (IsLub.le_iff ht_lub).1 hat)
+            (Set.image-Nonempty.1 ne) (Set.Countable.image c λ a. a.0) p.0 (is_glb-prod.0 hp).0,
+            (Set.image-Nonempty.1 ne) (Set.Countable.image c λ a. a.1) p.1 (is_glb-prod.0 hp).1)
+            (Set.Nonempty.i_union.1
+            (Set.Nonempty.i_union.1
+            (Set.Subset.fold λ x hx. in_ex (λ _. x) (in_and (in_all λ _. hx) (in_eq ci_inf-const)))
+            (Set.Subset.fold λ x hx. in_ex (λ _. x) (in_and (in_all λ _. hx) (in_eq ci_sup-const)))
+            (subset-countable_inf_closure {s = t}))
+            CountableInfClosed.IsGlb-mem (dec {P = CountableInfClosed u'} (h ⬝₁)) t
+            CountableSupClosed.countable_sup_closure))
+            CountableSupClosed.IsLub-mem (dec {P = CountableSupClosed u'} (h ⬝₁)) t
+            in_all₂ λ b k. obtain (mem-countable_inf_closure_iff.0 k) λ t p.
+            in_and (subset-countable_inf_closure {s = s})
+            in_and (subset-countable_sup_closure {s = s})
+            IsLub-mem ht ((λ a. a.1) '' A)
+            let hat : a ∈ upper_bounds t = in_all₂ λ x hx. ha ⬝ x ⬝ Set.Subset.unfold hts x hx in
+            let p =
+            let p =
+            mem-countable_inf_closure_iff.1 (
+            mem-countable_sup_closure_iff.1 (
+            obtain ((mem-countable_sup_closure_iff_i_sup {α = α}).0 hb) λ u' (hu, e').
+            or_elim (Set.mem-insert_iff.0 hy) (λ e. rw e ha)
+            rw (← right) (
+            Set.Subset.fold λ y hy.
+            λ h. rw (Set.mem-singleton_iff.0 h, ← Set.subset-singleton_iff.0 ht z hz) hz) in
+            λ n. Set.Subset.unfold subset-countable_inf_closure (t n) (ht n)))
+            λ n. Set.Subset.unfold subset-countable_sup_closure (t n) (ht n)))
+            ∃₄ᵖ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsGlbᵖ A a)
+            ∃₄ᵖ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsGlbᵖ A a)
+            ∃₄ᵖ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsLubᵖ A a)
+            ∃₄ᵖ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsLubᵖ A a)
+          (a ⊔ b) IsLub.pair
+          (ClosureOperator.IsClosed-closure (Up.CountableSupClosed.countable_inf_closure {α = α}) s)
+          (ClosureOperator.IsClosed-closure (Up.CountableSupClosed.countable_sup_closure {α = α}) s)
+          (CountableInfClosed.prod (CountableInfClosed.countable_inf_closure {s = s})
+          (CountableSupClosed.prod CountableSupClosed.countable_sup_closure
+          (dec (
+          (IsGlb-mem ht A (le_trans h Set.inter-subset_right) ne c x hx)
+          (IsLub-mem hs ((λ a. a.0) '' A)
+          (IsLub-mem ht A (le_trans h Set.inter-subset_right) ne c x hx)
+          (Set.insert-Nonempty a ｛ b ｝ˢ) (Set.countable-insert.1 (Set.Countable.singleton b))
+          (Set.prod_mono (subset-countable_inf_closure {s = s})
+          (Set.prod_mono subset-countable_sup_closure subset-countable_sup_closure)
+          (λ h. Set.mem-singleton_iff.1 (Set.subset-singleton_iff.0 ht w h),
+          absurd (Set.not-Nonempty-empty (rw (Set.subset-empty_iff.0 hts) at hne))
+          CountableInfClosed.i_inf-mem CountableInfClosed.countable_inf_closure
+          CountableInfClosed.mk λ t ht n c x g. Set.mem-s_inter.1 λ u' h.
+          CountableSupClosed.i_sup-mem CountableSupClosed.countable_sup_closure
+          CountableSupClosed.mk λ t ht n c x g. Set.mem-s_inter.1 λ u' h.
+          dec
+          dec
+          i_inf-mem ⦃cntι = dec this⦄ ⦃neι = this'⦄ hs λ a. hA a.0 a.1
+          i_sup-mem ⦃cntι = dec this⦄ ⦃neι = this'⦄ hs λ a. hA a.0 a.1
+          in_ex
+          in_ex
+          in_ex ((Set.singleton-subset_iff {s = s}).1 hxs)
+          in_ex ((Set.singleton-subset_iff {s = s}).1 hxs)
+          in_ex (λ k. Classical.choose (in_exists (hB A hA (Nat.unpair k).0)) (Nat.unpair k).1)
+          in_ex (λ k. Classical.choose (in_exists (hB A hA (Nat.unpair k).0)) (Nat.unpair k).1)
+          IsGlb-mem ht ((λ a. a.1) '' A)
+          let this' = Set.nonempty-coe-sort.1 hA_ne in
+          let this' = Set.nonempty-coe-sort.1 hA_ne in
+          obtain ((mem-countable_inf_closure_iff_i_inf {α = α}).0 ha) λ t (ht, right).
+          obtain ((mem-countable_sup_closure_iff_i_sup {α = α}).0 ha) λ t (ht, e).
+          obtain (out_ex h) λ hA h. obtain (out_ex h) λ hc hg.
+          obtain (out_ex h) λ hA_ne h. obtain (out_ex h) λ hA_c hA_lub.
+          obtain (simp mem-countable_sup_closure_iff at hb) λ t h. obtain₃ h λ hts _ _ ht_lub.
+          Set.Subset.fold λ (a, b) h.
+          Set.Subset.fold λ (a, b) h.
+          Set.Subset.fold λ a h. dec (
+          Set.Subset.fold λ y hy.
+          set_of λ (a : α).
+          set_of λ (a : α).
+          set_of λ a.
+          set_of λ a.
+          λ h. rw (Set.mem-singleton_iff.0 h, ← Set.subset-singleton_iff.0 ht z hz) hz) in
+          → ((n : ℕ) → A n ∈ S)
+          → ((n : ℕ) → A n ∈ S)
+          → (i : ℕ) → ∃ λ (t : ℕ → α). El ((∀ᵖ λ n. t n ∈ᵖ s) ∧ᵖ ⨅ t ≡ᵖ A i)
+          → (i : ℕ) → ∃ λ (t : ℕ → α). El ((∀ᵖ λ n. t n ∈ᵖ s) ∧ᵖ ⨆ t ≡ᵖ A i)
+          → (x : α) → IsGlb t x
+          → (x : α) → IsLub t x
+          → El (
+          → El (
+          → Set.Countable t
+          → Set.Countable t
+          → Set.Nonempty t
+          → Set.Nonempty t
+          → t ⊆ s
+          → t ⊆ s
+          → x ∈ s)
+          → x ∈ s)
+        (countable_inf_closure-min
+        (countable_inf_closure-min (Set.subset-s_inter_iff.1 λ t h. h ⬝₀) (
+        (countable_sup_closure-min
+        (countable_sup_closure-min (Set.subset-s_inter_iff.1 λ t h. h ⬝₀) (
+        (dec (
+        (dec (
+        (dec (
+        (dec (Set.Subset.fold λ y hy. obtain (Set.mem-range.0 hy) λ n e. rw (← e) (hA n)))
+        (dec (Set.Subset.fold λ y hy. obtain (Set.mem-range.0 hy) λ n e. rw (← e) (hA n)))
+        (hs : CountableSupClosed s) (ht : CountableSupClosed t)
+        (hs f λ n. Set.Subset.unfold ht (f n) (rw e (Set.mem-range.1 (∣ (n, refl) ∣₁))))
+        (hs f λ n. Set.Subset.unfold ht (f n) (rw e (Set.mem-range.1 (∣ (n, refl) ∣₁))))
+        (is_glb_mem : (t : Set α)
+        (is_lub_mem : (t : Set α)
+        (IsGlb-mem hs ((λ a. a.0) '' A)
+        (mem-countable_inf_closure_iff_i_inf {α = α}).1 (
+        (mem-countable_sup_closure_iff_i_sup {α = α}).1 (
+        (nonempty_elim neι λ i. Set.Nonempty.fold (∣ (A i, Set.mem-range.1 (∣ (i, refl) ∣₁)) ∣₁))
+        (nonempty_elim neι λ i. Set.Nonempty.fold (∣ (A i, Set.mem-range.1 (∣ (i, refl) ∣₁)) ∣₁))
+        (recode countable_inf_closure-countable_inf_closed)
+        (recode countable_sup_closure-countable_sup_closed)
+        (Set.Countable.range A) (⨅ A) IsGlb.i_inf
+        (Set.Countable.range A) (⨆ A) IsLub.i_sup
+        (Set.insert-Nonempty a ｛ b ｝ˢ) (Set.countable-insert.1 (Set.Countable.singleton b)) (a ⊓ b)
+        (Set.s_inter-subset_of_mem (dec (
+        (Set.s_inter-subset_of_mem (dec (
+        (Set.Subset.unfold subset-countable_inf_closure a ha) b
+        (Set.Subset.unfold subset-countable_inf_closure b hb)
+        (Set.Subset.unfold subset-countable_sup_closure a ha) b
+        (Set.Subset.unfold subset-countable_sup_closure b hb)
+        (λ e. recode e, λ h. recode h)
+        (λ h. Set.mem-singleton_iff.1 (Set.subset-singleton_iff.0 ht w h),
+        (λ s.
+        (λ s.
+        (λ s. Set.Subset.fold λ x hxs. in_ex ｛ x ｝ˢ (
+        (λ s. Set.Subset.fold λ x hxs. in_ex ｛ x ｝ˢ (
+        coe_iff, exists_eq-range, i_union, image, prod, range, singleton
+        CountableInfClosedᵖ
+        CountableSupClosedᵖ
+        dec
+        dec
+        dec (
+        hs.is_lub_mem' ｛ a ， b ｝ˢ
+        in_and (IsGlb-mem hs A (le_trans h Set.inter-subset_left) ne c x hx)
+        in_and (IsLub-mem hs A (le_trans h Set.inter-subset_left) ne c x hx)
+        in_ex (Set.i_union-subset_iff.1 h1) (
+        in_ex (Set.i_union-subset_iff.1 h1) (
+        IsGlb.pair
+        let e : t ≡ ｛ x ｝ˢ = Set.ext λ w.
+        let this : El (Countableᵖ (↥ A)) = hA_c in
+        let this : El (Countableᵖ (↥ A)) = hA_c in
+        mk λ t hts hne _ _ _.
+        Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+        Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+        Set.mem-prod.1
+        Set.mem-s_inter.1 λ s hs. IsLub-mem (hS s hs) A (Set.subset-s_inter_iff.0 h s hs) ne c x hx
+        Set.mem-singleton_iff.1 (IsLub.unique hy (rw e IsLub.singleton))
+        Set.Subset.fold λ a ha. in_all₂ λ _ hb.
+        {f : ι → α} {t : Finset ι} (hs : CountableInfClosed s) (ht : Finset.Nonempty t)
+        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {s : Set α} {t : Set β}
+        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderTop α⦄ {s : Set α}
+        λ h. mk ⦃leα = _⦄ (CountableInfClosed.IsGlb-mem ⦃leα = _⦄ h))
+        λ h. mk ⦃leα = _⦄ (CountableSupClosed.IsLub-mem ⦃leα = _⦄ h))
+        λ h. obtain h λ t (ht, e). rw (← e) (
+        λ h. obtain h λ t (ht, e). rw (← e) (
+        λ i hi. Set.Subset.unfold subset-countable_inf_closure (f i) (hf i hi)
+        λ i hi. Set.Subset.unfold subset-countable_sup_closure (f i) (hf i hi)
+        λ i. Classical.choose_spec (hA ⬝ i.0 ⬝ i.1) in
+        λ i. Classical.choose_spec (hA ⬝ i.0 ⬝ i.1) in
+        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ _ r2. obtain (out_ex r2) λ _ h. h in
+        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ _ r2. obtain (out_ex r2) λ _ h. h in
+        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ _ r2. obtain (out_ex r2) λ h _. h in
+        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ _ r2. obtain (out_ex r2) λ h _. h in
+        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ h _. h in
+        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ h _. h in
+        λ n. Set.Subset.unfold subset-countable_inf_closure (A n) (hA n)
+        λ n. Set.Subset.unfold subset-countable_sup_closure (A n) (hA n)
+        λ s t hst ht. Set.Subset.fold λ a x. obtain (out_ex x) λ A h. obtain (out_ex h) λ hAs h.
+        λ s t hst ht. Set.Subset.fold λ a x. obtain (out_ex x) λ A h. obtain (out_ex h) λ hAs h.
+        → ((i : ι) → i ∈ t → f i ∈ s)
+        → CountableInfClosed (OrderDual.to_dual· ⁻¹' s) ↔ CountableSupClosed s
+        → CountableInfClosed (s ∩ t)
+        → CountableInfClosed (⟦ (Up.CountableSupClosed.countable_inf_closure {α = α}) ⟧ s)
+        → CountableInfClosed s
+        → CountableSupClosed (s ×ˢ t)
+        → CountableSupClosed (s ∩ t)
+        → CountableSupClosed (⋂₀ S)
+        → CountableSupClosed (⟦ (Up.CountableSupClosed.countable_sup_closure {α = α}) ⟧ s)
+        → CountableSupClosed s
+        → Finset.inf t f ∈ s
+        → InfClosed (⟦ Up.CountableSupClosed.countable_inf_closure {α = α} ⟧ s)
+        → InfClosed (⟦ Up.CountableSupClosed.countable_sup_closure {α = α} ⟧ s)
+        → IsGlb (⟦ Up.CountableSupClosed.countable_inf_closure {α = α} ⟧ s) a ↔ IsGlb s a
+        → IsLub (⟦ Up.CountableSupClosed.countable_sup_closure {α = α} ⟧ s) a ↔ IsLub s a
+        → SupClosed (⟦ Up.CountableSupClosed.countable_inf_closure {α = α} ⟧ s)
+        → SupClosed (⟦ Up.CountableSupClosed.countable_sup_closure {α = α} ⟧ s)
+        ↔ ∃₄ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsGlb A a
+        ↔ ∃₄ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsLub A a
+        ≡ ⟦ countable_inf_closure {α = α} ⟧ s
+        ≡ ⟦ countable_sup_closure {α = α} ⟧ s
+        ⦃lα : SemilatticeSup α⦄ {s : Set α} (hs : CountableSupClosed s) → DirectedOn ◌≤ᵖ◌ s
+      (hA : (n : ι) → A n ∈ s)
+      (hA : (n : ι) → A n ∈ s)
+      (hf : (i : ι) → CountableInfClosed (f i))
+      (hf : (i : ι) → CountableSupClosed (f i))
+      (hs : (A : ℕ → α) → ((n : ℕ) → A n ∈ s) → ⨅ A ∈ s)
+      (hs : (A : ℕ → α) → ((n : ℕ) → A n ∈ s) → ⨆ A ∈ s)
+      (hS : (s : Set α) → s ∈ S → CountableInfClosed s)
+      (ht : Finset.Nonempty t)
+      (ht : Finset.Nonempty t) {f : ι → α} (hf : (i : ι) → i ∈ t → f i ∈ s)
+      (ht : Finset.Nonempty t) {f : ι → α} (hf : (i : ι) → i ∈ t → f i ∈ s)
+      (s : Set α) → lower_bounds (⟦ countable_inf_closure {α = α} ⟧ s) ≡ lower_bounds s
+      (s : Set α) → upper_bounds (⟦ countable_sup_closure {α = α} ⟧ s) ≡ upper_bounds s
+      (t : Set α) → t ⊆ s → Set.Nonempty t → Set.Countable t → (x : α) → IsGlb t x → x ∈ s
+      (t : Set α) → t ⊆ s → Set.Nonempty t → Set.Countable t → (x : α) → IsLub t x → x ∈ s
+      (λ h. dec (Set.Subset.unfold (countable_inf_closure-min hsub hcl) a h),
+      (λ h. dec (Set.Subset.unfold (countable_sup_closure-min hsub hcl) a h),
+      ClosureOperator.of_pred
+      ClosureOperator.of_pred
+      CountableInfClosed.i_inf-mem CountableInfClosed.countable_inf_closure
+      CountableSupClosed.i_sup-mem CountableSupClosed.countable_sup_closure
+      hB : (A : ℕ → α)
+      hB : (A : ℕ → α)
+      hB A hA i = dec (hA i)
+      hB A hA i = dec (hA i)
+      hcl : CountableInfClosed S
+      hcl : CountableSupClosed S
+      hcl = CountableInfClosed.of_i_inf-mem λ A hA.
+      hcl = CountableSupClosed.of_i_sup-mem λ A hA.
+      hs.is_glb_mem' ｛ a ， b ｝ˢ
+      hs.is_lub_mem' (Set.range A)
+      hsub : s ⊆ S
+      hsub : s ⊆ S
+      hsub =
+      hsub =
+      Iff.symm (dec_iff (enc_iff (ClosureOperator.IsClosed-iff countable_sup_closure {x = s})))
+      Iff.trans (Iff.symm (ClosureOperator.IsClosed-iff countable_inf_closure))
+      in_ex (⋃ B) (
+      in_ex (⋃ B) (
+      inf, inf', inf'-eq-inf, sup, sup', sup'-eq-sup
+      InfClosed.finset_inf'-mem InfClosed.countable_inf_closure ht
+      InfClosed.unfold InfClosed.countable_inf_closure a
+      insert-Nonempty, mem-insert_iff, mem-singleton_iff, singleton-Nonempty, singleton-subset_iff,
+      inter-subset_left, inter-subset_right, nonempty-coe-sort, not-Nonempty-empty, subset-empty_iff
+      IsGlb-mem hs (Set.range A)
+      le_antisymm
+      le_antisymm
+      le_antisymm
+      le_antisymm
+      le_antisymm (lower_bounds_mono_Set subset-countable_inf_closure) (
+      le_antisymm (upper_bounds_mono_Set subset-countable_sup_closure) (
+      let B : ↥ A → Set α = λ i. Classical.choose (hA ⬝ i.0 ⬝ i.1) in
+      let B : ↥ t → Set α = λ i. Classical.choose (hA ⬝ i.0 ⬝ i.1) in
+      let e : t ≡ ｛ x ｝ˢ = Set.ext λ w.
+      let h1 : (i : ↥ A) → B i ⊆ s = λ i. obtain (out_ex (sp i)) λ h _. h in
+      let h1 : (i : ↥ t) → El (B i ⊆ᵖ s) = λ i. obtain (out_ex (sp i)) λ h _. h in
+      let h2 : (i : ↥ A) → Set.Nonempty (B i) =
+      let h2 : (i : ↥ t) → Set.Nonempty (B i) =
+      let h3 : (i : ↥ A) → Set.Countable (B i) =
+      let h3 : (i : ↥ t) → Set.Countable (B i) =
+      let h4 : (i : ↥ A) → IsLub (B i) i.0 =
+      let h4 : (i : ↥ t) → IsGlb (B i) i.0 =
+      let sp : (i : ↥ A)
+      let sp : (i : ↥ t)
+      mk λ t hts hne _ _ _. absurd (Set.not-Nonempty-empty (rw (Set.subset-empty_iff.0 hts) at hne))
+      rw (IsGlb.unique {b = ⨅ f} hx (rw e IsGlb.i_inf))
+      rw (IsLub.unique {b = ⨆ f} hx (rw e IsLub.i_sup))
+      rw s_inf-eq-i_inf'
+      rw s_sup-eq-i_sup'
+      S : Set α
+      S : Set α
+      S = Set.of_pred λ x. ∃ᵖ λ (t : ℕ → α). (∀ᵖ λ n. t n ∈ᵖ s) ∧ᵖ ⨅ t ≡ᵖ x
+      S = Set.of_pred λ x. ∃ᵖ λ (t : ℕ → α). (∀ᵖ λ n. t n ∈ᵖ s) ∧ᵖ ⨆ t ≡ᵖ x
+      s_inter λ s hs. let e : ∃ λ (i : ι). f i ≡ s = dec hs in obtain e λ i p. rw (← p) (hf i)
+      s_inter λ s hs. let e : ∃ λ (i : ι). f i ≡ s = dec hs in obtain e λ i p. rw (← p) (hf i)
+      Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+      Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+      Set.mem-prod.1
+      Set.mem-s_inter.1 λ s hs. IsGlb-mem (hS s hs) A (Set.subset-s_inter_iff.0 h s hs) ne c x hx
+      Set.mem-singleton_iff.1 (IsGlb.unique hy (rw e IsGlb.singleton))
+      subset-singleton_iff
+      SupClosed.finset_sup'-mem SupClosed.countable_sup_closure ht
+      SupClosed.unfold SupClosed.countable_sup_closure a
+      {A : Set α} (hA_c : Set.Countable A) (hA_ne : Set.Nonempty A) (hA : (a : α) → a ∈ A → a ∈ s)
+      {A : Set α} (hA_c : Set.Countable A) (hA_ne : Set.Nonempty A) (hA : (a : α) → a ∈ A → a ∈ s)
+      {a b : Set α} → a ⊆ b → ⟦ countable_inf_closure ⟧ a ⊆ ⟦ countable_inf_closure ⟧ b
+      {a b : Set α} → a ⊆ b → ⟦ countable_sup_closure ⟧ a ⊆ ⟦ countable_sup_closure ⟧ b
+      {f : ι → α} {t : Finset ι} (hs : CountableInfClosed s) (ht : Finset.Nonempty t)
+      {f : ι → α} {t : Finset ι} (hs : CountableSupClosed s) (ht : Finset.Nonempty t)
+      {s : Set α} {t : Set β} (hs : CountableInfClosed s) (ht : CountableInfClosed t)
+      {s : Set α} → ⟦ countable_inf_closure ⟧ s ≡ s ↔ CountableInfClosed s
+      {s : Set α} → ⟦ countable_sup_closure ⟧ s ≡ s ↔ CountableSupClosed s
+      {s t : Set α} (hst : s ⊆ t) (ht : CountableInfClosed t) → ⟦ countable_inf_closure ⟧ s ⊆ t
+      {s t : Set α} (hst : s ⊆ t) (ht : CountableSupClosed t) → ⟦ countable_sup_closure ⟧ s ⊆ t
+      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeInf α⦄ {s : Set α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeSup α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeSup α⦄ {s : Set α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {S : Set (Set α)}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} (h₁ : CountableInfClosed s) (t : Set α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} (h₁ : CountableSupClosed s) (t : Set α)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α} (hs : CountableInfClosed s)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α} (hs : CountableSupClosed s)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ {s : Set α} (hs : CountableInfClosed s)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ {s : Set α} (hs : CountableInfClosed s)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {x : α} → CountableInfClosed ｛ x ｝ˢ
+      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeInf α⦄ {s : Set α} {t : Finset ι}
+      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeSup α⦄ {s : Set α} {t : Finset ι}
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {f : ι → Set α}
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {f : ι → Set α}
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄
+      λ h. mk ⦃leα = _⦄ (CountableInfClosed.IsGlb-mem ⦃leα = _⦄ h))
+      λ h. mk ⦃leα = _⦄ (CountableSupClosed.IsLub-mem ⦃leα = _⦄ h))
+      → ((i : ι) → i ∈ t → f i ∈ s)
+      → ((i : ι) → i ∈ t → f i ∈ s)
+      → ((i : ι) → i ∈ t → f i ∈ s)
+      → (x : α) → IsGlb t x
+      → (x : α) → IsLub t x
+      → a ∈ ⟦ countable_inf_closure {α = α} ⟧ s
+      → a ∈ ⟦ countable_inf_closure {α = α} ⟧ s ↔ ∃ λ (t : ℕ → α). ((n : ℕ) → t n ∈ s) × ⨅ t ≡ a
+      → a ∈ ⟦ countable_sup_closure {α = α} ⟧ s
+      → a ∈ ⟦ countable_sup_closure {α = α} ⟧ s ↔ ∃ λ (t : ℕ → α). ((n : ℕ) → t n ∈ s) × ⨆ t ≡ a
+      → a ⊓ b ∈ ⟦ countable_inf_closure {α = α} ⟧ s
+      → a ⊔ b ∈ ⟦ countable_sup_closure {α = α} ⟧ s
+      → CountableInfClosed (
+      → CountableInfClosed (OrderDual.of_dual· ⁻¹' s) ↔ CountableSupClosed s
+      → CountableInfClosed (s ×ˢ t)
+      → CountableInfClosed (⋂ f)
+      → CountableInfClosed (⋂₀ S)
+      → CountableInfClosed s
+      → CountableInfClosed s
+      → CountableInfClosed s
+      → CountableSupClosed (
+      → CountableSupClosed (OrderDual.of_dual· ⁻¹' s)
+      → CountableSupClosed (OrderDual.to_dual· ⁻¹' s) ↔ CountableInfClosed s
+      → CountableSupClosed (⋂ f)
+      → CountableSupClosed s
+      → CountableSupClosed s
+      → DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s
+      → Finset.inf' t ht f ∈ s
+      → Finset.inf' t ht f ∈ ⟦ countable_inf_closure {α = α} ⟧ s
+      → Finset.sup t f ∈ s
+      → Finset.sup' t ht f ∈ s
+      → Finset.sup' t ht f ∈ ⟦ countable_sup_closure {α = α} ⟧ s
+      → InfClosed s
+      → s_inf A ∈ s
+      → s_sup A ∈ s
+      → Set.Countable t
+      → Set.Countable t
+      → Set.Nonempty t
+      → Set.Nonempty t
+      → t ⊆ s
+      → t ⊆ s
+      → x ∈ s
+      → x ∈ s
+      → ⟦ countable_inf_closure {α = α} ⟧ (⟦ countable_inf_closure {α = α} ⟧ s)
+      → ⟦ countable_inf_closure {α = α} ⟧ s ≡ ⋂₀ (set_of λ t. s ⊆ᵖ t ∧ᵖ CountableInfClosedᵖ t)
+      → ⟦ countable_sup_closure {α = α} ⟧ (⟦ countable_sup_closure {α = α} ⟧ s)
+      → ⟦ countable_sup_closure {α = α} ⟧ s ≡ ⋂₀ (set_of λ t. s ⊆ᵖ t ∧ᵖ CountableSupClosedᵖ t)
+      → ⟦ Up.CountableSupClosed.countable_inf_closure {α = α} ⟧ s ≡ s
+      → ⟦ Up.CountableSupClosed.countable_sup_closure {α = α} ⟧ s ≡ s
+      → ⨅ A ∈ s
+      → ⨆ A ∈ s
+      ≡ ⟦ countable_inf_closure {α = α} ⟧ s ×ˢ ⟦ countable_inf_closure {α = β} ⟧ t
+      ≡ ⟦ countable_sup_closure {α = α} ⟧ s ×ˢ ⟦ countable_sup_closure {α = β} ⟧ t
+      ⟦ countable_inf_closure {α = α × β} ⟧ (s ×ˢ t)
+      ⟦ countable_sup_closure {α = α × β} ⟧ (s ×ˢ t)
+      ⦃cntι : Countable ι⦄ ⦃neι : Nonempty ι⦄ {s : Set α} (hs : CountableInfClosed s) {A : ι → α}
+      ⦃cntι : Countable ι⦄ ⦃neι : Nonempty ι⦄ {s : Set α} (hs : CountableSupClosed s) {A : ι → α}
+      ⦃lα : SemilatticeInf α⦄ {s : Set α} {a b : α} (ha : a ∈ s) (hb : b ∈ s)
+      ⦃lα : SemilatticeSup α⦄ {s : Set α} {a b : α} (ha : a ∈ s) (hb : b ∈ s)
+      ⦃oα : OrderBot α⦄ {s : Set α} {f : ι → α} {t : Finset ι} (hs : CountableSupClosed s)
+      ⦃oα : PartialOrder α⦄ {x : α} → ⟦ countable_inf_closure {α = α} ⟧ ｛ x ｝ˢ ≡ ｛ x ｝ˢ
+      ⦃oα : PartialOrder α⦄ {x : α} → ⟦ countable_sup_closure {α = α} ⟧ ｛ x ｝ˢ ≡ ｛ x ｝ˢ
+    -- If a set is closed under binary infima, then its countable supremum closure is also closed
+    -- If a set is closed under binary suprema, then its countable infimum closure is also closed
+    -- under binary infima.
+    -- under binary suprema.
     Coded, El, Enc, Le, Mere, Nonempty, ap, by_prf, dec, dec_iff, enc, enc_iff, fun_ext, iff_by,
-    in_all, in_and, in_eq, in_ex, in_exists, mere, nonempty_elim, obtain, obtain₃, or_elim, out_eq,
-    out_ex, recode, refl, witness₃, Ω, ℕ, ∀ᵖ, ∃, ∃ᵖ, ∃₄, ∃₄ᵖ, ∅, ∥∥₁_map, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
-    ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
-from mathlib.Prelude.Basic use
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
     CompleteBooleanAlgebra-to_complete_lattice, CompleteLattice,
     CompleteLattice-to_complete_semilattice_inf, CompleteLattice-to_complete_semilattice_sup,
@@ -59,949 +583,425 @@ from mathlib.Prelude.Basic use
     ConditionallyCompletePartialOrderInf-to_inf_set,
     ConditionallyCompletePartialOrderSup-to_partial_order,
     ConditionallyCompletePartialOrderSup-to_sup_set, Countable, Countable-encodes, Countableᵖ,
+    countable_inf_closure = CountableInfClosed.inf_closed CountableInfClosed.countable_inf_closure
+    countable_inf_closure hs = SupClosed.fold λ _ ha _ hb.
+    countable_inf_closure {s} =
+    countable_inf_closure {s} = rw ((lower_bounds-countable_inf_closure {α = α}) s) Iff.rfl
+    countable_inf_closure-eq_self, lower_bounds-countable_inf_closure, IsGlb.countable_inf_closure,
+    countable_inf_closure-prod, CountableSupClosed.preimage-of_dual,
+    countable_inf_closure-singleton, countable_sup_closure-univ, countable_sup_closure-singleton,
+    countable_inf_closure-univ)
+    countable_sup_closure = CountableSupClosed.sup_closed CountableSupClosed.countable_sup_closure
+    countable_sup_closure hs = InfClosed.fold λ _ ha _ hb.
+    countable_sup_closure {s} =
+    countable_sup_closure {s} = rw ((upper_bounds-countable_sup_closure {α = α}) s) Iff.rfl
+    countable_sup_closure-eq_self, CountableSupClosed.empty, countable_sup_closure-empty,
+    countable_sup_closure-prod, InfClosed.countable_inf_closure, countable_inf_closure-empty,
+    CountableInfClosed.countable_inf_closure, subset-countable_inf_closure,
+    CountableInfClosed.univ, CountableSupClosed.singleton, CountableInfClosed.singleton,
+    CountableSupClosed.univ, subset-countable_sup_closure, CountableSupClosed.countable_sup_closure,
+    directed_on hs = SupClosed.directed_on (sup_closed hs)
+    dual h = CountableInfClosed.preimage-of_dual.1 h
+    empty =
+    encodes = by_prf λ x _ _. x
+    encodes = by_prf λ x _ _. x
+    encodes as CountableInfClosed-encodes, mere as CountableInfClosed-mere
+    encodes as CountableSupClosed-encodes, mere as CountableSupClosed-mere
     Finset, Finset-set_like, IsGlb, IsGlbᵖ, IsGreatestᵖ, IsLeastᵖ, IsLub, IsLubᵖ, Monotone,
+    finset_inf-mem {f} hs ht h = rw (← Finset.inf'-eq-inf ht f) (finset_inf'-mem hs ht h)
+    i_sup-inf-i_sup, i_sup-prod', le_antisymm, le_trans, lower_bounds, nonempty_of_inhabited, s_inf,
+    in_all, in_and, in_eq, in_ex, in_exists, mere, nonempty_elim, obtain, obtain₃, or_elim, out_eq,
+    instance abbrev pub encodes : Enc (CountableInfClosed s)
+    instance abbrev pub encodes : Enc (CountableSupClosed s)
+    instance pub mere : Mere (CountableInfClosed s)
+    instance pub mere : Mere (CountableSupClosed s)
+    inter hs ht = mk λ A h ne c x hx.
+    inter hs ht = mk λ A h ne c x hx.
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mk is_glb_mem = record { is_glb_mem' = is_glb_mem }
+    mk is_lub_mem = record { is_lub_mem' = is_lub_mem }
     Nat-countable, Nat-inhabited, Order-Coframe-to_complete_lattice,
     Order-Frame-to_complete_lattice, OrderBot, OrderDual, OrderDual-has_le, OrderTop, PartialOrder,
+    out_ex, recode, refl, witness₃, Ω, ℕ, ∀ᵖ, ∃, ∃ᵖ, ∃₄, ∃₄ᵖ, ∅, ∥∥₁_map, ↥◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌,
+    preimage-of_dual = (λ h. CountableInfClosed.mk ⦃leα = _⦄ (IsLub-mem ⦃leα = _⦄ h),
+    preimage-to_dual ⦃leα⦄ = (λ h. CountableSupClosed.mk ⦃leα = _⦄ (IsGlb-mem ⦃leα = _⦄ h),
     Preorder, Prod-has_le, Prod-preorder, SemilatticeInf, SemilatticeInf-to_min,
+    prod hs ht = mk λ A h ne c p hp.
+    pub countable_inf_closure : {s : Set α}
+    pub countable_inf_closure : {s : Set α} {a : α}
+    pub countable_inf_closure : ⦃cofα : Order.Coframe α⦄ {s : Set α} (hs : SupClosed s)
+    pub countable_inf_closure : ⦃lα : SemilatticeInf α⦄ {s : Set α}
+    pub countable_sup_closure : {s : Set α}
+    pub countable_sup_closure : {s : Set α} {a : α}
+    pub countable_sup_closure : ⦃frameα : Order.Frame α⦄ {s : Set α} (hs : InfClosed s)
+    pub countable_sup_closure : ⦃lα : SemilatticeSup α⦄ {s : Set α}
+    pub directed_on :
+    pub dual : CountableSupClosed s → CountableInfClosed (OrderDual.of_dual· ⁻¹' s)
+    pub empty : CountableInfClosed {α = α} ∅
+    pub finset_inf-mem {κ} :
+    pub from mathlib.Data.Set.Countable.Set.Countable use
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Data.Set.Lattice.Indexed.Set.Nonempty use i_union
+    pub inter : {s t : Set α} (hs : CountableInfClosed s) (ht : CountableInfClosed t)
+    pub inter : {s t : Set α} (hs : CountableSupClosed s) (ht : CountableSupClosed t)
+    pub mk :
+    pub mk :
+    pub preimage-of_dual : CountableSupClosed (OrderDual.of_dual· ⁻¹' s) ↔ CountableInfClosed s
+    pub preimage-to_dual : ⦃leα : Le α⦄ {s : Set (α ᵒᵈ)}
+    pub prod {κ} :
+    pub s_inter : {S : Set (Set α)} (hS : (s : Set α) → s ∈ S → CountableSupClosed s)
+    pub singleton : ⦃oα : PartialOrder α⦄ {x : α} → CountableSupClosed ｛ x ｝ˢ
+    pub sup_closed : ⦃lα : SemilatticeSup α⦄ {s : Set α} (hs : CountableSupClosed s) → SupClosed s
+    s_inf-eq-i_inf', s_sup, s_sup-eq-i_sup', set_of, upper_bounds, ⋂₀◌, ⋂◌, ⋃◌, ◌''◌, ◌×ˢ◌, ◌ᵒᵈ,
+    s_inter hS = mk λ A h ne c x hx.
     SemilatticeInf-to_partial_order, SemilatticeSup, Set, Set-Elem-sort,
     Set-complete_atomic_boolean_algebra, Set-has_empty_collection, Set-has_inter, Set-has_le,
     Set-has_membership, SetLike-has_membership, i_inf, i_inf-prod', i_inf-sup-i_inf, i_sup,
-    i_sup-inf-i_sup, i_sup-prod', le_antisymm, le_trans, lower_bounds, nonempty_of_inhabited, s_inf,
-    s_inf-eq-i_inf', s_sup, s_sup-eq-i_sup', set_of, upper_bounds, ⋂₀◌, ⋂◌, ⋃◌, ◌''◌, ◌×ˢ◌, ◌ᵒᵈ,
+    singleton {x} = mk λ t ht hn _ y hy. obtain (Set.Nonempty.unfold hn) λ z hz.
+    sup_closed hs = SupClosed.fold λ a ha b hb.
+    SupClosed.countable_sup_closure, CountableInfClosed.empty, CountableSupClosed.preimage-to_dual,
+    unfolding ClosureOperator.of_pred Up.CountableSupClosed.countable_inf_closure
+    unfolding ClosureOperator.of_pred Up.CountableSupClosed.countable_sup_closure
+    unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ OrderDual OrderDual.of_dual
+    unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ OrderDual OrderDual.to_dual
+    unfolding IsGlbᵖ
+    unfolding IsLubᵖ
+    unfolding Set Set.inter ◌∈ᵖ◌
+    unfolding Set Set.inter ◌∈ᵖ◌
+    unfolding Set.Subsetᵖ ◌≤ᵖ◌
+    unfolding ◌≤ᵖ◌
+    upper_bounds-countable_sup_closure, IsLub.countable_sup_closure,
+    where
+    where
     ◌⁻¹'◌, ◌⊆ᵖ◌, ◌⊆◌, ⨅◌, ⨆◌, ｛◌，◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌，◌｝ˢ, ｛◌，◌，◌，◌｝ˢ, ｛◌，◌，◌｝ˢ, ｛◌，◌｝ˢ, ｛◌｝ˢ
-use std.Logic.Iff
-mod Finset where
+    ◌∧ᵖ◌, ◌∩◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧, ⟪◌⟫
+    ⦃cntι : Countable ι⦄ ⦃neι : Nonempty ι⦄ {s : Set α} {A : ι → α} (hA : (n : ι) → A n ∈ s) where
+    ⦃oβ : Preorder β⦄ (s : Set α) (t : Set β) where
+  -- ### Closure
+  -- Every set generates a set closed under countable infimum.
+  -- Every set generates a set closed under countable supremum.
+  countable_inf_closure =
+  countable_inf_closure-countable_inf_closed s = CountableInfClosed.mk λ t hA hne hc x hx.
+  countable_inf_closure-empty = countable_inf_closure-eq_self.1 CountableInfClosed.empty
+  countable_inf_closure-eq h = countable_inf_closure-eq_self.1 h
+  countable_inf_closure-eq-s_inter s =
+  countable_inf_closure-eq_self =
+  countable_inf_closure-min hst ht = ClosureOperator.closure-min {α = Set α} hst (enc ht)
+  countable_inf_closure-prod =
+  countable_inf_closure-singleton = countable_inf_closure-eq_self.1 CountableInfClosed.singleton
+  countable_inf_closure-univ = countable_inf_closure-eq_self.1 CountableInfClosed.univ
+  countable_inf_closure_idem s = ClosureOperator.idempotent _ _
+  countable_inf_closure_mono = OrderHom.mono countable_inf_closure.to_order_hom
+  countable_inf_closure_mono-gcongr {a} {b} h = Monotone.unfold countable_inf_closure_mono a b h
+  countable_sup_closure =
+  countable_sup_closure-countable_sup_closed s = CountableSupClosed.mk λ A hA hne hc x hx.
+  countable_sup_closure-empty = countable_sup_closure-eq_self.1 CountableSupClosed.empty
+  countable_sup_closure-eq h = countable_sup_closure-eq_self.1 h
+  countable_sup_closure-eq-s_inter s =
+  countable_sup_closure-eq_self {s} =
+  countable_sup_closure-min hst ht = ClosureOperator.closure-min {α = Set α} hst (enc ht)
+  countable_sup_closure-prod =
+  countable_sup_closure-singleton = countable_sup_closure-eq_self.1 CountableSupClosed.singleton
+  countable_sup_closure-univ = countable_sup_closure-eq_self.1 CountableSupClosed.univ
+  countable_sup_closure_idem s = ClosureOperator.idempotent _ _
+  countable_sup_closure_mono = OrderHom.mono countable_sup_closure.to_order_hom
+  countable_sup_closure_mono-gcongr {a} {b} h = Monotone.unfold countable_sup_closure_mono a b h
+  directed_on hs = InfClosed.codirected_on (inf_closed hs)
+  dual h = CountableSupClosed.preimage-of_dual.1 h
+  empty =
+  finset_inf'-mem hs ht h = InfClosed.finset_inf'-mem (inf_closed hs) ht h
+  finset_inf'-mem-countable_inf_closure ht {f} hf =
+  finset_sup'-mem hs ht h = SupClosed.finset_sup'-mem (sup_closed hs) ht h
+  finset_sup'-mem-countable_sup_closure ht {f} hf =
+  finset_sup-mem {f} hs ht h = rw (← Finset.sup'-eq-sup ht f) (finset_sup'-mem hs ht h)
+  i_inf-mem ⦃neι⦄ hs {A} hA =
+  i_inf-mem-countable_inf_closure =
+  i_inter {ι} {f} hf =
+  i_inter {ι} {f} hf =
+  i_sup-mem ⦃neι⦄ hs {A} hA =
+  i_sup-mem-countable_sup_closure =
+  inf-mem-countable_inf_closure {a} {b} ha hb =
+  inf_closed hs = InfClosed.fold λ a ha b hb.
+  IsGlb-mem h₁ = h₁.is_glb_mem'
+  IsLub-mem h₁ t h₂ h₃ h₄ x h₅ = h₁.is_lub_mem' t h₂ h₃ h₄ x h₅
+  lower_bounds-countable_inf_closure s =
+  mem-countable_inf_closure_iff = (dec, enc)
+  mem-countable_inf_closure_iff_i_inf {s} {a} =
+  mem-countable_sup_closure_iff = iff_by refl
+  mem-countable_sup_closure_iff_i_sup {s} {a} =
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ {s : Set α} where
+  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ {s : Set α} where
+  of_i_inf-mem hs = mk λ t ht hn hc x hx. obtain (Set.Countable.exists_eq-range hc hn) λ f e.
+  of_i_sup-mem hs = mk λ t ht hn hc x hx. obtain (Set.Countable.exists_eq-range hc hn) λ f e.
+  preimage-of_dual ⦃leα⦄ = (λ h. CountableSupClosed.mk ⦃leα = _⦄ (IsGlb-mem ⦃leα = _⦄ h),
+  preimage-to_dual ⦃leα⦄ = (λ h. CountableInfClosed.mk ⦃leα = _⦄ (IsLub-mem ⦃leα = _⦄ h),
+  prod hs ht = mk λ A h ne c p hp.
+  pub countable_inf_closure-countable_inf_closed : (s : Set α)
+  pub countable_inf_closure-empty : ⟦ countable_inf_closure {α = α} ⟧ ∅ ≡ ∅
+  pub countable_inf_closure-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α}
+  pub countable_inf_closure-eq-s_inter : (s : Set α)
+  pub countable_inf_closure-eq_self :
+  pub countable_inf_closure-min :
+  pub countable_inf_closure-prod :
+  pub countable_inf_closure-singleton :
+  pub countable_inf_closure-univ : ⟦ countable_inf_closure {α = α} ⟧ Set.univ ≡ Set.univ
+  pub countable_inf_closure_idem : (s : Set α)
+  pub countable_inf_closure_mono : Monotone ⟦ countable_inf_closure ⟧
+  pub countable_inf_closure_mono-gcongr :
+  pub countable_sup_closure-countable_sup_closed : (s : Set α)
+  pub countable_sup_closure-empty : ⟦ countable_sup_closure {α = α} ⟧ ∅ ≡ ∅
+  pub countable_sup_closure-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α}
+  pub countable_sup_closure-eq-s_inter : (s : Set α)
+  pub countable_sup_closure-eq_self :
+  pub countable_sup_closure-min :
+  pub countable_sup_closure-prod :
+  pub countable_sup_closure-singleton :
+  pub countable_sup_closure-univ : ⟦ countable_sup_closure {α = α} ⟧ Set.univ ≡ Set.univ
+  pub countable_sup_closure_idem : (s : Set α)
+  pub countable_sup_closure_mono : Monotone ⟦ countable_sup_closure ⟧
+  pub countable_sup_closure_mono-gcongr :
+  pub directed_on {ℓ} :
+  pub dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α}
+  pub empty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → CountableSupClosed {α = α} ∅
+  pub finset_inf'-mem {ℓ κ} :
+  pub finset_inf'-mem-countable_inf_closure {κ} :
+  pub finset_sup'-mem {ℓ κ} :
+  pub finset_sup'-mem-countable_sup_closure {κ} :
+  pub finset_sup-mem {ℓ κ} :
   pub from mathlib.Data.Finset.Empty.Finset use Nonempty
   pub from mathlib.Data.Finset.Lattice.Fold.Finset use
-      inf, inf', inf'-eq-inf, sup, sup', sup'-eq-sup
-pub mod InfClosed where
-  pub from mathlib.Order.SupClosed.InfClosed use codirected_on, finset_inf'-mem, fold, «unfold»
-pub mod IsGlb where
-  pub from mathlib.Order.Bounds.Basic.IsGlb use pair, prod, singleton, unique
-  pub from mathlib.Order.Bounds.Lattice.IsGlb use i_union_iff_of_IsGlb
-  pub from mathlib.Order.CompleteLattice.Basic.IsGlb use i_inf
-pub mod IsLub where
-  pub from mathlib.Order.Bounds.Basic.IsLub use le_iff, pair, prod, singleton, unique
-  pub from mathlib.Order.Bounds.Lattice.IsLub use i_union_iff_of_IsLub
-  pub from mathlib.Order.CompleteLattice.Basic.IsLub use i_sup
-
-mod Set where
   pub from mathlib.Data.Set.Basic.Set use
-      inter-subset_left, inter-subset_right, nonempty-coe-sort, not-Nonempty-empty, subset-empty_iff
   pub from mathlib.Data.Set.Countable.Set use Countable, countable-insert
   pub from mathlib.Data.Set.Defs.Set use Nonempty, ext, of_pred, univ
   pub from mathlib.Data.Set.Image.Set use image-Nonempty
   pub from mathlib.Data.Set.Insert.Set use
-      insert-Nonempty, mem-insert_iff, mem-singleton_iff, singleton-Nonempty, singleton-subset_iff,
-      subset-singleton_iff
   pub from mathlib.Data.Set.Lattice.Bounded.Set use s_inter-subset_of_mem, subset-s_inter_iff
   pub from mathlib.Data.Set.Lattice.Indexed.Set use i_union-subset_iff
   pub from mathlib.Data.Set.Operations.Set use mem-image, mem-prod, mem-range, mem-univ
   pub from mathlib.Data.Set.Prod.Set use prod-Nonempty_iff, prod_mono
+  pub from mathlib.Order.Bounds.Basic.IsGlb use pair, prod, singleton, unique
+  pub from mathlib.Order.Bounds.Basic.IsLub use le_iff, pair, prod, singleton, unique
+  pub from mathlib.Order.Bounds.Lattice.IsGlb use i_union_iff_of_IsGlb
+  pub from mathlib.Order.Bounds.Lattice.IsLub use i_union_iff_of_IsLub
+  pub from mathlib.Order.CompleteLattice.Basic.IsGlb use i_inf
+  pub from mathlib.Order.CompleteLattice.Basic.IsLub use i_sup
   pub from mathlib.Order.SetNotation.Set use mem-s_inter
+  pub from mathlib.Order.SupClosed.InfClosed use codirected_on, finset_inf'-mem, fold, «unfold»
+  pub from mathlib.Order.SupClosed.SupClosed use directed_on, finset_sup'-mem, fold, «unfold»
+  pub from mathlib.Prelude.Base use mere
+  pub i_inf-mem {ℓ κ} :
+  pub i_inf-mem-countable_inf_closure : ⨅ A ∈ ⟦ countable_inf_closure {α = α} ⟧ s
+  pub i_inter {ℓ κ} :
+  pub i_inter {ℓ κ} :
+  pub i_sup-mem {ℓ κ} :
+  pub i_sup-mem-countable_sup_closure : ⨆ A ∈ ⟦ countable_sup_closure {α = α} ⟧ s
+  pub inf-mem-countable_inf_closure :
+  pub inf_closed {ℓ} :
+  pub is_glb_mem' :
+  pub is_lub_mem' :
+  pub IsGlb-mem {ℓ} :
+  pub IsLub-mem {ℓ} :
+  pub lower_bounds-countable_inf_closure :
+  pub mem-countable_inf_closure_iff : {s : Set α} {a : α}
+  pub mem-countable_inf_closure_iff_i_inf : ⦃lα : CompleteLattice α⦄ {s : Set α} {a : α}
+  pub mem-countable_sup_closure_iff : {s : Set α} {a : α}
+  pub mem-countable_sup_closure_iff_i_sup : ⦃lα : CompleteLattice α⦄ {s : Set α} {a : α}
+  pub mod Countable where
+  pub mod Nonempty where
+  pub mod Subset where
+  pub of_i_inf-mem {ℓ} :
+  pub of_i_sup-mem {ℓ} :
+  pub preimage-of_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α}
+  pub preimage-to_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set (α ᵒᵈ)}
+  pub prod {ℓ κ} :
+  pub s_inf-mem {ℓ} :
+  pub s_inter {ℓ} :
+  pub s_sup-mem {ℓ} :
+  pub singleton {ℓ} :
+  pub subset-countable_inf_closure : {s : Set α} → s ⊆ ⟦ countable_inf_closure ⟧ s
+  pub subset-countable_sup_closure : {s : Set α} → s ⊆ ⟦ countable_sup_closure ⟧ s
+  pub sup-mem-countable_sup_closure :
+  pub univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → CountableInfClosed (Set.univ {α = α})
+  pub univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → CountableSupClosed (Set.univ {α = α})
+  pub upper_bounds-countable_sup_closure :
+  s_inf-mem hs {A} hA_c hA_ne hA =
+  s_inter hS = mk λ A h ne c x hx.
+  s_sup-mem hs {A} hA_c hA_ne hA =
+  singleton {x} = mk λ t ht hn _ y hy. obtain (Set.Nonempty.unfold hn) λ z hz.
+  subset-countable_inf_closure = ClosureOperator.le-closure _ _
+  subset-countable_sup_closure = ClosureOperator.le-closure _ _
+  sup-mem-countable_sup_closure {a} {b} ha hb =
+  unfoldable pub countable_inf_closure : ClosureOperator (Set α)
+  unfoldable pub countable_sup_closure : ClosureOperator (Set α)
   unfoldable pub from mathlib.Data.Set.Countable.Set use Countableᵖ
   unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, inter
   unfoldable pub from mathlib.Data.Set.Operations.Set use range
   unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, s_inter
-
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use
-        coe_iff, exists_eq-range, i_union, image, prod, range, singleton
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use fold, «unfold»
-    pub from mathlib.Data.Set.Lattice.Indexed.Set.Nonempty use i_union
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-pub mod SupClosed where
-  pub from mathlib.Order.SupClosed.SupClosed use directed_on, finset_sup'-mem, fold, «unfold»
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- A set `s` is closed under countable supremum if for every nonempty countable subset of `s`, any
--- least upper bound of that subset is in `s`.
-pub record CountableSupClosed {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) : Type ℓ where
-  pub is_lub_mem' :
-      (t : Set α) → t ⊆ s → Set.Nonempty t → Set.Countable t → (x : α) → IsLub t x → x ∈ s
-
-abbrev pub CountableSupClosedᵖ {ℓ} : {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) → Ω
-CountableSupClosedᵖ s = ⟪ CountableSupClosed s ⟫
-
-pub mod CountableSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ {s : Set α} where
-    instance abbrev pub encodes : Enc (CountableSupClosed s)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (CountableSupClosed s)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        (is_lub_mem : (t : Set α)
-          → t ⊆ s
-          → Set.Nonempty t
-          → Set.Countable t
-          → (x : α) → IsLub t x
-          → x ∈ s)
-        → CountableSupClosed s
-    mk is_lub_mem = record { is_lub_mem' = is_lub_mem }
-
-  pub IsLub-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} (h₁ : CountableSupClosed s) (t : Set α)
-      → t ⊆ s
-      → Set.Nonempty t
-      → Set.Countable t
-      → (x : α) → IsLub t x
-      → x ∈ s
-  IsLub-mem h₁ t h₂ h₃ h₄ x h₅ = h₁.is_lub_mem' t h₂ h₃ h₄ x h₅
-
-pub from CountableSupClosed use
-    encodes as CountableSupClosed-encodes, mere as CountableSupClosed-mere
-
--- A set `s` is closed under countable infimum if for every nonempty countable subset of `s`, any
--- greatest lower bound of that subset is in `s`.
-pub record CountableInfClosed {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) : Type ℓ where
-  pub is_glb_mem' :
-      (t : Set α) → t ⊆ s → Set.Nonempty t → Set.Countable t → (x : α) → IsGlb t x → x ∈ s
-
-abbrev pub CountableInfClosedᵖ {ℓ} : {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) → Ω
-CountableInfClosedᵖ s = ⟪ CountableInfClosed s ⟫
-
-pub mod CountableInfClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ {s : Set α} where
-    instance abbrev pub encodes : Enc (CountableInfClosed s)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (CountableInfClosed s)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        (is_glb_mem : (t : Set α)
-          → t ⊆ s
-          → Set.Nonempty t
-          → Set.Countable t
-          → (x : α) → IsGlb t x
-          → x ∈ s)
-        → CountableInfClosed s
-    mk is_glb_mem = record { is_glb_mem' = is_glb_mem }
-
-  pub IsGlb-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} (h₁ : CountableInfClosed s) (t : Set α)
-      → t ⊆ s
-      → Set.Nonempty t
-      → Set.Countable t
-      → (x : α) → IsGlb t x
-      → x ∈ s
-  IsGlb-mem h₁ = h₁.is_glb_mem'
-
-pub from CountableInfClosed use
-    encodes as CountableInfClosed-encodes, mere as CountableInfClosed-mere
-
-pub mod CountableSupClosed where
-  pub i_sup-mem {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄
-      ⦃cntι : Countable ι⦄ ⦃neι : Nonempty ι⦄ {s : Set α} (hs : CountableSupClosed s) {A : ι → α}
-      (hA : (n : ι) → A n ∈ s)
-      → ⨆ A ∈ s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  i_sup-mem ⦃neι⦄ hs {A} hA =
-      hs.is_lub_mem' (Set.range A)
-        (dec (Set.Subset.fold λ y hy. obtain (Set.mem-range.0 hy) λ n e. rw (← e) (hA n)))
-        (nonempty_elim neι λ i. Set.Nonempty.fold (∣ (A i, Set.mem-range.1 (∣ (i, refl) ∣₁)) ∣₁))
-        (Set.Countable.range A) (⨆ A) IsLub.i_sup
-
-pub mod CountableInfClosed where
-  pub i_inf-mem {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄
-      ⦃cntι : Countable ι⦄ ⦃neι : Nonempty ι⦄ {s : Set α} (hs : CountableInfClosed s) {A : ι → α}
-      (hA : (n : ι) → A n ∈ s)
-      → ⨅ A ∈ s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  i_inf-mem ⦃neι⦄ hs {A} hA =
-      IsGlb-mem hs (Set.range A)
-        (dec (Set.Subset.fold λ y hy. obtain (Set.mem-range.0 hy) λ n e. rw (← e) (hA n)))
-        (nonempty_elim neι λ i. Set.Nonempty.fold (∣ (A i, Set.mem-range.1 (∣ (i, refl) ∣₁)) ∣₁))
-        (Set.Countable.range A) (⨅ A) IsGlb.i_inf
-
-  pub of_i_inf-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α}
-      (hs : (A : ℕ → α) → ((n : ℕ) → A n ∈ s) → ⨅ A ∈ s)
-      → CountableInfClosed s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  of_i_inf-mem hs = mk λ t ht hn hc x hx. obtain (Set.Countable.exists_eq-range hc hn) λ f e.
-      rw (IsGlb.unique {b = ⨅ f} hx (rw e IsGlb.i_inf))
-        (hs f λ n. Set.Subset.unfold ht (f n) (rw e (Set.mem-range.1 (∣ (n, refl) ∣₁))))
-
-pub mod CountableSupClosed where
-  pub of_i_sup-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α}
-      (hs : (A : ℕ → α) → ((n : ℕ) → A n ∈ s) → ⨆ A ∈ s)
-      → CountableSupClosed s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  of_i_sup-mem hs = mk λ t ht hn hc x hx. obtain (Set.Countable.exists_eq-range hc hn) λ f e.
-      rw (IsLub.unique {b = ⨆ f} hx (rw e IsLub.i_sup))
-        (hs f λ n. Set.Subset.unfold ht (f n) (rw e (Set.mem-range.1 (∣ (n, refl) ∣₁))))
-
-pub mod CountableInfClosed where
-  pub s_inf-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α} (hs : CountableInfClosed s)
-      {A : Set α} (hA_c : Set.Countable A) (hA_ne : Set.Nonempty A) (hA : (a : α) → a ∈ A → a ∈ s)
-      → s_inf A ∈ s
-  unfolding Set.Countableᵖ
-  s_inf-mem hs {A} hA_c hA_ne hA =
-      rw s_inf-eq-i_inf'
-        let this : El (Countableᵖ (↥ A)) = hA_c in
-          let this' = Set.nonempty-coe-sort.1 hA_ne in
-          i_inf-mem ⦃cntι = dec this⦄ ⦃neι = this'⦄ hs λ a. hA a.0 a.1
-
-pub mod CountableSupClosed where
-  pub s_sup-mem {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {s : Set α} (hs : CountableSupClosed s)
-      {A : Set α} (hA_c : Set.Countable A) (hA_ne : Set.Nonempty A) (hA : (a : α) → a ∈ A → a ∈ s)
-      → s_sup A ∈ s
-  unfolding Set.Countableᵖ
-  s_sup-mem hs {A} hA_c hA_ne hA =
-      rw s_sup-eq-i_sup'
-        let this : El (Countableᵖ (↥ A)) = hA_c in
-          let this' = Set.nonempty-coe-sort.1 hA_ne in
-          i_sup-mem ⦃cntι = dec this⦄ ⦃neι = this'⦄ hs λ a. hA a.0 a.1
-
-pub mod CountableInfClosed where
-  pub inf_closed {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ {s : Set α} (hs : CountableInfClosed s)
-      → InfClosed s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  inf_closed hs = InfClosed.fold λ a ha b hb.
-      hs.is_glb_mem' ｛ a ， b ｝ˢ
-        (dec (
-          Set.Subset.fold λ y hy.
-            or_elim (Set.mem-insert_iff.0 hy) (λ e. rw e ha)
-              λ h. rw (Set.mem-singleton_iff.0 h) hb))
-        (Set.insert-Nonempty a ｛ b ｝ˢ) (Set.countable-insert.1 (Set.Countable.singleton b)) (a ⊓ b)
-        IsGlb.pair
-
-pub mod CountableSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub sup_closed : ⦃lα : SemilatticeSup α⦄ {s : Set α} (hs : CountableSupClosed s) → SupClosed s
-    unfolding Set.Subsetᵖ ◌≤ᵖ◌
-    sup_closed hs = SupClosed.fold λ a ha b hb.
-        hs.is_lub_mem' ｛ a ， b ｝ˢ
-          (dec (
-            Set.Subset.fold λ y hy.
-              or_elim (Set.mem-insert_iff.0 hy) (λ e. rw e ha)
-                λ h. rw (Set.mem-singleton_iff.0 h) hb))
-          (Set.insert-Nonempty a ｛ b ｝ˢ) (Set.countable-insert.1 (Set.Countable.singleton b))
-          (a ⊔ b) IsLub.pair
-
-    pub singleton : ⦃oα : PartialOrder α⦄ {x : α} → CountableSupClosed ｛ x ｝ˢ
-    singleton {x} = mk λ t ht hn _ y hy. obtain (Set.Nonempty.unfold hn) λ z hz.
-        let e : t ≡ ｛ x ｝ˢ = Set.ext λ w.
-          (λ h. Set.mem-singleton_iff.1 (Set.subset-singleton_iff.0 ht w h),
-            λ h. rw (Set.mem-singleton_iff.0 h, ← Set.subset-singleton_iff.0 ht z hz) hz) in
-        Set.mem-singleton_iff.1 (IsLub.unique hy (rw e IsLub.singleton))
-
-pub mod CountableInfClosed where
-  pub singleton {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : PartialOrder α⦄ {x : α} → CountableInfClosed ｛ x ｝ˢ
-  singleton {x} = mk λ t ht hn _ y hy. obtain (Set.Nonempty.unfold hn) λ z hz.
-      let e : t ≡ ｛ x ｝ˢ = Set.ext λ w.
-        (λ h. Set.mem-singleton_iff.1 (Set.subset-singleton_iff.0 ht w h),
-          λ h. rw (Set.mem-singleton_iff.0 h, ← Set.subset-singleton_iff.0 ht z hz) hz) in
-      Set.mem-singleton_iff.1 (IsGlb.unique hy (rw e IsGlb.singleton))
-
-pub mod CountableSupClosed where
-  pub univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → CountableSupClosed (Set.univ {α = α})
-  univ = mk λ _ _ _ _ x _. Set.mem-univ x
-
-pub mod CountableInfClosed where
-  pub univ {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → CountableInfClosed (Set.univ {α = α})
-  univ = mk λ _ _ _ _ x _. Set.mem-univ x
-
-pub mod CountableSupClosed where
-  pub empty {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ → CountableSupClosed {α = α} ∅
-  empty =
-      mk λ t hts hne _ _ _. absurd (Set.not-Nonempty-empty (rw (Set.subset-empty_iff.0 hts) at hne))
-
-pub mod CountableInfClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
-    pub empty : CountableInfClosed {α = α} ∅
-    empty =
-        mk λ t hts hne _ _ _.
-          absurd (Set.not-Nonempty-empty (rw (Set.subset-empty_iff.0 hts) at hne))
-
-    pub inter : {s t : Set α} (hs : CountableInfClosed s) (ht : CountableInfClosed t)
-        → CountableInfClosed (s ∩ t)
-    unfolding Set Set.inter ◌∈ᵖ◌
-    inter hs ht = mk λ A h ne c x hx.
-        in_and (IsGlb-mem hs A (le_trans h Set.inter-subset_left) ne c x hx)
-          (IsGlb-mem ht A (le_trans h Set.inter-subset_right) ne c x hx)
-
-pub mod CountableSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ where
-    pub inter : {s t : Set α} (hs : CountableSupClosed s) (ht : CountableSupClosed t)
-        → CountableSupClosed (s ∩ t)
-    unfolding Set Set.inter ◌∈ᵖ◌
-    inter hs ht = mk λ A h ne c x hx.
-        in_and (IsLub-mem hs A (le_trans h Set.inter-subset_left) ne c x hx)
-          (IsLub-mem ht A (le_trans h Set.inter-subset_right) ne c x hx)
-
-    pub s_inter : {S : Set (Set α)} (hS : (s : Set α) → s ∈ S → CountableSupClosed s)
-        → CountableSupClosed (⋂₀ S)
-    s_inter hS = mk λ A h ne c x hx.
-        Set.mem-s_inter.1 λ s hs. IsLub-mem (hS s hs) A (Set.subset-s_inter_iff.0 h s hs) ne c x hx
-
-pub mod CountableInfClosed where
-  pub s_inter {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {S : Set (Set α)}
-      (hS : (s : Set α) → s ∈ S → CountableInfClosed s)
-      → CountableInfClosed (⋂₀ S)
-  s_inter hS = mk λ A h ne c x hx.
-      Set.mem-s_inter.1 λ s hs. IsGlb-mem (hS s hs) A (Set.subset-s_inter_iff.0 h s hs) ne c x hx
-
-pub mod CountableSupClosed where
-  pub i_inter {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {f : ι → Set α}
-      (hf : (i : ι) → CountableSupClosed (f i))
-      → CountableSupClosed (⋂ f)
-  unfolding Set.Unwrapᵖ Set.i_inter Set.range Set.s_inter i_inf ∃ᵖ ◌∈ᵖ◌
-  i_inter {ι} {f} hf =
-      s_inter λ s hs. let e : ∃ λ (i : ι). f i ≡ s = dec hs in obtain e λ i p. rw (← p) (hf i)
-
-pub mod CountableInfClosed where
-  pub i_inter {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {f : ι → Set α}
-      (hf : (i : ι) → CountableInfClosed (f i))
-      → CountableInfClosed (⋂ f)
-  unfolding Set.Unwrapᵖ Set.i_inter Set.range Set.s_inter i_inf ∃ᵖ ◌∈ᵖ◌
-  i_inter {ι} {f} hf =
-      s_inter λ s hs. let e : ∃ λ (i : ι). f i ≡ s = dec hs in obtain e λ i p. rw (← p) (hf i)
-
-  pub directed_on {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : SemilatticeInf α⦄ {s : Set α} (hs : CountableInfClosed s)
-      → DirectedOn (λ x₁ x₂. x₂ ≤ᵖ x₁) s
-  directed_on hs = InfClosed.codirected_on (inf_closed hs)
-
-pub mod CountableSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub directed_on :
-        ⦃lα : SemilatticeSup α⦄ {s : Set α} (hs : CountableSupClosed s) → DirectedOn ◌≤ᵖ◌ s
-    directed_on hs = SupClosed.directed_on (sup_closed hs)
-
-    pub prod {κ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄ {s : Set α} {t : Set β}
-        (hs : CountableSupClosed s) (ht : CountableSupClosed t)
-        → CountableSupClosed (s ×ˢ t)
-    unfolding ◌≤ᵖ◌
-    prod hs ht = mk λ A h ne c p hp.
-        Set.mem-prod.1
-          (IsLub-mem hs ((λ a. a.0) '' A)
-              (dec (
-                Set.Subset.fold λ x hx.
-                  obtain ((Set.mem-image (λ a. a.0) A x).0 hx)
-                    λ y q. rw (← q.1) (Set.mem-prod.0 (Set.Subset.unfold h y q.0)).0))
-              (Set.image-Nonempty.1 ne) (Set.Countable.image c λ a. a.0) p.0 (is_lub-prod.0 hp).0,
-            IsLub-mem ht ((λ a. a.1) '' A)
-              (dec (
-                Set.Subset.fold λ x hx.
-                  obtain ((Set.mem-image (λ a. a.1) A x).0 hx)
-                    λ y q. rw (← q.1) (Set.mem-prod.0 (Set.Subset.unfold h y q.0)).1))
-              (Set.image-Nonempty.1 ne) (Set.Countable.image c λ a. a.1) p.1 (is_lub-prod.0 hp).1)
-
-pub mod CountableInfClosed where
-  pub prod {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄ ⦃oβ : Preorder β⦄
-      {s : Set α} {t : Set β} (hs : CountableInfClosed s) (ht : CountableInfClosed t)
-      → CountableInfClosed (s ×ˢ t)
-  unfolding ◌≤ᵖ◌
-  prod hs ht = mk λ A h ne c p hp.
-      Set.mem-prod.1
-        (IsGlb-mem hs ((λ a. a.0) '' A)
-            (dec (
-              Set.Subset.fold λ x hx.
-                obtain ((Set.mem-image (λ a. a.0) A x).0 hx)
-                  λ y q. rw (← q.1) (Set.mem-prod.0 (Set.Subset.unfold h y q.0)).0))
-            (Set.image-Nonempty.1 ne) (Set.Countable.image c λ a. a.0) p.0 (is_glb-prod.0 hp).0,
-          IsGlb-mem ht ((λ a. a.1) '' A)
-            (dec (
-              Set.Subset.fold λ x hx.
-                obtain ((Set.mem-image (λ a. a.1) A x).0 hx)
-                  λ y q. rw (← q.1) (Set.mem-prod.0 (Set.Subset.unfold h y q.0)).1))
-            (Set.image-Nonempty.1 ne) (Set.Countable.image c λ a. a.1) p.1 (is_glb-prod.0 hp).1)
-
-pub mod CountableSupClosed where
-  pub finset_sup'-mem {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeSup α⦄ {s : Set α}
-      {f : ι → α} {t : Finset ι} (hs : CountableSupClosed s) (ht : Finset.Nonempty t)
-      → ((i : ι) → i ∈ t → f i ∈ s)
-      → Finset.sup' t ht f ∈ s
-  finset_sup'-mem hs ht h = SupClosed.finset_sup'-mem (sup_closed hs) ht h
-
-pub mod CountableInfClosed where
-  pub finset_inf'-mem {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeInf α⦄ {s : Set α}
-      {f : ι → α} {t : Finset ι} (hs : CountableInfClosed s) (ht : Finset.Nonempty t)
-      → ((i : ι) → i ∈ t → f i ∈ s)
-      → Finset.inf' t ht f ∈ s
-  finset_inf'-mem hs ht h = InfClosed.finset_inf'-mem (inf_closed hs) ht h
-
-pub mod CountableSupClosed where
-  pub finset_sup-mem {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeSup α⦄
-      ⦃oα : OrderBot α⦄ {s : Set α} {f : ι → α} {t : Finset ι} (hs : CountableSupClosed s)
-      (ht : Finset.Nonempty t)
-      → ((i : ι) → i ∈ t → f i ∈ s)
-      → Finset.sup t f ∈ s
-  finset_sup-mem {f} hs ht h = rw (← Finset.sup'-eq-sup ht f) (finset_sup'-mem hs ht h)
-
-pub mod CountableInfClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub finset_inf-mem {κ} :
-        {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeInf α⦄ ⦃oα : OrderTop α⦄ {s : Set α}
-        {f : ι → α} {t : Finset ι} (hs : CountableInfClosed s) (ht : Finset.Nonempty t)
-        → ((i : ι) → i ∈ t → f i ∈ s)
-        → Finset.inf t f ∈ s
-    finset_inf-mem {f} hs ht h = rw (← Finset.inf'-eq-inf ht f) (finset_inf'-mem hs ht h)
-
-    pub preimage-to_dual : ⦃leα : Le α⦄ {s : Set (α ᵒᵈ)}
-        → CountableInfClosed (OrderDual.to_dual· ⁻¹' s) ↔ CountableSupClosed s
-    unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ OrderDual OrderDual.to_dual
-        Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-    preimage-to_dual ⦃leα⦄ = (λ h. CountableSupClosed.mk ⦃leα = _⦄ (IsGlb-mem ⦃leα = _⦄ h),
-        λ h. mk ⦃leα = _⦄ (CountableSupClosed.IsLub-mem ⦃leα = _⦄ h))
-
-pub mod CountableSupClosed where
-  pub preimage-to_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set (α ᵒᵈ)}
-      → CountableSupClosed (OrderDual.to_dual· ⁻¹' s) ↔ CountableInfClosed s
-  unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ OrderDual OrderDual.to_dual
-      Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-  preimage-to_dual ⦃leα⦄ = (λ h. CountableInfClosed.mk ⦃leα = _⦄ (IsLub-mem ⦃leα = _⦄ h),
-      λ h. mk ⦃leα = _⦄ (CountableInfClosed.IsGlb-mem ⦃leα = _⦄ h))
-
-pub mod CountableInfClosed where
-  pub preimage-of_dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α}
-      → CountableInfClosed (OrderDual.of_dual· ⁻¹' s) ↔ CountableSupClosed s
-  unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ OrderDual OrderDual.of_dual
-      Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-  preimage-of_dual ⦃leα⦄ = (λ h. CountableSupClosed.mk ⦃leα = _⦄ (IsGlb-mem ⦃leα = _⦄ h),
-      λ h. mk ⦃leα = _⦄ (CountableSupClosed.IsLub-mem ⦃leα = _⦄ h))
-
-pub mod CountableSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α} where
-    pub preimage-of_dual : CountableSupClosed (OrderDual.of_dual· ⁻¹' s) ↔ CountableInfClosed s
-    unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ OrderDual OrderDual.of_dual
-        Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-    preimage-of_dual = (λ h. CountableInfClosed.mk ⦃leα = _⦄ (IsLub-mem ⦃leα = _⦄ h),
-        λ h. mk ⦃leα = _⦄ (CountableInfClosed.IsGlb-mem ⦃leα = _⦄ h))
-
-    pub dual : CountableSupClosed s → CountableInfClosed (OrderDual.of_dual· ⁻¹' s)
-    dual h = CountableInfClosed.preimage-of_dual.1 h
-
-pub mod CountableInfClosed where
-  pub dual {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃leα : Le α⦄ {s : Set α}
-      → CountableInfClosed s
-      → CountableSupClosed (OrderDual.of_dual· ⁻¹' s)
-  dual h = CountableSupClosed.preimage-of_dual.1 h
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-  -- ### Closure
-
-  pub countable_sup_closure-countable_sup_closed : (s : Set α)
-      → CountableSupClosed (
-          set_of λ (a : α).
-            ∃₄ᵖ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsLubᵖ A a)
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  countable_sup_closure-countable_sup_closed s = CountableSupClosed.mk λ A hA hne hc x hx.
-      let B : ↥ A → Set α = λ i. Classical.choose (hA ⬝ i.0 ⬝ i.1) in
-      let sp : (i : ↥ A)
-          → El (
-              ∃ᵖ λ (_ : El (B i ⊆ᵖ s)).
-                ∃ᵖ λ (_ : Set.Nonempty (B i)). ∃ᵖ λ (_ : Set.Countable (B i)). IsLubᵖ (B i) i.0) =
-        λ i. Classical.choose_spec (hA ⬝ i.0 ⬝ i.1) in
-      let h1 : (i : ↥ A) → B i ⊆ s = λ i. obtain (out_ex (sp i)) λ h _. h in
-      let h2 : (i : ↥ A) → Set.Nonempty (B i) =
-        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ h _. h in
-      let h3 : (i : ↥ A) → Set.Countable (B i) =
-        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ _ r2. obtain (out_ex r2) λ h _. h in
-      let h4 : (i : ↥ A) → IsLub (B i) i.0 =
-        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ _ r2. obtain (out_ex r2) λ _ h. h in
-      in_ex (⋃ B) (
-        in_ex (Set.i_union-subset_iff.1 h1) (
-          in_ex
-            (Set.Nonempty.i_union.1
-              (∥∥₁_map (Set.Nonempty.unfold hne) λ (a, ha). ((a, ha), h2 (a, ha))))
-            (in_ex (Set.Countable.i_union ⦃cntι = Set.Countable.coe_iff.1 hc⦄ h3)
-              ((IsLub.i_union_iff_of_IsLub h4 x).0 (rw Subtype.range-coe-Subtype hx)))))
-
-  -- Every set generates a set closed under countable supremum.
-  unfoldable pub countable_sup_closure : ClosureOperator (Set α)
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  countable_sup_closure =
-      ClosureOperator.of_pred
-        (λ s.
-          set_of λ a.
-            ∃₄ᵖ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsLubᵖ A a)
-        CountableSupClosedᵖ
-        (λ s. Set.Subset.fold λ x hxs. in_ex ｛ x ｝ˢ (
-          in_ex ((Set.singleton-subset_iff {s = s}).1 hxs)
-            (in_ex (Set.singleton-Nonempty x) (in_ex (Set.Countable.singleton x) IsLub.singleton))))
-        (recode countable_sup_closure-countable_sup_closed)
-        λ s t hst ht. Set.Subset.fold λ a x. obtain (out_ex x) λ A h. obtain (out_ex h) λ hAs h.
-          obtain (out_ex h) λ hA_ne h. obtain (out_ex h) λ hA_c hA_lub.
-            (dec {P = CountableSupClosed t} ht).is_lub_mem' A
-              (le_trans {a = A} {b = s} {c = t} hAs hst) hA_ne hA_c a hA_lub
-
-  pub countable_inf_closure-countable_inf_closed : (s : Set α)
-      → CountableInfClosed (
-          set_of λ (a : α).
-            ∃₄ᵖ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsGlbᵖ A a)
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  countable_inf_closure-countable_inf_closed s = CountableInfClosed.mk λ t hA hne hc x hx.
-      let B : ↥ t → Set α = λ i. Classical.choose (hA ⬝ i.0 ⬝ i.1) in
-      let sp : (i : ↥ t)
-          → El (
-              ∃ᵖ λ (_ : El (B i ⊆ᵖ s)).
-                ∃ᵖ λ (_ : Set.Nonempty (B i)). ∃ᵖ λ (_ : Set.Countable (B i)). IsGlbᵖ (B i) i.0) =
-        λ i. Classical.choose_spec (hA ⬝ i.0 ⬝ i.1) in
-      let h1 : (i : ↥ t) → El (B i ⊆ᵖ s) = λ i. obtain (out_ex (sp i)) λ h _. h in
-      let h2 : (i : ↥ t) → Set.Nonempty (B i) =
-        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ h _. h in
-      let h3 : (i : ↥ t) → Set.Countable (B i) =
-        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ _ r2. obtain (out_ex r2) λ h _. h in
-      let h4 : (i : ↥ t) → IsGlb (B i) i.0 =
-        λ i. obtain (out_ex (sp i)) λ _ r. obtain (out_ex r) λ _ r2. obtain (out_ex r2) λ _ h. h in
-      in_ex (⋃ B) (
-        in_ex (Set.i_union-subset_iff.1 h1) (
-          in_ex
-            (Set.Nonempty.i_union.1
-              (∥∥₁_map (Set.Nonempty.unfold hne) λ (a, ha). ((a, ha), h2 (a, ha))))
-            (in_ex (Set.Countable.i_union ⦃cntι = Set.Countable.coe_iff.1 hc⦄ h3)
-              ((IsGlb.i_union_iff_of_IsGlb h4 x).0 (rw Subtype.range-coe-Subtype hx)))))
-
-  -- Every set generates a set closed under countable infimum.
-  unfoldable pub countable_inf_closure : ClosureOperator (Set α)
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  countable_inf_closure =
-      ClosureOperator.of_pred
-        (λ s.
-          set_of λ a.
-            ∃₄ᵖ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsGlbᵖ A a)
-        CountableInfClosedᵖ
-        (λ s. Set.Subset.fold λ x hxs. in_ex ｛ x ｝ˢ (
-          in_ex ((Set.singleton-subset_iff {s = s}).1 hxs)
-            (in_ex (Set.singleton-Nonempty x) (in_ex (Set.Countable.singleton x) IsGlb.singleton))))
-        (recode countable_inf_closure-countable_inf_closed)
-        λ s t hst ht. Set.Subset.fold λ a x. obtain (out_ex x) λ A h. obtain (out_ex h) λ hAs h.
-          obtain (out_ex h) λ hA h. obtain (out_ex h) λ hc hg.
-            (dec {P = CountableInfClosed t} ht).is_glb_mem' A
-              (le_trans {a = A} {b = s} {c = t} hAs hst) hA hc a hg
-
-  pub subset-countable_sup_closure : {s : Set α} → s ⊆ ⟦ countable_sup_closure ⟧ s
-  subset-countable_sup_closure = ClosureOperator.le-closure _ _
-
-  pub subset-countable_inf_closure : {s : Set α} → s ⊆ ⟦ countable_inf_closure ⟧ s
-  subset-countable_inf_closure = ClosureOperator.le-closure _ _
-
-  pub countable_inf_closure-min :
-      {s t : Set α} (hst : s ⊆ t) (ht : CountableInfClosed t) → ⟦ countable_inf_closure ⟧ s ⊆ t
-  unfolding ClosureOperator.of_pred countable_inf_closure
-  countable_inf_closure-min hst ht = ClosureOperator.closure-min {α = Set α} hst (enc ht)
-
-  pub countable_sup_closure-min :
-      {s t : Set α} (hst : s ⊆ t) (ht : CountableSupClosed t) → ⟦ countable_sup_closure ⟧ s ⊆ t
-  unfolding ClosureOperator.of_pred countable_sup_closure
-  countable_sup_closure-min hst ht = ClosureOperator.closure-min {α = Set α} hst (enc ht)
-
-  pub countable_inf_closure_mono : Monotone ⟦ countable_inf_closure ⟧
-  unfolding DFunLike.coe
-  countable_inf_closure_mono = OrderHom.mono countable_inf_closure.to_order_hom
-
-  pub countable_sup_closure_mono : Monotone ⟦ countable_sup_closure ⟧
-  unfolding DFunLike.coe
-  countable_sup_closure_mono = OrderHom.mono countable_sup_closure.to_order_hom
-
-  pub countable_sup_closure_mono-gcongr :
-      {a b : Set α} → a ⊆ b → ⟦ countable_sup_closure ⟧ a ⊆ ⟦ countable_sup_closure ⟧ b
-  countable_sup_closure_mono-gcongr {a} {b} h = Monotone.unfold countable_sup_closure_mono a b h
-
-  pub countable_inf_closure_mono-gcongr :
-      {a b : Set α} → a ⊆ b → ⟦ countable_inf_closure ⟧ a ⊆ ⟦ countable_inf_closure ⟧ b
-  countable_inf_closure_mono-gcongr {a} {b} h = Monotone.unfold countable_inf_closure_mono a b h
-
-  pub countable_sup_closure-eq_self :
-      {s : Set α} → ⟦ countable_sup_closure ⟧ s ≡ s ↔ CountableSupClosed s
-  unfolding ClosureOperator.of_pred DFunLike.coe countable_sup_closure
-  countable_sup_closure-eq_self {s} =
-      Iff.symm (dec_iff (enc_iff (ClosureOperator.IsClosed-iff countable_sup_closure {x = s})))
-
-  pub countable_inf_closure-eq_self :
-      {s : Set α} → ⟦ countable_inf_closure ⟧ s ≡ s ↔ CountableInfClosed s
-  unfolding ClosureOperator.of_pred DFunLike.coe countable_inf_closure
-  countable_inf_closure-eq_self =
-      Iff.trans (Iff.symm (ClosureOperator.IsClosed-iff countable_inf_closure))
-        (λ e. recode e, λ h. recode h)
-
-pub mod CountableSupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub countable_sup_closure : {s : Set α}
-        → CountableSupClosed (⟦ (Up.CountableSupClosed.countable_sup_closure {α = α}) ⟧ s)
-    unfolding ClosureOperator.of_pred Up.CountableSupClosed.countable_sup_closure
-    countable_sup_closure {s} =
-        dec
-          (ClosureOperator.IsClosed-closure (Up.CountableSupClosed.countable_sup_closure {α = α}) s)
-
-pub mod CountableInfClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub countable_inf_closure : {s : Set α}
-        → CountableInfClosed (⟦ (Up.CountableSupClosed.countable_inf_closure {α = α}) ⟧ s)
-    unfolding ClosureOperator.of_pred Up.CountableSupClosed.countable_inf_closure
-    countable_inf_closure {s} =
-        dec
-          (ClosureOperator.IsClosed-closure (Up.CountableSupClosed.countable_inf_closure {α = α}) s)
-
-  pub countable_inf_closure-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α}
-      → CountableInfClosed s
-      → ⟦ Up.CountableSupClosed.countable_inf_closure {α = α} ⟧ s ≡ s
-  countable_inf_closure-eq h = countable_inf_closure-eq_self.1 h
-
-pub mod CountableSupClosed where
-  pub countable_sup_closure-eq {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ {s : Set α}
-      → CountableSupClosed s
-      → ⟦ Up.CountableSupClosed.countable_sup_closure {α = α} ⟧ s ≡ s
-  countable_sup_closure-eq h = countable_sup_closure-eq_self.1 h
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-  pub countable_inf_closure_idem : (s : Set α)
-      → ⟦ countable_inf_closure {α = α} ⟧ (⟦ countable_inf_closure {α = α} ⟧ s)
-        ≡ ⟦ countable_inf_closure {α = α} ⟧ s
-  countable_inf_closure_idem s = ClosureOperator.idempotent _ _
-
-  pub countable_sup_closure_idem : (s : Set α)
-      → ⟦ countable_sup_closure {α = α} ⟧ (⟦ countable_sup_closure {α = α} ⟧ s)
-        ≡ ⟦ countable_sup_closure {α = α} ⟧ s
-  countable_sup_closure_idem s = ClosureOperator.idempotent _ _
-
-  pub countable_inf_closure-eq-s_inter : (s : Set α)
-      → ⟦ countable_inf_closure {α = α} ⟧ s ≡ ⋂₀ (set_of λ t. s ⊆ᵖ t ∧ᵖ CountableInfClosedᵖ t)
-  unfolding Set ◌∈ᵖ◌
-  countable_inf_closure-eq-s_inter s =
-      le_antisymm
-        (countable_inf_closure-min (Set.subset-s_inter_iff.1 λ t h. h ⬝₀) (
-          CountableInfClosed.mk λ t ht n c x g. Set.mem-s_inter.1 λ u' h.
-            CountableInfClosed.IsGlb-mem (dec {P = CountableInfClosed u'} (h ⬝₁)) t
-              (Set.subset-s_inter_iff.0 ht u' h) n c x g))
-        (Set.s_inter-subset_of_mem (dec (
-            in_and (subset-countable_inf_closure {s = s})
-              (enc (CountableInfClosed.countable_inf_closure {s = s})))))
-
-  pub countable_sup_closure-eq-s_inter : (s : Set α)
-      → ⟦ countable_sup_closure {α = α} ⟧ s ≡ ⋂₀ (set_of λ t. s ⊆ᵖ t ∧ᵖ CountableSupClosedᵖ t)
-  unfolding Set ◌∈ᵖ◌
-  countable_sup_closure-eq-s_inter s =
-      le_antisymm
-        (countable_sup_closure-min (Set.subset-s_inter_iff.1 λ t h. h ⬝₀) (
-          CountableSupClosed.mk λ t ht n c x g. Set.mem-s_inter.1 λ u' h.
-            CountableSupClosed.IsLub-mem (dec {P = CountableSupClosed u'} (h ⬝₁)) t
-              (Set.subset-s_inter_iff.0 ht u' h) n c x g))
-        (Set.s_inter-subset_of_mem (dec (
-            in_and (subset-countable_sup_closure {s = s})
-              (enc (CountableSupClosed.countable_sup_closure {s = s})))))
-
-  pub mem-countable_sup_closure_iff : {s : Set α} {a : α}
-      → a ∈ ⟦ countable_sup_closure {α = α} ⟧ s
-        ↔ ∃₄ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsLub A a
-  unfolding ClosureOperator.mk₂ ClosureOperator.of_pred DFunLike.coe countable_sup_closure
-  mem-countable_sup_closure_iff = iff_by refl
-
-  pub mem-countable_inf_closure_iff : {s : Set α} {a : α}
-      → a ∈ ⟦ countable_inf_closure {α = α} ⟧ s
-        ↔ ∃₄ λ (A : Set α) (_ : A ⊆ s) (_ : Set.Nonempty A) (_ : Set.Countable A). IsGlb A a
   unfolding ClosureOperator.mk₂ ClosureOperator.of_pred DFunLike.coe countable_inf_closure ◌∈ᵖ◌
-  mem-countable_inf_closure_iff = (dec, enc)
-
-  pub countable_sup_closure-univ : ⟦ countable_sup_closure {α = α} ⟧ Set.univ ≡ Set.univ
-  countable_sup_closure-univ = countable_sup_closure-eq_self.1 CountableSupClosed.univ
-
-  pub countable_inf_closure-univ : ⟦ countable_inf_closure {α = α} ⟧ Set.univ ≡ Set.univ
-  countable_inf_closure-univ = countable_inf_closure-eq_self.1 CountableInfClosed.univ
-
-  pub countable_sup_closure-empty : ⟦ countable_sup_closure {α = α} ⟧ ∅ ≡ ∅
-  countable_sup_closure-empty = countable_sup_closure-eq_self.1 CountableSupClosed.empty
-
-  pub countable_inf_closure-empty : ⟦ countable_inf_closure {α = α} ⟧ ∅ ≡ ∅
-  countable_inf_closure-empty = countable_inf_closure-eq_self.1 CountableInfClosed.empty
-
-  pub lower_bounds-countable_inf_closure :
-      (s : Set α) → lower_bounds (⟦ countable_inf_closure {α = α} ⟧ s) ≡ lower_bounds s
-  unfolding Set lower_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-  lower_bounds-countable_inf_closure s =
-      le_antisymm (lower_bounds_mono_Set subset-countable_inf_closure) (
-        dec (
-          Set.Subset.fold λ a h. dec (
-            in_all₂ λ b k. obtain (mem-countable_inf_closure_iff.0 k) λ t p.
-              obtain₃ p
-                λ u' _ _ g. (le-IsGlb_iff g).1 (Set.Subset.unfold (lower_bounds_mono_Set u') a h))))
-
-  pub upper_bounds-countable_sup_closure :
-      (s : Set α) → upper_bounds (⟦ countable_sup_closure {α = α} ⟧ s) ≡ upper_bounds s
-  unfolding Set upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-  upper_bounds-countable_sup_closure s =
-      le_antisymm (upper_bounds_mono_Set subset-countable_sup_closure) (
-        Set.Subset.fold λ a ha. in_all₂ λ _ hb.
-          obtain (simp mem-countable_sup_closure_iff at hb) λ t h. obtain₃ h λ hts _ _ ht_lub.
-            let hat : a ∈ upper_bounds t = in_all₂ λ x hx. ha ⬝ x ⬝ Set.Subset.unfold hts x hx in
-            (IsLub.le_iff ht_lub).1 hat)
-
-pub mod IsGlb where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub countable_inf_closure : {s : Set α} {a : α}
-        → IsGlb (⟦ Up.CountableSupClosed.countable_inf_closure {α = α} ⟧ s) a ↔ IsGlb s a
-    unfolding IsGlbᵖ
-    countable_inf_closure {s} = rw ((lower_bounds-countable_inf_closure {α = α}) s) Iff.rfl
-
-pub mod IsLub where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
-    pub countable_sup_closure : {s : Set α} {a : α}
-        → IsLub (⟦ Up.CountableSupClosed.countable_sup_closure {α = α} ⟧ s) a ↔ IsLub s a
-    unfolding IsLubᵖ
-    countable_sup_closure {s} = rw ((upper_bounds-countable_sup_closure {α = α}) s) Iff.rfl
-
-mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
-    ⦃oβ : Preorder β⦄ (s : Set α) (t : Set β) where
-  pub countable_inf_closure-prod :
-      ⟦ countable_inf_closure {α = α × β} ⟧ (s ×ˢ t)
-      ≡ ⟦ countable_inf_closure {α = α} ⟧ s ×ˢ ⟦ countable_inf_closure {α = β} ⟧ t
-  unfolding Set ◌≤ᵖ◌
-  countable_inf_closure-prod =
-      le_antisymm
-        (countable_inf_closure-min
-          (Set.prod_mono (subset-countable_inf_closure {s = s})
-            (subset-countable_inf_closure {s = t}))
-          (CountableInfClosed.prod (CountableInfClosed.countable_inf_closure {s = s})
-            (CountableInfClosed.countable_inf_closure {s = t})))
-        (dec (
-          Set.Subset.fold λ (a, b) h.
-            let p =
-              (Set.mem-prod {α = α} {β = β} {s = ⟦ countable_inf_closure {α = α} ⟧ s}
-                  {t = ⟦ countable_inf_closure {α = β} ⟧ t}).0
-                h in
-            mem-countable_inf_closure_iff.1 (
-              obtain (mem-countable_inf_closure_iff.0 p.0) λ u h. obtain₃ h λ hu hun huc hug.
-                obtain (mem-countable_inf_closure_iff.0 p.1) λ v h. obtain₃ h λ hv hvn hvc hvg.
-                  let hst : u ×ˢ v ⊆ s ×ˢ t = Set.prod_mono (dec hu) (dec hv) in
-                  ∣ (u ×ˢ v,
-                    witness₃ hst (Set.prod-Nonempty_iff.1 (hun, hvn)) (Set.Countable.prod huc hvc)
-                      (IsGlb.prod hun hvn hug hvg)) ∣₁)))
-
-  pub countable_sup_closure-prod :
-      ⟦ countable_sup_closure {α = α × β} ⟧ (s ×ˢ t)
-      ≡ ⟦ countable_sup_closure {α = α} ⟧ s ×ˢ ⟦ countable_sup_closure {α = β} ⟧ t
-  unfolding Set ◌≤ᵖ◌
-  countable_sup_closure-prod =
-      le_antisymm
-        (countable_sup_closure-min
-          (Set.prod_mono subset-countable_sup_closure subset-countable_sup_closure)
-          (CountableSupClosed.prod CountableSupClosed.countable_sup_closure
-            CountableSupClosed.countable_sup_closure))
-        (dec (
-          Set.Subset.fold λ (a, b) h.
-            let p =
-              (Set.mem-prod {s = ⟦◌⟧ (countable_sup_closure {α = α}) s}
-                  {t = ⟦◌⟧ (countable_sup_closure {α = β}) t}).0
-                h in
-            mem-countable_sup_closure_iff.1 (
-              obtain (mem-countable_sup_closure_iff.0 p.0) λ u h. obtain₃ h λ hu hun huc hug.
-                obtain (mem-countable_sup_closure_iff.0 p.1) λ v h. obtain₃ h λ hv hvn hvc hvg.
-                  ∣ (u ×ˢ v,
-                    witness₃ (Set.prod_mono (dec hu) (dec hv)) (Set.prod-Nonempty_iff.1 (hun, hvn))
-                      (Set.Countable.prod huc hvc) (IsLub.prod hun hvn hug hvg)) ∣₁)))
-
-mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄
-    ⦃cntι : Countable ι⦄ ⦃neι : Nonempty ι⦄ {s : Set α} {A : ι → α} (hA : (n : ι) → A n ∈ s) where
-  pub i_sup-mem-countable_sup_closure : ⨆ A ∈ ⟦ countable_sup_closure {α = α} ⟧ s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  i_sup-mem-countable_sup_closure =
-      CountableSupClosed.i_sup-mem CountableSupClosed.countable_sup_closure
-        λ n. Set.Subset.unfold subset-countable_sup_closure (A n) (hA n)
-
-  pub i_inf-mem-countable_inf_closure : ⨅ A ∈ ⟦ countable_inf_closure {α = α} ⟧ s
-  unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  i_inf-mem-countable_inf_closure =
-      CountableInfClosed.i_inf-mem CountableInfClosed.countable_inf_closure
-        λ n. Set.Subset.unfold subset-countable_inf_closure (A n) (hA n)
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub mem-countable_inf_closure_iff_i_inf : ⦃lα : CompleteLattice α⦄ {s : Set α} {a : α}
-      → a ∈ ⟦ countable_inf_closure {α = α} ⟧ s ↔ ∃ λ (t : ℕ → α). ((n : ℕ) → t n ∈ s) × ⨅ t ≡ a
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  mem-countable_inf_closure_iff_i_inf {s} {a} =
-      (λ h. dec (Set.Subset.unfold (countable_inf_closure-min hsub hcl) a h),
-        λ h. obtain h λ t (ht, e). rw (← e) (
-          CountableInfClosed.i_inf-mem CountableInfClosed.countable_inf_closure
-            λ n. Set.Subset.unfold subset-countable_inf_closure (t n) (ht n)))
-    where
-      S : Set α
-      S = Set.of_pred λ x. ∃ᵖ λ (t : ℕ → α). (∀ᵖ λ n. t n ∈ᵖ s) ∧ᵖ ⨅ t ≡ᵖ x
-
-      hsub : s ⊆ S
-      hsub =
-          dec
-            (Set.Subset.fold λ x hx. in_ex (λ _. x) (in_and (in_all λ _. hx) (in_eq ci_inf-const)))
-
-      hB : (A : ℕ → α)
-          → ((n : ℕ) → A n ∈ S)
-          → (i : ℕ) → ∃ λ (t : ℕ → α). El ((∀ᵖ λ n. t n ∈ᵖ s) ∧ᵖ ⨅ t ≡ᵖ A i)
-      hB A hA i = dec (hA i)
-
-      hcl : CountableInfClosed S
-      hcl = CountableInfClosed.of_i_inf-mem λ A hA.
-          in_ex (λ k. Classical.choose (in_exists (hB A hA (Nat.unpair k).0)) (Nat.unpair k).1)
-            (in_and
-              (in_all λ k.
-                Classical.choose_spec (in_exists (hB A hA (Nat.unpair k).0)) ⬝₀ ⬝ (Nat.unpair k).1)
-              (in_eq (
-                i_inf-unpair (λ i. Classical.choose (in_exists (hB A hA i)))
-                ∙ ap i_inf
-                    (fun_ext λ i. out_eq (Classical.choose_spec (in_exists (hB A hA i)) ⬝₁)))))
-
-  pub mem-countable_sup_closure_iff_i_sup : ⦃lα : CompleteLattice α⦄ {s : Set α} {a : α}
-      → a ∈ ⟦ countable_sup_closure {α = α} ⟧ s ↔ ∃ λ (t : ℕ → α). ((n : ℕ) → t n ∈ s) × ⨆ t ≡ a
-  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  mem-countable_sup_closure_iff_i_sup {s} {a} =
-      (λ h. dec (Set.Subset.unfold (countable_sup_closure-min hsub hcl) a h),
-        λ h. obtain h λ t (ht, e). rw (← e) (
-          CountableSupClosed.i_sup-mem CountableSupClosed.countable_sup_closure
-            λ n. Set.Subset.unfold subset-countable_sup_closure (t n) (ht n)))
-    where
-      S : Set α
-      S = Set.of_pred λ x. ∃ᵖ λ (t : ℕ → α). (∀ᵖ λ n. t n ∈ᵖ s) ∧ᵖ ⨆ t ≡ᵖ x
-
-      hsub : s ⊆ S
-      hsub =
-          dec
-            (Set.Subset.fold λ x hx. in_ex (λ _. x) (in_and (in_all λ _. hx) (in_eq ci_sup-const)))
-
-      hB : (A : ℕ → α)
-          → ((n : ℕ) → A n ∈ S)
-          → (i : ℕ) → ∃ λ (t : ℕ → α). El ((∀ᵖ λ n. t n ∈ᵖ s) ∧ᵖ ⨆ t ≡ᵖ A i)
-      hB A hA i = dec (hA i)
-
-      hcl : CountableSupClosed S
-      hcl = CountableSupClosed.of_i_sup-mem λ A hA.
-          in_ex (λ k. Classical.choose (in_exists (hB A hA (Nat.unpair k).0)) (Nat.unpair k).1)
-            (in_and
-              (in_all λ k.
-                Classical.choose_spec (in_exists (hB A hA (Nat.unpair k).0)) ⬝₀ ⬝ (Nat.unpair k).1)
-              (in_eq (
-                i_sup-unpair (λ i. Classical.choose (in_exists (hB A hA i)))
-                ∙ ap i_sup
-                    (fun_ext λ i. out_eq (Classical.choose_spec (in_exists (hB A hA i)) ⬝₁)))))
-
-pub mod SupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub countable_sup_closure : ⦃lα : SemilatticeSup α⦄ {s : Set α}
-        → SupClosed (⟦ Up.CountableSupClosed.countable_sup_closure {α = α} ⟧ s)
-    countable_sup_closure = CountableSupClosed.sup_closed CountableSupClosed.countable_sup_closure
-
-pub mod InfClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    pub countable_inf_closure : ⦃lα : SemilatticeInf α⦄ {s : Set α}
-        → InfClosed (⟦ Up.CountableSupClosed.countable_inf_closure {α = α} ⟧ s)
-    countable_inf_closure = CountableInfClosed.inf_closed CountableInfClosed.countable_inf_closure
-
-mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-  pub countable_inf_closure-singleton :
-      ⦃oα : PartialOrder α⦄ {x : α} → ⟦ countable_inf_closure {α = α} ⟧ ｛ x ｝ˢ ≡ ｛ x ｝ˢ
-  countable_inf_closure-singleton = countable_inf_closure-eq_self.1 CountableInfClosed.singleton
-
-  pub countable_sup_closure-singleton :
-      ⦃oα : PartialOrder α⦄ {x : α} → ⟦ countable_sup_closure {α = α} ⟧ ｛ x ｝ˢ ≡ ｛ x ｝ˢ
-  countable_sup_closure-singleton = countable_sup_closure-eq_self.1 CountableSupClosed.singleton
-
-  pub sup-mem-countable_sup_closure :
-      ⦃lα : SemilatticeSup α⦄ {s : Set α} {a b : α} (ha : a ∈ s) (hb : b ∈ s)
-      → a ⊔ b ∈ ⟦ countable_sup_closure {α = α} ⟧ s
-  unfolding Set.Subsetᵖ SupClosedᵖ ◌≤ᵖ◌
-  sup-mem-countable_sup_closure {a} {b} ha hb =
-      SupClosed.unfold SupClosed.countable_sup_closure a
-        (Set.Subset.unfold subset-countable_sup_closure a ha) b
-        (Set.Subset.unfold subset-countable_sup_closure b hb)
-
-  pub inf-mem-countable_inf_closure :
-      ⦃lα : SemilatticeInf α⦄ {s : Set α} {a b : α} (ha : a ∈ s) (hb : b ∈ s)
-      → a ⊓ b ∈ ⟦ countable_inf_closure {α = α} ⟧ s
+  unfolding ClosureOperator.mk₂ ClosureOperator.of_pred DFunLike.coe countable_sup_closure
+  unfolding ClosureOperator.of_pred countable_inf_closure
+  unfolding ClosureOperator.of_pred countable_sup_closure
+  unfolding ClosureOperator.of_pred DFunLike.coe countable_inf_closure
+  unfolding ClosureOperator.of_pred DFunLike.coe countable_sup_closure
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ OrderDual OrderDual.of_dual
+  unfolding DFunLike.coe Equiv.refl IsGlbᵖ IsGreatestᵖ IsLeastᵖ IsLubᵖ OrderDual OrderDual.to_dual
   unfolding InfClosedᵖ Set.Subsetᵖ ◌≤ᵖ◌
-  inf-mem-countable_inf_closure {a} {b} ha hb =
-      InfClosed.unfold InfClosed.countable_inf_closure a
-        (Set.Subset.unfold subset-countable_inf_closure a ha) b
-        (Set.Subset.unfold subset-countable_inf_closure b hb)
-
-  pub finset_inf'-mem-countable_inf_closure {κ} :
-      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeInf α⦄ {s : Set α} {t : Finset ι}
-      (ht : Finset.Nonempty t) {f : ι → α} (hf : (i : ι) → i ∈ t → f i ∈ s)
-      → Finset.inf' t ht f ∈ ⟦ countable_inf_closure {α = α} ⟧ s
+  unfolding Set lower_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+  unfolding Set ◌∈ᵖ◌
+  unfolding Set ◌∈ᵖ◌
+  unfolding Set ◌≤ᵖ◌
+  unfolding Set ◌≤ᵖ◌
+  unfolding Set.Countableᵖ
+  unfolding Set.Countableᵖ
+  unfolding Set.Subsetᵖ SupClosedᵖ ◌≤ᵖ◌
   unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  finset_inf'-mem-countable_inf_closure ht {f} hf =
-      InfClosed.finset_inf'-mem InfClosed.countable_inf_closure ht
-        λ i hi. Set.Subset.unfold subset-countable_inf_closure (f i) (hf i hi)
-
-  pub finset_sup'-mem-countable_sup_closure {κ} :
-      {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : SemilatticeSup α⦄ {s : Set α} {t : Finset ι}
-      (ht : Finset.Nonempty t) {f : ι → α} (hf : (i : ι) → i ∈ t → f i ∈ s)
-      → Finset.sup' t ht f ∈ ⟦ countable_sup_closure {α = α} ⟧ s
   unfolding Set.Subsetᵖ ◌≤ᵖ◌
-  finset_sup'-mem-countable_sup_closure ht {f} hf =
-      SupClosed.finset_sup'-mem SupClosed.countable_sup_closure ht
-        λ i hi. Set.Subset.unfold subset-countable_sup_closure (f i) (hf i hi)
-
-pub mod SupClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- If a set is closed under binary suprema, then its countable infimum closure is also closed
-    -- under binary suprema.
-    pub countable_inf_closure : ⦃cofα : Order.Coframe α⦄ {s : Set α} (hs : SupClosed s)
-        → SupClosed (⟦ Up.CountableSupClosed.countable_inf_closure {α = α} ⟧ s)
-    countable_inf_closure hs = SupClosed.fold λ _ ha _ hb.
-        (mem-countable_inf_closure_iff_i_inf {α = α}).1 (
-          obtain ((mem-countable_inf_closure_iff_i_inf {α = α}).0 ha) λ t (ht, right).
-            rw (← right) (
-              obtain ((mem-countable_inf_closure_iff_i_inf {α = α}).0 hb) λ u (hu, right').
-                rw (← right', i_inf-sup-i_inf)
-                  (∣ (λ n. t (Nat.unpair n).0 ⊔ u (Nat.unpair n).1,
-                    (λ n.
-                      SupClosed.unfold hs (t (Nat.unpair n).0) (ht (Nat.unpair n).0)
-                        (u (Nat.unpair n).1) (hu (Nat.unpair n).1),
-                    rw (i_inf-unpair λ n j. t n ⊔ u j, i_inf-prod'))) ∣₁)))
-
-pub mod InfClosed where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    -- If a set is closed under binary infima, then its countable supremum closure is also closed
-    -- under binary infima.
-    pub countable_sup_closure : ⦃frameα : Order.Frame α⦄ {s : Set α} (hs : InfClosed s)
-        → InfClosed (⟦ Up.CountableSupClosed.countable_sup_closure {α = α} ⟧ s)
-    countable_sup_closure hs = InfClosed.fold λ _ ha _ hb.
-        (mem-countable_sup_closure_iff_i_sup {α = α}).1 (
-          obtain ((mem-countable_sup_closure_iff_i_sup {α = α}).0 ha) λ t (ht, e).
-            obtain ((mem-countable_sup_closure_iff_i_sup {α = α}).0 hb) λ u' (hu, e').
-              rw (← e, ← e', i_sup-inf-i_sup)
-                (∣ (λ n. t (Nat.unpair n).0 ⊓ u' (Nat.unpair n).1,
-                  (λ n. InfClosed.unfold hs _ (ht (Nat.unpair n).0) _ (hu (Nat.unpair n).1),
-                  rw (i_sup-unpair λ n j. t n ⊓ u' j, i_sup-prod'))) ∣₁))
-
+  unfolding Set.Subsetᵖ ◌≤ᵖ◌
+  unfolding Set.Subsetᵖ ◌≤ᵖ◌
+  unfolding Set.Subsetᵖ ◌≤ᵖ◌
+  unfolding Set.Subsetᵖ ◌≤ᵖ◌
+  unfolding Set.Subsetᵖ ◌≤ᵖ◌
+  unfolding Set.Subsetᵖ ◌≤ᵖ◌
+  unfolding Set.Subsetᵖ ◌≤ᵖ◌
+  unfolding Set.Unwrapᵖ Set.i_inter Set.range Set.s_inter i_inf ∃ᵖ ◌∈ᵖ◌
+  unfolding Set.Unwrapᵖ Set.i_inter Set.range Set.s_inter i_inf ∃ᵖ ◌∈ᵖ◌
+  unfolding ◌≤ᵖ◌
+  univ = mk λ _ _ _ _ x _. Set.mem-univ x
+  univ = mk λ _ _ _ _ x _. Set.mem-univ x
+  upper_bounds-countable_sup_closure s =
+--
+--
+--
+--
+--
+--
+--   a given set.
+--   a given set.
+-- # Sets closed under countable join/meet
+-- ## Implementation notes
+-- ## Main declarations
+-- * `countable_inf_closure`: countable Inf-closure. Smallest countable inf-closed set containing
+-- * `countable_sup_closure`: countable Sup-closure. Smallest countable sup-closed set containing
+-- * `CountableInfClosed`: Predicate for a set to be closed under countable infimum.
+-- * `CountableSupClosed`: Predicate for a set to be closed under countable supremum.
+-- A set `s` is closed under countable infimum if for every nonempty countable subset of `s`, any
+-- A set `s` is closed under countable supremum if for every nonempty countable subset of `s`, any
+-- Authors: Rémy Degenne
+-- Copyright (c) 2026 Rémy Degenne. All rights reserved.
+-- greatest lower bound of that subset is in `s`.
+-- infimum.
+-- least upper bound of that subset is in `s`.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The list of properties in this file is copied and adapted from the file about `SupClosed`.
+-- This file defines predicates for sets closed under countable supremum and dually for countable
 -- ── rulesets
-pub ruleset simps = (CountableInfClosed.preimage-to_dual, CountableInfClosed.preimage-of_dual,
-    countable_sup_closure-eq_self, CountableSupClosed.empty, countable_sup_closure-empty,
-    CountableSupClosed.univ, subset-countable_sup_closure, CountableSupClosed.countable_sup_closure,
-    CountableInfClosed.countable_inf_closure, subset-countable_inf_closure,
-    countable_inf_closure-eq_self, lower_bounds-countable_inf_closure, IsGlb.countable_inf_closure,
-    CountableInfClosed.univ, CountableSupClosed.singleton, CountableInfClosed.singleton,
-    upper_bounds-countable_sup_closure, IsLub.countable_sup_closure,
-    SupClosed.countable_sup_closure, CountableInfClosed.empty, CountableSupClosed.preimage-to_dual,
-    countable_inf_closure-prod, CountableSupClosed.preimage-of_dual,
-    countable_inf_closure-singleton, countable_sup_closure-univ, countable_sup_closure-singleton,
-    countable_sup_closure-prod, InfClosed.countable_inf_closure, countable_inf_closure-empty,
-    countable_inf_closure-univ)
-
+abbrev pub CountableInfClosedᵖ {ℓ} : {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) → Ω
+abbrev pub CountableSupClosedᵖ {ℓ} : {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) → Ω
+CountableInfClosedᵖ s = ⟪ CountableInfClosed s ⟫
+CountableSupClosedᵖ s = ⟪ CountableSupClosed s ⟫
+from mathlib.Base.Steps use in_all₂
+from mathlib.Data.Nat.Pairing use i_inf-unpair, i_sup-unpair
+from mathlib.Instances.Parts.Order use basics, lattices
+from mathlib.Order.Bounds.Basic use le-IsGlb_iff, lower_bounds_mono_Set, upper_bounds_mono_Set
+from mathlib.Order.Bounds.Image use is_glb-prod, is_lub-prod
+from mathlib.Order.Closure use ClosureOperator, ClosureOperator-fun_like-coe
+from mathlib.Order.ConditionallyCompletePartialOrder.Indexed use ci_inf-const, ci_sup-const
+from mathlib.Order.Directed use DirectedOn
+from mathlib.Order.SupClosed use InfClosed, InfClosedᵖ, SupClosed, SupClosedᵖ
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ ⦃oα : Preorder α⦄
+mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃oα : Preorder α⦄ where
+mod Finset where
+mod Root where
+mod Set where
+pub from CountableInfClosed use
+pub from CountableSupClosed use
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableInfClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod CountableSupClosed where
+pub mod InfClosed where
+pub mod InfClosed where
+pub mod InfClosed where
+pub mod IsGlb where
+pub mod IsGlb where
+pub mod IsLub where
+pub mod IsLub where
+pub mod SupClosed where
+pub mod SupClosed where
+pub mod SupClosed where
+pub record CountableInfClosed {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) : Type ℓ where
+pub record CountableSupClosed {ℓ} {α : Type ℓ} ⦃leα : Le α⦄ (s : Set α) : Type ℓ where
 pub ruleset gcongr = (countable_inf_closure_mono-gcongr, countable_sup_closure_mono-gcongr)
-
 pub ruleset grw_rules = (countable_inf_closure_mono-gcongr, countable_sup_closure_mono-gcongr)
+pub ruleset simps = (CountableInfClosed.preimage-to_dual, CountableInfClosed.preimage-of_dual,
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Classical.Classical
+use mathlib.Data.Nat.Pairing.Nat
+use mathlib.Data.Set.Image.Subtype
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order as Up
+use mathlib.Order.Closure.ClosureOperator
+use mathlib.Order.CompleteBooleanAlgebra.Order
+use mathlib.Order.Hom.Basic.OrderHom
+use mathlib.Order.Monotone.Defs.Monotone
+use mathlib.Order.OrderDual.OrderDual
+use std.Logic.Iff

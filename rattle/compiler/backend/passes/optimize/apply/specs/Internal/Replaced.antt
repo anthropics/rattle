@@ -1,8 +1,17 @@
+
+
+
+
+
+  abbrev pub is_listed : Item → Bool
+  abbrev pub rest_of : Crate → Crate
+  is_listed it = is_some (lookup changed it.id)
+  rest_of it = record { functions = without is_listed it.functions; declarations = it.declarations }
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The new crates.
-
+abbrev pub crate_of : Rewrite → Crate
+crate_of it = record { functions = it.changed; declarations = [] }
 from Prim.Native.Nat use ℕ
 from Rattle.apply.specs.Internal.Lookup use lookup
 from Rattle.codegen.specs.Crate use Crate
@@ -14,13 +23,4 @@ from RattleLanguage.Options use is_some, without
 from RattleOwnership.References use RefValue as Bor
 from std.Bool use Bool
 from std.List use []
-
-abbrev pub crate_of : Rewrite → Crate
-crate_of it = record { functions = it.changed; declarations = [] }
-
 mod _ (changed : Map ℕ (Bor Function)) where
-  abbrev pub is_listed : Item → Bool
-  is_listed it = is_some (lookup changed it.id)
-
-  abbrev pub rest_of : Crate → Crate
-  rest_of it = record { functions = without is_listed it.functions; declarations = it.declarations }

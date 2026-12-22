@@ -1,17 +1,15 @@
+
+
+
 # The findings of the kind `NotASignature`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/not_a_signature.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `binder-of-a-recursive-field-not-explicit` | `BinderOfARecursiveFieldNotExplicit` | A binder of a recursive field's type, `(ȳ : B̄) → X ē`, is not explicit. | `binder: Option<NamedItem>`; `written: NotExplicit` |
 | `boundary-in-parentheses` | `BoundaryInParentheses` | After a constructor's dimensions stands a cubical subtype in brackets, `(i : 𝕀) → (X … [ … ])`, where the target and the boundary stand bare. `dimensions`: the dimensions before it, those that have names. | `dimensions: Vec<NamedItem>` |
-| `coe-in-a-face` | `CoeInAFace` | A `coe` stands in a face at a position whose type has indices. | none |
 | `coe-in-a-face-along-another-type` | `CoeAlongAnotherType` | The line of an `fcoe` in a face is headed by something other than a type being declared. `position`: the type of the position that the `fcoe` stands at. | `declared: Declared`; `position: NamedItem` |
 | `coe-in-a-face-leaves-its-sort` | `CoeLeavesItsSort` | The line of an `fcoe` in a face lies in another type of the `mutual` block than the position that the `fcoe` stands at. | `position: NamedItem`; `line_in: NamedItem` |
 | `coe-in-a-face-without-indices` | `CoeWithoutIndices` | A `coe`, an `fcoe` or a `tcoe` stands in a face at a position whose type has no indices. | `position: NamedItem` |
+| `coe-in-a-face` | `CoeInAFace` | A `coe` stands in a face at a position whose type has indices. | none |
 | `com-in-a-face` | `ComInAFace` | A `com` stands in a face. `position`: the type of the position that it stands at. `indices`: how many indices that type has. | `position: NamedItem`; `indices: usize` |
 | `composition-applied-in-a-face` | `CompositionAppliedInAFace` | An `hcom` or an `fcoe` in a face is applied to arguments. `coercion`: it is an `fcoe`; else an `hcom`. | `coercion: bool`; `arguments: usize` |
 | `composition-short-of-the-arguments-of-a-field` | `CompositionShortOfTheArgumentsOfAField` | In a face, at an infinitary field `(ȳ : B̄) → X ē` of an earlier constructor, a composition stands under fewer λ binders than the field has arguments. `nth_field`: which of the constructor's fields, from 1. `arguments`: how many arguments the field has. `bound`: how many of them the λs bind. | `constructor: NamedItem`; `nth_field: usize`; `arguments: usize`; `bound: usize` |
@@ -39,3 +37,5 @@ Declared in `crates/antt-elab/src/matter/not_a_signature.rs`. What the columns a
 | `target-not-as-declared` | `TargetNotAsDeclared` | A target `X p̄ ē`, at the end of a constructor's type or of a recursive field's, or in the line of an `fcoe` in a face, has other arguments than the declaration gives `X`. `indices`: how many explicit indices the sort has. | `sort: NamedItem`; `indices: usize`; `fault: TargetsFault` |
 | `target-takes-no-levels` | `TargetTakesNoLevels` | A target `X p̄ ē` is given level arguments. The error's place is the application to them. | `sort: NamedItem` |
 | `tcoe-in-a-face` | `TcoeInAFace` | A `tcoe` stands in a face at a position whose type has indices. | none |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

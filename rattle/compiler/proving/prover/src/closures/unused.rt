@@ -1,287 +1,287 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    add_types(table, part, &[], &mut Vec::new(), &mut found);
+                    None => terms.push(witness),
+                    owners.push((item.id(), closure.id()));
+                    Some(index) => uses.push(Use::Bound(index)),
+                ..
+                add(&mut uses, closure, used);
+                add(uses, outer, used);
+                arguments,
+                body, pointer, owners, &mut terms, &mut uses,
+                if item.path().as_str().starts_with(&prefix) {
+                if table.has(part) && matches!(table.head_at(part), Head::Binding(_)) {
+                match parameter_at(body.table(), witness) {
+                push_captures(table, ty, &mut pending)
+                terms.extend_from_slice(body.terms(arguments))
+                terms.extend_from_slice(body.terms(arguments));
+                Use::Bound(index),
+                Use::Passed(index),
+                uses.push(Use::Closure(closure))
+                uses.push(Use::Closure(closure))
+                witness,
+                }
+                }
+                }
+            && !super::is_returned(items, closure)
+            && !uses.contains(&(closure, Use::Bound(index)))
+            && table.has(bound)
+            && uses.contains(&(closure, Use::Passed(index)))
+            ),
+            ]),
+            _ => continue,
+            _ => continue,
+            _ => pending.extend_from_slice(table.children_at(ty)),
+            _ => pending.extend_from_slice(table.children_at(ty)),
+            _ => {}
+            body.declaration(pointer).ty,
+            body.table(),
+            Callee::Function(_, arguments) | Callee::DynMethod { arguments, .. } => {
+            Callee::Function(id, _) if let Some(closure) = closure_of(owners, id) => {
+            Callee::Indirect(pointer) => add_signature(
+            Callee::Method {
+            closure_of(&owners, item.id()),
+            for &part in table.children_at(bound) {
+            for item in elaborated.items() {
+            for used in uses_in(body, &owners) {
+            Head::Impl(id) if let Some(closure) = closure_of(owners, id) => {
+            Head::Named(_) => add_types(table, ty, owners, &mut pending, uses),
+            Head::Named(id) if owners.iter().any(|it| it.1 == id) => {
+            Head::Parameter(index) => uses.extend_from_slice(&[
+            Head::Parameter(index) => uses.push(Use::Type(index)),
+            Head::Part(_) | Head::Apply(_) => terms.push(ty),
+            if !matches!(used, Use::Closure(_)) && called == Use::Closure(inner) {
+            item.kind(),
+            let prefix = format!("{}::", closure.path().as_str());
+            owners,
+            owners.push((closure.id(), closure.id()));
+            Some(is_seen) if !*is_seen && table.has(ty) => *is_seen = true,
+            Some(is_seen) if !*is_seen && table.has(ty) => *is_seen = true,
+            Statement::Await(it, _) => witnesses.push(it.witness),
+            Statement::Drop(_, witness)
+            summaries.insert_unused_bounds(item.id(), unused_by(item, closure, &uses));
+            terms,
+            types.push(argument);
+            unused.push(index);
+            uses,
+            | Statement::Assign(_, Rvalue::ToTable(witness, _)) => witnesses.push(witness),
+            | Statement::Replace(_, _, witness)
+            || !uses.contains(&(closure, Use::Type(index))) && !fixed.contains(&Use::Type(index)))
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            }
+            } => {
+        && let Head::Parameter(index) = table.head_at(ty)
+        )
+        );
+        0u32,
+        add_types(
+        fixed_by_passed(function, closure, uses),
+        for &(outer, called) in &direct {
+        if (matches!(parameter, Parameter::Witness(_))
+        if closure.is_dyn_call() {
+        if closure.is_dyn_call() || elaborated.closures().iter().any(|it| it.0 == closure.id()) {
+        if let (ItemKind::Function(_), Some(closure)) = (
+        if let Parameter::Witness(bound) = *parameter
+        if let Some(closure) = closure_of(&owners, *id) {
+        if table.has(argument) && table.head_at(argument) != Head::Parameter(index) {
+        index = index.saturating_add(1);
+        index = index.saturating_add(1);
+        index = index.saturating_add(1);
+        match *body.statement(Point::from_index(index)) {
+        match *callee {
+        match seen.get_mut(ty.index() as usize) {
+        match seen.get_mut(ty.index() as usize) {
+        match table.head_at(ty) {
+        match table.head_at(ty) {
+        next = next.saturating_add(1);
+        return Some(index);
+        return;
+        uses.push((closure, used));
+        Vec::new(),
+        {
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+    );
+    /// The methods of the witness that is this parameter.
+    /// The same witness, as a callee's argument. That may need the tokens of the types that its bound fixes.
+    /// The token of the type that is this parameter.
+    add_terms(body.table(), terms, owners, &mut uses);
+    body: Ranged<'_>,
+    Bound(u32),
+    Closure(ItemId),
+    for &argument in table.children_at(closure) {
+    for ((id, _), &body) in solved.item.bodies().iter().zip(solved.ranged.iter()) {
+    for callee in body.callees() {
+    for closure in elaborated.items() {
+    for index in 0..body.body().end().index() {
+    for item in solved.item.items() {
+    for parameter in function.generics().parameters() {
+    for parameter in function.generics().parameters() {
+    found
+    if !table.has(closure) {
+    if !uses.contains(&(closure, used)) {
+    if pointer.index() < body.variable_count() {
+    if table.has(ty)
+    items: &types::Items,
+    let (direct, mut next) = (uses.clone(), 0usize);
+    let (fixed, mut unused, mut index) = (
+    let (mut seen, mut pending) = (vec![false; table.len() as usize], vec![named]);
+    let (mut uses, mut terms) = (Vec::new(), witnesses_of_statements(body));
+    let (table, mut found, mut index) = (function.table(), Vec::new(), 0u32);
+    let mut index = 0u32;
+    let mut owners = Vec::new();
+    let mut seen = vec![false; table.len() as usize];
+    let mut uses = Vec::new();
+    let mut witnesses = Vec::new();
+    let owners = closures_of_items(solved.item);
+    mut pending: Vec<Ty>,
+    named: Ty,
+    None
+    owners
+    owners: &[(ItemId, ItemId)],
+    owners: &[(ItemId, ItemId)],
+    owners: &[(ItemId, ItemId)],
+    pass_on_uses(&mut uses);
+    Passed(u32),
+    pointer: Variable,
+    solved: &SolvedItem<'_>,
+    Some(owners.iter().find(|it| it.0 == item)?.1)
+    summaries: &mut Summaries,
+    table: &Table,
+    table: &Table,
+    terms: &mut Vec<Ty>,
+    terms: &mut Vec<Ty>,
+    Type(u32),
+    unused
+    uses
+    uses: &mut Vec<Use>,
+    uses: &mut Vec<Use>,
+    uses: &mut Vec<Use>,
+    while let Some((inner, used)) = uses.get(next).copied() {
+    while let Some(ty) = pending.pop() {
+    while let Some(ty) = pending.pop() {
+    witnesses
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy, PartialEq)]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+) {
+) {
+) {
+) {
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! Finds the bounds that a closure has from its function, but whose methods it never needs.
 //!
+//! Finds the bounds that a closure has from its function, but whose methods it never needs.
 //! Its contracts leave those methods out, so it can outlive them. Missing a use could only fail a proof.
-
-use crate::generated::SolvedItem;
+/// A call through a pointer needs the types in its signature to live.
+/// A closure needs the bounds of those that it calls.
+/// A closure's arguments are its function's parameters, and then the types of its captures.
+/// A named type calls nothing, though its arguments may be witnesses.
+/// A returned closure keeps them all, as other crates don't see its body.
+/// Each impl and function that belongs to a closure, with that closure. An impl for a pointer to a `dyn` has
+/// no struct, and stands for one itself.
+/// The `T` of each `I: Iterator<Item = T>` that the closure passes on.
+/// The variables in a named type. An associated type counts as its bound.
+/// Those that no callee has.
+/// What a closure's code may call.
+enum Use {
+fn add(uses: &mut Vec<(ItemId, Use)>, closure: ItemId, used: Use) {
+fn add_signature(
+fn add_terms(
+fn add_types(
+fn fixed_by_passed(function: &Item, closure: ItemId, uses: &[(ItemId, Use)]) -> Vec<Use> {
+fn parameter_at(table: &Table, ty: Ty) -> Option<u32> {
+fn pass_on_uses(uses: &mut Vec<(ItemId, Use)>) {
+fn push_captures(table: &Table, closure: Ty, types: &mut Vec<Ty>) {
+fn unused_by(function: &Item, closure: ItemId, uses: &[(ItemId, Use)]) -> Vec<u32> {
+fn uses_in(body: Ranged<'_>, owners: &[(ItemId, ItemId)]) -> Vec<Use> {
+fn witnesses_of_statements(body: Ranged<'_>) -> Vec<Ty> {
+pub(super) fn closure_of(owners: &[(ItemId, ItemId)], item: ItemId) -> Option<ItemId> {
+pub(super) fn closures_of_items(elaborated: &Elaborated) -> Vec<(ItemId, ItemId)> {
+pub(super) fn note_unused_bounds(
 use base::ItemId;
 use body::{Callee, Point, Ranged, Rvalue, Statement, Variable};
+use crate::generated::SolvedItem;
 use elaborate::Elaborated;
 use statements::Summaries;
 use types::{Head, Item, ItemKind, Parameter, Table, Ty};
-
-/// What a closure's code may call.
-#[derive(Clone, Copy, PartialEq)]
-enum Use {
-    /// The methods of the witness that is this parameter.
-    Bound(u32),
-    /// The same witness, as a callee's argument. That may need the tokens of the types that its bound fixes.
-    Passed(u32),
-    /// The token of the type that is this parameter.
-    Type(u32),
-    Closure(ItemId),
 }
-
-/// A returned closure keeps them all, as other crates don't see its body.
-#[never_panics]
-pub(super) fn note_unused_bounds(
-    items: &types::Items,
-    solved: &SolvedItem<'_>,
-    summaries: &mut Summaries,
-) {
-    let owners = closures_of_items(solved.item);
-    let mut uses = Vec::new();
-    for ((id, _), &body) in solved.item.bodies().iter().zip(solved.ranged.iter()) {
-        if let Some(closure) = closure_of(&owners, *id) {
-            for used in uses_in(body, &owners) {
-                add(&mut uses, closure, used);
-            }
-        }
-    }
-    pass_on_uses(&mut uses);
-
-    for item in solved.item.items() {
-        if let (ItemKind::Function(_), Some(closure)) = (
-            item.kind(),
-            closure_of(&owners, item.id()),
-        )
-            && !super::is_returned(items, closure)
-        {
-            summaries.insert_unused_bounds(item.id(), unused_by(item, closure, &uses));
-        }
-    }
 }
-
-/// Each impl and function that belongs to a closure, with that closure. An impl for a pointer to a `dyn` has
-/// no struct, and stands for one itself.
-#[never_panics]
-pub(super) fn closures_of_items(elaborated: &Elaborated) -> Vec<(ItemId, ItemId)> {
-    let mut owners = Vec::new();
-    for closure in elaborated.items() {
-        if closure.is_dyn_call() {
-            owners.push((closure.id(), closure.id()));
-        }
-        if closure.is_dyn_call() || elaborated.closures().iter().any(|it| it.0 == closure.id()) {
-            let prefix = format!("{}::", closure.path().as_str());
-            for item in elaborated.items() {
-                if item.path().as_str().starts_with(&prefix) {
-                    owners.push((item.id(), closure.id()));
-                }
-            }
-        }
-    }
-    owners
 }
-
-#[never_panics]
-pub(super) fn closure_of(owners: &[(ItemId, ItemId)], item: ItemId) -> Option<ItemId> {
-    Some(owners.iter().find(|it| it.0 == item)?.1)
 }
-
-#[never_panics]
-fn uses_in(body: Ranged<'_>, owners: &[(ItemId, ItemId)]) -> Vec<Use> {
-    let (mut uses, mut terms) = (Vec::new(), witnesses_of_statements(body));
-    for callee in body.callees() {
-        match *callee {
-            Callee::Function(id, _) if let Some(closure) = closure_of(owners, id) => {
-                uses.push(Use::Closure(closure))
-            }
-            Callee::Function(_, arguments) | Callee::DynMethod { arguments, .. } => {
-                terms.extend_from_slice(body.terms(arguments))
-            }
-            Callee::Method {
-                witness,
-                arguments,
-                ..
-            } => {
-                match parameter_at(body.table(), witness) {
-                    Some(index) => uses.push(Use::Bound(index)),
-                    None => terms.push(witness),
-                }
-                terms.extend_from_slice(body.terms(arguments));
-            }
-            Callee::Indirect(pointer) => add_signature(
-                body, pointer, owners, &mut terms, &mut uses,
-            ),
-        }
-    }
-    add_terms(body.table(), terms, owners, &mut uses);
-    uses
 }
-
-#[never_panics]
-fn parameter_at(table: &Table, ty: Ty) -> Option<u32> {
-    if table.has(ty)
-        && let Head::Parameter(index) = table.head_at(ty)
-    {
-        return Some(index);
-    }
-    None
 }
-
-/// A call through a pointer needs the types in its signature to live.
-#[never_panics]
-fn add_signature(
-    body: Ranged<'_>,
-    pointer: Variable,
-    owners: &[(ItemId, ItemId)],
-    terms: &mut Vec<Ty>,
-    uses: &mut Vec<Use>,
-) {
-    if pointer.index() < body.variable_count() {
-        add_types(
-            body.table(),
-            body.declaration(pointer).ty,
-            owners,
-            terms,
-            uses,
-        );
-    }
 }
-
-/// Those that no callee has.
-#[never_panics]
-fn witnesses_of_statements(body: Ranged<'_>) -> Vec<Ty> {
-    let mut witnesses = Vec::new();
-    for index in 0..body.body().end().index() {
-        match *body.statement(Point::from_index(index)) {
-            Statement::Drop(_, witness)
-            | Statement::Replace(_, _, witness)
-            | Statement::Assign(_, Rvalue::ToTable(witness, _)) => witnesses.push(witness),
-            Statement::Await(it, _) => witnesses.push(it.witness),
-            _ => {}
-        }
-    }
-    witnesses
 }
-
-/// A named type calls nothing, though its arguments may be witnesses.
-#[never_panics]
-fn add_terms(
-    table: &Table,
-    mut pending: Vec<Ty>,
-    owners: &[(ItemId, ItemId)],
-    uses: &mut Vec<Use>,
-) {
-    let mut seen = vec![false; table.len() as usize];
-    while let Some(ty) = pending.pop() {
-        match seen.get_mut(ty.index() as usize) {
-            Some(is_seen) if !*is_seen && table.has(ty) => *is_seen = true,
-            _ => continue,
-        }
-        match table.head_at(ty) {
-            Head::Parameter(index) => uses.extend_from_slice(&[
-                Use::Bound(index),
-                Use::Passed(index),
-            ]),
-            Head::Impl(id) if let Some(closure) = closure_of(owners, id) => {
-                uses.push(Use::Closure(closure))
-            }
-            Head::Named(_) => add_types(table, ty, owners, &mut pending, uses),
-            _ => pending.extend_from_slice(table.children_at(ty)),
-        }
-    }
 }
-
-/// A closure's arguments are its function's parameters, and then the types of its captures.
-#[never_panics]
-fn push_captures(table: &Table, closure: Ty, types: &mut Vec<Ty>) {
-    if !table.has(closure) {
-        return;
-    }
-    let mut index = 0u32;
-    for &argument in table.children_at(closure) {
-        if table.has(argument) && table.head_at(argument) != Head::Parameter(index) {
-            types.push(argument);
-        }
-        index = index.saturating_add(1);
-    }
 }
-
-/// The variables in a named type. An associated type counts as its bound.
-#[never_panics]
-fn add_types(
-    table: &Table,
-    named: Ty,
-    owners: &[(ItemId, ItemId)],
-    terms: &mut Vec<Ty>,
-    uses: &mut Vec<Use>,
-) {
-    let (mut seen, mut pending) = (vec![false; table.len() as usize], vec![named]);
-    while let Some(ty) = pending.pop() {
-        match seen.get_mut(ty.index() as usize) {
-            Some(is_seen) if !*is_seen && table.has(ty) => *is_seen = true,
-            _ => continue,
-        }
-        match table.head_at(ty) {
-            Head::Parameter(index) => uses.push(Use::Type(index)),
-            Head::Part(_) | Head::Apply(_) => terms.push(ty),
-            Head::Named(id) if owners.iter().any(|it| it.1 == id) => {
-                push_captures(table, ty, &mut pending)
-            }
-            _ => pending.extend_from_slice(table.children_at(ty)),
-        }
-    }
 }
-
-#[never_panics]
-fn add(uses: &mut Vec<(ItemId, Use)>, closure: ItemId, used: Use) {
-    if !uses.contains(&(closure, used)) {
-        uses.push((closure, used));
-    }
 }
-
-/// A closure needs the bounds of those that it calls.
-#[never_panics]
-fn pass_on_uses(uses: &mut Vec<(ItemId, Use)>) {
-    let (direct, mut next) = (uses.clone(), 0usize);
-    while let Some((inner, used)) = uses.get(next).copied() {
-        for &(outer, called) in &direct {
-            if !matches!(used, Use::Closure(_)) && called == Use::Closure(inner) {
-                add(uses, outer, used);
-            }
-        }
-        next = next.saturating_add(1);
-    }
 }
-
-/// The `T` of each `I: Iterator<Item = T>` that the closure passes on.
-#[never_panics]
-fn fixed_by_passed(function: &Item, closure: ItemId, uses: &[(ItemId, Use)]) -> Vec<Use> {
-    let (table, mut found, mut index) = (function.table(), Vec::new(), 0u32);
-    for parameter in function.generics().parameters() {
-        if let Parameter::Witness(bound) = *parameter
-            && uses.contains(&(closure, Use::Passed(index)))
-            && table.has(bound)
-        {
-            for &part in table.children_at(bound) {
-                if table.has(part) && matches!(table.head_at(part), Head::Binding(_)) {
-                    add_types(table, part, &[], &mut Vec::new(), &mut found);
-                }
-            }
-        }
-        index = index.saturating_add(1);
-    }
-    found
 }
-
-#[never_panics]
-fn unused_by(function: &Item, closure: ItemId, uses: &[(ItemId, Use)]) -> Vec<u32> {
-    let (fixed, mut unused, mut index) = (
-        fixed_by_passed(function, closure, uses),
-        Vec::new(),
-        0u32,
-    );
-    for parameter in function.generics().parameters() {
-        if (matches!(parameter, Parameter::Witness(_))
-            || !uses.contains(&(closure, Use::Type(index))) && !fixed.contains(&Use::Type(index)))
-            && !uses.contains(&(closure, Use::Bound(index)))
-        {
-            unused.push(index);
-        }
-        index = index.saturating_add(1);
-    }
-    unused
 }

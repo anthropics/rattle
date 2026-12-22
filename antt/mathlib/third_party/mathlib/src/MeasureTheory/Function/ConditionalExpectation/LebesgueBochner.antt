@@ -1,222 +1,222 @@
--- Copyright (c) 2026 Rémy Degenne. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Rémy Degenne
--- Modified by Anthropic, 2026-12-13
---
--- # Results about both conditional expectations
---
--- For non-negative real functions, we have two versions of the conditional expectation:
--- `cond_exp` and `cond_l_exp`, built from the Bochner and Lebesgue integrals respectively.
--- In this file, we gather results that involve both versions.
---
--- ## Main statements
---
--- * `to_real-cond_l_exp`: the two definitions of the conditional expectation agree almost
---   everywhere. That is, `(λ x. EnnReal.to_real (cond_l_exp m μ f x)) =ᵐ⟨ μ ⟩ cond_exp m μ (λ x.
---   EnnReal.to_real (f x))`.
 
+
+
+
+
+
+
+
+
+
+
+                            (lt_of_le_of_lt (set_lintegral-le-lintegral s f) (Ne.lt-top hf))))))
+                            λ b. in_all λ a. in_all λ e. in_eq (key c b (out_eq e ∙ out_eq a))))))))
+                          in_all
+                          ne_of_lt
+                        (rw (lintegral-cond_l_exp hm μ ⦃hσ = hμ⦄ λ x. EnnReal.of_real (f x)) I))
+                        ae-lt-top' (AeMeasurable.restrict hf_meas) (
+                        in_all λ c.
+                      (ae-lt-top (Measurable.cond_l_exp' m μ λ x. EnnReal.of_real (f x))
+                      (cond_l_exp-ne-top hf)).1
+                      (Filter.univ-mem' {f = ae μ} λ x. in_all λ h. enc (ne_of_lt h)))).1
+                      (Filter.univ-mem' λ x. put (
+                      integral-to_real (AeMeasurable.restrict hf_meas) (
+                    (ae-restrict_of_ae (cond_l_exp-lt-top hf))
+                    (Measurable.EnnReal-to_real ⦃mα = m⦄ (Measurable.cond_l_exp m μ f)))))
+                    (rw (lintegral-cond_l_exp hm μ ⦃hσ = hμ⦄ f) hf)))
+                    ev1
+                    Filter.mp_mem {f = ae μ} (ae-lt-top' hf_meas hf)
+                  (Filter.univ-mem' λ x. put (in_all λ h. in_eq (EnnReal.to_real-of_real h))) in
+                  (Filter.univ-mem' λ x. put (in_all λ h. in_eq (sym (Real.enorm-eq-of_real h)))) in
+                  (Integrable.to_real_iff (Measurable.aemeasurable (Measurable.cond_l_exp' m μ f))
+                  ev1 (cond_exp_nonneg h'f) (
+                  hf)
+                  integral-to_real (Measurable.aemeasurable (Measurable.cond_l_exp' m μ f))
+                  Measurable.strongly_measurable ⦃mα = m⦄
+                  ∙ ap EnnReal.to_real (set_lintegral-cond_l_exp hm μ ⦃hσ = hμ⦄ f hs)
+                  ∙ sym (
+                ((Integrable.to_real_iff hf_meas (
+                (ev1 (cond_exp_congr_ae A) (
+                (EventuallyEq.refl _ 𝟘))
+                (StronglyMeasurable.aestrongly_measurable (
+                (λ s hs hsμ.
+                (λ s hs hsμ. Integrable.integrable_on (
+                ev1 h'f
+                ev1 h'f
+                λ e. ne_of_lt (Integrable.unfold hf).1 (sym (lintegral_congr_ae E) ∙ e) in
+              (Filter.univ-mem' λ x. unfold Set ◌∈ᵖ◌ in in_all λ b. in_all λ a. b ⬝ a))
+              ae-eq-cond_exp_of_forall_set_integral-eq hm ⦃sfμhm = hμ⦄
+              ev1 (to_real-cond_l_exp (AeMeasurable.EnnReal-of_real (Integrable.aemeasurable hf)) I)
+              let A : (λ x. EnnReal.to_real (EnnReal.of_real (f x))) =ᵐ⟨ μ ⟩ f =
+              let E : (λ x. EnnReal.of_real (f x)) =ᵐ⟨ μ ⟩ (λ x. ‖ f x ‖ₑ) =
+              let I : ∫⁻∂ μ (λ x. EnnReal.of_real (f x)) ≢ ⊤ =
+              rw (cond_l_exp_of_not-SigmaFinite {X = f} hm hμ, cond_exp_of_not-SigmaFinite hm hμ)
+            (e ∙ sym (EnnReal.to_real-of_real b))
+            (λ hμ.
+            (λ hμ.
+            Filter.mp_mem h
+            λ hμ.
+            λ n. w (cond_l_exp_of_not-SigmaFinite hm n) (cond_exp_of_not-SigmaFinite hm n))
+          (EnnReal.to_real-eq-to_real_iff' (ne_of_lt c) EnnReal.of_real-ne-top).0
+          (EventuallyEq.refl (ae μ) F) (e (cond_exp m μ f) (cond_exp_nonneg h'f)))
+          by_em (SigmaFinite (Measure.trim μ hm))
+          by_em (SigmaFinite (Measure.trim μ hm))
+          Filter.mp_mem h₁ (
+          {p r : 𝓧 → Ω} (h₁ : set_of p ∈ ae {α = 𝓧} μ) (h : set_of (λ x. p x →ᵖ r x) ∈ ae {α = 𝓧} μ)
+          → a ≡ EnnReal.of_real r
+          → set_of r ∈ ae {α = 𝓧} μ
+        (EventuallyEq.symm (cond_l_exp_congr_ae (e f h'f))) (EventuallyEq.refl (ae μ) F)
+        (GCongr.rel_imp_rel {r = EventuallyEqᵖ (ae μ)} (cond_l_exp-of_real hf h'f)
+        (λ hm.
+        (λ hm.
+        Filter.univ-mem' λ x. unfold Set ◌∈ᵖ◌ in Set.indicator_nonneg (λ a _. zero-le-one) x
+        one-mul (⟦ μ ⟧ s))
+        unfold EventuallyLeᵖ Eventuallyᵖ in
+        λ hm. rw (cond_l_exp_of_not-le hm, cond_exp_of_not-le hm) (EventuallyEq.refl _ 𝟘)
+        λ n. w (cond_l_exp_of_not-le n) (cond_exp_of_not-le n)
+      aemeasurable, to_real_iff, «unfold»
+      by_em (m ≤ m𝓧)
+      by_em (m ≤ m𝓧)
+      cond_l_exp, cond_l_exp'
+      e : (h : 𝓧 → ℝ) → 𝟘 ≤ᵐ⟨ μ ⟩ h → (λ x. EnnReal.of_real (h x)) =ᵐ⟨ μ ⟩ λ x. ‖ h x ‖ₑ
+      e h k = Eventually.mono k λ _ hx. in_eq (simp (Real.enorm-eq-of_real hx))
+      ev1 :
+      ev1 h₁ h =
+      GCongr.rel_imp_rel {r = EventuallyEqᵖ (ae μ)}
+      key : {a : ℝ≥0∞} {r : ℝ} (c : El (a <ᵖ ⊤)) (b : 𝟘 ≤ r) (e : EnnReal.to_real a ≡ r)
+      key {a} c b e =
+      let F : 𝓧 → ℝ≥0∞ = λ x. ‖ cond_exp m μ f x ‖ₑ in
+      NnReal.to_real Set WithTop WithTop.rec_top_coe WithTop.some WithTop.untop_d ◌∈ᵖ◌
+      put : {p : 𝓧 → Ω} {x : 𝓧} (h : El (p x)) → El (x ∈ᵖ set_of p)
+      put h = unfold Set ◌∈ᵖ◌ in h
+      strongly_measurable
+      w : {a : 𝓧 → ℝ≥0∞} {b : 𝓧 → ℝ} (p : a ≡ 𝟘) (q : b ≡ 𝟘) → a =ᵐ⟨ μ ⟩ λ x. EnnReal.of_real (b x)
+      w p q = rw (p, q) (Filter.univ-mem' λ x. put (in_eq (sym EnnReal.of_real-zero)))
+      → (λ x. EnnReal.to_real (cond_l_exp m μ f x)) =ᵐ⟨ μ ⟩ cond_exp m μ λ x. EnnReal.to_real (f x)
+      → cond_l_exp m μ (λ x. EnnReal.of_real (f x)) =ᵐ⟨ μ ⟩ λ x. EnnReal.of_real (cond_exp m μ f x)
+      → cond_l_exp m μ (λ x. ‖ f x ‖ₑ) =ᵐ⟨ μ ⟩ λ x. ‖ cond_exp m μ f x ‖ₑ
+    (h's : ⟦ μ ⟧ s ≢ ∞)
+    ae-eq-cond_exp_of_forall_set_integral-eq, cond_exp, cond_exp_congr_ae, cond_exp_nonneg,
+    AeMeasurable, MeasurableSet, MeasurableSpace, Measure, ae, ◌=ᵐ⟨◌⟩◌, ◌≤ᵐ⟨◌⟩◌
+    basics, extended_reals, measures, normed_fields, ordered_modules, real_numbers, rings
+    Coded, El, ap, by_em, enc, fun_ext, in_all, in_eq, out_eq, sym, Ω, 𝟘, 𝟙, ◌<ᵖ◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌,
+    cond_exp_of_not-SigmaFinite, cond_exp_of_not-le
+    cond_l_exp, cond_l_exp-lt-top, cond_l_exp-ne-top, cond_l_exp_congr_ae,
+    cond_l_exp_of_not-SigmaFinite, cond_l_exp_of_not-le, lintegral-cond_l_exp,
+    e : ◌≡◌ {A = 𝓧 → ℝ≥0∞} (λ (a : 𝓧). ‖ 𝟙 {α = 𝓧 → ℝ} a ‖ₑ) λ _. 𝟙
+    e = fun_ext λ a. enorm-one {G = ℝ}
+    EMetricSpace-to_pseudo_emetric_space, EventuallyEq-has_trans, EventuallyEqᵖ, EventuallyLeᵖ,
+    EnnReal-comm_semiring, InnerProductSpace-to_normed_space, Real-normed_add_comm_group,
+    Eventuallyᵖ, Filter-has_membership, closed_ici_topology
+    h'f : 𝟘 ≤ᵐ⟨ μ ⟩ Set.indicator {M = ℝ} s 𝟙
+    h'f =
+    hf : Integrable (Set.indicator {M = ℝ} s 𝟙) μ
+    hf = (Integrable.indicator_iff hs).1 (IntegrableOn.const h's (enorm-ne-top {E = ℝ}))
+    lintegral, lintegral-const, lintegral-indicator, lintegral_congr_ae, set_lintegral-le-lintegral,
+    lintegral_congr_ae (EventuallyEq.symm (cond_l_exp-enorm m hf h'f))
+    MulZeroClass-to_smul_with_zero, NegZeroClass-to_zero, Pi-has_one, Pi-has_zero, one-mul,
+    OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Set,
+    Real-normed_field, SeminormedAddCommGroup-to_pseudo_metric_space, enorm-ne-top, enorm-one, ℝ,
+    Set-has_membership, WithTop, is_trans_of_trans, lt_of_le_of_lt, ne_of_lt, set_of, ⊤
+    set_lintegral-cond_l_exp
+    t : ∫⁻∈∂ s μ (λ a. ‖ 𝟙 {α = 𝓧 → ℝ} a ‖ₑ) ≡ ⟦ μ ⟧ s
+    t = rw (e, lintegral-const 𝟙, Measure.restrict_apply MeasurableSet.univ, Set.univ-inter s,
+    where
+    where
+    zero-le-one
+    {μ : Measure 𝓧} where
+    {μ : Measure 𝓧} ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ {s : Set 𝓧} (hs : MeasurableSet s)
+    {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ {m : MeasurableSpace 𝓧} ⦃m𝓧 : MeasurableSpace 𝓧⦄ (hm : m ≤ m𝓧)
+    ℝ≥0∞, ∞, ‖◌‖, ‖◌‖ₑ
+    → ∫⁻∂ μ (λ a. ‖ cond_exp m μ (Set.indicator {M = ℝ} s 𝟙) a ‖ₑ) ≡ ⟦ μ ⟧ s
+    ∙ ap (lintegral μ) (fun_ext (enorm-indicator-eq-indicator-enorm {ε = ℝ} 𝟙))
+    ∙ lintegral-cond_l_exp hm μ _
+    ∙ lintegral-indicator hs _
+    ∙ t
+    ∫⁻∂, ∫⁻∈∂
+    ◌∙◌, ◌≡◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
+  -- Lebesgue integrals respectively) agree almost everywhere.
+  -- Lebesgue integrals respectively) agree almost everywhere.
+  -- Lebesgue integrals respectively) agree almost everywhere.
+  -- The two definitions of the conditional expectation `cond_exp` and `cond_l_exp` (for Bochner and
+  -- The two definitions of the conditional expectation `cond_exp` and `cond_l_exp` (for Bochner and
+  -- The two definitions of the conditional expectation `cond_exp` and `cond_l_exp` (for Bochner and
+  cond_l_exp-enorm {f} hf h'f =
+  cond_l_exp-of_real {f} hf h'f =
+  pub cond_l_exp-enorm : {f : 𝓧 → ℝ} (hf : Integrable f μ) (h'f : 𝟘 ≤ᵐ⟨ μ ⟩ f)
+  pub cond_l_exp-of_real : {f : 𝓧 → ℝ} (hf : Integrable f μ) (h'f : 𝟘 ≤ᵐ⟨ μ ⟩ f)
+  pub from mathlib.Algebra.Notation.Indicator.Set use indicator
+  pub from mathlib.Algebra.Order.Group.Indicator.Set use indicator_nonneg
+  pub from mathlib.Data.Set.Basic.Set use univ-inter
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.AeMeasurable use EnnReal-of_real
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use EnnReal-to_real
+  pub from mathlib.MeasureTheory.Function.ConditionalLExpectation.Measurable use
+  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
+  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Measurable use
+  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use indicator_iff, integrable_on
+  pub from mathlib.MeasureTheory.Measure.AeMeasurable.AeMeasurable use restrict
+  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
+  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict_apply
+  pub from mathlib.MeasureTheory.Measure.Trim.Measure use trim
+  pub to_real-cond_l_exp : {f : 𝓧 → ℝ≥0∞} (hf_meas : AeMeasurable f μ) (hf : ∫⁻∂ μ f ≢ ∞)
+  to_real-cond_l_exp {f} hf_meas hf =
+  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
+  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
+  unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real Eventuallyᵖ NnReal.mk
+  unfolding EventuallyEqᵖ EventuallyLeᵖ
+  unfolding EventuallyEqᵖ EventuallyLeᵖ Eventuallyᵖ HasFiniteIntegralᵖ
+  where
+--
+--
+--
+--
+--   EnnReal.to_real (f x))`.
+--   everywhere. That is, `(λ x. EnnReal.to_real (cond_l_exp m μ f x)) =ᵐ⟨ μ ⟩ cond_exp m μ (λ x.
+-- # Results about both conditional expectations
+-- ## Main statements
+-- * `to_real-cond_l_exp`: the two definitions of the conditional expectation agree almost
+-- `cond_exp` and `cond_l_exp`, built from the Bochner and Lebesgue integrals respectively.
+-- Authors: Rémy Degenne
+-- Copyright (c) 2026 Rémy Degenne. All rights reserved.
+-- For non-negative real functions, we have two versions of the conditional expectation:
+-- In this file, we gather results that involve both versions.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 from mathlib.Analysis.Normed.Group.Indicator use enorm-indicator-eq-indicator-enorm
+from mathlib.Instances.Parts.Measure use
+from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic use
+from mathlib.MeasureTheory.Function.ConditionalLExpectation use
+from mathlib.MeasureTheory.Function.L1Space.HasFiniteIntegral use HasFiniteIntegralᵖ
+from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
+from mathlib.MeasureTheory.Integral.Bochner.Basic use integral-to_real
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
+from mathlib.MeasureTheory.Integral.Lebesgue.Markov use ae-lt-top, ae-lt-top'
+from mathlib.MeasureTheory.Measure.Restrict use ae-restrict_of_ae
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SigmaFinite, SigmaFinite-mere
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Measure use
+from mathlib.Prelude.Topology use
+from std.Logic use ◌≢◌
+lintegral-enorm-cond_exp-indicator {𝓧} {m} hm {μ} {s} hs h's =
+mod _ {ℓ} {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ (m : MeasurableSpace 𝓧) ⦃m𝓧 : MeasurableSpace 𝓧⦄
+mod AeMeasurable where
+mod Integrable where
+mod Measurable where
+mod Measure where
+mod Set where
+mod WithTop where
+pub lintegral-enorm-cond_exp-indicator {ℓ} :
 use mathlib.Analysis.Normed.Group.Real.Real
 use mathlib.Basic.EnnReal.Basic.EnnReal
 use mathlib.Basic.NnReal.Defs.NnReal
-from mathlib.Instances.Parts.Measure use
-    basics, extended_reals, measures, normed_fields, ordered_modules, real_numbers, rings
-from mathlib.MeasureTheory.Function.ConditionalExpectation.Basic use
-    ae-eq-cond_exp_of_forall_set_integral-eq, cond_exp, cond_exp_congr_ae, cond_exp_nonneg,
-    cond_exp_of_not-SigmaFinite, cond_exp_of_not-le
-from mathlib.MeasureTheory.Function.ConditionalLExpectation use
-    cond_l_exp, cond_l_exp-lt-top, cond_l_exp-ne-top, cond_l_exp_congr_ae,
-    cond_l_exp_of_not-SigmaFinite, cond_l_exp_of_not-le, lintegral-cond_l_exp,
-    set_lintegral-cond_l_exp
-from mathlib.MeasureTheory.Function.L1Space.HasFiniteIntegral use HasFiniteIntegralᵖ
-from mathlib.MeasureTheory.Function.L1Space.Integrable use Integrable
 use mathlib.MeasureTheory.Function.StronglyMeasurable.AeStronglyMeasurable.StronglyMeasurable
-from mathlib.MeasureTheory.Integral.Bochner.Basic use integral-to_real
 use mathlib.MeasureTheory.Integral.IntegrableOn.IntegrableOn
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
-    lintegral, lintegral-const, lintegral-indicator, lintegral_congr_ae, set_lintegral-le-lintegral,
-    ∫⁻∂, ∫⁻∈∂
-from mathlib.MeasureTheory.Integral.Lebesgue.Markov use ae-lt-top, ae-lt-top'
 use mathlib.MeasureTheory.MeasurableSpace.Defs.MeasurableSet
-from mathlib.MeasureTheory.Measure.Restrict use ae-restrict_of_ae
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use SigmaFinite, SigmaFinite-mere
 use mathlib.Order.BoundedOrder.Basic.Ne
 use mathlib.Order.Filter.Basic.Eventually
 use mathlib.Order.Filter.Basic.EventuallyEq
 use mathlib.Order.Filter.Defs.Filter
-from mathlib.Prelude.Algebra use
-    MulZeroClass-to_smul_with_zero, NegZeroClass-to_zero, Pi-has_one, Pi-has_zero, one-mul,
-    zero-le-one
-from mathlib.Prelude.Analysis use
-    EnnReal-comm_semiring, InnerProductSpace-to_normed_space, Real-normed_add_comm_group,
-    Real-normed_field, SeminormedAddCommGroup-to_pseudo_metric_space, enorm-ne-top, enorm-one, ℝ,
-    ℝ≥0∞, ∞, ‖◌‖, ‖◌‖ₑ
-from mathlib.Prelude.Base use
-    Coded, El, ap, by_em, enc, fun_ext, in_all, in_eq, out_eq, sym, Ω, 𝟘, 𝟙, ◌<ᵖ◌, ◌→ᵖ◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∙◌, ◌≡◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    OrderTop-to_top, PartialOrder-to_preorder, Preorder-to_le, Preorder-to_lt, Set,
-    Set-has_membership, WithTop, is_trans_of_trans, lt_of_le_of_lt, ne_of_lt, set_of, ⊤
-from mathlib.Prelude.Measure use
-    AeMeasurable, MeasurableSet, MeasurableSpace, Measure, ae, ◌=ᵐ⟨◌⟩◌, ◌≤ᵐ⟨◌⟩◌
-from mathlib.Prelude.Topology use
-    EMetricSpace-to_pseudo_emetric_space, EventuallyEq-has_trans, EventuallyEqᵖ, EventuallyLeᵖ,
-    Eventuallyᵖ, Filter-has_membership, closed_ici_topology
 use mathlib.Tactic.GCongr.Core.GCongr
-from std.Logic use ◌≢◌
-mod AeMeasurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.AeMeasurable use EnnReal-of_real
-  pub from mathlib.MeasureTheory.Measure.AeMeasurable.AeMeasurable use restrict
-mod Integrable where
-  pub from mathlib.MeasureTheory.Function.L1Space.Integrable.Integrable use
-      aemeasurable, to_real_iff, «unfold»
-  pub from mathlib.MeasureTheory.Integral.IntegrableOn.Integrable use indicator_iff, integrable_on
-mod Measurable where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Real.Measurable use EnnReal-to_real
-  pub from mathlib.MeasureTheory.Function.ConditionalLExpectation.Measurable use
-      cond_l_exp, cond_l_exp'
-  pub from mathlib.MeasureTheory.Function.StronglyMeasurable.Basic.Measurable use
-      strongly_measurable
-  pub from mathlib.MeasureTheory.Measure.MeasureSpaceDef.Measurable use aemeasurable
-mod Measure where
-  pub from mathlib.MeasureTheory.Measure.Restrict.Measure use restrict_apply
-  pub from mathlib.MeasureTheory.Measure.Trim.Measure use trim
-mod Set where
-  pub from mathlib.Algebra.Notation.Indicator.Set use indicator
-  pub from mathlib.Algebra.Order.Group.Indicator.Set use indicator_nonneg
-  pub from mathlib.Data.Set.Basic.Set use univ-inter
-mod WithTop where
-  unfoldable pub from mathlib.Order.TypeTags.WithTop use rec_top_coe, some
-  unfoldable pub from mathlib.Order.WithBot.WithTop use untop_d
-
-mod _ {ℓ} {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ (m : MeasurableSpace 𝓧) ⦃m𝓧 : MeasurableSpace 𝓧⦄
-    {μ : Measure 𝓧} where
-  -- The two definitions of the conditional expectation `cond_exp` and `cond_l_exp` (for Bochner and
-  -- Lebesgue integrals respectively) agree almost everywhere.
-  pub to_real-cond_l_exp : {f : 𝓧 → ℝ≥0∞} (hf_meas : AeMeasurable f μ) (hf : ∫⁻∂ μ f ≢ ∞)
-      → (λ x. EnnReal.to_real (cond_l_exp m μ f x)) =ᵐ⟨ μ ⟩ cond_exp m μ λ x. EnnReal.to_real (f x)
-  unfolding EnnReal.of_nn_real EnnReal.to_nn_real EnnReal.to_real Eventuallyᵖ NnReal.mk
-      NnReal.to_real Set WithTop WithTop.rec_top_coe WithTop.some WithTop.untop_d ◌∈ᵖ◌
-  to_real-cond_l_exp {f} hf_meas hf =
-      by_em (m ≤ m𝓧)
-        (λ hm.
-          by_em (SigmaFinite (Measure.trim μ hm))
-            (λ hμ.
-              ae-eq-cond_exp_of_forall_set_integral-eq hm ⦃sfμhm = hμ⦄
-                ((Integrable.to_real_iff hf_meas (
-                    Filter.mp_mem {f = ae μ} (ae-lt-top' hf_meas hf)
-                      (Filter.univ-mem' {f = ae μ} λ x. in_all λ h. enc (ne_of_lt h)))).1
-                  hf)
-                (λ s hs hsμ. Integrable.integrable_on (
-                  (Integrable.to_real_iff (Measurable.aemeasurable (Measurable.cond_l_exp' m μ f))
-                      (cond_l_exp-ne-top hf)).1
-                    (rw (lintegral-cond_l_exp hm μ ⦃hσ = hμ⦄ f) hf)))
-                (λ s hs hsμ.
-                  integral-to_real (Measurable.aemeasurable (Measurable.cond_l_exp' m μ f))
-                    (ae-restrict_of_ae (cond_l_exp-lt-top hf))
-                  ∙ ap EnnReal.to_real (set_lintegral-cond_l_exp hm μ ⦃hσ = hμ⦄ f hs)
-                  ∙ sym (
-                      integral-to_real (AeMeasurable.restrict hf_meas) (
-                        ae-lt-top' (AeMeasurable.restrict hf_meas) (
-                          ne_of_lt
-                            (lt_of_le_of_lt (set_lintegral-le-lintegral s f) (Ne.lt-top hf))))))
-                (StronglyMeasurable.aestrongly_measurable (
-                  Measurable.strongly_measurable ⦃mα = m⦄
-                    (Measurable.EnnReal-to_real ⦃mα = m⦄ (Measurable.cond_l_exp m μ f)))))
-            λ hμ.
-              rw (cond_l_exp_of_not-SigmaFinite {X = f} hm hμ, cond_exp_of_not-SigmaFinite hm hμ)
-                (EventuallyEq.refl _ 𝟘))
-        λ hm. rw (cond_l_exp_of_not-le hm, cond_exp_of_not-le hm) (EventuallyEq.refl _ 𝟘)
-
-  -- The two definitions of the conditional expectation `cond_exp` and `cond_l_exp` (for Bochner and
-  -- Lebesgue integrals respectively) agree almost everywhere.
-  pub cond_l_exp-of_real : {f : 𝓧 → ℝ} (hf : Integrable f μ) (h'f : 𝟘 ≤ᵐ⟨ μ ⟩ f)
-      → cond_l_exp m μ (λ x. EnnReal.of_real (f x)) =ᵐ⟨ μ ⟩ λ x. EnnReal.of_real (cond_exp m μ f x)
-  unfolding EventuallyEqᵖ EventuallyLeᵖ Eventuallyᵖ HasFiniteIntegralᵖ
-  cond_l_exp-of_real {f} hf h'f =
-      by_em (m ≤ m𝓧)
-        (λ hm.
-          by_em (SigmaFinite (Measure.trim μ hm))
-            (λ hμ.
-              let E : (λ x. EnnReal.of_real (f x)) =ᵐ⟨ μ ⟩ (λ x. ‖ f x ‖ₑ) =
-                ev1 h'f
-                  (Filter.univ-mem' λ x. put (in_all λ h. in_eq (sym (Real.enorm-eq-of_real h)))) in
-              let I : ∫⁻∂ μ (λ x. EnnReal.of_real (f x)) ≢ ⊤ =
-                λ e. ne_of_lt (Integrable.unfold hf).1 (sym (lintegral_congr_ae E) ∙ e) in
-              let A : (λ x. EnnReal.to_real (EnnReal.of_real (f x))) =ᵐ⟨ μ ⟩ f =
-                ev1 h'f
-                  (Filter.univ-mem' λ x. put (in_all λ h. in_eq (EnnReal.to_real-of_real h))) in
-              ev1 (to_real-cond_l_exp (AeMeasurable.EnnReal-of_real (Integrable.aemeasurable hf)) I)
-                (ev1 (cond_exp_congr_ae A) (
-                  ev1 (cond_exp_nonneg h'f) (
-                    ev1
-                      (ae-lt-top (Measurable.cond_l_exp' m μ λ x. EnnReal.of_real (f x))
-                        (rw (lintegral-cond_l_exp hm μ ⦃hσ = hμ⦄ λ x. EnnReal.of_real (f x)) I))
-                      (Filter.univ-mem' λ x. put (
-                        in_all λ c.
-                          in_all
-                            λ b. in_all λ a. in_all λ e. in_eq (key c b (out_eq e ∙ out_eq a))))))))
-            λ n. w (cond_l_exp_of_not-SigmaFinite hm n) (cond_exp_of_not-SigmaFinite hm n))
-        λ n. w (cond_l_exp_of_not-le n) (cond_exp_of_not-le n)
-    where
-      put : {p : 𝓧 → Ω} {x : 𝓧} (h : El (p x)) → El (x ∈ᵖ set_of p)
-      put h = unfold Set ◌∈ᵖ◌ in h
-
-      ev1 :
-          {p r : 𝓧 → Ω} (h₁ : set_of p ∈ ae {α = 𝓧} μ) (h : set_of (λ x. p x →ᵖ r x) ∈ ae {α = 𝓧} μ)
-          → set_of r ∈ ae {α = 𝓧} μ
-      ev1 h₁ h =
-          Filter.mp_mem h₁ (
-            Filter.mp_mem h
-              (Filter.univ-mem' λ x. unfold Set ◌∈ᵖ◌ in in_all λ b. in_all λ a. b ⬝ a))
-
-      key : {a : ℝ≥0∞} {r : ℝ} (c : El (a <ᵖ ⊤)) (b : 𝟘 ≤ r) (e : EnnReal.to_real a ≡ r)
-          → a ≡ EnnReal.of_real r
-      key {a} c b e =
-          (EnnReal.to_real-eq-to_real_iff' (ne_of_lt c) EnnReal.of_real-ne-top).0
-            (e ∙ sym (EnnReal.to_real-of_real b))
-
-      w : {a : 𝓧 → ℝ≥0∞} {b : 𝓧 → ℝ} (p : a ≡ 𝟘) (q : b ≡ 𝟘) → a =ᵐ⟨ μ ⟩ λ x. EnnReal.of_real (b x)
-      w p q = rw (p, q) (Filter.univ-mem' λ x. put (in_eq (sym EnnReal.of_real-zero)))
-
-  -- The two definitions of the conditional expectation `cond_exp` and `cond_l_exp` (for Bochner and
-  -- Lebesgue integrals respectively) agree almost everywhere.
-  pub cond_l_exp-enorm : {f : 𝓧 → ℝ} (hf : Integrable f μ) (h'f : 𝟘 ≤ᵐ⟨ μ ⟩ f)
-      → cond_l_exp m μ (λ x. ‖ f x ‖ₑ) =ᵐ⟨ μ ⟩ λ x. ‖ cond_exp m μ f x ‖ₑ
-  unfolding EventuallyEqᵖ EventuallyLeᵖ
-  cond_l_exp-enorm {f} hf h'f =
-      let F : 𝓧 → ℝ≥0∞ = λ x. ‖ cond_exp m μ f x ‖ₑ in
-      GCongr.rel_imp_rel {r = EventuallyEqᵖ (ae μ)}
-        (EventuallyEq.symm (cond_l_exp_congr_ae (e f h'f))) (EventuallyEq.refl (ae μ) F)
-        (GCongr.rel_imp_rel {r = EventuallyEqᵖ (ae μ)} (cond_l_exp-of_real hf h'f)
-          (EventuallyEq.refl (ae μ) F) (e (cond_exp m μ f) (cond_exp_nonneg h'f)))
-    where
-      e : (h : 𝓧 → ℝ) → 𝟘 ≤ᵐ⟨ μ ⟩ h → (λ x. EnnReal.of_real (h x)) =ᵐ⟨ μ ⟩ λ x. ‖ h x ‖ₑ
-      e h k = Eventually.mono k λ _ hx. in_eq (simp (Real.enorm-eq-of_real hx))
-
-pub lintegral-enorm-cond_exp-indicator {ℓ} :
-    {𝓧 : Type ℓ} ⦃c𝓧 : Coded 𝓧⦄ {m : MeasurableSpace 𝓧} ⦃m𝓧 : MeasurableSpace 𝓧⦄ (hm : m ≤ m𝓧)
-    {μ : Measure 𝓧} ⦃sfμhm : SigmaFinite (Measure.trim μ hm)⦄ {s : Set 𝓧} (hs : MeasurableSet s)
-    (h's : ⟦ μ ⟧ s ≢ ∞)
-    → ∫⁻∂ μ (λ a. ‖ cond_exp m μ (Set.indicator {M = ℝ} s 𝟙) a ‖ₑ) ≡ ⟦ μ ⟧ s
-lintegral-enorm-cond_exp-indicator {𝓧} {m} hm {μ} {s} hs h's =
-    lintegral_congr_ae (EventuallyEq.symm (cond_l_exp-enorm m hf h'f))
-    ∙ lintegral-cond_l_exp hm μ _
-    ∙ ap (lintegral μ) (fun_ext (enorm-indicator-eq-indicator-enorm {ε = ℝ} 𝟙))
-    ∙ lintegral-indicator hs _
-    ∙ t
-  where
-    hf : Integrable (Set.indicator {M = ℝ} s 𝟙) μ
-    hf = (Integrable.indicator_iff hs).1 (IntegrableOn.const h's (enorm-ne-top {E = ℝ}))
-
-    h'f : 𝟘 ≤ᵐ⟨ μ ⟩ Set.indicator {M = ℝ} s 𝟙
-    h'f =
-        unfold EventuallyLeᵖ Eventuallyᵖ in
-        Filter.univ-mem' λ x. unfold Set ◌∈ᵖ◌ in Set.indicator_nonneg (λ a _. zero-le-one) x
-
-    e : ◌≡◌ {A = 𝓧 → ℝ≥0∞} (λ (a : 𝓧). ‖ 𝟙 {α = 𝓧 → ℝ} a ‖ₑ) λ _. 𝟙
-    e = fun_ext λ a. enorm-one {G = ℝ}
-
-    t : ∫⁻∈∂ s μ (λ a. ‖ 𝟙 {α = 𝓧 → ℝ} a ‖ₑ) ≡ ⟦ μ ⟧ s
-    t = rw (e, lintegral-const 𝟙, Measure.restrict_apply MeasurableSet.univ, Set.univ-inter s,
-        one-mul (⟦ μ ⟧ s))

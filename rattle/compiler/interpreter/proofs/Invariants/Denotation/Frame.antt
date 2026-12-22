@@ -1,59 +1,59 @@
+
+
+
+
+
+
+
+          (now.evaluator.old.types ≡ now.evaluator-initial.old.types)
+          (now.evaluator.old.types ≡ now.evaluator-initial.old.types)
+          × CanRun now.evaluator.old.types now.self.old;
+          × CanRun now.evaluator.old.types now.self.old;
+        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
+        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
+        λ evaluator-at.
+        λ evaluator-at.
+        λ ty-index. Grows now.args.self.old.types now.self.old.types;
+      (knowledge : Known) → Knows knowledge now.environment.now → AllOwned knowledge now.resolved;
+      loops.Counted now.ty-iterator-initial now.ty-iterator
+      loops.Ranged now.for-counter-initial
+      loops.Ranged now.for-counter-initial
+    goal.denotation-frame-impl-Evaluator-check_layouts-given {0}
+    goal.denotation-frame-impl-Frame-a-exit_target-given {0}
+    goal.denotation-frame-impl-Frame-a-return_value-given {0}
+  loop-body = λ now. (knowledge : Known) → All (λ it. CanBegin knowledge it.0) now.bodies;
+  loop-evaluator = λ now.
+  loop-evaluator = λ now.
+  loop-position = λ now. now.position-iterator.end ≤ length now.self.now.scopes;
+  loop-ty = λ now.
+  loop-ty = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Frame {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub denotation-frame-impl-Evaluator-check_layouts :
+abbrev pub denotation-frame-impl-Frame-a-exit : goal.denotation-frame-impl-Frame-a-exit-given {0}
+abbrev pub denotation-frame-impl-Frame-a-exit_target :
+abbrev pub denotation-frame-impl-Frame-a-return_value :
+abbrev pub denotation-frame-resolve_all : goal.denotation-frame-resolve_all-given {0}
+abbrev pub denotation-frame-resumable_bodies : goal.denotation-frame-resumable_bodies-given {0}
+denotation-frame-impl-Evaluator-check_layouts = record {
+denotation-frame-impl-Frame-a-exit = record {
+denotation-frame-impl-Frame-a-exit_target = record {
+denotation-frame-impl-Frame-a-return_value = record {
+denotation-frame-resolve_all = record {
+denotation-frame-resumable_bodies = record {
+from native.List use length
 from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-use Rattle.interpreter.crate.given {𝓁} as goal
 from Rattle.interpreter.specs.Holding {𝓁} use AllOwned, CanBegin, CanRun, Grows, Knows
 from Rattle.layout.specs.Interpreting use Known
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Quantifiers use All
-from native.List use length
 from std.Path use ◌≡◌
-
-abbrev pub denotation-frame-impl-Evaluator-check_layouts :
-    goal.denotation-frame-impl-Evaluator-check_layouts-given {0}
-denotation-frame-impl-Evaluator-check_layouts = record {
-  loop-ty = λ now.
-      loops.Counted now.ty-iterator-initial now.ty-iterator
-        λ ty-index. Grows now.args.self.old.types now.self.old.types;
+mod Frame {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.interpreter.crate.given {𝓁} as goal
 }
-
-abbrev pub denotation-frame-impl-Frame-a-exit : goal.denotation-frame-impl-Frame-a-exit-given {0}
-denotation-frame-impl-Frame-a-exit = record {
-  loop-evaluator = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ evaluator-at.
-          (now.evaluator.old.types ≡ now.evaluator-initial.old.types)
-          × CanRun now.evaluator.old.types now.self.old;
 }
-
-abbrev pub denotation-frame-impl-Frame-a-exit_target :
-    goal.denotation-frame-impl-Frame-a-exit_target-given {0}
-denotation-frame-impl-Frame-a-exit_target = record {
-  loop-position = λ now. now.position-iterator.end ≤ length now.self.now.scopes;
 }
-
-abbrev pub denotation-frame-impl-Frame-a-return_value :
-    goal.denotation-frame-impl-Frame-a-return_value-given {0}
-denotation-frame-impl-Frame-a-return_value = record {
-  loop-evaluator = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ evaluator-at.
-          (now.evaluator.old.types ≡ now.evaluator-initial.old.types)
-          × CanRun now.evaluator.old.types now.self.old;
 }
-
-abbrev pub denotation-frame-resolve_all : goal.denotation-frame-resolve_all-given {0}
-denotation-frame-resolve_all = record {
-  loop-ty = λ now.
-      (knowledge : Known) → Knows knowledge now.environment.now → AllOwned knowledge now.resolved;
 }
-
-abbrev pub denotation-frame-resumable_bodies : goal.denotation-frame-resumable_bodies-given {0}
-denotation-frame-resumable_bodies = record {
-  loop-body = λ now. (knowledge : Known) → All (λ it. CanBegin knowledge it.0) now.bodies;
 }

@@ -1,78 +1,627 @@
--- Copyright (c) 2025 Sihan Su. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Riccardo Brasca, Sihan Su, Wan Lin, Xiaoyang Su
--- Modified by Anthropic, 2026-12-13
---
--- # Noether normalization lemma
---
--- This file contains a proof by Nagata of the Noether normalization lemma.
---
--- ## Main Results
--- Let `A` be a finitely generated algebra over a field `k`.
--- Then there exists a natural number `s` and an injective homomorphism
--- from k[X_0, X_1, ..., X_(s-1)] to `A` such that `A` is integral over k[X_0, X_1, ..., X_(s-1)].
---
--- ## Strategy of the proof
--- Suppose `f` is a nonzero polynomial in n+1 variables. First, we construct an algebra equivalence
--- `T` from k[X_0,...,X_n] to itself such that `f` is mapped to a polynomial in X_0 with invertible
--- leading coefficient. More precisely, `T` maps X_i to X_i + X_0 ^ r_i when `i ≢ 0`, and X_0 to
--- X_0. Here we choose r_i to be `up ^ i` where `up` is big enough, so that `T` maps different
--- monomials of `f` to polynomials with different degrees in X_0.
---
--- Secondly, we construct the following maps: let `I` be an ideal containing `f` and let φ be the
--- natural isomorphism of k-algebras from k[X_0,...,X_{n-1}] to k[X_1,...,X_n][X].
---
--- - `NoetherNormalization.hom1` : k[X_0, ..., X_(n-1)] → k[X_1, ..., X_n][X]/φ(T(I)), a
---   homomorphism of k[X_0, ..., X_(n-1)]-algebras
--- - `NoetherNormalization.eqv1` : k[X_1, ..., X_n][X]/φ(T(I)) ≃ k[X_0, ..., X_n]/T(I), an
---   isomorphism of k-algebras
--- - `NoetherNormalization.eqv2` : k[X_0, ..., X_n]/T(I) ≃ k[X_0, ..., X_n]/I, an isomorphism of
---   k-algebras
--- - `NoetherNormalization.hom2` : k[X_0, ..., X_(n-1)] → k[X_0, ..., X_n]/I, a homomorphism of
---   k-algebras
---
--- `hom1` is integral because φ(T(I)) contains a monic polynomial. `hom2` is integral because it's
--- the composition of integral maps.
---
--- Finally We use induction to prove there is an injective map from k[X_0,...,X_{s-1}]
--- to k[X_0,...,X_(n-1)]/I.The case n=0 is trivial.
--- For n+1, if `I ≡ 𝟘` there is nothing to do.
--- Otherwise, `hom2` induces a map `φ` by quotient kernel.
--- We use the inductive hypothesis on k[X_1,...,X_n] and the kernel of `hom2` to get `s, g`.
--- Composing `φ` and `g` we get the desired map since both `φ` and `g` are injective and integral.
---
--- ## Reference
--- * <https://stacks.math.columbia.edu/tag/00OW>
 
-use mathlib.Algebra.Algebra.Equiv.AlgEquiv
-from mathlib.Algebra.Algebra.NonUnitalHom use
-    AlgEquiv-add_hom_class, AlgEquiv-add_monoid_hom_class, AlgEquiv-mul_hom_class,
-    AlgHom-add_hom_class, AlgHom-non_unital_alg_hom_class
-use mathlib.Algebra.Algebra.Tower.IsScalarTower
-from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
-from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
-use mathlib.Algebra.Field.Defs.Field
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-use mathlib.Algebra.Group.Hom.Defs.MonoidHom
-use mathlib.Algebra.GroupWithZero.NeZero.NeZero
-from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero
-from mathlib.Algebra.MvPolynomial.Basic use
-    MvPolynomial, MvPolynomial-no_zero_divisors, MvPolynomial-nontrivial_of_nontrivial
-from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Data.NeZero use ne_zero_nat_hadd_right
-from mathlib.Data.Finset.SDiff use Finset-has_sdiff
-use mathlib.Data.Set.Defs.Set
-from mathlib.GroupTheory.GroupAction.Hom use map-smul
-from mathlib.Instances.Parts.Ring use
-    basics, fins, finsupps, monoid_algebras, monoids, naturals, orders, polynomials, set_like
-use mathlib.Logic.Function.Defs.Bijective
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            a ^ ((2 + MvPolynomial.total_degree f) ^ (Fin.succ i).val))
+                          (λ (a : MvPolynomial (Fin n) k [X]).
+                          ^ ((2 + MvPolynomial.total_degree f) ^ (#' {α = Fin (n + 1)} 0).val))})
+                          MvPolynomial.fin_succ_equiv-X-zero)
+                          MvPolynomial.X {R = k} (#' 0)
+                        ^ ((2 + MvPolynomial.total_degree f) ^ (#' {α = Fin (n + 1)} 0).val))})
+                        MvPolynomial.X {R = k} (#' 0)
+                        {φ = MonoidHom.id k}).to_mul_action_semi_hom_class⦄
+                        ∙ eq
+                        ∙ MvPolynomial.nat_degree-fin_succ_equiv _)) in
+                        ⦃i = Field.to_semifield {K = k} ⦃fK = fk⦄⦄⦄
+                      (#' {α = Fin (◌+◌ n 1)} 0)}
+                      (List.ne_of_not-mem-cons {l = []} λ hm. h12.1 (recode hm))
+                      (sym (MvPolynomial.nat_degree-fin_succ_equiv _)
+                      + ◌•◌ {M = k} 𝟙 (
+                      λ j _. hpow (Fin.succ j) ∙ ap (λ q. q ^ ⟦ v ⟧ (Fin.succ j)) (hXs j)))
+                      φ (- c) Q)
+                      ∙ ap
+                      ⦃mahF = (mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgSemiHomClass-to_distrib_mul_action_semi_hom_class
+                      ⦃sR = Semifield-to_comm_semiring {K = k}
+                    (ap Polynomial.nat_degree (add_comm _ _) ∙ Polynomial.nat_degree-X-pow-add-C)))
+                    (map-pow (MvPolynomial.fin_succ_equiv k n) _ _
+                    (map-smul
+                    (MvPolynomial.algebra_map-eq k (Fin (n + 1))))
+                    (λ e. Fin.exists_succ-eq.0 (∣ (i, refl) ∣₁) (out_eq e))
+                    + ◌•◌ {M = k} 𝟙 (
+                    degree_of-var_change-ne_of_ne x v h12.0 vin
+                    e))) in
+                    Finset.prod_congr refl
+                    MvPolynomial.fin_succ_equiv-X-succ
+                    MvPolynomial.fin_succ_equiv-X-zero)
+                    {e = MvPolynomial.X (#' 0)
+                    {h = Fin.decidable_eq (◌+◌ n 1) (Fin.succ i) (#' {α = Fin (◌+◌ n 1)} 0)}
+                    {t = MvPolynomial.X {R = k} ⦃cR = ck⦄ ⦃cσ = Fin.coded {n = ◌+◌ n 1}⦄
+                    ∙ ap (λ g. ⟦ g ⟧ a) (MvPolynomial.algebra_map-eq k (Fin (n + 1)))))
+                    ∙ ap (◌*◌ (MvPolynomial.C· a)) (Finsupp.prod-pow v (MvPolynomial.X {R = k})))
+                  (AlgEquiv.surjective ⦃sA₁ = _⦄ ⦃algRA₁ = _⦄ ⦃algRA₂ = a⦄ e)))
+                  (map-eq-zero_iff (MvPolynomial.fin_succ_equiv k n) (AlgEquiv.injective _)).0
+                  (MvPolynomial.aeval-C _ a
+                  (MvPolynomial.algebra_map-eq k (Fin n)))
+                  (MvPolynomial.degree_of-le-total_degree f i))
+                  (MvPolynomial.degree_of-le-total_degree f i))
+                  (MvPolynomial.monomial-eq
+                  (neg-neg 𝟙) (t1-comp-t1-neg (- 𝟙))))
+                  (λ c. AlgHom.comp (T1 (- 𝟙)) (T1 c) ≡ AlgHom.id k (MvPolynomial (Fin (n + 1)) k))
+                  (λ e. Fin.succ-ne-zero i (out_eq e)) {t = MvPolynomial.X {R = k} (#' 0)})
+                  (⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ T1 𝟙 ⟧ (MvPolynomial.X j)))
+                  ap (λ z. ⟦ MvPolynomial.fin_succ_equiv k n ⟧ z) (map-sum var_change H S)
+                  deg-pow
+                  lt_of_le_of_ne (vs x h12.0) λ eq.
+                  {e = MvPolynomial.X (#' 0)
+                  ∙ Finset.sum-eq-add-sum-sdiff-singleton_of_mem vin H)
+                  ∙ map-sum (MvPolynomial.fin_succ_equiv k n) _ S)
+                ((Finset.sup-lt_iff (Ne.bot-lt λ x. hv0 (Polynomial.degree-eq-bot.0 x))).1 vs') in
+                (Finsupp.prod-Fintype v (λ i e. MvPolynomial.X {R = k} i ^ e) λ i. pow-zero _)
+                (le_trans (MvPolynomial.monomial-le-degree_of i hv)
+                (le_trans (MvPolynomial.monomial-le-degree_of i hw)
+                (map-eq-zero_iff var_change (AlgEquiv.injective _)).0 (
+                (omega only nat_arith))
+                (omega only nat_arith))
+                (pow-succ-pos {a = 2 + MvPolynomial.total_degree f} (omega nat_arith) i.val)
+                (pow-succ-pos {a = 2 + MvPolynomial.total_degree f} (omega nat_arith) i.val)
+                (RingHomClass.to_ring_hom (AlgEquiv.symm g))))
+                (sym (MvPolynomial.support-sum-monomial-coeff f)
+                (⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ T1 𝟙 ⟧ (MvPolynomial.X (Fin.succ i))))
+                (⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ T1 𝟙 ⟧ (MvPolynomial.X j)))
+                (⟦ T1 𝟙 ⟧ (∏ λ (i : Fin (n + 1)). MvPolynomial.X {R = k} i ^ ⟦ v ⟧ i)))
+                ap (λ (g : k →+* MvPolynomial (Fin n) k). ⟦ g ⟧ (⟦ f.coeff ⟧ v))
+                ap (λ p. ⟦ φ ⟧ p) (Es (- c) j)
+                ap φ (map-prod (T1 𝟙) (λ x. MvPolynomial.X x ^ ⟦ v ⟧ x) _)
+                ap φ (one-smul k _)
+                let h12 = (Finset.mem-sdiff {s = MvPolynomial.support f} {t = ｛ v ｝ᶠ}).0 hx in
+                let m = e (Fin.succ j).val in
+                let Q = X z ^ m in
+                let Y = X (Fin.succ j) in
+                List.of_fn_congr List.length-of_fn, List.sum-of_fn)
+                map-add (MvPolynomial.fin_succ_equiv k n) _ _
+                MvPolynomial.fin_succ_equiv_apply k n _
+                Polynomial.degree-lt-degree (
+                Polynomial.leading_coeff
+                Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ p))
+                Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ p))
+                Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ p))
+                Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ p))
+                Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ p))
+                Polynomial.nat_degree-prod Finset.univ _ (λ i _. hF i)
+                RingHom.IsIntegral.of_Surjective _
+                subst
+                → Polynomial.degree (P x) < Polynomial.degree (P v) =
+                → x ∈ S
+                ∙ add-neg_cancel_right Y (c • Q))
+                ∙ add_comm _ _)
+                ∙ ap (MvPolynomial.X (Fin.succ i) +◌) (one-smul k _))
+                ∙ ap (λ (g : k →+* MvPolynomial (Fin (n + 1)) k). ⟦ g ⟧ (⟦ f.coeff ⟧ v))
+                ∙ ap (λ q. q ^ ((2 + MvPolynomial.total_degree f) ^ (i.val + 1)))
+                ∙ ap (λ q. Y + c • Q + q) (neg-smul c Q)
+                ∙ ap (λ q. ⟦ φ ⟧ Y + - c • q) (map-pow φ (X z) m)
+                ∙ ap (λ q. ⟦ φ ⟧ Y + q)
+                ∙ ap₂ (λ (a b : MvPolynomial (Fin n) k [X]). a + b)
+                ∙ ap₂ (λ a b. a + - c • b ^ m) (ev c (Fin.succ j) ∙ Es c j) (ev c z ∙ E0 c)
+                ∙ ap₂ ◌*◌ (hpow (#' 0) ∙ ap (λ q. q ^ ⟦ v ⟧ (#' 0)) hX0) (
+                ∙ Fin.prod-univ-succ _
+                ∙ Finset.sum_congr refl λ i _.
+                ∙ fun_ext⁻ (RingHom.coe-comp _ _) (⟦ f.coeff ⟧ v))
+                ∙ ite-eq_left {h = Fin.decidable_eq (n + 1) (#' 0) (#' 0)} in_refl
+                ∙ ite-eq_right
+                ∙ map-add φ Y (- c • Q)
+                ∙ map-pow (MvPolynomial.fin_succ_equiv k n) _ _
+                ∙ map-prod (MvPolynomial.fin_succ_equiv k n) _ _
+                ∙ MvPolynomial.eval₂_hom-C _ _ (⟦ f.coeff ⟧ v)
+                ≡ ⟦ algebra_map k (MvPolynomial (Fin n) k) ⟧ (⟦ f.coeff ⟧ v) =
+                ≡ 𝟙}
+                ⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ T1 𝟙 ⟧ (MvPolynomial.X {R = k} i ^ ⟦ v ⟧ i)))
+              (#' 0)
+              (AlgEquiv.symm (MvPolynomial.fin_succ_equiv k n)))
+              (AlgEquiv.to_alg_hom ⦃sA₁ = _⦄ ⦃algRA₁ = _⦄ ⦃algRA₂ = a⦄ e) g)
+              (ap (λ p. ⟦ φ ⟧ p) (E0 (- c)) ∙ ev c z ∙ E0 c)
+              (Finset.sum_congr refl λ x _. rw (List.get-of_fn, mul_comm {G = ℕ}) refl)
+              (Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I)
+              (Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I))
+              (Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I))
+              (Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I)))
+              (in_eq (
+              (IsUnit.map (algebra_map k (MvPolynomial (Fin n) k)) (Ne.is_unit hc))
+              (map-pow (T1 𝟙) _ _)
+              (map-prod (T1 𝟙) _ _)
+              (MvPolynomial.AlgHom-C (T1 𝟙) (⟦ f.coeff ⟧ v)
+              (MvPolynomial.bind₁-X_right _ _
+              (MvPolynomial.bind₁-X_right _ _
+              (MvPolynomial.fin_succ_equiv k n)
+              (MvPolynomial.fin_succ_equiv k n)
+              (MvPolynomial.fin_succ_equiv k n)
+              (MvPolynomial.mem-support_iff.0 hw))
+              (subst RingHom.IsIntegral (AlgHom.to_ring_hom-eq-coe g) ng)
+              (subst RingHom.IsIntegral (AlgHom.to_ring_hom-eq-coe ϕ) nϕ)))
+              (sym (RingEquiv.symm_to_ring_hom-comp-to_ring_hom (AlgEquiv.to_ring_equiv g)))
+              (λ (p : MvPolynomial (Fin (n + 1)) k).
+              (λ (p : MvPolynomial (Fin (n + 1)) k).
+              (λ (p : MvPolynomial (Fin (n + 1)) k).
+              (λ (p : MvPolynomial (Fin (n + 1)) k).
+              (λ (p : MvPolynomial (Fin (n + 1)) k).
+              (λ (φ : MvPolynomial (Fin (n + 1)) k →+* MvPolynomial (Fin (n + 1)) k). Ideal.map φ J)
+              (λ j.
+              (⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ T1 𝟙 ⟧ (MvPolynomial.C· (⟦ f.coeff ⟧ v))))
+              (⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ T1 𝟙 ⟧ (MvPolynomial.X (#' 0))))
+              (⟦ var_change ⟧ (MvPolynomial.monomial· v (⟦ f.coeff ⟧ v))))
+              (⟦ var_change ⟧ (MvPolynomial.monomial· w (⟦ f.coeff ⟧ w)))
+              * ∏ λ (i : Fin (n + 1)). MvPolynomial.X {R = k} i ^ ⟦ v ⟧ i
+              AlgEquiv.of_alg_hom_apply _ _ _ _ _
+              ap (λ z. ⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ var_change ⟧ z))
+              hz hs
+              i
+              Ideal.map-map (RingHomClass.to_ring_hom g)
+              leading_coeff-fin_succ_equiv-var_change v in
+              lt_of_le_of_lt
+              lt_of_le_of_lt
+              lt_of_le_of_lt (Polynomial.degree-sum-le S P)
+              MvPolynomial.aeval-X _ _
+              MvPolynomial.aeval-X _ _
+              p
+              Polynomial.leading_coeff-ne-zero.0 λ e. one-ne-zero ⦃h = NeZero.one⦄ (sym (hl i) ∙ e))
+              RingHom.IsIntegral.trans g.to_ring_hom (RingHom.ker_lift f.to_ring_hom) intg (
+              {motive = λ j.
+              λ x hx.
+              ∙ add_comm _ _ in
+              ∙ ap (λ p. ⟦ T1 𝟙 ⟧ p)
+              ∙ ap (λ q. q * ⟦ T1 𝟙 ⟧ (∏ λ (x : Fin (n + 1)). MvPolynomial.X {R = k} x ^ ⟦ v ⟧ x))
+              ∙ ap (λ z. ⟦ MvPolynomial.fin_succ_equiv k n ⟧ z) (map-add var_change _ _)
+              ∙ ap MvPolynomial.C· eqr
+              ∙ ap₂ ◌+◌ refl (
+              ∙ ite-eq_left {h = Fin.decidable_eq (n + 1) (#' 0) (#' 0)} in_refl
+              ∙ ite-eq_right {h = Fin.decidable_eq (n + 1) (Fin.succ i) (#' 0)}
+              ∙ map-add (MvPolynomial.fin_succ_equiv k n) _ _
+              ∙ map-mul (T1 𝟙) _ _
+              ∙ MvPolynomial.C_1)
+              ∙ sym MvPolynomial.C-mul
+              ≡ ∑ λ (x : Fin (n + 1)). (2 + MvPolynomial.total_degree f) ^ x.val * g x
+              ≡ 𝟙
+              ≡ 𝟙
+              ≡ 𝟙
+              ⟦ MvPolynomial.fin_succ_equiv k n ⟧
+            ((EmbeddingLike.comp-Injective {γ = R} ⟦ g ⟧ e).1 injg,
+            (AlgHom.comp ⦃sB = _⦄ ⦃algRB = _⦄
+            (hom1-IsIntegral fne fi)
+            (Ideal.map {S = (MvPolynomial (Fin n) k) [X]}
+            (Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I))
+            (Ideal.mem-map_of_mem _ (Ideal.mem-map_of_mem _ fi)))
+            (lt-up wlt) (od ⟦ v ⟧ ∙ h ∙ sym (od ⟦ w ⟧))))))
+            (MvPolynomial.support-Nonempty.1 fne))
+            (Ne.is_unit λ h0. ne (eq ∙ ap MvPolynomial.C· h0 ∙ MvPolynomial.C_0)))
+            (propext (λ _. in_true, λ _. in_refl)) in
+            (propext (λ h. absurd (Fin.succ-ne-zero j (out_eq h)), λ h. absurd (out_false h))) in
+            (RingHom.IsIntegral.of_Surjective _ (AlgEquiv.surjective eqv1)))
+            (RingHom.IsIntegral.trans ⦃rR = rA⦄ ⦃rS = rB⦄ _ _
+            (RingHom.ker-ne-top ⦃ntS = (Ideal.Quotient.Nontrivial-iff {I = I}).1 hi⦄ h))
+            (RingHomClass.to_ring_hom {β = MvPolynomial (Fin (n + 1)) k}
+            (rw (← h') (RingHom.FiniteType.algebra_map.1 ftkR))))
+            (sym (AlgHom.comp-to_ring_hom ϕ g) ∙ sym (AlgHom.to_ring_hom-eq-coe (AlgHom.comp ϕ g)))
+            (sym (RingHom.id-comp v))
+            (λ i.
+            (λ i.
+            AlgEquiv.of_alg_hom_apply _ _ (in_eq (t1-comp-t1-neg 𝟙))
+            ap
+            ap
+            ap
+            ap
+            ap
+            ap (λ x. MvPolynomial.C· c * x) eq
+            ap Polynomial.leading_coeff (add_comm _ _)
+            ap φ (
+            ap φ (
+            ap φ (
+            Fin.cases
+            Ideal.map (MvPolynomial.fin_succ_equiv k n)
+            Injective ⟦ g ⟧ × RingHom.IsIntegral g.to_ring_hom)
+            let dlt : Polynomial.degree (∑∈ S P) < Polynomial.degree (P v) =
+            let e : ⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ var_change ⟧ f) ≡ ∑∈ S P + P v =
+            let hc : ⟦ f.coeff ⟧ v ≢ 𝟘 = MvPolynomial.mem-support_iff.0 vin in
+            let hv0 : P v ≢ 𝟘 = λ e. hc (MvPolynomial.monomial-eq-zero.0 (
+            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
+            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
+            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
+            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
+            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
+            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
+            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
+            let lv : Polynomial.leading_coeff (P v)
+            let S = MvPolynomial.support f ∖ ｛ v ｝ᶠ in
+            let vs' : (x : Fin (n + 1) →₀ ℕ)
+            MvPolynomial (Fin (n + 1)) k
+            MvPolynomial.monomial-eq
+            MvPolynomial.monomial· v (⟦ f.coeff ⟧ v)
+            ne)
+            Polynomial.leading_coeff
+            Polynomial.leading_coeff
+            Polynomial.leading_coeff (
+            Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ p))
+            Polynomial.nat_degree-mul (hB _) hP
+            pow-ne-zero _ (
+            RingHom.IsIntegral.ker_lift (subst RingHom.IsIntegral (AlgHom.to_ring_hom-eq-coe f) hf))
+            rw (e, Polynomial.leading_coeff-add_of_degree-lt dlt, lv)
+            rw (Nat.of_digits-eq-sum-map_idx, List.map_idx-eq-of_fn,
+            Up.NoetherNormalization.NoetherNormalization.degree_of-zero-var_change _ _
+            φ (⟦ T1 𝟙 ⟧ (MvPolynomial.X (#' 0))) ≡ 𝐗
+            φ (⟦ var_change ⟧ (MvPolynomial.monomial· v a))
+            → Nat.of_digits (2 + MvPolynomial.total_degree f) (List.of_fn g)
+            → Polynomial.leading_coeff
+            → Polynomial.leading_coeff
+            → Polynomial.leading_coeff (
+            → Polynomial.nat_degree (p ^ m) ≡ d * m
+            → Polynomial.nat_degree p ≡ d
+            → φ (⟦ T1 𝟙 ⟧ (MvPolynomial.X j ^ ⟦ v ⟧ j)) ≡ φ (⟦ T1 𝟙 ⟧ (MvPolynomial.X j)) ^ ⟦ v ⟧ j
+            ∙ ap (MvPolynomial.C· (⟦ f.coeff ⟧ v) *◌)
+            ∙ ap (λ (a : MvPolynomial (Fin n) k). a ^ ⟦ v ⟧ i) (hX i)
+            ∙ ap (◌*◌ _) (
+            ∙ ap Polynomial.leading_coeff (
+            ∙ ap Polynomial.leading_coeff (
+            ∙ ap Polynomial.leading_coeff (map-pow (MvPolynomial.fin_succ_equiv k n) _ _)
+            ∙ ap Polynomial.leading_coeff (map-prod (MvPolynomial.fin_succ_equiv k n) _ _)
+            ∙ ap Polynomial.leading_coeff MvPolynomial.fin_succ_equiv-X-zero
+            ∙ ap₂ ◌+◌ (deg-pow Polynomial.nat_degree-X) (
+            ∙ ap₂ ◌+◌ MvPolynomial.fin_succ_equiv-X-succ (
+            ∙ Finset.prod-const-one
+            ∙ Finset.prod_congr refl (λ i _. hpow i)
+            ∙ map-add (MvPolynomial.fin_succ_equiv k n) _ _
+            ∙ map-mul (MvPolynomial.fin_succ_equiv k n) _ _
+            ∙ MvPolynomial.fin_succ_equiv-X-zero
+            ∙ one-pow _
+            ∙ Polynomial.leading_coeff-C _
+            ∙ Polynomial.leading_coeff-pow _ _
+            ∙ Polynomial.leading_coeff-prod _ _
+            ∙ Polynomial.leading_coeff-X-pow-add-C
+            ∙ Polynomial.leading_coeff-X-pow-add-C
+            ∙ Polynomial.Monic.leading_coeff Polynomial.Monic.X
+            ∙ sym (
+            ∣ (s, (omega nat_arith, step h (NoetherNormalization.hom2-IsIntegral f I fne fi) ge)) ∣₁
+            ≡ MvPolynomial.C· (⟦ f.coeff ⟧ v)
+            ≡ φ (MvPolynomial.C· a) * (𝐗 ^ ⟦ v ⟧ (#' 0) * ∏ λ (i : Fin n). P i ^ ⟦ v ⟧ (Fin.succ i))
+            ≡ ⟦ algebra_map k (MvPolynomial (Fin n) k) ⟧ (⟦ f.coeff ⟧ v)
+            ≡ 𝟙
+            ≡ 𝟙
+            ⟦ MvPolynomial.fin_succ_equiv k n ⟧
+            ⦃algSA = RingHom.to_algebra g.to_ring_hom⦄ ⦃stR = IsScalarTower.of_alg_hom g⦄) in
+            ⧸ Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I)
+          (Algebra.of_id (MvPolynomial (Fin n) k) ((MvPolynomial (Fin n) k) [X]))
+          (AlgHom.comp (AlgEquiv.to_alg_hom eqv1) (AlgHom.restrict_scalars k hom1))
+          (exists_integral_inj_AlgHom_of_quotient {n = d} (RingHom.ker _ h)
+          (Finset.exists_max-image (MvPolynomial.support f) (λ w. Polynomial.nat_degree (P w))
+          (hT _ ∙ ap (λ (p : MvPolynomial (Fin (n + 1)) k). ⟦ T1 𝟙 ⟧ p) hmono ∙ map-mul (T1 𝟙) _ _)
+          (Ideal.map (MvPolynomial.fin_succ_equiv k n)
+          (Ideal.map (var_change f) I) (AlgEquiv.symm (MvPolynomial.fin_succ_equiv k n)) eqv1-h_ij
+          (Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I)
+          (Ideal.Quotient.mkₐ (MvPolynomial (Fin n) k) (
+          (in_eq (rw (neg-neg {G = k} 𝟙) at (t1-comp-t1-neg (- 𝟙))))
+          (IsUnit.iff_exists.0
+          (MvPolynomial (Fin n) k) [X]
+          (RingHom.IsIntegral.of_Surjective _ (AlgEquiv.surjective eqv2))
+          (RingHom.IsIntegral.trans _ (AlgEquiv.to_alg_hom eqv1).to_ring_hom
+          (RingHom.ker-ne-top {S = R} f))
+          (RingHomClass.to_ring_hom (AlgEquiv.symm (var_change f)))
+          (Submodule.smul_of_tower_mem _ (IsUnit.unit hu ⁻¹).val
+          (subst (λ x. x ∈ J) hc (Ideal.mul-mem_left J c ((Ideal.Quotient.eq {I = J}).0 hab))))
+          (sum-r-mul-ne v w
+          (λ (p : MvPolynomial (Fin (n + 1)) k).
+          + c • MvPolynomial.X (#' 0) ^ (2 + MvPolynomial.total_degree f) ^ i.val
+          ap (λ (φ : MvPolynomial (Fin (n + 1)) k →+* MvPolynomial (Fin (n + 1)) k). Ideal.map φ I)
+          ap (λ p. ⟦ φ ⟧ p) (ev (- c) i)
+          eqv2-h_ij
+          fin (Ideal.ker_lift_alg h) g (Ideal.ker_lift_alg-Injective h) (kl h nh) ig ng)
+          IsScalarTower.algebra_map-eq k (MvPolynomial (Fin s) k) R
+          ite-eq_left_of_eq-true {c = z ≡ᵖ z} {dc = dI} (X z) (B d z)
+          ite-eq_right_of_eq-false {dc = dI} (X z) (B d (Fin.succ j))
+          let e = Ideal.quotient_ker_alg_equiv_of_surjective {f = f} fsurj in
+          mkc' I (Bijective.unfold ((Ideal.Quotient.mk-Bijective_iff_eq-bot I).1 e0)).0) ∣₁)) ∣₁)
+          Nat.of_digits_inj_of_len-eq hb (rw (List.length-of_fn, List.length-of_fn)) (lt-up vlt)
+          RingEquiv.symm_to_ring_hom-comp-to_ring_hom (AlgEquiv.to_ring_equiv e) in
+          RingHom.FiniteType.of_comp-FiniteType {f = algebra_map k (MvPolynomial (Fin s) k)}
+          subst RingHom.IsIntegral
+          unfold DFunLike.coe Ideal.comap RingHom.ker RingHomClass.to_ring_hom in
+          witness₂ s
+          × RingHom.IsIntegral (Ideal.Quotient.mkₐ R J).to_ring_hom
+          × RingHom.IsIntegral (Ideal.Quotient.mkₐ R J).to_ring_hom
+          λ (c, (_, eqr)). (MvPolynomial.C· c,
+          λ d i. ite (i ≡ᵖ z) (X z) (B d i) in
+          λ d. MvPolynomial.bind₁-X_right (G d) in
+          λ s (sle, ge).
+          λ v (vin, vs).
+          λ w. MvPolynomial.monomial· w (⟦ f.coeff ⟧ w) in
+          λ w. ⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ var_change ⟧ (H w)) in
+          ∙ ap
+          ∙ Fin.cases {motive = λ i. ⟦ φ ⟧ (G (- c) i) ≡ X i}
+          ∙ sym (
+          ∙ sym (Ideal.map-map v (RingHom.id (MvPolynomial (Fin (n + 1)) k)))
+          ≡ RingHom.comp g.to_ring_hom (algebra_map k (MvPolynomial (Fin s) k)) =
+          ≡ ∑ λ (i : Fin (n + 1)). (2 + MvPolynomial.total_degree f) ^ i.val * ⟦ v ⟧ i
+          ≡ ⟦ algebra_map k (MvPolynomial (Fin n) k) ⟧ (⟦ f.coeff ⟧ v)
+          ≢ MvPolynomial.degree_of
+          ≢ ∑ λ (x : Fin (n + 1)). (2 + MvPolynomial.total_degree f) ^ x.val * ⟦ w ⟧ x
+          ⧸ Ideal.map {S = (MvPolynomial (Fin n) k) [X]}
+          ⧸ Ideal.map {S = (MvPolynomial (Fin n) k) [X]}
+          ⧸ Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I)
+        ((MvPolynomial (Fin n) k) [X]
+        (AlgHom.comp ⦃cB = _⦄ ⦃sB = _⦄ ⦃algRB = _⦄ (Ideal.ker_lift_alg h) g,
+        (c : k) → AlgHom.comp (T1 c) (T1 (- c)) ≡ AlgHom.id k (MvPolynomial (Fin (n + 1)) k)
+        (exists_integral_inj_AlgHom_of_quotient {k = k} (RingHom.ker R f)
+        (Ideal.eq-top_iff_one J).1
+        (MvPolynomial (Fin (n + 1)) k
+        (ne : v ≢ w)
+        (subst Injective (sym (AlgHom.coe-comp ϕ g)) (Injective.comp iϕ ig),
+        (v w : Fin (n + 1) →₀ ℕ)
+        (v w : Fin (n + 1) →₀ ℕ) (hv : v ∈ MvPolynomial.support f) (hw : w ∈ MvPolynomial.support f)
+        (vlt : (i : Fin (n + 1)) → ⟦ v ⟧ i < 2 + MvPolynomial.total_degree f)
+        (wlt : (i : Fin (n + 1)) → ⟦ w ⟧ i < 2 + MvPolynomial.total_degree f) (ne : v ≢ w)
+        AlgEquiv.of_alg_hom (T1 𝟙) (T1 (- 𝟙)) (in_eq (t1-comp-t1-neg 𝟙))
+        AlgHom.comp
+        AlgHom.comp (AlgEquiv.to_alg_hom eqv2)
+        ap
+        deg-pow : {p : (MvPolynomial (Fin n) k) [X]} {m d : ℕ}
+        deg-pow {m} {d} e = Polynomial.nat_degree-pow _ _ ∙ ap (◌*◌ m) e ∙ mul_comm m d
+        dI : {c : Ω} ⦃d : Decidable c⦄ → Decidable c
+        dI ⦃d⦄ = d
+        else MvPolynomial.X i
+        h2 :
+        h2 =
+        hA : φ (MvPolynomial.C· a) ≢ 𝟘
+        hA = λ e. ha ((map-eq-zero MvPolynomial.C).0 (EmbeddingLike.map-eq-zero_iff.0 e))
+        hB : (m : ℕ) → 𝐗 {R = MvPolynomial (Fin n) k} ^ m ≢ 𝟘
+        hB m = pow-ne-zero m Polynomial.X-ne-zero
+        hC :
+        hC =
+        hF : (i : Fin n) → P i ^ ⟦ v ⟧ (Fin.succ i) ≢ 𝟘
+        hF i =
+        hl : (i : Fin n) → Polynomial.leading_coeff (P i) ≡ 𝟙
+        hl i =
+        hmono :
+        hmono =
+        hP : ∏ (λ (i : Fin n). P i ^ ⟦ v ⟧ (Fin.succ i)) ≢ 𝟘
+        hP = Finset.prod-ne-zero_iff.1 λ i _. hF i
+        hpow : (i : Fin (n + 1))
+        hpow : (j : Fin (n + 1))
+        hpow i =
+        hpow j = ap φ (map-pow (T1 𝟙) _ _) ∙ map-pow (MvPolynomial.fin_succ_equiv k n) _ _
+        hprod :
+        hprod =
+        hs : (i : Fin n)
+        hs i =
+        hT : (p : MvPolynomial (Fin (n + 1)) k) → ⟦ var_change ⟧ p ≡ ⟦ T1 𝟙 ⟧ p
+        hT p =
+        hX : (j : Fin (n + 1))
+        hX =
+        hX0 :
+        hX0 =
+        hXs : (i : Fin n) → φ (⟦ T1 𝟙 ⟧ (MvPolynomial.X (Fin.succ i))) ≡ P i
+        hXs i =
+        hz :
+        hz =
+        I ≐ Ideal.map·
+        Ideal.map (var_change f) I
+        Ideal.quotient_equiv_alg
+        Ideal.quotient_equiv_alg (Ideal.map (var_change f) I) I (AlgEquiv.symm (var_change f))
+        if i ≡ᵖ #' 0
+        in_eq (
+        in_eq (sym (Ideal.map-map F G ∙ ap (λ φ. Ideal.map φ I) this ∙ Ideal.map-id I))
+        Injective ⟦ g ⟧ × RingHom.IsIntegral g.to_ring_hom
+        ker_lift, of_Surjective, to_Finite, trans
+        let B : k → Fin (n + 1) → MvPolynomial (Fin (n + 1)) k = λ d i. X i + d • X z ^ e i.val in
+        let e : ℕ → ℕ = λ m. (2 + MvPolynomial.total_degree f) ^ m in
+        let e = var_change f in
+        let E0 : (d : k) → G d z ≡ X z = λ d.
+        let eq = MvPolynomial.eq-C_of_IsEmpty p in
+        let Es : (d : k) (j : Fin n) → G d (Fin.succ j) ≡ B d (Fin.succ j) = λ d j.
+        let ev : (d : k) (i : Fin (n + 1)) → ⟦ T1 d ⟧ (X i) ≡ G d i =
+        let F = RingHomClass.to_ring_hom e in
+        let G : k → Fin (n + 1) → MvPolynomial (Fin (n + 1)) k =
+        let g = MvPolynomial.fin_succ_equiv k n in
+        let G = RingEquiv.to_ring_hom (AlgEquiv.to_ring_equiv (AlgEquiv.symm e)) in
+        let H : (Fin (n + 1) →₀ ℕ) → MvPolynomial (Fin (n + 1)) k =
+        let h = NoetherNormalization.hom2 f I in
+        let hb : 1 < 2 + MvPolynomial.total_degree f = omega nat_arith in
+        let hu = var_change-leading_coeff-IsUnit f fne in
+        let J = Ideal.map v I in
+        let P : (Fin (n + 1) →₀ ℕ) → MvPolynomial (Fin n) k [X] =
+        let this : RingHom.comp G F ≡ RingHom.id (MvPolynomial (Fin (n + 1)) k) =
+        let v = RingHomClass.to_ring_hom (var_change f) in
+        let X : Fin (n + 1) → MvPolynomial (Fin (n + 1)) k = MvPolynomial.X in
+        let z : Fin (n + 1) = #' 0 in
+        let φ = T1 c in
+        mk-Bijective_iff_eq-bot, mkₐ, mkₐ-Surjective, mkₐ-eq-mk
+        MvPolynomial (Fin n) k
+        MvPolynomial.AlgHom-ext λ i.
+        ne (Finsupp.ext (fun_ext⁻ (List.of_fn_inj.0 (
+        obtain
+        obtain
+        od : (g : Fin (n + 1) → ℕ)
+        od g =
+        P : Fin n → (MvPolynomial (Fin n) k) [X]
+        P i = 𝐂 (MvPolynomial.X i) + 𝐗 ^ ((2 + MvPolynomial.total_degree f) ^ (i.val + 1))
+        Polynomial.Monic.quotient-IsIntegral (Polynomial.Monic.of_IsUnit-leading_coeff-inv-smul hu)
+        quotient-IsIntegral
+        RingHom.IsIntegral.of_Surjective _ unfold DFunLike.coe in Ideal.Quotient.mkₐ-Surjective R J)
+        RingHom.IsIntegral.of_Surjective _ unfold DFunLike.coe in Ideal.Quotient.mkₐ-Surjective R J)
+        RingHom.IsIntegral.to_Finite int (
+        RingHom.IsIntegral.trans _ (AlgEquiv.to_alg_hom eqv2).to_ring_hom
+        RingHomClass.to_ring_hom
+        RingHomClass.to_ring_hom
+        RingHomClass.to_ring_hom
+        RingHomClass.to_ring_hom
+        rw (
+        rw (degree_of-zero-var_change v (MvPolynomial.mem-support_iff.0 hv),
+        subst RingHom.IsIntegral (sym (Ideal.ker_lift_alg-to_ring_hom f))
+        sym (MvPolynomial.nat_degree-fin_succ_equiv _)
+        then MvPolynomial.X (#' 0)
+        {R A : Type ℓ} ⦃cR : Coded R⦄ ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
+        {R A : Type ℓ} ⦃cR : Coded R⦄ ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
+        {R A B : Type ℓ} ⦃cR : Coded R⦄ ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃rR : CommRing R⦄
+        {R A B C : Type ℓ} ⦃cR : Coded R⦄ ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃cC : Coded C⦄
+        {R P A C : Type ℓ} ⦃cR : Coded R⦄ ⦃cP : Coded P⦄ ⦃cA : Coded A⦄ ⦃cC : Coded C⦄
+        λ s (_, r). obtain r λ g (injg, intg).
+        φ : MvPolynomial (Fin (n + 1)) k → (MvPolynomial (Fin n) k) [X]
+        φ p = ⟦ MvPolynomial.fin_succ_equiv k n ⟧ p
+        → ((p : A) → p ≢ 𝟘 → ∃ λ (c : A). c * p ≡ 𝟙)
+        → (a b : A) → ⟦ Ideal.Quotient.mk J ⟧ a ≡ ⟦ Ideal.Quotient.mk J ⟧ b
+        → (∃ λ (g : P →ₐ⟨ R ⟩ A ⧸ RingHom.ker {R = A} C h).
+        → a ≡ b
+        → Injective ⟦ AlgHom.comp ϕ g ⟧ × RingHom.IsIntegral (AlgHom.comp ϕ g).to_ring_hom
+        → Injective ⟦ g ⟧
+        → Injective ⟦ Ideal.Quotient.mk J ⟧
+        → Injective ⟦ Ideal.Quotient.mk J ⟧
+        → Injective ⟦ Ideal.Quotient.mkₐ R J ⟧
+        → Injective ⟦ Ideal.Quotient.mkₐ R J ⟧
+        → Injective ⟦ ϕ ⟧
+        → IsUnit (Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ var_change ⟧ f)))
+        → J ≢ ⊤
+        → MvPolynomial.degree_of (#' 0) (⟦ var_change ⟧ (MvPolynomial.monomial· v (⟦ f.coeff ⟧ v)))
+        → MvPolynomial.degree_of (#' 0) (⟦ var_change ⟧ (MvPolynomial.monomial· v a))
+        → Polynomial.leading_coeff (
+        → RingHom.IsIntegral (Ideal.ker_lift_alg f).to_ring_hom
+        → RingHom.IsIntegral f.to_ring_hom
+        → RingHom.IsIntegral g.to_ring_hom
+        → RingHom.IsIntegral h.to_ring_hom
+        → RingHom.IsIntegral ϕ.to_ring_hom
+        → ∃ λ (g : P →ₐ⟨ R ⟩ C). Injective ⟦ g ⟧ × RingHom.IsIntegral g.to_ring_hom
+        → ∑ (λ (x : Fin (n + 1)). (2 + MvPolynomial.total_degree f) ^ x.val * ⟦ v ⟧ x)
+        →ₐ⟨ MvPolynomial (Fin n) k ⟩
+        ∙ ap Polynomial.leading_coeff (map-mul (MvPolynomial.fin_succ_equiv k n) _ _)
+        ∙ ap Polynomial.nat_degree h2
+        ∙ ap₂ (λ (a b : MvPolynomial (Fin n) k). a * b) hC hprod
+        ∙ ap₂ ◌+◌ (MvPolynomial.nat_degree-fin_succ_equiv _ ∙ MvPolynomial.degree_of-C a _) (
+        ∙ mul-one _
+        ∙ Polynomial.leading_coeff-mul _ _
+        ∙ Polynomial.nat_degree-mul hA (mul-ne-zero (hB _) hP)
+        ∙ sym (Fin.sum-univ-succ _)
+        ∙ zero-add _
+        ∣ (Ideal.Quotient.mkₐ k I,
+        ∥∥₁_map
+        ≃ₐ⟨ k ⟩ (
+        ≃ₐ⟨ k ⟩ (MvPolynomial (Fin (n + 1)) k ⧸ I)
+        ≐ Ideal.map·
+        ⦃aA : Algebra R A⦄ (J : Ideal A)
+        ⦃aA : Algebra R A⦄ (J : Ideal A)
+        ⦃aA : Algebra R A⦄ ⦃aC : Algebra R C⦄ (h : A →ₐ⟨ R ⟩ C)
+        ⦃aB : Algebra R B⦄ ⦃aC : Algebra R C⦄ (ϕ : B →ₐ⟨ R ⟩ C) (g : A →ₐ⟨ R ⟩ B)
+        ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃aA : Algebra R A⦄ ⦃aB : Algebra R B⦄ (f : A →ₐ⟨ R ⟩ B)
+        ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃rC : CommRing C⦄ ⦃aA : Algebra R A⦄
+        ⦃rR : CommRing R⦄ ⦃rP : CommRing P⦄ ⦃rA : CommRing A⦄ ⦃rC : CommRing C⦄ ⦃aP : Algebra R P⦄
+      (vlt : (i : Fin (n + 1)) → ⟦ v ⟧ i < 2 + MvPolynomial.total_degree f) (l : ℕ)
+      (λ e0. ∣ (suc d, (le_rfl,
+      AlgHom-C, AlgHom-ext, C, C-mul, C_0, C_1, C·, X, algebra_map-eq, eq-C_of_IsEmpty,
+      degree, degree-eq-bot, degree-sum-le, leading_coeff, leading_coeff-C, leading_coeff-ne-zero,
+      degree-lt-degree, leading_coeff-X-pow-add-C, leading_coeff-add_of_degree-lt,
+      degree_of, degree_of-C, degree_of-le-total_degree, monomial-le-degree_of, total_degree
+      fin_succ_equiv, fin_succ_equiv-X-succ, fin_succ_equiv-X-zero, fin_succ_equiv_apply,
+      Injective ⟦ g ⟧ × RingHom.IsIntegral g.to_ring_hom
+      ker_lift_alg, ker_lift_alg-Injective, ker_lift_alg-to_ring_hom, quotient_equiv_alg
+      leading_coeff-mul, leading_coeff-pow, nat_degree-X-pow-add-C
+      leading_coeff-prod, nat_degree-prod
+      let h' : algebra_map k R
+      mem-support_iff, monomial-eq, monomial-eq-zero, monomial·, support, support-Nonempty,
+      nat_degree, nat_degree-X
+      nat_degree-fin_succ_equiv
+      obtain
+      quotient_ker_alg_equiv_of_right_inverse, quotient_ker_alg_equiv_of_surjective
+      s ≤ n
+      sum-eq-add-sum-sdiff-singleton_of_mem
+      support-sum-monomial-coeff
+      where
+      where
+      where
+      where
+      witness₂ s g (inj,
+      {f : MvPolynomial (Fin (n + 1)) k} {v : Fin (n + 1) →₀ ℕ}
+      × ∃ λ (g : MvPolynomial (Fin s) k →ₐ⟨ k ⟩ MvPolynomial (Fin n) k ⧸ I).
+      λ nb. obtain (Submodule.exists_mem-ne-zero_of_ne-bot {p = I} nb) λ f (fi, fne).
+      → l < 2 + MvPolynomial.total_degree f
+      → l ∈ List.of_fn ⟦ v ⟧
+    #', Coded, Fin, ap, ap₂, by_em, fun_ext⁻, in_eq, in_refl, in_true, obtain, obtain₂, out_eq,
+    (hi : I ≢ ⊤)
+    (k : Type ℓ) ⦃ck : Coded k⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃fk : Field k⦄ ⦃rR : CommRing R⦄
+    (k : Type ℓ) ⦃ck : Coded k⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃fk : Field k⦄ ⦃rR : CommRing R⦄
+    -- ..., X_n]/T(I), induced by φ.
+    -- `eqv1` is the isomorphism from k[X_1, ..., X_n][X]/φ(T(I)) to k[X_0,
+    -- `eqv2` is the isomorphism from k[X_0, ..., X_n]/T(I) into k[X_0, ...,
+    -- `hom1 f I` is integral.
+    -- `hom1` is a homomorphism from k[X_0, ..., X_(n-1)] to k[X_1, ...,
+    -- `hom2 f I` is integral.
+    -- `hom2` is the composition of maps above, from k[X_0, ..., X_(n-1)] to
+    -- `var_change f` maps `f` into some polynomial in X_0 such that the
+    -- k[X_0, ..., X_n]/I.
+    -- leading coefficient is invertible.
+    -- r_i when i ≠ 0 and X_0 to X_0.
+    -- T maps different monomials of `f` to polynomials with different degrees in X_0.
+    -- The automorphism of k[X_0, ..., X_n] fixing X_0 and sending X_i to X_i + X_0 ^ r_i.
+    -- We construct an algebra map `T1 f c` which maps X_i into X_i + c • X_0 ^
+    -- X_n]/I, induced by T.
+    -- X_n][X]/φ(T(I)), where φ is the isomorphism from k[X_0, ..., X_(n-1)] to k[X_1, ..., X_n][X].
+    abbrev pub eqv1 :
+    abbrev pub eqv2 :
+    abbrev pub hom1 :
+    abbrev pub T1 : (c : k) → MvPolynomial (Fin (n + 1)) k →ₐ⟨ k ⟩ MvPolynomial (Fin (n + 1)) k
+    abbrev pub var_change : MvPolynomial (Fin (n + 1)) k ≃ₐ⟨ k ⟩ MvPolynomial (Fin (n + 1)) k
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
     AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
@@ -80,858 +629,309 @@ from mathlib.Prelude.Algebra use
     AddGroup-to_sub_neg_monoid, AddGroupWithOne-to_add_monoid_with_one, AddMonoid-to_add_semigroup,
     AddMonoid-to_add_zero_class, AddMonoidWithOne-to_one, AddSemigroup-to_add, AddZero-to_zero,
     AddZeroClass-to_add_zero, AlgEquiv-coded, AlgEquiv-equiv_like, AlgEquiv-fun_like,
-    AlgEquiv-fun_like-coe, AlgEquiv-ring_hom_class, AlgHom-alg_hom_class, AlgHom-coded,
-    AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-ring_hom_class, Algebra, Algebra-id,
     Algebra-to_module, Algebra-to_smul, CommMonoid-to_monoid, CommMonoidWithZero-to_comm_monoid,
+    AlgEquiv-add_hom_class, AlgEquiv-add_monoid_hom_class, AlgEquiv-mul_hom_class,
+    AlgEquiv-fun_like-coe, AlgEquiv-ring_hom_class, AlgHom-alg_hom_class, AlgHom-coded,
+    AlgHom-add_hom_class, AlgHom-non_unital_alg_hom_class
+    AlgHom-fun_like, AlgHom-fun_like-coe, AlgHom-ring_hom_class, Algebra, Algebra-id,
+    basics, fins, finsupps, monoid_algebras, monoids, naturals, orders, polynomials, set_like
+    by_em (I ≡ ⊥ₒ ⦃botα = _⦄)
     CommRing, CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommRing-to_ring,
     CommSemiring-to_comm_monoid, CommSemiring-to_comm_monoid_with_zero,
     CommSemiring-to_non_unital_comm_semiring, CommSemiring-to_semiring, Distrib-to_mul,
+    Decidable, DistribLattice-to_lattice, EquivLike-to_embedding_like, EquivLike-to_fun_like,
+    degree_of-var_change-ne_of_ne :
+    degree_of-var_change-ne_of_ne v w hv hw ne =
+    degree_of-zero-var_change : (v : Fin (n + 1) →₀ ℕ) {a : k} (ha : a ≢ 𝟘)
+    degree_of-zero-var_change v {a} ha =
     DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
     DistribSMul-to_smul_zero_class, DivisionRing-to_ring, DivisionSemiring-to_group_with_zero,
+    eqv1 =
+    eqv1-h_ij =
+    eqv2 =
+    eqv2-h_ij =
     Field, Field-to_comm_ring, Field-to_division_ring, Field-to_semifield, Finsupp-add_monoid,
+    fin :
+    fin ⦃rA⦄ ⦃rB⦄ ϕ g iϕ nϕ ig ng =
+    Finset-set_like, Injective, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
     Finsupp-add_zero_class, GroupWithZero-to_monoid_with_zero, HasDistribNeg-to_involutive_neg,
+    gen : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ (J : Ideal A)
+    gen J hJ u a b hab = suppose_not λ ne. obtain (u (a - b) (sub-ne-zero_of_ne ne)) λ c hc. hJ (
     HasQuotient-Quotient-coded, Ideal, Ideal-is_two_sided, IsDomain-to_no_zero_divisors,
+    hom1 =
+    hom1-IsIntegral : (fne : f ≢ 𝟘) (fi : f ∈ I) → RingHom.IsIntegral (hom1).to_ring_hom
+    hom1-IsIntegral fne fi =
+    hom2 =
+    hom2-IsIntegral fne fi =
+    Ideal-Quotient-algebra, Ideal-Quotient-is_scalar_tower
+    Ideal-Quotient-comm_ring, Ideal-Quotient-ring, Ideal-has_quotient_ring
+    Ideal.quotient_ker_alg_equiv_of_surjective
+    is_domain_of_semifield, is_reduced_of_no_zero_divisors, map-add, map-eq-zero_iff, map-mul,
     IsScalarTower-right, IsUnit, LinearOrderedCommMonoidWithZero-to_pos_mul_strict_mono,
+    ite-eq_left_of_eq-true, ite-eq_right, ite-eq_right_of_eq-false, le_rfl, le_trans,
+    kl :
+    kl f hf = subst RingHom.IsIntegral (sym (AlgHom.to_ring_hom-eq-coe (Ideal.ker_lift_alg f))) (
+    leading_coeff-fin_succ_equiv-var_change : (v : Fin (n + 1) →₀ ℕ)
+    leading_coeff-fin_succ_equiv-var_change v =
+    List-has_membership, Nontrivial, SemilatticeInf-to_partial_order, WithBot-coded,
+    lt_of_le_of_lt, lt_of_le_of_ne, ⊤, ⊥ₒ, if◌then◌else◌, ◌→₀◌, ｛◌｝ᶠ
+    map-pow, map-prod, map-sum, mul-ne-zero, mul-one, mul_comm, mul_zero_class_of_semiring, neg-neg,
+    mkc :
+    mkc {R} J i = (subst Injective (sym (Ideal.Quotient.mkₐ-eq-mk R J)) i,
+    mkc' :
+    mkc' {R} J i = (subst Injective (sym (Ideal.Quotient.mkₐ-eq-mk R J)) i,
     Module-to_distrib_mul_action, Monoid-to_mul_one_class,
     MonoidWithZeroHomClass-to_monoid_hom_class, MonoidWithZeroHomClass-to_zero_hom_class,
     MulOne-to_mul, MulZeroClass-to_zero, MulZeroOneClass-to_mul_one_class, Nat-comm_semiring,
+    MvPolynomial, MvPolynomial-no_zero_divisors, MvPolynomial-nontrivial_of_nontrivial
     Nat-monoid_with_zero, NegZeroClass-to_neg, NonAssocSemiring-to_add_comm_monoid_with_one,
+    neg-smul, one-ne-zero, one-pow, one-smul, pow-ne-zero, pow-succ-pos, pow-zero,
     NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
     NonUnitalCommSemiring-to_non_unital_non_assoc_comm_semiring,
     NonUnitalNonAssocCommRing-to_non_unital_non_assoc_ring,
     NonUnitalNonAssocCommSemiring-to_comm_magma, NonUnitalNonAssocRing-to_has_distrib_neg,
     NonUnitalNonAssocSemiring-to_add_comm_monoid, NonUnitalRingHomClass-to_mul_hom_class,
+    obtain₂ ((Algebra.FiniteType.iff_quotient-MvPolynomial'' ⦃algRS = a⦄).0 ftkR) λ n f fsurj.
+    obtain₂ (exists_integral_inj_AlgHom_of_fg k R) λ s g (inj, int).
+    out_false, propext, recode, refl, subst, suc, suppose_not, sym, witness₂, zero, Ω, ℕ, ∃, ∃₂,
+    pub eqv1-h_ij :
+    pub eqv2-h_ij :
+    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use X, leading_coeff
+    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use of_IsUnit-leading_coeff-inv-smul
+    pub from mathlib.RingTheory.FiniteType.Algebra.FiniteType use iff_quotient-MvPolynomial''
+    pub from mathlib.RingTheory.FiniteType.RingHom.FiniteType use algebra_map, of_comp-FiniteType
+    pub from mathlib.RingTheory.Ideal.Quotient.Basic.Ideal.Quotient use Nontrivial-iff
+    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use eq, mk
+    pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use
+    pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.Polynomial.Monic use
+    pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.RingHom.IsIntegral use
+    pub hom2-IsIntegral : (fne : f ≢ 𝟘) (fi : f ∈ I) → RingHom.IsIntegral hom2.to_ring_hom
+    pub t1-comp-t1-neg :
+    pub var_change-leading_coeff-IsUnit : (fne : f ≢ 𝟘)
     Ring-to_add_comm_group, Ring-to_add_group_with_one, Ring-to_semiring, RingHom-coded,
     RingHom-fun_like, RingHom-fun_like-coe, RingHom-ring_hom_class,
     RingHomClass-to_monoid_with_zero_hom_class, RingHomClass-to_non_unital_ring_hom_class,
     Semifield-to_comm_semiring, Semifield-to_division_semiring, Semiring-to_add_comm_monoid,
     Semiring-to_module, Semiring-to_monoid, Semiring-to_monoid_with_zero,
     Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
+    step :
+    step h nh ex = ∥∥₁_map ex λ (g, (ig, ng)).
+    sub-ne-zero_of_ne, zero-add, ∑∈, 𝐗, ∏◌, ∑◌, ◌[X], ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌, ◌⧸◌, 𝐂◌
     SubNegZeroMonoid-to_neg_zero_class, Submodule-coded, Submodule-has_top, Submodule-set_like,
     SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_sub_neg_zero_monoid,
+    sum-r-mul-ne :
+    sum-r-mul-ne v w vlt wlt ne h =
+    T1 c = MvPolynomial.aeval λ i.
+    t1-comp-t1-neg c =
+    unfoldable pub hom2 : MvPolynomial (Fin n) k →ₐ⟨ k ⟩ MvPolynomial (Fin (n + 1)) k ⧸ I
+    unfolding AlgEquiv.symm DFunLike.coe Ideal.map MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
+    unfolding AlgEquiv.symm DFunLike.coe Ideal.map MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
+    unfolding AlgEquiv.to_alg_hom AlgHom.comp AlgHom.restrict_scalars DFunLike.coe hom2
+    unfolding AlgHom.comp AlgHom.id DFunLike.coe MvPolynomial.aeval MvPolynomial.bind₁
+    unfolding List.Memᵖ Multiset.Memᵖ Multiset.cons Multiset.zero Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+    unfolding MvPolynomial.bind₁
+    unfolding Nat.pow
     Units-has_inv, add-neg_cancel_right, add_comm, algebra_map, distrib_of_semiring,
-    is_domain_of_semifield, is_reduced_of_no_zero_divisors, map-add, map-eq-zero_iff, map-mul,
-    map-pow, map-prod, map-sum, mul-ne-zero, mul-one, mul_comm, mul_zero_class_of_semiring, neg-neg,
-    neg-smul, one-ne-zero, one-pow, one-smul, pow-ne-zero, pow-succ-pos, pow-zero,
-    sub-ne-zero_of_ne, zero-add, ∑∈, 𝐗, ∏◌, ∑◌, ◌[X], ◌→+*◌, ◌→ₐ⟨◌⟩◌, ◌≃ₐ⟨◌⟩◌, ◌⧸◌, 𝐂◌
-from mathlib.Prelude.Base use
-    #', Coded, Fin, ap, ap₂, by_em, fun_ext⁻, in_eq, in_refl, in_true, obtain, obtain₂, out_eq,
-    out_false, propext, recode, refl, subst, suc, suppose_not, sym, witness₂, zero, Ω, ℕ, ∃, ∃₂,
+    up : (p : MvPolynomial (Fin 0) k) → p ≢ 𝟘 → ∃ λ (c : MvPolynomial (Fin 0) k). c * p ≡ 𝟙
+    up p ne =
+    var_change =
+    var_change-leading_coeff-IsUnit fne =
+    WithBot-linear_order, WithBot-order_bot, distrib_lattice_of_linear_order, ite, ite-eq_left,
+    {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ {n : ℕ} (I : Ideal (MvPolynomial (Fin n) k))
+    → ∃ λ (s : ℕ).
+    → ∃₂ λ (s : ℕ) (g : MvPolynomial (Fin s) k →ₐ⟨ k ⟩ R).
+    → ∃₂ λ (s : ℕ) (g : MvPolynomial (Fin s) k →ₐ⟨ k ⟩ R). Injective ⟦ g ⟧ × AlgHom.Finite g
+    ∣ (0, (le_rfl, ∣ (Ideal.Quotient.mkₐ k I, mkc I (Injective.fold (gen I hi up))) ∣₁)) ∣₁
     ∥∥₁_map, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌, ◌∖◌, ◌∙◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌,
     ⟦◌⟧
-from mathlib.Prelude.Basic use
-    Decidable, DistribLattice-to_lattice, EquivLike-to_embedding_like, EquivLike-to_fun_like,
-    Finset-set_like, Injective, Lattice-to_semilattice_inf, Lattice-to_semilattice_sup,
-    List-has_membership, Nontrivial, SemilatticeInf-to_partial_order, WithBot-coded,
-    WithBot-linear_order, WithBot-order_bot, distrib_lattice_of_linear_order, ite, ite-eq_left,
-    ite-eq_left_of_eq-true, ite-eq_right, ite-eq_right_of_eq-false, le_rfl, le_trans,
-    lt_of_le_of_lt, lt_of_le_of_ne, ⊤, ⊥ₒ, if◌then◌else◌, ◌→₀◌, ｛◌｝ᶠ
-use mathlib.RingTheory as Up
-from mathlib.RingTheory.Ideal.Quotient.Defs use
-    Ideal-Quotient-comm_ring, Ideal-Quotient-ring, Ideal-has_quotient_ring
-from mathlib.RingTheory.Ideal.Quotient.Operations use
-    Ideal-Quotient-algebra, Ideal-Quotient-is_scalar_tower
-from mathlib.Solve.Omega use nat_arith
-from std.List use []
-mod AlgHom where
-  pub from mathlib.Algebra.Algebra.Hom.AlgHom use coe-comp, comp-to_ring_hom, to_ring_hom-eq-coe
-  pub from mathlib.RingTheory.Finiteness.Defs.AlgHom use Finite
-  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, id
-  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
-  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.AlgHom use Finiteᵖ
-
-mod Algebra where
+    ⦃ntR : Nontrivial R⦄ ⦃a : Algebra k R⦄ ⦃ftkR : Algebra.FiniteType k R⦄
+    ⦃ntR : Nontrivial R⦄ ⦃a : Algebra k R⦄ ⦃ftkR : Algebra.FiniteType k R⦄
+  lt-up :
+  lt-up vlt l h = obtain (List.mem-of_fn.0 h) λ i e. rw (← e) (vlt i)
+  mod _ (f : MvPolynomial (Fin (n + 1)) k) (I : Ideal (MvPolynomial (Fin (n + 1)) k)) where
+  mod _ (f : MvPolynomial (Fin (n + 1)) k) where
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
   pub from mathlib.Algebra.Algebra.Hom.Algebra use of_id
-  pub from mathlib.RingTheory.FiniteType.Algebra use FiniteType
-
-  pub mod FiniteType where
-    pub from mathlib.RingTheory.FiniteType.Algebra.FiniteType use iff_quotient-MvPolynomial''
-
-mod EmbeddingLike where
-  pub from mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike use map-eq-zero_iff
-  pub from mathlib.Basic.FunLike.Embedding.EmbeddingLike use comp-Injective
-
-mod Fin where
+  pub from mathlib.Algebra.Algebra.Hom.AlgHom use coe-comp, comp-to_ring_hom, to_ring_hom-eq-coe
   pub from mathlib.Algebra.Arithmetic.Fin use succ
   pub from mathlib.Algebra.Arithmetic.FinLemmas use cases, succ-ne-zero
   pub from mathlib.Algebra.BigOperators.Fin.Fin use prod-univ-succ, sum-univ-succ
-  pub from mathlib.Core.Prelude.Fin use coded, decidable_eq
-  pub from mathlib.Data.Fin.SuccPred.Fin use exists_succ-eq
-
-mod Finset where
+  pub from mathlib.Algebra.BigOperators.Fin.List use sum-of_fn
+  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use prod-Fintype, prod-pow
   pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod_congr, sum_congr
   pub from mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset use prod-const-one
   pub from mathlib.Algebra.BigOperators.Group.Finset.Piecewise.Finset use
-      sum-eq-add-sum-sdiff-singleton_of_mem
   pub from mathlib.Algebra.BigOperators.GroupWithZero.Finset.Finset use prod-ne-zero_iff
+  pub from mathlib.Algebra.Group.Equiv.Defs.EmbeddingLike use map-eq-zero_iff
+  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use iff_exists, unit
+  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
+  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Ne use is_unit
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul_of_tower_mem
+  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use exists_mem-ne-zero_of_ne-bot
+  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use
+  pub from mathlib.Algebra.MvPolynomial.Degrees.MvPolynomial use
+  pub from mathlib.Algebra.MvPolynomial.Equiv.MvPolynomial use
+  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use aeval-C, aeval-X, eval₂_hom-C
+  pub from mathlib.Algebra.MvPolynomial.Monad.MvPolynomial use bind₁-X_right
+  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use X-ne-zero
+  pub from mathlib.Algebra.Polynomial.BigOperators.Polynomial use
+  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
+  pub from mathlib.Algebra.Polynomial.Degree.Domain.Polynomial use nat_degree-mul, nat_degree-pow
+  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use coe-comp, comp, id, id-comp
+  pub from mathlib.Basic.FunLike.Embedding.EmbeddingLike use comp-Injective
+  pub from mathlib.Core.Data.List.Lemmas.List use ne_of_not-mem-cons
+  pub from mathlib.Core.Data.List.OfFn.List use length-of_fn, mem-of_fn, of_fn
+  pub from mathlib.Core.Prelude.Fin use coded, decidable_eq
+  pub from mathlib.Data.Fin.SuccPred.Fin use exists_succ-eq
   pub from mathlib.Data.Finset.Lattice.Fold.Finset use sup-lt_iff
   pub from mathlib.Data.Finset.Max.Finset use exists_max-image
   pub from mathlib.Data.Finset.SDiff.Finset use mem-sdiff
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
-
-mod Finsupp where
-  pub from mathlib.Algebra.BigOperators.Finsupp.Basic.Finsupp use prod-Fintype, prod-pow
   pub from mathlib.Data.Finsupp.Defs.Finsupp use ext
-
-mod Ideal where
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+  pub from mathlib.Data.List.Indexes.List use map_idx-eq-of_fn
+  pub from mathlib.Data.List.OfFn.List use get-of_fn, of_fn_congr, of_fn_inj
+  pub from mathlib.Data.Nat.Digits.Defs.Nat use of_digits, of_digits_inj_of_len-eq
+  pub from mathlib.Data.Nat.Digits.Lemmas.Nat use of_digits-eq-sum-map_idx
+  pub from mathlib.Order.BoundedOrder.Basic.Ne use bot-lt
+  pub from mathlib.RingTheory.Finiteness.Defs.AlgHom use Finite
+  pub from mathlib.RingTheory.FiniteType.Algebra use FiniteType
   pub from mathlib.RingTheory.Ideal.Defs.Ideal use mul-mem_left
   pub from mathlib.RingTheory.Ideal.Lattice.Ideal use eq-top_iff_one
   pub from mathlib.RingTheory.Ideal.Maps.Ideal use map-id, map-map, map·, mem-map_of_mem
-  pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use
-      ker_lift_alg, ker_lift_alg-Injective, ker_lift_alg-to_ring_hom, quotient_equiv_alg
-  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap, map
-  unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use
-      quotient_ker_alg_equiv_of_right_inverse, quotient_ker_alg_equiv_of_surjective
-
-  pub mod Quotient where
-    pub from mathlib.RingTheory.Ideal.Quotient.Basic.Ideal.Quotient use Nontrivial-iff
-    pub from mathlib.RingTheory.Ideal.Quotient.Defs.Ideal.Quotient use eq, mk
-    pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal.Quotient use
-        mk-Bijective_iff_eq-bot, mkₐ, mkₐ-Surjective, mkₐ-eq-mk
-
-mod IsUnit where
-  pub from mathlib.Algebra.Group.Units.Defs.IsUnit use iff_exists, unit
-  pub from mathlib.Algebra.Group.Units.Hom.IsUnit use map
-
-mod List where
-  pub from mathlib.Algebra.BigOperators.Fin.List use sum-of_fn
-  pub from mathlib.Core.Data.List.Lemmas.List use ne_of_not-mem-cons
-  pub from mathlib.Core.Data.List.OfFn.List use length-of_fn, mem-of_fn, of_fn
-  pub from mathlib.Data.List.Indexes.List use map_idx-eq-of_fn
-  pub from mathlib.Data.List.OfFn.List use get-of_fn, of_fn_congr, of_fn_inj
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use Memᵖ
-
-mod Multiset where
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
-
-mod MvPolynomial where
-  pub from mathlib.Algebra.MvPolynomial.Basic.MvPolynomial use
-      AlgHom-C, AlgHom-ext, C, C-mul, C_0, C_1, C·, X, algebra_map-eq, eq-C_of_IsEmpty,
-      mem-support_iff, monomial-eq, monomial-eq-zero, monomial·, support, support-Nonempty,
-      support-sum-monomial-coeff
-  pub from mathlib.Algebra.MvPolynomial.Degrees.MvPolynomial use
-      degree_of, degree_of-C, degree_of-le-total_degree, monomial-le-degree_of, total_degree
-  pub from mathlib.Algebra.MvPolynomial.Equiv.MvPolynomial use
-      fin_succ_equiv, fin_succ_equiv-X-succ, fin_succ_equiv-X-zero, fin_succ_equiv_apply,
-      nat_degree-fin_succ_equiv
-  pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use aeval-C, aeval-X, eval₂_hom-C
-  pub from mathlib.Algebra.MvPolynomial.Monad.MvPolynomial use bind₁-X_right
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use aeval
-  unfoldable pub from mathlib.Algebra.MvPolynomial.Monad.MvPolynomial use bind₁
-
-mod Nat where
-  pub from mathlib.Data.Nat.Digits.Defs.Nat use of_digits, of_digits_inj_of_len-eq
-  pub from mathlib.Data.Nat.Digits.Lemmas.Nat use of_digits-eq-sum-map_idx
-  unfoldable pub from mathlib.Base.Nat.Nat use pow
-
-mod Ne where
-  pub from mathlib.Algebra.GroupWithZero.Units.Basic.Ne use is_unit
-  pub from mathlib.Order.BoundedOrder.Basic.Ne use bot-lt
-
-mod Polynomial where
-  pub from mathlib.Algebra.Polynomial.Basic.Polynomial use X-ne-zero
-  pub from mathlib.Algebra.Polynomial.BigOperators.Polynomial use
-      leading_coeff-prod, nat_degree-prod
-  pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial use
-      degree, degree-eq-bot, degree-sum-le, leading_coeff, leading_coeff-C, leading_coeff-ne-zero,
-      nat_degree, nat_degree-X
-  pub from mathlib.Algebra.Polynomial.Degree.Domain.Polynomial use nat_degree-mul, nat_degree-pow
-  pub from mathlib.Algebra.Polynomial.Degree.Operations.Polynomial use
-      degree-lt-degree, leading_coeff-X-pow-add-C, leading_coeff-add_of_degree-lt,
-      leading_coeff-mul, leading_coeff-pow, nat_degree-X-pow-add-C
-
-  pub mod Monic where
-    pub from mathlib.Algebra.Polynomial.Degree.Defs.Polynomial.Monic use X, leading_coeff
-    pub from mathlib.Algebra.Polynomial.Monic.Polynomial.Monic use of_IsUnit-leading_coeff-inv-smul
-    pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.Polynomial.Monic use
-        quotient-IsIntegral
-
-mod RingHom where
-  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use coe-comp, comp, id, id-comp
   pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker-ne-top
+  pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use
   pub from mathlib.RingTheory.Ideal.Quotient.Operations.RingHom use ker_lift
   pub from mathlib.RingTheory.IntegralClosure.IsIntegral.Defs.RingHom use IsIntegral
-  unfoldable pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker
-
   pub mod FiniteType where
-    pub from mathlib.RingTheory.FiniteType.RingHom.FiniteType use algebra_map, of_comp-FiniteType
-
+  pub mod FiniteType where
   pub mod IsIntegral where
-    pub from mathlib.RingTheory.IntegralClosure.IsIntegralClosure.Basic.RingHom.IsIntegral use
-        ker_lift, of_Surjective, to_Finite, trans
-
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use smul_of_tower_mem
-  pub from mathlib.Algebra.Module.Submodule.Lattice.Submodule use exists_mem-ne-zero_of_ne-bot
-
-pub mod NoetherNormalization {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ {n : ℕ} where
-  lt-up :
-      {f : MvPolynomial (Fin (n + 1)) k} {v : Fin (n + 1) →₀ ℕ}
-      (vlt : (i : Fin (n + 1)) → ⟦ v ⟧ i < 2 + MvPolynomial.total_degree f) (l : ℕ)
-      → l ∈ List.of_fn ⟦ v ⟧
-      → l < 2 + MvPolynomial.total_degree f
-  lt-up vlt l h = obtain (List.mem-of_fn.0 h) λ i e. rw (← e) (vlt i)
-
-  mod _ (f : MvPolynomial (Fin (n + 1)) k) where
-    -- We construct an algebra map `T1 f c` which maps X_i into X_i + c • X_0 ^
-    -- r_i when i ≠ 0 and X_0 to X_0.
-    abbrev pub T1 : (c : k) → MvPolynomial (Fin (n + 1)) k →ₐ⟨ k ⟩ MvPolynomial (Fin (n + 1)) k
-    T1 c = MvPolynomial.aeval λ i.
-        if i ≡ᵖ #' 0
-        then MvPolynomial.X (#' 0)
-        else MvPolynomial.X i
-          + c • MvPolynomial.X (#' 0) ^ (2 + MvPolynomial.total_degree f) ^ i.val
-
-    pub t1-comp-t1-neg :
-        (c : k) → AlgHom.comp (T1 c) (T1 (- c)) ≡ AlgHom.id k (MvPolynomial (Fin (n + 1)) k)
-    unfolding AlgHom.comp AlgHom.id DFunLike.coe MvPolynomial.aeval MvPolynomial.bind₁
-        RingHomClass.to_ring_hom
-    t1-comp-t1-neg c =
-        let z : Fin (n + 1) = #' 0 in
-        let X : Fin (n + 1) → MvPolynomial (Fin (n + 1)) k = MvPolynomial.X in
-        let e : ℕ → ℕ = λ m. (2 + MvPolynomial.total_degree f) ^ m in
-        let B : k → Fin (n + 1) → MvPolynomial (Fin (n + 1)) k = λ d i. X i + d • X z ^ e i.val in
-        let G : k → Fin (n + 1) → MvPolynomial (Fin (n + 1)) k =
-          λ d i. ite (i ≡ᵖ z) (X z) (B d i) in
-        let E0 : (d : k) → G d z ≡ X z = λ d.
-          ite-eq_left_of_eq-true {c = z ≡ᵖ z} {dc = dI} (X z) (B d z)
-            (propext (λ _. in_true, λ _. in_refl)) in
-        let Es : (d : k) (j : Fin n) → G d (Fin.succ j) ≡ B d (Fin.succ j) = λ d j.
-          ite-eq_right_of_eq-false {dc = dI} (X z) (B d (Fin.succ j))
-            (propext (λ h. absurd (Fin.succ-ne-zero j (out_eq h)), λ h. absurd (out_false h))) in
-        let ev : (d : k) (i : Fin (n + 1)) → ⟦ T1 d ⟧ (X i) ≡ G d i =
-          λ d. MvPolynomial.bind₁-X_right (G d) in
-        let φ = T1 c in
-        MvPolynomial.AlgHom-ext λ i.
-          ap (λ p. ⟦ φ ⟧ p) (ev (- c) i)
-          ∙ Fin.cases {motive = λ i. ⟦ φ ⟧ (G (- c) i) ≡ X i}
-              (ap (λ p. ⟦ φ ⟧ p) (E0 (- c)) ∙ ev c z ∙ E0 c)
-              (λ j.
-                let Y = X (Fin.succ j) in
-                let m = e (Fin.succ j).val in
-                let Q = X z ^ m in
-                ap (λ p. ⟦ φ ⟧ p) (Es (- c) j)
-                ∙ map-add φ Y (- c • Q)
-                ∙ ap (λ q. ⟦ φ ⟧ Y + q)
-                    (map-smul
-                      ⦃mahF = (mathlib.Algebra.Algebra.NonUnitalHom.NonUnitalAlgSemiHomClass-to_distrib_mul_action_semi_hom_class
-                        {φ = MonoidHom.id k}).to_mul_action_semi_hom_class⦄
-                      φ (- c) Q)
-                ∙ ap (λ q. ⟦ φ ⟧ Y + - c • q) (map-pow φ (X z) m)
-                ∙ ap₂ (λ a b. a + - c • b ^ m) (ev c (Fin.succ j) ∙ Es c j) (ev c z ∙ E0 c)
-                ∙ ap (λ q. Y + c • Q + q) (neg-smul c Q)
-                ∙ add-neg_cancel_right Y (c • Q))
-              i
-      where
-        dI : {c : Ω} ⦃d : Decidable c⦄ → Decidable c
-        dI ⦃d⦄ = d
-
-    -- The automorphism of k[X_0, ..., X_n] fixing X_0 and sending X_i to X_i + X_0 ^ r_i.
-    abbrev pub var_change : MvPolynomial (Fin (n + 1)) k ≃ₐ⟨ k ⟩ MvPolynomial (Fin (n + 1)) k
-    var_change =
-        AlgEquiv.of_alg_hom (T1 𝟙) (T1 (- 𝟙)) (in_eq (t1-comp-t1-neg 𝟙))
-          (in_eq (rw (neg-neg {G = k} 𝟙) at (t1-comp-t1-neg (- 𝟙))))
-
-    sum-r-mul-ne :
-        (v w : Fin (n + 1) →₀ ℕ)
-        (vlt : (i : Fin (n + 1)) → ⟦ v ⟧ i < 2 + MvPolynomial.total_degree f)
-        (wlt : (i : Fin (n + 1)) → ⟦ w ⟧ i < 2 + MvPolynomial.total_degree f) (ne : v ≢ w)
-        → ∑ (λ (x : Fin (n + 1)). (2 + MvPolynomial.total_degree f) ^ x.val * ⟦ v ⟧ x)
-          ≢ ∑ λ (x : Fin (n + 1)). (2 + MvPolynomial.total_degree f) ^ x.val * ⟦ w ⟧ x
-    sum-r-mul-ne v w vlt wlt ne h =
-        let hb : 1 < 2 + MvPolynomial.total_degree f = omega nat_arith in
-        ne (Finsupp.ext (fun_ext⁻ (List.of_fn_inj.0 (
-          Nat.of_digits_inj_of_len-eq hb (rw (List.length-of_fn, List.length-of_fn)) (lt-up vlt)
-            (lt-up wlt) (od ⟦ v ⟧ ∙ h ∙ sym (od ⟦ w ⟧))))))
-      where
-        od : (g : Fin (n + 1) → ℕ)
-            → Nat.of_digits (2 + MvPolynomial.total_degree f) (List.of_fn g)
-              ≡ ∑ λ (x : Fin (n + 1)). (2 + MvPolynomial.total_degree f) ^ x.val * g x
-        od g =
-            rw (Nat.of_digits-eq-sum-map_idx, List.map_idx-eq-of_fn,
-                List.of_fn_congr List.length-of_fn, List.sum-of_fn)
-              (Finset.sum_congr refl λ x _. rw (List.get-of_fn, mul_comm {G = ℕ}) refl)
-
-    degree_of-zero-var_change : (v : Fin (n + 1) →₀ ℕ) {a : k} (ha : a ≢ 𝟘)
-        → MvPolynomial.degree_of (#' 0) (⟦ var_change ⟧ (MvPolynomial.monomial· v a))
-          ≡ ∑ λ (i : Fin (n + 1)). (2 + MvPolynomial.total_degree f) ^ i.val * ⟦ v ⟧ i
-    unfolding Nat.pow
-    degree_of-zero-var_change v {a} ha =
-        sym (MvPolynomial.nat_degree-fin_succ_equiv _)
-        ∙ ap Polynomial.nat_degree h2
-        ∙ Polynomial.nat_degree-mul hA (mul-ne-zero (hB _) hP)
-        ∙ ap₂ ◌+◌ (MvPolynomial.nat_degree-fin_succ_equiv _ ∙ MvPolynomial.degree_of-C a _) (
-            Polynomial.nat_degree-mul (hB _) hP
-            ∙ ap₂ ◌+◌ (deg-pow Polynomial.nat_degree-X) (
-                Polynomial.nat_degree-prod Finset.univ _ (λ i _. hF i)
-                ∙ Finset.sum_congr refl λ i _.
-                  deg-pow
-                    (ap Polynomial.nat_degree (add_comm _ _) ∙ Polynomial.nat_degree-X-pow-add-C)))
-        ∙ zero-add _
-        ∙ sym (Fin.sum-univ-succ _)
-      where
-        φ : MvPolynomial (Fin (n + 1)) k → (MvPolynomial (Fin n) k) [X]
-        φ p = ⟦ MvPolynomial.fin_succ_equiv k n ⟧ p
-
-        P : Fin n → (MvPolynomial (Fin n) k) [X]
-        P i = 𝐂 (MvPolynomial.X i) + 𝐗 ^ ((2 + MvPolynomial.total_degree f) ^ (i.val + 1))
-
-        hX0 :
-            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
-            φ (⟦ T1 𝟙 ⟧ (MvPolynomial.X (#' 0))) ≡ 𝐗
-        hX0 =
-            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
-            ap φ (
-              MvPolynomial.aeval-X _ _
-              ∙ ite-eq_left {h = Fin.decidable_eq (n + 1) (#' 0) (#' 0)} in_refl
-                  {e = MvPolynomial.X (#' 0)
-                    + ◌•◌ {M = k} 𝟙 (
-                        MvPolynomial.X {R = k} (#' 0)
-                        ^ ((2 + MvPolynomial.total_degree f) ^ (#' {α = Fin (n + 1)} 0).val))})
-            ∙ MvPolynomial.fin_succ_equiv-X-zero
-
-        hXs : (i : Fin n) → φ (⟦ T1 𝟙 ⟧ (MvPolynomial.X (Fin.succ i))) ≡ P i
-        hXs i =
-            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
-            ap φ (
-              MvPolynomial.aeval-X _ _
-              ∙ ite-eq_right {h = Fin.decidable_eq (n + 1) (Fin.succ i) (#' 0)}
-                  (λ e. Fin.succ-ne-zero i (out_eq e)) {t = MvPolynomial.X {R = k} (#' 0)})
-            ∙ map-add (MvPolynomial.fin_succ_equiv k n) _ _
-            ∙ ap₂ ◌+◌ MvPolynomial.fin_succ_equiv-X-succ (
-                ap φ (one-smul k _)
-                ∙ map-pow (MvPolynomial.fin_succ_equiv k n) _ _
-                ∙ ap (λ q. q ^ ((2 + MvPolynomial.total_degree f) ^ (i.val + 1)))
-                    MvPolynomial.fin_succ_equiv-X-zero)
-
-        hpow : (j : Fin (n + 1))
-            → φ (⟦ T1 𝟙 ⟧ (MvPolynomial.X j ^ ⟦ v ⟧ j)) ≡ φ (⟦ T1 𝟙 ⟧ (MvPolynomial.X j)) ^ ⟦ v ⟧ j
-        hpow j = ap φ (map-pow (T1 𝟙) _ _) ∙ map-pow (MvPolynomial.fin_succ_equiv k n) _ _
-
-        h2 :
-            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
-            φ (⟦ var_change ⟧ (MvPolynomial.monomial· v a))
-            ≡ φ (MvPolynomial.C· a) * (𝐗 ^ ⟦ v ⟧ (#' 0) * ∏ λ (i : Fin n). P i ^ ⟦ v ⟧ (Fin.succ i))
-        h2 =
-            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
-            ap φ (
-              AlgEquiv.of_alg_hom_apply _ _ _ _ _
-              ∙ ap (λ p. ⟦ T1 𝟙 ⟧ p)
-                  (MvPolynomial.monomial-eq
-                    ∙ ap (◌*◌ (MvPolynomial.C· a)) (Finsupp.prod-pow v (MvPolynomial.X {R = k})))
-              ∙ map-mul (T1 𝟙) _ _
-              ∙ ap (λ q. q * ⟦ T1 𝟙 ⟧ (∏ λ (x : Fin (n + 1)). MvPolynomial.X {R = k} x ^ ⟦ v ⟧ x))
-                  (MvPolynomial.aeval-C _ a
-                    ∙ ap (λ g. ⟦ g ⟧ a) (MvPolynomial.algebra_map-eq k (Fin (n + 1)))))
-            ∙ map-mul (MvPolynomial.fin_succ_equiv k n) _ _
-            ∙ ap (◌*◌ _) (
-                ap φ (map-prod (T1 𝟙) (λ x. MvPolynomial.X x ^ ⟦ v ⟧ x) _)
-                ∙ map-prod (MvPolynomial.fin_succ_equiv k n) _ _
-                ∙ Fin.prod-univ-succ _
-                ∙ ap₂ ◌*◌ (hpow (#' 0) ∙ ap (λ q. q ^ ⟦ v ⟧ (#' 0)) hX0) (
-                    Finset.prod_congr refl
-                      λ j _. hpow (Fin.succ j) ∙ ap (λ q. q ^ ⟦ v ⟧ (Fin.succ j)) (hXs j)))
-
-        hA : φ (MvPolynomial.C· a) ≢ 𝟘
-        hA = λ e. ha ((map-eq-zero MvPolynomial.C).0 (EmbeddingLike.map-eq-zero_iff.0 e))
-
-        hB : (m : ℕ) → 𝐗 {R = MvPolynomial (Fin n) k} ^ m ≢ 𝟘
-        hB m = pow-ne-zero m Polynomial.X-ne-zero
-
-        hl : (i : Fin n) → Polynomial.leading_coeff (P i) ≡ 𝟙
-        hl i =
-            ap Polynomial.leading_coeff (add_comm _ _)
-            ∙ Polynomial.leading_coeff-X-pow-add-C
-                (pow-succ-pos {a = 2 + MvPolynomial.total_degree f} (omega nat_arith) i.val)
-
-        hF : (i : Fin n) → P i ^ ⟦ v ⟧ (Fin.succ i) ≢ 𝟘
-        hF i =
-            pow-ne-zero _ (
-              Polynomial.leading_coeff-ne-zero.0 λ e. one-ne-zero ⦃h = NeZero.one⦄ (sym (hl i) ∙ e))
-
-        hP : ∏ (λ (i : Fin n). P i ^ ⟦ v ⟧ (Fin.succ i)) ≢ 𝟘
-        hP = Finset.prod-ne-zero_iff.1 λ i _. hF i
-
-        deg-pow : {p : (MvPolynomial (Fin n) k) [X]} {m d : ℕ}
-            → Polynomial.nat_degree p ≡ d
-            → Polynomial.nat_degree (p ^ m) ≡ d * m
-        deg-pow {m} {d} e = Polynomial.nat_degree-pow _ _ ∙ ap (◌*◌ m) e ∙ mul_comm m d
-
-    -- T maps different monomials of `f` to polynomials with different degrees in X_0.
-    degree_of-var_change-ne_of_ne :
-        (v w : Fin (n + 1) →₀ ℕ) (hv : v ∈ MvPolynomial.support f) (hw : w ∈ MvPolynomial.support f)
-        (ne : v ≢ w)
-        → MvPolynomial.degree_of (#' 0) (⟦ var_change ⟧ (MvPolynomial.monomial· v (⟦ f.coeff ⟧ v)))
-          ≢ MvPolynomial.degree_of
-              (#' 0)
-              (⟦ var_change ⟧ (MvPolynomial.monomial· w (⟦ f.coeff ⟧ w)))
-    degree_of-var_change-ne_of_ne v w hv hw ne =
-        rw (degree_of-zero-var_change v (MvPolynomial.mem-support_iff.0 hv),
-            Up.NoetherNormalization.NoetherNormalization.degree_of-zero-var_change _ _
-              (MvPolynomial.mem-support_iff.0 hw))
-          (sum-r-mul-ne v w
-            (λ i.
-              lt_of_le_of_lt
-                (le_trans (MvPolynomial.monomial-le-degree_of i hv)
-                  (MvPolynomial.degree_of-le-total_degree f i))
-                (omega only nat_arith))
-            (λ i.
-              lt_of_le_of_lt
-                (le_trans (MvPolynomial.monomial-le-degree_of i hw)
-                  (MvPolynomial.degree_of-le-total_degree f i))
-                (omega only nat_arith))
-            ne)
-
-    leading_coeff-fin_succ_equiv-var_change : (v : Fin (n + 1) →₀ ℕ)
-        → Polynomial.leading_coeff (
-            ⟦ MvPolynomial.fin_succ_equiv k n ⟧
-              (⟦ var_change ⟧ (MvPolynomial.monomial· v (⟦ f.coeff ⟧ v))))
-          ≡ ⟦ algebra_map k (MvPolynomial (Fin n) k) ⟧ (⟦ f.coeff ⟧ v)
-    unfolding MvPolynomial.bind₁
-    leading_coeff-fin_succ_equiv-var_change v =
-        ap
-          (λ (p : MvPolynomial (Fin (n + 1)) k).
-            Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ p))
-          (hT _ ∙ ap (λ (p : MvPolynomial (Fin (n + 1)) k). ⟦ T1 𝟙 ⟧ p) hmono ∙ map-mul (T1 𝟙) _ _)
-        ∙ ap Polynomial.leading_coeff (map-mul (MvPolynomial.fin_succ_equiv k n) _ _)
-        ∙ Polynomial.leading_coeff-mul _ _
-        ∙ ap₂ (λ (a b : MvPolynomial (Fin n) k). a * b) hC hprod
-        ∙ mul-one _
-      where
-        hmono :
-            MvPolynomial.monomial· v (⟦ f.coeff ⟧ v)
-            ≡ MvPolynomial.C· (⟦ f.coeff ⟧ v)
-              * ∏ λ (i : Fin (n + 1)). MvPolynomial.X {R = k} i ^ ⟦ v ⟧ i
-        hmono =
-            MvPolynomial.monomial-eq
-            ∙ ap (MvPolynomial.C· (⟦ f.coeff ⟧ v) *◌)
-                (Finsupp.prod-Fintype v (λ i e. MvPolynomial.X {R = k} i ^ e) λ i. pow-zero _)
-
-        hT : (p : MvPolynomial (Fin (n + 1)) k) → ⟦ var_change ⟧ p ≡ ⟦ T1 𝟙 ⟧ p
-        hT p =
-            AlgEquiv.of_alg_hom_apply _ _ (in_eq (t1-comp-t1-neg 𝟙))
-              (in_eq (
-                subst
-                  (λ c. AlgHom.comp (T1 (- 𝟙)) (T1 c) ≡ AlgHom.id k (MvPolynomial (Fin (n + 1)) k))
-                  (neg-neg 𝟙) (t1-comp-t1-neg (- 𝟙))))
-              p
-
-        hC :
-            Polynomial.leading_coeff
-              (⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ T1 𝟙 ⟧ (MvPolynomial.C· (⟦ f.coeff ⟧ v))))
-            ≡ ⟦ algebra_map k (MvPolynomial (Fin n) k) ⟧ (⟦ f.coeff ⟧ v)
-        hC =
-            ap
-              (λ (p : MvPolynomial (Fin (n + 1)) k).
-                Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ p))
-              (MvPolynomial.AlgHom-C (T1 𝟙) (⟦ f.coeff ⟧ v)
-                ∙ ap (λ (g : k →+* MvPolynomial (Fin (n + 1)) k). ⟦ g ⟧ (⟦ f.coeff ⟧ v))
-                    (MvPolynomial.algebra_map-eq k (Fin (n + 1))))
-            ∙ ap Polynomial.leading_coeff (
-                MvPolynomial.fin_succ_equiv_apply k n _
-                ∙ MvPolynomial.eval₂_hom-C _ _ (⟦ f.coeff ⟧ v)
-                ∙ fun_ext⁻ (RingHom.coe-comp _ _) (⟦ f.coeff ⟧ v))
-            ∙ Polynomial.leading_coeff-C _
-            ∙ sym (
-                ap (λ (g : k →+* MvPolynomial (Fin n) k). ⟦ g ⟧ (⟦ f.coeff ⟧ v))
-                  (MvPolynomial.algebra_map-eq k (Fin n)))
-
-        hz :
-            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
-            Polynomial.leading_coeff
-              (⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ T1 𝟙 ⟧ (MvPolynomial.X (#' 0))))
-            ≡ 𝟙
-        hz =
-            let instance in' = ne_zero_nat_hadd_right {n = n} {m = 1} in
-            ap
-              (λ (p : MvPolynomial (Fin (n + 1)) k).
-                Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ p))
-              (MvPolynomial.bind₁-X_right _ _
-                ∙ ite-eq_left {h = Fin.decidable_eq (n + 1) (#' 0) (#' 0)} in_refl
-                    {e = MvPolynomial.X (#' 0)
-                      + ◌•◌ {M = k} 𝟙 (
-                          MvPolynomial.X {R = k} (#' 0)
-                          ^ ((2 + MvPolynomial.total_degree f) ^ (#' {α = Fin (n + 1)} 0).val))})
-            ∙ ap Polynomial.leading_coeff MvPolynomial.fin_succ_equiv-X-zero
-            ∙ Polynomial.Monic.leading_coeff Polynomial.Monic.X
-
-        hs : (i : Fin n)
-            → Polynomial.leading_coeff
-                (⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ T1 𝟙 ⟧ (MvPolynomial.X (Fin.succ i))))
-              ≡ 𝟙
-        hs i =
-            ap
-              (λ (p : MvPolynomial (Fin (n + 1)) k).
-                Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ p))
-              (MvPolynomial.bind₁-X_right _ _
-                ∙ ite-eq_right
-                    {h = Fin.decidable_eq (◌+◌ n 1) (Fin.succ i) (#' {α = Fin (◌+◌ n 1)} 0)}
-                    (λ e. Fin.exists_succ-eq.0 (∣ (i, refl) ∣₁) (out_eq e))
-                    {t = MvPolynomial.X {R = k} ⦃cR = ck⦄ ⦃cσ = Fin.coded {n = ◌+◌ n 1}⦄
-                      ⦃sR = Semifield-to_comm_semiring {K = k}
-                        ⦃i = Field.to_semifield {K = k} ⦃fK = fk⦄⦄⦄
-                      (#' {α = Fin (◌+◌ n 1)} 0)}
-                ∙ ap (MvPolynomial.X (Fin.succ i) +◌) (one-smul k _))
-            ∙ ap Polynomial.leading_coeff (
-                map-add (MvPolynomial.fin_succ_equiv k n) _ _
-                ∙ ap₂ (λ (a b : MvPolynomial (Fin n) k [X]). a + b)
-                    MvPolynomial.fin_succ_equiv-X-succ
-                    (map-pow (MvPolynomial.fin_succ_equiv k n) _ _
-                      ∙ ap
-                          (λ (a : MvPolynomial (Fin n) k [X]).
-                            a ^ ((2 + MvPolynomial.total_degree f) ^ (Fin.succ i).val))
-                          MvPolynomial.fin_succ_equiv-X-zero)
-                ∙ add_comm _ _)
-            ∙ Polynomial.leading_coeff-X-pow-add-C
-                (pow-succ-pos {a = 2 + MvPolynomial.total_degree f} (omega nat_arith) i.val)
-
-        hX : (j : Fin (n + 1))
-            → Polynomial.leading_coeff
-                (⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ T1 𝟙 ⟧ (MvPolynomial.X j)))
-              ≡ 𝟙
-        hX =
-            Fin.cases
-              {motive = λ j.
-                Polynomial.leading_coeff
-                  (⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ T1 𝟙 ⟧ (MvPolynomial.X j)))
-                ≡ 𝟙}
-              hz hs
-
-        hpow : (i : Fin (n + 1))
-            → Polynomial.leading_coeff (
-                ⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ T1 𝟙 ⟧ (MvPolynomial.X {R = k} i ^ ⟦ v ⟧ i)))
-              ≡ 𝟙
-        hpow i =
-            ap
-              (λ (p : MvPolynomial (Fin (n + 1)) k).
-                Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ p))
-              (map-pow (T1 𝟙) _ _)
-            ∙ ap Polynomial.leading_coeff (map-pow (MvPolynomial.fin_succ_equiv k n) _ _)
-            ∙ Polynomial.leading_coeff-pow _ _
-            ∙ ap (λ (a : MvPolynomial (Fin n) k). a ^ ⟦ v ⟧ i) (hX i)
-            ∙ one-pow _
-
-        hprod :
-            Polynomial.leading_coeff (
-              ⟦ MvPolynomial.fin_succ_equiv k n ⟧
-                (⟦ T1 𝟙 ⟧ (∏ λ (i : Fin (n + 1)). MvPolynomial.X {R = k} i ^ ⟦ v ⟧ i)))
-            ≡ 𝟙
-        hprod =
-            ap
-              (λ (p : MvPolynomial (Fin (n + 1)) k).
-                Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ p))
-              (map-prod (T1 𝟙) _ _)
-            ∙ ap Polynomial.leading_coeff (map-prod (MvPolynomial.fin_succ_equiv k n) _ _)
-            ∙ Polynomial.leading_coeff-prod _ _
-            ∙ Finset.prod_congr refl (λ i _. hpow i)
-            ∙ Finset.prod-const-one
-
-    -- `var_change f` maps `f` into some polynomial in X_0 such that the
-    -- leading coefficient is invertible.
-    pub var_change-leading_coeff-IsUnit : (fne : f ≢ 𝟘)
-        → IsUnit (Polynomial.leading_coeff (⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ var_change ⟧ f)))
-    unfolding List.Memᵖ Multiset.Memᵖ Multiset.cons Multiset.zero Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-    var_change-leading_coeff-IsUnit fne =
-        let H : (Fin (n + 1) →₀ ℕ) → MvPolynomial (Fin (n + 1)) k =
-          λ w. MvPolynomial.monomial· w (⟦ f.coeff ⟧ w) in
-        let P : (Fin (n + 1) →₀ ℕ) → MvPolynomial (Fin n) k [X] =
-          λ w. ⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ var_change ⟧ (H w)) in
-        obtain
-          (Finset.exists_max-image (MvPolynomial.support f) (λ w. Polynomial.nat_degree (P w))
-            (MvPolynomial.support-Nonempty.1 fne))
-          λ v (vin, vs).
-            let S = MvPolynomial.support f ∖ ｛ v ｝ᶠ in
-            let vs' : (x : Fin (n + 1) →₀ ℕ)
-                → x ∈ S
-                → Polynomial.degree (P x) < Polynomial.degree (P v) =
-              λ x hx.
-                let h12 = (Finset.mem-sdiff {s = MvPolynomial.support f} {t = ｛ v ｝ᶠ}).0 hx in
-                Polynomial.degree-lt-degree (
-                  lt_of_le_of_ne (vs x h12.0) λ eq.
-                    degree_of-var_change-ne_of_ne x v h12.0 vin
-                      (List.ne_of_not-mem-cons {l = []} λ hm. h12.1 (recode hm))
-                      (sym (MvPolynomial.nat_degree-fin_succ_equiv _)
-                        ∙ eq
-                        ∙ MvPolynomial.nat_degree-fin_succ_equiv _)) in
-            let hc : ⟦ f.coeff ⟧ v ≢ 𝟘 = MvPolynomial.mem-support_iff.0 vin in
-            let hv0 : P v ≢ 𝟘 = λ e. hc (MvPolynomial.monomial-eq-zero.0 (
-                (map-eq-zero_iff var_change (AlgEquiv.injective _)).0 (
-                  (map-eq-zero_iff (MvPolynomial.fin_succ_equiv k n) (AlgEquiv.injective _)).0
-                    e))) in
-            let dlt : Polynomial.degree (∑∈ S P) < Polynomial.degree (P v) =
-              lt_of_le_of_lt (Polynomial.degree-sum-le S P)
-                ((Finset.sup-lt_iff (Ne.bot-lt λ x. hv0 (Polynomial.degree-eq-bot.0 x))).1 vs') in
-            let e : ⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ var_change ⟧ f) ≡ ∑∈ S P + P v =
-              ap (λ z. ⟦ MvPolynomial.fin_succ_equiv k n ⟧ (⟦ var_change ⟧ z))
-                (sym (MvPolynomial.support-sum-monomial-coeff f)
-                  ∙ Finset.sum-eq-add-sum-sdiff-singleton_of_mem vin H)
-              ∙ ap (λ z. ⟦ MvPolynomial.fin_succ_equiv k n ⟧ z) (map-add var_change _ _)
-              ∙ map-add (MvPolynomial.fin_succ_equiv k n) _ _
-              ∙ ap₂ ◌+◌ refl (
-                  ap (λ z. ⟦ MvPolynomial.fin_succ_equiv k n ⟧ z) (map-sum var_change H S)
-                  ∙ map-sum (MvPolynomial.fin_succ_equiv k n) _ S)
-              ∙ add_comm _ _ in
-            let lv : Polynomial.leading_coeff (P v)
-                ≡ ⟦ algebra_map k (MvPolynomial (Fin n) k) ⟧ (⟦ f.coeff ⟧ v) =
-              leading_coeff-fin_succ_equiv-var_change v in
-            rw (e, Polynomial.leading_coeff-add_of_degree-lt dlt, lv)
-              (IsUnit.map (algebra_map k (MvPolynomial (Fin n) k)) (Ne.is_unit hc))
-
-  mod _ (f : MvPolynomial (Fin (n + 1)) k) (I : Ideal (MvPolynomial (Fin (n + 1)) k)) where
-    -- `hom1` is a homomorphism from k[X_0, ..., X_(n-1)] to k[X_1, ...,
-    -- X_n][X]/φ(T(I)), where φ is the isomorphism from k[X_0, ..., X_(n-1)] to k[X_1, ..., X_n][X].
-    abbrev pub hom1 :
-        MvPolynomial (Fin n) k
-        →ₐ⟨ MvPolynomial (Fin n) k ⟩
-          (MvPolynomial (Fin n) k) [X]
-          ⧸ Ideal.map {S = (MvPolynomial (Fin n) k) [X]}
-              (MvPolynomial.fin_succ_equiv k n)
-              (Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I)
-    hom1 =
-        AlgHom.comp
-          (Ideal.Quotient.mkₐ (MvPolynomial (Fin n) k) (
-            Ideal.map (MvPolynomial.fin_succ_equiv k n)
-              (Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I)))
-          (Algebra.of_id (MvPolynomial (Fin n) k) ((MvPolynomial (Fin n) k) [X]))
-
-    -- `hom1 f I` is integral.
-    hom1-IsIntegral : (fne : f ≢ 𝟘) (fi : f ∈ I) → RingHom.IsIntegral (hom1).to_ring_hom
-    hom1-IsIntegral fne fi =
-        let hu = var_change-leading_coeff-IsUnit f fne in
-        Polynomial.Monic.quotient-IsIntegral (Polynomial.Monic.of_IsUnit-leading_coeff-inv-smul hu)
-          (Submodule.smul_of_tower_mem _ (IsUnit.unit hu ⁻¹).val
-            (Ideal.mem-map_of_mem _ (Ideal.mem-map_of_mem _ fi)))
-
-    pub eqv1-h_ij :
-        Ideal.map (var_change f) I
-        ≐ Ideal.map·
-            (RingHomClass.to_ring_hom {β = MvPolynomial (Fin (n + 1)) k}
-              (AlgEquiv.symm (MvPolynomial.fin_succ_equiv k n)))
-            (Ideal.map {S = (MvPolynomial (Fin n) k) [X]}
-              (MvPolynomial.fin_succ_equiv k n)
-              (Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I))
-    unfolding AlgEquiv.symm DFunLike.coe Ideal.map MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
-        RingHomClass.to_ring_hom
-    eqv1-h_ij =
-        let g = MvPolynomial.fin_succ_equiv k n in
-        let v = RingHomClass.to_ring_hom (var_change f) in
-        let J = Ideal.map v I in
-        in_eq (
-          ap (λ (φ : MvPolynomial (Fin (n + 1)) k →+* MvPolynomial (Fin (n + 1)) k). Ideal.map φ I)
-            (sym (RingHom.id-comp v))
-          ∙ sym (Ideal.map-map v (RingHom.id (MvPolynomial (Fin (n + 1)) k)))
-          ∙ ap
-              (λ (φ : MvPolynomial (Fin (n + 1)) k →+* MvPolynomial (Fin (n + 1)) k). Ideal.map φ J)
-              (sym (RingEquiv.symm_to_ring_hom-comp-to_ring_hom (AlgEquiv.to_ring_equiv g)))
-          ∙ sym (
-              Ideal.map-map (RingHomClass.to_ring_hom g)
-                (RingHomClass.to_ring_hom (AlgEquiv.symm g))))
-
-    -- `eqv1` is the isomorphism from k[X_1, ..., X_n][X]/φ(T(I)) to k[X_0,
-    -- ..., X_n]/T(I), induced by φ.
-    abbrev pub eqv1 :
-        ((MvPolynomial (Fin n) k) [X]
-          ⧸ Ideal.map {S = (MvPolynomial (Fin n) k) [X]}
-              (MvPolynomial.fin_succ_equiv k n)
-              (Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I))
-        ≃ₐ⟨ k ⟩ (
-            MvPolynomial (Fin (n + 1)) k
-            ⧸ Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I)
-    eqv1 =
-        Ideal.quotient_equiv_alg
-          (Ideal.map (MvPolynomial.fin_succ_equiv k n)
-            (Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I))
-          (Ideal.map (var_change f) I) (AlgEquiv.symm (MvPolynomial.fin_succ_equiv k n)) eqv1-h_ij
-
-    pub eqv2-h_ij :
-        I ≐ Ideal.map·
-          (RingHomClass.to_ring_hom (AlgEquiv.symm (var_change f)))
-          (Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I)
-    unfolding AlgEquiv.symm DFunLike.coe Ideal.map MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
-        RingHomClass.to_ring_hom
-    eqv2-h_ij =
-        let e = var_change f in
-        let F = RingHomClass.to_ring_hom e in
-        let G = RingEquiv.to_ring_hom (AlgEquiv.to_ring_equiv (AlgEquiv.symm e)) in
-        let this : RingHom.comp G F ≡ RingHom.id (MvPolynomial (Fin (n + 1)) k) =
-          RingEquiv.symm_to_ring_hom-comp-to_ring_hom (AlgEquiv.to_ring_equiv e) in
-        in_eq (sym (Ideal.map-map F G ∙ ap (λ φ. Ideal.map φ I) this ∙ Ideal.map-id I))
-
-    -- `eqv2` is the isomorphism from k[X_0, ..., X_n]/T(I) into k[X_0, ...,
-    -- X_n]/I, induced by T.
-    abbrev pub eqv2 :
-        (MvPolynomial (Fin (n + 1)) k
-          ⧸ Ideal.map {S = MvPolynomial (Fin (n + 1)) k} (var_change f) I)
-        ≃ₐ⟨ k ⟩ (MvPolynomial (Fin (n + 1)) k ⧸ I)
-    eqv2 =
-        Ideal.quotient_equiv_alg (Ideal.map (var_change f) I) I (AlgEquiv.symm (var_change f))
-          eqv2-h_ij
-
-    -- `hom2` is the composition of maps above, from k[X_0, ..., X_(n-1)] to
-    -- k[X_0, ..., X_n]/I.
-    unfoldable pub hom2 : MvPolynomial (Fin n) k →ₐ⟨ k ⟩ MvPolynomial (Fin (n + 1)) k ⧸ I
-    hom2 =
-        AlgHom.comp (AlgEquiv.to_alg_hom eqv2)
-          (AlgHom.comp (AlgEquiv.to_alg_hom eqv1) (AlgHom.restrict_scalars k hom1))
-
-    -- `hom2 f I` is integral.
-    pub hom2-IsIntegral : (fne : f ≢ 𝟘) (fi : f ∈ I) → RingHom.IsIntegral hom2.to_ring_hom
-    unfolding AlgEquiv.to_alg_hom AlgHom.comp AlgHom.restrict_scalars DFunLike.coe hom2
-        RingHomClass.to_ring_hom
-    hom2-IsIntegral fne fi =
-        RingHom.IsIntegral.trans _ (AlgEquiv.to_alg_hom eqv2).to_ring_hom
-          (RingHom.IsIntegral.trans _ (AlgEquiv.to_alg_hom eqv1).to_ring_hom
-            (hom1-IsIntegral fne fi)
-            (RingHom.IsIntegral.of_Surjective _ (AlgEquiv.surjective eqv1)))
-          (RingHom.IsIntegral.of_Surjective _ (AlgEquiv.surjective eqv2))
-
--- There exists some `s ≤ n` and an integral injective algebra homomorphism
--- from k[X_0,...,X_(s-1)] to k[X_0,...,X_(n-1)]/I if `I ≢ ⊤`.
-pub exists_integral_inj_AlgHom_of_quotient {ℓ} :
-    {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ {n : ℕ} (I : Ideal (MvPolynomial (Fin n) k))
-    (hi : I ≢ ⊤)
-    → ∃ λ (s : ℕ).
-      s ≤ n
-      × ∃ λ (g : MvPolynomial (Fin s) k →ₐ⟨ k ⟩ MvPolynomial (Fin n) k ⧸ I).
-        Injective ⟦ g ⟧ × RingHom.IsIntegral g.to_ring_hom
-exists_integral_inj_AlgHom_of_quotient {k} {n = zero} I hi =
-    ∣ (0, (le_rfl, ∣ (Ideal.Quotient.mkₐ k I, mkc I (Injective.fold (gen I hi up))) ∣₁)) ∣₁
+  pub mod Monic where
+  pub mod Quotient where
+  unfoldable pub from mathlib.Algebra.Algebra.Hom.AlgHom use comp, id
+  unfoldable pub from mathlib.Algebra.Algebra.Tower.AlgHom use restrict_scalars
+  unfoldable pub from mathlib.Algebra.MvPolynomial.Eval.MvPolynomial use aeval
+  unfoldable pub from mathlib.Algebra.MvPolynomial.Monad.MvPolynomial use bind₁
+  unfoldable pub from mathlib.Base.Nat.Nat use pow
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use Memᵖ
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
+  unfoldable pub from mathlib.RingTheory.Finiteness.Defs.AlgHom use Finiteᵖ
+  unfoldable pub from mathlib.RingTheory.Ideal.Maps.Ideal use comap, map
+  unfoldable pub from mathlib.RingTheory.Ideal.Maps.RingHom use ker
+  unfoldable pub from mathlib.RingTheory.Ideal.Quotient.Operations.Ideal use
   where
-    up : (p : MvPolynomial (Fin 0) k) → p ≢ 𝟘 → ∃ λ (c : MvPolynomial (Fin 0) k). c * p ≡ 𝟙
-    up p ne =
-        let eq = MvPolynomial.eq-C_of_IsEmpty p in
-        ∥∥₁_map
-          (IsUnit.iff_exists.0
-            (Ne.is_unit λ h0. ne (eq ∙ ap MvPolynomial.C· h0 ∙ MvPolynomial.C_0)))
-          λ (c, (_, eqr)). (MvPolynomial.C· c,
-            ap (λ x. MvPolynomial.C· c * x) eq
-              ∙ sym MvPolynomial.C-mul
-              ∙ ap MvPolynomial.C· eqr
-              ∙ MvPolynomial.C_1)
-
-    gen : {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : CommRing A⦄ (J : Ideal A)
-        → J ≢ ⊤
-        → ((p : A) → p ≢ 𝟘 → ∃ λ (c : A). c * p ≡ 𝟙)
-        → (a b : A) → ⟦ Ideal.Quotient.mk J ⟧ a ≡ ⟦ Ideal.Quotient.mk J ⟧ b
-        → a ≡ b
-    gen J hJ u a b hab = suppose_not λ ne. obtain (u (a - b) (sub-ne-zero_of_ne ne)) λ c hc. hJ (
-        (Ideal.eq-top_iff_one J).1
-          (subst (λ x. x ∈ J) hc (Ideal.mul-mem_left J c ((Ideal.Quotient.eq {I = J}).0 hab))))
-
-    mkc :
-        {R A : Type ℓ} ⦃cR : Coded R⦄ ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
-        ⦃aA : Algebra R A⦄ (J : Ideal A)
-        → Injective ⟦ Ideal.Quotient.mk J ⟧
-        → Injective ⟦ Ideal.Quotient.mkₐ R J ⟧
-          × RingHom.IsIntegral (Ideal.Quotient.mkₐ R J).to_ring_hom
-    mkc {R} J i = (subst Injective (sym (Ideal.Quotient.mkₐ-eq-mk R J)) i,
-        RingHom.IsIntegral.of_Surjective _ unfold DFunLike.coe in Ideal.Quotient.mkₐ-Surjective R J)
-exists_integral_inj_AlgHom_of_quotient {k} {n = suc d} I hi =
-    by_em (I ≡ ⊥ₒ ⦃botα = _⦄)
-      (λ e0. ∣ (suc d, (le_rfl,
-        ∣ (Ideal.Quotient.mkₐ k I,
-          mkc' I (Bijective.unfold ((Ideal.Quotient.mk-Bijective_iff_eq-bot I).1 e0)).0) ∣₁)) ∣₁)
-      λ nb. obtain (Submodule.exists_mem-ne-zero_of_ne-bot {p = I} nb) λ f (fi, fne).
-        let h = NoetherNormalization.hom2 f I in
-        obtain
-          (exists_integral_inj_AlgHom_of_quotient {n = d} (RingHom.ker _ h)
-            (RingHom.ker-ne-top ⦃ntS = (Ideal.Quotient.Nontrivial-iff {I = I}).1 hi⦄ h))
-          λ s (sle, ge).
-            ∣ (s, (omega nat_arith, step h (NoetherNormalization.hom2-IsIntegral f I fne fi) ge)) ∣₁
   where
-    mkc' :
-        {R A : Type ℓ} ⦃cR : Coded R⦄ ⦃cA : Coded A⦄ ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄
-        ⦃aA : Algebra R A⦄ (J : Ideal A)
-        → Injective ⟦ Ideal.Quotient.mk J ⟧
-        → Injective ⟦ Ideal.Quotient.mkₐ R J ⟧
-          × RingHom.IsIntegral (Ideal.Quotient.mkₐ R J).to_ring_hom
-    mkc' {R} J i = (subst Injective (sym (Ideal.Quotient.mkₐ-eq-mk R J)) i,
-        RingHom.IsIntegral.of_Surjective _ unfold DFunLike.coe in Ideal.Quotient.mkₐ-Surjective R J)
-
-    kl :
-        {R A B : Type ℓ} ⦃cR : Coded R⦄ ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃rR : CommRing R⦄
-        ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃aA : Algebra R A⦄ ⦃aB : Algebra R B⦄ (f : A →ₐ⟨ R ⟩ B)
-        → RingHom.IsIntegral f.to_ring_hom
-        → RingHom.IsIntegral (Ideal.ker_lift_alg f).to_ring_hom
-    kl f hf = subst RingHom.IsIntegral (sym (AlgHom.to_ring_hom-eq-coe (Ideal.ker_lift_alg f))) (
-        subst RingHom.IsIntegral (sym (Ideal.ker_lift_alg-to_ring_hom f))
-          unfold DFunLike.coe Ideal.comap RingHom.ker RingHomClass.to_ring_hom in
-            RingHom.IsIntegral.ker_lift (subst RingHom.IsIntegral (AlgHom.to_ring_hom-eq-coe f) hf))
-
-    fin :
-        {R A B C : Type ℓ} ⦃cR : Coded R⦄ ⦃cA : Coded A⦄ ⦃cB : Coded B⦄ ⦃cC : Coded C⦄
-        ⦃rR : CommRing R⦄ ⦃rA : CommRing A⦄ ⦃rB : CommRing B⦄ ⦃rC : CommRing C⦄ ⦃aA : Algebra R A⦄
-        ⦃aB : Algebra R B⦄ ⦃aC : Algebra R C⦄ (ϕ : B →ₐ⟨ R ⟩ C) (g : A →ₐ⟨ R ⟩ B)
-        → Injective ⟦ ϕ ⟧
-        → RingHom.IsIntegral ϕ.to_ring_hom
-        → Injective ⟦ g ⟧
-        → RingHom.IsIntegral g.to_ring_hom
-        → Injective ⟦ AlgHom.comp ϕ g ⟧ × RingHom.IsIntegral (AlgHom.comp ϕ g).to_ring_hom
-    fin ⦃rA⦄ ⦃rB⦄ ϕ g iϕ nϕ ig ng =
-        (subst Injective (sym (AlgHom.coe-comp ϕ g)) (Injective.comp iϕ ig),
-          subst RingHom.IsIntegral
-            (sym (AlgHom.comp-to_ring_hom ϕ g) ∙ sym (AlgHom.to_ring_hom-eq-coe (AlgHom.comp ϕ g)))
-            (RingHom.IsIntegral.trans ⦃rR = rA⦄ ⦃rS = rB⦄ _ _
-              (subst RingHom.IsIntegral (AlgHom.to_ring_hom-eq-coe g) ng)
-              (subst RingHom.IsIntegral (AlgHom.to_ring_hom-eq-coe ϕ) nϕ)))
-
-    step :
-        {R P A C : Type ℓ} ⦃cR : Coded R⦄ ⦃cP : Coded P⦄ ⦃cA : Coded A⦄ ⦃cC : Coded C⦄
-        ⦃rR : CommRing R⦄ ⦃rP : CommRing P⦄ ⦃rA : CommRing A⦄ ⦃rC : CommRing C⦄ ⦃aP : Algebra R P⦄
-        ⦃aA : Algebra R A⦄ ⦃aC : Algebra R C⦄ (h : A →ₐ⟨ R ⟩ C)
-        → RingHom.IsIntegral h.to_ring_hom
-        → (∃ λ (g : P →ₐ⟨ R ⟩ A ⧸ RingHom.ker {R = A} C h).
-            Injective ⟦ g ⟧ × RingHom.IsIntegral g.to_ring_hom)
-        → ∃ λ (g : P →ₐ⟨ R ⟩ C). Injective ⟦ g ⟧ × RingHom.IsIntegral g.to_ring_hom
-    step h nh ex = ∥∥₁_map ex λ (g, (ig, ng)).
-        (AlgHom.comp ⦃cB = _⦄ ⦃sB = _⦄ ⦃algRB = _⦄ (Ideal.ker_lift_alg h) g,
-          fin (Ideal.ker_lift_alg h) g (Ideal.ker_lift_alg-Injective h) (kl h nh) ig ng)
-
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   homomorphism of k[X_0, ..., X_(n-1)]-algebras
+--   isomorphism of k-algebras
+--   k-algebras
+--   k-algebras
+-- # Noether normalization lemma
+-- ## Main Results
+-- ## Reference
+-- ## Strategy of the proof
+-- * <https://stacks.math.columbia.edu/tag/00OW>
 -- **Noether normalization lemma**
+-- - `NoetherNormalization.eqv1` : k[X_1, ..., X_n][X]/φ(T(I)) ≃ k[X_0, ..., X_n]/T(I), an
+-- - `NoetherNormalization.eqv2` : k[X_0, ..., X_n]/T(I) ≃ k[X_0, ..., X_n]/I, an isomorphism of
+-- - `NoetherNormalization.hom1` : k[X_0, ..., X_(n-1)] → k[X_1, ..., X_n][X]/φ(T(I)), a
+-- - `NoetherNormalization.hom2` : k[X_0, ..., X_(n-1)] → k[X_0, ..., X_n]/I, a homomorphism of
+-- `hom1` is integral because φ(T(I)) contains a monic polynomial. `hom2` is integral because it's
+-- `T` from k[X_0,...,X_n] to itself such that `f` is mapped to a polynomial in X_0 with invertible
+-- Authors: Riccardo Brasca, Sihan Su, Wan Lin, Xiaoyang Su
+-- Composing `φ` and `g` we get the desired map since both `φ` and `g` are injective and integral.
+-- Copyright (c) 2025 Sihan Su. All rights reserved.
+-- Finally We use induction to prove there is an injective map from k[X_0,...,X_{s-1}]
 -- For a finitely generated algebra `A` over a field `k`,
--- there exists a natural number `s` and an injective homomorphism
--- from k[X_0, X_1, ..., X_(s-1)] to `A` such that `A` is integral over k[X_0, X_1, ..., X_(s-1)].
-pub exists_integral_inj_AlgHom_of_fg {ℓ κ} :
-    (k : Type ℓ) ⦃ck : Coded k⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃fk : Field k⦄ ⦃rR : CommRing R⦄
-    ⦃ntR : Nontrivial R⦄ ⦃a : Algebra k R⦄ ⦃ftkR : Algebra.FiniteType k R⦄
-    → ∃₂ λ (s : ℕ) (g : MvPolynomial (Fin s) k →ₐ⟨ k ⟩ R).
-      Injective ⟦ g ⟧ × RingHom.IsIntegral g.to_ring_hom
-unfolding AlgEquiv.to_alg_hom AlgHom.comp Ideal.quotient_ker_alg_equiv_of_right_inverse
-    Ideal.quotient_ker_alg_equiv_of_surjective
-exists_integral_inj_AlgHom_of_fg k R ⦃a⦄ ⦃ftkR⦄ =
-    obtain₂ ((Algebra.FiniteType.iff_quotient-MvPolynomial'' ⦃algRS = a⦄).0 ftkR) λ n f fsurj.
-      obtain
-        (exists_integral_inj_AlgHom_of_quotient {k = k} (RingHom.ker R f)
-          (RingHom.ker-ne-top {S = R} f))
-        λ s (_, r). obtain r λ g (injg, intg).
-          let e = Ideal.quotient_ker_alg_equiv_of_surjective {f = f} fsurj in
-          witness₂ s
-            (AlgHom.comp ⦃sB = _⦄ ⦃algRB = _⦄
-              (AlgEquiv.to_alg_hom ⦃sA₁ = _⦄ ⦃algRA₁ = _⦄ ⦃algRA₂ = a⦄ e) g)
-            ((EmbeddingLike.comp-Injective {γ = R} ⟦ g ⟧ e).1 injg,
-              RingHom.IsIntegral.trans g.to_ring_hom (RingHom.ker_lift f.to_ring_hom) intg (
-                RingHom.IsIntegral.of_Surjective _
-                  (AlgEquiv.surjective ⦃sA₁ = _⦄ ⦃algRA₁ = _⦄ ⦃algRA₂ = a⦄ e)))
-
 -- For a finitely generated algebra `A` over a field `k`,
--- there exists a natural number `s` and an injective homomorphism
+-- For n+1, if `I ≡ 𝟘` there is nothing to do.
 -- from k[X_0, X_1, ..., X_(s-1)] to `A` such that `A` is finite over k[X_0, X_1, ..., X_(s-1)].
-pub exists_Finite_inj_AlgHom_of_fg {ℓ κ} :
-    (k : Type ℓ) ⦃ck : Coded k⦄ (R : Type κ) ⦃cR : Coded R⦄ ⦃fk : Field k⦄ ⦃rR : CommRing R⦄
-    ⦃ntR : Nontrivial R⦄ ⦃a : Algebra k R⦄ ⦃ftkR : Algebra.FiniteType k R⦄
-    → ∃₂ λ (s : ℕ) (g : MvPolynomial (Fin s) k →ₐ⟨ k ⟩ R). Injective ⟦ g ⟧ × AlgHom.Finite g
-unfolding AlgHom.Finiteᵖ
+-- from k[X_0, X_1, ..., X_(s-1)] to `A` such that `A` is integral over k[X_0, X_1, ..., X_(s-1)].
+-- from k[X_0, X_1, ..., X_(s-1)] to `A` such that `A` is integral over k[X_0, X_1, ..., X_(s-1)].
+-- from k[X_0,...,X_(s-1)] to k[X_0,...,X_(n-1)]/I if `I ≢ ⊤`.
+-- leading coefficient. More precisely, `T` maps X_i to X_i + X_0 ^ r_i when `i ≢ 0`, and X_0 to
+-- Let `A` be a finitely generated algebra over a field `k`.
+-- Modified by Anthropic, 2026-12-13
+-- monomials of `f` to polynomials with different degrees in X_0.
+-- natural isomorphism of k-algebras from k[X_0,...,X_{n-1}] to k[X_1,...,X_n][X].
+-- Otherwise, `hom2` induces a map `φ` by quotient kernel.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Secondly, we construct the following maps: let `I` be an ideal containing `f` and let φ be the
+-- Suppose `f` is a nonzero polynomial in n+1 variables. First, we construct an algebra equivalence
+-- the composition of integral maps.
+-- Then there exists a natural number `s` and an injective homomorphism
+-- there exists a natural number `s` and an injective homomorphism
+-- there exists a natural number `s` and an injective homomorphism
+-- There exists some `s ≤ n` and an integral injective algebra homomorphism
+-- This file contains a proof by Nagata of the Noether normalization lemma.
+-- to k[X_0,...,X_(n-1)]/I.The case n=0 is trivial.
+-- We use the inductive hypothesis on k[X_1,...,X_n] and the kernel of `hom2` to get `s, g`.
+-- X_0. Here we choose r_i to be `up ^ i` where `up` is big enough, so that `T` maps different
 exists_Finite_inj_AlgHom_of_fg k R ⦃ftkR⦄ =
-    obtain₂ (exists_integral_inj_AlgHom_of_fg k R) λ s g (inj, int).
-      let h' : algebra_map k R
-          ≡ RingHom.comp g.to_ring_hom (algebra_map k (MvPolynomial (Fin s) k)) =
-        rw (
-          IsScalarTower.algebra_map-eq k (MvPolynomial (Fin s) k) R
-            ⦃algSA = RingHom.to_algebra g.to_ring_hom⦄ ⦃stR = IsScalarTower.of_alg_hom g⦄) in
-      witness₂ s g (inj,
-        RingHom.IsIntegral.to_Finite int (
-          RingHom.FiniteType.of_comp-FiniteType {f = algebra_map k (MvPolynomial (Fin s) k)}
-            (rw (← h') (RingHom.FiniteType.algebra_map.1 ftkR))))
+exists_integral_inj_AlgHom_of_fg k R ⦃a⦄ ⦃ftkR⦄ =
+exists_integral_inj_AlgHom_of_quotient {k} {n = suc d} I hi =
+exists_integral_inj_AlgHom_of_quotient {k} {n = zero} I hi =
+from mathlib.Algebra.Algebra.NonUnitalHom use
+from mathlib.Algebra.EuclideanDomain.Defs use EuclideanDomain-to_nontrivial
+from mathlib.Algebra.EuclideanDomain.Field use Field-to_euclidean_domain
+from mathlib.Algebra.GroupWithZero.Units.Lemmas use map-eq-zero
+from mathlib.Algebra.MvPolynomial.Basic use
+from mathlib.Algebra.Polynomial.AlgebraMap use Polynomial-algebra_of_algebra
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Core.Data.NeZero use ne_zero_nat_hadd_right
+from mathlib.Data.Finset.SDiff use Finset-has_sdiff
+from mathlib.GroupTheory.GroupAction.Hom use map-smul
+from mathlib.Instances.Parts.Ring use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.RingTheory.Ideal.Quotient.Defs use
+from mathlib.RingTheory.Ideal.Quotient.Operations use
+from mathlib.Solve.Omega use nat_arith
+from std.List use []
+mod Algebra where
+mod AlgHom where
+mod EmbeddingLike where
+mod Fin where
+mod Finset where
+mod Finsupp where
+mod Ideal where
+mod IsUnit where
+mod List where
+mod Multiset where
+mod MvPolynomial where
+mod Nat where
+mod Ne where
+mod Polynomial where
+mod RingHom where
+mod Submodule where
+pub exists_Finite_inj_AlgHom_of_fg {ℓ κ} :
+pub exists_integral_inj_AlgHom_of_fg {ℓ κ} :
+pub exists_integral_inj_AlgHom_of_quotient {ℓ} :
+pub mod NoetherNormalization {ℓ} {k : Type ℓ} ⦃ck : Coded k⦄ ⦃fk : Field k⦄ {n : ℕ} where
+unfolding AlgEquiv.to_alg_hom AlgHom.comp Ideal.quotient_ker_alg_equiv_of_right_inverse
+unfolding AlgHom.Finiteᵖ
+use mathlib.Algebra.Algebra.Equiv.AlgEquiv
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+use mathlib.Algebra.Field.Defs.Field
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Group.Hom.Defs.MonoidHom
+use mathlib.Algebra.GroupWithZero.NeZero.NeZero
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Algebra.Ring.Hom.Defs.RingHomClass
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Set.Defs.Set
+use mathlib.Logic.Function.Defs.Bijective
+use mathlib.RingTheory as Up

@@ -1,38 +1,38 @@
-{
- "functions": [
-  "f"
- ],
- "verdict": "refused",
- "derivation": "Column 2 qualifies: split x. y is at a pretype, so it stays; its type names x.",
- "term_by": "none",
- "refusal": {
-  "variant": "StaysOver",
-  "rule": "5.1; 15.2",
-  "premise": "the type of an entry that stays lives before the variable in hand",
-  "fields": {
-   "which_rule": "5.1",
-   "entry": {
-    "name": "y",
-    "position": 3,
-    "type": "ℕ [ i = 0 ↦ x ]"
-   },
-   "not_before": {
-    "asked": "Type",
-    "value": "ℕ [ i = 0 ↦ x ]",
-    "type": "a pretype",
-    "w": "x",
-    "first": {
      "name": "x",
      "position": 2
-    },
+    "asked": "Type",
+    "first": {
+    "name": "y",
+    "position": 3,
     "rule": "5.1"
+    "type": "a pretype",
+    "type": "ℕ [ i = 0 ↦ x ]"
+    "value": "ℕ [ i = 0 ↦ x ]",
+    "w": "x",
+    },
+   "entry": {
+   "not_before": {
+   "which_rule": "5.1",
    }
-  },
-  "kind": "IndexEquationNotSolved",
-  "code": "match-argument-at-a-pretype-depends-on-what-is-matched-on"
- },
- "remedy": {
-  "what": "match in an auxiliary definition that has no y, or take y at ℕ",
+   },
   "argument_to_move": null
+  "code": "match-argument-at-a-pretype-depends-on-what-is-matched-on"
+  "f"
+  "fields": {
+  "kind": "IndexEquationNotSolved",
+  "premise": "the type of an entry that stays lives before the variable in hand",
+  "rule": "5.1; 15.2",
+  "variant": "StaysOver",
+  "what": "match in an auxiliary definition that has no y, or take y at ℕ",
+  },
+ "derivation": "Column 2 qualifies: split x. y is at a pretype, so it stays; its type names x.",
+ "functions": [
+ "refusal": {
+ "remedy": {
+ "term_by": "none",
+ "verdict": "refused",
+ ],
  }
+ },
+{
 }

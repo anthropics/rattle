@@ -1,48 +1,13 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `TensorAlgebra`.
 
-pub from mathlib.LinearAlgebra.CliffordAlgebra.Basic.TensorAlgebra use to_clifford-ι
-unfoldable pub from mathlib.LinearAlgebra.CliffordAlgebra.Basic.TensorAlgebra use to_clifford
-pub from mathlib.LinearAlgebra.ExteriorAlgebra.Basic.TensorAlgebra use to_exterior-ι
-unfoldable pub from mathlib.LinearAlgebra.ExteriorAlgebra.Basic.TensorAlgebra use to_exterior
-pub from mathlib.LinearAlgebra.SymmetricAlgebra.Basic.TensorAlgebra use SymRel, SymRelᴰ
-unfoldable pub from mathlib.LinearAlgebra.SymmetricAlgebra.Basic.TensorAlgebra use
-    SymRelᵖ, sym_ring_con
-unfoldable pub from mathlib.LinearAlgebra.TensorAlgebra.Basic use TensorAlgebra
-pub from mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra use
-    Rel, Relᴰ, RingQuot-mk_alg_hom-FreeAlgebra-ι-eq-ι, adjoin-range-ι, algebra,
+
+      close, mul_comm, «open», rec
     algebra_map-LeftInverse, algebra_map-eq-one_iff, algebra_map-eq-zero_iff, algebra_map_inj,
+    equiv_direct_sum, of_direct_sum, to_direct_sum
+    equiv_direct_sum_apply, equiv_direct_sum_symm_apply, mk-reindex-Fin-cast, mk-reindex-cast,
+    equiv_free_algebra-ι_apply, equiv_free_algebra_symm_ι, is_domain, module_free, no_zero_divisors,
     has_smul, hom_ext, hom_ext_iff, induction, inhabited, is_scalar_tower, lift-comp-ι,
     lift-ι_apply, lift_symm_apply, lift_unique, nontrivial, range-lift, ring, semiring,
-    smul_comm_class, to_triv_sq_zero_ext-ι, tprod_apply, ι-LeftInverse, ι-comp-lift,
-    ι-eq-algebra_map_iff, ι-eq-zero_iff, ι-ne-one, ι-range-Disjoint-one, ι_def, ι_inj
-unfoldable pub from mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra use
-    Relᵖ, algebra_map_inv, coded, lift, ring_con, to_triv_sq_zero_ext, tprod, unwrap, wrap, ι, ι_inv
-pub from mathlib.LinearAlgebra.TensorAlgebra.Basis.TensorAlgebra use
-    equiv_free_algebra-ι_apply, equiv_free_algebra_symm_ι, is_domain, module_free, no_zero_divisors,
-    rank-eq
-unfoldable pub from mathlib.LinearAlgebra.TensorAlgebra.Basis.TensorAlgebra use equiv_free_algebra
-pub from mathlib.LinearAlgebra.TensorAlgebra.Grading.TensorAlgebra use graded_algebra
-pub from mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra use
-    equiv_direct_sum_apply, equiv_direct_sum_symm_apply, mk-reindex-Fin-cast, mk-reindex-cast,
-    of_direct_sum-comp-to_direct_sum, of_direct_sum-to_direct_sum, of_direct_sum_of_tprod,
-    to_direct_sum-TensorPower-tprod, to_direct_sum-comp-of_direct_sum, to_direct_sum-of_direct_sum,
-    to_direct_sum-ι
-unfoldable pub from mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra use
-    equiv_direct_sum, of_direct_sum, to_direct_sum
-pub mod GradedAlgebra where
-  pub from mathlib.LinearAlgebra.TensorAlgebra.Grading.TensorAlgebra.GradedAlgebra use ι_apply
-  unfoldable pub from mathlib.LinearAlgebra.TensorAlgebra.Grading.TensorAlgebra.GradedAlgebra use ι
-pub mod Rel where
-  pub from mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.Rel use add, close, «open», smul
-pub mod SymRel where
-  pub from mathlib.LinearAlgebra.SymmetricAlgebra.Basic.TensorAlgebra.SymRel use
-      close, mul_comm, «open», rec
-
--- ── rulesets
-pub ruleset simps = (mathlib.LinearAlgebra.CliffordAlgebra.Basic.TensorAlgebra.to_clifford-ι,
     mathlib.LinearAlgebra.ExteriorAlgebra.Basic.TensorAlgebra.to_exterior-ι,
     mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.adjoin-range-ι,
     mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.algebra_map-eq-one_iff,
@@ -64,9 +29,44 @@ pub ruleset simps = (mathlib.LinearAlgebra.CliffordAlgebra.Basic.TensorAlgebra.t
     mathlib.LinearAlgebra.TensorAlgebra.Basis.TensorAlgebra.equiv_free_algebra_symm_ι,
     mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.equiv_direct_sum_apply,
     mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.equiv_direct_sum_symm_apply,
-    mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.mk-reindex-Fin-cast,
     mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.mk-reindex-cast,
+    mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.mk-reindex-Fin-cast,
     mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.of_direct_sum-to_direct_sum,
     mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.of_direct_sum_of_tprod,
     mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.to_direct_sum-of_direct_sum,
     mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra.to_direct_sum-ι)
+    of_direct_sum-comp-to_direct_sum, of_direct_sum-to_direct_sum, of_direct_sum_of_tprod,
+    rank-eq
+    Rel, Relᴰ, RingQuot-mk_alg_hom-FreeAlgebra-ι-eq-ι, adjoin-range-ι, algebra,
+    Relᵖ, algebra_map_inv, coded, lift, ring_con, to_triv_sq_zero_ext, tprod, unwrap, wrap, ι, ι_inv
+    smul_comm_class, to_triv_sq_zero_ext-ι, tprod_apply, ι-LeftInverse, ι-comp-lift,
+    SymRelᵖ, sym_ring_con
+    to_direct_sum-TensorPower-tprod, to_direct_sum-comp-of_direct_sum, to_direct_sum-of_direct_sum,
+    to_direct_sum-ι
+    ι-eq-algebra_map_iff, ι-eq-zero_iff, ι-ne-one, ι-range-Disjoint-one, ι_def, ι_inj
+  pub from mathlib.LinearAlgebra.SymmetricAlgebra.Basic.TensorAlgebra.SymRel use
+  pub from mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra.Rel use add, close, «open», smul
+  pub from mathlib.LinearAlgebra.TensorAlgebra.Grading.TensorAlgebra.GradedAlgebra use ι_apply
+  unfoldable pub from mathlib.LinearAlgebra.TensorAlgebra.Grading.TensorAlgebra.GradedAlgebra use ι
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `TensorAlgebra`.
+-- ── rulesets
+pub from mathlib.LinearAlgebra.CliffordAlgebra.Basic.TensorAlgebra use to_clifford-ι
+pub from mathlib.LinearAlgebra.ExteriorAlgebra.Basic.TensorAlgebra use to_exterior-ι
+pub from mathlib.LinearAlgebra.SymmetricAlgebra.Basic.TensorAlgebra use SymRel, SymRelᴰ
+pub from mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra use
+pub from mathlib.LinearAlgebra.TensorAlgebra.Basis.TensorAlgebra use
+pub from mathlib.LinearAlgebra.TensorAlgebra.Grading.TensorAlgebra use graded_algebra
+pub from mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra use
+pub mod GradedAlgebra where
+pub mod Rel where
+pub mod SymRel where
+pub ruleset simps = (mathlib.LinearAlgebra.CliffordAlgebra.Basic.TensorAlgebra.to_clifford-ι,
+unfoldable pub from mathlib.LinearAlgebra.CliffordAlgebra.Basic.TensorAlgebra use to_clifford
+unfoldable pub from mathlib.LinearAlgebra.ExteriorAlgebra.Basic.TensorAlgebra use to_exterior
+unfoldable pub from mathlib.LinearAlgebra.SymmetricAlgebra.Basic.TensorAlgebra use
+unfoldable pub from mathlib.LinearAlgebra.TensorAlgebra.Basic use TensorAlgebra
+unfoldable pub from mathlib.LinearAlgebra.TensorAlgebra.Basic.TensorAlgebra use
+unfoldable pub from mathlib.LinearAlgebra.TensorAlgebra.Basis.TensorAlgebra use equiv_free_algebra
+unfoldable pub from mathlib.LinearAlgebra.TensorAlgebra.ToTensorPower.TensorAlgebra use

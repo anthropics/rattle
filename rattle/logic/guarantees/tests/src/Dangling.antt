@@ -1,9 +1,20 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+    let whole = linked (holding raw_pointer 8) in (placement whole (no_scripts whole), _, refl)
 -- A static can hold a non-null pointer to nothing, as an empty `Vec` does. Its constant is a raw
+-- Copyright 2026 Anthropic PBC
+-- Even though `main` never uses it.
 -- pointer's.
-
+-- SPDX-License-Identifier: Apache-2.0
+abbrev holding : Ty → (address : ℕ) → CrateCode
+an_address_loads : LoadsAlone (linked (holding raw_pointer 8))
+an_address_loads =
+but_not_zero : HasNoVerdict (holding raw_pointer 0)
+but_not_zero = fails_to_load (holding raw_pointer 0) refl
 from Prim.Native.Nat use ℕ
 from RattleGuarantees.Crates use CrateCode
 from RattleGuarantees.Verified use LoadsAlone
@@ -12,17 +23,6 @@ from RattleLanguage.Syntax use Ty, non_null, raw_pointer, scalar_constant
 from RattleMachineTests.Run use placement
 from RattleMachineTests.Script use no_scripts
 from std.Path use refl
-
-abbrev holding : Ty → (address : ℕ) → CrateCode
 holding literal address = with_a_static 1 non_null (scalar_constant literal address)
-
-an_address_loads : LoadsAlone (linked (holding raw_pointer 8))
-an_address_loads =
-    let whole = linked (holding raw_pointer 8) in (placement whole (no_scripts whole), _, refl)
-
-but_not_zero : HasNoVerdict (holding raw_pointer 0)
-but_not_zero = fails_to_load (holding raw_pointer 0) refl
-
--- Even though `main` never uses it.
 nor_a_non_null_literal : HasNoVerdict (holding non_null 8)
 nor_a_non_null_literal = fails_to_load (holding non_null 8) refl

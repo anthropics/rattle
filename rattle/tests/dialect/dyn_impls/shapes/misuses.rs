@@ -1,42 +1,42 @@
+
+
+
+
+
+
+
+
+
+
+
+        1
+    <dyn shapes::Shape>::fewest()
+    fn f(&self) -> u8 {
+    fn f(&self) -> u8;
+    fn shared(&self) {}
+    fn unique(&mut self) {}
+    it.f()
+    it.shared()
+    it.shared()
+    it.shared()
+    it.unique()
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-trait A {
-    fn f(&self) -> u8;
-}
-
-trait Wider: A {}
-
-impl dyn A {
-    fn f(&self) -> u8 {
-        1
-    }
-
-    fn shared(&self) {}
-
-    fn unique(&mut self) {}
-}
-
-fn clashes(it: &(dyn A + 'static)) -> u8 {
-    it.f()
-}
-
-fn with_marker(it: &(dyn A + Send + 'static)) {
-    it.shared()
-}
-
-fn of_subtrait(it: &(dyn Wider + 'static)) {
-    it.shared()
-}
-
-fn only_shared(it: &(dyn A + 'static)) {
-    it.unique()
-}
-
 fn borrows<'a>(it: &(dyn A + 'a)) {
-    it.shared()
-}
-
+fn clashes(it: &(dyn A + 'static)) -> u8 {
+fn of_subtrait(it: &(dyn Wider + 'static)) {
+fn only_shared(it: &(dyn A + 'static)) {
 fn private() -> u32 {
-    <dyn shapes::Shape>::fewest()
+fn with_marker(it: &(dyn A + Send + 'static)) {
+impl dyn A {
+trait A {
+trait Wider: A {}
+}
+}
+}
+}
+}
+}
+}
 }

@@ -1,177 +1,177 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        io::append_text(text, bytes.as_slice(), answer)
+        io::append_text(text, bytes.as_slice(), answer)
+        io::described(io::read(self.descriptor(), buffer))
+        io::described(io::read(self.descriptor(), buffer))
+        io::described(io::read_vectored(self.descriptor(), buffers))
+        io::described(io::read_vectored(self.descriptor(), buffers))
+        io::described(io::write(self.descriptor(), bytes))
+        io::described(io::write(self.descriptor(), bytes))
+        io::described(io::write_vectored(self.descriptor(), buffers))
+        io::described(io::write_vectored(self.descriptor(), buffers))
+        io::fill_by_reading(self, buffer)
+        io::fill_by_reading(self, buffer)
+        io::seek_descriptor(self.descriptor(), position)
+        io::seek_descriptor(self.descriptor(), position)
+        io::write_all(self.descriptor(), bytes)
+        io::write_all(self.descriptor(), bytes)
+        let answer = self.read_to_end(&mut bytes);
+        let answer = self.read_to_end(&mut bytes);
+        let mut bytes = Vec::new();
+        let mut bytes = Vec::new();
+        Ok(())
+        Ok(())
+        read_rest(self.descriptor(), bytes)
+        read_rest(self.descriptor(), bytes)
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    fn flush(&mut self) -> io::Result<()> {
+    fn flush(&mut self) -> io::Result<()> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+    fn read_exact(&mut self, buffer: &mut [u8]) -> io::Result<()> {
+    fn read_exact(&mut self, buffer: &mut [u8]) -> io::Result<()> {
+    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> io::Result<usize> {
+    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> io::Result<usize> {
+    fn read_to_string(&mut self, text: &mut String) -> io::Result<usize> {
+    fn read_to_string(&mut self, text: &mut String) -> io::Result<usize> {
+    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
+    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
+    fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
+    fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> io::Result<usize> {
+    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> io::Result<usize> {
+    ghost read_gives = { λ _ old _ result _. specs.streams.AtMost old result };
+    ghost read_gives = { λ _ old _ result _. specs.streams.AtMost old result };
+    ghost read_to_end_gives = { specs.streams.AppendsRest };
+    ghost read_to_end_gives = { specs.streams.AppendsRest };
+    ghost read_to_string_gives = { specs.streams.AsText specs.streams.AppendsRest };
+    ghost read_to_string_gives = { specs.streams.AsText specs.streams.AppendsRest };
+    ghost write_gives = { λ _ bytes result _. specs.streams.AtMost bytes result };
+    ghost write_gives = { λ _ bytes result _. specs.streams.AtMost bytes result };
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A `&File` or an `Arc<File>` is a stream too, since Linux keeps the position.
-
+impl Read for &File {
+impl Read for Arc<File> {
+impl Seek for &File {
+impl Seek for Arc<File> {
+impl Write for &File {
+impl Write for Arc<File> {
 use crate::fs::File;
 use crate::fs::system::read_rest;
 use crate::io::{self, IoSlice, IoSliceMut, Read, Seek, SeekFrom, Write};
-use crate::sync::Arc;
 use crate::string::String;
+use crate::sync::Arc;
 use crate::vec::Vec;
-
-impl Read for &File {
-    ghost read_gives = { λ _ old _ result _. specs.streams.AtMost old result };
-
-    ghost read_to_end_gives = { specs.streams.AppendsRest };
-
-    ghost read_to_string_gives = { specs.streams.AsText specs.streams.AppendsRest };
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        io::described(io::read(self.descriptor(), buffer))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> io::Result<usize> {
-        read_rest(self.descriptor(), bytes)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_string(&mut self, text: &mut String) -> io::Result<usize> {
-        let mut bytes = Vec::new();
-        let answer = self.read_to_end(&mut bytes);
-        io::append_text(text, bytes.as_slice(), answer)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_exact(&mut self, buffer: &mut [u8]) -> io::Result<()> {
-        io::fill_by_reading(self, buffer)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
-        io::described(io::read_vectored(self.descriptor(), buffers))
-    }
 }
-
-impl Write for &File {
-    ghost write_gives = { λ _ bytes result _. specs.streams.AtMost bytes result };
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        io::described(io::write(self.descriptor(), bytes))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
-        io::write_all(self.descriptor(), bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> io::Result<usize> {
-        io::described(io::write_vectored(self.descriptor(), buffers))
-    }
 }
-
-impl Seek for &File {
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
-        io::seek_descriptor(self.descriptor(), position)
-    }
 }
-
-impl Read for Arc<File> {
-    ghost read_gives = { λ _ old _ result _. specs.streams.AtMost old result };
-
-    ghost read_to_end_gives = { specs.streams.AppendsRest };
-
-    ghost read_to_string_gives = { specs.streams.AsText specs.streams.AppendsRest };
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        io::described(io::read(self.descriptor(), buffer))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_end(&mut self, bytes: &mut Vec<u8>) -> io::Result<usize> {
-        read_rest(self.descriptor(), bytes)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_to_string(&mut self, text: &mut String) -> io::Result<usize> {
-        let mut bytes = Vec::new();
-        let answer = self.read_to_end(&mut bytes);
-        io::append_text(text, bytes.as_slice(), answer)
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_vectored(&mut self, buffers: &mut [IoSliceMut<'_>]) -> io::Result<usize> {
-        io::described(io::read_vectored(self.descriptor(), buffers))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn read_exact(&mut self, buffer: &mut [u8]) -> io::Result<()> {
-        io::fill_by_reading(self, buffer)
-    }
 }
-
-impl Write for Arc<File> {
-    ghost write_gives = { λ _ bytes result _. specs.streams.AtMost bytes result };
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        io::described(io::write(self.descriptor(), bytes))
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
-        io::write_all(self.descriptor(), bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn write_vectored(&mut self, buffers: &[IoSlice<'_>]) -> io::Result<usize> {
-        io::described(io::write_vectored(self.descriptor(), buffers))
-    }
 }
-
-impl Seek for Arc<File> {
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
-        io::seek_descriptor(self.descriptor(), position)
-    }
 }

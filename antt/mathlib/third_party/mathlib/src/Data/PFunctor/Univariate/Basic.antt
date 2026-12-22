@@ -1,331 +1,331 @@
--- Copyright (c) 2018 Jeremy Avigad. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad
--- Modified by Anthropic, 2026-12-13
---
--- # Polynomial Functors
---
--- This file defines polynomial functors and the W-type construction as a polynomial functor.
--- (For the M-type construction, see `mathlib.Data.PFunctor.Univariate.M`.)
 
-from mathlib.Base.Steps use in_all₂
-from mathlib.Core.Control.Lawful.Basic use LawfulFunctor
-use mathlib.Core.Control.Lawful.Basic.LawfulFunctor
-use mathlib.Core.Core.Sigma
-from mathlib.Data.W.Basic use WType, WType-coded
-use mathlib.Data.W.Basic.WType
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Prelude.Base use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                  (sym e.0, (sym e.1, λ i. (z.snd i).1)),
+                  h
+                  λ y e. in_all₂ λ p l. rw (← e) ((Liftp-iff' p a f).0 l y)))
+                  ⬝ (Liftp-iff' _ a f).1 λ i. in_ex i in_refl)),
+                  ⬝ (λ x. ∃ᵖ λ (y : (P.B a).carrier). f y ≡ᵖ x)
+                obtain (Set.mem-range.0 h)
+                witness₃ z.fst (λ i. (z.snd i).0.0) (λ i. (z.snd i).0.1)
+                ⦃funF = Obj.functor P⦄ l)
+                ⦃funF = Obj.functor P⦄ l)
+              (Lean.Functor.Liftp.unfold ⦃cF = λ a. Obj.coded {P = P} ⦃cα = a.coded⦄⦄
+              (Lean.Functor.Liftr.unfold ⦃cF = λ a. Obj.coded {P = P} ⦃cα = a.coded⦄⦄
+              (∣ (Obj.mk {P = P} a λ i. ((f₀ i, f₁ i), h i), (sym h₀, sym h₁)) ∣₁))
+              λ a' f' hp. subst (λ z. (i : (P.B z.fst).carrier) → El (p (z.snd i))) (sym hp.0) hp.1,
+              λ h.
+              λ y e. witness₂ y.fst (λ i. (y.snd i).0) (sym e, λ i. (y.snd i).1),
+              λ z e.
+              ⦃funF = Obj.functor P⦄
+              ⦃funF = Obj.functor P⦄ (∣ (Obj.mk {P = P} a λ i. (f i, hp i), sym h) ∣₁))
+            (λ h. Set.mem-range.1 (dec (
+            Lean.Functor.Liftp.fold ⦃cF = λ a. Obj.coded {P = P} ⦃cα = a.coded⦄⦄
+            Lean.Functor.Liftr.fold ⦃cF = λ a. Obj.coded {P = P} ⦃cα = a.coded⦄⦄
+            obtain
+            obtain
+            obtain₂ ((Liftp-iff p _).0 h)
+            x ≡ Obj.mk {P = P} a f × ((i : (P.B a).carrier) → El (p (f i)))
+            x ≡ Obj.mk {P = P} a f₀
+            × (y ≡ Obj.mk {P = P} a f₁ × ((i : (P.B a).carrier) → El (r (f₀ i) (f₁ i))))
+            ⦃cβ = λ a₂. Π_coded ⦃a = (P₂.B a₂).coded⦄ ⦃b = λ _. P₁.A.coded⦄⦄⦄;
+          (λ _ _. refl) (λ α. id-map P ⦃cα = α.coded⦄)
+          (λ h. x.snd (cast ⦃cα = _⦄ ⦃cβ = _⦄ (in_eq (ap P.B (out_eq ⦃c = P.A.coded⦄ h))) i.snd))
+          Set.ext λ x.
+          λ _. default
+          λ a₂a₁. (x.snd a₂a₁.fst).snd a₂a₁.snd
+          λ e. obtain₂ e λ a f (h, hp).
+          λ e. obtain₃ e λ a f₀ f₁ (h₀, (h₁, h)).
+          λ h. (Liftp-iff p _).1 (∣ (a, ∣ (f, (refl, h)) ∣₁) ∣₁))
+          λ α β γ f g x. sym (map-map P ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ ⦃cγ = γ.coded⦄ f g x)
+          ↔ ((i : (P.B a).carrier) → El (p (f i)))
+          ↔ ∃₂ λ (a : P.A.carrier) (f : (P.B a).carrier → α).
+          ↔ ∃₃ λ (a : P.A.carrier) (f₀ f₁ : (P.B a).carrier → α).
+          ⦃c = Sigma.coded ⦃cα = (P₂.B a₂a₁.fst).coded⦄ ⦃cβ = λ u. (P₁.B (a₂a₁.snd u)).coded⦄⦄;
+          ⦃c = Sigma.coded ⦃cα = P₂.A.coded⦄
+        (a : P.A.carrier) (b : (P.B a).carrier → α)
+        (mk : (a : P.A.carrier) (f : (P.B a).carrier → α) → motive (Obj.mk {P = P} a f))
+        (P : PFunctor {ℓ, κ}) {α : Type μ} ⦃inhα : Inhabited α⦄ ⦃inhP : Inhabited P.A.carrier⦄
+        (P : PFunctor {ℓ, κ}) → Lean.Functor {μ, ℓ ⊔ κ ⊔ μ} λ a. Obj P a.carrier
+        (P : PFunctor {ℓ, κ}) ⦃inhP : Inhabited P.A.carrier⦄
+        (t : Obj P α)
+        (x : Obj P α) (i : Idx P)
+        (λ h.
+        (λ l.
+        (λ l.
+        dite (i.fst ≡ᵖ x.fst)
+        fst-mk = refl
+        LawfulFunctor.intro ⦃cf = λ a. coded {P = P} ⦃cα = a.coded⦄⦄ ⦃funf = functor P⦄
+        let instance ca = (P.B a).coded in
+        let instance code₁ = P.A.coded in rw (dite-eq_left (enc h), dite-eq_left (enc h)) refl
+        Obj.mk {P = comp P₂ P₁} (Sigma.mk x.fst (Obj.fst {P = P₁} ∘ x.snd))
+        Obj.mk {P = P₂} x.fst.fst λ a₂. Obj.mk {P = P₁} (x.fst.snd a₂) λ a₁. x.snd (Sigma.mk a₂ a₁)
+        pub fst-mk : (mk {P = P} a f).fst ≡ a
+        pub snd-mk : (mk {P = P} a f).snd ≡ f
+        rw Set.image-univ (
+        snd-mk = refl
+        {mk : (a : P.A.carrier) (b : (P.B a).carrier → α) → motive (PFunctor.Obj.mk {P = P} a b)}
+        {P : PFunctor {ℓ, κ}} (x : W P) → (P.B (head {P = P} x)).carrier → W P
+        {α : Type μ} {P : PFunctor {ℓ, κ}} (a : P.A.carrier) (f : (P.B a).carrier → α) → Obj P α
+        {α : Type μ} {P : PFunctor {ℓ, κ}} {motive : Obj P α → Type ν}
+        {α : Type μ} ⦃cα : Coded α⦄ {P : PFunctor {ℓ, κ}} {motive : Obj P α → Type ν}
+        {α : Type μ} ⦃inhα : Inhabited α⦄ {P : PFunctor {ℓ, κ}} ⦃dP : DecidableEq P.A.carrier⦄
+        {β : Type μ} ⦃cβ : Coded β⦄ (f : α → β) (x : Obj P α) → f <$>⟨ Obj.functor P ⟩ x ≡ map P f x
+        {β : Type ν} ⦃cβ : Coded β⦄ (f : α → β) (a : P.A.carrier) (g : (P.B a).carrier → α)
+        → Inhabited (Idx P)
+        → Inhabited (Obj P α)
+        → LawfulFunctor {μ, ℓ ⊔ κ ⊔ μ} (λ a. Obj P a.carrier) ⦃funf = functor P⦄
+        → Lean.Functor.Liftp ⦃funF = Obj.functor P⦄ p (Obj.mk {P = P} a f)
+        → Lean.Functor.Liftp ⦃funF = Obj.functor P⦄ p x
+        → Lean.Functor.Liftr ⦃funF = Obj.functor P⦄ r x y
+        → Lean.Functor.supp ⦃funF = Obj.functor P⦄ (Obj.mk {P = P} a f) ≡ f '' Set.univ
+        → map P f (Obj.mk {P = P} a g) ≡ Obj.mk {P = P} a (f ∘ g)
+        → motive t
+        → Obj.iget {P = P} (map P f x) i ≡ f (Obj.iget {P = P} x i)
+        → rec {P = P} {motive = motive} mk (PFunctor.Obj.mk {P = P} a b) ≡ mk a b
+        → α
+        ⟨◌⟩ (Sigma λ a₂. (P₂.B a₂).carrier → P₁.A.carrier)
+        ⟨◌⟩ (Sigma λ u. (P₁.B (a₂a₁.snd u)).carrier)
+        ⦃c_motive : (a : Obj P α) → Coded (motive a)⦄
+        ⦃dP : DecidableEq P.A.carrier⦄ (x : Obj P α) (f : α → β) (i : Idx P) (h : i.fst ≡ x.fst)
+        ⦃inhP' : Inhabited (P.B default).carrier⦄
+        ⦃inhα : Inhabited α⦄ ⦃inhβ : Inhabited β⦄ {P : PFunctor {ℓ, κ}}
+      (P : PFunctor {ℓ, κ}) {α : Type μ} {β : Type ν} (f : α → β) → Obj P α → Obj P β
+      (P : PFunctor {ℓ₁, ℓ₂}) {α : Type ℓ₃} ⦃cα : Coded α⦄ {β : Type ℓ₄} ⦃cβ : Coded β⦄
+      (P₂ : PFunctor {ℓ, κ}) (P₁ : PFunctor {μ, ν}) → PFunctor {μ ⊔ ℓ ⊔ κ, ν ⊔ κ}
+      -- Extract the "shape" of a `x : Obj P α` as `fst x : P.A`.
+      -- Extract the underlying value of type `α` associated to an object `x : Obj P α` at an
+      -- index `i : P.B (fst x)`.
+      abbrev pub fst : P.A.carrier
+      abbrev pub snd : (P.B x.fst).carrier → α
+      eta x = refl
+      fst = x.fst
+      mod _ (a : P.A.carrier) (f : (P.B a).carrier → α) where
+      pub eta : (x : Obj P α) → mk {P = P} x.fst x.snd ≡ x
+      pub from mathlib.Control.Functor.Lean.Functor.Liftp use fold, «unfold»
+      pub from mathlib.Control.Functor.Lean.Functor.Liftr use fold, «unfold»
+      snd a = x.snd a
+      {γ : Type ℓ₅} ⦃cγ : Coded γ⦄ (f : α → β) (g : β → γ) (x : Obj P α)
+      → map P g (map P f x) ≡ map P (g ∘ f) x
+    -- `f : P.B a → α`.
+    -- `iget x i` takes the component of `x` designated by `i` if any is or returns a
+    -- Constructor for composition
+    -- default value
+    -- Destructor for composition
+    -- for all possible values of `a` and `f`.
+    -- Make an element of `Obj P α` from a "shape" `a : P.A` and a family of elements
+    -- The children of the root of a W tree
+    -- The constructor for W-types
+    -- The destructor for W-types
+    -- The root element of a W tree
+    -- To prove a theorem about `t : Obj P α` it suffices to prove it for `Obj.mk a f`
+    -- We prefer `map` to `Lean.Functor-map` because it is universe-polymorphic.
+    A =
+    abbrev pub coded {ℓ κ μ} : {P : PFunctor {ℓ, κ}} {α : Type μ} ⦃cα : Coded α⦄ → Coded (Obj P α)
+    abbrev pub coded {ℓ κ} : {P : PFunctor {ℓ, κ}} → Coded (Idx P)
+    abbrev pub coded {ℓ κ} : {P : PFunctor {ℓ, κ}} → Coded (W P)
+    abbrev pub functor {ℓ κ μ} :
+    abbrev pub inhabited {ℓ κ μ} :
+    abbrev pub inhabited {ℓ κ} :
+    abbrev pub mk {ℓ κ μ} :
+    abbrev pub rec {ℓ κ μ ν} :
+    B = λ a₂a₁.
+    children {P} x = elim x as (λ x. (P.B (head {P = P} x)).carrier → W P) [ WType.mk _ f ↦ f ]
+    coded {P} = Sigma.coded ⦃cα = P.A.coded⦄ ⦃cβ = λ x. (P.B x).coded⦄
+    coded {P} = Sigma.coded ⦃cα = P.A.coded⦄ ⦃cβ = λ x. Π_coded ⦃a = (P.B x).coded⦄⦄
+    coded {P} = WType.coded ⦃cα = P.A.coded⦄ ⦃cβ = λ a. (P.B a).coded⦄
     Coded, El, U, ap, codes, dec, enc, in_eq, in_ex, in_refl, obtain, obtain₂, obtain₃, out_eq,
-    refl, subst, sym, witness₂, witness₃, Π_coded, Ω, ∃ᵖ, ∃₂, ∃₃, ◌↔◌, ◌∈ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟨◌⟩
-from mathlib.Prelude.Basic use
+    comp-get x =
+    comp-mk x =
     DecidableEq, Inhabited, Pi-inhabited, Set, Set-has_membership, Sigma, cast, default, dite,
+    dest a = elim a [ WType.mk a f ↦ record { fst = a; snd = f } ]
+    dest-mk p = refl
     dite-eq_left, id, inhabited_sort, ◌''◌, ◌<$>⟨◌⟩◌, ◌∘◌
-
-mod Lean where
-  pub from mathlib.Core.Prelude.Lean use Functor
-
-  pub mod Functor where
+    fst-map x f = refl
+    functor P = Lean.Functor.of_defaults λ _ _. map P
+    head a = elim a [ WType.mk a _ ↦ a ]
+    id-map x = refl
+    iget {P} x i =
+    iget-map {P} x f i h =
+    inhabited P = record { default = record { fst = default; snd = default } }
+    inhabited P = record { default = record { fst = default; snd = default } }
+    instance pub lawful_functor {ℓ κ μ} : (P : PFunctor {ℓ, κ})
+    lawful_functor P =
+    Liftp-iff {P} p x =
+    Liftp-iff' {P} p a f =
+    Liftr-iff {P} r x y =
+    map-eq f a g = refl
+    map-eq-map f x = refl
+    mk a = WType.mk a.fst a.snd
+    mk a f = record { fst = a; snd = f }
+    mk-dest (WType.mk a f) = refl
+    mod _ {ℓ κ μ} {α : Type μ} {P : PFunctor {ℓ, κ}} (x : Obj P α) where
+    mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {P : PFunctor {ℓ, κ}} where
+    PFunctor.map-eq, PFunctor.fst-map, PFunctor.iget-map)
+    pub dest-mk {ℓ κ} : {P : PFunctor {ℓ, κ}} (p : Obj P (W P)) → dest {P = P} (mk {P = P} p) ≡ p
     pub from mathlib.Control.Functor.Lean.Functor use Liftp, Liftr
     pub from mathlib.Core.Prelude.Lean.Functor use of_defaults
-    unfoldable pub from mathlib.Control.Functor.Lean.Functor use supp
-
+    pub fst-map : {P : PFunctor {ℓ, κ}} (x : Obj P α) (f : α → β) → (map P f x).fst ≡ x.fst
+    pub id-map : (x : Obj P α) → map P id x ≡ x
+    pub iget-map :
+    pub Liftp-iff : {P : PFunctor {ℓ, κ}} (p : α → Ω) (x : Obj P α)
+    pub Liftp-iff' : {P : PFunctor {ℓ, κ}} (p : α → Ω) (a : P.A.carrier) (f : (P.B a).carrier → α)
+    pub Liftr-iff : {P : PFunctor {ℓ, κ}} (r : α → α → Ω) (x y : Obj P α)
+    pub map-eq {ν} :
+    pub map-eq-map :
+    pub mk-dest {ℓ κ} : {P : PFunctor {ℓ, κ}} (p : W P) → mk {P = P} (dest {P = P} p) ≡ p
     pub mod Liftp where
-      pub from mathlib.Control.Functor.Lean.Functor.Liftp use fold, «unfold»
-
     pub mod Liftr where
-      pub from mathlib.Control.Functor.Lean.Functor.Liftr use fold, «unfold»
-
-mod Set where
+    pub rec_mk {ℓ κ μ ν} :
+    pub supp-eq : {P : PFunctor {ℓ, κ}} (a : P.A.carrier) (f : (P.B a).carrier → α)
+    rec mk t = mk t.fst t.snd
+    rec_mk a b = refl
+    refl, subst, sym, witness₂, witness₃, Π_coded, Ω, ∃ᵖ, ∃₂, ∃₃, ◌↔◌, ◌∈ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌⬝◌, ⟨◌⟩
+    supp-eq {P} a f =
+    unfoldable pub children {ℓ κ} :
+    unfoldable pub comp-get : (x : Obj (comp P₂ P₁) α) → Obj P₂ (Obj P₁ α)
+    unfoldable pub comp-mk : (x : Obj P₂ (Obj P₁ α)) → Obj (comp P₂ P₁) α
+    unfoldable pub dest {ℓ κ} : {P : PFunctor {ℓ, κ}} → W P → Obj P (W P)
+    unfoldable pub from mathlib.Control.Functor.Lean.Functor use supp
+    unfoldable pub head {ℓ κ} : {P : PFunctor {ℓ, κ}} → W P → P.A.carrier
+    unfoldable pub iget {ℓ κ μ} :
+    unfoldable pub mk {ℓ κ} : {P : PFunctor {ℓ, κ}} → Obj P (W P) → W P
+    unfolding dest mk
+    unfolding dest mk
+    unfolding head
+    unfolding Lean.Functor.supp Set ◌∈ᵖ◌
+    unfolding map
+    unfolding map
+    unfolding map
+    unfolding map
+    unfolding map
+    unfolding Obj.iget map
+  -- `F : PFunctor`, `x : Obj F α` and `i : Idx F`, `i` can designate one part of
+  -- `Idx` identifies a location inside the application of a polynomial functor. For
+  -- `x` or is invalid, if `i.fst ≢ x.fst`.
+  -- Applying `P` to a morphism of `Type`
+  -- Applying `P` to an object of `Type`
+  -- Composition for polynomial functors
+  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
+  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
+  -- The child family of types
+  -- The existing definition of W-types, adapted to a packaged definition of polynomial functor.
+  -- The head type
+  abbrev pub comp {ℓ κ μ ν} :
+  abbrev pub Idx {ℓ κ} : (P : PFunctor {ℓ, κ}) → Type (ℓ ⊔ κ)
+  abbrev pub Obj {ℓ κ μ} : (P : PFunctor {ℓ, κ}) (α : Type μ) → Type (ℓ ⊔ κ ⊔ μ)
+  abbrev pub W {ℓ κ} : (P : PFunctor {ℓ, κ}) → Type (ℓ ⊔ κ)
+  coded = hlevel codes
+  comp P₂ P₁ = record {
+  from Obj use lawful_functor as Obj-lawful_functor
+  Idx P = Sigma λ (x : P.A.carrier). (P.B x).carrier
+  inhabited = record { default = record { A = default; B = default } }
+  instance abbrev pub inhabited {ℓ κ} : Inhabited (PFunctor {κ, ℓ})
+  instance pub coded {ℓ κ} : Coded (PFunctor {ℓ, κ})
+  map P f a = Obj.mk {P = P} a.fst (f ∘ a.snd)
+  map-map P f g x = refl
+  mod _ {ℓ κ μ ν} {α : Type μ} ⦃cα : Coded α⦄ {β : Type ν} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ μ} (P : PFunctor {ℓ, κ}) {α : Type μ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (P₂ : PFunctor {ℓ₁, ℓ₂}) (P₁ : PFunctor {ℓ₃, ℓ₄}) {α : Type ℓ₅} where
+  Obj P α = Sigma λ (x : P.A.carrier). (P.B x).carrier → α
+  pub A : U {ℓ}
+  pub B : A.carrier → U {κ}
+  pub from mathlib.Core.Prelude.Lean use Functor
   pub from mathlib.Data.Set.Defs.Set use ext, univ
   pub from mathlib.Data.Set.Image.Set use image-univ
   pub from mathlib.Data.Set.Operations.Set use mem-range
-
--- A polynomial functor `P` is given by a type `A` and a family `B` of types over `A`. `P` maps
--- any type `α` to a new type `P α`, which is defined as the sigma type `Sigma λ x. P.B x → α`.
---
--- An element of `PFunctor.Obj P α` is a pair `(a, f)`, where `a` is an element of a type A and f :
--- B a → α. Think of `a` as the shape of the object and `f` as an index to the relevant elements of
--- `α`.
-pub record PFunctor {ℓ κ} : Type ((ℓ + 1) ⊔ (κ + 1)) where
-  -- The head type
-  pub A : U {ℓ}
-  -- The child family of types
-  pub B : A.carrier → U {κ}
-
-pub mod PFunctor where
-  instance pub coded {ℓ κ} : Coded (PFunctor {ℓ, κ})
-  coded = hlevel codes
-
-  instance abbrev pub inhabited {ℓ κ} : Inhabited (PFunctor {κ, ℓ})
-  inhabited = record { default = record { A = default; B = default } }
-
-  -- Applying `P` to an object of `Type`
-  abbrev pub Obj {ℓ κ μ} : (P : PFunctor {ℓ, κ}) (α : Type μ) → Type (ℓ ⊔ κ ⊔ μ)
-  Obj P α = Sigma λ (x : P.A.carrier). (P.B x).carrier → α
-
-  pub mod Obj where
-    abbrev pub coded {ℓ κ μ} : {P : PFunctor {ℓ, κ}} {α : Type μ} ⦃cα : Coded α⦄ → Coded (Obj P α)
-    coded {P} = Sigma.coded ⦃cα = P.A.coded⦄ ⦃cβ = λ x. Π_coded ⦃a = (P.B x).coded⦄⦄
-
-    -- Make an element of `Obj P α` from a "shape" `a : P.A` and a family of elements
-    -- `f : P.B a → α`.
-    abbrev pub mk {ℓ κ μ} :
-        {α : Type μ} {P : PFunctor {ℓ, κ}} (a : P.A.carrier) (f : (P.B a).carrier → α) → Obj P α
-    mk a f = record { fst = a; snd = f }
-
-    -- To prove a theorem about `t : Obj P α` it suffices to prove it for `Obj.mk a f`
-    -- for all possible values of `a` and `f`.
-    abbrev pub rec {ℓ κ μ ν} :
-        {α : Type μ} {P : PFunctor {ℓ, κ}} {motive : Obj P α → Type ν}
-        (mk : (a : P.A.carrier) (f : (P.B a).carrier → α) → motive (Obj.mk {P = P} a f))
-        (t : Obj P α)
-        → motive t
-    rec mk t = mk t.fst t.snd
-
-    pub rec_mk {ℓ κ μ ν} :
-        {α : Type μ} ⦃cα : Coded α⦄ {P : PFunctor {ℓ, κ}} {motive : Obj P α → Type ν}
-        ⦃c_motive : (a : Obj P α) → Coded (motive a)⦄
-        {mk : (a : P.A.carrier) (b : (P.B a).carrier → α) → motive (PFunctor.Obj.mk {P = P} a b)}
-        (a : P.A.carrier) (b : (P.B a).carrier → α)
-        → rec {P = P} {motive = motive} mk (PFunctor.Obj.mk {P = P} a b) ≡ mk a b
-    rec_mk a b = refl
-
-    mod _ {ℓ κ μ} {α : Type μ} {P : PFunctor {ℓ, κ}} (x : Obj P α) where
-      -- Extract the "shape" of a `x : Obj P α` as `fst x : P.A`.
-      abbrev pub fst : P.A.carrier
-      fst = x.fst
-
-      -- Extract the underlying value of type `α` associated to an object `x : Obj P α` at an
-      -- index `i : P.B (fst x)`.
-      abbrev pub snd : (P.B x.fst).carrier → α
-      snd a = x.snd a
-
-    mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ {P : PFunctor {ℓ, κ}} where
-      mod _ (a : P.A.carrier) (f : (P.B a).carrier → α) where
-        pub fst-mk : (mk {P = P} a f).fst ≡ a
-        fst-mk = refl
-
-        pub snd-mk : (mk {P = P} a f).snd ≡ f
-        snd-mk = refl
-
-      pub eta : (x : Obj P α) → mk {P = P} x.fst x.snd ≡ x
-      eta x = refl
-
-  -- Applying `P` to a morphism of `Type`
-  unfoldable pub map {ℓ κ μ ν} :
-      (P : PFunctor {ℓ, κ}) {α : Type μ} {β : Type ν} (f : α → β) → Obj P α → Obj P β
-  map P f a = Obj.mk {P = P} a.fst (f ∘ a.snd)
-
-  pub mod Obj where
-    abbrev pub inhabited {ℓ κ μ} :
-        (P : PFunctor {ℓ, κ}) {α : Type μ} ⦃inhα : Inhabited α⦄ ⦃inhP : Inhabited P.A.carrier⦄
-        → Inhabited (Obj P α)
-    inhabited P = record { default = record { fst = default; snd = default } }
-
-    abbrev pub functor {ℓ κ μ} :
-        (P : PFunctor {ℓ, κ}) → Lean.Functor {μ, ℓ ⊔ κ ⊔ μ} λ a. Obj P a.carrier
-    functor P = Lean.Functor.of_defaults λ _ _. map P
-
-  mod _ {ℓ κ μ} (P : PFunctor {ℓ, κ}) {α : Type μ} ⦃cα : Coded α⦄ where
-    -- We prefer `map` to `Lean.Functor-map` because it is universe-polymorphic.
-    pub map-eq-map :
-        {β : Type μ} ⦃cβ : Coded β⦄ (f : α → β) (x : Obj P α) → f <$>⟨ Obj.functor P ⟩ x ≡ map P f x
-    map-eq-map f x = refl
-
-    pub map-eq {ν} :
-        {β : Type ν} ⦃cβ : Coded β⦄ (f : α → β) (a : P.A.carrier) (g : (P.B a).carrier → α)
-        → map P f (Obj.mk {P = P} a g) ≡ Obj.mk {P = P} a (f ∘ g)
-    unfolding map
-    map-eq f a g = refl
-
-    pub id-map : (x : Obj P α) → map P id x ≡ x
-    unfolding map
-    id-map x = refl
-
   pub map-map {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      (P : PFunctor {ℓ₁, ℓ₂}) {α : Type ℓ₃} ⦃cα : Coded α⦄ {β : Type ℓ₄} ⦃cβ : Coded β⦄
-      {γ : Type ℓ₅} ⦃cγ : Coded γ⦄ (f : α → β) (g : β → γ) (x : Obj P α)
-      → map P g (map P f x) ≡ map P (g ∘ f) x
-  unfolding map
-  map-map P f g x = refl
-
-  pub mod Obj where
-    instance pub lawful_functor {ℓ κ μ} : (P : PFunctor {ℓ, κ})
-        → LawfulFunctor {μ, ℓ ⊔ κ ⊔ μ} (λ a. Obj P a.carrier) ⦃funf = functor P⦄
-    lawful_functor P =
-        LawfulFunctor.intro ⦃cf = λ a. coded {P = P} ⦃cα = a.coded⦄⦄ ⦃funf = functor P⦄
-          (λ _ _. refl) (λ α. id-map P ⦃cα = α.coded⦄)
-          λ α β γ f g x. sym (map-map P ⦃cα = α.coded⦄ ⦃cβ = β.coded⦄ ⦃cγ = γ.coded⦄ f g x)
-
-  from Obj use lawful_functor as Obj-lawful_functor
-
-  -- The existing definition of W-types, adapted to a packaged definition of polynomial functor.
-  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
-  abbrev pub W {ℓ κ} : (P : PFunctor {ℓ, κ}) → Type (ℓ ⊔ κ)
-  W P = WType λ (a : P.A.carrier). (P.B a).carrier
-
-  pub mod W where
-    abbrev pub coded {ℓ κ} : {P : PFunctor {ℓ, κ}} → Coded (W P)
-    coded {P} = WType.coded ⦃cα = P.A.coded⦄ ⦃cβ = λ a. (P.B a).coded⦄
-
-    -- The root element of a W tree
-    unfoldable pub head {ℓ κ} : {P : PFunctor {ℓ, κ}} → W P → P.A.carrier
-    head a = elim a [ WType.mk a _ ↦ a ]
-
-    -- The children of the root of a W tree
-    unfoldable pub children {ℓ κ} :
-        {P : PFunctor {ℓ, κ}} (x : W P) → (P.B (head {P = P} x)).carrier → W P
-    unfolding head
-    children {P} x = elim x as (λ x. (P.B (head {P = P} x)).carrier → W P) [ WType.mk _ f ↦ f ]
-
-    -- The destructor for W-types
-    unfoldable pub dest {ℓ κ} : {P : PFunctor {ℓ, κ}} → W P → Obj P (W P)
-    dest a = elim a [ WType.mk a f ↦ record { fst = a; snd = f } ]
-
-    -- The constructor for W-types
-    unfoldable pub mk {ℓ κ} : {P : PFunctor {ℓ, κ}} → Obj P (W P) → W P
-    mk a = WType.mk a.fst a.snd
-
-    pub dest-mk {ℓ κ} : {P : PFunctor {ℓ, κ}} (p : Obj P (W P)) → dest {P = P} (mk {P = P} p) ≡ p
-    unfolding dest mk
-    dest-mk p = refl
-
-    pub mk-dest {ℓ κ} : {P : PFunctor {ℓ, κ}} (p : W P) → mk {P = P} (dest {P = P} p) ≡ p
-    unfolding dest mk
-    mk-dest (WType.mk a f) = refl
-
-  -- `Idx` identifies a location inside the application of a polynomial functor. For
-  -- `F : PFunctor`, `x : Obj F α` and `i : Idx F`, `i` can designate one part of
-  -- `x` or is invalid, if `i.fst ≢ x.fst`.
-  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
-  abbrev pub Idx {ℓ κ} : (P : PFunctor {ℓ, κ}) → Type (ℓ ⊔ κ)
-  Idx P = Sigma λ (x : P.A.carrier). (P.B x).carrier
-
+  pub mod Functor where
   pub mod Idx where
-    abbrev pub coded {ℓ κ} : {P : PFunctor {ℓ, κ}} → Coded (Idx P)
-    coded {P} = Sigma.coded ⦃cα = P.A.coded⦄ ⦃cβ = λ x. (P.B x).coded⦄
-
-    abbrev pub inhabited {ℓ κ} :
-        (P : PFunctor {ℓ, κ}) ⦃inhP : Inhabited P.A.carrier⦄
-        ⦃inhP' : Inhabited (P.B default).carrier⦄
-        → Inhabited (Idx P)
-    inhabited P = record { default = record { fst = default; snd = default } }
-
   pub mod Obj where
-    -- `iget x i` takes the component of `x` designated by `i` if any is or returns a
-    -- default value
-    unfoldable pub iget {ℓ κ μ} :
-        {α : Type μ} ⦃inhα : Inhabited α⦄ {P : PFunctor {ℓ, κ}} ⦃dP : DecidableEq P.A.carrier⦄
-        (x : Obj P α) (i : Idx P)
-        → α
-    iget {P} x i =
-        dite (i.fst ≡ᵖ x.fst)
-          (λ h. x.snd (cast ⦃cα = _⦄ ⦃cβ = _⦄ (in_eq (ap P.B (out_eq ⦃c = P.A.coded⦄ h))) i.snd))
-          λ _. default
-
-  mod _ {ℓ κ μ ν} {α : Type μ} ⦃cα : Coded α⦄ {β : Type ν} ⦃cβ : Coded β⦄ where
-    pub fst-map : {P : PFunctor {ℓ, κ}} (x : Obj P α) (f : α → β) → (map P f x).fst ≡ x.fst
-    unfolding map
-    fst-map x f = refl
-
-    pub iget-map :
-        ⦃inhα : Inhabited α⦄ ⦃inhβ : Inhabited β⦄ {P : PFunctor {ℓ, κ}}
-        ⦃dP : DecidableEq P.A.carrier⦄ (x : Obj P α) (f : α → β) (i : Idx P) (h : i.fst ≡ x.fst)
-        → Obj.iget {P = P} (map P f x) i ≡ f (Obj.iget {P = P} x i)
-    unfolding Obj.iget map
-    iget-map {P} x f i h =
-        let instance code₁ = P.A.coded in rw (dite-eq_left (enc h), dite-eq_left (enc h)) refl
-
-  -- Composition for polynomial functors
-  abbrev pub comp {ℓ κ μ ν} :
-      (P₂ : PFunctor {ℓ, κ}) (P₁ : PFunctor {μ, ν}) → PFunctor {μ ⊔ ℓ ⊔ κ, ν ⊔ κ}
-  comp P₂ P₁ = record {
-    A =
-        ⟨◌⟩ (Sigma λ a₂. (P₂.B a₂).carrier → P₁.A.carrier)
-          ⦃c = Sigma.coded ⦃cα = P₂.A.coded⦄
-            ⦃cβ = λ a₂. Π_coded ⦃a = (P₂.B a₂).coded⦄ ⦃b = λ _. P₁.A.coded⦄⦄⦄;
-    B = λ a₂a₁.
-        ⟨◌⟩ (Sigma λ u. (P₁.B (a₂a₁.snd u)).carrier)
-          ⦃c = Sigma.coded ⦃cα = (P₂.B a₂a₁.fst).coded⦄ ⦃cβ = λ u. (P₁.B (a₂a₁.snd u)).coded⦄⦄;
+  pub mod Obj where
+  pub mod Obj where
+  pub mod Obj where
+  pub mod W where
+  unfoldable pub map {ℓ κ μ ν} :
+  unfolding map
+  W P = WType λ (a : P.A.carrier). (P.B a).carrier
   }
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} (P₂ : PFunctor {ℓ₁, ℓ₂}) (P₁ : PFunctor {ℓ₃, ℓ₄}) {α : Type ℓ₅} where
-    -- Constructor for composition
-    unfoldable pub comp-mk : (x : Obj P₂ (Obj P₁ α)) → Obj (comp P₂ P₁) α
-    comp-mk x =
-        Obj.mk {P = comp P₂ P₁} (Sigma.mk x.fst (Obj.fst {P = P₁} ∘ x.snd))
-          λ a₂a₁. (x.snd a₂a₁.fst).snd a₂a₁.snd
-
-    -- Destructor for composition
-    unfoldable pub comp-get : (x : Obj (comp P₂ P₁) α) → Obj P₂ (Obj P₁ α)
-    comp-get x =
-        Obj.mk {P = P₂} x.fst.fst λ a₂. Obj.mk {P = P₁} (x.fst.snd a₂) λ a₁. x.snd (Sigma.mk a₂ a₁)
-
-  mod _ {ℓ κ μ} {α : Type μ} ⦃cα : Coded α⦄ where
-    pub Liftp-iff : {P : PFunctor {ℓ, κ}} (p : α → Ω) (x : Obj P α)
-        → Lean.Functor.Liftp ⦃funF = Obj.functor P⦄ p x
-          ↔ ∃₂ λ (a : P.A.carrier) (f : (P.B a).carrier → α).
-            x ≡ Obj.mk {P = P} a f × ((i : (P.B a).carrier) → El (p (f i)))
-    unfolding map
-    Liftp-iff {P} p x =
-        (λ l.
-            obtain
-              (Lean.Functor.Liftp.unfold ⦃cF = λ a. Obj.coded {P = P} ⦃cα = a.coded⦄⦄
-                ⦃funF = Obj.functor P⦄ l)
-              λ y e. witness₂ y.fst (λ i. (y.snd i).0) (sym e, λ i. (y.snd i).1),
-          λ e. obtain₂ e λ a f (h, hp).
-            Lean.Functor.Liftp.fold ⦃cF = λ a. Obj.coded {P = P} ⦃cα = a.coded⦄⦄
-              ⦃funF = Obj.functor P⦄ (∣ (Obj.mk {P = P} a λ i. (f i, hp i), sym h) ∣₁))
-
-    pub Liftp-iff' : {P : PFunctor {ℓ, κ}} (p : α → Ω) (a : P.A.carrier) (f : (P.B a).carrier → α)
-        → Lean.Functor.Liftp ⦃funF = Obj.functor P⦄ p (Obj.mk {P = P} a f)
-          ↔ ((i : (P.B a).carrier) → El (p (f i)))
-    Liftp-iff' {P} p a f =
-        (λ h.
-            obtain₂ ((Liftp-iff p _).0 h)
-              λ a' f' hp. subst (λ z. (i : (P.B z.fst).carrier) → El (p (z.snd i))) (sym hp.0) hp.1,
-          λ h. (Liftp-iff p _).1 (∣ (a, ∣ (f, (refl, h)) ∣₁) ∣₁))
-
-    pub Liftr-iff : {P : PFunctor {ℓ, κ}} (r : α → α → Ω) (x y : Obj P α)
-        → Lean.Functor.Liftr ⦃funF = Obj.functor P⦄ r x y
-          ↔ ∃₃ λ (a : P.A.carrier) (f₀ f₁ : (P.B a).carrier → α).
-            x ≡ Obj.mk {P = P} a f₀
-            × (y ≡ Obj.mk {P = P} a f₁ × ((i : (P.B a).carrier) → El (r (f₀ i) (f₁ i))))
-    unfolding map
-    Liftr-iff {P} r x y =
-        (λ l.
-            obtain
-              (Lean.Functor.Liftr.unfold ⦃cF = λ a. Obj.coded {P = P} ⦃cα = a.coded⦄⦄
-                ⦃funF = Obj.functor P⦄ l)
-              λ z e.
-                witness₃ z.fst (λ i. (z.snd i).0.0) (λ i. (z.snd i).0.1)
-                  (sym e.0, (sym e.1, λ i. (z.snd i).1)),
-          λ e. obtain₃ e λ a f₀ f₁ (h₀, (h₁, h)).
-            Lean.Functor.Liftr.fold ⦃cF = λ a. Obj.coded {P = P} ⦃cα = a.coded⦄⦄
-              ⦃funF = Obj.functor P⦄
-              (∣ (Obj.mk {P = P} a λ i. ((f₀ i, f₁ i), h i), (sym h₀, sym h₁)) ∣₁))
-
-    pub supp-eq : {P : PFunctor {ℓ, κ}} (a : P.A.carrier) (f : (P.B a).carrier → α)
-        → Lean.Functor.supp ⦃funF = Obj.functor P⦄ (Obj.mk {P = P} a f) ≡ f '' Set.univ
-    unfolding Lean.Functor.supp Set ◌∈ᵖ◌
-    supp-eq {P} a f =
-        let instance ca = (P.B a).coded in
-        rw Set.image-univ (
-          Set.ext λ x.
-            (λ h. Set.mem-range.1 (dec (
-                  h
-                  ⬝ (λ x. ∃ᵖ λ (y : (P.B a).carrier). f y ≡ᵖ x)
-                  ⬝ (Liftp-iff' _ a f).1 λ i. in_ex i in_refl)),
-              λ h.
-                obtain (Set.mem-range.0 h)
-                  λ y e. in_all₂ λ p l. rw (← e) ((Liftp-iff' p a f).0 l y)))
-
+--
+--
+--
+-- # Polynomial Functors
+-- (For the M-type construction, see `mathlib.Data.PFunctor.Univariate.M`.)
+-- `α`.
+-- A polynomial functor `P` is given by a type `A` and a family `B` of types over `A`. `P` maps
+-- An element of `PFunctor.Obj P α` is a pair `(a, f)`, where `a` is an element of a type A and f :
+-- any type `α` to a new type `P α`, which is defined as the sigma type `Sigma λ x. P.B x → α`.
+-- Authors: Jeremy Avigad
+-- B a → α. Think of `a` as the shape of the object and `f` as an index to the relevant elements of
+-- Copyright (c) 2018 Jeremy Avigad. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file defines polynomial functors and the W-type construction as a polynomial functor.
+-- ── rulesets
+from mathlib.Base.Steps use in_all₂
+from mathlib.Core.Control.Lawful.Basic use LawfulFunctor
+from mathlib.Data.W.Basic use WType, WType-coded
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+mod Lean where
+mod Set where
 pub from PFunctor use coded as PFunctor-coded, inhabited as PFunctor-inhabited
 pub from PFunctor.Obj use lawful_functor as PFunctor-Obj-lawful_functor
-
--- ── rulesets
+pub mod PFunctor where
+pub record PFunctor {ℓ κ} : Type ((ℓ + 1) ⊔ (κ + 1)) where
 pub ruleset simps = (PFunctor.id-map, PFunctor.map-map, PFunctor.W.mk-dest, PFunctor.W.dest-mk,
-    PFunctor.map-eq, PFunctor.fst-map, PFunctor.iget-map)
-
 pub ruleset unmarked = (PFunctor.Obj.functor, PFunctor.Idx.inhabited, PFunctor.Obj.inhabited)
+use mathlib.Core.Control.Lawful.Basic.LawfulFunctor
+use mathlib.Core.Core.Sigma
+use mathlib.Data.W.Basic.WType

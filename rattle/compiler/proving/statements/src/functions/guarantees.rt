@@ -1,10 +1,520 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        .apply(self.terms.members(&witness)?)
+                        .apply(Term::Local(this_call)),
+                    "effects_with"
+                    "EndsWith"
+                    &mut self.terms,
+                    .into_lets(names.into_lets(all_of(self.written, keyword)?)),
+                    claim
+                    claim = claim.apply(self.terms.effects_of_own_bounds(witness)?);
+                    claim = Term::lambda("_", claim);
+                    if is_ending { "Trivial" } else { "no_effects" },
+                    keyword,
+                    None => self.default_guarantee(self.summary, keyword == "total_if", this_call)?,
+                    self.header,
+                    self.header,
+                    self.written,
+                    Some(claim) => claim,
+                    this_call,
+                &format!("{}-{keyword}", self.written.item.name()),
+                &part,
+                )
+                );
+                )? {
+                .apply(bounds)
+                .apply(condition),
+                .apply(logic("refl"))
+                .apply(own);
+                .apply(self.guarantee_of_bounds(keyword == "total_if", this_call)?)
+                .apply(self.type_of_limit()?)
+                .apply(super::allowances::allowance_term(self.summary))
+                .apply(text)
+                .by_contents("defaults", this_call)?
+                .define(stated, self.library, "allows", binders, ty, given);
+                .define(stated, self.library, lemma, binders, ty, body);
+                .into_pis(logic("Effects")),
+                .unwrap_or(logic("limit_keeps_defaults")),
+                binders,
+                binders,
+                binders.len(),
+                body,
+                body,
+                claim = self.panicking_if(claim, binders.len())?;
+                constantly(
+                each.push(
+                for _ in 0..crate::callable::parameter_count(self.header) {
+                format!("{keyword}-as-written")
+                format!("{keyword}{}", crate::BY_DEFAULT),
+                if crate::is_counted(self.written.summaries, self.header) => {
+                if keyword != "total_if" {
+                if self.is_hidden_method() || self.has_traits_spec()? || method.is_supplied() =>
+                keyword == "total_if",
+                keyword,
+                keyword,
+                keyword,
+                let (member, claims) = self.terms.member_and_claims(witness, keyword)?;
+                let claim = self.terms.cite_trait(&witness, &name)?;
+                let head = if keyword == "total_if" {
+                let is_ending = keyword == "total_if";
+                let mut claim = logic(head).apply(member).apply(this_call).apply(claims);
+                let name = summary_name(part, &self.terms.unassumed_of(&witness));
+                let this_call = Term::Variable(base::Name::new("this-call"));
+                match closures::guarantee(
+                own = own.apply(Term::Local(variable));
+                return Ok(());
+                self.at_own_bounds(claim, &witness, keyword)?,
+                self.at_own_bounds(lemma, &witness, keyword)?,
+                self.header,
+                self.inherit(*method, &witness, keyword)?,
+                self.library,
+                self.library,
+                self.members_in_scope()?
+                self.summary,
+                self.terms.members(&witness)?,
+                sort = logic("Effects");
+                stated,
+                stated,
+                String::from(keyword)
+                Term::lambda("this-call", claim)
+                values.into_pis(sort),
+                values.into_pis(Term::UniverseAboveLevel(0)),
+                values.lambdas(claim),
+                }
+                }
+                } else {
+                },
+                };
+            "allows",
+            "defaults",
+            &format!("{keyword}-as-written"),
+            &mut self.terms,
+            ("AllOf", "AlwaysEnds")
+            ("AnyOf", "MayPanic")
+            ("does_with_own", "DoesWithOwn", "allows"),
+            ("ends_with_own", "EndsWithOwn", "total_if"),
+            ("panics_with_own", "PanicsWithOwn", "allows"),
+            ),
+            ),
+            ),
+            ),
+            );
+            );
+            );
+            );
+            )?,
+            )?;
+            .apply(member)
+            .apply(Term::lambda("this-call", claims));
+            .define(stated, self.library, "allows", binders, ty, body);
+            .define(stated, self.library, "allows", binders, ty, body);
+            .define(stated, self.library, "limit", Named::new(), ty, limit);
+            .define(stated, self.library, "panics_only_if", binders, ty, body);
+            .define(stated, self.library, &part, binders, ty, body);
+            _ => return Ok(None),
+            binders,
+            binders,
+            binders.len(),
+            body,
+            body,
+            for variable in 0..binders.len().saturating_add(values.len()) {
+            if !self.terms.is_marker(&witness)? {
+            if has_both {
+            if keyword == "allows" {
+            law = law
+            let (binders, values) = self.guarantee_binders()?;
+            let (binders, values) = self.guarantee_binders()?;
+            let (part, body) = (
+            let (ty, body) = (
+            let binders = self.terms.bind(Selection::Plain, 0)?;
+            let cited = self.at_own_variables(&format!("bounds-{keyword}"), &binders, &values);
+            let condition = self.at_own_variables("panics_only_if", &binders, &values);
+            let condition = self.guarantee_of_bounds(false, this_call)?;
+            let mut claim = self.default_guarantee(
+            let mut own = self.library.cite(written.item, &part);
+            let mut sort = Term::UniverseAboveLevel(0);
+            let part = if is_raised(written.summaries, self.header, keyword)? {
+            let ty = values.into_pis(logic("Effects"));
+            logic("any_effects")
+            logic("keeping_to")
+            logic("limit_in")
+            names.push(bounds_word(keyword), cited);
+            None => self
+            None => values.lambdas(
+            None if beside::says(self.summary, &format!("{keyword}-by-spec")) => self.part_of_spec(
+            None if is_written => values.lambdas(
+            None if let Some(claim) = by_contents => values.lambdas(claim),
+            return Ok(());
+            return Ok(());
+            return Ok(());
+            return Ok(());
+            return Ok(logic("panics_only_if").apply(condition));
+            return Ok(logic(if is_termination { "Never" } else { "Trivial" }));
+            return Ok(Some(self.narrowed_limit()?));
+            return Ok(Some(self.part_of_spec("allows")?));
+            return Ok(stated);
+            return self.define_limit_by_panics(stated);
+            return self.define_panics_by_limit(stated);
+            return self.ghost_parameters(variable);
+            return self.guarantee_of_trait("allows");
+            Role::ImplMethod(method, witness)
+            Role::TraitMethod(..) if is_generic_method(self.header) => no_guarantee(
+            Role::TraitMethod(..) if self.header.is_supplied() => {
+            Role::TraitMethod(_, witness)
+            Role::TraitMethod(_, witness) => Term::project(
+            self.define_guarantee(stated, "panics_only_if")?;
+            self.define_limit_of_main(stated, text)
+            self.define_of_bounds(stated, keyword)?;
+            self.define_written_limit(stated, text)?;
+            self.header,
+            self.library,
+            self.library,
+            self.panicking_if(condition, this_call)?
+            self.panicking_if(condition, this_call)?
+            self.panicking_if(logic("Trivial"), this_call)?
+            self.value_binders(Named::new(), false)?
+            self.written
+            self.written
+            self.written.define(
+            Some(given) => given,
+            Some(proof) => names.into_lets(written.snippet(proof)),
+            stated,
+            stated,
+            summary.is_marked_total
+            summary.never_panics
+            term = term.apply(Term::Local(variable));
+            text = Term::lambda(name, text);
+            values.into_pis(law),
+            values.into_pis(Term::UniverseOfBody),
+            written,
+            written.define(
+            || beside::says(summary, beside::PANICS)
+            || crate::allowance_of(summary).restricts()
+            || is_raised(self.written.summaries, self.header, "panics_only_if")?
+            }
+            }
+            }
+            }
+            }
+            }
+            } else {
+            };
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        )
+        )
+        );
+        );
+        )?
+        .ok_or(Error::MisplacedSpec)?;
+        ] {
+        definition: &str,
+        for (lemma, claim, keyword) in [
+        for keyword in ["total_if", "panics_only_if", "allows"] {
+        for keyword in ["total_if", "panics_only_if"] {
+        for name in ["this-clauses", "limited_to", "_", "_", "_"] {
+        for variable in 0..binders.len().saturating_add(values.len()) {
+        for witness in self.terms.callable_bounds() {
+        if !(if is_termination {
+        if !crate::allowance_of(self.summary).restricts() {
+        if !is_raised(written.summaries, self.header, keyword)? {
+        if !summary.keeps_defaults {
+        if crate::unassumed_methods(self.header, self.summary).is_empty() {
+        if guarantees_see_ghosts(self.written.summaries, self.header)? {
+        if has_both {
+        if keyword == "total_if" {
+        if let Some(given) = self.given_limit()? {
+        if let Some(text) = limit_of(self.written.syntax) {
+        if limit_of(written.syntax).is_some() {
+        if names_bounds {
+        if names_bounds {
+        if summary.has_limit && spec_beside(written.syntax).is_some() {
+        if summary.never_panics
+        if written.closure.is_none() || !summary.has_limit {
+        is_termination: bool,
+        is_termination: bool,
+        keyword: &str,
+        keyword: &str,
+        let (binders, values) = self.guarantee_binders()?;
+        let (binders, values) = self.guarantee_binders()?;
+        let (binders, values) = self.guarantee_binders()?;
+        let (binders, values) = self.guarantee_binders()?;
+        let (binders, values) = self.guarantee_binders()?;
+        let (binders, values) = self.guarantee_binders()?;
+        let (first, _) = self.ghosts_of_guarantees(binders.len())?;
+        let (first, _) = self.ghosts_of_guarantees(binders.len())?;
+        let (first, _) = self.ghosts_of_guarantees(binders.len())?;
+        let (first, _) = self.ghosts_of_guarantees(binders.len())?;
+        let (first, mut names) = self.ghosts_of_guarantees(binders.len())?;
+        let (first, names) = self.ghosts_of_guarantees(binders.len())?;
+        let (ghosts, names) = self.ghosts_of_guarantees(binders.len())?;
+        let (join, part) = if is_termination {
+        let (member, claims) = self.terms.member_and_claims(witness, keyword)?;
+        let (written, summary) = (self.written, self.summary);
+        let (written, summary) = (self.written, self.summary);
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let binders = self.terms.bind(Selection::Plain, 0)?;
+        let body = ghosts.lambdas(self.members_in_scope()?.into_lets(names.into_lets(limit)));
+        let body = match self.guarantee_of_trait(keyword)? {
+        let body = values.lambdas(limit.apply(logic("panic")));
+        let body = values.lambdas(logic("any_effects"));
+        let body = values.lambdas(proof);
+        let body = values.lambdas(self.guarantee_of_bounds(keyword == "total_if", this_call)?);
+        let body = values.lambdas(self.panicking_if(condition, this_call)?);
+        let bounds = logic("any_among").apply(self.of_each_bound("MayDo", this_call)?);
+        let by_contents = self.by_contents(keyword, this_call)?;
+        let condition = self.at_own_variables("panics_only_if", &binders, &values);
+        let does = self.terms.effects_of_own_bounds(witness)?;
+        let has_both = self.limits_panics_apart();
+        let is_written = !plain_clauses(self.written.syntax, keyword).is_empty();
+        let limit = closures::guarantee(
+        let limit = if is_main(self.written.item.get()) {
+        let limit = logic("limit_of_main").apply(text).apply(logic("refl"));
+        let limit = self.at_own_variables("allows", &binders, &values);
+        let mut each = Vec::new();
+        let mut law = logic("KeepsDefaults");
+        let mut term = self.library.cite(self.written.item, part);
+        let mut text = self.written.snippet(text);
+        let names_bounds = self.summary.names_bounds(keyword);
+        let others = if self.limits_panics_apart() {
+        let own = self.at_own_variables("allows-as-written", &binders, &values);
+        let own = self.library.cite(self.written.item, "limit");
+        let part = format!("bounds-{keyword}");
+        let proof = match named_clause(written.syntax, "spec", "defaults") {
+        let Role::TraitMethod(_, witness) = self.role.clone() else {
+        let stated = logic(definition)
+        let summary = self.summary;
+        let summary = self.summary;
+        let this_call = binders.len().saturating_add(first.len());
+        let this_call = binders.len().saturating_add(first.len());
+        let this_call = binders.len().saturating_add(first.len());
+        let this_call = binders.len().saturating_add(first.len());
+        let this_call = binders.len().saturating_add(first.len());
+        let ty = ghosts.into_pis(self.type_of_limit()?);
+        let ty = logic("SmallEffects");
+        let ty = values.into_pis(logic("Effects"));
+        let ty = values.into_pis(logic("Effects"));
+        let ty = values.into_pis(Term::UniverseAboveLevel(0));
+        let ty = values.into_pis(Term::UniverseAboveLevel(0));
+        let values = self.value_binders(first, false)?;
+        let values = self.value_binders(first, false)?;
+        let values = self.value_binders(first, false)?;
+        let written = self.written.syntax;
+        let written = self.written;
+        limit_of(written).is_some() && !plain_clauses(written, "panics_only_if").is_empty()
+        Ok(
+        Ok(
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok((binders, self.value_binders(first, false)?))
+        Ok((Named::new(), Named::new()))
+        Ok(list(each))
+        Ok(logic(join).apply(self.of_each_bound(part, this_call)?))
+        Ok(Some(match &self.role.clone() {
+        Ok(Some(values.lambdas(limit)))
+        Ok(stated.apply(Term::lambda("this-call", does)))
+        Ok(values.lambdas(logic("in_both").apply(own).apply(others)))
+        panics_only_if { AnttMayPanic }
+        panics_only_if { AnttMayPanic }
+        panics_only_if { AnttMayPanic }
+        self.define_guarantee(stated, "panics_only_if")?;
+        self.define_raised(stated, keyword, binders, values);
+        self.guarantee_of_bounds(is_termination, this_call)
+        self.written
+        self.written
+        self.written
+        self.written
+        self.written
+        self.written.define(stated, self.library, "allows-as-written", binders, ty, body);
+        stated: &mut Stated,
+        stated: &mut Stated,
+        summary: &Summary,
+        term
+        Term::lambda("_", logic("raised_effects").apply(own))
+        text: syntax::Term<'_>,
+        this_call: usize,
+        this_call: usize,
+        variable: usize,
+        witness: &crate::Value<'a>,
+        written.define(
+        written.define(
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else if crate::allowance_of(summary).restricts() {
+        } else if summary.never_panics {
+        } else {
+        } else {
+        } else {
+        } else {
+        }) {
+        }))
+        };
+        };
+        };
+        };
+        };
+        };
+    ) -> Result<(), Error>
+    ) -> Result<(), Error> {
+    ) -> Result<(Named, Named), Error> {
+    ) -> Result<Term, Error> {
+    ) -> Result<Term, Error> {
+    ) -> Result<Term, Error> {
+    /// `f-allows` and `f-panics_only_if`, which take what `f-total_if` does. A plain clause or a mark limits
+    /// `f-bounds-total_if` or `f-bounds-panics_only_if`, which is what a mark would give that guarantee.
+    /// `f-total_if T .. this-call x ..`. Each impl gives its own for a trait's method.
+    /// `spec defaults { proof }` shows that the written guarantees give all that `#[total]` would, so that
+    /// a caller who needs no more has nothing to prove. `f-defaults` takes what `f-total_if` does. A limit
+    /// A member, or whatever else the trait decides.
+    /// A total function keeps what its bounds' methods keep at all their arguments. Any other may run
+    /// alone needs no proof.
+    /// antt checks that the spec is `λ run. limited_to allows this-clauses run` at this `allows`.
+    /// bounds'.
+    /// closure is the path of.
+    /// Defines `main-limit`, which is in `Type 0` as a program's claim is, and returns it as a function's limit.
+    /// For a default body with a mark or an allowance. Its method's own guarantees are each impl's.
+    /// forever or panic.
+    /// It does only what its written limit allows, and so does its `panics_only_if` or its crate's mark.
+    /// It panics only on this condition. With an allowance, it otherwise does only that and what its bounds do.
+    /// only panics.
+    /// The limit that its trait gives it, a spec beside its clauses, its closure's spec, or the function that its
+    /// Those of the slots, and then of any ghosts and the values.
+    /// Three lemmas, which split a markable method's guarantees into its member's and its own
+    /// Whether it has a `panics_only_if` beside its limit.
+    fn at_own_bounds(
+    fn define_limit_of_main(&self, stated: &mut Stated, text: Term) -> Term {
+    fn define_of_bounds(&mut self, stated: &mut Stated, keyword: &str) -> Result<(), Error> {
+    fn define_written_limit(
+    fn given_limit(&mut self) -> Result<Option<Term>, Error>
+    fn guarantee_binders(&mut self) -> Result<(Named, Named), Error> {
+    fn guarantee_of_trait(&mut self, keyword: &str) -> Result<Option<Term>, Error> {
+    fn limits_panics_apart(&self) -> bool {
+    fn narrowed_limit(&mut self) -> Result<Term, Error> {
+    fn of_each_bound(&mut self, part: &str, this_call: usize) -> Result<Term, Error> {
+    fn panicking_if(&mut self, condition: Term, this_call: usize) -> Result<Term, Error> {
+    pub(super) fn at_own_variables(&self, part: &str, binders: &Named, values: &Named) -> Term {
+    pub(super) fn default_guarantee(
+    pub(super) fn define_by_bounds(&mut self, stated: &mut Stated) -> Result<(), Error> {
+    pub(super) fn define_defaults(&mut self, stated: &mut Stated) -> Result<(), Error> {
+    pub(super) fn define_guarantee(
+    pub(super) fn define_guarantees_of_body(&mut self, stated: &mut Stated) -> Result<(), Error> {
+    pub(super) fn define_limit(&mut self, stated: &mut Stated) -> Result<(), Error>
+    pub(super) fn define_limit_by_panics(&mut self, stated: &mut Stated) -> Result<(), Error> {
+    pub(super) fn define_panics_by_limit(&mut self, stated: &mut Stated) -> Result<(), Error> {
+    pub(super) fn ghosts_of_guarantees(
+    pub(super) fn guarantee_of_bounds(
+    pub(super) fn type_of_limit(&mut self) -> Result<Term, Error> {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! When a function ends, and what it may do.
-
 ghost { from Rattle.antt.specs.Panics use AnttMayPanic };
-
+impl<'w, 'a> Function<'w, 'a> {
+use antt::Term;
 use crate::callable::{constantly, guarantees_see_ghosts, is_raised, no_guarantee};
 use crate::clauses::{all_of, limit_of, named_clause, plain_clauses, spec_beside};
 use crate::entry::is_main;
@@ -16,514 +526,4 @@ use crate::terms::Selection;
 use crate::traits::generic_methods::is_generic_method;
 use crate::traits::summary_name;
 use crate::{Error, Summary, closures};
-use antt::Term;
-
-impl<'w, 'a> Function<'w, 'a> {
-    /// `f-total_if T .. this-call x ..`. Each impl gives its own for a trait's method.
-    pub(super) fn define_guarantee(
-        &mut self,
-        stated: &mut Stated,
-        keyword: &str,
-    ) -> Result<(), Error>
-        panics_only_if { AnttMayPanic }
-    {
-        let names_bounds = self.summary.names_bounds(keyword);
-        if names_bounds {
-            self.define_of_bounds(stated, keyword)?;
-        }
-
-        let binders = self.terms.bind(Selection::Plain, 0)?;
-        let (first, mut names) = self.ghosts_of_guarantees(binders.len())?;
-
-        let this_call = binders.len().saturating_add(first.len());
-        let values = self.value_binders(first, false)?;
-        if names_bounds {
-            let cited = self.at_own_variables(&format!("bounds-{keyword}"), &binders, &values);
-            names.push(bounds_word(keyword), cited);
-        }
-        let is_written = !plain_clauses(self.written.syntax, keyword).is_empty();
-        let by_contents = self.by_contents(keyword, this_call)?;
-
-        let body = match self.guarantee_of_trait(keyword)? {
-            Some(given) => given,
-            None if is_written => values.lambdas(
-                self.members_in_scope()?
-                    .into_lets(names.into_lets(all_of(self.written, keyword)?)),
-            ),
-            None if beside::says(self.summary, &format!("{keyword}-by-spec")) => self.part_of_spec(
-                keyword,
-            )?,
-            None if let Some(claim) = by_contents => values.lambdas(claim),
-            None => values.lambdas(
-                match closures::guarantee(
-                    self.written,
-                    &mut self.terms,
-                    self.header,
-                    keyword,
-                    this_call,
-                )? {
-                    Some(claim) => claim,
-                    None => self.default_guarantee(self.summary, keyword == "total_if", this_call)?,
-                },
-            ),
-        };
-
-        let written = self.written;
-        if !is_raised(written.summaries, self.header, keyword)? {
-            written.define(
-                stated,
-                self.library,
-                keyword,
-                binders,
-                values.into_pis(Term::UniverseAboveLevel(0)),
-                body,
-            );
-            return Ok(());
-        }
-
-        written.define(
-            stated,
-            self.library,
-            &format!("{keyword}-as-written"),
-            binders,
-            values.into_pis(Term::UniverseOfBody),
-            body,
-        );
-        let (binders, values) = self.guarantee_binders()?;
-        self.define_raised(stated, keyword, binders, values);
-        Ok(())
-    }
-
-    /// `f-bounds-total_if` or `f-bounds-panics_only_if`, which is what a mark would give that guarantee.
-    fn define_of_bounds(&mut self, stated: &mut Stated, keyword: &str) -> Result<(), Error> {
-        let (binders, values) = self.guarantee_binders()?;
-        let (first, _) = self.ghosts_of_guarantees(binders.len())?;
-        let this_call = binders.len().saturating_add(first.len());
-
-        let body = values.lambdas(self.guarantee_of_bounds(keyword == "total_if", this_call)?);
-        let ty = values.into_pis(Term::UniverseAboveLevel(0));
-        let part = format!("bounds-{keyword}");
-        self.written
-            .define(stated, self.library, &part, binders, ty, body);
-        Ok(())
-    }
-
-    /// Three lemmas, which split a markable method's guarantees into its member's and its own
-    /// bounds'.
-    pub(super) fn define_by_bounds(&mut self, stated: &mut Stated) -> Result<(), Error> {
-        let Role::TraitMethod(_, witness) = self.role.clone() else {
-            return Ok(());
-        };
-        for (lemma, claim, keyword) in [
-            ("ends_with_own", "EndsWithOwn", "total_if"),
-            ("panics_with_own", "PanicsWithOwn", "allows"),
-            ("does_with_own", "DoesWithOwn", "allows"),
-        ] {
-            let (ty, body) = (
-                self.at_own_bounds(claim, &witness, keyword)?,
-                self.at_own_bounds(lemma, &witness, keyword)?,
-            );
-            let binders = self.terms.bind(Selection::Plain, 0)?;
-            self.written
-                .define(stated, self.library, lemma, binders, ty, body);
-        }
-        Ok(())
-    }
-
-    fn at_own_bounds(
-        &mut self,
-        definition: &str,
-        witness: &crate::Value<'a>,
-        keyword: &str,
-    ) -> Result<Term, Error> {
-        let (member, claims) = self.terms.member_and_claims(witness, keyword)?;
-        let stated = logic(definition)
-            .apply(member)
-            .apply(Term::lambda("this-call", claims));
-        if keyword == "total_if" {
-            return Ok(stated);
-        }
-        let does = self.terms.effects_of_own_bounds(witness)?;
-        Ok(stated.apply(Term::lambda("this-call", does)))
-    }
-
-    /// A member, or whatever else the trait decides.
-    fn guarantee_of_trait(&mut self, keyword: &str) -> Result<Option<Term>, Error> {
-        Ok(Some(match &self.role.clone() {
-            Role::TraitMethod(_, witness)
-                if crate::is_counted(self.written.summaries, self.header) => {
-                let head = if keyword == "total_if" {
-                    "EndsWith"
-                } else {
-                    "effects_with"
-                };
-                let (member, claims) = self.terms.member_and_claims(witness, keyword)?;
-                let this_call = Term::Variable(base::Name::new("this-call"));
-                let mut claim = logic(head).apply(member).apply(this_call).apply(claims);
-                if keyword != "total_if" {
-                    claim = claim.apply(self.terms.effects_of_own_bounds(witness)?);
-                }
-                for _ in 0..crate::callable::parameter_count(self.header) {
-                    claim = Term::lambda("_", claim);
-                }
-                Term::lambda("this-call", claim)
-            }
-            Role::TraitMethod(..) if self.header.is_supplied() => {
-                let is_ending = keyword == "total_if";
-                constantly(
-                    self.header,
-                    if is_ending { "Trivial" } else { "no_effects" },
-                )
-            }
-            Role::TraitMethod(..) if is_generic_method(self.header) => no_guarantee(
-                self.header,
-                keyword,
-            ),
-            Role::TraitMethod(_, witness) => Term::project(
-                self.terms.members(&witness)?,
-                &format!("{}-{keyword}", self.written.item.name()),
-            ),
-            Role::ImplMethod(method, witness)
-                if self.is_hidden_method() || self.has_traits_spec()? || method.is_supplied() =>
-                self.inherit(*method, &witness, keyword)?,
-            _ => return Ok(None),
-        }))
-    }
-
-    /// `f-allows` and `f-panics_only_if`, which take what `f-total_if` does. A plain clause or a mark limits
-    /// only panics.
-    pub(super) fn define_limit(&mut self, stated: &mut Stated) -> Result<(), Error>
-        panics_only_if { AnttMayPanic }
-    {
-        if let Some(text) = limit_of(self.written.syntax) {
-            self.define_written_limit(stated, text)?;
-        }
-        let has_both = self.limits_panics_apart();
-        if has_both {
-            self.define_guarantee(stated, "panics_only_if")?;
-        }
-        if let Some(given) = self.given_limit()? {
-            let (binders, values) = self.guarantee_binders()?;
-            let ty = values.into_pis(logic("Effects"));
-            self.written
-                .define(stated, self.library, "allows", binders, ty, given);
-            if has_both {
-                return Ok(());
-            }
-            return self.define_panics_by_limit(stated);
-        }
-
-        self.define_guarantee(stated, "panics_only_if")?;
-        let summary = self.summary;
-        if summary.never_panics
-            || beside::says(summary, beside::PANICS)
-            || crate::allowance_of(summary).restricts()
-            || is_raised(self.written.summaries, self.header, "panics_only_if")?
-        {
-            return self.define_limit_by_panics(stated);
-        }
-
-        let (binders, values) = self.guarantee_binders()?;
-        let body = values.lambdas(logic("any_effects"));
-        let ty = values.into_pis(logic("Effects"));
-        self.written
-            .define(stated, self.library, "allows", binders, ty, body);
-        Ok(())
-    }
-
-    /// The limit that its trait gives it, a spec beside its clauses, its closure's spec, or the function that its
-    /// closure is the path of.
-    fn given_limit(&mut self) -> Result<Option<Term>, Error>
-        panics_only_if { AnttMayPanic }
-    {
-        let (written, summary) = (self.written, self.summary);
-        if limit_of(written.syntax).is_some() {
-            return Ok(Some(self.narrowed_limit()?));
-        }
-        if summary.has_limit && spec_beside(written.syntax).is_some() {
-            return Ok(Some(self.part_of_spec("allows")?));
-        }
-        if written.closure.is_none() || !summary.has_limit {
-            return self.guarantee_of_trait("allows");
-        }
-
-        let (binders, values) = self.guarantee_binders()?;
-        let limit = closures::guarantee(
-            written,
-            &mut self.terms,
-            self.header,
-            "allows",
-            binders.len(),
-        )?
-        .ok_or(Error::MisplacedSpec)?;
-        Ok(Some(values.lambdas(limit)))
-    }
-
-    /// antt checks that the spec is `λ run. limited_to allows this-clauses run` at this `allows`.
-    fn define_written_limit(
-        &mut self,
-        stated: &mut Stated,
-        text: syntax::Term<'_>,
-    ) -> Result<(), Error> {
-        let binders = self.terms.bind(Selection::Plain, 0)?;
-        let (ghosts, names) = self.ghosts_of_guarantees(binders.len())?;
-
-        let mut text = self.written.snippet(text);
-        for name in ["this-clauses", "limited_to", "_", "_", "_"] {
-            text = Term::lambda(name, text);
-        }
-        let limit = if is_main(self.written.item.get()) {
-            self.define_limit_of_main(stated, text)
-        } else {
-            logic("limit_in")
-                .apply(self.type_of_limit()?)
-                .apply(text)
-                .apply(logic("refl"))
-        };
-        let body = ghosts.lambdas(self.members_in_scope()?.into_lets(names.into_lets(limit)));
-
-        let ty = ghosts.into_pis(self.type_of_limit()?);
-        self.written.define(stated, self.library, "allows-as-written", binders, ty, body);
-        Ok(())
-    }
-
-    /// Defines `main-limit`, which is in `Type 0` as a program's claim is, and returns it as a function's limit.
-    fn define_limit_of_main(&self, stated: &mut Stated, text: Term) -> Term {
-        let limit = logic("limit_of_main").apply(text).apply(logic("refl"));
-        let ty = logic("SmallEffects");
-        self.written
-            .define(stated, self.library, "limit", Named::new(), ty, limit);
-
-        let own = self.library.cite(self.written.item, "limit");
-        Term::lambda("_", logic("raised_effects").apply(own))
-    }
-
-    /// Whether it has a `panics_only_if` beside its limit.
-    fn limits_panics_apart(&self) -> bool {
-        let written = self.written.syntax;
-        limit_of(written).is_some() && !plain_clauses(written, "panics_only_if").is_empty()
-    }
-
-    /// It does only what its written limit allows, and so does its `panics_only_if` or its crate's mark.
-    fn narrowed_limit(&mut self) -> Result<Term, Error> {
-        let binders = self.terms.bind(Selection::Plain, 0)?;
-        let (first, _) = self.ghosts_of_guarantees(binders.len())?;
-        let this_call = binders.len().saturating_add(first.len());
-        let values = self.value_binders(first, false)?;
-
-        let summary = self.summary;
-        let others = if self.limits_panics_apart() {
-            let condition = self.at_own_variables("panics_only_if", &binders, &values);
-            self.panicking_if(condition, this_call)?
-        } else if summary.never_panics {
-            let condition = self.guarantee_of_bounds(false, this_call)?;
-            self.panicking_if(condition, this_call)?
-        } else if crate::allowance_of(summary).restricts() {
-            self.panicking_if(logic("Trivial"), this_call)?
-        } else {
-            logic("any_effects")
-        };
-        let own = self.at_own_variables("allows-as-written", &binders, &values);
-        Ok(values.lambdas(logic("in_both").apply(own).apply(others)))
-    }
-
-    /// It panics only on this condition. With an allowance, it otherwise does only that and what its bounds do.
-    fn panicking_if(&mut self, condition: Term, this_call: usize) -> Result<Term, Error> {
-        if !crate::allowance_of(self.summary).restricts() {
-            return Ok(logic("panics_only_if").apply(condition));
-        }
-        let bounds = logic("any_among").apply(self.of_each_bound("MayDo", this_call)?);
-        Ok(
-            logic("keeping_to")
-                .apply(super::allowances::allowance_term(self.summary))
-                .apply(bounds)
-                .apply(condition),
-        )
-    }
-
-    pub(super) fn type_of_limit(&mut self) -> Result<Term, Error> {
-        Ok(
-            self.value_binders(Named::new(), false)?
-                .into_pis(logic("Effects")),
-        )
-    }
-
-    pub(super) fn define_limit_by_panics(&mut self, stated: &mut Stated) -> Result<(), Error> {
-        let (binders, values) = self.guarantee_binders()?;
-        let condition = self.at_own_variables("panics_only_if", &binders, &values);
-
-        let (first, _) = self.ghosts_of_guarantees(binders.len())?;
-        let this_call = binders.len().saturating_add(first.len());
-        let body = values.lambdas(self.panicking_if(condition, this_call)?);
-        let ty = values.into_pis(logic("Effects"));
-        self.written
-            .define(stated, self.library, "allows", binders, ty, body);
-        Ok(())
-    }
-
-    pub(super) fn define_panics_by_limit(&mut self, stated: &mut Stated) -> Result<(), Error> {
-        let (binders, values) = self.guarantee_binders()?;
-        let limit = self.at_own_variables("allows", &binders, &values);
-
-        let body = values.lambdas(limit.apply(logic("panic")));
-        let ty = values.into_pis(Term::UniverseAboveLevel(0));
-        self.written
-            .define(stated, self.library, "panics_only_if", binders, ty, body);
-        Ok(())
-    }
-
-    /// Those of the slots, and then of any ghosts and the values.
-    fn guarantee_binders(&mut self) -> Result<(Named, Named), Error> {
-        let binders = self.terms.bind(Selection::Plain, 0)?;
-        let (first, _) = self.ghosts_of_guarantees(binders.len())?;
-        Ok((binders, self.value_binders(first, false)?))
-    }
-
-    pub(super) fn at_own_variables(&self, part: &str, binders: &Named, values: &Named) -> Term {
-        let mut term = self.library.cite(self.written.item, part);
-        for variable in 0..binders.len().saturating_add(values.len()) {
-            term = term.apply(Term::Local(variable));
-        }
-        term
-    }
-
-    /// For a default body with a mark or an allowance. Its method's own guarantees are each impl's.
-    pub(super) fn define_guarantees_of_body(&mut self, stated: &mut Stated) -> Result<(), Error> {
-        if crate::unassumed_methods(self.header, self.summary).is_empty() {
-            return Ok(());
-        }
-
-        for keyword in ["total_if", "panics_only_if", "allows"] {
-            let (binders, values) = self.guarantee_binders()?;
-            let mut claim = self.default_guarantee(
-                self.summary,
-                keyword == "total_if",
-                binders.len(),
-            )?;
-            let mut sort = Term::UniverseAboveLevel(0);
-            if keyword == "allows" {
-                claim = self.panicking_if(claim, binders.len())?;
-                sort = logic("Effects");
-            }
-
-            let (part, body) = (
-                format!("{keyword}{}", crate::BY_DEFAULT),
-                values.lambdas(claim),
-            );
-            self.written.define(
-                stated,
-                self.library,
-                &part,
-                binders,
-                values.into_pis(sort),
-                body,
-            );
-        }
-        Ok(())
-    }
-
-    /// `spec defaults { proof }` shows that the written guarantees give all that `#[total]` would, so that
-    /// a caller who needs no more has nothing to prove. `f-defaults` takes what `f-total_if` does. A limit
-    /// alone needs no proof.
-    pub(super) fn define_defaults(&mut self, stated: &mut Stated) -> Result<(), Error> {
-        let (written, summary) = (self.written, self.summary);
-        if !summary.keeps_defaults {
-            return Ok(());
-        }
-
-        let binders = self.terms.bind(Selection::Plain, 0)?;
-        let (first, names) = self.ghosts_of_guarantees(binders.len())?;
-        let this_call = binders.len().saturating_add(first.len());
-        let values = self.value_binders(first, false)?;
-
-        let mut law = logic("KeepsDefaults");
-        for keyword in ["total_if", "panics_only_if"] {
-            let part = if is_raised(written.summaries, self.header, keyword)? {
-                format!("{keyword}-as-written")
-            } else {
-                String::from(keyword)
-            };
-            let mut own = self.library.cite(written.item, &part);
-            for variable in 0..binders.len().saturating_add(values.len()) {
-                own = own.apply(Term::Local(variable));
-            }
-            law = law
-                .apply(self.guarantee_of_bounds(keyword == "total_if", this_call)?)
-                .apply(own);
-        }
-
-        let proof = match named_clause(written.syntax, "spec", "defaults") {
-            Some(proof) => names.into_lets(written.snippet(proof)),
-            None => self
-                .by_contents("defaults", this_call)?
-                .unwrap_or(logic("limit_keeps_defaults")),
-        };
-        let body = values.lambdas(proof);
-        written.define(
-            stated,
-            self.library,
-            "defaults",
-            binders,
-            values.into_pis(law),
-            body,
-        );
-        Ok(())
-    }
-
-    pub(super) fn ghosts_of_guarantees(
-        &mut self,
-        variable: usize,
-    ) -> Result<(Named, Named), Error> {
-        if guarantees_see_ghosts(self.written.summaries, self.header)? {
-            return self.ghost_parameters(variable);
-        }
-        Ok((Named::new(), Named::new()))
-    }
-
-    /// A total function keeps what its bounds' methods keep at all their arguments. Any other may run
-    /// forever or panic.
-    pub(super) fn default_guarantee(
-        &mut self,
-        summary: &Summary,
-        is_termination: bool,
-        this_call: usize,
-    ) -> Result<Term, Error> {
-        if !(if is_termination {
-            summary.is_marked_total
-        } else {
-            summary.never_panics
-        }) {
-            return Ok(logic(if is_termination { "Never" } else { "Trivial" }));
-        }
-        self.guarantee_of_bounds(is_termination, this_call)
-    }
-
-    pub(super) fn guarantee_of_bounds(
-        &mut self,
-        is_termination: bool,
-        this_call: usize,
-    ) -> Result<Term, Error> {
-        let (join, part) = if is_termination {
-            ("AllOf", "AlwaysEnds")
-        } else {
-            ("AnyOf", "MayPanic")
-        };
-        Ok(logic(join).apply(self.of_each_bound(part, this_call)?))
-    }
-
-    fn of_each_bound(&mut self, part: &str, this_call: usize) -> Result<Term, Error> {
-        let mut each = Vec::new();
-        for witness in self.terms.callable_bounds() {
-            if !self.terms.is_marker(&witness)? {
-                let name = summary_name(part, &self.terms.unassumed_of(&witness));
-                let claim = self.terms.cite_trait(&witness, &name)?;
-                each.push(
-                    claim
-                        .apply(self.terms.members(&witness)?)
-                        .apply(Term::Local(this_call)),
-                );
-            }
-        }
-        Ok(list(each))
-    }
 }

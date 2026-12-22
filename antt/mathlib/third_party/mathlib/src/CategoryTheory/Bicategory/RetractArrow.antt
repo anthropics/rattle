@@ -1,507 +1,507 @@
--- Copyright (c) 2026 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        (sym (Z f.unit.hom f.counit.hom) ∙ Equivalence.left_triangle_hom f)))
+                        inv-hom-whisker_right_assoc, whisker_left-inv-hom, Category.comp-id)
+                      (ap (λ x. (λᵇ⟨ bicC ⟩ f.hom).inv ≫ x ≫ (ρᵇ⟨ bicC ⟩ f.hom).hom)
+                      (Pseudofunctor-map_comp F f' r.i₂).inv ▷ᵇ F.to_prefunctor $q r.r₂
+                      associator_naturality_left_assoc f.unit.hom,
+                      left_unitor-inv-whisker_right_assoc, Iso.inv-hom-id_assoc,
+                      pentagon_inv-inv-hom-hom-inv_assoc)
+                      refl))))
+                      ← associator_naturality_right_assoc f.hom f.inv r.commr.inv,
+                      ← left_unitor-inv_naturality_assoc r.commr.inv, K)
+                      ← whisker_exchange_assoc f.unit.hom r.commr.inv,
+                      ≫ (Pseudofunctor-map_comp F (f' ≫ᵇ⟨ bicC ⟩ r.i₂) r.r₂).inv
+                      ≫ (Pseudofunctor-map_comp F r.i₁ (r.r₁ ≫ᵇ⟨ bicC ⟩ f')).hom
+                      ≫ (αᵇ⟨ bicC ⟩ f' r.i₂ m).hom)
+                      ≫ (αᵇ⟨ bicC ⟩ r.i₁ f.hom m).inv
+                      ≫ F.to_prefunctor $q r.i₁ ◁ᵇ (Pseudofunctor-map_comp F r.r₁ f').hom)
+                      ≫ F.to_prelax_functor_struct $₂ x
+                      ≫ r.commi.inv ▷ᵇ m
+                      ≫ r.i₁ ◁ᵇ x
+                    (Category.comp-id _)))
+                    (comm r))));
+                    (id-whisker_right f.hom r.r₂))))
+                    (simp (Category.assoc, Iso.inv-hom-id_assoc, Iso.inv-hom-id) at
+                    (whisker_left-comp, Category.assoc {obj = X' ⟶ˢ⟨ bicC.to_category_struct ⟩ X'})
+                    (whisker_left-comp, Category.assoc {obj = Y' ⟶ˢ⟨ bicC.to_category_struct ⟩ Y'})
+                    (λ x.
+                    associator-inv_naturality_right_assoc r.i₁ f.hom d)
+                    associator_naturality_left_assoc r.commi.inv m f',
+                    Category.assoc {obj = (F.obj X') ⟶q⟨ bicD.to_quiver ⟩ (F.obj Y')},
+                    Category.comp-id {obj = (F.obj X') ⟶q⟨ bicD.to_quiver ⟩ (F.obj Y')})
+                    Iso.inv-hom-id_assoc, inv-hom-whisker_right_assoc {B = D},
+                    LaxFunctor.map₂-left_unitor_assoc (Pseudofunctor.to_lax F),
+                    Pseudofunctor.map₂-associator {B = C} {C = D} F,
+                    Pseudofunctor.map₂-whisker_left {B = C} {C = D} F,
+                    Pseudofunctor.map₂-whisker_right {B = C} {C = D} F,
+                    Pseudofunctor.map₂_right_unitor {B = C} {C = D} F,
+                    refl)
+                    refl)
+                    refl))
+                    simp (comm'_assoc r, Iso.hom-inv-id_assoc, Iso.inv-hom-id_assoc,
+                    whisker_left-inv-hom {B = D},
+                    x ▷ᵇ f'
+                    ← whisker_exchange_assoc r.commi.inv d,
+                    ≫ (αᵇ⟨ bicC ⟩ f' (r.i₂ ≫ᵇ⟨ bicC ⟩ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁)) f').hom
+                    ≫ f' ◁ᵇ y)
+                    ▷ᵇ f'
+                  (ap
+                  (rw (pentagon_assoc f.hom f.inv r.r₁ f',
+                  (simp
+                  (simp
+                  (simp (whisker_assoc, Category.assoc {obj = X' ⟶ˢ⟨ bicC.to_category_struct ⟩ Y'},
+                  (λ x y.
+                  at
+                  Category.assoc {obj = (F.obj X') ⟶ˢ⟨ bicD.to_category_struct ⟩ (F.obj X')},
+                  Category.assoc {obj = (F.obj X') ⟶ˢ⟨ bicD.to_category_struct ⟩ (F.obj Y')})
+                  Category.assoc {obj = X' ⟶ˢ⟨ bicC.to_category_struct ⟩ Y'})
+                  comp-whisker_right,
+                  left_unitor-comp-inv_assoc f.hom, Iso.hom-inv-id_assoc)
+                  rw
+                  whisker_left-hom-inv_assoc f.hom (αᵇ⟨ bicC ⟩ f.inv f.hom r.r₂),
+                  αᵇ⟨ bicC ⟩ f.inv r.r₁ f'
+                  ← associator_naturality_middle_assoc f.hom f.counit.hom r.r₂, triangle f.hom,
+                  ≪≫ Iso.symm (αᵇ⟨ bicC ⟩ f.inv f.hom r.r₂))
+                  ≪≫ whisker_left_iso f.inv (Iso.symm r.commr)
+                  ≫ (αᵇ⟨ bicC ⟩ f' (r.i₂ ≫ᵇ⟨ bicC ⟩ m) f').hom
+                  ≫ (αᵇ⟨ bicC ⟩ f' r.i₂ r.r₂).hom
+                  ≫ (αᵇ⟨ bicC ⟩ r.i₁ f.hom r.r₂).inv
+                  ≫ (αᵇ⟨ bicC ⟩ r.i₁ r.r₁ f').hom
+                  ≫ f' ◁ᵇ ((αᵇ⟨ bicC ⟩ r.i₂ m f').hom ≫ r.i₂ ◁ᵇ d ≫ r.id₂.hom)
+                  ≫ f' ◁ᵇ r.id₂.hom
+                  ≫ r.commi.inv ▷ᵇ r.r₂
+                  ≫ r.i₁ ◁ᵇ (x ▷ᵇ f' ≫ (αᵇ⟨ bicC ⟩ f.hom m f').hom ≫ f.hom ◁ᵇ d)
+                (rw (pentagon_assoc f' r.i₂ m f', ← associator_naturality_right_assoc f' r.i₂ d,
+                (simp (comp-whisker_right, Category.assoc)
+                (simp (PrelaxFunctor.map₂-comp {B = C} {C = D} F.to_prelax_functor,
+                (simp (← comp-whisker_right) (
+                αᵇ⟨ bicC ⟩ f.inv r.r₁ f'
+                αᵇ⟨ bicC ⟩ f.inv r.r₁ f'
+                ∙ P χ δ
+                ∙ rw M (
+                ≡ r.id₁.inv ▷ᵇ f'
+                ≪≫ Iso.symm (αᵇ⟨ bicC ⟩ f.inv f.hom r.r₂))
+                ≪≫ Iso.symm (αᵇ⟨ bicC ⟩ f.inv f.hom r.r₂))
+                ≪≫ whisker_left_iso f.inv (Iso.symm r.commr)
+                ≪≫ whisker_left_iso f.inv (Iso.symm r.commr)
+                ≫ (αᵇ⟨ bicC ⟩ f.hom f.inv (f.hom ≫ᵇ⟨ bicC ⟩ r.r₂)).hom
+                ≫ f.hom ◁ᵇ y
+                ≫ f.unit.hom ▷ᵇ (f.hom ≫ᵇ⟨ bicC ⟩ r.r₂)
+              (ap₂
+              (d : m ≫ᵇ⟨ bicC ⟩ f' ⟹ᵇ⟨ bicC ⟩ r.r₂)
+              (in_eq (simp (← Quiver.Hom-comp-to_loc, Arrow.w_mk_right)))
+              (in_eq (simp (← Quiver.Hom-comp-to_loc, Arrow.w_mk_right)))
+              (ε : g ≫ᵇ⟨ bicC ⟩ f ⟹ᵇ⟨ bicC ⟩ (𝟙ᵇ⟨ bicC ⟩ y))
+              (η : (𝟙ᵇ⟨ bicC ⟩ x) ⟹ᵇ⟨ bicC ⟩ f ≫ᵇ⟨ bicC ⟩ g)
+              (λᵇ⟨ bicC ⟩ (f.hom ≫ᵇ⟨ bicC ⟩ r.r₂)).inv
+              (← Quiver.Hom-comp-to_loc)
+              (← Quiver.Hom-comp-to_loc)
+              inv-hom-whisker_right_assoc r.id₁ f', Iso.inv-hom-id_assoc (λᵇ⟨ bicC ⟩ f'),
+              Iso.hom-inv-id (αᵇ⟨ bicC ⟩ f' r.i₂ r.r₂)))))
+              Iso.hom-inv-id_assoc (αᵇ⟨ bicC ⟩ r.i₁ f r.r₂), hom-inv-whisker_right r.commi r.r₂,
+              Iso.hom-inv-id_assoc (ρᵇ⟨ bicC ⟩ f'), whisker_left-hom-inv_assoc f' r.id₂,
+              RetractArrow₁.comm_assoc r, Iso.hom-inv-id_assoc (αᵇ⟨ bicC ⟩ r.i₁ r.r₁ f'),
+              rw (whisker_left-comp f.hom, whisker_left-comp f.hom)
+              rw (whisker_right-comp_assoc f.unit.hom, ← pentagon_assoc f.hom f.inv f.hom r.r₂,
+              simp (comp-whisker_right, whisker_left-comp,
+              simp (PrelaxFunctor.map_functor-map F.to_prelax_functor, whisker_left-comp,
+              {m : Y ⟶ᵇ⟨ bicC ⟩ X'} (x : r.r₁ ⟹ᵇ⟨ bicC ⟩ f.hom ≫ᵇ⟨ bicC ⟩ m)
+              {x y : C} {f : x ⟶ᵇ⟨ bicC ⟩ y} {g : y ⟶ᵇ⟨ bicC ⟩ x}
+              → (r.id₁.inv
+              → left_zigzag η ε ≡ η ▷ᵇ f ≫ (αᵇ⟨ bicC ⟩ f g f).hom ≫ f ◁ᵇ ε
+              ≡ 𝟙₂⟨ bicC ⟩ (f.hom ≫ᵇ⟨ bicC ⟩ r.r₂)
+              ≪≫ Iso.symm (αᵇ⟨ bicC ⟩ r.i₁ f.hom (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁))
+              ≪≫ r.id₂)
+              ≪≫ whisker_left_iso r.i₁ (Iso.symm (λᵇ⟨ bicC ⟩ r.r₁))
+              ≪≫ whisker_left_iso r.i₁ (whisker_right_iso f.unit r.r₁)
+              ≪≫ whisker_left_iso r.i₁ (αᵇ⟨ bicC ⟩ f.hom f.inv r.r₁)
+              ≪≫ whisker_left_iso r.i₂ (
+              ≪≫ whisker_left_iso r.i₂ (whisker_right_iso f.counit r.r₂)
+              ≪≫ whisker_left_iso r.i₂ (λᵇ⟨ bicC ⟩ r.r₂)
+              ≪≫ whisker_right_iso (Iso.symm r.commi) (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁)
+              ≪≫ αᵇ⟨ bicC ⟩ f' r.i₂ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁))
+              ≫ (αᵇ⟨ bicC ⟩ s.i₁ s.r₁ f').hom
+              ≫ (λᵇ⟨ bicC ⟩ f').inv
+              ≫ (ρᵇ⟨ bicC ⟩ f').hom
+              ≫ f' ◁ᵇ s.id₂.hom
+              ≫ h
+              ≫ s.id₁.inv ▷ᵇ f'
+            (in_eq (rw (← Quiver.Hom-comp-to_loc, retract_right r, Quiver.Hom-id-to_loc)));
+            (Iso.symm r.id₁
+            (αᵇ⟨ bicC ⟩ r.i₂ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁) f'
+            comm' = t.1.1.1.1.1.1.1.1;
+            commi = t.1.1.1.1.1.1.0;
+            commr = t.1.1.1.1.1.1.1.0;
+            id₁ = t.1.1.1.1.0;
+            id₂ = t.1.1.1.1.1.0;
+            in_eq (
+            Iso.symm (Pseudofunctor-map_comp F f r.r₂)
+            Iso.symm (Pseudofunctor-map_comp F f' r.i₂)
+            Iso.symm (Pseudofunctor-map_comp F r.i₁ r.r₁)
+            Iso.symm (Pseudofunctor-map_comp F r.i₂ r.r₂)
+            Iso.symm r.id₁
+            i₁ = t.0;
+            i₂ = t.1.1.0;
+            rw (left_zigzag_iso-hom, Z)
+            rw (whisker_left-hom-inv_assoc r.i₁ r.commr,
+            r₁ = t.1.0;
+            r₂ = t.1.1.1.0;
+            simp
+            simp
+            unfold law in
+            αᵇ⟨ bicC ⟩ r.i₂ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁) f'
+            ≡ (αᵇ⟨ bicC ⟩ f' s.i₂ s.r₂).hom
+            ≪≫ F.map_id X'
+            ≪≫ F.map_id X';
+            ≪≫ F.map_id Y'
+            ≪≫ F.map_id Y';
+            ≪≫ Iso.symm (αᵇ⟨ bicC ⟩ r.i₁ f.hom (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁))
+            ≪≫ Iso.symm (αᵇ⟨ bicC ⟩ r.i₁ f.hom (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁))
+            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.commi
+            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.commi
+            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.commr
+            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.commr
+            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.id₁
+            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.id₁
+            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.id₂
+            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.id₂
+            ≪≫ Pseudofunctor-map_comp F r.i₁ f
+            ≪≫ Pseudofunctor-map_comp F r.i₁ f;
+            ≪≫ Pseudofunctor-map_comp F r.r₁ f'
+            ≪≫ Pseudofunctor-map_comp F r.r₁ f';
+            ≪≫ r.id₂
+            ≪≫ r.id₂;
+            ≪≫ whisker_left_iso r.i₁ (Iso.symm (λᵇ⟨ bicC ⟩ r.r₁))
+            ≪≫ whisker_left_iso r.i₁ (Iso.symm (λᵇ⟨ bicC ⟩ r.r₁))
+            ≪≫ whisker_left_iso r.i₁ (whisker_right_iso f.unit r.r₁)
+            ≪≫ whisker_left_iso r.i₁ (whisker_right_iso f.unit r.r₁)
+            ≪≫ whisker_left_iso r.i₁ (αᵇ⟨ bicC ⟩ f.hom f.inv r.r₁)
+            ≪≫ whisker_left_iso r.i₁ (αᵇ⟨ bicC ⟩ f.hom f.inv r.r₁)
+            ≪≫ whisker_left_iso r.i₂ (
+            ≪≫ whisker_left_iso r.i₂ (
+            ≪≫ whisker_left_iso r.i₂ (whisker_right_iso f.counit r.r₂)
+            ≪≫ whisker_left_iso r.i₂ (whisker_right_iso f.counit r.r₂)
+            ≪≫ whisker_left_iso r.i₂ (λᵇ⟨ bicC ⟩ r.r₂)
+            ≪≫ whisker_left_iso r.i₂ (λᵇ⟨ bicC ⟩ r.r₂)
+            ≪≫ whisker_right_iso (Iso.symm r.commi) (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁)
+            ≪≫ whisker_right_iso (Iso.symm r.commi) (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁)
+            ≪≫ αᵇ⟨ bicC ⟩ f' r.i₂ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁)
+            ≪≫ αᵇ⟨ bicC ⟩ f' r.i₂ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁);
+            ≫ (αᵇ⟨ bicC ⟩ f' r.i₂ r.r₂).inv
+            ≫ (αᵇ⟨ bicC ⟩ s.i₁ s.r₁ f').hom
+            ≫ (λᵇ⟨ bicC ⟩ f').hom
+            ≫ (λᵇ⟨ bicC ⟩ f').inv
+            ≫ (ρᵇ⟨ bicC ⟩ f').hom
+            ≫ (ρᵇ⟨ bicC ⟩ f').inv
+            ≫ f' ◁ᵇ r.id₂.inv
+            ≫ f' ◁ᵇ s.id₂.hom
+            ≫ h
+            ≫ r.id₁.hom ▷ᵇ f'
+            ≫ s.id₁.inv ▷ᵇ f'
+          (cancel_Epi (r.commi.hom ▷ᵇ r.r₂)).0 (
+          (Homᶜ (LocallyDiscreteᵇ 𝒞) (LocallyDiscrete.mk X') (LocallyDiscrete.mk X'))
+          (Homᶜ (LocallyDiscreteᵇ 𝒞) (LocallyDiscrete.mk X') (LocallyDiscrete.mk Y))
+          (Homᶜ (LocallyDiscreteᵇ 𝒞) (LocallyDiscrete.mk X) (LocallyDiscrete.mk Y'))
+          (Homᶜ (LocallyDiscreteᵇ 𝒞) (LocallyDiscrete.mk Y') (LocallyDiscrete.mk Y'))
+          (λ s. (s.i₁, (s.r₁, (s.i₂, (s.r₂, (s.id₁, (s.id₂, (s.commi, (s.commr, s.comm')))))))))
+          (λ t. record {
+          eq_to_iso _
+          eq_to_iso _ (in_eq (rw (← Quiver.Hom-comp-to_loc, retract_left r, Quiver.Hom-id-to_loc)));
+          equivalence.counit ≡ αᵇ⟨ bicC ⟩ r.i₂ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁) f'
+          equivalence.unit ≡ Iso.symm r.id₁
+          K :
+          K = simp whisker_left-comp (
+          left_zigzag_iso
+          M : χ ▷ᵇ f' ≫ (αᵇ⟨ bicC ⟩ f.hom (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁) f').hom ≫ f.hom ◁ᵇ δ ≡ r.commr.inv
+          M =
+          map.commi ≡ Iso.symm (Pseudofunctor-map_comp F f' r.i₂)
+          map.commr ≡ Iso.symm (Pseudofunctor-map_comp F f r.r₂)
+          map.id₁ ≡ Iso.symm (Pseudofunctor-map_comp F r.i₁ r.r₁)
+          map.id₂ ≡ Iso.symm (Pseudofunctor-map_comp F r.i₂ r.r₂)
+          P :
+          P {m} x d =
+          s.commi.hom ▷ᵇ s.r₂ ≫ (αᵇ⟨ bicC ⟩ s.i₁ f s.r₂).hom ≫ s.i₁ ◁ᵇ s.commr.hom
+          simp Category.assoc at (Reassoc.eq-whisker' ⦃𝒞 = bicC.hom_category X' Y'⦄ comm h)
+          unfold law in
+          unfold law in
+          unfold law in in_eq (simp (← Quiver.Hom-comp-to_loc, retract_left, Quiver.Hom-id-to_loc))
+          unfold law in in_eq (simp (← Quiver.Hom-comp-to_loc, retract_right, Quiver.Hom-id-to_loc))
+          y : f.inv ≫ᵇ⟨ bicC ⟩ f.hom ≫ᵇ⟨ bicC ⟩ r.r₂ ⟹ᵇ⟨ bicC ⟩ r.r₂
+          y = (αᵇ⟨ bicC ⟩ f.inv f.hom r.r₂).inv ≫ f.counit.hom ▷ᵇ r.r₂ ≫ (λᵇ⟨ bicC ⟩ r.r₂).hom
+          Z :
+          Z η ε = simp (id-whisker_right, Category.comp-id) refl
+          })
+          δ : (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁) ≫ᵇ⟨ bicC ⟩ f' ⟹ᵇ⟨ bicC ⟩ r.r₂
+          δ = (αᵇ⟨ bicC ⟩ f.inv r.r₁ f').hom ≫ f.inv ◁ᵇ r.commr.inv ≫ y
+          λ _. Id.refl
+          χ : r.r₁ ⟹ᵇ⟨ bicC ⟩ f.hom ≫ᵇ⟨ bicC ⟩ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁)
+          χ = (λᵇ⟨ bicC ⟩ r.r₁).inv ≫ f.unit.hom ▷ᵇ r.r₁ ≫ (αᵇ⟨ bicC ⟩ f.hom f.inv r.r₁).hom
+          → s.commi.hom ▷ᵇ s.r₂ ≫ (αᵇ⟨ bicC ⟩ s.i₁ f s.r₂).hom ≫ s.i₁ ◁ᵇ s.commr.hom ≫ h
+          ≐ λᵇ⟨ bicC ⟩ f' ≪≫ Iso.symm (ρᵇ⟨ bicC ⟩ f')
+          ≡ (αᵇ⟨ bicC ⟩ f' s.i₂ s.r₂).hom
+          ≡ (αᵇ⟨ bicC ⟩ r.i₁ r.r₁ f').inv
+          ≫ (αᵇ⟨ bicC ⟩ f' r.i₂ r.r₂).inv
+          ≫ (αᵇ⟨ bicC ⟩ i₁ r₁ f').hom
+          ≫ (λᵇ⟨ bicC ⟩ f').hom
+          ≫ (λᵇ⟨ bicC ⟩ f').inv
+          ≫ (ρᵇ⟨ bicC ⟩ f').hom
+          ≫ (ρᵇ⟨ bicC ⟩ f').inv
+          ≫ f' ◁ᵇ id₂.hom
+          ≫ f' ◁ᵇ r.id₂.inv
+          ≫ id₁.inv ▷ᵇ f'
+          ≫ r.id₁.hom ▷ᵇ f'
+        (cancel_Epi (αᵇ⟨ bicC ⟩ r.i₁ f r.r₂).hom).0 (
+        (h : (f' ≫ᵇ⟨ bicC ⟩ r.i₂) ≫ᵇ⟨ bicC ⟩ r.r₂ ⟹ᵇ⟨ bicC ⟩ Z)
+        (r : RetractArrow₁ ⦃bicC = bicC⦄ f' f) {D : Type ℓ₄} ⦃cD : Coded D⦄
+        (r : RetractArrow₁ ⦃bicC = bicC⦄ f' f.hom) where
+        Bicategory.RetractArrow₁ {ℓ, κ, κ} (Quiver.Hom-to_loc f') (Quiver.Hom-to_loc f)
+        by_fields (_ × (_ × (_ × (_ × (_ × (_ × (_ × (_ × _))))))))
+        comm' =
+        commi =
+        commi.hom ▷ᵇ r₂ ≫ (αᵇ⟨ bicC ⟩ i₁ f r₂).hom ≫ i₁ ◁ᵇ commr.hom
+        commr =
+        counit =
+        hom = f';
+        id₁ =
+        id₂ =
+        inv = r.i₂ ≫ᵇ⟨ bicC ⟩ f.inv ≫ᵇ⟨ bicC ⟩ r.r₁;
+        i₁ = F.to_prefunctor $q r.i₁;
+        i₂ = F.to_prefunctor $q r.i₂;
+        left_triangle' = equivalence-left_triangle;
+        left_triangle_hom
+        r₁ = F.to_prefunctor $q r.r₁;
+        r₂ = F.to_prefunctor $q r.r₂;
+        to_loc.commi ≡ eq_to_iso
+        to_loc.commr ≡ eq_to_iso
+        to_loc.id₁ ≡ eq_to_iso
+        to_loc.id₂ ≡ eq_to_iso
+        unit =
+        where
+        {C : Type ℓ} ⦃bicC : Bicategory {ℓ, κ, μ} C⦄ {X Y X' Y' : C} {f' : X' ⟶ᵇ⟨ bicC ⟩ Y'}
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃bicC : Bicategory {ℓ, κ, μ} C⦄ {X Y X' Y' : C}
+        {f : X ⟶ᵇ⟨ bicC ⟩ Y}
+        {f' : X' ⟶ᵇ⟨ bicC ⟩ Y'} {f : Equivalence bicC X Y}
+        {f' : X' ⟶ᵇ⟨ bicC ⟩ Y'} {f : X ⟶ᵇ⟨ bicC ⟩ Y} (r : RetractArrow₁ f' f) {Z : X' ⟶ᵇ⟨ bicC ⟩ Y'}
+        {f' : X' ⟶ᵇ⟨ bicC ⟩ Y'} {f : X ⟶ᵇ⟨ bicC ⟩ Y} (s : RetractArrow₁ ⦃bicC = bicC⦄ f' f) where
+        {X Y X' Y' : C} {f' : X' ⟶ᵇ⟨ bicC ⟩ Y'} {f : X ⟶ᵇ⟨ bicC ⟩ Y}
+        → Coded (RetractArrow₁ ⦃bicC = bicC⦄ f' f)
+        → r.i₁ ◁ᵇ r.commr.inv ≫ (αᵇ⟨ bicC ⟩ r.i₁ f r.r₂).inv ≫ r.commi.inv ▷ᵇ r.r₂ ≫ h
+        ≐ (αᵇ⟨ bicC ⟩ f' i₂ r₂).hom
+        ≡ (αᵇ⟨ bicC ⟩ r.i₁ r.r₁ f').inv
+        ⦃bicD : Bicategory {ℓ₄, ℓ₅, ℓ₆} D⦄ (F : Pseudofunctor bicC bicD) where
+      (cancel_Epi (r.i₁ ◁ᵇ r.commr.hom)).0 (
+      (f' : X' ⟶ᵇ⟨ bicC ⟩ Y') (f : X ⟶ᵇ⟨ bicC ⟩ Y) : Type (κ ⊔ μ) where
+      -- after the applicaton of a pseudofunctor.
+      -- If a `1`-morphism is a retract of another, it stays so
+      -- In a bicategory, a `1`-morphism that is a retract
+      -- of an equivalence is an equivalence.
+      abbrev pub equivalence : Equivalence bicC X' Y'
+      abbrev pub map : RetractArrow₁ ⦃bicC = bicD⦄ (F.to_prefunctor $q f') (F.to_prefunctor $q f)
+      associator-inv_naturality_right_assoc, associator_naturality_left_assoc,
+      associator_naturality_middle_assoc, associator_naturality_right_assoc, comp-whisker_right,
+      comm = dec s.comm'
+      comm' = unfold law in in_refl;
+      comm_assoc h =
+      commi = eq_to_iso _ (in_eq (rw (← Quiver.Hom-comp-to_loc, ← Quiver.Hom-comp-to_loc, i_w r)));
+      commr = eq_to_iso _ (in_eq (rw (← Quiver.Hom-comp-to_loc, ← Quiver.Hom-comp-to_loc, r_w r)));
+      equivalence = record {
+      Equivalence, left_zigzag, left_zigzag_iso, left_zigzag_iso-hom
+      equivalence-counit = refl
+      equivalence-hom = refl
+      equivalence-inv = refl
+      equivalence-left_triangle = in_eq (Iso.ext (
+      equivalence-unit = refl
+      hom-inv-whisker_right, id-whisker_right, inv-hom-whisker_right_assoc,
+      id₁ =
+      id₂ =
+      i₁ = Quiver.Hom-to_loc (Arrow.Hom.left r.i);
+      i₂ = Quiver.Hom-to_loc (Arrow.Hom.right r.i);
+      left_unitor-comp-inv_assoc, left_unitor-inv-whisker_right_assoc,
+      left_unitor-inv_naturality_assoc, pentagon_assoc, pentagon_inv-inv-hom-hom-inv_assoc,
+      let instance ia = whisker_right_is_iso r.commi.hom r.r₂ ⦃isoη = Iso.is_iso_hom r.commi⦄ in
+      let instance ib = whisker_left_is_iso r.i₁ r.commr.hom ⦃isoη = Iso.is_iso_hom r.commr⦄ in
+      let instance ic = Iso.is_iso_hom (αᵇ⟨ bicC ⟩ r.i₁ f r.r₂) in
+      map = record {
+      map-commi = refl
+      map-commr = refl
+      map-id₁ = refl
+      map-id₂ = refl
+      map-i₁ = refl
+      map-i₂ = refl
+      map-r₁ = refl
+      map-r₂ = refl
+      pub comm :
+      pub comm_assoc : {Z : X' ⟶ᵇ⟨ bicC ⟩ Y'} (h : s.i₁ ≫ᵇ⟨ bicC ⟩ s.r₁ ≫ᵇ⟨ bicC ⟩ f' ⟹ᵇ⟨ bicC ⟩ Z)
+      pub equivalence-counit :
+      pub equivalence-hom : equivalence.hom ≡ f'
+      pub equivalence-inv : equivalence.inv ≡ r.i₂ ≫ᵇ⟨ bicC ⟩ f.inv ≫ᵇ⟨ bicC ⟩ r.r₁
+      pub equivalence-left_triangle :
+      pub equivalence-unit :
+      pub map-commi :
+      pub map-commr :
+      pub map-id₁ :
+      pub map-id₂ :
+      pub map-i₁ : map.i₁ ≡ F.to_prefunctor $q r.i₁
+      pub map-i₂ : map.i₂ ≡ F.to_prefunctor $q r.i₂
+      pub map-r₁ : map.r₁ ≡ F.to_prefunctor $q r.r₁
+      pub map-r₂ : map.r₂ ≡ F.to_prefunctor $q r.r₂
+      r₁ = Quiver.Hom-to_loc (Arrow.Hom.left r.r);
+      r₂ = Quiver.Hom-to_loc (Arrow.Hom.right r.r);
+      triangle, whisker_assoc, whisker_exchange_assoc, whisker_left-comp,
+      unfolding whisker_left_iso whisker_right_iso bicategorical_comp
+      whisker_left-hom-inv_assoc, whisker_left-inv-hom, whisker_left_is_iso,
+      whisker_left_iso, whisker_right_iso
+      whisker_right-comp_assoc, whisker_right_is_iso
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃bicC : Bicategory {ℓ, κ, μ} C⦄ {X Y X' Y' : C}
+      {f' : X' ⟶ᵇ⟨ bicC ⟩ Y'} {f : X ⟶ᵇ⟨ bicC ⟩ Y} (r : RetractArrow₁ f' f)
+      {f' : X' ⟶⟨ 𝒞 ⟩ Y'} {f : X ⟶⟨ 𝒞 ⟩ Y} (r : RetractArrow f' f) where
+      }
+      }
+      → r.i₁ ◁ᵇ r.commr.inv ≫ (αᵇ⟨ bicC ⟩ r.i₁ f r.r₂).inv ≫ r.commi.inv ▷ᵇ r.r₂
+    -- `1`-morphisms in the bicategory `LocallyDiscrete C`.
+    -- A retract of morphisms in a category `C` induces a retract of
+    -- compatibility of the inclusions
+    -- compatibility of the retractions
+    -- the inclusion of the source object
+    -- the inclusion of the target object
+    -- the retraction to the source object
+    -- the retraction to the target object
+    -- the source of `f'` is a retract of the source of `f`
+    -- the target of `f'` is a retract of the target of `f`
+    abbrev pub to_loc :
+    bicategorical_comp
+    BicategoricalCoherence-assoc, BicategoricalCoherence-refl, BicategoricalCoherence-whisker_right,
+    Bicategory, Bicategory-hom_category, Homᶜ, αᵇ⟨◌⟩, λᵇ⟨◌⟩, ρᵇ⟨◌⟩, ◌≅ᵇ⟨◌⟩◌, ◌≫ᵇ⟨◌⟩◌, ◌▷ᵇ◌, ◌◁ᵇ◌,
+    cancel_Epi, ◌≪≫◌, ◌≫◌, ◌⟶q⟨◌⟩◌, ◌⟶ˢ⟨◌⟩◌, ◌⟶⟨◌⟩◌
+    Category, Category-to_category_struct, CategoryStruct-to_quiver, Iso-coded, Quiver-Hom-coded,
+    coded =
+    Coded, El-coded, ap, ap₂, by_fields, dec, in_eq, in_refl, law, refl, sym, Σ_coded, ≡_encodes,
+    comm'_assoc r h = simp Category.assoc at (Reassoc.eq-whisker' (RetractArrow₁-comm' r) h)
+    instance abbrev pub coded {ℓ κ μ} :
+    LocallyDiscreteᵇ, locally_discrete_bicategory
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃bicC : Bicategory {ℓ, κ, μ} C⦄ {X Y X' Y' : C}
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃bicC : Bicategory {ℓ, κ, μ} C⦄ {X Y X' Y' : C}
+    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃bicC : Bicategory {ℓ₁, ℓ₂, ℓ₃} C⦄
+    Pseudofunctor, Pseudofunctor-map_comp
+    pub comm' :
+    pub comm'_assoc {ℓ κ μ} :
+    pub commi : f' ≫ᵇ⟨ bicC ⟩ i₂ ≅ᵇ⟨ bicC ⟩ i₁ ≫ᵇ⟨ bicC ⟩ f
+    pub commr : f ≫ᵇ⟨ bicC ⟩ r₂ ≅ᵇ⟨ bicC ⟩ r₁ ≫ᵇ⟨ bicC ⟩ f'
+    pub from mathlib.CategoryTheory.Bicategory.Adjunction.Basic.Bicategory.Equivalence use
+    pub id₁ : i₁ ≫ᵇ⟨ bicC ⟩ r₁ ≅ᵇ⟨ bicC ⟩ 𝟙ᵇ⟨ bicC ⟩ X'
+    pub id₂ : i₂ ≫ᵇ⟨ bicC ⟩ r₂ ≅ᵇ⟨ bicC ⟩ 𝟙ᵇ⟨ bicC ⟩ Y'
+    pub i₁ : X' ⟶ᵇ⟨ bicC ⟩ X
+    pub i₂ : Y' ⟶ᵇ⟨ bicC ⟩ Y
+    pub r₁ : X ⟶ᵇ⟨ bicC ⟩ X'
+    pub r₂ : Y ⟶ᵇ⟨ bicC ⟩ Y'
+    pub to_loc-commi :
+    pub to_loc-commr :
+    pub to_loc-id₁ :
+    pub to_loc-id₂ :
+    pub to_loc-i₁ : to_loc.i₁ ≡ Quiver.Hom-to_loc (Arrow.Hom.left r.i)
+    pub to_loc-i₂ : to_loc.i₂ ≡ Quiver.Hom-to_loc (Arrow.Hom.right r.i)
+    pub to_loc-r₁ : to_loc.r₁ ≡ Quiver.Hom-to_loc (Arrow.Hom.left r.r)
+    pub to_loc-r₂ : to_loc.r₂ ≡ Quiver.Hom-to_loc (Arrow.Hom.right r.r)
+    to_loc = record {
+    to_loc-commi = refl
+    to_loc-commr = refl
+    to_loc-id₁ = refl
+    to_loc-id₂ = refl
+    to_loc-i₁ = refl
+    to_loc-i₂ = refl
+    to_loc-r₁ = refl
+    to_loc-r₂ = refl
+    }
+    ◌∙◌, ◌≐◌, ◌≡◌
+    ◌⟶ᵇ⟨◌⟩◌, ◌⟹ᵇ⟨◌⟩◌, 𝟙ᵇ⟨◌⟩, 𝟙₂⟨◌⟩
+  -- `f : X ⟶ Y`.
+  -- A structure expressing that a 1-morphism `f' : X' ⟶ Y'` in a bicategory is a retract of
+  from RetractArrow₁ use coded as RetractArrow₁-coded
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y X' Y' : C}
+  pub from mathlib.CategoryTheory.Bicategory.Adjunction.Basic.Bicategory use
+  pub from mathlib.CategoryTheory.Bicategory.Basic.Bicategory use
+  pub from mathlib.CategoryTheory.Retract.RetractArrow use i_w, r_w, retract_left, retract_right
+  pub mod Equivalence where
+  pub mod RetractArrow₁ where
+  pub mod RetractArrow₁ where
+  pub record RetractArrow₁ {ℓ κ μ} {C : Type ℓ} ⦃bicC : Bicategory {ℓ, κ, μ} C⦄ {X Y X' Y' : C}
+  pub RetractArrow₁-comm' {ℓ κ μ} :
+  RetractArrow₁-comm' ⦃bicC⦄ {X'} {Y'} {f'} {f} r =
+  unfoldable pub from mathlib.CategoryTheory.Bicategory.Basic.Bicategory use
+--
 --
 -- # Retracts of 1-morphisms in bicategories
---
--- If `f : X ⟶ Y` and `f' : X' ⟶ Y'` are 1-morphisms in a bicategory,
--- we introduce a structure `Bicategory.RetractArrow₁ f' f` expressing that
 -- `f'` is a retract of `f`, and we show that if `f` is an
+-- Authors: Joël Riou
+-- Copyright (c) 2026 Joël Riou. All rights reserved.
 -- equivalence, then `f'` is also an equivalence.
-
+-- If `f : X ⟶ Y` and `f' : X' ⟶ Y'` are 1-morphisms in a bicategory,
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- we introduce a structure `Bicategory.RetractArrow₁ f' f` expressing that
 from mathlib.CategoryTheory.Bicategory.Basic use
-    Bicategory, Bicategory-hom_category, Homᶜ, αᵇ⟨◌⟩, λᵇ⟨◌⟩, ρᵇ⟨◌⟩, ◌≅ᵇ⟨◌⟩◌, ◌≫ᵇ⟨◌⟩◌, ◌▷ᵇ◌, ◌◁ᵇ◌,
-    ◌⟶ᵇ⟨◌⟩◌, ◌⟹ᵇ⟨◌⟩◌, 𝟙ᵇ⟨◌⟩, 𝟙₂⟨◌⟩
-use mathlib.CategoryTheory.Bicategory.Functor.Lax.LaxFunctor
 from mathlib.CategoryTheory.Bicategory.Functor.Prelax use ◌$₂◌
-use mathlib.CategoryTheory.Bicategory.Functor.Prelax.PrelaxFunctor
 from mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor use
-    Pseudofunctor, Pseudofunctor-map_comp
-use mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor.Pseudofunctor
 from mathlib.CategoryTheory.Bicategory.LocallyDiscrete use
-    LocallyDiscreteᵇ, locally_discrete_bicategory
+from mathlib.CategoryTheory.EpiMono use IsSplitEpi-epi, IsSplitEpi-of_iso
+from mathlib.CategoryTheory.EqToHom use eq_to_iso
+from mathlib.CategoryTheory.Retract use RetractArrow
+from mathlib.Combinatorics.Quiver.Prefunctor use ◌$q◌
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Category use
+from mathlib.Tactic.CategoryTheory.BicategoricalComp use
+pub from Bicategory.RetractArrow₁ use coded as Bicategory-RetractArrow₁-coded
+pub mod Bicategory where
+pub mod Bicategory where
+pub mod RetractArrow where
+pub mod RetractArrow where
+use mathlib.CategoryTheory.Bicategory.Functor.Lax.LaxFunctor
+use mathlib.CategoryTheory.Bicategory.Functor.Prelax.PrelaxFunctor
+use mathlib.CategoryTheory.Bicategory.Functor.Pseudofunctor.Pseudofunctor
 use mathlib.CategoryTheory.Bicategory.LocallyDiscrete.LocallyDiscrete
 use mathlib.CategoryTheory.Bicategory.LocallyDiscrete.Quiver
 use mathlib.CategoryTheory.Category.Basic.Category
 use mathlib.CategoryTheory.Comma.Arrow.Arrow
-from mathlib.CategoryTheory.EpiMono use IsSplitEpi-epi, IsSplitEpi-of_iso
-from mathlib.CategoryTheory.EqToHom use eq_to_iso
 use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Retract use RetractArrow
-from mathlib.Combinatorics.Quiver.Prefunctor use ◌$q◌
-from mathlib.Prelude.Base use
-    Coded, El-coded, ap, ap₂, by_fields, dec, in_eq, in_refl, law, refl, sym, Σ_coded, ≡_encodes,
-    ◌∙◌, ◌≐◌, ◌≡◌
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-to_quiver, Iso-coded, Quiver-Hom-coded,
-    cancel_Epi, ◌≪≫◌, ◌≫◌, ◌⟶q⟨◌⟩◌, ◌⟶ˢ⟨◌⟩◌, ◌⟶⟨◌⟩◌
-from mathlib.Tactic.CategoryTheory.BicategoricalComp use
-    BicategoricalCoherence-assoc, BicategoricalCoherence-refl, BicategoricalCoherence-whisker_right,
-    bicategorical_comp
 use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-
-pub mod Bicategory where
-  pub from mathlib.CategoryTheory.Bicategory.Adjunction.Basic.Bicategory use
-      Equivalence, left_zigzag, left_zigzag_iso, left_zigzag_iso-hom
-  pub from mathlib.CategoryTheory.Bicategory.Basic.Bicategory use
-      associator-inv_naturality_right_assoc, associator_naturality_left_assoc,
-      associator_naturality_middle_assoc, associator_naturality_right_assoc, comp-whisker_right,
-      hom-inv-whisker_right, id-whisker_right, inv-hom-whisker_right_assoc,
-      left_unitor-comp-inv_assoc, left_unitor-inv-whisker_right_assoc,
-      left_unitor-inv_naturality_assoc, pentagon_assoc, pentagon_inv-inv-hom-hom-inv_assoc,
-      triangle, whisker_assoc, whisker_exchange_assoc, whisker_left-comp,
-      whisker_left-hom-inv_assoc, whisker_left-inv-hom, whisker_left_is_iso,
-      whisker_right-comp_assoc, whisker_right_is_iso
-  unfoldable pub from mathlib.CategoryTheory.Bicategory.Basic.Bicategory use
-      whisker_left_iso, whisker_right_iso
-
-  pub mod Equivalence where
-    pub from mathlib.CategoryTheory.Bicategory.Adjunction.Basic.Bicategory.Equivalence use
-        left_triangle_hom
-
-pub mod RetractArrow where
-  pub from mathlib.CategoryTheory.Retract.RetractArrow use i_w, r_w, retract_left, retract_right
-
-pub mod Bicategory where
-  -- A structure expressing that a 1-morphism `f' : X' ⟶ Y'` in a bicategory is a retract of
-  -- `f : X ⟶ Y`.
-  pub record RetractArrow₁ {ℓ κ μ} {C : Type ℓ} ⦃bicC : Bicategory {ℓ, κ, μ} C⦄ {X Y X' Y' : C}
-      (f' : X' ⟶ᵇ⟨ bicC ⟩ Y') (f : X ⟶ᵇ⟨ bicC ⟩ Y) : Type (κ ⊔ μ) where
-    -- the inclusion of the source object
-    pub i₁ : X' ⟶ᵇ⟨ bicC ⟩ X
-    -- the retraction to the source object
-    pub r₁ : X ⟶ᵇ⟨ bicC ⟩ X'
-    -- the inclusion of the target object
-    pub i₂ : Y' ⟶ᵇ⟨ bicC ⟩ Y
-    -- the retraction to the target object
-    pub r₂ : Y ⟶ᵇ⟨ bicC ⟩ Y'
-    -- the source of `f'` is a retract of the source of `f`
-    pub id₁ : i₁ ≫ᵇ⟨ bicC ⟩ r₁ ≅ᵇ⟨ bicC ⟩ 𝟙ᵇ⟨ bicC ⟩ X'
-    -- the target of `f'` is a retract of the target of `f`
-    pub id₂ : i₂ ≫ᵇ⟨ bicC ⟩ r₂ ≅ᵇ⟨ bicC ⟩ 𝟙ᵇ⟨ bicC ⟩ Y'
-    -- compatibility of the inclusions
-    pub commi : f' ≫ᵇ⟨ bicC ⟩ i₂ ≅ᵇ⟨ bicC ⟩ i₁ ≫ᵇ⟨ bicC ⟩ f
-    -- compatibility of the retractions
-    pub commr : f ≫ᵇ⟨ bicC ⟩ r₂ ≅ᵇ⟨ bicC ⟩ r₁ ≫ᵇ⟨ bicC ⟩ f'
-    pub comm' :
-        commi.hom ▷ᵇ r₂ ≫ (αᵇ⟨ bicC ⟩ i₁ f r₂).hom ≫ i₁ ◁ᵇ commr.hom
-        ≐ (αᵇ⟨ bicC ⟩ f' i₂ r₂).hom
-          ≫ f' ◁ᵇ id₂.hom
-          ≫ (ρᵇ⟨ bicC ⟩ f').hom
-          ≫ (λᵇ⟨ bicC ⟩ f').inv
-          ≫ id₁.inv ▷ᵇ f'
-          ≫ (αᵇ⟨ bicC ⟩ i₁ r₁ f').hom
-
-  pub mod RetractArrow₁ where
-    instance abbrev pub coded {ℓ κ μ} :
-        {C : Type ℓ} ⦃bicC : Bicategory {ℓ, κ, μ} C⦄ {X Y X' Y' : C} {f' : X' ⟶ᵇ⟨ bicC ⟩ Y'}
-        {f : X ⟶ᵇ⟨ bicC ⟩ Y}
-        → Coded (RetractArrow₁ ⦃bicC = bicC⦄ f' f)
-    coded =
-        by_fields (_ × (_ × (_ × (_ × (_ × (_ × (_ × (_ × _))))))))
-          (λ s. (s.i₁, (s.r₁, (s.i₂, (s.r₂, (s.id₁, (s.id₂, (s.commi, (s.commr, s.comm')))))))))
-          (λ t. record {
-            i₁ = t.0;
-            r₁ = t.1.0;
-            i₂ = t.1.1.0;
-            r₂ = t.1.1.1.0;
-            id₁ = t.1.1.1.1.0;
-            id₂ = t.1.1.1.1.1.0;
-            commi = t.1.1.1.1.1.1.0;
-            commr = t.1.1.1.1.1.1.1.0;
-            comm' = t.1.1.1.1.1.1.1.1;
-          })
-          λ _. Id.refl
-
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃bicC : Bicategory {ℓ, κ, μ} C⦄ {X Y X' Y' : C}
-        {f' : X' ⟶ᵇ⟨ bicC ⟩ Y'} {f : X ⟶ᵇ⟨ bicC ⟩ Y} (s : RetractArrow₁ ⦃bicC = bicC⦄ f' f) where
-      pub comm :
-          s.commi.hom ▷ᵇ s.r₂ ≫ (αᵇ⟨ bicC ⟩ s.i₁ f s.r₂).hom ≫ s.i₁ ◁ᵇ s.commr.hom
-          ≡ (αᵇ⟨ bicC ⟩ f' s.i₂ s.r₂).hom
-            ≫ f' ◁ᵇ s.id₂.hom
-            ≫ (ρᵇ⟨ bicC ⟩ f').hom
-            ≫ (λᵇ⟨ bicC ⟩ f').inv
-            ≫ s.id₁.inv ▷ᵇ f'
-            ≫ (αᵇ⟨ bicC ⟩ s.i₁ s.r₁ f').hom
-      comm = dec s.comm'
-
-      pub comm_assoc : {Z : X' ⟶ᵇ⟨ bicC ⟩ Y'} (h : s.i₁ ≫ᵇ⟨ bicC ⟩ s.r₁ ≫ᵇ⟨ bicC ⟩ f' ⟹ᵇ⟨ bicC ⟩ Z)
-          → s.commi.hom ▷ᵇ s.r₂ ≫ (αᵇ⟨ bicC ⟩ s.i₁ f s.r₂).hom ≫ s.i₁ ◁ᵇ s.commr.hom ≫ h
-            ≡ (αᵇ⟨ bicC ⟩ f' s.i₂ s.r₂).hom
-              ≫ f' ◁ᵇ s.id₂.hom
-              ≫ (ρᵇ⟨ bicC ⟩ f').hom
-              ≫ (λᵇ⟨ bicC ⟩ f').inv
-              ≫ s.id₁.inv ▷ᵇ f'
-              ≫ (αᵇ⟨ bicC ⟩ s.i₁ s.r₁ f').hom
-              ≫ h
-      comm_assoc h =
-          simp Category.assoc at (Reassoc.eq-whisker' ⦃𝒞 = bicC.hom_category X' Y'⦄ comm h)
-
-  from RetractArrow₁ use coded as RetractArrow₁-coded
-
-  pub RetractArrow₁-comm' {ℓ κ μ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃bicC : Bicategory {ℓ, κ, μ} C⦄ {X Y X' Y' : C}
-      {f' : X' ⟶ᵇ⟨ bicC ⟩ Y'} {f : X ⟶ᵇ⟨ bicC ⟩ Y} (r : RetractArrow₁ f' f)
-      → r.i₁ ◁ᵇ r.commr.inv ≫ (αᵇ⟨ bicC ⟩ r.i₁ f r.r₂).inv ≫ r.commi.inv ▷ᵇ r.r₂
-        ≡ (αᵇ⟨ bicC ⟩ r.i₁ r.r₁ f').inv
-          ≫ r.id₁.hom ▷ᵇ f'
-          ≫ (λᵇ⟨ bicC ⟩ f').hom
-          ≫ (ρᵇ⟨ bicC ⟩ f').inv
-          ≫ f' ◁ᵇ r.id₂.inv
-          ≫ (αᵇ⟨ bicC ⟩ f' r.i₂ r.r₂).inv
-  RetractArrow₁-comm' ⦃bicC⦄ {X'} {Y'} {f'} {f} r =
-      let instance ia = whisker_right_is_iso r.commi.hom r.r₂ ⦃isoη = Iso.is_iso_hom r.commi⦄ in
-      let instance ib = whisker_left_is_iso r.i₁ r.commr.hom ⦃isoη = Iso.is_iso_hom r.commr⦄ in
-      let instance ic = Iso.is_iso_hom (αᵇ⟨ bicC ⟩ r.i₁ f r.r₂) in
-      (cancel_Epi (r.i₁ ◁ᵇ r.commr.hom)).0 (
-        (cancel_Epi (αᵇ⟨ bicC ⟩ r.i₁ f r.r₂).hom).0 (
-          (cancel_Epi (r.commi.hom ▷ᵇ r.r₂)).0 (
-            rw (whisker_left-hom-inv_assoc r.i₁ r.commr,
-              Iso.hom-inv-id_assoc (αᵇ⟨ bicC ⟩ r.i₁ f r.r₂), hom-inv-whisker_right r.commi r.r₂,
-              RetractArrow₁.comm_assoc r, Iso.hom-inv-id_assoc (αᵇ⟨ bicC ⟩ r.i₁ r.r₁ f'),
-              inv-hom-whisker_right_assoc r.id₁ f', Iso.inv-hom-id_assoc (λᵇ⟨ bicC ⟩ f'),
-              Iso.hom-inv-id_assoc (ρᵇ⟨ bicC ⟩ f'), whisker_left-hom-inv_assoc f' r.id₂,
-              Iso.hom-inv-id (αᵇ⟨ bicC ⟩ f' r.i₂ r.r₂)))))
-
-  pub mod RetractArrow₁ where
-    pub comm'_assoc {ℓ κ μ} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃bicC : Bicategory {ℓ, κ, μ} C⦄ {X Y X' Y' : C}
-        {f' : X' ⟶ᵇ⟨ bicC ⟩ Y'} {f : X ⟶ᵇ⟨ bicC ⟩ Y} (r : RetractArrow₁ f' f) {Z : X' ⟶ᵇ⟨ bicC ⟩ Y'}
-        (h : (f' ≫ᵇ⟨ bicC ⟩ r.i₂) ≫ᵇ⟨ bicC ⟩ r.r₂ ⟹ᵇ⟨ bicC ⟩ Z)
-        → r.i₁ ◁ᵇ r.commr.inv ≫ (αᵇ⟨ bicC ⟩ r.i₁ f r.r₂).inv ≫ r.commi.inv ▷ᵇ r.r₂ ≫ h
-          ≡ (αᵇ⟨ bicC ⟩ r.i₁ r.r₁ f').inv
-            ≫ r.id₁.hom ▷ᵇ f'
-            ≫ (λᵇ⟨ bicC ⟩ f').hom
-            ≫ (ρᵇ⟨ bicC ⟩ f').inv
-            ≫ f' ◁ᵇ r.id₂.inv
-            ≫ (αᵇ⟨ bicC ⟩ f' r.i₂ r.r₂).inv
-            ≫ h
-    comm'_assoc r h = simp Category.assoc at (Reassoc.eq-whisker' (RetractArrow₁-comm' r) h)
-
-    mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} {C : Type ℓ₁} ⦃cC : Coded C⦄ ⦃bicC : Bicategory {ℓ₁, ℓ₂, ℓ₃} C⦄
-        {X Y X' Y' : C} {f' : X' ⟶ᵇ⟨ bicC ⟩ Y'} {f : X ⟶ᵇ⟨ bicC ⟩ Y}
-        (r : RetractArrow₁ ⦃bicC = bicC⦄ f' f) {D : Type ℓ₄} ⦃cD : Coded D⦄
-        ⦃bicD : Bicategory {ℓ₄, ℓ₅, ℓ₆} D⦄ (F : Pseudofunctor bicC bicD) where
-      -- If a `1`-morphism is a retract of another, it stays so
-      -- after the applicaton of a pseudofunctor.
-      abbrev pub map : RetractArrow₁ ⦃bicC = bicD⦄ (F.to_prefunctor $q f') (F.to_prefunctor $q f)
-      map = record {
-        i₁ = F.to_prefunctor $q r.i₁;
-        r₁ = F.to_prefunctor $q r.r₁;
-        i₂ = F.to_prefunctor $q r.i₂;
-        r₂ = F.to_prefunctor $q r.r₂;
-        id₁ =
-            Iso.symm (Pseudofunctor-map_comp F r.i₁ r.r₁)
-            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.id₁
-            ≪≫ F.map_id X';
-        id₂ =
-            Iso.symm (Pseudofunctor-map_comp F r.i₂ r.r₂)
-            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.id₂
-            ≪≫ F.map_id Y';
-        commi =
-            Iso.symm (Pseudofunctor-map_comp F f' r.i₂)
-            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.commi
-            ≪≫ Pseudofunctor-map_comp F r.i₁ f;
-        commr =
-            Iso.symm (Pseudofunctor-map_comp F f r.r₂)
-            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.commr
-            ≪≫ Pseudofunctor-map_comp F r.r₁ f';
-        comm' =
-            unfold law in
-            in_eq (
-              simp (PrelaxFunctor.map_functor-map F.to_prelax_functor, whisker_left-comp,
-                  comp-whisker_right,
-                  Category.assoc {obj = (F.obj X') ⟶ˢ⟨ bicD.to_category_struct ⟩ (F.obj X')},
-                  Category.assoc {obj = (F.obj X') ⟶ˢ⟨ bicD.to_category_struct ⟩ (F.obj Y')})
-                (simp (PrelaxFunctor.map₂-comp {B = C} {C = D} F.to_prelax_functor,
-                    Pseudofunctor.map₂-whisker_left {B = C} {C = D} F,
-                    Pseudofunctor.map₂-whisker_right {B = C} {C = D} F,
-                    Pseudofunctor.map₂-associator {B = C} {C = D} F,
-                    Pseudofunctor.map₂_right_unitor {B = C} {C = D} F,
-                    LaxFunctor.map₂-left_unitor_assoc (Pseudofunctor.to_lax F),
-                    Category.assoc {obj = (F.obj X') ⟶q⟨ bicD.to_quiver ⟩ (F.obj Y')},
-                    Iso.inv-hom-id_assoc, inv-hom-whisker_right_assoc {B = D},
-                    whisker_left-inv-hom {B = D},
-                    Category.comp-id {obj = (F.obj X') ⟶q⟨ bicD.to_quiver ⟩ (F.obj Y')})
-                  at
-                  (ap
-                    (λ x.
-                      (Pseudofunctor-map_comp F f' r.i₂).inv ▷ᵇ F.to_prefunctor $q r.r₂
-                      ≫ (Pseudofunctor-map_comp F (f' ≫ᵇ⟨ bicC ⟩ r.i₂) r.r₂).inv
-                      ≫ F.to_prelax_functor_struct $₂ x
-                      ≫ (Pseudofunctor-map_comp F r.i₁ (r.r₁ ≫ᵇ⟨ bicC ⟩ f')).hom
-                      ≫ F.to_prefunctor $q r.i₁ ◁ᵇ (Pseudofunctor-map_comp F r.r₁ f').hom)
-                    (comm r))));
-      }
-
-      pub map-id₁ :
-          map.id₁ ≡ Iso.symm (Pseudofunctor-map_comp F r.i₁ r.r₁)
-            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.id₁
-            ≪≫ F.map_id X'
-      map-id₁ = refl
-
-      pub map-commi :
-          map.commi ≡ Iso.symm (Pseudofunctor-map_comp F f' r.i₂)
-            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.commi
-            ≪≫ Pseudofunctor-map_comp F r.i₁ f
-      map-commi = refl
-
-      pub map-id₂ :
-          map.id₂ ≡ Iso.symm (Pseudofunctor-map_comp F r.i₂ r.r₂)
-            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.id₂
-            ≪≫ F.map_id Y'
-      map-id₂ = refl
-
-      pub map-i₁ : map.i₁ ≡ F.to_prefunctor $q r.i₁
-      map-i₁ = refl
-
-      pub map-r₁ : map.r₁ ≡ F.to_prefunctor $q r.r₁
-      map-r₁ = refl
-
-      pub map-commr :
-          map.commr ≡ Iso.symm (Pseudofunctor-map_comp F f r.r₂)
-            ≪≫ PrelaxFunctor.map₂_iso F.to_prelax_functor r.commr
-            ≪≫ Pseudofunctor-map_comp F r.r₁ f'
-      map-commr = refl
-
-      pub map-r₂ : map.r₂ ≡ F.to_prefunctor $q r.r₂
-      map-r₂ = refl
-
-      pub map-i₂ : map.i₂ ≡ F.to_prefunctor $q r.i₂
-      map-i₂ = refl
-
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃bicC : Bicategory {ℓ, κ, μ} C⦄ {X Y X' Y' : C}
-        {f' : X' ⟶ᵇ⟨ bicC ⟩ Y'} {f : Equivalence bicC X Y}
-        (r : RetractArrow₁ ⦃bicC = bicC⦄ f' f.hom) where
-      pub equivalence-left_triangle :
-          left_zigzag_iso
-            (Iso.symm r.id₁
-              ≪≫ whisker_left_iso r.i₁ (Iso.symm (λᵇ⟨ bicC ⟩ r.r₁))
-              ≪≫ whisker_left_iso r.i₁ (whisker_right_iso f.unit r.r₁)
-              ≪≫ whisker_left_iso r.i₁ (αᵇ⟨ bicC ⟩ f.hom f.inv r.r₁)
-              ≪≫ Iso.symm (αᵇ⟨ bicC ⟩ r.i₁ f.hom (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁))
-              ≪≫ whisker_right_iso (Iso.symm r.commi) (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁)
-              ≪≫ αᵇ⟨ bicC ⟩ f' r.i₂ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁))
-            (αᵇ⟨ bicC ⟩ r.i₂ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁) f'
-              ≪≫ whisker_left_iso r.i₂ (
-                  αᵇ⟨ bicC ⟩ f.inv r.r₁ f'
-                  ≪≫ whisker_left_iso f.inv (Iso.symm r.commr)
-                  ≪≫ Iso.symm (αᵇ⟨ bicC ⟩ f.inv f.hom r.r₂))
-              ≪≫ whisker_left_iso r.i₂ (whisker_right_iso f.counit r.r₂)
-              ≪≫ whisker_left_iso r.i₂ (λᵇ⟨ bicC ⟩ r.r₂)
-              ≪≫ r.id₂)
-          ≐ λᵇ⟨ bicC ⟩ f' ≪≫ Iso.symm (ρᵇ⟨ bicC ⟩ f')
-      unfolding whisker_left_iso whisker_right_iso bicategorical_comp
-      equivalence-left_triangle = in_eq (Iso.ext (
-            rw (left_zigzag_iso-hom, Z)
-              (ap₂
-                  (λ x y.
-                    x ▷ᵇ f'
-                    ≫ (αᵇ⟨ bicC ⟩ f' (r.i₂ ≫ᵇ⟨ bicC ⟩ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁)) f').hom
-                    ≫ f' ◁ᵇ y)
-                  (simp
-                    (whisker_left-comp, Category.assoc {obj = X' ⟶ˢ⟨ bicC.to_category_struct ⟩ X'})
-                    refl)
-                  (simp
-                    (whisker_left-comp, Category.assoc {obj = Y' ⟶ˢ⟨ bicC.to_category_struct ⟩ Y'})
-                    refl)
-                ∙ P χ δ
-                ∙ rw M (
-                    simp (comm'_assoc r, Iso.hom-inv-id_assoc, Iso.inv-hom-id_assoc,
-                        inv-hom-whisker_right_assoc, whisker_left-inv-hom, Category.comp-id)
-                      refl))))
-        where
-          Z :
-              {x y : C} {f : x ⟶ᵇ⟨ bicC ⟩ y} {g : y ⟶ᵇ⟨ bicC ⟩ x}
-              (η : (𝟙ᵇ⟨ bicC ⟩ x) ⟹ᵇ⟨ bicC ⟩ f ≫ᵇ⟨ bicC ⟩ g)
-              (ε : g ≫ᵇ⟨ bicC ⟩ f ⟹ᵇ⟨ bicC ⟩ (𝟙ᵇ⟨ bicC ⟩ y))
-              → left_zigzag η ε ≡ η ▷ᵇ f ≫ (αᵇ⟨ bicC ⟩ f g f).hom ≫ f ◁ᵇ ε
-          Z η ε = simp (id-whisker_right, Category.comp-id) refl
-
-          χ : r.r₁ ⟹ᵇ⟨ bicC ⟩ f.hom ≫ᵇ⟨ bicC ⟩ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁)
-          χ = (λᵇ⟨ bicC ⟩ r.r₁).inv ≫ f.unit.hom ▷ᵇ r.r₁ ≫ (αᵇ⟨ bicC ⟩ f.hom f.inv r.r₁).hom
-
-          y : f.inv ≫ᵇ⟨ bicC ⟩ f.hom ≫ᵇ⟨ bicC ⟩ r.r₂ ⟹ᵇ⟨ bicC ⟩ r.r₂
-          y = (αᵇ⟨ bicC ⟩ f.inv f.hom r.r₂).inv ≫ f.counit.hom ▷ᵇ r.r₂ ≫ (λᵇ⟨ bicC ⟩ r.r₂).hom
-
-          δ : (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁) ≫ᵇ⟨ bicC ⟩ f' ⟹ᵇ⟨ bicC ⟩ r.r₂
-          δ = (αᵇ⟨ bicC ⟩ f.inv r.r₁ f').hom ≫ f.inv ◁ᵇ r.commr.inv ≫ y
-
-          P :
-              {m : Y ⟶ᵇ⟨ bicC ⟩ X'} (x : r.r₁ ⟹ᵇ⟨ bicC ⟩ f.hom ≫ᵇ⟨ bicC ⟩ m)
-              (d : m ≫ᵇ⟨ bicC ⟩ f' ⟹ᵇ⟨ bicC ⟩ r.r₂)
-              → (r.id₁.inv
-                      ≫ r.i₁ ◁ᵇ x
-                      ≫ (αᵇ⟨ bicC ⟩ r.i₁ f.hom m).inv
-                      ≫ r.commi.inv ▷ᵇ m
-                      ≫ (αᵇ⟨ bicC ⟩ f' r.i₂ m).hom)
-                    ▷ᵇ f'
-                  ≫ (αᵇ⟨ bicC ⟩ f' (r.i₂ ≫ᵇ⟨ bicC ⟩ m) f').hom
-                  ≫ f' ◁ᵇ ((αᵇ⟨ bicC ⟩ r.i₂ m f').hom ≫ r.i₂ ◁ᵇ d ≫ r.id₂.hom)
-                ≡ r.id₁.inv ▷ᵇ f'
-                  ≫ (αᵇ⟨ bicC ⟩ r.i₁ r.r₁ f').hom
-                  ≫ r.i₁ ◁ᵇ (x ▷ᵇ f' ≫ (αᵇ⟨ bicC ⟩ f.hom m f').hom ≫ f.hom ◁ᵇ d)
-                  ≫ (αᵇ⟨ bicC ⟩ r.i₁ f.hom r.r₂).inv
-                  ≫ r.commi.inv ▷ᵇ r.r₂
-                  ≫ (αᵇ⟨ bicC ⟩ f' r.i₂ r.r₂).hom
-                  ≫ f' ◁ᵇ r.id₂.hom
-          P {m} x d =
-              simp (comp-whisker_right, whisker_left-comp,
-                  Category.assoc {obj = X' ⟶ˢ⟨ bicC.to_category_struct ⟩ Y'})
-                (rw (pentagon_assoc f' r.i₂ m f', ← associator_naturality_right_assoc f' r.i₂ d,
-                    associator_naturality_left_assoc r.commi.inv m f',
-                    ← whisker_exchange_assoc r.commi.inv d,
-                    associator-inv_naturality_right_assoc r.i₁ f.hom d)
-                  (simp (whisker_assoc, Category.assoc {obj = X' ⟶ˢ⟨ bicC.to_category_struct ⟩ Y'},
-                      pentagon_inv-inv-hom-hom-inv_assoc)
-                    refl))
-
-          K :
-              (λᵇ⟨ bicC ⟩ (f.hom ≫ᵇ⟨ bicC ⟩ r.r₂)).inv
-                ≫ f.unit.hom ▷ᵇ (f.hom ≫ᵇ⟨ bicC ⟩ r.r₂)
-                ≫ (αᵇ⟨ bicC ⟩ f.hom f.inv (f.hom ≫ᵇ⟨ bicC ⟩ r.r₂)).hom
-                ≫ f.hom ◁ᵇ y
-              ≡ 𝟙₂⟨ bicC ⟩ (f.hom ≫ᵇ⟨ bicC ⟩ r.r₂)
-          K = simp whisker_left-comp (
-              rw (whisker_right-comp_assoc f.unit.hom, ← pentagon_assoc f.hom f.inv f.hom r.r₂,
-                  whisker_left-hom-inv_assoc f.hom (αᵇ⟨ bicC ⟩ f.inv f.hom r.r₂),
-                  ← associator_naturality_middle_assoc f.hom f.counit.hom r.r₂, triangle f.hom,
-                  left_unitor-comp-inv_assoc f.hom, Iso.hom-inv-id_assoc)
-                (simp (← comp-whisker_right) (
-                  rw
-                    (simp (Category.assoc, Iso.inv-hom-id_assoc, Iso.inv-hom-id) at
-                      (ap (λ x. (λᵇ⟨ bicC ⟩ f.hom).inv ≫ x ≫ (ρᵇ⟨ bicC ⟩ f.hom).hom)
-                        (sym (Z f.unit.hom f.counit.hom) ∙ Equivalence.left_triangle_hom f)))
-                    (id-whisker_right f.hom r.r₂))))
-
-          M : χ ▷ᵇ f' ≫ (αᵇ⟨ bicC ⟩ f.hom (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁) f').hom ≫ f.hom ◁ᵇ δ ≡ r.commr.inv
-          M =
-              rw (whisker_left-comp f.hom, whisker_left-comp f.hom)
-                (simp (comp-whisker_right, Category.assoc)
-                  (rw (pentagon_assoc f.hom f.inv r.r₁ f',
-                      associator_naturality_left_assoc f.unit.hom,
-                      left_unitor-inv-whisker_right_assoc, Iso.inv-hom-id_assoc,
-                      ← associator_naturality_right_assoc f.hom f.inv r.commr.inv,
-                      ← whisker_exchange_assoc f.unit.hom r.commr.inv,
-                      ← left_unitor-inv_naturality_assoc r.commr.inv, K)
-                    (Category.comp-id _)))
-
-      -- In a bicategory, a `1`-morphism that is a retract
-      -- of an equivalence is an equivalence.
-      abbrev pub equivalence : Equivalence bicC X' Y'
-      equivalence = record {
-        hom = f';
-        inv = r.i₂ ≫ᵇ⟨ bicC ⟩ f.inv ≫ᵇ⟨ bicC ⟩ r.r₁;
-        unit =
-            Iso.symm r.id₁
-            ≪≫ whisker_left_iso r.i₁ (Iso.symm (λᵇ⟨ bicC ⟩ r.r₁))
-            ≪≫ whisker_left_iso r.i₁ (whisker_right_iso f.unit r.r₁)
-            ≪≫ whisker_left_iso r.i₁ (αᵇ⟨ bicC ⟩ f.hom f.inv r.r₁)
-            ≪≫ Iso.symm (αᵇ⟨ bicC ⟩ r.i₁ f.hom (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁))
-            ≪≫ whisker_right_iso (Iso.symm r.commi) (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁)
-            ≪≫ αᵇ⟨ bicC ⟩ f' r.i₂ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁);
-        counit =
-            αᵇ⟨ bicC ⟩ r.i₂ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁) f'
-            ≪≫ whisker_left_iso r.i₂ (
-                αᵇ⟨ bicC ⟩ f.inv r.r₁ f'
-                ≪≫ whisker_left_iso f.inv (Iso.symm r.commr)
-                ≪≫ Iso.symm (αᵇ⟨ bicC ⟩ f.inv f.hom r.r₂))
-            ≪≫ whisker_left_iso r.i₂ (whisker_right_iso f.counit r.r₂)
-            ≪≫ whisker_left_iso r.i₂ (λᵇ⟨ bicC ⟩ r.r₂)
-            ≪≫ r.id₂;
-        left_triangle' = equivalence-left_triangle;
-      }
-
-      pub equivalence-inv : equivalence.inv ≡ r.i₂ ≫ᵇ⟨ bicC ⟩ f.inv ≫ᵇ⟨ bicC ⟩ r.r₁
-      equivalence-inv = refl
-
-      pub equivalence-unit :
-          equivalence.unit ≡ Iso.symm r.id₁
-            ≪≫ whisker_left_iso r.i₁ (Iso.symm (λᵇ⟨ bicC ⟩ r.r₁))
-            ≪≫ whisker_left_iso r.i₁ (whisker_right_iso f.unit r.r₁)
-            ≪≫ whisker_left_iso r.i₁ (αᵇ⟨ bicC ⟩ f.hom f.inv r.r₁)
-            ≪≫ Iso.symm (αᵇ⟨ bicC ⟩ r.i₁ f.hom (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁))
-            ≪≫ whisker_right_iso (Iso.symm r.commi) (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁)
-            ≪≫ αᵇ⟨ bicC ⟩ f' r.i₂ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁)
-      equivalence-unit = refl
-
-      pub equivalence-counit :
-          equivalence.counit ≡ αᵇ⟨ bicC ⟩ r.i₂ (f.inv ≫ᵇ⟨ bicC ⟩ r.r₁) f'
-            ≪≫ whisker_left_iso r.i₂ (
-                αᵇ⟨ bicC ⟩ f.inv r.r₁ f'
-                ≪≫ whisker_left_iso f.inv (Iso.symm r.commr)
-                ≪≫ Iso.symm (αᵇ⟨ bicC ⟩ f.inv f.hom r.r₂))
-            ≪≫ whisker_left_iso r.i₂ (whisker_right_iso f.counit r.r₂)
-            ≪≫ whisker_left_iso r.i₂ (λᵇ⟨ bicC ⟩ r.r₂)
-            ≪≫ r.id₂
-      equivalence-counit = refl
-
-      pub equivalence-hom : equivalence.hom ≡ f'
-      equivalence-hom = refl
-
-pub from Bicategory.RetractArrow₁ use coded as Bicategory-RetractArrow₁-coded
-
-pub mod RetractArrow where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {X Y X' Y' : C}
-      {f' : X' ⟶⟨ 𝒞 ⟩ Y'} {f : X ⟶⟨ 𝒞 ⟩ Y} (r : RetractArrow f' f) where
-    -- A retract of morphisms in a category `C` induces a retract of
-    -- `1`-morphisms in the bicategory `LocallyDiscrete C`.
-    abbrev pub to_loc :
-        Bicategory.RetractArrow₁ {ℓ, κ, κ} (Quiver.Hom-to_loc f') (Quiver.Hom-to_loc f)
-    to_loc = record {
-      i₁ = Quiver.Hom-to_loc (Arrow.Hom.left r.i);
-      r₁ = Quiver.Hom-to_loc (Arrow.Hom.left r.r);
-      i₂ = Quiver.Hom-to_loc (Arrow.Hom.right r.i);
-      r₂ = Quiver.Hom-to_loc (Arrow.Hom.right r.r);
-      id₁ =
-          eq_to_iso _ (in_eq (rw (← Quiver.Hom-comp-to_loc, retract_left r, Quiver.Hom-id-to_loc)));
-      id₂ =
-          eq_to_iso _
-            (in_eq (rw (← Quiver.Hom-comp-to_loc, retract_right r, Quiver.Hom-id-to_loc)));
-      commi = eq_to_iso _ (in_eq (rw (← Quiver.Hom-comp-to_loc, ← Quiver.Hom-comp-to_loc, i_w r)));
-      commr = eq_to_iso _ (in_eq (rw (← Quiver.Hom-comp-to_loc, ← Quiver.Hom-comp-to_loc, r_w r)));
-      comm' = unfold law in in_refl;
-    }
-
-    pub to_loc-id₁ :
-        to_loc.id₁ ≡ eq_to_iso
-          (Homᶜ (LocallyDiscreteᵇ 𝒞) (LocallyDiscrete.mk X') (LocallyDiscrete.mk X'))
-          unfold law in in_eq (simp (← Quiver.Hom-comp-to_loc, retract_left, Quiver.Hom-id-to_loc))
-    to_loc-id₁ = refl
-
-    pub to_loc-commi :
-        to_loc.commi ≡ eq_to_iso
-          (Homᶜ (LocallyDiscreteᵇ 𝒞) (LocallyDiscrete.mk X') (LocallyDiscrete.mk Y))
-          unfold law in
-            simp
-              (← Quiver.Hom-comp-to_loc)
-              (in_eq (simp (← Quiver.Hom-comp-to_loc, Arrow.w_mk_right)))
-    to_loc-commi = refl
-
-    pub to_loc-i₂ : to_loc.i₂ ≡ Quiver.Hom-to_loc (Arrow.Hom.right r.i)
-    to_loc-i₂ = refl
-
-    pub to_loc-r₂ : to_loc.r₂ ≡ Quiver.Hom-to_loc (Arrow.Hom.right r.r)
-    to_loc-r₂ = refl
-
-    pub to_loc-id₂ :
-        to_loc.id₂ ≡ eq_to_iso
-          (Homᶜ (LocallyDiscreteᵇ 𝒞) (LocallyDiscrete.mk Y') (LocallyDiscrete.mk Y'))
-          unfold law in in_eq (simp (← Quiver.Hom-comp-to_loc, retract_right, Quiver.Hom-id-to_loc))
-    to_loc-id₂ = refl
-
-    pub to_loc-i₁ : to_loc.i₁ ≡ Quiver.Hom-to_loc (Arrow.Hom.left r.i)
-    to_loc-i₁ = refl
-
-    pub to_loc-commr :
-        to_loc.commr ≡ eq_to_iso
-          (Homᶜ (LocallyDiscreteᵇ 𝒞) (LocallyDiscrete.mk X) (LocallyDiscrete.mk Y'))
-          unfold law in
-            simp
-              (← Quiver.Hom-comp-to_loc)
-              (in_eq (simp (← Quiver.Hom-comp-to_loc, Arrow.w_mk_right)))
-    to_loc-commr = refl
-
-    pub to_loc-r₁ : to_loc.r₁ ≡ Quiver.Hom-to_loc (Arrow.Hom.left r.r)
-    to_loc-r₁ = refl

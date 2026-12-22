@@ -1,12 +1,12 @@
--- expect: accept
+
+
+  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
+  nil : Vec A 0
 -- Copyright 2026 Anthropic PBC
+-- expect: accept
 -- SPDX-License-Identifier: Apache-2.0
 -- With `suc n` for `n + 1`, an argument's type determines `n`.
-from Prim.Native.Nat use ℕ, zero, suc
-
 data Vec (A : Type 0) : ℕ → Type 0 where
-  nil : Vec A 0
-  cons : {n : ℕ} → A → Vec A n → Vec A (suc n)
-
-head : {A : Type 0} {n : ℕ} → Vec A (suc n) → A
+from Prim.Native.Nat use ℕ, zero, suc
 head (cons a _) = a
+head : {A : Type 0} {n : ℕ} → Vec A (suc n) → A

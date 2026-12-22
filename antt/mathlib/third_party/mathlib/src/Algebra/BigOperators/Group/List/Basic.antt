@@ -1,1263 +1,1263 @@
--- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johannes Hölzl, Floris van Doorn, Sébastien Gouëzel, Alex J. Best
--- Modified by Anthropic, 2026-12-13
---
--- # Sums and products from lists
---
--- This file provides basic results about `List.prod`, `List.sum`, which calculate the product and
--- sum of elements of a list and `List.alternating_prod`, `List.alternating_sum`, their alternating
--- counterparts.
 
-from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add, has_mul as Int-has_mul
-from mathlib.Algebra.Arithmetic.IntDivMod use has_mod
-from mathlib.Algebra.Arithmetic.NatPrelude use
-    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_mul as Nat-has_mul,
-    has_sub as Nat-has_sub
-use mathlib.Algebra.BigOperators.Group.List as Up
-from mathlib.Algebra.Divisibility.Basic use dvd_refl
-from mathlib.Algebra.Group.Basic use
-    AddSemigroup-to_is_associative, AddSemigroup-to_is_lawful_identity,
-    DivisionMonoid-to_div_inv_one_monoid, Semigroup-to_is_associative,
-    Semigroup-to_is_lawful_identity, SubtractionMonoid-to_sub_neg_zero_monoid, add-add-add_comm,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                  add-zero)
+                  add_comm {G = G} _ (sum (drop n L)), ← add_assoc {G = G} (sum (take n L)),
+                  drop-eq-nil_of_le (Nat.le-succ_of_le le), prod-nil {α = G}, mul-one {M = G})
+                  drop-eq-nil_of_le (Nat.le-succ_of_le le), sum-nil {α = G}, add-zero {M = G})
+                  mul-one)
+                  mul_comm {G = G} _ (prod (drop n L)), ← mul_assoc {G = G} (prod (take n L)),
+                  prod-take-mul-prod-drop {M = G}, mul_comm {G = G} a, mul_assoc {G = G})
+                  rw (ite-eq_right λ q. n (beq_iff_eq.0 (out_eq q)), h b n mem-cons_self, one-mul))
+                  rw (ite-eq_right λ q. n (beq_iff_eq.0 (out_eq q)), h b n mem-cons_self, zero-add))
+                  sum-take-add-sum-drop {M = G}, add_comm {G = G} a, add_assoc {G = G})
+                add-neg_cancel_left (g a) (sum (map g xs)))
+                add_left_comm (- (g a)) (g a) (sum (map g xs)),
+                mul-inv_cancel_left (g a) (prod (map g xs)))
+                mul_left_comm ((g a) ⁻¹) (g a) (prod (map g xs)),
+                refl
+                refl
+                refl
+                refl
+                refl)
+                refl)
+                λ n.
+                λ n.
+                λ x hx y hy. comm x (mem-cons_of_mem b hx) y (mem-cons_of_mem b hy))
+                λ x hx y hy. comm x (mem-cons_of_mem b hx) y (mem-cons_of_mem b hy))
+                ≡ f (prod (map f₁ (x ∷ xs))) (prod (map f₂ (x ∷ xs)))
+                ≡ f (sum (map f₁ (x ∷ xs))) (sum (map f₂ (x ∷ xs)))
+              (by_em (b ≡ a) (λ e. rw (ite-eq_left (in_eq (beq_iff_eq.1 e)), e, pow-succ'))
+              (by_em (b ≡ a) (λ e. rw (ite-eq_left (in_eq (beq_iff_eq.1 e)), e, succ-nsmul'))
+              add_left_comm (f a) (f b), sum-map-erase f {l = l} h2)
+              comm a ha b mem-cons_self, add_assoc b a,
+              comm a ha b mem-cons_self, mul_assoc b a,
+              let le : length L ≤ n = Nat.not-lt.0 hn in
+              let le : length L ≤ n = Nat.not-lt.0 hn in
+              prod-cons, mul_left_comm (f a) (f b), prod-map-erase f {l = l} h2)
+              prod-erase_of_comm {l = l} h
+              refl in
+              refl in
+              rel-foldr _ _ hf
+              rel-foldr _ _ hf
+              rw (ite-eq_left hn, dite-eq_left hn, add_comm _ a, add_assoc a, sum-drop-succ L n hn,
+              rw (ite-eq_left hn, dite-eq_left hn, mul_comm _ a, mul_assoc a, prod-drop-succ L n hn,
+              rw (ite-eq_right hn, dite-eq_right hn, take_of_length-le le, add-zero {M = G},
+              rw (ite-eq_right hn, dite-eq_right hn, take_of_length-le le, mul-one {M = G},
+              rw (prod-cons, prod-cons, prod-cons, hf) (ap (f (f₁ x) (f₂ x) *◌) (go y ys))
+              rw (prod-cons, prod-cons, prod-cons, prod-nil, prod-nil, prod-nil, mul-one, mul-one,
+              rw (sum-cons, sum-cons, sum-cons, sum-nil, sum-nil, sum-nil, add-zero, add-zero,
+              sum-erase_of_comm {l = l} h
+              λ a b i. hf (f₁ i) a (f₂ i) b)
+              λ a' m. hcomm a' (rw (take-erase_idx-eq-take_of_le l i i (Nat.le_refl i)) at m)))
+              λ a' m. hcomm a' (rw (take-erase_idx-eq-take_of_le l i i (Nat.le_refl i)) at m),
+              → prod (map (λ i. f (f₁ i) (f₂ i)) (x ∷ xs))
+              → sum (map (λ i. f (f₁ i) (f₂ i)) (x ∷ xs))
+              ⦃assα = AddSemigroup.to_is_associative⦄)
+              ⦃i = Semigroup.to_is_lawful_identity⦄⦄
+              ⦃i = Semigroup.to_is_lawful_identity⦄⦄
+            (foldr-hom₂ l f (λ i a. f₁ i + a) (λ i b. f₂ i + b) (λ i c. f (f₁ i) (f₂ i) + c) 𝟘 𝟘
+            (ih ∙ sym (zero-add (sum l)))
+            (l : List α) → ((a' : α) → a' ≢ a → a' ∈ l → f a' ≡ 𝟘) → sum (map f l) ≡ count a l • f a
+            (omega nat_arith) in
+            (propext (λ h. absurd (Nat.not-lt-zero n h), λ h. absurd (out_false h))),
+            (propext (λ h. absurd (Nat.not-lt-zero n h), λ h. absurd (out_false h))),
+            (sym (ap (◌* prod xs) (eq_of_beq (t (x == 𝟙) λ e. n (enc e))) ∙ one-mul _))
+            (λ hn.
+            (λ hn.
+            * prod (map f (filter (λ x. decide (¬ᵖ p x)) l))
+            add_assoc (count a xs • (f a - g a)) (f a - g a) (g a + sum (map g xs)), k,
+            add_left_comm (f a) (count a xs • (f a - g a)) (sum (map g xs))))
+            insert_idx-erase_idx-get_elem hlen)
+            mul_assoc ((f a / g a) ^ count a xs) (f a / g a) (g a * prod (map g xs)), k,
+            mul_left_comm (f a) ((f a / g a) ^ count a xs) (prod (map g xs))))
+            out_eq hx, add-nsmul (f a - g a) (count a xs) 1, one-nsmul (f a - g a),
+            out_eq hx, pow-add (f a / g a) (count a xs) 1, pow-one (f a / g a),
+            prod-cons, prod-nil, mul-one)
+            refl
+            refl
+            refl
+            refl
+            rw (div-eq-mul-inv (f a) (g a), mul_assoc (f a) ((g a) ⁻¹) (g a * prod (map g xs)),
+            rw (prod-cons, count-cons, go l λ x n m. h x n (mem-cons_of_mem b m))
+            rw (sub-eq-add-neg (f a) (g a), add_assoc (f a) (- (g a)) (g a + sum (map g xs)),
+            rw (sum-cons, count-cons, go r λ x n m. h x n (mem-cons_of_mem b m))
+            sum-append ⦃lliα = AddSemigroup.to_is_lawful_identity.to_lawful_left_identity⦄
+            sum-insert_idx hl
+            | false ↦ filter (λ x. bne x 𝟘) l
+            | true ↦ a ∷ filter (λ x. bne x 𝟘) l
+            λ hn.
+            λ hn.
+            → ((a' : α) → a' ≢ a → a' ∈ l → f a' ≡ 𝟙)
+            → prod (map f l) ≡ f a ^ count a l
+            ≡ a + sum l
+            ⦃assα = Semigroup.to_is_associative⦄
+            ⦃assα = Semigroup.to_is_associative⦄)
+            ⦃lliα = mathlib.Core.Core.Std.LawfulIdentity-to_lawful_left_identity
+            ⦃lliα = mathlib.Core.Core.Std.LawfulIdentity-to_lawful_left_identity
+            ⬝ 𝟘)
+            ⬝ 𝟙)
+          (ap (◌+◌ (sum (take i L))) (add-zero _))
+          (foldr-hom (λ x. ⟦ f ⟧⟨ flF ⟩ x) λ x y. sym (map-add f x y))
+          (foldr-hom (λ x. ⟦ f ⟧⟨ flF ⟩ x) λ x y. sym (map-mul f x y))
+          (f₁ : ι → M) (f₂ : ι → N)
+          (f₁ : ι → M) (f₂ : ι → N)
+          (h j mem-cons_self))
+          (hf : (a b : M) (c d : N) → f (a * b) (c * d) ≡ f a c * f b d) (f₁ : ι → M) (f₂ : ι → N)
+          (hf : (a b : M) (c d : N) → f (a * b) (c * d) ≡ f a c * f b d) (hf' : f 𝟙 𝟙 ≡ 𝟙)
+          (hf : (a b : M) (c d : N) → f (a + b) (c + d) ≡ f a c + f b d) (f₁ : ι → M) (f₂ : ι → N)
+          (hf : (a b : M) (c d : N) → f (a + b) (c + d) ≡ f a c + f b d) (hf' : f 𝟘 𝟘 ≡ 𝟘)
+          (hl : l ≢ [])
+          (hl : l ≢ [])
+          (prod (drop (length xs) ys)),
+          (prod-range-div' n f))
+          (sum-range-sub' n f))
+          (← prod-insert_idx h
+          * prod (map g (filter (λ a. decide (¬ᵖ p a)) l))
+          ])
+          add-zero)
+          add_assoc x)
+          add_left_comm (g x))
+          go : (x : ι) (xs : List ι)
+          go : (x : ι) (xs : List ι)
+          go x (y ∷ ys) =
+          go x (y ∷ ys) = rw (sum-cons, sum-cons, sum-cons, hf) (ap (f (f₁ x) (f₂ x) +◌) (go y ys))
+          go x [] =
+          go x [] =
+          h' (i + 1) (Nat.succ-le_of_lt h₁) in
+          ite-eq_right λ e. hx (in_eq (beq_iff_eq.0 (out_eq e))), prod-map-ite-eq xs f g a,
+          ite-eq_right λ e. hx (in_eq (beq_iff_eq.0 (out_eq e))), sum-map-ite-eq xs f g a,
+          ite-eq_right_of_eq-false a 𝟘
+          ite-eq_right_of_eq-false a 𝟙
+          ite_congr (propext (Nat.add-lt-add_iff_right {k = 1})) (λ _. refl) λ _. refl, add_assoc x,
+          ite_congr (propext (Nat.add-lt-add_iff_right {k = 1})) (λ _. refl) λ _. refl, mul_assoc x,
+          length-append, length-take, length-drop, Nat.min_def, nat_arith) in
+          let h = p.1 in
+          let h = p.1 in
+          let h2 = p.1 in
+          let h2 = p.1 in
+          let hb : (x == a) ≡ true = beq_iff_eq.1 (out_eq hx) in
+          let hb : (x == a) ≡ true = beq_iff_eq.1 (out_eq hx) in
+          let k : (f a - g a) + (g a + sum (map g xs)) ≡ f a + sum (map g xs) =
+          let k : (f a / g a) * (g a * prod (map g xs)) ≡ f a * prod (map g xs) =
+          let ne = p.0 in
+          let ne = p.0 in
+          let ne = p.0 in
+          let ne = p.0 in
+          mul-one)
+          mul_assoc x)
+          mul_left_comm (g x))
+          one-mul 𝟙)
+          prod-append
+          refl
+          refl
+          rw (beq-false_of_ne (Ne.symm ne), sum-cons, sum-cons, ← add_assoc a b,
+          rw (erase-cons-tail (not-beq_of_ne (Ne.symm ne)), map-cons, map-cons, prod-cons,
+          rw (erase-cons-tail (not-beq_of_ne (Ne.symm ne)), map-cons, map-cons, sum-cons, sum-cons,
+          rw (erase-cons-tail (not-beq_of_ne (Ne.symm ne)), prod-cons, prod-cons, ← mul_assoc a b,
+          rw (erase_idx-eq-take-drop-succ l i, length-append, length-take, length-drop)
+          rw (filter-cons, ite-eq_right n, prod-filter-bne-one xs, prod-cons)
+          rw (foldr-map, foldr-map, foldr-map, ← hf')
+          rw (insert_idx-erase_idx-get_elem hlen) at (
+          rw (ite-eq_left hx, count-cons, ite-eq_left (in_eq hb), prod-map-ite-eq xs f g a,
+          rw (ite-eq_left hx, count-cons, ite-eq_left (in_eq hb), sum-map-ite-eq xs f g a,
+          subst (λ z. sum (filter (λ x. bne x 𝟘) l) ≡ z + sum l) (sym (eq_of_beq e))
+          → (a == 𝟘) ≡ b
+          → l ⟬ i ⟭' h * prod (erase_idx l i) ≡ prod l
+          → l ⟬ i ⟭' h + sum (erase_idx l i) ≡ sum l
+          → prod (insert_idx l i a) ≡ a * prod l
+          → prod (map (λ i. f (f₁ i) (f₂ i)) l) ≡ f (prod (map f₁ l)) (prod (map f₂ l))
+          → prod (map (λ i. f (f₁ i) (f₂ i)) l) ≡ f (prod (map f₁ l)) (prod (map f₂ l))
+          → sum (elim (Bool.not b) [
+          → sum (filter (λ x. bne x 𝟘) l) ≡ sum l
+          → sum (insert_idx l i a) ≡ a + sum l
+          → sum (map (λ i. f (f₁ i) (f₂ i)) l) ≡ f (sum (map f₁ l)) (sum (map f₂ l))
+          → sum (map (λ i. f (f₁ i) (f₂ i)) l) ≡ f (sum (map f₁ l)) (sum (map f₂ l))
+          ≡ prod (map f l)
+          ≡ sum (map f l)
+          ⦃i = AddSemigroup.to_is_lawful_identity⦄⦄
+          ⦃i = Semigroup.to_is_lawful_identity⦄⦄
+          ⦃i = Semigroup.to_is_lawful_identity⦄⦄
+          ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ ⦃mP : AddMonoid P⦄ (l : List ι) (f : M → N → P)
+          ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ ⦃mP : AddMonoid P⦄ {l : List ι} (f : M → N → P)
+          ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ ⦃mP : Monoid P⦄ (l : List ι) (f : M → N → P)
+          ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ ⦃mP : Monoid P⦄ {l : List ι} (f : M → N → P)
+          ⬝ 𝟘)
+          ⬝ 𝟙)
+        ((Relator.LiftFun.unfold {S = Relator.LiftFunᵖ R (Relator.LiftFunᵖ (Forall₂ᵖ R) R)}
+        ((Relator.LiftFun.unfold {S = Relator.LiftFunᵖ R (Relator.LiftFunᵖ (Forall₂ᵖ R) R)}
+        (AddCommute.left_comm (AddCommute.symm (hcomm hd (mem_of_mem-head? in_refl))) (sum tl))
+        (Commute.left_comm (Commute.symm (hcomm hd (mem_of_mem-head? in_refl))) (prod tl))
+        (h : (a' : M) → a' ≢ a → a' ∈ l → a' ≡ 𝟘)
+        (h : (a' : M) → a' ≢ a → a' ∈ l → a' ≡ 𝟙)
+        (h' : (i : ℕ) → i ≤ length L → prod (take i L) ≡ prod (take i L'))
+        (h' : (i : ℕ) → i ≤ length L → sum (take i L) ≡ sum (take i L'))
+        (hcomm : (a' : M) → a' ∈ take i l → AddCommute (l ⟬ i ⟭' hlen) a')
+        (hcomm : (a' : M) → a' ∈ take i l → Commute (l ⟬ i ⟭' hlen) a')
+        (hf : (a' : α) → a' ≢ a → a' ∈ l → f a' ≡ 𝟘)
+        (hf : (a' : α) → a' ≢ a → a' ∈ l → f a' ≡ 𝟙)
+        (hf : Relator.LiftFun R (Relator.LiftFunᵖ R R) ◌*◌ ◌*◌)
+        (hf : Relator.LiftFun R (Relator.LiftFunᵖ R R) ◌+◌ ◌+◌)
+        (Int.add-emod (a % n), Int.emod-emod_of_dvd a (dvd_refl n), Int.add-emod a, sum-Int-mod l n)
+        (Nat.add-le-add (length-le-sum_of_one-le L λ i hi. h i (mem-cons_of_mem j hi))
+        (simp (add_assoc {G = M}) refl)
+        (λ h. rw (filter-cons, ite-eq_left h, prod-cons, prod-filter-bne-one xs, prod-cons) refl)
+        (λ hx.
+        (λ hx.
+        (λ hx. rw (ite-eq_left hx, decide-eq-true hx, prod-map-ite p f g xs, ← mul_assoc (f x)))
+        (λ hx. rw (ite-eq_left hx, decide-eq-true hx, sum-map-ite p f g xs, ← add_assoc (f x)))
+        add_assoc a)
+        add_left_cancel t2
+        AddSemigroup.to_is_lawful_identity, take-append-drop, sum-append)
+        go (b ∷ l) h =
+        go (b ∷ r) h =
+        go (x ∷ r) = rw prod-cons
+        go (x ∷ r) = rw sum-cons
+        go :
+        go : (l : List M) → Option.get_d (l ⟬ 0 ⟭?) 𝟘 + sum (tail l) ≡ sum l
+        go : (l : List M) → Option.get_d (l ⟬ 0 ⟭?) 𝟙 * prod (tail l) ≡ prod l
+        go : (l : List α)
+        go : (x : M) (xs : List M) → prod (map ⟦ f ⟧⟨ fF ⟩ (x ∷ xs)) ≡ ⟦ f ⟧⟨ fF ⟩ (prod (x ∷ xs))
+        go : (x : M) (xs : List M) → sum (map ⟦ f ⟧⟨ fF ⟩ (x ∷ xs)) ≡ ⟦ f ⟧⟨ fF ⟩ (sum (x ∷ xs))
+        go [] = rw one-mul
+        go [] = rw zero-add
+        go [] _ = rw (prod-nil, count-nil, pow-zero)
+        go [] _ = rw (sum-nil, count-nil, zero-nsmul)
+        go x (y ∷ ys) = rw (prod-cons, prod-cons, map-mul f) (ap (⟦ f ⟧⟨ fF ⟩ x *◌) (go y ys))
+        go x (y ∷ ys) = rw (sum-cons, sum-cons, map-add f) (ap (⟦ f ⟧⟨ fF ⟩ x +◌) (go y ys))
+        go x [] = rw (prod-cons, prod-cons, prod-nil, prod-nil, mul-one, mul-one) refl
+        go x [] = rw (sum-cons, sum-cons, sum-nil, sum-nil, add-zero, add-zero) refl
+        let e : range (suc n) ≡ 0 ∷ map suc (range n) = range-succ-eq-map in
+        let h : i ≤ length (erase_idx l i) =
+        let hl : i ≤ length (erase_idx l i) = grind (hlen, erase_idx-eq-take-drop-succ,
+        let t : prod (take (i + 1) L) ≡ prod (take (i + 1) L') =
+        let t = h' (suc i) (Nat.succ-le_of_lt h₁) in
+        let t2 = rw (prod-take-succ L i h₁, prod-take-succ L' i h₂, h' i (Nat.le_of_lt h₁)) at t in
+        let t2 = rw (sum-take-succ L i h₁, sum-take-succ L' i h₂, h' i (Nat.le_of_lt h₁)) at t in
+        mul_left_cancel t2
+        prod-Int-mod l n)
+        prod-mul-prod-eq-prod-zip_with-mul-prod-drop l l'
+        prod-set L n a
+        refl
+        refl
+        refl
+        refl
+        refl
+        refl
+        refl
+        rw
+        rw (e, map-cons, map-map, sum-cons) refl
+        rw (foldr-map, ← map-one {M = M} {N = N} {F = F} f)
+        rw (foldr-map, ← map-zero {M = M} {N = N} {F = F} f)
+        rw (prod-inv {K = G}, map-map, inv-div {α = G}, fun_ext λ k. inv-div (f (k + 1)) (f k))
+        rw (prod-inv-reverse, map-map, Involutive.comp_self inv-Involutive, map-id-fun) refl
+        rw (range-succ, map-append, map-singleton, prod-append ⦃assα = Semigroup.to_is_associative⦄,
+        rw (range-succ, map-append, map-singleton, sum-append, sum-cons, sum-nil, add-zero (f n))
+        rw (sum-neg {K = G}, map-map, neg-sub {α = G}, fun_ext λ k. neg-sub (f (k + 1)) (f k))
+        rw (sum-neg-reverse, map-map, Involutive.comp_self neg-Involutive, map-id-fun) refl
+        rw (← take-concat-get' L i p,
+        sum-add-sum-eq-sum-zip_with-add-sum-drop l l'
+        sum-set L n a
+        suppose_not λ n. h (prod-eq-one λ x hx. suppose_not λ ne. n (∣ (x, (hx, ne)) ∣₁))
+        suppose_not λ n. h (sum-eq-zero λ x hx. suppose_not λ ne. n (∣ (x, (hx, ne)) ∣₁))
+        sym (
+        sym (
+        sym (ap prod (take-concat-get' L i p))
+        sym (prod-map-ite p f f l) ∙ rw (fun_ext λ a. ite_self (f a))
+        sym (sum-map-ite p f f l) ∙ rw (fun_ext λ a. ite_self (f a))
+        where
+        where
+        {G : Type ν} ⦃cG : Coded G⦄ ⦃flG : FunLike G M N⦄ ⦃amhG : AddMonoidHomClass G M N⦄ (g : G)
+        {G : Type ν} ⦃cG : Coded G⦄ ⦃flG : FunLike G M N⦄ ⦃mhG : MonoidHomClass G M N⦄ (g : G)
+        {N : Type μ} ⦃cN : Coded N⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (L : List ι) (f : ι → M)
+        {N : Type μ} ⦃cN : Coded N⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (L : List ι) (f : ι → M)
+        λ hx. rw (ite-eq_right hx, count-cons,
+        λ hx. rw (ite-eq_right hx, count-cons,
+        λ hx. rw (ite-eq_right hx, decide-eq-false hx, prod-map-ite p f g xs, mul_left_comm (g x))
+        λ hx. rw (ite-eq_right hx, decide-eq-false hx, sum-map-ite p f g xs, add_left_comm (g x))
+        λ n.
+        λ p.
+        λ p.
+        λ p.
+        λ p.
+        ← mul_assoc (x * y) (prod (zip_with ◌*◌ xs ys) * prod (drop (length ys) xs))
+        ← mul_assoc (x * y) (prod (zip_with ◌*◌ xs ys)) (prod (drop (length ys) xs)))
+        ← mul_assoc x y (prod xs * prod ys), prod-mul-prod-eq-prod-zip_with-mul-prod-drop xs ys,
+        → a * prod (erase l a) ≡ prod l
+        → a + sum (erase l a) ≡ sum l
+        → alternating_prod (a ∷ b ∷ l) ≡ a * b ⁻¹ * alternating_prod l
+        → alternating_prod (a ∷ b ∷ l) ≡ a / b * alternating_prod l
+        → alternating_sum (a ∷ b ∷ l) ≡ a + - b + alternating_sum l
+        → alternating_sum (a ∷ b ∷ l) ≡ a - b + alternating_sum l
+        → head_i l * prod (tail l) ≡ prod l
+        → head_i l + sum (tail l) ≡ sum l
+        → L ≡ L'
+        → L ≡ L'
+        → l ⟬ i ⟭' hlen * prod (erase_idx l i) ≡ prod l
+        → l ⟬ i ⟭' hlen + sum (erase_idx l i) ≡ sum l
+        → prod (map (λ i. f i * g i) l) ≡ prod (map f l) * prod (map g l)
+        → prod (map (λ k. f (k + 1) / f k) (range n)) ≡ f n / f 0
+        → prod (map (⟦ g ⟧⟨ flG ⟩ ∘ f) L) ≡ ⟦ g ⟧⟨ flG ⟩ (prod (map f L))
+        → prod (map f (filter (λ b. decide (p b)) l))
+        → prod (map f (range (suc n))) ≡ f 0 * prod (map (λ i. f (suc i)) (range n))
+        → prod (map f (range (suc n))) ≡ prod (map f (range n)) * f n
+        → prod (map f l) ≡ f a ^ count a l
+        → prod (map ⟦ f ⟧⟨ flF ⟩ l) ≡ ⟦ f ⟧⟨ flF ⟩ (prod l)
+        → prod (map ⟦ f ⟧⟨ flF ⟩ l) ≡ ⟦ f ⟧⟨ flF ⟩ (prod l)
+        → prod (set L n a) ≡ prod L * dite (n <ᵖ length L) (λ hn. L ⟬ n ⟭' hn ⁻¹ * a) λ _. 𝟙
+        → prod (take (i + 1) L) ≡ prod (take i L) * L ⟬ i ⟭' p
+        → prod l * prod l' ≡ prod (zip_with ◌*◌ l l')
+        → prod l ≡ a ^ count a l
+        → Relator.LiftFun (Forall₂ᵖ R) R prod prod
+        → Relator.LiftFun (Forall₂ᵖ R) R sum sum
+        → sum (map (λ i. f i + g i) l) ≡ sum (map f l) + sum (map g l)
+        → sum (map (λ k. f (k + 1) - f k) (range n)) ≡ f n - f 0
+        → sum (map (⟦ g ⟧⟨ flG ⟩ ∘ f) L) ≡ ⟦ g ⟧⟨ flG ⟩ (sum (map f L))
+        → sum (map f (filter (λ b. decide (p b)) l)) + sum (map f (filter (λ x. decide (¬ᵖ p x)) l))
+        → sum (map f (range (suc n))) ≡ f 0 + sum (map (λ i. f (suc i)) (range n))
+        → sum (map f (range (suc n))) ≡ sum (map f (range n)) + f n
+        → sum (map f l) ≡ count a l • f a
+        → sum (map ⟦ f ⟧⟨ flF ⟩ l) ≡ ⟦ f ⟧⟨ flF ⟩ (sum l)
+        → sum (map ⟦ f ⟧⟨ flF ⟩ l) ≡ ⟦ f ⟧⟨ flF ⟩ (sum l)
+        → sum (set L n a) ≡ sum L + dite (n <ᵖ length L) (λ hn. - L ⟬ n ⟭' hn + a) λ _. 𝟘
+        → sum (take (i + 1) L) ≡ sum (take i L) + L ⟬ i ⟭' p
+        → sum l + sum l' ≡ sum (zip_with ◌+◌ l l')
+        → sum l ≡ count a l • a
+        → ⟦ f ⟧ (List.prod l) ≡ List.prod (List.map ⟦ f ⟧ l)
+        → ⟦ f ⟧ (List.sum l) ≡ List.sum (List.map ⟦ f ⟧ l)
+        ∙ ap (prod (take i L) *◌) (mul-one _)
+        ∙ ap prod (take-append-drop i L)
+        ∙ by_em (El (n <ᵖ length L))
+        ∙ by_em (El (n <ᵖ length L))
+        ∙ prod-append
+        ∙ rw (← h, drop-length, h, drop-length, prod-nil, mul-one, mul-one)
+        ∙ rw (← h, drop-length, h, drop-length, sum-nil, add-zero, add-zero)
+        ≡ prod (map f (filter (λ b. decide (p b)) l))
+        ≡ prod (take n L) * (if n <ᵖ length L then a else 𝟙) * prod (drop (n + 1) L)
+        ≡ prod (zip_with ◌*◌ l l') * prod (drop (length l') l) * prod (drop (length l) l')
+        ≡ sum (map f (filter (λ b. decide (p b)) l)) + sum (map g (filter (λ a. decide (¬ᵖ p a)) l))
+        ≡ sum (zip_with ◌+◌ l l') + sum (drop (length l') l) + sum (drop (length l) l')
+        ⦃ahF : AddHomClass F M N⦄ {l : List M} (f : F) (hl : l ≢ [])
+        ⦃assα = AddSemigroup.to_is_associative⦄,
+        ⦃assα = Semigroup.to_is_associative⦄,
+        ⦃assα = Semigroup.to_is_associative⦄,
+        ⦃flF : FunLike F M N⦄ ⦃amhF : AddMonoidHomClass F M N⦄ (f : F)
+        ⦃flF : FunLike F M N⦄ ⦃mhF : MonoidHomClass F M N⦄ (f : F)
+        ⦃gG : AddCommGroup G⦄ (a : G) (l : List G) → alternating_sum (a ∷ l) ≡ a - alternating_sum l
+        ⦃gG : CommGroup G⦄ (a : G) (l : List G) → alternating_prod (a ∷ l) ≡ a / alternating_prod l
+        ⦃gG : Group G⦄ (L : List G) → prod (reverse L) ≡ (prod (map ◌⁻¹ L)) ⁻¹
+        ⦃lliα = mathlib.Core.Core.Std.LawfulIdentity-to_lawful_left_identity
+        ⦃lliα = mathlib.Core.Core.Std.LawfulIdentity-to_lawful_left_identity
+        ⦃lliα = mathlib.Core.Core.Std.LawfulIdentity-to_lawful_left_identity
+        ⦃mhF : MulHomClass F M N⦄ {l : List M} (f : F) (hl : l ≢ [])
+        ⦃mM : AddCommMonoid M⦄ (l l' : List M) (h : length l ≡ length l')
+        ⦃mM : AddCommMonoid M⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ (f : α → M) (l : List α)
+        ⦃mM : AddLeftCancelMonoid M⦄ {L L' : List M} (h : length L ≡ length L')
+        ⦃mM : AddMonoid M⦄ (L : List M) (i : ℕ) → sum (take i L) + sum (drop i L) ≡ sum L
+        ⦃mM : AddMonoid M⦄ (l : List M) → Option.get_d (l ⟬ 0 ⟭?) 𝟘 + sum (tail l) ≡ sum l
+        ⦃mM : AddMonoid M⦄ {l : List M} (h : sum l ≢ 𝟘) → ∃ λ (x : M). x ∈ l × x ≢ 𝟘
+        ⦃mM : AddMonoid M⦄ {l : List M} {i : ℕ} (hlen : i < length l)
+        ⦃mM : AddMonoid M⦄ ⦃dM : DecidableEq M⦄ {l : List M} (a : M)
+        ⦃mM : AddMonoid M⦄ ⦃dα : DecidableEq α⦄ {l : List α} (a : α) (f : α → M)
+        ⦃mM : AddMonoid M⦄ ⦃inhM : Inhabited M⦄ (l : List M) (h : l ≢ [])
+        ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (l : List M) {F : Type μ} ⦃cF : Coded F⦄
+        ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄
+        ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ {R : M → N → Ω} (h : El (R 𝟘 𝟘))
+        ⦃mM : AddMonoid M⦄ ⦃oM : Preorder M⦄ (L : List M) (h : sum L < 𝟘) → 0 < length L
+        ⦃mM : AddMonoid M⦄ ⦃oM : Preorder M⦄ (L : List M) (h : 𝟘 < sum L) → 0 < length L
+        ⦃mM : LeftCancelMonoid M⦄ {L L' : List M} (h : length L ≡ length L')
+        ⦃mM : Monoid M⦄ (L : List M) (i : ℕ) → prod (take i L) * prod (drop i L) ≡ prod L
+        ⦃mM : Monoid M⦄ (l : List M) → Option.get_d (l ⟬ 0 ⟭?) 𝟙 * prod (tail l) ≡ prod l
+        ⦃mM : Monoid M⦄ {l : List M} (h : prod l ≢ 𝟙) → ∃ λ (x : M). x ∈ l × x ≢ 𝟙
+        ⦃mM : Monoid M⦄ {l : List M} {i : ℕ} (hlen : i < length l)
+        ⦃mM : Monoid M⦄ ⦃dM : DecidableEq M⦄ {l : List M} (a : M)
+        ⦃mM : Monoid M⦄ ⦃dα : DecidableEq α⦄ {l : List α} (a : α) (f : α → M)
+        ⦃mM : Monoid M⦄ ⦃inhM : Inhabited M⦄ (l : List M) (h : l ≢ [])
+        ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (l : List M) {F : Type μ} ⦃cF : Coded F⦄
+        ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄
+        ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ {R : M → N → Ω} (h : El (R 𝟙 𝟙))
+        ⦃mM : Monoid M⦄ ⦃oM : Preorder M⦄ (L : List M) (h : prod L < 𝟙) → 0 < length L
+        ⦃mM : Monoid M⦄ ⦃oM : Preorder M⦄ (L : List M) (h : 𝟙 < prod L) → 0 < length L
+        ⦃mM : Root.CommMonoid M⦄ (l l' : List M) (h : length l ≡ length l')
+        ⦃mM : Root.CommMonoid M⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ (f : α → M) (l : List α)
+        ⦃oneG : One G⦄ ⦃mulG : Mul G⦄ ⦃invG : Inv G⦄ (a : G) → alternating_prod [ a ] ≡ a
+        ⦃oneG : One G⦄ ⦃mulG : Mul G⦄ ⦃invG : Inv G⦄ (a b : G) (l : List G)
+        ⦃oneG : One G⦄ ⦃mulG : Mul G⦄ ⦃invG : Inv G⦄ → alternating_prod {G = G} [] ≡ 𝟙
+        ⦃zeroG : Zero G⦄ ⦃addG : Add G⦄ ⦃negG : Neg G⦄ (a : G) → alternating_sum [ a ] ≡ a
+        ⦃zeroG : Zero G⦄ ⦃addG : Add G⦄ ⦃negG : Neg G⦄ (a b : G) (l : List G)
+        ⦃zeroG : Zero G⦄ ⦃addG : Add G⦄ ⦃negG : Neg G⦄ → alternating_sum {G = G} [] ≡ 𝟘
+        ⬝ h
+        ⬝ h
+      (h : (x : M) → x ∈ l → AddCommute x y)
+      (h : (x : M) → x ∈ l → AddCommute y x)
+      (h : (x : M) → x ∈ l → Commute x y)
+      (h : (x : M) → x ∈ l → Commute y x)
+      (ha : a ∈ l) (comm : (x : M) → x ∈ l → (y : M) → y ∈ l → x * y ≡ y * x)
+      (ha : a ∈ l) (comm : (x : M) → x ∈ l → (y : M) → y ∈ l → x + y ≡ y + x)
+      (hcomm : (a' : M) → a' ∈ take i l → Commute a a')
+      (hlen : i ≤ length l) (hcomm : (a' : M) → a' ∈ take i l → AddCommute a a')
+      add-le-add, le_of_lt, lt_of_succ-lt-succ, min_def, not-lt, succ-le_of_lt
+      add-lt-add_iff_right, add-mod-mod, add-sub_cancel_right, mod-add-mod, mod-mul-mod, mul-mod-mod
+      add-sum-erase_idx {l} {i} h = List.add-sum-erase_idx h λ a' _. AddCommute.all (l ⟬ i ⟭' h) a'
+      add-zero {M = G})
+      add_right, all, left_comm, symm, zero_right
+      alternating_prod, alternating_sum
+      alternating_prod-cons' b l, mul-inv b, inv-inv, mul_assoc a)
+      ap (λ z. - z) (sum-cons {a = x} {l = xs})
+      ap (λ z. z ⁻¹) (prod-cons {a = x} {l = xs})
+      by_em (El ((x != 𝟙) ≡ᵖ true))
+      by_em (El (p x))
+      by_em (El (p x))
+      by_em (El (x ≡ᵖ a))
+      by_em (El (x ≡ᵖ a))
+      count, count_p, count_p-go, drop, erase, filter, foldr, head?, insert_idx, modify_tail_idx,
+      drop-eq-nil_of_le, drop-nil, drop-succ-cons, drop-zero, erase_idx, filter-nil, length-append,
+      drop-length, length-drop, take-append-drop, take_of_length-le
+      drop-length-add-append (sum (take i (map length L))) ∙ drop-sum-flatten L i
+      drop-length-add-append, length-take, take-length-add-append
+      eq-or-ne-mem_of_mem, ext_get, filter-cons, foldr-hom, foldr-map, forall_mem-cons, map-append,
+      erase-cons-head, erase-cons-tail, erase_idx-eq-take-drop-succ
+      hh : El (AddCommuteᵖ y z) × ((x : M) → x ∈ l → El (AddCommuteᵖ y x))
+      hh : El (Commuteᵖ y z) × ((x : M) → x ∈ l → El (Commuteᵖ y x))
+      hh = List.forall_mem-cons.0 h
+      hh = List.forall_mem-cons.0 h
+      insert_idx-erase_idx-get_elem, take-erase_idx-eq-take_of_le
+      k : (b : Bool)
+      k false _ ih = sum-cons ∙ ap (a +◌) ih
+      k true e ih =
+      le-succ_of_le, le_refl, not-lt-zero, zero-lt-succ
+      map-cons, prod-cons, prod-nil, replicate, reverse-cons, sum-cons, sum-nil, take-nil
+      map-id, map-id-fun, map-map, map-singleton, mem-cons_of_mem, mem-cons_self, mem_of_mem-head?,
+      mem_of_mem-tail, not-mem-nil, prod-append, sum-append
+      modify_tail_idx-go, prod, range, range-loop, reverse, reverse_aux, sum, tail, take, zip_with
+      mul-prod-erase_idx h = search (List.mul-prod-erase_idx, Commute.all)
+      or_elim (eq-or-ne-mem_of_mem h) (λ e. rw (e, erase-cons-head b l, map-cons, prod-cons) refl)
+      or_elim (eq-or-ne-mem_of_mem h) (λ e. rw (e, erase-cons-head b l, map-cons, sum-cons) refl)
+      or_elim (eq-or-ne-mem_of_mem ha) (λ e. rw (e, erase-cons-head b l, prod-cons) refl)
+      or_elim (eq-or-ne-mem_of_mem ha) (λ e. rw (e, erase-cons-head b l, sum-cons) refl)
+      prod-append
+      prod-append {α = G}
+      prod-cons {α = G}, mul-one {M = G})
+      prod-eq h = search (foldr-op-eq, IsMulCommutative-is_comm)
+      prod-hom₂ l f hf hf' f₁ f₂ = grind (foldr-hom₂, foldr-map)
+      prod-hom₂_nonempty {l = []} f hf f₁ f₂ hl = absurd (hl refl)
+      prod-hom₂_nonempty {l = x ∷ xs} f hf f₁ f₂ hl = go x xs
+      prod-insert_idx h = search (List.prod-insert_idx, Commute.all)
+      prod-range-div' n f, prod-cons {α = G}, mul-one {M = G}, div-mul-div_cancel {G = G})
+      pub add-sum-erase_idx : ⦃mM : AddCommMonoid M⦄ {l : List M} {i : ℕ} (h : i < length l)
+      pub mul-prod-erase_idx : ⦃mM : Root.CommMonoid M⦄ {l : List M} {i : ℕ} (h : i < length l)
+      pub prod-eq : ⦃mM : Root.CommMonoid M⦄ {l₁ l₂ : List M} (h : l₁ ~ l₂) → prod l₁ ≡ prod l₂
+      pub prod-hom₂ :
+      pub prod-hom₂_nonempty :
+      pub prod-insert_idx : ⦃mM : Root.CommMonoid M⦄ {a : M} {l : List M} {i : ℕ} (h : i ≤ length l)
+      pub sum-eq : ⦃mM : AddCommMonoid M⦄ {l₁ l₂ : List M} (h : l₁ ~ l₂) → sum l₁ ≡ sum l₂
+      pub sum-hom₂ :
+      pub sum-hom₂_nonempty :
+      pub sum-insert_idx : ⦃mM : AddCommMonoid M⦄ {a : M} {l : List M} {i : ℕ} (h : i ≤ length l)
+      reverse-cons,
+      rw
+      rw (add_assoc x, add_left_comm (sum xs) y, sum-add-sum-eq-sum-zip_with-add-sum-drop xs ys)
+      rw (alternating_prod-nil, inv-one {G = G}, mul-one a, alternating_prod-singleton a)
+      rw (alternating_sum-cons-cons' a b l, alternating_sum-cons' b l, neg-add b, neg-neg,
+      rw (alternating_sum-nil, neg-zero {G = G}, add-zero a, alternating_sum-singleton a)
+      rw (drop-zero, drop-succ-cons, drop-zero, inv-mul_cancel_left) refl
+      rw (drop-zero, drop-succ-cons, drop-zero, neg-add_cancel_left) refl
+      rw (Int.mul-emod (a % n), Int.emod-emod_of_dvd a (dvd_refl n), Int.mul-emod a,
+      rw (ite-eq_left_of_eq-true a 𝟘 (propext (λ _. in_true, λ _. Nat.zero-lt-succ _)), zero-add)
+      rw (ite-eq_left_of_eq-true a 𝟙 (propext (λ _. in_true, λ _. Nat.zero-lt-succ _)), one-mul)
+      rw (mul_assoc x (prod xs) (y * prod ys), mul_left_comm (prod xs) y (prod ys),
+      rw (prod-cons, prod-eq-one {l = l} λ x hx. hl x (mem-cons_of_mem i hx), hl i mem-cons_self,
+      rw (prod-insert_idx {l = tl} (omega nat_arith) λ a' m. hcomm a' (mem_of_mem-tail m))
+      rw (prod-set xs i a,
+      rw (range-succ, map-append, sum-append, sum-range-sub' n f, add-zero, sub-add-sub_cancel)
+      rw (sum-cons, add_comm j)
+      rw (sum-cons, hl a mem-cons_self, sum-eq-zero λ x h. hl x (mem-cons_of_mem a h)) (zero-add 𝟘)
+      rw (sum-insert_idx {l = tl} (omega nat_arith) λ a' m. hcomm a' (mem_of_mem-tail m))
+      rw (sum-set xs i a,
+      simp (take-nil,
+      simp (take-nil,
+      sum-append
+      sum-eq h = search (foldr-op-eq, IsAddCommutative-is_comm)
+      sum-hom₂ l f hf hf' f₁ f₂ =
+      sum-hom₂_nonempty {l = []} f hf f₁ f₂ hl = absurd (hl refl)
+      sum-hom₂_nonempty {l = x ∷ xs} f hf f₁ f₂ hl = go x xs
+      sum-insert_idx {a} h = List.sum-insert_idx h λ a' _. AddCommute.all a a'
+      sym (Nat.add-mod-mod a _ n)
+      sym (Nat.mul-mod-mod a _ n)
+      t : (b : Bool) → ¬ (Bool.not b ≡ true) → b ≡ true
+      t false k = absurd (k refl)
+      t true _ = refl
+      unfolding foldr prod
+      unfolding foldr sum
+      unfolding prod
+      unfolding prod
+      unfolding sum
+      unfolding sum
+      where
+      where
+      where
+      where
+      where
+      where
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ (a : G) (l : List G)
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {A : Type κ} ⦃cA : Coded A⦄
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (L : List G) (i : ℕ) (p : i < length L)
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ (a : G) (l : List G)
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ {A : Type κ} ⦃cA : Coded A⦄
+      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (L : List G) (i : ℕ) (p : i < length L)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (l l' : List M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (l : List M) (y : M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (l : List M) (y : M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {l : List M} (hl : (x : M) → x ∈ l → x ≡ 𝟘)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {l : List M} {a : M} {i : ℕ}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃beM : BEq M⦄ ⦃lbeM : LawfulBEq M⦄ (l : List M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dM : DecidableEq M⦄ {l : List M} {a : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (l : List M) (y : M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (l : List M) (y : M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {l : List M} (hl : (x : M) → x ∈ l → x ≡ 𝟙)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {l : List M} {a : M} {i : ℕ} (hlen : i ≤ length l)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃beM : BEq M⦄ ⦃lbeM : LawfulBEq M⦄ (l : List M)
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dM : DecidableEq M⦄ {l : List M} {a : M}
+      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Root.CommMonoid M⦄ (l l' : List M)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (p : α → Ω)
+      {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : Root.CommMonoid M⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : Root.CommMonoid M⦄ (p : α → Ω)
+      → (prod L) ⁻¹ ≡ prod (map ◌⁻¹ L)
+      → (prod L) ⁻¹ ≡ prod (reverse (map ◌⁻¹ L))
+      → - sum L ≡ sum (map -◌ L)
+      → - sum L ≡ sum (reverse (map -◌ L))
+      → a * prod (erase l a) ≡ prod l
+      → a + sum (erase l a) ≡ sum l
+      → a ∈ l
+      → a ∈ l
+      → AddCommute (List.sum l) y
+      → AddCommute y (List.sum l)
+      → alternating_prod (a ∷ l) ≡ a * (alternating_prod l) ⁻¹
+      → alternating_sum (a ∷ l) ≡ a + - alternating_sum l
+      → Commute (List.prod l) y
+      → Commute y (List.prod l)
+      → drop (sum (take i (map length L))) (flatten L) ≡ flatten (drop i L)
+      → f a * prod (map f (erase l a)) ≡ prod (map f l)
+      → f a + sum (map f (erase l a)) ≡ sum (map f l)
+      → prod (drop (i + 1) L) ≡ L ⟬ i ⟭' p ⁻¹ * prod (drop i L)
+      → prod (filter (◌!= 𝟙) l) ≡ prod l
+      → prod (insert_idx l i a) ≡ a * prod l
+      → prod (map (λ a. if p a then f a else g a) l)
+      → prod (map (λ k. f k / f (k + 1)) (range n)) ≡ f 0 / f n
+      → prod (map (λ x. if x ≡ᵖ a then f x else g x) l) ≡ (f a / g a) ^ count a l * prod (map g l)
+      → prod (set L n a)
+      → prod l * prod l'
+      → prod l ^ r ≡ prod (map (◌^ r) l)
+      → prod l ≡ 𝟙
+      → sum (drop (i + 1) L) ≡ - L ⟬ i ⟭' p + sum (drop i L)
+      → sum (filter (◌!= 𝟘) l) ≡ sum l
+      → sum (insert_idx l i a) ≡ a + sum l
+      → sum (map (λ a. if p a then f a else g a) l)
+      → sum (map (λ k. f k - f (k + 1)) (range n)) ≡ f 0 - f n
+      → sum (map (λ x. if x ≡ᵖ a then f x else g x) l) ≡ count a l • (f a - g a) + sum (map g l)
+      → sum (set L n a) ≡ sum (take n L) + (if n <ᵖ length L then a else 𝟘) + sum (drop (n + 1) L)
+      → sum l + sum l'
+      → sum l ≡ 𝟘
+      → take (sum (take i (map length L))) (flatten L) ≡ flatten (take i L)
+      → ⟦ f ⟧⟨ flF ⟩ (List.prod l) ≡ List.prod (List.map ⟦ f ⟧⟨ flF ⟩ l)
+      → ⟦ f ⟧⟨ flF ⟩ (List.sum l) ≡ List.sum (List.map ⟦ f ⟧⟨ flF ⟩ l)
+      ∙ add_comm (sum (map (λ y. - y) xs)) (- x)
+      ∙ ap (λ t. (a + t) % n) (sum-Nat-mod l n)
+      ∙ ap (λ t. a * t % n) (prod-Nat-mod l n)
+      ∙ ap (λ z. z * x ⁻¹) (prod-inv xs)
+      ∙ ap (λ z. z + (- x)) (sum-neg xs)
+      ∙ ap prod (sym (map-cons {f = λ y. y ⁻¹} {a = x} {l = xs}))
+      ∙ ap sum (sym (map-cons {f = λ y. - y} {a = x} {l = xs}))
+      ∙ mul-inv_rev x (prod xs)
+      ∙ mul_comm (prod (map (λ y. y ⁻¹) xs)) (x ⁻¹)
+      ∙ Nat.add-mod-mod a _ n
+      ∙ Nat.mul-mod-mod a _ n
+      ∙ neg-add_rev x (sum xs)
+      ∙ sym (Nat.mod-add-mod a n _)
+      ∙ sym (Nat.mod-mul-mod a _ n)
+      ∙ sym (prod-cons {a = x ⁻¹} {l = map (λ y. y ⁻¹) xs})
+      ∙ sym (sum-cons {a = - x} {l = map (λ y. - y) xs})
+      ⦃amhF : AddMonoidHomClass F M N⦄ (f : F) (l : List M)
+      ⦃dA : DecidableEq A⦄ (l : List A) (f g : A → G) (a : A)
+      ⦃dA : DecidableEq A⦄ (l : List A) (f g : A → G) (a : A)
+      ⦃dp : DecidablePred p⦄ (f g : α → M) (l : List α)
+      ⦃dp : DecidablePred p⦄ (f g : α → M) (l : List α)
+      ⦃dα : DecidableEq α⦄ (f : α → M) {a : α} {l : List α}
+      ⦃dα : DecidableEq α⦄ (f : α → M) {a : α} {l : List α}
+      ⦃mhF : MonoidHomClass F M N⦄ (f : F) (l : List M)
+      ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄
+      ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄
+    -- `List.head_i L` relies on an inhabited instance to return a garbage value on the empty list,
+    -- `List.head_i L` relies on an inhabited instance to return a garbage value on the empty list,
+    -- `Option.get_d (L ⟬ 0 ⟭?) 𝟘`.
+    -- `Option.get_d (L ⟬ 0 ⟭?) 𝟙`.
+    -- A list with negative sum must have positive length.
+    -- A list with positive sum must have positive length.
+    -- A list with product greater than one must have positive length.
+    -- A list with product less than one must have positive length.
+    -- A list with product not one must have positive length.
+    -- A list with sum not zero must have positive length.
+    -- A non-commutative variant of `List.prod-reverse`
+    -- A non-commutative variant of `List.sum-reverse`
+    -- A variant of `prod-range-succ` which pulls off the first term in the product rather than
+    -- A variant of `sum-range-succ` which pulls off the first term in the sum rather
+    -- Alternative version of `prod-set` when the list is over a group
+    -- Alternative version of `sum-set` when the list is over a group
+    -- by requiring the list to be nonempty.
+    -- Cancellation of a telescoping product.
+    -- Cancellation of a telescoping sum.
+    -- complication by requiring the list to be nonempty.
+    -- Same as `get_elem?-zero-add-tail-sum`, but avoiding the `List.head_i` garbage complication
+    -- Same as `get_elem?-zero-mul-tail-prod`, but avoiding the `List.head_i` garbage
+    -- than the last.
+    -- the last.
+    -- this is not possible. Instead, we write the statement in terms of
+    -- this is not possible. Instead, we write the statement in terms of
+    -- We'd like to state this as `List.head_i L * prod (tail L) ≡ prod L`, but because
+    -- We'd like to state this as `List.head_i L + sum (tail L) ≡ sum L`, but because
+    Add, Bool, Coded, El, Inv, List, Mul, Neg, One, Zero, ap, by_em, enc, false, fun_ext, in_eq,
+    add-sum-erase_idx {l} {i} hlen hcomm =
+    add_assoc, add_comm, add_left_cancel, mul_assoc, mul_comm, mul_left_cancel
     add_left_comm, div-mul-div_cancel, inv-Involutive, inv-div, inv_inj, mul-inv, mul-mul-mul_comm,
-    mul-zpow, mul_left_comm, neg-Involutive, neg-add, neg-sub, neg_inj, one-zpow, sub-add-sub_cancel
-use mathlib.Algebra.Group.Basic.AddSemigroup
-use mathlib.Algebra.Group.Basic.Semigroup
-from mathlib.Algebra.Group.Defs use
     AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddGroup, AddGroup-to_sub_neg_monoid,
+    AddCommMagma-to_is_commutative, AddCommSemigroup-to_add_comm_magma, AddCommute, AddCommuteᵖ,
+    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
     AddGroup-to_subtraction_monoid, CommGroup, CommGroup-to_comm_monoid,
+    AddHomClass, AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
+    AddLeftCancelMonoid, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
+    AddLeftCancelMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add_semigroup,
+    AddLeftCancelSemigroup-to_is_left_cancel_add, AddSemigroup-to_add, CommMagma-to_is_commutative,
+    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddZero-to_add, AddZero-to_zero,
+    AddMonoidHom-fun_like-coe, AddMonoidHomClass, AddMonoidHomClass-to_add_hom_class,
+    AddMonoidHomClass-to_zero_hom_class, MonoidHom-coded, MonoidHom-fun_like,
+    AddSemigroup-to_is_associative, AddSemigroup-to_is_lawful_identity,
+    AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
+    alternating_prod-cons a l = rw (div-eq-mul-inv a, alternating_prod-cons' a l)
+    alternating_prod-cons-cons a b l = rw (div-eq-mul-inv a b, alternating_prod-cons-cons' a b l)
+    alternating_prod-cons-cons' a b l = refl
+    alternating_prod-nil = refl
+    alternating_prod-singleton a = refl
+    alternating_sum-cons a l = rw (sub-eq-add-neg a, alternating_sum-cons' a l)
+    alternating_sum-cons-cons a b l = rw (sub-eq-add-neg a b, alternating_sum-cons-cons' a b l)
+    alternating_sum-cons-cons' a b l = refl
+    alternating_sum-nil = refl
+    alternating_sum-singleton a = refl
+    BEq, DecidableEq, DecidablePred, Inhabited, Nat-dec_lt, Nat-has_mod, Nat-inhabited,
+    beq_of_decidable_eq, decide, decide-eq-false, decide-eq-true, dite, id, if◌then◌else◌, ◌==◌, ◌∘◌
     CommGroup-to_division_comm_monoid, CommGroup-to_group, Group, Group-to_div_inv_monoid,
-    Group-to_division_monoid, add-neg_cancel_left, div_self', inv-mul_cancel_left,
-    mul-inv_cancel_left, neg-add_cancel_left, sub_self
-from mathlib.Algebra.Group.DivInvMonoid use
+    CommSemigroup-to_comm_magma, Commute, Commuteᵖ, IsAddCommutative-is_comm,
+    dite-eq_left, dite-eq_right, eq_of_beq, ite-eq_left, ite-eq_right, lawful_beq_of_decidable_eq,
     DivInvMonoid, DivInvMonoid-to_div, DivInvMonoid-to_inv, DivInvMonoid-to_monoid,
     DivInvMonoid-to_zpow, DivInvOneMonoid-to_inv_one_class, DivisionCommMonoid,
     DivisionCommMonoid-to_comm_monoid, DivisionCommMonoid-to_division_monoid,
     DivisionMonoid-to_div_inv_monoid, DivisionMonoid-to_involutive_inv, InvOneClass-to_one,
+    DivisionMonoid-to_div_inv_one_monoid, Semigroup-to_is_associative,
+    eq_of_prod-take-eq {L} {L'} h h' = ext_get h λ i h₁ h₂.
+    eq_of_sum-take-eq {L} {L'} h h' = ext_get h λ i h₁ h₂.
+    exists_mem-ne-one_of_prod-ne-one h =
+    exists_mem-ne-zero_of_sum-ne-zero h =
+    get_elem?-zero-add-tail-sum l = go l
+    get_elem?-zero-mul-tail-prod l = go l
+    Group-to_division_monoid, add-neg_cancel_left, div_self', inv-mul_cancel_left,
+    has_add as Nat-has_add, has_le as Nat-has_le, has_lt as Nat-has_lt, has_mul as Nat-has_mul,
+    has_sub as Nat-has_sub
+    head_i-add-tail-sum_of_ne-nil (a ∷ l) h = sym sum-cons
+    head_i-add-tail-sum_of_ne-nil [] h = absurd (h refl)
+    head_i-mul-tail-prod_of_ne-nil (a ∷ l) h = sym prod-cons
+    head_i-mul-tail-prod_of_ne-nil [] h = absurd (h refl)
+    in_refl, in_true, or_elim, out_eq, out_false, propext, refl, subst, suc, suppose_not, sym, true,
+    IsMulCommutative-is_comm, LeftCancelSemigroup-to_is_left_cancel_mul, Semigroup-to_mul,
+    ite-eq_left_of_eq-true, ite-eq_right_of_eq-false, ite_congr, ite_self
+    LawfulBEq, Std-LawfulIdentity-to_lawful_left_identity, beq-false_of_ne, beq_iff_eq, bne,
+    LeftCancelMonoid, LeftCancelMonoid-to_left_cancel_semigroup, LeftCancelMonoid-to_monoid, Monoid,
+    length-pos_of_one-lt-prod L h = grind (length-pos_of_prod-ne-one, ne_of_gt)
+    length-pos_of_prod-lt-one L h = grind (length-pos_of_prod-ne-one, ne_of_lt)
+    length-pos_of_prod-ne-one (a ∷ l) h = Nat.zero-lt-succ _
+    length-pos_of_prod-ne-one [] h = absurd (h prod-nil)
+    length-pos_of_sum-ne-zero (a ∷ l) h = Nat.zero-lt-succ _
+    length-pos_of_sum-ne-zero [] h = absurd (h refl)
+    length-pos_of_sum-neg L h = grind (length-pos_of_sum-ne-zero, ne_of_lt)
+    length-pos_of_sum-pos L h = length-pos_of_sum-ne-zero L (ne_of_gt h)
+    List.alternating_prod-cons, List.sum-map-add, List.prod-map-erase, List.sum-map-erase,
+    List.alternating_prod-nil, List.sum-insert_idx, List.CommMonoid.prod-insert_idx,
+    List.alternating_sum-singleton, List.alternating_sum-cons, List.prod-take-succ,
+    List.CommMonoid.add-sum-erase_idx, List.prod-erase, List.CommMonoid.mul-prod-erase_idx,
+    List.prod-filter-bne-one)
+    List.prod-insert_idx, List.mul-prod-erase_idx, List.alternating_prod-singleton,
+    List.sum-drop-succ, List.sum-take-add-sum-drop, List.alternating_sum-nil, List.prod-map-mul,
+    List.sum-take-succ, List.sum-erase, List.CommMonoid.sum-insert_idx, List.add-sum-erase_idx,
+    map-List-prod f l = Up.Basic.map-List-prod _ _
+    map-List-sum f l = Up.Basic.map-List-sum _ _
+    map-one, map-zero, ◌→*◌, ◌→+◌
+    mod _ {μ ν} {N : Type μ} ⦃cN : Coded N⦄ {P : Type ν} ⦃cP : Coded P⦄ where
+    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one,
+    MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class, MonoidHomClass,
+    MonoidHomClass-to_mul_hom_class, MonoidHomClass-to_one_hom_class, MulHomClass, map-add, map-mul,
+    mul-inv_cancel_left, neg-add_cancel_left, sub_self
+    mul-prod-erase_idx {l} {i} hlen hcomm =
+    mul-zpow, mul_left_comm, neg-Involutive, neg-add, neg-sub, neg_inj, one-zpow, sub-add-sub_cancel
+    MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, add-nsmul, add-zero, mul-one, one-mul,
+    neg-add_rev, neg-neg, neg-zero, sub-eq-add-neg
     NegZeroClass-to_neg, NegZeroClass-to_zero, SubNegMonoid, SubNegMonoid-to_add_monoid,
+    one-nsmul, pow-add, pow-one, pow-succ', pow-zero, succ-nsmul', zero-add, zero-nsmul
+    prod-eq-pow-single {l} a h = rw (map-id l) at (prod-map-eq-pow-single a id h)
+    prod-erase ha = simp (prod-erase_of_comm {M = M}, mul_comm {G = M})
+    prod-hom l {F} ⦃flF⦄ f =
+    prod-hom_nonempty ⦃flF = fF⦄ {l = []} f hl = absurd (hl refl)
+    prod-hom_nonempty ⦃flF = fF⦄ {l = x ∷ xs} f hl = go x xs
+    prod-map-eq-pow-single {l} a f hf = go l hf
+    prod-map-filter-mul-prod-map-filter-not p f l =
+    prod-map-hom L f g = rw (← map-map) (prod-hom (map f L) g)
+    prod-map-mul = grind (prod-hom₂, mul-mul-mul_comm, mul-one)
+    prod-mul-prod-eq-prod-zip_with_of_length-eq l l' h =
+    prod-range-div n f = inv_inj.0 (
+    prod-range-succ f n =
+    prod-range-succ' f n = rw (range-succ-eq-map, map-map, prod-cons) refl
+    prod-reverse_noncomm L =
+    prod-set' L n a =
+    prod-take-mul-prod-drop L i =
+    prod-take-succ L i p =
+    pub add-sum-erase_idx :
+    pub alternating_prod-cons :
+    pub alternating_prod-cons-cons : ⦃mG : DivInvMonoid G⦄ (a b : G) (l : List G)
+    pub alternating_prod-cons-cons' :
+    pub alternating_prod-nil :
+    pub alternating_prod-singleton :
+    pub alternating_sum-cons :
+    pub alternating_sum-cons-cons : ⦃mG : SubNegMonoid G⦄ (a b : G) (l : List G)
+    pub alternating_sum-cons-cons' :
+    pub alternating_sum-nil :
+    pub alternating_sum-singleton :
+    pub eq_of_prod-take-eq :
+    pub eq_of_sum-take-eq :
+    pub exists_mem-ne-one_of_prod-ne-one :
+    pub exists_mem-ne-zero_of_sum-ne-zero :
+    pub from mathlib.Data.List.Perm.Basic.List.Perm use foldr-op-eq
+    pub get_elem?-zero-add-tail-sum :
+    pub get_elem?-zero-mul-tail-prod :
+    pub head_i-add-tail-sum_of_ne-nil :
+    pub head_i-mul-tail-prod_of_ne-nil :
+    pub length-pos_of_one-lt-prod :
+    pub length-pos_of_prod-lt-one :
+    pub length-pos_of_prod-ne-one : ⦃mM : Monoid M⦄ (L : List M) (h : prod L ≢ 𝟙) → 0 < length L
+    pub length-pos_of_sum-ne-zero : ⦃mM : AddMonoid M⦄ (L : List M) (h : sum L ≢ 𝟘) → 0 < length L
+    pub length-pos_of_sum-neg :
+    pub length-pos_of_sum-pos :
+    pub map-List-prod : ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (f : M →* N) (l : List M)
+    pub map-List-sum : ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (f : M →+ N) (l : List M)
+    pub mul-prod-erase_idx :
+    pub prod-eq-pow-single :
+    pub prod-erase : ⦃mM : Root.CommMonoid M⦄ ⦃dM : DecidableEq M⦄ {a : M} {l : List M} (ha : a ∈ l)
+    pub prod-hom {μ} :
+    pub prod-hom_nonempty {μ} :
+    pub prod-map-eq-pow-single :
+    pub prod-map-filter-mul-prod-map-filter-not :
+    pub prod-map-hom {μ ν} :
+    pub prod-map-mul : ⦃mM : Root.CommMonoid M⦄ {l : List ι} {f g : ι → M}
+    pub prod-mul-prod-eq-prod-zip_with_of_length-eq :
+    pub prod-range-div : ⦃gG : CommGroup G⦄ (n : ℕ) (f : ℕ → G)
+    pub prod-range-succ : ⦃mM : Monoid M⦄ (f : ℕ → M) (n : ℕ)
+    pub prod-range-succ' : ⦃mM : Monoid M⦄ (f : ℕ → M) (n : ℕ)
+    pub prod-reverse_noncomm :
+    pub prod-set' : ⦃gG : CommGroup G⦄ (L : List G) (n : ℕ) (a : G)
+    pub prod-take-mul-prod-drop :
+    pub prod-take-succ : ⦃mM : Monoid M⦄ (L : List M) (i : ℕ) (p : i < length L)
+    pub rel-prod :
+    pub rel-sum :
+    pub sum-add-sum-eq-sum-zip_with_of_length-eq :
+    pub sum-eq-nsmul-single :
+    pub sum-erase : ⦃mM : AddCommMonoid M⦄ ⦃dM : DecidableEq M⦄ {a : M} {l : List M} (ha : a ∈ l)
+    pub sum-hom {μ} :
+    pub sum-hom_nonempty {μ} :
+    pub sum-map-add : ⦃mM : AddCommMonoid M⦄ {l : List ι} {f g : ι → M}
+    pub sum-map-eq-nsmul-single :
+    pub sum-map-filter-add-sum-map-filter-not :
+    pub sum-map-hom {μ ν} :
+    pub sum-range-sub : ⦃gG : AddCommGroup G⦄ (n : ℕ) (f : ℕ → G)
+    pub sum-range-succ : ⦃mM : AddMonoid M⦄ (f : ℕ → M) (n : ℕ)
+    pub sum-range-succ' : ⦃mM : AddMonoid M⦄ (f : ℕ → M) (n : ℕ)
+    pub sum-reverse_noncomm : ⦃gG : AddGroup G⦄ (L : List G) → sum (reverse L) ≡ - sum (map -◌ L)
+    pub sum-set' : ⦃gG : AddCommGroup G⦄ (L : List G) (n : ℕ) (a : G)
+    pub sum-take-add-sum-drop :
+    pub sum-take-succ : ⦃mM : AddMonoid M⦄ (L : List M) (i : ℕ) (p : i < length L)
+    rel-prod {R} h hf =
+    rel-sum {R} h hf =
+    Semigroup-to_is_lawful_identity, SubtractionMonoid-to_sub_neg_zero_monoid, add-add-add_comm,
     SubNegMonoid-to_neg, SubNegMonoid-to_sub, SubNegZeroMonoid-to_neg_zero_class,
     SubtractionCommMonoid, SubtractionCommMonoid-to_add_comm_monoid,
     SubtractionCommMonoid-to_subtraction_monoid, SubtractionMonoid-to_involutive_neg,
     SubtractionMonoid-to_sub_neg_monoid, ZPow-to_pow, div-eq-mul-inv, inv-inv, inv-one, mul-inv_rev,
-    neg-add_rev, neg-neg, neg-zero, sub-eq-add-neg
-from mathlib.Algebra.Group.Hom.Defs use
-    AddHomClass, AddMonoidHom-add_monoid_hom_class, AddMonoidHom-coded, AddMonoidHom-fun_like,
-    AddMonoidHom-fun_like-coe, AddMonoidHomClass, AddMonoidHomClass-to_add_hom_class,
-    AddMonoidHomClass-to_zero_hom_class, MonoidHom-coded, MonoidHom-fun_like,
-    MonoidHom-fun_like-coe, MonoidHom-monoid_hom_class, MonoidHomClass,
-    MonoidHomClass-to_mul_hom_class, MonoidHomClass-to_one_hom_class, MulHomClass, map-add, map-mul,
-    map-one, map-zero, ◌→*◌, ◌→+◌
-from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-monoid
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid, AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
-    AddLeftCancelMonoid, AddLeftCancelMonoid-to_add_left_cancel_semigroup,
-    AddLeftCancelMonoid-to_add_monoid, AddMonoid, AddMonoid-to_add_semigroup,
-    AddMonoid-to_add_zero_class, AddMonoid-to_nsmul, AddZero-to_add, AddZero-to_zero,
-    AddZeroClass-to_add_zero, CommMonoid, CommMonoid-to_comm_semigroup, CommMonoid-to_monoid,
-    LeftCancelMonoid, LeftCancelMonoid-to_left_cancel_semigroup, LeftCancelMonoid-to_monoid, Monoid,
-    Monoid-to_mul_one_class, Monoid-to_npow, Monoid-to_semigroup, MulOne-to_mul, MulOne-to_one,
-    MulOneClass-to_mul_one, NPow-to_pow, NSMul-to_smul, add-nsmul, add-zero, mul-one, one-mul,
-    one-nsmul, pow-add, pow-one, pow-succ', pow-zero, succ-nsmul', zero-add, zero-nsmul
-from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_semigroup, Nat-add_monoid, Nat-has_one
-from mathlib.Algebra.Group.Semigroup use
-    AddCommMagma-to_is_commutative, AddCommSemigroup-to_add_comm_magma, AddCommute, AddCommuteᵖ,
-    AddLeftCancelSemigroup-to_is_left_cancel_add, AddSemigroup-to_add, CommMagma-to_is_commutative,
-    CommSemigroup-to_comm_magma, Commute, Commuteᵖ, IsAddCommutative-is_comm,
-    IsMulCommutative-is_comm, LeftCancelSemigroup-to_is_left_cancel_mul, Semigroup-to_mul,
-    add_assoc, add_comm, add_left_cancel, mul_assoc, mul_comm, mul_left_cancel
-from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
-from mathlib.Basic.Logic.Basic use not-beq_of_ne
-from mathlib.Core.Core use
-    LawfulBEq, Std-LawfulIdentity-to_lawful_left_identity, beq-false_of_ne, beq_iff_eq, bne,
-    dite-eq_left, dite-eq_right, eq_of_beq, ite-eq_left, ite-eq_right, lawful_beq_of_decidable_eq,
-    ◌!=◌
-use mathlib.Core.Data.Int.DivMod.Bootstrap.Int
-from mathlib.Core.Data.List.Basic use ◌~◌
-from mathlib.Core.Data.Order.Lemmas use Std-refl_le
-use mathlib.Core.Data.Order.Lemmas.Std
-from mathlib.Core.GetElem use ◌⟬◌⟭'◌, ◌⟬◌⟭?
-from mathlib.Core.GrindInstances.Ring.Nat use Grind-is_preorder_nat
-from mathlib.Core.Prelude use
-    BEq, DecidableEq, DecidablePred, Inhabited, Nat-dec_lt, Nat-has_mod, Nat-inhabited,
-    beq_of_decidable_eq, decide, decide-eq-false, decide-eq-true, dite, id, if◌then◌else◌, ◌==◌, ◌∘◌
-use mathlib.Core.Prelude.Bool
-use mathlib.Core.Prelude.Option
-from mathlib.Core.SimpLemmas use
-    ite-eq_left_of_eq-true, ite-eq_right_of_eq-false, ite_congr, ite_self
-from mathlib.Instances.Parts.Base use basics, decidables, lists
-use mathlib.Logic.Function.Basic.Involutive
-use mathlib.Logic.Relator.Relator
-from mathlib.Order.Defs.PartialOrder use Preorder, Preorder-to_lt, ne_of_gt, ne_of_lt
-from mathlib.Prelude.Base use
-    Add, Bool, Coded, El, Inv, List, Mul, Neg, One, Zero, ap, by_em, enc, false, fun_ext, in_eq,
-    in_refl, in_true, or_elim, out_eq, out_false, propext, refl, subst, suc, suppose_not, sym, true,
+    sum-add-sum-eq-sum-zip_with_of_length-eq l l' h =
+    sum-eq-nsmul-single {l} a h = rw (map-id l) at (sum-map-eq-nsmul-single a id h)
+    sum-erase ha = sum-erase_of_comm ha λ x _ y _. add_comm x y
+    sum-hom l {F} ⦃flF⦄ f =
+    sum-hom_nonempty ⦃flF = fF⦄ {l = []} f hl = absurd (hl refl)
+    sum-hom_nonempty ⦃flF = fF⦄ {l = x ∷ xs} f hl = go x xs
+    sum-map-add {l} {f} {g} = sum-hom₂ l (λ x y. x + y) add-add-add_comm (add-zero 𝟘) f g
+    sum-map-eq-nsmul-single {l} a f hf = go l hf
+    sum-map-filter-add-sum-map-filter-not p f l =
+    sum-map-hom L f g = rw (← map-map) (sum-hom (map f L) g)
+    sum-range-sub n f = neg_inj.0 (
+    sum-range-succ f n =
+    sum-range-succ' f n =
+    sum-reverse_noncomm L =
+    sum-set' L n a =
+    sum-take-add-sum-drop L i = grind (nat_arith, AddSemigroup.to_is_associative,
+    sum-take-succ L i p =
+    unfolding alternating_prod
+    unfolding alternating_prod
+    unfolding alternating_prod
+    unfolding alternating_sum
+    unfolding alternating_sum
+    unfolding alternating_sum
+    unfolding foldr prod
+    unfolding foldr prod
+    unfolding foldr sum
+    unfolding foldr sum
+    unfolding foldr sum
+    unfolding head_i tail
+    unfolding head_i tail
+    unfolding prod
+    unfolding prod Relator.LiftFunᵖ
+    unfolding sum
+    unfolding sum Relator.LiftFunᵖ
+    unfolding tail
+    unfolding tail
+    where
+    where
+    where
+    where
     zero, Ω, ℕ, ℤ, ∃, 𝟘, 𝟙, -◌, ¬ᵖ◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<ᵖ◌, ◌<◌, ◌^◌, ◌•◌, ◌⁻¹, ◌∈ᵖ◌, ◌∈◌,
+    ◌!=◌
     ◌∙◌, ◌≡ᵖ◌, ◌≡◌, ◌≤◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Solve.Omega use nat_arith
-from std.List use [], ◌∷◌
-from std.Logic use ◌≢◌
-pub mod AddCommute where
-  pub from mathlib.Algebra.Group.Commute.Defs.AddCommute use
-      add_right, all, left_comm, symm, zero_right
-pub mod Commute where
-  pub from mathlib.Algebra.Group.Commute.Defs.Commute use all, left_comm, mul_right, one_right, symm
-
-pub mod List where
+  -- by the sum of the elements.
+  -- Cancellation of a telescoping product.
+  -- Cancellation of a telescoping sum.
+  -- Counterpart to `prod-take-succ` when we have an inverse operation
+  -- Counterpart to `sum-take-succ` when we have a negation operation
+  -- first `i` sublists, is the same as taking the flatten of the first `i` sublists.
+  -- first `i` sublists, is the same as taking the join after dropping the first `i` sublists.
+  -- If all elements in a list are bounded below by `1`, then the length of the list is bounded
+  -- In a flatten, dropping all the elements up to an index which is the sum of the lengths of the
+  -- In a flatten, taking the first elements up to an index which is the sum of the lengths of the
+  -- rely on the fact that `default ℕ ≡ 0`.
+  -- Several lemmas about sum/head/tail for `List ℕ`. These are hard to generalize well, as they
+  -- This is the `List.prod` version of `mul-inv_rev`
+  -- This is the `List.prod` version of `mul-inv`
+  -- This is the `List.sum` version of `add-neg`
+  -- This is the `List.sum` version of `neg-add_rev`
+  -- This relies on `default ℕ ≡ 0`.
+  -- This relies on `default ℕ ≡ 0`.
+  -- This relies on `default ℕ ≡ 0`.
+  alternating_prod-cons' a (b ∷ l) = rw (alternating_prod-cons-cons' a b l,
+  alternating_prod-cons' {G} a [] =
+  alternating_sum-cons' a (b ∷ l) =
+  alternating_sum-cons' {G} a [] =
+  drop-sum-flatten (x ∷ L) (suc i) =
+  drop-sum-flatten (x ∷ L) zero = refl
+  drop-sum-flatten [] i = rw (drop-nil, drop-nil)
+  head_i-add-tail-sum (x ∷ l) = refl
+  head_i-add-tail-sum [] = refl
+  head_i-le-sum L = grind (nat_arith, Nat.Le-intro, head_i-add-tail-sum)
+  length-le-sum_of_one-le (j ∷ L) h =
+  length-le-sum_of_one-le nil-con h = Std.le_refl 0
+  List-prod_left l y h = search (List-prod_right, symm)
+  List-prod_right {M} (z ∷ l) y h = rw List.prod-cons (mul_right hh.0 (List-prod_right l y hh.1))
+  List-prod_right {M} [] y h = one_right y
+  List-sum_left l y h = search (List-sum_right, symm)
+  List-sum_right {M} (z ∷ l) y h = rw List.sum-cons (add_right hh.0 (List-sum_right l y hh.1))
+  List-sum_right {M} [] y h = zero_right y
+  map-List-prod f l = simp List.prod-hom
+  map-List-sum f l = simp List.sum-hom
+  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
+  prod-drop-succ (x ∷ xs) (suc i) p = prod-drop-succ xs i (Nat.lt_of_succ-lt-succ p)
+  prod-drop-succ (x ∷ xs) zero p =
+  prod-drop-succ [] i p = absurd (Nat.not-lt-zero i p)
+  prod-eq-one {l = i ∷ l} hl =
+  prod-eq-one {l = nil-con} hl = refl
+  prod-erase_of_comm {l = b ∷ l} {a} ha comm =
+  prod-erase_of_comm {l = nil-con} ha comm = absurd (not-mem-nil ha)
+  prod-filter-bne-one (x ∷ xs) =
+  prod-filter-bne-one [] = rw filter-nil refl
+  prod-insert_idx {i = zero} hlen hcomm = refl
+  prod-insert_idx {l = []} {i = suc i} hlen hcomm = absurd (omega nat_arith)
+  prod-insert_idx {l = hd ∷ tl} {i = suc i} hlen hcomm =
+  prod-Int-mod (a ∷ l) n =
+  prod-Int-mod [] n = refl
+  prod-inv (x ∷ xs) =
+  prod-inv {K} nil-con = rw (inv-one {G = K}) refl
+  prod-inv-reverse [] = inv-one
+  prod-inv-reverse {G} (x ∷ xs) = rw (prod-cons {α = G}, mul-inv_rev {G = G}, prod-inv-reverse xs,
+  prod-map-erase f {a} {l = b ∷ l} h =
+  prod-map-erase f {l = nil-con} h = absurd (not-mem-nil h)
+  prod-map-ite p f g (x ∷ xs) =
+  prod-map-ite p f g [] = sym (mul-one 𝟙)
+  prod-map-ite-eq (x ∷ xs) f g a =
+  prod-map-ite-eq [] f g a = sym (mul-one _ ∙ pow-zero (f a / g a))
+  prod-mul-prod-eq-prod-zip_with-mul-prod-drop (x ∷ xs) (y ∷ ys) =
+  prod-mul-prod-eq-prod-zip_with-mul-prod-drop (x ∷ xs) [] = simp (one-mul, mul-one) refl
+  prod-mul-prod-eq-prod-zip_with-mul-prod-drop [] l' = simp (drop-nil, drop-zero, one-mul) refl
+  prod-Nat-mod (a ∷ l) n =
+  prod-Nat-mod [] n = refl
+  prod-range-div' zero f = sym (div_self' (f 0))
+  prod-range-div' {G} (suc n) f = rw (range-succ, map-append,
+  prod-set (x ∷ xs) (suc i) a =
+  prod-set (x ∷ xs) zero a =
+  prod-set [] n a =
+  prod-zpow {r} {l = []} = one-zpow r
+  prod-zpow {r} {l = b ∷ l} = mul-zpow b _ r ∙ ap (b ^ r *◌) prod-zpow
+  pub alternating_prod-cons' {ℓ} :
+  pub alternating_sum-cons' {ℓ} :
+  pub drop-sum-flatten {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (L : List (List α)) (i : ℕ)
+  pub from mathlib.Algebra.Arithmetic.Nat use
+  pub from mathlib.Algebra.Arithmetic.Nat.Le use intro as Le-intro
+  pub from mathlib.Algebra.Arithmetic.NatLemmas use
+  pub from mathlib.Algebra.Arithmetic.NatPrelude use
   pub from mathlib.Algebra.BigOperators.Group.List.Defs.List use sum-replicate
+  pub from mathlib.Algebra.Group.Commute.Defs.AddCommute use
+  pub from mathlib.Algebra.Group.Commute.Defs.Commute use all, left_comm, mul_right, one_right, symm
+  pub from mathlib.Algebra.Group.Monoid use CommMonoid
+  pub from mathlib.Base.Lemmas.Ne use symm
   pub from mathlib.Base.Std.Types.List use nil-con
   pub from mathlib.Batteries.Data.List.Basic.List use Forall₂ᵖ
   pub from mathlib.Core.Data.List.Basic.List use
-      drop-eq-nil_of_le, drop-nil, drop-succ-cons, drop-zero, erase_idx, filter-nil, length-append,
-      map-cons, prod-cons, prod-nil, replicate, reverse-cons, sum-cons, sum-nil, take-nil
   pub from mathlib.Core.Data.List.Count.List use count-cons, count-nil
   pub from mathlib.Core.Data.List.Erase.List use
-      erase-cons-head, erase-cons-tail, erase_idx-eq-take-drop-succ
   pub from mathlib.Core.Data.List.Lemmas.List use
-      eq-or-ne-mem_of_mem, ext_get, filter-cons, foldr-hom, foldr-map, forall_mem-cons, map-append,
-      map-id, map-id-fun, map-map, map-singleton, mem-cons_of_mem, mem-cons_self, mem_of_mem-head?,
-      mem_of_mem-tail, not-mem-nil, prod-append, sum-append
   pub from mathlib.Core.Data.List.Nat.TakeDrop.List use
-      drop-length-add-append, length-take, take-length-add-append
   pub from mathlib.Core.Data.List.Range.List use range-succ, range-succ-eq-map
   pub from mathlib.Core.Data.List.TakeDrop.List use
-      drop-length, length-drop, take-append-drop, take_of_length-le
   pub from mathlib.Core.Prelude.List use append, flatten, length, map
   pub from mathlib.Data.List.Basic.List use foldr-hom₂
   pub from mathlib.Data.List.Forall2.List use rel-foldr
   pub from mathlib.Data.List.InsertIdx.List use
-      insert_idx-erase_idx-get_elem, take-erase_idx-eq-take_of_le
   pub from mathlib.Data.List.TakeDrop.List use take-concat-get'
-  unfoldable pub from mathlib.Algebra.BigOperators.Group.List.Defs.List use
-      alternating_prod, alternating_sum
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use
-      count, count_p, count_p-go, drop, erase, filter, foldr, head?, insert_idx, modify_tail_idx,
-      modify_tail_idx-go, prod, range, range-loop, reverse, reverse_aux, sum, tail, take, zip_with
-  unfoldable pub from mathlib.Core.Prelude.List use set
-  unfoldable pub from mathlib.Data.List.Defs.List use head_i
-
-  pub mod Perm where
-    pub from mathlib.Data.List.Perm.Basic.List.Perm use foldr-op-eq
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat.Le use intro as Le-intro
-  pub from mathlib.Algebra.Arithmetic.Nat use
-      add-le-add, le_of_lt, lt_of_succ-lt-succ, min_def, not-lt, succ-le_of_lt
-  pub from mathlib.Algebra.Arithmetic.NatLemmas use
-      add-lt-add_iff_right, add-mod-mod, add-sub_cancel_right, mod-add-mod, mod-mul-mod, mul-mod-mod
-  pub from mathlib.Algebra.Arithmetic.NatPrelude use
-      le-succ_of_le, le_refl, not-lt-zero, zero-lt-succ
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-mod Root where
-  pub from mathlib.Algebra.Group.Monoid use CommMonoid
-
-pub mod List where
-  mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ where
-    pub rel-sum :
-        ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ {R : M → N → Ω} (h : El (R 𝟘 𝟘))
-        (hf : Relator.LiftFun R (Relator.LiftFunᵖ R R) ◌+◌ ◌+◌)
-        → Relator.LiftFun (Forall₂ᵖ R) R sum sum
-    unfolding sum Relator.LiftFunᵖ
-    rel-sum {R} h hf =
-        ((Relator.LiftFun.unfold {S = Relator.LiftFunᵖ R (Relator.LiftFunᵖ (Forall₂ᵖ R) R)}
-              rel-foldr _ _ hf
-            ⬝ 𝟘)
-          ⬝ 𝟘)
-        ⬝ h
-
-    pub rel-prod :
-        ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ {R : M → N → Ω} (h : El (R 𝟙 𝟙))
-        (hf : Relator.LiftFun R (Relator.LiftFunᵖ R R) ◌*◌ ◌*◌)
-        → Relator.LiftFun (Forall₂ᵖ R) R prod prod
-    unfolding prod Relator.LiftFunᵖ
-    rel-prod {R} h hf =
-        ((Relator.LiftFun.unfold {S = Relator.LiftFunᵖ R (Relator.LiftFunᵖ (Forall₂ᵖ R) R)}
-              rel-foldr _ _ hf
-            ⬝ 𝟙)
-          ⬝ 𝟙)
-        ⬝ h
-
-    pub prod-hom_nonempty {μ} :
-        ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄
-        ⦃mhF : MulHomClass F M N⦄ {l : List M} (f : F) (hl : l ≢ [])
-        → prod (map ⟦ f ⟧⟨ flF ⟩ l) ≡ ⟦ f ⟧⟨ flF ⟩ (prod l)
-    unfolding foldr prod
-    prod-hom_nonempty ⦃flF = fF⦄ {l = []} f hl = absurd (hl refl)
-    prod-hom_nonempty ⦃flF = fF⦄ {l = x ∷ xs} f hl = go x xs
-      where
-        go : (x : M) (xs : List M) → prod (map ⟦ f ⟧⟨ fF ⟩ (x ∷ xs)) ≡ ⟦ f ⟧⟨ fF ⟩ (prod (x ∷ xs))
-        go x [] = rw (prod-cons, prod-cons, prod-nil, prod-nil, mul-one, mul-one) refl
-        go x (y ∷ ys) = rw (prod-cons, prod-cons, map-mul f) (ap (⟦ f ⟧⟨ fF ⟩ x *◌) (go y ys))
-
-    pub sum-hom_nonempty {μ} :
-        ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄
-        ⦃ahF : AddHomClass F M N⦄ {l : List M} (f : F) (hl : l ≢ [])
-        → sum (map ⟦ f ⟧⟨ flF ⟩ l) ≡ ⟦ f ⟧⟨ flF ⟩ (sum l)
-    unfolding foldr sum
-    sum-hom_nonempty ⦃flF = fF⦄ {l = []} f hl = absurd (hl refl)
-    sum-hom_nonempty ⦃flF = fF⦄ {l = x ∷ xs} f hl = go x xs
-      where
-        go : (x : M) (xs : List M) → sum (map ⟦ f ⟧⟨ fF ⟩ (x ∷ xs)) ≡ ⟦ f ⟧⟨ fF ⟩ (sum (x ∷ xs))
-        go x [] = rw (sum-cons, sum-cons, sum-nil, sum-nil, add-zero, add-zero) refl
-        go x (y ∷ ys) = rw (sum-cons, sum-cons, map-add f) (ap (⟦ f ⟧⟨ fF ⟩ x +◌) (go y ys))
-
-    pub sum-hom {μ} :
-        ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (l : List M) {F : Type μ} ⦃cF : Coded F⦄
-        ⦃flF : FunLike F M N⦄ ⦃amhF : AddMonoidHomClass F M N⦄ (f : F)
-        → sum (map ⟦ f ⟧⟨ flF ⟩ l) ≡ ⟦ f ⟧⟨ flF ⟩ (sum l)
-    unfolding sum
-    sum-hom l {F} ⦃flF⦄ f =
-        rw (foldr-map, ← map-zero {M = M} {N = N} {F = F} f)
-          (foldr-hom (λ x. ⟦ f ⟧⟨ flF ⟩ x) λ x y. sym (map-add f x y))
-
-    pub prod-hom {μ} :
-        ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (l : List M) {F : Type μ} ⦃cF : Coded F⦄
-        ⦃flF : FunLike F M N⦄ ⦃mhF : MonoidHomClass F M N⦄ (f : F)
-        → prod (map ⟦ f ⟧⟨ flF ⟩ l) ≡ ⟦ f ⟧⟨ flF ⟩ (prod l)
-    unfolding prod
-    prod-hom l {F} ⦃flF⦄ f =
-        rw (foldr-map, ← map-one {M = M} {N = N} {F = F} f)
-          (foldr-hom (λ x. ⟦ f ⟧⟨ flF ⟩ x) λ x y. sym (map-mul f x y))
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    mod _ {μ ν} {N : Type μ} ⦃cN : Coded N⦄ {P : Type ν} ⦃cP : Coded P⦄ where
-      pub sum-hom₂_nonempty :
-          ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ ⦃mP : AddMonoid P⦄ {l : List ι} (f : M → N → P)
-          (hf : (a b : M) (c d : N) → f (a + b) (c + d) ≡ f a c + f b d) (f₁ : ι → M) (f₂ : ι → N)
-          (hl : l ≢ [])
-          → sum (map (λ i. f (f₁ i) (f₂ i)) l) ≡ f (sum (map f₁ l)) (sum (map f₂ l))
-      unfolding foldr sum
-      sum-hom₂_nonempty {l = []} f hf f₁ f₂ hl = absurd (hl refl)
-      sum-hom₂_nonempty {l = x ∷ xs} f hf f₁ f₂ hl = go x xs
-        where
-          go : (x : ι) (xs : List ι)
-              → sum (map (λ i. f (f₁ i) (f₂ i)) (x ∷ xs))
-                ≡ f (sum (map f₁ (x ∷ xs))) (sum (map f₂ (x ∷ xs)))
-          go x [] =
-              rw (sum-cons, sum-cons, sum-cons, sum-nil, sum-nil, sum-nil, add-zero, add-zero,
-                  add-zero)
-                refl
-          go x (y ∷ ys) = rw (sum-cons, sum-cons, sum-cons, hf) (ap (f (f₁ x) (f₂ x) +◌) (go y ys))
-
-      pub prod-hom₂_nonempty :
-          ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ ⦃mP : Monoid P⦄ {l : List ι} (f : M → N → P)
-          (hf : (a b : M) (c d : N) → f (a * b) (c * d) ≡ f a c * f b d) (f₁ : ι → M) (f₂ : ι → N)
-          (hl : l ≢ [])
-          → prod (map (λ i. f (f₁ i) (f₂ i)) l) ≡ f (prod (map f₁ l)) (prod (map f₂ l))
-      unfolding foldr prod
-      prod-hom₂_nonempty {l = []} f hf f₁ f₂ hl = absurd (hl refl)
-      prod-hom₂_nonempty {l = x ∷ xs} f hf f₁ f₂ hl = go x xs
-        where
-          go : (x : ι) (xs : List ι)
-              → prod (map (λ i. f (f₁ i) (f₂ i)) (x ∷ xs))
-                ≡ f (prod (map f₁ (x ∷ xs))) (prod (map f₂ (x ∷ xs)))
-          go x [] =
-              rw (prod-cons, prod-cons, prod-cons, prod-nil, prod-nil, prod-nil, mul-one, mul-one,
-                  mul-one)
-                refl
-          go x (y ∷ ys) =
-              rw (prod-cons, prod-cons, prod-cons, hf) (ap (f (f₁ x) (f₂ x) *◌) (go y ys))
-
-      pub sum-hom₂ :
-          ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ ⦃mP : AddMonoid P⦄ (l : List ι) (f : M → N → P)
-          (hf : (a b : M) (c d : N) → f (a + b) (c + d) ≡ f a c + f b d) (hf' : f 𝟘 𝟘 ≡ 𝟘)
-          (f₁ : ι → M) (f₂ : ι → N)
-          → sum (map (λ i. f (f₁ i) (f₂ i)) l) ≡ f (sum (map f₁ l)) (sum (map f₂ l))
-      unfolding sum
-      sum-hom₂ l f hf hf' f₁ f₂ =
-          rw (foldr-map, foldr-map, foldr-map, ← hf')
-            (foldr-hom₂ l f (λ i a. f₁ i + a) (λ i b. f₂ i + b) (λ i c. f (f₁ i) (f₂ i) + c) 𝟘 𝟘
-              λ a b i. hf (f₁ i) a (f₂ i) b)
-
-      pub prod-hom₂ :
-          ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ ⦃mP : Monoid P⦄ (l : List ι) (f : M → N → P)
-          (hf : (a b : M) (c d : N) → f (a * b) (c * d) ≡ f a c * f b d) (hf' : f 𝟙 𝟙 ≡ 𝟙)
-          (f₁ : ι → M) (f₂ : ι → N)
-          → prod (map (λ i. f (f₁ i) (f₂ i)) l) ≡ f (prod (map f₁ l)) (prod (map f₂ l))
-      unfolding prod
-      prod-hom₂ l f hf hf' f₁ f₂ = grind (foldr-hom₂, foldr-map)
-
-    pub prod-map-mul : ⦃mM : Root.CommMonoid M⦄ {l : List ι} {f g : ι → M}
-        → prod (map (λ i. f i * g i) l) ≡ prod (map f l) * prod (map g l)
-    prod-map-mul = grind (prod-hom₂, mul-mul-mul_comm, mul-one)
-
-    pub sum-map-add : ⦃mM : AddCommMonoid M⦄ {l : List ι} {f g : ι → M}
-        → sum (map (λ i. f i + g i) l) ≡ sum (map f l) + sum (map g l)
-    sum-map-add {l} {f} {g} = sum-hom₂ l (λ x y. x + y) add-add-add_comm (add-zero 𝟘) f g
-
-    pub prod-map-hom {μ ν} :
-        {N : Type μ} ⦃cN : Coded N⦄ ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (L : List ι) (f : ι → M)
-        {G : Type ν} ⦃cG : Coded G⦄ ⦃flG : FunLike G M N⦄ ⦃mhG : MonoidHomClass G M N⦄ (g : G)
-        → prod (map (⟦ g ⟧⟨ flG ⟩ ∘ f) L) ≡ ⟦ g ⟧⟨ flG ⟩ (prod (map f L))
-    prod-map-hom L f g = rw (← map-map) (prod-hom (map f L) g)
-
-    pub sum-map-hom {μ ν} :
-        {N : Type μ} ⦃cN : Coded N⦄ ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (L : List ι) (f : ι → M)
-        {G : Type ν} ⦃cG : Coded G⦄ ⦃flG : FunLike G M N⦄ ⦃amhG : AddMonoidHomClass G M N⦄ (g : G)
-        → sum (map (⟦ g ⟧⟨ flG ⟩ ∘ f) L) ≡ ⟦ g ⟧⟨ flG ⟩ (sum (map f L))
-    sum-map-hom L f g = rw (← map-map) (sum-hom (map f L) g)
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub prod-take-mul-prod-drop :
-        ⦃mM : Monoid M⦄ (L : List M) (i : ℕ) → prod (take i L) * prod (drop i L) ≡ prod L
-    prod-take-mul-prod-drop L i =
-        sym (
-          prod-append
-            ⦃lliα = mathlib.Core.Core.Std.LawfulIdentity-to_lawful_left_identity
-              ⦃i = Semigroup.to_is_lawful_identity⦄⦄
-            ⦃assα = Semigroup.to_is_associative⦄)
-        ∙ ap prod (take-append-drop i L)
-
-    pub sum-take-add-sum-drop :
-        ⦃mM : AddMonoid M⦄ (L : List M) (i : ℕ) → sum (take i L) + sum (drop i L) ≡ sum L
-    sum-take-add-sum-drop L i = grind (nat_arith, AddSemigroup.to_is_associative,
-        AddSemigroup.to_is_lawful_identity, take-append-drop, sum-append)
-
-    pub prod-take-succ : ⦃mM : Monoid M⦄ (L : List M) (i : ℕ) (p : i < length L)
-        → prod (take (i + 1) L) ≡ prod (take i L) * L ⟬ i ⟭' p
-    unfolding foldr prod
-    prod-take-succ L i p =
-        sym (ap prod (take-concat-get' L i p))
-        ∙ prod-append
-            ⦃lliα = mathlib.Core.Core.Std.LawfulIdentity-to_lawful_left_identity
-              ⦃i = Semigroup.to_is_lawful_identity⦄⦄
-            ⦃assα = Semigroup.to_is_associative⦄
-        ∙ ap (prod (take i L) *◌) (mul-one _)
-
-    pub sum-take-succ : ⦃mM : AddMonoid M⦄ (L : List M) (i : ℕ) (p : i < length L)
-        → sum (take (i + 1) L) ≡ sum (take i L) + L ⟬ i ⟭' p
-    unfolding foldr sum
-    sum-take-succ L i p =
-        rw (← take-concat-get' L i p,
-            sum-append ⦃lliα = AddSemigroup.to_is_lawful_identity.to_lawful_left_identity⦄
-              ⦃assα = AddSemigroup.to_is_associative⦄)
-          (ap (◌+◌ (sum (take i L))) (add-zero _))
-
-    -- A list with product not one must have positive length.
-    pub length-pos_of_prod-ne-one : ⦃mM : Monoid M⦄ (L : List M) (h : prod L ≢ 𝟙) → 0 < length L
-    length-pos_of_prod-ne-one [] h = absurd (h prod-nil)
-    length-pos_of_prod-ne-one (a ∷ l) h = Nat.zero-lt-succ _
-
-    -- A list with sum not zero must have positive length.
-    pub length-pos_of_sum-ne-zero : ⦃mM : AddMonoid M⦄ (L : List M) (h : sum L ≢ 𝟘) → 0 < length L
-    unfolding foldr sum
-    length-pos_of_sum-ne-zero [] h = absurd (h refl)
-    length-pos_of_sum-ne-zero (a ∷ l) h = Nat.zero-lt-succ _
-
-    -- A list with product greater than one must have positive length.
-    pub length-pos_of_one-lt-prod :
-        ⦃mM : Monoid M⦄ ⦃oM : Preorder M⦄ (L : List M) (h : 𝟙 < prod L) → 0 < length L
-    length-pos_of_one-lt-prod L h = grind (length-pos_of_prod-ne-one, ne_of_gt)
-
-    -- A list with positive sum must have positive length.
-    pub length-pos_of_sum-pos :
-        ⦃mM : AddMonoid M⦄ ⦃oM : Preorder M⦄ (L : List M) (h : 𝟘 < sum L) → 0 < length L
-    length-pos_of_sum-pos L h = length-pos_of_sum-ne-zero L (ne_of_gt h)
-
-    -- A list with product less than one must have positive length.
-    pub length-pos_of_prod-lt-one :
-        ⦃mM : Monoid M⦄ ⦃oM : Preorder M⦄ (L : List M) (h : prod L < 𝟙) → 0 < length L
-    length-pos_of_prod-lt-one L h = grind (length-pos_of_prod-ne-one, ne_of_lt)
-
-    -- A list with negative sum must have positive length.
-    pub length-pos_of_sum-neg :
-        ⦃mM : AddMonoid M⦄ ⦃oM : Preorder M⦄ (L : List M) (h : sum L < 𝟘) → 0 < length L
-    length-pos_of_sum-neg L h = grind (length-pos_of_sum-ne-zero, ne_of_lt)
-
-  pub prod-set {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (L : List M) (n : ℕ) (a : M)
-      → prod (set L n a)
-        ≡ prod (take n L) * (if n <ᵖ length L then a else 𝟙) * prod (drop (n + 1) L)
-  unfolding drop foldr prod set take
-  prod-set [] n a =
-      simp (take-nil,
-          ite-eq_right_of_eq-false a 𝟙
-            (propext (λ h. absurd (Nat.not-lt-zero n h), λ h. absurd (out_false h))),
-          mul-one)
-        refl
-  prod-set (x ∷ xs) zero a =
-      rw (ite-eq_left_of_eq-true a 𝟙 (propext (λ _. in_true, λ _. Nat.zero-lt-succ _)), one-mul)
-        refl
-  prod-set (x ∷ xs) (suc i) a =
-      rw (prod-set xs i a,
-          ite_congr (propext (Nat.add-lt-add_iff_right {k = 1})) (λ _. refl) λ _. refl, mul_assoc x,
-          mul_assoc x)
-        refl
-
-  pub sum-set {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (L : List M) (n : ℕ) (a : M)
-      → sum (set L n a) ≡ sum (take n L) + (if n <ᵖ length L then a else 𝟘) + sum (drop (n + 1) L)
-  unfolding drop foldr set sum take
-  sum-set [] n a =
-      simp (take-nil,
-          ite-eq_right_of_eq-false a 𝟘
-            (propext (λ h. absurd (Nat.not-lt-zero n h), λ h. absurd (out_false h))),
-          add-zero)
-        refl
-  sum-set (x ∷ xs) zero a =
-      rw (ite-eq_left_of_eq-true a 𝟘 (propext (λ _. in_true, λ _. Nat.zero-lt-succ _)), zero-add)
-        refl
-  sum-set (x ∷ xs) (suc i) a =
-      rw (sum-set xs i a,
-          ite_congr (propext (Nat.add-lt-add_iff_right {k = 1})) (λ _. refl) λ _. refl, add_assoc x,
-          add_assoc x)
-        refl
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    -- We'd like to state this as `List.head_i L * prod (tail L) ≡ prod L`, but because
-    -- `List.head_i L` relies on an inhabited instance to return a garbage value on the empty list,
-    -- this is not possible. Instead, we write the statement in terms of
-    -- `Option.get_d (L ⟬ 0 ⟭?) 𝟙`.
-    pub get_elem?-zero-mul-tail-prod :
-        ⦃mM : Monoid M⦄ (l : List M) → Option.get_d (l ⟬ 0 ⟭?) 𝟙 * prod (tail l) ≡ prod l
-    unfolding tail
-    get_elem?-zero-mul-tail-prod l = go l
-      where
-        go : (l : List M) → Option.get_d (l ⟬ 0 ⟭?) 𝟙 * prod (tail l) ≡ prod l
-        go [] = rw one-mul
-        go (x ∷ r) = rw prod-cons
-
-    -- We'd like to state this as `List.head_i L + sum (tail L) ≡ sum L`, but because
-    -- `List.head_i L` relies on an inhabited instance to return a garbage value on the empty list,
-    -- this is not possible. Instead, we write the statement in terms of
-    -- `Option.get_d (L ⟬ 0 ⟭?) 𝟘`.
-    pub get_elem?-zero-add-tail-sum :
-        ⦃mM : AddMonoid M⦄ (l : List M) → Option.get_d (l ⟬ 0 ⟭?) 𝟘 + sum (tail l) ≡ sum l
-    unfolding tail
-    get_elem?-zero-add-tail-sum l = go l
-      where
-        go : (l : List M) → Option.get_d (l ⟬ 0 ⟭?) 𝟘 + sum (tail l) ≡ sum l
-        go [] = rw zero-add
-        go (x ∷ r) = rw sum-cons
-
-    -- Same as `get_elem?-zero-mul-tail-prod`, but avoiding the `List.head_i` garbage
-    -- complication by requiring the list to be nonempty.
-    pub head_i-mul-tail-prod_of_ne-nil :
-        ⦃mM : Monoid M⦄ ⦃inhM : Inhabited M⦄ (l : List M) (h : l ≢ [])
-        → head_i l * prod (tail l) ≡ prod l
-    unfolding head_i tail
-    head_i-mul-tail-prod_of_ne-nil [] h = absurd (h refl)
-    head_i-mul-tail-prod_of_ne-nil (a ∷ l) h = sym prod-cons
-
-    -- Same as `get_elem?-zero-add-tail-sum`, but avoiding the `List.head_i` garbage complication
-    -- by requiring the list to be nonempty.
-    pub head_i-add-tail-sum_of_ne-nil :
-        ⦃mM : AddMonoid M⦄ ⦃inhM : Inhabited M⦄ (l : List M) (h : l ≢ [])
-        → head_i l + sum (tail l) ≡ sum l
-    unfolding head_i tail
-    head_i-add-tail-sum_of_ne-nil [] h = absurd (h refl)
-    head_i-add-tail-sum_of_ne-nil (a ∷ l) h = sym sum-cons
-
-pub mod AddCommute where
-  pub List-sum_right {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (l : List M) (y : M)
-      (h : (x : M) → x ∈ l → AddCommute y x)
-      → AddCommute y (List.sum l)
-  unfolding List.foldr List.sum
-  List-sum_right {M} [] y h = zero_right y
-  List-sum_right {M} (z ∷ l) y h = rw List.sum-cons (add_right hh.0 (List-sum_right l y hh.1))
-    where
-      hh : El (AddCommuteᵖ y z) × ((x : M) → x ∈ l → El (AddCommuteᵖ y x))
-      hh = List.forall_mem-cons.0 h
-
-pub mod Commute where
-  pub List-prod_right {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (l : List M) (y : M)
-      (h : (x : M) → x ∈ l → Commute y x)
-      → Commute y (List.prod l)
-  unfolding List.foldr List.prod
-  List-prod_right {M} [] y h = one_right y
-  List-prod_right {M} (z ∷ l) y h = rw List.prod-cons (mul_right hh.0 (List-prod_right l y hh.1))
-    where
-      hh : El (Commuteᵖ y z) × ((x : M) → x ∈ l → El (Commuteᵖ y x))
-      hh = List.forall_mem-cons.0 h
-
-pub mod AddCommute where
-  pub List-sum_left {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (l : List M) (y : M)
-      (h : (x : M) → x ∈ l → AddCommute x y)
-      → AddCommute (List.sum l) y
-  List-sum_left l y h = search (List-sum_right, symm)
-
-pub mod Commute where
+  pub head_i-add-tail-sum : (L : List ℕ) → head_i L + sum (tail L) ≡ sum L
+  pub head_i-le-sum : (L : List ℕ) → head_i L ≤ sum L
+  pub length-le-sum_of_one-le : (L : List ℕ) (h : (i : ℕ) → i ∈ L → 1 ≤ i) → length L ≤ sum L
   pub List-prod_left {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (l : List M) (y : M)
-      (h : (x : M) → x ∈ l → Commute x y)
-      → Commute (List.prod l) y
-  List-prod_left l y h = search (List-prod_right, symm)
-
-pub mod List where
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub sum-range-succ : ⦃mM : AddMonoid M⦄ (f : ℕ → M) (n : ℕ)
-        → sum (map f (range (suc n))) ≡ sum (map f (range n)) + f n
-    sum-range-succ f n =
-        rw (range-succ, map-append, map-singleton, sum-append, sum-cons, sum-nil, add-zero (f n))
-          refl
-
-    pub prod-range-succ : ⦃mM : Monoid M⦄ (f : ℕ → M) (n : ℕ)
-        → prod (map f (range (suc n))) ≡ prod (map f (range n)) * f n
-    prod-range-succ f n =
-        rw (range-succ, map-append, map-singleton, prod-append ⦃assα = Semigroup.to_is_associative⦄,
-            prod-cons, prod-nil, mul-one)
-          refl
-
-    -- A variant of `prod-range-succ` which pulls off the first term in the product rather than
-    -- the last.
-    pub prod-range-succ' : ⦃mM : Monoid M⦄ (f : ℕ → M) (n : ℕ)
-        → prod (map f (range (suc n))) ≡ f 0 * prod (map (λ i. f (suc i)) (range n))
-    prod-range-succ' f n = rw (range-succ-eq-map, map-map, prod-cons) refl
-
-    -- A variant of `sum-range-succ` which pulls off the first term in the sum rather
-    -- than the last.
-    pub sum-range-succ' : ⦃mM : AddMonoid M⦄ (f : ℕ → M) (n : ℕ)
-        → sum (map f (range (suc n))) ≡ f 0 + sum (map (λ i. f (suc i)) (range n))
-    sum-range-succ' f n =
-        let e : range (suc n) ≡ 0 ∷ map suc (range n) = range-succ-eq-map in
-        rw (e, map-cons, map-map, sum-cons) refl
-
+  pub List-prod_right {ℓ} :
+  pub List-sum_left {ℓ} :
+  pub List-sum_right {ℓ} :
+  pub map-List-prod {μ} :
+  pub map-List-sum {μ} :
+  pub mod AddMonoidHom where
+  pub mod CommMonoid where
+  pub mod MonoidHom where
+  pub mod Perm where
+  pub mod Perm where
+  pub prod-drop-succ {ℓ} :
+  pub prod-eq-one {ℓ} :
+  pub prod-erase_of_comm {ℓ} :
+  pub prod-filter-bne-one {ℓ} :
+  pub prod-insert_idx {ℓ} :
+  pub prod-Int-mod : (l : List ℤ) (n : ℤ) → prod l % n ≡ prod (map (◌% n) l) % n
+  pub prod-inv {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃mK : DivisionCommMonoid K⦄ (L : List K)
+  pub prod-inv-reverse {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (L : List G)
+  pub prod-map-erase {ℓ κ} :
+  pub prod-map-ite {ℓ κ} :
+  pub prod-map-ite-eq {ℓ κ} :
+  pub prod-mul-prod-eq-prod-zip_with-mul-prod-drop {ℓ} :
+  pub prod-Nat-mod : (l : List ℕ) (n : ℕ) → prod l % n ≡ prod (map (◌% n) l) % n
+  pub prod-range-div' {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (n : ℕ) (f : ℕ → G)
+  pub prod-set {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ (L : List M) (n : ℕ) (a : M)
+  pub prod-zpow {ℓ} : {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃mβ : DivisionCommMonoid β⦄ {r : ℤ} {l : List β}
+  pub sum-add-sum-eq-sum-zip_with-add-sum-drop {ℓ} :
+  pub sum-const_nat : (m n : ℕ) → sum (replicate m n) ≡ m * n
+  pub sum-drop-succ {ℓ} :
   pub sum-eq-zero {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {l : List M} (hl : (x : M) → x ∈ l → x ≡ 𝟘)
-      → sum l ≡ 𝟘
-  unfolding foldr sum
+  pub sum-erase_of_comm {ℓ} :
+  pub sum-filter-bne-zero {ℓ} :
+  pub sum-insert_idx {ℓ} :
+  pub sum-Int-mod : (l : List ℤ) (n : ℤ) → sum l % n ≡ sum (map (◌% n) l) % n
+  pub sum-map-erase {ℓ κ} :
+  pub sum-map-ite {ℓ κ} :
+  pub sum-map-ite-eq {ℓ κ} :
+  pub sum-Nat-mod : (l : List ℕ) (n : ℕ) → sum l % n ≡ sum (map (◌% n) l) % n
+  pub sum-neg {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃mK : SubtractionCommMonoid K⦄ (L : List K)
+  pub sum-neg-reverse {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (L : List G)
+  pub sum-range-sub' {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (n : ℕ) (f : ℕ → G)
+  pub sum-set {ℓ} : {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ (L : List M) (n : ℕ) (a : M)
+  pub tail-sum : (L : List ℕ) → sum (tail L) ≡ sum L - head_i L
+  pub take-sum-flatten {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (L : List (List α)) (i : ℕ)
+  sum-add-sum-eq-sum-zip_with-add-sum-drop (x ∷ xs) [] = simp (add-zero, zero-add) refl
+  sum-add-sum-eq-sum-zip_with-add-sum-drop [] l' = simp (drop-nil, zero-add) refl
+  sum-add-sum-eq-sum-zip_with-add-sum-drop {M} (x ∷ xs) (y ∷ ys) =
+  sum-const_nat m n = sum-replicate _ _
+  sum-drop-succ (x ∷ xs) (suc i) p = sum-drop-succ xs i (Nat.lt_of_succ-lt-succ p)
+  sum-drop-succ (x ∷ xs) zero p =
+  sum-drop-succ [] i p = absurd (Nat.not-lt-zero i p)
   sum-eq-zero {l = []} hl = refl
   sum-eq-zero {l = a ∷ l} hl =
-      rw (sum-cons, hl a mem-cons_self, sum-eq-zero λ x h. hl x (mem-cons_of_mem a h)) (zero-add 𝟘)
-
-  pub prod-eq-one {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {l : List M} (hl : (x : M) → x ∈ l → x ≡ 𝟙)
-      → prod l ≡ 𝟙
-  unfolding foldr prod
-  prod-eq-one {l = nil-con} hl = refl
-  prod-eq-one {l = i ∷ l} hl =
-      rw (prod-cons, prod-eq-one {l = l} λ x hx. hl x (mem-cons_of_mem i hx), hl i mem-cons_self,
-          one-mul 𝟙)
-        refl
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub exists_mem-ne-zero_of_sum-ne-zero :
-        ⦃mM : AddMonoid M⦄ {l : List M} (h : sum l ≢ 𝟘) → ∃ λ (x : M). x ∈ l × x ≢ 𝟘
-    exists_mem-ne-zero_of_sum-ne-zero h =
-        suppose_not λ n. h (sum-eq-zero λ x hx. suppose_not λ ne. n (∣ (x, (hx, ne)) ∣₁))
-
-    pub exists_mem-ne-one_of_prod-ne-one :
-        ⦃mM : Monoid M⦄ {l : List M} (h : prod l ≢ 𝟙) → ∃ λ (x : M). x ∈ l × x ≢ 𝟙
-    exists_mem-ne-one_of_prod-ne-one h =
-        suppose_not λ n. h (prod-eq-one λ x hx. suppose_not λ ne. n (∣ (x, (hx, ne)) ∣₁))
-
-  pub sum-erase_of_comm {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃dM : DecidableEq M⦄ {l : List M} {a : M}
-      (ha : a ∈ l) (comm : (x : M) → x ∈ l → (y : M) → y ∈ l → x + y ≡ y + x)
-      → a + sum (erase l a) ≡ sum l
-  unfolding erase
   sum-erase_of_comm {l = []} ha comm = absurd (not-mem-nil ha)
   sum-erase_of_comm {l = b ∷ l} {a} ha comm =
-      or_elim (eq-or-ne-mem_of_mem ha) (λ e. rw (e, erase-cons-head b l, sum-cons) refl)
-        λ p.
-          let ne = p.0 in
-          let h = p.1 in
-          rw (beq-false_of_ne (Ne.symm ne), sum-cons, sum-cons, ← add_assoc a b,
-              comm a ha b mem-cons_self, add_assoc b a,
-              sum-erase_of_comm {l = l} h
-                λ x hx y hy. comm x (mem-cons_of_mem b hx) y (mem-cons_of_mem b hy))
-            refl
-
-  pub prod-erase_of_comm {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃dM : DecidableEq M⦄ {l : List M} {a : M}
-      (ha : a ∈ l) (comm : (x : M) → x ∈ l → (y : M) → y ∈ l → x * y ≡ y * x)
-      → a * prod (erase l a) ≡ prod l
-  prod-erase_of_comm {l = nil-con} ha comm = absurd (not-mem-nil ha)
-  prod-erase_of_comm {l = b ∷ l} {a} ha comm =
-      or_elim (eq-or-ne-mem_of_mem ha) (λ e. rw (e, erase-cons-head b l, prod-cons) refl)
-        λ p.
-          let ne = p.0 in
-          let h = p.1 in
-          rw (erase-cons-tail (not-beq_of_ne (Ne.symm ne)), prod-cons, prod-cons, ← mul_assoc a b,
-              comm a ha b mem-cons_self, mul_assoc b a,
-              prod-erase_of_comm {l = l} h
-                λ x hx y hy. comm x (mem-cons_of_mem b hx) y (mem-cons_of_mem b hy))
-            refl
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub sum-map-eq-nsmul-single :
-        ⦃mM : AddMonoid M⦄ ⦃dα : DecidableEq α⦄ {l : List α} (a : α) (f : α → M)
-        (hf : (a' : α) → a' ≢ a → a' ∈ l → f a' ≡ 𝟘)
-        → sum (map f l) ≡ count a l • f a
-    sum-map-eq-nsmul-single {l} a f hf = go l hf
-      where
-        go :
-            (l : List α) → ((a' : α) → a' ≢ a → a' ∈ l → f a' ≡ 𝟘) → sum (map f l) ≡ count a l • f a
-        go [] _ = rw (sum-nil, count-nil, zero-nsmul)
-        go (b ∷ r) h =
-            rw (sum-cons, count-cons, go r λ x n m. h x n (mem-cons_of_mem b m))
-              (by_em (b ≡ a) (λ e. rw (ite-eq_left (in_eq (beq_iff_eq.1 e)), e, succ-nsmul'))
-                λ n.
-                  rw (ite-eq_right λ q. n (beq_iff_eq.0 (out_eq q)), h b n mem-cons_self, zero-add))
-
-    pub prod-map-eq-pow-single :
-        ⦃mM : Monoid M⦄ ⦃dα : DecidableEq α⦄ {l : List α} (a : α) (f : α → M)
-        (hf : (a' : α) → a' ≢ a → a' ∈ l → f a' ≡ 𝟙)
-        → prod (map f l) ≡ f a ^ count a l
-    prod-map-eq-pow-single {l} a f hf = go l hf
-      where
-        go : (l : List α)
-            → ((a' : α) → a' ≢ a → a' ∈ l → f a' ≡ 𝟙)
-            → prod (map f l) ≡ f a ^ count a l
-        go [] _ = rw (prod-nil, count-nil, pow-zero)
-        go (b ∷ l) h =
-            rw (prod-cons, count-cons, go l λ x n m. h x n (mem-cons_of_mem b m))
-              (by_em (b ≡ a) (λ e. rw (ite-eq_left (in_eq (beq_iff_eq.1 e)), e, pow-succ'))
-                λ n.
-                  rw (ite-eq_right λ q. n (beq_iff_eq.0 (out_eq q)), h b n mem-cons_self, one-mul))
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub sum-eq-nsmul-single :
-        ⦃mM : AddMonoid M⦄ ⦃dM : DecidableEq M⦄ {l : List M} (a : M)
-        (h : (a' : M) → a' ≢ a → a' ∈ l → a' ≡ 𝟘)
-        → sum l ≡ count a l • a
-    sum-eq-nsmul-single {l} a h = rw (map-id l) at (sum-map-eq-nsmul-single a id h)
-
-    pub prod-eq-pow-single :
-        ⦃mM : Monoid M⦄ ⦃dM : DecidableEq M⦄ {l : List M} (a : M)
-        (h : (a' : M) → a' ≢ a → a' ∈ l → a' ≡ 𝟙)
-        → prod l ≡ a ^ count a l
-    prod-eq-pow-single {l} a h = rw (map-id l) at (prod-map-eq-pow-single a id h)
-
-  pub prod-insert_idx {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ {l : List M} {a : M} {i : ℕ} (hlen : i ≤ length l)
-      (hcomm : (a' : M) → a' ∈ take i l → Commute a a')
-      → prod (insert_idx l i a) ≡ a * prod l
-  unfolding foldr head? insert_idx modify_tail_idx modify_tail_idx-go prod tail take ◌∈ᵖ◌
-  prod-insert_idx {i = zero} hlen hcomm = refl
-  prod-insert_idx {l = []} {i = suc i} hlen hcomm = absurd (omega nat_arith)
-  prod-insert_idx {l = hd ∷ tl} {i = suc i} hlen hcomm =
-      rw (prod-insert_idx {l = tl} (omega nat_arith) λ a' m. hcomm a' (mem_of_mem-tail m))
-        (Commute.left_comm (Commute.symm (hcomm hd (mem_of_mem-head? in_refl))) (prod tl))
-
-  pub sum-insert_idx {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ {l : List M} {a : M} {i : ℕ}
-      (hlen : i ≤ length l) (hcomm : (a' : M) → a' ∈ take i l → AddCommute a a')
-      → sum (insert_idx l i a) ≡ a + sum l
-  unfolding foldr head? insert_idx modify_tail_idx modify_tail_idx-go sum tail take ◌∈ᵖ◌
+  sum-filter-bne-zero (a ∷ l) = k (a == 𝟘) refl (sum-filter-bne-zero l)
+  sum-filter-bne-zero [] = refl
   sum-insert_idx {i = zero} hlen hcomm = refl
   sum-insert_idx {l = []} {i = suc i} hlen hcomm = absurd (omega nat_arith)
   sum-insert_idx {l = hd ∷ tl} {i = suc i} hlen hcomm =
-      rw (sum-insert_idx {l = tl} (omega nat_arith) λ a' m. hcomm a' (mem_of_mem-tail m))
-        (AddCommute.left_comm (AddCommute.symm (hcomm hd (mem_of_mem-head? in_refl))) (sum tl))
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub mul-prod-erase_idx :
-        ⦃mM : Monoid M⦄ {l : List M} {i : ℕ} (hlen : i < length l)
-        (hcomm : (a' : M) → a' ∈ take i l → Commute (l ⟬ i ⟭' hlen) a')
-        → l ⟬ i ⟭' hlen * prod (erase_idx l i) ≡ prod l
-    mul-prod-erase_idx {l} {i} hlen hcomm =
-        let h : i ≤ length (erase_idx l i) =
-          rw (erase_idx-eq-take-drop-succ l i, length-append, length-take, length-drop)
-            (omega nat_arith) in
-        rw
-          (← prod-insert_idx h
-              λ a' m. hcomm a' (rw (take-erase_idx-eq-take_of_le l i i (Nat.le_refl i)) at m),
-            insert_idx-erase_idx-get_elem hlen)
-
-    pub add-sum-erase_idx :
-        ⦃mM : AddMonoid M⦄ {l : List M} {i : ℕ} (hlen : i < length l)
-        (hcomm : (a' : M) → a' ∈ take i l → AddCommute (l ⟬ i ⟭' hlen) a')
-        → l ⟬ i ⟭' hlen + sum (erase_idx l i) ≡ sum l
-    add-sum-erase_idx {l} {i} hlen hcomm =
-        let hl : i ≤ length (erase_idx l i) = grind (hlen, erase_idx-eq-take-drop-succ,
-          length-append, length-take, length-drop, Nat.min_def, nat_arith) in
-        sym (
-          rw (insert_idx-erase_idx-get_elem hlen) at (
-            sum-insert_idx hl
-              λ a' m. hcomm a' (rw (take-erase_idx-eq-take_of_le l i i (Nat.le_refl i)) at m)))
-
-  pub sum-filter-bne-zero {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddMonoid M⦄ ⦃beM : BEq M⦄ ⦃lbeM : LawfulBEq M⦄ (l : List M)
-      → sum (filter (◌!= 𝟘) l) ≡ sum l
-  unfolding filter foldr sum
-  sum-filter-bne-zero [] = refl
-  sum-filter-bne-zero (a ∷ l) = k (a == 𝟘) refl (sum-filter-bne-zero l)
-    where
-      k : (b : Bool)
-          → (a == 𝟘) ≡ b
-          → sum (filter (λ x. bne x 𝟘) l) ≡ sum l
-          → sum (elim (Bool.not b) [
-            | false ↦ filter (λ x. bne x 𝟘) l
-            | true ↦ a ∷ filter (λ x. bne x 𝟘) l
-          ])
-            ≡ a + sum l
-      k false _ ih = sum-cons ∙ ap (a +◌) ih
-      k true e ih =
-          subst (λ z. sum (filter (λ x. bne x 𝟘) l) ≡ z + sum l) (sym (eq_of_beq e))
-            (ih ∙ sym (zero-add (sum l)))
-
-  pub prod-filter-bne-one {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Monoid M⦄ ⦃beM : BEq M⦄ ⦃lbeM : LawfulBEq M⦄ (l : List M)
-      → prod (filter (◌!= 𝟙) l) ≡ prod l
-  prod-filter-bne-one [] = rw filter-nil refl
-  prod-filter-bne-one (x ∷ xs) =
-      by_em (El ((x != 𝟙) ≡ᵖ true))
-        (λ h. rw (filter-cons, ite-eq_left h, prod-cons, prod-filter-bne-one xs, prod-cons) refl)
-        λ n.
-          rw (filter-cons, ite-eq_right n, prod-filter-bne-one xs, prod-cons)
-            (sym (ap (◌* prod xs) (eq_of_beq (t (x == 𝟙) λ e. n (enc e))) ∙ one-mul _))
-    where
-      t : (b : Bool) → ¬ (Bool.not b ≡ true) → b ≡ true
-      t true _ = refl
-      t false k = absurd (k refl)
-
-  pub mod CommMonoid where
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-      pub prod-insert_idx : ⦃mM : Root.CommMonoid M⦄ {a : M} {l : List M} {i : ℕ} (h : i ≤ length l)
-          → prod (insert_idx l i a) ≡ a * prod l
-      prod-insert_idx h = search (List.prod-insert_idx, Commute.all)
-
-      pub sum-insert_idx : ⦃mM : AddCommMonoid M⦄ {a : M} {l : List M} {i : ℕ} (h : i ≤ length l)
-          → sum (insert_idx l i a) ≡ a + sum l
-      sum-insert_idx {a} h = List.sum-insert_idx h λ a' _. AddCommute.all a a'
-
-      pub add-sum-erase_idx : ⦃mM : AddCommMonoid M⦄ {l : List M} {i : ℕ} (h : i < length l)
-          → l ⟬ i ⟭' h + sum (erase_idx l i) ≡ sum l
-      add-sum-erase_idx {l} {i} h = List.add-sum-erase_idx h λ a' _. AddCommute.all (l ⟬ i ⟭' h) a'
-
-      pub mul-prod-erase_idx : ⦃mM : Root.CommMonoid M⦄ {l : List M} {i : ℕ} (h : i < length l)
-          → l ⟬ i ⟭' h * prod (erase_idx l i) ≡ prod l
-      mul-prod-erase_idx h = search (List.mul-prod-erase_idx, Commute.all)
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub sum-erase : ⦃mM : AddCommMonoid M⦄ ⦃dM : DecidableEq M⦄ {a : M} {l : List M} (ha : a ∈ l)
-        → a + sum (erase l a) ≡ sum l
-    sum-erase ha = sum-erase_of_comm ha λ x _ y _. add_comm x y
-
-    pub prod-erase : ⦃mM : Root.CommMonoid M⦄ ⦃dM : DecidableEq M⦄ {a : M} {l : List M} (ha : a ∈ l)
-        → a * prod (erase l a) ≡ prod l
-    prod-erase ha = simp (prod-erase_of_comm {M = M}, mul_comm {G = M})
-
-  pub prod-map-erase {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : Root.CommMonoid M⦄
-      ⦃dα : DecidableEq α⦄ (f : α → M) {a : α} {l : List α}
-      → a ∈ l
-      → f a * prod (map f (erase l a)) ≡ prod (map f l)
-  prod-map-erase f {l = nil-con} h = absurd (not-mem-nil h)
-  prod-map-erase f {a} {l = b ∷ l} h =
-      or_elim (eq-or-ne-mem_of_mem h) (λ e. rw (e, erase-cons-head b l, map-cons, prod-cons) refl)
-        λ p.
-          let ne = p.0 in
-          let h2 = p.1 in
-          rw (erase-cons-tail (not-beq_of_ne (Ne.symm ne)), map-cons, map-cons, prod-cons,
-              prod-cons, mul_left_comm (f a) (f b), prod-map-erase f {l = l} h2)
-            refl
-
-  pub sum-map-erase {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄
-      ⦃dα : DecidableEq α⦄ (f : α → M) {a : α} {l : List α}
-      → a ∈ l
-      → f a + sum (map f (erase l a)) ≡ sum (map f l)
-  sum-map-erase f {l = []} h = absurd (not-mem-nil h)
+  sum-Int-mod (a ∷ l) n =
+  sum-Int-mod [] n = refl
   sum-map-erase f {a} {l = b ∷ l} h =
-      or_elim (eq-or-ne-mem_of_mem h) (λ e. rw (e, erase-cons-head b l, map-cons, sum-cons) refl)
-        λ p.
-          let ne = p.0 in
-          let h2 = p.1 in
-          rw (erase-cons-tail (not-beq_of_ne (Ne.symm ne)), map-cons, map-cons, sum-cons, sum-cons,
-              add_left_comm (f a) (f b), sum-map-erase f {l = l} h2)
-            refl
-
-  pub mod Perm where
-    mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-      pub prod-eq : ⦃mM : Root.CommMonoid M⦄ {l₁ l₂ : List M} (h : l₁ ~ l₂) → prod l₁ ≡ prod l₂
-      unfolding prod
-      prod-eq h = search (foldr-op-eq, IsMulCommutative-is_comm)
-
-      pub sum-eq : ⦃mM : AddCommMonoid M⦄ {l₁ l₂ : List M} (h : l₁ ~ l₂) → sum l₁ ≡ sum l₂
-      unfolding sum
-      sum-eq h = search (foldr-op-eq, IsAddCommutative-is_comm)
-
-  pub prod-mul-prod-eq-prod-zip_with-mul-prod-drop {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : Root.CommMonoid M⦄ (l l' : List M)
-      → prod l * prod l'
-        ≡ prod (zip_with ◌*◌ l l') * prod (drop (length l') l) * prod (drop (length l) l')
-  unfolding drop foldr prod zip_with
-  prod-mul-prod-eq-prod-zip_with-mul-prod-drop [] l' = simp (drop-nil, drop-zero, one-mul) refl
-  prod-mul-prod-eq-prod-zip_with-mul-prod-drop (x ∷ xs) [] = simp (one-mul, mul-one) refl
-  prod-mul-prod-eq-prod-zip_with-mul-prod-drop (x ∷ xs) (y ∷ ys) =
-      rw (mul_assoc x (prod xs) (y * prod ys), mul_left_comm (prod xs) y (prod ys),
-        ← mul_assoc x y (prod xs * prod ys), prod-mul-prod-eq-prod-zip_with-mul-prod-drop xs ys,
-        ← mul_assoc (x * y) (prod (zip_with ◌*◌ xs ys) * prod (drop (length ys) xs))
-          (prod (drop (length xs) ys)),
-        ← mul_assoc (x * y) (prod (zip_with ◌*◌ xs ys)) (prod (drop (length ys) xs)))
-
-  pub sum-add-sum-eq-sum-zip_with-add-sum-drop {ℓ} :
-      {M : Type ℓ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (l l' : List M)
-      → sum l + sum l'
-        ≡ sum (zip_with ◌+◌ l l') + sum (drop (length l') l) + sum (drop (length l) l')
-  unfolding drop foldr sum zip_with
-  sum-add-sum-eq-sum-zip_with-add-sum-drop [] l' = simp (drop-nil, zero-add) refl
-  sum-add-sum-eq-sum-zip_with-add-sum-drop (x ∷ xs) [] = simp (add-zero, zero-add) refl
-  sum-add-sum-eq-sum-zip_with-add-sum-drop {M} (x ∷ xs) (y ∷ ys) =
-      rw (add_assoc x, add_left_comm (sum xs) y, sum-add-sum-eq-sum-zip_with-add-sum-drop xs ys)
-        (simp (add_assoc {G = M}) refl)
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub prod-mul-prod-eq-prod-zip_with_of_length-eq :
-        ⦃mM : Root.CommMonoid M⦄ (l l' : List M) (h : length l ≡ length l')
-        → prod l * prod l' ≡ prod (zip_with ◌*◌ l l')
-    prod-mul-prod-eq-prod-zip_with_of_length-eq l l' h =
-        prod-mul-prod-eq-prod-zip_with-mul-prod-drop l l'
-        ∙ rw (← h, drop-length, h, drop-length, prod-nil, mul-one, mul-one)
-
-    pub sum-add-sum-eq-sum-zip_with_of_length-eq :
-        ⦃mM : AddCommMonoid M⦄ (l l' : List M) (h : length l ≡ length l')
-        → sum l + sum l' ≡ sum (zip_with ◌+◌ l l')
-    sum-add-sum-eq-sum-zip_with_of_length-eq l l' h =
-        sum-add-sum-eq-sum-zip_with-add-sum-drop l l'
-        ∙ rw (← h, drop-length, h, drop-length, sum-nil, add-zero, add-zero)
-
-  pub prod-map-ite {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : Root.CommMonoid M⦄ (p : α → Ω)
-      ⦃dp : DecidablePred p⦄ (f g : α → M) (l : List α)
-      → prod (map (λ a. if p a then f a else g a) l)
-        ≡ prod (map f (filter (λ b. decide (p b)) l))
-          * prod (map g (filter (λ a. decide (¬ᵖ p a)) l))
-  unfolding filter foldr prod
-  prod-map-ite p f g [] = sym (mul-one 𝟙)
-  prod-map-ite p f g (x ∷ xs) =
-      by_em (El (p x))
-        (λ hx. rw (ite-eq_left hx, decide-eq-true hx, prod-map-ite p f g xs, ← mul_assoc (f x)))
-        λ hx. rw (ite-eq_right hx, decide-eq-false hx, prod-map-ite p f g xs, mul_left_comm (g x))
-
-  pub sum-map-ite {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ ⦃mM : AddCommMonoid M⦄ (p : α → Ω)
-      ⦃dp : DecidablePred p⦄ (f g : α → M) (l : List α)
-      → sum (map (λ a. if p a then f a else g a) l)
-        ≡ sum (map f (filter (λ b. decide (p b)) l)) + sum (map g (filter (λ a. decide (¬ᵖ p a)) l))
-  unfolding filter foldr sum
-  sum-map-ite p f g [] = sym (add-zero 𝟘)
+  sum-map-erase f {l = []} h = absurd (not-mem-nil h)
   sum-map-ite p f g (x ∷ xs) =
-      by_em (El (p x))
-        (λ hx. rw (ite-eq_left hx, decide-eq-true hx, sum-map-ite p f g xs, ← add_assoc (f x)))
-        λ hx. rw (ite-eq_right hx, decide-eq-false hx, sum-map-ite p f g xs, add_left_comm (g x))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {M : Type κ} ⦃cM : Coded M⦄ where
-    pub sum-map-filter-add-sum-map-filter-not :
-        ⦃mM : AddCommMonoid M⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ (f : α → M) (l : List α)
-        → sum (map f (filter (λ b. decide (p b)) l)) + sum (map f (filter (λ x. decide (¬ᵖ p x)) l))
-          ≡ sum (map f l)
-    sum-map-filter-add-sum-map-filter-not p f l =
-        sym (sum-map-ite p f f l) ∙ rw (fun_ext λ a. ite_self (f a))
-
-    pub prod-map-filter-mul-prod-map-filter-not :
-        ⦃mM : Root.CommMonoid M⦄ (p : α → Ω) ⦃dp : DecidablePred p⦄ (f : α → M) (l : List α)
-        → prod (map f (filter (λ b. decide (p b)) l))
-            * prod (map f (filter (λ x. decide (¬ᵖ p x)) l))
-          ≡ prod (map f l)
-    prod-map-filter-mul-prod-map-filter-not p f l =
-        sym (prod-map-ite p f f l) ∙ rw (fun_ext λ a. ite_self (f a))
-
-  mod _ {ℓ} {M : Type ℓ} ⦃cM : Coded M⦄ where
-    pub eq_of_prod-take-eq :
-        ⦃mM : LeftCancelMonoid M⦄ {L L' : List M} (h : length L ≡ length L')
-        (h' : (i : ℕ) → i ≤ length L → prod (take i L) ≡ prod (take i L'))
-        → L ≡ L'
-    eq_of_prod-take-eq {L} {L'} h h' = ext_get h λ i h₁ h₂.
-        let t : prod (take (i + 1) L) ≡ prod (take (i + 1) L') =
-          h' (i + 1) (Nat.succ-le_of_lt h₁) in
-        let t2 = rw (prod-take-succ L i h₁, prod-take-succ L' i h₂, h' i (Nat.le_of_lt h₁)) at t in
-        mul_left_cancel t2
-
-    pub eq_of_sum-take-eq :
-        ⦃mM : AddLeftCancelMonoid M⦄ {L L' : List M} (h : length L ≡ length L')
-        (h' : (i : ℕ) → i ≤ length L → sum (take i L) ≡ sum (take i L'))
-        → L ≡ L'
-    eq_of_sum-take-eq {L} {L'} h h' = ext_get h λ i h₁ h₂.
-        let t = h' (suc i) (Nat.succ-le_of_lt h₁) in
-        let t2 = rw (sum-take-succ L i h₁, sum-take-succ L' i h₂, h' i (Nat.le_of_lt h₁)) at t in
-        add_left_cancel t2
-
-  -- This is the `List.prod` version of `mul-inv_rev`
-  pub prod-inv-reverse {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (L : List G)
-      → (prod L) ⁻¹ ≡ prod (reverse (map ◌⁻¹ L))
-  unfolding foldr prod reverse reverse_aux
-  prod-inv-reverse [] = inv-one
-  prod-inv-reverse {G} (x ∷ xs) = rw (prod-cons {α = G}, mul-inv_rev {G = G}, prod-inv-reverse xs,
-      reverse-cons,
-      prod-append {α = G}
-        ⦃lliα = mathlib.Core.Core.Std.LawfulIdentity-to_lawful_left_identity
-          ⦃i = Semigroup.to_is_lawful_identity⦄⦄
-        ⦃assα = Semigroup.to_is_associative⦄,
-      prod-cons {α = G}, mul-one {M = G})
-
-  -- This is the `List.sum` version of `neg-add_rev`
-  pub sum-neg-reverse {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (L : List G)
-      → - sum L ≡ sum (reverse (map -◌ L))
-  unfolding foldr reverse reverse_aux sum
+  sum-map-ite p f g [] = sym (add-zero 𝟘)
+  sum-map-ite-eq (x ∷ xs) f g a =
+  sum-map-ite-eq [] f g a = sym (add-zero _ ∙ zero-nsmul (f a - g a))
+  sum-Nat-mod (a ∷ l) n =
+  sum-Nat-mod [] n = refl
+  sum-neg (x ∷ xs) =
+  sum-neg {K} [] = rw (neg-zero {G = K}) refl
   sum-neg-reverse [] = neg-zero
   sum-neg-reverse {G} (x ∷ xs) = rw (neg-add_rev {G = G}, sum-neg-reverse xs, reverse-cons,
-      sum-append
-        ⦃lliα = mathlib.Core.Core.Std.LawfulIdentity-to_lawful_left_identity
-          ⦃i = AddSemigroup.to_is_lawful_identity⦄⦄
-        ⦃assα = AddSemigroup.to_is_associative⦄,
-      add-zero {M = G})
-
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    -- A non-commutative variant of `List.prod-reverse`
-    pub prod-reverse_noncomm :
-        ⦃gG : Group G⦄ (L : List G) → prod (reverse L) ≡ (prod (map ◌⁻¹ L)) ⁻¹
-    prod-reverse_noncomm L =
-        rw (prod-inv-reverse, map-map, Involutive.comp_self inv-Involutive, map-id-fun) refl
-
-    -- A non-commutative variant of `List.sum-reverse`
-    pub sum-reverse_noncomm : ⦃gG : AddGroup G⦄ (L : List G) → sum (reverse L) ≡ - sum (map -◌ L)
-    sum-reverse_noncomm L =
-        rw (sum-neg-reverse, map-map, Involutive.comp_self neg-Involutive, map-id-fun) refl
-
-  -- Counterpart to `prod-take-succ` when we have an inverse operation
-  pub prod-drop-succ {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (L : List G) (i : ℕ) (p : i < length L)
-      → prod (drop (i + 1) L) ≡ L ⟬ i ⟭' p ⁻¹ * prod (drop i L)
-  unfolding drop foldr prod
-  prod-drop-succ [] i p = absurd (Nat.not-lt-zero i p)
-  prod-drop-succ (x ∷ xs) zero p =
-      rw (drop-zero, drop-succ-cons, drop-zero, inv-mul_cancel_left) refl
-  prod-drop-succ (x ∷ xs) (suc i) p = prod-drop-succ xs i (Nat.lt_of_succ-lt-succ p)
-
-  -- Counterpart to `sum-take-succ` when we have a negation operation
-  pub sum-drop-succ {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (L : List G) (i : ℕ) (p : i < length L)
-      → sum (drop (i + 1) L) ≡ - L ⟬ i ⟭' p + sum (drop i L)
-  unfolding drop foldr sum
-  sum-drop-succ [] i p = absurd (Nat.not-lt-zero i p)
-  sum-drop-succ (x ∷ xs) zero p =
-      rw (drop-zero, drop-succ-cons, drop-zero, neg-add_cancel_left) refl
-  sum-drop-succ (x ∷ xs) (suc i) p = sum-drop-succ xs i (Nat.lt_of_succ-lt-succ p)
-
-  -- Cancellation of a telescoping product.
-  pub prod-range-div' {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : Group G⦄ (n : ℕ) (f : ℕ → G)
-      → prod (map (λ k. f k / f (k + 1)) (range n)) ≡ f 0 / f n
-  unfolding foldr prod range range-loop
-  prod-range-div' zero f = sym (div_self' (f 0))
-  prod-range-div' {G} (suc n) f = rw (range-succ, map-append,
-      prod-append
-        ⦃lliα = mathlib.Core.Core.Std.LawfulIdentity-to_lawful_left_identity
-          ⦃i = Semigroup.to_is_lawful_identity⦄⦄
-        ⦃assα = Semigroup.to_is_associative⦄,
-      prod-range-div' n f, prod-cons {α = G}, mul-one {M = G}, div-mul-div_cancel {G = G})
-
-  -- Cancellation of a telescoping sum.
-  pub sum-range-sub' {ℓ} : {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddGroup G⦄ (n : ℕ) (f : ℕ → G)
-      → sum (map (λ k. f k - f (k + 1)) (range n)) ≡ f 0 - f n
-  unfolding foldr range range-loop sum
-  sum-range-sub' zero f = sym (sub_self (f 0))
   sum-range-sub' (suc n) f =
-      rw (range-succ, map-append, sum-append, sum-range-sub' n f, add-zero, sub-add-sub_cancel)
-
-  -- This is the `List.prod` version of `mul-inv`
-  pub prod-inv {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃mK : DivisionCommMonoid K⦄ (L : List K)
-      → (prod L) ⁻¹ ≡ prod (map ◌⁻¹ L)
-  unfolding foldr prod
-  prod-inv {K} nil-con = rw (inv-one {G = K}) refl
-  prod-inv (x ∷ xs) =
-      ap (λ z. z ⁻¹) (prod-cons {a = x} {l = xs})
-      ∙ mul-inv_rev x (prod xs)
-      ∙ ap (λ z. z * x ⁻¹) (prod-inv xs)
-      ∙ mul_comm (prod (map (λ y. y ⁻¹) xs)) (x ⁻¹)
-      ∙ sym (prod-cons {a = x ⁻¹} {l = map (λ y. y ⁻¹) xs})
-      ∙ ap prod (sym (map-cons {f = λ y. y ⁻¹} {a = x} {l = xs}))
-
-  -- This is the `List.sum` version of `add-neg`
-  pub sum-neg {ℓ} : {K : Type ℓ} ⦃cK : Coded K⦄ ⦃mK : SubtractionCommMonoid K⦄ (L : List K)
-      → - sum L ≡ sum (map -◌ L)
-  unfolding foldr sum
-  sum-neg {K} [] = rw (neg-zero {G = K}) refl
-  sum-neg (x ∷ xs) =
-      ap (λ z. - z) (sum-cons {a = x} {l = xs})
-      ∙ neg-add_rev x (sum xs)
-      ∙ ap (λ z. z + (- x)) (sum-neg xs)
-      ∙ add_comm (sum (map (λ y. - y) xs)) (- x)
-      ∙ sym (sum-cons {a = - x} {l = map (λ y. - y) xs})
-      ∙ ap sum (sym (map-cons {f = λ y. - y} {a = x} {l = xs}))
-
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    -- Cancellation of a telescoping product.
-    pub prod-range-div : ⦃gG : CommGroup G⦄ (n : ℕ) (f : ℕ → G)
-        → prod (map (λ k. f (k + 1) / f k) (range n)) ≡ f n / f 0
-    prod-range-div n f = inv_inj.0 (
-        rw (prod-inv {K = G}, map-map, inv-div {α = G}, fun_ext λ k. inv-div (f (k + 1)) (f k))
-          (prod-range-div' n f))
-
-    -- Cancellation of a telescoping sum.
-    pub sum-range-sub : ⦃gG : AddCommGroup G⦄ (n : ℕ) (f : ℕ → G)
-        → sum (map (λ k. f (k + 1) - f k) (range n)) ≡ f n - f 0
-    sum-range-sub n f = neg_inj.0 (
-        rw (sum-neg {K = G}, map-map, neg-sub {α = G}, fun_ext λ k. neg-sub (f (k + 1)) (f k))
-          (sum-range-sub' n f))
-
-    -- Alternative version of `prod-set` when the list is over a group
-    pub prod-set' : ⦃gG : CommGroup G⦄ (L : List G) (n : ℕ) (a : G)
-        → prod (set L n a) ≡ prod L * dite (n <ᵖ length L) (λ hn. L ⟬ n ⟭' hn ⁻¹ * a) λ _. 𝟙
-    prod-set' L n a =
-        prod-set L n a
-        ∙ by_em (El (n <ᵖ length L))
-            (λ hn.
-              rw (ite-eq_left hn, dite-eq_left hn, mul_comm _ a, mul_assoc a, prod-drop-succ L n hn,
-                  mul_comm {G = G} _ (prod (drop n L)), ← mul_assoc {G = G} (prod (take n L)),
-                  prod-take-mul-prod-drop {M = G}, mul_comm {G = G} a, mul_assoc {G = G})
-                refl)
-            λ hn.
-              let le : length L ≤ n = Nat.not-lt.0 hn in
-              rw (ite-eq_right hn, dite-eq_right hn, take_of_length-le le, mul-one {M = G},
-                  drop-eq-nil_of_le (Nat.le-succ_of_le le), prod-nil {α = G}, mul-one {M = G})
-                refl
-
-    -- Alternative version of `sum-set` when the list is over a group
-    pub sum-set' : ⦃gG : AddCommGroup G⦄ (L : List G) (n : ℕ) (a : G)
-        → sum (set L n a) ≡ sum L + dite (n <ᵖ length L) (λ hn. - L ⟬ n ⟭' hn + a) λ _. 𝟘
-    sum-set' L n a =
-        sum-set L n a
-        ∙ by_em (El (n <ᵖ length L))
-            (λ hn.
-              rw (ite-eq_left hn, dite-eq_left hn, add_comm _ a, add_assoc a, sum-drop-succ L n hn,
-                  add_comm {G = G} _ (sum (drop n L)), ← add_assoc {G = G} (sum (take n L)),
-                  sum-take-add-sum-drop {M = G}, add_comm {G = G} a, add_assoc {G = G})
-                refl)
-            λ hn.
-              let le : length L ≤ n = Nat.not-lt.0 hn in
-              rw (ite-eq_right hn, dite-eq_right hn, take_of_length-le le, add-zero {M = G},
-                  drop-eq-nil_of_le (Nat.le-succ_of_le le), sum-nil {α = G}, add-zero {M = G})
-                refl
-
-  pub prod-map-ite-eq {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ {A : Type κ} ⦃cA : Coded A⦄
-      ⦃dA : DecidableEq A⦄ (l : List A) (f g : A → G) (a : A)
-      → prod (map (λ x. if x ≡ᵖ a then f x else g x) l) ≡ (f a / g a) ^ count a l * prod (map g l)
-  unfolding count count_p count_p-go foldr prod
-  prod-map-ite-eq [] f g a = sym (mul-one _ ∙ pow-zero (f a / g a))
-  prod-map-ite-eq (x ∷ xs) f g a =
-      by_em (El (x ≡ᵖ a))
-        (λ hx.
-          let hb : (x == a) ≡ true = beq_iff_eq.1 (out_eq hx) in
-          let k : (f a / g a) * (g a * prod (map g xs)) ≡ f a * prod (map g xs) =
-            rw (div-eq-mul-inv (f a) (g a), mul_assoc (f a) ((g a) ⁻¹) (g a * prod (map g xs)),
-                mul_left_comm ((g a) ⁻¹) (g a) (prod (map g xs)),
-                mul-inv_cancel_left (g a) (prod (map g xs)))
-              refl in
-          rw (ite-eq_left hx, count-cons, ite-eq_left (in_eq hb), prod-map-ite-eq xs f g a,
-            out_eq hx, pow-add (f a / g a) (count a xs) 1, pow-one (f a / g a),
-            mul_assoc ((f a / g a) ^ count a xs) (f a / g a) (g a * prod (map g xs)), k,
-            mul_left_comm (f a) ((f a / g a) ^ count a xs) (prod (map g xs))))
-        λ hx. rw (ite-eq_right hx, count-cons,
-          ite-eq_right λ e. hx (in_eq (beq_iff_eq.0 (out_eq e))), prod-map-ite-eq xs f g a,
-          mul_left_comm (g x))
-
-  pub sum-map-ite-eq {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ {A : Type κ} ⦃cA : Coded A⦄
-      ⦃dA : DecidableEq A⦄ (l : List A) (f g : A → G) (a : A)
-      → sum (map (λ x. if x ≡ᵖ a then f x else g x) l) ≡ count a l • (f a - g a) + sum (map g l)
-  unfolding count count_p count_p-go foldr sum
-  sum-map-ite-eq [] f g a = sym (add-zero _ ∙ zero-nsmul (f a - g a))
-  sum-map-ite-eq (x ∷ xs) f g a =
-      by_em (El (x ≡ᵖ a))
-        (λ hx.
-          let hb : (x == a) ≡ true = beq_iff_eq.1 (out_eq hx) in
-          let k : (f a - g a) + (g a + sum (map g xs)) ≡ f a + sum (map g xs) =
-            rw (sub-eq-add-neg (f a) (g a), add_assoc (f a) (- (g a)) (g a + sum (map g xs)),
-                add_left_comm (- (g a)) (g a) (sum (map g xs)),
-                add-neg_cancel_left (g a) (sum (map g xs)))
-              refl in
-          rw (ite-eq_left hx, count-cons, ite-eq_left (in_eq hb), sum-map-ite-eq xs f g a,
-            out_eq hx, add-nsmul (f a - g a) (count a xs) 1, one-nsmul (f a - g a),
-            add_assoc (count a xs • (f a - g a)) (f a - g a) (g a + sum (map g xs)), k,
-            add_left_comm (f a) (count a xs • (f a - g a)) (sum (map g xs))))
-        λ hx. rw (ite-eq_right hx, count-cons,
-          ite-eq_right λ e. hx (in_eq (beq_iff_eq.0 (out_eq e))), sum-map-ite-eq xs f g a,
-          add_left_comm (g x))
-
-  pub sum-const_nat : (m n : ℕ) → sum (replicate m n) ≡ m * n
-  sum-const_nat m n = sum-replicate _ _
-
-  -- Several lemmas about sum/head/tail for `List ℕ`. These are hard to generalize well, as they
-  -- rely on the fact that `default ℕ ≡ 0`.
-
-  -- This relies on `default ℕ ≡ 0`.
-  pub head_i-add-tail-sum : (L : List ℕ) → head_i L + sum (tail L) ≡ sum L
-  unfolding foldr head_i sum tail
-  head_i-add-tail-sum [] = refl
-  head_i-add-tail-sum (x ∷ l) = refl
-
-  -- This relies on `default ℕ ≡ 0`.
-  pub head_i-le-sum : (L : List ℕ) → head_i L ≤ sum L
-  head_i-le-sum L = grind (nat_arith, Nat.Le-intro, head_i-add-tail-sum)
-
-  -- This relies on `default ℕ ≡ 0`.
-  pub tail-sum : (L : List ℕ) → sum (tail L) ≡ sum L - head_i L
+  sum-range-sub' zero f = sym (sub_self (f 0))
+  sum-set (x ∷ xs) (suc i) a =
+  sum-set (x ∷ xs) zero a =
+  sum-set [] n a =
   tail-sum L = rw (← head_i-add-tail-sum L, add_comm, Nat.add-sub_cancel_right) refl
-
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    pub alternating_sum-nil :
-        ⦃zeroG : Zero G⦄ ⦃addG : Add G⦄ ⦃negG : Neg G⦄ → alternating_sum {G = G} [] ≡ 𝟘
-    unfolding alternating_sum
-    alternating_sum-nil = refl
-
-    pub alternating_prod-nil :
-        ⦃oneG : One G⦄ ⦃mulG : Mul G⦄ ⦃invG : Inv G⦄ → alternating_prod {G = G} [] ≡ 𝟙
-    unfolding alternating_prod
-    alternating_prod-nil = refl
-
-    pub alternating_prod-singleton :
-        ⦃oneG : One G⦄ ⦃mulG : Mul G⦄ ⦃invG : Inv G⦄ (a : G) → alternating_prod [ a ] ≡ a
-    unfolding alternating_prod
-    alternating_prod-singleton a = refl
-
-    pub alternating_sum-singleton :
-        ⦃zeroG : Zero G⦄ ⦃addG : Add G⦄ ⦃negG : Neg G⦄ (a : G) → alternating_sum [ a ] ≡ a
-    unfolding alternating_sum
-    alternating_sum-singleton a = refl
-
-    pub alternating_sum-cons-cons' :
-        ⦃zeroG : Zero G⦄ ⦃addG : Add G⦄ ⦃negG : Neg G⦄ (a b : G) (l : List G)
-        → alternating_sum (a ∷ b ∷ l) ≡ a + - b + alternating_sum l
-    unfolding alternating_sum
-    alternating_sum-cons-cons' a b l = refl
-
-    pub alternating_prod-cons-cons' :
-        ⦃oneG : One G⦄ ⦃mulG : Mul G⦄ ⦃invG : Inv G⦄ (a b : G) (l : List G)
-        → alternating_prod (a ∷ b ∷ l) ≡ a * b ⁻¹ * alternating_prod l
-    unfolding alternating_prod
-    alternating_prod-cons-cons' a b l = refl
-
-    pub alternating_sum-cons-cons : ⦃mG : SubNegMonoid G⦄ (a b : G) (l : List G)
-        → alternating_sum (a ∷ b ∷ l) ≡ a - b + alternating_sum l
-    alternating_sum-cons-cons a b l = rw (sub-eq-add-neg a b, alternating_sum-cons-cons' a b l)
-
-    pub alternating_prod-cons-cons : ⦃mG : DivInvMonoid G⦄ (a b : G) (l : List G)
-        → alternating_prod (a ∷ b ∷ l) ≡ a / b * alternating_prod l
-    alternating_prod-cons-cons a b l = rw (div-eq-mul-inv a b, alternating_prod-cons-cons' a b l)
-
-  pub alternating_sum-cons' {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : AddCommGroup G⦄ (a : G) (l : List G)
-      → alternating_sum (a ∷ l) ≡ a + - alternating_sum l
-  alternating_sum-cons' {G} a [] =
-      rw (alternating_sum-nil, neg-zero {G = G}, add-zero a, alternating_sum-singleton a)
-  alternating_sum-cons' a (b ∷ l) =
-      rw (alternating_sum-cons-cons' a b l, alternating_sum-cons' b l, neg-add b, neg-neg,
-        add_assoc a)
-
-  pub alternating_prod-cons' {ℓ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ ⦃gG : CommGroup G⦄ (a : G) (l : List G)
-      → alternating_prod (a ∷ l) ≡ a * (alternating_prod l) ⁻¹
-  alternating_prod-cons' {G} a [] =
-      rw (alternating_prod-nil, inv-one {G = G}, mul-one a, alternating_prod-singleton a)
-  alternating_prod-cons' a (b ∷ l) = rw (alternating_prod-cons-cons' a b l,
-      alternating_prod-cons' b l, mul-inv b, inv-inv, mul_assoc a)
-
-  mod _ {ℓ} {G : Type ℓ} ⦃cG : Coded G⦄ where
-    pub alternating_sum-cons :
-        ⦃gG : AddCommGroup G⦄ (a : G) (l : List G) → alternating_sum (a ∷ l) ≡ a - alternating_sum l
-    alternating_sum-cons a l = rw (sub-eq-add-neg a, alternating_sum-cons' a l)
-
-    pub alternating_prod-cons :
-        ⦃gG : CommGroup G⦄ (a : G) (l : List G) → alternating_prod (a ∷ l) ≡ a / alternating_prod l
-    alternating_prod-cons a l = rw (div-eq-mul-inv a, alternating_prod-cons' a l)
-
-  pub sum-Nat-mod : (l : List ℕ) (n : ℕ) → sum l % n ≡ sum (map (◌% n) l) % n
-  unfolding foldr sum
-  sum-Nat-mod [] n = refl
-  sum-Nat-mod (a ∷ l) n =
-      sym (Nat.add-mod-mod a _ n)
-      ∙ ap (λ t. (a + t) % n) (sum-Nat-mod l n)
-      ∙ Nat.add-mod-mod a _ n
-      ∙ sym (Nat.mod-add-mod a n _)
-
-  pub prod-Nat-mod : (l : List ℕ) (n : ℕ) → prod l % n ≡ prod (map (◌% n) l) % n
-  unfolding foldr prod
-  prod-Nat-mod [] n = refl
-  prod-Nat-mod (a ∷ l) n =
-      sym (Nat.mul-mod-mod a _ n)
-      ∙ ap (λ t. a * t % n) (prod-Nat-mod l n)
-      ∙ Nat.mul-mod-mod a _ n
-      ∙ sym (Nat.mod-mul-mod a _ n)
-
-  pub sum-Int-mod : (l : List ℤ) (n : ℤ) → sum l % n ≡ sum (map (◌% n) l) % n
-  unfolding foldr sum
-  sum-Int-mod [] n = refl
-  sum-Int-mod (a ∷ l) n =
-      rw
-        (Int.add-emod (a % n), Int.emod-emod_of_dvd a (dvd_refl n), Int.add-emod a, sum-Int-mod l n)
-
-  pub prod-Int-mod : (l : List ℤ) (n : ℤ) → prod l % n ≡ prod (map (◌% n) l) % n
-  unfolding foldr prod
-  prod-Int-mod [] n = refl
-  prod-Int-mod (a ∷ l) n =
-      rw (Int.mul-emod (a % n), Int.emod-emod_of_dvd a (dvd_refl n), Int.mul-emod a,
-        prod-Int-mod l n)
-
-mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ where
-  pub map-List-sum {μ} :
-      ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄
-      ⦃amhF : AddMonoidHomClass F M N⦄ (f : F) (l : List M)
-      → ⟦ f ⟧⟨ flF ⟩ (List.sum l) ≡ List.sum (List.map ⟦ f ⟧⟨ flF ⟩ l)
-  map-List-sum f l = simp List.sum-hom
-
-  pub map-List-prod {μ} :
-      ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ {F : Type μ} ⦃cF : Coded F⦄ ⦃flF : FunLike F M N⦄
-      ⦃mhF : MonoidHomClass F M N⦄ (f : F) (l : List M)
-      → ⟦ f ⟧⟨ flF ⟩ (List.prod l) ≡ List.prod (List.map ⟦ f ⟧⟨ flF ⟩ l)
-  map-List-prod f l = simp List.prod-hom
-
-  pub mod AddMonoidHom where
-    pub map-List-sum : ⦃mM : AddMonoid M⦄ ⦃mN : AddMonoid N⦄ (f : M →+ N) (l : List M)
-        → ⟦ f ⟧ (List.sum l) ≡ List.sum (List.map ⟦ f ⟧ l)
-    map-List-sum f l = Up.Basic.map-List-sum _ _
-
-  pub mod MonoidHom where
-    pub map-List-prod : ⦃mM : Monoid M⦄ ⦃mN : Monoid N⦄ (f : M →* N) (l : List M)
-        → ⟦ f ⟧ (List.prod l) ≡ List.prod (List.map ⟦ f ⟧ l)
-    map-List-prod f l = Up.Basic.map-List-prod _ _
-
-pub mod List where
-  pub prod-zpow {ℓ} : {β : Type ℓ} ⦃cβ : Coded β⦄ ⦃mβ : DivisionCommMonoid β⦄ {r : ℤ} {l : List β}
-      → prod l ^ r ≡ prod (map (◌^ r) l)
-  unfolding foldr prod
-  prod-zpow {r} {l = []} = one-zpow r
-  prod-zpow {r} {l = b ∷ l} = mul-zpow b _ r ∙ ap (b ^ r *◌) prod-zpow
-
-  -- In a flatten, taking the first elements up to an index which is the sum of the lengths of the
-  -- first `i` sublists, is the same as taking the flatten of the first `i` sublists.
-  pub take-sum-flatten {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (L : List (List α)) (i : ℕ)
-      → take (sum (take i (map length L))) (flatten L) ≡ flatten (take i L)
-  unfolding foldr sum take
-  take-sum-flatten [] i = rw (take-nil, take-nil)
-  take-sum-flatten (x ∷ L) zero = refl
   take-sum-flatten (x ∷ L) (suc i) = take-length-add-append _ ∙ ap (append x) (take-sum-flatten L i)
-
-  -- In a flatten, dropping all the elements up to an index which is the sum of the lengths of the
-  -- first `i` sublists, is the same as taking the join after dropping the first `i` sublists.
-  pub drop-sum-flatten {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (L : List (List α)) (i : ℕ)
-      → drop (sum (take i (map length L))) (flatten L) ≡ flatten (drop i L)
+  take-sum-flatten (x ∷ L) zero = refl
+  take-sum-flatten [] i = rw (take-nil, take-nil)
+  unfoldable pub from mathlib.Algebra.BigOperators.Group.List.Defs.List use
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use
+  unfoldable pub from mathlib.Core.Prelude.List use set
+  unfoldable pub from mathlib.Data.List.Defs.List use head_i
+  unfolding count count_p count_p-go foldr prod
+  unfolding count count_p count_p-go foldr sum
+  unfolding drop foldr prod
+  unfolding drop foldr prod set take
+  unfolding drop foldr prod zip_with
+  unfolding drop foldr set sum take
+  unfolding drop foldr sum
   unfolding drop foldr sum take
-  drop-sum-flatten [] i = rw (drop-nil, drop-nil)
-  drop-sum-flatten (x ∷ L) zero = refl
-  drop-sum-flatten (x ∷ L) (suc i) =
-      drop-length-add-append (sum (take i (map length L))) ∙ drop-sum-flatten L i
-
-  -- If all elements in a list are bounded below by `1`, then the length of the list is bounded
-  -- by the sum of the elements.
-  pub length-le-sum_of_one-le : (L : List ℕ) (h : (i : ℕ) → i ∈ L → 1 ≤ i) → length L ≤ sum L
+  unfolding drop foldr sum zip_with
+  unfolding erase
+  unfolding filter foldr prod
+  unfolding filter foldr sum
+  unfolding filter foldr sum
+  unfolding foldr head? insert_idx modify_tail_idx modify_tail_idx-go prod tail take ◌∈ᵖ◌
+  unfolding foldr head? insert_idx modify_tail_idx modify_tail_idx-go sum tail take ◌∈ᵖ◌
+  unfolding foldr head_i sum tail
+  unfolding foldr prod
+  unfolding foldr prod
+  unfolding foldr prod
+  unfolding foldr prod
+  unfolding foldr prod
+  unfolding foldr prod range range-loop
+  unfolding foldr prod reverse reverse_aux
+  unfolding foldr range range-loop sum
+  unfolding foldr reverse reverse_aux sum
   unfolding foldr sum
-  length-le-sum_of_one-le nil-con h = Std.le_refl 0
-  length-le-sum_of_one-le (j ∷ L) h =
-      rw (sum-cons, add_comm j)
-        (Nat.add-le-add (length-le-sum_of_one-le L λ i hi. h i (mem-cons_of_mem j hi))
-          (h j mem-cons_self))
-
+  unfolding foldr sum
+  unfolding foldr sum
+  unfolding foldr sum
+  unfolding foldr sum
+  unfolding foldr sum take
+  unfolding List.foldr List.prod
+  unfolding List.foldr List.sum
+--
+--
+-- # Sums and products from lists
+-- Authors: Johannes Hölzl, Floris van Doorn, Sébastien Gouëzel, Alex J. Best
+-- Copyright (c) 2017 Johannes Hölzl. All rights reserved.
+-- counterparts.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- sum of elements of a list and `List.alternating_prod`, `List.alternating_sum`, their alternating
+-- This file provides basic results about `List.prod`, `List.sum`, which calculate the product and
 -- ── rulesets
+from mathlib.Algebra.Arithmetic.Int use has_add as Int-has_add, has_mul as Int-has_mul
+from mathlib.Algebra.Arithmetic.IntDivMod use has_mod
+from mathlib.Algebra.Arithmetic.NatPrelude use
+from mathlib.Algebra.Divisibility.Basic use dvd_refl
+from mathlib.Algebra.Group.Basic use
+from mathlib.Algebra.Group.Defs use
+from mathlib.Algebra.Group.DivInvMonoid use
+from mathlib.Algebra.Group.Hom.Defs use
+from mathlib.Algebra.Group.Int.Defs use Int-add_comm_group, Int-monoid
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Nat.Defs use Nat-add_comm_semigroup, Nat-add_monoid, Nat-has_one
+from mathlib.Algebra.Group.Semigroup use
+from mathlib.Basic.FunLike.Basic use FunLike, ⟦◌⟧⟨◌⟩
+from mathlib.Basic.Logic.Basic use not-beq_of_ne
+from mathlib.Core.Core use
+from mathlib.Core.Data.List.Basic use ◌~◌
+from mathlib.Core.Data.Order.Lemmas use Std-refl_le
+from mathlib.Core.GetElem use ◌⟬◌⟭'◌, ◌⟬◌⟭?
+from mathlib.Core.GrindInstances.Ring.Nat use Grind-is_preorder_nat
+from mathlib.Core.Prelude use
+from mathlib.Core.SimpLemmas use
+from mathlib.Instances.Parts.Base use basics, decidables, lists
+from mathlib.Order.Defs.PartialOrder use Preorder, Preorder-to_lt, ne_of_gt, ne_of_lt
+from mathlib.Prelude.Base use
+from mathlib.Solve.Omega use nat_arith
+from std.List use [], ◌∷◌
+from std.Logic use ◌≢◌
+mod _ {ℓ κ} {M : Type ℓ} ⦃cM : Coded M⦄ {N : Type κ} ⦃cN : Coded N⦄ where
+mod Nat where
+mod Ne where
+mod Root where
+pub mod AddCommute where
+pub mod AddCommute where
+pub mod AddCommute where
+pub mod Commute where
+pub mod Commute where
+pub mod Commute where
+pub mod List where
+pub mod List where
+pub mod List where
+pub mod List where
 pub ruleset simps = (List.prod-drop-succ, List.prod-take-mul-prod-drop, List.sum-filter-bne-zero,
-    List.sum-drop-succ, List.sum-take-add-sum-drop, List.alternating_sum-nil, List.prod-map-mul,
-    List.prod-insert_idx, List.mul-prod-erase_idx, List.alternating_prod-singleton,
-    List.alternating_sum-singleton, List.alternating_sum-cons, List.prod-take-succ,
-    List.alternating_prod-nil, List.sum-insert_idx, List.CommMonoid.prod-insert_idx,
-    List.alternating_prod-cons, List.sum-map-add, List.prod-map-erase, List.sum-map-erase,
-    List.sum-take-succ, List.sum-erase, List.CommMonoid.sum-insert_idx, List.add-sum-erase_idx,
-    List.CommMonoid.add-sum-erase_idx, List.prod-erase, List.CommMonoid.mul-prod-erase_idx,
-    List.prod-filter-bne-one)
+use mathlib.Algebra.BigOperators.Group.List as Up
+use mathlib.Algebra.Group.Basic.AddSemigroup
+use mathlib.Algebra.Group.Basic.Semigroup
+use mathlib.Core.Data.Int.DivMod.Bootstrap.Int
+use mathlib.Core.Data.Order.Lemmas.Std
+use mathlib.Core.Prelude.Bool
+use mathlib.Core.Prelude.Option
+use mathlib.Logic.Function.Basic.Involutive
+use mathlib.Logic.Relator.Relator

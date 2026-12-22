@@ -1,62 +1,62 @@
--- expect: accept
--- nf: mixed
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Constructors of different declarations may share a name (docs/kernel/signatures.md, "Names"): `zero` of ℕ and of Bin, `nil`/`cons` of List and
--- of Vec. The kernel addresses a constructor by its declaration and index and checks it against
--- ITS sort (check.rs `check_con`), never by name. The text format reads a bare constructor name
--- where one constructor in view bears it (`zero` before Bin is declared) and `X.c` — the
--- constructor written by its sort — anywhere, and demands `X.c` where the bare name is ambiguous
--- (reject/signatures/AmbiguousConstructor.core.antt); the printer writes `X.c` exactly where
--- another sort in view shares the name, so the normal form pinned beside this file — qualified
--- `ℕ.zero`, `List.cons`, `List.nil`, bare `suc` — reads back as the same term
--- (crates/antt/tests/normal_forms_recheck.rs re-admits every normal form here at its type).
 
-data ℕ : Type 0 where
-  zero : ℕ
+
+
+
+
+
+
+
+
+
+
+
+
+  cons : (n : ℕ) → A → Vec A n → Vec A (suc n)
+  cons : A → List A → List A
+  nil  : List A
+  nil  : Vec A ℕ.zero
   suc  : ℕ → ℕ
-
--- before Bin exists `zero` alone is unambiguous
-one : ℕ
-one = suc zero
-
-data Bin : Type 0 where
-  zero         : Bin
   twice        : Bin → Bin
   twicePlusOne : Bin → Bin
-
+  zero         : Bin
+  zero : ℕ
+-- (crates/antt/tests/normal_forms_recheck.rs re-admits every normal form here at its type).
+-- (reject/signatures/AmbiguousConstructor.core.antt); the printer writes `X.c` exactly where
+-- `ℕ.zero`, `List.cons`, `List.nil`, bare `suc` — reads back as the same term
+-- an index term written with a qualified constructor
+-- another sort in view shares the name, so the normal form pinned beside this file — qualified
+-- before Bin exists `zero` alone is unambiguous
+-- constructor written by its sort — anywhere, and demands `X.c` where the bare name is ambiguous
+-- Constructors of different declarations may share a name (docs/kernel/signatures.md, "Names"): `zero` of ℕ and of Bin, `nil`/`cons` of List and
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
 -- from here on each `zero` is written by its sort; `suc`, `twice`, … stay bare
-two : ℕ
-two = suc (suc ℕ.zero)
-
-five : Bin
-five = twicePlusOne (twice (twicePlusOne Bin.zero))
-
+-- ITS sort (check.rs `check_con`), never by name. The text format reads a bare constructor name
+-- methods in declaration order: zero, twice, twicePlusOne
+-- nf: mixed
+-- of Vec. The kernel addresses a constructor by its declaration and index and checks it against
+-- SPDX-License-Identifier: Apache-2.0
+-- the same spellings at two sorts in one definition, each checked against its own sort
+-- where one constructor in view bears it (`zero` before Bin is declared) and `X.c` — the
+data Bin : Type 0 where
+data List (A : Type 0) : Type 0 where
+data Vec (A : Type 0) : (n : ℕ) → Type 0 where
+data ℕ : Type 0 where
 double : ℕ → ℕ
 double = λ n. elim ℕ {0} (λ _. ℕ) ℕ.zero (λ m d. suc (suc d)) n
-
--- methods in declaration order: zero, twice, twicePlusOne
-toℕ : Bin → ℕ
-toℕ = λ b. elim Bin {0} (λ _. ℕ) ℕ.zero (λ b n. double n) (λ b n. suc (double n)) b
-
-data List (A : Type 0) : Type 0 where
-  nil  : List A
-  cons : A → List A → List A
-
--- an index term written with a qualified constructor
-data Vec (A : Type 0) : (n : ℕ) → Type 0 where
-  nil  : Vec A ℕ.zero
-  cons : (n : ℕ) → A → Vec A n → Vec A (suc n)
-
--- the same spellings at two sorts in one definition, each checked against its own sort
+five : Bin
+five = twicePlusOne (twice (twicePlusOne Bin.zero))
 l2 : List Bin
 l2 = List.cons five (List.cons Bin.zero List.nil)
-
-v2 : Vec ℕ two
-v2 = Vec.cons one (toℕ five) (Vec.cons ℕ.zero two Vec.nil)
-
-toList : (n : ℕ) → Vec ℕ n → List ℕ
-toList = λ n v. elim Vec {0} ℕ (λ n w. List ℕ) List.nil (λ n x xs ih. List.cons x ih) n v
-
 mixed : List ℕ
 mixed = toList two v2
+one : ℕ
+one = suc zero
+toList : (n : ℕ) → Vec ℕ n → List ℕ
+toList = λ n v. elim Vec {0} ℕ (λ n w. List ℕ) List.nil (λ n x xs ih. List.cons x ih) n v
+toℕ : Bin → ℕ
+toℕ = λ b. elim Bin {0} (λ _. ℕ) ℕ.zero (λ b n. double n) (λ b n. suc (double n)) b
+two : ℕ
+two = suc (suc ℕ.zero)
+v2 : Vec ℕ two
+v2 = Vec.cons one (toℕ five) (Vec.cons ℕ.zero two Vec.nil)

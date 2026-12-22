@@ -1,53 +1,53 @@
+
+
+
+
+
+
+
+
+
+
+
+        *self
+        return bulky(depth);
+        step(depth - 1)
+    #[inline(never)]
+    assert_eq!(step(black_box(12_000)), 12_001);
+    black_box(&mut buffer)[7] as u64
+    buffer[at as usize % 2000] = 1;
+    fn next(depth: u64) -> u64 {
+    fn next(depth: u64) -> u64;
+    fn run(self: Box<Self>) -> u64 {
+    fn run(self: Box<Self>) -> u64;
+    if depth == 0 { own } else { N::next(depth) + own }
+    if depth == u64::MAX {
+    let mut buffer = [0u8; 2000];
+    let own = job.run();
+    start::<Down>(black_box(Box::new(1u64)), depth)
+    }
+    }
+    }
+#[inline(never)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A recursion through a bound's method, in code that stays shared, keeps its frames small.
-
-use std::hint::black_box;
-
-trait Job {
-    fn run(self: Box<Self>) -> u64;
-}
-
-impl Job for u64 {
-    fn run(self: Box<Self>) -> u64 {
-        *self
-    }
-}
-
-trait Next {
-    fn next(depth: u64) -> u64;
-}
-
-struct Down;
-
-impl Next for Down {
-    #[inline(never)]
-    fn next(depth: u64) -> u64 {
-        step(depth - 1)
-    }
-}
-
 /// It opens a `dyn`, so the optimizer leaves it alone.
-fn start<N: Next>(job: Box<dyn Job>, depth: u64) -> u64 {
-    let own = job.run();
-    if depth == 0 { own } else { N::next(depth) + own }
-}
-
 fn bulky(at: u64) -> u64 {
-    let mut buffer = [0u8; 2000];
-    buffer[at as usize % 2000] = 1;
-    black_box(&mut buffer)[7] as u64
-}
-
-#[inline(never)]
-fn step(depth: u64) -> u64 {
-    if depth == u64::MAX {
-        return bulky(depth);
-    }
-    start::<Down>(black_box(Box::new(1u64)), depth)
-}
-
 fn main() {
-    assert_eq!(step(black_box(12_000)), 12_001);
+fn start<N: Next>(job: Box<dyn Job>, depth: u64) -> u64 {
+fn step(depth: u64) -> u64 {
+impl Job for u64 {
+impl Next for Down {
+struct Down;
+trait Job {
+trait Next {
+use std::hint::black_box;
+}
+}
+}
+}
+}
+}
+}
 }

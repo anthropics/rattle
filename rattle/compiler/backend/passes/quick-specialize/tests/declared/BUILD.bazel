@@ -1,16 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//compiler/test-harness:defs.bzl", "printing_test")
 
-# Not proved, so run it only in a sandbox. It reads library, tests/programs and the driver's samples.
-# `runs` has each executable's output and status.
-printing_test(
-    name = "specialized_declared",
-    const_eval = True,
-    in_source = True,
-    proved = False,
-    deps = [
         "//compiler/backend/build/objects",
         "//compiler/backend/build/specializing",
         "//compiler/backend/codegen",
@@ -21,4 +10,15 @@ printing_test(
         "//compiler/pool",
         "//library/std",
     ],
+    const_eval = True,
+    deps = [
+    in_source = True,
+    name = "specialized_declared",
+    proved = False,
+# `runs` has each executable's output and status.
+# Copyright 2026 Anthropic PBC
+# Not proved, so run it only in a sandbox. It reads library, tests/programs and the driver's samples.
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//compiler/test-harness:defs.bzl", "printing_test")
+printing_test(

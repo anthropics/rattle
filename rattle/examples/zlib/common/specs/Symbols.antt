@@ -1,23 +1,23 @@
+
+
+
+
+
+    (distance_base symbol ≤ distance)
+    × (distance < distance_base symbol + 2 ^ distance_extra symbol)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- the last symbol up to k whose base is not above the length
 -- The symbols of lengths and distances.
-
+abbrev pub IsDistance : (symbol distance : ℕ) → Type 0
+abbrev pub symbol_to : (k len : ℕ) → ℕ
+from native.Bool use leb
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.format.specs.Tables use distance_base, distance_extra, length_base
 from Rattle.lemmas.specs.Chained.Bits use pick
-from native.Bool use leb
-
--- the last symbol up to k whose base is not above the length
-abbrev pub symbol_to : (k len : ℕ) → ℕ
-symbol_to zero len = zero
+IsDistance symbol distance =
+length_symbol = symbol_to 28
 symbol_to (suc k) len = pick (leb (length_base (suc k)) len) (suc k) (symbol_to k len)
-
+symbol_to zero len = zero
 unfoldable pub length_symbol : ℕ → ℕ
 unfolding pick length_base
-length_symbol = symbol_to 28
-
-abbrev pub IsDistance : (symbol distance : ℕ) → Type 0
-IsDistance symbol distance =
-    (distance_base symbol ≤ distance)
-    × (distance < distance_base symbol + 2 ^ distance_extra symbol)

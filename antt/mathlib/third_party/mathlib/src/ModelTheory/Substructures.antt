@@ -1,41 +1,1684 @@
--- Copyright (c) 2021 Aaron Anderson. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Aaron Anderson, Gabin Kolly
--- Modified by Anthropic, 2026-12-13
---
--- # First-Order Substructures
---
--- This file defines substructures of first-order structures in a similar manner to the various
--- substructures appearing in the algebra library.
---
--- ## Main Definitions
---
--- - A `FirstOrder.Language.Substructure` is defined so that `FirstOrder.Language.Substructure L M`
---   is the type of all substructures of the `L`-structure `M`.
--- - `FirstOrder.Language.Substructure.closure` is defined so that if `s : Set M`, `closure L s` is
---     the least substructure of `M` containing `s`.
--- - `FirstOrder.Language.Substructure.comap` is defined so that
---   `FirstOrder.Language.Substructure.comap f s` is the preimage of the substructure `s` under the
---   homomorphism `f`, as a substructure.
--- - `FirstOrder.Language.Substructure.map` is defined so that
---   `FirstOrder.Language.Substructure.map f s` is the image of the substructure `s` under the
---   homomorphism `f`, as a substructure.
--- - `FirstOrder.Language.Hom.range` is defined so that `FirstOrder.Language.Hom.range f` is the
---   range of the homomorphism `f`, as a substructure.
--- - `FirstOrder.Language.Hom.dom_restrict` and `FirstOrder.Language.Hom.cod_restrict` restrict
---     the domain and codomain respectively of first-order homomorphisms to substructures.
--- - `FirstOrder.Language.Embedding.dom_restrict` and `FirstOrder.Language.Embedding.cod_restrict`
---     restrict the domain and codomain respectively of first-order embeddings to substructures.
--- - `FirstOrder.Language.Substructure.inclusion` is the inclusion embedding between substructures.
--- - `FirstOrder.Language.PartialEquiv` (in `mathlib.ModelTheory.PartialEquiv`) is defined so that
---   `FirstOrder.Language.PartialEquiv L M N` is the type of equivalences between substructures of
---   `M` and `N`.
---
--- ## Main Results
---
--- - `FirstOrder.Language.Substructure L M` forms a `CompleteLattice`.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                  (dec (Set.mem-of_pred.0 (hC j))))))) in
+                              hi j
+                              ⬝ Classical.choose_spec {p = λ k. g j ∈ᵖ S k}
+                              ⬝ g j
+                            (dec (hx ⬝ j))))));
+                            ClosedUnder.unfold (fun-mem (S i) f) g λ j. dec (
+                            λ (j : Fin n). Classical.choose (Set.mem-of_pred.0 (hC j)))
+                          (Directed.Finite-le hS
+                          (fun_ext λ i. out_eq (Classical.choose_spec (hx i) ⬝₁)))));
+                          Classical.choose_spec {p = λ y. Term.realize (λ a. a.0) y ≡ᵖ x j}
+                          λ i hi. in_ex i (
+                        fun_ext λ j. out_eq (
+                        obtain
+                        sym (th _)
+                        ∙ cod_restrict_apply ⦃strLM = _⦄ _ _ x
+                        ∙ dom_restrict_apply f s x))))
+                        ∙ out_eq ((Classical.choose_spec (⟦ c ⟧ x).1) ⬝₁)
+                        ⦃c = ((FirstOrder.Language.with_constants L (↥ A)).Functions n).coded⦄⦄⦄
+                        ⦃cα = Sigma.coded ⦃cβ = λ i. (L.Functions i).coded⦄⦄))
+                      (out_eq (Classical.choose_spec (⟦ c ⟧ m).1))))
+                      (Term.realize-mem {S = S'} t (λ a. a.0) λ i. dec (hS' ⬝ i.0 ⬝ i.1)))))
+                      (λ y hy. dec (enc (Set.mem-i_union.0 hy)))
+                      (♯ᶜ (Sigma λ (i : ℕ). (L.Functions i).carrier))
+                      ap (Structure-fun_map {L = L} f) (
+                      cod_restrict_apply ⦃strLM = _⦄ _ _ _
+                      Hom.map-fun φ f _
+                      Injective.unfold (injective f) _ _ (
+                      Structure-RelMap ⦃i = strLN⦄ r (⟦ x' ⟧ ∘ x)
+                      λ i. Classical.choose_spec (hx i) ⬝₀)
+                      λ n f. ClosedUnder.fold λ g hC. Set.mem-of_pred.1 (
+                      Π_encodes
+                      ↔ Structure-RelMap ⦃i = strLM⦄ r x)
+                      ∙ ap (Structure-fun_map {L = L} f)
+                      ∙ dom_restrict_apply f s _
+                      ∙ out_eq ((Classical.choose_spec n.1) ⬝₁))));
+                      ∙ sym (th _)
+                    (a.0, unfold ◌∈ᵖ◌ in a.1)).0,
+                    (ClosedUnder.unfold (fun-mem S f) (λ i. Classical.choose (hx i))
+                    (ClosedUnder.unfold (Substructure.fun-mem S (LHom-on_function φ f)) x hx);
+                    (dec (in_all₂ λ x h. subset-closure ⬝ _ ⬝ in_ex x (in_and h in_refl))))))
+                    (dec (subset-closure {s = ⟦ S ⟧}))))))
+                    (Hom.range (to_hom f))
+                    (Hom.subtype-comp-cod_restrict (to_hom f) p h) (map-rel f r x)));
+                    (in_eq (
+                    (map-rel (Substructure.subtype p) r (⟦ Hom.cod_restrict p (to_hom f) h ⟧ ∘ x)))
+                    (unfold DFunLike.coe to_hom HomClass.to_hom in Hom.mem-range_self (to_hom f)) ⟧
+                    (unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in h)
+                    (λ x'.
+                    closure_induction {p = λ y. ∃ᵖ λ (i : ι). y ∈ᵖ S i} hx
+                    f
+                    in_eq (
+                    Injective.unfold (injective f) _ _
+                    subst (λ (y : M). El (y ∈ᵖ S')) (out_eq h)
+                    {T = (closure _).to_fun (⟦ f ⟧ '' s)}).1
+                    ⦃a = λ n.
+                    ⦃strLN = Substructure.induced_structure⦄ c r x).0
+                    ⦃strLN = Substructure.induced_structure⦄ c r x).1;
+                  ((closure-le {S = comap f ((closure L).to_fun (⟦◌⟧ f '' s))}).1
+                  (dec (Set.Subset.fold λ x xS. mem-closure.1 λ T hT. Set.Subset.unfold hT x xS)))))
+                  (FirstOrder.Language.with_constants L (↥ A))
+                  (Iff.symm
+                  (in_all λ _. in_refl) (in_all λ _. in_refl);
+                  (in_all λ m. in_eq (
+                  (in_all λ n. in_eq (Subtype.ext (
+                  (in_all λ n. in_eq (Subtype.ext (out_eq (Classical.choose_spec n.1))));
+                  (in_all λ x. in_eq (Subtype.ext (
+                  (map-rel ⦃strLM = Substructure.induced_structure⦄
+                  (map-rel ⦃strLM = Substructure.induced_structure⦄
+                  (rw Hom.map-fun (ClosedUnder.unfold (fun-mem S f) (⟦ φ ⟧ ∘ x) hx));
+                  (set_of λ (x : M). ∃ᵖ λ (hx : x ∈ (closure L).to_fun s). p x hx))
+                  (Structure-fun_map ⦃i = strLM⦄ f' x) ⟯
+                  (subst⁻¹
+                  (with_constants S h)
+                  (with_constants-fun-mem S h);
+                  + Cardinal.lift {ℓ, μ} (
+                  a
+                  Cardinal.lift {μ, ℓ} (♯ᶜ ↥ s)
+                  ClosedUnder.fold λ y hy. absurd (out_false ((forall_const (Fin (n + 1))).0 hy))
+                  ClosedUnderᵖ ⦃strLM = strLM⦄ f (⋂∈ s (⟦◌⟧ {F = Substructure L M})))
+                  closure-eq_of_le {S = S} {s = s} (dec (refl' {r = ◌⊆ᵖ◌} ⟦ S ⟧))
+                  closure-le, Set.union-subset_iff, subset-closure, logic)
+                  cod_restrict-map-fun';
+                  dec (
+                  in_all₂ λ x a. obtain (out_ex a) λ t h.
+                  in_and
+                  in_ex (Language-Term.func f λ i. Classical.choose (hx ⬝ i)) (
+                  induced_structure-fun_map-mem x f x'))
+                  M
+                  Set.Subset.fold λ (x'' : M) hx. mem-s_inf.1 λ x₃ hS. Set.Subset.unfold hS x'' hx),
+                  simp (map-on_function _ ⦃strLM = strLM⦄) at
+                  unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in (Set.inclusion h (a.0, a.1)).1)
+                  λ _ r x. enc_iff (↔_refl {a = Structure-RelMap ⦃i = strLM⦄ r ((λ a. a.0) ∘ x)});
+                  λ x x' ab. Injective.unfold (injective f) x x' (Subtype.mk-eq-mk.0 ab);
+                  ⦃d = Π_encodes
+                  ⦃strLM = with_constants_structure L (↥ A)⦄
+                  ⦃strLN = Substructure.induced_structure⦄ c g x);
+                ((closure L).to_fun (A ∪ s))
+                ((Set.inclusion {s = ⟦ S ⟧} {t = ⟦ T ⟧}
+                (DirectedOn.Directed-val hS))
+                (Equiv.to_embedding (Substructure-Equiv-map f s))
+                (le_trans Set.subset-union_left subset-closure)
+                (LHom.substructure_reduct ⦃strL'M = _⦄ (lhom_with_constants L (↥ A)))).0
+                (map-le_iff_le-comap {S = (closure L).to_fun s}
+                (mem-with_constants h)
+                (reduct-with_constants (le_trans (Set.subset-union_left {s = A}) subset-closure),
+                (Set.mem-preimage {f = ⟦ φ ⟧} {s = ⟦ S ⟧}).1
+                (Substructure.subtype (Substructure.map (to_hom f) s))
+                (sym (coe-closure-eq-range-Term-realize {s = s})) Cardinal.mk-range-le-lift)
+                (λ x f x'. (Structure-fun_map ⦃i = strLM⦄ f λ i. (x' i).0,
+                A ⊆ ⟦ (closure (FirstOrder.Language.with_constants L (↥ A))).to_fun s ⟧
+                ap {B = Set M} SetLike.coe (
+                enc
+                enc ⦃d = Π_encodes ⦃a = λ n. Π_encodes ⦃c = (L.Functions n).coded⦄⦄⦄
+                Iff.rfl
+                Iff.trans
+                in_all₃
+                in_eq (simp (map-fun, h));
+                in_ex (Structure-fun_map {L = L} f λ i. Classical.choose (hx i)) (
+                in_iff
+                Injective.fold
+                le-s_inf {a = S} λ S' hS'. dec (
+                let h : ⟦ f ⟧ ∘ x ≡ ⟦ g ⟧ ∘ x = fun_ext λ x. dec (hx x) in
+                LowerAdjoint.eq_of_le (closure L) Set.Subset.rfl
+                map-fun ⦃strLM = Substructure.induced_structure⦄
+                mathlib.Logic.Equiv.Defs.Equiv.mk ⟦ subtype ⊤ ⟧ (λ m. (m, mem-top m))
+                Root.Equiv.mk ⟦ c ⟧ (λ n. (Classical.choose n.1, (Classical.choose_spec n.1) ⬝₀))
+                Root.Equiv.mk ⟦ c ⟧ (λ n. Classical.choose n.1)
+                s_inf-le {a = x'});
+                simp (closure-i_union, closure-eq) at t,
+                simp (mem-comap, mem-map, Injective.eq_iff hf, exists_eq_right, decode, logic) tt
+                subset-closure-with_constants))
+                unfold DFunLike.coe Hom.cod_restrict to_hom HomClass.to_hom in
+                unfold Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
+                unfold Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in λ _ _. in_all₂ λ _ h. h ⬝₁;
+                unfold SetLike.coe in in_all₂ λ x f. ClosedUnder.inf (fun-mem S₁ f) (fun-mem S₂ f);
+                λ _ _ _ ha hb. in_all₂ λ x hx. in_and (ha ⬝ x ⬝ hx) (hb ⬝ x ⬝ hx);
+                λ h. simp (eq-false h, Set.i_inter_of_empty) (ClosedUnder.univ L f))
+                λ h. ∥∥₁_map h λ (y, e). (y, (Substructure.mem-top y, e)))))
+                λ n x. ClosedUnder.fold λ f. rw (out_eq hs) (ClosedUnder.unfold (fun-mem S x) f);
+                λ x r x'. Structure.RelMapᵖ ⦃i = strLM⦄ r λ i. (x' i).0
+                → ClosedUnder ⦃strLM = strLM⦄ f (set_of p))
+                ↔ BoundedFormula.Realize φ ((λ a. a.0) ∘ v) ((λ a. a.0) ∘ xs)
+                ∀₂ᵖ λ (n : ℕ) (f : (L.Functions n).carrier).
+                ≐ Structure-fun_map {L = L} f' ((λ c. (⟦ f ⟧ c, h c)) ∘ x)
+                ≡ S
+                ⟦ LHom.substructure_reduct {M = M} (lhom_with_constants L (↥ A)) ⟧
+              (fin_zero_elim {α = λ i. default {α = Fin 0 → M} i ∈ S.carrier}))
+              (Hfun : (n : ℕ) (f : (L.Functions n).carrier)
+              (Hs : (x : M) → x ∈ s → El (p x))
+              (Iff.trans Set.forall_mem-range (Π_congr λ i. Iff.rfl)))
+              (le_trans Term.card-le (rw (Cardinal.mk-sum, Cardinal.lift_umax {μ, ℓ}) (le_refl _))))
+              (mem-i_sup_of_Directed ⦃hι = Set.Nonempty.to_subtype Sne⦄
+              (Set.mem-i_inter₂ {ι = Substructure L M} {x = x} {s = λ i (_ : El (i ∈ᵖ S)). ⟦ i ⟧}))
+              (Set.Subset.trans (
+              (simp
+              (small_range _)
+              («unfold» ht x λ i. Set.mem_of_mem-inter_right (h i))
+              (λ a. obtain a λ (_, hy) h. subst (◌∈ S) h (dec hy), λ h. ∣ ((x, h), refl) ∣₁)
+              (λ h. ∥∥₁_map h λ (a, h). (a.0, (a.1, h)), λ h. ∥∥₁_map h λ (t, (m, h)). ((t, m), h)))
+              (∀₂ᵖ λ (n : ℕ) (f : (L.Functions n).carrier). ClosedUnderᵖ ⦃strLM = strLM⦄ f Set.univ)
+              ap SetLike.coe (
+              by_em (t ∈ s) (λ h. simp (eq-true h, Set.i_inter-true) (fun-mem t f))
+              carrier = Set.range (Term.realize λ (a : Subtype λ (x : M). x ∈ᵖ s). a.0);
+              carrier = ⟦ S ⟧;
+              ClosedUnder.unfold (fun-mem S f) (λ i. (x' i).0) λ i. (x' i).1
+              ClosedUnder.unfold (Substructure.fun-mem S f) _ λ i. go (ts i)
+              closure-eq_of_le (dec (in_all₂ λ x hx. in_ex (Language-Term.var (x, hx)) in_refl)) (
+              closure-eq_of_le (Set.image_mono subset-closure) (
+              dec (in_eq (
+              fun_mem' = in_all₂ λ n f. ClosedUnder.fold λ x hx.
+              fun_mem' = in_all₄ λ n f x hx.
+              HomClass.to_hom
+              Iff.trans (LHom.mem-substructure_reduct ⦃strL'M = _⦄ (lhom_with_constants L (↥ A)))
+              Iff.trans Substructure.mem-map (λ h. ∥∥₁_map h λ (y, (_, e)). (y, e),
+              in_all λ _.
+              in_all₂
+              in_all₂ λ _ _. ClosedUnder.fold λ x hx.
+              in_all₂ λ n f. ClosedUnder.fold λ x hx.
+              in_all₂ λ n f. ClosedUnder.fold λ x hx.
+              in_all₃ λ _ F x. in_eq (Hom.map-fun' (Hom.cod_restrict p (to_hom f) h) F x);
+              in_all₃ λ _ r x. enc_iff (
+              in_eq λ i. (e i, rw (back e i) (h (Structure-fun_map {L = L} f' x)))
+              le_top' = unfold ◌≤ᵖ◌ in λ _. in_all₂ λ x _. mem-top x;
+              let e = map-fun f f' x in
+              let instance iA = with_constants_structure L {M = M} (↥ A) in
+              let S = mk s (in_all λ (n : ℕ). in_all (h n)) in
+              Set.Subset.fold λ a ha. SetLike.mem-coe.1 (Constants-mem (Sum.inr (a, ha)))
+              simp (← StrongHomClass.Realize-BoundedFormula {N = M} (top_equiv ⦃strLM = strLM⦄))
+              simp (← StrongHomClass.Realize-formula {N = M} (top_equiv ⦃strLM = strLM⦄)) Iff.rfl
+              Structure.of_defaults
+              subst (λ t. Cardinal.lift (♯ᶜ (↥ t)) ≤ Cardinal.lift (♯ᶜ (Language-Term L (↥ s))))
+              to_top = has_top;
+              unfold DFunLike.coe Hom.cod_restrict to_hom Hom.comp HomClass.to_hom in
+              unfold DFunLike.coe Hom.cod_restrict to_hom HomClass.to_hom in
+              unfold Set Set.image SetLike.coe ◌∈ᵖ◌ in
+              unfold Set SetLike.coe ◌∈ᵖ◌ in
+              unfold Set ◌∈ᵖ◌ in
+              unfold SetLike.coe in
+              {f : M →ᴸ⟨ L ⟩ N} (hf : Injective ⟦ f ⟧) (S : Substructure L M)
+              {f : M →ᴸ⟨ L ⟩ N} (hf : Injective ⟦ f ⟧) (S T : Substructure L M)
+              {f : M →ᴸ⟨ L ⟩ N} (hf : Injective ⟦ f ⟧) → GaloisCoinsertion (map f) (comap f)
+              {f : M →ᴸ⟨ L ⟩ N} (hf : Injective ⟦ f ⟧) → Injective (map f)
+              {f : M →ᴸ⟨ L ⟩ N} (hf : Injective ⟦ f ⟧) → Surjective (comap f)
+              {n : ℕ} {φ : Language-BoundedFormula L α n} {v : α → ↥ (⊤ {α = Substructure L M})}
+              {p : M → Ω} (x : M) {s : Set M} (hs : (closure L).to_fun s ≡ ⊤)
+              {S : Substructure L M} (x : ℕ) (f : (L.Functions x).carrier) (x' : Fin x → ↥ S)
+              {S : Substructure L M} {A : Set M} (h : A ⊆ ⟦ S ⟧) → ⟦ with_constants S h ⟧ ≡ ⟦ S ⟧
+              {S T : Substructure L N} → comap f S ≤ comap f T ↔ S ≤ T
+              {xs : Fin n → ↥ (⊤ {α = Substructure L M})}
+              {φ : Language-Formula L α} {v : α → ↥ (⊤ {α = Substructure L M})}
+              | suc n ↦ λ f.
+              | zero ↦ λ f. absurd (empL.false' f)
+              λ a h. h
+              λ h. obtain h λ i hi. dec ((le-i_sup S i) ⬝ x ⬝ hi))
+              λ x. in_ex x.0 (in_and x.1 (in_eq (th x.0 ∙ sym (dom_restrict_apply f s x)))) in
+              λ y hy. ↔_mpr mem-map (∣ (y, simp (mem-comap, hy, ↔-true h, logic) tt) ∣₁)
+              → (closure L).to_fun (insert m s) ≡ (closure L).to_fun ｛ m ｝ˢ ⊔ (closure L).to_fun s
+              → (closure L).to_fun (s ∪ t) ≡ (closure L).to_fun s ⊔ (closure L).to_fun t
+              → (closure L).to_fun (⟦ f ⟧ '' s) ≡ map f ((closure L).to_fun s)
+              → BoundedFormula.Realize φ v xs
+              → ClosedUnder ⦃strLM = strLM⦄ f
+              → ClosedUnder ⦃strLM = strLM⦄ f (set_of p))
+              → comap f (map f S ⊓ map f T) ≡ S ⊓ T
+              → comap f (map f S) ≡ S
+              → El (p x unfold ◌∈ᵖ◌ ◌≤ᵖ◌ in Set.Subset.unfold subset-closure x h))
+              → El (p x)
+              → Formula.Realize φ v ↔ Formula.Realize φ ((λ a. a.0) ∘ v)
+              → let instance iA = with_constants_structure L {M = M} (↥ A) in
+              → let instance iA = with_constants_structure L {M = M} (↥ A) in
+              → map f ((closure L).to_fun s) ≡ (closure L).to_fun (⟦ f ⟧ '' s)
+              → Structure-fun_map ⦃i = strLM⦄ f (λ i. (x' i).0) ∈ S
+              → Substructure
+              → x ∈ with_constants S h ↔ x ∈ S
+              → ⟮ ⟦ f ⟧ (Structure-fun_map ⦃i = strLM⦄ f' x) ∶ (◌∈ᵖ p) ， h
+              ↔ ∃ λ (t : Language-Term L (↥ s)). Term.realize (λ a. a.0) t ≡ x
+              ≡ comp f (Substructure.subtype s)
+              ≡ Set.range (Term.realize ⦃strLM = strLM⦄ λ (a : Subtype λ (x : M). x ∈ᵖ s). a.0)
+              ≡ ⟦ cod_restrict
+              ≤ max ℵ₀ (
+            (closure (FirstOrder.Language.with_constants L (↥ A))).to_fun s
+            (closure-le {S = mk (set_of p) (in_all₂ Hfun)}).1 (dec (Set.Subset.fold Hs)) ⬝ x ⬝ h
+            (f : ((FirstOrder.Language.with_constants L (↥ A)).Functions n).carrier)
+            (f : M →ᴸ⟨ L ⟩ N)
+            (f : M →ᴸ⟨ L ⟩ N) (S : Substructure L M) (x : ↥ S) → ⟦ f ⟧ x.0 ∈ map f S
+            (f : M →ᴸ⟨ L ⟩ N) {S : Substructure L M} {x : M} (hx : x ∈ S) → ⟦ f ⟧ x ∈ map f S
+            (f : M ↪ᴸ⟨ L ⟩ N) (p : Substructure L M) (x : ↥ p) → ⟦ dom_restrict f p ⟧ x ≡ ⟦ f ⟧ x.0
+            (h : EqOn ⟦ f ⟧ ⟦ g ⟧ s)
+            (h : x ∈ (closure L).to_fun s) (Hs : (x : M) → x ∈ s → El (p x))
+            (hf : Injective ⟦ f ⟧) {S T : Substructure L M} → map f S ≤ map f T ↔ S ≤ T
+            (hf : Surjective ⟦ f ⟧) (S : Substructure L N) → map f (comap f S) ≡ S
+            (hf : Surjective ⟦ f ⟧) (S T : Substructure L N) → map f (comap f S ⊓ comap f T) ≡ S ⊓ T
+            (Hfun : (n : ℕ) (f : (L.Functions n).carrier)
+            (Hfun : (n : ℕ) (f : (L.Functions n).carrier)
+            (Hs : (x : M) (h : x ∈ s)
+            (ht : ClosedUnder ⦃strLM = strLM⦄ f t)
+            (ht : ClosedUnder ⦃strLM = strLM⦄ f t)
+            (let t : x ∈ (closure L).to_fun (⋃ λ (i : ι). ⟦ S i ⟧) → ∃ λ (i : ι). x ∈ S i = λ hx.
+            (mem-closed_iff _).1 (elim [
+            (mem-closed_iff s).1 λ n. is_empty_elim ⦃empα = dec (relL.out ⬝ n)⦄
+            (OrderEmbedding.le_iff_le
+            (p : Substructure L M) (x : ↥ p) → (⟦ Substructure-Equiv-map f p ⟧ x).0 ≡ ⟦ f ⟧ x.0
+            (p : Substructure L N) (f : M ↪ᴸ⟨ L ⟩ N) (h : (c : M) → ⟦ f ⟧ c ∈ p) → M ↪ᴸ⟨ L ⟩ ↥ p
+            (p : Substructure L N) (f : M ↪ᴸ⟨ L ⟩ N) {h : (c : M) → ⟦ f ⟧ c ∈ p} (x : M)
+            (p : Substructure L N) (f : M ↪ᴸ⟨ L ⟩ N) {h : (c : M) → ⟦ f ⟧ c ∈ p} (x : M)
+            (S : Set (Substructure L M)) → ⟦ s_inf S ⟧ ≡ ⋂∈ S (⟦◌⟧ {F = Substructure L M})
+            (S : Substructure L M) {f : M →ᴸ⟨ L ⟩ N} → map f (comap f (map f S)) ≡ map f S
+            (S : Substructure L M) → inclusion (le_refl S) ≡ Language-Embedding-refl L (↥ S)
+            (s : ι → Set M)
+            (S : ι → Substructure L M)
+            (Set.range-id ∙ sym (Substructure.coe-top {L = L}))
+            (SetLike.ext'_iff {B = M} {q = S}).0 (
+            (Sne : Set.Nonempty S) (hS : DirectedOn ◌≤ᵖ◌ S) {x : M}
+            (∀₂ᵖ λ (n : ℕ) (f : (L.Functions n).carrier). ClosedUnderᵖ ⦃strLM = strLM⦄ f carrier))
+            ]) in
+            Cardinal.mk-le-aleph0))
+            carrier = ⟦ S ⟧;
+            carrier = ⟦ S₁ ⟧ ∩ ⟦ S₂ ⟧;
+            ClosedUnder.unfold (fun-mem S {n = 0} c) default
+            cod_restrict ⦃strLM = _⦄ (Substructure.map (to_hom f) s) (dom_restrict f s)
+            comp (Substructure.subtype (Hom.range (to_hom f))) (Equiv.to_embedding (equiv_range f))
+            El
+            Embedding.comp Embedding.to_hom HomClass.to_hom
+            Embedding.to_hom HomClass.to_hom
+            Exists.elim {p = p x} (dec (closure_induction hx (λ y hy. in_ex _ (Hs y hy)) Hfun))
+            fun_mem' =
+            fun_mem' =
+            GaloisConnection.fold λ x x'.
+            Iff.symm (
+            Iff.trans
+            Iff.trans (Iff.symm SetLike.mem-coe) (rw closure-eq_of_IsRelational Iff.rfl)
+            Iff.trans (SetLike.ext'_iff {B = N}) (rw Substructure.coe-top Set.range-eq-univ)
+            Iff.trans (Π_congr λ p. Π_congr λ _. Iff.rfl)
+            iff_by (eqv (Set.image-subset_iff {s = ⟦ S ⟧} {t = ⟦ T ⟧} {f = ⟦ f ⟧}))
+            in_all λ x. in_all λ _. Set.Subset.unfold ⦃cα = cM⦄ h f.0 f.1
+            inf = ◌⊓◌;
+            inf_le_left' = unfold Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in λ _ _. in_all₂ λ _ h. h ⬝₀;
+            inf_le_right' =
+            inj'' =
+            inj'' = Injective.fold λ S T h. SetLike.coe-Set-eq.0 (ap (λ r. r.carrier) h);
+            Injective.fold λ p _ h i. record { carrier = h i; fun_mem' = rw (back h i) p.fun_mem' }
+            Injective.unfold (SetLike.coe-Injective {B = P}) _ _ (Set.image-image _ _ _)
+            IsGlb.of_image (λ _ _. SetLike.coe-subset-coe) (IsGlb.bi_inf {s = x} {f = ⟦◌⟧})
+            Language-Embedding-refl Embedding.to_hom HomClass.to_hom
+            le_inf' =
+            le_trans lift-card-closure-le-card-Term
+            let S : Substructure L M = record {
+            LowerAdjoint.closure-eq_self_of_mem-closed _ mem-closed_of_IsRelational
+            map_fun'' =
+            map_fun'' = c.map_fun'';
+            map_fun'' = in_all₃ λ _ _ _. in_refl;
+            map_fun'' = in_all₃ λ _ _ _. in_refl;
+            map_fun'' = in_all₃ λ n g x. in_eq (
+            map_rel'' =
+            map_rel'' = c.map_rel'';
+            map_rel'' = in_all₃ λ _ _ _. in_iff (λ h. h) λ h. h;
+            map_rel'' = in_all₃ λ _ R x. in_all (map-rel f R x);
+            map_rel'' = in_all₃ λ n r x.
+            Monotone.unfold {β = Set M} (LowerAdjoint.monotone (closure L)) s t h
+            obtain (Surjective.unfold hf x)
+            rw (range-eq-map f) (Iff.trans Substructure.map-le_iff_le-comap (Iff.symm eq-top_iff))
+            rw (← Cardinal.lift-id' {μ, ℓ} (♯ᶜ (Language-Term L (↥ s)))) (
+            rw (← out_eq h) (
+            s : CompleteLattice (Substructure L M)
+            s = complete_lattice_of_inf _ complete_lattice-IsGlb-s_inf
+            Set.mem-inter («unfold» hs x λ i. Set.mem_of_mem-inter_left (h i))
+            simp (← SetLike.mem-coe, coe-closure-eq-range-Term-realize, Set.mem-range) Iff.rfl
+            simp Hom.mem-range
+            StrongHomClass.to_embedding
+            subst (λ t. Small (↥ t)) (sym (coe-closure-eq-range-Term-realize {s = s}))
+            Substructure.copy (Substructure.map f ⊤) (Set.range ⟦ f ⟧) (in_eq (sym Set.image-univ))
+            Substructure.subtype comp to_hom Equiv.to_embedding HomClass.to_hom
+            Substructure.subtype comp to_hom HomClass.to_hom
+            to_embedding = record { to_fun = λ a. a.0; inj'' = Subtype.coe-Injective };
+            to_equiv =
+            to_equiv =
+            to_equiv =
+            to_fun = λ c. (⟦ f ⟧ c, h c);
+            to_fun = λ S. record {
+            to_fun = ⟦ Hom.cod_restrict p (to_hom f) (λ c. rw coe-to_hom (h c)) ⟧;
+            to_hom Equiv.to_embedding HomClass.to_hom StrongHomClass.to_embedding
+            to_order_top = record {
+            unfold ConstantsOnFunc constants_on in
+            unfold ConstantsOnFunc constants_on in elim f [ ]
+            unfold Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in
+            {f : M →ᴸ⟨ L ⟩ N} {p : Substructure L N} → range f ≤ p ↔ Substructure.comap f p ≡ ⊤
+            {f g : M →ᴸ⟨ L ⟩ N} (h : EqOn ⟦ f ⟧ ⟦ g ⟧ ⟦ ⊤ {α = Substructure L M} ⟧) → f ≡ g
+            {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ (s : Set M)
+            {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ {S : Set (Substructure L M)}
+            {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ {s : Set M} {p : M → Ω} {x : M}
+            {p : (x : M) → x ∈ (closure L).to_fun s → Ω}
+            {P : Type ℓ₅} ⦃cP : Coded P⦄ {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄
+            {s : Set M} (hs : (Substructure.closure L).to_fun s ≡ ⊤) {f g : M →ᴸ⟨ L ⟩ N}
+            {s : Set M} ⦃smalls : Small {μ, ℓ} (↥ s)⦄ → Small {μ, ℓ} (↥ ((closure L).to_fun s))
+            {S : Substructure L M} (c : Constants L) → constant_map ⦃strLM = strLM⦄ c ∈ S
+            {S : Substructure L M} {s : Set M} (h₁ : s ⊆ ⟦ S ⟧) (h₂ : S ≤ (closure L).to_fun s)
+            {S : Substructure L N} {f : M →ᴸ⟨ L ⟩ N} {x : M} → x ∈ comap f S ↔ ⟦ f ⟧ x ∈ S
+            {S : Substructure L N} {f : M →ᴸ⟨ L ⟩ N} → comap f (map f (comap f S)) ≡ comap f S
+            {S : Substructure L' M} → ⟦ ⟦ substructure_reduct ⟧ S ⟧ ≡ ⟦ S ⟧
+            {s t : Set M} (hs : ClosedUnder ⦃strLM = strLM⦄ f s)
+            {s t : Set M} (hs : ClosedUnder ⦃strLM = strLM⦄ f s)
+            {S T : Substructure L M} (h : S ≤ T) (x : ↥ S) → ⟦ subtype S ⟧ x ∈ T
+            {x : M} (hx : x ∈ (closure L).to_fun s)
+            {x : M} {S : Substructure L' M} → x ∈ ⟦ substructure_reduct ⟧ S ↔ x ∈ S
+            {ι : Type ν} ⦃cι : Coded ι⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
+            {ι : Type ν} ⦃cι : Coded ι⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
+            {ι : Type ν} ⦃cι : Coded ι⦄ ⦃hι : Nonempty ι⦄ {L : Language {ℓ, κ}}
+            {ι : Type ℓ₅} ⦃cι : Coded ι⦄ {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄
+            } in
+            };
+            };
+            λ (n : ℕ) (f : (L.Functions n).carrier). ClosedUnderᵖ ⦃strLM = strLM⦄ {n = n} f carrier)
+            λ h.
+            → ((i : Fin n) → x i ∈ s)
+            → (closure L).to_fun (⋃ s) ≡ ⨆ λ (i : ι). (closure L).to_fun (s i)
+            → (closure L).to_fun s ≡ S
+            → (⟦ cod_restrict p f h ⟧ x).0 ≡ ⟦ f ⟧ x
+            → Cardinal.lift {μ, ℓ ⊔ μ} (♯ᶜ ↥ ((closure L).to_fun s)) ≤ ♯ᶜ (Language-Term L (↥ s))
+            → Cardinal.lift {μ, ℓ} (♯ᶜ ↥ ((closure L).to_fun s))
+            → ClosedUnder ⦃strLM = strLM⦄ f (Root.s_inf S)
+            → ClosedUnder ⦃strLM = strLM⦄ f (s ∩ t)
+            → ClosedUnder ⦃strLM = strLM⦄ f (s ⊓ t)
+            → ClosedUnder ⦃strLM = strLM⦄ f s.carrier
+            → ClosedUnder ⦃strLM = with_constants_structure L (↥ A)⦄ f ⟦ S ⟧
+            → comp
+            → El (
+            → El (p x hx)
+            → El (p x)
+            → Embedding.comp (subtype T) (inclusion h) ≡ subtype S
+            → EqOn ⟦ f ⟧ ⟦ g ⟧ ⟦ (Substructure.closure L).to_fun s ⟧
+            → f ≡ g
+            → map (Hom.id L M) S ≡ S
+            → map f (⨆ s) ≡ ⨆ λ (i : ι). map f (s i)
+            → map f S ≤ T
+            → map f S ≤ T
+            → map f S ≤ T ↔ S ≤ comap f T
+            → map g (map f S) ≡ map (Hom.comp g f) S
+            → S ≤ comap f T
+            → S ≤ comap f T
+            → Structure-fun_map ⦃i = strLM⦄ f x ∈ s
+            → x ∈ (closure L).to_fun s
+            → x ∈ (closure L).to_fun s ↔ ((S : Substructure L M) → s ⊆ ⟦ S ⟧ → x ∈ S)
+            → x ∈ s_inf S ↔ ((p : Substructure L M) → p ∈ S → x ∈ p)
+            → x ∈ s_sup S ↔ ∃ λ (s : Substructure L M). s ∈ S × x ∈ s
+            → x ∈ ⨆ S ↔ ∃ λ (i : ι). x ∈ S i
+            → y ∈ map f S ↔ ∃ λ (x : M). x ∈ S × ⟦ f ⟧ x ≡ y
+            → ⟦ (closure L).to_fun s ⟧
+            → ⟦ (equiv_range f).to_equiv ⟧ a
+            → ⟦ cod_restrict p f h ⟧ x ≡ (⟦ f ⟧ x, h x)
+            → ⟦ inclusion h ⟧ ≡ λ a.
+            → ⨆ S ≡ (closure L).to_fun (⋃ λ (i : ι). ⟦ S i ⟧)
+            ↔ ((n : ℕ) (f : (L.Functions n).carrier) → ClosedUnder ⦃strLM = strLM⦄ f s)
+            ≡ cod_restrict p (comp g f) unfold DFunLike.coe comp in λ x. h (⟦ f ⟧ x)
+            ≡ cod_restrict p (comp g f) unfold DFunLike.coe comp in λ x. h (⟦ f ⟧ x)
+            ≡ f
+            ≡ with_constants
+            ⦃strLM : Structure L M⦄ (S : Substructure L M) {A : Set M} (h : A ⊆ ⟦ S ⟧) (n : ℕ)
+            ⦃strLM : Structure L M⦄ {S : ι → Substructure L M} (hS : Directed ◌≤ᵖ◌ S) {x : M}
+            ⦃strLN : Structure L N⦄ (f : M →ᴸ⟨ L ⟩ N) (s : ι → Substructure L M)
+            ⦃strLN : Structure L N⦄ (f : M →ᴸ⟨ L ⟩ N) where
+            ⦃strLN : Structure L N⦄ where
+            ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N} (hf : Surjective ⟦ f ⟧) where
+            ⦃strLN : Structure L N⦄ ⦃strLP : Structure L P⦄ (S : Substructure L M) (g : N →ᴸ⟨ L ⟩ P)
+          (f : (L.Functions n).carrier)
+          (fun_mem : El
+          (h : (a : α) → xs a ∈ S)
+          (h : (b : M) → ⟦ f ⟧ b ∈ p)
+          (h : (b : M) → ⟦ f ⟧ b ∈ p)
+          (h : (b : M) → ⟦ f ⟧ b ∈ p)
+          (h : (b : N) → ⟦ g ⟧ b ∈ p)
+          (h : (b : N) → ⟦ g ⟧ b ∈ p)
+          (h : (x : Fin n → M) → ((i : Fin n) → x i ∈ s) → Structure-fun_map ⦃i = strLM⦄ f x ∈ s)
+          (hf : Injective ⟦ f ⟧) (S : ι → Substructure L M)
+          (hf : Injective ⟦ f ⟧) (S : ι → Substructure L M)
+          (hf : Surjective ⟦ f ⟧) (S : ι → Substructure L N)
+          (hf : Surjective ⟦ f ⟧) (S : ι → Substructure L N)
+          (L : Language {ℓ, κ}) (M : Type μ) ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
+          (L : Language {ℓ, κ}) (M : Type μ) ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
+          (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
+          (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄ {n : ℕ}
+          (S : Substructure L P)
+          (s : ι → Substructure L N)
+          (S T : Substructure L M)
+          (S T : Substructure L N)
+          (x : Fin n → M) → El (∀ᵖ λ (i : Fin n). x i ∈ᵖ s) → Structure-fun_map ⦃i = strLM⦄ f x ∈ s)
+          (λ h _ f. rw (← out_eq h) (fun-mem ((closure L {M = M}).to_fun s) f),
+          (φ : Language-LHom L L') ⦃eoφM : IsExpansionOn φ M⦄ where
+          -- `FirstOrder.Language.with_constants L (↥ A)`-substructure.
+          -- `map f` and `comap f` form a `GaloisCoinsertion` when `f` is
+          -- A first-order hom `f : M → N` whose values lie in a substructure `p ⊆ N` can be
+          -- Closure of a substructure `S` equals `S`.
+          -- If `s` is a dense set in a structure `M`, `closure L s ≡ ⊤`,
+          -- injective.
+          -- itself.
+          -- restricted to a hom `M → p`.
+          -- The equivalence between the maximal substructure of a structure and the structure
+          -- The natural embedding of an `Substructure L` of `M` into `M`.
+          -- The restriction of a first-order hom to a substructure `s ⊆ M` gives a hom `s → N`.
+          -- then in order to prove that some predicate `p` holds for all `x : M` it suffices to
+          -- Turns any substructure containing a constant set `A` into a
+          -- verify `p x` for `x ∈ s`, and verify that `p` is preserved under function symbols.
+          carrier = s;
+          carrier = set_of λ x. ⟦ f ⟧ x ≡ᵖ ⟦ g ⟧ x;
+          carrier = ⟦ φ ⟧ '' ⟦ S ⟧;
+          carrier = ⟦ φ ⟧ ⁻¹' ⟦ S ⟧;
+          closure-empty = GaloisConnection.l-bot (GaloisInsertion.gc (gi L M))
+          closure-eq S = GaloisInsertion.l-u-eq (gi L M) S
+          closure-eq_of_le ⦃strLM = _⦄ (le_trans Set.subset-union_right subset-closure) (
+          closure-image {s} f = sym (map-closure f s)
+          closure-insert s m = closure-union ｛ m ｝ˢ s
+          closure-union s t = GaloisConnection.l-sup (GaloisInsertion.gc (gi L M))
+          closure-univ = rw (← coe-top {L = L}) (closure-eq ⊤)
+          cod_restrict = record {
+          cod_restrict-map-fun' _ f' x =
+          cod_restrict-to_fun-coe c = refl
+          coe-subtype S = refl
+          coe-to_hom, injective, map-fun, map-rel
+          coe-top_equiv = refl
+          coe-with_constants h = refl
+          comap-inf-map_of_Injective hf S T = GaloisCoinsertion.u-inf-l (gci_map_comap hf) S T
+          comap-le-comap_iff_of_Surjective = GaloisInsertion.u-le-u_iff (gi_map_comap hf)
+          comap-map-eq_of_Injective hf S = GaloisCoinsertion.u-l-eq (gci_map_comap hf) S
+          comap-StrictMono_of_Surjective = GaloisInsertion.StrictMono-u (gi_map_comap hf)
+          comap-Surjective_of_Injective hf = GaloisCoinsertion.u-Surjective (gci_map_comap hf)
+          comap-top = GaloisConnection.u-top (gc-map-comap f)
+          dense_induction x hs Hs Hfun = closure_induction (rw hs (mem-top x)) Hs Hfun
+          dom_restrict = comp f (Embedding.to_hom (Substructure.subtype p))
+          dom_restrict-to_fun a = refl
+          fun_mem' =
+          fun_mem' =
+          fun_mem' =
+          fun_mem' =
+          gci_map_comap {f} hf = GaloisConnection.to_galois_coinsertion (gc-map-comap f) λ _.
+          go (Language-Term.func f ts) =
+          go (Language-Term.var a) = h a
+          go : (t : Language-Term L α) → realize xs t ∈ S
+          HomClass.to_hom
+          HomClass.to_hom
+          induced_structure =
+          induced_structure-fun_map-mem {S} x f x' =
+          Injective.unfold (SetLike.coe-Injective {B = M}) _ _
+          instance abbrev pub induced_structure : {S : Substructure L M} → Structure L (↥ S)
+          instance pub small_bot : Small {μ, ℓ} (↥ (⊥ₒ {α = Substructure L M}))
+          IsExpansionOn, map-on_function
+          le_trans FirstOrder.Language.Substructure.lift-card-closure-le-card-Term
+          let c =
+          let c = cod_restrict (Hom.range (to_hom f)) f (Hom.mem-range_self (to_hom f)) in
+          let h : ∅ {α = Set M} ∈ LowerAdjoint.closed (closure L {M = M}) =
+          map-bot = GaloisConnection.l-bot (gc-map-comap f)
+          map-closure f s = sym (
+          map-Injective_of_Injective hf = GaloisCoinsertion.l-Injective (gci_map_comap hf)
+          map_fun'' =
+          map_rel'' =
+          map_rel_iff'' = unfold DFunLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in λ _ _. Iff.rfl;
+          mem-with_constants h = Iff.rfl
+          min = λ S₁ S₂. record {
+          pub closure-empty : (closure L {M = M}).to_fun ∅ ≡ ⊥ₒ
+          pub closure-eq : (S : Substructure L M) → (closure L).to_fun ⟦ S ⟧ ≡ S
+          pub closure-image : {s : Set M} (f : M →ᴸ⟨ L ⟩ N)
+          pub closure-insert : (s : Set M) (m : M)
+          pub closure-union : (s t : Set M)
+          pub closure-univ : (closure L {M = M}).to_fun Set.univ ≡ ⊤
+          pub cod_restrict-map-fun' : (n : ℕ) (f' : (L.Functions n).carrier) (x : Fin n → M)
+          pub cod_restrict-to_fun-coe : (c : M) → (⟦ cod_restrict ⟧ c).0 ≡ ⟦ f ⟧ c
+          pub coe-subtype : (S : Substructure L M) → ⟦ subtype S ⟧ ≡ λ a. a.0
+          pub coe-top_equiv : ⟦ top_equiv ⟧ ≡ λ a. a.0
+          pub coe-with_constants :
+          pub comap-inf-map_of_Injective :
+          pub comap-le-comap_iff_of_Surjective :
+          pub comap-map-eq_of_Injective :
+          pub comap-StrictMono_of_Surjective : StrictMono (comap f)
+          pub comap-Surjective_of_Injective :
+          pub comap-top : comap f ⊤ ≡ ⊤
+          pub dense_induction :
+          pub dom_restrict-to_fun : (a : ↥ p) → ⟦ dom_restrict ⟧ a ≡ ⟦ f ⟧ a.0
+          pub induced_structure-fun_map-mem :
+          pub map-bot : map f ⊥ₒ ≡ ⊥ₒ
+          pub map-closure : (f : M →ᴸ⟨ L ⟩ N) (s : Set M)
+          pub map-Injective_of_Injective :
+          pub mem-with_constants : {S : Substructure L M} {A : Set M} (h : A ⊆ ⟦ S ⟧) {x : M}
+          pub Realize-BoundedFormula-top :
+          pub Realize-formula_top :
+          pub reduct-with_constants : {S : Substructure L M} {A : Set M} (h : A ⊆ ⟦ S ⟧)
+          pub subset-closure-with_constants : {A s : Set M}
+          pub subtype-Injective : (S : Substructure L M) → Injective ⟦ subtype S ⟧
+          pub subtype_apply : {S : Substructure L M} {x : ↥ S} → ⟦ subtype S ⟧ x ≡ x.0
+          Realize-BoundedFormula, Realize-formula
+          Realize-BoundedFormula-top =
+          Realize-formula_top =
+          record {
+          record {
+          reduct-with_constants {A} h = ext λ x.
+          rw (← closure-empty, out_eq h) λ x'. Set.not_mem-empty x (dec x')
+          s_inf = λ s. record { carrier = ⋂∈ s ⟦◌⟧; fun_mem' = inf_set-fun-mem s };
+          small_bot = rw (← closure-empty {L = L}) small_closure
+          subset-closure-with_constants {A} =
+          Substructure.copy to_hom HomClass.to_hom Set Set.range SetLike.coe ◌∈ᵖ◌
+          subtype S = record {
+          subtype-Injective S = Subtype.coe-Injective
+          subtype_apply = refl
+          th : (y : M) → ⟦ to_hom f ⟧ y ≡ ⟦ f ⟧ y
+          th y = fun_ext⁻ coe-to_hom y
+          to_bounded_order = record s.to_bounded_order {
+          to_embedding
+          to_embedding = record {
+          to_embedding = record {
+          to_embedding, to_hom
+          to_lattice = record s.to_lattice {
+          top_equiv = record {
+          unfoldable pub cod_restrict : M →ᴸ⟨ L ⟩ ↥ p
+          unfoldable pub dom_restrict : ↥ p →ᴸ⟨ L ⟩ N
+          unfoldable pub gci_map_comap :
+          unfoldable pub subtype : (S : Substructure L M) → ↥ S ↪ᴸ⟨ L ⟩ M
+          unfoldable pub top_equiv : ↥ (⊤ {α = Substructure L M}) ≃ᴸ⟨ L ⟩ M
+          unfoldable pub with_constants : (S : Substructure L M) {A : Set M} (h : A ⊆ ⟦ S ⟧)
+          unfolding comap map Set Set.Subsetᵖ Set.image SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+          unfolding ConstantsOnFunc constant_map constants_on Sum.elim ◌≤ᵖ◌
+          unfolding DFunLike.coe cod_restrict
+          unfolding DFunLike.coe dom_restrict Substructure.subtype Embedding.to_hom comp
+          unfolding DFunLike.coe subtype
+          unfolding DFunLike.coe subtype
+          unfolding DFunLike.coe subtype
+          unfolding DFunLike.coe subtype
+          unfolding DFunLike.coe subtype top_equiv
+          unfolding DFunLike.coe subtype top_equiv
+          unfolding DFunLike.coe subtype top_equiv
+          unfolding Set.Unwrapᵖ Set.insert Set.singleton Set.union ◌∈ᵖ◌
+          unfolding SetLike.coe ◌∈ᵖ◌
+          unfolding with_constants SetLike.coe
+          unfolding with_constants SetLike.coe ◌∈ᵖ◌
+          unfolding ◌≤ᵖ◌
+          where
+          with_constants S {A} h = record {
+          {f : (L.Functions n).carrier} {s : Set M}
+          {L : Language {ℓ, κ}} {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
+          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄
+          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄
+          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄
+          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄
+          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M →ᴸ⟨ L ⟩ N)
+          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N}
+          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N}
+          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N}
+          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N}
+          {M : Type μ} {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ (carrier : Set M)
+          {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
+          {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ (s : Set M)
+          {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ {A s : Set M}
+          {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ {n : ℕ}
+          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+          {M : Type μ} ⦃cM : Coded M⦄ {α : Type ν} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}}
+          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄
+          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄
+          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄
+          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄
+          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
+          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
+          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
+          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
+          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
+          {n : ℕ} {f : (L.Functions n).carrier} where
+          {P : Type μ} ⦃cP : Coded P⦄ {L : Language {ℓ, κ}} ⦃strLP : Structure L P⦄
+          }
+          }
+          }
+          }
+          }
+          }
+          };
+          };
+          };
+          };
+          };
+          λ _. Hom.mem-range.1 (∣ (⟦ symm f ⟧ n, apply_symm_apply f n) ∣₁))
+          → ClosedUnder ⦃strLM = strLM⦄ f s
+          → ClosedUnder ⦃strLM = strLM⦄ f Set.univ
+          → Coded (Substructure L M)
+          → comap (Hom.id L P) S ≡ S
+          → comap f (comap g S) ≡ comap (Hom.comp g f) S
+          → comap f (map f S ⊔ map f T) ≡ S ⊔ T
+          → comap f (S ⊓ T) ≡ comap f S ⊓ comap f T
+          → comap f (⨅ s) ≡ ⨅ λ (i : ι). comap f (s i)
+          → comap f (⨅ λ (i : ι). map f (S i)) ≡ ⨅ S
+          → comap f (⨆ λ (i : ι). map f (S i)) ≡ ⨆ S
+          → comp (cod_restrict p g h) f
+          → comp (cod_restrict p g h) f
+          → comp (dom_restrict g p) (cod_restrict p f h) ≡ comp g f
+          → comp (Embedding.to_hom (Substructure.subtype p)) (cod_restrict p f h) ≡ f
+          → comp (Substructure.subtype p) (cod_restrict p f h) ≡ f
+          → GaloisInsertion (closure L {M = M}).to_fun ⟦◌⟧
+          → Hom.range (to_hom f) ≡ ⊤
+          → IsEmpty (↥ (⊥ₒ {α = Substructure L M}))
+          → let instance iA = with_constants_structure L {M = M} (↥ A) in
+          → LowerAdjoint (⟦◌⟧ {F = Substructure L M})
+          → M ≃ᴸ⟨ L ⟩ ↥ (Hom.range (to_hom f))
+          → map f (comap f S ⊔ comap f T) ≡ S ⊔ T
+          → map f (⨅ λ (i : ι). comap f (S i)) ≡ ⨅ S
+          → map f (⨆ λ (i : ι). comap f (S i)) ≡ ⨆ S
+          → range (id L M) ≡ ⊤
+          → realize xs t ∈ S
+          → s ∈ LowerAdjoint.closed (closure L {M = M})
+          → Substructure L M
+          → ↥ s ≃ᴸ⟨ L ⟩ ↥ (Substructure.map (to_hom f) s)
+          ∀₂ᵖ
+          ⦃cP : Coded P⦄ {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄
+          ⦃empL : IsEmpty (Constants L)⦄
+          ⦃relL : IsRelational L⦄ (s : Set M) where
+          ⦃strLM : Structure L M⦄ {L' : Language {ℓ₄, ℓ₅}} ⦃strL'M : Structure L' M⦄
+          ⦃strLM : Structure L M⦄ {S : Substructure L M} (t : Language-Term L α) (xs : α → M)
+          ⦃strLM : Structure L M⦄ {S : ι → Substructure L M} where
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M →ᴸ⟨ L ⟩ N) (p : Substructure L N)
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N)
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N) (p : Substructure L N)
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N) (s : Substructure L M)
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N) where
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M ≃ᴸ⟨ L ⟩ N)
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (S T : Substructure L N) (f : M →ᴸ⟨ L ⟩ N)
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ where
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ where
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ where
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ where
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ where
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ where
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N} (hf : Injective ⟦ f ⟧)
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N} (hf : Surjective ⟦ f ⟧)
+          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N} where
+          ⦃strLP : Structure L P⦄ (f : M →ᴸ⟨ L ⟩ N) (g : N →ᴸ⟨ L ⟩ P) (p : Substructure L P)
+          ⦃strLP : Structure L P⦄ (f : M →ᴸ⟨ L ⟩ N) (g : N →ᴸ⟨ L ⟩ P) where
+          ⦃strLP : Structure L P⦄ (f : M ↪ᴸ⟨ L ⟩ N) (g : N ↪ᴸ⟨ L ⟩ P) (p : Substructure L P)
+          ⦃strLP : Structure L P⦄ (g : N →ᴸ⟨ L ⟩ P) (f : M →ᴸ⟨ L ⟩ N) (p : Substructure L N)
+          ⦃strLP : Structure L P⦄ (S : Substructure L P) (g : N →ᴸ⟨ L ⟩ P) (f : M →ᴸ⟨ L ⟩ N)
+        (f : (L.Functions n).carrier) (s : Set M) where
+        (L : FirstOrder.Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄
+        -- ### `Submonoid.comap` and `Submonoid.map`
+        -- `map f` and `comap f` form a `GaloisInsertion` when `f` is
+        -- `s → N`.
+        -- `s`.
+        -- A dependent version of `closure_induction`.
+        -- A first-order embedding `f : M → N` whose values lie in a substructure `p ⊆ N` can be
+        -- A substructure `S` includes `closure L s` if and only if it includes `s`.
+        -- An induction principle for closure membership. If `p` holds for all elements of `s`, and
+        -- Copy a substructure replacing `carrier` with a set that is equal to it.
+        -- If two `FirstOrder.Language.Hom L`s are equal on a set, then they are equal on its
+        -- is preserved under function symbols, then `p` holds for all elements of the closure of
+        -- Reduces the language of a substructure along a language hom.
+        -- restricted to an embedding `M → p`.
+        -- Substructure closure of a set is monotone in its argument: if `s ⊆ t`,
+        -- substructure closure.
+        -- Substructures of a structure form a complete lattice.
+        -- surjective.
+        -- The embedding associated to an inclusion of substructures.
+        -- The image of a substructure along a homomorphism is a substructure.
+        -- The inf of two substructures is their intersection.
+        -- The preimage of a substructure along a homomorphism is a substructure.
+        -- The range of a first-order hom `f : M →ᴸ⟨ L ⟩ N` is a substructure of `N`.
+        -- The restriction of a first-order embedding to a substructure `s ⊆ M` gives an embedding
+        -- The substructure `M` of the structure `M`.
+        -- The substructure generated by a set includes the set.
+        -- The substructure of elements `x : M` such that `f x ≡ g x`
+        -- then `closure L s ≤ closure L t`.
+        -- Two substructures are equal if they have the same elements.
+        : Type μ where
+        apply_coe-mem-map f S x = mem-map_of_mem f (dec (Subtype.prop x))
+        Cardinal.mk-le-aleph0_iff.0 (Cardinal.lift-le-aleph0.0 (
+        choice = λ s _. (closure L).to_fun s;
+        choice_eq' = λ _ _. in_refl;
+        closed S = dec (in_eq (
+        closure-eq_of_IsRelational =
+        closure-eq_of_le h₁ h₂ = LowerAdjoint.eq_of_le (closure L) h₁ h₂
+        closure-i_union {L} s = GaloisConnection.l-i_sup (GaloisInsertion.gc (gi L M))
+        closure-le {S} {s} = iff_by (eqv (LowerAdjoint.closure-le-closed_iff_le _ s (closed S)))
+        closure_induction {p} {x} h Hs Hfun =
+        closure_induction' s {p} Hs Hfun {x} hx =
+        closure_mono {s} {t} h =
+        cod_restrict p f h = record {
+        cod_restrict_apply p f x = refl
+        cod_restrict_apply' p f x = refl
+        coded as Substructure-coded, set_like as Substructure-set_like,
+        coe-closure-eq-range-Term-realize {s} =
+        coe-comap φ S = refl
+        coe-copy hs = refl
+        coe-i_inf = Set.bi_inter-range
+        coe-inclusion h = refl
+        coe-inf p p' = refl
+        coe-map φ S = refl
+        coe-s_inf S = refl
+        coe-substructure_reduct = refl
+        coe-top = refl
+        comap φ S = record {
+        comap-Injective_of_Surjective hf = GaloisInsertion.u-Injective (gi_map_comap hf)
+        comap-map-comap {S} {f} = GaloisConnection.u-l-u-eq-u (gc-map-comap f) S
+        complete_lattice = record s {
+        complete_lattice as Substructure-complete_lattice,
+        complete_lattice-IsGlb-s_inf x =
+        Constants, IsRelational, Structure, Structure-RelMap, Structure-fun_map
+        Constants-mem {S} c = dec (
+        ConstantsOnFunc, Functions-cast_constants_on_func, constants_on
+        copy S s hs = record {
+        copy-eq hs = Injective.unfold SetLike.coe-Injective _ _ (out_eq hs)
+        dom_restrict f p = comp f (Substructure.subtype p)
+        dom_restrict_apply f p x = refl
+        eq_locus f g = record {
+        eq_of_EqOn-top h = ext λ x. EqOn.unfold h x (rw Substructure.coe-top (dec in_true))
+        eq_of_EqOn_dense hs h = eq_of_EqOn-top (rw hs at (EqOn-closure h))
+        EqOn-closure {f} {g} h = (Substructure.closure-le {S = eq_locus f g}).1 h
+        equiv_range-to_equiv_apply a = refl
+        equiv_range_apply x = refl
+        ext h = SetLike.ext h
+        ext_iff = (λ e x. rw e Iff.rfl, ext)
+        fun-mem s {n} f = s.fun_mem' ⬝ n ⬝ f
+        gc' = LowerAdjoint.gc (closure L);
+        gc'' =
+        gc-map-comap f = GaloisConnection.fold λ _ _. map-le_iff_le-comap
+        gi_map_comap hf = GaloisConnection.to_galois_insertion (gc-map-comap f) λ _. in_all₂ λ x h.
+        has_inf = record {
+        has_inf as Substructure-has_inf, inf_set as Substructure-inf_set,
+        has_top = record { top = record { carrier = Set.univ; fun_mem' = has_top-fun-mem } }
+        has_top as Substructure-has_top, inhabited as Substructure-inhabited,
+        has_top-fun-mem = in_all₂ λ _ _. ClosedUnder.fold λ _ _. Set.mem-univ _
+        i_sup-eq-closure S = rw (closure-i_union, fun_ext λ i. closure-eq (S i))
+        inclusion {S} {T} h = Embedding.cod_restrict T (subtype S) (inclusion-subtype-mem h)
+        inclusion-subtype-mem {S} h x = h ⬝ ⟦ subtype S ⟧ x ⬝ x.1
+        inclusion_self S = refl
+        induced_structure as Substructure-induced_structure
+        inf hs ht = inter hs ht
+        inf_set = record {
+        inf_set-fun-mem s = in_all₂ λ _ f. ClosedUnder.s_inf λ _ a. obtain (out_ex a) λ t h.
+        inhabited = record { default = ⊤ }
+        instance abbrev pub complete_lattice : CompleteLattice (Substructure L M)
+        instance abbrev pub has_inf : Min (Substructure L M)
+        instance abbrev pub has_top : Top (Substructure L M)
+        instance abbrev pub inf_set : InfSet (Substructure L M)
+        instance abbrev pub inhabited : Inhabited (Substructure L M)
+        instance abbrev pub partial_order : PartialOrder (Substructure L M)
+        instance abbrev pub set_like : SetLike (Substructure L M) M
+        instance abbrev pub set_like-coe : CoeFun (Substructure L M)
+        instance abbrev pub set_like-sort : CoeSort (Substructure L M)
+        instance pub small_closure :
+        inter hs ht = fold λ x h.
+        is_empty_subtype_mem_bot as Substructure-is_empty_subtype_mem_bot,
+        le-comap-map S {f} = GaloisConnection.le-u-l (gc-map-comap f) S
+        le-comap_of_map-le S {f} h = GaloisConnection.le-u (gc-map-comap f) h
+        le_l_u' = unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in λ x. subset-closure;
+        let instance c = to_subtype h in
+        LHom-on_function, lhom_with_constants, with_constants, with_constants_structure
+        lift-card-closure-le = rw (← Cardinal.lift_umax {μ, ℓ}) (
+        lift-card-closure-le-card-Term {s} =
+        map φ S = record {
+        map-comap-eq_of_Surjective hf S = GaloisInsertion.l-u-eq (gi_map_comap hf) S
+        map-comap-le {S} {f} = GaloisConnection.l-u-le (gc-map-comap f) S
+        map-comap-map S {f} = GaloisConnection.l-u-l-eq-l (gc-map-comap f) S
+        map-i_sup f s = GaloisConnection.l-i_sup (gc-map-comap f)
+        map-id S = Injective.unfold (SetLike.coe-Injective {B = M}) _ _ (Set.image-id _)
+        map-inf-comap_of_Surjective hf S T = GaloisInsertion.l-inf-u (gi_map_comap hf) S T
+        map-le-map_iff_of_Injective hf = GaloisCoinsertion.l-le-l_iff (gci_map_comap hf)
+        map-le-range {f} {p} = Set.image-subset-range ⟦ f ⟧ ⟦ p ⟧
+        map-le_iff_le-comap {f} {S} {T} =
+        map-le_of_le-comap S {f} h = GaloisConnection.l-le (gc-map-comap f) h
+        map-map {P} S g f =
+        map-StrictMono_of_Injective hf = GaloisCoinsertion.StrictMono-l (gci_map_comap hf)
+        map-sup S T f = GaloisConnection.l-sup (gc-map-comap f)
+        map-Surjective_of_Surjective hf = GaloisInsertion.l-Surjective (gi_map_comap hf)
+        mem-carrier = Iff.rfl
+        mem-closed_of_IsRelational =
+        mem-closure = Iff.trans mem-s_inf (Π_congr λ S. imp_congr Iff.rfl Iff.rfl)
+        mem-closure_iff_exists_Term =
+        mem-closure_iff_of_IsRelational m =
+        mem-comap = Iff.rfl
+        mem-eq_locus = (out_eq, in_eq)
+        mem-i_inf = Iff.trans mem-s_inf (
+        mem-i_sup_of_Directed {ι} {L} {S} hS {x} =
+        mem-inf = (λ h. (h ⬝₀, h ⬝₁), λ (a, b). in_and a b)
+        mem-map = (dec, enc)
+        mem-map_of_mem f {S} hx = Set.mem-image_of_mem ⟦ f ⟧ {a = ⟦ S ⟧} hx
+        mem-range = (dec, enc)
+        mem-range_self f x = in_ex x in_refl
+        mem-s_inf {S} {x} = iff_by (eqv
+        mem-s_sup_of_DirectedOn {S} Sne hS = rw (s_sup-eq-i_sup' S) (
+        mem-substructure_reduct = Iff.rfl
+        mem-top x = Set.mem-univ x
+        mod _ (f : M →ᴸ⟨ L ⟩ N) (p : Substructure L M) where
+        mod _ (p : Substructure L N) (f : M →ᴸ⟨ L ⟩ N) (h : (c : M) → ⟦ f ⟧ c ∈ p) where
+        mod _ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
+        mod _ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
+        mod _ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
+        mod _ {ν} {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
+        mod _ {ν} {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
+        mod _ {ν} {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
+        mod _ {ν} {α : Type ν} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
+        mod _ ⦃strLM : Structure L M⦄ where
+        Monotone-comap {f} = GaloisConnection.Monotone-u (gc-map-comap f)
+        Monotone-map {f} = GaloisConnection.Monotone-l (gc-map-comap f)
+        not_mem_of_not_mem-closure {P} hP h = hP (Set.Subset.unfold subset-closure P h)
+        partial_order = PartialOrder.of_set_like (Substructure L M) M
+        partial_order as Substructure-partial_order, set_like-coe as Substructure-set_like-coe
+        pub apply_coe-mem-map :
+        pub closed : (S : Substructure L M) → ⟦ S ⟧ ∈ LowerAdjoint.closed (closure L {M = M})
+        pub closure-eq_of_IsRelational : ⟦ (closure L).to_fun s ⟧ ≡ s
+        pub closure-eq_of_le :
+        pub closure-i_union {ν} :
+        pub closure-le : {S : Substructure L M} {s : Set M} → (closure L).to_fun s ≤ S ↔ s ⊆ ⟦ S ⟧
+        pub closure_induction :
+        pub closure_induction' :
+        pub closure_mono : {s t : Set M} (h : s ⊆ t) → (closure L).to_fun s ≤ (closure L).to_fun t
+        pub cod_restrict_apply :
+        pub cod_restrict_apply' :
+        pub coe-closure-eq-range-Term-realize : {s : Set M}
+        pub coe-comap : (φ : M →ᴸ⟨ L ⟩ N) (S : Substructure L N) → ⟦ comap φ S ⟧ ≡ ⟦ φ ⟧ ⁻¹' ⟦ S ⟧
+        pub coe-copy : {S : Substructure L M} {s : Set M} (hs : s ≐ ⟦ S ⟧) → ⟦ copy S s hs ⟧ ≡ s
+        pub coe-i_inf : ⟦ ⨅ S ⟧ ≡ ⋂ λ (i : ι). ⟦ S i ⟧
+        pub coe-inclusion : {S T : Substructure L M} (h : S ≤ T)
+        pub coe-inf : (p p' : Substructure L M) → ⟦ p ⊓ p' ⟧ ≡ ⟦ p ⟧ ∩ ⟦ p' ⟧
+        pub coe-map : (φ : M →ᴸ⟨ L ⟩ N) (S : Substructure L M) → ⟦ map φ S ⟧ ≡ ⟦ φ ⟧ '' ⟦ S ⟧
+        pub coe-s_inf :
+        pub coe-substructure_reduct :
+        pub coe-top : ⟦ ⊤ {α = Substructure L M} ⟧ ≡ Set.univ
+        pub comap-Injective_of_Surjective : (hf : Surjective ⟦ f ⟧) → Injective (comap f)
+        pub comap-map-comap :
+        pub complete_lattice-IsGlb-s_inf : (x : Set (Substructure L M)) → IsGlb x (s_inf x)
+        pub Constants-mem :
+        pub copy-eq : {S : Substructure L M} {s : Set M} (hs : s ≐ ⟦ S ⟧) → copy S s hs ≡ S
+        pub dom_restrict_apply :
+        pub eq_of_EqOn-top :
+        pub eq_of_EqOn_dense :
+        pub EqOn-closure : {f g : M →ᴸ⟨ L ⟩ N} {s : Set M} (h : EqOn ⟦ f ⟧ ⟦ g ⟧ s)
+        pub equiv_range-to_equiv_apply : (a : M)
+        pub equiv_range_apply : (x : M) → (⟦ equiv_range f ⟧ x).0 ≡ ⟦ f ⟧ x
+        pub ext : {S T : Substructure L M} (h : (x : M) → x ∈ S ↔ x ∈ T) → S ≡ T
+        pub ext_iff : {S T : Substructure L M} → S ≡ T ↔ ((x : M) → x ∈ S ↔ x ∈ T)
+        pub fun-mem : (s : Substructure L M) {n : ℕ} (f : (L.Functions n).carrier)
+        pub gc-map-comap : (f : M →ᴸ⟨ L ⟩ N) → GaloisConnection (map f) (comap f)
+        pub has_top-fun-mem :
+        pub i_sup-eq-closure {ν} :
+        pub inclusion-subtype-mem :
+        pub inclusion_self :
+        pub inf :
+        pub inf_set-fun-mem : (s : Set (Substructure L M))
+        pub inter :
+        pub le-comap-map : (S : Substructure L M) {f : M →ᴸ⟨ L ⟩ N} → S ≤ comap f (map f S)
+        pub le-comap_of_map-le : (S : Substructure L M) {T : Substructure L N} {f : M →ᴸ⟨ L ⟩ N}
+        pub lift-card-closure-le : {s : Set M}
+        pub lift-card-closure-le-card-Term : {s : Set M}
+        pub map-comap-eq_of_Surjective :
+        pub map-comap-le : {S : Substructure L N} {f : M →ᴸ⟨ L ⟩ N} → map f (comap f S) ≤ S
+        pub map-comap-map :
+        pub map-i_sup {ℓ₅} :
+        pub map-id : {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ (S : Substructure L M)
+        pub map-inf-comap_of_Surjective :
+        pub map-le-map_iff_of_Injective :
+        pub map-le-range : {f : M →ᴸ⟨ L ⟩ N} {p : Substructure L M} → Substructure.map f p ≤ range f
+        pub map-le_iff_le-comap : {f : M →ᴸ⟨ L ⟩ N} {S : Substructure L M} {T : Substructure L N}
+        pub map-le_of_le-comap : (S : Substructure L M) {T : Substructure L N} {f : M →ᴸ⟨ L ⟩ N}
+        pub map-map {ℓ₅} :
+        pub map-StrictMono_of_Injective : (hf : Injective ⟦ f ⟧) → StrictMono (map f)
+        pub map-sup : (S T : Substructure L M) (f : M →ᴸ⟨ L ⟩ N) → map f (S ⊔ T) ≡ map f S ⊔ map f T
+        pub map-Surjective_of_Surjective : (hf : Surjective ⟦ f ⟧) → Surjective (map f)
+        pub mem-carrier : {s : Substructure L M} {x : M} → x ∈ s.carrier ↔ x ∈ s
+        pub mem-closed_of_IsRelational : s ∈ LowerAdjoint.closed (closure L {M = M})
+        pub mem-closure : {s : Set M} {x : M}
+        pub mem-closure_iff_exists_Term : {s : Set M} {x : M}
+        pub mem-closure_iff_of_IsRelational : (m : M) → m ∈ (closure L).to_fun s ↔ m ∈ s
+        pub mem-comap :
+        pub mem-eq_locus : {f g : M →ᴸ⟨ L ⟩ N} {x : M} → x ∈ eq_locus f g ↔ ⟦ f ⟧ x ≡ ⟦ g ⟧ x
+        pub mem-i_inf : {x : M} → x ∈ ⨅ S ↔ ((i : ι) → x ∈ S i)
+        pub mem-i_sup_of_Directed {ν} :
+        pub mem-inf : {p p' : Substructure L M} {x : M} → x ∈ p ⊓ p' ↔ x ∈ p × x ∈ p'
+        pub mem-map : {f : M →ᴸ⟨ L ⟩ N} {S : Substructure L M} {y : N}
+        pub mem-map_of_mem :
+        pub mem-range : {f : M →ᴸ⟨ L ⟩ N} {x : N} → x ∈ range f ↔ ∃ λ (y : M). ⟦ f ⟧ y ≡ x
+        pub mem-range_self : (f : M →ᴸ⟨ L ⟩ N) (x : M) → ⟦ f ⟧ x ∈ range f
+        pub mem-s_inf : {S : Set (Substructure L M)} {x : M}
+        pub mem-s_sup_of_DirectedOn :
+        pub mem-substructure_reduct :
+        pub mem-top : (x : M) → x ∈ ⊤ {α = Substructure L M}
+        pub Monotone-comap : {f : M →ᴸ⟨ L ⟩ N} → Monotone (comap f)
+        pub Monotone-map : {f : M →ᴸ⟨ L ⟩ N} → Monotone (map f)
+        pub not_mem_of_not_mem-closure : {s : Set M} {P : M} (hP : P ∉ (closure L).to_fun s) → P ∉ s
+        pub range-coe : (f : M →ᴸ⟨ L ⟩ N) → ⟦ range f ⟧ ≡ Set.range ⟦ f ⟧
+        pub range-comp : range (comp g f) ≡ Substructure.map g (range f)
+        pub range-comp-le-range : range (comp g f) ≤ range g
+        pub range-eq-map : (f : M →ᴸ⟨ L ⟩ N) → range f ≡ Substructure.map f ⊤
+        pub range-eq-top : {f : M →ᴸ⟨ L ⟩ N} → range f ≡ ⊤ ↔ Surjective ⟦ f ⟧
+        pub range-le_iff_comap :
+        pub range-subtype : (S : Substructure L M) → Hom.range (Embedding.to_hom (subtype S)) ≡ S
+        pub s_inf : {S : Set (Set M)} (hS : (s : Set M) → s ∈ S → ClosedUnder ⦃strLM = strLM⦄ f s)
+        pub set_like-coe-Injective : Injective λ (a : Substructure L M). a.carrier
+        pub subset-closure : {s : Set M} → s ⊆ ⟦ (closure L).to_fun s ⟧
+        pub Substructure-Equiv-map_apply :
+        pub subtype-comp-inclusion : {S T : Substructure L M} (h : S ≤ T)
+        pub subtype-equiv_range :
+        pub subtype-Substructure-Equiv-map : (s : Substructure L M)
+        pub with_constants-fun-mem :
+        pub «unfold» : {s : Set M} (h : ClosedUnder ⦃strLM = strLM⦄ f s) (x : Fin n → M)
+        range f =
+        range-coe f = refl
+        range-comp = Injective.unfold SetLike.coe-Injective _ _ (Set.range-comp ⟦ g ⟧ ⟦ f ⟧)
+        range-comp-le-range = Set.range-comp-subset-range ⟦ f ⟧ ⟦ g ⟧
+        range-eq-map f = Substructure.ext λ x. Iff.trans mem-range (
+        range-eq-top =
+        range-le_iff_comap {f} =
+        range-subtype S = ext λ x.
+        s_inf hS = fold λ x h. in_all₂ λ t ht. «unfold» (hS t ht) x λ i. h i ⬝ t ⬝ ht
+        set_like = record { coe' = λ a. a.carrier; coe_injective' = set_like-coe-Injective }
+        set_like-coe = record { Arrow = Set M; fn = SetLike.coe }
+        set_like-coe-Injective =
+        set_like-sort = record { sort = λ x. Subtype λ (x' : M). x' ∈ᵖ x }
+        set_like-sort as Substructure-set_like-sort, small_closure as Substructure-small_closure
+        small_bot as Substructure-small_bot,
+        small_closure {s} =
+        subset-closure {s} = LowerAdjoint.le-closure (closure L) s
+        Substructure-Equiv-map_apply p x = refl
+        substructure_reduct = record {
+        subtype-comp-inclusion h = refl
+        subtype-equiv_range = refl
+        subtype-Substructure-Equiv-map s = refl
+        to_fun = λ s. s_inf (set_of λ S. s ⊆ᵖ ⟦ S ⟧);
+        unfoldable pub cod_restrict :
+        unfoldable pub comap : (φ : M →ᴸ⟨ L ⟩ N) (S : Substructure L N) → Substructure L M
+        unfoldable pub copy : (S : Substructure L M) (s : Set M) (hs : s ≐ ⟦ S ⟧) → Substructure L M
+        unfoldable pub dom_restrict : (f : M ↪ᴸ⟨ L ⟩ N) (p : Substructure L M) → ↥ p ↪ᴸ⟨ L ⟩ N
+        unfoldable pub eq_locus : (f g : M →ᴸ⟨ L ⟩ N) → Substructure L M
+        unfoldable pub gi_map_comap : (hf : Surjective ⟦ f ⟧) → GaloisInsertion (map f) (comap f)
+        unfoldable pub inclusion : {S T : Substructure L M} (h : S ≤ T) → ↥ S ↪ᴸ⟨ L ⟩ ↥ T
+        unfoldable pub map : (φ : M →ᴸ⟨ L ⟩ N) (S : Substructure L M) → Substructure L N
+        unfoldable pub range : (f : M →ᴸ⟨ L ⟩ N) → Substructure L N
+        unfoldable pub substructure_reduct : Substructure L' M ↪o Substructure L M
+        unfolding ClosedUnderᵖ
+        unfolding ClosedUnderᵖ closure Term.realize Set Set.Subsetᵖ Set.range SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+        unfolding ClosedUnderᵖ Functions-cast_constants_on_func SetLike.coe Sum.elim ◌≤ᵖ◌
+        unfolding closure Set ◌∈ᵖ◌
+        unfolding comap map Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+        unfolding comap Set SetLike.coe ◌∈ᵖ◌
+        unfolding comap SetLike.coe
+        unfolding constant_map SetLike.coe ◌∈ᵖ◌
+        unfolding copy SetLike.coe
+        unfolding copy SetLike.coe
+        unfolding DFunLike.coe cod_restrict equiv_range Hom.cod_restrict Substructure.subtype comp
+        unfolding DFunLike.coe cod_restrict equiv_range Hom.cod_restrict to_hom HomClass.to_hom
+        unfolding DFunLike.coe cod_restrict Hom.cod_restrict to_hom HomClass.to_hom
+        unfolding DFunLike.coe cod_restrict Hom.cod_restrict to_hom HomClass.to_hom
+        unfolding DFunLike.coe dom_restrict Substructure.subtype comp
+        unfolding DFunLike.coe Embedding.cod_restrict Hom.cod_restrict inclusion subtype
+        unfolding DFunLike.coe Embedding.cod_restrict Hom.cod_restrict inclusion subtype
+        unfolding DFunLike.coe Embedding.cod_restrict Hom.cod_restrict inclusion subtype
+        unfolding DFunLike.coe equiv_range to_hom HomClass.to_hom
+        unfolding DFunLike.coe map Hom.comp SetLike.coe
+        unfolding DFunLike.coe map Hom.id SetLike.coe
+        unfolding DFunLike.coe range Substructure.copy comp Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+        unfolding DFunLike.coe range Substructure.copy comp SetLike.coe
+        unfolding DFunLike.coe Substructure-Equiv-map cod_restrict dom_restrict Hom.cod_restrict
+        unfolding DFunLike.coe Substructure-Equiv-map cod_restrict dom_restrict Hom.cod_restrict
+        unfolding DFunLike.coe substructure_reduct SetLike.coe
+        unfolding DFunLike.coe substructure_reduct SetLike.coe ◌∈ᵖ◌
+        unfolding DFunLike.coe subtype Embedding.to_hom HomClass.to_hom
+        unfolding DFunLike.coe subtype ◌≤ᵖ◌
+        unfolding eq_locus Set SetLike.coe ◌∈ᵖ◌
+        unfolding EqOnᵖ eq_locus Set Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+        unfolding i_inf
+        unfolding LowerAdjoint.closed Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+        unfolding map Set Set.image SetLike.coe ◌∈ᵖ◌
+        unfolding map Set.Unwrapᵖ Set.image SetLike.coe ◌∈ᵖ◌
+        unfolding map SetLike.coe
+        unfolding range Substructure.copy
+        unfolding range Substructure.copy Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+        unfolding range Substructure.copy Set.Unwrapᵖ Set.range SetLike.coe ◌∈ᵖ◌
+        unfolding range Substructure.copy Set.Unwrapᵖ Set.range SetLike.coe ◌∈ᵖ◌
+        unfolding range Substructure.copy SetLike.coe
+        unfolding Set Set.i_inter Set.range SetLike.coe i_inf ◌∈ᵖ◌
+        unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌
+        unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+        unfolding Set ◌∈ᵖ◌
+        unfolding Set.i_inter SetLike.coe
+        unfolding Set.i_union
+        unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+        unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+        unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+        unfolding Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
+        unfolding SetLike.coe
+        unfolding SetLike.coe
+        unfolding SetLike.coe
+        unfolding SetLike.coe
+        unfolding SetLike.coe i_inf
+        unfolding SetLike.coe ◌∈ᵖ◌
+        unfolding SetLike.coe ◌∈ᵖ◌
+        unfolding SetLike.coe ◌∈ᵖ◌
+        unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+        unfolding Substructure.map SetLike.coe
+        unfolding ◌∈ᵖ◌
+        unfolding ◌∈ᵖ◌
+        unfolding ◌≤ᵖ◌
+        where
+        where
+        with_constants-fun-mem ⦃strLM = sLM⦄ S h (suc n) (Sum.inr f) =
+        with_constants-fun-mem ⦃strLM = sLM⦄ S h n (Sum.inl f) = fun-mem ⦃cM = cM⦄ S f
+        with_constants-fun-mem ⦃strLM = sLM⦄ S h zero (Sum.inr f) =
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        «unfold» h = dec ⦃d = Π_encodes ⦃a = λ _. →_encodes⦄⦄ h
+        → Root.Countable (↥ ((FirstOrder.Language.Substructure.closure L).to_fun s))
+        ⦃cntL : Root.Countable (Sigma λ (l : ℕ). (L.Functions l).carrier)⦄ (h : Countable s)
+        ⦃strLM : FirstOrder.Language.Structure L M⦄ {s : Set M}
+      -- `closure` forms a Galois insertion with the map to the underlying set.
+      -- `Substructure.map (to_hom f) s`, where `f` is
+      -- an embedding.
+      -- Indicates that a set in a given structure is closed under a function symbol.
+      -- The `Substructure L` generated by a set.
+      -- The equivalence between a substructure `s` and its image
+      -- The equivalence between the domain and the range of an embedding `f`.
+      -- The underlying set of this substructure
+      abbrev pub ClosedUnder : Type 0
+      abbrev pub mk {ℓ κ μ} :
+      BoundedFormula as Language-BoundedFormula, Formula as Language-Formula, Term as Language-Term
+      ClosedUnder = El ClosedUnderᵖ
+      ClosedUnderᵖ = code_of (
+      closure L {M} = record {
+      closure-with_constants-eq {L} {A} =
+      coded = hlevel (codes, Set.coded)
+      coded as Language-Substructure-coded, set_like as Language-Substructure-set_like,
+      comap-comap S g f = refl
+      comap-i_inf f s = GaloisConnection.u-i_inf (gc-map-comap f)
+      comap-i_inf-map_of_Injective hf S = GaloisCoinsertion.u-i_inf-l (gci_map_comap hf) S
+      comap-i_sup-map_of_Injective hf S = GaloisCoinsertion.u-i_sup-l (gci_map_comap hf) S
+      comap-id S = ext λ x. mem-comap
+      comap-inf S T f = GaloisConnection.u-inf (gc-map-comap f)
+      comap-sup-map_of_Injective hf S T = GaloisCoinsertion.u-sup-l (gci_map_comap hf) S T
+      comp-cod_restrict f g p h = refl
+      comp-cod_restrict f g p h = refl
+      complete_lattice as Language-Substructure-complete_lattice,
+      dom_restrict-comp-cod_restrict g f p h = refl
+      equiv_range f =
+      fold h = enc ⦃d = Π_encodes ⦃a = λ _. →_encodes⦄⦄ h
+      forall_mem-range, image-id, image-image, image-subset-range, image-subset_iff, image-univ,
+      gi L M = record {
+      image_mono, range-comp, range-comp-subset-range, range-eq-univ, range-id
+      induced_structure as Language-Substructure-induced_structure
+      inf_set as Language-Substructure-inf_set,
+      inhabited as Language-Substructure-inhabited, has_inf as Language-Substructure-has_inf,
+      instance pub coded {ℓ κ μ} :
+      instance pub is_empty_subtype_mem_bot {ℓ κ μ} :
+      is_empty_subtype_mem_bot as Language-Substructure-is_empty_subtype_mem_bot,
+      is_empty_subtype_mem_bot L M ⦃empL⦄ = (IsEmpty.subtype _).1 λ x.
+      l-i_inf-u, l-i_sup-u, l-inf-u, l-sup-u
+      map-i_inf-comap_of_Surjective hf S = GaloisInsertion.l-i_inf-u (gi_map_comap hf) S
+      map-i_sup-comap_of_Surjective hf S = GaloisInsertion.l-i_sup-u (gi_map_comap hf) S
+      map-sup-comap_of_Surjective hf S T = GaloisInsertion.l-sup-u (gi_map_comap hf) S T
+      mem-closed_iff {M} {L} s =
+      mem-image_of_mem, mem-of_pred, mem-preimage, mem-range, mem-univ
+      mem-inter, mem_of_mem-inter_left, mem_of_mem-inter_right, not_mem-empty, subset-union_left,
+      mk carrier fun_mem = record { carrier = carrier; fun_mem' = fun_mem }
+      mk-le-aleph0, mk-le-aleph0_iff, mk-range-le-lift
+      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
+      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {ι : Type ν} ⦃cι : Coded ι⦄ {L : Language {ℓ, κ}}
+      mod _ {ℓ κ μ} (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ where
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ where
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ where
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} where
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
+      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {M : Type ℓ₃} ⦃cM : Coded M⦄ {L : Language {ℓ₁, ℓ₂}}
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {P : Type ℓ₅}
+      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ where
+      Monotone-l, Monotone-u, fold, l-bot, l-le, l-u-l-eq-l, l-u-le, le-u, le-u-l,
+      partial_order as Language-Substructure-partial_order,
+      pub carrier : Set M
+      pub closure-with_constants-eq {ℓ κ μ} :
+      pub comap-comap {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      pub comap-i_inf {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      pub comap-i_inf-map_of_Injective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      pub comap-i_sup-map_of_Injective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      pub comap-id {ℓ κ μ} :
+      pub comap-inf {ℓ κ μ ν} :
+      pub comap-sup-map_of_Injective {ℓ κ μ ν} :
+      pub comp-cod_restrict {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      pub comp-cod_restrict {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      pub dom_restrict-comp-cod_restrict {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      pub fold {ℓ κ μ} :
+      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Embedding use
+      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Equiv use apply_symm_apply, symm
+      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Hom use ext, map-fun, map-fun', map-rel
+      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Structure use RelMapᵖ, of_defaults
+      pub from mathlib.ModelTheory.Encoding.FirstOrder.Language.Term use card-le
+      pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language.LHom use
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.BoundedFormula use Realize
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula use Realize
+      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.StrongHomClass use
+      pub fun_mem' : El (
+      pub map-i_inf-comap_of_Surjective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      pub map-i_sup-comap_of_Surjective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+      pub map-sup-comap_of_Surjective {ℓ κ μ ν} :
+      pub mem-closed_iff {ℓ κ μ} :
+      pub range-id {ℓ κ μ} :
+      pub realize-mem {ℓ κ μ ν} :
+      pub subtype-comp-cod_restrict {ℓ κ μ ν} :
+      pub subtype-comp-cod_restrict {ℓ κ μ ν} :
+      pub to_hom-range {ℓ κ μ ν} :
+      pub univ {ℓ κ μ} :
+      range-id {M} {L} =
+      realize-mem {α} {L} {S} t xs h = go t
+      refl as Language-Embedding-refl
+      set_like-coe as Language-Substructure-set_like-coe, has_top as Language-Substructure-has_top,
+      set_like-sort as Language-Substructure-set_like-sort,
+      small_bot as Language-Substructure-small_bot,
+      small_closure as Language-Substructure-small_closure
+      StrictMono-l, l-Injective, l-le-l_iff, u-Surjective, u-l-eq
+      StrictMono-u, gc, l-Surjective, l-u-eq, u-Injective, u-le-u_iff
+      subset-union_right, union-subset_iff
+      Subsetᵖ, Unwrapᵖ, image, insert, inter, singleton, union, univ
+      Substructure-Equiv-map {M} ⦃strLM⦄ ⦃strLN⦄ f s =
+      subtype-comp-cod_restrict f p h = refl
+      subtype-comp-cod_restrict f p h = refl
+      to_galois_coinsertion, to_galois_insertion, u-l-u-eq-u, u-top
+      to_hom-range f = Substructure.ext λ n. (λ _. Substructure.mem-top n,
+      u-i_inf-l, u-i_sup-l, u-inf-l, u-sup-l
+      unfoldable pub ClosedUnderᵖ : Ω
+      unfoldable pub closure {ℓ κ μ} :
+      unfoldable pub equiv_range {ℓ κ μ ν} :
+      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Embedding use comp, to_hom
+      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Equiv use
+      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Hom use comp, id
+      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.HomClass use to_hom
+      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.StrongHomClass use
+      unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Term use realize
+      unfoldable pub gi {ℓ κ μ} :
+      unfoldable pub Substructure-Equiv-map {ℓ κ μ ν} :
+      unfolding Classical.choose DFunLike.coe cod_restrict Hom.cod_restrict Hom.range
+      unfolding ClosedUnderᵖ
+      unfolding DFunLike.coe cod_restrict comp
+      unfolding DFunLike.coe cod_restrict dom_restrict Substructure.subtype Embedding.to_hom comp
+      unfolding DFunLike.coe cod_restrict Hom.cod_restrict comp to_hom HomClass.to_hom
+      unfolding DFunLike.coe cod_restrict Hom.cod_restrict Substructure.subtype comp to_hom
+      unfolding DFunLike.coe cod_restrict Substructure.subtype Embedding.to_hom comp HomClass.to_hom
+      unfolding DFunLike.coe comap Hom.comp Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+      unfolding DFunLike.coe Hom.id
+      unfolding DFunLike.coe LHom.substructure_reduct with_constants SetLike.coe
+      unfolding DFunLike.coe range Substructure.copy id SetLike.coe
+      unfolding DFunLike.coe to_hom HomClass.to_hom
+      unfolding LowerAdjoint.closed Set Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+      unfolding LowerAdjoint.closed Set ◌∈ᵖ◌
+      unfolding realize SetLike.coe ◌∈ᵖ◌
+      unfolding Substructure.map Set Set.image SetLike.coe ◌∈ᵖ◌
+      univ L f = fold λ x _. Set.mem-univ _
+      }
+      }
+    -- A substructure of a structure `M` is a set closed under application of function symbols.
+    basics, cardinals, complete_lattices, equivs, finiteness, fins, sets
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
+    ChainCompletePartialOrder-to_partial_order, CompleteLattice, CompleteLattice-to_lattice,
+    coded as FirstOrder-Language-Substructure-coded,
+    Coded, CoeFun, CoeSort, El, El-reads, Fin, Min, Nonempty, Subtype, ap, back, by_em, code_of,
+    codes, dec, decode, enc, enc_iff, eq-false, eq-true, eqv, fun_ext, fun_ext⁻, iff_by, in_all,
+    complete_lattice as FirstOrder-Language-Substructure-complete_lattice,
+    Countable, EqOn, EqOnᵖ, InfSet, Inhabited, Injective, IsEmpty, IsEmpty-encodes, IsGlb, Monotone,
+    exists_eq_right, forall_const, i_inf, imp_congr, is_empty_elim, is_trans_le, le-i_sup, le-s_inf,
+    FirstOrder-Language-Embedding-fun_like-coe, FirstOrder-Language-Equiv-coded,
+    FirstOrder-Language-Equiv-equiv_like, FirstOrder-Language-Equiv-equiv_like-coe,
+    FirstOrder-Language-Equiv-strong_hom_class, FirstOrder-Language-Hom-fun_like-coe, ◌→ᴸ⟨◌⟩◌,
+    FirstOrder-Language-params_structure, FirstOrder-Language-with_constants_expansion
+    FirstOrder-Language-Term-countable, FirstOrder-Language-Term-small
+    FirstOrder.Language.Embedding.cod_restrict_apply', FirstOrder.Language.Substructure.comap-id,
+    FirstOrder.Language.Embedding.cod_restrict_apply,
+    FirstOrder.Language.Embedding.comp-cod_restrict, FirstOrder.Language.ClosedUnder.univ,
+    FirstOrder.Language.Embedding.dom_restrict_apply,
+    FirstOrder.Language.Embedding.equiv_range-to_equiv_apply, FirstOrder.Language.Hom.range-id,
+    FirstOrder.Language.Embedding.equiv_range_apply, FirstOrder.Language.Substructure.closure-eq,
+    FirstOrder.Language.Embedding.Substructure-Equiv-map_apply,
+    FirstOrder.Language.Embedding.subtype-comp-cod_restrict,
+    FirstOrder.Language.Embedding.subtype-equiv_range, FirstOrder.Language.Substructure.coe-inf,
+    FirstOrder.Language.Embedding.subtype-Substructure-Equiv-map,
+    FirstOrder.Language.Hom.dom_restrict-comp-cod_restrict,
+    FirstOrder.Language.Hom.mem-eq_locus, FirstOrder.Language.Substructure.subtype_apply,
+    FirstOrder.Language.Hom.mem-range, FirstOrder.Language.Substructure.coe-i_inf,
+    FirstOrder.Language.LHom.mem-substructure_reduct, FirstOrder.Language.Substructure.coe-top,
+    FirstOrder.Language.Substructure.closure-empty,
+    FirstOrder.Language.Substructure.closure-eq_of_IsRelational,
+    FirstOrder.Language.Substructure.closure-image,
+    FirstOrder.Language.Substructure.closure-le, FirstOrder.Language.Hom.dom_restrict-to_fun,
+    FirstOrder.Language.Substructure.closure-univ,
+    FirstOrder.Language.Substructure.coe-comap,
+    FirstOrder.Language.Substructure.coe-copy, FirstOrder.Language.Substructure.coe-inclusion,
+    FirstOrder.Language.Substructure.coe-s_inf, FirstOrder.Language.Substructure.mem-map,
+    FirstOrder.Language.Substructure.coe-subtype, FirstOrder.Language.Substructure.mem-carrier,
+    FirstOrder.Language.Substructure.coe-with_constants,
+    FirstOrder.Language.Substructure.comap-map-comap, FirstOrder.Language.Hom.comp-cod_restrict,
+    FirstOrder.Language.Substructure.comap-top, FirstOrder.Language.Hom.cod_restrict-to_fun-coe)
+    FirstOrder.Language.Substructure.map-bot, FirstOrder.Language.LHom.coe-substructure_reduct,
+    FirstOrder.Language.Substructure.map-comap-map, FirstOrder.Language.Substructure.inclusion_self,
+    FirstOrder.Language.Substructure.map-id, FirstOrder.Language.Substructure.coe-top_equiv,
+    FirstOrder.Language.Substructure.mem-closure_iff_of_IsRelational,
+    FirstOrder.Language.Substructure.mem-comap, FirstOrder.Language.Substructure.mem-top,
+    FirstOrder.Language.Substructure.mem-inf, FirstOrder.Language.Substructure.subset-closure,
+    FirstOrder.Language.Substructure.mem-with_constants,
+    FirstOrder.Language.Substructure.Realize-BoundedFormula-top,
+    FirstOrder.Language.Substructure.Realize-formula_top, FirstOrder.Language.Substructure.coe-map,
+    FirstOrder.Language.Substructure.reduct-with_constants, FirstOrder.Language.Substructure.closed,
+    FirstOrder.Language.Substructure.subtype-comp-inclusion,
+    from Substructure use
+    from Substructure use
+    from Substructure use
+    has_inf as FirstOrder-Language-Substructure-has_inf,
+    has_top as FirstOrder-Language-Substructure-has_top,
+    in_all₃, in_all₄, in_and, in_eq, in_ex, in_iff, in_refl, in_true, insert, logic, max, obtain,
+    induced_structure as FirstOrder-Language-Substructure-induced_structure
+    inf_set as FirstOrder-Language-Substructure-inf_set,
+    inhabited as FirstOrder-Language-Substructure-inhabited,
+    is_empty_subtype_mem_bot as FirstOrder-Language-Substructure-is_empty_subtype_mem_bot,
+    le_refl, le_trans, refl', s_inf, s_inf-le, s_sup, s_sup-eq-i_sup', set_of, ⊤, ⊥ₒ, ⋂∈, ⋂◌, ⋃◌,
+    mod _ {ℓ κ μ} {M : Type μ} {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ {n : ℕ}
+    OrderBot-to_bot, PartialOrder, Pi-unique_of_is_empty, SemilatticeInf-to_min,
+    out_eq, out_ex, out_false, refl, subst, subst⁻¹, suc, sym, zero, Π_congr, Π_encodes, Π_reads, Ω,
+    partial_order as FirstOrder-Language-Substructure-partial_order,
+    pub from mathlib.Data.Set.Basic.Set.Nonempty use to_subtype
+    pub from mathlib.Data.Set.Basic.Set.Subset use rfl, trans
+    pub from mathlib.Data.Set.Countable.Set.Countable use to_subtype
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub from mathlib.Logic.Equiv.Defs.Equiv use mk
+    pub from mathlib.ModelTheory.Basic.FirstOrder.Language use
+    pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language use
+    pub mod BoundedFormula where
+    pub mod ClosedUnder where
+    pub mod Embedding where
+    pub mod Embedding where
+    pub mod Equiv where
+    pub mod Equiv where
+    pub mod Formula where
+    pub mod Hom where
+    pub mod Hom where
+    pub mod HomClass where
+    pub mod LHom where
+    pub mod LHom where
+    pub mod StrongHomClass where
+    pub mod Structure where
+    pub mod Substructure where
+    pub mod Substructure where
+    pub mod Substructure where
+    pub mod Substructure where
+    pub mod Substructure where
+    pub mod Term where
+    pub mod Term where
+    pub record Substructure {ℓ κ μ} (L : Language {ℓ, κ}) (M : Type μ) ⦃strLM : Structure L M⦄
+    pub Substructure-closure {ℓ κ μ} :
+    SemilatticeInf-to_partial_order, Set, Set-Elem-is_empty, Set-distrib_lattice, Set-inf_set,
+    set_like as FirstOrder-Language-Substructure-set_like,
+    set_like-coe as FirstOrder-Language-Substructure-set_like-coe,
+    set_like-sort as FirstOrder-Language-Substructure-set_like-sort,
+    SetLike, Sigma, StrictMono, Surjective, Top, complete_lattice_of_inf, default, eq-top_iff,
+    small_bot as FirstOrder-Language-Substructure-small_bot,
+    small_closure as FirstOrder-Language-Substructure-small_closure
+    Substructure-closure L h =
+    unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language use constant_map
+    unfoldable pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language use
+    ℕ, →_encodes, ↔-true, ↔_mpr, ↔_refl, ∀ᵖ, ∀₂ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_map, ⊤ᵖ, ↥◌, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    ◌''◌, ◌⁻¹'◌, ◌↪o◌, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌, ⟮◌∶◌，◌⟯, ⟮◌，◌⟯, ⨅◌, ⨆◌, ｛◌｝ˢ
+    ◌↪ᴸ⟨◌⟩◌, ◌≃ᴸ⟨◌⟩◌
+    ◌∉◌, ◌∙◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
+  from Language.Substructure use
+  from Language.Substructure use
+  pub from mathlib.Base.Exact.Aliases.Exists use «elim»
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Data.Set.Basic.Set use
+  pub from mathlib.Data.Set.Countable.Set use Countable
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, coded
+  pub from mathlib.Data.Set.Image.Set use
+  pub from mathlib.Data.Set.Inclusion.Set use inclusion
+  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_inter_of_empty
+  pub from mathlib.Data.Set.Lattice.Image.Set use bi_inter-range
+  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter-true, mem-i_inter₂
+  pub from mathlib.Data.Set.Operations.Set use
+  pub from mathlib.Data.Subtype.Subtype use coe-Injective, mk-eq-mk, prop
+  pub from mathlib.ModelTheory.Basic.FirstOrder use Language
+  pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language use LHom as Language-LHom
+  pub from mathlib.ModelTheory.Syntax.FirstOrder.Language use
+  pub from mathlib.Order.Bounds.Image.IsGlb use of_image
+  pub from mathlib.Order.CompleteLattice.Basic.IsGlb use bi_inf
+  pub from mathlib.Order.GaloisConnection.Basic.GaloisCoinsertion use
+  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup, l-sup, u-i_inf, u-inf
+  pub from mathlib.Order.GaloisConnection.Basic.GaloisInsertion use
+  pub from mathlib.Order.GaloisConnection.Defs.GaloisCoinsertion use
+  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use
+  pub from mathlib.Order.GaloisConnection.Defs.GaloisInsertion use
+  pub from mathlib.Order.SetNotation.Set use mem-i_union
+  pub from mathlib.Prelude.Basic use s_inf, Countable
+  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use
+  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift, lift-id', lift_umax, mk-sum
+  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift-le-aleph0
+  pub mod Countable where
+  pub mod Countable where
+  pub mod Equiv where
+  pub mod Language where
+  pub mod Language where
+  pub mod Language where
+  pub mod Nonempty where
+  pub mod Subset where
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
+  unfoldable pub from mathlib.Data.Set.Defs.Set use
+  unfoldable pub from mathlib.Data.Set.Operations.Set use range
+  unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Embedding use
+  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
+--
+--
+--
+--
+--
+--
+--     restrict the domain and codomain respectively of first-order embeddings to substructures.
+--     the domain and codomain respectively of first-order homomorphisms to substructures.
+--     the least substructure of `M` containing `s`.
+--   `FirstOrder.Language.PartialEquiv L M N` is the type of equivalences between substructures of
+--   `FirstOrder.Language.Substructure.comap f s` is the preimage of the substructure `s` under the
+--   `FirstOrder.Language.Substructure.map f s` is the image of the substructure `s` under the
+--   `M` and `N`.
+--   homomorphism `f`, as a substructure.
+--   homomorphism `f`, as a substructure.
+--   is the type of all substructures of the `L`-structure `M`.
+--   range of the homomorphism `f`, as a substructure.
+-- # First-Order Substructures
+-- ## Main Definitions
+-- ## Main Results
+-- - `FirstOrder.Language.Embedding.dom_restrict` and `FirstOrder.Language.Embedding.cod_restrict`
+-- - `FirstOrder.Language.Hom.dom_restrict` and `FirstOrder.Language.Hom.cod_restrict` restrict
+-- - `FirstOrder.Language.Hom.range` is defined so that `FirstOrder.Language.Hom.range f` is the
+-- - `FirstOrder.Language.PartialEquiv` (in `mathlib.ModelTheory.PartialEquiv`) is defined so that
+-- - `FirstOrder.Language.Substructure L M` forms a `CompleteLattice`.
+-- - `FirstOrder.Language.Substructure.closure` is defined so that if `s : Set M`, `closure L s` is
+-- - `FirstOrder.Language.Substructure.comap` is defined so that
+-- - `FirstOrder.Language.Substructure.inclusion` is the inclusion embedding between substructures.
+-- - `FirstOrder.Language.Substructure.map` is defined so that
+-- - A `FirstOrder.Language.Substructure` is defined so that `FirstOrder.Language.Substructure L M`
+-- Authors: Aaron Anderson, Gabin Kolly
+-- Copyright (c) 2021 Aaron Anderson. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- substructures appearing in the algebra library.
+-- This file defines substructures of first-order structures in a similar manner to the various
+-- ── rulesets
 from mathlib.Base.Steps use in_all₂
+from mathlib.Data.Fin.Basic use fin_zero_elim
+from mathlib.Instances.Parts.Data use
+from mathlib.Logic.Small.Basic use small_subsingleton
+from mathlib.Logic.Small.Defs use Small
+from mathlib.Logic.Small.Set use small_range
+from mathlib.ModelTheory.Basic use
+from mathlib.ModelTheory.Encoding use
+from mathlib.ModelTheory.LanguageMap use
+from mathlib.ModelTheory.Syntax use FirstOrder-Language-Term-coded
+from mathlib.Order.Closure use LowerAdjoint
+from mathlib.Order.Directed use Directed, DirectedOn
+from mathlib.Order.GaloisConnection.Defs use GaloisCoinsertion, GaloisConnection, GaloisInsertion
+from mathlib.Prelude.Algebra use Nat-has_add, Nat-ne_zero_succ
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.SetTheory.Cardinal.Defs use ℵ₀, ♯ᶜ◌
+mod Cardinal where
+mod Exists where
+mod GaloisCoinsertion where
+mod GaloisConnection where
+mod GaloisInsertion where
+mod IsGlb where
+mod Root where
+mod Subtype where
+mod Sum where
+pub from FirstOrder.Language.Substructure use
+pub from FirstOrder.Language.Substructure use
+pub mod FirstOrder where
+pub mod FirstOrder where
+pub mod FirstOrder where
+pub mod Set where
+pub mod Set where
+pub ruleset gcongr = (FirstOrder.Language.Substructure.closure_mono)
+pub ruleset grw_rules = (FirstOrder.Language.Substructure.closure_mono)
+pub ruleset simps = (FirstOrder.Language.Hom.subtype-comp-cod_restrict,
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.Basic.IsEmpty.Basic.IsEmpty
 use mathlib.Basic.SetLike.Basic.PartialOrder
@@ -44,1654 +1687,11 @@ use mathlib.Core.Classical.Classical
 use mathlib.Core.Core.Sigma
 use mathlib.Core.Data.Function.Injective
 use mathlib.Core.Data.Function.Surjective
-from mathlib.Data.Fin.Basic use fin_zero_elim
 use mathlib.Data.Fintype.Order.Directed
 use mathlib.Data.Set.Operations.EqOn
-from mathlib.Instances.Parts.Data use
-    basics, cardinals, complete_lattices, equivs, finiteness, fins, sets
 use mathlib.Logic.Equiv.Defs.Equiv
-from mathlib.Logic.Small.Basic use small_subsingleton
-from mathlib.Logic.Small.Defs use Small
-from mathlib.Logic.Small.Set use small_range
-from mathlib.ModelTheory.Basic use
-    FirstOrder-Language-Embedding-fun_like-coe, FirstOrder-Language-Equiv-coded,
-    FirstOrder-Language-Equiv-equiv_like, FirstOrder-Language-Equiv-equiv_like-coe,
-    FirstOrder-Language-Equiv-strong_hom_class, FirstOrder-Language-Hom-fun_like-coe, ◌→ᴸ⟨◌⟩◌,
-    ◌↪ᴸ⟨◌⟩◌, ◌≃ᴸ⟨◌⟩◌
-from mathlib.ModelTheory.Encoding use
-    FirstOrder-Language-Term-countable, FirstOrder-Language-Term-small
-from mathlib.ModelTheory.LanguageMap use
-    FirstOrder-Language-params_structure, FirstOrder-Language-with_constants_expansion
-from mathlib.ModelTheory.Syntax use FirstOrder-Language-Term-coded
-from mathlib.Order.Closure use LowerAdjoint
 use mathlib.Order.Closure.LowerAdjoint
-from mathlib.Order.Directed use Directed, DirectedOn
 use mathlib.Order.Directed.DirectedOn
-from mathlib.Order.GaloisConnection.Defs use GaloisCoinsertion, GaloisConnection, GaloisInsertion
 use mathlib.Order.Hom.Basic.OrderEmbedding
 use mathlib.Order.Monotone.Defs.Monotone
-from mathlib.Prelude.Algebra use Nat-has_add, Nat-ne_zero_succ
-from mathlib.Prelude.Base use
-    Coded, CoeFun, CoeSort, El, El-reads, Fin, Min, Nonempty, Subtype, ap, back, by_em, code_of,
-    codes, dec, decode, enc, enc_iff, eq-false, eq-true, eqv, fun_ext, fun_ext⁻, iff_by, in_all,
-    in_all₃, in_all₄, in_and, in_eq, in_ex, in_iff, in_refl, in_true, insert, logic, max, obtain,
-    out_eq, out_ex, out_false, refl, subst, subst⁻¹, suc, sym, zero, Π_congr, Π_encodes, Π_reads, Ω,
-    ℕ, →_encodes, ↔-true, ↔_mpr, ↔_refl, ∀ᵖ, ∀₂ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_map, ⊤ᵖ, ↥◌, ◌+◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∉◌, ◌∙◌, ◌∩◌, ◌∪◌, ◌≐◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top,
-    ChainCompletePartialOrder-to_partial_order, CompleteLattice, CompleteLattice-to_lattice,
-    Countable, EqOn, EqOnᵖ, InfSet, Inhabited, Injective, IsEmpty, IsEmpty-encodes, IsGlb, Monotone,
-    OrderBot-to_bot, PartialOrder, Pi-unique_of_is_empty, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, Set, Set-Elem-is_empty, Set-distrib_lattice, Set-inf_set,
-    SetLike, Sigma, StrictMono, Surjective, Top, complete_lattice_of_inf, default, eq-top_iff,
-    exists_eq_right, forall_const, i_inf, imp_congr, is_empty_elim, is_trans_le, le-i_sup, le-s_inf,
-    le_refl, le_trans, refl', s_inf, s_inf-le, s_sup, s_sup-eq-i_sup', set_of, ⊤, ⊥ₒ, ⋂∈, ⋂◌, ⋃◌,
-    ◌''◌, ◌⁻¹'◌, ◌↪o◌, ◌∘◌, ◌⊆ᵖ◌, ◌⊆◌, ⟮◌∶◌，◌⟯, ⟮◌，◌⟯, ⨅◌, ⨆◌, ｛◌｝ˢ
-from mathlib.SetTheory.Cardinal.Defs use ℵ₀, ♯ᶜ◌
 use std.Logic.Iff
-mod Cardinal where
-  pub from mathlib.SetTheory.Cardinal.Basic.Cardinal use
-      mk-le-aleph0, mk-le-aleph0_iff, mk-range-le-lift
-  pub from mathlib.SetTheory.Cardinal.Defs.Cardinal use lift, lift-id', lift_umax, mk-sum
-  pub from mathlib.SetTheory.Cardinal.Order.Cardinal use lift-le-aleph0
-mod Exists where
-  pub from mathlib.Base.Exact.Aliases.Exists use «elim»
-
-pub mod FirstOrder where
-  pub from mathlib.ModelTheory.Basic.FirstOrder use Language
-  pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language use LHom as Language-LHom
-  pub from mathlib.ModelTheory.Syntax.FirstOrder.Language use
-      BoundedFormula as Language-BoundedFormula, Formula as Language-Formula, Term as Language-Term
-  unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Embedding use
-      refl as Language-Embedding-refl
-
-  pub mod Language where
-    pub from mathlib.ModelTheory.Basic.FirstOrder.Language use
-        Constants, IsRelational, Structure, Structure-RelMap, Structure-fun_map
-    pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language use
-        LHom-on_function, lhom_with_constants, with_constants, with_constants_structure
-    unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language use constant_map
-    unfoldable pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language use
-        ConstantsOnFunc, Functions-cast_constants_on_func, constants_on
-
-    pub mod BoundedFormula where
-      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.BoundedFormula use Realize
-
-    pub mod Embedding where
-      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Embedding use
-          coe-to_hom, injective, map-fun, map-rel
-      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Embedding use comp, to_hom
-
-    pub mod Equiv where
-      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Equiv use apply_symm_apply, symm
-      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Equiv use
-          to_embedding, to_hom
-
-    pub mod Formula where
-      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Formula use Realize
-
-    pub mod Hom where
-      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Hom use ext, map-fun, map-fun', map-rel
-      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Hom use comp, id
-
-    pub mod HomClass where
-      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.HomClass use to_hom
-
-    pub mod LHom where
-      pub from mathlib.ModelTheory.LanguageMap.FirstOrder.Language.LHom use
-          IsExpansionOn, map-on_function
-
-    pub mod StrongHomClass where
-      pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.StrongHomClass use
-          Realize-BoundedFormula, Realize-formula
-      unfoldable pub from mathlib.ModelTheory.Basic.FirstOrder.Language.StrongHomClass use
-          to_embedding
-
-    pub mod Structure where
-      pub from mathlib.ModelTheory.Basic.FirstOrder.Language.Structure use RelMapᵖ, of_defaults
-
-    pub mod Term where
-      pub from mathlib.ModelTheory.Encoding.FirstOrder.Language.Term use card-le
-      unfoldable pub from mathlib.ModelTheory.Semantics.FirstOrder.Language.Term use realize
-
-mod GaloisCoinsertion where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisCoinsertion use
-      u-i_inf-l, u-i_sup-l, u-inf-l, u-sup-l
-  pub from mathlib.Order.GaloisConnection.Defs.GaloisCoinsertion use
-      StrictMono-l, l-Injective, l-le-l_iff, u-Surjective, u-l-eq
-
-mod GaloisConnection where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisConnection use l-i_sup, l-sup, u-i_inf, u-inf
-  pub from mathlib.Order.GaloisConnection.Defs.GaloisConnection use
-      Monotone-l, Monotone-u, fold, l-bot, l-le, l-u-l-eq-l, l-u-le, le-u, le-u-l,
-      to_galois_coinsertion, to_galois_insertion, u-l-u-eq-u, u-top
-
-mod GaloisInsertion where
-  pub from mathlib.Order.GaloisConnection.Basic.GaloisInsertion use
-      l-i_inf-u, l-i_sup-u, l-inf-u, l-sup-u
-  pub from mathlib.Order.GaloisConnection.Defs.GaloisInsertion use
-      StrictMono-u, gc, l-Surjective, l-u-eq, u-Injective, u-le-u_iff
-
-mod IsGlb where
-  pub from mathlib.Order.Bounds.Image.IsGlb use of_image
-  pub from mathlib.Order.CompleteLattice.Basic.IsGlb use bi_inf
-
-pub mod Set where
-  pub from mathlib.Data.Set.Basic.Set use
-      mem-inter, mem_of_mem-inter_left, mem_of_mem-inter_right, not_mem-empty, subset-union_left,
-      subset-union_right, union-subset_iff
-  pub from mathlib.Data.Set.Countable.Set use Countable
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, coded
-  pub from mathlib.Data.Set.Image.Set use
-      forall_mem-range, image-id, image-image, image-subset-range, image-subset_iff, image-univ,
-      image_mono, range-comp, range-comp-subset-range, range-eq-univ, range-id
-  pub from mathlib.Data.Set.Inclusion.Set use inclusion
-  pub from mathlib.Data.Set.Lattice.Bounded.Set use i_inter_of_empty
-  pub from mathlib.Data.Set.Lattice.Image.Set use bi_inter-range
-  pub from mathlib.Data.Set.Lattice.Indexed.Set use i_inter-true, mem-i_inter₂
-  pub from mathlib.Data.Set.Operations.Set use
-      mem-image_of_mem, mem-of_pred, mem-preimage, mem-range, mem-univ
-  pub from mathlib.Order.SetNotation.Set use mem-i_union
-  unfoldable pub from mathlib.Data.Set.Defs.Set use
-      Subsetᵖ, Unwrapᵖ, image, insert, inter, singleton, union, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use range
-  unfoldable pub from mathlib.Order.SetNotation.Set use i_inter, i_union
-
-  pub mod Countable where
-    pub from mathlib.Data.Set.Countable.Set.Countable use to_subtype
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Basic.Set.Nonempty use to_subtype
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl, trans
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective, mk-eq-mk, prop
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
-
-mod Root where
-  pub from mathlib.Prelude.Basic use s_inf, Countable
-
-  pub mod Equiv where
-    pub from mathlib.Logic.Equiv.Defs.Equiv use mk
-
-pub mod FirstOrder where
-  pub mod Language where
-    mod _ {ℓ κ μ} {M : Type μ} {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ {n : ℕ}
-        (f : (L.Functions n).carrier) (s : Set M) where
-      unfoldable pub ClosedUnderᵖ : Ω
-      ClosedUnderᵖ = code_of (
-          (x : Fin n → M) → El (∀ᵖ λ (i : Fin n). x i ∈ᵖ s) → Structure-fun_map ⦃i = strLM⦄ f x ∈ s)
-
-      -- Indicates that a set in a given structure is closed under a function symbol.
-      abbrev pub ClosedUnder : Type 0
-      ClosedUnder = El ClosedUnderᵖ
-
-    pub mod ClosedUnder where
-      pub fold {ℓ κ μ} :
-          {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ {n : ℕ}
-          {f : (L.Functions n).carrier} {s : Set M}
-          (h : (x : Fin n → M) → ((i : Fin n) → x i ∈ s) → Structure-fun_map ⦃i = strLM⦄ f x ∈ s)
-          → ClosedUnder ⦃strLM = strLM⦄ f s
-      unfolding ClosedUnderᵖ
-      fold h = enc ⦃d = Π_encodes ⦃a = λ _. →_encodes⦄⦄ h
-
-      pub univ {ℓ κ μ} :
-          (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄ {n : ℕ}
-          (f : (L.Functions n).carrier)
-          → ClosedUnder ⦃strLM = strLM⦄ f Set.univ
-      univ L f = fold λ x _. Set.mem-univ _
-
-      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
-          {n : ℕ} {f : (L.Functions n).carrier} where
-        pub «unfold» : {s : Set M} (h : ClosedUnder ⦃strLM = strLM⦄ f s) (x : Fin n → M)
-            → ((i : Fin n) → x i ∈ s)
-            → Structure-fun_map ⦃i = strLM⦄ f x ∈ s
-        unfolding ClosedUnderᵖ
-        «unfold» h = dec ⦃d = Π_encodes ⦃a = λ _. →_encodes⦄⦄ h
-
-        pub inter :
-            {s t : Set M} (hs : ClosedUnder ⦃strLM = strLM⦄ f s)
-            (ht : ClosedUnder ⦃strLM = strLM⦄ f t)
-            → ClosedUnder ⦃strLM = strLM⦄ f (s ∩ t)
-        inter hs ht = fold λ x h.
-            Set.mem-inter («unfold» hs x λ i. Set.mem_of_mem-inter_left (h i))
-              («unfold» ht x λ i. Set.mem_of_mem-inter_right (h i))
-
-        pub inf :
-            {s t : Set M} (hs : ClosedUnder ⦃strLM = strLM⦄ f s)
-            (ht : ClosedUnder ⦃strLM = strLM⦄ f t)
-            → ClosedUnder ⦃strLM = strLM⦄ f (s ⊓ t)
-        inf hs ht = inter hs ht
-
-        pub s_inf : {S : Set (Set M)} (hS : (s : Set M) → s ∈ S → ClosedUnder ⦃strLM = strLM⦄ f s)
-            → ClosedUnder ⦃strLM = strLM⦄ f (Root.s_inf S)
-        unfolding Set ◌∈ᵖ◌
-        s_inf hS = fold λ x h. in_all₂ λ t ht. «unfold» (hS t ht) x λ i. h i ⬝ t ⬝ ht
-
-    -- A substructure of a structure `M` is a set closed under application of function symbols.
-    pub record Substructure {ℓ κ μ} (L : Language {ℓ, κ}) (M : Type μ) ⦃strLM : Structure L M⦄
-        : Type μ where
-      -- The underlying set of this substructure
-      pub carrier : Set M
-      pub fun_mem' : El (
-          ∀₂ᵖ
-            λ (n : ℕ) (f : (L.Functions n).carrier). ClosedUnderᵖ ⦃strLM = strLM⦄ {n = n} f carrier)
-
-    pub mod Substructure where
-      instance pub coded {ℓ κ μ} :
-          {L : Language {ℓ, κ}} {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
-          → Coded (Substructure L M)
-      coded = hlevel (codes, Set.coded)
-
-      abbrev pub mk {ℓ κ μ} :
-          {M : Type μ} {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ (carrier : Set M)
-          (fun_mem : El
-            (∀₂ᵖ λ (n : ℕ) (f : (L.Functions n).carrier). ClosedUnderᵖ ⦃strLM = strLM⦄ f carrier))
-          → Substructure L M
-      mk carrier fun_mem = record { carrier = carrier; fun_mem' = fun_mem }
-
-      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
-        pub fun-mem : (s : Substructure L M) {n : ℕ} (f : (L.Functions n).carrier)
-            → ClosedUnder ⦃strLM = strLM⦄ f s.carrier
-        fun-mem s {n} f = s.fun_mem' ⬝ n ⬝ f
-
-        pub set_like-coe-Injective : Injective λ (a : Substructure L M). a.carrier
-        set_like-coe-Injective =
-            Injective.fold λ p _ h i. record { carrier = h i; fun_mem' = rw (back h i) p.fun_mem' }
-
-        instance abbrev pub set_like : SetLike (Substructure L M) M
-        set_like = record { coe' = λ a. a.carrier; coe_injective' = set_like-coe-Injective }
-
-        instance abbrev pub partial_order : PartialOrder (Substructure L M)
-        partial_order = PartialOrder.of_set_like (Substructure L M) M
-
-        pub mem-carrier : {s : Substructure L M} {x : M} → x ∈ s.carrier ↔ x ∈ s
-        unfolding SetLike.coe ◌∈ᵖ◌
-        mem-carrier = Iff.rfl
-
-        -- Two substructures are equal if they have the same elements.
-        pub ext : {S T : Substructure L M} (h : (x : M) → x ∈ S ↔ x ∈ T) → S ≡ T
-        ext h = SetLike.ext h
-
-        pub ext_iff : {S T : Substructure L M} → S ≡ T ↔ ((x : M) → x ∈ S ↔ x ∈ T)
-        ext_iff = (λ e x. rw e Iff.rfl, ext)
-
-        instance abbrev pub set_like-coe : CoeFun (Substructure L M)
-        set_like-coe = record { Arrow = Set M; fn = SetLike.coe }
-
-        -- Copy a substructure replacing `carrier` with a set that is equal to it.
-        unfoldable pub copy : (S : Substructure L M) (s : Set M) (hs : s ≐ ⟦ S ⟧) → Substructure L M
-        copy S s hs = record {
-          carrier = s;
-          fun_mem' =
-              unfold SetLike.coe in
-              in_all₂
-                λ n x. ClosedUnder.fold λ f. rw (out_eq hs) (ClosedUnder.unfold (fun-mem S x) f);
-        }
-
-    from Substructure use
-        coded as Substructure-coded, set_like as Substructure-set_like,
-        partial_order as Substructure-partial_order, set_like-coe as Substructure-set_like-coe
-
-    pub mod Term where
-      pub realize-mem {ℓ κ μ ν} :
-          {M : Type μ} ⦃cM : Coded M⦄ {α : Type ν} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ {S : Substructure L M} (t : Language-Term L α) (xs : α → M)
-          (h : (a : α) → xs a ∈ S)
-          → realize xs t ∈ S
-      unfolding realize SetLike.coe ◌∈ᵖ◌
-      realize-mem {α} {L} {S} t xs h = go t
-        where
-          go : (t : Language-Term L α) → realize xs t ∈ S
-          go (Language-Term.var a) = h a
-          go (Language-Term.func f ts) =
-              ClosedUnder.unfold (Substructure.fun-mem S f) _ λ i. go (ts i)
-
-    pub mod Substructure where
-      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
-        pub coe-copy : {S : Substructure L M} {s : Set M} (hs : s ≐ ⟦ S ⟧) → ⟦ copy S s hs ⟧ ≡ s
-        unfolding copy SetLike.coe
-        coe-copy hs = refl
-
-        pub copy-eq : {S : Substructure L M} {s : Set M} (hs : s ≐ ⟦ S ⟧) → copy S s hs ≡ S
-        unfolding copy SetLike.coe
-        copy-eq hs = Injective.unfold SetLike.coe-Injective _ _ (out_eq hs)
-
-        pub Constants-mem :
-            {S : Substructure L M} (c : Constants L) → constant_map ⦃strLM = strLM⦄ c ∈ S
-        unfolding constant_map SetLike.coe ◌∈ᵖ◌
-        Constants-mem {S} c = dec (
-            ClosedUnder.unfold (fun-mem S {n = 0} c) default
-              (fin_zero_elim {α = λ i. default {α = Fin 0 → M} i ∈ S.carrier}))
-
-        pub has_top-fun-mem :
-            El
-              (∀₂ᵖ λ (n : ℕ) (f : (L.Functions n).carrier). ClosedUnderᵖ ⦃strLM = strLM⦄ f Set.univ)
-        has_top-fun-mem = in_all₂ λ _ _. ClosedUnder.fold λ _ _. Set.mem-univ _
-
-        -- The substructure `M` of the structure `M`.
-        instance abbrev pub has_top : Top (Substructure L M)
-        has_top = record { top = record { carrier = Set.univ; fun_mem' = has_top-fun-mem } }
-
-        instance abbrev pub inhabited : Inhabited (Substructure L M)
-        inhabited = record { default = ⊤ }
-
-        pub mem-top : (x : M) → x ∈ ⊤ {α = Substructure L M}
-        unfolding SetLike.coe ◌∈ᵖ◌
-        mem-top x = Set.mem-univ x
-
-        pub coe-top : ⟦ ⊤ {α = Substructure L M} ⟧ ≡ Set.univ
-        unfolding SetLike.coe
-        coe-top = refl
-
-        -- The inf of two substructures is their intersection.
-        instance abbrev pub has_inf : Min (Substructure L M)
-        has_inf = record {
-          min = λ S₁ S₂. record {
-            carrier = ⟦ S₁ ⟧ ∩ ⟦ S₂ ⟧;
-            fun_mem' =
-                unfold SetLike.coe in in_all₂ λ x f. ClosedUnder.inf (fun-mem S₁ f) (fun-mem S₂ f);
-          };
-        }
-
-        pub coe-inf : (p p' : Substructure L M) → ⟦ p ⊓ p' ⟧ ≡ ⟦ p ⟧ ∩ ⟦ p' ⟧
-        unfolding SetLike.coe
-        coe-inf p p' = refl
-
-        pub mem-inf : {p p' : Substructure L M} {x : M} → x ∈ p ⊓ p' ↔ x ∈ p × x ∈ p'
-        unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌
-        mem-inf = (λ h. (h ⬝₀, h ⬝₁), λ (a, b). in_and a b)
-
-        pub inf_set-fun-mem : (s : Set (Substructure L M))
-            → El (
-                ∀₂ᵖ λ (n : ℕ) (f : (L.Functions n).carrier).
-                  ClosedUnderᵖ ⦃strLM = strLM⦄ f (⋂∈ s (⟦◌⟧ {F = Substructure L M})))
-        unfolding Set Set.i_inter Set.range SetLike.coe i_inf ◌∈ᵖ◌
-        inf_set-fun-mem s = in_all₂ λ _ f. ClosedUnder.s_inf λ _ a. obtain (out_ex a) λ t h.
-            rw (← out_eq h) (
-              by_em (t ∈ s) (λ h. simp (eq-true h, Set.i_inter-true) (fun-mem t f))
-                λ h. simp (eq-false h, Set.i_inter_of_empty) (ClosedUnder.univ L f))
-
-        instance abbrev pub inf_set : InfSet (Substructure L M)
-        inf_set = record {
-          s_inf = λ s. record { carrier = ⋂∈ s ⟦◌⟧; fun_mem' = inf_set-fun-mem s };
-        }
-
-        pub coe-s_inf :
-            (S : Set (Substructure L M)) → ⟦ s_inf S ⟧ ≡ ⋂∈ S (⟦◌⟧ {F = Substructure L M})
-        unfolding SetLike.coe
-        coe-s_inf S = refl
-
-        pub mem-s_inf : {S : Set (Substructure L M)} {x : M}
-            → x ∈ s_inf S ↔ ((p : Substructure L M) → p ∈ S → x ∈ p)
-        unfolding SetLike.coe ◌∈ᵖ◌
-        mem-s_inf {S} {x} = iff_by (eqv
-              (Set.mem-i_inter₂ {ι = Substructure L M} {x = x} {s = λ i (_ : El (i ∈ᵖ S)). ⟦ i ⟧}))
-
-      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {ι : Type ν} ⦃cι : Coded ι⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ {S : ι → Substructure L M} where
-        pub mem-i_inf : {x : M} → x ∈ ⨅ S ↔ ((i : ι) → x ∈ S i)
-        unfolding i_inf
-        mem-i_inf = Iff.trans mem-s_inf (
-            Iff.trans (Π_congr λ p. Π_congr λ _. Iff.rfl)
-              (Iff.trans Set.forall_mem-range (Π_congr λ i. Iff.rfl)))
-
-        pub coe-i_inf : ⟦ ⨅ S ⟧ ≡ ⋂ λ (i : ι). ⟦ S i ⟧
-        unfolding SetLike.coe i_inf
-        coe-i_inf = Set.bi_inter-range
-
-      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
-        pub complete_lattice-IsGlb-s_inf : (x : Set (Substructure L M)) → IsGlb x (s_inf x)
-        unfolding Set.i_inter SetLike.coe
-        complete_lattice-IsGlb-s_inf x =
-            IsGlb.of_image (λ _ _. SetLike.coe-subset-coe) (IsGlb.bi_inf {s = x} {f = ⟦◌⟧})
-
-        -- Substructures of a structure form a complete lattice.
-        instance abbrev pub complete_lattice : CompleteLattice (Substructure L M)
-        complete_lattice = record s {
-          to_lattice = record s.to_lattice {
-            inf = ◌⊓◌;
-            inf_le_left' = unfold Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in λ _ _. in_all₂ λ _ h. h ⬝₀;
-            inf_le_right' =
-                unfold Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in λ _ _. in_all₂ λ _ h. h ⬝₁;
-            le_inf' =
-                unfold Set Set.inter SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in
-                λ _ _ _ ha hb. in_all₂ λ x hx. in_and (ha ⬝ x ⬝ hx) (hb ⬝ x ⬝ hx);
-          };
-          to_bounded_order = record s.to_bounded_order {
-            to_order_top = record {
-              to_top = has_top;
-              le_top' = unfold ◌≤ᵖ◌ in λ _. in_all₂ λ x _. mem-top x;
-            };
-          };
-        }
-          where
-            s : CompleteLattice (Substructure L M)
-            s = complete_lattice_of_inf _ complete_lattice-IsGlb-s_inf
-
-      -- The `Substructure L` generated by a set.
-      unfoldable pub closure {ℓ κ μ} :
-          (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
-          → LowerAdjoint (⟦◌⟧ {F = Substructure L M})
-      closure L {M} = record {
-        to_fun = λ s. s_inf (set_of λ S. s ⊆ᵖ ⟦ S ⟧);
-        gc'' =
-            unfold Set Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in
-            GaloisConnection.fold λ x x'.
-              (Set.Subset.trans (
-                  Set.Subset.fold λ (x'' : M) hx. mem-s_inf.1 λ x₃ hS. Set.Subset.unfold hS x'' hx),
-                s_inf-le {a = x'});
-      }
-
-      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
-        pub mem-closure : {s : Set M} {x : M}
-            → x ∈ (closure L).to_fun s ↔ ((S : Substructure L M) → s ⊆ ⟦ S ⟧ → x ∈ S)
-        unfolding closure Set ◌∈ᵖ◌
-        mem-closure = Iff.trans mem-s_inf (Π_congr λ S. imp_congr Iff.rfl Iff.rfl)
-
-        -- The substructure generated by a set includes the set.
-        pub subset-closure : {s : Set M} → s ⊆ ⟦ (closure L).to_fun s ⟧
-        subset-closure {s} = LowerAdjoint.le-closure (closure L) s
-
-        pub not_mem_of_not_mem-closure : {s : Set M} {P : M} (hP : P ∉ (closure L).to_fun s) → P ∉ s
-        unfolding Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-        not_mem_of_not_mem-closure {P} hP h = hP (Set.Subset.unfold subset-closure P h)
-
-        pub closed : (S : Substructure L M) → ⟦ S ⟧ ∈ LowerAdjoint.closed (closure L {M = M})
-        unfolding LowerAdjoint.closed Set.Subsetᵖ Set.Unwrapᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-        closed S = dec (in_eq (
-              ap SetLike.coe (
-                LowerAdjoint.eq_of_le (closure L) Set.Subset.rfl
-                  (dec (Set.Subset.fold λ x xS. mem-closure.1 λ T hT. Set.Subset.unfold hT x xS)))))
-
-        -- A substructure `S` includes `closure L s` if and only if it includes `s`.
-        pub closure-le : {S : Substructure L M} {s : Set M} → (closure L).to_fun s ≤ S ↔ s ⊆ ⟦ S ⟧
-        unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-        closure-le {S} {s} = iff_by (eqv (LowerAdjoint.closure-le-closed_iff_le _ s (closed S)))
-
-        -- Substructure closure of a set is monotone in its argument: if `s ⊆ t`,
-        -- then `closure L s ≤ closure L t`.
-        pub closure_mono : {s t : Set M} (h : s ⊆ t) → (closure L).to_fun s ≤ (closure L).to_fun t
-        unfolding Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-        closure_mono {s} {t} h =
-            Monotone.unfold {β = Set M} (LowerAdjoint.monotone (closure L)) s t h
-
-        pub closure-eq_of_le :
-            {S : Substructure L M} {s : Set M} (h₁ : s ⊆ ⟦ S ⟧) (h₂ : S ≤ (closure L).to_fun s)
-            → (closure L).to_fun s ≡ S
-        closure-eq_of_le h₁ h₂ = LowerAdjoint.eq_of_le (closure L) h₁ h₂
-
-        pub coe-closure-eq-range-Term-realize : {s : Set M}
-            → ⟦ (closure L).to_fun s ⟧
-              ≡ Set.range (Term.realize ⦃strLM = strLM⦄ λ (a : Subtype λ (x : M). x ∈ᵖ s). a.0)
-        unfolding ClosedUnderᵖ closure Term.realize Set Set.Subsetᵖ Set.range SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-        coe-closure-eq-range-Term-realize {s} =
-            let S : Substructure L M = record {
-              carrier = Set.range (Term.realize λ (a : Subtype λ (x : M). x ∈ᵖ s). a.0);
-              fun_mem' = in_all₄ λ n f x hx.
-                  in_ex (Language-Term.func f λ i. Classical.choose (hx ⬝ i)) (
-                    in_eq (
-                      ap (Structure-fun_map {L = L} f) (
-                        fun_ext λ j. out_eq (
-                          Classical.choose_spec {p = λ y. Term.realize (λ a. a.0) y ≡ᵖ x j}
-                            (dec (hx ⬝ j))))));
-            } in
-            (SetLike.ext'_iff {B = M} {q = S}).0 (
-              closure-eq_of_le (dec (in_all₂ λ x hx. in_ex (Language-Term.var (x, hx)) in_refl)) (
-                le-s_inf {a = S} λ S' hS'. dec (
-                  in_all₂ λ x a. obtain (out_ex a) λ t h.
-                    subst (λ (y : M). El (y ∈ᵖ S')) (out_eq h)
-                      (Term.realize-mem {S = S'} t (λ a. a.0) λ i. dec (hS' ⬝ i.0 ⬝ i.1)))))
-
-        instance abbrev pub set_like-sort : CoeSort (Substructure L M)
-        set_like-sort = record { sort = λ x. Subtype λ (x' : M). x' ∈ᵖ x }
-
-        instance pub small_closure :
-            {s : Set M} ⦃smalls : Small {μ, ℓ} (↥ s)⦄ → Small {μ, ℓ} (↥ ((closure L).to_fun s))
-        unfolding ◌∈ᵖ◌
-        small_closure {s} =
-            subst (λ t. Small (↥ t)) (sym (coe-closure-eq-range-Term-realize {s = s}))
-              (small_range _)
-
-        pub mem-closure_iff_exists_Term : {s : Set M} {x : M}
-            → x ∈ (closure L).to_fun s
-              ↔ ∃ λ (t : Language-Term L (↥ s)). Term.realize (λ a. a.0) t ≡ x
-        mem-closure_iff_exists_Term =
-            simp (← SetLike.mem-coe, coe-closure-eq-range-Term-realize, Set.mem-range) Iff.rfl
-
-        pub lift-card-closure-le-card-Term : {s : Set M}
-            → Cardinal.lift {μ, ℓ ⊔ μ} (♯ᶜ ↥ ((closure L).to_fun s)) ≤ ♯ᶜ (Language-Term L (↥ s))
-        unfolding ◌∈ᵖ◌
-        lift-card-closure-le-card-Term {s} =
-            rw (← Cardinal.lift-id' {μ, ℓ} (♯ᶜ (Language-Term L (↥ s)))) (
-              subst (λ t. Cardinal.lift (♯ᶜ (↥ t)) ≤ Cardinal.lift (♯ᶜ (Language-Term L (↥ s))))
-                (sym (coe-closure-eq-range-Term-realize {s = s})) Cardinal.mk-range-le-lift)
-
-        pub lift-card-closure-le : {s : Set M}
-            → Cardinal.lift {μ, ℓ} (♯ᶜ ↥ ((closure L).to_fun s))
-              ≤ max ℵ₀ (
-                  Cardinal.lift {μ, ℓ} (♯ᶜ ↥ s)
-                  + Cardinal.lift {ℓ, μ} (
-                      (♯ᶜ (Sigma λ (i : ℕ). (L.Functions i).carrier))
-                        ⦃cα = Sigma.coded ⦃cβ = λ i. (L.Functions i).coded⦄⦄))
-        lift-card-closure-le = rw (← Cardinal.lift_umax {μ, ℓ}) (
-            le_trans lift-card-closure-le-card-Term
-              (le_trans Term.card-le (rw (Cardinal.mk-sum, Cardinal.lift_umax {μ, ℓ}) (le_refl _))))
-
-      pub mem-closed_iff {ℓ κ μ} :
-          {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ (s : Set M)
-          → s ∈ LowerAdjoint.closed (closure L {M = M})
-            ↔ ((n : ℕ) (f : (L.Functions n).carrier) → ClosedUnder ⦃strLM = strLM⦄ f s)
-      unfolding LowerAdjoint.closed Set Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-      mem-closed_iff {M} {L} s =
-          (λ h _ f. rw (← out_eq h) (fun-mem ((closure L {M = M}).to_fun s) f),
-            λ h.
-              let S = mk s (in_all λ (n : ℕ). in_all (h n)) in
-              dec (in_eq (
-                ap {B = Set M} SetLike.coe (
-                  closure-eq_of_le {S = S} {s = s} (dec (refl' {r = ◌⊆ᵖ◌} ⟦ S ⟧))
-                    (dec (subset-closure {s = ⟦ S ⟧}))))))
-
-      mod _ {ℓ κ μ} (L : Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
-          ⦃relL : IsRelational L⦄ (s : Set M) where
-        pub mem-closed_of_IsRelational : s ∈ LowerAdjoint.closed (closure L {M = M})
-        mem-closed_of_IsRelational =
-            (mem-closed_iff s).1 λ n. is_empty_elim ⦃empα = dec (relL.out ⬝ n)⦄
-
-        pub closure-eq_of_IsRelational : ⟦ (closure L).to_fun s ⟧ ≡ s
-        closure-eq_of_IsRelational =
-            LowerAdjoint.closure-eq_self_of_mem-closed _ mem-closed_of_IsRelational
-
-        pub mem-closure_iff_of_IsRelational : (m : M) → m ∈ (closure L).to_fun s ↔ m ∈ s
-        mem-closure_iff_of_IsRelational m =
-            Iff.trans (Iff.symm SetLike.mem-coe) (rw closure-eq_of_IsRelational Iff.rfl)
-
-    from Substructure use
-        has_top as Substructure-has_top, inhabited as Substructure-inhabited,
-        has_inf as Substructure-has_inf, inf_set as Substructure-inf_set,
-        complete_lattice as Substructure-complete_lattice,
-        set_like-sort as Substructure-set_like-sort, small_closure as Substructure-small_closure
-
-  from Language.Substructure use
-      coded as Language-Substructure-coded, set_like as Language-Substructure-set_like,
-      partial_order as Language-Substructure-partial_order,
-      set_like-coe as Language-Substructure-set_like-coe, has_top as Language-Substructure-has_top,
-      inhabited as Language-Substructure-inhabited, has_inf as Language-Substructure-has_inf,
-      inf_set as Language-Substructure-inf_set,
-      complete_lattice as Language-Substructure-complete_lattice,
-      set_like-sort as Language-Substructure-set_like-sort,
-      small_closure as Language-Substructure-small_closure
-
-pub from FirstOrder.Language.Substructure use
-    coded as FirstOrder-Language-Substructure-coded,
-    set_like as FirstOrder-Language-Substructure-set_like,
-    partial_order as FirstOrder-Language-Substructure-partial_order,
-    set_like-coe as FirstOrder-Language-Substructure-set_like-coe,
-    has_top as FirstOrder-Language-Substructure-has_top,
-    inhabited as FirstOrder-Language-Substructure-inhabited,
-    has_inf as FirstOrder-Language-Substructure-has_inf,
-    inf_set as FirstOrder-Language-Substructure-inf_set,
-    complete_lattice as FirstOrder-Language-Substructure-complete_lattice,
-    set_like-sort as FirstOrder-Language-Substructure-set_like-sort,
-    small_closure as FirstOrder-Language-Substructure-small_closure
-
-pub mod Set where
-  pub mod Countable where
-    pub Substructure-closure {ℓ κ μ} :
-        (L : FirstOrder.Language {ℓ, κ}) {M : Type μ} ⦃cM : Coded M⦄
-        ⦃strLM : FirstOrder.Language.Structure L M⦄ {s : Set M}
-        ⦃cntL : Root.Countable (Sigma λ (l : ℕ). (L.Functions l).carrier)⦄ (h : Countable s)
-        → Root.Countable (↥ ((FirstOrder.Language.Substructure.closure L).to_fun s))
-    Substructure-closure L h =
-        let instance c = to_subtype h in
-        Cardinal.mk-le-aleph0_iff.0 (Cardinal.lift-le-aleph0.0 (
-          le_trans FirstOrder.Language.Substructure.lift-card-closure-le-card-Term
-            Cardinal.mk-le-aleph0))
-
-pub mod FirstOrder where
-  pub mod Language where
-    pub mod Substructure where
-      -- `closure` forms a Galois insertion with the map to the underlying set.
-      unfoldable pub gi {ℓ κ μ} :
-          (L : Language {ℓ, κ}) (M : Type μ) ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
-          → GaloisInsertion (closure L {M = M}).to_fun ⟦◌⟧
-      gi L M = record {
-        choice = λ s _. (closure L).to_fun s;
-        gc' = LowerAdjoint.gc (closure L);
-        le_l_u' = unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in λ x. subset-closure;
-        choice_eq' = λ _ _. in_refl;
-      }
-
-      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ where
-        -- An induction principle for closure membership. If `p` holds for all elements of `s`, and
-        -- is preserved under function symbols, then `p` holds for all elements of the closure of
-        -- `s`.
-        pub closure_induction :
-            {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ {s : Set M} {p : M → Ω} {x : M}
-            (h : x ∈ (closure L).to_fun s) (Hs : (x : M) → x ∈ s → El (p x))
-            (Hfun : (n : ℕ) (f : (L.Functions n).carrier)
-              → ClosedUnder ⦃strLM = strLM⦄ f (set_of p))
-            → El (p x)
-        unfolding Set SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-        closure_induction {p} {x} h Hs Hfun =
-            (closure-le {S = mk (set_of p) (in_all₂ Hfun)}).1 (dec (Set.Subset.fold Hs)) ⬝ x ⬝ h
-
-        mod _ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
-          -- If `s` is a dense set in a structure `M`, `closure L s ≡ ⊤`,
-          -- then in order to prove that some predicate `p` holds for all `x : M` it suffices to
-          -- verify `p x` for `x ∈ s`, and verify that `p` is preserved under function symbols.
-          pub dense_induction :
-              {p : M → Ω} (x : M) {s : Set M} (hs : (closure L).to_fun s ≡ ⊤)
-              (Hs : (x : M) → x ∈ s → El (p x))
-              (Hfun : (n : ℕ) (f : (L.Functions n).carrier)
-                → ClosedUnder ⦃strLM = strLM⦄ f (set_of p))
-              → El (p x)
-          dense_induction x hs Hs Hfun = closure_induction (rw hs (mem-top x)) Hs Hfun
-
-          -- Closure of a substructure `S` equals `S`.
-          pub closure-eq : (S : Substructure L M) → (closure L).to_fun ⟦ S ⟧ ≡ S
-          closure-eq S = GaloisInsertion.l-u-eq (gi L M) S
-
-          pub closure-empty : (closure L {M = M}).to_fun ∅ ≡ ⊥ₒ
-          closure-empty = GaloisConnection.l-bot (GaloisInsertion.gc (gi L M))
-
-          pub closure-univ : (closure L {M = M}).to_fun Set.univ ≡ ⊤
-          closure-univ = rw (← coe-top {L = L}) (closure-eq ⊤)
-
-          pub closure-union : (s t : Set M)
-              → (closure L).to_fun (s ∪ t) ≡ (closure L).to_fun s ⊔ (closure L).to_fun t
-          closure-union s t = GaloisConnection.l-sup (GaloisInsertion.gc (gi L M))
-
-        pub closure-i_union {ν} :
-            {ι : Type ν} ⦃cι : Coded ι⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
-            (s : ι → Set M)
-            → (closure L).to_fun (⋃ s) ≡ ⨆ λ (i : ι). (closure L).to_fun (s i)
-        unfolding Set.i_union
-        closure-i_union {L} s = GaloisConnection.l-i_sup (GaloisInsertion.gc (gi L M))
-
-        mod _ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
-          pub closure-insert : (s : Set M) (m : M)
-              → (closure L).to_fun (insert m s) ≡ (closure L).to_fun ｛ m ｝ˢ ⊔ (closure L).to_fun s
-          unfolding Set.Unwrapᵖ Set.insert Set.singleton Set.union ◌∈ᵖ◌
-          closure-insert s m = closure-union ｛ m ｝ˢ s
-
-          instance pub small_bot : Small {μ, ℓ} (↥ (⊥ₒ {α = Substructure L M}))
-          small_bot = rw (← closure-empty {L = L}) small_closure
-
-        pub i_sup-eq-closure {ν} :
-            {ι : Type ν} ⦃cι : Coded ι⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
-            (S : ι → Substructure L M)
-            → ⨆ S ≡ (closure L).to_fun (⋃ λ (i : ι). ⟦ S i ⟧)
-        i_sup-eq-closure S = rw (closure-i_union, fun_ext λ i. closure-eq (S i))
-
-        pub mem-i_sup_of_Directed {ν} :
-            {ι : Type ν} ⦃cι : Coded ι⦄ ⦃hι : Nonempty ι⦄ {L : Language {ℓ, κ}}
-            ⦃strLM : Structure L M⦄ {S : ι → Substructure L M} (hS : Directed ◌≤ᵖ◌ S) {x : M}
-            → x ∈ ⨆ S ↔ ∃ λ (i : ι). x ∈ S i
-        unfolding SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-        mem-i_sup_of_Directed {ι} {L} {S} hS {x} =
-            (let t : x ∈ (closure L).to_fun (⋃ λ (i : ι). ⟦ S i ⟧) → ∃ λ (i : ι). x ∈ S i = λ hx.
-                  dec (
-                    closure_induction {p = λ y. ∃ᵖ λ (i : ι). y ∈ᵖ S i} hx
-                      (λ y hy. dec (enc (Set.mem-i_union.0 hy)))
-                      λ n f. ClosedUnder.fold λ g hC. Set.mem-of_pred.1 (
-                        obtain
-                          (Directed.Finite-le hS
-                            λ (j : Fin n). Classical.choose (Set.mem-of_pred.0 (hC j)))
-                          λ i hi. in_ex i (
-                            ClosedUnder.unfold (fun-mem (S i) f) g λ j. dec (
-                              hi j
-                              ⬝ g j
-                              ⬝ Classical.choose_spec {p = λ k. g j ∈ᵖ S k}
-                                  (dec (Set.mem-of_pred.0 (hC j))))))) in
-                simp (closure-i_union, closure-eq) at t,
-              λ h. obtain h λ i hi. dec ((le-i_sup S i) ⬝ x ⬝ hi))
-
-        pub mem-s_sup_of_DirectedOn :
-            {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ {S : Set (Substructure L M)}
-            (Sne : Set.Nonempty S) (hS : DirectedOn ◌≤ᵖ◌ S) {x : M}
-            → x ∈ s_sup S ↔ ∃ λ (s : Substructure L M). s ∈ S × x ∈ s
-        mem-s_sup_of_DirectedOn {S} Sne hS = rw (s_sup-eq-i_sup' S) (
-            Iff.trans
-              (mem-i_sup_of_Directed ⦃hι = Set.Nonempty.to_subtype Sne⦄
-                (DirectedOn.Directed-val hS))
-              (λ h. ∥∥₁_map h λ (a, h). (a.0, (a.1, h)), λ h. ∥∥₁_map h λ (t, (m, h)). ((t, m), h)))
-
-      instance pub is_empty_subtype_mem_bot {ℓ κ μ} :
-          (L : Language {ℓ, κ}) (M : Type μ) ⦃cM : Coded M⦄ ⦃strLM : Structure L M⦄
-          ⦃empL : IsEmpty (Constants L)⦄
-          → IsEmpty (↥ (⊥ₒ {α = Substructure L M}))
-      unfolding LowerAdjoint.closed Set ◌∈ᵖ◌
-      is_empty_subtype_mem_bot L M ⦃empL⦄ = (IsEmpty.subtype _).1 λ x.
-          let h : ∅ {α = Set M} ∈ LowerAdjoint.closed (closure L {M = M}) =
-            (mem-closed_iff _).1 (elim [
-              | zero ↦ λ f. absurd (empL.false' f)
-              | suc n ↦ λ f.
-                  ClosedUnder.fold λ y hy. absurd (out_false ((forall_const (Fin (n + 1))).0 hy))
-            ]) in
-          rw (← closure-empty, out_eq h) λ x'. Set.not_mem-empty x (dec x')
-
-      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ where
-        -- ### `Submonoid.comap` and `Submonoid.map`
-
-        -- The preimage of a substructure along a homomorphism is a substructure.
-        unfoldable pub comap : (φ : M →ᴸ⟨ L ⟩ N) (S : Substructure L N) → Substructure L M
-        comap φ S = record {
-          carrier = ⟦ φ ⟧ ⁻¹' ⟦ S ⟧;
-          fun_mem' =
-              unfold Set SetLike.coe ◌∈ᵖ◌ in
-              in_all₂ λ n f. ClosedUnder.fold λ x hx.
-                (Set.mem-preimage {f = ⟦ φ ⟧} {s = ⟦ S ⟧}).1
-                  (rw Hom.map-fun (ClosedUnder.unfold (fun-mem S f) (⟦ φ ⟧ ∘ x) hx));
-        }
-
-        pub coe-comap : (φ : M →ᴸ⟨ L ⟩ N) (S : Substructure L N) → ⟦ comap φ S ⟧ ≡ ⟦ φ ⟧ ⁻¹' ⟦ S ⟧
-        unfolding comap SetLike.coe
-        coe-comap φ S = refl
-
-        pub mem-comap :
-            {S : Substructure L N} {f : M →ᴸ⟨ L ⟩ N} {x : M} → x ∈ comap f S ↔ ⟦ f ⟧ x ∈ S
-        unfolding comap Set SetLike.coe ◌∈ᵖ◌
-        mem-comap = Iff.rfl
-
-      pub comap-comap {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄
-          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄
-          ⦃strLP : Structure L P⦄ (S : Substructure L P) (g : N →ᴸ⟨ L ⟩ P) (f : M →ᴸ⟨ L ⟩ N)
-          → comap f (comap g S) ≡ comap (Hom.comp g f) S
-      unfolding DFunLike.coe comap Hom.comp Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-      comap-comap S g f = refl
-
-      pub comap-id {ℓ κ μ} :
-          {P : Type μ} ⦃cP : Coded P⦄ {L : Language {ℓ, κ}} ⦃strLP : Structure L P⦄
-          (S : Substructure L P)
-          → comap (Hom.id L P) S ≡ S
-      unfolding DFunLike.coe Hom.id
-      comap-id S = ext λ x. mem-comap
-
-      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ where
-        -- The image of a substructure along a homomorphism is a substructure.
-        unfoldable pub map : (φ : M →ᴸ⟨ L ⟩ N) (S : Substructure L M) → Substructure L N
-        map φ S = record {
-          carrier = ⟦ φ ⟧ '' ⟦ S ⟧;
-          fun_mem' =
-              unfold Set Set.image SetLike.coe ◌∈ᵖ◌ in
-              in_all₂ λ n f. ClosedUnder.fold λ x hx.
-                in_ex (Structure-fun_map {L = L} f λ i. Classical.choose (hx i)) (
-                  in_and
-                    (ClosedUnder.unfold (fun-mem S f) (λ i. Classical.choose (hx i))
-                      λ i. Classical.choose_spec (hx i) ⬝₀)
-                    (in_eq (
-                      Hom.map-fun φ f _
-                      ∙ ap (Structure-fun_map {L = L} f)
-                          (fun_ext λ i. out_eq (Classical.choose_spec (hx i) ⬝₁)))));
-        }
-
-        pub coe-map : (φ : M →ᴸ⟨ L ⟩ N) (S : Substructure L M) → ⟦ map φ S ⟧ ≡ ⟦ φ ⟧ '' ⟦ S ⟧
-        unfolding map SetLike.coe
-        coe-map φ S = refl
-
-        pub mem-map : {f : M →ᴸ⟨ L ⟩ N} {S : Substructure L M} {y : N}
-            → y ∈ map f S ↔ ∃ λ (x : M). x ∈ S × ⟦ f ⟧ x ≡ y
-        unfolding map Set.Unwrapᵖ Set.image SetLike.coe ◌∈ᵖ◌
-        mem-map = (dec, enc)
-
-        pub mem-map_of_mem :
-            (f : M →ᴸ⟨ L ⟩ N) {S : Substructure L M} {x : M} (hx : x ∈ S) → ⟦ f ⟧ x ∈ map f S
-        unfolding map Set Set.image SetLike.coe ◌∈ᵖ◌
-        mem-map_of_mem f {S} hx = Set.mem-image_of_mem ⟦ f ⟧ {a = ⟦ S ⟧} hx
-
-        pub apply_coe-mem-map :
-            (f : M →ᴸ⟨ L ⟩ N) (S : Substructure L M) (x : ↥ S) → ⟦ f ⟧ x.0 ∈ map f S
-        apply_coe-mem-map f S x = mem-map_of_mem f (dec (Subtype.prop x))
-
-        pub map-le_iff_le-comap : {f : M →ᴸ⟨ L ⟩ N} {S : Substructure L M} {T : Substructure L N}
-            → map f S ≤ T ↔ S ≤ comap f T
-        unfolding comap map Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-        map-le_iff_le-comap {f} {S} {T} =
-            iff_by (eqv (Set.image-subset_iff {s = ⟦ S ⟧} {t = ⟦ T ⟧} {f = ⟦ f ⟧}))
-
-        pub gc-map-comap : (f : M →ᴸ⟨ L ⟩ N) → GaloisConnection (map f) (comap f)
-        gc-map-comap f = GaloisConnection.fold λ _ _. map-le_iff_le-comap
-
-        pub map-le_of_le-comap : (S : Substructure L M) {T : Substructure L N} {f : M →ᴸ⟨ L ⟩ N}
-            → S ≤ comap f T
-            → map f S ≤ T
-        map-le_of_le-comap S {f} h = GaloisConnection.l-le (gc-map-comap f) h
-
-        pub le-comap_of_map-le : (S : Substructure L M) {T : Substructure L N} {f : M →ᴸ⟨ L ⟩ N}
-            → map f S ≤ T
-            → S ≤ comap f T
-        le-comap_of_map-le S {f} h = GaloisConnection.le-u (gc-map-comap f) h
-
-        pub le-comap-map : (S : Substructure L M) {f : M →ᴸ⟨ L ⟩ N} → S ≤ comap f (map f S)
-        le-comap-map S {f} = GaloisConnection.le-u-l (gc-map-comap f) S
-
-        pub map-comap-le : {S : Substructure L N} {f : M →ᴸ⟨ L ⟩ N} → map f (comap f S) ≤ S
-        map-comap-le {S} {f} = GaloisConnection.l-u-le (gc-map-comap f) S
-
-        pub Monotone-map : {f : M →ᴸ⟨ L ⟩ N} → Monotone (map f)
-        Monotone-map {f} = GaloisConnection.Monotone-l (gc-map-comap f)
-
-        pub Monotone-comap : {f : M →ᴸ⟨ L ⟩ N} → Monotone (comap f)
-        Monotone-comap {f} = GaloisConnection.Monotone-u (gc-map-comap f)
-
-        pub map-comap-map :
-            (S : Substructure L M) {f : M →ᴸ⟨ L ⟩ N} → map f (comap f (map f S)) ≡ map f S
-        map-comap-map S {f} = GaloisConnection.l-u-l-eq-l (gc-map-comap f) S
-
-        pub comap-map-comap :
-            {S : Substructure L N} {f : M →ᴸ⟨ L ⟩ N} → comap f (map f (comap f S)) ≡ comap f S
-        comap-map-comap {S} {f} = GaloisConnection.u-l-u-eq-u (gc-map-comap f) S
-
-        pub map-sup : (S T : Substructure L M) (f : M →ᴸ⟨ L ⟩ N) → map f (S ⊔ T) ≡ map f S ⊔ map f T
-        map-sup S T f = GaloisConnection.l-sup (gc-map-comap f)
-
-      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ where
-        pub map-map {ℓ₅} :
-            {P : Type ℓ₅} ⦃cP : Coded P⦄ {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄
-            ⦃strLN : Structure L N⦄ ⦃strLP : Structure L P⦄ (S : Substructure L M) (g : N →ᴸ⟨ L ⟩ P)
-            (f : M →ᴸ⟨ L ⟩ N)
-            → map g (map f S) ≡ map (Hom.comp g f) S
-        unfolding DFunLike.coe map Hom.comp SetLike.coe
-        map-map {P} S g f =
-            Injective.unfold (SetLike.coe-Injective {B = P}) _ _ (Set.image-image _ _ _)
-
-        pub map-i_sup {ℓ₅} :
-            {ι : Type ℓ₅} ⦃cι : Coded ι⦄ {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄
-            ⦃strLN : Structure L N⦄ (f : M →ᴸ⟨ L ⟩ N) (s : ι → Substructure L M)
-            → map f (⨆ s) ≡ ⨆ λ (i : ι). map f (s i)
-        map-i_sup f s = GaloisConnection.l-i_sup (gc-map-comap f)
-
-      pub comap-inf {ℓ κ μ ν} :
-          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (S T : Substructure L N) (f : M →ᴸ⟨ L ⟩ N)
-          → comap f (S ⊓ T) ≡ comap f S ⊓ comap f T
-      comap-inf S T f = GaloisConnection.u-inf (gc-map-comap f)
-
-      pub comap-i_inf {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M →ᴸ⟨ L ⟩ N)
-          (s : ι → Substructure L N)
-          → comap f (⨅ s) ≡ ⨅ λ (i : ι). comap f (s i)
-      comap-i_inf f s = GaloisConnection.u-i_inf (gc-map-comap f)
-
-      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ where
-        mod _ {ν} {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
-            ⦃strLN : Structure L N⦄ (f : M →ᴸ⟨ L ⟩ N) where
-          pub map-bot : map f ⊥ₒ ≡ ⊥ₒ
-          map-bot = GaloisConnection.l-bot (gc-map-comap f)
-
-          pub comap-top : comap f ⊤ ≡ ⊤
-          comap-top = GaloisConnection.u-top (gc-map-comap f)
-
-        pub map-id : {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ (S : Substructure L M)
-            → map (Hom.id L M) S ≡ S
-        unfolding DFunLike.coe map Hom.id SetLike.coe
-        map-id S = Injective.unfold (SetLike.coe-Injective {B = M}) _ _ (Set.image-id _)
-
-        mod _ {ν} {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
-            ⦃strLN : Structure L N⦄ where
-          pub map-closure : (f : M →ᴸ⟨ L ⟩ N) (s : Set M)
-              → map f ((closure L).to_fun s) ≡ (closure L).to_fun (⟦ f ⟧ '' s)
-          unfolding comap map Set Set.Subsetᵖ Set.image SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-          map-closure f s = sym (
-              closure-eq_of_le (Set.image_mono subset-closure) (
-                (map-le_iff_le-comap {S = (closure L).to_fun s}
-                    {T = (closure _).to_fun (⟦ f ⟧ '' s)}).1
-                  ((closure-le {S = comap f ((closure L).to_fun (⟦◌⟧ f '' s))}).1
-                    (dec (in_all₂ λ x h. subset-closure ⬝ _ ⬝ in_ex x (in_and h in_refl))))))
-
-          pub closure-image : {s : Set M} (f : M →ᴸ⟨ L ⟩ N)
-              → (closure L).to_fun (⟦ f ⟧ '' s) ≡ map f ((closure L).to_fun s)
-          closure-image {s} f = sym (map-closure f s)
-
-          -- `map f` and `comap f` form a `GaloisCoinsertion` when `f` is
-          -- injective.
-          unfoldable pub gci_map_comap :
-              {f : M →ᴸ⟨ L ⟩ N} (hf : Injective ⟦ f ⟧) → GaloisCoinsertion (map f) (comap f)
-          unfolding ◌≤ᵖ◌
-          gci_map_comap {f} hf = GaloisConnection.to_galois_coinsertion (gc-map-comap f) λ _.
-              in_all λ _.
-                simp (mem-comap, mem-map, Injective.eq_iff hf, exists_eq_right, decode, logic) tt
-
-          pub comap-map-eq_of_Injective :
-              {f : M →ᴸ⟨ L ⟩ N} (hf : Injective ⟦ f ⟧) (S : Substructure L M)
-              → comap f (map f S) ≡ S
-          comap-map-eq_of_Injective hf S = GaloisCoinsertion.u-l-eq (gci_map_comap hf) S
-
-          pub comap-Surjective_of_Injective :
-              {f : M →ᴸ⟨ L ⟩ N} (hf : Injective ⟦ f ⟧) → Surjective (comap f)
-          comap-Surjective_of_Injective hf = GaloisCoinsertion.u-Surjective (gci_map_comap hf)
-
-          pub map-Injective_of_Injective :
-              {f : M →ᴸ⟨ L ⟩ N} (hf : Injective ⟦ f ⟧) → Injective (map f)
-          map-Injective_of_Injective hf = GaloisCoinsertion.l-Injective (gci_map_comap hf)
-
-          pub comap-inf-map_of_Injective :
-              {f : M →ᴸ⟨ L ⟩ N} (hf : Injective ⟦ f ⟧) (S T : Substructure L M)
-              → comap f (map f S ⊓ map f T) ≡ S ⊓ T
-          comap-inf-map_of_Injective hf S T = GaloisCoinsertion.u-inf-l (gci_map_comap hf) S T
-
-      pub comap-i_inf-map_of_Injective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N}
-          (hf : Injective ⟦ f ⟧) (S : ι → Substructure L M)
-          → comap f (⨅ λ (i : ι). map f (S i)) ≡ ⨅ S
-      comap-i_inf-map_of_Injective hf S = GaloisCoinsertion.u-i_inf-l (gci_map_comap hf) S
-
-      pub comap-sup-map_of_Injective {ℓ κ μ ν} :
-          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N} (hf : Injective ⟦ f ⟧)
-          (S T : Substructure L M)
-          → comap f (map f S ⊔ map f T) ≡ S ⊔ T
-      comap-sup-map_of_Injective hf S T = GaloisCoinsertion.u-sup-l (gci_map_comap hf) S T
-
-      pub comap-i_sup-map_of_Injective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N}
-          (hf : Injective ⟦ f ⟧) (S : ι → Substructure L M)
-          → comap f (⨆ λ (i : ι). map f (S i)) ≡ ⨆ S
-      comap-i_sup-map_of_Injective hf S = GaloisCoinsertion.u-i_sup-l (gci_map_comap hf) S
-
-      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N} where
-        pub map-le-map_iff_of_Injective :
-            (hf : Injective ⟦ f ⟧) {S T : Substructure L M} → map f S ≤ map f T ↔ S ≤ T
-        map-le-map_iff_of_Injective hf = GaloisCoinsertion.l-le-l_iff (gci_map_comap hf)
-
-        pub map-StrictMono_of_Injective : (hf : Injective ⟦ f ⟧) → StrictMono (map f)
-        map-StrictMono_of_Injective hf = GaloisCoinsertion.StrictMono-l (gci_map_comap hf)
-
-        -- `map f` and `comap f` form a `GaloisInsertion` when `f` is
-        -- surjective.
-        unfoldable pub gi_map_comap : (hf : Surjective ⟦ f ⟧) → GaloisInsertion (map f) (comap f)
-        unfolding ◌≤ᵖ◌
-        gi_map_comap hf = GaloisConnection.to_galois_insertion (gc-map-comap f) λ _. in_all₂ λ x h.
-            obtain (Surjective.unfold hf x)
-              λ y hy. ↔_mpr mem-map (∣ (y, simp (mem-comap, hy, ↔-true h, logic) tt) ∣₁)
-
-        pub map-comap-eq_of_Surjective :
-            (hf : Surjective ⟦ f ⟧) (S : Substructure L N) → map f (comap f S) ≡ S
-        map-comap-eq_of_Surjective hf S = GaloisInsertion.l-u-eq (gi_map_comap hf) S
-
-        pub map-Surjective_of_Surjective : (hf : Surjective ⟦ f ⟧) → Surjective (map f)
-        map-Surjective_of_Surjective hf = GaloisInsertion.l-Surjective (gi_map_comap hf)
-
-        pub comap-Injective_of_Surjective : (hf : Surjective ⟦ f ⟧) → Injective (comap f)
-        comap-Injective_of_Surjective hf = GaloisInsertion.u-Injective (gi_map_comap hf)
-
-        pub map-inf-comap_of_Surjective :
-            (hf : Surjective ⟦ f ⟧) (S T : Substructure L N) → map f (comap f S ⊓ comap f T) ≡ S ⊓ T
-        map-inf-comap_of_Surjective hf S T = GaloisInsertion.l-inf-u (gi_map_comap hf) S T
-
-      pub map-i_inf-comap_of_Surjective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N}
-          (hf : Surjective ⟦ f ⟧) (S : ι → Substructure L N)
-          → map f (⨅ λ (i : ι). comap f (S i)) ≡ ⨅ S
-      map-i_inf-comap_of_Surjective hf S = GaloisInsertion.l-i_inf-u (gi_map_comap hf) S
-
-      pub map-sup-comap_of_Surjective {ℓ κ μ ν} :
-          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N} (hf : Surjective ⟦ f ⟧)
-          (S T : Substructure L N)
-          → map f (comap f S ⊔ comap f T) ≡ S ⊔ T
-      map-sup-comap_of_Surjective hf S T = GaloisInsertion.l-sup-u (gi_map_comap hf) S T
-
-      pub map-i_sup-comap_of_Surjective {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {ι : Type ℓ₅} ⦃cι : Coded ι⦄
-          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N}
-          (hf : Surjective ⟦ f ⟧) (S : ι → Substructure L N)
-          → map f (⨆ λ (i : ι). comap f (S i)) ≡ ⨆ S
-      map-i_sup-comap_of_Surjective hf S = GaloisInsertion.l-i_sup-u (gi_map_comap hf) S
-
-      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ where
-        mod _ {ν} {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
-            ⦃strLN : Structure L N⦄ {f : M →ᴸ⟨ L ⟩ N} (hf : Surjective ⟦ f ⟧) where
-          pub comap-le-comap_iff_of_Surjective :
-              {S T : Substructure L N} → comap f S ≤ comap f T ↔ S ≤ T
-          comap-le-comap_iff_of_Surjective = GaloisInsertion.u-le-u_iff (gi_map_comap hf)
-
-          pub comap-StrictMono_of_Surjective : StrictMono (comap f)
-          comap-StrictMono_of_Surjective = GaloisInsertion.StrictMono-u (gi_map_comap hf)
-
-        mod _ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
-          pub induced_structure-fun_map-mem :
-              {S : Substructure L M} (x : ℕ) (f : (L.Functions x).carrier) (x' : Fin x → ↥ S)
-              → Structure-fun_map ⦃i = strLM⦄ f (λ i. (x' i).0) ∈ S
-          unfolding SetLike.coe ◌∈ᵖ◌
-          induced_structure-fun_map-mem {S} x f x' =
-              ClosedUnder.unfold (fun-mem S f) (λ i. (x' i).0) λ i. (x' i).1
-
-          instance abbrev pub induced_structure : {S : Substructure L M} → Structure L (↥ S)
-          induced_structure =
-              Structure.of_defaults
-                (λ x f x'. (Structure-fun_map ⦃i = strLM⦄ f λ i. (x' i).0,
-                  induced_structure-fun_map-mem x f x'))
-                λ x r x'. Structure.RelMapᵖ ⦃i = strLM⦄ r λ i. (x' i).0
-
-          -- The natural embedding of an `Substructure L` of `M` into `M`.
-          unfoldable pub subtype : (S : Substructure L M) → ↥ S ↪ᴸ⟨ L ⟩ M
-          subtype S = record {
-            to_embedding = record { to_fun = λ a. a.0; inj'' = Subtype.coe-Injective };
-            map_fun'' = in_all₃ λ _ _ _. in_refl;
-            map_rel'' =
-                in_all₃
-                  λ _ r x. enc_iff (↔_refl {a = Structure-RelMap ⦃i = strLM⦄ r ((λ a. a.0) ∘ x)});
-          }
-
-          pub subtype_apply : {S : Substructure L M} {x : ↥ S} → ⟦ subtype S ⟧ x ≡ x.0
-          unfolding DFunLike.coe subtype
-          subtype_apply = refl
-
-          pub subtype-Injective : (S : Substructure L M) → Injective ⟦ subtype S ⟧
-          unfolding DFunLike.coe subtype
-          subtype-Injective S = Subtype.coe-Injective
-
-          pub coe-subtype : (S : Substructure L M) → ⟦ subtype S ⟧ ≡ λ a. a.0
-          unfolding DFunLike.coe subtype
-          coe-subtype S = refl
-
-          -- The equivalence between the maximal substructure of a structure and the structure
-          -- itself.
-          unfoldable pub top_equiv : ↥ (⊤ {α = Substructure L M}) ≃ᴸ⟨ L ⟩ M
-          unfolding DFunLike.coe subtype
-          top_equiv = record {
-            to_equiv =
-                mathlib.Logic.Equiv.Defs.Equiv.mk ⟦ subtype ⊤ ⟧ (λ m. (m, mem-top m))
-                  (in_all λ _. in_refl) (in_all λ _. in_refl);
-            map_fun'' = in_all₃ λ _ _ _. in_refl;
-            map_rel'' = in_all₃ λ _ _ _. in_iff (λ h. h) λ h. h;
-          }
-
-          pub coe-top_equiv : ⟦ top_equiv ⟧ ≡ λ a. a.0
-          unfolding DFunLike.coe subtype top_equiv
-          coe-top_equiv = refl
-
-        mod _ {ν} {α : Type ν} ⦃cα : Coded α⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
-          pub Realize-BoundedFormula-top :
-              {n : ℕ} {φ : Language-BoundedFormula L α n} {v : α → ↥ (⊤ {α = Substructure L M})}
-              {xs : Fin n → ↥ (⊤ {α = Substructure L M})}
-              → BoundedFormula.Realize φ v xs
-                ↔ BoundedFormula.Realize φ ((λ a. a.0) ∘ v) ((λ a. a.0) ∘ xs)
-          unfolding DFunLike.coe subtype top_equiv
-          Realize-BoundedFormula-top =
-              simp (← StrongHomClass.Realize-BoundedFormula {N = M} (top_equiv ⦃strLM = strLM⦄))
-                Iff.rfl
-
-          pub Realize-formula_top :
-              {φ : Language-Formula L α} {v : α → ↥ (⊤ {α = Substructure L M})}
-              → Formula.Realize φ v ↔ Formula.Realize φ ((λ a. a.0) ∘ v)
-          unfolding DFunLike.coe subtype top_equiv
-          Realize-formula_top =
-              simp (← StrongHomClass.Realize-formula {N = M} (top_equiv ⦃strLM = strLM⦄)) Iff.rfl
-
-        -- A dependent version of `closure_induction`.
-        pub closure_induction' :
-            {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ (s : Set M)
-            {p : (x : M) → x ∈ (closure L).to_fun s → Ω}
-            (Hs : (x : M) (h : x ∈ s)
-              → El (p x unfold ◌∈ᵖ◌ ◌≤ᵖ◌ in Set.Subset.unfold subset-closure x h))
-            (Hfun : (n : ℕ) (f : (L.Functions n).carrier)
-              → ClosedUnder ⦃strLM = strLM⦄ f
-                  (set_of λ (x : M). ∃ᵖ λ (hx : x ∈ (closure L).to_fun s). p x hx))
-            {x : M} (hx : x ∈ (closure L).to_fun s)
-            → El (p x hx)
-        closure_induction' s {p} Hs Hfun {x} hx =
-            Exists.elim {p = p x} (dec (closure_induction hx (λ y hy. in_ex _ (Hs y hy)) Hfun))
-              λ a h. h
-
-    from Substructure use
-        small_bot as Substructure-small_bot,
-        is_empty_subtype_mem_bot as Substructure-is_empty_subtype_mem_bot,
-        induced_structure as Substructure-induced_structure
-
-    pub mod LHom where
-      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {M : Type ℓ₃} ⦃cM : Coded M⦄ {L : Language {ℓ₁, ℓ₂}}
-          ⦃strLM : Structure L M⦄ {L' : Language {ℓ₄, ℓ₅}} ⦃strL'M : Structure L' M⦄
-          (φ : Language-LHom L L') ⦃eoφM : IsExpansionOn φ M⦄ where
-        -- Reduces the language of a substructure along a language hom.
-        unfoldable pub substructure_reduct : Substructure L' M ↪o Substructure L M
-        unfolding SetLike.coe
-        substructure_reduct = record {
-          to_embedding = record {
-            to_fun = λ S. record {
-              carrier = ⟦ S ⟧;
-              fun_mem' = in_all₂ λ n f. ClosedUnder.fold λ x hx.
-                  simp (map-on_function _ ⦃strLM = strLM⦄) at
-                    (ClosedUnder.unfold (Substructure.fun-mem S (LHom-on_function φ f)) x hx);
-            };
-            inj'' = Injective.fold λ S T h. SetLike.coe-Set-eq.0 (ap (λ r. r.carrier) h);
-          };
-          map_rel_iff'' = unfold DFunLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌ in λ _ _. Iff.rfl;
-        }
-
-        pub mem-substructure_reduct :
-            {x : M} {S : Substructure L' M} → x ∈ ⟦ substructure_reduct ⟧ S ↔ x ∈ S
-        unfolding DFunLike.coe substructure_reduct SetLike.coe ◌∈ᵖ◌
-        mem-substructure_reduct = Iff.rfl
-
-        pub coe-substructure_reduct :
-            {S : Substructure L' M} → ⟦ ⟦ substructure_reduct ⟧ S ⟧ ≡ ⟦ S ⟧
-        unfolding DFunLike.coe substructure_reduct SetLike.coe
-        coe-substructure_reduct = refl
-
-    pub mod Substructure where
-      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} where
-        pub with_constants-fun-mem :
-            ⦃strLM : Structure L M⦄ (S : Substructure L M) {A : Set M} (h : A ⊆ ⟦ S ⟧) (n : ℕ)
-            (f : ((FirstOrder.Language.with_constants L (↥ A)).Functions n).carrier)
-            → ClosedUnder ⦃strLM = with_constants_structure L (↥ A)⦄ f ⟦ S ⟧
-        unfolding ClosedUnderᵖ Functions-cast_constants_on_func SetLike.coe Sum.elim ◌≤ᵖ◌
-        with_constants-fun-mem ⦃strLM = sLM⦄ S h n (Sum.inl f) = fun-mem ⦃cM = cM⦄ S f
-        with_constants-fun-mem ⦃strLM = sLM⦄ S h zero (Sum.inr f) =
-            unfold ConstantsOnFunc constants_on in
-            in_all λ x. in_all λ _. Set.Subset.unfold ⦃cα = cM⦄ h f.0 f.1
-        with_constants-fun-mem ⦃strLM = sLM⦄ S h (suc n) (Sum.inr f) =
-            unfold ConstantsOnFunc constants_on in elim f [ ]
-
-        mod _ ⦃strLM : Structure L M⦄ where
-          -- Turns any substructure containing a constant set `A` into a
-          -- `FirstOrder.Language.with_constants L (↥ A)`-substructure.
-          unfoldable pub with_constants : (S : Substructure L M) {A : Set M} (h : A ⊆ ⟦ S ⟧)
-              → Substructure
-                  (FirstOrder.Language.with_constants L (↥ A))
-                  M
-                  ⦃strLM = with_constants_structure L (↥ A)⦄
-          with_constants S {A} h = record {
-            carrier = ⟦ S ⟧;
-            fun_mem' =
-                enc
-                  ⦃d = Π_encodes
-                    ⦃a = λ n.
-                      Π_encodes
-                        ⦃c = ((FirstOrder.Language.with_constants L (↥ A)).Functions n).coded⦄⦄⦄
-                  (with_constants-fun-mem S h);
-          }
-
-          pub mem-with_constants : {S : Substructure L M} {A : Set M} (h : A ⊆ ⟦ S ⟧) {x : M}
-              → x ∈ with_constants S h ↔ x ∈ S
-          unfolding with_constants SetLike.coe ◌∈ᵖ◌
-          mem-with_constants h = Iff.rfl
-
-          pub coe-with_constants :
-              {S : Substructure L M} {A : Set M} (h : A ⊆ ⟦ S ⟧) → ⟦ with_constants S h ⟧ ≡ ⟦ S ⟧
-          unfolding with_constants SetLike.coe
-          coe-with_constants h = refl
-
-          pub reduct-with_constants : {S : Substructure L M} {A : Set M} (h : A ⊆ ⟦ S ⟧)
-              → let instance iA = with_constants_structure L {M = M} (↥ A) in
-                ⟦ LHom.substructure_reduct {M = M} (lhom_with_constants L (↥ A)) ⟧
-                  (with_constants S h)
-                ≡ S
-          reduct-with_constants {A} h = ext λ x.
-              Iff.trans (LHom.mem-substructure_reduct ⦃strL'M = _⦄ (lhom_with_constants L (↥ A)))
-                (mem-with_constants h)
-
-          pub subset-closure-with_constants : {A s : Set M}
-              → let instance iA = with_constants_structure L {M = M} (↥ A) in
-                A ⊆ ⟦ (closure (FirstOrder.Language.with_constants L (↥ A))).to_fun s ⟧
-          unfolding ConstantsOnFunc constant_map constants_on Sum.elim ◌≤ᵖ◌
-          subset-closure-with_constants {A} =
-              let instance iA = with_constants_structure L {M = M} (↥ A) in
-              Set.Subset.fold λ a ha. SetLike.mem-coe.1 (Constants-mem (Sum.inr (a, ha)))
-
-      pub closure-with_constants-eq {ℓ κ μ} :
-          {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ {A s : Set M}
-          → let instance iA = with_constants_structure L {M = M} (↥ A) in
-            (closure (FirstOrder.Language.with_constants L (↥ A))).to_fun s
-            ≡ with_constants
-                ((closure L).to_fun (A ∪ s))
-                (le_trans Set.subset-union_left subset-closure)
-      unfolding DFunLike.coe LHom.substructure_reduct with_constants SetLike.coe
-      closure-with_constants-eq {L} {A} =
-          closure-eq_of_le ⦃strLM = _⦄ (le_trans Set.subset-union_right subset-closure) (
-            (OrderEmbedding.le_iff_le
-                (LHom.substructure_reduct ⦃strL'M = _⦄ (lhom_with_constants L (↥ A)))).0
-              (simp
-                (reduct-with_constants (le_trans (Set.subset-union_left {s = A}) subset-closure),
-                  closure-le, Set.union-subset_iff, subset-closure, logic)
-                subset-closure-with_constants))
-
-    pub mod Hom where
-      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ where
-        mod _ (f : M →ᴸ⟨ L ⟩ N) (p : Substructure L M) where
-          -- The restriction of a first-order hom to a substructure `s ⊆ M` gives a hom `s → N`.
-          unfoldable pub dom_restrict : ↥ p →ᴸ⟨ L ⟩ N
-          dom_restrict = comp f (Embedding.to_hom (Substructure.subtype p))
-
-          pub dom_restrict-to_fun : (a : ↥ p) → ⟦ dom_restrict ⟧ a ≡ ⟦ f ⟧ a.0
-          unfolding DFunLike.coe dom_restrict Substructure.subtype Embedding.to_hom comp
-              HomClass.to_hom
-          dom_restrict-to_fun a = refl
-
-        mod _ (p : Substructure L N) (f : M →ᴸ⟨ L ⟩ N) (h : (c : M) → ⟦ f ⟧ c ∈ p) where
-          pub cod_restrict-map-fun' : (n : ℕ) (f' : (L.Functions n).carrier) (x : Fin n → M)
-              → ⟮ ⟦ f ⟧ (Structure-fun_map ⦃i = strLM⦄ f' x) ∶ (◌∈ᵖ p) ， h
-                  (Structure-fun_map ⦃i = strLM⦄ f' x) ⟯
-                ≐ Structure-fun_map {L = L} f' ((λ c. (⟦ f ⟧ c, h c)) ∘ x)
-          cod_restrict-map-fun' _ f' x =
-              let e = map-fun f f' x in
-              in_eq λ i. (e i, rw (back e i) (h (Structure-fun_map {L = L} f' x)))
-
-          -- A first-order hom `f : M → N` whose values lie in a substructure `p ⊆ N` can be
-          -- restricted to a hom `M → p`.
-          unfoldable pub cod_restrict : M →ᴸ⟨ L ⟩ ↥ p
-          cod_restrict = record {
-            to_fun = λ c. (⟦ f ⟧ c, h c);
-            map_fun'' =
-                enc ⦃d = Π_encodes ⦃a = λ n. Π_encodes ⦃c = (L.Functions n).coded⦄⦄⦄
-                  cod_restrict-map-fun';
-            map_rel'' = in_all₃ λ _ R x. in_all (map-rel f R x);
-          }
-
-          pub cod_restrict-to_fun-coe : (c : M) → (⟦ cod_restrict ⟧ c).0 ≡ ⟦ f ⟧ c
-          unfolding DFunLike.coe cod_restrict
-          cod_restrict-to_fun-coe c = refl
-
-      pub comp-cod_restrict {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄
-          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄
-          ⦃strLP : Structure L P⦄ (f : M →ᴸ⟨ L ⟩ N) (g : N →ᴸ⟨ L ⟩ P) (p : Substructure L P)
-          (h : (b : N) → ⟦ g ⟧ b ∈ p)
-          → comp (cod_restrict p g h) f
-            ≡ cod_restrict p (comp g f) unfold DFunLike.coe comp in λ x. h (⟦ f ⟧ x)
-      unfolding DFunLike.coe cod_restrict comp
-      comp-cod_restrict f g p h = refl
-
-      pub subtype-comp-cod_restrict {ℓ κ μ ν} :
-          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M →ᴸ⟨ L ⟩ N) (p : Substructure L N)
-          (h : (b : M) → ⟦ f ⟧ b ∈ p)
-          → comp (Embedding.to_hom (Substructure.subtype p)) (cod_restrict p f h) ≡ f
-      unfolding DFunLike.coe cod_restrict Substructure.subtype Embedding.to_hom comp HomClass.to_hom
-      subtype-comp-cod_restrict f p h = refl
-
-      pub dom_restrict-comp-cod_restrict {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄
-          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄
-          ⦃strLP : Structure L P⦄ (g : N →ᴸ⟨ L ⟩ P) (f : M →ᴸ⟨ L ⟩ N) (p : Substructure L N)
-          (h : (b : M) → ⟦ f ⟧ b ∈ p)
-          → comp (dom_restrict g p) (cod_restrict p f h) ≡ comp g f
-      unfolding DFunLike.coe cod_restrict dom_restrict Substructure.subtype Embedding.to_hom comp
-          HomClass.to_hom
-      dom_restrict-comp-cod_restrict g f p h = refl
-
-      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ where
-        -- The range of a first-order hom `f : M →ᴸ⟨ L ⟩ N` is a substructure of `N`.
-        unfoldable pub range : (f : M →ᴸ⟨ L ⟩ N) → Substructure L N
-        unfolding Substructure.map SetLike.coe
-        range f =
-            Substructure.copy (Substructure.map f ⊤) (Set.range ⟦ f ⟧) (in_eq (sym Set.image-univ))
-
-        pub range-coe : (f : M →ᴸ⟨ L ⟩ N) → ⟦ range f ⟧ ≡ Set.range ⟦ f ⟧
-        unfolding range Substructure.copy SetLike.coe
-        range-coe f = refl
-
-        pub mem-range : {f : M →ᴸ⟨ L ⟩ N} {x : N} → x ∈ range f ↔ ∃ λ (y : M). ⟦ f ⟧ y ≡ x
-        unfolding range Substructure.copy Set.Unwrapᵖ Set.range SetLike.coe ◌∈ᵖ◌
-        mem-range = (dec, enc)
-
-        pub range-eq-map : (f : M →ᴸ⟨ L ⟩ N) → range f ≡ Substructure.map f ⊤
-        range-eq-map f = Substructure.ext λ x. Iff.trans mem-range (
-            Iff.symm (
-              Iff.trans Substructure.mem-map (λ h. ∥∥₁_map h λ (y, (_, e)). (y, e),
-                λ h. ∥∥₁_map h λ (y, e). (y, (Substructure.mem-top y, e)))))
-
-        pub mem-range_self : (f : M →ᴸ⟨ L ⟩ N) (x : M) → ⟦ f ⟧ x ∈ range f
-        unfolding range Substructure.copy Set.Unwrapᵖ Set.range SetLike.coe ◌∈ᵖ◌
-        mem-range_self f x = in_ex x in_refl
-
-      pub range-id {ℓ κ μ} :
-          {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄
-          → range (id L M) ≡ ⊤
-      unfolding DFunLike.coe range Substructure.copy id SetLike.coe
-      range-id {M} {L} =
-          Injective.unfold (SetLike.coe-Injective {B = M}) _ _
-            (Set.range-id ∙ sym (Substructure.coe-top {L = L}))
-
-      mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {P : Type ℓ₅}
-          ⦃cP : Coded P⦄ {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄
-          ⦃strLP : Structure L P⦄ (f : M →ᴸ⟨ L ⟩ N) (g : N →ᴸ⟨ L ⟩ P) where
-        pub range-comp : range (comp g f) ≡ Substructure.map g (range f)
-        unfolding DFunLike.coe range Substructure.copy comp SetLike.coe
-        range-comp = Injective.unfold SetLike.coe-Injective _ _ (Set.range-comp ⟦ g ⟧ ⟦ f ⟧)
-
-        pub range-comp-le-range : range (comp g f) ≤ range g
-        unfolding DFunLike.coe range Substructure.copy comp Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-        range-comp-le-range = Set.range-comp-subset-range ⟦ f ⟧ ⟦ g ⟧
-
-      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ where
-        pub range-eq-top : {f : M →ᴸ⟨ L ⟩ N} → range f ≡ ⊤ ↔ Surjective ⟦ f ⟧
-        unfolding range Substructure.copy
-        range-eq-top =
-            Iff.trans (SetLike.ext'_iff {B = N}) (rw Substructure.coe-top Set.range-eq-univ)
-
-        pub range-le_iff_comap :
-            {f : M →ᴸ⟨ L ⟩ N} {p : Substructure L N} → range f ≤ p ↔ Substructure.comap f p ≡ ⊤
-        range-le_iff_comap {f} =
-            rw (range-eq-map f) (Iff.trans Substructure.map-le_iff_le-comap (Iff.symm eq-top_iff))
-
-        pub map-le-range : {f : M →ᴸ⟨ L ⟩ N} {p : Substructure L M} → Substructure.map f p ≤ range f
-        unfolding range Substructure.copy Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-        map-le-range {f} {p} = Set.image-subset-range ⟦ f ⟧ ⟦ p ⟧
-
-        -- The substructure of elements `x : M` such that `f x ≡ g x`
-        unfoldable pub eq_locus : (f g : M →ᴸ⟨ L ⟩ N) → Substructure L M
-        eq_locus f g = record {
-          carrier = set_of λ x. ⟦ f ⟧ x ≡ᵖ ⟦ g ⟧ x;
-          fun_mem' =
-              unfold Set ◌∈ᵖ◌ in
-              in_all₂ λ _ _. ClosedUnder.fold λ x hx.
-                let h : ⟦ f ⟧ ∘ x ≡ ⟦ g ⟧ ∘ x = fun_ext λ x. dec (hx x) in
-                in_eq (simp (map-fun, h));
-        }
-
-        pub mem-eq_locus : {f g : M →ᴸ⟨ L ⟩ N} {x : M} → x ∈ eq_locus f g ↔ ⟦ f ⟧ x ≡ ⟦ g ⟧ x
-        unfolding eq_locus Set SetLike.coe ◌∈ᵖ◌
-        mem-eq_locus = (out_eq, in_eq)
-
-        -- If two `FirstOrder.Language.Hom L`s are equal on a set, then they are equal on its
-        -- substructure closure.
-        pub EqOn-closure : {f g : M →ᴸ⟨ L ⟩ N} {s : Set M} (h : EqOn ⟦ f ⟧ ⟦ g ⟧ s)
-            → EqOn ⟦ f ⟧ ⟦ g ⟧ ⟦ (Substructure.closure L).to_fun s ⟧
-        unfolding EqOnᵖ eq_locus Set Set.Subsetᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-        EqOn-closure {f} {g} h = (Substructure.closure-le {S = eq_locus f g}).1 h
-
-        pub eq_of_EqOn-top :
-            {f g : M →ᴸ⟨ L ⟩ N} (h : EqOn ⟦ f ⟧ ⟦ g ⟧ ⟦ ⊤ {α = Substructure L M} ⟧) → f ≡ g
-        unfolding Set.Unwrapᵖ Set.univ ⊤ᵖ ◌∈ᵖ◌
-        eq_of_EqOn-top h = ext λ x. EqOn.unfold h x (rw Substructure.coe-top (dec in_true))
-
-        pub eq_of_EqOn_dense :
-            {s : Set M} (hs : (Substructure.closure L).to_fun s ≡ ⊤) {f g : M →ᴸ⟨ L ⟩ N}
-            (h : EqOn ⟦ f ⟧ ⟦ g ⟧ s)
-            → f ≡ g
-        eq_of_EqOn_dense hs h = eq_of_EqOn-top (rw hs at (EqOn-closure h))
-
-    pub mod Embedding where
-      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ where
-        -- The restriction of a first-order embedding to a substructure `s ⊆ M` gives an embedding
-        -- `s → N`.
-        unfoldable pub dom_restrict : (f : M ↪ᴸ⟨ L ⟩ N) (p : Substructure L M) → ↥ p ↪ᴸ⟨ L ⟩ N
-        dom_restrict f p = comp f (Substructure.subtype p)
-
-        pub dom_restrict_apply :
-            (f : M ↪ᴸ⟨ L ⟩ N) (p : Substructure L M) (x : ↥ p) → ⟦ dom_restrict f p ⟧ x ≡ ⟦ f ⟧ x.0
-        unfolding DFunLike.coe dom_restrict Substructure.subtype comp
-        dom_restrict_apply f p x = refl
-
-        -- A first-order embedding `f : M → N` whose values lie in a substructure `p ⊆ N` can be
-        -- restricted to an embedding `M → p`.
-        unfoldable pub cod_restrict :
-            (p : Substructure L N) (f : M ↪ᴸ⟨ L ⟩ N) (h : (c : M) → ⟦ f ⟧ c ∈ p) → M ↪ᴸ⟨ L ⟩ ↥ p
-        cod_restrict p f h = record {
-          to_embedding = record {
-            to_fun = ⟦ Hom.cod_restrict p (to_hom f) (λ c. rw coe-to_hom (h c)) ⟧;
-            inj'' =
-                unfold DFunLike.coe Hom.cod_restrict to_hom HomClass.to_hom in
-                Injective.fold
-                  λ x x' ab. Injective.unfold (injective f) x x' (Subtype.mk-eq-mk.0 ab);
-          };
-          map_fun'' =
-              unfold DFunLike.coe Hom.cod_restrict to_hom HomClass.to_hom in
-              in_all₃ λ _ F x. in_eq (Hom.map-fun' (Hom.cod_restrict p (to_hom f) h) F x);
-          map_rel'' =
-              unfold DFunLike.coe Hom.cod_restrict to_hom Hom.comp HomClass.to_hom in
-              in_all₃ λ _ r x. enc_iff (
-                Iff.trans
-                  (Iff.symm
-                    (map-rel (Substructure.subtype p) r (⟦ Hom.cod_restrict p (to_hom f) h ⟧ ∘ x)))
-                  (subst⁻¹
-                    (λ x'.
-                      Structure-RelMap ⦃i = strLN⦄ r (⟦ x' ⟧ ∘ x)
-                      ↔ Structure-RelMap ⦃i = strLM⦄ r x)
-                    (Hom.subtype-comp-cod_restrict (to_hom f) p h) (map-rel f r x)));
-        }
-
-        pub cod_restrict_apply :
-            (p : Substructure L N) (f : M ↪ᴸ⟨ L ⟩ N) {h : (c : M) → ⟦ f ⟧ c ∈ p} (x : M)
-            → (⟦ cod_restrict p f h ⟧ x).0 ≡ ⟦ f ⟧ x
-        unfolding DFunLike.coe cod_restrict Hom.cod_restrict to_hom HomClass.to_hom
-        cod_restrict_apply p f x = refl
-
-        pub cod_restrict_apply' :
-            (p : Substructure L N) (f : M ↪ᴸ⟨ L ⟩ N) {h : (c : M) → ⟦ f ⟧ c ∈ p} (x : M)
-            → ⟦ cod_restrict p f h ⟧ x ≡ (⟦ f ⟧ x, h x)
-        unfolding DFunLike.coe cod_restrict Hom.cod_restrict to_hom HomClass.to_hom
-        cod_restrict_apply' p f x = refl
-
-      pub comp-cod_restrict {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-          {M : Type ℓ₃} ⦃cM : Coded M⦄ {N : Type ℓ₄} ⦃cN : Coded N⦄ {P : Type ℓ₅} ⦃cP : Coded P⦄
-          {L : Language {ℓ₁, ℓ₂}} ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄
-          ⦃strLP : Structure L P⦄ (f : M ↪ᴸ⟨ L ⟩ N) (g : N ↪ᴸ⟨ L ⟩ P) (p : Substructure L P)
-          (h : (b : N) → ⟦ g ⟧ b ∈ p)
-          → comp (cod_restrict p g h) f
-            ≡ cod_restrict p (comp g f) unfold DFunLike.coe comp in λ x. h (⟦ f ⟧ x)
-      unfolding DFunLike.coe cod_restrict Hom.cod_restrict comp to_hom HomClass.to_hom
-      comp-cod_restrict f g p h = refl
-
-      pub subtype-comp-cod_restrict {ℓ κ μ ν} :
-          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N) (p : Substructure L N)
-          (h : (b : M) → ⟦ f ⟧ b ∈ p)
-          → comp (Substructure.subtype p) (cod_restrict p f h) ≡ f
-      unfolding DFunLike.coe cod_restrict Hom.cod_restrict Substructure.subtype comp to_hom
-          HomClass.to_hom
-      subtype-comp-cod_restrict f p h = refl
-
-      -- The equivalence between a substructure `s` and its image
-      -- `Substructure.map (to_hom f) s`, where `f` is
-      -- an embedding.
-      unfoldable pub Substructure-Equiv-map {ℓ κ μ ν} :
-          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N) (s : Substructure L M)
-          → ↥ s ≃ᴸ⟨ L ⟩ ↥ (Substructure.map (to_hom f) s)
-      unfolding Substructure.map Set Set.image SetLike.coe ◌∈ᵖ◌
-      Substructure-Equiv-map {M} ⦃strLM⦄ ⦃strLN⦄ f s =
-          let c =
-            cod_restrict ⦃strLM = _⦄ (Substructure.map (to_hom f) s) (dom_restrict f s)
-              λ x. in_ex x.0 (in_and x.1 (in_eq (th x.0 ∙ sym (dom_restrict_apply f s x)))) in
-          record {
-            to_equiv =
-                Root.Equiv.mk ⟦ c ⟧ (λ n. (Classical.choose n.1, (Classical.choose_spec n.1) ⬝₀))
-                  (in_all λ x. in_eq (Subtype.ext (
-                      Injective.unfold (injective f) _ _ (
-                        sym (th _)
-                        ∙ out_eq ((Classical.choose_spec (⟦ c ⟧ x).1) ⬝₁)
-                        ∙ cod_restrict_apply ⦃strLM = _⦄ _ _ x
-                        ∙ dom_restrict_apply f s x))))
-                  (in_all λ n. in_eq (Subtype.ext (
-                      cod_restrict_apply ⦃strLM = _⦄ _ _ _
-                      ∙ dom_restrict_apply f s _
-                      ∙ sym (th _)
-                      ∙ out_eq ((Classical.choose_spec n.1) ⬝₁))));
-            map_fun'' = in_all₃ λ n g x. in_eq (
-                map-fun ⦃strLM = Substructure.induced_structure⦄
-                  ⦃strLN = Substructure.induced_structure⦄ c g x);
-            map_rel'' = in_all₃ λ n r x.
-                in_iff
-                  (map-rel ⦃strLM = Substructure.induced_structure⦄
-                    ⦃strLN = Substructure.induced_structure⦄ c r x).0
-                  (map-rel ⦃strLM = Substructure.induced_structure⦄
-                    ⦃strLN = Substructure.induced_structure⦄ c r x).1;
-          }
-        where
-          th : (y : M) → ⟦ to_hom f ⟧ y ≡ ⟦ f ⟧ y
-          th y = fun_ext⁻ coe-to_hom y
-
-      -- The equivalence between the domain and the range of an embedding `f`.
-      unfoldable pub equiv_range {ℓ κ μ ν} :
-          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N)
-          → M ≃ᴸ⟨ L ⟩ ↥ (Hom.range (to_hom f))
-      unfolding Classical.choose DFunLike.coe cod_restrict Hom.cod_restrict Hom.range
-          Substructure.copy to_hom HomClass.to_hom Set Set.range SetLike.coe ◌∈ᵖ◌
-      equiv_range f =
-          let c = cod_restrict (Hom.range (to_hom f)) f (Hom.mem-range_self (to_hom f)) in
-          record {
-            to_equiv =
-                Root.Equiv.mk ⟦ c ⟧ (λ n. Classical.choose n.1)
-                  (in_all λ m. in_eq (
-                    Injective.unfold (injective f) _ _
-                      (out_eq (Classical.choose_spec (⟦ c ⟧ m).1))))
-                  (in_all λ n. in_eq (Subtype.ext (out_eq (Classical.choose_spec n.1))));
-            map_fun'' = c.map_fun'';
-            map_rel'' = c.map_rel'';
-          }
-
-      mod _ {ℓ κ μ ν} {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M ↪ᴸ⟨ L ⟩ N) where
-        pub Substructure-Equiv-map_apply :
-            (p : Substructure L M) (x : ↥ p) → (⟦ Substructure-Equiv-map f p ⟧ x).0 ≡ ⟦ f ⟧ x.0
-        unfolding DFunLike.coe Substructure-Equiv-map cod_restrict dom_restrict Hom.cod_restrict
-            Substructure.subtype comp to_hom HomClass.to_hom
-        Substructure-Equiv-map_apply p x = refl
-
-        pub subtype-Substructure-Equiv-map : (s : Substructure L M)
-            → comp
-                (Substructure.subtype (Substructure.map (to_hom f) s))
-                (Equiv.to_embedding (Substructure-Equiv-map f s))
-              ≡ comp f (Substructure.subtype s)
-        unfolding DFunLike.coe Substructure-Equiv-map cod_restrict dom_restrict Hom.cod_restrict
-            Substructure.subtype comp to_hom Equiv.to_embedding HomClass.to_hom
-            StrongHomClass.to_embedding
-        subtype-Substructure-Equiv-map s = refl
-
-        pub equiv_range-to_equiv_apply : (a : M)
-            → ⟦ (equiv_range f).to_equiv ⟧ a
-              ≡ ⟦ cod_restrict
-                    (Hom.range (to_hom f))
-                    f
-                    (unfold DFunLike.coe to_hom HomClass.to_hom in Hom.mem-range_self (to_hom f)) ⟧
-                  a
-        unfolding DFunLike.coe equiv_range to_hom HomClass.to_hom
-        equiv_range-to_equiv_apply a = refl
-
-        pub equiv_range_apply : (x : M) → (⟦ equiv_range f ⟧ x).0 ≡ ⟦ f ⟧ x
-        unfolding DFunLike.coe cod_restrict equiv_range Hom.cod_restrict to_hom HomClass.to_hom
-        equiv_range_apply x = refl
-
-        pub subtype-equiv_range :
-            comp (Substructure.subtype (Hom.range (to_hom f))) (Equiv.to_embedding (equiv_range f))
-            ≡ f
-        unfolding DFunLike.coe cod_restrict equiv_range Hom.cod_restrict Substructure.subtype comp
-            to_hom Equiv.to_embedding HomClass.to_hom StrongHomClass.to_embedding
-        subtype-equiv_range = refl
-
-    pub mod Equiv where
-      pub to_hom-range {ℓ κ μ ν} :
-          {M : Type μ} ⦃cM : Coded M⦄ {N : Type ν} ⦃cN : Coded N⦄ {L : Language {ℓ, κ}}
-          ⦃strLM : Structure L M⦄ ⦃strLN : Structure L N⦄ (f : M ≃ᴸ⟨ L ⟩ N)
-          → Hom.range (to_hom f) ≡ ⊤
-      unfolding DFunLike.coe to_hom HomClass.to_hom
-      to_hom-range f = Substructure.ext λ n. (λ _. Substructure.mem-top n,
-          λ _. Hom.mem-range.1 (∣ (⟦ symm f ⟧ n, apply_symm_apply f n) ∣₁))
-
-    pub mod Substructure where
-      mod _ {ℓ κ μ} {M : Type μ} ⦃cM : Coded M⦄ {L : Language {ℓ, κ}} ⦃strLM : Structure L M⦄ where
-        pub inclusion-subtype-mem :
-            {S T : Substructure L M} (h : S ≤ T) (x : ↥ S) → ⟦ subtype S ⟧ x ∈ T
-        unfolding DFunLike.coe subtype ◌≤ᵖ◌
-        inclusion-subtype-mem {S} h x = h ⬝ ⟦ subtype S ⟧ x ⬝ x.1
-
-        -- The embedding associated to an inclusion of substructures.
-        unfoldable pub inclusion : {S T : Substructure L M} (h : S ≤ T) → ↥ S ↪ᴸ⟨ L ⟩ ↥ T
-        inclusion {S} {T} h = Embedding.cod_restrict T (subtype S) (inclusion-subtype-mem h)
-
-        pub inclusion_self :
-            (S : Substructure L M) → inclusion (le_refl S) ≡ Language-Embedding-refl L (↥ S)
-        unfolding DFunLike.coe Embedding.cod_restrict Hom.cod_restrict inclusion subtype
-            Language-Embedding-refl Embedding.to_hom HomClass.to_hom
-        inclusion_self S = refl
-
-        pub coe-inclusion : {S T : Substructure L M} (h : S ≤ T)
-            → ⟦ inclusion h ⟧ ≡ λ a.
-                ((Set.inclusion {s = ⟦ S ⟧} {t = ⟦ T ⟧}
-                    (unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in h)
-                    (a.0, unfold ◌∈ᵖ◌ in a.1)).0,
-                  unfold Set.Subsetᵖ ◌∈ᵖ◌ ◌≤ᵖ◌ in (Set.inclusion h (a.0, a.1)).1)
-        unfolding DFunLike.coe Embedding.cod_restrict Hom.cod_restrict inclusion subtype
-            Embedding.to_hom HomClass.to_hom
-        coe-inclusion h = refl
-
-        pub range-subtype : (S : Substructure L M) → Hom.range (Embedding.to_hom (subtype S)) ≡ S
-        unfolding DFunLike.coe subtype Embedding.to_hom HomClass.to_hom
-        range-subtype S = ext λ x.
-            simp Hom.mem-range
-              (λ a. obtain a λ (_, hy) h. subst (◌∈ S) h (dec hy), λ h. ∣ ((x, h), refl) ∣₁)
-
-        pub subtype-comp-inclusion : {S T : Substructure L M} (h : S ≤ T)
-            → Embedding.comp (subtype T) (inclusion h) ≡ subtype S
-        unfolding DFunLike.coe Embedding.cod_restrict Hom.cod_restrict inclusion subtype
-            Embedding.comp Embedding.to_hom HomClass.to_hom
-        subtype-comp-inclusion h = refl
-
-  from Language.Substructure use
-      small_bot as Language-Substructure-small_bot,
-      is_empty_subtype_mem_bot as Language-Substructure-is_empty_subtype_mem_bot,
-      induced_structure as Language-Substructure-induced_structure
-
-pub from FirstOrder.Language.Substructure use
-    small_bot as FirstOrder-Language-Substructure-small_bot,
-    is_empty_subtype_mem_bot as FirstOrder-Language-Substructure-is_empty_subtype_mem_bot,
-    induced_structure as FirstOrder-Language-Substructure-induced_structure
-
--- ── rulesets
-pub ruleset simps = (FirstOrder.Language.Hom.subtype-comp-cod_restrict,
-    FirstOrder.Language.Embedding.comp-cod_restrict, FirstOrder.Language.ClosedUnder.univ,
-    FirstOrder.Language.Substructure.coe-s_inf, FirstOrder.Language.Substructure.mem-map,
-    FirstOrder.Language.Substructure.mem-comap, FirstOrder.Language.Substructure.mem-top,
-    FirstOrder.Language.Substructure.mem-inf, FirstOrder.Language.Substructure.subset-closure,
-    FirstOrder.Language.Substructure.mem-with_constants,
-    FirstOrder.Language.Embedding.subtype-equiv_range, FirstOrder.Language.Substructure.coe-inf,
-    FirstOrder.Language.Substructure.coe-subtype, FirstOrder.Language.Substructure.mem-carrier,
-    FirstOrder.Language.LHom.mem-substructure_reduct, FirstOrder.Language.Substructure.coe-top,
-    FirstOrder.Language.Substructure.closure-empty,
-    FirstOrder.Language.Substructure.reduct-with_constants, FirstOrder.Language.Substructure.closed,
-    FirstOrder.Language.Substructure.closure-le, FirstOrder.Language.Hom.dom_restrict-to_fun,
-    FirstOrder.Language.Substructure.closure-eq_of_IsRelational,
-    FirstOrder.Language.Embedding.cod_restrict_apply,
-    FirstOrder.Language.Embedding.subtype-comp-cod_restrict,
-    FirstOrder.Language.Substructure.Realize-BoundedFormula-top,
-    FirstOrder.Language.Embedding.equiv_range_apply, FirstOrder.Language.Substructure.closure-eq,
-    FirstOrder.Language.Hom.mem-range, FirstOrder.Language.Substructure.coe-i_inf,
-    FirstOrder.Language.Substructure.mem-closure_iff_of_IsRelational,
-    FirstOrder.Language.Substructure.Realize-formula_top, FirstOrder.Language.Substructure.coe-map,
-    FirstOrder.Language.Substructure.coe-copy, FirstOrder.Language.Substructure.coe-inclusion,
-    FirstOrder.Language.Substructure.map-comap-map, FirstOrder.Language.Substructure.inclusion_self,
-    FirstOrder.Language.Substructure.closure-univ,
-    FirstOrder.Language.Embedding.cod_restrict_apply', FirstOrder.Language.Substructure.comap-id,
-    FirstOrder.Language.Embedding.Substructure-Equiv-map_apply,
-    FirstOrder.Language.Substructure.coe-comap,
-    FirstOrder.Language.Substructure.subtype-comp-inclusion,
-    FirstOrder.Language.Substructure.closure-image,
-    FirstOrder.Language.Substructure.comap-map-comap, FirstOrder.Language.Hom.comp-cod_restrict,
-    FirstOrder.Language.Embedding.subtype-Substructure-Equiv-map,
-    FirstOrder.Language.Hom.mem-eq_locus, FirstOrder.Language.Substructure.subtype_apply,
-    FirstOrder.Language.Substructure.map-id, FirstOrder.Language.Substructure.coe-top_equiv,
-    FirstOrder.Language.Embedding.equiv_range-to_equiv_apply, FirstOrder.Language.Hom.range-id,
-    FirstOrder.Language.Substructure.map-bot, FirstOrder.Language.LHom.coe-substructure_reduct,
-    FirstOrder.Language.Embedding.dom_restrict_apply,
-    FirstOrder.Language.Substructure.coe-with_constants,
-    FirstOrder.Language.Hom.dom_restrict-comp-cod_restrict,
-    FirstOrder.Language.Substructure.comap-top, FirstOrder.Language.Hom.cod_restrict-to_fun-coe)
-
-pub ruleset gcongr = (FirstOrder.Language.Substructure.closure_mono)
-
-pub ruleset grw_rules = (FirstOrder.Language.Substructure.closure_mono)

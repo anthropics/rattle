@@ -1,496 +1,496 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        count: *count,
+                        element: element.copy(),
+                    fields: Fields::Listed(fields.clone()),
+                    fields: Fields::Repeated(Copies {
+                    index: 0,
+                    index: 0,
+                    offset,
+                    offset,
+                    shape: aggregate_shape(*ty, layouts)?,
+                    shape: aggregate_shape(*ty, layouts)?,
+                    variant: *variant,
+                    variant: 0,
+                    }),
+                  (constant_of constant.now)
+                  (on_top it [])
+                  (shapes_of layouts.now)
+                  (shapes_of layouts.now)
+                  (shapes_of layouts.now)
+                  (shapes_of layouts.now)
+                  (shapes_of layouts.now)
+                  (spec.holder_of tables.now)
+                  (spec.holder_of tables.now)
+                  (spec.holder_of tables.now)
+                  (spec.holder_of tables.now)
+                  (spec.left it aggregate.new)
+                  (spec.written_of self.old))
+                  offset
+                  self.new last
+                  self.new last
+                  self.old last
+                  self.old last aggregate.old
+                  shape variant offset
+                (constant_of constant.now)
+                (shapes_of layouts.now)
+                (shapes_of layouts.now)
+                (shapes_of layouts.now)
+                (shapes_of layouts.now)
+                (shapes_of layouts.now)
+                (spec.holder_of tables.now)
+                (spec.holder_of tables.now)
+                (spec.holder_of tables.now)
+                (spec.holder_of tables.now)
+                (spec.holder_of tables.now)
+                (syntax.function_constant id.now arguments.now)
+                (syntax.scalar_constant (ty_of ty) bits)
+                (syntax.static_constant id addend)
+                (syntax.table_constant witness)
+                aggregate.index,
+                aggregate.shape,
+                aggregate.variant,
+                begun.push(aggregate);
+                begun.push(inner);
+                HasFields layouts.now inner.shape × HasFields layouts.now aggregate.new.shape
+                layouts,
+                offset)
+                offset)
+                offset)
+                offset)
+                offset)
+                return Ok(Some(Aggregate {
+                return Ok(Some(Aggregate {
+                return Ok(Some(inner));
+                self.old self.new
+                self.old self.new
+                self.old self.new
+                self.old self.new
+                self.old self.new
+                self.write_function(layouts, tables, offset, id, arguments)?
+                self.write_static(layouts, tables, offset, *id, *addend)?
+                }));
+                }));
+              IfSome it λ inner.
+              spec.Writes
+              spec.Writes
+              spec.Writes
+              spec.Writes
+              spec.Writes
+              spec.written_of self.new
+              spec.written_of self.new
+              → spec.Finishes
+              → spec.FinishesAll
+              → spec.FinishesAll
+              → spec.Writes
+              ≡ refinement.write_number offset size (maybe.some number) (spec.written_of self.old))
+              ≡ spec.with_tag
+            (shapes_of layouts.now)
+            (syntax.repeat_constant (ty_of ty) count (syntax.scalar_constant (ty_of scalar) bits))
+            )?;
+            ..before
+            // Checking arrays of one element too would be quadratic in how deep they nest.
+            aggregate.index = beyond(aggregate.index, 1)?;
+            aggregate.offset,
+            aggregate.shape,
+            aggregate.variant,
+            begun.push(outermost);
+            Constant::Aggregate(ty, variant, fields) => {
+            Constant::Function(id, arguments) => {
+            Constant::Repeat(_, count, _) if *count > 1 && is_zero(layouts, constant)? => {}
+            Constant::Repeat(ty, count, element) => {
+            Constant::Scalar(ty, bits) => self.write_scalar(layouts, tables, offset, *ty, *bits)?,
+            Constant::Static(id, addend) => {
+            Constant::Table(witness) => self.write_vtable(layouts, tables, offset, *witness)?,
+            count: before.count + 1,
+            if let Some(inner) = self.begin(layouts, tables, place, &field)? {
+            if let Some(inner) = self.go_on(layouts, tables, &mut aggregate)? {
+            IfOk result λ it.
+            IfOk result λ it. (last : _)
+            IfOk result λ it. (last : _)
+            layouts,
+            let inside = field_offset(
+            let place = beyond(aggregate.offset, inside)?;
+            let slot = tables.instance(*id, arguments.clone())?;
+            numbers: Vec::new(),
+            offset)
+            OnOk result (
+            OnOk result (
+            OnOk result (
+            OnOk result (
+            OnOk result (
+            OnOk result (
+            OnOk result (
+            pointers: Vec::new(),
+            return Err(Refusal::IllTyped);
+            return Ok(());
+            return Ok(());
+            return Ok(());
+            return Ok(());
+            return Ok(false);
+            return Ok(None);
+            self.write_copies(number);
+            self.write_pointer(offset, Symbol::Shortcut(tables.id), slot);
+            spec.written_of self.new
+            spec.written_of self.new
+            }
+            }
+            }
+            }
+            }
+            }
+            ≡ refinement.write_reference offset target addend (spec.written_of self.old)
+            ≡ spec.with_copies number number.count (spec.written_of self.old)
+          IfSome it (spec.IsNumberFor (shapes_of layouts.now) (constant_of constant.now) offset)
+          it ≡ true
+          spec.IsNumberFor
+          λ it. it ≡ true → refinement.HasZeroTag (shapes_of layouts.now) (ty_of ty) variant
+          λ it. it ≡ true → refinement.IsZero (shapes_of layouts.now) (constant_of constant.now)
+          → refinement.IsZero (shapes_of layouts.now) (without_fields (constant_of part))
+        && end == offset
+        && last.bits == bits
+        && last.count < u32::MAX
+        && let Some(end) = last.end()
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        )?;
+        addend: u64,
+        aggregate: &mut Aggregate<'a>,
+        arguments: &List<'_, TermIndex>,
+        bits,
+        bits,
+        bits: u128,
+        constant: &Constant<'_>,
+        constant: &Constant<'a>,
+        Constant::Aggregate(ty, variant, _) => has_zero_tag(layouts, ty, variant),
+        Constant::Function(..) | Constant::Table(_) | Constant::Static(..) => Ok(false),
+        Constant::Repeat(ty, _, _) => has_zero_tag(layouts, ty, 0),
+        Constant::Scalar(_, bits) => Ok(bits == 0),
+        count: 0,
+        count: count as u32,
+        ensures fields {
+        ensures fields { IfOk result λ it. IfSome it λ whole. HasFields layouts.now whole.shape }
+        ensures writes {
+        ensures writes {
+        ensures writes {
+        ensures writes {
+        ensures writes {
+        ensures writes {
+        ensures writes {
+        ensures writes {
+        ensures writes {
+        ensures writes {
+        ensures {
+        ensures { spec.written_of result ≡ refinement.nothing_written }
+        id: &ItemId,
+        id: ItemId,
+        if !is_empty(arguments) {
+        if !is_zero_outside(layouts, part)? {
+        if bits == 0 {
+        if let Some(number) = repeated_number(layouts, offset, constant)? {
+        if let Some(outermost) = self.begin(layouts, tables, offset, constant)? {
+        if size == 0 {
+        if size > 16 {
+        IfOk result
+        IfOk result
+        IfOk result λ it.
+        IfOk result λ it.
+        IfOk result λ it. IfSome it (
+        layouts: &Layouts<'_>,
+        layouts: &Layouts<'_>,
+        layouts: &Layouts<'_>,
+        layouts: &Layouts<'_>,
+        layouts: &Layouts<'_>,
+        layouts: &Layouts<'_>,
+        layouts: &Layouts<'_>,
+        layouts: &Layouts<'_>,
+        let before = take_copies(&mut self.numbers, offset, size as u32, number);
+        let mut begun = Stack::new();
+        let place = beyond(offset, tag_offset(layouts, shape))?;
+        let shape = shape_of(ty, layouts)?;
+        let size = size_of(shape, layouts)?;
+        let slot = tables.vtable(witness)?;
+        let Some(number) = tag_number(layouts, shape, variant) else {
+        match constant {
+        None => has_elements,
+        None | Some(0)
+        offset,
+        offset,
+        offset: u64,
+        offset: u64,
+        offset: u64,
+        offset: u64,
+        offset: u64,
+        offset: u64,
+        offset: u64,
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(())
+        Ok(None)
+        Ok(None)
+        requires { HasFields layouts.now aggregate.old.shape }
+        requires { HasFields layouts.now shape }
+        return last;
+        return none;
+        return Ok(None);
+        return Ok(None);
+        return Ok(None);
+        return Ok(None);
+        self.numbers.push(Number {
+        self.numbers.push(number);
+        self.pointers.push(Pointer::new(offset, target, addend));
+        self.write_number(offset, size, bits)?;
+        self.write_number(place, tag_size(layouts, shape), number as u128)
+        self.write_pointer(offset, Symbol::Descriptors(*id), 8);
+        self.write_pointer(offset, Symbol::Shortcut(tables.id), slot);
+        self.write_pointer(offset, Symbol::Static(id), small(addend)?);
+        self.write_tag(
+        shape: ShapeId,
+        size,
+        size: size as u32,
+        Some(_) => false,
+        tables: &Tables,
+        tables: &Tables,
+        tables: &Tables,
+        tables: &Tables,
+        tables: &Tables,
+        tables: &Tables,
+        tables: &Tables,
+        tag_number(layouts, shape, variant),
+        ty: Ty,
+        variant: u32,
+        while let Some(field) = aggregate.fields.next() {
+        while let Some(mut aggregate) = begun.pop() {
+        witness: TermIndex,
+        Writer {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        });
+        };
+    ) -> Result<(), Refusal>
+    ) -> Result<(), Refusal>
+    ) -> Result<(), Refusal>
+    ) -> Result<(), Refusal>
+    ) -> Result<(), Refusal>
+    ) -> Result<(), Refusal>
+    ) -> Result<Option<Aggregate<'a>>, Refusal>
+    ) -> Result<Option<Aggregate<'a>>, Refusal>
+    ))
+    /// Writes fields up to the first aggregate, which it returns unwritten. After the last field, it
+    /// Writes the constant, or returns it unwritten if it has fields to write.
+    /// writes the tag.
+    Aggregate, Copies, Fields, Number, Writer, aggregate_shape, beyond, field_offset, shape_of,
+    arguments.len() == 0
+    bits: u128,
+    constant: &Constant<'_>,
+    count: u64,
+    ensures empty { result ≡ true → arguments.now ≡ [] }
+    ensures next { result.offset + result.count * size ≡ offset }
+    ensures otherwise { result ≡ false → 0 < length arguments.now }
+    ensures room { result.count + 1 < 2 ^ 32 }
+    ensures same { (result.size ≡ size) × (result.bits ≡ bits) }
+    ensures taken { spec.WritesAlike (numbers.new ++ [ result ]) numbers.old }
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures { result ≡ true → spec.IsRow (shapes_of layouts.now) shape size count }
+    fn begin<'a>(
+    fn go_on<'a>(
+    fn write_copies(&mut self, number: Number)
+    fn write_function(
+    fn write_number(&mut self, offset: u64, size: u64, number: u128) -> Result<(), Refusal>
+    fn write_pointer(&mut self, offset: u64, target: Symbol, addend: u64)
+    fn write_scalar(
+    fn write_static(
+    fn write_tag(
+    fn write_vtable(
+    for part in constant.parts() {
+    if bits == 0 || count > u32::MAX as u64 {
+    if last.size == size
+    if size == 0 || size > 16 || !is_row(layouts, shape, size, count) {
+    layouts: &Layouts<'_>,
+    layouts: &Layouts<'_>,
+    let Constant::Repeat(ty, count, element) = constant else {
+    let Constant::Scalar(scalar, bits) = element.get() else {
+    let has_elements = layouts.known_shape(shape).has_elements(size, count);
+    let none = Number {
+    let number = number_for(layouts, offset, *ty, *count, scalar, bits)?;
+    let own = shape_of(scalar, layouts)?;
+    let shape = aggregate_shape(ty, layouts)?;
+    let shape = aggregate_shape(ty, layouts)?;
+    let size = size_of(own, layouts)?;
+    let Some(last) = numbers.pop() else {
+    match part {
+    match tag_number(layouts, shape, 0) {
+    none
+    numbers.push(last);
+    offset: u64,
+    offset: u64,
+    Ok(matches!(
+    Ok(number)
+    Ok(Some(Number {
+    Ok(true)
+    pub(super) fn new() -> Writer
+    pub(super) fn write(
+    requires { HasFields layouts.now shape }
+    scalar: Ty,
+    size_of, small, tag_number, tag_offset, tag_size,
+    ty: Ty,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }))
+    };
+    };
+    };
+    };
+) -> Result<Option<Number>, Refusal>
+) -> Result<Option<Number>, Refusal>
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Walks a constant, and records its numbers and pointers.
-
+/// An array of one nonzero scalar, which is then written with no visit to each element.
+/// Leaves out the constants inside it.
+/// Takes out the copies of this number that were just written before `offset`, which may be none.
+/// Whether it holds just this many elements of this size.
+fn has_zero_tag(layouts: &Layouts<'_>, ty: Ty, variant: u32) -> Result<bool, Refusal>
+fn is_empty(arguments: &List<'_, TermIndex>) -> bool
+fn is_zero(layouts: &Layouts<'_>, constant: &Constant<'_>) -> Result<bool, Refusal>
+fn is_zero_outside(layouts: &Layouts<'_>, part: Constant<'_>) -> Result<bool, Refusal>
+fn number_for(
+fn repeated_number(
+fn take_copies(numbers: &mut Vec<Number>, offset: u64, size: u32, bits: u128) -> Number
 ghost { from Rattle.mir.specs.Constants use constant_of };
 ghost { from Rattle.mir.specs.Meaning use ty_of };
 ghost { from Rattle.mir.specs.Parts use without_fields };
 ghost { from Rattle.stack.specs.Stack use on_top };
 ghost { from Rattle.x64_backend.specs.Frames.Currents use HasFields };
-ghost { use Rattle.x64_backend.specs.Statics as spec };
 ghost { from Rattle.x64_refinement.specs.Internal.Layouts use shapes_of };
-ghost { use Rattle.x64_refinement.specs.Internal.Statics as refinement };
-ghost { use RattleLanguage.Syntax as syntax };
 ghost { from RattleLemmas.Options use IfSome };
 ghost { from RattleLemmas.Results use IfOk, OnOk };
+ghost { use Rattle.x64_backend.specs.Statics as spec };
+ghost { use Rattle.x64_refinement.specs.Internal.Statics as refinement };
+ghost { use RattleLanguage.Syntax as syntax };
 ghost { use std.Option as maybe };
-
+impl Writer {
+pub(super) fn is_row(layouts: &Layouts<'_>, shape: ShapeId, size: u64, count: u64) -> bool
+use base::ItemId;
 use crate::refusal::Refusal;
 use crate::statics::tables::Tables;
 use crate::statics::{
-    Aggregate, Copies, Fields, Number, Writer, aggregate_shape, beyond, field_offset, shape_of,
-    size_of, small, tag_number, tag_offset, tag_size,
-};
-use base::ItemId;
 use layout::{Layouts, ShapeId};
 use mir::{Constant, List, TermIndex, Ty};
 use object::{Pointer, Symbol};
 use stack::Stack;
-
-impl Writer {
-    pub(super) fn new() -> Writer
-        ensures { spec.written_of result ≡ refinement.nothing_written }
-    {
-        Writer {
-            numbers: Vec::new(),
-            pointers: Vec::new(),
-        }
-    }
-
-    pub(super) fn write(
-        &mut self,
-        layouts: &Layouts<'_>,
-        tables: &Tables,
-        offset: u64,
-        constant: &Constant<'_>,
-    ) -> Result<(), Refusal>
-        ensures writes {
-            OnOk result (
-              spec.Writes
-                (shapes_of layouts.now)
-                (spec.holder_of tables.now)
-                self.old self.new
-                (constant_of constant.now)
-                offset)
-        }
-    {
-        let mut begun = Stack::new();
-        if let Some(outermost) = self.begin(layouts, tables, offset, constant)? {
-            begun.push(outermost);
-        }
-
-        while let Some(mut aggregate) = begun.pop() {
-            if let Some(inner) = self.go_on(layouts, tables, &mut aggregate)? {
-                begun.push(aggregate);
-                begun.push(inner);
-            }
-        }
-        Ok(())
-    }
-
-    /// Writes the constant, or returns it unwritten if it has fields to write.
-    fn begin<'a>(
-        &mut self,
-        layouts: &Layouts<'_>,
-        tables: &Tables,
-        offset: u64,
-        constant: &Constant<'a>,
-    ) -> Result<Option<Aggregate<'a>>, Refusal>
-        ensures fields { IfOk result λ it. IfSome it λ whole. HasFields layouts.now whole.shape }
-        ensures writes {
-            IfOk result λ it. (last : _)
-              → spec.FinishesAll
-                  (shapes_of layouts.now)
-                  (spec.holder_of tables.now)
-                  self.new last
-                  (on_top it [])
-              → spec.Writes
-                  (shapes_of layouts.now)
-                  (spec.holder_of tables.now)
-                  self.old last
-                  (constant_of constant.now)
-                  offset
-        }
-    {
-        if let Some(number) = repeated_number(layouts, offset, constant)? {
-            self.write_copies(number);
-            return Ok(None);
-        }
-
-        match constant {
-            Constant::Scalar(ty, bits) => self.write_scalar(layouts, tables, offset, *ty, *bits)?,
-            Constant::Static(id, addend) => {
-                self.write_static(layouts, tables, offset, *id, *addend)?
-            }
-            Constant::Table(witness) => self.write_vtable(layouts, tables, offset, *witness)?,
-            Constant::Function(id, arguments) => {
-                self.write_function(layouts, tables, offset, id, arguments)?
-            }
-            Constant::Aggregate(ty, variant, fields) => {
-                return Ok(Some(Aggregate {
-                    offset,
-                    shape: aggregate_shape(*ty, layouts)?,
-                    variant: *variant,
-                    index: 0,
-                    fields: Fields::Listed(fields.clone()),
-                }));
-            }
-            // Checking arrays of one element too would be quadratic in how deep they nest.
-            Constant::Repeat(_, count, _) if *count > 1 && is_zero(layouts, constant)? => {}
-            Constant::Repeat(ty, count, element) => {
-                return Ok(Some(Aggregate {
-                    offset,
-                    shape: aggregate_shape(*ty, layouts)?,
-                    variant: 0,
-                    index: 0,
-                    fields: Fields::Repeated(Copies {
-                        count: *count,
-                        element: element.copy(),
-                    }),
-                }));
-            }
-        }
-        Ok(None)
-    }
-
-    /// Writes fields up to the first aggregate, which it returns unwritten. After the last field, it
-    /// writes the tag.
-    fn go_on<'a>(
-        &mut self,
-        layouts: &Layouts<'_>,
-        tables: &Tables,
-        aggregate: &mut Aggregate<'a>,
-    ) -> Result<Option<Aggregate<'a>>, Refusal>
-        requires { HasFields layouts.now aggregate.old.shape }
-        ensures fields {
-            IfOk result λ it.
-              IfSome it λ inner.
-                HasFields layouts.now inner.shape × HasFields layouts.now aggregate.new.shape
-        }
-        ensures writes {
-            IfOk result λ it. (last : _)
-              → spec.FinishesAll
-                  (shapes_of layouts.now)
-                  (spec.holder_of tables.now)
-                  self.new last
-                  (spec.left it aggregate.new)
-              → spec.Finishes
-                  (shapes_of layouts.now)
-                  (spec.holder_of tables.now)
-                  self.old last aggregate.old
-        }
-    {
-        while let Some(field) = aggregate.fields.next() {
-            let inside = field_offset(
-                layouts,
-                aggregate.shape,
-                aggregate.variant,
-                aggregate.index,
-            )?;
-            let place = beyond(aggregate.offset, inside)?;
-            aggregate.index = beyond(aggregate.index, 1)?;
-
-            if let Some(inner) = self.begin(layouts, tables, place, &field)? {
-                return Ok(Some(inner));
-            }
-        }
-        self.write_tag(
-            layouts,
-            aggregate.offset,
-            aggregate.shape,
-            aggregate.variant,
-        )?;
-        Ok(None)
-    }
-
-    fn write_scalar(
-        &mut self,
-        layouts: &Layouts<'_>,
-        tables: &Tables,
-        offset: u64,
-        ty: Ty,
-        bits: u128,
-    ) -> Result<(), Refusal>
-        ensures writes {
-            OnOk result (
-              spec.Writes
-                (shapes_of layouts.now)
-                (spec.holder_of tables.now)
-                self.old self.new
-                (syntax.scalar_constant (ty_of ty) bits)
-                offset)
-        }
-    {
-        if bits == 0 {
-            return Ok(());
-        }
-
-        let shape = shape_of(ty, layouts)?;
-        let size = size_of(shape, layouts)?;
-        self.write_number(offset, size, bits)?;
-        Ok(())
-    }
-
-    fn write_static(
-        &mut self,
-        layouts: &Layouts<'_>,
-        tables: &Tables,
-        offset: u64,
-        id: ItemId,
-        addend: u64,
-    ) -> Result<(), Refusal>
-        ensures writes {
-            OnOk result (
-              spec.Writes
-                (shapes_of layouts.now)
-                (spec.holder_of tables.now)
-                self.old self.new
-                (syntax.static_constant id addend)
-                offset)
-        }
-    {
-        self.write_pointer(offset, Symbol::Static(id), small(addend)?);
-        Ok(())
-    }
-
-    fn write_function(
-        &mut self,
-        layouts: &Layouts<'_>,
-        tables: &Tables,
-        offset: u64,
-        id: &ItemId,
-        arguments: &List<'_, TermIndex>,
-    ) -> Result<(), Refusal>
-        ensures writes {
-            OnOk result (
-              spec.Writes
-                (shapes_of layouts.now)
-                (spec.holder_of tables.now)
-                self.old self.new
-                (syntax.function_constant id.now arguments.now)
-                offset)
-        }
-    {
-        if !is_empty(arguments) {
-            let slot = tables.instance(*id, arguments.clone())?;
-            self.write_pointer(offset, Symbol::Shortcut(tables.id), slot);
-            return Ok(());
-        }
-
-        self.write_pointer(offset, Symbol::Descriptors(*id), 8);
-        Ok(())
-    }
-
-    fn write_vtable(
-        &mut self,
-        layouts: &Layouts<'_>,
-        tables: &Tables,
-        offset: u64,
-        witness: TermIndex,
-    ) -> Result<(), Refusal>
-        ensures writes {
-            OnOk result (
-              spec.Writes
-                (shapes_of layouts.now)
-                (spec.holder_of tables.now)
-                self.old self.new
-                (syntax.table_constant witness)
-                offset)
-        }
-    {
-        let slot = tables.vtable(witness)?;
-        self.write_pointer(offset, Symbol::Shortcut(tables.id), slot);
-        Ok(())
-    }
-
-    fn write_tag(
-        &mut self,
-        layouts: &Layouts<'_>,
-        offset: u64,
-        shape: ShapeId,
-        variant: u32,
-    ) -> Result<(), Refusal>
-        requires { HasFields layouts.now shape }
-        ensures writes {
-            OnOk result (
-              spec.written_of self.new
-              ≡ spec.with_tag
-                  (shapes_of layouts.now)
-                  shape variant offset
-                  (spec.written_of self.old))
-        }
-    {
-        let Some(number) = tag_number(layouts, shape, variant) else {
-            return Ok(());
-        };
-
-        let place = beyond(offset, tag_offset(layouts, shape))?;
-        self.write_number(place, tag_size(layouts, shape), number as u128)
-    }
-
-    fn write_number(&mut self, offset: u64, size: u64, number: u128) -> Result<(), Refusal>
-        ensures writes {
-            OnOk result (
-              spec.written_of self.new
-              ≡ refinement.write_number offset size (maybe.some number) (spec.written_of self.old))
-        }
-    {
-        if size > 16 {
-            return Err(Refusal::IllTyped);
-        }
-        if size == 0 {
-            return Ok(());
-        }
-
-        let before = take_copies(&mut self.numbers, offset, size as u32, number);
-        self.numbers.push(Number {
-            count: before.count + 1,
-            ..before
-        });
-        Ok(())
-    }
-
-    fn write_copies(&mut self, number: Number)
-        ensures {
-            spec.written_of self.new
-            ≡ spec.with_copies number number.count (spec.written_of self.old)
-        }
-    {
-        self.numbers.push(number);
-    }
-
-    fn write_pointer(&mut self, offset: u64, target: Symbol, addend: u64)
-        ensures writes {
-            spec.written_of self.new
-            ≡ refinement.write_reference offset target addend (spec.written_of self.old)
-        }
-    {
-        self.pointers.push(Pointer::new(offset, target, addend));
-    }
-}
-
-/// An array of one nonzero scalar, which is then written with no visit to each element.
-fn repeated_number(
-    layouts: &Layouts<'_>,
-    offset: u64,
-    constant: &Constant<'_>,
-) -> Result<Option<Number>, Refusal>
-    ensures {
-        IfOk result λ it.
-          IfSome it (spec.IsNumberFor (shapes_of layouts.now) (constant_of constant.now) offset)
-    }
 {
-    let Constant::Repeat(ty, count, element) = constant else {
-        return Ok(None);
-    };
-    let Constant::Scalar(scalar, bits) = element.get() else {
-        return Ok(None);
-    };
-    let number = number_for(layouts, offset, *ty, *count, scalar, bits)?;
-    Ok(number)
-}
-
-fn number_for(
-    layouts: &Layouts<'_>,
-    offset: u64,
-    ty: Ty,
-    count: u64,
-    scalar: Ty,
-    bits: u128,
-) -> Result<Option<Number>, Refusal>
-    ensures {
-        IfOk result λ it. IfSome it (
-          spec.IsNumberFor
-            (shapes_of layouts.now)
-            (syntax.repeat_constant (ty_of ty) count (syntax.scalar_constant (ty_of scalar) bits))
-            offset)
-    }
 {
-    if bits == 0 || count > u32::MAX as u64 {
-        return Ok(None);
-    }
-
-    let shape = aggregate_shape(ty, layouts)?;
-    let own = shape_of(scalar, layouts)?;
-    let size = size_of(own, layouts)?;
-    if size == 0 || size > 16 || !is_row(layouts, shape, size, count) {
-        return Ok(None);
-    }
-    Ok(Some(Number {
-        offset,
-        size: size as u32,
-        count: count as u32,
-        bits,
-    }))
-}
-
-/// Whether it holds just this many elements of this size.
-pub(super) fn is_row(layouts: &Layouts<'_>, shape: ShapeId, size: u64, count: u64) -> bool
-    requires { HasFields layouts.now shape }
-    ensures { result ≡ true → spec.IsRow (shapes_of layouts.now) shape size count }
 {
-    let has_elements = layouts.known_shape(shape).has_elements(size, count);
-    match tag_number(layouts, shape, 0) {
-        None => has_elements,
-        Some(_) => false,
-    }
-}
-
-/// Takes out the copies of this number that were just written before `offset`, which may be none.
-fn take_copies(numbers: &mut Vec<Number>, offset: u64, size: u32, bits: u128) -> Number
-    ensures same { (result.size ≡ size) × (result.bits ≡ bits) }
-    ensures next { result.offset + result.count * size ≡ offset }
-    ensures room { result.count + 1 < 2 ^ 32 }
-    ensures taken { spec.WritesAlike (numbers.new ++ [ result ]) numbers.old }
 {
-    let none = Number {
-        offset,
-        size,
-        count: 0,
-        bits,
-    };
-    let Some(last) = numbers.pop() else {
-        return none;
-    };
-    if last.size == size
-        && last.bits == bits
-        && last.count < u32::MAX
-        && let Some(end) = last.end()
-        && end == offset
-    {
-        return last;
-    }
-    numbers.push(last);
-    none
-}
-
-fn is_zero(layouts: &Layouts<'_>, constant: &Constant<'_>) -> Result<bool, Refusal>
-    ensures {
-        IfOk result
-          λ it. it ≡ true → refinement.IsZero (shapes_of layouts.now) (constant_of constant.now)
-    }
 {
-    for part in constant.parts() {
-        if !is_zero_outside(layouts, part)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
-/// Leaves out the constants inside it.
-fn is_zero_outside(layouts: &Layouts<'_>, part: Constant<'_>) -> Result<bool, Refusal>
-    ensures {
-        IfOk result λ it.
-          it ≡ true
-          → refinement.IsZero (shapes_of layouts.now) (without_fields (constant_of part))
-    }
 {
-    match part {
-        Constant::Scalar(_, bits) => Ok(bits == 0),
-        Constant::Aggregate(ty, variant, _) => has_zero_tag(layouts, ty, variant),
-        Constant::Repeat(ty, _, _) => has_zero_tag(layouts, ty, 0),
-        Constant::Function(..) | Constant::Table(_) | Constant::Static(..) => Ok(false),
-    }
-}
-
-fn has_zero_tag(layouts: &Layouts<'_>, ty: Ty, variant: u32) -> Result<bool, Refusal>
-    ensures {
-        IfOk result
-          λ it. it ≡ true → refinement.HasZeroTag (shapes_of layouts.now) (ty_of ty) variant
-    }
 {
-    let shape = aggregate_shape(ty, layouts)?;
-    Ok(matches!(
-        tag_number(layouts, shape, variant),
-        None | Some(0)
-    ))
-}
-
-fn is_empty(arguments: &List<'_, TermIndex>) -> bool
-    ensures empty { result ≡ true → arguments.now ≡ [] }
-    ensures otherwise { result ≡ false → 0 < length arguments.now }
 {
-    arguments.len() == 0
 }
+}
+}
+}
+}
+}
+}
+}
+}
+};

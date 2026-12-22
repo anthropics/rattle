@@ -1,16 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "flat_ir",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:backend_logic",
-    threads = 4,
-    deps = [
+
         "//compiler/backend/codegen/baseline/refinement:x64_refinement",
         "//compiler/backend/codegen/common/interface:o3_interface",
         "//compiler/backend/codegen/optimizing/ir/mid",
@@ -22,11 +12,21 @@ rattle_library(
         "//compiler/lemmas/std:std_lemmas",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "flat_ir_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":flat_ir",
+    deps = [
+    logic = "//compiler:backend_logic",
+    name = "flat_ir",
+    name = "flat_ir_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+    threads = 4,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

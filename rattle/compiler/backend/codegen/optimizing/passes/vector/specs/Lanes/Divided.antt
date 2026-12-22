@@ -1,7 +1,42 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+        × ((n : ℕ) → rhs ≡ Operand.Imm n → truncate (size s) n ≤ 32767))
+        × (bits (width holds) ≤ 16)
+        × (w ≡ Width.W16)
+        λ j. cond (t j) (2 ^ bits (width w) - truncate (width w) (f j)) (truncate (width w) (f j))
+    (f v : ℕ → ℕ)
+    (t : ℕ → Bool) (f : ℕ → ℕ)
+    (w ≡ width_of s)
+    → ((j : ℕ) → j < e.turns → Gives a.w (div op (width a.w) (truncate (width a.w) (f j)) n) (v j))
+    → AtMost e.turns f most
+    → Carries e.turns ρ (group_of a) f
+    → Carries e.turns ρ' (group_of r) v
+    → Carries k ρ a f
+    → Carries k ρ mask (λ j. ones_if (width w) (t j))
+    → Carries k ρ' d
+    ⊎ (((op ≡ DivOp.Div) ⊎ (op ≡ DivOp.Rem)) × (most < 2 ^ bits (width w)) × (bits (width w) ≤ 32))
+    ⊎ (((op ≡ DivOp.SignedDiv) ⊎ (op ≡ DivOp.SignedRem))
+-- Copyright 2026 Anthropic PBC
+-- Each lane of d is that of a, or its negative where the mask has ones.
+-- hold it, or a signed one's fits lanes of `holds`, and lanes of 16 bits hold the divisor with its
+-- lane of r.
+-- o has a value that lanes of w take for v
+-- sign.
+-- SPDX-License-Identifier: Apache-2.0
+-- The lanes are those of the size, or an unsigned division's dividend is at most `most` and they
+-- the number is not negative as a signed lane
 -- What the division of lanes asks and gives.
+-- Where the operation on a lane that is at most `most` and on n gives a value, that value is the
+abbrev pub Divides : Emitter → Emitter → DivOp → Row → ℕ → Row → ℕ → Type 0
+abbrev pub Gives : Width → Option ℕ → ℕ → Type 0
+abbrev pub Holds : DivOp → Size → ℕ → Width → Operand → Width → Type 0
+abbrev pub Negated : ℕ → Regs → Regs → Group → Group → Group → Width → Type 0
+abbrev pub Signed : Width → ℕ → Type 0
+Divides e e' op a most r n = Wrote e e' λ φ ρ ρ'.
 from Prim.Native.Nat use ℕ, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.machine.specs.Sizes use size, width
 from Rattle.machine.types use Size, Width
@@ -19,42 +54,7 @@ from std.Bool use Bool, cond
 from std.Logic use ◌⊎◌
 from std.Option use Option, some
 from std.Path use ◌≡◌
-
--- The lanes are those of the size, or an unsigned division's dividend is at most `most` and they
--- hold it, or a signed one's fits lanes of `holds`, and lanes of 16 bits hold the divisor with its
--- sign.
-abbrev pub Holds : DivOp → Size → ℕ → Width → Operand → Width → Type 0
-Holds op s most holds rhs w =
-    (w ≡ width_of s)
-    ⊎ (((op ≡ DivOp.Div) ⊎ (op ≡ DivOp.Rem)) × (most < 2 ^ bits (width w)) × (bits (width w) ≤ 32))
-    ⊎ (((op ≡ DivOp.SignedDiv) ⊎ (op ≡ DivOp.SignedRem))
-        × (w ≡ Width.W16)
-        × (bits (width holds) ≤ 16)
-        × ((n : ℕ) → rhs ≡ Operand.Imm n → truncate (size s) n ≤ 32767))
-
--- the number is not negative as a signed lane
-abbrev pub Signed : Width → ℕ → Type 0
-Signed w d = d ≤ (2 ^ bits (width w) - 1) / 2
-
--- Each lane of d is that of a, or its negative where the mask has ones.
-abbrev pub Negated : ℕ → Regs → Regs → Group → Group → Group → Width → Type 0
-Negated k ρ ρ' d mask a w =
-    (t : ℕ → Bool) (f : ℕ → ℕ)
-    → Carries k ρ mask (λ j. ones_if (width w) (t j))
-    → Carries k ρ a f
-    → Carries k ρ' d
-        λ j. cond (t j) (2 ^ bits (width w) - truncate (width w) (f j)) (truncate (width w) (f j))
-
--- o has a value that lanes of w take for v
-abbrev pub Gives : Width → Option ℕ → ℕ → Type 0
 Gives w o v = (y : ℕ) × (o ≡ some y) × (truncate (width w) y ≡ truncate (width w) v)
-
--- Where the operation on a lane that is at most `most` and on n gives a value, that value is the
--- lane of r.
-abbrev pub Divides : Emitter → Emitter → DivOp → Row → ℕ → Row → ℕ → Type 0
-Divides e e' op a most r n = Wrote e e' λ φ ρ ρ'.
-    (f v : ℕ → ℕ)
-    → AtMost e.turns f most
-    → Carries e.turns ρ (group_of a) f
-    → ((j : ℕ) → j < e.turns → Gives a.w (div op (width a.w) (truncate (width a.w) (f j)) n) (v j))
-    → Carries e.turns ρ' (group_of r) v
+Holds op s most holds rhs w =
+Negated k ρ ρ' d mask a w =
+Signed w d = d ≤ (2 ^ bits (width w) - 1) / 2

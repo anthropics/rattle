@@ -1,867 +1,867 @@
--- Copyright (c) 2019 Kim Morrison. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Kim Morrison, Bhavik Mehta
--- Modified by Anthropic, 2026-12-13
---
--- # Adjunctions and (co)monads
---
--- We develop the basic relationship between adjunctions and (co)monads.
---
--- Given an adjunction `h : L ⊣ R`, we have the monad `Adjunction.to_monad h` on `C` and the comonad
--- `Adjunction.to_comonad h` on `D`. We then have `CategoryTheory.Monad.comparison h`, a functor
--- from `D` to the category of algebras of `Adjunction.to_monad h`, sending `Y : D` to the
--- Eilenberg-Moore algebra for `L ⋙ R` with underlying object `R.obj X`, and dually
--- `Comonad.comparison`.
---
--- We say `R : 𝒟 ⥤ 𝒞` is `MonadicRightAdjoint`, if it is a right adjoint and its
--- `CategoryTheory.Monad.comparison` is an equivalence of categories. (Similarly for
--- `ComonadicLeftAdjoint`.)
---
--- Finally we prove that reflective functors are `MonadicRightAdjoint` and coreflective functors are
--- `ComonadicLeftAdjoint`.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.CategoryTheory.Adjunction.Basic use Adjunction-coded, ◌⊣◌
-from mathlib.CategoryTheory.Adjunction.Reflective use
-    Coreflective, Coreflective-to_faithful, Coreflective-to_full, Reflective,
-    Reflective-to_faithful, Reflective-to_full, coreflector, coreflector_adjunction,
-    counit-obj-eq-map-counit, reflector, reflector_adjunction, unit-obj-eq-map-unit
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Functor.Category.NatTrans
-use mathlib.CategoryTheory.Iso.IsIso
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use
-    StrongEpi-epi, StrongMono-mono, strong_epi_of_is_iso, strong_mono_of_is_iso
-from mathlib.CategoryTheory.Monad.Algebra use
-    CategoryTheory-Monad-Algebra-coded, CategoryTheory-Monad-Algebra-eilenberg_moore,
-    CategoryTheory-Monad-forget_faithful, CoEilenbergMooreᶜ, Comonad-Coalgebra-coded,
-    Comonad-Coalgebra-eilenberg_moore, Comonad-forget_faithful, EilenbergMooreᶜ
-from mathlib.CategoryTheory.Monad.Basic use
-    CategoryTheory-Monad-category, CategoryTheory-Monad-coded, Comonad, Comonad-category,
-    Comonad-coded
-use mathlib.CategoryTheory.Monad.Basic.ComonadIso
-use mathlib.CategoryTheory.Monad.Basic.MonadIso
-use mathlib.CategoryTheory.NatIso.NatIso
-from mathlib.Core.Data.Function use Injectiveᵖ, Surjectiveᵖ
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.Surjective
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Prelude.Base use
-    Coded, El-prop, ap, ap_proof, codes, fun_ext, in_all, in_all₃, in_eq, in_ex, in_refl, law,
-    out_eq, refl, subst, sym, via, ⇑, ⇓, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
-    Functor-coded, IsIso, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, as_iso,
-    cancel_Epiᵖ, cancel_Monoᵖ, whisker-eq, 𝟙ₛ, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≅ₛ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-pub mod Adjunction where
-  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
-      coded, counit_naturality, is_left_adjoint, is_right_adjoint, left_triangle_components,
-      left_triangle_components_assoc, right_triangle_components, unit_naturality,
-      unit_naturality_assoc
-  pub from mathlib.CategoryTheory.Adjunction.FullyFaithful.Adjunction use
-      counit_is_iso_of_r_fully_faithful, fully_faithful_l_of_is_iso_unit,
-      fully_faithful_r_of_is_iso_counit, unit_is_iso_of_l_fully_faithful
-  unfoldable pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use mk', mk_of_hom_equiv
 
-pub mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad use adj as Monad-adj
-  pub from mathlib.CategoryTheory.Monad.Basic.CategoryTheory use Monad
 
-  pub mod Monad where
-    pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad use
-        Algebra, adj-counit, adj-unit, forget, free
-    pub from mathlib.CategoryTheory.Monad.Basic.CategoryTheory.Monad use right_unit, transport
 
-    pub mod Algebra where
-      pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad.Algebra use
-          assoc, iso_mk, unit, unit_assoc
 
-      pub mod Hom where
-        pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad.Algebra.Hom use
-            ext', h, mk
-        unfoldable pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad.Algebra.Hom use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    Category.comp-id)))))))
+                  (sym (CategoryTheory.Monad.adj-counit T)) (sym (Category.comp-id X.a))))))
+                  Comonad.forget G $₁ ((⇓ u).app Y) ≫ G.to_functor $₁ 𝟙⟨ 𝒞 ⟩ X.A ≡ 𝟙⟨ 𝒞 ⟩ X.A ≫ X.a)
+                  simp (Adjunction.counit_naturality, Adjunction.left_triangle_components_assoc,
+                  ∙ Category.comp-id X.a
+                  ∙ sym (Category.id-comp X.a))))))
+                  ≫ X.a
+                ((Iso.inv-comp-eq j).0 e3 ∙ Category.comp-id j.hom)
+                (ap (X.a ≫◌) (Functor.map-id G.to_functor X.A)
+                (ap_proof Algebra.Hom.mk (Functor.map-id R X) (comparison-counit-comm (𝟙⟨ 𝒟 ⟩ X))));
+                (Functor.map-id (Adjunction.to_monad (CategoryTheory.Monad-adj T)).to_functor X.A)
+                (sym (Comonad.adj-unit G))
+                (λ u.
+                Adjunction.right_triangle_components a refl_obj, Category.comp-id)
+                Adjunction.unit_naturality_assoc a u (R $₁ (⇓ a.counit).app refl_obj),
+                CategoryTheory.Monad.Algebra.unit X, Functor.map-id (reflector R), Functor.map-id R)
+                CategoryTheory.Monad.forget T $₁ ((⇓ c).app ((CategoryTheory.Monad.free T).obj X.A))
+                in_eq (rw (← Functor.map-comp, Adjunction.counit_naturality, Functor.map-comp));
+                T.to_functor $₁ (⇓ f).f ≫ CategoryTheory.Monad.forget T $₁ (⇓ c).app Y
+                unfold law in
+                via (whisker-eq ε (sym (Comonad.Coalgebra.counit X))) (
+                X.a ≫ Comonad.forget G $₁ ((⇓ u).app ((Comonad.cofree G).obj X.A))
+                ∙ sym (Category.id-comp j.hom)));
+                ≡ CategoryTheory.Monad.forget T $₁ (CategoryTheory.Monad.free T $₁ X.a) ≫ X.a)
+                ≡ CategoryTheory.Monad.forget T $₁ (⇓ c).app X ≫ (⇓ f).f)
+                ≡ X.a ≫ Comonad.forget G $₁ (Comonad.cofree G $₁ X.a))
+                ⦃monof = StrongMono-mono ⦃i = strong_mono_of_is_iso ε ⦃isof = iso_ε⦄⦄⦄)
+              (CategoryTheory.Monad.adj-counit T) (CategoryTheory.Monad.Algebra.assoc X));
+              (CategoryTheory.Monad.adj-counit T) (CategoryTheory.Monad.Algebra.Hom.h (⇓ f)));
+              (CategoryTheory.Monad.Algebra.unit X));
+              (CategoryTheory.Monad.transport (to_monad adj) i)))));
+              (Comonad.adj-unit G) (Comonad.Coalgebra.coassoc X));
+              (Comonad.Coalgebra.counit X));
+              (Comonad.transport (to_comonad adj) j)))));
+              (fun_ext λ _. simp (NatTrans.id-app, NatTrans.comp-app, Category.comp-id)));
+              (fun_ext λ _. simp (NatTrans.id-app, NatTrans.comp-app, Category.comp-id)));
+              (grind only (Category.comp-id, Functor.map-id, Category.id-comp, El-prop, refl)))
+              (in_eq (sym (CategoryTheory.Monad.Algebra.unit_assoc X u)))))))
+              (simp Category.assoc (
+              (λ c.
+              (λ c.
+              (λ u.
+              (← cancel_Monoᵖ ε
+              ap (◌≫ X.a)
+              ap ⇑
+              in_eq (rw (← Functor.map-comp L, Adjunction.unit_naturality h, Functor.map-comp L));
+              in_eq (rw (← Functor.map-comp, ← Adjunction.counit_naturality, Functor.map-comp));
+              refl)) ∣₁)
+              subst
+              unfold law in
+              unfold law in
+              ∙ Category.id-comp X.a
+              ∙ subst (λ c. X.a ≡ CategoryTheory.Monad.forget T $₁ ((⇓ c).app Y) ≫ 𝟙⟨ 𝒞 ⟩ X.A)
+            (fun_ext λ _. simp (NatTrans.id-app, NatTrans.comp-app, Category.comp-id)));
+            (fun_ext λ _. simp (NatTrans.id-app, NatTrans.comp-app, Category.comp-id)));
+            (in_eq (Functor.map-comp R ((⇓ h.counit).app X) f))
+            (Iso.eq-comp-inv i).1 e2 ∙ Category.id-comp i.inv ∙ sym (Category.comp-id i.inv) in
+            (MonadicRightAdjoint-adj 𝒞 𝒟 {R = R}))
+            Category.assoc T.μ adj.unit i.hom ∙ NatTrans.id_comm T.μ (adj.unit ≫ i.hom) ∙ e in
             comp, id
-
-pub mod Comonad where
-  pub from mathlib.CategoryTheory.Monad.Algebra.Comonad use
+            ext', h, mk
+            f = R $₁ f;
+            h' =
+            in_eq (
+            in_eq (
+            in_eq (ap (λ k. record { out = k }) (Coalgebra.Hom.ext (Functor.map-comp L f g)));
+            in_eq (NatTrans.ext' (fun_ext (CategoryTheory.Monad.right_unit
+            in_eq (NatTrans.ext' (fun_ext (Comonad.right_counit
+            in_eq (rw (← Functor.map-comp L, ← Adjunction.unit_naturality h, Functor.map-comp L));
+            NatTrans.ext' (fun_ext (CategoryTheory.Monad.right_unit T)) in
+            NatTrans.ext' (fun_ext (Comonad.right_counit T)) in
+            rw
+            rw (CategoryTheory.Monad.adj-counit T)
+            rw (← cancel_Epiᵖ u ⦃epif = StrongEpi-epi ⦃i = strong_epi_of_is_iso u ⦃isof = i⦄⦄⦄,
+            subst
+            subst
+            subst
+            subst (λ c. X.a ≫ (⇓ c).app X.A ≡ 𝟙⟨ 𝒞 ⟩ X.A) (Comonad.adj-counit G)
+            subst (λ u. (⇓ u).app X.A ≫ X.a ≡ 𝟙⟨ 𝒞 ⟩ X.A) (CategoryTheory.Monad.adj-unit T)
+            sym (Category.assoc adj.counit T.δ j.inv)
+            sym (Category.assoc j.inv adj.counit T.δ)
+            unfold CategoryStruct-comp Algebra.Hom.comp in
+            unfold CategoryStruct-id Algebra.Hom.id in
+            unfold law in
+            λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp)))
+            λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp)))
+            λ X Y Z f g. in_eq (Algebra.Hom.ext' _ _ _ _ (Functor.map-comp R f g));
+            λ X. in_eq (
+            ∙ (Iso.comp-inv-eq j).1 (
+            ∙ e in
+            ∙ NatTrans.id_comm (j.inv ≫ adj.counit) T.δ
+            ≐ R $₁ (⇓ h.counit).app X ≫ R $₁ f
+            ≡ 𝟙⟨ 𝒞 ⟩ ((comparison ⋙ forget (Adjunction.to_monad h)).obj x)
+            ≫ (R ⋙ L) $₁ (⇓ (Functor.whisker_right (Functor.whisker_left R h.unit) L)).app X
+            ≫ (R ⋙ L) $₁ (⇓ h.counit).app X
+            ≫ (⇓ (Functor.whisker_right (Functor.whisker_left L h.counit) R)).app X
+            ≫ (⇓ (Functor.whisker_right (Functor.whisker_left L h.counit) R)).app X
+            ≫ (⇓ (Functor.whisker_right (Functor.whisker_left L h.counit) R)).app X
+            ≫ (⇓ (Functor.whisker_right (Functor.whisker_left L h.counit) R)).app X
+            ≫ (⇓ (Functor.whisker_right (Functor.whisker_left R h.unit) L)).app ((R ⋙ L).obj X)
+            ≫ (⇓ h.counit).app ((R ⋙ L).obj X)
+            ⦃isoα = Adjunction.counit_is_iso_of_r_fully_faithful (reflector_adjunction R)⦄⦄
+            ⦃isoα = Adjunction.unit_is_iso_of_l_fully_faithful (coreflector_adjunction R)⦄⦄
+          (CategoryTheory.Monad.comparison-map-f adj _ ∙ Functor.map-preimage R _)))
+          (Comonad.comparison_faithful_of_faithful (coreflector_adjunction R))
+          (Coreflective.comparison-Full (coreflector_adjunction R))
+          (Coreflective.comparison_ess_surj {R = R});
+          (ess_surj_coalgebra_to_comonad_adj_comparison G);
+          (full_algebra_to_monad_adj_comparison T) (ess_surj_algebra_to_monad_adj_comparison T);
+          (full_coalgebra_to_comonad_adj_comparison G)
+          (in_eq (rw (counit_naturality, Functor.map-comp)))
+          (in_eq (rw (unit_naturality, Functor.map-comp)))
+          (NatIso.of_components (λ x. Iso.refl 𝒞 ((to_comonad (Comonad.adj G)).obj x))
+          (NatIso.of_components (λ x. Iso.refl 𝒞 _)
+          (Reflective.comparison-Full (reflector_adjunction R))
+          (Reflective.comparison_ess_surj {R = R});
+          (λ _. in_eq (simp (CategoryTheory.Monad.adj-unit, Category.comp-id)))
+          (λ _. in_refl)
+          (← Functor.map-comp R (L $₁ R $₁ (⇓ h.counit).app (L.obj X)) ((⇓ h.counit).app (L.obj X)))
+          a = R $₁ (⇓ h.counit).app X;
+          A = R.obj X;
+          app = λ _. 𝟙⟨ 𝒞 ⟩ _;
+          app = λ _. 𝟙⟨ 𝒞 ⟩ _;
+          assoc' =
+          assoc' = to_monad-assoc;
+          assoc, iso_mk, unit, unit_assoc
+          CategoryTheory.Monad.Algebra.iso_mk (as_iso u ⦃isof = i⦄) (
+          CategoryTheory.Monad.Algebra.iso_mk (Iso.refl _ X.A) (
+          coassoc' = to_comonad-coassoc;
+          Comonad.Coalgebra.counit X, Functor.map-id, Functor.map-id),
+          Comonad.Coalgebra.iso_mk (as_iso ε ⦃isof = iso_ε⦄) (
+          Comonad.Coalgebra.iso_mk (Iso.refl _ X.A) (
+          counit-obj-eq-map-counit R X.A, ← Functor.map-comp, ← Functor.map-comp,
+          f = L $₁ f;
+          h' =
+          in_eq (
+          in_eq (Category.assoc i.hom T.μ adj.unit ∙ (Iso.eq-inv-comp i).0 e4);
+          left_counit' = to_comonad-left_counit;
+          left_unit' = to_monad-left_unit;
+          let e : (adj.unit ≫ i.hom) ≫ T.μ ≡ 𝟙ₛ (𝟭 𝒞) =
+          let e : T.δ ≫ (j.inv ≫ adj.counit) ≡ 𝟙ₛ (𝟭 𝒟) =
+          let e2 : (T.μ ≫ adj.unit) ≫ i.hom ≡ 𝟙ₛ (𝟭 𝒞) =
+          let e3 : j.inv ≫ (adj.counit ≫ T.δ) ≡ 𝟙ₛ (𝟭 𝒟) =
+          let e4 : T.μ ≫ adj.unit ≡ i.inv ≫ 𝟙ₛ (L ⋙ R) =
+          let T = CategoryTheory.Monad.transport (to_monad adj) i in
+          let T = Comonad.transport (to_comonad adj) j in
+          naturality' = in_all₃ λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp));
+          naturality' = in_all₃ λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp));
+          out = record {
+          right_counit' = to_comonad-right_counit;
+          right_unit' = to_monad-right_unit;
+          rw (Category.assoc (Comonad.transport (to_comonad adj) j).δ j.inv adj.counit) (
+          rw (← Category.assoc adj.unit i.hom (CategoryTheory.Monad.transport (to_monad adj) i).μ) (
+          rw (← Functor.map-comp R (L $₁ R $₁ f) ((⇓ h.counit).app Y), Adjunction.counit_naturality)
+          sym (CategoryTheory.Monad.comparison-map-f h f)
+          to_functor = x;
+          to_functor = x;
+          unfold CategoryStruct-comp CategoryStruct-id in
+          unfold CategoryStruct-comp CategoryStruct-id in
+          unfold CategoryStruct-comp CategoryStruct-id in
+          unfold CategoryStruct-comp CategoryStruct-id in
+          unfold CategoryStruct-comp Coalgebra.Hom.comp law in
+          unfold CategoryStruct-id Coalgebra.Hom.id law in
+          unit' = unfold law in in_eq (simp Adjunction.right_triangle_components);
+          };
+          δ = Functor.whisker_right (Functor.whisker_left R h.unit) L;
+          ε = h.counit;
+          η = h.unit;
+          λ X Y Z f g.
+          λ X. in_eq (
+          λ X. in_eq (ap (λ g. record { out = g }) (Coalgebra.Hom.ext (Functor.map-id L X)));
+          λ X. in_eq (simp (Category.id-comp ((⇓ G.δ).app X), Functor.map-id, Category.comp-id))
+          μ = Functor.whisker_right (Functor.whisker_left L h.counit) R;
+          → (Adjunction.to_monad h).to_functor $₁ R $₁ f ≫ R $₁ (⇓ h.counit).app Y
+          → (⇓ comparison_forget.hom).app x
+          ∙ ap (λ k. (⇓ k).f) (out_eq w)
+          ∙ CategoryTheory.Monad.comparison-map-f h g)
+          ∙ rw (unit-obj-eq-map-unit R X.A, ← Functor.map-comp R, ← Functor.map-comp (reflector R),
+          ≐ (⇓ (Functor.whisker_right (Functor.whisker_left L h.counit) R)).app ((L ⋙ R).obj X)
+          ≐ (⇓ (Functor.whisker_right (Functor.whisker_left R h.unit) L)).app X
+          ≐ 𝟙⟨ 𝒞 ⟩ ((L ⋙ R).obj ((𝟭 𝒞).obj X))
+          ≐ 𝟙⟨ 𝒞 ⟩ ((𝟭 𝒞).obj ((L ⋙ R).obj X))
+          ≐ 𝟙⟨ 𝒟 ⟩ ((R ⋙ L).obj X)
+          ≐ 𝟙⟨ 𝒟 ⟩ ((R ⋙ L).obj X)
+          ≡ 𝟙⟨ 𝒟 ⟩ ((comparison h ⋙ forget (Adjunction.to_comonad h)).obj x)
+          ⦃isoα = Functor.is_iso_whisker_left (coreflector R) _
+          ⦃isoα = Functor.is_iso_whisker_left (reflector R) _
+        (Comonad.comparison-map-f adj _ ∙ Functor.map-preimage R _)) ∣₁
+        (h : L ⊣ R) (x : C) → (⇓ (comparison_forget h).inv).app x ≡ 𝟙⟨ 𝒟 ⟩ (L.obj x)
+        (h : L ⊣ R) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → (⇓ (comparison h $₁ f)).f ≡ L $₁ f
+        (h : L ⊣ R) → comparison h ⋙ forget (Adjunction.to_comonad h) ≅ᶠ L
+        (L : 𝒞 ⥤ 𝒟) ⦃claL : ComonadicLeftAdjoint L⦄ → Functor.IsLeftAdjoint L
+        (L : 𝒞 ⥤ 𝒟) ⦃claL : ComonadicLeftAdjoint L⦄ → L ⊣ comonadic_right_adjoint L
+        (R : 𝒟 ⥤ 𝒞) ⦃mraR : MonadicRightAdjoint R⦄ → Functor.IsRightAdjoint R
+        (R : 𝒟 ⥤ 𝒞) ⦃mraR : MonadicRightAdjoint R⦄ → monadic_left_adjoint R ⊣ R
+        (rw (sym (Adjunction.counit_naturality (coreflector_adjunction R) X.a),
+        (T : CategoryTheory.Monad 𝒞) → to_monad (CategoryTheory.Monad-adj T) ≅ₛ T
+        a = L $₁ (⇓ h.unit).app X;
+        A = L.obj X;
+        A = X.A;
+        A = X.A;
+        a = X.a;
+        a = X.a;
+        Algebra, adj-counit, adj-unit, forget, free
+        app = λ _. 𝟙⟨ 𝒟 ⟩ _;
+        app = λ _. 𝟙⟨ 𝒟 ⟩ _;
+        assoc' = in_eq (
+        CategoryTheory.Monad.Algebra.Hom.ext' _ _ _ _
+        coassoc' =
+        coassoc' = in_eq (
+        Comonad.Coalgebra.counit X)) ∣₁)
+        ComonadIso.mk
+        counit' = in_eq (
+        counit' = unfold law in in_eq (simp Adjunction.left_triangle_components);
+        DFunLike.coe
+        f = (⇓ f).f;
+        fully_faithful_l_of_is_iso_unit adj ⦃isoh = IsIso-unit_of_iso i⦄
+        fully_faithful_r_of_is_iso_counit adj ⦃isoh = IsIso-counit_of_iso j⦄
+        Functor.is_iso_whisker_right _ R
+        Functor.is_iso_whisker_right _ R
+        Functor.IsEquivalence.mk
+        Functor.IsEquivalence.mk (Comonad.comparison_faithful_of_faithful (Comonad.adj G))
+        Functor.IsEquivalence.mk (faithful_algebra_to_monad_comparison (CategoryTheory.Monad-adj T))
+        Functor.IsEquivalence.mk (faithful_algebra_to_monad_comparison (reflector_adjunction R))
+        h' = in_eq (
+        hom = ⇑ (record {
+        hom_inv_id' = in_eq (NatTrans.ext'
+        Injective.fold λ a b w. Injective.unfold (Functor.map-Injective L) a b (ap (λ g. (⇓ g).f) w)
+        inv = ⇑ (record {
+        inv_hom_id' = in_eq (NatTrans.ext'
+        let x : 𝒞 ⥤ 𝒞 = L ⋙ R in
+        let x : 𝒟 ⥤ 𝒟 = R ⋙ L in
+        map = λ _ _ f. record {
+        map_comp' =
+        map_id' =
+        MonadIso.mk
+        naturality' = in_all₃ λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp));
+        naturality' = in_all₃ λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp));
+        Nonempty.intro (
+        Nonempty.intro (
+        Nonempty.intro (
+        Nonempty.intro (Iso.symm (
+        obj = λ X. record {
+        out = record {
+        pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad.Algebra.Hom use
+        record {
+        record {
+        refl) ∣₁
+        refl) ∣₁
+        rw
+        rw (← Functor.map-comp L ((⇓ h.unit).app (R.obj X)) (R $₁ L $₁ (⇓ h.unit).app (R.obj X)))
+        rw (← Functor.map-comp) (in_eq (rw (left_triangle_components, Functor.map-id)))
+        rw (← Functor.map-comp) (in_eq (rw (right_triangle_components, Functor.map-id)))
+        sym (Adjunction.unit_naturality (reflector_adjunction R) X.a)
+        unfold law in
+        unfold law in
+        unfold law in
+        unfold law in
+        unfoldable pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad.Algebra.Hom use
+        unit' = in_eq (
+        }
+        }
+        });
+        });
+        };
+        };
+        };
+        → (L ⋙ R) $₁ (⇓ (Functor.whisker_right (Functor.whisker_left L h.counit) R)).app X
+        → (L ⋙ R) $₁ (⇓ h.unit).app X
+        → (⇓ (adj_to_comonad_iso G).hom).to_nat_trans.app X ≡ 𝟙⟨ 𝒞 ⟩ (G.obj X)
+        → (⇓ (adj_to_comonad_iso G).inv).to_nat_trans.app X ≡ 𝟙⟨ 𝒞 ⟩ (G.obj X)
+        → (⇓ (adj_to_monad_iso T).hom).to_nat_trans.app X ≡ 𝟙⟨ 𝒞 ⟩ (T.obj X)
+        → (⇓ (adj_to_monad_iso T).inv).to_nat_trans.app X ≡ 𝟙⟨ 𝒞 ⟩ (T.obj X)
+        → (⇓ (comparison_forget h).hom).app x
+        → (⇓ (Functor.whisker_right (Functor.whisker_left R h.unit) L)).app X
+        → (⇓ (Functor.whisker_right (Functor.whisker_left R h.unit) L)).app X
+        → (⇓ (Functor.whisker_right (Functor.whisker_left R h.unit) L)).app X
+        → (⇓ h.unit).app ((L ⋙ R).obj X)
+        → Functor.IsEquivalence (CategoryTheory.Monad.comparison
+        → Functor.IsEquivalence (CategoryTheory.Monad.comparison (monadic_adjunction R))
+        → Functor.IsEquivalence (Comonad.comparison (comonadic_adjunction L))
+        → Functor.IsEquivalence (Comonad.comparison (ComonadicLeftAdjoint-adj 𝒞 𝒟 {L = L}))
+        ⦃corR : Coreflective R⦄ → IsIso (Adjunction.to_comonad (coreflector_adjunction R)).δ
+        ⦃faiL : Functor.Faithful L⦄ (h : L ⊣ R) → Functor.Faithful (comparison h)
+        ⦃refR : Reflective R⦄ → IsIso (Adjunction.to_monad (reflector_adjunction R)).μ
+        ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} (h : L ⊣ R) where
+      (G : Comonad 𝒞) → ComonadicLeftAdjoint (Comonad.forget G)
+      (G : Comonad 𝒞) → Functor.EssSurj (Comonad.comparison (Comonad.adj G))
+      (G : Comonad 𝒞) → Functor.Full (Comonad.comparison (Comonad.adj G))
+      (X : CategoryTheory.Monad.Algebra (Adjunction.to_monad (reflector_adjunction R)))
+      (X : Comonad.Coalgebra (Adjunction.to_comonad (coreflector_adjunction R)))
+      (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄ (𝒟 : Category {μ, ν} D) {L : 𝒞 ⥤ 𝒟}
+      (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄ (𝒟 : Category {μ, ν} D) {R : 𝒟 ⥤ 𝒞}
+      --
+      -- `R.obj X`.
+      -- and essentially surjective when `R` is reflective.
+      -- Given any adjunction `L ⊣ R`, there is a comparison functor `comparison R`
+      -- sending objects `Y : D` to Eilenberg-Moore algebras for `L ⋙ R` with underlying object
+      -- The underlying object of `(comparison R).obj X` is just `R.obj X`.
+      -- We later show that this is full when `R` is full, faithful when `R` is faithful,
+      abbrev pub comparison : 𝒟 ⥤ EilenbergMooreᶜ (Adjunction.to_monad h)
       Coalgebra, adj-counit, adj-unit, cofree, forget
-  pub from mathlib.CategoryTheory.Monad.Basic.Comonad use right_counit, transport
-  unfoldable pub from mathlib.CategoryTheory.Monad.Algebra.Comonad use adj
-
-  pub mod Coalgebra where
-    pub from mathlib.CategoryTheory.Monad.Algebra.Comonad.Coalgebra use coassoc, counit, iso_mk
-
-    pub mod Hom where
+      coded, counit_naturality, is_left_adjoint, is_right_adjoint, left_triangle_components,
+      Comonad.Coalgebra.Hom.ext' _ _ _ _
+      comparison = record {
+      comparison-counit-comm {X} {Y} f =
+      comparison-map-f f = refl
+      comparison-obj-A X = refl
+      comparison-obj-a X = refl
+      comparison_forget = record {
+      comparison_forget-hom-app x = refl
+      comparison_forget-inv-app x = refl
+      counit_is_iso_of_r_fully_faithful, fully_faithful_l_of_is_iso_unit,
+      e : (Z : Comonad.Coalgebra G) → ((Comonad.comparison (Comonad.adj G)).obj Z).a ≡ Z.a
+      e Z = rw (Comonad.comparison-obj-a (Comonad.adj G) Z, Comonad.adj-unit G) refl
+      Faithful, Full, FullyFaithful, map-Injective, map-preimage, preimage
+      fully_faithful_r_of_is_iso_counit, unit_is_iso_of_l_fully_faithful
+      Functor.map-Injective R
+      hom = adj.counit;
+      hom = adj.unit;
+      hom = ⇑ (record {
+      hom_inv_id' =
+      hom_inv_id' =
+      hom_inv_id' = in_eq (NatTrans.ext'
+      in_eq (
+      in_ex (coreflector.obj X.A) (
+      in_ex refl_obj (
+      in_ex Y (
+      in_ex Y (
+      inv = (Comonad.transport (to_comonad adj) j).δ ≫ j.inv;
+      inv = i.hom ≫ (CategoryTheory.Monad.transport (to_monad adj) i).μ;
+      inv = ⇑ (record {
+      inv_hom_id' =
+      inv_hom_id' =
+      inv_hom_id' = in_eq (NatTrans.ext'
+      is_iso_whisker_left, is_iso_whisker_right, whisker_left, whisker_right
+      left_comparison = refl
+      left_triangle_components_assoc, right_triangle_components, unit_naturality,
+      let a = reflector_adjunction R in
+      let coreflector = Root.coreflector R in
+      let i = is_iso_app_unit_reflector_adjunction_a X in
+      let iso_ε = is_iso_app_counit X in
+      let refl_obj = (reflector R).obj X.A in
+      let u = (⇓ a.unit).app X.A in
+      let Y : CategoryTheory.Monad.Algebra T = record {
+      let Y : Comonad.Coalgebra G = record {
+      let ε = (⇓ (coreflector_adjunction R).counit).app X.A in
+      map = λ _ _ f. record {
+      map_comp' =
+      map_id' =
+      obj = λ X. record {
+      pub comparison-counit-comm : {X Y : D} (f : X ⟶⟨ 𝒟 ⟩ Y)
+      pub comparison-map-f : {X Y : D} (f : X ⟶⟨ 𝒟 ⟩ Y) → (⇓ (comparison $₁ f)).f ≡ R $₁ f
+      pub comparison-obj-a : (X : D) → (comparison.obj X).a ≡ R $₁ (⇓ h.counit).app X
+      pub comparison-obj-A : (X : D) → (comparison.obj X).A ≡ R.obj X
+      pub comparison_forget-hom-app : (x : D)
+      pub comparison_forget-inv-app : (x : D) → (⇓ comparison_forget.inv).app x ≡ 𝟙⟨ 𝒞 ⟩ (R.obj x)
+      pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad.Algebra use
       pub from mathlib.CategoryTheory.Monad.Algebra.Comonad.Coalgebra.Hom use ext, ext', h
+      pub left_comparison : L ⋙ comparison ≡ free (Adjunction.to_monad h)
+      pub mod Hom where
+      unfoldable pub comparison_forget : comparison ⋙ forget (Adjunction.to_monad h) ≅ᶠ R
       unfoldable pub from mathlib.CategoryTheory.Monad.Algebra.Comonad.Coalgebra.Hom use comp, id
-
-mod Functor where
+      unfolding CategoryStruct-id comparison_forget
+      unfolding CategoryStruct-id comparison_forget
+      unit_naturality_assoc
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞}
+      }
+      }
+      } in
+      } in
+      }),
+      });
+      });
+      };
+      };
+      → Coded (ComonadicLeftAdjoint L)
+      → Coded (MonadicRightAdjoint R)
+      → Functor.EssSurj (CategoryTheory.Monad.comparison (CategoryTheory.Monad-adj T))
+      → Functor.EssSurj (CategoryTheory.Monad.comparison (reflector_adjunction R))
+      → Functor.Faithful (CategoryTheory.Monad.comparison h)
+      → Functor.Full (CategoryTheory.Monad.comparison (CategoryTheory.Monad-adj T))
+      → Functor.Full (CategoryTheory.Monad.comparison adj)
+      → IsIso ((⇓ (coreflector_adjunction R).counit).app X.A)
+      → IsIso ((⇓ (reflector_adjunction R).unit).app X.A)
+      → L ⊣ ComonadicLeftAdjoint-R ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ L
+      → MonadicRightAdjoint (CategoryTheory.Monad.forget T)
+      → MonadicRightAdjoint-L ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ R ⊣ R
+      → 𝒞 ⥤ 𝒟
+      → 𝒟 ⥤ 𝒞
+      ∣ (X.a,
+      ∣ (X.a, (CategoryTheory.Monad.Algebra.unit X,
+      ∣ (⇑ (record {
+      ∣ (⇑ (record { f = (⇓ f).f; h' = in_eq (rw (e X, e Y) at (Comonad.Coalgebra.Hom.h (⇓ f))) }),
+      ⦃corR : Coreflective R⦄
+      ⦃corR : Coreflective R⦄ → Functor.EssSurj (Comonad.comparison (coreflector_adjunction R))
+      ⦃faiR : Functor.Faithful R⦄ (h : L ⊣ R)
+      ⦃fullR : Functor.Full R⦄ {L : 𝒞 ⥤ 𝒟} (adj : R ⊣ L) → Functor.Full (Comonad.comparison adj)
+      ⦃i : ComonadicLeftAdjoint L⦄
+      ⦃i : ComonadicLeftAdjoint ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ L⦄
+      ⦃i : MonadicRightAdjoint R⦄
+      ⦃i : MonadicRightAdjoint ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ R⦄
+      ⦃refR : Reflective R⦄
+      ⦃𝒞 : Category {ℓ, κ} C⦄ (T : CategoryTheory.Monad 𝒞)
+      ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (L : 𝒞 ⥤ 𝒟)
+      ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (R : 𝒟 ⥤ 𝒞)
+      ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟}
+      ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} (adj : L ⊣ R) where
+      ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} (h : L ⊣ R) where
+      ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} where
+      ⦃𝒟 : Category {μ, ν} D⦄ {R : 𝒟 ⥤ 𝒞}
+      ⬝ f
+      ⬝ g
+      ⬝ in_eq (
+    -- For a pair of functors `L : 𝒞 ⥤ 𝒟`, `R : 𝒟 ⥤ 𝒞`, an adjunction `h : L ⊣ R` induces a comonad
+    -- For a pair of functors `L : 𝒞 ⥤ 𝒟`, `R : 𝒟 ⥤ 𝒞`, an adjunction `h : L ⊣ R` induces a monad on
+    -- fully faithful.
+    -- fully faithful.
+    -- Given an adjunction `L ⊣ R`, if `L ⋙ R` is abstractly isomorphic to the identity functor,
+    -- Given an adjunction `L ⊣ R`, if `L ⋙ R` is isomorphic to the identity functor, then `L` is
+    -- Given an adjunction `L ⊣ R`, if `R ⋙ L` is abstractly isomorphic to the identity functor,
+    -- Given an adjunction `L ⊣ R`, if `R ⋙ L` is isomorphic to the identity functor, then `R` is
+    -- Given any adjunction `L ⊣ R`, there is a comparison functor `comparison L` sending
+    -- objects `X : C` to Eilenberg-Moore coalgebras for `R ⋙ L` with underlying object `L.obj X`.
+    -- on the category `D`.
+    -- The adjunction `L ⊣ comonadic_right_adjoint L` given by `ComonadicLeftAdjoint L`.
+    -- The adjunction `monadic_left_adjoint R ⊣ R` given by `MonadicRightAdjoint R`.
+    -- the category `C`.
+    -- The comonad induced by the Eilenberg-Moore adjunction is the original comonad.
+    -- The left adjoint functor to `R` given by `MonadicRightAdjoint R`.
+    -- The monad induced by the Eilenberg-Moore adjunction is the original monad.
+    -- The right adjoint functor to `L` given by `ComonadicLeftAdjoint L`.
+    -- The underlying object of `(comparison L).obj X` is just `L.obj X`.
+    -- then the counit is an isomorphism.
+    -- then the unit is an isomorphism.
+    abbrev pub comparison : (h : L ⊣ R) → 𝒞 ⥤ CoEilenbergMooreᶜ (Adjunction.to_comonad h)
+    abbrev pub to_comonad : Comonad 𝒟
+    abbrev pub to_monad : CategoryTheory.Monad 𝒞
+    adj = CategoryTheory.Monad-adj T;
+    adj = Comonad.adj G;
+    adj = coreflector_adjunction R;
+    adj = reflector_adjunction R;
+    adj_to_comonad_iso G =
+    adj_to_comonad_iso-hom-to_nat_trans-app G X = refl
+    adj_to_comonad_iso-inv-to_nat_trans-app G X = refl
+    adj_to_monad_iso T =
+    adj_to_monad_iso-hom-to_nat_trans-app T X = refl
+    adj_to_monad_iso-inv-to_nat_trans-app T X = refl
+    Adjunction.adj_to_comonad_iso-hom-to_nat_trans-app, Comonad.comparison_forget-hom-app,
+    Adjunction.adj_to_comonad_iso-inv-to_nat_trans-app, Comonad.comparison_forget-inv-app,
+    Adjunction.adj_to_monad_iso-inv-to_nat_trans-app,
+    cancel_Epiᵖ, cancel_Monoᵖ, whisker-eq, 𝟙ₛ, 𝟭, ◌$₁◌, ◌≅ᶠ◌, ◌≅ₛ◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Functor-category,
+    CategoryTheory-Monad-Algebra-coded, CategoryTheory-Monad-Algebra-eilenberg_moore,
+    CategoryTheory-Monad-category, CategoryTheory-Monad-coded, Comonad, Comonad-category,
+    CategoryTheory-Monad-forget_faithful, CoEilenbergMooreᶜ, Comonad-Coalgebra-coded,
+    CategoryTheory.Monad.comparison_forget-hom-app)
+    CategoryTheory.Monad.comparison_forget-inv-app,
+    Coded, El-prop, ap, ap_proof, codes, fun_ext, in_all, in_all₃, in_eq, in_ex, in_refl, law,
+    Comonad-Coalgebra-eilenberg_moore, Comonad-forget_faithful, EilenbergMooreᶜ
+    Comonad-coded
+    Comonad.comparison_faithful_of_faithful, ComonadicLeftAdjoint-eqv,
+    comonadic_adjunction L = ComonadicLeftAdjoint-adj 𝒞 𝒟
+    comonadic_right_adjoint L = ComonadicLeftAdjoint-R L
+    ComonadicLeftAdjoint-eqv ⦃i⦄ = i.eqv
+    comparison h = record {
+    comparison-map-f h f = refl
+    comparison-obj-A h X = refl
+    comparison-obj-a h X = refl
+    comparison_faithful_of_faithful h = Functor.Faithful.mk λ x y.
+    comparison_forget h = record {
+    comparison_forget-hom-app h x = refl
+    comparison_forget-inv-app h x = refl
+    Coreflective, Coreflective-to_faithful, Coreflective-to_full, Reflective,
+    Coreflective.comparison_ess_surj, MonadicRightAdjoint-eqv, is_equivalence_monad_comparison,
+    counit-obj-eq-map-counit, reflector, reflector_adjunction, unit-obj-eq-map-unit
+    counit_as_iso_of_iso j = record {
+    eqv =
+    eqv =
+    eqv =
+    eqv =
+    fully_faithful_l_of_comp_iso_id i =
+    fully_faithful_r_of_comp_iso_id j =
+    Functor-coded, IsIso, Quiver-Hom-coded, Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, as_iso,
+    instance pub is_left_adjoint_of_comonadic_left_adjoint :
+    instance pub is_right_adjoint_of_monadic_right_adjoint :
+    is_equivalence_comonad_comparison L = search ComonadicLeftAdjoint-eqv
+    is_equivalence_comonad_comparison, δ_iso_of_coreflective, Coreflective.is_iso_app_counit,
+    is_equivalence_monad_comparison R = search MonadicRightAdjoint-eqv
+    is_left_adjoint_of_comonadic_left_adjoint L = search Adjunction.is_left_adjoint
+    is_right_adjoint_of_monadic_right_adjoint R = search Adjunction.is_right_adjoint
+    IsIso-counit_of_iso j = Iso.is_iso_hom (counit_as_iso_of_iso j)
+    IsIso-unit_of_iso i = Iso.is_iso_hom (unit_as_iso_of_iso i)
+    L = CategoryTheory.Monad.free T;
+    L = reflector R;
+    left_comparison h = refl
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    monadic_adjunction R = MonadicRightAdjoint-adj 𝒞 𝒟
+    monadic_left_adjoint R = MonadicRightAdjoint-L R
+    MonadicRightAdjoint-eqv ⦃i⦄ = i.eqv
+    out_eq, refl, subst, sym, via, ⇑, ⇓, ◌∙◌, ◌≐◌, ◌≡◌, ◌⬝◌
+    pub adj_to_comonad_iso-hom-to_nat_trans-app : (G : Comonad 𝒞) (X : C)
+    pub adj_to_comonad_iso-inv-to_nat_trans-app : (G : Comonad 𝒞) (X : C)
+    pub adj_to_monad_iso-hom-to_nat_trans-app : (T : CategoryTheory.Monad 𝒞) (X : C)
+    pub adj_to_monad_iso-inv-to_nat_trans-app : (T : CategoryTheory.Monad 𝒞) (X : C)
+    pub ComonadicLeftAdjoint-eqv : {L : 𝒞 ⥤ 𝒟} ⦃i : ComonadicLeftAdjoint L⦄
+    pub comparison-map-f :
+    pub comparison-obj-a : (h : L ⊣ R) (X : C) → ((comparison h).obj X).a ≡ L $₁ (⇓ h.unit).app X
+    pub comparison-obj-A : (h : L ⊣ R) (X : C) → ((comparison h).obj X).A ≡ L.obj X
+    pub comparison_faithful_of_faithful :
+    pub comparison_forget-hom-app : (h : L ⊣ R) (x : C)
+    pub comparison_forget-inv-app :
+    pub from mathlib.CategoryTheory.Equivalence.Functor.IsEquivalence use mk
+    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use mk
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
+    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
+    pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad use
+    pub from mathlib.CategoryTheory.Monad.Algebra.Comonad.Coalgebra use coassoc, counit, iso_mk
+    pub from mathlib.CategoryTheory.Monad.Basic.CategoryTheory.Monad use right_unit, transport
+    pub is_equivalence_comonad_comparison : (L : 𝒞 ⥤ 𝒟) ⦃claL : ComonadicLeftAdjoint L⦄
+    pub is_equivalence_monad_comparison : (R : 𝒟 ⥤ 𝒞) ⦃mraR : MonadicRightAdjoint R⦄
+    pub IsIso-counit_of_iso : (j : R ⋙ L ≅ᶠ 𝟭 𝒟) → IsIso adj.counit
+    pub IsIso-unit_of_iso : (i : L ⋙ R ≅ᶠ 𝟭 𝒞) → IsIso adj.unit
+    pub left_comparison : (h : L ⊣ R) → R ⋙ comparison h ≡ cofree (Adjunction.to_comonad h)
+    pub mod Algebra where
+    pub mod Hom where
+    pub MonadicRightAdjoint-eqv : {R : 𝒟 ⥤ 𝒞} ⦃i : MonadicRightAdjoint R⦄
+    pub to_comonad-coassoc : (X : D)
+    pub to_comonad-coe : to_comonad.to_functor ≡ R ⋙ L
+    pub to_comonad-left_counit : (X : D)
+    pub to_comonad-right_counit : (X : D)
+    pub to_comonad-δ : to_comonad.δ ≡ Functor.whisker_right (Functor.whisker_left R h.unit) L
+    pub to_comonad-ε : to_comonad.ε ≡ h.counit
+    pub to_monad-assoc : (X : C)
+    pub to_monad-coe : to_monad.to_functor ≡ L ⋙ R
+    pub to_monad-left_unit : (X : C)
+    pub to_monad-right_unit : (X : C)
+    pub to_monad-η : to_monad.η ≡ h.unit
+    pub to_monad-μ : to_monad.μ ≡ Functor.whisker_right (Functor.whisker_left L h.counit) R
+    pub δ_iso_of_coreflective :
+    pub μ_iso_of_reflective :
+    R = Comonad.cofree G;
+    R = coreflector R;
+    Reflective-to_faithful, Reflective-to_full, coreflector, coreflector_adjunction,
+    Reflective.is_iso_app_unit_reflector_adjunction_a, Reflective.comparison_ess_surj,
+    StrongEpi-epi, StrongMono-mono, strong_epi_of_is_iso, strong_mono_of_is_iso
+    to_comonad =
+    to_comonad-coassoc X =
+    to_comonad-coe = refl
+    to_comonad-left_counit _ = in_eq (simp left_triangle_components)
+    to_comonad-right_counit _ =
+    to_comonad-δ = refl
+    to_comonad-ε = refl
+    to_monad =
+    to_monad-assoc X =
+    to_monad-coe = refl
+    to_monad-left_unit _ = in_eq (simp right_triangle_components)
+    to_monad-right_unit _ =
+    to_monad-η = refl
+    to_monad-μ = refl
+    unfoldable pub adj_to_comonad_iso : (G : Comonad 𝒞) → to_comonad (Comonad.adj G) ≅ₛ G
+    unfoldable pub adj_to_monad_iso :
+    unfoldable pub comonadic_adjunction :
+    unfoldable pub comonadic_right_adjoint : (L : 𝒞 ⥤ 𝒟) ⦃claL : ComonadicLeftAdjoint L⦄ → 𝒟 ⥤ 𝒞
+    unfoldable pub comparison_forget :
+    unfoldable pub counit_as_iso_of_iso : (j : R ⋙ L ≅ᶠ 𝟭 𝒟) → R ⋙ L ≅ᶠ 𝟭 𝒟
+    unfoldable pub fully_faithful_l_of_comp_iso_id : (i : L ⋙ R ≅ᶠ 𝟭 𝒞) → Functor.FullyFaithful L
+    unfoldable pub fully_faithful_r_of_comp_iso_id : (j : R ⋙ L ≅ᶠ 𝟭 𝒟) → Functor.FullyFaithful R
+    unfoldable pub monadic_adjunction :
+    unfoldable pub monadic_left_adjoint : (R : 𝒟 ⥤ 𝒞) ⦃mraR : MonadicRightAdjoint R⦄ → 𝒞 ⥤ 𝒟
+    unfoldable pub unit_as_iso_of_iso : (i : L ⋙ R ≅ᶠ 𝟭 𝒞) → 𝟭 𝒞 ≅ᶠ L ⋙ R
+    unfolding adj_to_comonad_iso CategoryStruct-id ComonadIso.mk
+    unfolding adj_to_comonad_iso CategoryStruct-id ComonadIso.mk
+    unfolding adj_to_monad_iso CategoryStruct-id MonadIso.mk
+    unfolding adj_to_monad_iso CategoryStruct-id MonadIso.mk
+    unfolding CategoryStruct-id comparison_forget
+    unfolding CategoryStruct-id comparison_forget
+    unfolding comonadic_adjunction
+    unfolding comonadic_right_adjoint
+    unfolding counit_as_iso_of_iso
+    unfolding mk' mk_of_hom_equiv CategoryStruct-id Comonad.Coalgebra.Hom.id Comonad.adj
+    unfolding monadic_adjunction
+    unfolding monadic_left_adjoint
+    unfolding unit_as_iso_of_iso
+    unit_as_iso_of_iso i = record {
+    where
+    {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (L : 𝒞 ⥤ 𝒟) : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
+    {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (R : 𝒟 ⥤ 𝒞) : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
+    }
+    }
+    }
+    }
+    δ_iso_of_coreflective =
+    μ_iso_of_reflective =
+    μ_iso_of_reflective)
+    ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {R : 𝒟 ⥤ 𝒞} where
+    ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {R : 𝒟 ⥤ 𝒞} where
+    ⦃𝒟 : Category {μ, ν} D⦄ {R : 𝒟 ⥤ 𝒞} where
+  -- `L` is a left adjoint
+  -- `R` is a right adjoint
+  -- a choice of left adjoint for `R`
+  -- a choice of right adjoint for `L`
+  -- Any coreflective inclusion has a comonadic left adjoint.
+  -- Any reflective inclusion has a monadic right adjoint.
+  -- cf Dual statement of Prop 5.3.3 of [Riehl][riehl2017]
+  -- cf Prop 5.3.3 of [Riehl][riehl2017]
+  abbrev pub ComonadicLeftAdjoint-adj {κ μ ν} :
+  abbrev pub ComonadicLeftAdjoint-R {κ μ ν} :
+  abbrev pub MonadicRightAdjoint-adj {κ μ ν} :
+  abbrev pub MonadicRightAdjoint-L {κ μ ν} :
+  coded = hlevel (codes, Functor.coded, Adjunction.coded)
+  coded = hlevel (codes, Functor.coded, Adjunction.coded)
+  comonadic_left_adjoint_coalgebra_forget G = record {
+  comonadic_of_coreflective = record {
+  ComonadicLeftAdjoint-adj 𝒞 𝒟 ⦃i⦄ = i.adj
+  ComonadicLeftAdjoint-R L ⦃i⦄ = i.R
+  comparison-Full adj = Functor.Full.mk λ X Y. in_all λ f. in_ex (Functor.preimage R (⇓ f).f) (
+  comparison-Full adj = Functor.Full.mk λ X Y. Surjective.fold λ f. ∣ (Functor.preimage R (⇓ f).f,
+  comparison_ess_surj = Functor.EssSurj.mk λ X.
+  comparison_ess_surj = Functor.EssSurj.mk λ X.
+  ess_surj_algebra_to_monad_adj_comparison T = Functor.EssSurj.mk λ X.
+  ess_surj_coalgebra_to_comonad_adj_comparison G = Functor.EssSurj.mk λ X.
+  faithful_algebra_to_monad_comparison {R} h = Functor.Faithful.mk λ X Y. in_all₃ λ f g w.
+  full_algebra_to_monad_adj_comparison T = Functor.Full.mk λ X Y. Surjective.fold λ f.
+  full_coalgebra_to_comonad_adj_comparison G = Functor.Full.mk λ X Y. Surjective.fold λ f.
+  instance abbrev pub comonadic_left_adjoint_coalgebra_forget :
+  instance abbrev pub comonadic_of_coreflective : ⦃corR : Coreflective R⦄ → ComonadicLeftAdjoint R
+  instance abbrev pub monadic_of_reflective : ⦃refR : Reflective R⦄ → MonadicRightAdjoint R
+  instance abbrev pub monadic_right_adjoint_algebra_forget {κ} :
+  instance pub coded {ℓ κ μ ν} :
+  instance pub coded {ℓ κ μ ν} :
+  instance pub ess_surj_algebra_to_monad_adj_comparison : (T : CategoryTheory.Monad 𝒞)
+  instance pub ess_surj_coalgebra_to_comonad_adj_comparison :
+  instance pub full_algebra_to_monad_adj_comparison : (T : CategoryTheory.Monad 𝒞)
+  instance pub full_coalgebra_to_comonad_adj_comparison :
+  is_iso_app_counit X = IsIso.intro (
+  is_iso_app_unit_reflector_adjunction_a X = IsIso.intro (
+  mod _ {κ μ ν} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ where
+  mod _ {μ ν} {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ where
+  mod _ {μ ν} {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {R : 𝒟 ⥤ 𝒞} where
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  monadic_of_reflective = record {
+  monadic_right_adjoint_algebra_forget T = record {
+  MonadicRightAdjoint-adj 𝒞 𝒟 ⦃i⦄ = i.adj
+  MonadicRightAdjoint-L R ⦃i⦄ = i.L
+  pub adj : L ⊣ R
+  pub adj : L ⊣ R
+  pub comparison-Full :
+  pub comparison-Full : ⦃fullR : Functor.Full R⦄ {L : 𝒞 ⥤ 𝒟} (adj : L ⊣ R)
+  pub comparison_ess_surj :
+  pub comparison_ess_surj : ⦃refR : Reflective R⦄
+  pub eqv : Functor.IsEquivalence (CategoryTheory.Monad.comparison adj)
+  pub eqv : Functor.IsEquivalence (Comonad.comparison adj)
+  pub faithful_algebra_to_monad_comparison {μ ν} :
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use
   pub from mathlib.CategoryTheory.Adjunction.Basic.Functor use IsLeftAdjoint, IsRightAdjoint
+  pub from mathlib.CategoryTheory.Adjunction.FullyFaithful.Adjunction use
+  pub from mathlib.CategoryTheory.Adjunction.Reflective use coreflector
   pub from mathlib.CategoryTheory.Equivalence.Functor use IsEquivalence
   pub from mathlib.CategoryTheory.EssentialImage.Functor use EssSurj
   pub from mathlib.CategoryTheory.Functor.Basic.Functor use coded, map-comp, map-id
   pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor use
-      Faithful, Full, FullyFaithful, map-Injective, map-preimage, preimage
+  pub from mathlib.CategoryTheory.Monad.Algebra.CategoryTheory.Monad use adj as Monad-adj
+  pub from mathlib.CategoryTheory.Monad.Algebra.Comonad use
+  pub from mathlib.CategoryTheory.Monad.Basic.CategoryTheory use Monad
+  pub from mathlib.CategoryTheory.Monad.Basic.Comonad use right_counit, transport
   pub from mathlib.CategoryTheory.Whiskering.Functor use
-      is_iso_whisker_left, is_iso_whisker_right, whisker_left, whisker_right
-  unfoldable pub from mathlib.CategoryTheory.EssentialImage.Functor use ess_image
-
-  pub mod EssSurj where
-    pub from mathlib.CategoryTheory.EssentialImage.Functor.EssSurj use mk
-
-  pub mod Faithful where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Faithful use mk
-
-  pub mod Full where
-    pub from mathlib.CategoryTheory.Functor.FullyFaithful.Functor.Full use mk
-
-  pub mod IsEquivalence where
-    pub from mathlib.CategoryTheory.Equivalence.Functor.IsEquivalence use mk
-
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-mod Root where
-  pub from mathlib.CategoryTheory.Adjunction.Reflective use coreflector
-
-pub mod Adjunction where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} (h : L ⊣ R) where
-    pub to_monad-assoc : (X : C)
-        → (L ⋙ R) $₁ (⇓ (Functor.whisker_right (Functor.whisker_left L h.counit) R)).app X
-            ≫ (⇓ (Functor.whisker_right (Functor.whisker_left L h.counit) R)).app X
-          ≐ (⇓ (Functor.whisker_right (Functor.whisker_left L h.counit) R)).app ((L ⋙ R).obj X)
-            ≫ (⇓ (Functor.whisker_right (Functor.whisker_left L h.counit) R)).app X
-    to_monad-assoc X =
-        rw
-          (← Functor.map-comp R (L $₁ R $₁ (⇓ h.counit).app (L.obj X)) ((⇓ h.counit).app (L.obj X)))
-          (in_eq (rw (counit_naturality, Functor.map-comp)))
-
-    pub to_monad-left_unit : (X : C)
-        → (⇓ h.unit).app ((L ⋙ R).obj X)
-            ≫ (⇓ (Functor.whisker_right (Functor.whisker_left L h.counit) R)).app X
-          ≐ 𝟙⟨ 𝒞 ⟩ ((𝟭 𝒞).obj ((L ⋙ R).obj X))
-    to_monad-left_unit _ = in_eq (simp right_triangle_components)
-
-    pub to_monad-right_unit : (X : C)
-        → (L ⋙ R) $₁ (⇓ h.unit).app X
-            ≫ (⇓ (Functor.whisker_right (Functor.whisker_left L h.counit) R)).app X
-          ≐ 𝟙⟨ 𝒞 ⟩ ((L ⋙ R).obj ((𝟭 𝒞).obj X))
-    to_monad-right_unit _ =
-        rw (← Functor.map-comp) (in_eq (rw (left_triangle_components, Functor.map-id)))
-
-    -- For a pair of functors `L : 𝒞 ⥤ 𝒟`, `R : 𝒟 ⥤ 𝒞`, an adjunction `h : L ⊣ R` induces a monad on
-    -- the category `C`.
-    abbrev pub to_monad : CategoryTheory.Monad 𝒞
-    to_monad =
-        let x : 𝒞 ⥤ 𝒞 = L ⋙ R in
-        record {
-          to_functor = x;
-          η = h.unit;
-          μ = Functor.whisker_right (Functor.whisker_left L h.counit) R;
-          assoc' = to_monad-assoc;
-          left_unit' = to_monad-left_unit;
-          right_unit' = to_monad-right_unit;
-        }
-
-    pub to_monad-coe : to_monad.to_functor ≡ L ⋙ R
-    to_monad-coe = refl
-
-    pub to_monad-μ : to_monad.μ ≡ Functor.whisker_right (Functor.whisker_left L h.counit) R
-    to_monad-μ = refl
-
-    pub to_monad-η : to_monad.η ≡ h.unit
-    to_monad-η = refl
-
-    pub to_comonad-coassoc : (X : D)
-        → (⇓ (Functor.whisker_right (Functor.whisker_left R h.unit) L)).app X
-            ≫ (R ⋙ L) $₁ (⇓ (Functor.whisker_right (Functor.whisker_left R h.unit) L)).app X
-          ≐ (⇓ (Functor.whisker_right (Functor.whisker_left R h.unit) L)).app X
-            ≫ (⇓ (Functor.whisker_right (Functor.whisker_left R h.unit) L)).app ((R ⋙ L).obj X)
-    to_comonad-coassoc X =
-        rw (← Functor.map-comp L ((⇓ h.unit).app (R.obj X)) (R $₁ L $₁ (⇓ h.unit).app (R.obj X)))
-          (in_eq (rw (unit_naturality, Functor.map-comp)))
-
-    pub to_comonad-left_counit : (X : D)
-        → (⇓ (Functor.whisker_right (Functor.whisker_left R h.unit) L)).app X
-            ≫ (⇓ h.counit).app ((R ⋙ L).obj X)
-          ≐ 𝟙⟨ 𝒟 ⟩ ((R ⋙ L).obj X)
-    to_comonad-left_counit _ = in_eq (simp left_triangle_components)
-
-    pub to_comonad-right_counit : (X : D)
-        → (⇓ (Functor.whisker_right (Functor.whisker_left R h.unit) L)).app X
-            ≫ (R ⋙ L) $₁ (⇓ h.counit).app X
-          ≐ 𝟙⟨ 𝒟 ⟩ ((R ⋙ L).obj X)
-    to_comonad-right_counit _ =
-        rw (← Functor.map-comp) (in_eq (rw (right_triangle_components, Functor.map-id)))
-
-    -- For a pair of functors `L : 𝒞 ⥤ 𝒟`, `R : 𝒟 ⥤ 𝒞`, an adjunction `h : L ⊣ R` induces a comonad
-    -- on the category `D`.
-    abbrev pub to_comonad : Comonad 𝒟
-    to_comonad =
-        let x : 𝒟 ⥤ 𝒟 = R ⋙ L in
-        record {
-          to_functor = x;
-          ε = h.counit;
-          δ = Functor.whisker_right (Functor.whisker_left R h.unit) L;
-          coassoc' = to_comonad-coassoc;
-          left_counit' = to_comonad-left_counit;
-          right_counit' = to_comonad-right_counit;
-        }
-
-    pub to_comonad-δ : to_comonad.δ ≡ Functor.whisker_right (Functor.whisker_left R h.unit) L
-    to_comonad-δ = refl
-
-    pub to_comonad-ε : to_comonad.ε ≡ h.counit
-    to_comonad-ε = refl
-
-    pub to_comonad-coe : to_comonad.to_functor ≡ R ⋙ L
-    to_comonad-coe = refl
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    -- The monad induced by the Eilenberg-Moore adjunction is the original monad.
-    unfoldable pub adj_to_monad_iso :
-        (T : CategoryTheory.Monad 𝒞) → to_monad (CategoryTheory.Monad-adj T) ≅ₛ T
-    adj_to_monad_iso T =
-        MonadIso.mk
-          (NatIso.of_components (λ x. Iso.refl 𝒞 _)
-            λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp)))
-          (λ _. in_eq (simp (CategoryTheory.Monad.adj-unit, Category.comp-id)))
-          λ X. in_eq (
-            rw (CategoryTheory.Monad.adj-counit T)
-              (grind only (Category.comp-id, Functor.map-id, Category.id-comp, El-prop, refl)))
-
-    pub adj_to_monad_iso-hom-to_nat_trans-app : (T : CategoryTheory.Monad 𝒞) (X : C)
-        → (⇓ (adj_to_monad_iso T).hom).to_nat_trans.app X ≡ 𝟙⟨ 𝒞 ⟩ (T.obj X)
-    unfolding adj_to_monad_iso CategoryStruct-id MonadIso.mk
-    adj_to_monad_iso-hom-to_nat_trans-app T X = refl
-
-    pub adj_to_monad_iso-inv-to_nat_trans-app : (T : CategoryTheory.Monad 𝒞) (X : C)
-        → (⇓ (adj_to_monad_iso T).inv).to_nat_trans.app X ≡ 𝟙⟨ 𝒞 ⟩ (T.obj X)
-    unfolding adj_to_monad_iso CategoryStruct-id MonadIso.mk
-    adj_to_monad_iso-inv-to_nat_trans-app T X = refl
-
-    -- The comonad induced by the Eilenberg-Moore adjunction is the original comonad.
-    unfoldable pub adj_to_comonad_iso : (G : Comonad 𝒞) → to_comonad (Comonad.adj G) ≅ₛ G
-    unfolding mk' mk_of_hom_equiv CategoryStruct-id Comonad.Coalgebra.Hom.id Comonad.adj
-        DFunLike.coe
-    adj_to_comonad_iso G =
-        ComonadIso.mk
-          (NatIso.of_components (λ x. Iso.refl 𝒞 ((to_comonad (Comonad.adj G)).obj x))
-            λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp)))
-          (λ _. in_refl)
-          λ X. in_eq (simp (Category.id-comp ((⇓ G.δ).app X), Functor.map-id, Category.comp-id))
-
-    pub adj_to_comonad_iso-hom-to_nat_trans-app : (G : Comonad 𝒞) (X : C)
-        → (⇓ (adj_to_comonad_iso G).hom).to_nat_trans.app X ≡ 𝟙⟨ 𝒞 ⟩ (G.obj X)
-    unfolding adj_to_comonad_iso CategoryStruct-id ComonadIso.mk
-    adj_to_comonad_iso-hom-to_nat_trans-app G X = refl
-
-    pub adj_to_comonad_iso-inv-to_nat_trans-app : (G : Comonad 𝒞) (X : C)
-        → (⇓ (adj_to_comonad_iso G).inv).to_nat_trans.app X ≡ 𝟙⟨ 𝒞 ⟩ (G.obj X)
-    unfolding adj_to_comonad_iso CategoryStruct-id ComonadIso.mk
-    adj_to_comonad_iso-inv-to_nat_trans-app G X = refl
-
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} (adj : L ⊣ R) where
-    -- Given an adjunction `L ⊣ R`, if `L ⋙ R` is abstractly isomorphic to the identity functor,
-    -- then the unit is an isomorphism.
-    unfoldable pub unit_as_iso_of_iso : (i : L ⋙ R ≅ᶠ 𝟭 𝒞) → 𝟭 𝒞 ≅ᶠ L ⋙ R
-    unit_as_iso_of_iso i = record {
-      hom = adj.unit;
-      inv = i.hom ≫ (CategoryTheory.Monad.transport (to_monad adj) i).μ;
-      hom_inv_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          rw (← Category.assoc adj.unit i.hom (CategoryTheory.Monad.transport (to_monad adj) i).μ) (
-            in_eq (NatTrans.ext' (fun_ext (CategoryTheory.Monad.right_unit
-              (CategoryTheory.Monad.transport (to_monad adj) i)))));
-      inv_hom_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          let T = CategoryTheory.Monad.transport (to_monad adj) i in
-          let e : (adj.unit ≫ i.hom) ≫ T.μ ≡ 𝟙ₛ (𝟭 𝒞) =
-            NatTrans.ext' (fun_ext (CategoryTheory.Monad.right_unit T)) in
-          let e2 : (T.μ ≫ adj.unit) ≫ i.hom ≡ 𝟙ₛ (𝟭 𝒞) =
-            Category.assoc T.μ adj.unit i.hom ∙ NatTrans.id_comm T.μ (adj.unit ≫ i.hom) ∙ e in
-          let e4 : T.μ ≫ adj.unit ≡ i.inv ≫ 𝟙ₛ (L ⋙ R) =
-            (Iso.eq-comp-inv i).1 e2 ∙ Category.id-comp i.inv ∙ sym (Category.comp-id i.inv) in
-          in_eq (Category.assoc i.hom T.μ adj.unit ∙ (Iso.eq-inv-comp i).0 e4);
-    }
-
-    pub IsIso-unit_of_iso : (i : L ⋙ R ≅ᶠ 𝟭 𝒞) → IsIso adj.unit
-    unfolding unit_as_iso_of_iso
-    IsIso-unit_of_iso i = Iso.is_iso_hom (unit_as_iso_of_iso i)
-
-    -- Given an adjunction `L ⊣ R`, if `L ⋙ R` is isomorphic to the identity functor, then `L` is
-    -- fully faithful.
-    unfoldable pub fully_faithful_l_of_comp_iso_id : (i : L ⋙ R ≅ᶠ 𝟭 𝒞) → Functor.FullyFaithful L
-    fully_faithful_l_of_comp_iso_id i =
-        fully_faithful_l_of_is_iso_unit adj ⦃isoh = IsIso-unit_of_iso i⦄
-
-    -- Given an adjunction `L ⊣ R`, if `R ⋙ L` is abstractly isomorphic to the identity functor,
-    -- then the counit is an isomorphism.
-    unfoldable pub counit_as_iso_of_iso : (j : R ⋙ L ≅ᶠ 𝟭 𝒟) → R ⋙ L ≅ᶠ 𝟭 𝒟
-    counit_as_iso_of_iso j = record {
-      hom = adj.counit;
-      inv = (Comonad.transport (to_comonad adj) j).δ ≫ j.inv;
-      hom_inv_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          let T = Comonad.transport (to_comonad adj) j in
-          let e : T.δ ≫ (j.inv ≫ adj.counit) ≡ 𝟙ₛ (𝟭 𝒟) =
-            NatTrans.ext' (fun_ext (Comonad.right_counit T)) in
-          let e3 : j.inv ≫ (adj.counit ≫ T.δ) ≡ 𝟙ₛ (𝟭 𝒟) =
-            sym (Category.assoc j.inv adj.counit T.δ)
-            ∙ NatTrans.id_comm (j.inv ≫ adj.counit) T.δ
-            ∙ e in
-          in_eq (
-            sym (Category.assoc adj.counit T.δ j.inv)
-            ∙ (Iso.comp-inv-eq j).1 (
-                ((Iso.inv-comp-eq j).0 e3 ∙ Category.comp-id j.hom)
-                ∙ sym (Category.id-comp j.hom)));
-      inv_hom_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          rw (Category.assoc (Comonad.transport (to_comonad adj) j).δ j.inv adj.counit) (
-            in_eq (NatTrans.ext' (fun_ext (Comonad.right_counit
-              (Comonad.transport (to_comonad adj) j)))));
-    }
-
-    pub IsIso-counit_of_iso : (j : R ⋙ L ≅ᶠ 𝟭 𝒟) → IsIso adj.counit
-    unfolding counit_as_iso_of_iso
-    IsIso-counit_of_iso j = Iso.is_iso_hom (counit_as_iso_of_iso j)
-
-    -- Given an adjunction `L ⊣ R`, if `R ⋙ L` is isomorphic to the identity functor, then `R` is
-    -- fully faithful.
-    unfoldable pub fully_faithful_r_of_comp_iso_id : (j : R ⋙ L ≅ᶠ 𝟭 𝒟) → Functor.FullyFaithful R
-    fully_faithful_r_of_comp_iso_id j =
-        fully_faithful_r_of_is_iso_counit adj ⦃isoh = IsIso-counit_of_iso j⦄
-
-pub mod CategoryTheory where
-  pub mod Monad where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-        ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} (h : L ⊣ R) where
-      pub comparison-counit-comm : {X Y : D} (f : X ⟶⟨ 𝒟 ⟩ Y)
-          → (Adjunction.to_monad h).to_functor $₁ R $₁ f ≫ R $₁ (⇓ h.counit).app Y
-            ≐ R $₁ (⇓ h.counit).app X ≫ R $₁ f
-      comparison-counit-comm {X} {Y} f =
-          rw (← Functor.map-comp R (L $₁ R $₁ f) ((⇓ h.counit).app Y), Adjunction.counit_naturality)
-            (in_eq (Functor.map-comp R ((⇓ h.counit).app X) f))
-
-      -- Given any adjunction `L ⊣ R`, there is a comparison functor `comparison R`
-      -- sending objects `Y : D` to Eilenberg-Moore algebras for `L ⋙ R` with underlying object
-      -- `R.obj X`.
-      --
-      -- We later show that this is full when `R` is full, faithful when `R` is faithful,
-      -- and essentially surjective when `R` is reflective.
-      abbrev pub comparison : 𝒟 ⥤ EilenbergMooreᶜ (Adjunction.to_monad h)
-      comparison = record {
-        obj = λ X. record {
-          A = R.obj X;
-          a = R $₁ (⇓ h.counit).app X;
-          unit' = unfold law in in_eq (simp Adjunction.right_triangle_components);
-          assoc' =
-              unfold law in
-              in_eq (rw (← Functor.map-comp, ← Adjunction.counit_naturality, Functor.map-comp));
-        };
-        map = λ _ _ f. record {
-          out = record {
-            f = R $₁ f;
-            h' =
-                unfold law in
-                in_eq (rw (← Functor.map-comp, Adjunction.counit_naturality, Functor.map-comp));
-          };
-        };
-        map_id' =
-            unfold CategoryStruct-id Algebra.Hom.id in
-            λ X. in_eq (
-              ap ⇑
-                (ap_proof Algebra.Hom.mk (Functor.map-id R X) (comparison-counit-comm (𝟙⟨ 𝒟 ⟩ X))));
-        map_comp' =
-            unfold CategoryStruct-comp Algebra.Hom.comp in
-            λ X Y Z f g. in_eq (Algebra.Hom.ext' _ _ _ _ (Functor.map-comp R f g));
-      }
-
-      pub comparison-obj-A : (X : D) → (comparison.obj X).A ≡ R.obj X
-      comparison-obj-A X = refl
-
-      pub comparison-map-f : {X Y : D} (f : X ⟶⟨ 𝒟 ⟩ Y) → (⇓ (comparison $₁ f)).f ≡ R $₁ f
-      comparison-map-f f = refl
-
-      pub comparison-obj-a : (X : D) → (comparison.obj X).a ≡ R $₁ (⇓ h.counit).app X
-      comparison-obj-a X = refl
-
-      -- The underlying object of `(comparison R).obj X` is just `R.obj X`.
-      unfoldable pub comparison_forget : comparison ⋙ forget (Adjunction.to_monad h) ≅ᶠ R
-      comparison_forget = record {
-        hom = ⇑ (record {
-          app = λ _. 𝟙⟨ 𝒞 ⟩ _;
-          naturality' = in_all₃ λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp));
-        });
-        inv = ⇑ (record {
-          app = λ _. 𝟙⟨ 𝒞 ⟩ _;
-          naturality' = in_all₃ λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp));
-        });
-        hom_inv_id' = in_eq (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.id-app, NatTrans.comp-app, Category.comp-id)));
-        inv_hom_id' = in_eq (NatTrans.ext'
-              (fun_ext λ _. simp (NatTrans.id-app, NatTrans.comp-app, Category.comp-id)));
-      }
-
-      pub comparison_forget-inv-app : (x : D) → (⇓ comparison_forget.inv).app x ≡ 𝟙⟨ 𝒞 ⟩ (R.obj x)
-      unfolding CategoryStruct-id comparison_forget
-      comparison_forget-inv-app x = refl
-
-      pub comparison_forget-hom-app : (x : D)
-          → (⇓ comparison_forget.hom).app x
-            ≡ 𝟙⟨ 𝒞 ⟩ ((comparison ⋙ forget (Adjunction.to_monad h)).obj x)
-      unfolding CategoryStruct-id comparison_forget
-      comparison_forget-hom-app x = refl
-
-      pub left_comparison : L ⋙ comparison ≡ free (Adjunction.to_monad h)
-      left_comparison = refl
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-  pub faithful_algebra_to_monad_comparison {μ ν} :
-      {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞}
-      ⦃faiR : Functor.Faithful R⦄ (h : L ⊣ R)
-      → Functor.Faithful (CategoryTheory.Monad.comparison h)
-  unfolding Injectiveᵖ
-  faithful_algebra_to_monad_comparison {R} h = Functor.Faithful.mk λ X Y. in_all₃ λ f g w.
-      Functor.map-Injective R
-      ⬝ f
-      ⬝ g
-      ⬝ in_eq (
-          sym (CategoryTheory.Monad.comparison-map-f h f)
-          ∙ ap (λ k. (⇓ k).f) (out_eq w)
-          ∙ CategoryTheory.Monad.comparison-map-f h g)
-
-  instance pub full_algebra_to_monad_adj_comparison : (T : CategoryTheory.Monad 𝒞)
-      → Functor.Full (CategoryTheory.Monad.comparison (CategoryTheory.Monad-adj T))
-  full_algebra_to_monad_adj_comparison T = Functor.Full.mk λ X Y. Surjective.fold λ f.
-      ∣ (⇑ (record {
-        f = (⇓ f).f;
-        h' = in_eq (
-            subst
-              (λ c.
-                T.to_functor $₁ (⇓ f).f ≫ CategoryTheory.Monad.forget T $₁ (⇓ c).app Y
-                ≡ CategoryTheory.Monad.forget T $₁ (⇓ c).app X ≫ (⇓ f).f)
-              (CategoryTheory.Monad.adj-counit T) (CategoryTheory.Monad.Algebra.Hom.h (⇓ f)));
-      }),
-        refl) ∣₁
-
-  instance pub ess_surj_algebra_to_monad_adj_comparison : (T : CategoryTheory.Monad 𝒞)
-      → Functor.EssSurj (CategoryTheory.Monad.comparison (CategoryTheory.Monad-adj T))
-  unfolding Functor.ess_image
-  ess_surj_algebra_to_monad_adj_comparison T = Functor.EssSurj.mk λ X.
-      let Y : CategoryTheory.Monad.Algebra T = record {
-        A = X.A;
-        a = X.a;
-        unit' = in_eq (
-            subst (λ u. (⇓ u).app X.A ≫ X.a ≡ 𝟙⟨ 𝒞 ⟩ X.A) (CategoryTheory.Monad.adj-unit T)
-              (CategoryTheory.Monad.Algebra.unit X));
-        assoc' = in_eq (
-            subst
-              (λ c.
-                CategoryTheory.Monad.forget T $₁ ((⇓ c).app ((CategoryTheory.Monad.free T).obj X.A))
-                  ≫ X.a
-                ≡ CategoryTheory.Monad.forget T $₁ (CategoryTheory.Monad.free T $₁ X.a) ≫ X.a)
-              (CategoryTheory.Monad.adj-counit T) (CategoryTheory.Monad.Algebra.assoc X));
-      } in
-      in_ex Y (
-        Nonempty.intro (
-          CategoryTheory.Monad.Algebra.iso_mk (Iso.refl _ X.A) (
-            in_eq (
-              ap (◌≫ X.a)
-                (Functor.map-id (Adjunction.to_monad (CategoryTheory.Monad-adj T)).to_functor X.A)
-              ∙ Category.id-comp X.a
-              ∙ subst (λ c. X.a ≡ CategoryTheory.Monad.forget T $₁ ((⇓ c).app Y) ≫ 𝟙⟨ 𝒞 ⟩ X.A)
-                  (sym (CategoryTheory.Monad.adj-counit T)) (sym (Category.comp-id X.a))))))
-
-pub mod Comonad where
-  mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟} {R : 𝒟 ⥤ 𝒞} where
-    -- Given any adjunction `L ⊣ R`, there is a comparison functor `comparison L` sending
-    -- objects `X : C` to Eilenberg-Moore coalgebras for `R ⋙ L` with underlying object `L.obj X`.
-    abbrev pub comparison : (h : L ⊣ R) → 𝒞 ⥤ CoEilenbergMooreᶜ (Adjunction.to_comonad h)
-    comparison h = record {
-      obj = λ X. record {
-        A = L.obj X;
-        a = L $₁ (⇓ h.unit).app X;
-        counit' = unfold law in in_eq (simp Adjunction.left_triangle_components);
-        coassoc' =
-            unfold law in
-            in_eq (rw (← Functor.map-comp L, ← Adjunction.unit_naturality h, Functor.map-comp L));
-      };
-      map = λ _ _ f. record {
-        out = record {
-          f = L $₁ f;
-          h' =
-              unfold law in
-              in_eq (rw (← Functor.map-comp L, Adjunction.unit_naturality h, Functor.map-comp L));
-        };
-      };
-      map_id' =
-          unfold CategoryStruct-id Coalgebra.Hom.id law in
-          λ X. in_eq (ap (λ g. record { out = g }) (Coalgebra.Hom.ext (Functor.map-id L X)));
-      map_comp' =
-          unfold CategoryStruct-comp Coalgebra.Hom.comp law in
-          λ X Y Z f g.
-            in_eq (ap (λ k. record { out = k }) (Coalgebra.Hom.ext (Functor.map-comp L f g)));
-    }
-
-    pub comparison-obj-a : (h : L ⊣ R) (X : C) → ((comparison h).obj X).a ≡ L $₁ (⇓ h.unit).app X
-    comparison-obj-a h X = refl
-
-    pub comparison-map-f :
-        (h : L ⊣ R) {X Y : C} (f : X ⟶⟨ 𝒞 ⟩ Y) → (⇓ (comparison h $₁ f)).f ≡ L $₁ f
-    comparison-map-f h f = refl
-
-    pub comparison-obj-A : (h : L ⊣ R) (X : C) → ((comparison h).obj X).A ≡ L.obj X
-    comparison-obj-A h X = refl
-
-    -- The underlying object of `(comparison L).obj X` is just `L.obj X`.
-    unfoldable pub comparison_forget :
-        (h : L ⊣ R) → comparison h ⋙ forget (Adjunction.to_comonad h) ≅ᶠ L
-    comparison_forget h = record {
-      hom = ⇑ (record {
-        app = λ _. 𝟙⟨ 𝒟 ⟩ _;
-        naturality' = in_all₃ λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp));
-      });
-      inv = ⇑ (record {
-        app = λ _. 𝟙⟨ 𝒟 ⟩ _;
-        naturality' = in_all₃ λ _ _ _. in_eq (simp (Category.comp-id, Category.id-comp));
-      });
-      hom_inv_id' = in_eq (NatTrans.ext'
-            (fun_ext λ _. simp (NatTrans.id-app, NatTrans.comp-app, Category.comp-id)));
-      inv_hom_id' = in_eq (NatTrans.ext'
-            (fun_ext λ _. simp (NatTrans.id-app, NatTrans.comp-app, Category.comp-id)));
-    }
-
-    pub comparison_forget-hom-app : (h : L ⊣ R) (x : C)
-        → (⇓ (comparison_forget h).hom).app x
-          ≡ 𝟙⟨ 𝒟 ⟩ ((comparison h ⋙ forget (Adjunction.to_comonad h)).obj x)
-    unfolding CategoryStruct-id comparison_forget
-    comparison_forget-hom-app h x = refl
-
-    pub comparison_forget-inv-app :
-        (h : L ⊣ R) (x : C) → (⇓ (comparison_forget h).inv).app x ≡ 𝟙⟨ 𝒟 ⟩ (L.obj x)
-    unfolding CategoryStruct-id comparison_forget
-    comparison_forget-inv-app h x = refl
-
-    pub left_comparison : (h : L ⊣ R) → R ⋙ comparison h ≡ cofree (Adjunction.to_comonad h)
-    left_comparison h = refl
-
-    pub comparison_faithful_of_faithful :
-        ⦃faiL : Functor.Faithful L⦄ (h : L ⊣ R) → Functor.Faithful (comparison h)
-    comparison_faithful_of_faithful h = Functor.Faithful.mk λ x y.
-        Injective.fold λ a b w. Injective.unfold (Functor.map-Injective L) a b (ap (λ g. (⇓ g).f) w)
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-  instance pub full_coalgebra_to_comonad_adj_comparison :
-      (G : Comonad 𝒞) → Functor.Full (Comonad.comparison (Comonad.adj G))
-  full_coalgebra_to_comonad_adj_comparison G = Functor.Full.mk λ X Y. Surjective.fold λ f.
-      ∣ (⇑ (record { f = (⇓ f).f; h' = in_eq (rw (e X, e Y) at (Comonad.Coalgebra.Hom.h (⇓ f))) }),
-        refl) ∣₁
-    where
-      e : (Z : Comonad.Coalgebra G) → ((Comonad.comparison (Comonad.adj G)).obj Z).a ≡ Z.a
-      e Z = rw (Comonad.comparison-obj-a (Comonad.adj G) Z, Comonad.adj-unit G) refl
-
-  instance pub ess_surj_coalgebra_to_comonad_adj_comparison :
-      (G : Comonad 𝒞) → Functor.EssSurj (Comonad.comparison (Comonad.adj G))
-  unfolding Functor.ess_image
-  ess_surj_coalgebra_to_comonad_adj_comparison G = Functor.EssSurj.mk λ X.
-      let Y : Comonad.Coalgebra G = record {
-        A = X.A;
-        a = X.a;
-        counit' = in_eq (
-            subst (λ c. X.a ≫ (⇓ c).app X.A ≡ 𝟙⟨ 𝒞 ⟩ X.A) (Comonad.adj-counit G)
-              (Comonad.Coalgebra.counit X));
-        coassoc' = in_eq (
-            subst
-              (λ u.
-                X.a ≫ Comonad.forget G $₁ ((⇓ u).app ((Comonad.cofree G).obj X.A))
-                ≡ X.a ≫ Comonad.forget G $₁ (Comonad.cofree G $₁ X.a))
-              (Comonad.adj-unit G) (Comonad.Coalgebra.coassoc X));
-      } in
-      in_ex Y (
-        Nonempty.intro (
-          Comonad.Coalgebra.iso_mk (Iso.refl _ X.A) (
-            in_eq (
-              subst
-                (λ u.
-                  Comonad.forget G $₁ ((⇓ u).app Y) ≫ G.to_functor $₁ 𝟙⟨ 𝒞 ⟩ X.A ≡ 𝟙⟨ 𝒞 ⟩ X.A ≫ X.a)
-                (sym (Comonad.adj-unit G))
-                (ap (X.a ≫◌) (Functor.map-id G.to_functor X.A)
-                  ∙ Category.comp-id X.a
-                  ∙ sym (Category.id-comp X.a))))))
-
--- A right adjoint functor `R : 𝒟 ⥤ 𝒞` is *monadic* if the comparison functor
--- `CategoryTheory.Monad.comparison R` from `D` to the category of Eilenberg-Moore algebras for the
--- adjunction is an equivalence.
-pub record MonadicRightAdjoint {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-    {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (R : 𝒟 ⥤ 𝒞) : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
-  -- a choice of left adjoint for `R`
-  pub L : 𝒞 ⥤ 𝒟
-  -- `R` is a right adjoint
-  pub adj : L ⊣ R
-  pub eqv : Functor.IsEquivalence (CategoryTheory.Monad.comparison adj)
-
-pub mod MonadicRightAdjoint where
-  instance pub coded {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {R : 𝒟 ⥤ 𝒞}
-      → Coded (MonadicRightAdjoint R)
-  coded = hlevel (codes, Functor.coded, Adjunction.coded)
-
-pub from MonadicRightAdjoint use coded as MonadicRightAdjoint-coded
-
-mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-  abbrev pub MonadicRightAdjoint-L {κ μ ν} :
-      ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (R : 𝒟 ⥤ 𝒞)
-      ⦃i : MonadicRightAdjoint R⦄
-      → 𝒞 ⥤ 𝒟
-  MonadicRightAdjoint-L R ⦃i⦄ = i.L
-
-  abbrev pub MonadicRightAdjoint-adj {κ μ ν} :
-      (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄ (𝒟 : Category {μ, ν} D) {R : 𝒟 ⥤ 𝒞}
-      ⦃i : MonadicRightAdjoint ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ R⦄
-      → MonadicRightAdjoint-L ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ R ⊣ R
-  MonadicRightAdjoint-adj 𝒞 𝒟 ⦃i⦄ = i.adj
-
-  mod _ {κ μ ν} ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ where
-    pub MonadicRightAdjoint-eqv : {R : 𝒟 ⥤ 𝒞} ⦃i : MonadicRightAdjoint R⦄
-        → Functor.IsEquivalence (CategoryTheory.Monad.comparison
-            (MonadicRightAdjoint-adj 𝒞 𝒟 {R = R}))
-    MonadicRightAdjoint-eqv ⦃i⦄ = i.eqv
-
-    -- The left adjoint functor to `R` given by `MonadicRightAdjoint R`.
-    unfoldable pub monadic_left_adjoint : (R : 𝒟 ⥤ 𝒞) ⦃mraR : MonadicRightAdjoint R⦄ → 𝒞 ⥤ 𝒟
-    monadic_left_adjoint R = MonadicRightAdjoint-L R
-
-    -- The adjunction `monadic_left_adjoint R ⊣ R` given by `MonadicRightAdjoint R`.
-    unfoldable pub monadic_adjunction :
-        (R : 𝒟 ⥤ 𝒞) ⦃mraR : MonadicRightAdjoint R⦄ → monadic_left_adjoint R ⊣ R
-    unfolding monadic_left_adjoint
-    monadic_adjunction R = MonadicRightAdjoint-adj 𝒞 𝒟
-
-    pub is_equivalence_monad_comparison : (R : 𝒟 ⥤ 𝒞) ⦃mraR : MonadicRightAdjoint R⦄
-        → Functor.IsEquivalence (CategoryTheory.Monad.comparison (monadic_adjunction R))
-    unfolding monadic_adjunction
-    is_equivalence_monad_comparison R = search MonadicRightAdjoint-eqv
-
-    instance pub is_right_adjoint_of_monadic_right_adjoint :
-        (R : 𝒟 ⥤ 𝒞) ⦃mraR : MonadicRightAdjoint R⦄ → Functor.IsRightAdjoint R
-    is_right_adjoint_of_monadic_right_adjoint R = search Adjunction.is_right_adjoint
-
-  instance abbrev pub monadic_right_adjoint_algebra_forget {κ} :
-      ⦃𝒞 : Category {ℓ, κ} C⦄ (T : CategoryTheory.Monad 𝒞)
-      → MonadicRightAdjoint (CategoryTheory.Monad.forget T)
-  monadic_right_adjoint_algebra_forget T = record {
-    L = CategoryTheory.Monad.free T;
-    adj = CategoryTheory.Monad-adj T;
-    eqv =
-        unfold law in
-        Functor.IsEquivalence.mk (faithful_algebra_to_monad_comparison (CategoryTheory.Monad-adj T))
-          (full_algebra_to_monad_adj_comparison T) (ess_surj_algebra_to_monad_adj_comparison T);
-  }
-
--- A left adjoint functor `L : 𝒞 ⥤ 𝒟` is *comonadic* if the comparison functor
--- `Comonad.comparison L` from `C` to the category of Eilenberg-Moore coalgebras for the adjunction
--- is an equivalence.
-pub record ComonadicLeftAdjoint {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-    {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (L : 𝒞 ⥤ 𝒟) : Type (ℓ ⊔ μ ⊔ κ ⊔ ν) where
-  -- a choice of right adjoint for `L`
-  pub R : 𝒟 ⥤ 𝒞
-  -- `L` is a left adjoint
-  pub adj : L ⊣ R
-  pub eqv : Functor.IsEquivalence (Comonad.comparison adj)
-
-pub mod ComonadicLeftAdjoint where
-  instance pub coded {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ {L : 𝒞 ⥤ 𝒟}
-      → Coded (ComonadicLeftAdjoint L)
-  coded = hlevel (codes, Functor.coded, Adjunction.coded)
-
-pub from ComonadicLeftAdjoint use coded as ComonadicLeftAdjoint-coded
-
-mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
-  abbrev pub ComonadicLeftAdjoint-R {κ μ ν} :
-      ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (L : 𝒞 ⥤ 𝒟)
-      ⦃i : ComonadicLeftAdjoint L⦄
-      → 𝒟 ⥤ 𝒞
-  ComonadicLeftAdjoint-R L ⦃i⦄ = i.R
-
-  abbrev pub ComonadicLeftAdjoint-adj {κ μ ν} :
-      (𝒞 : Category {ℓ, κ} C) {D : Type μ} ⦃cD : Coded D⦄ (𝒟 : Category {μ, ν} D) {L : 𝒞 ⥤ 𝒟}
-      ⦃i : ComonadicLeftAdjoint ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ L⦄
-      → L ⊣ ComonadicLeftAdjoint-R ⦃𝒞 = _⦄ ⦃𝒟 = _⦄ L
-  ComonadicLeftAdjoint-adj 𝒞 𝒟 ⦃i⦄ = i.adj
-
-mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-  mod _ {μ ν} {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ where
-    pub ComonadicLeftAdjoint-eqv : {L : 𝒞 ⥤ 𝒟} ⦃i : ComonadicLeftAdjoint L⦄
-        → Functor.IsEquivalence (Comonad.comparison (ComonadicLeftAdjoint-adj 𝒞 𝒟 {L = L}))
-    ComonadicLeftAdjoint-eqv ⦃i⦄ = i.eqv
-
-    -- The right adjoint functor to `L` given by `ComonadicLeftAdjoint L`.
-    unfoldable pub comonadic_right_adjoint : (L : 𝒞 ⥤ 𝒟) ⦃claL : ComonadicLeftAdjoint L⦄ → 𝒟 ⥤ 𝒞
-    comonadic_right_adjoint L = ComonadicLeftAdjoint-R L
-
-    -- The adjunction `L ⊣ comonadic_right_adjoint L` given by `ComonadicLeftAdjoint L`.
-    unfoldable pub comonadic_adjunction :
-        (L : 𝒞 ⥤ 𝒟) ⦃claL : ComonadicLeftAdjoint L⦄ → L ⊣ comonadic_right_adjoint L
-    unfolding comonadic_right_adjoint
-    comonadic_adjunction L = ComonadicLeftAdjoint-adj 𝒞 𝒟
-
-    pub is_equivalence_comonad_comparison : (L : 𝒞 ⥤ 𝒟) ⦃claL : ComonadicLeftAdjoint L⦄
-        → Functor.IsEquivalence (Comonad.comparison (comonadic_adjunction L))
-    unfolding comonadic_adjunction
-    is_equivalence_comonad_comparison L = search ComonadicLeftAdjoint-eqv
-
-    instance pub is_left_adjoint_of_comonadic_left_adjoint :
-        (L : 𝒞 ⥤ 𝒟) ⦃claL : ComonadicLeftAdjoint L⦄ → Functor.IsLeftAdjoint L
-    is_left_adjoint_of_comonadic_left_adjoint L = search Adjunction.is_left_adjoint
-
-  instance abbrev pub comonadic_left_adjoint_coalgebra_forget :
-      (G : Comonad 𝒞) → ComonadicLeftAdjoint (Comonad.forget G)
-  comonadic_left_adjoint_coalgebra_forget G = record {
-    R = Comonad.cofree G;
-    adj = Comonad.adj G;
-    eqv =
-        unfold law in
-        Functor.IsEquivalence.mk (Comonad.comparison_faithful_of_faithful (Comonad.adj G))
-          (full_coalgebra_to_comonad_adj_comparison G)
-          (ess_surj_coalgebra_to_comonad_adj_comparison G);
-  }
-
-  mod _ {μ ν} {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {R : 𝒟 ⥤ 𝒞} where
-    pub μ_iso_of_reflective :
-        ⦃refR : Reflective R⦄ → IsIso (Adjunction.to_monad (reflector_adjunction R)).μ
-    μ_iso_of_reflective =
-        Functor.is_iso_whisker_right _ R
-          ⦃isoα = Functor.is_iso_whisker_left (reflector R) _
-            ⦃isoα = Adjunction.counit_is_iso_of_r_fully_faithful (reflector_adjunction R)⦄⦄
-
-    pub δ_iso_of_coreflective :
-        ⦃corR : Coreflective R⦄ → IsIso (Adjunction.to_comonad (coreflector_adjunction R)).δ
-    δ_iso_of_coreflective =
-        Functor.is_iso_whisker_right _ R
-          ⦃isoα = Functor.is_iso_whisker_left (coreflector R) _
-            ⦃isoα = Adjunction.unit_is_iso_of_l_fully_faithful (coreflector_adjunction R)⦄⦄
-
-pub mod Reflective {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
-    ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {R : 𝒟 ⥤ 𝒞} where
-  pub is_iso_app_unit_reflector_adjunction_a :
-      ⦃refR : Reflective R⦄
-      (X : CategoryTheory.Monad.Algebra (Adjunction.to_monad (reflector_adjunction R)))
-      → IsIso ((⇓ (reflector_adjunction R).unit).app X.A)
-  is_iso_app_unit_reflector_adjunction_a X = IsIso.intro (
-      ∣ (X.a, (CategoryTheory.Monad.Algebra.unit X,
-        sym (Adjunction.unit_naturality (reflector_adjunction R) X.a)
-          ∙ rw (unit-obj-eq-map-unit R X.A, ← Functor.map-comp R, ← Functor.map-comp (reflector R),
-                CategoryTheory.Monad.Algebra.unit X, Functor.map-id (reflector R), Functor.map-id R)
-              refl)) ∣₁)
-
-  pub comparison_ess_surj : ⦃refR : Reflective R⦄
-      → Functor.EssSurj (CategoryTheory.Monad.comparison (reflector_adjunction R))
-  unfolding Functor.ess_image
-  comparison_ess_surj = Functor.EssSurj.mk λ X.
-      let a = reflector_adjunction R in
-      let refl_obj = (reflector R).obj X.A in
-      let u = (⇓ a.unit).app X.A in
-      let i = is_iso_app_unit_reflector_adjunction_a X in
-      in_ex refl_obj (
-        Nonempty.intro (Iso.symm (
-          CategoryTheory.Monad.Algebra.iso_mk (as_iso u ⦃isof = i⦄) (
-            rw (← cancel_Epiᵖ u ⦃epif = StrongEpi-epi ⦃i = strong_epi_of_is_iso u ⦃isof = i⦄⦄⦄,
-                Adjunction.unit_naturality_assoc a u (R $₁ (⇓ a.counit).app refl_obj),
-                Adjunction.right_triangle_components a refl_obj, Category.comp-id)
-              (in_eq (sym (CategoryTheory.Monad.Algebra.unit_assoc X u)))))))
-
-  pub comparison-Full : ⦃fullR : Functor.Full R⦄ {L : 𝒞 ⥤ 𝒟} (adj : L ⊣ R)
-      → Functor.Full (CategoryTheory.Monad.comparison adj)
-  unfolding Surjectiveᵖ
-  comparison-Full adj = Functor.Full.mk λ X Y. in_all λ f. in_ex (Functor.preimage R (⇓ f).f) (
-      in_eq (
-        CategoryTheory.Monad.Algebra.Hom.ext' _ _ _ _
-          (CategoryTheory.Monad.comparison-map-f adj _ ∙ Functor.map-preimage R _)))
-
-pub mod Coreflective {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
-    ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ {R : 𝒟 ⥤ 𝒞} where
   pub is_iso_app_counit :
-      ⦃corR : Coreflective R⦄
-      (X : Comonad.Coalgebra (Adjunction.to_comonad (coreflector_adjunction R)))
-      → IsIso ((⇓ (coreflector_adjunction R).counit).app X.A)
-  is_iso_app_counit X = IsIso.intro (
-      ∣ (X.a,
-        (rw (sym (Adjunction.counit_naturality (coreflector_adjunction R) X.a),
-          counit-obj-eq-map-counit R X.A, ← Functor.map-comp, ← Functor.map-comp,
-          Comonad.Coalgebra.counit X, Functor.map-id, Functor.map-id),
-        Comonad.Coalgebra.counit X)) ∣₁)
-
-  pub comparison_ess_surj :
-      ⦃corR : Coreflective R⦄ → Functor.EssSurj (Comonad.comparison (coreflector_adjunction R))
+  pub is_iso_app_unit_reflector_adjunction_a :
+  pub L : 𝒞 ⥤ 𝒟
+  pub mod Coalgebra where
+  pub mod EssSurj where
+  pub mod Faithful where
+  pub mod Full where
+  pub mod IsEquivalence where
+  pub mod Monad where
+  pub mod Monad where
+  pub R : 𝒟 ⥤ 𝒞
+  unfoldable pub from mathlib.CategoryTheory.Adjunction.Basic.Adjunction use mk', mk_of_hom_equiv
+  unfoldable pub from mathlib.CategoryTheory.EssentialImage.Functor use ess_image
+  unfoldable pub from mathlib.CategoryTheory.Monad.Algebra.Comonad use adj
   unfolding Functor.ess_image
-  comparison_ess_surj = Functor.EssSurj.mk λ X.
-      let coreflector = Root.coreflector R in
-      let ε = (⇓ (coreflector_adjunction R).counit).app X.A in
-      let iso_ε = is_iso_app_counit X in
-      in_ex (coreflector.obj X.A) (
-        Nonempty.intro (
-          Comonad.Coalgebra.iso_mk (as_iso ε ⦃isof = iso_ε⦄) (
-            rw
-              (← cancel_Monoᵖ ε
-                ⦃monof = StrongMono-mono ⦃i = strong_mono_of_is_iso ε ⦃isof = iso_ε⦄⦄⦄)
-              (simp Category.assoc (
-                via (whisker-eq ε (sym (Comonad.Coalgebra.counit X))) (
-                  simp (Adjunction.counit_naturality, Adjunction.left_triangle_components_assoc,
-                    Category.comp-id)))))))
-
-  pub comparison-Full :
-      ⦃fullR : Functor.Full R⦄ {L : 𝒞 ⥤ 𝒟} (adj : R ⊣ L) → Functor.Full (Comonad.comparison adj)
-  comparison-Full adj = Functor.Full.mk λ X Y. Surjective.fold λ f. ∣ (Functor.preimage R (⇓ f).f,
-      Comonad.Coalgebra.Hom.ext' _ _ _ _
-        (Comonad.comparison-map-f adj _ ∙ Functor.map-preimage R _)) ∣₁
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ {R : 𝒟 ⥤ 𝒞} where
-  -- Any reflective inclusion has a monadic right adjoint.
-  -- cf Prop 5.3.3 of [Riehl][riehl2017]
-  instance abbrev pub monadic_of_reflective : ⦃refR : Reflective R⦄ → MonadicRightAdjoint R
-  monadic_of_reflective = record {
-    L = reflector R;
-    adj = reflector_adjunction R;
-    eqv =
-        unfold law in
-        Functor.IsEquivalence.mk (faithful_algebra_to_monad_comparison (reflector_adjunction R))
-          (Reflective.comparison-Full (reflector_adjunction R))
-          (Reflective.comparison_ess_surj {R = R});
+  unfolding Functor.ess_image
+  unfolding Functor.ess_image
+  unfolding Functor.ess_image
+  unfolding Injectiveᵖ
+  unfolding Surjectiveᵖ
   }
-
-  -- Any coreflective inclusion has a comonadic left adjoint.
-  -- cf Dual statement of Prop 5.3.3 of [Riehl][riehl2017]
-  instance abbrev pub comonadic_of_coreflective : ⦃corR : Coreflective R⦄ → ComonadicLeftAdjoint R
-  comonadic_of_coreflective = record {
-    R = coreflector R;
-    adj = coreflector_adjunction R;
-    eqv =
-        unfold law in
-        Functor.IsEquivalence.mk
-          (Comonad.comparison_faithful_of_faithful (coreflector_adjunction R))
-          (Coreflective.comparison-Full (coreflector_adjunction R))
-          (Coreflective.comparison_ess_surj {R = R});
   }
-
+  }
+  }
+--
+--
+--
+--
+--
+-- # Adjunctions and (co)monads
+-- `Adjunction.to_comonad h` on `D`. We then have `CategoryTheory.Monad.comparison h`, a functor
+-- `CategoryTheory.Monad.comparison R` from `D` to the category of Eilenberg-Moore algebras for the
+-- `CategoryTheory.Monad.comparison` is an equivalence of categories. (Similarly for
+-- `Comonad.comparison L` from `C` to the category of Eilenberg-Moore coalgebras for the adjunction
+-- `Comonad.comparison`.
+-- `ComonadicLeftAdjoint`.
+-- `ComonadicLeftAdjoint`.)
+-- A left adjoint functor `L : 𝒞 ⥤ 𝒟` is *comonadic* if the comparison functor
+-- A right adjoint functor `R : 𝒟 ⥤ 𝒞` is *monadic* if the comparison functor
+-- adjunction is an equivalence.
+-- Authors: Kim Morrison, Bhavik Mehta
+-- Copyright (c) 2019 Kim Morrison. All rights reserved.
+-- Eilenberg-Moore algebra for `L ⋙ R` with underlying object `R.obj X`, and dually
+-- Finally we prove that reflective functors are `MonadicRightAdjoint` and coreflective functors are
+-- from `D` to the category of algebras of `Adjunction.to_monad h`, sending `Y : D` to the
+-- Given an adjunction `h : L ⊣ R`, we have the monad `Adjunction.to_monad h` on `C` and the comonad
+-- is an equivalence.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We develop the basic relationship between adjunctions and (co)monads.
+-- We say `R : 𝒟 ⥤ 𝒞` is `MonadicRightAdjoint`, if it is a right adjoint and its
 -- ── rulesets
-pub ruleset unmarked = (faithful_algebra_to_monad_comparison,
-    Reflective.is_iso_app_unit_reflector_adjunction_a, Reflective.comparison_ess_surj,
-    Comonad.comparison_faithful_of_faithful, ComonadicLeftAdjoint-eqv,
-    is_equivalence_comonad_comparison, δ_iso_of_coreflective, Coreflective.is_iso_app_counit,
-    Coreflective.comparison_ess_surj, MonadicRightAdjoint-eqv, is_equivalence_monad_comparison,
-    μ_iso_of_reflective)
-
+from mathlib.CategoryTheory.Adjunction.Basic use Adjunction-coded, ◌⊣◌
+from mathlib.CategoryTheory.Adjunction.Reflective use
+from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use
+from mathlib.CategoryTheory.Monad.Algebra use
+from mathlib.CategoryTheory.Monad.Basic use
+from mathlib.Core.Data.Function use Injectiveᵖ, Surjectiveᵖ
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Category use
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+mod _ {ℓ} {C : Type ℓ} ⦃cC : Coded C⦄ where
+mod Functor where
+mod Nonempty where
+mod Root where
+pub from ComonadicLeftAdjoint use coded as ComonadicLeftAdjoint-coded
+pub from MonadicRightAdjoint use coded as MonadicRightAdjoint-coded
+pub mod Adjunction where
+pub mod Adjunction where
+pub mod CategoryTheory where
+pub mod CategoryTheory where
+pub mod Comonad where
+pub mod Comonad where
+pub mod ComonadicLeftAdjoint where
+pub mod Coreflective {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
+pub mod MonadicRightAdjoint where
+pub mod Reflective {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ}
+pub record ComonadicLeftAdjoint {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+pub record MonadicRightAdjoint {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
 pub ruleset simps = (Adjunction.adj_to_monad_iso-hom-to_nat_trans-app,
-    Adjunction.adj_to_comonad_iso-hom-to_nat_trans-app, Comonad.comparison_forget-hom-app,
-    CategoryTheory.Monad.comparison_forget-inv-app,
-    Adjunction.adj_to_comonad_iso-inv-to_nat_trans-app, Comonad.comparison_forget-inv-app,
-    Adjunction.adj_to_monad_iso-inv-to_nat_trans-app,
-    CategoryTheory.Monad.comparison_forget-hom-app)
+pub ruleset unmarked = (faithful_algebra_to_monad_comparison,
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Functor.Category.NatTrans
+use mathlib.CategoryTheory.Iso.IsIso
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Monad.Basic.ComonadIso
+use mathlib.CategoryTheory.Monad.Basic.MonadIso
+use mathlib.CategoryTheory.NatIso.NatIso
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.Surjective

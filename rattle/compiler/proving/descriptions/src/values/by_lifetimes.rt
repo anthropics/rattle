@@ -1,179 +1,179 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Associated types that take lifetimes. Each has [`Region::Argument`] for them, and so has all that comes
-//! from its bounds. A `Node::Given` around one of those gives the lifetimes.
 
-use super::{Arguments, Node, Region, Value, Values};
-use crate::Error;
-use types::{FAMILY_TYPE, FamilyRef, Head, Lifetime, PartRef, TypeRef};
 
-impl<'a> Values<'a> {
-    /// Each family of a witness's trait, with its table.
-    pub fn families_of(
-        &mut self,
-        witness: &Value<'a>,
-    ) -> Result<Vec<(FamilyRef<'a>, Value<'a>)>, Error> {
-        let of = self.trait_of(witness).ok_or(Error::NotDescribedYet)?;
-        let mut found = Vec::new();
-        for (index, part) in of.parts().into_iter().enumerate() {
-            if let PartRef::Family(family) = part {
-                found.push((if_described(family)?, self.part(witness, index)?));
-            }
-        }
-        Ok(found)
-    }
 
-    pub fn is_family(&self, witness: &Value<'a>) -> bool {
-        self.trait_of(witness)
-            .is_some_and(|of| of.as_family().is_some())
-    }
 
-    pub(super) fn given(&mut self, value: &Value<'a>, regions: Vec<Region>) -> Value<'a> {
-        let mut arguments = Arguments::none();
-        arguments.regions = regions;
-        arguments.values.push(value.clone());
-        self.add(Node::Given(value.clone(), arguments))
-    }
 
-    /// In a type's declaration, this says what one of its witnesses' families is at a lifetime.
-    pub fn add_applied(
-        &mut self,
-        witness: &Value<'a>,
-        index: u32,
-        region: Region,
-        ty: &Value<'a>,
-    ) -> Result<(), Error> {
-        let of = self.trait_of(witness).ok_or(Error::NoPlace)?;
-        let family = of.family(index).ok_or(Error::NoPlace)?;
-        let table = self.add(Node::Bound(String::new(), family.as_trait(), Vec::new()));
-        self.inner
-            .push((table.clone(), FAMILY_TYPE as usize, ty.clone()));
-        self.applied
-            .push((witness.clone(), index as usize, region, table));
-        Ok(())
-    }
 
-    pub(super) fn find_applied(
-        &self,
-        witness: &Value<'a>,
-        index: usize,
-        regions: &[Region],
-    ) -> Option<Value<'a>> {
-        for (owner, its_index, region, table) in &self.applied {
-            if owner.is(witness)
+
+
+
+
+
+
+
+
+                    regions.extend(self.regions.get(index as usize));
                 && *its_index == index
                 && matches!(regions, [only] if only == region)
-            {
+                Error::NotDescribedYet,
+                found.push((if_described(family)?, self.part(witness, index)?));
+                given.extend(inner.values.iter());
+                given.extend(self.values.get(index as usize));
+                if let Lifetime::Declared(index) = *lifetime {
+                let general = self.part(witness, index)?;
+                regions.extend(inner.regions.iter());
+                return Err(Error::NotDescribedYet);
                 return Some(table.clone());
+                self.given(&general, regions)
+                value, inside,
+                || family.type_count() > 0 && family.lifetime_count() == 0 => Ok(found),
+                || inside.taken.contains(&region)
+                }
+            )),
+            ),
+            .is_some_and(|of| of.as_family().is_some())
+            .push((table.clone(), FAMILY_TYPE as usize, ty.clone()));
+            .push((witness.clone(), index as usize, region, table));
+            _ => Err(Error::NotDescribedYet),
+            Error::NotDescribedYet,
+            for lifetime in next.lifetimes() {
+            if !matches!(lifetime, Lifetime::HigherRanked { depth: 0, .. })
+            if family.parameters().is_empty()
+            if let Head::Parameter(index) = next.head() {
+            if let PartRef::Family(family) = part {
+            if let Some((_, inner)) = value.as_added().spelled_out() {
+            if owner.is(witness)
+            inside.taken.push(region);
+            let region = self.region(*lifetime)?;
+            None => {
+            self.regions.push(Region::Argument(index));
+            Some(table) => table,
+            Some(value) if !binding.lifetimes().is_empty() && self.has_an_argument(value) => Err(
+            Some(value) if self.taken.is_empty() || self.taken == inside.taken => Ok((
+            vec![ty],
+            Vec::<&Region>::new(),
+            Vec::<&Value<'a>>::new(),
+            written.extend(next.children());
+            {
+            {
             }
-        }
-        None
-    }
-
-    /// A generic associated type of any witness, at this lifetime.
-    pub fn applied_type(
+            }
+            }
+            }
+            }
+            }
+            }
         &mut self,
-        witness: &Value<'a>,
+        &mut self,
+        &mut self,
+        &mut self,
+        &self,
+        &self,
+        ),
+        );
+        _ => Err(Error::NotDescribedYet),
+        arguments.regions = regions;
+        arguments.values.push(value.clone());
+        at: &Arguments<'a>,
+        binding: TypeRef<'a>,
+        binding: TypeRef<'a>,
+        family
+        family if family.has_type() && family.parameters().len() > family.type_count() => Err(
+        for (index, part) in of.parts().into_iter().enumerate() {
+        for (owner, its_index, region, table) in &self.applied {
+        for index in 0..count {
+        for lifetime in binding.lifetimes() {
+        index: u32,
         index: usize,
-        region: Region,
-    ) -> Result<Value<'a>, Error> {
+        index: usize,
+        let (mut written, mut given, mut regions) = (
+        let (value, inside) = at.inside_binding(binding)?;
+        let family = of.family(index).ok_or(Error::NoPlace)?;
+        let mut arguments = Arguments::none();
+        let mut found = Vec::new();
+        let mut inside = self.clone();
+        let of = self.trait_of(witness).ok_or(Error::NoPlace)?;
+        let of = self.trait_of(witness).ok_or(Error::NotDescribedYet)?;
         let regions = vec![region];
         let table = match self.find_applied(witness, index, &regions) {
-            Some(table) => table,
-            None => {
-                let general = self.part(witness, index)?;
-                self.given(&general, regions)
-            }
-        };
-        self.part(&table, FAMILY_TYPE as usize)
-    }
-
-    pub fn value_of_binding(
-        &mut self,
-        binding: TypeRef<'a>,
-        at: &Arguments<'a>,
-    ) -> Result<Value<'a>, Error> {
-        let (value, inside) = at.inside_binding(binding)?;
-        self.evaluate(value, &inside)
-    }
-}
-
-/// Refuses the forms of family that have no description.
-pub fn if_described<'a>(found: FamilyRef<'a>) -> Result<FamilyRef<'a>, Error> {
-    match found.get() {
-        family if family.has_type() && family.parameters().len() > family.type_count() => Err(
-            Error::NotDescribedYet,
-        ),
-        family
-            if family.parameters().is_empty()
-                || family.type_count() > 0 && family.lifetime_count() == 0 => Ok(found),
-        _ => Err(Error::NotDescribedYet),
-    }
-}
-
-impl<'a> Arguments<'a> {
-    /// The type that it gives, and the arguments for that. Its lifetimes have to be different ones that
-    /// its bound binds.
-    pub(super) fn inside_binding(
-        &self,
-        binding: TypeRef<'a>,
-    ) -> Result<(TypeRef<'a>, Arguments<'a>), Error> {
-        let mut inside = self.clone();
-        for lifetime in binding.lifetimes() {
-            let region = self.region(*lifetime)?;
-            if !matches!(lifetime, Lifetime::HigherRanked { depth: 0, .. })
-                || inside.taken.contains(&region)
-            {
-                return Err(Error::NotDescribedYet);
-            }
-            inside.taken.push(region);
-        }
-
+        let table = self.add(Node::Bound(String::new(), family.as_trait(), Vec::new()));
         match binding.only_child() {
-            Some(value) if !binding.lifetimes().is_empty() && self.has_an_argument(value) => Err(
-                Error::NotDescribedYet,
-            ),
-            Some(value) if self.taken.is_empty() || self.taken == inside.taken => Ok((
-                value, inside,
-            )),
-            _ => Err(Error::NotDescribedYet),
+        None
+        Ok(())
+        Ok(found)
+        region: Region,
+        region: Region,
+        regions.iter().any(|it| matches!(it, Region::Argument(_)))
+        regions: &[Region],
+        self
+        self.add(Node::Given(value.clone(), arguments))
+        self.applied
+        self.evaluate(value, &inside)
+        self.inner
+        self.part(&table, FAMILY_TYPE as usize)
+        self.trait_of(witness)
+        ty: &Value<'a>,
+        while let Some(next) = written.pop() {
+        while let Some(value) = given.pop() {
+        witness: &Value<'a>,
+        witness: &Value<'a>,
+        witness: &Value<'a>,
+        witness: &Value<'a>,
         }
-    }
-
+        }
+        }
+        }
+        }
+        }
+        }
+        };
+    ) -> Option<Value<'a>> {
+    ) -> Result<(), Error> {
+    ) -> Result<(TypeRef<'a>, Arguments<'a>), Error> {
+    ) -> Result<Value<'a>, Error> {
+    ) -> Result<Value<'a>, Error> {
+    ) -> Result<Vec<(FamilyRef<'a>, Value<'a>)>, Error> {
+    /// A family's or a hidden impl's, from those of the item that it is written in.
+    /// A generic associated type of any witness, at this lifetime.
+    /// Each family of a witness's trait, with its table.
+    /// In a type's declaration, this says what one of its witnesses' families is at a lifetime.
+    /// its bound binds.
+    /// The type that it gives, and the arguments for that. Its lifetimes have to be different ones that
     /// Whether a type has a lifetime that an outer one takes, which a binding's would hide.
     fn has_an_argument(&self, ty: TypeRef<'a>) -> bool {
-        let (mut written, mut given, mut regions) = (
-            vec![ty],
-            Vec::<&Value<'a>>::new(),
-            Vec::<&Region>::new(),
-        );
-        while let Some(next) = written.pop() {
-            for lifetime in next.lifetimes() {
-                if let Lifetime::Declared(index) = *lifetime {
-                    regions.extend(self.regions.get(index as usize));
-                }
-            }
-            if let Head::Parameter(index) = next.head() {
-                given.extend(self.values.get(index as usize));
-            }
-            written.extend(next.children());
-        }
-
-        while let Some(value) = given.pop() {
-            if let Some((_, inner)) = value.as_added().spelled_out() {
-                regions.extend(inner.regions.iter());
-                given.extend(inner.values.iter());
-            }
-        }
-        regions.iter().any(|it| matches!(it, Region::Argument(_)))
-    }
-
-    /// A family's or a hidden impl's, from those of the item that it is written in.
+    match found.get() {
+    pub fn add_applied(
+    pub fn applied_type(
+    pub fn families_of(
+    pub fn is_family(&self, witness: &Value<'a>) -> bool {
+    pub fn value_of_binding(
     pub fn with_arguments(mut self, count: usize) -> Arguments<'a> {
-        for index in 0..count {
-            self.regions.push(Region::Argument(index));
-        }
-        self
+    pub(super) fn find_applied(
+    pub(super) fn given(&mut self, value: &Value<'a>, regions: Vec<Region>) -> Value<'a> {
+    pub(super) fn inside_binding(
     }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Associated types that take lifetimes. Each has [`Region::Argument`] for them, and so has all that comes
+//! from its bounds. A `Node::Given` around one of those gives the lifetimes.
+/// Refuses the forms of family that have no description.
+impl<'a> Arguments<'a> {
+impl<'a> Values<'a> {
+pub fn if_described<'a>(found: FamilyRef<'a>) -> Result<FamilyRef<'a>, Error> {
+use crate::Error;
+use super::{Arguments, Node, Region, Value, Values};
+use types::{FAMILY_TYPE, FamilyRef, Head, Lifetime, PartRef, TypeRef};
+}
+}
 }

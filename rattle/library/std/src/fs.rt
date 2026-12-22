@@ -1,36 +1,50 @@
+
+
+
+
+
+
+        Err(_) => Err(Error::with_message(message!(InvalidData, "stream did not contain valid UTF-8"))),
+        Ok(text) => Ok(text),
+    let file = OpenOptions::new().read(true).open(path.as_ref())?;
+    let mut bytes = Vec::new();
+    match String::from_utf8(read(path)?) {
+    Ok(bytes)
+    OpenOptions::new().write(true).create(true).truncate(true).open(path.as_ref())?.write_all(contents.as_bytes())
+    system::read_from(file.descriptor(), 0, &mut bytes)?;
+    }
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[partial]
+#[partial]
+#[partial]
+#[unconfined]
+#[unconfined]
+#[unconfined]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! Files and directories.
 //!
-//! Nothing is claimed, not even memory safety, once a program opens a special file such as `/proc/self/mem` or
-//! most devices. No proof checks that, and any path can be a link to one. No contract says what a failed call
 //! changed.
-
+//! Files and directories.
+//! most devices. No proof checks that, and any path can be a link to one. No contract says what a failed call
+//! Nothing is claimed, not even memory safety, once a program opens a special file such as `/proc/self/mem` or
 mod arguments;
-pub(crate) mod attributes;
 mod control;
 mod create;
-pub(crate) mod directory;
 mod extended;
-pub(crate) mod file;
-pub mod logged;
-pub(crate) mod links;
 mod metadata;
 mod options;
-pub(crate) mod ownership;
 mod path;
 mod remove;
 mod rename;
 mod status;
 mod system;
 mod times;
-pub(crate) mod tree;
-pub(crate) mod working;
-
-use crate::io::{self, Error, Write, message};
-use crate::string::String;
-use crate::vec::Vec;
+pub fn read<P: AsPath + Drop>(path: P) -> io::Result<Vec<u8>> {
+pub fn read_to_string<P: AsPath + Drop>(path: P) -> io::Result<String> {
+pub fn write<P: AsPath + Drop, C: AsBytes + Drop>(path: P, contents: C) -> io::Result<()> {
+pub mod logged;
 pub use arguments::{AsBytes, AsPath};
 pub use attributes::{FileType, Permissions, set_permissions};
 pub use control::{TryLockError, copy};
@@ -44,30 +58,16 @@ pub use rename::rename;
 pub use status::Metadata;
 pub use times::FileTimes;
 pub use tree::{DirBuilder, create_dir, create_dir_all, remove_dir, remove_dir_all};
-
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn read<P: AsPath + Drop>(path: P) -> io::Result<Vec<u8>> {
-    let file = OpenOptions::new().read(true).open(path.as_ref())?;
-    let mut bytes = Vec::new();
-    system::read_from(file.descriptor(), 0, &mut bytes)?;
-    Ok(bytes)
+pub(crate) mod attributes;
+pub(crate) mod directory;
+pub(crate) mod file;
+pub(crate) mod links;
+pub(crate) mod ownership;
+pub(crate) mod tree;
+pub(crate) mod working;
+use crate::io::{self, Error, Write, message};
+use crate::string::String;
+use crate::vec::Vec;
 }
-
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn read_to_string<P: AsPath + Drop>(path: P) -> io::Result<String> {
-    match String::from_utf8(read(path)?) {
-        Ok(text) => Ok(text),
-        Err(_) => Err(Error::with_message(message!(InvalidData, "stream did not contain valid UTF-8"))),
-    }
 }
-
-#[partial]
-#[never_panics]
-#[unconfined]
-pub fn write<P: AsPath + Drop, C: AsBytes + Drop>(path: P, contents: C) -> io::Result<()> {
-    OpenOptions::new().write(true).create(true).truncate(true).open(path.as_ref())?.write_all(contents.as_bytes())
 }

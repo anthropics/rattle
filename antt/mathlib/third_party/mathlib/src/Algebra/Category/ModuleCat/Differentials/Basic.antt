@@ -1,562 +1,562 @@
--- Copyright (c) 2024 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # The differentials of a morphism in the category of commutative rings
---
--- In this file, given a morphism `f : A ⟶ B` in the category `CommRingCat`,
--- and `M : ModuleCat B`, we define the type `ModuleCat.Derivation M f` of
--- derivations with values in `M` relative to `f`.
--- We also construct the module of differentials
--- `CommRingCat.kaehler_differential f : ModuleCat B` and the corresponding derivation.
 
-from mathlib.Algebra.Algebra.Basic use algebra_map_smul
-use mathlib.Algebra.Algebra.Basic.Algebra
-from mathlib.Algebra.Algebra.Defs use Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
-use mathlib.Algebra.Algebra.Tower.IsScalarTower
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-has_sub_hom,
-    ModuleCat-is_add_comm_group, ModuleCat-is_module, ↟◌, ↥ᴹ◌
-from mathlib.Algebra.Category.Ring.Basic use CommRingCat, CommRingCat-carrier-coded
-from mathlib.Algebra.Group.Action.Defs use IsScalarTower, SMulCommClass, SemigroupAction-to_smul
-use mathlib.Algebra.Group.Action.Defs.SMulCommClass
-from mathlib.Algebra.Group.Basic use sub-eq-zero
-from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
-from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_add_hom_class, map-add
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddZero-to_zero, Monoid-to_mul_one_class, Monoid-to_semigroup,
-    MulOne-to_one, add-zero
-use mathlib.Algebra.Group.Monoid.AddMonoid
-from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddSemigroup-to_add, Semigroup-to_mul
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, smul-zero
-use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
-from mathlib.Algebra.Module.Defs use Module
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌
-from mathlib.Algebra.Ring.Defs use
-    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
-    Semiring-to_add_comm_monoid
-from mathlib.Base.Steps use in_all₂
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Instances.Parts.Commutative use
-    algebras, categories, linear_maps, module_categories, orders, ring_categories, rings, submodules
-use mathlib.LinearAlgebra.Span.Defs.Submodule
-from mathlib.Prelude.Base use
-    Coded, El-encodes, El-mere, SameCode-refl, ap, dec, enc, in_eq, in_refl, obtain, out_eq, recode,
-    refl, subst, sym, Π_encodes, ⇑, ⇓, ≡_encodes, 𝟘, -◌, ↥₁◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌•⟬◌⟭◌, ◌↔◌, ◌∙◌,
-    ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
-from mathlib.Prelude.Basic use top-le_iff, ⊤, ◌•⟨◌⟩◌
-from mathlib.Prelude.Category use CategoryStruct-comp, ◌≫◌, ◌⟶◌
-from mathlib.RingTheory.Derivation.Basic use
-    Derivation, Derivation-add_monoid_hom_class, Derivation-coded, Derivation-fun_like,
-    Derivation-fun_like-coe
-from mathlib.RingTheory.Kaehler.Basic use
-    KaehlerDifferential-add_comm_group, KaehlerDifferential-coded, KaehlerDifferential-has_module,
-    KaehlerDifferential-is_scalar_tower_of_tower, Ω⟨◌⁄◌⟩
-use mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential
 
-pub mod CommRingCat where
-  pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat use carrier-coded
 
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat.Hom use hom
 
-mod Derivation where
-  pub from mathlib.RingTheory.Derivation.Basic.Derivation use coded, leibniz, map-algebra_map
-  pub from mathlib.RingTheory.Kaehler.Basic.Derivation use
-      lift_kaehler_differential, lift_kaehler_differential-comp-D
 
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
-      add_comm_group, map-add, map-smul, semilinear_map_class, sub_apply
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-top, mem-ker
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
 
-pub mod Module where
-  pub from mathlib.Algebra.Module.RingHom.Module use comp_hom
 
-pub mod ModuleCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      carrier-coded, hom-sub, hom_ext, of
-  pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use restrict_scalars
 
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
 
-mod RingHom where
-  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
-  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, id, map-one
 
-mod Set where
-  pub from mathlib.Data.Set.Operations.Set use mem-range, range
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
 
-mod Root where
-  pub from mathlib.RingTheory.Derivation.Basic use Derivation
 
-  pub mod Derivation where
-    pub from mathlib.RingTheory.Derivation.Basic.Derivation use coded
 
-pub mod ModuleCat where
-  -- The type of derivations with values in a `B`-module `M` relative
-  -- to a morphism `f : A ⟶ B` in the category `CommRingCat`.
-  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
-  abbrev pub Derivation {ℓ κ} :
-      {A B : CommRingCat {ℓ}} (M : ModuleCat {ℓ, κ} (↥₁ B)) (f : A ⟶ B) → Type (ℓ ⊔ κ)
-  Derivation {A} {B} M f =
-      Root.Derivation (↥₁ A) (↥₁ B) (↥ᴹ M) ⦃algRA = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ f))⦄
-        ⦃modRM = Module.comp_hom (↥ᴹ M) (CommRingCat.Hom.hom (⇓ f))⦄
 
-  pub mod Derivation where
-    mod _ {ℓ κ} {A B : CommRingCat {ℓ}} {M : ModuleCat {ℓ, κ} (↥₁ B)} {f : A ⟶ B} where
-      abbrev pub coded : Coded (Derivation M f)
-      coded =
-          Root.Derivation.coded ⦃algRA = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ f))⦄
-            ⦃modRM = Module.comp_hom (↥ᴹ M) (CommRingCat.Hom.hom (⇓ f))⦄
 
-      -- Constructor for `Derivation`.
-      unfoldable pub mk :
-          (d : ↥₁ B → ↥ᴹ M) (d_add : (b b' : ↥₁ B) → d (b + b') ≐ d b + d b')
-          (d_mul : (b b' : ↥₁ B) → d (b * b') ≐ b • d b' + b' • d b)
-          (d_map : (a : ↥₁ A) → d (⟦ f ⟧ a) ≐ 𝟘)
-          → Derivation M f
-      mk d d_add d_mul d_map = record {
-        to_linear_map = record {
-          to_add_hom = record { to_fun = d; map_add'' = d_add };
-          map_smul'' =
-              unfold DFunLike.coe in
-              let u = d_add in
-              in_all₂ λ a b.
-                rw (out_eq (d_mul (⟦ CommRingCat.Hom.hom (⇓ f) ⟧ a) b), out_eq (d_map a),
-                    smul-zero
-                      ⦃smzMA = (DistribMulAction.to_distrib_smul
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          (↥₁ B) (↥₁ B')
+                          ⦃scS = SMulCommClass.of_CommMonoid (↥₁ A') (↥₁ B) (↥₁ B')⦄ ⟧
+                          ⦃stR = IsScalarTower.of_algebra_map-eq' λ i. Hom.hom (⇓ (dec₁ i))⦄
+                          ⦃stR' = IsScalarTower.of_algebra_map-eq' refl⦄
+                        x));
                         ⦃actMA = (ModuleCat-is_module M).to_distrib_mul_action⦄).to_smul_zero_class⦄
-                      b,
-                    add-zero
-                      ⦃azM = AddMonoid.to_add_zero_class
                         ⦃i = (ModuleCat-is_add_comm_group M).to_add_monoid⦄⦄
+                      (IsScalarTower.of_algebra_map-eq' refl)
+                      (IsScalarTower.of_algebra_map-eq' λ i. Hom.hom (⇓ (dec₁ i)));
                       _)
-                  in_refl;
-        };
-        map_one_eq_zero'' =
-            unfold DFunLike.coe in
-            let u = d_add in
-            subst (λ x. d x ≐ 𝟘) (RingHom.map-one (CommRingCat.Hom.hom (⇓ f))) (d_map _);
-        leibniz'' = unfold DFunLike.coe in d_mul;
-      }
-
-      -- The underlying map `B → M` of a derivation `Derivation M f` when `M : ModuleCat B`
-      -- and `f : A ⟶ B` is a morphism in `CommRingCat`.
-      unfoldable pub d : (D : Derivation M f) (b : ↥₁ B) → ↥ᴹ M
-      d D b = ⟦ D.to_linear_map ⟧ b
-
-      pub d-add : (D : Derivation M f) (b b' : ↥₁ B) → d D (b + b') ≡ d D b + d D b'
-      unfolding d
-      d-add D b b' =
-          let instance i = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ f)) in
-          let instance j = Module.comp_hom (↥ᴹ M) (CommRingCat.Hom.hom (⇓ f)) in
-          simp (
-            map-add
-              ⦃ahF = (LinearMap.semilinear_map_class {M = ↥₁ B} {M₃ = ↥ᴹ M}
-                {σ = RingHom.id (↥₁ A)}).to_add_hom_class⦄
-              _)
-
-      pub d-mul : (D : Derivation M f) (b b' : ↥₁ B) → d D (b * b') ≡ b • d D b' + b' • d D b
-      unfolding DFunLike.coe d
-      d-mul D b b' = search mathlib.RingTheory.Derivation.Basic.Derivation.leibniz
-
-      pub d-map : (D : Derivation M f) (a : ↥₁ A) → d D (⟦ f ⟧ a) ≡ 𝟘
-      unfolding d
-      d-map D a =
-          unfold DFunLike.coe in
-          mathlib.RingTheory.Derivation.Basic.Derivation.map-algebra_map ⦃algRA = _⦄ ⦃modRM = _⦄ D a
-
-pub mod CommRingCat where
-  mod _ {ℓ} {A B : CommRingCat {ℓ}} (f : A ⟶ B) where
-    -- The module of differentials of a morphism `f : A ⟶ B` in the category `CommRingCat`.
-    abbrev pub kaehler_differential : ModuleCat {ℓ, ℓ} (↥₁ B)
-    kaehler_differential =
-        let instance if' = RingHom.to_algebra (Hom.hom (⇓ f)) in
-        ModuleCat.of (↥₁ B) Ω⟨ ↥₁ B ⁄ ↥₁ A ⟩
-
-    pub kaehler_differential-map-map-add'-smul_comm_class :
-        SMulCommClass (↥₁ A) (↥₁ B) (↥₁ B) ⦃smulMα = (RingHom.to_algebra (Hom.hom (⇓ f))).to_smul⦄
-    kaehler_differential-map-map-add'-smul_comm_class =
-        Algebra.to_smul_comm_class ⦃algRA = RingHom.to_algebra (Hom.hom (⇓ f))⦄
-
-    pub kaehler_differential-D-d-add :
-        let instance i = RingHom.to_algebra (Hom.hom (⇓ f)) in
-        (b b' : ↥₁ B)
-        → ⇑ {F = ↥ᴹ kaehler_differential} (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ (b + b'))
-          ≐ ⇑ (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b)
-            + ⇑ (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b')
-    kaehler_differential-D-d-add =
-        let instance i = RingHom.to_algebra (Hom.hom (⇓ f)) in
-        λ b b'.
-          let e : ⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ (b + b')
-              ≡ ⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b
-                + ⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b' =
-            map-add _ b b' in
-          unfold ModuleCat-carrier in in_eq e
-
-    pub kaehler_differential-D-d-mul :
-        let instance i = RingHom.to_algebra (Hom.hom (⇓ f)) in
-        (b b' : ↥₁ B)
-        → ⇑ {F = ↥ᴹ kaehler_differential} (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ (b * b'))
-          ≐ b • ⇑ (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b')
-            + b' • ⇑ (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b)
-    unfolding ModuleCat-carrier
-    kaehler_differential-D-d-mul _ _ = in_eq (simp Derivation.leibniz)
-
-    pub kaehler_differential-D-d-map :
-        let instance i = RingHom.to_algebra (Hom.hom (⇓ f)) in
-        (a : ↥₁ A)
-        → ⇑ {F = ↥ᴹ kaehler_differential} (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ (⟦ f ⟧ a)) ≐ 𝟘
-    unfolding ModuleCat-carrier
-    kaehler_differential-D-d-map =
-        recode
-          ⦃a = Π_encodes ⦃c = carrier-coded⦄
-            ⦃a = λ _.
-              ≡_encodes
-                ⦃c = mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential.coded ⦃cR = _⦄ ⦃cS = _⦄⦄⦄⦄
-          ⦃b = Π_encodes ⦃c = carrier-coded⦄⦄
-          (Derivation.map-algebra_map ⦃cR = _⦄ ⦃cA = _⦄
-            ⦃cM = mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential.coded ⦃cR = _⦄ ⦃cS = _⦄⦄
-            ⦃mM = _⦄ ⦃algRA = _⦄ ⦃modAM = _⦄ ⦃modRM = _⦄
-            (mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential.D (↥₁ A) ⦃cR = carrier-coded⦄
-              (↥₁ B) ⦃cS = carrier-coded⦄
-              ⦃algRS = RingHom.to_algebra ⦃cS = carrier-coded⦄ (Hom.hom f.out)⦄))
-
-    -- The (universal) derivation in `ModuleCat.Derivation (KaehlerDifferential f) f` when
-    -- `f : A ⟶ B` is a morphism in the category `CommRingCat`.
-    unfoldable pub kaehler_differential-D : ModuleCat.Derivation kaehler_differential f
-    kaehler_differential-D =
-        let instance if' = RingHom.to_algebra (Hom.hom (⇓ f)) in
-        ModuleCat.Derivation.mk {f = f} (λ b. ⇑ (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b))
-          kaehler_differential-D-d-add kaehler_differential-D-d-mul kaehler_differential-D-d-map
-
-  mod _ {ℓ} {A B : CommRingCat {ℓ}} {f : A ⟶ B} where
-    -- When `f : A ⟶ B` is a morphism in the category `CommRingCat`, this is the
-    -- differential map `B → KaehlerDifferential f`.
-    abbrev pub kaehler_differential-d : (b : ↥₁ B) → ↥ᴹ (kaehler_differential f)
-    kaehler_differential-d b = ModuleCat.Derivation.d (kaehler_differential-D f) b
-
-    mod _ {M : ModuleCat (↥₁ B)} {α β : kaehler_differential f ⟶ M} where
-      pub kaehler_differential-ext :
-          (h : (b : ↥₁ B) → ⟦ α ⟧ (kaehler_differential-d b) ≡ ⟦ β ⟧ (kaehler_differential-d b))
-          → α ≡ β
-      unfolding kaehler_differential-D DFunLike.coe ModuleCat.Derivation.d ModuleCat.Derivation.mk
-      kaehler_differential-ext h =
-          let instance if' = RingHom.to_algebra (Hom.hom (⇓ f)) in
-          let instance lg =
-            LinearMap.add_comm_group {M = ↥ᴹ kaehler_differential f} {N₂ = ↥ᴹ M}
-              {σ₁₂ = RingHom.id (↥₁ B)} in
-          let e : Submodule.span (↥₁ B) (Set.range kaehler_differential-d) ≡ ⊤ =
-            unfold ModuleCat-carrier in
-            mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential.span-range-Derivation (↥₁ A)
-              ⦃cR = _⦄ (↥₁ B) ⦃cS = _⦄ in
-          let k : (y : ↥₁ B) → ⟦ ModuleCat.Hom.hom (⇓ (α - β)) ⟧ (kaehler_differential-d y) ≡ 𝟘 =
-            λ y.
-              ap (λ g. ⟦ g ⟧ (kaehler_differential-d y)) (ModuleCat.hom-sub α β)
-              ∙ LinearMap.sub_apply (ModuleCat.Hom.hom (⇓ α)) (ModuleCat.Hom.hom (⇓ β))
-                  (kaehler_differential-d y)
-              ∙ sub-eq-zero.1 (h y) in
-          let le : ◌≤◌ ⊤ (LinearMap.ker (ModuleCat.Hom.hom (⇓ (α - β)))) = rw (← e) (
-            Submodule.span-le.1
-              unfold ◌≤ᵖ◌ in
-                Set.Subset.fold λ z hz.
-                  obtain ((Set.mem-range).0 hz)
-                    λ y e2. rw (← e2) ((SetLike.mem-coe).1 (LinearMap.mem-ker.1 (k y)))) in
-          let z = sym (ModuleCat.hom-sub α β) ∙ LinearMap.ker-eq-top.0 (top-le_iff.0 le) in
-          ModuleCat.hom_ext ((sub-eq-zero).0 z)
-
-      pub kaehler_differential-ext_iff :
-          α ≡ β ↔ ((b : ↥₁ B) → ⟦ α ⟧ (kaehler_differential-d b) ≡ ⟦ β ⟧ (kaehler_differential-d b))
-      kaehler_differential-ext_iff = (λ e b. rw e refl, kaehler_differential-ext)
-
-  pub kaehler_differential-map-map-add'-smul_comm_class' {ℓ} :
-      {B A' B' : CommRingCat {ℓ}} (f' : A' ⟶ B') (g' : B ⟶ B')
-      → SMulCommClass
-          (↥₁ A')
-          (↥₁ B)
-          (↥₁ B')
-          ⦃smulMα = (RingHom.to_algebra (Hom.hom (⇓ f'))).to_smul⦄
-          ⦃smulNα = (RingHom.to_algebra (Hom.hom (⇓ g'))).to_smul⦄
-  kaehler_differential-map-map-add'-smul_comm_class' {B} {A'} {B'} f' g' =
-      let instance if' = RingHom.to_algebra (Hom.hom (⇓ f')) in
-      let instance ig' = RingHom.to_algebra (Hom.hom (⇓ g')) in
-      SMulCommClass.of_CommMonoid (↥₁ A') (↥₁ B) (↥₁ B')
-
-  pub kaehler_differential-map-map-add' {ℓ} :
-      {A B A' B' : CommRingCat {ℓ}} {f : A ⟶ B} {f' : A' ⟶ B'} {g : A ⟶ A'} {g' : B ⟶ B'}
-      (this₁ : IsScalarTower
-        (↥₁ A)
-        (↥₁ A')
-        (↥₁ B')
-        ⦃smulMN = (RingHom.to_algebra (Hom.hom (⇓ g))).to_smul⦄
-        ⦃smulNα = (RingHom.to_algebra (Hom.hom (⇓ f'))).to_smul⦄
-        ⦃smulMα = (RingHom.to_algebra (Hom.hom (⇓ (g ≫ f')))).to_smul⦄)
-      (this₂ : IsScalarTower
-        (↥₁ A)
-        (↥₁ B)
-        (↥₁ B')
-        ⦃smulMN = (RingHom.to_algebra (Hom.hom (⇓ f))).to_smul⦄
-        ⦃smulNα = (RingHom.to_algebra (Hom.hom (⇓ g'))).to_smul⦄
-        ⦃smulMα = (RingHom.to_algebra (Hom.hom (⇓ (g ≫ f')))).to_smul⦄)
-      → let instance ithis₂ = this₂ in
-        let instance ithis₁ = this₁ in
-        let instance i = kaehler_differential-map-map-add'-smul_comm_class' f' g' in
-        let instance j = RingHom.to_algebra (Hom.hom (⇓ f')) in
-        let instance k = RingHom.to_algebra (Hom.hom (⇓ g')) in
-        let instance l = RingHom.to_algebra (Hom.hom (⇓ f)) in
-        let instance ig = RingHom.to_algebra (Hom.hom (⇓ g)) in
-        let instance i' = RingHom.to_algebra (Hom.hom (⇓ (g ≫ f'))) in
-        (x y : Ω⟨ ↥₁ B ⁄ ↥₁ A ⟩)
-        → ⇑ {F = ↥ᴹ ((ModuleCat.restrict_scalars (Hom.hom (⇓ g'))).obj (kaehler_differential f'))}
-            (⇑ (⟦ KaehlerDifferential.map (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B') ⟧ (x + y)))
-          ≐ ⇑ (⇑ (⟦ KaehlerDifferential.map (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B') ⟧ x))
-            + ⇑ (⇑ (⟦ KaehlerDifferential.map (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B') ⟧ y))
-  kaehler_differential-map-map-add' {A} {B} {A'} {B'} {f} {f'} {g} {g'} this₁ this₂ =
-      let instance ithis₂ = this₂ in
-      let instance ithis₁ = this₁ in
-      let instance ig' = kaehler_differential-map-map-add'-smul_comm_class' f' g' in
-      let instance if' = RingHom.to_algebra (Hom.hom (⇓ f')) in
-      let instance ig'' = RingHom.to_algebra (Hom.hom (⇓ g')) in
-      let instance if'' = RingHom.to_algebra (Hom.hom (⇓ f)) in
-      let instance ig = RingHom.to_algebra (Hom.hom (⇓ g)) in
-      let instance ig₃ = RingHom.to_algebra (Hom.hom (⇓ (g ≫ f'))) in
-      λ x y.
-        in_eq
-          let h =
-              LinearMap.map-add ⦃modSM₃ = _⦄ (KaehlerDifferential.map (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B'))
-                x y in
-            unfold ModuleCat-carrier in rw h refl
-
-pub mod Module where
-  abbrev pub via_module_cat_kaehler {ℓ} :
-      {a₁ a₂ a₃ : CommRingCat {ℓ}} {a₄ : a₂ ⟶ a₃} {a₅ : a₁ ⟶ a₃}
-      (x : Module (↥₁ a₁) (↥ᴹ (CommRingCat.kaehler_differential a₄)))
-      → Module (↥₁ a₁) (
-          ↥ᴹ (
-            (ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ a₅))).obj
-              (CommRingCat.kaehler_differential a₄)))
-  via_module_cat_kaehler x = record {
-    to_distrib_mul_action = record {
-      to_mul_action = record {
-        to_semigroup_action = record {
-          to_smul = record {
-            smul = λ a a'.
-                ⇑ (a •⟬ x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul ⟭ ⇓ a');
-          };
-          mul_smul' =
-              unfold ModuleCat-carrier in
-              x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
-        };
-        one_smul' = unfold ModuleCat-carrier in x.to_distrib_mul_action.to_mul_action.one_smul';
-      };
-      smul_zero' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_zero';
-      smul_add' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_add';
-    };
-    add_smul' = unfold ModuleCat-carrier in x.add_smul';
-    zero_smul' = unfold ModuleCat-carrier in x.zero_smul';
-  }
-
-pub mod CommRingCat where
-  pub kaehler_differential-map-map-smul' {ℓ} :
-      {A B A' B' : CommRingCat {ℓ}} {f : A ⟶ B} {f' : A' ⟶ B'} {g : A ⟶ A'} {g' : B ⟶ B'}
-      (this₁ : IsScalarTower
-        (↥₁ A)
-        (↥₁ A')
-        (↥₁ B')
-        ⦃smulMN = (RingHom.to_algebra (Hom.hom (⇓ g))).to_smul⦄
-        ⦃smulNα = (RingHom.to_algebra (Hom.hom (⇓ f'))).to_smul⦄
-        ⦃smulMα = _⦄)
-      (this₂ : IsScalarTower
-        (↥₁ A)
-        (↥₁ B)
-        (↥₁ B')
-        ⦃smulMN = (RingHom.to_algebra (Hom.hom (⇓ f))).to_smul⦄
-        ⦃smulNα = (RingHom.to_algebra (Hom.hom (⇓ g'))).to_smul⦄
-        ⦃smulMα = _⦄)
-      → let instance i = kaehler_differential-map-map-add'-smul_comm_class' f' g' in
-        let instance j = kaehler_differential-map-map-add'-smul_comm_class f in
-        let instance k = RingHom.to_algebra (Hom.hom (⇓ f')) in
-        let instance l = RingHom.to_algebra (Hom.hom (⇓ g')) in
-        let instance i' = RingHom.to_algebra (Hom.hom (⇓ f)) in
-        let instance ig = RingHom.to_algebra (Hom.hom (⇓ g)) in
-        let instance j' = RingHom.to_algebra (Hom.hom (⇓ (g ≫ f'))) in
-        (m : ↥₁ B) (x : Ω⟨ ↥₁ B ⁄ ↥₁ A ⟩)
-        → ⇑ (⇑ (
-            ⟦ KaehlerDifferential.map (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B') ⦃stR = this₂⦄ ⦃stR' = this₁⦄ ⟧
-              (m • x)))
-          ≐ ⟦ RingHom.id (↥₁ B) ⟧ m
-            •⟨ (DistribMulAction.to_distrib_smul
-                ⦃actMA = (Module.via_module_cat_kaehler {a₄ = f'} {a₅ = g'} (
-                  Module.comp_hom
-                    (↥ᴹ (kaehler_differential f'))
+                      b,
+                      ⟦ mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential.map (↥₁ A) (↥₁ A')
+                      ⦃azM = AddMonoid.to_add_zero_class
+                      ⦃smzMA = (DistribMulAction.to_distrib_smul
                     (Hom.hom (⇓ g')))).to_distrib_mul_action⦄).to_smul ⟩
-              ⇑ (⇑ (
-                ⟦ KaehlerDifferential.map
-                    (↥₁ A)
+                    (IsScalarTower.of_algebra_map-eq' refl)
+                    (IsScalarTower.of_algebra_map-eq' λ i. Hom.hom (⇓ (dec₁ i))));
+                    (↥ᴹ (kaehler_differential f'))
                     (↥₁ A')
-                    (↥₁ B)
+                    (↥₁ A)
                     (↥₁ B')
+                    (↥₁ B)
+                    add-zero
+                    kaehler_differential-map-map-add' {f' = f'} {g' = g'}
+                    smul-zero
+                    λ y e2. rw (← e2) ((SetLike.mem-coe).1 (LinearMap.mem-ker.1 (k y)))) in
                     ⦃stR = this₂⦄
                     ⦃stR' = this₁⦄ ⟧
+                  (kaehler_differential-d y)
+                  in_refl;
+                  kaehler_differential-map-map-smul' {f = f} {f' = f'} {g = g} {g' = g'}
+                  Module.comp_hom
+                  obtain ((Set.mem-range).0 hz)
                   x))
-  kaehler_differential-map-map-smul' {A} {B} {A'} {B'} {f} {f'} {g} {g'} this₁ this₂ =
-      let instance ig = RingHom.to_algebra (Hom.hom (⇓ g)) in
-      let instance if' = RingHom.to_algebra (Hom.hom (⇓ f')) in
-      let instance ig' = RingHom.to_algebra (Hom.hom (⇓ (g ≫ f'))) in
-      let instance if'' = RingHom.to_algebra (Hom.hom (⇓ f)) in
-      let instance ig'' = RingHom.to_algebra (Hom.hom (⇓ g')) in
-      let instance t1 = this₁ in
-      let instance t2 = this₂ in
-      let instance sc = SMulCommClass.of_CommMonoid (↥₁ A') (↥₁ B) (↥₁ B') in
-      λ m x.
-        let F : Ω⟨ ↥₁ B ⁄ ↥₁ A ⟩ →ₗ⟨ ↥₁ B ⟩ Ω⟨ ↥₁ B' ⁄ ↥₁ A' ⟩ =
-          KaehlerDifferential.map (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B') in
-        let h : ⟦ F ⟧ (m • x) ≡ m • ⟦ F ⟧ x = LinearMap.map-smul F m x in
-        let k : ⟦ F ⟧ (m • x) ≡ ⟦ algebra_map (↥₁ B) (↥₁ B') ⟧ m • ⟦ F ⟧ x =
-          h ∙ sym (algebra_map_smul (↥₁ B') m (⟦ F ⟧ x)) in
-        unfold DFunLike.coe ModuleCat-carrier in in_eq k
-
-  pub kaehler_differential-map-cast-smul_comm_class {ℓ} : {a₁ a₂ : CommRingCat {ℓ}} (a₅ : a₁ ⟶ a₂)
-      → SMulCommClass
+                (CommRingCat.Hom.hom f.out)⦄
+                + ⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b' =
+                map_add'' =
+                rw (out_eq (d_mul (⟦ CommRingCat.Hom.hom (⇓ f) ⟧ a) b), out_eq (d_map a),
+                Set.Subset.fold λ z hz.
+                to_fun = λ x. ⇑ (⇑ (
+                x y in
+                {σ = RingHom.id (↥₁ A)}).to_add_hom_class⦄
+                ⇑ (a •⟬ x.to_distrib_mul_action.to_mul_action.to_semigroup_action.to_smul ⟭ ⇓ a');
+                ⟦ KaehlerDifferential.map
+                ⦃actMA = (Module.via_module_cat_kaehler {a₄ = f'} {a₅ = g'} (
+                ⦃c = mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential.coded ⦃cR = _⦄ ⦃cS = _⦄⦄⦄⦄
+                ⦃stR = IsScalarTower.of_comp_hom (↥₁ A) (↥₁ B) (↥ᴹ M)⦄ D))
+              (CommRingCat.kaehler_differential a₄)))
+              (m • x)))
+              (↥₁ B) ⦃cS = carrier-coded⦄
+              _)
+              ap (λ g. ⟦ g ⟧ (kaehler_differential-d y)) (ModuleCat.hom-sub α β)
+              in_all₂ λ a b.
+              let u = d_add in
+              LinearMap.map-add ⦃modSM₃ = _⦄ (KaehlerDifferential.map (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B'))
+              map_smul'' = enc (
+              mathlib.RingTheory.Kaehler.Basic.Derivation.lift_kaehler_differential ⦃modRM = _⦄
+              to_add_hom = record {
+              unfold DFunLike.coe in
+              unfold ModuleCat-carrier in
+              unfold ◌≤ᵖ◌ in
+              x.to_distrib_mul_action.to_mul_action.to_semigroup_action.mul_smul';
+              {σ₁₂ = RingHom.id (↥₁ B)} in
+              };
+              ⇑ (⇑ (
+              ∙ LinearMap.sub_apply (ModuleCat.Hom.hom (⇓ α)) (ModuleCat.Hom.hom (⇓ β))
+              ∙ sub-eq-zero.1 (h y) in
+              ≡ ⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b
+              ≡_encodes
+              ⦃actAM = (ModuleCat-is_module M).to_mul_action⦄⦄
+              ⦃ahF = (LinearMap.semilinear_map_class {M = ↥₁ B} {M₃ = ↥ᴹ M}
+              ⦃algRA = RingHom.to_algebra ⦃cS = CommRingCat.carrier-coded⦄
+              ⦃algRS = RingHom.to_algebra ⦃cS = carrier-coded⦄ (Hom.hom f.out)⦄))
+              ⦃cA = CommRingCat.carrier-coded⦄ (↥ᴹ M) ⦃cM = carrier-coded {s = M}⦄
+              ⦃cR = _⦄ (↥₁ B) ⦃cS = _⦄ in
+            (mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential.D (↥₁ A) ⦃cR = carrier-coded⦄
+            (Module.comp_hom (↥ᴹ (kaehler_differential a₆)) (Hom.hom (⇓ a₇))) in
+            (Module.comp_hom (↥ᴹ (kaehler_differential f')) (Hom.hom (⇓ g'))) in
+            (ModuleCat.restrict_scalars (CommRingCat.Hom.hom (⇓ a₅))).obj
+            (↥ᴹ ((ModuleCat.restrict_scalars (Hom.hom (⇓ a₇))).obj (kaehler_differential a₆))))
+            (↥₁ a)
+            (↥₁ a₂)
+            (↥₁ b)
+            (↥₁ b)
+            (⇑ (⟦ KaehlerDifferential.map (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B') ⟧ (x + y)))
+            + b' • ⇑ (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b)
+            + ⇑ (⇑ (⟦ KaehlerDifferential.map (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B') ⟧ y))
+            + ⇑ (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b')
+            D b
+            let u = d_add in
+            LinearMap.add_comm_group {M = ↥ᴹ kaehler_differential f} {N₂ = ↥ᴹ M}
+            map-add
+            map-add _ b b' in
+            mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential.span-range-Derivation (↥₁ A)
+            record {
+            smul = λ a a'.
+            Submodule.span-le.1
+            subst (λ x. d x ≐ 𝟘) (RingHom.map-one (CommRingCat.Hom.hom (⇓ f))) (d_map _);
+            unfold DFunLike.coe in
+            unfold ModuleCat-carrier in
+            unfold ModuleCat-carrier in rw h refl
+            })
+            λ y.
+            •⟨ (DistribMulAction.to_distrib_smul
+            ↟ (
+            ⟦ KaehlerDifferential.map (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B') ⦃stR = this₂⦄ ⦃stR' = this₁⦄ ⟧
+            ⦃a = λ _.
+            ⦃cM = mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential.coded ⦃cR = _⦄ ⦃cS = _⦄⦄
+            ⦃cS = _⦄ ⦃algRS = _⦄ ⦃cM = carrier-coded {s = M}⦄ ⦃gM = ModuleCat-is_add_comm_group M⦄
+            ⦃mM = _⦄ ⦃algRA = _⦄ ⦃modAM = _⦄ ⦃modRM = _⦄
+            ⦃modRM = _⦄ ⦃modSM = _⦄
+            ⦃modRM = Module.comp_hom (↥ᴹ M) (CommRingCat.Hom.hom (⇓ f))⦄
+            ⦃smulMα = (RingHom.to_algebra (CommRingCat.Hom.hom (⇓ c))).to_smul⦄
+            ⦃stR = IsScalarTower.of_comp_hom (↥₁ A) ⦃cR = CommRingCat.carrier-coded⦄ (↥₁ B)
+          (d : ↥₁ B → ↥ᴹ M) (d_add : (b b' : ↥₁ B) → d (b + b') ≐ d b + d b')
+          (d_map : (a : ↥₁ A) → d (⟦ f ⟧ a) ≐ 𝟘)
+          (d_mul : (b b' : ↥₁ B) → d (b * b') ≐ b • d b' + b' • d b)
+          (Derivation.map-algebra_map ⦃cR = _⦄ ⦃cA = _⦄
+          (h : (b : ↥₁ B) → ⟦ α ⟧ (kaehler_differential-d b) ≡ ⟦ β ⟧ (kaehler_differential-d b))
+          (↥₁ A')
           (↥₁ a₁)
           (↥₁ a₂)
           (↥₁ a₂)
-          ⦃smulMα = (RingHom.to_algebra (Hom.hom (⇓ a₅))).to_smul⦄
-  kaehler_differential-map-cast-smul_comm_class a₅ =
-      Algebra.to_smul_comm_class ⦃algRA = RingHom.to_algebra (Hom.hom (⇓ a₅))⦄
-
-  unfoldable abbrev pub kaehler_differential-map-cast {ℓ} :
-      {a₁ a₂ a₃ a₄ : CommRingCat {ℓ}} {a₅ : a₁ ⟶ a₂} {a₆ : a₃ ⟶ a₄} {a₇ : a₂ ⟶ a₄}
-      (x : let instance i = kaehler_differential-map-cast-smul_comm_class a₅ in
-        let instance j = RingHom.to_algebra (Hom.hom (⇓ a₅)) in
-        let instance k =
-          Module.via_module_cat_kaehler {a₅ = a₇}
-            (Module.comp_hom (↥ᴹ (kaehler_differential a₆)) (Hom.hom (⇓ a₇))) in
-        ModuleCat.of (↥₁ a₂) Ω⟨ ↥₁ a₂ ⁄ ↥₁ a₁ ⟩
-        ⟶ ModuleCat.of
-            (↥₁ a₂)
-            (↥ᴹ ((ModuleCat.restrict_scalars (Hom.hom (⇓ a₇))).obj (kaehler_differential a₆))))
-      → kaehler_differential a₅
-        ⟶ (ModuleCat.restrict_scalars (Hom.hom (⇓ a₇))).obj (kaehler_differential a₆)
-  unfolding ModuleCat-carrier
-  kaehler_differential-map-cast x = x
-
-  mod _ {ℓ} {A B A' B' : CommRingCat {ℓ}} {f : A ⟶ B} {f' : A' ⟶ B'} {g : A ⟶ A'} {g' : B ⟶ B'}
-      (fac : g ≫ f' ≐ f ≫ g') where
-    -- The map `KaehlerDifferential f ⟶ (ModuleCat.restrict_scalars g').obj
-    -- (KaehlerDifferential f')` induced by a commutative square (given by an equality
-    -- `g ≫ f' ≡ f ≫ g'`) in the category `CommRingCat`.
-    unfoldable pub kaehler_differential-map :
-        kaehler_differential f
-        ⟶ (ModuleCat.restrict_scalars (Hom.hom (⇓ g'))).obj (kaehler_differential f')
-    unfolding CategoryStruct-comp
-    kaehler_differential-map =
-        let instance if' = RingHom.to_algebra (Hom.hom (⇓ f)) in
-        let instance ig' =
+          (↥₁ B')
+          (↥₁ B)
+          desc-cast (
+          h ∙ sym (algebra_map_smul (↥₁ B') m (⟦ F ⟧ x)) in
+          IsScalarTower.of_algebra_map-eq' {R = ↥₁ A} {S = ↥₁ A'} {A = ↥₁ B'} refl in
+          IsScalarTower.of_algebra_map-eq' {S = ↥₁ B} (ap (λ k. Hom.hom (⇓ k)) (out_eq fac)) in
+          kaehler_differential-D-d-add kaehler_differential-D-d-mul kaehler_differential-D-d-map
+          KaehlerDifferential.map (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B') in
+          let e : Submodule.span (↥₁ B) (Set.range kaehler_differential-d) ≡ ⊤ =
+          let e : ⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ (b + b')
+          let h =
+          let instance i = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ c)) in
+          let instance i = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ f)) in
+          let instance if' = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ f)) in
+          let instance if' = RingHom.to_algebra (Hom.hom (⇓ f)) in
+          let instance j = Module.comp_hom (↥ᴹ M) (CommRingCat.Hom.hom (⇓ f)) in
+          let instance lg =
+          let k : (y : ↥₁ B) → ⟦ ModuleCat.Hom.hom (⇓ (α - β)) ⟧ (kaehler_differential-d y) ≡ 𝟘 =
+          let le : ◌≤◌ ⊤ (LinearMap.ker (ModuleCat.Hom.hom (⇓ (α - β)))) = rw (← e) (
+          let z = sym (ModuleCat.hom-sub α β) ∙ LinearMap.ker-eq-top.0 (top-le_iff.0 le) in
+          map_smul'' =
+          mathlib.RingTheory.Derivation.Basic.Derivation.map-algebra_map ⦃algRA = _⦄ ⦃modRM = _⦄ D a
+          mathlib.RingTheory.Kaehler.Basic.Derivation.lift_kaehler_differential-comp-D ⦃cR = _⦄
           Module.via_module_cat_kaehler {a₄ = f'} {a₅ = g'}
-            (Module.comp_hom (↥ᴹ (kaehler_differential f')) (Hom.hom (⇓ g'))) in
-        let instance if'' = RingHom.to_algebra (Hom.hom (⇓ f')) in
-        let instance ig'' = RingHom.to_algebra (Hom.hom (⇓ g')) in
-        let instance ig = RingHom.to_algebra (Hom.hom (⇓ g)) in
-        let instance ig₃ = RingHom.to_algebra (Hom.hom (⇓ (g ≫ f'))) in
-        kaehler_differential-map-cast {a₅ = f} {a₇ = g'} (
+          Module.via_module_cat_kaehler {a₅ = a₇}
+          ModuleCat.hom_ext ((sub-eq-zero).0 z)
+          mul_smul' =
+          of (↥₁ b) Ω⟨ ↥₁ b ⁄ ↥₁ a ⟩ ⟶ of (↥₁ b) (↥ᴹ d))
+          Root.Derivation.coded ⦃algRA = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ f))⦄
+          simp (
+          to_add_hom = record { to_fun = d; map_add'' = d_add };
+          to_smul = record {
+          unfold DFunLike.coe in
+          unfold ModuleCat-carrier in
+          unfold ModuleCat-carrier in in_eq e
+          };
+          α ≡ β ↔ ((b : ↥₁ B) → ⟦ α ⟧ (kaehler_differential-d b) ≡ ⟦ β ⟧ (kaehler_differential-d b))
+          → Derivation M f
+          → α ≡ β
           ↟ let dec₁ = dec {P = g ≫ f' ≡ f ≫ g'} fac in
-            record {
-              to_add_hom = record {
-                to_fun = λ x. ⇑ (⇑ (
-                      ⟦ mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential.map (↥₁ A) (↥₁ A')
-                          (↥₁ B) (↥₁ B')
-                          ⦃stR = IsScalarTower.of_algebra_map-eq' λ i. Hom.hom (⇓ (dec₁ i))⦄
-                          ⦃stR' = IsScalarTower.of_algebra_map-eq' refl⦄
-                          ⦃scS = SMulCommClass.of_CommMonoid (↥₁ A') (↥₁ B) (↥₁ B')⦄ ⟧
-                        x));
-                map_add'' =
-                    kaehler_differential-map-map-add' {f' = f'} {g' = g'}
-                      (IsScalarTower.of_algebra_map-eq' refl)
-                      (IsScalarTower.of_algebra_map-eq' λ i. Hom.hom (⇓ (dec₁ i)));
-              };
-              map_smul'' = enc (
-                  kaehler_differential-map-map-smul' {f = f} {f' = f'} {g = g} {g' = g'}
-                    (IsScalarTower.of_algebra_map-eq' refl)
-                    (IsScalarTower.of_algebra_map-eq' λ i. Hom.hom (⇓ (dec₁ i))));
-            })
-
-    pub kaehler_differential-map-d : (b : ↥₁ B)
-        → ⟦ kaehler_differential-map ⟧ (kaehler_differential-d b)
+          ↥ᴹ (
+          ≐ b • ⇑ (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b')
+          ≐ ⇑ (⇑ (⟦ KaehlerDifferential.map (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B') ⟧ x))
+          ≐ ⇑ (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b)
+          ≐ ⟦ RingHom.id (↥₁ B) ⟧ m
           ≡ ⇑ (kaehler_differential-d (⟦ g' ⟧ b))
-    unfolding CategoryStruct-comp kaehler_differential-D kaehler_differential-map DFunLike.coe
-        ModuleCat.Derivation.d ModuleCat.Derivation.mk
-    kaehler_differential-map-d b =
+          ⦃a = Π_encodes ⦃c = carrier-coded⦄
+          ⦃b = Π_encodes ⦃c = carrier-coded⦄⦄
+          ⦃smulMα = (RingHom.to_algebra (Hom.hom (⇓ a₅))).to_smul⦄
+          ⦃smulMα = (RingHom.to_algebra (Hom.hom (⇓ f'))).to_smul⦄
+          ⦃smulNα = (RingHom.to_algebra (Hom.hom (⇓ g'))).to_smul⦄
+        (a : ↥₁ A)
+        (b b' : ↥₁ B)
+        (b b' : ↥₁ B)
+        (D : Derivation M f) where
+        (m : ↥₁ B) (x : Ω⟨ ↥₁ B ⁄ ↥₁ A ⟩)
+        (x : let instance ic = desc-cast-smul_comm_class c in
+        (x y : Ω⟨ ↥₁ B ⁄ ↥₁ A ⟩)
+        (↥₁ A')
+        (↥₁ A')
+        (↥₁ A)
+        (↥₁ A)
+        (↥₁ A)
+        (↥₁ A)
+        (↥₁ B')
+        (↥₁ B')
+        (↥₁ B')
+        (↥₁ B')
+        (↥₁ B)
+        (↥₁ B)
+        Algebra.to_smul_comm_class ⦃algRA = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ c))⦄
+        Algebra.to_smul_comm_class ⦃algRA = RingHom.to_algebra (Hom.hom (⇓ f))⦄
+        in_eq
+        kaehler_differential f
+        kaehler_differential-map-cast {a₅ = f} {a₇ = g'} (
+        leibniz'' = unfold DFunLike.coe in d_mul;
+        let F : Ω⟨ ↥₁ B ⁄ ↥₁ A ⟩ →ₗ⟨ ↥₁ B ⟩ Ω⟨ ↥₁ B' ⁄ ↥₁ A' ⟩ =
+        let h : ⟦ F ⟧ (m • x) ≡ m • ⟦ F ⟧ x = LinearMap.map-smul F m x in
+        let h = KaehlerDifferential.map-D (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B') b in
         let instance a1 = RingHom.to_algebra (Hom.hom (⇓ f)) in
         let instance a2 = RingHom.to_algebra (Hom.hom (⇓ f')) in
         let instance a3 = RingHom.to_algebra (Hom.hom (⇓ g)) in
         let instance a4 = RingHom.to_algebra (Hom.hom (⇓ g')) in
         let instance a5 = RingHom.to_algebra (RingHom.comp (Hom.hom (⇓ f')) (Hom.hom (⇓ g))) in
-        let instance t1 =
-          IsScalarTower.of_algebra_map-eq' {S = ↥₁ B} (ap (λ k. Hom.hom (⇓ k)) (out_eq fac)) in
-        let instance t2 =
-          IsScalarTower.of_algebra_map-eq' {R = ↥₁ A} {S = ↥₁ A'} {A = ↥₁ B'} refl in
+        let instance i = kaehler_differential-map-map-add'-smul_comm_class' f' g' in
+        let instance i = RingHom.to_algebra (Hom.hom (⇓ f)) in
+        let instance i = RingHom.to_algebra (Hom.hom (⇓ f)) in
+        let instance i = RingHom.to_algebra (Hom.hom (⇓ f)) in
+        let instance i = RingHom.to_algebra (Hom.hom (⇓ f)) in
+        let instance i' = RingHom.to_algebra (Hom.hom (⇓ (g ≫ f'))) in
+        let instance i' = RingHom.to_algebra (Hom.hom (⇓ f)) in
+        let instance if' = RingHom.to_algebra (Hom.hom (⇓ f)) in
+        let instance if' = RingHom.to_algebra (Hom.hom (⇓ f)) in
+        let instance if' = RingHom.to_algebra (Hom.hom (⇓ f)) in
+        let instance if'' = RingHom.to_algebra (Hom.hom (⇓ f')) in
+        let instance ig = RingHom.to_algebra (Hom.hom (⇓ g)) in
+        let instance ig = RingHom.to_algebra (Hom.hom (⇓ g)) in
+        let instance ig = RingHom.to_algebra (Hom.hom (⇓ g)) in
+        let instance ig' =
+        let instance ig'' = RingHom.to_algebra (Hom.hom (⇓ g')) in
+        let instance ig₃ = RingHom.to_algebra (Hom.hom (⇓ (g ≫ f'))) in
+        let instance ithis₁ = this₁ in
+        let instance j = kaehler_differential-map-map-add'-smul_comm_class f in
+        let instance j = RingHom.to_algebra (Hom.hom (⇓ a₅)) in
+        let instance j = RingHom.to_algebra (Hom.hom (⇓ f')) in
+        let instance j' = RingHom.to_algebra (Hom.hom (⇓ (g ≫ f'))) in
+        let instance k =
+        let instance k = RingHom.to_algebra (Hom.hom (⇓ f')) in
+        let instance k = RingHom.to_algebra (Hom.hom (⇓ g')) in
+        let instance l = RingHom.to_algebra (Hom.hom (⇓ f)) in
+        let instance l = RingHom.to_algebra (Hom.hom (⇓ g')) in
         let instance s1 = SMulCommClass.of_CommMonoid (↥₁ A') (↥₁ B) (↥₁ B') in
-        let h = KaehlerDifferential.map-D (↥₁ A) (↥₁ A') (↥₁ B) (↥₁ B') b in
+        let instance t1 =
+        let instance t2 =
+        let k : ⟦ F ⟧ (m • x) ≡ ⟦ algebra_map (↥₁ B) (↥₁ B') ⟧ m • ⟦ F ⟧ x =
+        map_one_eq_zero'' =
+        ModuleCat.Derivation.d ModuleCat.Derivation.mk
+        ModuleCat.Derivation.mk {f = f} (λ b. ⇑ (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ b))
+        ModuleCat.of (↥₁ a₂) Ω⟨ ↥₁ a₂ ⁄ ↥₁ a₁ ⟩
+        ModuleCat.of (↥₁ B) Ω⟨ ↥₁ B ⁄ ↥₁ A ⟩
+        one_smul' = unfold ModuleCat-carrier in x.to_distrib_mul_action.to_mul_action.one_smul';
+        recode
+        SMulCommClass (↥₁ A) (↥₁ B) (↥₁ B) ⦃smulMα = (RingHom.to_algebra (Hom.hom (⇓ f))).to_smul⦄
+        to_linear_map = record {
+        to_semigroup_action = record {
+        unfold DFunLike.coe ModuleCat-carrier in in_eq k
         unfold kaehler_differential-map-cast LinearMap.cast_to_module_cat_of in h
-
-pub mod ModuleCat where
-  pub mod Derivation where
-    pub desc-cast-smul_comm_class {ℓ} : {a b : CommRingCat {ℓ}} (c : a ⟶ b)
-        → SMulCommClass
-            (↥₁ a)
-            (↥₁ b)
-            (↥₁ b)
-            ⦃smulMα = (RingHom.to_algebra (CommRingCat.Hom.hom (⇓ c))).to_smul⦄
-    desc-cast-smul_comm_class c =
-        Algebra.to_smul_comm_class ⦃algRA = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ c))⦄
-
-    unfoldable abbrev pub desc-cast {ℓ} :
         {a b : CommRingCat {ℓ}} {c : a ⟶ b} {d : ModuleCat (↥₁ b)}
-        (x : let instance ic = desc-cast-smul_comm_class c in
-          let instance i = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ c)) in
-          of (↥₁ b) Ω⟨ ↥₁ b ⁄ ↥₁ a ⟩ ⟶ of (↥₁ b) (↥ᴹ d))
+        };
+        };
+        λ b b'.
         → CommRingCat.kaehler_differential c ⟶ d
-    unfolding ModuleCat-carrier
-    desc-cast x = x
-
-    mod _ {ℓ} {A B : CommRingCat {ℓ}} {f : A ⟶ B} {M : ModuleCat {ℓ, ℓ} (↥₁ B)}
-        (D : Derivation M f) where
-      -- Given `f : A ⟶ B` a morphism in the category `CommRingCat`, `M : ModuleCat B`,
+        → SMulCommClass
+        → ⇑ (⇑ (
+        → ⇑ {F = ↥ᴹ ((ModuleCat.restrict_scalars (Hom.hom (⇓ g'))).obj (kaehler_differential f'))}
+        → ⇑ {F = ↥ᴹ kaehler_differential} (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ (b * b'))
+        → ⇑ {F = ↥ᴹ kaehler_differential} (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ (b + b'))
+        → ⇑ {F = ↥ᴹ kaehler_differential} (⟦ KaehlerDifferential.D (↥₁ A) (↥₁ B) ⟧ (⟦ f ⟧ a)) ≐ 𝟘
+        → ⟦ kaehler_differential-map ⟧ (kaehler_differential-d b)
+        ⟶ (ModuleCat.restrict_scalars (Hom.hom (⇓ a₇))).obj (kaehler_differential a₆)
+        ⟶ (ModuleCat.restrict_scalars (Hom.hom (⇓ g'))).obj (kaehler_differential f')
+        ⟶ ModuleCat.of
+        ⦃modRM = Module.comp_hom (↥ᴹ M) (CommRingCat.Hom.hom (⇓ f))⦄
+        ⦃smulMN = (RingHom.to_algebra (Hom.hom (⇓ f))).to_smul⦄
+        ⦃smulMN = (RingHom.to_algebra (Hom.hom (⇓ f))).to_smul⦄
+        ⦃smulMN = (RingHom.to_algebra (Hom.hom (⇓ g))).to_smul⦄
+        ⦃smulMN = (RingHom.to_algebra (Hom.hom (⇓ g))).to_smul⦄
+        ⦃smulMα = (RingHom.to_algebra (Hom.hom (⇓ (g ≫ f')))).to_smul⦄)
+        ⦃smulMα = (RingHom.to_algebra (Hom.hom (⇓ (g ≫ f')))).to_smul⦄)
+        ⦃smulMα = _⦄)
+        ⦃smulMα = _⦄)
+        ⦃smulNα = (RingHom.to_algebra (Hom.hom (⇓ f'))).to_smul⦄
+        ⦃smulNα = (RingHom.to_algebra (Hom.hom (⇓ f'))).to_smul⦄
+        ⦃smulNα = (RingHom.to_algebra (Hom.hom (⇓ g'))).to_smul⦄
+        ⦃smulNα = (RingHom.to_algebra (Hom.hom (⇓ g'))).to_smul⦄
+      (fac : g ≫ f' ≐ f ≫ g') where
+      (this₁ : IsScalarTower
+      (this₁ : IsScalarTower
+      (this₂ : IsScalarTower
+      (this₂ : IsScalarTower
+      (x : let instance i = kaehler_differential-map-cast-smul_comm_class a₅ in
+      (x : Module (↥₁ a₁) (↥ᴹ (CommRingCat.kaehler_differential a₄)))
       -- and `D : Derivation M f`, this is the induced
+      -- and `f : A ⟶ B` is a morphism in `CommRingCat`.
+      -- Constructor for `Derivation`.
+      -- Given `f : A ⟶ B` a morphism in the category `CommRingCat`, `M : ModuleCat B`,
       -- morphism `CommRingCat.kaehler_differential f ⟶ M`.
-      unfoldable pub desc : CommRingCat.kaehler_differential f ⟶ M
-      unfolding DFunLike.coe
+      -- The underlying map `B → M` of a derivation `Derivation M f` when `M : ModuleCat B`
+      abbrev pub coded : Coded (Derivation M f)
+      add_comm_group, map-add, map-smul, semilinear_map_class, sub_apply
+      Algebra.to_smul_comm_class ⦃algRA = RingHom.to_algebra (Hom.hom (⇓ a₅))⦄
+      carrier-coded, hom-sub, hom_ext, of
+      coded =
+      d D b = ⟦ D.to_linear_map ⟧ b
+      d-add D b b' =
+      d-map D a =
+      d-mul D b b' = search mathlib.RingTheory.Derivation.Basic.Derivation.leibniz
       desc =
-          let instance if' = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ f)) in
-          desc-cast (
-            ↟ (
-              mathlib.RingTheory.Kaehler.Basic.Derivation.lift_kaehler_differential ⦃modRM = _⦄
-                ⦃stR = IsScalarTower.of_comp_hom (↥₁ A) (↥₁ B) (↥ᴹ M)⦄ D))
-
-      pub desc-d : (b : ↥₁ B) → ⟦ desc ⟧ (CommRingCat.kaehler_differential-d b) ≡ d D b
-      unfolding CommRingCat.kaehler_differential-D DFunLike.coe d desc mk
       desc-d b =
-          unfold ModuleCat-carrier in
-          mathlib.RingTheory.Kaehler.Basic.Derivation.lift_kaehler_differential-comp-D ⦃cR = _⦄
-            ⦃cS = _⦄ ⦃algRS = _⦄ ⦃cM = carrier-coded {s = M}⦄ ⦃gM = ModuleCat-is_add_comm_group M⦄
-            ⦃modRM = _⦄ ⦃modSM = _⦄
-            ⦃stR = IsScalarTower.of_comp_hom (↥₁ A) ⦃cR = CommRingCat.carrier-coded⦄ (↥₁ B)
-              ⦃cA = CommRingCat.carrier-coded⦄ (↥ᴹ M) ⦃cM = carrier-coded {s = M}⦄
-              ⦃algRA = RingHom.to_algebra ⦃cS = CommRingCat.carrier-coded⦄
-                (CommRingCat.Hom.hom f.out)⦄
-              ⦃actAM = (ModuleCat-is_module M).to_mul_action⦄⦄
-            D b
-
--- ── rulesets
-pub ruleset simps = (CommRingCat.kaehler_differential-map-d, ModuleCat.Derivation.d-map,
+      kaehler_differential-ext h =
+      kaehler_differential-ext_iff = (λ e b. rw e refl, kaehler_differential-ext)
+      let instance if' = RingHom.to_algebra (Hom.hom (⇓ f')) in
+      let instance if' = RingHom.to_algebra (Hom.hom (⇓ f')) in
+      let instance if' = RingHom.to_algebra (Hom.hom (⇓ f')) in
+      let instance if'' = RingHom.to_algebra (Hom.hom (⇓ f)) in
+      let instance if'' = RingHom.to_algebra (Hom.hom (⇓ f)) in
+      let instance ig = RingHom.to_algebra (Hom.hom (⇓ g)) in
+      let instance ig = RingHom.to_algebra (Hom.hom (⇓ g)) in
+      let instance ig' = kaehler_differential-map-map-add'-smul_comm_class' f' g' in
+      let instance ig' = RingHom.to_algebra (Hom.hom (⇓ (g ≫ f'))) in
+      let instance ig' = RingHom.to_algebra (Hom.hom (⇓ g')) in
+      let instance ig'' = RingHom.to_algebra (Hom.hom (⇓ g')) in
+      let instance ig'' = RingHom.to_algebra (Hom.hom (⇓ g')) in
+      let instance ig₃ = RingHom.to_algebra (Hom.hom (⇓ (g ≫ f'))) in
+      let instance ithis₁ = this₁ in
+      let instance ithis₂ = this₂ in
+      let instance sc = SMulCommClass.of_CommMonoid (↥₁ A') (↥₁ B) (↥₁ B') in
+      let instance t1 = this₁ in
+      let instance t2 = this₂ in
+      lift_kaehler_differential, lift_kaehler_differential-comp-D
+      mk d d_add d_mul d_map = record {
+      pub d-add : (D : Derivation M f) (b b' : ↥₁ B) → d D (b + b') ≡ d D b + d D b'
+      pub d-map : (D : Derivation M f) (a : ↥₁ A) → d D (⟦ f ⟧ a) ≡ 𝟘
+      pub d-mul : (D : Derivation M f) (b b' : ↥₁ B) → d D (b * b') ≡ b • d D b' + b' • d D b
+      pub desc-d : (b : ↥₁ B) → ⟦ desc ⟧ (CommRingCat.kaehler_differential-d b) ≡ d D b
+      pub kaehler_differential-ext :
+      pub kaehler_differential-ext_iff :
+      Root.Derivation (↥₁ A) (↥₁ B) (↥ᴹ M) ⦃algRA = RingHom.to_algebra (CommRingCat.Hom.hom (⇓ f))⦄
+      smul_add' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_add';
+      smul_zero' = unfold ModuleCat-carrier in x.to_distrib_mul_action.smul_zero';
+      SMulCommClass.of_CommMonoid (↥₁ A') (↥₁ B) (↥₁ B')
+      to_mul_action = record {
+      unfoldable pub d : (D : Derivation M f) (b : ↥₁ B) → ↥ᴹ M
+      unfoldable pub desc : CommRingCat.kaehler_differential f ⟶ M
+      unfoldable pub mk :
+      unfolding CommRingCat.kaehler_differential-D DFunLike.coe d desc mk
+      unfolding d
+      unfolding d
+      unfolding DFunLike.coe
+      unfolding DFunLike.coe d
+      unfolding kaehler_differential-D DFunLike.coe ModuleCat.Derivation.d ModuleCat.Derivation.mk
+      {A B : CommRingCat {ℓ}} (M : ModuleCat {ℓ, κ} (↥₁ B)) (f : A ⟶ B) → Type (ℓ ⊔ κ)
+      {A B A' B' : CommRingCat {ℓ}} {f : A ⟶ B} {f' : A' ⟶ B'} {g : A ⟶ A'} {g' : B ⟶ B'}
+      {A B A' B' : CommRingCat {ℓ}} {f : A ⟶ B} {f' : A' ⟶ B'} {g : A ⟶ A'} {g' : B ⟶ B'}
+      {a₁ a₂ a₃ : CommRingCat {ℓ}} {a₄ : a₂ ⟶ a₃} {a₅ : a₁ ⟶ a₃}
+      {a₁ a₂ a₃ a₄ : CommRingCat {ℓ}} {a₅ : a₁ ⟶ a₂} {a₆ : a₃ ⟶ a₄} {a₇ : a₂ ⟶ a₄}
+      {B A' B' : CommRingCat {ℓ}} (f' : A' ⟶ B') (g' : B ⟶ B')
+      }
+      };
+      λ m x.
+      λ x y.
+      → kaehler_differential a₅
+      → let instance i = kaehler_differential-map-map-add'-smul_comm_class' f' g' in
+      → let instance ithis₂ = this₂ in
+      → Module (↥₁ a₁) (
+      → SMulCommClass
+      → SMulCommClass
+    -- (KaehlerDifferential f')` induced by a commutative square (given by an equality
+    -- `f : A ⟶ B` is a morphism in the category `CommRingCat`.
+    -- `g ≫ f' ≡ f ≫ g'`) in the category `CommRingCat`.
+    -- differential map `B → KaehlerDifferential f`.
+    -- The (universal) derivation in `ModuleCat.Derivation (KaehlerDifferential f) f` when
+    -- The map `KaehlerDifferential f ⟶ (ModuleCat.restrict_scalars g').obj
+    -- The module of differentials of a morphism `f : A ⟶ B` in the category `CommRingCat`.
+    -- When `f : A ⟶ B` is a morphism in the category `CommRingCat`, this is the
+    abbrev pub kaehler_differential : ModuleCat {ℓ, ℓ} (↥₁ B)
+    abbrev pub kaehler_differential-d : (b : ↥₁ B) → ↥ᴹ (kaehler_differential f)
+    add_smul' = unfold ModuleCat-carrier in x.add_smul';
+    AddCommMonoid-to_add_monoid, AddZero-to_zero, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    algebras, categories, linear_maps, module_categories, orders, ring_categories, rings, submodules
+    Coded, El-encodes, El-mere, SameCode-refl, ap, dec, enc, in_eq, in_refl, obtain, out_eq, recode,
+    CommRing-to_comm_monoid, CommRing-to_comm_semiring, CommRing-to_ring,
+    Derivation, Derivation-add_monoid_hom_class, Derivation-coded, Derivation-fun_like,
+    Derivation-fun_like-coe
+    desc-cast x = x
+    desc-cast-smul_comm_class c =
+    kaehler_differential =
+    kaehler_differential-D =
+    kaehler_differential-d b = ModuleCat.Derivation.d (kaehler_differential-D f) b
+    kaehler_differential-D-d-add =
+    kaehler_differential-D-d-map =
+    kaehler_differential-D-d-mul _ _ = in_eq (simp Derivation.leibniz)
+    kaehler_differential-map =
+    kaehler_differential-map-d b =
+    kaehler_differential-map-map-add'-smul_comm_class =
+    KaehlerDifferential-add_comm_group, KaehlerDifferential-coded, KaehlerDifferential-has_module,
+    KaehlerDifferential-is_scalar_tower_of_tower, Ω⟨◌⁄◌⟩
+    mod _ {M : ModuleCat (↥₁ B)} {α β : kaehler_differential f ⟶ M} where
+    mod _ {ℓ κ} {A B : CommRingCat {ℓ}} {M : ModuleCat {ℓ, κ} (↥₁ B)} {f : A ⟶ B} where
+    mod _ {ℓ} {A B : CommRingCat {ℓ}} {f : A ⟶ B} {M : ModuleCat {ℓ, ℓ} (↥₁ B)}
+    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-has_sub_hom,
+    ModuleCat-is_add_comm_group, ModuleCat-is_module, ↟◌, ↥ᴹ◌
     ModuleCat.Derivation.d-add, ModuleCat.Derivation.d-mul, ModuleCat.Derivation.desc-d)
+    MulOne-to_one, add-zero
+    pub desc-cast-smul_comm_class {ℓ} : {a b : CommRingCat {ℓ}} (c : a ⟶ b)
+    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
+    pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat.Hom use hom
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.RingTheory.Derivation.Basic.Derivation use coded
+    pub kaehler_differential-D-d-add :
+    pub kaehler_differential-D-d-map :
+    pub kaehler_differential-D-d-mul :
+    pub kaehler_differential-map-d : (b : ↥₁ B)
+    pub kaehler_differential-map-map-add'-smul_comm_class :
+    refl, subst, sym, Π_encodes, ⇑, ⇓, ≡_encodes, 𝟘, -◌, ↥₁◌, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌•⟬◌⟭◌, ◌↔◌, ◌∙◌,
+    Semiring-to_add_comm_monoid
+    to_distrib_mul_action = record {
+    unfoldable abbrev pub desc-cast {ℓ} :
+    unfoldable pub kaehler_differential-D : ModuleCat.Derivation kaehler_differential f
+    unfoldable pub kaehler_differential-map :
+    unfolding CategoryStruct-comp
+    unfolding CategoryStruct-comp kaehler_differential-D kaehler_differential-map DFunLike.coe
+    unfolding ModuleCat-carrier
+    unfolding ModuleCat-carrier
+    unfolding ModuleCat-carrier
+    zero_smul' = unfold ModuleCat-carrier in x.zero_smul';
+    };
+    ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ⟦◌⟧
+  -- Lean keeps this type shut. Here it is open, so a look-up of an instance sees through it.
+  -- The type of derivations with values in a `B`-module `M` relative
+  -- to a morphism `f : A ⟶ B` in the category `CommRingCat`.
+  abbrev pub Derivation {ℓ κ} :
+  abbrev pub via_module_cat_kaehler {ℓ} :
+  Derivation {A} {B} M f =
+  kaehler_differential-map-cast x = x
+  kaehler_differential-map-cast-smul_comm_class a₅ =
+  kaehler_differential-map-map-add' {A} {B} {A'} {B'} {f} {f'} {g} {g'} this₁ this₂ =
+  kaehler_differential-map-map-add'-smul_comm_class' {B} {A'} {B'} f' g' =
+  kaehler_differential-map-map-smul' {A} {B} {A'} {B'} {f} {f'} {g} {g'} this₁ this₂ =
+  mod _ {ℓ} {A B : CommRingCat {ℓ}} (f : A ⟶ B) where
+  mod _ {ℓ} {A B : CommRingCat {ℓ}} {f : A ⟶ B} where
+  mod _ {ℓ} {A B A' B' : CommRingCat {ℓ}} {f : A ⟶ B} {f' : A' ⟶ B'} {g : A ⟶ A'} {g' : B ⟶ B'}
+  pub from mathlib.Algebra.Algebra.Defs.RingHom use to_algebra
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
+  pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use restrict_scalars
+  pub from mathlib.Algebra.Category.Ring.Basic.CommRingCat use carrier-coded
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use
+  pub from mathlib.Algebra.Module.RingHom.Module use comp_hom
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker, ker-eq-top, mem-ker
+  pub from mathlib.Algebra.Ring.Hom.Defs.RingHom use comp, id, map-one
+  pub from mathlib.Data.Set.Operations.Set use mem-range, range
+  pub from mathlib.RingTheory.Derivation.Basic use Derivation
+  pub from mathlib.RingTheory.Derivation.Basic.Derivation use coded, leibniz, map-algebra_map
+  pub from mathlib.RingTheory.Kaehler.Basic.Derivation use
+  pub kaehler_differential-map-cast-smul_comm_class {ℓ} : {a₁ a₂ : CommRingCat {ℓ}} (a₅ : a₁ ⟶ a₂)
+  pub kaehler_differential-map-map-add' {ℓ} :
+  pub kaehler_differential-map-map-add'-smul_comm_class' {ℓ} :
+  pub kaehler_differential-map-map-smul' {ℓ} :
+  pub mod Derivation where
+  pub mod Derivation where
+  pub mod Derivation where
+  pub mod Hom where
+  pub mod Hom where
+  pub mod Subset where
+  unfoldable abbrev pub kaehler_differential-map-cast {ℓ} :
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
+  unfolding ModuleCat-carrier
+  via_module_cat_kaehler x = record {
+  }
+--
+--
+-- # The differentials of a morphism in the category of commutative rings
+-- `CommRingCat.kaehler_differential f : ModuleCat B` and the corresponding derivation.
+-- and `M : ModuleCat B`, we define the type `ModuleCat.Derivation M f` of
+-- Authors: Joël Riou
+-- Copyright (c) 2024 Joël Riou. All rights reserved.
+-- derivations with values in `M` relative to `f`.
+-- In this file, given a morphism `f : A ⟶ B` in the category `CommRingCat`,
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We also construct the module of differentials
+-- ── rulesets
+from mathlib.Algebra.Algebra.Basic use algebra_map_smul
+from mathlib.Algebra.Algebra.Defs use Algebra-id, Algebra-to_module, Algebra-to_smul, algebra_map
+from mathlib.Algebra.Category.ModuleCat.Basic use
+from mathlib.Algebra.Category.Ring.Basic use CommRingCat, CommRingCat-carrier-coded
+from mathlib.Algebra.Group.Action.Defs use IsScalarTower, SMulCommClass, SemigroupAction-to_smul
+from mathlib.Algebra.Group.Basic use sub-eq-zero
+from mathlib.Algebra.Group.Defs use AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+from mathlib.Algebra.Group.DivInvMonoid use NegZeroClass-to_zero, SubNegMonoid-to_add_monoid
+from mathlib.Algebra.Group.Hom.Defs use AddMonoidHomClass-to_add_hom_class, map-add
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.Group.Semigroup use AddCommMagma-to_add, AddSemigroup-to_add, Semigroup-to_mul
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul, smul-zero
+from mathlib.Algebra.Module.Defs use Module
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌
+from mathlib.Algebra.Ring.Defs use
+from mathlib.Base.Steps use in_all₂
+from mathlib.Instances.Parts.Commutative use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use top-le_iff, ⊤, ◌•⟨◌⟩◌
+from mathlib.Prelude.Category use CategoryStruct-comp, ◌≫◌, ◌⟶◌
+from mathlib.RingTheory.Derivation.Basic use
+from mathlib.RingTheory.Kaehler.Basic use
+mod Derivation where
+mod LinearMap where
+mod RingHom where
+mod Root where
+mod Set where
+pub mod CommRingCat where
+pub mod CommRingCat where
+pub mod CommRingCat where
+pub mod Module where
+pub mod Module where
+pub mod ModuleCat where
+pub mod ModuleCat where
+pub mod ModuleCat where
+pub ruleset simps = (CommRingCat.kaehler_differential-map-d, ModuleCat.Derivation.d-map,
+use mathlib.Algebra.Algebra.Basic.Algebra
+use mathlib.Algebra.Algebra.Tower.IsScalarTower
+use mathlib.Algebra.Group.Action.Defs.SMulCommClass
+use mathlib.Algebra.Group.Monoid.AddMonoid
+use mathlib.Algebra.GroupWithZero.Action.Defs.DistribMulAction
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.LinearAlgebra.Span.Defs.Submodule
+use mathlib.RingTheory.Kaehler.Basic.KaehlerDifferential

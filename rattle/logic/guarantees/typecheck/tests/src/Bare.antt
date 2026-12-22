@@ -1,12 +1,66 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the checker refuses on a target that lacks it.
 
-from RattleLanguage.Syntax use
-    Rvalue, ThreadLocal, Ty, assign, bool, constant, copy, int, intrinsic, isize, map_pages, named,
+
+
+
+
+
+
+
+
+
+
+
+
+      (accepts bool (intrinsic spawn [ copy 1, copy 1, constant (int u64) 0 ]))
+      (accepts isize (intrinsic (system_call "sync") []))
+      (accepts raw_pointer (intrinsic map_pages [ constant usize 8 ]))
+      (accepts raw_pointer (intrinsic remap_pages [ copy 1, constant usize 8, constant usize 16 ]))
+      (accepts raw_pointer (thread_local_pointer 0))
+      (accepts unit (intrinsic unmap_pages [ copy 1, constant usize 8 ]))
+      (accepts unit (intrinsic wait [ copy 1, constant (int u32) 0 ]))
+      (accepts unit (intrinsic wake [ copy 1 ]))
+      (record x86_64 { has_mapping = false })
+      (record x86_64 { has_mapping = false })
+      (record x86_64 { has_mapping = false })
+      (record x86_64 { has_system_calls = false })
+      (record x86_64 { has_thread_locals = false })
+      (record x86_64 { has_thread_locals = false })
+      (record x86_64 { has_threads = false })
+      (record x86_64 { has_threads = false })
+      (record x86_64 { has_threads = false })
+      λ target. thread_local_ok (on target) headers a_local
+    OnlyFirst {A = Target} x86_64
+    OnlyFirst {A = Target} x86_64
+    OnlyFirst {A = Target} x86_64
+    OnlyFirst {A = Target} x86_64
+    OnlyFirst {A = Target} x86_64
+    OnlyFirst {A = Target} x86_64
+    OnlyFirst {A = Target} x86_64
+    OnlyFirst {A = Target} x86_64
+    OnlyFirst {A = Target} x86_64
     raw_pointer, remap_pages, skip, spawn, system_call, thread_local_pointer, u32, u64, unit,
+    Rvalue, ThreadLocal, Ty, assign, bool, constant, copy, int, intrinsic, isize, map_pages, named,
     unmap_pages, usize, wait, wake, ◌⨾◌
+  body = assign 2 rvalue ⨾ skip;
+  generics = over 0 [];
+  parameters = [ named 1 ];
+  result = unit;
+  variables = [ raw_pointer, ty ];
+-- Copyright 2026 Anthropic PBC
+-- Local 1 is a pointer.
+-- SPDX-License-Identifier: Apache-2.0
+-- What the checker refuses on a target that lacks it.
+a_local = record { terms = []; type = bool }
+a_system_call :
+a_system_call = (refl, refl)
+abbrev a_local : ThreadLocal
+abbrev accepts : (result : Ty) → Rvalue → Target → Bool
+abbrev on : Target → Declarations
+accepts ty rvalue target = function_ok (on target) headers 0 (record {
+declaring_one :
+declaring_one = (refl, refl)
+from RattleLanguage.Syntax use
 from RattleLanguage.Target use Target, x86_64
 from RattleLanguage.Types use Declarations
 from RattleTypeCheck.Items use function_ok, thread_local_ok
@@ -16,73 +70,19 @@ from std.Bool use Bool, false
 from std.List use [], ◌∷◌
 from std.Option use some
 from std.Path use refl
-
-abbrev a_local : ThreadLocal
-a_local = record { terms = []; type = bool }
-
-abbrev on : Target → Declarations
-on target = record declarations { target = target; thread_locals = λ _. some a_local }
-
--- Local 1 is a pointer.
-abbrev accepts : (result : Ty) → Rvalue → Target → Bool
-accepts ty rvalue target = function_ok (on target) headers 0 (record {
-  generics = over 0 [];
-  parameters = [ named 1 ];
-  result = unit;
-  variables = [ raw_pointer, ty ];
-  body = assign 2 rvalue ⨾ skip;
-})
-
-a_system_call :
-    OnlyFirst {A = Target} x86_64
-      (record x86_64 { has_system_calls = false })
-      (accepts isize (intrinsic (system_call "sync") []))
-a_system_call = (refl, refl)
-
 mapping :
-    OnlyFirst {A = Target} x86_64
-      (record x86_64 { has_mapping = false })
-      (accepts raw_pointer (intrinsic map_pages [ constant usize 8 ]))
 mapping = (refl, refl)
-
-unmapping :
-    OnlyFirst {A = Target} x86_64
-      (record x86_64 { has_mapping = false })
-      (accepts unit (intrinsic unmap_pages [ copy 1, constant usize 8 ]))
-unmapping = (refl, refl)
-
+on target = record declarations { target = target; thread_locals = λ _. some a_local }
 remapping :
-    OnlyFirst {A = Target} x86_64
-      (record x86_64 { has_mapping = false })
-      (accepts raw_pointer (intrinsic remap_pages [ copy 1, constant usize 8, constant usize 16 ]))
 remapping = (refl, refl)
-
 spawning :
-    OnlyFirst {A = Target} x86_64
-      (record x86_64 { has_threads = false })
-      (accepts bool (intrinsic spawn [ copy 1, copy 1, constant (int u64) 0 ]))
 spawning = (refl, refl)
-
-waiting :
-    OnlyFirst {A = Target} x86_64
-      (record x86_64 { has_threads = false })
-      (accepts unit (intrinsic wait [ copy 1, constant (int u32) 0 ]))
-waiting = (refl, refl)
-
-waking :
-    OnlyFirst {A = Target} x86_64
-      (record x86_64 { has_threads = false })
-      (accepts unit (intrinsic wake [ copy 1 ]))
-waking = (refl, refl)
-
+unmapping :
+unmapping = (refl, refl)
 using_a_thread_local :
-    OnlyFirst {A = Target} x86_64
-      (record x86_64 { has_thread_locals = false })
-      (accepts raw_pointer (thread_local_pointer 0))
 using_a_thread_local = (refl, refl)
-
-declaring_one :
-    OnlyFirst {A = Target} x86_64
-      (record x86_64 { has_thread_locals = false })
-      λ target. thread_local_ok (on target) headers a_local
-declaring_one = (refl, refl)
+waiting :
+waiting = (refl, refl)
+waking :
+waking = (refl, refl)
+})

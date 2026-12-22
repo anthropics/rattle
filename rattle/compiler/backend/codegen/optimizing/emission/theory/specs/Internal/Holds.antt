@@ -1,13 +1,84 @@
+
+
+
+
+
+
+
+
+
+
+              (map (word_in registers registers.ins) (it.places it.function.id).results) bytes)
+            (step it.places it.function lines end registers first (seen it held bytes))
+            AtReturn (frame it)
+          (λ _.
+          cpu
+        (held : Held)
+        (registers : Regs) (first : ℕ → ℕ) (bytes : Bytes) (core : Core) (cpu : Cpu Registers)
+        → AreMatched it lines
+        → AvoidsSpills (frame it) held
+        → Has registers first bytes core
+        → IsAt core cpu
+        → Performs (frame it) (low it) Holds rank held bytes cpu
+      (IsAt : Core → Cpu Registers → Type 0) where
+      : Type 0 where
+      IsInside rank state bytes cpu ⊎ (IsLeaving state bytes cpu ⊎ IsAimed rank state bytes cpu)
+      restored registers.gpr first callee_saved ≡ true
+      → RunsInFrame (frame it) (low it)
+    abbrev pub DoesFrom : List LowInst → LowEnd → (rank : ℕ) → Type 0
+    AreMatched, CodeAt, Setup, ShownAt, Stands, address_at, frame, low, measure, seen
+    DoesFrom lines end rank =
+    pub aims : state.regs ≡ put before (Loc.Gpr rax) (address before.gpr place)
+    pub before : Regs
+    pub callee : FnId
+    pub code : CodeAt it item state.lines state.end
+    pub core : Core
+    pub core : Core
+    pub ends : state.end ≡ ret
+    pub has_item : Item_at it.items item (Item.Inst (load_from width place))
+    pub has_lines : state.lines ≡ Inst.Call callee ∷ lines
+    pub has_no_lines : state.lines ≡ []
+    pub is_afar : IsAfar place
+    pub is_ranked : measure it (suc item) rest < rank
+    pub is_ranked : measure it item code ≤ rank
+    pub item : ℕ
+    pub item : ℕ
+    pub lines : List LowInst
+    pub loads : Loads width (it.places callee.id)
+    pub matched : AreMatched it (Inst.Call callee ∷ lines)
+    pub matched : AreMatched it state.lines
+    pub out : DoesFrom (Tracks it) (Stands it item) lines end rank
+    pub out : DoesFrom (Unmade it) (ShownAt it (address_at it item)) [ Inst.Call callee ] ret rank
+    pub place : Mem
+    pub rest : CodeAt it (suc item) lines state.end
+    pub returns : Returns state.regs state.first bytes cpu
+    pub shows : Shows (frame it) bytes cpu
+    pub stands : Stands it item core cpu
+    pub stands : Stands it item core cpu
+    pub tracks : Tracks it before state.first bytes core
+    pub tracks : Tracks it state.regs state.first bytes core
+    pub width : Width
+  -- After a tail call, only the return is left.
+  -- Low has put an address in `rax`, and the processor waits at the load that overwrites it.
+  -- The code from this item on performs Low's next step.
+  -- The same for a tail call, once the frame is gone.
+  abbrev pub Holds : (rank : ℕ) → State → Bytes → Cpu Registers → Type 0
+  abbrev pub Returns : Regs → (first : ℕ → ℕ) → Bytes → Cpu Registers → Type 0
+  Holds rank state bytes cpu =
+  mod _ (Has : Regs → (first : ℕ → ℕ) → Bytes → Core → Type 0)
+  pub record Does (item : ℕ) (lines : List LowInst) (end : LowEnd) (rank : ℕ) : Type 0 where
+  pub record DoesLast (item : ℕ) (callee : FnId) (rank : ℕ) : Type 0 where
+  pub record IsAimed (rank : ℕ) (state : State) (bytes : Bytes) (cpu : Cpu Registers) : Type 0 where
+  pub record IsInside (rank : ℕ) (state : State) (bytes : Bytes) (cpu : Cpu Registers)
+  pub record IsLeaving (state : State) (bytes : Bytes) (cpu : Cpu Registers) : Type 0 where
+  Returns registers first bytes cpu =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
 -- The invariant, and what each rule of layout has to give.
-
 from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
 from Rattle.ids.types use FnId
 from Rattle.machine.types use Width
 from Rattle.o3_emission.specs.Internal.Setup use
-    AreMatched, CodeAt, Setup, ShownAt, Stands, address_at, frame, low, measure, seen
 from Rattle.o3_emission.specs.Internal.Tracks use Tracks, Unmade
 from Rattle.o3_interface.specs.Boundary use AtReturn
 from Rattle.o3_interface.specs.Emitted use Performs, RunsInFrame
@@ -30,75 +101,4 @@ from std.Bool use true
 from std.List use List, [], map, ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
-
 mod _ (it : Setup) where
-  pub record IsInside (rank : ℕ) (state : State) (bytes : Bytes) (cpu : Cpu Registers)
-      : Type 0 where
-    pub item : ℕ
-    pub code : CodeAt it item state.lines state.end
-    pub is_ranked : measure it item code ≤ rank
-    pub matched : AreMatched it state.lines
-    pub core : Core
-    pub tracks : Tracks it state.regs state.first bytes core
-    pub stands : Stands it item core cpu
-
-  abbrev pub Returns : Regs → (first : ℕ → ℕ) → Bytes → Cpu Registers → Type 0
-  Returns registers first bytes cpu =
-      restored registers.gpr first callee_saved ≡ true
-      → RunsInFrame (frame it) (low it)
-          (λ _.
-            AtReturn (frame it)
-              (map (word_in registers registers.ins) (it.places it.function.id).results) bytes)
-          cpu
-
-  -- After a tail call, only the return is left.
-  pub record IsLeaving (state : State) (bytes : Bytes) (cpu : Cpu Registers) : Type 0 where
-    pub has_no_lines : state.lines ≡ []
-    pub ends : state.end ≡ ret
-    pub shows : Shows (frame it) bytes cpu
-    pub returns : Returns state.regs state.first bytes cpu
-
-  -- Low has put an address in `rax`, and the processor waits at the load that overwrites it.
-  pub record IsAimed (rank : ℕ) (state : State) (bytes : Bytes) (cpu : Cpu Registers) : Type 0 where
-    pub item : ℕ
-    pub callee : FnId
-    pub lines : List LowInst
-    pub has_lines : state.lines ≡ Inst.Call callee ∷ lines
-    pub rest : CodeAt it (suc item) lines state.end
-    pub is_ranked : measure it (suc item) rest < rank
-    pub matched : AreMatched it (Inst.Call callee ∷ lines)
-    pub width : Width
-    pub loads : Loads width (it.places callee.id)
-    pub place : Mem
-    pub is_afar : IsAfar place
-    pub has_item : Item_at it.items item (Item.Inst (load_from width place))
-    pub before : Regs
-    pub aims : state.regs ≡ put before (Loc.Gpr rax) (address before.gpr place)
-    pub core : Core
-    pub tracks : Tracks it before state.first bytes core
-    pub stands : Stands it item core cpu
-
-  abbrev pub Holds : (rank : ℕ) → State → Bytes → Cpu Registers → Type 0
-  Holds rank state bytes cpu =
-      IsInside rank state bytes cpu ⊎ (IsLeaving state bytes cpu ⊎ IsAimed rank state bytes cpu)
-
-  mod _ (Has : Regs → (first : ℕ → ℕ) → Bytes → Core → Type 0)
-      (IsAt : Core → Cpu Registers → Type 0) where
-    abbrev pub DoesFrom : List LowInst → LowEnd → (rank : ℕ) → Type 0
-    DoesFrom lines end rank =
-        (registers : Regs) (first : ℕ → ℕ) (bytes : Bytes) (core : Core) (cpu : Cpu Registers)
-        (held : Held)
-        → AreMatched it lines
-        → Has registers first bytes core
-        → IsAt core cpu
-        → AvoidsSpills (frame it) held
-        → Performs (frame it) (low it) Holds rank held bytes cpu
-            (step it.places it.function lines end registers first (seen it held bytes))
-
-  -- The code from this item on performs Low's next step.
-  pub record Does (item : ℕ) (lines : List LowInst) (end : LowEnd) (rank : ℕ) : Type 0 where
-    pub out : DoesFrom (Tracks it) (Stands it item) lines end rank
-
-  -- The same for a tail call, once the frame is gone.
-  pub record DoesLast (item : ℕ) (callee : FnId) (rank : ℕ) : Type 0 where
-    pub out : DoesFrom (Unmade it) (ShownAt it (address_at it item)) [ Inst.Call callee ] ret rank

@@ -1,12 +1,12 @@
+
+
+
+    1
+    static CALLS: Cell<u8> = const { Cell::new(at_run_time()) };
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-use std::cell::Cell;
-
 fn at_run_time() -> u8 {
-    1
-}
-
 thread_local! {
-    static CALLS: Cell<u8> = const { Cell::new(at_run_time()) };
+use std::cell::Cell;
+}
 }

@@ -1,13 +1,15 @@
+
+
+
+
+#![deny(unsafe_code)]
+#[allow(unsafe_code)]
+#[cfg(antt_lower_at_once)]
+#[cfg(panic = "abort")]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A kernel for finished terms, which answers yes or no.
-#![deny(unsafe_code)]
-
-#[cfg(panic = "abort")]
 compile_error!("a limit unwinds to the door: antt-judge needs panic = \"unwind\"");
-
-#[cfg(antt_lower_at_once)]
 mod audit;
 mod bind;
 mod check;
@@ -29,7 +31,6 @@ mod limit;
 mod load;
 mod machine;
 mod native;
-#[allow(unsafe_code)]
 mod raw;
 mod reads;
 mod run;
@@ -38,6 +39,5 @@ mod subst;
 mod term;
 mod text;
 mod value;
-
 pub use door::{Door, Kernel};
 pub use native::operations;

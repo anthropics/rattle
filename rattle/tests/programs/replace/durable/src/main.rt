@@ -1,32 +1,32 @@
+
+
+
+
+        Err(_) => 1,
+        Ok(()) => 0,
+    always io { specs.Kept specs.AllExpected io.log }
+    always io { specs.Kept specs.AllExpected io.log }
+    File::rename("new", "out")
+    let _closed = file.close()?;
+    let _started = Instant::now();
+    let mut file = options.open("new")?;
+    let mut options = OpenOptions::new();
+    Logged::set_len(&mut file, 4096)?;
+    Logged::sync_all(&mut file)?;
+    match replace() {
+    options.write(true).create_new(true);
+    requires io { length io.old ≡ 0 }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Replaces the file `out` with 4,096 zeros, which it syncs first. It reads a clock while that file is open.
-
+fn main() -> u8
+fn replace() -> io::Result<()>
 use std::fs::logged::Logged;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::time::Instant;
-
-fn replace() -> io::Result<()>
-    requires io { length io.old ≡ 0 }
-    always io { specs.Kept specs.AllExpected io.log }
 {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    let mut file = options.open("new")?;
-    let _started = Instant::now();
-    Logged::set_len(&mut file, 4096)?;
-    Logged::sync_all(&mut file)?;
-    let _closed = file.close()?;
-    File::rename("new", "out")
+{
 }
-
-fn main() -> u8
-    always io { specs.Kept specs.AllExpected io.log }
-{
-    match replace() {
-        Ok(()) => 0,
-        Err(_) => 1,
-    }
 }

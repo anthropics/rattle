@@ -1,123 +1,123 @@
--- Copyright (c) 2019 Jan-David Salchow. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jan-David Salchow, Sébastien Gouëzel, Jean Lo
--- Modified by Anthropic, 2026-12-13
---
--- # Asymptotic statements about the operator norm
---
--- This file contains lemmas about how operator norm on continuous linear maps interacts with
--- `IsBigO`.
 
-use mathlib.Analysis.Asymptotics.Basic.IsBigO
-use mathlib.Analysis.Asymptotics.Basic.IsBigOWith
-from mathlib.Analysis.Asymptotics.Defs use IsBigOWith, ◌=O⟨◌⟩◌
-from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-has_op_norm
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+      (e : E ≃SL⟨ σ₁₂ ， σ₂₁ ⟩ F) {α : Type ℓ₅} ⦃cα : Coded α⦄ ⦃rhiσ₁₂ : RingHomIsometric σ₁₂⦄
+      (e : E ≃SL⟨ σ₁₂ ， σ₂₁ ⟩ F) {α : Type ℓ₅} ⦃cα : Coded α⦄ ⦃rhiσ₂₁ : RingHomIsometric σ₂₁⦄
+      (e : E ≃SL⟨ σ₁₂ ， σ₂₁ ⟩ F) ⦃rhiσ₁₂ : RingHomIsometric σ₁₂⦄ (l : Filter E) (x : E)
+      (e : E ≃SL⟨ σ₁₂ ， σ₂₁ ⟩ F) ⦃rhiσ₂₁ : RingHomIsometric σ₂₁⦄ (l : Filter E) (x : E)
+      (f : α → E) (l : Filter α)
+      (f : α → E) (l : Filter α)
+      (g : F →SL⟨ σ₂₃ ⟩ G) (f : α → F) (l : Filter α) where
+      (x : E) where
+      symm, symm_apply_apply
+      to_continuous_linear_map
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃gF : SeminormedAddCommGroup F⦄
+      {F : Type ν} ⦃cF : Coded F⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃gF : SeminormedAddCommGroup F⦄
+      {F : Type ℓ₃} ⦃cF : Coded F⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃gF : SeminormedAddCommGroup F⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃gF : SeminormedAddCommGroup F⦄
+      {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃gF : SeminormedAddCommGroup F⦄
+      {α : Type ℓ₅} ⦃cα : Coded α⦄ {σ₂₃ : 𝕜₂ →+* 𝕜₃} ⦃rhiσ₂₃ : RingHomIsometric σ₂₃⦄
+      {σ₁₂ : 𝕜 →+* 𝕜₂} ⦃rhiσ₁₂ : RingHomIsometric σ₁₂⦄ (f : E →SL⟨ σ₁₂ ⟩ F) (l : Filter E)
+      {σ₁₂ : 𝕜 →+* 𝕜₂} ⦃rhiσ₁₂ : RingHomIsometric σ₁₂⦄ (f : E →SL⟨ σ₁₂ ⟩ F) (l : Filter E) where
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type κ} ⦃c𝕜₂ : Coded 𝕜₂⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type κ} ⦃c𝕜₂ : Coded 𝕜₂⦄ {E : Type μ} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type ℓ₂} ⦃c𝕜₂ : Coded 𝕜₂⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type ℓ₂} ⦃c𝕜₂ : Coded 𝕜₂⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
+      → (λ x'. ⟦ e ⟧ (f x')) =O⟨ l ⟩ f
+      → (λ x'. ⟦ e ⟧ (x' - x)) =O⟨ l ⟩ (◌- x)
+      → (◌- x) =O⟨ l ⟩ λ x'. ⟦ e ⟧ (x' - x)
+      → f =O⟨ l ⟩ λ x'. ⟦ e ⟧ (f x')
+      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gE : SeminormedAddCommGroup E⦄
+      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gE : SeminormedAddCommGroup E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+      ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄
+      ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄
+      ⦃f𝕜₃ : NontriviallyNormedField 𝕜₃⦄ ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ ⦃n𝕜₃G : NormedSpace 𝕜₃ G⦄
+      ⦃gF : SeminormedAddCommGroup F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      ⦃gF : SeminormedAddCommGroup F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+      ⦃gG : SeminormedAddCommGroup G⦄ ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄
+      ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ {σ₁₂ : 𝕜 →+* 𝕜₂} {σ₂₁ : 𝕜₂ →+* 𝕜}
+      ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ {σ₁₂ : 𝕜 →+* 𝕜₂} {σ₂₁ : 𝕜₂ →+* 𝕜}
+      ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ {σ₁₂ : 𝕜 →+* 𝕜₂} {σ₂₁ : 𝕜₂ →+* 𝕜}
+      ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ {σ₁₂ : 𝕜 →+* 𝕜₂} {σ₂₁ : 𝕜₂ →+* 𝕜}
+      ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
+      ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
+      ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
+      ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddGroup-to_sub_neg_monoid,
-    CommSemiring-to_semiring, Field-to_semifield, RingHomInvPair, Semifield-to_comm_semiring,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub, ◌→+*◌
-from mathlib.Prelude.Analysis use
-    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedField-to_field,
-    NormedField-to_norm, NormedSpace, NormedSpace-to_module, RingHomIsometric,
-    SeminormedAddCommGroup, SeminormedAddCommGroup-to_add_comm_group,
-    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space, ‖◌‖
-from mathlib.Prelude.Base use Coded, ◌-◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
     CoheytingAlgebra-to_order_top, Order-Coframe-to_coheyting_algebra, PartialOrder-to_preorder,
-    Preorder-to_le, le-top, ⊤
-from mathlib.Prelude.Topology use
+    CommSemiring-to_semiring, Field-to_semifield, RingHomInvPair, Semifield-to_comm_semiring,
+    ContinuousLinearEquiv-equiv_like-coe, ◌≃SL⟨◌，◌⟩◌
     ContinuousLinearMap-fun_like-coe, Filter, Filter-coded, Filter-coframe, Filter-has_top,
     Filter-partial_order, PseudoMetricSpace-to_uniform_space, Tendstoᵖ,
-    UniformSpace-to_topological_space, ◌→SL⟨◌⟩◌
-from mathlib.Topology.Algebra.Module.Equiv.Basic use
-    ContinuousLinearEquiv-equiv_like-coe, ◌≃SL⟨◌，◌⟩◌
-pub mod ContinuousLinearEquiv where
-  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
-      symm, symm_apply_apply
-  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
-      to_continuous_linear_map
-pub mod ContinuousLinearMap where
-  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use le-op_norm
-
-pub mod ContinuousLinearMap where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type κ} ⦃c𝕜₂ : Coded 𝕜₂⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gE : SeminormedAddCommGroup E⦄
-      ⦃gF : SeminormedAddCommGroup F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄
-      {σ₁₂ : 𝕜 →+* 𝕜₂} ⦃rhiσ₁₂ : RingHomIsometric σ₁₂⦄ (f : E →SL⟨ σ₁₂ ⟩ F) (l : Filter E) where
-    pub IsBigOWith-id : IsBigOWith ‖ f ‖ l ⟦ f ⟧ λ x. x
-    IsBigOWith-id = search (le-op_norm, IsBigOWith.of_le')
-
-    pub IsBigO-id : ⟦ f ⟧ =O⟨ l ⟩ λ x. x
-    IsBigO-id = IsBigOWith.is_big_o IsBigOWith-id
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜₂ : Type ℓ₁} ⦃c𝕜₂ : Coded 𝕜₂⦄ {𝕜₃ : Type ℓ₂} ⦃c𝕜₃ : Coded 𝕜₃⦄
-      {F : Type ℓ₃} ⦃cF : Coded F⦄ {G : Type ℓ₄} ⦃cG : Coded G⦄ ⦃gF : SeminormedAddCommGroup F⦄
-      ⦃gG : SeminormedAddCommGroup G⦄ ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄
-      ⦃f𝕜₃ : NontriviallyNormedField 𝕜₃⦄ ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ ⦃n𝕜₃G : NormedSpace 𝕜₃ G⦄
-      {α : Type ℓ₅} ⦃cα : Coded α⦄ {σ₂₃ : 𝕜₂ →+* 𝕜₃} ⦃rhiσ₂₃ : RingHomIsometric σ₂₃⦄
-      (g : F →SL⟨ σ₂₃ ⟩ G) (f : α → F) (l : Filter α) where
-    pub IsBigOWith-comp : IsBigOWith ‖ g ‖ l (λ x'. ⟦ g ⟧ (f x')) f
-    unfolding Tendstoᵖ
-    IsBigOWith-comp = IsBigOWith.comp-Tendsto (IsBigOWith-id g ⊤) le-top
-
-    pub IsBigO-comp : (λ x'. ⟦ g ⟧ (f x')) =O⟨ l ⟩ f
     IsBigO-comp = IsBigOWith.is_big_o IsBigOWith-comp
-
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type κ} ⦃c𝕜₂ : Coded 𝕜₂⦄ {E : Type μ}
-      ⦃cE : Coded E⦄ {F : Type ν} ⦃cF : Coded F⦄ ⦃gE : SeminormedAddCommGroup E⦄
-      ⦃gF : SeminormedAddCommGroup F⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄
-      {σ₁₂ : 𝕜 →+* 𝕜₂} ⦃rhiσ₁₂ : RingHomIsometric σ₁₂⦄ (f : E →SL⟨ σ₁₂ ⟩ F) (l : Filter E)
-      (x : E) where
-    pub IsBigOWith-sub : IsBigOWith ‖ f ‖ l (λ x'. ⟦ f ⟧ (x' - x)) (◌- x)
-    IsBigOWith-sub = IsBigOWith-comp _ _ _
-
-    pub IsBigO-sub : (λ x'. ⟦ f ⟧ (x' - x)) =O⟨ l ⟩ (◌- x)
+    IsBigO-id = IsBigOWith.is_big_o IsBigOWith-id
     IsBigO-sub = IsBigO-comp _ _ _
-
-pub mod ContinuousLinearEquiv where
-  pub IsBigO-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type ℓ₂} ⦃c𝕜₂ : Coded 𝕜₂⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃gF : SeminormedAddCommGroup F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ {σ₁₂ : 𝕜 →+* 𝕜₂} {σ₂₁ : 𝕜₂ →+* 𝕜}
-      ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-      (e : E ≃SL⟨ σ₁₂ ， σ₂₁ ⟩ F) {α : Type ℓ₅} ⦃cα : Coded α⦄ ⦃rhiσ₁₂ : RingHomIsometric σ₁₂⦄
-      (f : α → E) (l : Filter α)
-      → (λ x'. ⟦ e ⟧ (f x')) =O⟨ l ⟩ f
-  unfolding to_continuous_linear_map DFunLike.coe
+    IsBigOWith-comp = IsBigOWith.comp-Tendsto (IsBigOWith-id g ⊤) le-top
+    IsBigOWith-id = search (le-op_norm, IsBigOWith.of_le')
+    IsBigOWith-sub = IsBigOWith-comp _ _ _
+    NontriviallyNormedField, NontriviallyNormedField-to_normed_field, NormedField-to_field,
+    NormedField-to_norm, NormedSpace, NormedSpace-to_module, RingHomIsometric,
+    Preorder-to_le, le-top, ⊤
+    pub IsBigO-comp : (λ x'. ⟦ g ⟧ (f x')) =O⟨ l ⟩ f
+    pub IsBigO-id : ⟦ f ⟧ =O⟨ l ⟩ λ x. x
+    pub IsBigO-sub : (λ x'. ⟦ f ⟧ (x' - x)) =O⟨ l ⟩ (◌- x)
+    pub IsBigOWith-comp : IsBigOWith ‖ g ‖ l (λ x'. ⟦ g ⟧ (f x')) f
+    pub IsBigOWith-id : IsBigOWith ‖ f ‖ l ⟦ f ⟧ λ x. x
+    pub IsBigOWith-sub : IsBigOWith ‖ f ‖ l (λ x'. ⟦ f ⟧ (x' - x)) (◌- x)
+    SeminormedAddCommGroup, SeminormedAddCommGroup-to_add_comm_group,
+    SeminormedAddCommGroup-to_norm, SeminormedAddCommGroup-to_pseudo_metric_space, ‖◌‖
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_sub, ◌→+*◌
+    unfolding Tendstoᵖ
+    UniformSpace-to_topological_space, ◌→SL⟨◌⟩◌
   IsBigO-comp e f l = ContinuousLinearMap.IsBigO-comp (to_continuous_linear_map e) f l
-
-  pub IsBigO-sub {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type κ} ⦃c𝕜₂ : Coded 𝕜₂⦄ {E : Type μ} ⦃cE : Coded E⦄
-      {F : Type ν} ⦃cF : Coded F⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃gF : SeminormedAddCommGroup F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ {σ₁₂ : 𝕜 →+* 𝕜₂} {σ₂₁ : 𝕜₂ →+* 𝕜}
-      ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-      (e : E ≃SL⟨ σ₁₂ ， σ₂₁ ⟩ F) ⦃rhiσ₁₂ : RingHomIsometric σ₁₂⦄ (l : Filter E) (x : E)
-      → (λ x'. ⟦ e ⟧ (x' - x)) =O⟨ l ⟩ (◌- x)
-  unfolding to_continuous_linear_map DFunLike.coe
-  IsBigO-sub e l x = ContinuousLinearMap.IsBigO-sub (to_continuous_linear_map e) l x
-
-  pub IsBigO-comp_rev {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type ℓ₂} ⦃c𝕜₂ : Coded 𝕜₂⦄ {E : Type ℓ₃} ⦃cE : Coded E⦄
-      {F : Type ℓ₄} ⦃cF : Coded F⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃gF : SeminormedAddCommGroup F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ {σ₁₂ : 𝕜 →+* 𝕜₂} {σ₂₁ : 𝕜₂ →+* 𝕜}
-      ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-      (e : E ≃SL⟨ σ₁₂ ， σ₂₁ ⟩ F) {α : Type ℓ₅} ⦃cα : Coded α⦄ ⦃rhiσ₂₁ : RingHomIsometric σ₂₁⦄
-      (f : α → E) (l : Filter α)
-      → f =O⟨ l ⟩ λ x'. ⟦ e ⟧ (f x')
   IsBigO-comp_rev e f l = IsBigO.congr_left (IsBigO-comp (symm e) _ l) λ _. symm_apply_apply e _
-
-  pub IsBigO-sub_rev {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type κ} ⦃c𝕜₂ : Coded 𝕜₂⦄ {E : Type μ} ⦃cE : Coded E⦄
-      {F : Type ν} ⦃cF : Coded F⦄ ⦃gE : SeminormedAddCommGroup E⦄ ⦃gF : SeminormedAddCommGroup F⦄
-      ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃f𝕜₂ : NontriviallyNormedField 𝕜₂⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-      ⦃n𝕜₂F : NormedSpace 𝕜₂ F⦄ {σ₁₂ : 𝕜 →+* 𝕜₂} {σ₂₁ : 𝕜₂ →+* 𝕜}
-      ⦃rhipσ₁₂σ₂₁ : RingHomInvPair σ₁₂ σ₂₁⦄ ⦃rhipσ₂₁σ₁₂ : RingHomInvPair σ₂₁ σ₁₂⦄
-      (e : E ≃SL⟨ σ₁₂ ， σ₂₁ ⟩ F) ⦃rhiσ₂₁ : RingHomIsometric σ₂₁⦄ (l : Filter E) (x : E)
-      → (◌- x) =O⟨ l ⟩ λ x'. ⟦ e ⟧ (x' - x)
+  IsBigO-sub e l x = ContinuousLinearMap.IsBigO-sub (to_continuous_linear_map e) l x
   IsBigO-sub_rev e l x = IsBigO-comp_rev _ _ _
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type κ} ⦃c𝕜₂ : Coded 𝕜₂⦄ {E : Type μ}
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ {𝕜₂ : Type κ} ⦃c𝕜₂ : Coded 𝕜₂⦄ {E : Type μ}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜₂ : Type ℓ₁} ⦃c𝕜₂ : Coded 𝕜₂⦄ {𝕜₃ : Type ℓ₂} ⦃c𝕜₃ : Coded 𝕜₃⦄
+  pub from mathlib.Analysis.Normed.Operator.Basic.ContinuousLinearMap use le-op_norm
+  pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+  pub IsBigO-comp {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub IsBigO-comp_rev {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub IsBigO-sub {ℓ κ μ ν} :
+  pub IsBigO-sub_rev {ℓ κ μ ν} :
+  unfoldable pub from mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv use
+  unfolding to_continuous_linear_map DFunLike.coe
+  unfolding to_continuous_linear_map DFunLike.coe
+--
+--
+-- # Asymptotic statements about the operator norm
+-- `IsBigO`.
+-- Authors: Jan-David Salchow, Sébastien Gouëzel, Jean Lo
+-- Copyright (c) 2019 Jan-David Salchow. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- This file contains lemmas about how operator norm on continuous linear maps interacts with
+from mathlib.Analysis.Asymptotics.Defs use IsBigOWith, ◌=O⟨◌⟩◌
+from mathlib.Analysis.Normed.Operator.Basic use ContinuousLinearMap-has_op_norm
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use Coded, ◌-◌, ⟦◌⟧
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Algebra.Module.Equiv.Basic use
+pub mod ContinuousLinearEquiv where
+pub mod ContinuousLinearEquiv where
+pub mod ContinuousLinearMap where
+pub mod ContinuousLinearMap where
+use mathlib.Analysis.Asymptotics.Basic.IsBigO
+use mathlib.Analysis.Asymptotics.Basic.IsBigOWith
+use mathlib.Basic.FunLike.Basic.DFunLike

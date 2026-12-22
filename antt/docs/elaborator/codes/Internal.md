@@ -1,11 +1,9 @@
+
+
+
 # The findings of the kind `Internal`
-
 *Made by `tools/codes-page/codes.py --write` from the declarations in the sources. `devloop.sh` fails if they differ, so do not edit it by hand.*
-
 Declared in `crates/antt-elab/src/matter/internal.rs`. What the columns are: `README.md`.
-
-| Code | Variant | What was found | Fields |
-|---|---|---|---|
 | `checked-artifact-failed-to-load-part-way` | `CheckedArtifactFailedToLoadPartWay` | A module's checked artifact was refused when some of its rows were in already: the module is not checked in this run. `lies_below`: it lies in a directory below the cache, which the session only reads, and not in the cache's own. | `module: Box<NamedModule>`; `artifact: Box<FilePath>`; `lies_below: bool`; `why: Box<NotYet>`; `retired: Retired` |
 | `derived-definition-rejected-by-the-kernel` | `DerivedDefinitionRejectedByTheKernel` | The kernel refuses a definition that antt derives for a `data` declaration, and not for a limit. The type and its constructors are admitted. | `definition: Box<NamedItem>`; `sentence: Box<NotYet>` |
 | `elaboration-stopped-on-an-internal-check` | `ElaborationStoppedOnAnInternalCheck` | An internal check of antt's failed while a declaration was elaborated, and its task stopped there. The error's place is the declaration's or the block's first name, or the value of an `open` line. `what`: what the check said. `at`: the text that was being elaborated; none: no place was kept. | `what: Box<NotYet>`; `at: Option<Box<Stretch>>` |
@@ -26,3 +24,5 @@ Declared in `crates/antt-elab/src/matter/internal.rs`. What the columns are: `RE
 | `stated-import-neither-loaded-nor-refused` | `StatedImportNeitherLoadedNorRefused` | A plug-in stated a module as an import of the module that it builds, and the loader neither loaded that module nor said why not. `refused`: the stated line, with the sentence that says so as its reason. | `refused: Box<crate::message::ImportRefused>` |
 | `tactic-gave-a-type-where-it-is-checked` | `TacticGaveATypeWhereItIsChecked` | A call whose shape is checked against a type, and the tactic answered with a term and a type of its own. The fault is the tactic's. | `tactic: NamedItem` |
 | `tactic-gave-no-type-where-it-states-one` | `TacticGaveNoTypeWhereItStatesOne` | A call whose shape states its own type, and the tactic answered with a term alone. The fault is the tactic's. | `tactic: NamedItem` |
+| Code | Variant | What was found | Fields |
+|---|---|---|---|

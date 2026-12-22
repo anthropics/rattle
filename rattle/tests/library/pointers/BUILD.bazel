@@ -1,35 +1,35 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "program_test")
 
-# Don't regenerate the output with the compiler that it tests.
-[
-    program_test(
-        name = src.rpartition(".")[0],
-        srcs = [src],
-        const_eval = src == "locked_objects.rs",
-        interpret = src != "locked_objects.rs",
-        output = src.rpartition(".")[0] + ".stdout",
-        root = src,
-        deps = ["//library/std"],
-    )
-    for src in glob(
-        [
+
             "*.rs",
             "*.rt",
+        [
         ],
+        const_eval = src == "locked_objects.rs",
+        deps = ["//library/std"],
         exclude = ["raw_owners.rs"],
+        interpret = src != "locked_objects.rs",
+        name = src.rpartition(".")[0],
+        output = src.rpartition(".")[0] + ".stdout",
+        root = src,
+        srcs = [src],
+    # It follows raw pointers, and has no proofs.
     )
-]
-
-program_test(
+    )
+    deps = ["//library/std"],
+    for src in glob(
     name = "raw_owners",
-    srcs = ["raw_owners.rs"],
     optimize_too = True,
     output = "raw_owners.stdout",
-    # It follows raw pointers, and has no proofs.
+    program_test(
     proved = False,
     root = "raw_owners.rs",
-    deps = ["//library/std"],
+    srcs = ["raw_owners.rs"],
+# Copyright 2026 Anthropic PBC
+# Don't regenerate the output with the compiler that it tests.
+# SPDX-License-Identifier: Apache-2.0
 )
+[
+]
+load("//tests:defs.bzl", "program_test")
+program_test(

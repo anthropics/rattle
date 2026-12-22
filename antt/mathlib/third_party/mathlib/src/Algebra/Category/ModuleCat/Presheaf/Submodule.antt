@@ -1,1003 +1,1003 @@
--- Copyright (c) 2026 Christian Merten. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
--- Modified by Anthropic, 2026-12-13
---
--- # Submodules of presheaves of modules
---
--- Given a presheaf of modules `M` over a presheaf of rings `R` and a family of
--- submodules `N X` of `M.obj X` that is stable under the restriction maps of `M`,
--- we construct the corresponding subobject of `M` in the category
--- `PresheafOfModules R`.
---
--- ## Main definitions
---
--- - `PresheafOfModules.Submodule M`: a family of submodules of `M`, stable
---   under restriction.
--- - `PresheafOfModules.Submodule.to_presheaf_of_modules`: the associated
---   presheaf of modules.
---
--- The families of submodules of `M` form a `CompleteLattice`, with all the lattice
--- operations computed pointwise.
 
-from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast
-from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
-from mathlib.Algebra.Category.Grp.Basic use
-    AddCommGrpCat-carrier, AddCommGrpCat-carrier-coded, AddCommGrpCat-carrier-type,
-    AddCommGrpCat-carrier-unwrap-cast, AddCommGrpCat-carrier-wrap-cast, AddCommGrpCat-category,
-    AddCommGrpCat-coded, AddCommGrpCat-concrete_category, AddCommGrpCat-concrete_category-coe,
-    AddCommGrpCat-str
-use mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat
-from mathlib.Algebra.Category.ModuleCat.Basic use
-    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-carrier-unwrap-cast,
-    ModuleCat-carrier-wrap-cast, ModuleCat-coded, ModuleCat-concrete_category,
-    ModuleCat-concrete_category-coe, ModuleCat-has_add_hom, ModuleCat-is_add_comm_group,
-    ModuleCat-is_module, ModuleCat-module_category, ↥ᴹ◌
-use mathlib.Algebra.Category.ModuleCat.Basic.LinearEquiv
-from mathlib.Algebra.Category.ModuleCat.Presheaf use
-    PresheafOfModules, PresheafOfModules-category, PresheafOfModules-coded, PresheafOfModules-map,
-    PresheafOfModulesᶜ
-from mathlib.Algebra.Category.Ring.Basic use
-    RingCat, RingCat-carrier-coded, RingCat-carrier-type, RingCat-category, RingCat-coded,
-    RingCat-ring, RingCat-ring_obj_forget_ring_hom_carrier
-use mathlib.Algebra.Category.Ring.Basic.RingCat
-from mathlib.Algebra.Group.Defs use
-    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
-from mathlib.Algebra.Group.DivInvMonoid use
-    SubNegMonoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, ZSMul-to_smul
-from mathlib.Algebra.Group.Hom.Defs use ◌→+◌
-from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use
-    fun_like as AddMonoidHom-fun_like, fun_like-coe as AddMonoidHom-fun_like-coe
-from mathlib.Algebra.Group.Monoid use
-    AddCommMonoid-to_add_monoid, AddMonoid-to_zero, AddZero, AddZero-to_zero, MulOne-to_one,
-    NSMul-to_smul
-use mathlib.Algebra.Group.Monoid.AddMonoid
-use mathlib.Algebra.Group.Monoid.AddZeroClass
-from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
-from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌→ₛₗ⟨◌⟩◌
-from mathlib.Algebra.Module.Submodule.Defs use Submodule, Submodule-add_comm_group
-from mathlib.Algebra.Ring.Defs use
-    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring
-use mathlib.Algebra.Ring.Hom.Defs.RingHom
-use mathlib.Basic.Opposite.Opposite
-use mathlib.Basic.SetLike.Basic.SetLike
-use mathlib.CategoryTheory.Category.Basic.Category
-use mathlib.CategoryTheory.Functor.Basic.Functor
-from mathlib.CategoryTheory.Subfunctor.Basic use Subfunctor
-use mathlib.Core.Data.Function.Injective
-use mathlib.Data.Set.Defs.Set
-from mathlib.Instances.Parts.Category use categories, type_categories
-from mathlib.Instances.Parts.Ring use
-    basics, complete_lattices, linear_maps, modules, monoid_homs, rings, sets, submodules
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Order.Basic.PartialOrder
-use mathlib.Order.Defs.Prop.Pi
-from mathlib.Prelude.Base use
-    Coded, El, Membership, ap, codes, congr_fun, enc, fun_ext, in_all, in_all₃, in_and, in_eq,
-    in_refl, refl, subst, sym, ⇑, ⇓, ∀₃ᵖ, 𝟘, -◌, ↥₁◌, ↥◌, ◌+⟬◌⟭◌, ◌-⟬◌⟭◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
-    ◌∈⟬◌⟭◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice,
-    CompleteLattice-to_inf_set, CompleteLattice-to_lattice, CompleteLattice-to_sup_set,
-    CompleteSemilatticeInf-to_partial_order, DFunLike, FunLike, IsGlb, IsGlbᵖ, IsGreatestᵖ,
-    IsLeastᵖ, IsLub, IsLubᵖ, Lattice-inf, OrderBot-to_bot, OrderTop-to_top, PartialOrder,
-    Pi-has_bot, Pi-has_top, Pi-partial_order, SemilatticeInf-to_min,
-    SemilatticeInf-to_partial_order, SemilatticeSup-sup, Set, bot-le, i_inf₂-le, i_inf₂-le_of_le,
-    i_sup₂-le, inf-le_left, inf-le_right, le-i_inf₂, le-i_inf₂_iff, le-i_sup₂_of_le, le-inf,
-    le-sup_left, le-sup_right, le-top, le_rfl, le_trans, lower_bounds, s_inf, s_sup, set_of, sup-le,
-    upper_bounds, ⊤, ⊥ₒ, ⨅∈, ⨆∈, ◌ᵒᵖ, ◌⁻¹'◌, ◌⊆ᵖ◌, ⟦◌⟧⟨◌⟩
-from mathlib.Prelude.Category use
-    Category, CategoryStruct-comp, CategoryStruct-id, Mono, 𝟙ᶜ, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖˢ, ◌ᵒᵖᶜ, ◌≫◌,
-    ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤◌
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-use std.Logic.Iff
-mod AddEquiv where
-  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use refl
-  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.AddEquiv use to_linear_equiv
-mod AddMonoidHom where
-  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use fun_like
-  unfoldable pub from mathlib.Algebra.Category.Grp.Basic.AddMonoidHom use cast_of_add_comm_grp
-  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use mk'
-pub mod DFunLike where
-  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
-mod LinearMap where
-  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
-  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use
-      cod_restrict, dom_restrict, restrict
 
-pub mod ModuleCat where
-  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
-      Hom, carrier-coded, hom_ext, module_category, of
-  pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use
-      restrict_scalars, restrict_scalars_id', restrict_scalars_id'-inv-app,
-      restrict_scalars_id'_app-inv_apply
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use carrier-unwrap
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use
-      restrict_scalars_comp', restrict_scalars_comp'_app, restrict_scalars_id'_app,
-      restrict_scalars_id'_app-cast, restrict_scalars_id'_app-cast_iso,
-      restrict_scalars_id'_app-cast_linear_equiv, semilinear_map_add_equiv,
-      semilinear_map_add_equiv-cast
 
-  pub mod Hom where
-    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
 
-  pub mod RestrictScalars where
-    unfoldable pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat.RestrictScalars use
-        map'
 
-pub mod PresheafOfModules where
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules use
-      map-comp, map-id, module_carrier_obj, presheaf
-  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.EpiMono.PresheafOfModules use
-      Mono-of_Injective
-  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules use
-      hom_mk, hom_mk-cast, restrictₛₗ
 
-mod Submodule where
-  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use coded
-  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use inclusion-Injective
-  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, comap-i_inf, comap_mono
-  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use inclusion, subtype
 
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Subtype.Subtype use val-Injective
 
-mod Root where
-  pub from mathlib.Algebra.Module.Submodule.Defs use Submodule
 
-  pub mod Submodule where
-    pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, comap_mono, comap-i_inf
-    pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use coded
-    pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype, inclusion
 
-pub mod PresheafOfModules where
-  -- A family of submodules `N X` of `M.obj X`, for a presheaf of modules `M`, stable
-  -- under the restriction maps of `M`. This defines a subobject of `M` in `PresheafOfModules R`.
-  pub record Submodule {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-      {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} (M : PresheafOfModules {ℓ, κ, μ, ν} R) : Type (ℓ ⊔ ν) where
-    -- the submodule of `M.obj X`
-    pub obj : (X : C ᵒᵖ) → Root.Submodule (↥₁ (R.obj X)) (↥ᴹ (M.obj X))
-    -- the family is stable under restriction
-    pub map' : El (
-        ∀₃ᵖ λ (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y).
-          obj X ≤ᵖ Root.Submodule.comap (restrictₛₗ M f) (obj Y))
 
-  pub mod Submodule where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} where
-      instance pub coded : Coded (Submodule M)
-      coded = hlevel (codes, ModuleCat.carrier-coded, Root.Submodule.coded, Opposite.coded)
 
-      pub map : (s : Submodule M) {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-          → s.obj X ≤ Root.Submodule.comap (restrictₛₗ M f) (s.obj Y)
-      map s {X} {Y} f = s.map' ⬝ X ⬝ Y ⬝ f
 
-      pub ext : {N₁ N₂ : Submodule M} (h : (X : C ᵒᵖ) → N₁.obj X ≡ N₂.obj X) → N₁ ≡ N₂
-      ext {N₁} {N₂} h =
-          subst (λ o. (m : _) → N₁ ≡ record { obj = o; map' = m }) (fun_ext h) (λ m. refl) N₂.map'
 
-      pub ext_iff : {N₁ N₂ : Submodule M} → N₁ ≡ N₂ ↔ ((X : C ᵒᵖ) → N₁.obj X ≡ N₂.obj X)
-      ext_iff = (λ e X. ap (λ N. N.obj X) e, ext)
 
-  from Submodule use coded as Submodule-coded
 
-pub from PresheafOfModules.Submodule use coded as PresheafOfModules-Submodule-coded
 
-pub mod Membership where
-  abbrev pub via_module_cat {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-      {a₂ : PresheafOfModules {ℓ, κ, μ, ν} a₁} {a₃ a₄ : α ᵒᵖ} {a₅ : a₃ ⟶⟨ catα ᵒᵖᶜ ⟩ a₄}
-      (x : Membership (↥ᴹ (a₂.obj a₄)) (Submodule (↥₁ (a₁.obj a₄)) (↥ᴹ (a₂.obj a₄))))
-      → Membership
-          (↥ᴹ ((ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓ (a₁ $₁ a₅)))).obj (a₂.obj a₄)))
-          (Submodule (↥₁ (a₁.obj a₄)) (↥ᴹ (a₂.obj a₄)))
-  via_module_cat x = record { mem = λ a a'. x.mem a (⇓ a') }
 
-pub mod PresheafOfModules where
-  pub mod Submodule where
-    pub map-mem {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-        {M : PresheafOfModules {ℓ, κ, μ, ν} R} (N : Submodule M) {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-        {x : ↥ᴹ (M.obj X)} (hx : x ∈ N.obj X)
-        → ⟦ PresheafOfModules-map M f ⟧ x
-          ∈⟬ Membership.via_module_cat {a₂ = M} SetLike.has_membership ⟭ N.obj Y
-    unfolding DFunLike.coe restrictₛₗ Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-    map-mem N f {x} hx = map N f ⬝ x ⬝ hx
 
-    unfoldable abbrev pub to_presheaf_of_modules-cast_semilinear_map {ℓ κ μ ν} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-        {a₂ : PresheafOfModules {ℓ, κ, μ, ν} a₁} {a₃ : Submodule a₂} {a₄ a₅ : α ᵒᵖ}
-        {a₆ : a₄ ⟶⟨ catα ᵒᵖᶜ ⟩ a₅}
-        (x : ↥ (a₃.obj a₄) →ₛₗ⟨ RingCat.Hom.hom (⇓ (a₁ $₁ a₆)) ⟩ ↥ (a₃.obj a₅))
-        → ↥ᴹ (ModuleCat.of (↥₁ (a₁.obj a₄)) (↥ (a₃.obj a₄)))
-          →ₛₗ⟨ RingCat.Hom.hom (⇓ (a₁ $₁ a₆)) ⟩ ↥ᴹ (ModuleCat.of (↥₁ (a₁.obj a₅)) (↥ (a₃.obj a₅)))
-    unfolding ModuleCat-carrier
-    to_presheaf_of_modules-cast_semilinear_map x = x
 
-    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} where
-      mod _ {ν} {M : PresheafOfModules {ℓ, κ, μ, ν} R} (N : Submodule M) where
-        pub to_presheaf_of_modules-map-mem : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (x : ↥ᴹ (M.obj X))
-            → x ∈ N.obj X
-            → ⟦ restrictₛₗ M f ⟧ x ∈ N.obj Y
-        unfolding DFunLike.coe ModuleCat-carrier restrictₛₗ
-        to_presheaf_of_modules-map-mem X Y f _ = map-mem ⦃cC = cC⦄ N f
 
-        pub to_presheaf_of_modules-map-id : (X : C ᵒᵖ)
-            → ⟦ ModuleCat.semilinear_map_add_equiv
-                  (RingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ {ℓ, κ} X)))
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                AddMonoidHom.fun_like ⟩
+                              (N.obj X))))))) ⟧⟨ DFunLike.via_submodule_presheaf {c = N}
+                            (RingCat.Hom.hom {R = R.obj X} {S = R.obj X})
+                            LinearMap.to_add_monoid_hom (Root.Submodule.subtype
+                            {x = ⇓ (R $₁ 𝟙ᶜ {ℓ, κ} X)}
+                            λ _. map-mem ⦃cC = cC⦄ N g))
+                            λ i. ⇓ (Functor.map-id R X i))).inv).app
+                          (restrictₛₗ M g)
+                          (Root.Submodule.inclusion unfold ◌≤ᵖ◌ in hle ⬝ X))) ⟧
+                          (𝟙ᶜ {ℓ, κ} ⦃catC = ◌ᵒᵖˢ ⦃cC = cC⦄ 𝒞.to_category_struct⦄ X)))
+                          ap
+                          unfold DFunLike.coe ModuleCat-carrier restrictₛₗ in
+                          ι-app-hom_apply-cast_add_zero_class {c = N} (
+                        (in_eq e)).inv).app
+                        (LinearMap.to_add_monoid_hom (Root.Submodule.subtype (N.obj X)))) ⟧
+                        (ModuleCat.of (↥₁ (R.obj Y)) (↥ (N.obj Y)))
+                        (ModuleCat.of (↥₁ (R.obj Z)) (↥ (N.obj Z))) ⟧
+                        (ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ X)))).obj Q).
+                        (RingCat.Hom.hom (⇓ (R $₁ (f ≫ g))))
+                        (RingCat.Hom.hom (⇓ (R $₁ f)))
+                        (RingCat.Hom.hom (⇓ (R $₁ g)))
+                        (RingCat.Hom.hom (⇓ (R $₁ g)))
+                        (RingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ X)))
+                        (to_presheaf_of_modules-map-comp-ring_hom {ν} X Y Z f g)).inv).app
+                        AddCommGrpCat.of_hom ⦃gX = _⦄ (
+                        in_eq (
+                        LinearMap.restrict
+                        LinearMap.to_add_monoid_hom
+                        map-mem ⦃cC = cC⦄ N
+                        map-mem ⦃cC = cC⦄ N (◌≫◌ ⦃catC = ◌ᵒᵖˢ ⦃cC = cC⦄ 𝒞.to_category_struct⦄ f g)))
+                        λ _. map-mem ⦃cC = cC⦄ N f))
+                      ((to_presheaf_of_modules c).obj d))).to_add_monoid⦄⦄⦄
+                      (LinearMap.to_add_monoid_hom (Root.Submodule.subtype (N.obj X))));
+                      (ModuleCat.restrict_scalars_comp' {μ, μ, μ, ν}
+                      (ModuleCat.restrict_scalars_id' {μ, ν}
+                      (restrictₛₗ M f)
+                      (RingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ {ℓ, κ} X)))
+                      (Root.Submodule.inclusion unfold ◌≤ᵖ◌ in hle ⬝ X))) ⟧
+                      (to_presheaf_of_modules-cast_semilinear_map {a₃ = N} {a₆ = g} (
+                      (⇓ ((⇓ (hom_of_le hle)).app X)))) ⟧
+                      hom_of_le-cast {a₃ = N₁} {a₄ = N₂} {a₅ = X} (
+                      unfold CategoryStruct-id in
+                      unfold DFunLike.coe ModuleCat-carrier restrictₛₗ in
+                      ι-app-hom_apply-cast_to_presheaf_hom {c = N} (
+                      ι-cast {c = N} {d = X}
+                      λ _.
+                      λ _.
+                      ⟶⟨ ModuleCat.module_category (↥₁ R.obj X) ⟩
+                    (LinearMap.to_add_monoid_hom (Root.Submodule.inclusion unfold ◌≤ᵖ◌ in hle ⬝ Y)))
+                    (LinearMap.to_add_monoid_hom (Root.Submodule.subtype (N.obj X)))) ⟧
+                    (ModuleCat.Hom.via_hom_submodule_iota {c = N} (⇓ ((⇓ (ι N)).app X)))) ⟧
+                    (ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X)))
+                    (ModuleCat.of (↥₁ (R.obj Y)) (↥ (N.obj Y))) ⟧
+                    (ModuleCat.of (↥₁ (R.obj Z)) (↥ (N.obj Z)))
+                    (ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓ (R $₁ (f ≫ g))))).obj (M.obj Z))
+                    (ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ X)))).obj Q)
+                    (ModuleCat.restrict_scalars_id' {μ, ν}
+                    (ModuleCat.restrict_scalars_id'_app-inv_apply _ (in_eq e) Q y)
+                    (restrictₛₗ M (f ≫ g))
+                    (restrictₛₗ M (𝟙ᶜ {ℓ, κ} X))
+                    (RingCat.Hom.hom (⇓ (R $₁ f)))
+                    (⇑ m)
+                    (⇑ m)
+                    hom⟨ AddCommGrpCat.concrete_category ⟩ (
+                    LinearMap.restrict
+                    LinearMap.to_add_monoid_hom
+                    ModuleCat-is_add_comm_group
+                    ModuleCat.Hom.via_hom_submodule_of_le {a₃ = N₁} {a₄ = N₂}
+                    Q
+                    unfold DFunLike.coe ModuleCat-carrier restrictₛₗ in
+                    unfold DFunLike.coe ModuleCat-carrier restrictₛₗ in
+                    ι-cast {c = N}
+                    ⇓ (⟦ φ ⟧ y))
+                  $₁ ⟦ ModuleCat.semilinear_map_add_equiv
+                  (key _ _ (map-comp ⦃cC = cC⦄ M f g) x.0)))
+                  (LinearMap.restrict (restrictₛₗ M f) (to_presheaf_of_modules-map-mem N X Y f)));
+                  (LinearMap.to_add_monoid_hom (Root.Submodule.inclusion unfold ◌≤ᵖ◌ in hle ⬝ X)))
+                  (LinearMap.to_add_monoid_hom (Root.Submodule.subtype (N.obj X))))
+                  (ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X)))
+                  (ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X)))
+                  (ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X)))
                   (ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X)))
                   (ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X))) ⟧
-                (to_presheaf_of_modules-cast_semilinear_map {a₃ = N} {a₄ = X} {a₅ = X} {a₆ = 𝟙ᶜ X} (
-                  LinearMap.restrict
-                    (restrictₛₗ M (𝟙ᶜ {ℓ, κ} X))
-                    unfold DFunLike.coe ModuleCat-carrier restrictₛₗ in
-                      λ _.
-                        map-mem ⦃cC = cC⦄ N
-                          (𝟙ᶜ {ℓ, κ} ⦃catC = ◌ᵒᵖˢ ⦃cC = cC⦄ 𝒞.to_category_struct⦄ X)))
-              ≐ (⇓
-                    (ModuleCat.restrict_scalars_id' {μ, ν}
-                      (RingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ {ℓ, κ} X)))
-                      unfold CategoryStruct-id in
-                        in_eq (
-                          ap
-                            (RingCat.Hom.hom {R = R.obj X} {S = R.obj X})
-                            {x = ⇓ (R $₁ 𝟙ᶜ {ℓ, κ} X)}
-                            λ i. ⇓ (Functor.map-id R X i))).inv).app
-                  (ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X)))
-        to_presheaf_of_modules-map-id X = in_eq (ModuleCat.hom_ext (
-              LinearMap.ext λ x.
-                unfold mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddEquiv.refl
+                  (ModuleCat.of (↥₁ (R.obj Y)) (↥ (N.obj Y))) ⟧
+                  (ModuleCat.of (↥₁ (R.obj Z)) (↥ (N.obj Z))) ⟧
+                  (p ∙ ModuleCat.restrict_scalars_id'-inv-app _ (in_eq e) Q)
+                  (PresheafOfModules.Submodule.to_presheaf_of_modules c)).obj
+                  (RingCat.Hom.hom (⇓ (R $₁ (f ≫ g))))
+                  (RingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ {ℓ, κ} X)))
+                  (to_presheaf_of_modules-cast_semilinear_map {a₃ = N} {a₆ = f} (
+                  (ι-cast {c = N} (LinearMap.to_add_monoid_hom (Root.Submodule.subtype (N.obj Y))))
+                  (λ (φ : Q
+                  (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules a₄).obj a₅)))
+                  (↥₁ (a₁.obj a₅))
+                  (⇓ (⇓ a)))
+                  AddCommGrpCat.of_hom (
                   AddEquiv.to_linear_equiv CategoryStruct-comp CategoryStruct-id DFunLike.coe
                   Equiv.refl LinearEquiv.to_module_iso LinearMap.cast_to_module_cat_of
+                  g (M.obj X) _ (map-id ⦃cC = cC⦄ M X) x.0
+                  hom_of_le-cast {a₃ = N₁} {a₄ = N₂}
+                  hom_of_le-cast {a₃ = N₁} {a₄ = N₂} {a₅ = X} (
                   LinearMap.cod_restrict LinearMap.dom_restrict LinearMap.restrict ModuleCat-carrier
+                  LinearMap.restrict
+                  LinearMap.restrict
+                  LinearMap.to_add_monoid_hom (Root.Submodule.inclusion {p = N₁.obj X} (hle ⬝ X))));
+                  ModuleCat.Hom.hom
+                  ModuleCat.Hom.hom (
                   ModuleCat.restrict_scalars_id'_app ModuleCat.restrict_scalars_id'_app-cast
                   ModuleCat.restrict_scalars_id'_app-cast_iso
                   ModuleCat.restrict_scalars_id'_app-cast_linear_equiv
                   ModuleCat.semilinear_map_add_equiv ModuleCat.semilinear_map_add_equiv-cast
                   to_presheaf_of_modules-cast_semilinear_map restrictₛₗ in
-                Subtype.ext ⦃cα = ModuleCat.carrier-coded {s = M.obj X}⦄ (
-                  g (M.obj X) _ (map-id ⦃cC = cC⦄ M X) x.0
-                  ∙ unfold ModuleCat.carrier-unwrap in sym (ap (λ y. y.0) (g _ _ refl x)))))
-          where
-            e : RingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ X)) ≡ RingHom.id (↥₁ R.obj X)
-            e = unfold CategoryStruct-id in ap RingCat.Hom.hom λ i. ⇓ (Functor.map-id R X i)
-
-            g :
-                (Q : ModuleCat (↥₁ R.obj X))
-                (ψ : Q
-                  ⟶⟨ ModuleCat.module_category (↥₁ R.obj X) ⟩
-                    (ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ X)))).obj Q)
-                → ψ ≡ (⇓
-                      (ModuleCat.restrict_scalars_id' {μ, ν}
-                        (RingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ X)))
-                        (in_eq e)).inv).app
-                    Q
-                → (y : ↥ᴹ Q) → ⇓ (⟦ ψ ⟧ y) ≡ y
-            g Q ψ p y =
-                ap
-                  (λ (φ : Q
-                      ⟶⟨ ModuleCat.module_category (↥₁ R.obj X) ⟩
-                        (ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ X)))).obj Q).
-                    ⇓ (⟦ φ ⟧ y))
-                  (p ∙ ModuleCat.restrict_scalars_id'-inv-app _ (in_eq e) Q)
-                ∙ ap ModuleCat.carrier-unwrap
-                    (ModuleCat.restrict_scalars_id'_app-inv_apply _ (in_eq e) Q y)
-                ∙ unfold ModuleCat-carrier ModuleCat.carrier-unwrap in refl
-
-      pub to_presheaf_of_modules-map-comp-ring_hom {ν} :
-          (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
-          → RingCat.Hom.hom (⇓ (R $₁ (f ≫ g)))
-            ≐ RingHom.comp (RingCat.Hom.hom (⇓ (R $₁ g))) (RingCat.Hom.hom (⇓ (R $₁ f)))
-      unfolding CategoryStruct-comp
-      to_presheaf_of_modules-map-comp-ring_hom X Y Z f g =
-          in_eq (ap (λ h. RingCat.Hom.hom (⇓ h)) (Functor.map-comp R f g))
-
-      mod _ {ν} {M : PresheafOfModules {ℓ, κ, μ, ν} R} (N : Submodule M) where
-        pub to_presheaf_of_modules-map-comp :
-            (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
-            → ⟦ ModuleCat.semilinear_map_add_equiv
-                  (RingCat.Hom.hom (⇓ (R $₁ (f ≫ g))))
-                  (ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X)))
-                  (ModuleCat.of (↥₁ (R.obj Z)) (↥ (N.obj Z))) ⟧
-                (to_presheaf_of_modules-cast_semilinear_map {a₃ = N} {a₆ = f ≫ g} (
-                  LinearMap.restrict
-                    (restrictₛₗ M (f ≫ g))
-                    unfold DFunLike.coe ModuleCat-carrier restrictₛₗ in
-                      λ _.
-                        map-mem ⦃cC = cC⦄ N (◌≫◌ ⦃catC = ◌ᵒᵖˢ ⦃cC = cC⦄ 𝒞.to_category_struct⦄ f g)))
-              ≐ ⟦ ModuleCat.semilinear_map_add_equiv
-                    (RingCat.Hom.hom (⇓ (R $₁ f)))
-                    (ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X)))
-                    (ModuleCat.of (↥₁ (R.obj Y)) (↥ (N.obj Y))) ⟧
-                  (to_presheaf_of_modules-cast_semilinear_map {a₃ = N} {a₆ = f} (
-                    LinearMap.restrict
-                      (restrictₛₗ M f)
-                      unfold DFunLike.coe ModuleCat-carrier restrictₛₗ in
-                        λ _. map-mem ⦃cC = cC⦄ N f))
-                ≫ ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓ (R $₁ f)))
-                  $₁ ⟦ ModuleCat.semilinear_map_add_equiv
-                        (RingCat.Hom.hom (⇓ (R $₁ g)))
-                        (ModuleCat.of (↥₁ (R.obj Y)) (↥ (N.obj Y)))
-                        (ModuleCat.of (↥₁ (R.obj Z)) (↥ (N.obj Z))) ⟧
-                      (to_presheaf_of_modules-cast_semilinear_map {a₃ = N} {a₆ = g} (
-                        LinearMap.restrict
-                          (restrictₛₗ M g)
-                          unfold DFunLike.coe ModuleCat-carrier restrictₛₗ in
-                            λ _. map-mem ⦃cC = cC⦄ N g))
-                ≫ (⇓
-                      (ModuleCat.restrict_scalars_comp' {μ, μ, μ, ν}
-                        (RingCat.Hom.hom (⇓ (R $₁ f)))
-                        (RingCat.Hom.hom (⇓ (R $₁ g)))
-                        (RingCat.Hom.hom (⇓ (R $₁ (f ≫ g))))
-                        (to_presheaf_of_modules-map-comp-ring_hom {ν} X Y Z f g)).inv).app
-                    (ModuleCat.of (↥₁ (R.obj Z)) (↥ (N.obj Z)))
-        unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddEquiv.refl
-            AddEquiv.to_linear_equiv CategoryStruct-comp DFunLike.coe LinearEquiv.to_module_iso
-            LinearMap.cod_restrict LinearMap.dom_restrict LinearMap.restrict
-            ModuleCat.RestrictScalars.map' ModuleCat.restrict_scalars_comp'
-            ModuleCat.restrict_scalars_comp'_app ModuleCat.semilinear_map_add_equiv restrictₛₗ
-        to_presheaf_of_modules-map-comp X Y Z f g = in_eq (ModuleCat.hom_ext (
-              LinearMap.ext λ x.
-                unfold to_presheaf_of_modules-cast_semilinear_map in
-                Subtype.ext ⦃cα = (M.obj Z).carrier.coded⦄
-                  (key _ _ (map-comp ⦃cC = cC⦄ M f g) x.0)))
-          where
-            key :
-                (φ ψ : M.obj X
-                  ⟶⟨ ModuleCat.module_category (↥₁ R.obj X) ⟩
-                    (ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓ (R $₁ (f ≫ g))))).obj (M.obj Z))
-                → φ ≡ ψ
-                → (m : ↥ᴹ M.obj X) → ⇓ (⟦ φ ⟧ m) ≡ ⇓ (⟦ ψ ⟧ m)
-            key φ ψ e m = ap (λ χ. ⇓ (⟦ χ ⟧ m)) e
-
-        -- The presheaf of modules associated to a submodule.
-        abbrev pub to_presheaf_of_modules : PresheafOfModules {ℓ, κ, μ, ν} R
-        to_presheaf_of_modules = record {
-          obj = λ X. ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X));
-          map = λ X Y f.
-              ⟦ ModuleCat.semilinear_map_add_equiv (RingCat.Hom.hom (⇓ (R $₁ f)))
-                  (ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X)))
-                  (ModuleCat.of (↥₁ (R.obj Y)) (↥ (N.obj Y))) ⟧
-                (to_presheaf_of_modules-cast_semilinear_map {a₃ = N}
-                  (LinearMap.restrict (restrictₛₗ M f) (to_presheaf_of_modules-map-mem N X Y f)));
-          map_id' = to_presheaf_of_modules-map-id N;
-          map_comp' = to_presheaf_of_modules-map-comp;
-        }
-
-        pub to_presheaf_of_modules-obj :
-            (X : C ᵒᵖ) → to_presheaf_of_modules.obj X ≡ ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X))
-        to_presheaf_of_modules-obj X = refl
-
-        pub to_presheaf_of_modules-map_apply : {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (m : ↥ (N.obj X))
-            → (⇓ (⇓ (⟦ PresheafOfModules-map to_presheaf_of_modules f ⟧ (⇑ m)))).0
-              ≡ ⇓ (⟦ PresheafOfModules-map M f ⟧ m.0)
-        unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype DFunLike.coe
-            LinearMap.cod_restrict LinearMap.dom_restrict LinearMap.restrict
-            ModuleCat.semilinear_map_add_equiv to_presheaf_of_modules-cast_semilinear_map restrictₛₗ
-        to_presheaf_of_modules-map_apply f m = refl
-
-    unfoldable abbrev pub ι-cast {ℓ κ μ ν} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-        {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : Submodule b} {d : α ᵒᵖ}
-        (x : ↥ (c.obj d) →+ ↥ᴹ (b.obj d))
-        → ↥ᴹ ((to_presheaf_of_modules c).obj d) →+ ↥ᴹ (b.obj d)
-    unfolding ModuleCat-carrier
-    ι-cast x = x
-
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} (N : Submodule M) where
-      pub ι-naturality : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-          → presheaf (to_presheaf_of_modules N) $₁ f
-              ≫ AddCommGrpCat.of_hom
-                  (ι-cast {c = N} (LinearMap.to_add_monoid_hom (Root.Submodule.subtype (N.obj Y))))
-            ≐ AddCommGrpCat.of_hom (
-                ι-cast {c = N} {d = X}
-                  (LinearMap.to_add_monoid_hom (Root.Submodule.subtype (N.obj X))))
-              ≫ presheaf M $₁ f
-      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddMonoidHom.mk'
-          LinearMap.cod_restrict LinearMap.dom_restrict LinearMap.restrict
-          LinearMap.to_add_monoid_hom ModuleCat-carrier ModuleCat.semilinear_map_add_equiv
-          restrictₛₗ
-      ι-naturality _ _ _ = unfold AddCommGrpCat-carrier CategoryStruct-comp DFunLike.coe in in_refl
-
-      pub ι-map-smul : (X : C ᵒᵖ)
-          → let instance iX = module_carrier_obj M X in
-            (r : ↥₁ (R.obj X)) (m : ↥ᴹ ((to_presheaf_of_modules N).obj X))
-            → ⟦ AddCommGrpCat.of_hom (
                   ι-cast {c = N} {d = X}
-                    (LinearMap.to_add_monoid_hom (Root.Submodule.subtype (N.obj X)))) ⟧
-                (⇑ (r • m))
-              ≐ r
-                • ⟦ AddCommGrpCat.of_hom (
-                      ι-cast {c = N} {d = X}
-                        (LinearMap.to_add_monoid_hom (Root.Submodule.subtype (N.obj X)))) ⟧
-                    (⇑ m)
-      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddCommGrpCat-carrier
-          DFunLike.coe LinearMap.to_add_monoid_hom ModuleCat-carrier
-      ι-map-smul _ _ _ = in_refl
-
-      -- The inclusion of a submodule into the ambient presheaf of modules.
-      unfoldable pub ι : to_presheaf_of_modules N ⟶⟨ PresheafOfModulesᶜ R ⟩ M
-      ι =
-          hom_mk
-            (⇑ (record {
-              app = λ X.
-                  AddCommGrpCat.of_hom (
-                    ι-cast {c = N}
-                      (LinearMap.to_add_monoid_hom (Root.Submodule.subtype (N.obj X))));
-              naturality' = enc ι-naturality;
-            }))
-            ι-map-smul
-
-    unfoldable abbrev pub ι-app-hom_apply-cast {ℓ κ μ ν} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-        {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : Submodule b} {d : α ᵒᵖ}
-        (x : ↥ᴹ (ModuleCat.of (↥₁ (a.obj d)) (↥ᴹ ((to_presheaf_of_modules c).obj d)))
-          →ₗ⟨ ↥₁ (a.obj d) ⟩ ↥ᴹ (ModuleCat.of (↥₁ (a.obj d)) (↥ᴹ (b.obj d))))
-        → ↥ᴹ ((to_presheaf_of_modules c).obj d) →ₗ⟨ ↥₁ (a.obj d) ⟩ ↥ᴹ (b.obj d)
-    unfolding ModuleCat-carrier
-    ι-app-hom_apply-cast x = x
-
-pub mod ModuleCat where
-  pub mod Hom where
-    mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
-        {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {b : PresheafOfModules {ℓ, κ, μ, ν} a}
-        {c : PresheafOfModules.Submodule b} {d : α ᵒᵖ} where
-      unfoldable abbrev pub cast_submodule_iota :
-          (x : ↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules c).obj d)
-            →ₗ⟨ ↥₁ (a.obj d) ⟩ ↥ᴹ (b.obj d))
-          → ↥ᴹ (
-              of (↥₁ (a.obj d)) (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules c).obj d)))
-            →ₗ⟨ ↥₁ (a.obj d) ⟩ ↥ᴹ (of (↥₁ (a.obj d)) (↥ᴹ (b.obj d)))
-      unfolding ModuleCat-carrier
-      cast_submodule_iota x = x
-
-      abbrev pub via_hom_submodule_iota :
-          (x : ((module_category {μ, ν} (↥₁ (a.obj d))).Hom
-            ((PresheafOfModules.Submodule.to_presheaf_of_modules c).obj d)
-            (b.obj d)).carrier)
-          → Hom
-              (of
-                (↥₁ (a.obj d))
-                (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules c).obj d)))
-              (of (↥₁ (a.obj d)) (↥ᴹ (b.obj d)))
-      via_hom_submodule_iota x = record { hom' = cast_submodule_iota x.hom' }
-
-pub mod AddZero where
-  abbrev pub via_subtype {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-      {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : PresheafOfModules.Submodule b} {d : α ᵒᵖ}
-      (x : AddZero (
-        ↥₁ (
-          (PresheafOfModules.presheaf (PresheafOfModules.Submodule.to_presheaf_of_modules c)).obj
-            d)))
-      → AddZero (↥ (c.obj d))
-  via_subtype x = record {
-    to_zero = record { zero = ⇓ (⇓ (𝟘 ⦃i = x.to_zero⦄)) };
-    to_add = record { add = λ a a''. ⇓ (⇓ (⇑ (⇑ a) +⟬ x.to_add ⟭ ⇑ (⇑ a''))) };
-  }
-
-  abbrev pub via_ring_cat {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-      {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : α ᵒᵖ}
-      (x : AddZero (↥₁ ((PresheafOfModules.presheaf b).obj c)))
-      → AddZero (↥ᴹ (b.obj c))
-  via_ring_cat x = record {
-    to_zero = record { zero = ⇓ (𝟘 ⦃i = x.to_zero⦄) };
-    to_add = record { add = λ a a''. ⇓ (⇑ a +⟬ x.to_add ⟭ ⇑ a'') };
-  }
-
-pub mod PresheafOfModules where
-  pub mod Submodule where
-    unfoldable abbrev pub ι-app-hom_apply-cast_add_monoid_hom {ℓ κ μ ν} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-        {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : Submodule b} {d : α ᵒᵖ}
-        (x : ↥₁ ((presheaf (to_presheaf_of_modules c)).obj d) →+ ↥₁ ((presheaf b).obj d))
-        → ◌→+◌
-            (↥ (c.obj d))
-            ⦃azM = AddZero.via_subtype {c = c} AddZeroClass.to_add_zero⦄
-            (↥ᴹ (b.obj d))
-            ⦃azN = AddZero.via_ring_cat {b = b} AddZeroClass.to_add_zero⦄
-    unfolding AddCommGrpCat-carrier ModuleCat-carrier
-    ι-app-hom_apply-cast_add_monoid_hom x = x
-
-pub mod DFunLike where
-  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
-      {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {b : PresheafOfModules {ℓ, κ, μ, ν} a}
-      {c : PresheafOfModules.Submodule b} {d : α ᵒᵖ} where
-    unfoldable abbrev pub cast_submodule_presheaf_hom :
-        (x : ◌→+◌
-          (↥ (c.obj d))
-          ⦃azM = AddZero.via_subtype {c = c} AddZeroClass.to_add_zero⦄
-          (↥ᴹ (b.obj d))
-          ⦃azN = AddZero.via_ring_cat {b = b} AddZeroClass.to_add_zero⦄)
-        → ↥₁ (
-            (PresheafOfModules.presheaf (PresheafOfModules.Submodule.to_presheaf_of_modules c)).obj
-              d)
-          →+ ↥₁ ((PresheafOfModules.presheaf b).obj d)
-    unfolding AddCommGrpCat-carrier ModuleCat-carrier
-    cast_submodule_presheaf_hom x = x
-
-    abbrev pub via_submodule_presheaf :
-        (x : FunLike
-          (↥₁ (
-              (PresheafOfModules.presheaf
-                  (PresheafOfModules.Submodule.to_presheaf_of_modules c)).obj
-                d)
-            →+ ↥₁ ((PresheafOfModules.presheaf b).obj d))
-          (↥₁ (
-            (PresheafOfModules.presheaf (PresheafOfModules.Submodule.to_presheaf_of_modules c)).obj
-              d))
-          (↥₁ ((PresheafOfModules.presheaf b).obj d)))
-        → DFunLike
-            (◌→+◌
-              (↥ (c.obj d))
-              ⦃azM = AddZero.via_subtype {c = c} AddZeroClass.to_add_zero⦄
-              (↥ᴹ (b.obj d))
-              ⦃azN = AddZero.via_ring_cat {b = b} AddZeroClass.to_add_zero⦄)
-            (↥ (c.obj d))
-            λ _. ↥ᴹ (b.obj d)
-    via_submodule_presheaf x = record {
-      coe' = λ a a''. ⇓ (x.coe' (cast_submodule_presheaf_hom a) (⇑ (⇑ a'')));
-      coe_injective' = unfold AddCommGrpCat-carrier ModuleCat-carrier in x.coe_injective';
-    }
-
-pub mod SubNegMonoid where
-  abbrev pub via_subtype {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-      {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : PresheafOfModules.Submodule b} {d : α ᵒᵖ}
-      (x : SubNegMonoid (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules c).obj d)))
-      → SubNegMonoid (↥ (c.obj d))
-  via_subtype x = record {
-    to_add_monoid = record {
-      to_zero = record { zero = ⇓ (𝟘 ⦃i = x.to_add_monoid.to_zero⦄) };
-      to_add = record { add = λ a a''. ⇓ (⇑ a +⟬ x.to_add_monoid.to_add ⟭ ⇑ a'') };
-      add_assoc' = unfold ModuleCat-carrier in x.to_add_monoid.add_assoc';
-      zero_add' = unfold ModuleCat-carrier in x.to_add_monoid.zero_add';
-      add_zero' = unfold ModuleCat-carrier in x.to_add_monoid.add_zero';
-      to_nsmul = record { nsmul = λ a a''. ⇓ (x.to_add_monoid.to_nsmul.nsmul a (⇑ a'')) };
-      nsmul_zero' = unfold ModuleCat-carrier in x.to_add_monoid.nsmul_zero';
-      nsmul_succ' = unfold ModuleCat-carrier in x.to_add_monoid.nsmul_succ';
-    };
-    to_neg = record { neg = λ a. ⇓ (-◌ ⦃i = x.to_neg⦄ (⇑ a)) };
-    to_sub = record { sub = λ a a''. ⇓ (⇑ a -⟬ x.to_sub ⟭ ⇑ a'') };
-    to_zsmul = record { zsmul = λ a a''. ⇓ (x.to_zsmul.zsmul a (⇑ a'')) };
-    sub_eq_add_neg' = unfold ModuleCat-carrier in x.sub_eq_add_neg';
-    zsmul_zero'' = unfold ModuleCat-carrier in x.zsmul_zero'';
-    zsmul_succ'' = unfold ModuleCat-carrier in x.zsmul_succ'';
-    zsmul_neg'' = unfold ModuleCat-carrier in x.zsmul_neg'';
-  }
-
-pub mod AddCommGroup where
-  abbrev pub via_subtype_presheaf_obj {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-      {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : PresheafOfModules.Submodule b} {d : α ᵒᵖ}
-      (x : AddCommGroup (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules c).obj d)))
-      → AddCommGroup (↥ (c.obj d))
-  via_subtype_presheaf_obj {c} x = record {
-    to_add_group = record {
-      to_sub_neg_monoid = SubNegMonoid.via_subtype {c = c} x.to_add_group.to_sub_neg_monoid;
-      neg_add_cancel' = unfold ModuleCat-carrier in x.to_add_group.neg_add_cancel';
-    };
-    add_comm' = unfold ModuleCat-carrier in x.add_comm';
-  }
-
-pub mod PresheafOfModules where
-  pub mod Submodule where
-    mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
-        {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : Submodule b}
-        {d : α ᵒᵖ} where
-      unfoldable abbrev pub ι-app-hom_apply-cast_add_zero_class : (x : ↥ (c.obj d) →+ ↥ᴹ (b.obj d))
-          → ◌→+◌
-              (↥ (c.obj d))
-              ⦃azM = AddZeroClass.to_add_zero
-                ⦃i = AddMonoid.to_add_zero_class
+                  ∙ unfold ModuleCat.carrier-unwrap in sym (ap (λ y. y.0) (g _ _ refl x)))))
+                  ⟶⟨ ModuleCat.module_category (↥₁ R.obj X) ⟩
+                  ⟶⟨ ModuleCat.module_category (↥₁ R.obj X) ⟩
                   ⦃i = (AddCommGroup.via_subtype_presheaf_obj {c = c} (
-                    ModuleCat-is_add_comm_group
-                      ((to_presheaf_of_modules c).obj d))).to_add_monoid⦄⦄⦄
-              (↥ᴹ (b.obj d))
-      unfolding ModuleCat-carrier
-      ι-app-hom_apply-cast_add_zero_class x = x
-
-      unfoldable abbrev pub ι-app-hom_apply-cast_to_presheaf_hom :
-          (x : AddCommGrpCat.of
-              (↥ (c.obj d))
-              ⦃gM = AddCommGroup.via_subtype_presheaf_obj {c = c}
                 (ModuleCat-is_add_comm_group ((to_presheaf_of_modules c).obj d))⦄
-            ⟶ AddCommGrpCat.of (↥ᴹ (b.obj d)))
-          → (presheaf (to_presheaf_of_modules c)).obj d ⟶ (presheaf b).obj d
-      unfolding ModuleCat-carrier
-      ι-app-hom_apply-cast_to_presheaf_hom x = x
-
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} where
-      pub ι-app-hom_apply :
-          (N : Submodule M) (X : C ᵒᵖ) (a : ↥₁ ((presheaf (to_presheaf_of_modules N)).obj X))
-          → ⇑ {F = ↥₁ ((presheaf M).obj X)} (
-              ⟦ ι-app-hom_apply-cast {c = N} (
-                  ModuleCat.Hom.hom
-                    (ModuleCat.Hom.via_hom_submodule_iota {c = N} (⇓ ((⇓ (ι N)).app X)))) ⟧
-                (⇓ a))
-            ≡ ⇑ (
-                ⟦ ι-app-hom_apply-cast_add_monoid_hom {c = N} (
-                    hom⟨ AddCommGrpCat.concrete_category ⟩ (
-                      ι-app-hom_apply-cast_to_presheaf_hom {c = N} (
-                        AddCommGrpCat.of_hom ⦃gX = _⦄ (
-                          ι-app-hom_apply-cast_add_zero_class {c = N} (
-                            LinearMap.to_add_monoid_hom (Root.Submodule.subtype
-                              (N.obj X))))))) ⟧⟨ DFunLike.via_submodule_presheaf {c = N}
-                                AddMonoidHom.fun_like ⟩
-                  (⇓ (⇓ a)))
-      unfolding ι hom_mk
-      ι-app-hom_apply N X a = unfold AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier in refl
-
-      instance pub mono_ι : (N : Submodule M) → Mono (ι N)
-      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype
-          AddMonoidHom.cast_of_add_comm_grp DFunLike.coe LinearMap.to_add_monoid_hom
-          ModuleCat-carrier ι hom_mk
-      mono_ι N =
-          Mono-of_Injective ⦃cC = cC⦄ λ X. Subtype.val-Injective ⦃cα = (M.obj X).carrier.coded⦄
-
-      instance abbrev pub partial_order : PartialOrder (Submodule M)
-      partial_order = PartialOrder.lift (λ a. a.obj) (Injective.fold λ _ _ h. ext (congr_fun h))
-
-      pub le_iff : {N₁ N₂ : Submodule M} → N₁ ≤ N₂ ↔ ((X : C ᵒᵖ) → N₁.obj X ≤ N₂.obj X)
-      unfolding ◌≤ᵖ◌
-      le_iff = (λ h X. h ⬝ X, λ h. in_all h)
-
-    unfoldable abbrev pub hom_of_le-cast {ℓ κ μ ν} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-        {a₂ : PresheafOfModules {ℓ, κ, μ, ν} a₁} {a₃ a₄ : Submodule a₂} {a₅ : α ᵒᵖ}
-        (x : ↥ (a₃.obj a₅) →+ ↥ (a₄.obj a₅))
-        → ↥ᴹ ((to_presheaf_of_modules a₃).obj a₅) →+ ↥ᴹ ((to_presheaf_of_modules a₄).obj a₅)
-    unfolding ModuleCat-carrier
-    hom_of_le-cast x = x
-
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} {N₁ N₂ : Submodule M}
-        (hle : N₁ ≤ N₂) where
-      pub hom_of_le-naturality : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-          → presheaf (to_presheaf_of_modules N₁) $₁ f
-              ≫ AddCommGrpCat.of_hom (
-                  hom_of_le-cast {a₃ = N₁} {a₄ = N₂}
-                    (LinearMap.to_add_monoid_hom (Root.Submodule.inclusion unfold ◌≤ᵖ◌ in hle ⬝ Y)))
-            ≐ AddCommGrpCat.of_hom (
-                hom_of_le-cast {a₃ = N₁} {a₄ = N₂}
-                  (LinearMap.to_add_monoid_hom (Root.Submodule.inclusion unfold ◌≤ᵖ◌ in hle ⬝ X)))
-              ≫ presheaf (to_presheaf_of_modules N₂) $₁ f
-      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.inclusion
-          mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddMonoidHom.mk'
-          LinearMap.cod_restrict LinearMap.dom_restrict LinearMap.restrict
-          LinearMap.to_add_monoid_hom ModuleCat-carrier ModuleCat.semilinear_map_add_equiv ◌≤ᵖ◌
-      hom_of_le-naturality _ _ _ =
-          unfold AddCommGrpCat-carrier CategoryStruct-comp DFunLike.coe in in_refl
-
-      pub hom_of_le-map-smul : (X : C ᵒᵖ)
-          → let instance iX = module_carrier_obj (to_presheaf_of_modules N₂) X in
-            (r : ↥₁ (R.obj X)) (m : ↥ᴹ ((to_presheaf_of_modules N₁).obj X))
-            → ⟦ AddCommGrpCat.of_hom (
-                  hom_of_le-cast {a₃ = N₁} {a₄ = N₂} {a₅ = X} (
-                    LinearMap.to_add_monoid_hom
-                      (Root.Submodule.inclusion unfold ◌≤ᵖ◌ in hle ⬝ X))) ⟧
-                (⇑ (r • m))
-              ≐ r
-                • ⟦ AddCommGrpCat.of_hom (
-                      hom_of_le-cast {a₃ = N₁} {a₄ = N₂} {a₅ = X} (
-                        LinearMap.to_add_monoid_hom
-                          (Root.Submodule.inclusion unfold ◌≤ᵖ◌ in hle ⬝ X))) ⟧
-                    (⇑ m)
-      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.inclusion
-          mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddCommGrpCat-carrier
-          DFunLike.coe LinearMap.cod_restrict LinearMap.to_add_monoid_hom ModuleCat-carrier
-      hom_of_le-map-smul _ _ _ = in_refl
-
-    -- If `N₁` and `N₂` are submodule with `N₁ ≤ N₂`, this is the associated inclusion
-    -- of presheaves of modules.
-    unfoldable pub hom_of_le {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-        {M : PresheafOfModules {ℓ, κ, μ, ν} R} {N₁ N₂ : Submodule M} (hle : N₁ ≤ N₂)
-        → to_presheaf_of_modules N₁ ⟶⟨ PresheafOfModulesᶜ R ⟩ to_presheaf_of_modules N₂
-    unfolding ◌≤ᵖ◌
-    hom_of_le {N₁} {N₂} hle =
-        hom_mk
-          (⇑ (record {
-            app = λ X. AddCommGrpCat.of_hom (
-                hom_of_le-cast {a₃ = N₁} {a₄ = N₂} (
-                  LinearMap.to_add_monoid_hom (Root.Submodule.inclusion {p = N₁.obj X} (hle ⬝ X))));
-            naturality' = enc (hom_of_le-naturality {N₁ = N₁} {N₂ = N₂} hle);
-          }))
-          (hom_of_le-map-smul hle)
-
-    unfoldable abbrev pub hom_of_le-app-hom_apply_coe-cast {ℓ κ μ ν} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-        {a₂ : PresheafOfModules {ℓ, κ, μ, ν} a₁} {a₃ a₄ : Submodule a₂} {a₅ : α ᵒᵖ}
-        (x : ↥ᴹ (ModuleCat.of (↥₁ (a₁.obj a₅)) (↥ᴹ ((to_presheaf_of_modules a₃).obj a₅)))
-          →ₗ⟨ ↥₁ (a₁.obj a₅) ⟩
-            ↥ᴹ (ModuleCat.of (↥₁ (a₁.obj a₅)) (↥ᴹ ((to_presheaf_of_modules a₄).obj a₅))))
-        → ↥ᴹ ((to_presheaf_of_modules a₃).obj a₅)
-          →ₗ⟨ ↥₁ (a₁.obj a₅) ⟩ ↥ᴹ ((to_presheaf_of_modules a₄).obj a₅)
-    unfolding ModuleCat-carrier
-    hom_of_le-app-hom_apply_coe-cast x = x
-
-  from Submodule use mono_ι as Submodule-mono_ι, partial_order as Submodule-partial_order
-
-pub from PresheafOfModules.Submodule use
-    mono_ι as PresheafOfModules-Submodule-mono_ι,
-    partial_order as PresheafOfModules-Submodule-partial_order
-
-pub mod ModuleCat where
-  pub mod Hom where
-    mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
-        {a₁ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {a₂ : PresheafOfModules {ℓ, κ, μ, ν} a₁}
-        {a₃ a₄ : PresheafOfModules.Submodule a₂} {a₅ : α ᵒᵖ} where
-      unfoldable abbrev pub cast_submodule_hom :
-          (x : ↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules a₃).obj a₅)
-            →ₗ⟨ ↥₁ (a₁.obj a₅) ⟩
-              ↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules a₄).obj a₅))
-          → ↥ᴹ (
-              of
-                (↥₁ (a₁.obj a₅))
+                (Q : ModuleCat (↥₁ R.obj X))
+                (restrictₛₗ M f)
+                (to_presheaf_of_modules-cast_semilinear_map {a₃ = N}
+                (to_presheaf_of_modules-cast_semilinear_map {a₃ = N} {a₄ = X} {a₅ = X} {a₆ = 𝟙ᶜ X} (
+                (to_presheaf_of_modules-cast_semilinear_map {a₃ = N} {a₆ = f ≫ g} (
+                (φ ψ : M.obj X
+                (ψ : Q
                 (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules a₃).obj a₅)))
-            →ₗ⟨ ↥₁ (a₁.obj a₅) ⟩
-              ↥ᴹ (
+                (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules a₃).obj a₅)))
+                (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules a₄).obj a₅)))
+                (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules c).obj d)))
+                (↥₁ (a.obj d))
+                (↥₁ (a₁.obj a₅))
+                (↥₁ (a₁.obj a₅))
+                (↥₁ (a₁.obj a₅))
+                (⇑ (r • m))
+                (⇑ (r • m))
+                (⇓ a))
+                (⇓ a))).0
+                (⊤ {α = (X : C ᵒᵖ) → Root.Submodule (↥₁ (R.obj X)) (↥ᴹ (M.obj X))} Y))
+                ap
+                d)
+                F.obj X ⊓ G.obj X ≤ᵖ Root.Submodule.comap (restrictₛₗ M f) (F.obj Y ⊓ G.obj Y))
+                hom_of_le-cast {a₃ = N₁} {a₄ = N₂}
+                hom_of_le-cast {a₃ = N₁} {a₄ = N₂} (
                 of
-                  (↥₁ (a₁.obj a₅))
-                  (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules a₄).obj a₅)))
-      unfolding ModuleCat-carrier
-      cast_submodule_hom x = x
-
-      abbrev pub via_hom_submodule_of_le :
-          (x : ((module_category {μ, ν} (↥₁ (a₁.obj a₅))).Hom
+                set_of (λ x. ⇓ x ∈ᵖ N.obj U)
+                Subtype.ext ⦃cα = (M.obj Z).carrier.coded⦄
+                Subtype.ext ⦃cα = ModuleCat.carrier-coded {s = M.obj X}⦄ (
+                unfold mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddEquiv.refl
+                unfold to_presheaf_of_modules-cast_semilinear_map in
+                ι-cast {c = N} {d = X}
+                • ⟦ AddCommGrpCat.of_hom (
+                • ⟦ AddCommGrpCat.of_hom (
+                → (m : ↥ᴹ M.obj X) → ⇓ (⟦ φ ⟧ m) ≡ ⇓ (⟦ ψ ⟧ m)
+                → (y : ↥ᴹ Q) → ⇓ (⟦ ψ ⟧ y) ≡ y
+                → φ ≡ ψ
+                → ψ ≡ (⇓
+                ∙ ap ModuleCat.carrier-unwrap
+                ∙ unfold ModuleCat-carrier ModuleCat.carrier-unwrap in refl
+                ≫ (⇓
+                ≫ ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓ (R $₁ f)))
+                ⊆ᵖ ⟦ (presheaf M ⋙ AddCommGrpCat.forget) $₁ i ⟧ ⁻¹' set_of λ x. ⇓ x ∈ᵖ N.obj V)
+                ⟦ ι-app-hom_apply-cast_add_monoid_hom {c = N} (
+                ⦃i = AddMonoid.to_add_zero_class
+              (of
+              (of
+              (of
+              (of (↥₁ (a.obj d)) (↥ᴹ (b.obj d)))
+              (PresheafOfModules.presheaf
+              (restrictₛₗ M x)
+              (↥ (c.obj d))
+              (↥ (c.obj d))
+              (↥ (c.obj d))
+              (↥ᴹ (b.obj d))
+              (↥ᴹ (b.obj d))
+              (⊥ₒ {α = (X : C ᵒᵖ) → Root.Submodule (↥₁ (R.obj X)) (↥ᴹ (M.obj X))} Y)
+              app = λ X.
+              bot = record { obj = ⊥ₒ; map' = enc (complete_lattice-map-bot {M = M}) };
+              d)
+              d))
+              LinearMap.ext λ x.
+              LinearMap.ext λ x.
+              map' = enc (complete_lattice-map F G);
+              naturality' = enc ι-naturality;
+              obj = λ X. F.obj X ⊔ G.obj X;
+              of
+              of (↥₁ (a.obj d)) (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules c).obj d)))
+              ↥ᴹ (
+              ↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules a₄).obj a₅))
+              ∀₃ᵖ λ (U V : C ᵒᵖ) (i : U ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ V).
+              ∀₃ᵖ λ (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y).
+              ≐ (⇓
+              ≐ r
+              ≐ r
+              ≐ ⟦ ModuleCat.semilinear_map_add_equiv
+              ≡ ⇓ (⟦ PresheafOfModules-map M f ⟧ m.0)
+              ≫ AddCommGrpCat.of_hom
+              ≫ AddCommGrpCat.of_hom (
+              ≫ presheaf (to_presheaf_of_modules N₂) $₁ f
+              ≫ presheaf M $₁ f
+              ⟦ hom_of_le-app-hom_apply_coe-cast {a₃ = N₁} {a₄ = N₂} (
+              ⟦ ModuleCat.semilinear_map_add_equiv (RingCat.Hom.hom (⇓ (R $₁ f)))
+              ⟦ ι-app-hom_apply-cast {c = N} (
+              ⦃azM = AddZero.via_subtype {c = c} AddZeroClass.to_add_zero⦄
+              ⦃azM = AddZeroClass.to_add_zero
+              ⦃azN = AddZero.via_ring_cat {b = b} AddZeroClass.to_add_zero⦄)
+              ⦃gM = AddCommGroup.via_subtype_presheaf_obj {c = c}
             ((PresheafOfModules.Submodule.to_presheaf_of_modules a₃).obj a₅)
             ((PresheafOfModules.Submodule.to_presheaf_of_modules a₄).obj a₅)).carrier)
-          → Hom
-              (of
-                (↥₁ (a₁.obj a₅))
-                (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules a₃).obj a₅)))
-              (of
-                (↥₁ (a₁.obj a₅))
-                (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules a₄).obj a₅)))
-      via_hom_submodule_of_le x = record { hom' = cast_submodule_hom x.hom' }
-
-pub mod PresheafOfModules where
-  pub mod Submodule where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} where
-      pub hom_of_le-app-hom_apply_coe :
-          {N₁ N₂ : Submodule M} (hle : N₁ ≤ N₂) (X : C ᵒᵖ)
-          (a : ↥₁ ((presheaf (to_presheaf_of_modules N₁)).obj X))
-          → (⇓ (
-              ⟦ hom_of_le-app-hom_apply_coe-cast {a₃ = N₁} {a₄ = N₂} (
-                  ModuleCat.Hom.hom (
-                    ModuleCat.Hom.via_hom_submodule_of_le {a₃ = N₁} {a₄ = N₂}
-                      (⇓ ((⇓ (hom_of_le hle)).app X)))) ⟧
-                (⇓ a))).0
-            ≡ (⇓ (⇓ a)).0
-      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.inclusion
-          mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype LinearMap.cod_restrict
-          LinearMap.to_add_monoid_hom hom_of_le hom_mk
-      hom_of_le-app-hom_apply_coe hle X a =
-          unfold AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier in refl
-
-      instance pub mono_hom : (N₁ N₂ : Submodule M) (hle : N₁ ≤ N₂) → Mono (hom_of_le hle)
-      unfolding LinearMap.to_add_monoid_hom hom_of_le hom_mk
-      mono_hom N₁ N₂ hle = Mono-of_Injective λ x.
-          unfold AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier in
-          mathlib.Algebra.Module.Submodule.LinearMap.Submodule.inclusion-Injective
-            ⦃cR = RingCat.carrier-coded⦄ ⦃cM = ModuleCat.carrier-coded {s = M.obj x}⦄ ⦃mM = _⦄
-            ⦃modRM = ModuleCat-is_module (M.obj x)⦄ (hle ⬝ x)
-
-      pub hom_of_le-ι : {N₁ N₂ : Submodule M} (hle : N₁ ≤ N₂) → hom_of_le hle ≫ ι N₂ ≡ ι N₁
-      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.inclusion
-          mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddCommGrpCat-carrier
-          AddMonoidHom.cast_of_add_comm_grp CategoryStruct-comp DFunLike.coe
-          LinearMap.cast_to_module_cat_of LinearMap.cod_restrict LinearMap.to_add_monoid_hom
-          hom_of_le hom_of_le-cast ι ι-cast hom_mk hom_mk-cast
-      hom_of_le-ι hle = refl
-
-      pub hom_of_le-ι_assoc :
-          {N₁ N₂ : Submodule M} (hle : N₁ ≤ N₂) {Z : PresheafOfModules R}
-          (h : M ⟶⟨ PresheafOfModulesᶜ R ⟩ Z)
-          → hom_of_le hle ≫ ι N₂ ≫ h ≡ ι N₁ ≫ h
-      hom_of_le-ι_assoc hle h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (hom_of_le-ι hle) h
-
-      pub to_subfunctor-map : (N : Submodule M)
-          → El (
-              ∀₃ᵖ λ (U V : C ᵒᵖ) (i : U ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ V).
-                set_of (λ x. ⇓ x ∈ᵖ N.obj U)
-                ⊆ᵖ ⟦ (presheaf M ⋙ AddCommGrpCat.forget) $₁ i ⟧ ⁻¹' set_of λ x. ⇓ x ∈ᵖ N.obj V)
-      unfolding AddMonoidHom.mk' ◌≤ᵖ◌
-      to_subfunctor-map N = in_all₃ λ x _ f.
-          Set.Subset.fold
-            λ x hr. unfold AddCommGrpCat-carrier DFunLike.coe Set ◌∈ᵖ◌ in map-mem ⦃cC = cC⦄ N f hr
-
-      -- The subfunctor of the underlying type-valued presheaf of `M` induced by a submodule `N`.
-      unfoldable pub to_subfunctor :
-          (N : Submodule M) → Subfunctor (presheaf M ⋙ AddCommGrpCat.forget)
-      to_subfunctor N = record { obj = λ X. set_of λ x. ⇓ x ∈ᵖ N.obj X; map' = to_subfunctor-map N }
-
-  from Submodule use mono_hom as Submodule-mono_hom
-
-pub from PresheafOfModules.Submodule use mono_hom as PresheafOfModules-Submodule-mono_hom
-
-pub mod Membership where
-  abbrev pub via_ring_cat {ℓ κ μ ν} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
-      {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : α ᵒᵖ}
-      (x : Membership
-        ((PresheafOfModules.presheaf b ⋙ AddCommGrpCat.forget).obj c).carrier
-        (Set ((PresheafOfModules.presheaf b ⋙ AddCommGrpCat.forget).obj c).carrier))
-      → Membership
-          (↥ᴹ (b.obj c))
-          (Set ((PresheafOfModules.presheaf b ⋙ AddCommGrpCat.forget).obj c).carrier)
-  via_ring_cat x = record { mem = λ a a''. x.mem a (⇑ a'') }
-
-pub mod PresheafOfModules where
-  pub mod Submodule where
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} where
-      pub mem-to_subfunctor-obj : (N : Submodule M) {X : C ᵒᵖ} (r : ↥ᴹ (M.obj X))
-          → r ∈⟬ Membership.via_ring_cat {b = M} Set.has_membership ⟭ (to_subfunctor N).obj X
-            ↔ r ∈ N.obj X
-      unfolding AddCommGrpCat-carrier to_subfunctor Set Set.Unwrapᵖ ◌∈ᵖ◌
-      mem-to_subfunctor-obj N r = Iff.rfl
-
-      pub complete_lattice-map : (F G : Submodule M) (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-          → F.obj X ⊔ G.obj X ≤ Root.Submodule.comap (restrictₛₗ M f) (F.obj Y ⊔ G.obj Y)
-      complete_lattice-map F G _ Y f =
-          sup-le (le_trans (map F f) (Root.Submodule.comap_mono le-sup_left))
-            (le_trans (map G f) (Root.Submodule.comap_mono le-sup_right))
-
-      pub complete_lattice-map-s_sup : (s : Set (Submodule M)) (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-          → ⨆∈ s (λ (i : Submodule M). i.obj X)
-            ≤ Root.Submodule.comap (restrictₛₗ M f) (⨆∈ s λ (N : Submodule M). N.obj Y)
-      complete_lattice-map-s_sup s _ Y f = i_sup₂-le λ N hN.
-          le_trans (map N f)
-            (Root.Submodule.comap_mono {f = restrictₛₗ M f} (le-i_sup₂_of_le N hN le_rfl))
-
-      pub complete_lattice-map-s_inf : (s : Set (Submodule M)) (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-          → ⨅∈ s (λ (N : Submodule M). N.obj X)
-            ≤ Root.Submodule.comap (restrictₛₗ M f) (⨅∈ s λ (N : Submodule M). N.obj Y)
-      complete_lattice-map-s_inf s X Y f =
-          simp Root.Submodule.comap-i_inf (le-i_inf₂_iff.1 λ N hN. i_inf₂-le_of_le N hN (map N f))
-
-      pub complete_lattice-map-bot : (X Y : C ᵒᵖ) (x : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-          → ⊥ₒ ≤ Root.Submodule.comap
-              (restrictₛₗ M x)
-              (⊥ₒ {α = (X : C ᵒᵖ) → Root.Submodule (↥₁ (R.obj X)) (↥ᴹ (M.obj X))} Y)
-      complete_lattice-map-bot _ _ _ = bot-le
-
-      pub complete_lattice-map' : (F G : Submodule M)
-          → El (
-              ∀₃ᵖ λ (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y).
-                F.obj X ⊓ G.obj X ≤ᵖ Root.Submodule.comap (restrictₛₗ M f) (F.obj Y ⊓ G.obj Y))
-      unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌
-      complete_lattice-map' F G =
-          in_all₃ λ X _ f. le-inf (le_trans inf-le_left (map F f)) (le_trans inf-le_right (map G f))
-
-      pub complete_lattice-IsLub-s_sup : (s : Set (Submodule M))
-          → IsLub s (record {
-            obj = λ X. ⨆∈ s λ (N : Submodule M). N.obj X;
-            map' = enc (complete_lattice-map-s_sup s);
-          })
-      unfolding IsLeastᵖ IsLubᵖ Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-      complete_lattice-IsLub-s_sup x =
-          in_and (in_all₃ λ N hN x'. le-i_sup₂_of_le {a = N.obj x'} N hN (le_rfl {a = N.obj x'}))
+            ((PresheafOfModules.Submodule.to_presheaf_of_modules c).obj d)
+            (b.obj d)).carrier)
             (in_all₃ λ x' hb X. i_sup₂-le {a = x'.obj X} λ (x : Submodule M) hN. hb ⬝ x ⬝ hN ⬝ X)
-
-      pub complete_lattice-IsGlb-s_inf : (s : Set (Submodule M))
-          → IsGlb s (record {
-            obj = λ X. ⨅∈ s λ (N : Submodule M). N.obj X;
-            map' = enc (complete_lattice-map-s_inf s);
-          })
-      unfolding IsGlbᵖ IsGreatestᵖ Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
-      complete_lattice-IsGlb-s_inf x =
-          in_and (in_all₃ λ N hN x'. i_inf₂-le {f = λ N _. N.obj x'} N hN)
             (in_all₃ λ x' hb X. le-i_inf₂ {a = x'.obj X} λ (x : Submodule M) hN. hb ⬝ x ⬝ hN ⬝ X)
-
-      pub complete_lattice-map-top : El (
-          ∀₃ᵖ λ (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y).
-            ⊤ {α = (X : C ᵒᵖ) → Root.Submodule (↥₁ (R.obj X)) (↥ᴹ (M.obj X))} X
-            ≤ᵖ Root.Submodule.comap
-                (restrictₛₗ M f)
-                (⊤ {α = (X : C ᵒᵖ) → Root.Submodule (↥₁ (R.obj X)) (↥ᴹ (M.obj X))} Y))
-      unfolding Set Set.univ SetLike.coe ◌∈ᵖ◌
-      complete_lattice-map-top = in_all₃ λ _ _ _. le-top
-
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
-        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} where
-      instance abbrev pub complete_lattice : CompleteLattice (Submodule M)
-      complete_lattice = record {
-        to_lattice = record {
-          to_semilattice_sup = record {
-            to_partial_order = partial_order;
-            sup = λ F G. record {
-              obj = λ X. F.obj X ⊔ G.obj X;
-              map' = enc (complete_lattice-map F G);
-            };
+            (le_trans (map G f) (Root.Submodule.comap_mono le-sup_right))
+            (PresheafOfModules.presheaf (PresheafOfModules.Submodule.to_presheaf_of_modules c)).obj
+            (PresheafOfModules.presheaf (PresheafOfModules.Submodule.to_presheaf_of_modules c)).obj
+            (r : ↥₁ (R.obj X)) (m : ↥ᴹ ((to_presheaf_of_modules N).obj X))
+            (r : ↥₁ (R.obj X)) (m : ↥ᴹ ((to_presheaf_of_modules N₁).obj X))
+            (Root.Submodule.comap_mono {f = restrictₛₗ M f} (le-i_sup₂_of_le N hN le_rfl))
+            (X : C ᵒᵖ) → to_presheaf_of_modules.obj X ≡ ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X))
+            (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
+            (↥ (c.obj d))
+            (↥ (c.obj d))
+            (↥ᴹ (b.obj d))
+            (⇑ (record {
+            (◌→+◌
+            AddEquiv.to_linear_equiv CategoryStruct-comp DFunLike.coe LinearEquiv.to_module_iso
+            app = λ X. AddCommGrpCat.of_hom (
+            bot_le' = λ a. back λ X. bot-le;
+            d)))
+            e : RingCat.Hom.hom (⇓ (R $₁ 𝟙ᶜ X)) ≡ RingHom.id (↥₁ R.obj X)
+            e = unfold CategoryStruct-id in ap RingCat.Hom.hom λ i. ⇓ (Functor.map-id R X i)
+            g :
+            g Q ψ p y =
+            key :
+            key φ ψ e m = ap (λ χ. ⇓ (⟦ χ ⟧ m)) e
             le_sup_left' = λ a b. back λ X. le-sup_left;
             le_sup_right' = λ a b. back λ X. le-sup_right;
+            le_top' = λ a. back λ X. le-top;
+            LinearMap.cod_restrict LinearMap.dom_restrict LinearMap.restrict
+            LinearMap.cod_restrict LinearMap.dom_restrict LinearMap.restrict
+            map' = enc (complete_lattice-map-s_inf s);
+            map' = enc (complete_lattice-map-s_inf s);
+            map' = enc (complete_lattice-map-s_sup s);
+            map' = enc (complete_lattice-map-s_sup s);
+            ModuleCat.restrict_scalars_comp'_app ModuleCat.semilinear_map_add_equiv restrictₛₗ
+            ModuleCat.RestrictScalars.map' ModuleCat.restrict_scalars_comp'
+            ModuleCat.semilinear_map_add_equiv to_presheaf_of_modules-cast_semilinear_map restrictₛₗ
+            naturality' = enc (hom_of_le-naturality {N₁ = N₁} {N₂ = N₂} hle);
+            obj = λ X. ⨅∈ s λ (N : Submodule M). N.obj X;
+            obj = λ X. ⨅∈ s λ N. N.obj X;
+            obj = λ X. ⨆∈ s λ (N : Submodule M). N.obj X;
+            obj = λ X. ⨆∈ s λ N. N.obj X;
+            sup = λ F G. record {
             sup_le' = λ a b c h₁ h₂. back λ X. sup-le (forth h₁ X) (forth h₂ X);
-          };
+            to_bot = record {
+            to_partial_order = partial_order;
+            to_top = record { top = record { obj = ⊤; map' = complete_lattice-map-top } };
+            }))
+            };
+            };
+            ι-map-smul
+            λ _. ↥ᴹ (b.obj d)
+            λ x hr. unfold AddCommGrpCat-carrier DFunLike.coe Set ◌∈ᵖ◌ in map-mem ⦃cC = cC⦄ N f hr
+            → (⇓ (⇓ (⟦ PresheafOfModules-map to_presheaf_of_modules f ⟧ (⇑ m)))).0
+            → x ∈ N.obj X
+            → ⟦ AddCommGrpCat.of_hom (
+            → ⟦ AddCommGrpCat.of_hom (
+            → ⟦ ModuleCat.semilinear_map_add_equiv
+            → ⟦ ModuleCat.semilinear_map_add_equiv
+            → ⟦ restrictₛₗ M f ⟧ x ∈ N.obj Y
+            →+ ↥₁ ((PresheafOfModules.presheaf b).obj d))
+            →ₗ⟨ ↥₁ (a.obj d) ⟩ ↥ᴹ (b.obj d))
+            →ₗ⟨ ↥₁ (a.obj d) ⟩ ↥ᴹ (of (↥₁ (a.obj d)) (↥ᴹ (b.obj d)))
+            →ₗ⟨ ↥₁ (a₁.obj a₅) ⟩
+            →ₗ⟨ ↥₁ (a₁.obj a₅) ⟩
+            ↔ r ∈ N.obj X
+            ↥ᴹ (ModuleCat.of (↥₁ (a₁.obj a₅)) (↥ᴹ ((to_presheaf_of_modules a₄).obj a₅))))
+            ≐ AddCommGrpCat.of_hom (
+            ≐ AddCommGrpCat.of_hom (
+            ≐ RingHom.comp (RingCat.Hom.hom (⇓ (R $₁ g))) (RingCat.Hom.hom (⇓ (R $₁ f)))
+            ≡ (⇓ (⇓ a)).0
+            ≡ ⇑ (
+            ≡ ⊤ {α = (X : C ᵒᵖ) → Root.Submodule (↥₁ (R.obj X)) (↥ᴹ (M.obj X))} X
+            ≡ ⊥ₒ {α = (X : C ᵒᵖ) → Root.Submodule (↥₁ (R.obj X)) (↥ᴹ (M.obj X))} X
+            ≤ Root.Submodule.comap (restrictₛₗ M f) (⨅∈ s λ (N : Submodule M). N.obj Y)
+            ≤ Root.Submodule.comap (restrictₛₗ M f) (⨆∈ s λ (N : Submodule M). N.obj Y)
+            ≤ᵖ Root.Submodule.comap
+            ⊤ {α = (X : C ᵒᵖ) → Root.Submodule (↥₁ (R.obj X)) (↥ᴹ (M.obj X))} X
+            ⟶ AddCommGrpCat.of (↥ᴹ (b.obj d)))
+            ⦃azM = AddZero.via_subtype {c = c} AddZeroClass.to_add_zero⦄
+            ⦃azN = AddZero.via_ring_cat {b = b} AddZeroClass.to_add_zero⦄
+            ⦃cR = RingCat.carrier-coded⦄ ⦃cM = ModuleCat.carrier-coded {s = M.obj x}⦄ ⦃mM = _⦄
+            ⦃modRM = ModuleCat-is_module (M.obj x)⦄ (hle ⬝ x)
+          (a : ↥₁ ((presheaf (to_presheaf_of_modules N₁)).obj X))
+          (F G : Submodule M) (X : C ᵒᵖ) → (SemilatticeSup-sup F G).obj X ≡ F.obj X ⊔ G.obj X
+          (h : M ⟶⟨ PresheafOfModulesᶜ R ⟩ Z)
+          (hom_of_le-map-smul hle)
+          (N : Submodule M) (X : C ᵒᵖ) (a : ↥₁ ((presheaf (to_presheaf_of_modules N)).obj X))
+          (N : Submodule M) → Subfunctor (presheaf M ⋙ AddCommGrpCat.forget)
+          (PresheafOfModules.presheaf (PresheafOfModules.Submodule.to_presheaf_of_modules c)).obj
+          (s : Set (Submodule M)) (X : C ᵒᵖ) → (s_inf s).obj X ≡ ⨅∈ s λ (N : Submodule M). N.obj X
+          (s : Set (Submodule M)) (X : C ᵒᵖ) → (s_sup s).obj X ≡ ⨆∈ s λ (N : Submodule M). N.obj X
+          (Set ((PresheafOfModules.presheaf b ⋙ AddCommGrpCat.forget).obj c).carrier)
+          (Submodule (↥₁ (a₁.obj a₄)) (↥ᴹ (a₂.obj a₄)))
+          (x : ((module_category {μ, ν} (↥₁ (a.obj d))).Hom
+          (x : ((module_category {μ, ν} (↥₁ (a₁.obj a₅))).Hom
+          (x : AddCommGrpCat.of
+          (x : ↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules a₃).obj a₅)
+          (x : ↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules c).obj d)
+          (X Y Z : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (g : Y ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Z)
+          (↥ (c.obj d))
+          (↥ᴹ ((ModuleCat.restrict_scalars (RingCat.Hom.hom (⇓ (a₁ $₁ a₅)))).obj (a₂.obj a₄)))
+          (↥ᴹ (b.obj c))
+          (↥ᴹ (b.obj d))
+          (↥₁ (
+          (↥₁ (
+          (↥₁ ((PresheafOfModules.presheaf b).obj d)))
+          (⇑ (record {
+          AddMonoidHom.cast_of_add_comm_grp CategoryStruct-comp DFunLike.coe
+          AddMonoidHom.cast_of_add_comm_grp DFunLike.coe LinearMap.to_add_monoid_hom
+          back : {a b : Submodule M} → ((X : C ᵒᵖ) → a.obj X ≤ b.obj X) → a ≤ b
+          back h = back₀ (Pi.le_def.1 h)
+          back₀ : {a b : Submodule M} → a.obj ≤ b.obj → a ≤ b
+          back₀ h = (PartialOrder.lift-le_iff (λ N. N.obj) _ _).0 h
+          DFunLike.coe LinearMap.cod_restrict LinearMap.to_add_monoid_hom ModuleCat-carrier
+          DFunLike.coe LinearMap.to_add_monoid_hom ModuleCat-carrier
+          forth : {a b : Submodule M} → a ≤ b → (X : C ᵒᵖ) → a.obj X ≤ b.obj X
+          forth h = Pi.le_def.0 ((PartialOrder.lift-le_iff (λ N. N.obj) _ _).1 h)
+          hom_mk
+          hom_of_le hom_of_le-cast ι ι-cast hom_mk hom_mk-cast
+          in_all₃ λ X _ f. le-inf (le_trans inf-le_left (map F f)) (le_trans inf-le_right (map G f))
+          in_and (in_all₃ λ N hN x'. i_inf₂-le {f = λ N _. N.obj x'} N hN)
+          in_and (in_all₃ λ N hN x'. le-i_sup₂_of_le {a = N.obj x'} N hN (le_rfl {a = N.obj x'}))
+          in_eq (ap (λ h. RingCat.Hom.hom (⇓ h)) (Functor.map-comp R f g))
           inf = λ F G. record { obj = λ X. F.obj X ⊓ G.obj X; map' = complete_lattice-map' F G };
           inf_le_left' = λ a b. back λ X. inf-le_left;
           inf_le_right' = λ a b. back λ X. inf-le_right;
           le_inf' = λ a b c h₁ h₂. back λ X. le-inf (forth h₁ X) (forth h₂ X);
-        };
-        to_sup_set = record {
-          s_sup = λ s. record {
-            obj = λ X. ⨆∈ s λ N. N.obj X;
-            map' = enc (complete_lattice-map-s_sup s);
-          };
-        };
-        is_lub_s_sup' = complete_lattice-IsLub-s_sup;
-        to_inf_set = record {
+          le_trans (map N f)
+          LinearMap.cast_to_module_cat_of LinearMap.cod_restrict LinearMap.to_add_monoid_hom
+          LinearMap.cod_restrict LinearMap.dom_restrict LinearMap.restrict
+          LinearMap.cod_restrict LinearMap.dom_restrict LinearMap.restrict
+          LinearMap.to_add_monoid_hom hom_of_le hom_mk
+          LinearMap.to_add_monoid_hom ModuleCat-carrier ModuleCat.semilinear_map_add_equiv
+          LinearMap.to_add_monoid_hom ModuleCat-carrier ModuleCat.semilinear_map_add_equiv ◌≤ᵖ◌
+          map = λ X Y f.
+          map_comp' = to_presheaf_of_modules-map-comp;
+          map_id' = to_presheaf_of_modules-map-id N;
+          mathlib.Algebra.Module.Submodule.LinearMap.Submodule.inclusion-Injective
+          mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddCommGrpCat-carrier
+          mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddCommGrpCat-carrier
+          mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddMonoidHom.mk'
+          mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype LinearMap.cod_restrict
+          ModuleCat-carrier ι hom_mk
+          Mono-of_Injective ⦃cC = cC⦄ λ X. Subtype.val-Injective ⦃cα = (M.obj X).carrier.coded⦄
+          obj = λ X. ModuleCat.of (↥₁ (R.obj X)) (↥ (N.obj X));
+          obj X ≤ᵖ Root.Submodule.comap (restrictₛₗ M f) (obj Y))
+          restrictₛₗ
           s_inf = λ s. record {
-            obj = λ X. ⨅∈ s λ N. N.obj X;
-            map' = enc (complete_lattice-map-s_inf s);
-          };
-        };
-        is_glb_s_inf' = complete_lattice-IsGlb-s_inf;
-        to_bounded_order = record {
-          to_order_top = record {
-            to_top = record { top = record { obj = ⊤; map' = complete_lattice-map-top } };
-            le_top' = λ a. back λ X. le-top;
-          };
+          s_sup = λ s. record {
+          Set.Subset.fold
+          simp Root.Submodule.comap-i_inf (le-i_inf₂_iff.1 λ N hN. i_inf₂-le_of_le N hN (map N f))
+          subst (λ o. (m : _) → N₁ ≡ record { obj = o; map' = m }) (fun_ext h) (λ m. refl) N₂.map'
+          sup-le (le_trans (map F f) (Root.Submodule.comap_mono le-sup_left))
           to_order_bot = record {
-            to_bot = record {
-              bot = record { obj = ⊥ₒ; map' = enc (complete_lattice-map-bot {M = M}) };
-            };
-            bot_le' = λ a. back λ X. bot-le;
+          to_order_top = record {
+          to_semilattice_sup = record {
+          unfold AddCommGrpCat-carrier CategoryStruct-comp DFunLike.coe in in_refl
+          unfold AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier in
+          unfold AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier in refl
+          where
+          where
+          {N₁ N₂ : Submodule M} (hle : N₁ ≤ N₂) (X : C ᵒᵖ)
+          {N₁ N₂ : Submodule M} (hle : N₁ ≤ N₂) {Z : PresheafOfModules R}
+          })
+          })
+          }))
           };
-        };
-      }
-        where
-          back₀ : {a b : Submodule M} → a.obj ≤ b.obj → a ≤ b
-          back₀ h = (PartialOrder.lift-le_iff (λ N. N.obj) _ _).0 h
-
-          back : {a b : Submodule M} → ((X : C ᵒᵖ) → a.obj X ≤ b.obj X) → a ≤ b
-          back h = back₀ (Pi.le_def.1 h)
-
-          forth : {a b : Submodule M} → a ≤ b → (X : C ᵒᵖ) → a.obj X ≤ b.obj X
-          forth h = Pi.le_def.0 ((PartialOrder.lift-le_iff (λ N. N.obj) _ _).1 h)
-
-      pub sup-obj :
-          (F G : Submodule M) (X : C ᵒᵖ) → (SemilatticeSup-sup F G).obj X ≡ F.obj X ⊔ G.obj X
-      sup-obj F G X = refl
-
-      pub s_inf-obj :
-          (s : Set (Submodule M)) (X : C ᵒᵖ) → (s_inf s).obj X ≡ ⨅∈ s λ (N : Submodule M). N.obj X
-      s_inf-obj s X = refl
-
-      pub top-obj : (X : C ᵒᵖ)
+          };
+          };
+          };
+          };
+          → (presheaf (to_presheaf_of_modules c)).obj d ⟶ (presheaf b).obj d
+          → (⇓ (
           → (⊤ {α = Submodule M}).obj X
-            ≡ ⊤ {α = (X : C ᵒᵖ) → Root.Submodule (↥₁ (R.obj X)) (↥ᴹ (M.obj X))} X
-      top-obj X = refl
-
-      pub bot-obj : (X : C ᵒᵖ)
           → (⊥ₒ {α = Submodule M}).obj X
-            ≡ ⊥ₒ {α = (X : C ᵒᵖ) → Root.Submodule (↥₁ (R.obj X)) (↥ᴹ (M.obj X))} X
+          → El (
+          → El (
+          → F.obj X ⊔ G.obj X ≤ Root.Submodule.comap (restrictₛₗ M f) (F.obj Y ⊔ G.obj Y)
+          → Hom
+          → Hom
+          → hom_of_le hle ≫ ι N₂ ≫ h ≡ ι N₁ ≫ h
+          → IsGlb s (record {
+          → IsLub s (record {
+          → let instance iX = module_carrier_obj (to_presheaf_of_modules N₂) X in
+          → let instance iX = module_carrier_obj M X in
+          → presheaf (to_presheaf_of_modules N) $₁ f
+          → presheaf (to_presheaf_of_modules N₁) $₁ f
+          → r ∈⟬ Membership.via_ring_cat {b = M} Set.has_membership ⟭ (to_subfunctor N).obj X
+          → RingCat.Hom.hom (⇓ (R $₁ (f ≫ g)))
+          → s.obj X ≤ Root.Submodule.comap (restrictₛₗ M f) (s.obj Y)
+          → ↥ᴹ (
+          → ↥ᴹ (
+          → ⇑ {F = ↥₁ ((presheaf M).obj X)} (
+          → ⊥ₒ ≤ Root.Submodule.comap
+          → ◌→+◌
+          → ⨅∈ s (λ (N : Submodule M). N.obj X)
+          → ⨆∈ s (λ (i : Submodule M). i.obj X)
+          →+ ↥₁ ((PresheafOfModules.presheaf b).obj d)
+          →ₗ⟨ ↥₁ (a.obj d) ⟩ ↥ᴹ (ModuleCat.of (↥₁ (a.obj d)) (↥ᴹ (b.obj d))))
+          →ₗ⟨ ↥₁ (a₁.obj a₅) ⟩
+          →ₗ⟨ ↥₁ (a₁.obj a₅) ⟩ ↥ᴹ ((to_presheaf_of_modules a₄).obj a₅)
+          →ₛₗ⟨ RingCat.Hom.hom (⇓ (a₁ $₁ a₆)) ⟩ ↥ᴹ (ModuleCat.of (↥₁ (a₁.obj a₅)) (↥ (a₃.obj a₅)))
+          ∀₃ᵖ λ (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y).
+          ∈⟬ Membership.via_module_cat {a₂ = M} SetLike.has_membership ⟭ N.obj Y
+          ⦃azM = AddZero.via_subtype {c = c} AddZeroClass.to_add_zero⦄
+          ⦃azN = AddZero.via_ring_cat {b = b} AddZeroClass.to_add_zero⦄)
+        ((PresheafOfModules.presheaf b ⋙ AddCommGrpCat.forget).obj c).carrier
+        (hle : N₁ ≤ N₂) where
+        (Set ((PresheafOfModules.presheaf b ⋙ AddCommGrpCat.forget).obj c).carrier))
+        (x : FunLike
+        (x : ↥ (a₃.obj a₄) →ₛₗ⟨ RingCat.Hom.hom (⇓ (a₁ $₁ a₆)) ⟩ ↥ (a₃.obj a₅))
+        (x : ↥ (a₃.obj a₅) →+ ↥ (a₄.obj a₅))
+        (x : ↥ (c.obj d) →+ ↥ᴹ (b.obj d))
+        (x : ↥ᴹ (ModuleCat.of (↥₁ (a.obj d)) (↥ᴹ ((to_presheaf_of_modules c).obj d)))
+        (x : ↥ᴹ (ModuleCat.of (↥₁ (a₁.obj a₅)) (↥ᴹ ((to_presheaf_of_modules a₃).obj a₅)))
+        (x : ↥₁ ((presheaf (to_presheaf_of_modules c)).obj d) →+ ↥₁ ((presheaf b).obj d))
+        (x : ◌→+◌
+        -- The presheaf of modules associated to a submodule.
+        abbrev pub to_presheaf_of_modules : PresheafOfModules {ℓ, κ, μ, ν} R
+        hom_mk
+        is_glb_s_inf' = complete_lattice-IsGlb-s_inf;
+        is_lub_s_sup' = complete_lattice-IsLub-s_sup;
+        map'
+        pub to_presheaf_of_modules-map-comp :
+        pub to_presheaf_of_modules-map-id : (X : C ᵒᵖ)
+        pub to_presheaf_of_modules-map-mem : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (x : ↥ᴹ (M.obj X))
+        pub to_presheaf_of_modules-map_apply : {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y) (m : ↥ (N.obj X))
+        pub to_presheaf_of_modules-obj :
+        to_bounded_order = record {
+        to_inf_set = record {
+        to_lattice = record {
+        to_presheaf_of_modules = record {
+        to_presheaf_of_modules-map-comp X Y Z f g = in_eq (ModuleCat.hom_ext (
+        to_presheaf_of_modules-map-id X = in_eq (ModuleCat.hom_ext (
+        to_presheaf_of_modules-map-mem X Y f _ = map-mem ⦃cC = cC⦄ N f
+        to_presheaf_of_modules-map_apply f m = refl
+        to_presheaf_of_modules-obj X = refl
+        to_sup_set = record {
+        unfolding DFunLike.coe ModuleCat-carrier restrictₛₗ
+        unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddEquiv.refl
+        unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype DFunLike.coe
+        where
+        {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {b : PresheafOfModules {ℓ, κ, μ, ν} a}
+        {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : Submodule b}
+        {a₁ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {a₂ : PresheafOfModules {ℓ, κ, μ, ν} a₁}
+        {a₂ : PresheafOfModules {ℓ, κ, μ, ν} a₁} {a₃ : Submodule a₂} {a₄ a₅ : α ᵒᵖ}
+        {a₂ : PresheafOfModules {ℓ, κ, μ, ν} a₁} {a₃ a₄ : Submodule a₂} {a₅ : α ᵒᵖ}
+        {a₂ : PresheafOfModules {ℓ, κ, μ, ν} a₁} {a₃ a₄ : Submodule a₂} {a₅ : α ᵒᵖ}
+        {a₃ a₄ : PresheafOfModules.Submodule a₂} {a₅ : α ᵒᵖ} where
+        {a₆ : a₄ ⟶⟨ catα ᵒᵖᶜ ⟩ a₅}
+        {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : Submodule b} {d : α ᵒᵖ}
+        {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : Submodule b} {d : α ᵒᵖ}
+        {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : Submodule b} {d : α ᵒᵖ}
+        {c : PresheafOfModules.Submodule b} {d : α ᵒᵖ} where
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+        {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+        {d : α ᵒᵖ} where
+        {M : PresheafOfModules {ℓ, κ, μ, ν} R} (N : Submodule M) {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+        {M : PresheafOfModules {ℓ, κ, μ, ν} R} {N₁ N₂ : Submodule M} (hle : N₁ ≤ N₂)
+        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} where
+        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} (N : Submodule M) where
+        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} where
+        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} where
+        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} where
+        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} where
+        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} where
+        {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {M : PresheafOfModules {ℓ, κ, μ, ν} R} {N₁ N₂ : Submodule M}
+        {x : ↥ᴹ (M.obj X)} (hx : x ∈ N.obj X)
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+        {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+        }
+        };
+        };
+        };
+        };
+        → DFunLike
+        → to_presheaf_of_modules N₁ ⟶⟨ PresheafOfModulesᶜ R ⟩ to_presheaf_of_modules N₂
+        → ↥ᴹ ((to_presheaf_of_modules a₃).obj a₅)
+        → ↥ᴹ ((to_presheaf_of_modules a₃).obj a₅) →+ ↥ᴹ ((to_presheaf_of_modules a₄).obj a₅)
+        → ↥ᴹ ((to_presheaf_of_modules c).obj d) →+ ↥ᴹ (b.obj d)
+        → ↥ᴹ ((to_presheaf_of_modules c).obj d) →ₗ⟨ ↥₁ (a.obj d) ⟩ ↥ᴹ (b.obj d)
+        → ↥ᴹ (ModuleCat.of (↥₁ (a₁.obj a₄)) (↥ (a₃.obj a₄)))
+        → ↥₁ (
+        → ◌→+◌
+        → ⟦ PresheafOfModules-map M f ⟧ x
+        ↥₁ (
+        ∀₃ᵖ λ (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y).
+      (x : AddCommGroup (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules c).obj d)))
+      (x : AddZero (
+      (x : AddZero (↥₁ ((PresheafOfModules.presheaf b).obj c)))
+      (x : Membership
+      (x : Membership (↥ᴹ (a₂.obj a₄)) (Submodule (↥₁ (a₁.obj a₄)) (↥ᴹ (a₂.obj a₄))))
+      (x : SubNegMonoid (↥ᴹ ((PresheafOfModules.Submodule.to_presheaf_of_modules c).obj d)))
+      -- The inclusion of a submodule into the ambient presheaf of modules.
+      -- The subfunctor of the underlying type-valued presheaf of `M` induced by a submodule `N`.
+      abbrev pub via_hom_submodule_iota :
+      abbrev pub via_hom_submodule_of_le :
+      add_assoc' = unfold ModuleCat-carrier in x.to_add_monoid.add_assoc';
+      add_zero' = unfold ModuleCat-carrier in x.to_add_monoid.add_zero';
       bot-obj X = refl
-
-      pub inf-obj : (F G : Submodule M) (X : C ᵒᵖ) → (Lattice-inf F G).obj X ≡ F.obj X ⊓ G.obj X
+      cast_submodule_hom x = x
+      cast_submodule_iota x = x
+      cod_restrict, dom_restrict, restrict
+      coded = hlevel (codes, ModuleCat.carrier-coded, Root.Submodule.coded, Opposite.coded)
+      coe' = λ a a''. ⇓ (x.coe' (cast_submodule_presheaf_hom a) (⇑ (⇑ a'')));
+      coe_injective' = unfold AddCommGrpCat-carrier ModuleCat-carrier in x.coe_injective';
+      complete_lattice = record {
+      complete_lattice-IsGlb-s_inf x =
+      complete_lattice-IsLub-s_sup x =
+      complete_lattice-map F G _ Y f =
+      complete_lattice-map' F G =
+      complete_lattice-map-bot _ _ _ = bot-le
+      complete_lattice-map-s_inf s X Y f =
+      complete_lattice-map-s_sup s _ Y f = i_sup₂-le λ N hN.
+      complete_lattice-map-top = in_all₃ λ _ _ _. le-top
+      ext {N₁} {N₂} h =
+      ext_iff = (λ e X. ap (λ N. N.obj X) e, ext)
+      Hom, carrier-coded, hom_ext, module_category, of
+      hom_mk, hom_mk-cast, restrictₛₗ
+      hom_of_le-app-hom_apply_coe hle X a =
+      hom_of_le-map-smul _ _ _ = in_refl
+      hom_of_le-naturality _ _ _ =
+      hom_of_le-ι hle = refl
+      hom_of_le-ι_assoc hle h = sym (Category.assoc _ _ _) ∙ Reassoc.eq-whisker' (hom_of_le-ι hle) h
       inf-obj F G X = refl
-
+      instance abbrev pub complete_lattice : CompleteLattice (Submodule M)
+      instance abbrev pub partial_order : PartialOrder (Submodule M)
+      instance pub coded : Coded (Submodule M)
+      instance pub mono_hom : (N₁ N₂ : Submodule M) (hle : N₁ ≤ N₂) → Mono (hom_of_le hle)
+      instance pub mono_ι : (N : Submodule M) → Mono (ι N)
+      le_iff = (λ h X. h ⬝ X, λ h. in_all h)
+      map s {X} {Y} f = s.map' ⬝ X ⬝ Y ⬝ f
+      map-comp, map-id, module_carrier_obj, presheaf
+      mem-to_subfunctor-obj N r = Iff.rfl
+      mod _ {ν} {M : PresheafOfModules {ℓ, κ, μ, ν} R} (N : Submodule M) where
+      mod _ {ν} {M : PresheafOfModules {ℓ, κ, μ, ν} R} (N : Submodule M) where
+      Mono-of_Injective
+      mono_hom N₁ N₂ hle = Mono-of_Injective λ x.
+      mono_ι N =
+      neg_add_cancel' = unfold ModuleCat-carrier in x.to_add_group.neg_add_cancel';
+      nsmul_succ' = unfold ModuleCat-carrier in x.to_add_monoid.nsmul_succ';
+      nsmul_zero' = unfold ModuleCat-carrier in x.to_add_monoid.nsmul_zero';
+      partial_order = PartialOrder.lift (λ a. a.obj) (Injective.fold λ _ _ h. ext (congr_fun h))
+      pub bot-obj : (X : C ᵒᵖ)
+      pub complete_lattice-IsGlb-s_inf : (s : Set (Submodule M))
+      pub complete_lattice-IsLub-s_sup : (s : Set (Submodule M))
+      pub complete_lattice-map : (F G : Submodule M) (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      pub complete_lattice-map' : (F G : Submodule M)
+      pub complete_lattice-map-bot : (X Y : C ᵒᵖ) (x : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      pub complete_lattice-map-s_inf : (s : Set (Submodule M)) (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      pub complete_lattice-map-s_sup : (s : Set (Submodule M)) (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      pub complete_lattice-map-top : El (
+      pub ext : {N₁ N₂ : Submodule M} (h : (X : C ᵒᵖ) → N₁.obj X ≡ N₂.obj X) → N₁ ≡ N₂
+      pub ext_iff : {N₁ N₂ : Submodule M} → N₁ ≡ N₂ ↔ ((X : C ᵒᵖ) → N₁.obj X ≡ N₂.obj X)
+      pub hom_of_le-app-hom_apply_coe :
+      pub hom_of_le-map-smul : (X : C ᵒᵖ)
+      pub hom_of_le-naturality : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      pub hom_of_le-ι : {N₁ N₂ : Submodule M} (hle : N₁ ≤ N₂) → hom_of_le hle ≫ ι N₂ ≡ ι N₁
+      pub hom_of_le-ι_assoc :
+      pub inf-obj : (F G : Submodule M) (X : C ᵒᵖ) → (Lattice-inf F G).obj X ≡ F.obj X ⊓ G.obj X
+      pub le_iff : {N₁ N₂ : Submodule M} → N₁ ≤ N₂ ↔ ((X : C ᵒᵖ) → N₁.obj X ≤ N₂.obj X)
+      pub map : (s : Submodule M) {X Y : C ᵒᵖ} (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      pub mem-to_subfunctor-obj : (N : Submodule M) {X : C ᵒᵖ} (r : ↥ᴹ (M.obj X))
+      pub s_inf-obj :
       pub s_sup-obj :
-          (s : Set (Submodule M)) (X : C ᵒᵖ) → (s_sup s).obj X ≡ ⨆∈ s λ (N : Submodule M). N.obj X
+      pub sup-obj :
+      pub to_presheaf_of_modules-map-comp-ring_hom {ν} :
+      pub to_subfunctor-map : (N : Submodule M)
+      pub top-obj : (X : C ᵒᵖ)
+      pub ι-app-hom_apply :
+      pub ι-map-smul : (X : C ᵒᵖ)
+      pub ι-naturality : (X Y : C ᵒᵖ) (f : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+      restrict_scalars, restrict_scalars_id', restrict_scalars_id'-inv-app,
+      restrict_scalars_comp', restrict_scalars_comp'_app, restrict_scalars_id'_app,
+      restrict_scalars_id'_app-cast, restrict_scalars_id'_app-cast_iso,
+      restrict_scalars_id'_app-cast_linear_equiv, semilinear_map_add_equiv,
+      restrict_scalars_id'_app-inv_apply
+      s_inf-obj s X = refl
       s_sup-obj s X = refl
-
-  from Submodule use complete_lattice as Submodule-complete_lattice
-
-pub from PresheafOfModules.Submodule use
+      semilinear_map_add_equiv-cast
+      sup-obj F G X = refl
+      to_add = record { add = λ a a''. ⇓ (⇑ a +⟬ x.to_add_monoid.to_add ⟭ ⇑ a'') };
+      to_nsmul = record { nsmul = λ a a''. ⇓ (x.to_add_monoid.to_nsmul.nsmul a (⇑ a'')) };
+      to_presheaf_of_modules-map-comp-ring_hom X Y Z f g =
+      to_sub_neg_monoid = SubNegMonoid.via_subtype {c = c} x.to_add_group.to_sub_neg_monoid;
+      to_subfunctor N = record { obj = λ X. set_of λ x. ⇓ x ∈ᵖ N.obj X; map' = to_subfunctor-map N }
+      to_subfunctor-map N = in_all₃ λ x _ f.
+      to_zero = record { zero = ⇓ (𝟘 ⦃i = x.to_add_monoid.to_zero⦄) };
+      top-obj X = refl
+      unfoldable abbrev pub cast_submodule_hom :
+      unfoldable abbrev pub cast_submodule_iota :
+      unfoldable abbrev pub ι-app-hom_apply-cast_add_zero_class : (x : ↥ (c.obj d) →+ ↥ᴹ (b.obj d))
+      unfoldable abbrev pub ι-app-hom_apply-cast_to_presheaf_hom :
+      unfoldable pub to_subfunctor :
+      unfoldable pub ι : to_presheaf_of_modules N ⟶⟨ PresheafOfModulesᶜ R ⟩ M
+      unfolding AddCommGrpCat-carrier to_subfunctor Set Set.Unwrapᵖ ◌∈ᵖ◌
+      unfolding AddMonoidHom.mk' ◌≤ᵖ◌
+      unfolding CategoryStruct-comp
+      unfolding IsGlbᵖ IsGreatestᵖ Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+      unfolding IsLeastᵖ IsLubᵖ Set lower_bounds upper_bounds ◌∈ᵖ◌ ◌≤ᵖ◌
+      unfolding LinearMap.to_add_monoid_hom hom_of_le hom_mk
+      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.inclusion
+      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.inclusion
+      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.inclusion
+      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.inclusion
+      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype
+      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddCommGrpCat-carrier
+      unfolding mathlib.Algebra.Module.Submodule.LinearMap.Submodule.subtype AddMonoidHom.mk'
+      unfolding ModuleCat-carrier
+      unfolding ModuleCat-carrier
+      unfolding ModuleCat-carrier
+      unfolding ModuleCat-carrier
+      unfolding Set Set.inter SetLike.coe ◌∈ᵖ◌
+      unfolding Set Set.univ SetLike.coe ◌∈ᵖ◌
+      unfolding ι hom_mk
+      unfolding ◌≤ᵖ◌
+      via_hom_submodule_iota x = record { hom' = cast_submodule_iota x.hom' }
+      via_hom_submodule_of_le x = record { hom' = cast_submodule_hom x.hom' }
+      zero_add' = unfold ModuleCat-carrier in x.to_add_monoid.zero_add';
+      {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} {b : PresheafOfModules {ℓ, κ, μ, ν} a}
+      {a₂ : PresheafOfModules {ℓ, κ, μ, ν} a₁} {a₃ a₄ : α ᵒᵖ} {a₅ : a₃ ⟶⟨ catα ᵒᵖᶜ ⟩ a₄}
+      {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : PresheafOfModules.Submodule b} {d : α ᵒᵖ}
+      {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : PresheafOfModules.Submodule b} {d : α ᵒᵖ}
+      {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : PresheafOfModules.Submodule b} {d : α ᵒᵖ}
+      {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : α ᵒᵖ}
+      {b : PresheafOfModules {ℓ, κ, μ, ν} a} {c : α ᵒᵖ}
+      {c : PresheafOfModules.Submodule b} {d : α ᵒᵖ} where
+      {R : 𝒞 ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝} (M : PresheafOfModules {ℓ, κ, μ, ν} R) : Type (ℓ ⊔ ν) where
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄ {a₁ : catα ᵒᵖᶜ ⥤ ⌜ RingCat {μ} ⌝}
+      }
+      ι =
+      ι-app-hom_apply N X a = unfold AddCommGrpCat-carrier DFunLike.coe ModuleCat-carrier in refl
+      ι-app-hom_apply-cast_add_zero_class x = x
+      ι-app-hom_apply-cast_to_presheaf_hom x = x
+      ι-map-smul _ _ _ = in_refl
+      ι-naturality _ _ _ = unfold AddCommGrpCat-carrier CategoryStruct-comp DFunLike.coe in in_refl
+      → AddCommGroup (↥ (c.obj d))
+      → AddZero (↥ (c.obj d))
+      → AddZero (↥ᴹ (b.obj c))
+      → Membership
+      → Membership
+      → SubNegMonoid (↥ (c.obj d))
+    -- If `N₁` and `N₂` are submodule with `N₁ ≤ N₂`, this is the associated inclusion
+    -- of presheaves of modules.
+    -- the family is stable under restriction
+    -- the submodule of `M.obj X`
+    abbrev pub via_submodule_presheaf :
+    add_comm' = unfold ModuleCat-carrier in x.add_comm';
+    AddCommGroup, AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group
+    AddCommGrpCat-carrier, AddCommGrpCat-carrier-coded, AddCommGrpCat-carrier-type,
+    AddCommGrpCat-carrier-unwrap-cast, AddCommGrpCat-carrier-wrap-cast, AddCommGrpCat-category,
+    AddCommGrpCat-coded, AddCommGrpCat-concrete_category, AddCommGrpCat-concrete_category-coe,
+    AddCommGrpCat-str
+    AddCommMonoid-to_add_monoid, AddMonoid-to_zero, AddZero, AddZero-to_zero, MulOne-to_one,
+    basics, complete_lattices, linear_maps, modules, monoid_homs, rings, sets, submodules
+    BoundedOrder-to_order_bot, BoundedOrder-to_order_top, CompleteLattice,
+    cast_submodule_presheaf_hom x = x
+    Category, CategoryStruct-comp, CategoryStruct-id, Mono, 𝟙ᶜ, hom⟨◌⟩, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖˢ, ◌ᵒᵖᶜ, ◌≫◌,
+    Coded, El, Membership, ap, codes, congr_fun, enc, fun_ext, in_all, in_all₃, in_and, in_eq,
     complete_lattice as PresheafOfModules-Submodule-complete_lattice
-
--- ── rulesets
-pub ruleset simps = (PresheafOfModules.Submodule.mem-to_subfunctor-obj,
-    PresheafOfModules.Submodule.hom_of_le-ι, PresheafOfModules.Submodule.hom_of_le-ι_assoc,
+    CompleteLattice-to_inf_set, CompleteLattice-to_lattice, CompleteLattice-to_sup_set,
+    CompleteSemilatticeInf-to_partial_order, DFunLike, FunLike, IsGlb, IsGlbᵖ, IsGreatestᵖ,
+    fun_like as AddMonoidHom-fun_like, fun_like-coe as AddMonoidHom-fun_like-coe
+    hom_of_le {N₁} {N₂} hle =
+    hom_of_le-app-hom_apply_coe-cast x = x
+    hom_of_le-cast x = x
+    i_sup₂-le, inf-le_left, inf-le_right, le-i_inf₂, le-i_inf₂_iff, le-i_sup₂_of_le, le-inf,
+    in_refl, refl, subst, sym, ⇑, ⇓, ∀₃ᵖ, 𝟘, -◌, ↥₁◌, ↥◌, ◌+⟬◌⟭◌, ◌-⟬◌⟭◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌,
+    IsLeastᵖ, IsLub, IsLubᵖ, Lattice-inf, OrderBot-to_bot, OrderTop-to_top, PartialOrder,
+    le-sup_left, le-sup_right, le-top, le_rfl, le_trans, lower_bounds, s_inf, s_sup, set_of, sup-le,
+    map-mem N f {x} hx = map N f ⬝ x ⬝ hx
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
+    mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
+    mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
+    mod _ {ℓ κ μ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+    ModuleCat, ModuleCat-carrier, ModuleCat-carrier-coded, ModuleCat-carrier-unwrap-cast,
+    ModuleCat-carrier-wrap-cast, ModuleCat-coded, ModuleCat-concrete_category,
+    ModuleCat-concrete_category-coe, ModuleCat-has_add_hom, ModuleCat-is_add_comm_group,
+    ModuleCat-is_module, ModuleCat-module_category, ↥ᴹ◌
+    mono_ι as PresheafOfModules-Submodule-mono_ι,
+    NonAssocSemiring-to_mul_zero_one_class, NonAssocSemiring-to_non_unital_non_assoc_semiring
+    NSMul-to_smul
+    partial_order as PresheafOfModules-Submodule-partial_order
+    Pi-has_bot, Pi-has_top, Pi-partial_order, SemilatticeInf-to_min,
+    PresheafOfModules, PresheafOfModules-category, PresheafOfModules-coded, PresheafOfModules-map,
     PresheafOfModules.Submodule.hom_of_le-app-hom_apply_coe,
+    PresheafOfModules.Submodule.hom_of_le-ι, PresheafOfModules.Submodule.hom_of_le-ι_assoc,
     PresheafOfModules.Submodule.to_presheaf_of_modules-map_apply,
     PresheafOfModules.Submodule.ι-app-hom_apply)
+    PresheafOfModulesᶜ
+    pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat.Hom use hom
+    pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use coded
+    pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use subtype, inclusion
+    pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, comap_mono, comap-i_inf
+    pub map' : El (
+    pub map-mem {ℓ κ μ ν} :
+    pub obj : (X : C ᵒᵖ) → Root.Submodule (↥₁ (R.obj X)) (↥ᴹ (M.obj X))
+    RingCat, RingCat-carrier-coded, RingCat-carrier-type, RingCat-category, RingCat-coded,
+    RingCat-ring, RingCat-ring_obj_forget_ring_hom_carrier
+    SemilatticeInf-to_partial_order, SemilatticeSup-sup, Set, bot-le, i_inf₂-le, i_inf₂-le_of_le,
+    sub_eq_add_neg' = unfold ModuleCat-carrier in x.sub_eq_add_neg';
+    SubNegMonoid, SubNegMonoid-to_add_monoid, SubNegMonoid-to_neg, ZSMul-to_smul
+    to_add = record { add = λ a a''. ⇓ (⇑ a +⟬ x.to_add ⟭ ⇑ a'') };
+    to_add = record { add = λ a a''. ⇓ (⇓ (⇑ (⇑ a) +⟬ x.to_add ⟭ ⇑ (⇑ a''))) };
+    to_add_group = record {
+    to_add_monoid = record {
+    to_neg = record { neg = λ a. ⇓ (-◌ ⦃i = x.to_neg⦄ (⇑ a)) };
+    to_presheaf_of_modules-cast_semilinear_map x = x
+    to_sub = record { sub = λ a a''. ⇓ (⇑ a -⟬ x.to_sub ⟭ ⇑ a'') };
+    to_zero = record { zero = ⇓ (⇓ (𝟘 ⦃i = x.to_zero⦄)) };
+    to_zero = record { zero = ⇓ (𝟘 ⦃i = x.to_zero⦄) };
+    to_zsmul = record { zsmul = λ a a''. ⇓ (x.to_zsmul.zsmul a (⇑ a'')) };
+    unfoldable abbrev pub cast_submodule_presheaf_hom :
+    unfoldable abbrev pub hom_of_le-app-hom_apply_coe-cast {ℓ κ μ ν} :
+    unfoldable abbrev pub hom_of_le-cast {ℓ κ μ ν} :
+    unfoldable abbrev pub to_presheaf_of_modules-cast_semilinear_map {ℓ κ μ ν} :
+    unfoldable abbrev pub ι-app-hom_apply-cast {ℓ κ μ ν} :
+    unfoldable abbrev pub ι-app-hom_apply-cast_add_monoid_hom {ℓ κ μ ν} :
+    unfoldable abbrev pub ι-cast {ℓ κ μ ν} :
+    unfoldable pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat.RestrictScalars use
+    unfoldable pub hom_of_le {ℓ κ μ ν} :
+    unfolding AddCommGrpCat-carrier ModuleCat-carrier
+    unfolding AddCommGrpCat-carrier ModuleCat-carrier
+    unfolding DFunLike.coe restrictₛₗ Set Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+    unfolding ModuleCat-carrier
+    unfolding ModuleCat-carrier
+    unfolding ModuleCat-carrier
+    unfolding ModuleCat-carrier
+    unfolding ModuleCat-carrier
+    unfolding ◌≤ᵖ◌
+    upper_bounds, ⊤, ⊥ₒ, ⨅∈, ⨆∈, ◌ᵒᵖ, ◌⁻¹'◌, ◌⊆ᵖ◌, ⟦◌⟧⟨◌⟩
+    via_submodule_presheaf x = record {
+    zsmul_neg'' = unfold ModuleCat-carrier in x.zsmul_neg'';
+    zsmul_succ'' = unfold ModuleCat-carrier in x.zsmul_succ'';
+    zsmul_zero'' = unfold ModuleCat-carrier in x.zsmul_zero'';
+    }
+    };
+    };
+    ι-app-hom_apply-cast x = x
+    ι-app-hom_apply-cast_add_monoid_hom x = x
+    ι-cast x = x
+    ◌∈⟬◌⟭◌, ◌∙◌, ◌≐◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⊓◌, ◌⊔◌, ◌⬝◌, ⟦◌⟧
+    ◌⋙◌, ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⥤◌
+  -- A family of submodules `N X` of `M.obj X`, for a presheaf of modules `M`, stable
+  -- under the restriction maps of `M`. This defines a subobject of `M` in `PresheafOfModules R`.
+  abbrev pub via_module_cat {ℓ κ μ ν} :
+  abbrev pub via_ring_cat {ℓ κ μ ν} :
+  abbrev pub via_ring_cat {ℓ κ μ ν} :
+  abbrev pub via_subtype {ℓ κ μ ν} :
+  abbrev pub via_subtype {ℓ κ μ ν} :
+  abbrev pub via_subtype_presheaf_obj {ℓ κ μ ν} :
+  from Submodule use coded as Submodule-coded
+  from Submodule use complete_lattice as Submodule-complete_lattice
+  from Submodule use mono_hom as Submodule-mono_hom
+  from Submodule use mono_ι as Submodule-mono_ι, partial_order as Submodule-partial_order
+  mod _ {ℓ κ μ ν} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃catα : Category {ℓ, κ} α⦄
+  pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use
+  pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.EpiMono.PresheafOfModules use
+  pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules use
+  pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use fun_like
+  pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use ext
+  pub from mathlib.Algebra.Module.Submodule.Defs use Submodule
+  pub from mathlib.Algebra.Module.Submodule.Defs.Submodule use coded
+  pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use inclusion-Injective
+  pub from mathlib.Algebra.Module.Submodule.Map.Submodule use comap, comap-i_inf, comap_mono
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Data.Subtype.Subtype use val-Injective
+  pub mod Hom where
+  pub mod Hom where
+  pub mod Hom where
+  pub mod RestrictScalars where
+  pub mod Submodule where
+  pub mod Submodule where
+  pub mod Submodule where
+  pub mod Submodule where
+  pub mod Submodule where
+  pub mod Submodule where
+  pub mod Submodule where
+  pub record Submodule {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄
+  unfoldable pub from mathlib.Algebra.Category.Grp.Basic.AddMonoidHom use cast_of_add_comm_grp
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.LinearMap use cast_to_module_cat_of
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Basic.ModuleCat use carrier-unwrap
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.ChangeOfRings.ModuleCat use
+  unfoldable pub from mathlib.Algebra.Category.ModuleCat.Presheaf.PresheafOfModules use
+  unfoldable pub from mathlib.Algebra.Group.Equiv.Defs.AddEquiv use refl
+  unfoldable pub from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use mk'
+  unfoldable pub from mathlib.Algebra.Module.Equiv.Basic.AddEquiv use to_linear_equiv
+  unfoldable pub from mathlib.Algebra.Module.LinearMap.Defs.LinearMap use to_add_monoid_hom
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.LinearMap use
+  unfoldable pub from mathlib.Algebra.Module.Submodule.LinearMap.Submodule use inclusion, subtype
+  unfoldable pub from mathlib.Basic.FunLike.Basic.DFunLike use «coe»
+  via_module_cat x = record { mem = λ a a'. x.mem a (⇓ a') }
+  via_ring_cat x = record {
+  via_ring_cat x = record { mem = λ a a''. x.mem a (⇑ a'') }
+  via_subtype x = record {
+  via_subtype x = record {
+  via_subtype_presheaf_obj {c} x = record {
+  }
+  }
+  }
+  }
+--
+--
+--
+--
+--
+--   presheaf of modules.
+--   under restriction.
+-- # Submodules of presheaves of modules
+-- ## Main definitions
+-- - `PresheafOfModules.Submodule M`: a family of submodules of `M`, stable
+-- - `PresheafOfModules.Submodule.to_presheaf_of_modules`: the associated
+-- `PresheafOfModules R`.
+-- Authors: Christian Merten
+-- Copyright (c) 2026 Christian Merten. All rights reserved.
+-- Given a presheaf of modules `M` over a presheaf of rings `R` and a family of
+-- Modified by Anthropic, 2026-12-13
+-- operations computed pointwise.
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- submodules `N X` of `M.obj X` that is stable under the restriction maps of `M`,
+-- The families of submodules of `M` form a `CompleteLattice`, with all the lattice
+-- we construct the corresponding subobject of `M` in the category
+-- ── rulesets
+from mathlib.Algebra.Arithmetic.Int use has_nat_cast as Int-has_nat_cast
+from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
+from mathlib.Algebra.Category.Grp.Basic use
+from mathlib.Algebra.Category.ModuleCat.Basic use
+from mathlib.Algebra.Category.ModuleCat.Presheaf use
+from mathlib.Algebra.Category.Ring.Basic use
+from mathlib.Algebra.Group.Defs use
+from mathlib.Algebra.Group.DivInvMonoid use
+from mathlib.Algebra.Group.Hom.Defs use ◌→+◌
+from mathlib.Algebra.Group.Hom.Defs.AddMonoidHom use
+from mathlib.Algebra.Group.Monoid use
+from mathlib.Algebra.GroupWithZero.Action.Defs use SMulZeroClass-to_smul
+from mathlib.Algebra.Module.LinearMap.Defs use ◌→ₗ⟨◌⟩◌, ◌→ₛₗ⟨◌⟩◌
+from mathlib.Algebra.Module.Submodule.Defs use Submodule, Submodule-add_comm_group
+from mathlib.Algebra.Ring.Defs use
+from mathlib.CategoryTheory.Subfunctor.Basic use Subfunctor
+from mathlib.Instances.Parts.Category use categories, type_categories
+from mathlib.Instances.Parts.Ring use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
+mod AddEquiv where
+mod AddMonoidHom where
+mod LinearMap where
+mod Root where
+mod Submodule where
+mod Subtype where
+pub from PresheafOfModules.Submodule use
+pub from PresheafOfModules.Submodule use
+pub from PresheafOfModules.Submodule use coded as PresheafOfModules-Submodule-coded
+pub from PresheafOfModules.Submodule use mono_hom as PresheafOfModules-Submodule-mono_hom
+pub mod AddCommGroup where
+pub mod AddZero where
+pub mod DFunLike where
+pub mod DFunLike where
+pub mod Membership where
+pub mod Membership where
+pub mod ModuleCat where
+pub mod ModuleCat where
+pub mod ModuleCat where
+pub mod PresheafOfModules where
+pub mod PresheafOfModules where
+pub mod PresheafOfModules where
+pub mod PresheafOfModules where
+pub mod PresheafOfModules where
+pub mod PresheafOfModules where
+pub mod PresheafOfModules where
+pub mod SubNegMonoid where
+pub ruleset simps = (PresheafOfModules.Submodule.mem-to_subfunctor-obj,
+use mathlib.Algebra.Category.Grp.Basic.AddCommGrpCat
+use mathlib.Algebra.Category.ModuleCat.Basic.LinearEquiv
+use mathlib.Algebra.Category.Ring.Basic.RingCat
+use mathlib.Algebra.Group.Monoid.AddMonoid
+use mathlib.Algebra.Group.Monoid.AddZeroClass
+use mathlib.Algebra.Ring.Hom.Defs.RingHom
+use mathlib.Basic.Opposite.Opposite
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Functor.Basic.Functor
+use mathlib.Core.Data.Function.Injective
+use mathlib.Data.Set.Defs.Set
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Order.Basic.PartialOrder
+use mathlib.Order.Defs.Prop.Pi
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
+use std.Logic.Iff

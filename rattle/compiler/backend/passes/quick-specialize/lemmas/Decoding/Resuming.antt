@@ -1,8 +1,83 @@
+
+
+
+
+
+
+
+
+
+              (after_prologue program.declarations new [] values result))
+            (after_prologue program.declarations f arguments values result))
+            (after_prologue program.declarations new [] values result)
+            (Replaces (setting_of program leeway) values
+            (replaces values result);
+            (same_call f has.body has.runs values program.declarations arguments result)
+            (setting_of program leeway)
+            has.is_defined
+            values
+            ∙ ap (λ (f : Function). some (record f { body = has.body })) (sym runs.header);
+          or_fault (returned_value context f.result flow)
+          subst
+        (aborting type_overflow)
+        (or_fault (check_result context f result) >>= λ _. same_run context i)
+        body = has.body;
+        is_defined =
+        runs = λ locals. alike_trans (runs.bodies locals) (has.runs locals);
+        → Replaces
+        ≡ after_prologue declarations (record f { body = body }) arguments values result
+      >>= λ (locals : Locals). (runs locals).at context (local_types f) i >>= λ flow.
+      cond (goes_on context f values result)
+      is_old = has.is_defined;
+      it.is_template id (record {
+      new_starts = new_starts;
+      new_terms = new_terms;
+      old = record f { body = has.body };
+      old_starts = starts_with_any has.body starts;
+      old_terms = terms;
+      or_fault (context_of declarations f arguments) >>= λ (context : Context).
+      or_fault (only_if (have_types context values f.parameters) (get_elem? values))
+      refines = λ values result.
+      replaces =
+      }));
+      → after_prologue declarations f arguments values result
+      → run_function context f values ≡ run_function context (record f { body = body }) values
+    (body : Body)
+    (values : List Value) where
+    aborting, check_result, context_of, goes_on, or_fault, returned_value, run_function
+    record {
+    {declarations : Declarations} {f : Function} {arguments : List Concrete} {terms : Environment}
+    {f g : Function} {b : Builder} {before sites : List (ℕ × ℕ)} {program : Program} {code : Code}
+    {program : Program} {id : ℕ} {f new : Function} {arguments : List Concrete}
+    {terms new_terms : Environment} (leeway : Leeway)
+    }
+    → ((values : List Value) (result : Concrete)
+    → HasAlike program id f
+    → HasAlike program id f
+    → Improves program leeway (record { id = id; generic_args = arguments }) new
+    → IsDecodedFrom f b before sites program code
+    → IsDecodedFrom g b before sites program code
+    → program.functions id ≡ some f
+    → RunsAs f g
+    → Starts declarations (record f { body = body }) arguments terms
+    → Starts declarations f arguments terms
+    → Starts program.declarations f arguments terms
+    → Starts program.declarations new [] new_terms
+  body = f.body;
+  is_defined = is_defined;
+  is_template = λ id has. rw (← same_header runs) (
+  lists_sites = rw (← same_header runs) it.lists_sites;
+  lists_terms = it.lists_terms;
+  runs = λ locals. alike_refl locals f.body;
+  same_call : (declarations : Declarations) (arguments : List Concrete) (result : Concrete)
+  same_call declarations arguments result i =
+  same_run : (context : Context)
+  same_run context i =
+-- A function may be decoded in place of another that it runs as.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- A function may be decoded in place of another that it runs as.
-
+decoded_alike runs it = record {
+from native.List use get_elem?
 from Prim.Native.Nat use ℕ
 from Rattle.resume.specs.Lemmas.Running use alike_refl, alike_trans
 from Rattle.resume.specs.Running use RunAlike, RunsAs
@@ -11,7 +86,6 @@ from Rattle.specializer.specs.Types.Builder use Builder
 from Rattle.specializer.types use code-Code as Code
 from RattleDenotation.Context use Context, have_types
 from RattleDenotation.Denotation use
-    aborting, check_result, context_of, goes_on, or_fault, returned_value, run_function
 from RattleDenotation.Expressions use Locals
 from RattleDenotation.Program use Program
 from RattleLanguage.Options use only_if
@@ -25,93 +99,19 @@ from RattleMirOptimizer.Proofs.Hiding.Calls use Replaces
 from RattleMirOptimizer.Proofs.Optimized.Derived use Improves
 from RattleMirOptimizer.Proofs.Refinement.Relation use Leeway
 from RattleTrees.Tree use ◌>>=◌
-from native.List use get_elem?
 from std.Bool use cond
 from std.List use List, []
 from std.Option use some
 from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
-
-pub has_itself : (program : Program) (id : ℕ) {f : Function}
-    → program.functions id ≡ some f
-    → HasAlike program id f
 has_itself _ _ {f} is_defined = record {
-  body = f.body;
-  is_defined = is_defined;
-  runs = λ locals. alike_refl locals f.body;
-}
-
-pub starts_with_any :
-    {declarations : Declarations} {f : Function} {arguments : List Concrete} {terms : Environment}
-    (body : Body)
-    → Starts declarations f arguments terms
-    → Starts declarations (record f { body = body }) arguments terms
-starts_with_any _ it = record { has_terms = it.has_terms; has_layouts = it.has_layouts }
-
-mod _ (f : Function) (body : Body) (runs : (locals : Locals) → RunAlike locals f.body body)
-    (values : List Value) where
-  same_run : (context : Context)
-      → run_function context f values ≡ run_function context (record f { body = body }) values
-  same_run context i =
-      or_fault (only_if (have_types context values f.parameters) (get_elem? values))
-      >>= λ (locals : Locals). (runs locals).at context (local_types f) i >>= λ flow.
-          or_fault (returned_value context f.result flow)
-
-  same_call : (declarations : Declarations) (arguments : List Concrete) (result : Concrete)
-      → after_prologue declarations f arguments values result
-        ≡ after_prologue declarations (record f { body = body }) arguments values result
-  same_call declarations arguments result i =
-      or_fault (context_of declarations f arguments) >>= λ (context : Context).
-      cond (goes_on context f values result)
-        (or_fault (check_result context f result) >>= λ _. same_run context i)
-        (aborting type_overflow)
-
-pub improves_alike :
-    {program : Program} {id : ℕ} {f new : Function} {arguments : List Concrete}
-    {terms new_terms : Environment} (leeway : Leeway)
-    → HasAlike program id f
-    → Starts program.declarations f arguments terms
-    → Starts program.declarations new [] new_terms
-    → ((values : List Value) (result : Concrete)
-        → Replaces
-            (setting_of program leeway)
-            values
-            (after_prologue program.declarations new [] values result)
-            (after_prologue program.declarations f arguments values result))
-    → Improves program leeway (record { id = id; generic_args = arguments }) new
 improves_alike {program} {f} {new} {arguments} {terms} {new_terms} leeway has starts new_starts
-      replaces =
-    record {
-      old = record f { body = has.body };
-      old_terms = terms;
-      new_terms = new_terms;
-      is_old = has.is_defined;
-      old_starts = starts_with_any has.body starts;
-      new_starts = new_starts;
-      refines = λ values result.
-          subst
-            (Replaces (setting_of program leeway) values
-              (after_prologue program.declarations new [] values result))
-            (same_call f has.body has.runs values program.declarations arguments result)
-            (replaces values result);
-    }
-
-pub same_header : {f g : Function} → RunsAs f g → f.generics ≡ g.generics
-same_header it = ap (λ (function : Function). function.generics) it.header
-
+mod _ (f : Function) (body : Body) (runs : (locals : Locals) → RunAlike locals f.body body)
 pub decoded_alike :
-    {f g : Function} {b : Builder} {before sites : List (ℕ × ℕ)} {program : Program} {code : Code}
-    → RunsAs f g
-    → IsDecodedFrom f b before sites program code
-    → IsDecodedFrom g b before sites program code
-decoded_alike runs it = record {
-  lists_terms = it.lists_terms;
-  lists_sites = rw (← same_header runs) it.lists_sites;
-  is_template = λ id has. rw (← same_header runs) (
-      it.is_template id (record {
-        body = has.body;
-        is_defined =
-            has.is_defined
-            ∙ ap (λ (f : Function). some (record f { body = has.body })) (sym runs.header);
-        runs = λ locals. alike_trans (runs.bodies locals) (has.runs locals);
-      }));
+pub has_itself : (program : Program) (id : ℕ) {f : Function}
+pub improves_alike :
+pub same_header : {f g : Function} → RunsAs f g → f.generics ≡ g.generics
+pub starts_with_any :
+same_header it = ap (λ (function : Function). function.generics) it.header
+starts_with_any _ it = record { has_terms = it.has_terms; has_layouts = it.has_layouts }
+}
 }

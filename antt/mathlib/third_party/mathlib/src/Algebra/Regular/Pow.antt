@@ -1,50 +1,50 @@
--- Copyright (c) 2021 Damiano Testa. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Damiano Testa
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+        (IsRegular.left IsRegular.one) h
+        (IsRegular.right IsRegular.one) h
+      Finset.prod_induction f (λ c. El (IsLeftRegularᵖ c)) (λ a b. mul)
+      Finset.prod_induction f (λ c. El (IsRightRegularᵖ c)) (λ a b. mul)
+      mk (IsLeftRegular.prod λ a ha. left (h a ha)) (IsRightRegular.prod λ a ha. right (h a ha))
+      {f : ι → R} (h : (i : ι) → i ∈ s → IsLeftRegular (f i))
+      {f : ι → R} (h : (i : ι) → i ∈ s → IsRegular (f i))
+      {f : ι → R} (h : (i : ι) → i ∈ s → IsRightRegular (f i))
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {s : Finset ι}
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {s : Finset ι}
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {s : Finset ι}
+      → IsLeftRegular (∏∈ s f)
+      → IsRegular (∏∈ s f)
+      → IsRightRegular (∏∈ s f)
+    CommMonoid, CommMonoid-to_monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul,
+    IsLeftRegular, IsLeftRegularᵖ, IsRegular, IsRightRegular, IsRightRegularᵖ
+    MulOneClass-to_mul_one
+  prod h =
+  prod {f} h =
+  prod {f} h =
+  pub from mathlib.Algebra.Regular.Basic.IsLeftRegular use mul
+  pub from mathlib.Algebra.Regular.Basic.IsRegular use one
+  pub from mathlib.Algebra.Regular.Basic.IsRightRegular use mul
+  pub from mathlib.Algebra.Regular.Defs.IsRegular use left, mk, right
+  pub prod {ℓ κ} :
+  pub prod {ℓ κ} :
+  pub prod {ℓ κ} :
 --
 -- # Product of regular elements
-
+-- Authors: Damiano Testa
+-- Copyright (c) 2021 Damiano Testa. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 from mathlib.Algebra.BigOperators.Group.Finset.Defs use ∏∈
-use mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset
 from mathlib.Algebra.Group.Monoid use
-    CommMonoid, CommMonoid-to_monoid, Monoid-to_mul_one_class, Monoid-to_semigroup, MulOne-to_mul,
-    MulOneClass-to_mul_one
 from mathlib.Algebra.Regular.Defs use
-    IsLeftRegular, IsLeftRegularᵖ, IsRegular, IsRightRegular, IsRightRegularᵖ
 from mathlib.Basic.SetLike.Basic use SetLike-has_membership
 from mathlib.Data.Finset.Defs use Finset, Finset-set_like
 from mathlib.Prelude.Base use Coded, El, El-mere, ◌∈◌
 pub mod IsLeftRegular where
-  pub from mathlib.Algebra.Regular.Basic.IsLeftRegular use mul
-pub mod IsRegular where
-  pub from mathlib.Algebra.Regular.Basic.IsRegular use one
-  pub from mathlib.Algebra.Regular.Defs.IsRegular use left, mk, right
-pub mod IsRightRegular where
-  pub from mathlib.Algebra.Regular.Basic.IsRightRegular use mul
-
 pub mod IsLeftRegular where
-  pub prod {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {s : Finset ι}
-      {f : ι → R} (h : (i : ι) → i ∈ s → IsLeftRegular (f i))
-      → IsLeftRegular (∏∈ s f)
-  prod {f} h =
-      Finset.prod_induction f (λ c. El (IsLeftRegularᵖ c)) (λ a b. mul)
-        (IsRegular.left IsRegular.one) h
-
-pub mod IsRightRegular where
-  pub prod {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {s : Finset ι}
-      {f : ι → R} (h : (i : ι) → i ∈ s → IsRightRegular (f i))
-      → IsRightRegular (∏∈ s f)
-  prod {f} h =
-      Finset.prod_induction f (λ c. El (IsRightRegularᵖ c)) (λ a b. mul)
-        (IsRegular.right IsRegular.one) h
-
 pub mod IsRegular where
-  pub prod {ℓ κ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {R : Type κ} ⦃cR : Coded R⦄ ⦃mR : CommMonoid R⦄ {s : Finset ι}
-      {f : ι → R} (h : (i : ι) → i ∈ s → IsRegular (f i))
-      → IsRegular (∏∈ s f)
-  prod h =
-      mk (IsLeftRegular.prod λ a ha. left (h a ha)) (IsRightRegular.prod λ a ha. right (h a ha))
+pub mod IsRegular where
+pub mod IsRightRegular where
+pub mod IsRightRegular where
+use mathlib.Algebra.BigOperators.Group.Finset.Defs.Finset

@@ -1,15 +1,9 @@
+
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-pub mod Tokens
-pub mod Codes
-pub mod Spelling
-pub mod Header
-pub mod Sink
-pub mod Wide
-pub mod Labels
 pub from Codes use *
 pub from Header use *
+pub from native.List use get_elem?, replicate
 pub from Rattle.common.specs.Claims use Deflated, Deflates, deflate_bound
 pub from Rattle.common.specs.Lists use All, IfSome, all_bits, at
 pub from Rattle.common.specs.Symbols use length_symbol
@@ -23,4 +17,10 @@ pub from Sink use *
 pub from Spelling use *
 pub from Tokens use *
 pub from Wide use IsCursor, append, put_wide, spelled
-pub from native.List use get_elem?, replicate
+pub mod Codes
+pub mod Header
+pub mod Labels
+pub mod Sink
+pub mod Spelling
+pub mod Tokens
+pub mod Wide

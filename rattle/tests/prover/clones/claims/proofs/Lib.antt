@@ -1,18 +1,18 @@
+
+
+        known.ranges.self-invariant.has_one;
+      subst (λ count. 0 < count) (sym (length-clones _ _ _ known.clone.ensures.value))
+    needs.NonEmpty-impl-Clone-clone-invariant_of-result-goal {𝓁}
+  has_one =
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌<◌
-use Rattle.claims.crate.needs as needs
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.core.specs.Lemmas.Traits.Clone use length-clones
+from RattleGenerated.Prelude use ThisTarget
 from std.Path use subst, sym
-
-pub NonEmpty-impl-Clone-clone-invariant_of-result {𝓁} :
-    needs.NonEmpty-impl-Clone-clone-invariant_of-result-goal {𝓁}
+mod proofs ⦃this_target : ThisTarget⦄ where
 NonEmpty-impl-Clone-clone-invariant_of-result known = record {
-  has_one =
-      subst (λ count. 0 < count) (sym (length-clones _ _ _ known.clone.ensures.value))
-        known.ranges.self-invariant.has_one;
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+pub NonEmpty-impl-Clone-clone-invariant_of-result {𝓁} :
+use Rattle.claims.crate.needs as needs
 }

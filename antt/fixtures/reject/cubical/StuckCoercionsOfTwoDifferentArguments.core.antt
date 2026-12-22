@@ -1,8 +1,8 @@
--- expect: reject [BoundaryMismatch] bad
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Coercions stuck because their line is a type variable are equal when start, end, line and argument agree
--- ("neutrals by head"). The arguments a, b are distinct variables.
 
+-- ("neutrals by head"). The arguments a, b are distinct variables.
+-- Coercions stuck because their line is a type variable are equal when start, end, line and argument agree
+-- Copyright 2026 Anthropic PBC
+-- expect: reject [BoundaryMismatch] bad
+-- SPDX-License-Identifier: Apache-2.0
 bad : (A : Type 0) (a b : A) → Path A (coe 0 1 (z. A) a) (coe 0 1 (z. A) b)
 bad = λ A a b. ⟨_⟩ coe 0 1 (z. A) a

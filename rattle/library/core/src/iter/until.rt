@@ -1,68 +1,68 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The values in `Option`s or `Result`s, up to a failure, for collecting or adding them.
 
-#[derive(Drop)]
-pub(crate) struct UntilNone<I> {
-    iter: I,
-    has_failed: bool,
-}
 
-impl<I: Drop> UntilNone<I> {
-    pub(crate) fn new(iter: I) -> Self {
-        UntilNone { iter, has_failed: false }
-    }
 
-    pub(crate) fn finish<T: Drop>(self, made: T) -> Option<T> {
-        if self.has_failed { None } else { Some(made) }
-    }
-}
 
-impl<A, I: Iterator<Item = Option<A>>> Iterator for UntilNone<I> {
-    type Item = A;
 
-    #[inline]
-    fn next(&mut self) -> Option<A> {
-        let item = self.iter.next()?;
-        if item.is_none() {
+
+
+
+
+
+                None
+                self.error = Some(error);
+            Err(error) => {
+            None => Ok(made),
+            Ok(value) => Some(value),
             self.has_failed = true;
-        }
+            Some(error) => Err(error),
+            }
+        if item.is_none() {
+        if self.has_failed { None } else { Some(made) }
         item
-    }
-}
-
-#[derive(Drop)]
-pub(crate) struct UntilError<I, E> {
-    iter: I,
-    error: Option<E>,
-}
-
-impl<I: Drop, E> UntilError<I, E> {
-    pub(crate) fn new(iter: I) -> Self {
-        UntilError { iter, error: None }
-    }
-
-    pub(crate) fn finish<T: Drop>(self, made: T) -> Result<T, E> {
+        let item = self.iter.next()?;
         let UntilError { iter: _iter, error } = self;
         match error {
-            Some(error) => Err(error),
-            None => Ok(made),
-        }
-    }
-}
-
-impl<A, E: Drop, I: Iterator<Item = Result<A, E>>> Iterator for UntilError<I, E> {
-    type Item = A;
-
-    #[inline]
-    fn next(&mut self) -> Option<A> {
         match self.iter.next()? {
-            Ok(value) => Some(value),
-            Err(error) => {
-                self.error = Some(error);
-                None
-            }
+        UntilError { iter, error: None }
+        UntilNone { iter, has_failed: false }
         }
+        }
+        }
+    #[inline]
+    #[inline]
+    error: Option<E>,
+    fn next(&mut self) -> Option<A> {
+    fn next(&mut self) -> Option<A> {
+    has_failed: bool,
+    iter: I,
+    iter: I,
+    pub(crate) fn finish<T: Drop>(self, made: T) -> Option<T> {
+    pub(crate) fn finish<T: Drop>(self, made: T) -> Result<T, E> {
+    pub(crate) fn new(iter: I) -> Self {
+    pub(crate) fn new(iter: I) -> Self {
+    type Item = A;
+    type Item = A;
     }
+    }
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The values in `Option`s or `Result`s, up to a failure, for collecting or adding them.
+impl<A, E: Drop, I: Iterator<Item = Result<A, E>>> Iterator for UntilError<I, E> {
+impl<A, I: Iterator<Item = Option<A>>> Iterator for UntilNone<I> {
+impl<I: Drop, E> UntilError<I, E> {
+impl<I: Drop> UntilNone<I> {
+pub(crate) struct UntilError<I, E> {
+pub(crate) struct UntilNone<I> {
+}
+}
+}
+}
+}
 }

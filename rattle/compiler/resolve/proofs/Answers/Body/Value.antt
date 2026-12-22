@@ -1,20 +1,20 @@
+
+
+
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
+    body-value-known_arguments-returns-goal, body-value-pad-loop-arguments-preserved-goal
+    first_of
+    first_of
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Value {𝓁} ⦃this_target : ThisTarget⦄ where
+body-value-known_arguments-returns known =
+body-value-pad-loop-arguments-preserved known =
 from Prim.Native.Nat use ◌-◌
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 from Rattle.resolve.crate.needs {𝓁} use
-    body-value-known_arguments-returns-goal, body-value-pad-loop-arguments-preserved-goal
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use bounds, common_steps, elements
-
+mod Value {𝓁} ⦃this_target : ThisTarget⦄ where
 pub body-value-known_arguments-returns : body-value-known_arguments-returns-goal
-body-value-known_arguments-returns known =
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))
-
 pub body-value-pad-loop-arguments-preserved : body-value-pad-loop-arguments-preserved-goal
-body-value-pad-loop-arguments-preserved known =
-    first_of
-      (grind_qf, grind usual, search bounds, grind (usual, common_steps), grind (usual, elements))

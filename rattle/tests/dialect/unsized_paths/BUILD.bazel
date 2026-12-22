@@ -1,21 +1,21 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//tests:defs.bzl", "errors_test", "program_test")
 
-program_test(
-    name = "unsized_paths",
-    output = "expected.txt",
-    deps = ["//library/std"],
-)
 
-errors_test(
-    name = "refused_test",
-    size = "small",
-    src = "refused.rs",
-    expected = "refused.stderr",
-    deps = [
         "//library/core",
         "//library/std",
     ],
+    deps = [
+    deps = ["//library/std"],
+    expected = "refused.stderr",
+    name = "refused_test",
+    name = "unsized_paths",
+    output = "expected.txt",
+    size = "small",
+    src = "refused.rs",
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+errors_test(
+load("//tests:defs.bzl", "errors_test", "program_test")
+program_test(

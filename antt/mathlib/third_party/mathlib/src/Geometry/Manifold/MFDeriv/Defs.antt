@@ -1,823 +1,823 @@
--- Copyright (c) 2020 Sébastien Gouëzel. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel, Floris van Doorn
--- Modified by Anthropic, 2026-12-13
---
--- # The derivative of functions between manifolds
---
--- Let `M` and `M'` be two manifolds over a field `𝕜` (with respective models with corners `I` on
--- `(E, H)` and `I'` on `(E', H')`), and let `f : M → M'`. We define the derivative of the function
--- at a point, within a set or along the whole space, mimicking the API for (Fréchet) derivatives.
--- It is denoted by `mfderiv I I' f x`, where "m" stands for "manifold" and "f" for "Fréchet" (as in
--- the usual derivative `fderiv 𝕜 f x`).
---
--- ## Main definitions
---
--- * `UniqueMDiffOn I s` : predicate saying that, at each point of the set `s`, a function can have
---   at most one derivative. This technical condition is important when we define
---   `mfderiv_within` below, as otherwise there is an arbitrary choice in the derivative,
---   and many properties will fail (for instance the chain rule). This is analogous to
---   `UniqueDiffOn 𝕜 s` in a vector space.
---
--- Let `f` be a map between manifolds. The following definitions follow the `fderiv` API.
---
--- * `mfderiv I I' f x` : the derivative of `f` at `x`, as a continuous linear map from the tangent
---   space at `x` to the tangent space at `f x`. If the map is not differentiable, this is `0`.
--- * `mfderiv_within I I' f s x` : the derivative of `f` at `x` within `s`, as a continuous linear
---   map from the tangent space at `x` to the tangent space at `f x`. If the map is not
---   differentiable within `s`, this is `0`.
--- * `MDifferentiableAt I I' f x` : proposition expressing whether `f` is differentiable at `x`.
--- * `MDifferentiableWithinAt I I' f s x` : proposition expressing whether `f` is differentiable
---   within `s` at `x`.
--- * `HasMFDerivAt I I' f s x f'` : proposition expressing whether `f` has `f'` as a derivative at
---   `x`.
--- * `HasMFDerivWithinAt I I' f s x f'` : proposition expressing whether `f` has `f'` as a
---   derivative within `s` at `x`.
--- * `MDifferentiableOn I I' f s` : proposition expressing that `f` is differentiable on the set
---   `s`.
--- * `MDifferentiable I I' f` : proposition expressing that `f` is differentiable everywhere.
--- * `tangent_map I I' f` : the derivative of `f`, as a map from the tangent bundle of `M` to the
---   tangent bundle of `M'`.
---
--- Various related results are proven in separate files: see
--- - `mathlib.Geometry.Manifold.MFDeriv.Basic` for basic properties of the `mfderiv`, mimicking the
---   API of the Fréchet derivative,
--- - `mathlib.Geometry.Manifold.MFDeriv.FDeriv` for the equivalence of the manifold notions with the
---   usual Fréchet derivative for functions between vector spaces,
--- - `mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions` for results on the differential of the
---   identity, constant functions, products and arithmetic operators (like addition or scalar
---   multiplication),
--- - `mathlib.Geometry.Manifold.MFDeriv.Atlas` for differentiability of charts, models with corners
---   and extended charts,
--- - `mathlib.Geometry.Manifold.MFDeriv.UniqueDifferential` for various properties of unique
---   differentiability sets in manifolds.
---
--- ## Implementation notes
---
--- The tangent bundle is constructed using the machinery of topological fiber bundles, for which one
--- can define bundled morphisms and construct canonically maps from the total space of one bundle to
--- the total space of another one. One could use this mechanism to construct directly the derivative
--- of a smooth map. However, we want to define the derivative of any map (and let it be zero if the
--- map is not differentiable) to avoid proof arguments everywhere. This means we have to go back to
--- the details of the definition of the total space of a fiber bundle constructed from core, to cook
--- up a suitable definition of the derivative. It is the following: at each point, we have a
--- preferred chart (used to identify the fiber above the point with the model vector space in fiber
--- bundles). Then one should read the function using these preferred charts at `x` and `f x`, and
--- take the derivative of `f` in these charts.
---
--- Due to the fact that we are working in a model with corners, with an additional embedding `I` of
--- the model space `H` in the model vector space `E`, the charts taking values in `E` are not the
--- original charts of the manifold, but those ones composed with `I`, called extended charts. We
--- define `written_in_ext_chart_at I I' x f` for the function `f` written in the preferred extended
--- charts. Then the manifold derivative of `f`, at `x`, is just the usual derivative of
--- `written_in_ext_chart_at I I' x f`, at the point `(ext_chart_at I x) x`.
---
--- There is a subtlety with respect to continuity: if the function is not continuous, then the image
--- of a small open set around `x` will not be contained in the source of the preferred chart around
--- `f x`, which means that when reading `f` in the chart one is losing some information. To avoid
--- this, we include continuity in the definition of differentiability (which is reasonable since
--- with any definition, differentiability implies continuity).
---
--- *Warning*: the derivative (even within a subset) is a linear map on the whole tangent space.
--- Suppose that one is given a smooth submanifold `N`, and a function which is smooth on `N` (i.e.,
--- its restriction to the subtype `N` is smooth). Then, in the whole manifold `M`, the property
--- `MDifferentiableOn I I' f N` holds. However, `mfderiv_within I I' f N` is not uniquely defined
--- (what values would one choose for vectors that are transverse to `N`?), which can create issues
--- down the road. The problem here is that knowing the value of `f` along `N` does not determine the
--- differential of `f` in all directions. This is in contrast to the case where `N` would be an open
--- subset, or a submanifold with boundary of maximal dimension, where this issue does not appear.
--- The predicate `UniqueMDiffOn I N` indicates that the derivative along `N` is unique if it exists,
--- and is an assumption in most statements requiring a form of uniqueness.
---
--- On a vector space, the manifold derivative and the usual derivative are equal. This means in
--- particular that they live on the same space. To get this property is a motivation for our
--- definition of the tangent space as a single copy of the vector space, instead of more usual
--- definitions such as the space of derivations, or the space of equivalence classes of smooth
--- curves in the manifold.
---
--- ## Tags
--- derivative, manifold
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-use mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn
-use mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffWithinAt
-from mathlib.Analysis.Calculus.FDeriv.Defs use
-    DifferentiableWithinAt, DifferentiableWithinAtᵖ, HasFDerivWithinAt, fderiv_within
-from mathlib.Analysis.Calculus.TangentCone.Defs use
-    UniqueDiffWithinAt, UniqueDiffWithinAt-encodes, UniqueDiffWithinAtᵖ
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Data.Set.Operations.MapsTo
-from mathlib.Geometry.Manifold.ChartedSpace use ChartedSpace
-from mathlib.Geometry.Manifold.IsManifold.Basic use
-    ModelWithCorners, TangentBundle, TangentSpace, TangentSpace-add_comm_group, TangentSpace-coded,
-    TangentSpace-has_module, TangentSpace-topological_space, cont_diff_groupoid,
-    cont_diff_pregroupoid, model_with_corners_self, tangent_space_cast_model, 𝓘
-use mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners
-from mathlib.Geometry.Manifold.IsManifold.ExtChartAt use ext_chart_at, written_in_ext_chart_at
-from mathlib.Geometry.Manifold.LocalInvariantProperties use
-    ChartedSpace-LiftPropWithinAt-encodes, ChartedSpace-LiftPropWithinAt-mere
-use mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace
-use mathlib.Geometry.Manifold.LocalInvariantProperties.StructureGroupoid
-from mathlib.Geometry.Manifold.StructureGroupoid use mem-groupoid_of_Pregroupoid
-from mathlib.Instances.Parts.Analysis use
-    basics, class_codes, extended_naturals, normed_spaces, readings, sets, with_ends
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_comm_monoid, CommSemiring-to_semiring, Field-to_semifield,
-    RingHomInvPair-ids, Semifield-to_comm_semiring, one-ne-zero
-from mathlib.Prelude.Analysis use
-    NontriviallyNormedField, NormedAddCommGroup, NormedField-to_field, NormedSpace,
-    SeminormedAddCommGroup-to_pseudo_metric_space
-from mathlib.Prelude.Base use
-    Coded, El, ap, code_of, dec, enc, iff_by, in_all, out_all, out_and, prf, propext, refl, sym,
-    unbox, Ω, 𝟘, 𝟙, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
-from mathlib.Prelude.Basic use Set, and_congr, ifᶜ◌then◌else◌, ◌⁻¹'◌, ◌∘◌
-from mathlib.Prelude.Topology use
-    ContinuousAt, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-zero, ContinuousWithinAt,
-    Filter-has_membership, TopologicalSpace, ◌→L⟨◌⟩◌, ◌∘L◌
-use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
-from mathlib.Topology.NhdsWithin use mem-nhds_within
-from mathlib.Topology.OpenPartialHomeomorph.Defs use OpenPartialHomeomorph, ⟦◌⟧ʰ
-use mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph
-use std.Logic.Iff
-pub mod DifferentiableWithinAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use
-      inter, mono_of_mem-nhds_within
-  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableWithinAt use comp, comp'
-  pub from mathlib.Analysis.Calculus.FDeriv.Congr.DifferentiableWithinAt use congr
-mod IsOpen where
-  pub from mathlib.Topology.Continuous.IsOpen use preimage
-  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
-pub mod OpenPartialHomeomorph where
-  pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
-      IsOpen-target, left_inv, map-source
-  unfoldable pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.OpenPartialHomeomorph use
-      extend
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
-      symm, to_fun'
 
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use inter-univ, inter_right_comm, mem-inter_iff, univ-inter
-  pub from mathlib.Data.Set.Image.Set use range-id
-  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-range_self, range
-  unfoldable pub from mathlib.Data.Set.Defs.Set use inter, univ
 
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
 
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-    ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {E' : Type ℓ₄} ⦃cE' : Coded E'⦄
-    ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₅}
-    ⦃tH' : TopologicalSpace H'⦄ (I' : ModelWithCorners 𝕜 E' H') (f : H → H') (s : Set H)
-    (x : H) where
-  -- ### Derivative of maps between manifolds
-  --
-  -- The derivative of a map `f` between manifolds `M` and `M'` at `x` is a bounded linear map from
-  -- the tangent space to `M` at `x`, to the tangent space to `M'` at `f x`. Since we defined the
-  -- tangent space using one specific chart, the formula for the derivative is written in terms of
-  -- this specific chart.
-  --
-  -- We use the names `MDifferentiable` and `mfderiv`, where the prefix letter `m` means "manifold".
 
-  unfoldable pub DifferentiableWithinAtPropᵖ : Ω
-  DifferentiableWithinAtPropᵖ =
-      DifferentiableWithinAtᵖ 𝕜 (ModelWithCorners.to_fun' I' ∘ f ∘ (ModelWithCorners.symm I).to_fun)
-        ((ModelWithCorners.symm I).to_fun ⁻¹' s ∩ Set.range (ModelWithCorners.to_fun' I))
-        (ModelWithCorners.to_fun' I x)
 
-  -- Property in the model space of a model with corners of being differentiable within a set at a
-  -- point, when read in the model vector space. This property will be lifted to manifolds to define
-  -- differentiable functions between manifolds.
-  abbrev pub DifferentiableWithinAtProp : Type 0
-  DifferentiableWithinAtProp = El DifferentiableWithinAtPropᵖ
 
-pub mod DifferentiableWithinAtProp where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {E' : Type ℓ₄} ⦃cE' : Coded E'⦄
-      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₅}
-      ⦃tH' : TopologicalSpace H'⦄ {I' : ModelWithCorners 𝕜 E' H'} {f : H → H'} {s : Set H}
-      {x : H} where
-    pub fold :
-        (h : DifferentiableWithinAt 𝕜
-          (ModelWithCorners.to_fun' I' ∘ f ∘ (ModelWithCorners.symm I).to_fun)
-          ((ModelWithCorners.symm I).to_fun ⁻¹' s ∩ Set.range (ModelWithCorners.to_fun' I))
-          (ModelWithCorners.to_fun' I x))
-        → DifferentiableWithinAtProp I I' f s x
-    unfolding DifferentiableWithinAtPropᵖ
-    fold h = h
 
-    pub «unfold» : (h : DifferentiableWithinAtProp I I' f s x)
-        → DifferentiableWithinAt 𝕜
-            (ModelWithCorners.to_fun' I' ∘ f ∘ (ModelWithCorners.symm I).to_fun)
-            ((ModelWithCorners.symm I).to_fun ⁻¹' s ∩ Set.range (ModelWithCorners.to_fun' I))
-            (ModelWithCorners.to_fun' I x)
-    unfolding DifferentiableWithinAtPropᵖ
-    «unfold» h = h
 
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {E' : Type μ}
-      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ν}
-      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {I' : ModelWithCorners 𝕜 E' H'} {f : E → H'}
-      {s : Set E} {x : E} where
-    pub self_source :
-        DifferentiableWithinAtProp (𝓘 𝕜 E) I' f s x
-        ↔ DifferentiableWithinAt 𝕜 (ModelWithCorners.to_fun' I' ∘ f) s x
-    unfolding DFunLike.coe DifferentiableWithinAtPropᵖ Equiv.refl ModelWithCorners.of_target_univ
-        ModelWithCorners.symm ModelWithCorners.to_fun' PartialEquiv.refl PartialEquiv.symm Set
-        model_with_corners_self ◌∈ᵖ◌
-    self_source = rw (Set.range-id, Set.inter-univ) Iff.rfl
 
-    pub self_sourceᵖ :
-        DifferentiableWithinAtPropᵖ (𝓘 𝕜 E) I' f s x
-        ≡ DifferentiableWithinAtᵖ 𝕜 (ModelWithCorners.to_fun' I' ∘ f) s x
-    self_sourceᵖ = propext self_source
 
-pub DifferentiableWithinAtProp_self {ℓ κ μ} :
-    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {E' : Type μ} ⦃cE' : Coded E'⦄
-    ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {f : E → E'} {s : Set E} {x : E}
-    → DifferentiableWithinAtProp (𝓘 𝕜 E) (𝓘 𝕜 E') f s x ↔ DifferentiableWithinAt 𝕜 f s x
-unfolding DFunLike.coe Equiv.refl ModelWithCorners.of_target_univ ModelWithCorners.to_fun'
-    model_with_corners_self
-DifferentiableWithinAtProp_self = DifferentiableWithinAtProp.self_source
 
-pub mod DifferentiableWithinAtProp where
-  pub self_target {ℓ κ μ ν} :
-      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E' : Type ν} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {I : ModelWithCorners 𝕜 E H} {f : H → E'} {s : Set H} {x : H}
-      → DifferentiableWithinAtProp I (𝓘 𝕜 E') f s x
-        ↔ DifferentiableWithinAt 𝕜
-            (f ∘ (ModelWithCorners.symm I).to_fun)
-            ((ModelWithCorners.symm I).to_fun ⁻¹' s ∩ Set.range (ModelWithCorners.to_fun' I))
-            (ModelWithCorners.to_fun' I x)
-  unfolding DFunLike.coe DifferentiableWithinAtPropᵖ Equiv.refl ModelWithCorners.of_target_univ
-      ModelWithCorners.to_fun' model_with_corners_self
-  self_target = Iff.rfl
 
-pub mod DifferentiableWithinAt where
-  -- Being differentiable in the model space is a local property, invariant under smooth maps.
-  -- Therefore, it will lift nicely to manifolds.
-  pub local_invariant_prop {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
-      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
-      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {E' : Type ℓ₄} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
-      → StructureGroupoid.LocalInvariantProp
-          (cont_diff_groupoid 𝟙 I)
-          (cont_diff_groupoid 𝟙 I')
-          (DifferentiableWithinAtPropᵖ I I')
-  unfolding DifferentiableWithinAtPropᵖ cont_diff_groupoid cont_diff_pregroupoid ◌≤ᵖ◌
-  local_invariant_prop {𝕜} {I} {I'} =
-      let J = ModelWithCorners.to_fun' I in
-      let σ = (ModelWithCorners.symm I).to_fun in
-      let J' = ModelWithCorners.to_fun' I' in
-      let li = ModelWithCorners.left_inv I in
-      let li' = ModelWithCorners.left_inv I' in
-      let cs = ModelWithCorners.Continuous-symm I in
-      StructureGroupoid.LocalInvariantProp.mk
-        (λ s x u f hu hxu.
-          let e0 : σ ⁻¹' (s ∩ u) ≡ σ ⁻¹' s ∩ σ ⁻¹' u = unfold Set Set.inter ◌∈ᵖ◌ in refl in
-          rw (e0, Set.inter_right_comm)
-            (Iff.symm (inter
-                (IsOpen.mem-nhds (IsOpen.preimage cs hu) (Set.mem-preimage.1 (rw li hxu))))))
-        (λ s x f e he hx h.
-          let A : J (⟦ e ⟧ʰ x) ∈ σ ⁻¹' e.target ∩ Set.range J =
-            simp (Set.mem-inter_iff, Set.mem-preimage, li)
-              (OpenPartialHomeomorph.map-source e hx, Set.mem-range_self _) in
-          let h' : DifferentiableWithinAt 𝕜 (J' ∘ f ∘ σ) (σ ⁻¹' s ∩ Set.range J)
-              (J (⟦ OpenPartialHomeomorph.symm e ⟧ʰ (σ (J (⟦ e ⟧ʰ x))))) =
-            rw (li, OpenPartialHomeomorph.left_inv e hx) h in
-          congr
-            (mono_of_mem-nhds_within
-              (comp' _ h' (
-                ContDiffWithinAt.differentiable_within_at
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        λ p. ((p.0, p.1.1), (p.1.0, Set.mem-range_self _)))))) ∣₁)))
+                      simp (Set.mem-inter_iff, Set.mem-preimage, li)
+                    Set.Subset.fold λ y.
+                  (((Set.mem-inter_iff _ _ _).0 A).0,
                   (ContDiffOn.cont_diff_within_at (mem-groupoid_of_Pregroupoid.0 he).1 A)
                   (one-ne-zero ⦃h = NeZero.char_zero_one⦄)))
-              (mem-nhds_within.1 (
-                ∣ (σ ⁻¹' e.target, (IsOpen.preimage cs (OpenPartialHomeomorph.IsOpen-target e),
-                  (((Set.mem-inter_iff _ _ _).0 A).0,
+                  (tangent_space_cast_model I x)))
+                  (tangent_space_cast_model I x)))
+                  (tangent_space_cast_model I x)))
+                  (tangent_space_cast_model I x)))
                   dec (
-                    Set.Subset.fold λ y.
-                      simp (Set.mem-inter_iff, Set.mem-preimage, li)
-                        λ p. ((p.0, p.1.1), (p.1.0, Set.mem-range_self _)))))) ∣₁)))
-            (λ y _. ap (J' ∘ f) (sym (li _))) (ap (J' ∘ f) (sym (li _))))
-        (λ s x f g h hx hf.
-          congr hf
-            (λ y hy. ap J' (sym (h _ (Set.mem-preimage.0 ((Set.mem-inter_iff _ _ _).0 hy).0))))
-            (rw li (ap J' (sym hx))))
-        λ s x f e' he' hs hx h.
-          let A : J' (f (σ (J x)))
-              ∈ (ModelWithCorners.symm I').to_fun ⁻¹' e'.source ∩ Set.range J' =
-            simp (Set.mem-inter_iff, Set.mem-preimage, li, li') (hx, Set.mem-range_self _) in
-          congr
-            (comp _
-              (ContDiffWithinAt.differentiable_within_at
-                (ContDiffOn.cont_diff_within_at (mem-groupoid_of_Pregroupoid.0 he').0 A)
-                (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
-              h
-              (MapsTo.fold λ y.
-                simp (Set.mem-inter_iff, Set.mem-preimage, li')
                   λ p. (Set.mem-preimage.0 (Set.Subset.unfold hs _ p.0), Set.mem-range_self _)))
-            (λ y _. ap (J' ∘ ⟦ e' ⟧ʰ) (sym (li' _))) (ap (J' ∘ ⟦ e' ⟧ʰ) (sym (li' _)))
-
-mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-    ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ν} ⦃cM : Coded M⦄
-    ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ (s : Set M) where
-  unfoldable pub UniqueMDiffWithinAtᵖ : (x : M) → Ω
-  UniqueMDiffWithinAtᵖ x =
-      UniqueDiffWithinAtᵖ 𝕜
-        ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-          ∩ Set.range (ModelWithCorners.to_fun' I))
-        ((ext_chart_at I x).to_fun x)
-
-  -- Predicate ensuring that, at a point and within a set, a function can have at most one
-  -- derivative. This is expressed using the preferred chart at the considered point.
-  abbrev pub UniqueMDiffWithinAt : (x : M) → Type 0
-  UniqueMDiffWithinAt x = El (UniqueMDiffWithinAtᵖ x)
-
-  unfoldable pub UniqueMDiffOnᵖ : Ω
-  UniqueMDiffOnᵖ = code_of ((x : M) → x ∈ s → UniqueMDiffWithinAt x)
-
-  -- Predicate ensuring that, at all points of a set, a function can have at most one derivative.
-  abbrev pub UniqueMDiffOn : Type 0
-  UniqueMDiffOn = El UniqueMDiffOnᵖ
-
-pub mod UniqueMDiffWithinAt where
-  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
-      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
-      ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {M : Type ν} ⦃cM : Coded M⦄
-      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {s : Set M} {x : M} where
-    pub fold :
-        (h : UniqueDiffWithinAt 𝕜
-          ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-            ∩ Set.range (ModelWithCorners.to_fun' I))
-          ((ext_chart_at I x).to_fun x))
-        → UniqueMDiffWithinAt I s x
-    unfolding UniqueMDiffWithinAtᵖ
-    fold h = enc h
-
-    pub «unfold» : (h : UniqueMDiffWithinAt I s x)
-        → UniqueDiffWithinAt 𝕜
-            ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-              ∩ Set.range (ModelWithCorners.to_fun' I))
-            ((ext_chart_at I x).to_fun x)
-    unfolding UniqueMDiffWithinAtᵖ
-    «unfold» h = dec h
-
-pub mod UniqueMDiffOn {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {M : Type ν}
-    ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {s : Set M} where
-  pub fold : (h : (x : M) → x ∈ s → UniqueMDiffWithinAt I s x) → UniqueMDiffOn I s
-  unfolding UniqueMDiffOnᵖ
-  fold h = enc h
-
-  pub «unfold» : (h : UniqueMDiffOn I s) (x : M) → x ∈ s → UniqueMDiffWithinAt I s x
-  unfolding UniqueMDiffOnᵖ
-  «unfold» h = dec h
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃tH' : TopologicalSpace H'⦄
-    (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃tM' : TopologicalSpace M'⦄
-    ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') (s : Set M) (x : M) where
-  unfoldable pub MDifferentiableWithinAtᵖ : Ω
-  MDifferentiableWithinAtᵖ = ChartedSpace.LiftPropWithinAtᵖ (DifferentiableWithinAtPropᵖ I I') f s x
-
-  -- `MDifferentiableWithinAt I I' f s x` indicates that the function `f` between manifolds
-  -- has a derivative at the point `x` within the set `s`.
-  -- This is a generalization of `DifferentiableWithinAt` to manifolds.
-  --
-  -- We require continuity in the definition, as otherwise points close to `x` in `s` could be sent
-  -- by `f` outside of the chart domain around `f x`. Then the chart could do anything to the image
-  -- points, and in particular by coincidence `written_in_ext_chart_at I I' x f` could be
-  -- differentiable, while this would not mean anything relevant.
-  abbrev pub MDifferentiableWithinAt : Type 0
-  MDifferentiableWithinAt = El MDifferentiableWithinAtᵖ
-
-pub mod MDifferentiableWithinAt {ℓ₁ ℓ₂ ℓ₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ where
-  mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇} {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃tH' : TopologicalSpace H'⦄
-      {I' : ModelWithCorners 𝕜 E' H'} {M' : Type ℓ₇} ⦃tM' : TopologicalSpace M'⦄
-      ⦃chaH'M' : ChartedSpace H' M'⦄ {f : M → M'} {s : Set M} {x : M} where
-    pub fold : (h : ChartedSpace.LiftPropWithinAt (DifferentiableWithinAtPropᵖ I I') f s x)
-        → MDifferentiableWithinAt I I' f s x
-    unfolding MDifferentiableWithinAtᵖ
-    fold h = enc h
-
-    pub «unfold» : (h : MDifferentiableWithinAt I I' f s x)
-        → ChartedSpace.LiftPropWithinAt (DifferentiableWithinAtPropᵖ I I') f s x
-    unfolding MDifferentiableWithinAtᵖ
-    «unfold» h = dec h
-
-  pub eq_1 {ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
-      (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
-      ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') (s : Set M) (x : M)
-      → MDifferentiableWithinAtᵖ I I' f s x
-        ≡ ChartedSpace.LiftPropWithinAtᵖ (DifferentiableWithinAtPropᵖ I I') f s x
-  unfolding MDifferentiableWithinAtᵖ
-  eq_1 I I' f s x = refl
-
-  mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} where
-    pub iff' : (f : M → M') (s : Set M) (x : M)
-        → MDifferentiableWithinAt I I' f s x
-          ↔ ContinuousWithinAt f s x
-            × DifferentiableWithinAt 𝕜
-                (written_in_ext_chart_at I I' x f)
-                ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
                   ∩ Set.range (ModelWithCorners.to_fun' I))
                 ((ext_chart_at I x).to_fun x)
-    unfolding DifferentiableWithinAtPropᵖ MDifferentiableWithinAtᵖ ModelWithCorners.symm
+                ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
+                (ContDiffOn.cont_diff_within_at (mem-groupoid_of_Pregroupoid.0 he').0 A)
+                (IsOpen.mem-nhds (IsOpen.preimage cs hu) (Set.mem-preimage.1 (rw li hxu))))))
+                (one-ne-zero ⦃h = NeZero.char_zero_one⦄))
+                (tangent_space_cast_model I x)))
+                (tangent_space_cast_model I x)))
+                (written_in_ext_chart_at I I' x f)
+                ContDiffWithinAt.differentiable_within_at
+                simp (Set.mem-inter_iff, Set.mem-preimage, li')
+                ∣ (σ ⁻¹' e.target, (IsOpen.preimage cs (OpenPartialHomeomorph.IsOpen-target e),
+              ((ext_chart_at I x).to_fun x)
+              (comp' _ h' (
+              (ContDiffWithinAt.differentiable_within_at
+              (J (⟦ OpenPartialHomeomorph.symm e ⟧ʰ (σ (J (⟦ e ⟧ʰ x))))) =
+              (MapsTo.fold λ y.
+              (mem-nhds_within.1 (
+              (OpenPartialHomeomorph.map-source e hx, Set.mem-range_self _) in
+              (Set.range (ModelWithCorners.to_fun' I))
+              (written_in_ext_chart_at I I' x f)
+              h
+              ∈ (ModelWithCorners.symm I').to_fun ⁻¹' e'.source ∩ Set.range J' =
+              ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
+              ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
+              ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
+              ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
+              ∘L f'
+              ∘L f'
+              ∘L f'
+              ∘L f'
+              ∩ Set.range (ModelWithCorners.to_fun' I))
+              ∩ Set.range (ModelWithCorners.to_fun' I))
+              ∩ Set.range (ModelWithCorners.to_fun' I))
+              ∩ Set.range (ModelWithCorners.to_fun' I))
+              ∩ Set.range (ModelWithCorners.to_fun' I))
+            ((ext_chart_at I x).to_fun x)
+            ((ext_chart_at I x).to_fun x)
+            ((ext_chart_at I x).to_fun x)
+            ((ext_chart_at I x).to_fun x)
+            ((ext_chart_at I x).to_fun x)
+            ((ext_chart_at I x).to_fun x))
+            ((ext_chart_at I x).to_fun x))
+            ((ModelWithCorners.symm I).to_fun ⁻¹' s ∩ Set.range (ModelWithCorners.to_fun' I))
+            ((ModelWithCorners.symm I).to_fun ⁻¹' s ∩ Set.range (ModelWithCorners.to_fun' I))
+            ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
+            ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
+            ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
+            ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
+            ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
+            (comp _
+            (ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I' (f x))
+            (ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I' (f x))
+            (ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I' (f x))
+            (ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I' (f x))
+            (f ∘ (ModelWithCorners.symm I).to_fun)
+            (Iff.symm (inter
+            (ModelWithCorners.to_fun' I x)
+            (ModelWithCorners.to_fun' I x)
+            (ModelWithCorners.to_fun' I' ∘ f ∘ (ModelWithCorners.symm I).to_fun)
+            (mono_of_mem-nhds_within
+            (rw li (ap J' (sym hx))))
+            (Set.range (ModelWithCorners.to_fun' I))
+            (Set.range (ModelWithCorners.to_fun' I))
+            (Set.range (ModelWithCorners.to_fun' I)) ((ext_chart_at I x).to_fun x)
+            (written_in_ext_chart_at I I' x f)
+            (written_in_ext_chart_at I I' x f)
+            (written_in_ext_chart_at I I' x f)
+            (written_in_ext_chart_at I I' x f)
+            (written_in_ext_chart_at I I' x f)
+            (λ y _. ap (J' ∘ f) (sym (li _))) (ap (J' ∘ f) (sym (li _))))
+            (λ y _. ap (J' ∘ ⟦ e' ⟧ʰ) (sym (li' _))) (ap (J' ∘ ⟦ e' ⟧ʰ) (sym (li' _)))
+            (λ y hy. ap J' (sym (h _ (Set.mem-preimage.0 ((Set.mem-inter_iff _ _ _).0 hy).0))))
+            rw (li, OpenPartialHomeomorph.left_inv e hx) h in
+            simp (Set.mem-inter_iff, Set.mem-preimage, li)
+            simp (Set.mem-inter_iff, Set.mem-preimage, li, li') (hx, Set.mem-range_self _) in
+            × DifferentiableWithinAt 𝕜
+            ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
+            ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
+            ∘L f'
+            ∘L f'
+            ∩ Set.range (ModelWithCorners.to_fun' I))
+            ∩ Set.range (ModelWithCorners.to_fun' I))
+          ((ext_chart_at I x).to_fun x)
+          ((ext_chart_at I x).to_fun x))
+          ((ext_chart_at I x).to_fun x))
+          ((ModelWithCorners.symm I).to_fun ⁻¹' s ∩ Set.range (ModelWithCorners.to_fun' I))
+          ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
+          ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
+          (ChartedSpace.LiftPropWithinAt.iff' (DifferentiableWithinAtPropᵖ I I') f s x)
+          (cont_diff_groupoid 𝟙 I')
+          (cont_diff_groupoid 𝟙 I)
+          (ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I' (f x))
+          (ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I' (f x))
+          (DifferentiableWithinAtPropᵖ I I')
+          (h : MDifferentiableOn I I' ⟦ f ⟧ʰ f.source × MDifferentiableOn I' I ⟦ symm f ⟧ʰ f.target)
+          (MDifferentiableOn I I' ⟦ f ⟧ʰ f.source × MDifferentiableOn I' I ⟦ symm f ⟧ʰ f.target)
+          (ModelWithCorners.to_fun' I x))
+          (ModelWithCorners.to_fun' I' ∘ f ∘ (ModelWithCorners.symm I).to_fun)
+          (Set.range (ModelWithCorners.to_fun' I))
+          (Set.range (ModelWithCorners.to_fun' I)) ((ext_chart_at I x).to_fun x))
+          (tangent_space_cast_model I' (f x)))
+          (tangent_space_cast_model I' (f x)))
+          (written_in_ext_chart_at I I' x f)
+          congr
+          congr
+          congr hf
+          let A : J (⟦ e ⟧ʰ x) ∈ σ ⁻¹' e.target ∩ Set.range J =
+          let A : J' (f (σ (J x)))
+          let e0 : σ ⁻¹' (s ∩ u) ≡ σ ⁻¹' s ∩ σ ⁻¹' u = unfold Set Set.inter ◌∈ᵖ◌ in refl in
+          let h' : DifferentiableWithinAt 𝕜 (J' ∘ f ∘ σ) (σ ⁻¹' s ∩ Set.range J)
+          rw (e0, Set.inter_right_comm)
+          × DifferentiableWithinAt 𝕜
+          → MDifferentiable I I' f
+          → MDifferentiableOn I I' ⟦ f ⟧ʰ f.source × MDifferentiableOn I' I ⟦ symm f ⟧ʰ f.target
+          ↔ ContinuousWithinAt f s x
+          ∩ Set.range (ModelWithCorners.to_fun' I))
+        ((ext_chart_at I x).to_fun x)
+        ((ModelWithCorners.symm I).to_fun ⁻¹' s ∩ Set.range (ModelWithCorners.to_fun' I))
+        ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
+        (h : DifferentiableWithinAt 𝕜
+        (h : UniqueDiffWithinAt 𝕜
+        (ModelWithCorners.to_fun' I x)
+        (λ s x f e he hx h.
+        (λ s x f g h hx hf.
+        (λ s x u f hu hxu.
+        code_of
+        DifferentiableWithinAtProp (𝓘 𝕜 E) I' f s x
+        DifferentiableWithinAtPropᵖ (𝓘 𝕜 E) I' f s x
+        Iff.trans (unbox, prf)
+        model_with_corners_self ◌∈ᵖ◌
+        ModelWithCorners.symm ModelWithCorners.to_fun' PartialEquiv.refl PartialEquiv.symm Set
         ModelWithCorners.to_fun' OpenPartialHomeomorph.extend OpenPartialHomeomorph.symm
         OpenPartialHomeomorph.to_fun' PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
         PartialHomeomorph.symm Set ext_chart_at written_in_ext_chart_at ◌∈ᵖ◌
-    iff' f s x =
-        Iff.trans (unbox, prf)
-          (ChartedSpace.LiftPropWithinAt.iff' (DifferentiableWithinAtPropᵖ I I') f s x)
-
-    pub continuous_within_at :
+        {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
         {f : M → M'} {s : Set M} {x : M} (hf : MDifferentiableWithinAt I I' f s x)
-        → ContinuousWithinAt f s x
-    continuous_within_at {f} {s} {x} hf = ((iff' f s x).0 hf).0
-
-    pub DifferentiableWithinAt-written_in_ext_chart_at :
         {f : M → M'} {s : Set M} {x : M} (hf : MDifferentiableWithinAt I I' f s x)
-        → DifferentiableWithinAt 𝕜
-            (written_in_ext_chart_at I I' x f)
-            ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-              ∩ Set.range (ModelWithCorners.to_fun' I))
-            ((ext_chart_at I x).to_fun x)
-    DifferentiableWithinAt-written_in_ext_chart_at hf = grind iff'
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃tH' : TopologicalSpace H'⦄
-    (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃tM' : TopologicalSpace M'⦄
-    ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') (x : M) where
-  unfoldable pub MDifferentiableAtᵖ : Ω
-  MDifferentiableAtᵖ = ChartedSpace.LiftPropAtᵖ (DifferentiableWithinAtPropᵖ I I') f x
-
-  -- `MDifferentiableAt I I' f x` indicates that the function `f` between manifolds
-  -- has a derivative at the point `x`.
-  -- This is a generalization of `DifferentiableAt` to manifolds.
-  --
-  -- We require continuity in the definition, as otherwise points close to `x` could be sent by `f`
-  -- outside of the chart domain around `f x`. Then the chart could do anything to the image points,
-  -- and in particular by coincidence `written_in_ext_chart_at I I' x f` could be differentiable,
-  -- while this would not mean anything relevant.
-  abbrev pub MDifferentiableAt : Type 0
-  MDifferentiableAt = El MDifferentiableAtᵖ
-
-pub mod MDifferentiableAt {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
-    ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
-    ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
-    ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
-    ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {I : ModelWithCorners 𝕜 E H}
-    {I' : ModelWithCorners 𝕜 E' H'} where
-  mod _ {f : M → M'} {x : M} where
-    pub fold : (h : ChartedSpace.LiftPropAt (DifferentiableWithinAtPropᵖ I I') f x)
-        → MDifferentiableAt I I' f x
-    unfolding MDifferentiableAtᵖ
-    fold h = h
-
-    pub «unfold» : (h : MDifferentiableAt I I' f x)
+        {f : OpenPartialHomeomorph M M'} where
+        {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H}
+        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {I' : ModelWithCorners 𝕜 E' H'}
+        {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
+        {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
+        × HasFDerivWithinAt
+        × HasFDerivWithinAt
+        × HasFDerivWithinAt
+        × HasFDerivWithinAt
+        λ s x f e' he' hs hx h.
         → ChartedSpace.LiftPropAt (DifferentiableWithinAtPropᵖ I I') f x
-    unfolding MDifferentiableAtᵖ
-    «unfold» h = h
-
-  pub iff : (f : M → M') (x : M)
-      → MDifferentiableAt I I' f x
+        → ChartedSpace.LiftPropWithinAt (DifferentiableWithinAtPropᵖ I I') f s x
+        → ContinuousWithinAt f s x
+        → DifferentiableWithinAt 𝕜
+        → DifferentiableWithinAt 𝕜
+        → DifferentiableWithinAtProp I I' f s x
+        → MDifferentiableAt I I' f x
+        → MDifferentiableWithinAt I I' f s x
+        → MDifferentiableWithinAt I I' f s x
+        → UniqueDiffWithinAt 𝕜
+        → UniqueMDiffWithinAt I s x
         ↔ ContinuousAt f x
-          × DifferentiableWithinAt 𝕜
-              (written_in_ext_chart_at I I' x f)
-              (Set.range (ModelWithCorners.to_fun' I))
-              ((ext_chart_at I x).to_fun x)
-  unfolding DifferentiableWithinAtPropᵖ MDifferentiableAtᵖ ModelWithCorners.symm
+        ↔ DifferentiableWithinAt 𝕜
+        ↔ DifferentiableWithinAt 𝕜 (ModelWithCorners.to_fun' I' ∘ f) s x
+        ∘L ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I x)
+        ∘L ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I x)
+        ∘L fderiv_within 𝕜 (written_in_ext_chart_at I I' x f)
+        ∘L fderiv_within 𝕜 (written_in_ext_chart_at I I' x f)
+        ≡ ChartedSpace.LiftPropWithinAtᵖ (DifferentiableWithinAtPropᵖ I I') f s x
+        ≡ DifferentiableWithinAtᵖ 𝕜 (ModelWithCorners.to_fun' I' ∘ f) s x
+      (h : ContinuousAt f x
+      (h : ContinuousWithinAt f s x
+      (h : MDifferentiableOn I I' f s) (x : M) → x ∈ s → MDifferentiableWithinAt I I' f s x
+      (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+      (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
+      (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃tM' : TopologicalSpace M'⦄
+      (s : Set M) (x : M) → TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I' (f x)
+      ContinuousAt f x
+      ContinuousWithinAt f s x
+      DifferentiableWithinAtᵖ 𝕜 (ModelWithCorners.to_fun' I' ∘ f ∘ (ModelWithCorners.symm I).to_fun)
+      else 𝟘
+      else 𝟘
+      extend
+      fold h = enc h
+      ifᶜ MDifferentiableAtᵖ I I' f x
+      ifᶜ MDifferentiableWithinAtᵖ I I' f s x
+      inter, mono_of_mem-nhds_within
+      IsOpen-target, left_inv, map-source
+      let cs = ModelWithCorners.Continuous-symm I in
+      let J = ModelWithCorners.to_fun' I in
+      let J' = ModelWithCorners.to_fun' I' in
+      let li = ModelWithCorners.left_inv I in
+      let li' = ModelWithCorners.left_inv I' in
+      let σ = (ModelWithCorners.symm I).to_fun in
+      ModelWithCorners.to_fun' model_with_corners_self
       ModelWithCorners.to_fun' OpenPartialHomeomorph.extend OpenPartialHomeomorph.symm
       OpenPartialHomeomorph.to_fun' PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans
       PartialEquiv.trans' PartialHomeomorph.symm Set Set.univ ext_chart_at written_in_ext_chart_at
-      ◌∈ᵖ◌
-  iff f x = Iff.trans ChartedSpace.LiftPropAt.iff (and_congr Iff.rfl (iff_by (simp Set.univ-inter)))
-
-  pub continuous_at : {f : M → M'} {x : M} (hf : MDifferentiableAt I I' f x) → ContinuousAt f x
-  continuous_at hf = grind iff
-
-  pub DifferentiableWithinAt-written_in_ext_chart_at :
+      pub fold :
+      pub «unfold» : (h : MDifferentiable I I' f)
+      StructureGroupoid.LocalInvariantProp.mk
+      symm, to_fun'
+      then ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
+      then ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
+      unfolding MDifferentiableᵖ
+      unfolding MDifferentiableᵖ
+      UniqueDiffWithinAtᵖ 𝕜
+      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
       {f : M → M'} {x : M} (hf : MDifferentiableAt I I' f x)
+      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'}
+      {I : ModelWithCorners 𝕜 E H} {I' : ModelWithCorners 𝕜 E' H'} where
+      {I' : ModelWithCorners 𝕜 E' H'} {M' : Type ℓ₇} ⦃tM' : TopologicalSpace M'⦄
+      {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
+      {s : Set E} {x : E} where
+      {x : H} where
+      {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+      {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄
+      «unfold» h = out_and h
+      × HasFDerivWithinAt (written_in_ext_chart_at I I' x f)
+      × HasFDerivWithinAt (written_in_ext_chart_at I I' x f)
+      → ContinuousAt f x
+      → ContinuousWithinAt f s x
       → DifferentiableWithinAt 𝕜
-          (written_in_ext_chart_at I I' x f)
-          (Set.range (ModelWithCorners.to_fun' I))
-          ((ext_chart_at I x).to_fun x)
-  DifferentiableWithinAt-written_in_ext_chart_at hf = grind iff
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃tH' : TopologicalSpace H'⦄
-    (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃tM' : TopologicalSpace M'⦄
-    ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') (s : Set M) where
-  unfoldable pub MDifferentiableOnᵖ : Ω
-  MDifferentiableOnᵖ = code_of ((x : M) → x ∈ s → MDifferentiableWithinAt I I' f s x)
-
-  -- `MDifferentiableOn I I' f s` indicates that the function `f` between manifolds
-  -- has a derivative within `s` at all points of `s`.
-  -- This is a generalization of `DifferentiableOn` to manifolds.
-  abbrev pub MDifferentiableOn : Type 0
-  MDifferentiableOn = El MDifferentiableOnᵖ
-
-pub mod MDifferentiableOn {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
-    {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-    {I' : ModelWithCorners 𝕜 E' H'} {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
-    ⦃chaH'M' : ChartedSpace H' M'⦄ {f : M → M'} {s : Set M} where
-  pub fold : (h : (x : M) → x ∈ s → MDifferentiableWithinAt I I' f s x) → MDifferentiableOn I I' f s
-  unfolding MDifferentiableOnᵖ
-  fold h = enc h
-
-  pub «unfold» :
-      (h : MDifferentiableOn I I' f s) (x : M) → x ∈ s → MDifferentiableWithinAt I I' f s x
-  unfolding MDifferentiableOnᵖ
-  «unfold» h = dec h
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃tH' : TopologicalSpace H'⦄
-    (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃tM' : TopologicalSpace M'⦄
-    ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') where
-  unfoldable pub MDifferentiableᵖ : Ω
-  MDifferentiableᵖ = code_of ((x : M) → MDifferentiableAt I I' f x)
-
-  -- `MDifferentiable I I' f` indicates that the function `f` between manifolds
-  -- has a derivative everywhere.
-  -- This is a generalization of `Differentiable` to manifolds.
-  abbrev pub MDifferentiable : Type 0
-  MDifferentiable = El MDifferentiableᵖ
-
-pub mod MDifferentiable where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄}
-      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+      → DifferentiableWithinAtProp I (𝓘 𝕜 E') f s x
+      → HasMFDerivAt I I' f x f'
+      → HasMFDerivWithinAt I I' f s x f'
+      → MDifferentiableAt I I' f x
+      → MDifferentiableWithinAtᵖ I I' f s x
+      → StructureGroupoid.LocalInvariantProp
+      ◌∈ᵖ◌
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {E' : Type μ}
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+      ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ν}
       ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+      ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄}
+      ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {I' : ModelWithCorners 𝕜 E' H'} {f : E → H'}
       ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {I' : ModelWithCorners 𝕜 E' H'} {M' : Type ℓ₇}
-      ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {f : M → M'} where
-    pub fold : (h : (x : M) → MDifferentiableAt I I' f x) → MDifferentiable I I' f
-    unfolding MDifferentiableᵖ
-    fold h = in_all h
-
-    pub «unfold» : (h : MDifferentiable I I' f) (x : M) → MDifferentiableAt I I' f x
-    unfolding MDifferentiableᵖ
-    «unfold» h = out_all h
-
-pub mod OpenPartialHomeomorph where
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-      {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-      ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃tM : TopologicalSpace M⦄
-      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃tH' : TopologicalSpace H'⦄
-      (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃tM' : TopologicalSpace M'⦄
+      ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') (s : Set M) (x : M)
       ⦃chaH'M' : ChartedSpace H' M'⦄ (f : OpenPartialHomeomorph M M') where
-    unfoldable pub MDifferentiableᵖ : Ω
-    MDifferentiableᵖ =
-        code_of
-          (MDifferentiableOn I I' ⟦ f ⟧ʰ f.source × MDifferentiableOn I' I ⟦ symm f ⟧ʰ f.target)
-
+      ⦃chaH'M' : ChartedSpace H' M'⦄ {f : M → M'} {s : Set M} {x : M} where
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+      ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {f : M → M'} where
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+      ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄
+      ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₅}
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₅} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃tH' : TopologicalSpace H'⦄
+      ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {I : ModelWithCorners 𝕜 E H} {f : H → E'} {s : Set H} {x : H}
+      ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃tM : TopologicalSpace M⦄
+      ⦃tH : TopologicalSpace H⦄ {E' : Type ν} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃tH : TopologicalSpace H⦄ {E' : Type ℓ₄} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+      ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {E' : Type ℓ₄} ⦃cE' : Coded E'⦄
+      ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {M : Type ν} ⦃cM : Coded M⦄
+      ⦃tH' : TopologicalSpace H'⦄ {I' : ModelWithCorners 𝕜 E' H'} {f : H → H'} {s : Set H}
+      ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {s : Set M} {x : M} where
+    (f' : TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I' (f x)) where
+    (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃tM' : TopologicalSpace M'⦄
+    (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃tM' : TopologicalSpace M'⦄
+    (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃tM' : TopologicalSpace M'⦄
+    (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇} ⦃tM' : TopologicalSpace M'⦄
+    (s : Set M) (x : M) (f' : TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I' (f x)) where
+    (x : H) where
     -- Proposition registering if an open partial homeomorphism is a local diffeomorphism on its
     -- source
     abbrev pub MDifferentiable : Type 0
+    AddCommGroup-to_add_comm_monoid, CommSemiring-to_semiring, Field-to_semifield,
+    basics, class_codes, extended_naturals, normed_spaces, readings, sets, with_ends
+    ChartedSpace-LiftPropWithinAt-encodes, ChartedSpace-LiftPropWithinAt-mere
+    Coded, El, ap, code_of, dec, enc, iff_by, in_all, out_all, out_and, prf, propext, refl, sym,
+    cont_diff_pregroupoid, model_with_corners_self, tangent_space_cast_model, 𝓘
+    continuous_within_at {f} {s} {x} hf = ((iff' f s x).0 hf).0
+    ContinuousAt, ContinuousLinearMap-fun_like-coe, ContinuousLinearMap-zero, ContinuousWithinAt,
+    DifferentiableWithinAt, DifferentiableWithinAtᵖ, HasFDerivWithinAt, fderiv_within
+    DifferentiableWithinAt-written_in_ext_chart_at hf = grind iff'
+    Filter-has_membership, TopologicalSpace, ◌→L⟨◌⟩◌, ◌∘L◌
+    fold h = enc h
+    fold h = enc h
+    fold h = h
+    fold h = h
+    fold h = in_all h
+    iff' f s x =
     MDifferentiable = El MDifferentiableᵖ
-
-  pub mod MDifferentiable where
+    MDifferentiableᵖ =
     mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-        {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-        {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H}
-        {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄
-        {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄
-        {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {I' : ModelWithCorners 𝕜 E' H'}
-        {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄
-        {f : OpenPartialHomeomorph M M'} where
-      pub fold :
-          (h : MDifferentiableOn I I' ⟦ f ⟧ʰ f.source × MDifferentiableOn I' I ⟦ symm f ⟧ʰ f.target)
-          → MDifferentiable I I' f
-      unfolding MDifferentiableᵖ
-      fold h = enc h
-
-      pub «unfold» : (h : MDifferentiable I I' f)
-          → MDifferentiableOn I I' ⟦ f ⟧ʰ f.source × MDifferentiableOn I' I ⟦ symm f ⟧ʰ f.target
-      unfolding MDifferentiableᵖ
-      «unfold» h = out_and h
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+    model_with_corners_self
+    ModelWithCorners, TangentBundle, TangentSpace, TangentSpace-add_comm_group, TangentSpace-coded,
+    NontriviallyNormedField, NormedAddCommGroup, NormedField-to_field, NormedSpace,
+    pub continuous_within_at :
+    pub DifferentiableWithinAt-written_in_ext_chart_at :
+    pub fold :
+    pub fold :
+    pub fold : (h : (x : M) → MDifferentiableAt I I' f x) → MDifferentiable I I' f
+    pub fold : (h : ChartedSpace.LiftPropAt (DifferentiableWithinAtPropᵖ I I') f x)
+    pub fold : (h : ChartedSpace.LiftPropWithinAt (DifferentiableWithinAtPropᵖ I I') f s x)
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold, «unfold»
+    pub iff' : (f : M → M') (s : Set M) (x : M)
+    pub self_source :
+    pub self_sourceᵖ :
+    pub «unfold» : (h : DifferentiableWithinAtProp I I' f s x)
+    pub «unfold» : (h : MDifferentiable I I' f) (x : M) → MDifferentiableAt I I' f x
+    pub «unfold» : (h : MDifferentiableAt I I' f x)
+    pub «unfold» : (h : MDifferentiableWithinAt I I' f s x)
+    pub «unfold» : (h : UniqueMDiffWithinAt I s x)
+    RingHomInvPair-ids, Semifield-to_comm_semiring, one-ne-zero
+    self_source = rw (Set.range-id, Set.inter-univ) Iff.rfl
+    self_sourceᵖ = propext self_source
+    SeminormedAddCommGroup-to_pseudo_metric_space
+    TangentSpace-has_module, TangentSpace-topological_space, cont_diff_groupoid,
+    unbox, Ω, 𝟘, 𝟙, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∩◌, ◌≡◌, ◌≤ᵖ◌, ⟦◌⟧
+    unfoldable pub MDifferentiableᵖ : Ω
+    unfolding DFunLike.coe DifferentiableWithinAtPropᵖ Equiv.refl ModelWithCorners.of_target_univ
+    unfolding DifferentiableWithinAtPropᵖ
+    unfolding DifferentiableWithinAtPropᵖ
+    unfolding DifferentiableWithinAtPropᵖ MDifferentiableWithinAtᵖ ModelWithCorners.symm
+    unfolding MDifferentiableAtᵖ
+    unfolding MDifferentiableAtᵖ
+    unfolding MDifferentiableWithinAtᵖ
+    unfolding MDifferentiableWithinAtᵖ
+    unfolding MDifferentiableᵖ
+    unfolding MDifferentiableᵖ
+    unfolding UniqueMDiffWithinAtᵖ
+    unfolding UniqueMDiffWithinAtᵖ
+    UniqueDiffWithinAt, UniqueDiffWithinAt-encodes, UniqueDiffWithinAtᵖ
+    {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ}
     {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄}
-    ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
-    ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
-    ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇}
-    ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M')
-    (s : Set M) (x : M) (f' : TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I' (f x)) where
-  unfoldable pub HasMFDerivWithinAtᵖ : Ω
-  HasMFDerivWithinAtᵖ = code_of (
-      ContinuousWithinAt f s x
-      × HasFDerivWithinAt (written_in_ext_chart_at I I' x f)
-          (ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I' (f x))
-            ∘L f'
-            ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
-                (tangent_space_cast_model I x)))
-          ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-            ∩ Set.range (ModelWithCorners.to_fun' I))
-          ((ext_chart_at I x).to_fun x))
-
-  -- `HasMFDerivWithinAt I I' f s x f'` indicates that the function `f` between manifolds has, at
-  -- the point `x` and within the set `s`, the derivative `f'`. Here, `f'` is a continuous linear
-  -- map from the tangent space at `x` to the tangent space at `f x`.
-  --
-  -- This is a generalization of `HasFDerivWithinAt` to manifolds (as indicated by the prefix `m`).
-  -- The order of arguments is changed as the type of the derivative `f'` depends on the choice of
-  -- `x`.
-  --
-  -- We require continuity in the definition, as otherwise points close to `x` in `s` could be sent
-  -- by `f` outside of the chart domain around `f x`. Then the chart could do anything to the image
-  -- points, and in particular by coincidence `written_in_ext_chart_at I I' x f` could be
-  -- differentiable, while this would not mean anything relevant.
-  abbrev pub HasMFDerivWithinAt : Type 0
-  HasMFDerivWithinAt = El HasMFDerivWithinAtᵖ
-
-pub mod HasMFDerivWithinAt {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
+    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+    {f' : TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I' (f x)} where
+    {f' : TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I' (f x)} where
     {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+    {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+    {I' : ModelWithCorners 𝕜 E' H'} where
     {I' : ModelWithCorners 𝕜 E' H'} {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
+    {I' : ModelWithCorners 𝕜 E' H'} {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
+    {I' : ModelWithCorners 𝕜 E' H'} {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
+    {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ} ⦃cE : Coded E⦄
+    «unfold» h = dec h
+    «unfold» h = dec h
+    «unfold» h = h
+    «unfold» h = h
+    «unfold» h = out_all h
+    → DifferentiableWithinAtProp (𝓘 𝕜 E) (𝓘 𝕜 E') f s x ↔ DifferentiableWithinAt 𝕜 f s x
+    ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type μ} ⦃cH : Coded H⦄
+    ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
+    ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+    ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+    ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+    ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
+    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄}
+    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄}
+    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄}
+    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {I : ModelWithCorners 𝕜 E H} {M : Type ν}
+    ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇}
+    ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇}
+    ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇}
+    ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ {M' : Type ℓ₇} ⦃cM' : Coded M'⦄
+    ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') (s : Set M) (x : M) where
+    ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') (s : Set M) where
+    ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') (x : M) where
+    ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') where
+    ⦃chaH'M' : ChartedSpace H' M'⦄ {f : M → M'} {s : Set M} where
     ⦃chaH'M' : ChartedSpace H' M'⦄ {f : M → M'} {s : Set M} {x : M}
-    {f' : TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I' (f x)} where
-  pub fold :
-      (h : ContinuousWithinAt f s x
-        × HasFDerivWithinAt
-            (written_in_ext_chart_at I I' x f)
-            (ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I' (f x))
-              ∘L f'
-              ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
-                  (tangent_space_cast_model I x)))
-            ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-              ∩ Set.range (ModelWithCorners.to_fun' I))
-            ((ext_chart_at I x).to_fun x))
-      → HasMFDerivWithinAt I I' f s x f'
-  unfolding HasMFDerivWithinAtᵖ
-  fold h = enc h
-
-  pub «unfold» : (h : HasMFDerivWithinAt I I' f s x f')
-      → ContinuousWithinAt f s x
-        × HasFDerivWithinAt
-            (written_in_ext_chart_at I I' x f)
-            (ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I' (f x))
-              ∘L f'
-              ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
-                  (tangent_space_cast_model I x)))
-            ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-              ∩ Set.range (ModelWithCorners.to_fun' I))
-            ((ext_chart_at I x).to_fun x)
-  unfolding HasMFDerivWithinAtᵖ
-  «unfold» h = out_and h
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄}
-    ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
-    ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
-    ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇}
-    ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') (x : M)
-    (f' : TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I' (f x)) where
-  unfoldable pub HasMFDerivAtᵖ : Ω
-  HasMFDerivAtᵖ = code_of (
-      ContinuousAt f x
-      × HasFDerivWithinAt (written_in_ext_chart_at I I' x f)
-          (ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I' (f x))
-            ∘L f'
-            ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
-                (tangent_space_cast_model I x)))
-          (Set.range (ModelWithCorners.to_fun' I)) ((ext_chart_at I x).to_fun x))
-
-  -- `HasMFDerivAt I I' f x f'` indicates that the function `f` between manifolds
-  -- has, at the point `x`, the derivative `f'`. Here, `f'` is a continuous linear
-  -- map from the tangent space at `x` to the tangent space at `f x`.
-  --
-  -- We require continuity in the definition, as otherwise points close to `x` in `s` could be sent
-  -- by `f` outside of the chart domain around `f x`. Then the chart could do anything to the image
-  -- points, and in particular by coincidence `written_in_ext_chart_at I I' x f` could be
-  -- differentiable, while this would not mean anything relevant.
-  abbrev pub HasMFDerivAt : Type 0
-  HasMFDerivAt = El HasMFDerivAtᵖ
-
-pub mod HasMFDerivAt {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
-    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
-    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
-    {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
-    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
-    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
-    {I' : ModelWithCorners 𝕜 E' H'} {M' : Type ℓ₇} ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄
     ⦃chaH'M' : ChartedSpace H' M'⦄ {f : M → M'} {x : M}
-    {f' : TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I' (f x)} where
-  pub fold :
-      (h : ContinuousAt f x
-        × HasFDerivWithinAt
-            (written_in_ext_chart_at I I' x f)
-            (ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I' (f x))
-              ∘L f'
-              ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
-                  (tangent_space_cast_model I x)))
-            (Set.range (ModelWithCorners.to_fun' I))
-            ((ext_chart_at I x).to_fun x))
-      → HasMFDerivAt I I' f x f'
-  unfolding HasMFDerivAtᵖ
-  fold h = enc h
-
-  pub «unfold» : (h : HasMFDerivAt I I' f x f')
-      → ContinuousAt f x
-        × HasFDerivWithinAt
-            (written_in_ext_chart_at I I' x f)
-            (ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I' (f x))
-              ∘L f'
-              ∘L ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
-                  (tangent_space_cast_model I x)))
-            (Set.range (ModelWithCorners.to_fun' I))
-            ((ext_chart_at I x).to_fun x)
-  unfolding HasMFDerivAtᵖ
-  «unfold» h = out_and h
-
-mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
-    {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃}
-    ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄}
+    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
+    ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅} ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄
     ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
-    ⦃cE' : Coded E'⦄ ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆}
-    ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄ (I' : ModelWithCorners 𝕜 E' H') {M' : Type ℓ₇}
+    ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+    ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+    ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {E' : Type ℓ₅}
+    ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ {s : Set M} where
+    ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M')
+    ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') (x : M)
     ⦃cM' : Coded M'⦄ ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ (f : M → M') where
-  -- `mfderiv_within I I' f s x`, given a function `f` between two manifolds,
-  -- is the derivative of `f` at `x` within `s`,
-  -- as a continuous linear map from the tangent space at `x` to the tangent space at `f x`.
-  unfoldable pub mfderiv_within :
-      (s : Set M) (x : M) → TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I' (f x)
-  mfderiv_within s x =
-      ifᶜ MDifferentiableWithinAtᵖ I I' f s x
-      then ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
-          (tangent_space_cast_model I' (f x)))
-        ∘L fderiv_within 𝕜 (written_in_ext_chart_at I I' x f)
-            ((PartialEquiv.symm (ext_chart_at I x)).to_fun ⁻¹' s
-              ∩ Set.range (ModelWithCorners.to_fun' I))
-            ((ext_chart_at I x).to_fun x)
-        ∘L ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I x)
-      else 𝟘
-
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄
+    ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄ {E' : Type μ} ⦃cE' : Coded E'⦄
+    ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {f : E → E'} {s : Set E} {x : E}
+    ⦃gE' : NormedAddCommGroup E'⦄ ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₅}
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ where
+    ⦃n𝕜E : NormedSpace 𝕜 E⦄ {H : Type ℓ₃} ⦃cH : Coded H⦄ ⦃tH : TopologicalSpace H⦄ {M : Type ℓ₄}
+    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃cH' : Coded H'⦄ ⦃tH' : TopologicalSpace H'⦄
+    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃tH' : TopologicalSpace H'⦄
+    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃tH' : TopologicalSpace H'⦄
+    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃tH' : TopologicalSpace H'⦄
+    ⦃n𝕜E' : NormedSpace 𝕜 E'⦄ {H' : Type ℓ₆} ⦃tH' : TopologicalSpace H'⦄
+    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {E' : Type ℓ₄} ⦃cE' : Coded E'⦄
+    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ν} ⦃cM : Coded M⦄
+    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃tM : TopologicalSpace M⦄
+    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃tM : TopologicalSpace M⦄
+    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃tM : TopologicalSpace M⦄
+    ⦃tH : TopologicalSpace H⦄ (I : ModelWithCorners 𝕜 E H) {M : Type ℓ₄} ⦃tM : TopologicalSpace M⦄
+    ⦃tH' : TopologicalSpace H'⦄ (I' : ModelWithCorners 𝕜 E' H') (f : H → H') (s : Set H)
+    ⦃tM : TopologicalSpace M⦄ ⦃chaHM : ChartedSpace H M⦄ (s : Set M) where
+    ⦃tM' : TopologicalSpace M'⦄ ⦃chaH'M' : ChartedSpace H' M'⦄ {I : ModelWithCorners 𝕜 E H}
+  --
+  --
+  --
+  --
+  --
+  --
+  --
+  -- ### Derivative of maps between manifolds
+  -- `HasMFDerivAt I I' f x f'` indicates that the function `f` between manifolds
+  -- `HasMFDerivWithinAt I I' f s x f'` indicates that the function `f` between manifolds has, at
+  -- `MDifferentiable I I' f` indicates that the function `f` between manifolds
+  -- `MDifferentiableAt I I' f x` indicates that the function `f` between manifolds
+  -- `MDifferentiableOn I I' f s` indicates that the function `f` between manifolds
+  -- `MDifferentiableWithinAt I I' f s x` indicates that the function `f` between manifolds
   -- `mfderiv I I' f x`, given a function `f` between two manifolds, is the derivative of `f` at
-  -- `x`, as a continuous linear map from the tangent space at `x` to the tangent space at `f x`.
-  unfoldable pub mfderiv : (x : M) → TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I' (f x)
-  mfderiv x =
-      ifᶜ MDifferentiableAtᵖ I I' f x
-      then ContinuousLinearEquiv.to_continuous_linear_map (ContinuousLinearEquiv.symm
-          (tangent_space_cast_model I' (f x)))
-        ∘L fderiv_within 𝕜 (written_in_ext_chart_at I I' x f)
-            (Set.range (ModelWithCorners.to_fun' I)) ((ext_chart_at I x).to_fun x)
-        ∘L ContinuousLinearEquiv.to_continuous_linear_map (tangent_space_cast_model I x)
-      else 𝟘
-
-  -- `tangent_map_within I I' f s` is the derivative of `f : M → M'` within a set `s`,
-  -- as a map between the tangent bundles `TM` and `TM'`.
-  unfoldable pub tangent_map_within : (s : Set M) → TangentBundle I M → TangentBundle I' M'
-  tangent_map_within s a = record { proj = f a.proj; snd = ⟦ mfderiv_within s a.proj ⟧ a.snd }
-
+  -- `mfderiv_within I I' f s x`, given a function `f` between two manifolds,
   -- `tangent_map I I' f` is the derivative of `f : M → M'` as a map between the tangent bundles
+  -- `tangent_map_within I I' f s` is the derivative of `f : M → M'` within a set `s`,
   -- `TM` and `TM'`.
-  unfoldable pub tangent_map : TangentBundle I M → TangentBundle I' M'
+  -- `x`, as a continuous linear map from the tangent space at `x` to the tangent space at `f x`.
+  -- `x`.
+  -- and in particular by coincidence `written_in_ext_chart_at I I' x f` could be differentiable,
+  -- as a continuous linear map from the tangent space at `x` to the tangent space at `f x`.
+  -- as a map between the tangent bundles `TM` and `TM'`.
+  -- Being differentiable in the model space is a local property, invariant under smooth maps.
+  -- by `f` outside of the chart domain around `f x`. Then the chart could do anything to the image
+  -- by `f` outside of the chart domain around `f x`. Then the chart could do anything to the image
+  -- by `f` outside of the chart domain around `f x`. Then the chart could do anything to the image
+  -- derivative. This is expressed using the preferred chart at the considered point.
+  -- differentiable functions between manifolds.
+  -- differentiable, while this would not mean anything relevant.
+  -- differentiable, while this would not mean anything relevant.
+  -- differentiable, while this would not mean anything relevant.
+  -- has a derivative at the point `x` within the set `s`.
+  -- has a derivative at the point `x`.
+  -- has a derivative everywhere.
+  -- has a derivative within `s` at all points of `s`.
+  -- has, at the point `x`, the derivative `f'`. Here, `f'` is a continuous linear
+  -- is the derivative of `f` at `x` within `s`,
+  -- map from the tangent space at `x` to the tangent space at `f x`.
+  -- map from the tangent space at `x` to the tangent space at `f x`.
+  -- outside of the chart domain around `f x`. Then the chart could do anything to the image points,
+  -- point, when read in the model vector space. This property will be lifted to manifolds to define
+  -- points, and in particular by coincidence `written_in_ext_chart_at I I' x f` could be
+  -- points, and in particular by coincidence `written_in_ext_chart_at I I' x f` could be
+  -- points, and in particular by coincidence `written_in_ext_chart_at I I' x f` could be
+  -- Predicate ensuring that, at a point and within a set, a function can have at most one
+  -- Predicate ensuring that, at all points of a set, a function can have at most one derivative.
+  -- Property in the model space of a model with corners of being differentiable within a set at a
+  -- tangent space using one specific chart, the formula for the derivative is written in terms of
+  -- The derivative of a map `f` between manifolds `M` and `M'` at `x` is a bounded linear map from
+  -- The order of arguments is changed as the type of the derivative `f'` depends on the choice of
+  -- the point `x` and within the set `s`, the derivative `f'`. Here, `f'` is a continuous linear
+  -- the tangent space to `M` at `x`, to the tangent space to `M'` at `f x`. Since we defined the
+  -- Therefore, it will lift nicely to manifolds.
+  -- This is a generalization of `Differentiable` to manifolds.
+  -- This is a generalization of `DifferentiableAt` to manifolds.
+  -- This is a generalization of `DifferentiableOn` to manifolds.
+  -- This is a generalization of `DifferentiableWithinAt` to manifolds.
+  -- This is a generalization of `HasFDerivWithinAt` to manifolds (as indicated by the prefix `m`).
+  -- this specific chart.
+  -- We require continuity in the definition, as otherwise points close to `x` could be sent by `f`
+  -- We require continuity in the definition, as otherwise points close to `x` in `s` could be sent
+  -- We require continuity in the definition, as otherwise points close to `x` in `s` could be sent
+  -- We require continuity in the definition, as otherwise points close to `x` in `s` could be sent
+  -- We use the names `MDifferentiable` and `mfderiv`, where the prefix letter `m` means "manifold".
+  -- while this would not mean anything relevant.
+  abbrev pub DifferentiableWithinAtProp : Type 0
+  abbrev pub HasMFDerivAt : Type 0
+  abbrev pub HasMFDerivWithinAt : Type 0
+  abbrev pub MDifferentiable : Type 0
+  abbrev pub MDifferentiableAt : Type 0
+  abbrev pub MDifferentiableOn : Type 0
+  abbrev pub MDifferentiableWithinAt : Type 0
+  abbrev pub UniqueMDiffOn : Type 0
+  abbrev pub UniqueMDiffWithinAt : (x : M) → Type 0
+  continuous_at hf = grind iff
+  DifferentiableWithinAt-written_in_ext_chart_at hf = grind iff
+  DifferentiableWithinAtProp = El DifferentiableWithinAtPropᵖ
+  DifferentiableWithinAtPropᵖ =
+  eq_1 I I' f s x = refl
+  fold h = enc h
+  fold h = enc h
+  fold h = enc h
+  fold h = enc h
+  HasMFDerivAt = El HasMFDerivAtᵖ
+  HasMFDerivAtᵖ = code_of (
+  HasMFDerivWithinAt = El HasMFDerivWithinAtᵖ
+  HasMFDerivWithinAtᵖ = code_of (
+  iff f x = Iff.trans ChartedSpace.LiftPropAt.iff (and_congr Iff.rfl (iff_by (simp Set.univ-inter)))
+  local_invariant_prop {𝕜} {I} {I'} =
+  MDifferentiable = El MDifferentiableᵖ
+  MDifferentiableAt = El MDifferentiableAtᵖ
+  MDifferentiableAtᵖ = ChartedSpace.LiftPropAtᵖ (DifferentiableWithinAtPropᵖ I I') f x
+  MDifferentiableOn = El MDifferentiableOnᵖ
+  MDifferentiableOnᵖ = code_of ((x : M) → x ∈ s → MDifferentiableWithinAt I I' f s x)
+  MDifferentiableWithinAt = El MDifferentiableWithinAtᵖ
+  MDifferentiableWithinAtᵖ = ChartedSpace.LiftPropWithinAtᵖ (DifferentiableWithinAtPropᵖ I I') f s x
+  MDifferentiableᵖ = code_of ((x : M) → MDifferentiableAt I I' f x)
+  mfderiv x =
+  mfderiv_within s x =
+  mod _ {f : M → M'} {x : M} where
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+  mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+  mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇} {I : ModelWithCorners 𝕜 E H} {M : Type ℓ₄} ⦃tM : TopologicalSpace M⦄
+  mod _ {ℓ₄ ℓ₅ ℓ₆ ℓ₇} {M : Type ℓ₄} ⦃cM : Coded M⦄ ⦃tM : TopologicalSpace M⦄
+  pub continuous_at : {f : M → M'} {x : M} (hf : MDifferentiableAt I I' f x) → ContinuousAt f x
+  pub DifferentiableWithinAt-written_in_ext_chart_at :
+  pub eq_1 {ℓ₄ ℓ₅ ℓ₆ ℓ₇} :
+  pub fold :
+  pub fold :
+  pub fold : (h : (x : M) → x ∈ s → MDifferentiableWithinAt I I' f s x) → MDifferentiableOn I I' f s
+  pub fold : (h : (x : M) → x ∈ s → UniqueMDiffWithinAt I s x) → UniqueMDiffOn I s
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableWithinAt use
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.DifferentiableWithinAt use comp, comp'
+  pub from mathlib.Analysis.Calculus.FDeriv.Congr.DifferentiableWithinAt use congr
+  pub from mathlib.Data.Set.Basic.Set use inter-univ, inter_right_comm, mem-inter_iff, univ-inter
+  pub from mathlib.Data.Set.Image.Set use range-id
+  pub from mathlib.Data.Set.Operations.Set use mem-preimage, mem-range_self, range
+  pub from mathlib.Topology.Continuous.IsOpen use preimage
+  pub from mathlib.Topology.Neighborhoods.IsOpen use mem-nhds
+  pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
+  pub iff : (f : M → M') (x : M)
+  pub local_invariant_prop {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} :
+  pub mod MDifferentiable where
+  pub mod Subset where
+  pub self_target {ℓ κ μ ν} :
+  pub «unfold» :
+  pub «unfold» : (h : HasMFDerivAt I I' f x f')
+  pub «unfold» : (h : HasMFDerivWithinAt I I' f s x f')
+  pub «unfold» : (h : UniqueMDiffOn I s) (x : M) → x ∈ s → UniqueMDiffWithinAt I s x
+  self_target = Iff.rfl
   tangent_map a = record { proj = f a.proj; snd = ⟦ mfderiv a.proj ⟧ a.snd }
-
+  tangent_map_within s a = record { proj = f a.proj; snd = ⟦ mfderiv_within s a.proj ⟧ a.snd }
+  unfoldable pub DifferentiableWithinAtPropᵖ : Ω
+  unfoldable pub from mathlib.Data.Set.Defs.Set use inter, univ
+  unfoldable pub from mathlib.Geometry.Manifold.IsManifold.ExtChartAt.OpenPartialHomeomorph use
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
+  unfoldable pub HasMFDerivAtᵖ : Ω
+  unfoldable pub HasMFDerivWithinAtᵖ : Ω
+  unfoldable pub MDifferentiableAtᵖ : Ω
+  unfoldable pub MDifferentiableOnᵖ : Ω
+  unfoldable pub MDifferentiableWithinAtᵖ : Ω
+  unfoldable pub MDifferentiableᵖ : Ω
+  unfoldable pub mfderiv : (x : M) → TangentSpace I x →L⟨ 𝕜 ⟩ TangentSpace I' (f x)
+  unfoldable pub mfderiv_within :
+  unfoldable pub tangent_map : TangentBundle I M → TangentBundle I' M'
+  unfoldable pub tangent_map_within : (s : Set M) → TangentBundle I M → TangentBundle I' M'
+  unfoldable pub UniqueMDiffOnᵖ : Ω
+  unfoldable pub UniqueMDiffWithinAtᵖ : (x : M) → Ω
+  unfolding DFunLike.coe DifferentiableWithinAtPropᵖ Equiv.refl ModelWithCorners.of_target_univ
+  unfolding DifferentiableWithinAtPropᵖ cont_diff_groupoid cont_diff_pregroupoid ◌≤ᵖ◌
+  unfolding DifferentiableWithinAtPropᵖ MDifferentiableAtᵖ ModelWithCorners.symm
+  unfolding HasMFDerivAtᵖ
+  unfolding HasMFDerivAtᵖ
+  unfolding HasMFDerivWithinAtᵖ
+  unfolding HasMFDerivWithinAtᵖ
+  unfolding MDifferentiableOnᵖ
+  unfolding MDifferentiableOnᵖ
+  unfolding MDifferentiableWithinAtᵖ
+  unfolding UniqueMDiffOnᵖ
+  unfolding UniqueMDiffOnᵖ
+  UniqueMDiffOn = El UniqueMDiffOnᵖ
+  UniqueMDiffOnᵖ = code_of ((x : M) → x ∈ s → UniqueMDiffWithinAt x)
+  UniqueMDiffWithinAt x = El (UniqueMDiffWithinAtᵖ x)
+  UniqueMDiffWithinAtᵖ x =
+  «unfold» h = dec h
+  «unfold» h = dec h
+  «unfold» h = out_and h
+  «unfold» h = out_and h
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   `mfderiv_within` below, as otherwise there is an arbitrary choice in the derivative,
+--   `s`.
+--   `UniqueDiffOn 𝕜 s` in a vector space.
+--   `x`.
+--   and extended charts,
+--   and many properties will fail (for instance the chain rule). This is analogous to
+--   API of the Fréchet derivative,
+--   at most one derivative. This technical condition is important when we define
+--   derivative within `s` at `x`.
+--   differentiability sets in manifolds.
+--   differentiable within `s`, this is `0`.
+--   identity, constant functions, products and arithmetic operators (like addition or scalar
+--   map from the tangent space at `x` to the tangent space at `f x`. If the map is not
+--   multiplication),
+--   space at `x` to the tangent space at `f x`. If the map is not differentiable, this is `0`.
+--   tangent bundle of `M'`.
+--   usual Fréchet derivative for functions between vector spaces,
+--   within `s` at `x`.
+-- # The derivative of functions between manifolds
+-- ## Implementation notes
+-- ## Main definitions
+-- ## Tags
+-- (what values would one choose for vectors that are transverse to `N`?), which can create issues
+-- * `HasMFDerivAt I I' f s x f'` : proposition expressing whether `f` has `f'` as a derivative at
+-- * `HasMFDerivWithinAt I I' f s x f'` : proposition expressing whether `f` has `f'` as a
+-- * `MDifferentiable I I' f` : proposition expressing that `f` is differentiable everywhere.
+-- * `MDifferentiableAt I I' f x` : proposition expressing whether `f` is differentiable at `x`.
+-- * `MDifferentiableOn I I' f s` : proposition expressing that `f` is differentiable on the set
+-- * `MDifferentiableWithinAt I I' f s x` : proposition expressing whether `f` is differentiable
+-- * `mfderiv I I' f x` : the derivative of `f` at `x`, as a continuous linear map from the tangent
+-- * `mfderiv_within I I' f s x` : the derivative of `f` at `x` within `s`, as a continuous linear
+-- * `tangent_map I I' f` : the derivative of `f`, as a map from the tangent bundle of `M` to the
+-- * `UniqueMDiffOn I s` : predicate saying that, at each point of the set `s`, a function can have
+-- *Warning*: the derivative (even within a subset) is a linear map on the whole tangent space.
+-- - `mathlib.Geometry.Manifold.MFDeriv.Atlas` for differentiability of charts, models with corners
+-- - `mathlib.Geometry.Manifold.MFDeriv.Basic` for basic properties of the `mfderiv`, mimicking the
+-- - `mathlib.Geometry.Manifold.MFDeriv.FDeriv` for the equivalence of the manifold notions with the
+-- - `mathlib.Geometry.Manifold.MFDeriv.SpecificFunctions` for results on the differential of the
+-- - `mathlib.Geometry.Manifold.MFDeriv.UniqueDifferential` for various properties of unique
+-- `(E, H)` and `I'` on `(E', H')`), and let `f : M → M'`. We define the derivative of the function
+-- `f x`, which means that when reading `f` in the chart one is losing some information. To avoid
+-- `MDifferentiableOn I I' f N` holds. However, `mfderiv_within I I' f N` is not uniquely defined
+-- `written_in_ext_chart_at I I' x f`, at the point `(ext_chart_at I x) x`.
+-- and is an assumption in most statements requiring a form of uniqueness.
+-- at a point, within a set or along the whole space, mimicking the API for (Fréchet) derivatives.
+-- Authors: Sébastien Gouëzel, Floris van Doorn
+-- bundles). Then one should read the function using these preferred charts at `x` and `f x`, and
+-- can define bundled morphisms and construct canonically maps from the total space of one bundle to
+-- charts. Then the manifold derivative of `f`, at `x`, is just the usual derivative of
+-- Copyright (c) 2020 Sébastien Gouëzel. All rights reserved.
+-- curves in the manifold.
+-- define `written_in_ext_chart_at I I' x f` for the function `f` written in the preferred extended
+-- definition of the tangent space as a single copy of the vector space, instead of more usual
+-- definitions such as the space of derivations, or the space of equivalence classes of smooth
+-- derivative, manifold
+-- differential of `f` in all directions. This is in contrast to the case where `N` would be an open
+-- down the road. The problem here is that knowing the value of `f` along `N` does not determine the
+-- Due to the fact that we are working in a model with corners, with an additional embedding `I` of
+-- It is denoted by `mfderiv I I' f x`, where "m" stands for "manifold" and "f" for "Fréchet" (as in
+-- its restriction to the subtype `N` is smooth). Then, in the whole manifold `M`, the property
+-- Let `f` be a map between manifolds. The following definitions follow the `fderiv` API.
+-- Let `M` and `M'` be two manifolds over a field `𝕜` (with respective models with corners `I` on
+-- map is not differentiable) to avoid proof arguments everywhere. This means we have to go back to
+-- Modified by Anthropic, 2026-12-13
+-- of a small open set around `x` will not be contained in the source of the preferred chart around
+-- of a smooth map. However, we want to define the derivative of any map (and let it be zero if the
+-- On a vector space, the manifold derivative and the usual derivative are equal. This means in
+-- original charts of the manifold, but those ones composed with `I`, called extended charts. We
+-- particular that they live on the same space. To get this property is a motivation for our
+-- preferred chart (used to identify the fiber above the point with the model vector space in fiber
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- subset, or a submanifold with boundary of maximal dimension, where this issue does not appear.
+-- Suppose that one is given a smooth submanifold `N`, and a function which is smooth on `N` (i.e.,
+-- take the derivative of `f` in these charts.
+-- the details of the definition of the total space of a fiber bundle constructed from core, to cook
+-- the model space `H` in the model vector space `E`, the charts taking values in `E` are not the
+-- The predicate `UniqueMDiffOn I N` indicates that the derivative along `N` is unique if it exists,
+-- The tangent bundle is constructed using the machinery of topological fiber bundles, for which one
+-- the total space of another one. One could use this mechanism to construct directly the derivative
+-- the usual derivative `fderiv 𝕜 f x`).
+-- There is a subtlety with respect to continuity: if the function is not continuous, then the image
+-- this, we include continuity in the definition of differentiability (which is reasonable since
+-- up a suitable definition of the derivative. It is the following: at each point, we have a
+-- Various related results are proven in separate files: see
+-- with any definition, differentiability implies continuity).
 -- ── rulesets
+DifferentiableWithinAtProp_self = DifferentiableWithinAtProp.self_source
+from mathlib.Analysis.Calculus.FDeriv.Defs use
+from mathlib.Analysis.Calculus.TangentCone.Defs use
+from mathlib.Geometry.Manifold.ChartedSpace use ChartedSpace
+from mathlib.Geometry.Manifold.IsManifold.Basic use
+from mathlib.Geometry.Manifold.IsManifold.ExtChartAt use ext_chart_at, written_in_ext_chart_at
+from mathlib.Geometry.Manifold.LocalInvariantProperties use
+from mathlib.Geometry.Manifold.StructureGroupoid use mem-groupoid_of_Pregroupoid
+from mathlib.Instances.Parts.Analysis use
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use Set, and_congr, ifᶜ◌then◌else◌, ◌⁻¹'◌, ◌∘◌
+from mathlib.Prelude.Topology use
+from mathlib.Topology.NhdsWithin use mem-nhds_within
+from mathlib.Topology.OpenPartialHomeomorph.Defs use OpenPartialHomeomorph, ⟦◌⟧ʰ
+mod _ {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type κ}
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ {E : Type ℓ₂}
+mod IsOpen where
+mod Set where
+pub DifferentiableWithinAtProp_self {ℓ κ μ} :
+pub mod DifferentiableWithinAt where
+pub mod DifferentiableWithinAt where
+pub mod DifferentiableWithinAtProp where
+pub mod DifferentiableWithinAtProp where
+pub mod HasMFDerivAt {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+pub mod HasMFDerivWithinAt {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+pub mod MDifferentiable where
+pub mod MDifferentiableAt {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+pub mod MDifferentiableOn {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆ ℓ₇} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+pub mod MDifferentiableWithinAt {ℓ₁ ℓ₂ ℓ₃} {𝕜 : Type ℓ₁} ⦃c𝕜 : Coded 𝕜⦄
+pub mod OpenPartialHomeomorph where
+pub mod OpenPartialHomeomorph where
+pub mod UniqueMDiffOn {ℓ κ μ ν} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄
+pub mod UniqueMDiffWithinAt where
 pub ruleset fun_prop = (MDifferentiableAt, MDifferentiable)
+unfolding DFunLike.coe Equiv.refl ModelWithCorners.of_target_univ ModelWithCorners.to_fun'
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffOn
+use mathlib.Analysis.Calculus.ContDiff.Defs.ContDiffWithinAt
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Data.Set.Operations.MapsTo
+use mathlib.Geometry.Manifold.IsManifold.Basic.ModelWithCorners
+use mathlib.Geometry.Manifold.LocalInvariantProperties.ChartedSpace
+use mathlib.Geometry.Manifold.LocalInvariantProperties.StructureGroupoid
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
+use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
+use mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph
+use std.Logic.Iff

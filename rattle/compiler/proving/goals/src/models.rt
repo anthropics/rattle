@@ -1,21 +1,21 @@
+
+
+
+            && it.trait_of().is_some_and(|of| model == Some(of.id()))
+            && let Head::Named(id) = it.self_ty().head()
+            all.insert(id);
+        if let KindRef::Impl(it) = item.kind()
+        {
+        }
+    all
+    for item in items.all() {
+    let (model, mut all) = (items.get().lang(LangItem::Model), BTreeSet::new());
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! The types that have an impl of `Model`.
-
+pub fn find_all(items: ClosedItems<'_>) -> BTreeSet<ItemId> {
 use base::ItemId;
 use std::collections::BTreeSet;
 use types::{ClosedItems, Head, KindRef, LangItem};
-
-pub fn find_all(items: ClosedItems<'_>) -> BTreeSet<ItemId> {
-    let (model, mut all) = (items.get().lang(LangItem::Model), BTreeSet::new());
-    for item in items.all() {
-        if let KindRef::Impl(it) = item.kind()
-            && let Head::Named(id) = it.self_ty().head()
-            && it.trait_of().is_some_and(|of| model == Some(of.id()))
-        {
-            all.insert(id);
-        }
-    }
-    all
 }

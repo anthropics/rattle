@@ -1,22 +1,22 @@
+
+
+
+  suc : ℕ → ℕ
+  true false : Bool
+  zero : ℕ
+-- Copyright 2026 Anthropic PBC
 -- expect: accept
 -- nf: r
--- Copyright 2026 Anthropic PBC
+-- second clause group splits it again under suc m, and `m ≤? n` is the FIRST node's hypothesis
 -- SPDX-License-Identifier: Apache-2.0
 -- The specification's ◌≤?◌ (matches §4.5, §5.1, §11): the first split generalizes the second argument, the
--- second clause group splits it again under suc m, and `m ≤? n` is the FIRST node's hypothesis
 -- with n free — the second split generalized nothing.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data Bool : Type 0 where
-  true false : Bool
-
-infix 5 ◌≤?◌
-abbrev ◌≤?◌ : ℕ → ℕ → Bool
-zero ≤? n = true
-suc m ≤? zero = false
-suc m ≤? suc n = m ≤? n
-
 abbrev r : Bool
+abbrev ◌≤?◌ : ℕ → ℕ → Bool
+data Bool : Type 0 where
+data ℕ : Type 0 where
+infix 5 ◌≤?◌
 r = suc (suc zero) ≤? suc zero
+suc m ≤? suc n = m ≤? n
+suc m ≤? zero = false
+zero ≤? n = true

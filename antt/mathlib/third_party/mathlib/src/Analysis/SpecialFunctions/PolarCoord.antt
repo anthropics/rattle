@@ -1,103 +1,481 @@
--- Copyright (c) 2022 Sébastien Gouëzel. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Sébastien Gouëzel
--- Modified by Anthropic, 2026-12-13
---
--- # Polar coordinates
---
--- We define polar coordinates, as an open partial homeomorphism in ℝ^2 between ℝ^2 - (-∞, 0] and
--- (0, +∞) × (-π, π). Its inverse is given by (r, θ) ↦ (r cos θ, r sin θ).
---
--- It satisfies the following change of variables formula (see `integral-comp-polar_coord_symm`):
--- the integral over the target of `polar_coord` of p ↦ p₁ • f (polar_coord⁻¹ p), where p₁ is the
--- first coordinate of p, equals ∫ f p dp.
 
-use mathlib.Algebra.CharZero.Defs.NeZero
-from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
-from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
-from mathlib.Algebra.Order.Ring.Basic use sq-pos_of_ne-zero
-from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
-from mathlib.Analysis.CStarAlgebra.Classes use Complex-normed_space_real
-use mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt
-from mathlib.Analysis.Calculus.FDeriv.Defs use HasFDerivAt
-from mathlib.Analysis.Calculus.FDeriv.Prod use has_fderiv_at-fst, has_fderiv_at-snd
-from mathlib.Analysis.Complex.Basic.Complex use rc_like as Complex-rc_like
-from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
-use mathlib.Analysis.Normed.Module.Basic.NormedAlgebra
-use mathlib.Analysis.Normed.Module.Basic.NormedField
-use mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearEquiv
-from mathlib.Analysis.Normed.Order.Lattice use HasSolidNorm-order_closed_topology
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
-use mathlib.Analysis.RcLike.Lemmas.FiniteDimensional
-from mathlib.Analysis.Real.Sqrt use √◌
-use mathlib.Analysis.SpecialFunctions as Up
-from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
-from mathlib.Basic.Complex.Basic.Complex use coded as Complex-coded
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Data.Fin.VecNotation use !⟨◌，◌⟩
-use mathlib.Data.Fintype.EquivFin.Fintype
-use mathlib.Data.Set.Operations.EqOn
-use mathlib.Data.Set.Operations.MapsTo
-from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
-from mathlib.Instances.Parts.Analysis use
-    basics, class_codes, complex_numbers, direct_sums, extended_reals, fins, matrices, monoids,
-    normed_products, orders, pairs, real_numbers, sets
-use mathlib.LinearAlgebra.Basis.Fin.Basis
-from mathlib.LinearAlgebra.Basis.Prod use Module-Free-prod
-from mathlib.LinearAlgebra.Complex.FiniteDimensional use Complex-measure_space
-from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional-finite_dimensional_pi'
-from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-self
-use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
-use mathlib.Logic.Function.Defs.Function
-use mathlib.Logic.Function.Defs.Pi
-from mathlib.MeasureTheory.Constructions.BorelSpace.Complex use
-    Complex-borel_space, Complex-measurable_space
-from mathlib.MeasureTheory.Constructions.Pi use
-    Measure-is_add_haar_measure_forall_volume, MeasureSpace-pi, volume_preserving_pi
-use mathlib.MeasureTheory.Constructions.Pi.MeasureSpace
-from mathlib.MeasureTheory.Function.Jacobian use
-    integral-image-eq-integral-abs-det-fderiv-smul, integral-target-eq-integral-abs-det-fderiv-smul,
-    lintegral-image-eq-lintegral-abs-det-fderiv-mul
-from mathlib.MeasureTheory.Group.Measure use
-    Measure-IsAddHaarMeasure-sigma_finite, Measure-prod-is_add_haar_measure
-from mathlib.MeasureTheory.Integral.Bochner.Basic use ∫∈, ∫◌
-from mathlib.MeasureTheory.Integral.Bochner.Set use
-    set_integral-univ, set_integral_congr_Set, set_integral_congr_fun
-from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
-    set_lintegral-univ, set_lintegral_congr, set_lintegral_congr_fun, ∫⁻∈, ∫⁻◌
-from mathlib.MeasureTheory.MeasurableSpace.Constructions use
-    MeasurableSpace-pi, Prod-measurable_space
-from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEquiv-equiv_like-coe
-use mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEquiv
-from mathlib.MeasureTheory.Measure.Haar.OfBasis use
-    Real-is_add_haar_measure_volume, Real-measure_space, is_add_haar_measure_volume,
-    measure_space_of_inner_product_space
-from mathlib.MeasureTheory.Measure.Prod use
-    Measure-prod-measure_space, Measure-sigma_finite_prod_volume
-from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use sfinite_of_sigma_finite
-use mathlib.MeasureTheory.Measure.Typeclasses.SFinite.SigmaFinite
-from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        ⦃rcK = Complex.rc_like⦄⦄⦄⦄
+                      (add-pos_of_pos_of_nonneg (sq-pos_of_ne-zero {a = b} (dec h)) (sq_nonneg a)))
+                      (sq_nonneg b))
+                      FiniteDimensional.rclike_to_real {0} {K = ℂ} ⦃cK = Complex.coded⦄
+                    (Real.cos-zero, mul-one _, Real.sin-zero, mul-zero _, Set.mem-Ioiᵖ, logicᵖ))))
+                    add-pos_of_pos_of_nonneg (sq-pos_of_ne-zero (ne_of_gt {a = a} {b = 𝟘} (dec h)))
+                    Complex.of_real-mul x.0 (Real.sin x.1)
+                    Real.sin-eq-zero_iff_of_lt_of_ltᵖ (hθ ⬝₀) (hθ ⬝₁), false-or)
+                    rw (add_comm (a ^ₙ 2) (b ^ₙ 2))
+                    ∙ ap (↑ℂ x.0 *◌) (Complex.of_real-sin x.1))
+                    ⦃fdE = unfold Complex.mul DFunLike.coe in
+                  (enc h'θ));
+                  (λ h.
+                  measure_space_of_inner_product_space
+                  simp
+                  λ h.
+                  ∙ mul_assoc (↑ℂ x.0) (Complex.sin (↑ℂ x.1)) Complex.I)
+                  ⦃fdE = _⦄⦄
+                  ⦃fmocμ = Measure.IsAddHaarMeasure-to_is_finite_measure_on_compacts⦄⦄
+                (ap (λ g. ⟦ g ⟧ (𝟘, 𝟙)) ((LinearMap.ker-eq-top {f = LinearMap.snd ℝ ℝ ℝ}).0 h)))))
+                (ap (◌* Complex.I) (
+                (Complex.of_real-mul x.0 (Real.cos x.1) ∙ ap (↑ℂ x.0 *◌) (Complex.of_real-cos x.1))
+                (ContinuousLinearEquiv.symm Complex.equiv_real_prod_clm)))
+                (ContinuousOn.fst (ContinuousOn.id' _)))
+                (ContinuousOn.snd (ContinuousOn.id' _)))))
+                (or_elim (out_or h)
+                (or_elim (out_or h) (λ h. in_left (le_of_lt {a = 𝟘} {b = a} (dec h))) in_right)));
+                (λ (_ : ι). MeasurableEquiv.symm Complex.measurable_equiv_real_prod) ⟧))
+                ap Complex.arg (Complex.equiv_real_prod_symm_apply _ ∙ e2)
+                Complex.arg-lt-pi_iffᵖ, true-and)
+                found tt in
+                mathlib.MeasureTheory.Measure.Haar.OfBasis.measure_space_of_inner_product_space
+                SigmaFinite.of_is_finite_measure_on_compacts _
+                simp (mul-eq-zeroᵖ, ne_of_gtᵖ (rw Set.mem-Ioiᵖ at hr),
+                via hr (
+                λ _. MeasurableEquiv.symm Complex.measurable_equiv_real_prod))
+                λ i _. ap EnnReal.of_real (abs-fst_of_mem-pi-polar_coord-target hx i) in
+                ∙ Complex.arg-mul-cos-add-sin-mul-I hr hθ));
+                ≡ ↑ℂ x.0 * (Complex.cos (↑ℂ x.1) + Complex.sin (↑ℂ x.1) * Complex.I) =
+                ⦃msα = λ _.
+              (Continuous.comp-ContinuousOn' (Continuous.fun-pow (Continuous.id' {X = ℝ}) 2)
+              (Continuous.comp-ContinuousOn' (Continuous.fun-pow (Continuous.id' {X = ℝ}) 2)
+              (in_and
+              (MeasurableEquiv.pi_congr_right λ _. MeasurableEquiv.symm m))
+              (MeasurableEquiv.symm Complex.measurable_equiv_real_prod))
+              (MeasurableEquiv.symm ⦃msβ = _⦄ Complex.measurable_equiv_real_prod))
+              (λ h. rw h (
+              ap (λ r. ∣ r ∣) (det-fderiv_pi_polar_coord_symm x)
+              ap₂ ◌+◌
+              Complex.mul-im, zero-add {M = ℝ} _));
+              Complex.mul-re, Complex.I-re, mul-zero {M₀ = ℝ} _, Complex.I-im, mul-one {M = ℝ} _,
+              Complex.volume_preserving_equiv-Real-prod)
+              Complex.volume_preserving_equiv-Real-prod)
+              f
+              MeasurableEquiv.pi_congr_right
+              one-ne-zero ⦃h = NeZero.char_zero_one⦄
+              Prod.ext (ap (λ t. √ t) e1 ∙ Real.sqrt-sq (le_of_lt hr)) (
+              ring_using (in_ring ℝ ⨾ (ap (x.0 ^ₙ 2 *◌) (Real.sin-sq-add-cos-sq x.1))) (reify terms)
+              sub_self {G = ℝ} _, add-zero {M = ℝ} _, Complex.norm-mul-sin-arg, Complex.add-im,
+              λ _ hz. ContinuousAt.continuous_within_at (Complex.ContinuousAt-arg hz))
+              λ _. MeasurePreserving.symm m Complex.volume_preserving_equiv-Real-prod)
+              λ h'θ. in_right (
+              ∙ Finset.abs-prod Finset.univ (λ i. (x i).0)
+              ∙ Finset.prod_congr refl λ i _. abs-fst_of_mem-pi-polar_coord-target hx i)))
+              ∙ sym (mul-add (↑ℂ x.0) (Complex.cos (↑ℂ x.1)) (Complex.sin (↑ℂ x.1) * Complex.I)) in
+              ⦃h = λ _.
+              ⦃msα = MeasureSpace.pi
+              ⦃msβ' = λ _.
+            (ap (λ r. ∣ r ∣) (det-fderiv_polar_coord_symm p) ∙ abs_of_pos (hx ⬝₀))))
+            (ap (λ r. ∣ r ∣) (det-fderiv_polar_coord_symm p) ∙ abs_of_pos (hx ⬝₀))))
+            (Continuous.continuous_on (ContinuousLinearEquiv.continuous
+            (ContinuousOn.fold
+            (MapsTo.fold λ (_, _) hxy. dec hxy));
+            (MeasurableEquiv.measurable_embedding
+            (MeasurableEquiv.measurable_embedding
+            (MeasurableEquiv.measurable_embedding (
+            (MeasurableEquiv.measurable_embedding ⦃msα = _⦄
+            (MeasurePreserving.symm Complex.measurable_equiv_real_prod
+            (MeasurePreserving.symm ⦃msβ = _⦄ Complex.measurable_equiv_real_prod
+            (mul hf (HasDerivAt.comp-HasFDerivAt p (Real.HasDerivAt-sin p.1) hs)))
+            (sym (
+            (volume_preserving_pi
+            * Real.cos p.1 ⟩) ⟩))
+            ap (λ c. EnnReal.of_real (abs c)) (det-fderiv_pi_polar_coord_symm x)
+            ap (◌* Complex.I) (Complex.of_real-mul p.0 (Real.sin p.1))
+            Complex.volume_preserving_equiv-Real-prod in
+            ContinuousOn.fun-add
+            f
+            f
+            f)
+            f,
+            f,
+            in_eq (
+            let (hr, hθ) = out_and a in
+            let e1 : (x.0 * Real.cos x.1) ^ₙ 2 + (x.0 * Real.sin x.1) ^ₙ 2 ≡ x.0 ^ₙ 2 =
+            let e2 : ↑ℂ (x.0 * Real.cos x.1) + ↑ℂ (x.0 * Real.sin x.1) * Complex.I
+            let h2 : x.1 < π = h ⬝₁ ⬝₁ in
+            let hr : 𝟘 < x.0 = h ⬝₀ in
+            let hθ : x.1 ∈ Set.Ioc (- π) π = in_and (h ⬝₁ ⬝₀) (le_of_lt h2) in
+            Measure.add_haar-Submodule volume (LinearMap.ker (LinearMap.snd ℝ ℝ ℝ)) λ h.
+            not-notᵖ {a = x.1 ≡ᵖ 𝟘})
+            or_elim (eq-or-ne y 𝟘)
+            rw (Complex.norm_def, Complex.norm_sq-add-mul-I) in
+            simp (A, Complex.equiv_real_prod_symm_apply, Complex.norm-mul-cos-arg, Complex.add-re,
+            simp (Set.mem-Ioiᵖ, Real.sqrt-posᵖ, Set.mem-Iooᵖ, Complex.neg-pi-lt-argᵖ,
+            ∘ ⟦ MeasurableEquiv.pi_congr_right
+            ∙ ap EnnReal.of_real (Finset.abs-prod Finset.univ λ i. (x i).0)
+            ∙ EnnReal.of_real-prod_of_nonneg (λ _ _. abs_nonneg _)
+            ∙ Finset.prod_congr refl
+            ∙ mul_assoc (↑ℂ p.0) (↑ℂ (Real.sin p.1)) Complex.I)
+            ∙ sym (Matrix.to_lin-fin_two_prod-to_continuous_linear_map _ _ _ _)))
+            ⟦ Homeomorph.symm (ContinuousLinearEquiv.to_homeomorph Complex.equiv_real_prod_clm) ⟧ q)
+          !⟨ (!⟨ Real.cos p.1 ， - p.0 * Real.sin p.1 ⟩) ， (!⟨ Real.sin p.1 ， p.0
+          (Continuous.mul continuous-fst (Continuous.comp Real.Continuous.cos continuous-snd))
+          (Continuous.mul continuous-fst (Continuous.comp Real.Continuous.sin continuous-snd)));
+          (ContinuousLinearEquiv.to_homeomorph Complex.equiv_real_prod_clm)
+          (ContinuousLinearMap.ext (λ x. Prod.ext polar_coord_symm_c polar_coord_symm_s)
+          (ContinuousOn.comp {g = Complex.arg}
+          (ContinuousOn.sqrt (
+          (fderiv_pi_polar_coord_symm p)
+          (prod_mk (mul hf (HasDerivAt.comp-HasFDerivAt p (Real.HasDerivAt-cos p.1) hs))
+          (Set.pi Set.univ λ _. polar_coord.target)
+          (Up.PolarCoord.integral-comp-pi-polar_coord_symm (
+          (Up.PolarCoord.polar_coord_symm_apply p)
+          (λ (p : ι → ℝ × ℝ) i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (p i))
+          (λ p _. HasFDerivAt.has_fderiv_within_at (HasFDerivAt.pi-polar_coord_symm p))
+          (λ p _. HasFDerivAt.has_fderiv_within_at (HasFDerivAt.pi-polar_coord_symm p))
+          (λ p. EnnReal.of_real p.0 • f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p))
+          (λ p. p.0 • f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p))
+          (λ q.
+          (λ x i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (x i))
+          (← MeasurePreserving.integral-comp this
+          (⟦ OpenPartialHomeomorph.symm Up.PolarCoord.polar_coord ⟧ʰ p)
+          * f λ i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (p i))
+          ap (λ r. EnnReal.of_real r * f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p))
+          ap (λ r. r • f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p))
+          ap (λ r. r • f λ i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (x i))
+          ap₂ ◌+◌ (Complex.of_real-mul p.0 (Real.cos p.1)) (
+          at (subst (λ s. x ∈ s) e hx)) ⬝₁)) in
+          Complex.equiv_real_prod_lm Complex.slit_plane ContinuousLinearEquiv.symm DFunLike.coe
+          in_eq (
+          InjOn.pi-polar_coord_symm f in
+          InjOn.pi-polar_coord_symm f in
+          le_of_eq (
+          let A : √ (x' ^ₙ 2 + y ^ₙ 2) ≡ ‖ ↑ℂ x' + ↑ℂ y * Complex.I ‖ =
+          let e =
+          LinearEquiv.to_continuous_linear_equiv_of_bounds Set Set.union ◌∈ᵖ◌ in
+          MeasurePreserving.symm Complex.measurable_equiv_real_prod
+          norm-cos-add-sin-mul-I p.1)
+          p
+          sym (ap (λ c. c * f λ i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (x i)) e))
+          unfold Complex.equiv_real_prod DFunLike.coe Set Set.prod Set.union ◌∈ᵖ◌ in
+          unfold Set Set.Ioc Set.Ioi Set.Ioo Set.prod ◌∈ᵖ◌ in
+          unfold Set Set.Ioo Set.prod Set.union ◌∈ᵖ◌ in
+          Up.PolarCoord.polar_coord)
+          λ (_, y) a.
+          λ (a, b) h. dec (
+          λ q. (√ (q.0 ^ₙ 2 + q.1 ^ₙ 2), Complex.arg (⟦ Equiv.symm Complex.equiv_real_prod ⟧ q));
+          λ x h.
+          • f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p))
+          ← Set.pi-univ {ι = ι} {α = λ x. ℝ × ℝ} Set.univ)
+          ← Up.PolarCoord.integral-comp-polar_coord_symm {E = E})
+          ← Up.PolarCoord.lintegral-comp-polar_coord_symm)
+          ↑ℂ (p.0 * Real.cos p.1) + ↑ℂ (p.0 * Real.sin p.1) * Complex.I
+          ∏ (λ (i : ι). (p i).0) • f λ i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (p i))
+          ∏ (λ (i : ι). EnnReal.of_real (p i).0)
+          ∙ sym (mul-add (↑ℂ p.0) (↑ℂ (Real.cos p.1)) (↑ℂ (Real.sin p.1) * Complex.I))
+          ∣ ContinuousLinearMap.det (fderiv_polar_coord_symm p) ∣
+          ≡ (∫⁻ f)
+          ≡ ↑ℂ p.0 * (↑ℂ (Real.cos p.1) + ↑ℂ (Real.sin p.1) * Complex.I)
+          ≡ ∫◌
+        '' Set.pi Set.univ (λ _. polar_coord.target)
+        ((Set.mem-univ-pi {t = λ _. polar_coord.target}).0 hx i) (y i)
+        ((Set.mem-univ-pi {t = λ _. polar_coord.target}).0 hy i) (fun_ext⁻ h i)
+        (bot-le {α = EnnReal}))
+        (congr_fderiv
+        (ContinuousLinearEquiv.to_homeomorph Complex.equiv_real_prod_clm) Up.PolarCoord.polar_coord
+        (f : (ι → ℂ) → E)
+        (Homeomorph.trans_open_partial_homeomorph_symm_apply
+        (IsOpen.ne-fun (continuous-snd) Continuous.const);
+        (le_trans {α = EnnReal} (measure_mono {μ = volume {α = ℝ × ℝ}} A) (
+        (MeasurableSet.prod MeasurableSet.ioi MeasurableSet.ioo)
+        (Measure.ae-eq-Set-pi λ _ _. polar_coord-source-ae-eq-univ)
+        (mul-one _)
+        (norm_def a ∙ ap Real.sqrt (sym (ap₂ (λ x y. x + y) (pow-two a.re) (pow-two a.im)))))
+        (OpenPartialHomeomorph.inj_on (OpenPartialHomeomorph.symm polar_coord)) f
+        (OpenPartialHomeomorph.symm_source polar_coord)
+        (simp (Set.mem-inter_iffᵖ x (set_of (λ q. 𝟘 <ᵖ q.0) ᶜ) (set_of (λ q. q.1 ≢ᵖ 𝟘) ᶜ), not-ltᵖ,
+        (sym (fun_ext polar_coord_symm_apply))
+        (λ p _. HasFDerivAt.has_fderiv_within_at (HasFDerivAt.polar_coord_symm p))
+        (λ p. EnnReal.of_real p.0 • f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p))
+        (λ s. ∫∈ s λ p.
+        (← MeasurePreserving.integral-comp ⦃m = _⦄
+        (← MeasurePreserving.lintegral-comp-emb
+        * f λ i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (p i))
+        comp' continuous-mul (prod_mk (fst i) (comp' h (snd i))) in
+        Continuous.prod_mk
+        ContinuousOn.prod_mk
+        EqOn.fold λ p hx.
+        EqOn.fold λ p hx.
+        EqOn.fold λ x hx.
+        EqOn.fold λ x hx.
+        Equiv.pi_congr_right Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
+        Equiv.pi_congr_right Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
+        f
+        Homeomorph.to_measurable_equiv Homeomorph.trans_open_partial_homeomorph
+        Homeomorph.to_measurable_equiv Homeomorph.trans_open_partial_homeomorph
+        integral-image-eq-integral-abs-det-fderiv-smul volume MeasurableSet.pi-polar_coord-target
+        let instance i = Complex.normed_space_real in
+        let instance i = measure_space_of_inner_product_space {E = ℂ} in
+        let m = Complex.measurable_equiv_real_prod in
+        let this = volume_preserving_pi λ (_ : ι).
+        lintegral-image-eq-lintegral-abs-det-fderiv-mul volume MeasurableSet.pi-polar_coord-target
+        Matrix.of·
+        MeasurableEquiv.pi_congr_right MeasurableEquiv.symm OpenPartialHomeomorph.symm
+        MeasurableEquiv.pi_congr_right MeasurableEquiv.symm OpenPartialHomeomorph.symm
+        OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr PartialEquiv.copy
+        OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr PartialEquiv.copy
+        p
+        PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
+        PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
+        PartialHomeomorph.symm Pi.map
+        PartialHomeomorph.symm Pi.map
+        refl
+        refl
+        rw
+        unfold Complex.equiv_real_prod Complex.equiv_real_prod_add_hom Complex.equiv_real_prod_clm
+        Up.PolarCoord.lintegral-comp-pi-polar_coord_symm _
+        {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+        → ∫⁻∈ (Set.pi Set.univ λ _. polar_coord.target) (λ (p : ι → ℝ × ℝ).
+        → ∫∈ (Set.pi Set.univ λ _. polar_coord.target) (λ (p : ι → ℝ × ℝ).
+        ∏ (λ (i : ι). (p i).0) • f λ i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (p i))
+        ∏ (λ (i : ι). EnnReal.of_real (p i).0)
+        ∙ MeasurePreserving.lintegral-comp-emb
+        ≡ ↑ℂ p.0 * (↑ℂ (Real.cos p.1) + ↑ℂ (Real.sin p.1) * Complex.I)
+        ≡ ∫ f
+        ≡ ∫ f
+        ≡ ∫⁻ f
+        ≡ ∫⁻ f
+        ≡ ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p
+      (f : (ι → ℝ × ℝ) → E)
+      (p : ℝ × ℝ) → ‖ ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p ‖ ≡ ∣ p.0 ∣
+      =ᵐˢ⟨ volume {α = ι → ℝ × ℝ} ⟩ Set.univ
+      ap (λ r. (r, arg a))
+      ContinuousAt-arg, arg, arg-lt-pi_iffᵖ, arg-mul-cos-add-sin-mul-I, neg-pi-lt-argᵖ,
+      ContinuousLinearMap.det-pi (λ (i : ι). fderiv_polar_coord_symm (p i))
+      cos, cos-sq-add-sin-sq, cos-zero, sin, sin-sq-add-cos-sq, sin-zero
+      cos, norm-cos-add-sin-mul-I, of_real-cos, of_real-sin, sin
+      Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
+      Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq Equiv.trans_partial_equiv
+      Equiv.to_partial_equiv_of_image_eq Homeomorph.to_measurable_equiv
+      Equiv.to_partial_equiv_of_image_eq Homeomorph.to_measurable_equiv
+      Equiv.trans_partial_equiv Homeomorph.trans_open_partial_homeomorph
+      equiv_real_prod, equiv_real_prod_add_hom, mul, norm_sq
+      equiv_real_prod_lm norm_sq ContinuousLinearEquiv.to_homeomorph DFunLike.coe
+      equiv_real_prod_lm slit_plane ContinuousLinearEquiv.to_homeomorph DFunLike.coe
+      fst, prod, snd
+      fun_ext⁻
+      Function.prod LinearMap.fst LinearMap.prod LinearMap.snd fderiv_polar_coord_symm
+      HasDerivAt-cos, HasDerivAt-sin
+      Homeomorph.symm
+      Homeomorph.to_measurable_equiv Homeomorph.trans_open_partial_homeomorph MeasurableEquiv.symm
+      Homeomorph.trans_open_partial_homeomorph
+      Homeomorph.trans_open_partial_homeomorph LinearEquiv.to_continuous_linear_equiv_of_bounds
+      Homeomorph.trans_open_partial_homeomorph MeasurableEquiv.symm OpenPartialHomeomorph.symm
+      Homeomorph.trans_open_partial_homeomorph MeasurableEquiv.symm OpenPartialHomeomorph.symm
+      I, I-im, I-re, add-im, add-re, coded, equiv_real_prod_symm_apply, mul-im, mul-re,
+      InjOn.unfold (OpenPartialHomeomorph.inj_on (OpenPartialHomeomorph.symm polar_coord)) (x i)
+      inv_fun = λ p. (p.0 * Real.cos p.1, p.0 * Real.sin p.1);
+      IsAddHaarMeasure, IsAddHaarMeasure-to_is_finite_measure_on_compacts, prod-is_add_haar_measure
+      IsOpen-target, inj_on, symm_source, symm_target
+      IsOpen.union (IsOpen.lt Continuous.const continuous-fst)
+      le_antisymm
+      left_inv'' = λ (x', y) _.
+      let hf = has_fderiv_at-fst {𝕜 = ℝ} {p = p} in
+      let hs = has_fderiv_at-snd {𝕜 = ℝ} {p = p} in
+      let i = id' {X = ℝ × ℝ} in
+      let instance a = Fintype.of_finite ι in
+      let instance i = NormedAlgebra.to_normed_space {𝕜 = ℝ} ℝ in
+      let instance i = NormedAlgebra.to_normed_space {𝕜 = ℝ} ℝ in
+      let instance i = NormedAlgebra.to_normed_space {𝕜 = ℝ} ℝ in
+      let instance N = NormedField.to_normed_space {𝕜 = ℝ} in
+      let instance ns = Prod.normed_space {𝕜 = ℝ} {E = ℝ} {F = ℝ} in
+      let k = λ (g : ℝ → ℝ) (h : Continuous g).
+      let L =
+      let L =
+      LinearEquiv.to_continuous_linear_equiv_of_bounds PartialEquiv.copy Set Set.Unwrapᵖ Set.union
+      map_source'' =
+      map_target'' =
+      measurable_equiv_real_prod
+      norm-mul-cos-arg, norm-mul-sin-arg
+      norm_sq-add-mul-I, of_real-mul
+      OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr
+      OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr PartialEquiv.copy PartialEquiv.restr
+      OpenPartialHomeomorph.to_fun' PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
+      OpenPartialHomeomorph.to_fun' PartialEquiv.trans PartialEquiv.trans' Up.PolarCoord.polar_coord
+      PartialEquiv.copy PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
+      PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm
+      PartialHomeomorph.symm
+      PartialHomeomorph.symm
+      PartialHomeomorph.symm polar_coord
+      pi, proj
+      pi.1 λ i. comp p (polar_coord_symm (p i)) (apply i p)
+      Pi.map (λ (_ : ι). ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ)
+      prod_mk (k _ Real.Continuous.cos) (k _ Real.Continuous.sin)
+      right_inv'' =
+      rw
+      rw
+      rw (polar_coord_symm_apply p, of_real-cos p.1, of_real-sin p.1, norm-mul, norm_real p.0,
+      rw (Set.pi_map-image-univ-pi, OpenPartialHomeomorph.symm_image-target-eq-source polar_coord,
+      rw polar_coord-source (Set.compl-union _ _) in
+      s :
+      s =
+      Set.Subset.fold λ x hx. dec (
+      set_integral_congr_fun MeasurableSet.pi-polar_coord-target (
+      set_lintegral_congr_fun MeasurableSet.pi-polar_coord-target (
+      sin-eq-zero_iff_of_lt_of_ltᵖ
+      source = set_of (λ q. 𝟘 <ᵖ q.0) ∪ set_of λ q. q.1 ≢ᵖ 𝟘;
+      subst (λ f. HasFDerivAt f (fderiv_polar_coord_symm p) p)
+      symm, to_fun'
+      symm_image-target-eq-source
+      target = Set.Ioi 𝟘 ×ˢ Set.Ioo (- π) π;
+      to_continuous_linear_map
+      to_fun =
+      to_lin-fin_two_prod-to_continuous_linear_map
+      to_measurable_equiv
+      to_partial_equiv, to_partial_equiv_of_image_eq, trans_partial_equiv
+      trans_open_partial_homeomorph
+      trans_open_partial_homeomorph_symm_apply
+      univ-pi λ _. IsOpen.measurable_set (OpenPartialHomeomorph.IsOpen-target polar_coord)
+      Up.PolarCoord.polar_coord ◌∈ᵖ◌
+      volume_preserving_equiv-Real-prod
+      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
+      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (f : ℂ → E)
+      → ContinuousLinearMap.det (fderiv_pi_polar_coord_symm p) ≡ ∏ λ (i : ι). (p i).0
+      → HasFDerivAt
+      → HasFDerivAt ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (fderiv_polar_coord_symm p) p
+      → InjOn {β = ι → ℝ × ℝ}
+      → MeasurableSet (Set.pi Set.univ λ (_ : ι). polar_coord.target)
+      → ∫⁻∈ (Set.pi Set.univ λ _. polar_coord.target) (λ (p : ι → ℝ × ℝ).
+      → ∫⁻∈ Up.PolarCoord.polar_coord.target
+      → ∫∈ (Set.pi Set.univ λ _. polar_coord.target) (λ (p : ι → ℝ × ℝ).
+      → ∫∈ Up.PolarCoord.polar_coord.target
+      → ⟦ MeasurableEquiv.symm measurable_equiv_real_prod ⟧
+      → ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p
+      ∙ ap
+      ∙ Complex.equiv_real_prod_clm_symm_apply (p.0 * Real.cos p.1, p.0 * Real.sin p.1)
+      ∙ Finset.prod_congr refl λ x _. det-fderiv_polar_coord_symm (p x)
+      ∙ s
+      ∙ set_integral-univ
+      ∙ set_integral_congr_Set pi-polar_coord_symm_target-ae-eq-univ
+      ∙ set_lintegral-univ f
+      ∙ set_lintegral_congr pi-polar_coord_symm_target-ae-eq-univ
+      ∙ sym L
+      ∙ sym L
+      ≡ (√ (q.0 ^ₙ 2 + q.1 ^ₙ 2), Complex.arg (⟦ Equiv.symm Complex.equiv_real_prod ⟧ q))
+      ≡ ∫⁻ f
+      ⟦ Matrix.to_lin (Basis.fin_two_prod ℝ) (Basis.fin_two_prod ℝ) ⟧ (
+    (hp : p ∈ Set.pi Set.univ λ (_ : ι). polar_coord.target) (i : ι)
+    (p : ℝ × ℝ) → ContinuousLinearMap.det (fderiv_polar_coord_symm p) ≡ p.0
+    add-zero, add_comm, distrib_of_semiring, mul-add, mul-eq-zeroᵖ, mul-one, mul-zero, mul_assoc,
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group,
     AddCommGroup-to_division_add_comm_monoid, AddCommMagma-to_add,
     AddCommMonoid-to_add_comm_semigroup, AddCommMonoid-to_add_monoid,
     AddCommSemigroup-to_add_comm_magma, AddGroup-to_sub_neg_monoid, AddGroup-to_subtraction_monoid,
     AddGroupWithOne-to_add_group, AddGroupWithOne-to_add_monoid_with_one,
     AddMonoid-to_add_zero_class, AddZero-to_add, AddZero-to_zero, AddZeroClass-to_add_zero,
+    ae-eq-univ.1 (
+    alg : Real.cos p.1 * (p.0 * Real.cos p.1) - (- p.0 * Real.sin p.1) * Real.sin p.1 ≡ p.0
+    alg = ring_using (in_ring ℝ ⨾ (ap (p.0 *◌) (Real.cos-sq-add-sin-sq p.1))) (reify terms) found tt
     Algebra-id, Algebra-to_smul_comm_class, CommMonoid-to_monoid, CommRing-to_comm_monoid,
+    basics, class_codes, complex_numbers, direct_sums, extended_reals, fins, matrices, monoids,
+    BorelSpace-opens_measurable, ContinuousAdd-measurable_add, MeasurableSet, Measure-coded,
+    Coded, ap, ap₂, dec, enc, fun_ext, fun_ext⁻, in_and, in_eq, in_left, in_right, logicᵖ, or_elim,
     CommRing-to_comm_semiring, CommRing-to_non_unital_comm_ring, CommSemiring-to_comm_monoid,
     CommSemiring-to_semiring, Distrib-left_distrib_class, Distrib-to_mul,
+    Complex-borel_space, Complex-measurable_space
+    Continuous, ContinuousLinearMap-add, ContinuousLinearMap-add_comm_group,
+    continuous-snd, locally_compact_of_proper, second_countable_of_proper,
+    continuous_on_inv_fun' = Continuous.continuous_on (
+    continuous_on_to_fun' =
+    ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-coded,
+    ContinuousLinearMap-distrib_smul, ContinuousLinearMap-has_module, ContinuousLinearMap-has_smul,
+    ContinuousLinearMap-mul_action, EMetricSpace-metrizable_space,
+    ContinuousLinearMap.pi λ i. fderiv_polar_coord_symm (p i) ∘L ContinuousLinearMap.proj i
+    ContinuousSMul-continuous_const_smul, Prod-continuous_smul
+    DenselyNormedField-to_nontrivially_normed_field, EnnReal, EnnReal-comm_semiring,
+    distrib_lattice_of_linear_order, eq-or-ne, false-or, le_antisymm, le_of_eq, le_of_lt, le_trans,
+    DistribLattice-to_lattice, Equiv-equiv_like-coe, EquivLike-to_fun_like, Finite,
     DistribMulAction-to_distrib_smul, DistribMulAction-to_mul_action,
     DistribSMul-to_smul_zero_class, DivisionRing-to_ring, Field-to_comm_ring,
     Field-to_division_ring, Field-to_semifield, FloorRing-to_floor_semiring,
+    Finite-of_fintype, Finite-to_countable, Fintype, InjOn, Lattice-to_semilattice_inf,
     FloorSemiring-char_zero, IsOrderedAddMonoid-to_add_left_mono,
+    InnerProductSpace-to_normed_space, NonUnitalNormedRing-to_non_unital_seminormed_ring,
+    integral-comp-pi-polar_coord_symm f =
+    integral-image-eq-integral-abs-det-fderiv-smul, integral-target-eq-integral-abs-det-fderiv-smul,
+    IsModuleTopology-to_continuous_smul, IsTopologicalSemiring-to_is_module_topology
     IsOrderedAddMonoid-to_add_right_mono, IsOrderedRing-to_pos_mul_mono, LinearMap-add_comm_monoid,
+    IsSemitopologicalRing-to_is_semitopological_semiring,
+    IsSemitopologicalSemiring-to_continuous_add,
+    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalAddGroup-to_continuous_add,
+    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
+    IsTopologicalSemiring-to_continuous_mul, MetricSpace-to_emetric_space,
+    let A : polar_coord.source ᶜ ⊆ ⟦ LinearMap.ker (LinearMap.snd ℝ ℝ ℝ) ⟧ = dec (
+    let e : polar_coord.source ᶜ ≡ set_of (λ q. 𝟘 <ᵖ q.0) ᶜ ∩ set_of (λ q. q.1 ≢ᵖ 𝟘) ᶜ =
     LinearMap-coded, LinearMap-fun_like-coe, LinearMap-has_module, LinearMap-has_zero,
+    LinearMap.det-to_lin (Basis.fin_two_prod ℝ) _ ∙ Matrix.det-Fin-two_of _ _ _ _ ∙ alg
+    LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, Set, bot-le,
+    lintegral-comp-pi-polar_coord_symm f =
+    lintegral-image-eq-lintegral-abs-det-fderiv-mul
+    MeasurableSpace-pi, Prod-measurable_space
+    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class,
+    Measure-is_add_haar_measure_forall_volume, MeasureSpace-pi, volume_preserving_pi
+    Measure-IsAddHaarMeasure-sigma_finite, Measure-prod-is_add_haar_measure
+    Measure-prod-measure_space, Measure-sigma_finite_prod_volume
+    measure_space_of_inner_product_space
+    MeasureSpace-to_measurable_space, Pi-borel_space, Prod-borel_space, Prod-opens_measurable_space,
     Module-to_distrib_mul_action, Monoid-to_mul_one_class, Monoid-to_semigroup,
+    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-ne-zero, pow-two,
     MulAction-to_semigroup_action, MulOne-to_mul, MulZeroClass-to_mul, MulZeroClass-to_zero,
     MulZeroOneClass-to_mul_one_class, NegZeroClass-to_neg,
+    ne_of_gt, ne_of_gtᵖ, not-ltᵖ, not-notᵖ, set_of, smul_of_mul, true-and, ◌''◌, ◌×ˢ◌, ◌ᶜ, ◌∘◌, ◌⊆◌
     NonUnitalCommRing-to_non_unital_comm_semiring,
     NonUnitalCommRing-to_non_unital_non_assoc_comm_ring,
     NonUnitalCommSemiring-to_non_unital_semiring,
@@ -105,70 +483,292 @@ from mathlib.Prelude.Algebra use
     NonUnitalNonAssocRing-to_has_distrib_neg,
     NonUnitalNonAssocRing-to_non_unital_non_assoc_semiring, NonUnitalNonAssocSemiring-to_distrib,
     NonUnitalRing-to_non_unital_non_assoc_ring, NonUnitalSemiring-to_semigroup_with_zero,
-    Pi-Function-has_module, Pi-add_comm_group, Pi-add_comm_monoid, Prod-add_comm_group,
-    Ring-to_add_group_with_one, Ring-to_semiring, RingHomInvPair-ids, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, SemigroupAction-to_smul, SemigroupWithZero-to_semigroup,
-    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
-    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
-    Submodule-set_like-coe, SubtractionCommMonoid-to_subtraction_monoid,
-    SubtractionMonoid-to_sub_neg_zero_monoid, abs, abs_nonneg, abs_of_pos, add-pos_of_pos_of_nonneg,
-    add-zero, add_comm, distrib_of_semiring, mul-add, mul-eq-zeroᵖ, mul-one, mul-zero, mul_assoc,
-    mul_zero_class_of_semiring, mul_zero_one_class_of_semiring, one-ne-zero, pow-two,
-    smul_comm_class_self, sub_self, zero-add, ∏◌, ∣◌∣, ◌→ₗ⟨◌⟩◌
-from mathlib.Prelude.Analysis use
-    DenselyNormedField-to_nontrivially_normed_field, EnnReal, EnnReal-comm_semiring,
-    InnerProductSpace-to_normed_space, NonUnitalNormedRing-to_non_unital_seminormed_ring,
     NonUnitalSeminormedCommRing-to_non_unital_seminormed_ring,
     NonUnitalSeminormedRing-to_non_unital_ring, NonUnitalSeminormedRing-to_pseudo_metric_space,
     NonUnitalSeminormedRing-to_seminormed_add_comm_group, NontriviallyNormedField-to_normed_field,
-    NormMulClass-to_no_zero_divisors, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    normed_products, orders, pairs, real_numbers, sets
     NormedAddCommGroup-to_seminormed_add_comm_group, NormedAlgebra-to_algebra,
     NormedCommRing-to_comm_ring, NormedCommRing-to_normed_ring,
     NormedCommRing-to_seminormed_comm_ring, NormedDivisionRing-to_norm_mul_class,
     NormedDivisionRing-to_normed_ring, NormedField-to_field, NormedField-to_normed_comm_ring,
     NormedField-to_normed_division_ring, NormedRing-to_non_unital_normed_ring, NormedSpace,
     NormedSpace-to_module, RcLike-to_normed_algebra, Real-add_comm_group, Real-comm_semiring,
+    NormMulClass-to_no_zero_divisors, NormedAddCommGroup, NormedAddCommGroup-to_add_comm_group,
+    out_and, out_or, refl, subst, sym, via, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌∈ᵖ◌,
+    PartialHomeomorph.symm polar_coord
+    Pi-Function-has_module, Pi-add_comm_group, Pi-add_comm_monoid, Prod-add_comm_group,
+    polar_coord ◌∈ᵖ◌
+    polar_coord_symm_apply, Complex.polar_coord_symm_apply)
+    Prod-is_topological_add_group, SeparableWeaklyLocallyCompactAddGroup-sigma_compact_space
+    Prod-separately_continuous_add, Prod-t2_space, PseudoEMetricSpace-to_uniform_space,
+    PseudoMetricSpace-to_pseudo_emetric_space, PseudoMetricSpace-to_uniform_space,
+    pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real.Continuous use cos, sin
+    pub from mathlib.Data.Set.Defs.Set.Subset use fold
+    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use symm
+    pub integral-comp-pi-polar_coord_symm {κ} :
+    pub lintegral-comp-pi-polar_coord_symm : (f : (ι → ℂ) → ℝ≥0∞)
+    Real-borel_space, Real-measurable_space, ae-eq-univ, second_countable_topology_either_of_right,
     Real-densely_normed_field, Real-field, Real-normed_add_comm_group, Real-normed_field,
+    Real-is_add_haar_measure_volume, Real-measure_space, is_add_haar_measure_volume,
+    Ring-to_add_group_with_one, Ring-to_semiring, RingHomInvPair-ids, SMulZeroClass-to_smul,
+    Semifield-to_comm_semiring, SemigroupAction-to_smul, SemigroupWithZero-to_semigroup,
     SeminormedAddCommGroup-to_is_topological_add_group,
     SeminormedAddCommGroup-to_pseudo_metric_space, SeminormedAddCommGroup-to_seminormed_add_group,
     SeminormedAddGroup-to_add_group, SeminormedAddGroup-to_pseudo_metric_space,
     SeminormedCommRing-to_non_unital_seminormed_comm_ring, SeminormedCommRing-to_seminormed_ring,
     SeminormedRing-to_pseudo_metric_space, SeminormedRing-to_ring, norm, ℂ, ℝ, ℝ≥0∞, ‖◌‖, ↑ℂ◌
-from mathlib.Prelude.Base use
-    Coded, ap, ap₂, dec, enc, fun_ext, fun_ext⁻, in_and, in_eq, in_left, in_right, logicᵖ, or_elim,
-    out_and, out_or, refl, subst, sym, via, 𝟘, 𝟙, -◌, ◌*◌, ◌+◌, ◌-◌, ◌<ᵖ◌, ◌<◌, ◌^ₙ◌, ◌•◌, ◌∈ᵖ◌,
-    ◌∈◌, ◌∙◌, ◌∣◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
-from mathlib.Prelude.Basic use
-    DistribLattice-to_lattice, Equiv-equiv_like-coe, EquivLike-to_fun_like, Finite,
-    Finite-of_fintype, Finite-to_countable, Fintype, InjOn, Lattice-to_semilattice_inf,
-    LinearOrder-to_partial_order, SemilatticeInf-to_partial_order, Set, bot-le,
-    distrib_lattice_of_linear_order, eq-or-ne, false-or, le_antisymm, le_of_eq, le_of_lt, le_trans,
-    ne_of_gt, ne_of_gtᵖ, not-ltᵖ, not-notᵖ, set_of, smul_of_mul, true-and, ◌''◌, ◌×ˢ◌, ◌ᶜ, ◌∘◌, ◌⊆◌
-from mathlib.Prelude.Measure use
-    BorelSpace-opens_measurable, ContinuousAdd-measurable_add, MeasurableSet, Measure-coded,
-    Measure-fun_like, Measure-fun_like-coe, Measure-outer_measure_class,
-    MeasureSpace-to_measurable_space, Pi-borel_space, Prod-borel_space, Prod-opens_measurable_space,
-    Real-borel_space, Real-measurable_space, ae-eq-univ, second_countable_topology_either_of_right,
-    volume, ◌=ᵐˢ⟨◌⟩◌
-from mathlib.Prelude.Topology use
-    Continuous, ContinuousLinearMap-add, ContinuousLinearMap-add_comm_group,
-    ContinuousLinearMap-add_comm_monoid, ContinuousLinearMap-coded,
-    ContinuousLinearMap-distrib_smul, ContinuousLinearMap-has_module, ContinuousLinearMap-has_smul,
-    ContinuousLinearMap-mul_action, EMetricSpace-metrizable_space,
-    IsSemitopologicalRing-to_is_semitopological_semiring,
-    IsSemitopologicalSemiring-to_continuous_add,
-    IsSemitopologicalSemiring-to_separately_continuous_mul, IsTopologicalAddGroup-to_continuous_add,
-    IsTopologicalRing-to_is_semitopological_ring, IsTopologicalRing-to_is_topological_semiring,
-    IsTopologicalSemiring-to_continuous_mul, MetricSpace-to_emetric_space,
-    Prod-separately_continuous_add, Prod-t2_space, PseudoEMetricSpace-to_uniform_space,
-    PseudoMetricSpace-to_pseudo_emetric_space, PseudoMetricSpace-to_uniform_space,
-    SeparatelyContinuousMul-to_continuous_smul,
-    TopologicalSpace-SecondCountableTopology-to_separable_space,
-    TopologicalSpace-second_countable_topology_prod, TopologicalSpace-t2_space_of_metrizable_space,
-    UniformSpace-to_topological_space, closed_iic_topology, continuous-fst, continuous-mul,
-    continuous-snd, locally_compact_of_proper, second_countable_of_proper,
+    Semiring-to_add_comm_monoid, Semiring-to_module, Semiring-to_monoid,
+    Semiring-to_non_assoc_semiring, SubNegMonoid-to_add_monoid, SubNegZeroMonoid-to_neg_zero_class,
     separately_continuous_add_of_continuous_add, separately_continuous_mul_of_continuous_mul,
+    SeparatelyContinuousMul-to_continuous_smul,
+    set_integral-univ, set_integral_congr_Set, set_integral_congr_fun
+    set_lintegral-univ, set_lintegral_congr, set_lintegral_congr_fun, ∫⁻∈, ∫⁻◌
+    smul_comm_class_self, sub_self, zero-add, ∏◌, ∣◌∣, ◌→ₗ⟨◌⟩◌
+    Submodule-set_like-coe, SubtractionCommMonoid-to_subtraction_monoid,
+    SubtractionMonoid-to_sub_neg_zero_monoid, abs, abs_nonneg, abs_of_pos, add-pos_of_pos_of_nonneg,
+    sym (set_lintegral-univ f)
+    sym set_integral-univ
+    to_partial_equiv = record {
+    TopologicalSpace-second_countable_topology_prod, TopologicalSpace-t2_space_of_metrizable_space,
+    TopologicalSpace-SecondCountableTopology-to_separable_space,
+    unfolding polar_coord Complex.measurable_equiv_real_prod Complex.mul DFunLike.coe
+    unfolding polar_coord Complex.measurable_equiv_real_prod Complex.mul DFunLike.coe
+    UniformSpace-to_topological_space, closed_iic_topology, continuous-fst, continuous-mul,
+    volume, ◌=ᵐˢ⟨◌⟩◌
+    where
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (f : ℝ × ℝ → E)
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ (p : ι → ℝ × ℝ) → (ι → ℝ × ℝ) →L⟨ ℝ ⟩ (ι → ℝ × ℝ)
+    {ι : Type ℓ} ⦃cι : Coded ι⦄ {p : ι → ℝ × ℝ}
+    };
+    → ∣ (p i).0 ∣ ≡ (p i).0
+    → ∫⁻∈ polar_coord.target
+    → ∫∈ polar_coord.target (λ p. p.0 • f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p)) ≡ ∫ f
+    → ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p ≡ (p.0 * Real.cos p.1, p.0 * Real.sin p.1)
+    → ⟦ polar_coord ⟧ʰ q
+    ∙ ap
+    ∙ integral-target-eq-integral-abs-det-fderiv-smul volume (λ p _. HasFDerivAt.polar_coord_symm p)
+    ∙ lintegral-image-eq-lintegral-abs-det-fderiv-mul _
+    ∙ set_integral_congr_fun (IsOpen.measurable_set polar_coord.open_target') (
+    ∙ set_integral_congr_Set (Filter.EventuallyEqSet.symm polar_coord-source-ae-eq-univ)
+    ∙ set_lintegral_congr (Filter.EventuallyEqSet.symm polar_coord-source-ae-eq-univ)
+    ∙ set_lintegral_congr_fun (IsOpen.measurable_set polar_coord.open_target') (
+    ∙ sym (ap (λ s. ∫⁻∈ s f) (OpenPartialHomeomorph.symm_image-target-eq-source polar_coord))
+    ∙ sym (ap (λ s. ∫∈ s f) (OpenPartialHomeomorph.symm_target polar_coord))
     ◌→L⟨◌⟩◌, ◌∘L◌
+    ◌∈◌, ◌∙◌, ◌∣◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌⬝₀, ◌⬝₁, ⟦◌⟧
+    ⟦ LinearMap.to_continuous_linear_map {𝕜 = ℝ} {E = ℝ × ℝ} {F' = ℝ × ℝ} ⟧ (
+  -- It is a homeomorphism between ℂ - ℝ≤0 and (0, +∞) × (-π, π).
+  -- The polar coordinates open partial homeomorphism in `ℂ`, mapping r (cos θ + I sin θ) to (r, θ).
+  det-fderiv_pi_polar_coord_symm p =
+  integral-comp-pi-polar_coord_symm f =
+  integral-comp-polar_coord_symm {E} f =
+  lintegral-comp-pi-polar_coord_symm f =
+  lintegral-comp-polar_coord_symm f =
+  measurable_equiv_real_prod_symm_polar_coord_symm_apply p = refl
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ where
+  norm-polar_coord_symm p =
+  open_source' =
+  open_target' = IsOpen.prod IsOpen.ioi IsOpen.ioo;
+  pi-polar_coord-target =
+  pi-polar_coord_symm = fold λ x hx y hy h. fun_ext λ i.
+  pi-polar_coord_symm {ι} p =
+  pi-polar_coord_symm_target-ae-eq-univ =
+  polar_coord =
+  polar_coord-source = refl
+  polar_coord-target = refl
+  polar_coord_apply a = sym (
+  polar_coord_symm =
+  polar_coord_symm p =
+  polar_coord_symm_apply p =
+  polar_coord_symm_c : {a s c x y : ℝ} → a * (- s * y) + c * x ≡ c * x + - a * s * y
+  polar_coord_symm_c = by_ring (reify terms) tt
+  polar_coord_symm_s : {a s c x y : ℝ} → a * (c * y) + s * x ≡ s * x + a * c * y
+  polar_coord_symm_s = by_ring (reify terms) tt
+  pub det-fderiv_pi_polar_coord_symm : (p : ι → ℝ × ℝ)
+  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod_congr
+  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker-eq-top
+  pub from mathlib.Algebra.Order.BigOperators.Ring.Finset.Finset use abs-prod
+  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use has_fderiv_within_at
+  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt use comp
+  pub from mathlib.Analysis.Calculus.FDeriv.Congr.HasFDerivAt use congr_fderiv
+  pub from mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt use mul
+  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt use apply, pi, prod_mk
+  pub from mathlib.Analysis.Complex.Basic.Complex use equiv_real_prod_clm_symm_apply, rc_like
+  pub from mathlib.Analysis.Complex.Norm.Complex use norm-mul, norm_def, norm_real
+  pub from mathlib.Analysis.Complex.Trigonometric.Complex use
+  pub from mathlib.Analysis.Complex.Trigonometric.Real use
+  pub from mathlib.Analysis.CStarAlgebra.Classes.Complex use normed_space_real
+  pub from mathlib.Analysis.Normed.Module.Basic.Prod use normed_space
+  pub from mathlib.Analysis.Real.Sqrt.ContinuousOn use sqrt
+  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt, sqrt-posᵖ, sqrt-sq
+  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use
+  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use
+  pub from mathlib.Basic.Complex.Basic.Complex use
+  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real
+  pub from mathlib.Basic.EnnReal.BigOperators.EnnReal use of_real-prod_of_nonneg
+  pub from mathlib.Core.Ext.Prod use ext
+  pub from mathlib.Data.Fintype.Defs.Finset use univ
+  pub from mathlib.Data.Set.Basic.Set use mem-inter_iffᵖ
+  pub from mathlib.Data.Set.Defs.Set use univ
+  pub from mathlib.Data.Set.Operations.InjOn use fold, «unfold»
+  pub from mathlib.Data.Set.Operations.Set use mem-univ-pi, pi
+  pub from mathlib.Data.Set.Prod.Set use pi-univ, pi_map-image-univ-pi
+  pub from mathlib.Dynamics.Ergodic.MeasurePreserving.MeasurePreserving use symm
+  pub from mathlib.LinearAlgebra.Determinant.LinearMap use det-to_lin
+  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of·
+  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det-Fin-two_of
+  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use to_lin
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
+  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use ioi, ioo
+  pub from mathlib.MeasureTheory.Constructions.Pi.Measure use ae-eq-Set-pi
+  pub from mathlib.MeasureTheory.Group.Measure.Measure use
+  pub from mathlib.MeasureTheory.Integral.Bochner.Basic.MeasurePreserving use integral-comp
+  pub from mathlib.MeasureTheory.Integral.Lebesgue.Map.MeasurePreserving use lintegral-comp-emb
+  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use prod, univ-pi
+  pub from mathlib.MeasureTheory.Measure.Lebesgue.Complex.Complex use
+  pub from mathlib.MeasureTheory.Measure.Lebesgue.EqHaar.Measure use add_haar-Submodule
+  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-union
+  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioiᵖ, mem-Iooᵖ
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use ext
+  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
+  pub from mathlib.Topology.Algebra.Module.Determinant.ContinuousLinearMap use det, det-pi
+  pub from mathlib.Topology.Algebra.Module.FiniteDimension.Matrix use
+  pub from mathlib.Topology.Algebra.Monoid.Continuous use fun-pow
+  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
+  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousOn use fun-add
+  pub from mathlib.Topology.Basic.IsOpen use union
+  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, prod_mk, snd
+  pub from mathlib.Topology.Constructions.SumProd.IsOpen use prod
+  pub from mathlib.Topology.Continuous.Continuous use comp, comp', const, id'
+  pub from mathlib.Topology.ContinuousOn.Continuous use comp-ContinuousOn', continuous_on
+  pub from mathlib.Topology.ContinuousOn.ContinuousOn use comp, fst, id', prod_mk, snd
+  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
+  pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use
+  pub from mathlib.Topology.OpenPartialHomeomorph.Composition.Homeomorph use
+  pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
+  pub from mathlib.Topology.Order.OrderClosed.IsOpen use ioi, ioo, lt
+  pub from mathlib.Topology.Separation.Hausdorff.IsOpen use ne-fun
+  pub integral-comp-pi-polar_coord_symm {κ} :
+  pub integral-comp-polar_coord_symm {ℓ} :
+  pub lintegral-comp-pi-polar_coord_symm : (f : (ι → ℝ × ℝ) → ℝ≥0∞)
+  pub lintegral-comp-polar_coord_symm : (f : ℂ → ℝ≥0∞)
+  pub measurable_equiv_real_prod_symm_polar_coord_symm_apply : (p : ℝ × ℝ)
+  pub mod Continuous where
+  pub mod EventuallyEqSet where
+  pub mod Subset where
+  pub norm-polar_coord_symm :
+  pub pi-polar_coord-target {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄
+  pub pi-polar_coord_symm {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄
+  pub pi-polar_coord_symm {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ (p : ι → ℝ × ℝ)
+  pub pi-polar_coord_symm_target-ae-eq-univ :
+  pub polar_coord-source : polar_coord.source ≡ slit_plane
+  pub polar_coord-target : polar_coord.target ≡ Set.Ioi 𝟘 ×ˢ Set.Ioo (- π) π
+  pub polar_coord_apply : (a : ℂ) → ⟦ polar_coord ⟧ʰ a ≡ (‖ a ‖, arg a)
+  pub polar_coord_symm : (p : ℝ × ℝ)
+  pub polar_coord_symm : Continuous ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ
+  pub polar_coord_symm_apply : (p : ℝ × ℝ)
+  to_partial_homeomorph = record {
+  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
+  unfoldable pub from mathlib.Analysis.Complex.Basic.Complex use equiv_real_prod_clm, slit_plane
+  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, singleton, union
+  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
+  unfoldable pub from mathlib.LinearAlgebra.Complex.Module.Complex use equiv_real_prod_lm
+  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, prod, snd
+  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use pi_congr_right
+  unfoldable pub from mathlib.Logic.Equiv.PartialEquiv.Equiv use
+  unfoldable pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Homeomorph use
+  unfoldable pub from mathlib.MeasureTheory.Measure.Lebesgue.Complex.Complex use
+  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, Ioi, Ioo
+  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
+  unfoldable pub from mathlib.Topology.Algebra.Module.FiniteDimension.LinearMap use
+  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Composition.Homeomorph use
+  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
+  unfoldable pub polar_coord : OpenPartialHomeomorph ℂ (ℝ × ℝ)
+  unfolding ContinuousLinearMap.fst ContinuousLinearMap.prod ContinuousLinearMap.snd DFunLike.coe
+  unfolding fderiv_pi_polar_coord_symm
+  unfolding norm
+  unfolding OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.symm
+  unfolding OpenPartialHomeomorph.symm PartialEquiv.symm PartialHomeomorph.symm
+  unfolding OpenPartialHomeomorph.to_fun' fderiv_pi_polar_coord_symm
+  unfolding Pi.map
+  unfolding Pi.map
+  unfolding polar_coord Complex.measurable_equiv_real_prod Complex.mul DFunLike.coe
+  unfolding polar_coord Complex.measurable_equiv_real_prod DFunLike.coe Equiv.to_partial_equiv
+  unfolding polar_coord ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_homeomorph DFunLike.coe
+  unfolding polar_coord equiv_real_prod equiv_real_prod_add_hom equiv_real_prod_clm
+  unfolding polar_coord equiv_real_prod equiv_real_prod_add_hom equiv_real_prod_clm
+  unfolding polar_coord Homeomorph.trans_open_partial_homeomorph Up.PolarCoord.polar_coord
+  unfolding polar_coord measurable_equiv_real_prod DFunLike.coe Equiv.to_partial_equiv
+  where
+  };
+--
+--
+--
+-- # Polar coordinates
+-- (0, +∞) × (-π, π). Its inverse is given by (r, θ) ↦ (r cos θ, r sin θ).
+-- `HasFDerivAt.pi-polar_coord_symm`.
+-- Authors: Sébastien Gouëzel
+-- Copyright (c) 2022 Sébastien Gouëzel. All rights reserved.
+-- first coordinate of p, equals ∫ f p dp.
+-- It satisfies the following change of variables formula (see `integral-comp-polar_coord_symm`):
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- The derivative of the inverse of `polar_coord` on `ι → ℝ × ℝ`, see
+-- The derivative of the inverse of `polar_coord`, see `HasFDerivAt.polar_coord_symm`.
+-- the integral over the target of `polar_coord` of p ↦ p₁ • f (polar_coord⁻¹ p), where p₁ is the
+-- The polar coordinates are an open partial homeomorphism in ℝ^2, mapping `(r cos θ, r sin θ)`
+-- to `(r, θ)`. It is a homeomorphism between ℝ^2 - (-∞, 0] and (0, +∞) × (-π, π).
+-- We define polar coordinates, as an open partial homeomorphism in ℝ^2 between ℝ^2 - (-∞, 0] and
+-- ── rulesets
+abs-fst_of_mem-pi-polar_coord-target hp i = abs_of_pos (Set.mem-univ-pi.0 hp i ⬝₀)
+det-fderiv_polar_coord_symm p =
+fderiv_pi_polar_coord_symm p =
+fderiv_polar_coord_symm p =
+from mathlib.Algebra.Module.Equiv.Defs use LinearEquiv-equiv_like-coe
+from mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLe use AddGroup-exists_add_of_le
+from mathlib.Algebra.Order.Ring.Basic use sq-pos_of_ne-zero
+from mathlib.Algebra.Order.Ring.Unbundled.Basic use sq_nonneg
+from mathlib.Analysis.Calculus.FDeriv.Defs use HasFDerivAt
+from mathlib.Analysis.Calculus.FDeriv.Prod use has_fderiv_at-fst, has_fderiv_at-snd
+from mathlib.Analysis.Complex.Basic.Complex use rc_like as Complex-rc_like
+from mathlib.Analysis.CStarAlgebra.Classes use Complex-normed_space_real
+from mathlib.Analysis.Normed.Field.Lemmas use NormedDivisionRing-to_is_topological_division_ring
+from mathlib.Analysis.Normed.Order.Lattice use HasSolidNorm-order_closed_topology
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
+from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
+from mathlib.Analysis.Real.Sqrt use √◌
+from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic use π
+from mathlib.Basic.Complex.Basic.Complex use coded as Complex-coded
+from mathlib.Data.Fin.VecNotation use !⟨◌，◌⟩
+from mathlib.GroupTheory.GroupAction.Ring use NonUnitalNonAssocSemiring-to_distrib_smul
+from mathlib.Instances.Parts.Analysis use
+from mathlib.LinearAlgebra.Basis.Prod use Module-Free-prod
+from mathlib.LinearAlgebra.Complex.FiniteDimensional use Complex-measure_space
+from mathlib.LinearAlgebra.FiniteDimensional.Defs use FiniteDimensional-finite_dimensional_pi'
+from mathlib.LinearAlgebra.FreeModule.Basic use Module-Free-self
+from mathlib.MeasureTheory.Constructions.BorelSpace.Complex use
+from mathlib.MeasureTheory.Constructions.Pi use
+from mathlib.MeasureTheory.Function.Jacobian use
+from mathlib.MeasureTheory.Group.Measure use
+from mathlib.MeasureTheory.Integral.Bochner.Basic use ∫∈, ∫◌
+from mathlib.MeasureTheory.Integral.Bochner.Set use
+from mathlib.MeasureTheory.Integral.Lebesgue.Basic use
+from mathlib.MeasureTheory.MeasurableSpace.Constructions use
+from mathlib.MeasureTheory.MeasurableSpace.Embedding use MeasurableEquiv-equiv_like-coe
+from mathlib.MeasureTheory.Measure.Haar.OfBasis use
+from mathlib.MeasureTheory.Measure.Prod use
+from mathlib.MeasureTheory.Measure.Typeclasses.SFinite use sfinite_of_sigma_finite
+from mathlib.MeasureTheory.OuterMeasure.Basic use measure_mono
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Measure use
+from mathlib.Prelude.Topology use
 from mathlib.RingTheory.Noetherian.Basic use Module-IsNoetherian-finite, is_noetherian_prod
 from mathlib.RingTheory.SimpleModule.Basic use IsSimpleModule-is_noetherian, is_simple_module
 from mathlib.SolverAdapter.Equations use in_ring, ring_using
@@ -177,694 +777,94 @@ from mathlib.SolverAdapter.Reading use found, terms, ◌⨾◌
 from mathlib.SolverAdapter.Ring use by_ring
 from mathlib.Topology.Algebra.Field use IsTopologicalDivisionRing-to_is_topological_ring
 from mathlib.Topology.Algebra.Group.Basic use
-    Prod-is_topological_add_group, SeparableWeaklyLocallyCompactAddGroup-sigma_compact_space
-use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
 from mathlib.Topology.Algebra.Module.ModuleTopology use
-    IsModuleTopology-to_continuous_smul, IsTopologicalSemiring-to_is_module_topology
 from mathlib.Topology.Algebra.MulAction use
-    ContinuousSMul-continuous_const_smul, Prod-continuous_smul
 from mathlib.Topology.Algebra.Order.Group use LinearOrderedAddCommGroup-to_is_topological_add_group
 from mathlib.Topology.Compactness.LocallyCompact use weakly_locally_compact_space_of_locally_compact
-use mathlib.Topology.ContinuousOn.ContinuousAt
 from mathlib.Topology.Homeomorph.Defs use Homeomorph-equiv_like-coe
 from mathlib.Topology.OpenPartialHomeomorph.Defs use OpenPartialHomeomorph, ⟦◌⟧ʰ
-use mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph
-pub mod Complex where
-  pub from mathlib.Analysis.CStarAlgebra.Classes.Complex use normed_space_real
-  pub from mathlib.Analysis.Complex.Basic.Complex use equiv_real_prod_clm_symm_apply, rc_like
-  pub from mathlib.Analysis.Complex.Norm.Complex use norm-mul, norm_def, norm_real
-  pub from mathlib.Analysis.Complex.Trigonometric.Complex use
-      cos, norm-cos-add-sin-mul-I, of_real-cos, of_real-sin, sin
-  pub from mathlib.Analysis.SpecialFunctions.Complex.Arg.Complex use
-      ContinuousAt-arg, arg, arg-lt-pi_iffᵖ, arg-mul-cos-add-sin-mul-I, neg-pi-lt-argᵖ,
-      norm-mul-cos-arg, norm-mul-sin-arg
-  pub from mathlib.Basic.Complex.Basic.Complex use
-      I, I-im, I-re, add-im, add-re, coded, equiv_real_prod_symm_apply, mul-im, mul-re,
-      norm_sq-add-mul-I, of_real-mul
-  pub from mathlib.MeasureTheory.Measure.Lebesgue.Complex.Complex use
-      volume_preserving_equiv-Real-prod
-  unfoldable pub from mathlib.Analysis.Complex.Basic.Complex use equiv_real_prod_clm, slit_plane
-  unfoldable pub from mathlib.Basic.Complex.Basic.Complex use
-      equiv_real_prod, equiv_real_prod_add_hom, mul, norm_sq
-  unfoldable pub from mathlib.LinearAlgebra.Complex.Module.Complex use equiv_real_prod_lm
-  unfoldable pub from mathlib.MeasureTheory.Measure.Lebesgue.Complex.Complex use
-      measurable_equiv_real_prod
-pub mod Continuous where
-  pub from mathlib.Topology.Algebra.Monoid.Continuous use fun-pow
-  pub from mathlib.Topology.Algebra.Monoid.Defs.Continuous use mul
-  pub from mathlib.Topology.Constructions.SumProd.Continuous use fst, prod_mk, snd
-  pub from mathlib.Topology.Continuous.Continuous use comp, comp', const, id'
-  pub from mathlib.Topology.ContinuousOn.Continuous use comp-ContinuousOn', continuous_on
-mod ContinuousLinearMap where
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.Basic.ContinuousLinearMap use ext
-  pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
-      pi, proj
-  pub from mathlib.Topology.Algebra.Module.Determinant.ContinuousLinearMap use det, det-pi
-  unfoldable pub from mathlib.Topology.Algebra.Module.ContinuousLinearMap.PiProd.ContinuousLinearMap use
-      fst, prod, snd
-mod ContinuousOn where
-  pub from mathlib.Analysis.Real.Sqrt.ContinuousOn use sqrt
-  pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousOn use fun-add
-  pub from mathlib.Topology.ContinuousOn.ContinuousOn use comp, fst, id', prod_mk, snd
-  pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold
-mod EnnReal where
-  pub from mathlib.Basic.EnnReal.Basic.EnnReal use of_real
-  pub from mathlib.Basic.EnnReal.BigOperators.EnnReal use of_real-prod_of_nonneg
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
-  unfoldable pub from mathlib.Logic.Equiv.Basic.Equiv use pi_congr_right
-  unfoldable pub from mathlib.Logic.Equiv.PartialEquiv.Equiv use
-      to_partial_equiv, to_partial_equiv_of_image_eq, trans_partial_equiv
-
-mod Filter where
-  pub mod EventuallyEqSet where
-    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use symm
-
-mod Finset where
-  pub from mathlib.Algebra.BigOperators.Group.Finset.Basic.Finset use prod_congr
-  pub from mathlib.Algebra.Order.BigOperators.Ring.Finset.Finset use abs-prod
-  pub from mathlib.Data.Fintype.Defs.Finset use univ
-
-pub mod HasFDerivAt where
-  pub from mathlib.Analysis.Calculus.FDeriv.Basic.HasFDerivAt use has_fderiv_within_at
-  pub from mathlib.Analysis.Calculus.FDeriv.Comp.HasFDerivAt use comp
-  pub from mathlib.Analysis.Calculus.FDeriv.Congr.HasFDerivAt use congr_fderiv
-  pub from mathlib.Analysis.Calculus.FDeriv.Mul.HasFDerivAt use mul
-  pub from mathlib.Analysis.Calculus.FDeriv.Prod.HasFDerivAt use apply, pi, prod_mk
-
-mod Homeomorph where
-  pub from mathlib.Topology.OpenPartialHomeomorph.Composition.Homeomorph use
-      trans_open_partial_homeomorph_symm_apply
-  unfoldable pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.Homeomorph use
-      to_measurable_equiv
-  unfoldable pub from mathlib.Topology.Homeomorph.Defs.Homeomorph use symm
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Composition.Homeomorph use
-      trans_open_partial_homeomorph
-
-pub mod InjOn where
-  pub from mathlib.Data.Set.Operations.InjOn use fold, «unfold»
-
-mod IsOpen where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Basic.IsOpen use measurable_set
-  pub from mathlib.Topology.Basic.IsOpen use union
-  pub from mathlib.Topology.Constructions.SumProd.IsOpen use prod
-  pub from mathlib.Topology.Order.OrderClosed.IsOpen use ioi, ioo, lt
-  pub from mathlib.Topology.Separation.Hausdorff.IsOpen use ne-fun
-
-mod LinearMap where
-  pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker-eq-top
-  pub from mathlib.LinearAlgebra.Determinant.LinearMap use det-to_lin
-  unfoldable pub from mathlib.Algebra.Module.Submodule.Ker.LinearMap use ker
-  unfoldable pub from mathlib.LinearAlgebra.Prod.LinearMap use fst, prod, snd
-  unfoldable pub from mathlib.Topology.Algebra.Module.FiniteDimension.LinearMap use
-      to_continuous_linear_map
-
-mod Matrix where
-  pub from mathlib.LinearAlgebra.Matrix.Defs.Matrix use of·
-  pub from mathlib.LinearAlgebra.Matrix.Determinant.Basic.Matrix use det-Fin-two_of
-  pub from mathlib.LinearAlgebra.Matrix.ToLin.Matrix use to_lin
-  pub from mathlib.Topology.Algebra.Module.FiniteDimension.Matrix use
-      to_lin-fin_two_prod-to_continuous_linear_map
-
-pub mod MeasurableSet where
-  pub from mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet use ioi, ioo
-  pub from mathlib.MeasureTheory.MeasurableSpace.Constructions.MeasurableSet use prod, univ-pi
-
-mod Measure where
-  pub from mathlib.MeasureTheory.Constructions.Pi.Measure use ae-eq-Set-pi
-  pub from mathlib.MeasureTheory.Group.Measure.Measure use
-      IsAddHaarMeasure, IsAddHaarMeasure-to_is_finite_measure_on_compacts, prod-is_add_haar_measure
-  pub from mathlib.MeasureTheory.Measure.Lebesgue.EqHaar.Measure use add_haar-Submodule
-
-mod MeasurePreserving where
-  pub from mathlib.Dynamics.Ergodic.MeasurePreserving.MeasurePreserving use symm
-  pub from mathlib.MeasureTheory.Integral.Bochner.Basic.MeasurePreserving use integral-comp
-  pub from mathlib.MeasureTheory.Integral.Lebesgue.Map.MeasurePreserving use lintegral-comp-emb
-
-mod OpenPartialHomeomorph where
-  pub from mathlib.Topology.OpenPartialHomeomorph.Basic.OpenPartialHomeomorph use
-      symm_image-target-eq-source
-  pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
-      IsOpen-target, inj_on, symm_source, symm_target
-  unfoldable pub from mathlib.Topology.OpenPartialHomeomorph.Defs.OpenPartialHomeomorph use
-      symm, to_fun'
-
-mod Prod where
-  pub from mathlib.Analysis.Normed.Module.Basic.Prod use normed_space
-  pub from mathlib.Core.Ext.Prod use ext
-
-mod Real where
-  pub from mathlib.Analysis.Complex.Trigonometric.Real use
-      cos, cos-sq-add-sin-sq, cos-zero, sin, sin-sq-add-cos-sq, sin-zero
-  pub from mathlib.Analysis.Real.Sqrt.Real use sqrt, sqrt-posᵖ, sqrt-sq
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real use
-      sin-eq-zero_iff_of_lt_of_ltᵖ
-  pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv.Real use
-      HasDerivAt-cos, HasDerivAt-sin
-
-  pub mod Continuous where
-    pub from mathlib.Analysis.SpecialFunctions.Trigonometric.Basic.Real.Continuous use cos, sin
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem-inter_iffᵖ
-  pub from mathlib.Data.Set.Defs.Set use univ
-  pub from mathlib.Data.Set.Operations.Set use mem-univ-pi, pi
-  pub from mathlib.Data.Set.Prod.Set use pi-univ, pi_map-image-univ-pi
-  pub from mathlib.Order.BooleanAlgebra.Set.Set use compl-union
-  pub from mathlib.Order.Interval.Set.Defs.Set use mem-Ioiᵖ, mem-Iooᵖ
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ, singleton, union
-  unfoldable pub from mathlib.Data.Set.Operations.Set use prod
-  unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioc, Ioi, Ioo
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Defs.Set.Subset use fold
-
--- The polar coordinates are an open partial homeomorphism in ℝ^2, mapping `(r cos θ, r sin θ)`
--- to `(r, θ)`. It is a homeomorphism between ℝ^2 - (-∞, 0] and (0, +∞) × (-π, π).
-unfoldable pub polar_coord : OpenPartialHomeomorph (ℝ × ℝ) (ℝ × ℝ)
-polar_coord = record {
-  to_partial_homeomorph = record {
-    to_partial_equiv = record {
-      to_fun =
-          λ q. (√ (q.0 ^ₙ 2 + q.1 ^ₙ 2), Complex.arg (⟦ Equiv.symm Complex.equiv_real_prod ⟧ q));
-      inv_fun = λ p. (p.0 * Real.cos p.1, p.0 * Real.sin p.1);
-      source = set_of (λ q. 𝟘 <ᵖ q.0) ∪ set_of λ q. q.1 ≢ᵖ 𝟘;
-      target = Set.Ioi 𝟘 ×ˢ Set.Ioo (- π) π;
-      map_source'' =
-          unfold Complex.equiv_real_prod DFunLike.coe Set Set.prod Set.union ◌∈ᵖ◌ in
-          λ (a, b) h. dec (
-            simp (Set.mem-Ioiᵖ, Real.sqrt-posᵖ, Set.mem-Iooᵖ, Complex.neg-pi-lt-argᵖ,
-                Complex.arg-lt-pi_iffᵖ, true-and)
-              (in_and
-                (or_elim (out_or h)
-                  (λ h.
-                    add-pos_of_pos_of_nonneg (sq-pos_of_ne-zero (ne_of_gt {a = a} {b = 𝟘} (dec h)))
-                      (sq_nonneg b))
-                  λ h.
-                    rw (add_comm (a ^ₙ 2) (b ^ₙ 2))
-                      (add-pos_of_pos_of_nonneg (sq-pos_of_ne-zero {a = b} (dec h)) (sq_nonneg a)))
-                (or_elim (out_or h) (λ h. in_left (le_of_lt {a = 𝟘} {b = a} (dec h))) in_right)));
-      map_target'' =
-          unfold Set Set.Ioo Set.prod Set.union ◌∈ᵖ◌ in
-          λ (_, y) a.
-            let (hr, hθ) = out_and a in
-            or_elim (eq-or-ne y 𝟘)
-              (λ h. rw h (
-                via hr (
-                  simp
-                    (Real.cos-zero, mul-one _, Real.sin-zero, mul-zero _, Set.mem-Ioiᵖ, logicᵖ))))
-              λ h'θ. in_right (
-                simp (mul-eq-zeroᵖ, ne_of_gtᵖ (rw Set.mem-Ioiᵖ at hr),
-                    Real.sin-eq-zero_iff_of_lt_of_ltᵖ (hθ ⬝₀) (hθ ⬝₁), false-or)
-                  (enc h'θ));
-      left_inv'' = λ (x', y) _.
-          let A : √ (x' ^ₙ 2 + y ^ₙ 2) ≡ ‖ ↑ℂ x' + ↑ℂ y * Complex.I ‖ =
-            rw (Complex.norm_def, Complex.norm_sq-add-mul-I) in
-          in_eq (
-            simp (A, Complex.equiv_real_prod_symm_apply, Complex.norm-mul-cos-arg, Complex.add-re,
-              Complex.mul-re, Complex.I-re, mul-zero {M₀ = ℝ} _, Complex.I-im, mul-one {M = ℝ} _,
-              sub_self {G = ℝ} _, add-zero {M = ℝ} _, Complex.norm-mul-sin-arg, Complex.add-im,
-              Complex.mul-im, zero-add {M = ℝ} _));
-      right_inv'' =
-          unfold Set Set.Ioc Set.Ioi Set.Ioo Set.prod ◌∈ᵖ◌ in
-          λ x h.
-            let hr : 𝟘 < x.0 = h ⬝₀ in
-            let h2 : x.1 < π = h ⬝₁ ⬝₁ in
-            let hθ : x.1 ∈ Set.Ioc (- π) π = in_and (h ⬝₁ ⬝₀) (le_of_lt h2) in
-            let e1 : (x.0 * Real.cos x.1) ^ₙ 2 + (x.0 * Real.sin x.1) ^ₙ 2 ≡ x.0 ^ₙ 2 =
-              ring_using (in_ring ℝ ⨾ (ap (x.0 ^ₙ 2 *◌) (Real.sin-sq-add-cos-sq x.1))) (reify terms)
-                found tt in
-            let e2 : ↑ℂ (x.0 * Real.cos x.1) + ↑ℂ (x.0 * Real.sin x.1) * Complex.I
-                ≡ ↑ℂ x.0 * (Complex.cos (↑ℂ x.1) + Complex.sin (↑ℂ x.1) * Complex.I) =
-              ap₂ ◌+◌
-                (Complex.of_real-mul x.0 (Real.cos x.1) ∙ ap (↑ℂ x.0 *◌) (Complex.of_real-cos x.1))
-                (ap (◌* Complex.I) (
-                    Complex.of_real-mul x.0 (Real.sin x.1)
-                    ∙ ap (↑ℂ x.0 *◌) (Complex.of_real-sin x.1))
-                  ∙ mul_assoc (↑ℂ x.0) (Complex.sin (↑ℂ x.1)) Complex.I)
-              ∙ sym (mul-add (↑ℂ x.0) (Complex.cos (↑ℂ x.1)) (Complex.sin (↑ℂ x.1) * Complex.I)) in
-            in_eq (
-              Prod.ext (ap (λ t. √ t) e1 ∙ Real.sqrt-sq (le_of_lt hr)) (
-                ap Complex.arg (Complex.equiv_real_prod_symm_apply _ ∙ e2)
-                ∙ Complex.arg-mul-cos-add-sin-mul-I hr hθ));
-    };
-    continuous_on_to_fun' =
-        unfold Complex.equiv_real_prod Complex.equiv_real_prod_add_hom Complex.equiv_real_prod_clm
-          Complex.equiv_real_prod_lm Complex.slit_plane ContinuousLinearEquiv.symm DFunLike.coe
-          LinearEquiv.to_continuous_linear_equiv_of_bounds Set Set.union ◌∈ᵖ◌ in
-        let instance i = Complex.normed_space_real in
-        ContinuousOn.prod_mk
-          (ContinuousOn.sqrt (
-            ContinuousOn.fun-add
-              (Continuous.comp-ContinuousOn' (Continuous.fun-pow (Continuous.id' {X = ℝ}) 2)
-                (ContinuousOn.fst (ContinuousOn.id' _)))
-              (Continuous.comp-ContinuousOn' (Continuous.fun-pow (Continuous.id' {X = ℝ}) 2)
-                (ContinuousOn.snd (ContinuousOn.id' _)))))
-          (ContinuousOn.comp {g = Complex.arg}
-            (ContinuousOn.fold
-              λ _ hz. ContinuousAt.continuous_within_at (Complex.ContinuousAt-arg hz))
-            (Continuous.continuous_on (ContinuousLinearEquiv.continuous
-                (ContinuousLinearEquiv.symm Complex.equiv_real_prod_clm)))
-            (MapsTo.fold λ (_, _) hxy. dec hxy));
-    continuous_on_inv_fun' = Continuous.continuous_on (
-        Continuous.prod_mk
-          (Continuous.mul continuous-fst (Continuous.comp Real.Continuous.cos continuous-snd))
-          (Continuous.mul continuous-fst (Continuous.comp Real.Continuous.sin continuous-snd)));
-  };
-  open_source' =
-      IsOpen.union (IsOpen.lt Continuous.const continuous-fst)
-        (IsOpen.ne-fun (continuous-snd) Continuous.const);
-  open_target' = IsOpen.prod IsOpen.ioi IsOpen.ioo;
-}
-
-pub polar_coord-source : polar_coord.source ≡ set_of (λ q. 𝟘 <ᵖ q.0) ∪ set_of λ q. q.1 ≢ᵖ 𝟘
-unfolding Set.union polar_coord
-polar_coord-source = refl
-
-pub polar_coord_apply : (q : ℝ × ℝ)
-    → ⟦ polar_coord ⟧ʰ q
-      ≡ (√ (q.0 ^ₙ 2 + q.1 ^ₙ 2), Complex.arg (⟦ Equiv.symm Complex.equiv_real_prod ⟧ q))
-unfolding OpenPartialHomeomorph.to_fun' polar_coord
-polar_coord_apply q = refl
-
-pub polar_coord-target : polar_coord.target ≡ Set.Ioi 𝟘 ×ˢ Set.Ioo (- π) π
-unfolding Set.prod polar_coord
-polar_coord-target = refl
-
-pub polar_coord_symm_apply : (p : ℝ × ℝ)
-    → ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p ≡ (p.0 * Real.cos p.1, p.0 * Real.sin p.1)
-unfolding OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.symm
-    PartialHomeomorph.symm polar_coord
-polar_coord_symm_apply p = refl
-
-pub mod Continuous where
-  pub polar_coord_symm : Continuous ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ
-  unfolding OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.symm
-      PartialHomeomorph.symm polar_coord
-  polar_coord_symm =
-      let i = id' {X = ℝ × ℝ} in
-      let k = λ (g : ℝ → ℝ) (h : Continuous g).
-        comp' continuous-mul (prod_mk (fst i) (comp' h (snd i))) in
-      prod_mk (k _ Real.Continuous.cos) (k _ Real.Continuous.sin)
-
--- The derivative of the inverse of `polar_coord`, see `HasFDerivAt.polar_coord_symm`.
-unfoldable pub fderiv_polar_coord_symm : (p : ℝ × ℝ) → (ℝ × ℝ) →L⟨ ℝ ⟩ (ℝ × ℝ)
-fderiv_polar_coord_symm p =
-    ⟦ LinearMap.to_continuous_linear_map {𝕜 = ℝ} {E = ℝ × ℝ} {F' = ℝ × ℝ} ⟧ (
-      ⟦ Matrix.to_lin (Basis.fin_two_prod ℝ) (Basis.fin_two_prod ℝ) ⟧ (
-        Matrix.of·
-          !⟨ (!⟨ Real.cos p.1 ， - p.0 * Real.sin p.1 ⟩) ， (!⟨ Real.sin p.1 ， p.0
-            * Real.cos p.1 ⟩) ⟩))
-
-pub mod HasFDerivAt where
-  polar_coord_symm_c : {a s c x y : ℝ} → a * (- s * y) + c * x ≡ c * x + - a * s * y
-  polar_coord_symm_c = by_ring (reify terms) tt
-
-  polar_coord_symm_s : {a s c x y : ℝ} → a * (c * y) + s * x ≡ s * x + a * c * y
-  polar_coord_symm_s = by_ring (reify terms) tt
-
-  pub polar_coord_symm : (p : ℝ × ℝ)
-      → HasFDerivAt ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (fderiv_polar_coord_symm p) p
-  unfolding ContinuousLinearMap.fst ContinuousLinearMap.prod ContinuousLinearMap.snd DFunLike.coe
-      Function.prod LinearMap.fst LinearMap.prod LinearMap.snd fderiv_polar_coord_symm
-  polar_coord_symm p =
-      let instance N = NormedField.to_normed_space {𝕜 = ℝ} in
-      let instance ns = Prod.normed_space {𝕜 = ℝ} {E = ℝ} {F = ℝ} in
-      let hf = has_fderiv_at-fst {𝕜 = ℝ} {p = p} in
-      let hs = has_fderiv_at-snd {𝕜 = ℝ} {p = p} in
-      subst (λ f. HasFDerivAt f (fderiv_polar_coord_symm p) p)
-        (sym (fun_ext polar_coord_symm_apply))
-        (congr_fderiv
-          (prod_mk (mul hf (HasDerivAt.comp-HasFDerivAt p (Real.HasDerivAt-cos p.1) hs))
-            (mul hf (HasDerivAt.comp-HasFDerivAt p (Real.HasDerivAt-sin p.1) hs)))
-          (ContinuousLinearMap.ext (λ x. Prod.ext polar_coord_symm_c polar_coord_symm_s)
-            ∙ sym (Matrix.to_lin-fin_two_prod-to_continuous_linear_map _ _ _ _)))
-
-pub det-fderiv_polar_coord_symm :
-    (p : ℝ × ℝ) → ContinuousLinearMap.det (fderiv_polar_coord_symm p) ≡ p.0
-unfolding DFunLike.coe LinearMap.to_continuous_linear_map fderiv_polar_coord_symm
-det-fderiv_polar_coord_symm p =
-    LinearMap.det-to_lin (Basis.fin_two_prod ℝ) _ ∙ Matrix.det-Fin-two_of _ _ _ _ ∙ alg
-  where
-    alg : Real.cos p.1 * (p.0 * Real.cos p.1) - (- p.0 * Real.sin p.1) * Real.sin p.1 ≡ p.0
-    alg = ring_using (in_ring ℝ ⨾ (ap (p.0 *◌) (Real.cos-sq-add-sin-sq p.1))) (reify terms) found tt
-
 instance pub is_add_haar_measure_prod_real_volume : Measure.IsAddHaarMeasure {G = ℝ × ℝ} volume
-is_add_haar_measure_prod_real_volume = Measure.prod-is_add_haar_measure volume volume
-
-pub polar_coord-source-ae-eq-univ : polar_coord.source =ᵐˢ⟨ volume {α = ℝ × ℝ} ⟩ Set.univ
-unfolding DFunLike.coe LinearMap.ker LinearMap.snd Set Set.singleton SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
-polar_coord-source-ae-eq-univ =
-    let e : polar_coord.source ᶜ ≡ set_of (λ q. 𝟘 <ᵖ q.0) ᶜ ∩ set_of (λ q. q.1 ≢ᵖ 𝟘) ᶜ =
-      rw polar_coord-source (Set.compl-union _ _) in
-    let A : polar_coord.source ᶜ ⊆ ⟦ LinearMap.ker (LinearMap.snd ℝ ℝ ℝ) ⟧ = dec (
-      Set.Subset.fold λ x hx. dec (
-        (simp (Set.mem-inter_iffᵖ x (set_of (λ q. 𝟘 <ᵖ q.0) ᶜ) (set_of (λ q. q.1 ≢ᵖ 𝟘) ᶜ), not-ltᵖ,
-            not-notᵖ {a = x.1 ≡ᵖ 𝟘})
-          at (subst (λ s. x ∈ s) e hx)) ⬝₁)) in
-    ae-eq-univ.1 (
-      le_antisymm
-        (le_trans {α = EnnReal} (measure_mono {μ = volume {α = ℝ × ℝ}} A) (
-          le_of_eq (
-            Measure.add_haar-Submodule volume (LinearMap.ker (LinearMap.snd ℝ ℝ ℝ)) λ h.
-              one-ne-zero ⦃h = NeZero.char_zero_one⦄
-                (ap (λ g. ⟦ g ⟧ (𝟘, 𝟙)) ((LinearMap.ker-eq-top {f = LinearMap.snd ℝ ℝ ℝ}).0 h)))))
-        (bot-le {α = EnnReal}))
-
-pub integral-comp-polar_coord_symm {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (f : ℝ × ℝ → E)
-    → ∫∈ polar_coord.target (λ p. p.0 • f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p)) ≡ ∫ f
-unfolding Set Set.Ioi Set.prod polar_coord ◌∈ᵖ◌
 integral-comp-polar_coord_symm f = sym (
-    sym set_integral-univ
-    ∙ set_integral_congr_Set (Filter.EventuallyEqSet.symm polar_coord-source-ae-eq-univ)
-    ∙ sym (ap (λ s. ∫∈ s f) (OpenPartialHomeomorph.symm_target polar_coord))
-    ∙ integral-target-eq-integral-abs-det-fderiv-smul volume (λ p _. HasFDerivAt.polar_coord_symm p)
-        f
-    ∙ ap
-        (λ s. ∫∈ s λ p.
-          ∣ ContinuousLinearMap.det (fderiv_polar_coord_symm p) ∣
-          • f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p))
-        (OpenPartialHomeomorph.symm_source polar_coord)
-    ∙ set_integral_congr_fun (IsOpen.measurable_set polar_coord.open_target') (
-        EqOn.fold λ p hx.
-          ap (λ r. r • f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p))
-            (ap (λ r. ∣ r ∣) (det-fderiv_polar_coord_symm p) ∙ abs_of_pos (hx ⬝₀))))
-
-pub lintegral-comp-polar_coord_symm : (f : ℝ × ℝ → ℝ≥0∞)
-    → ∫⁻∈ polar_coord.target
-        (λ p. EnnReal.of_real p.0 • f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p))
-      ≡ ∫⁻ f
-unfolding OpenPartialHomeomorph.symm PartialEquiv.symm PartialHomeomorph.symm Set Set.Ioi Set.prod
-    polar_coord ◌∈ᵖ◌
+is_add_haar_measure_prod_real_volume = Measure.prod-is_add_haar_measure volume volume
 lintegral-comp-polar_coord_symm f = sym (
-    sym (set_lintegral-univ f)
-    ∙ set_lintegral_congr (Filter.EventuallyEqSet.symm polar_coord-source-ae-eq-univ)
-    ∙ sym (ap (λ s. ∫⁻∈ s f) (OpenPartialHomeomorph.symm_image-target-eq-source polar_coord))
-    ∙ lintegral-image-eq-lintegral-abs-det-fderiv-mul _
-        (MeasurableSet.prod MeasurableSet.ioi MeasurableSet.ioo)
-        (λ p _. HasFDerivAt.has_fderiv_within_at (HasFDerivAt.polar_coord_symm p))
-        (OpenPartialHomeomorph.inj_on (OpenPartialHomeomorph.symm polar_coord)) f
-    ∙ set_lintegral_congr_fun (IsOpen.measurable_set polar_coord.open_target') (
-        EqOn.fold λ p hx.
-          ap (λ r. EnnReal.of_real r * f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p))
-            (ap (λ r. ∣ r ∣) (det-fderiv_polar_coord_symm p) ∙ abs_of_pos (hx ⬝₀))))
-
-pub mod Complex where
-  -- The polar coordinates open partial homeomorphism in `ℂ`, mapping r (cos θ + I sin θ) to (r, θ).
-  -- It is a homeomorphism between ℂ - ℝ≤0 and (0, +∞) × (-π, π).
-  unfoldable pub polar_coord : OpenPartialHomeomorph ℂ (ℝ × ℝ)
-  polar_coord =
-      Homeomorph.trans_open_partial_homeomorph
-        (ContinuousLinearEquiv.to_homeomorph Complex.equiv_real_prod_clm) Up.PolarCoord.polar_coord
-
-  pub polar_coord_apply : (a : ℂ) → ⟦ polar_coord ⟧ʰ a ≡ (‖ a ‖, arg a)
-  unfolding polar_coord equiv_real_prod equiv_real_prod_add_hom equiv_real_prod_clm
-      equiv_real_prod_lm norm_sq ContinuousLinearEquiv.to_homeomorph DFunLike.coe
-      Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
-      Homeomorph.trans_open_partial_homeomorph LinearEquiv.to_continuous_linear_equiv_of_bounds
-      OpenPartialHomeomorph.to_fun' PartialEquiv.trans PartialEquiv.trans' Up.PolarCoord.polar_coord
-  polar_coord_apply a = sym (
-      ap (λ r. (r, arg a))
-        (norm_def a ∙ ap Real.sqrt (sym (ap₂ (λ x y. x + y) (pow-two a.re) (pow-two a.im)))))
-
-  pub polar_coord-source : polar_coord.source ≡ slit_plane
-  unfolding polar_coord equiv_real_prod equiv_real_prod_add_hom equiv_real_prod_clm
-      equiv_real_prod_lm slit_plane ContinuousLinearEquiv.to_homeomorph DFunLike.coe
-      Equiv.trans_partial_equiv Homeomorph.trans_open_partial_homeomorph
-      LinearEquiv.to_continuous_linear_equiv_of_bounds PartialEquiv.copy Set Set.Unwrapᵖ Set.union
-      Up.PolarCoord.polar_coord ◌∈ᵖ◌
-  polar_coord-source = refl
-
-  pub polar_coord-target : polar_coord.target ≡ Set.Ioi 𝟘 ×ˢ Set.Ioo (- π) π
-  unfolding polar_coord Homeomorph.trans_open_partial_homeomorph Up.PolarCoord.polar_coord
-  polar_coord-target = refl
-
-  pub polar_coord_symm_apply : (p : ℝ × ℝ)
-      → ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p
-        ≡ ↑ℂ p.0 * (↑ℂ (Real.cos p.1) + ↑ℂ (Real.sin p.1) * Complex.I)
-  unfolding polar_coord ContinuousLinearEquiv.symm ContinuousLinearEquiv.to_homeomorph DFunLike.coe
-      Homeomorph.symm
-  polar_coord_symm_apply p =
-      fun_ext⁻
-        (Homeomorph.trans_open_partial_homeomorph_symm_apply
-          (ContinuousLinearEquiv.to_homeomorph Complex.equiv_real_prod_clm)
-          Up.PolarCoord.polar_coord)
-        p
-      ∙ ap
-          (λ q.
-            ⟦ Homeomorph.symm (ContinuousLinearEquiv.to_homeomorph Complex.equiv_real_prod_clm) ⟧ q)
-          (Up.PolarCoord.polar_coord_symm_apply p)
-      ∙ Complex.equiv_real_prod_clm_symm_apply (p.0 * Real.cos p.1, p.0 * Real.sin p.1)
-      ∙ s
-    where
-      s :
-          ↑ℂ (p.0 * Real.cos p.1) + ↑ℂ (p.0 * Real.sin p.1) * Complex.I
-          ≡ ↑ℂ p.0 * (↑ℂ (Real.cos p.1) + ↑ℂ (Real.sin p.1) * Complex.I)
-      s =
-          ap₂ ◌+◌ (Complex.of_real-mul p.0 (Real.cos p.1)) (
-            ap (◌* Complex.I) (Complex.of_real-mul p.0 (Real.sin p.1))
-            ∙ mul_assoc (↑ℂ p.0) (↑ℂ (Real.sin p.1)) Complex.I)
-          ∙ sym (mul-add (↑ℂ p.0) (↑ℂ (Real.cos p.1)) (↑ℂ (Real.sin p.1) * Complex.I))
-
-  pub measurable_equiv_real_prod_symm_polar_coord_symm_apply : (p : ℝ × ℝ)
-      → ⟦ MeasurableEquiv.symm measurable_equiv_real_prod ⟧
-          (⟦ OpenPartialHomeomorph.symm Up.PolarCoord.polar_coord ⟧ʰ p)
-        ≡ ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p
-  unfolding polar_coord measurable_equiv_real_prod DFunLike.coe Equiv.to_partial_equiv
-      Equiv.to_partial_equiv_of_image_eq Homeomorph.to_measurable_equiv
-      Homeomorph.trans_open_partial_homeomorph MeasurableEquiv.symm OpenPartialHomeomorph.symm
-      OpenPartialHomeomorph.to_fun' PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
-      PartialHomeomorph.symm
-  measurable_equiv_real_prod_symm_polar_coord_symm_apply p = refl
-
-  pub norm-polar_coord_symm :
-      (p : ℝ × ℝ) → ‖ ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p ‖ ≡ ∣ p.0 ∣
-  unfolding norm
-  norm-polar_coord_symm p =
-      rw (polar_coord_symm_apply p, of_real-cos p.1, of_real-sin p.1, norm-mul, norm_real p.0,
-          norm-cos-add-sin-mul-I p.1)
-        (mul-one _)
-
-  pub integral-comp-polar_coord_symm {ℓ} :
-      {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ (f : ℂ → E)
-      → ∫∈ Up.PolarCoord.polar_coord.target
-          (λ p. p.0 • f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p))
-        ≡ ∫ f
-  unfolding polar_coord Complex.measurable_equiv_real_prod Complex.mul DFunLike.coe
-      Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq Equiv.trans_partial_equiv
-      Homeomorph.to_measurable_equiv Homeomorph.trans_open_partial_homeomorph MeasurableEquiv.symm
-      OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr
-      PartialEquiv.copy PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
-      PartialHomeomorph.symm
-  integral-comp-polar_coord_symm {E} f =
-      rw
-        (← MeasurePreserving.integral-comp ⦃m = _⦄
-            (MeasurePreserving.symm ⦃msβ = _⦄ Complex.measurable_equiv_real_prod
-              Complex.volume_preserving_equiv-Real-prod)
-            (MeasurableEquiv.measurable_embedding ⦃msα = _⦄
-              (MeasurableEquiv.symm ⦃msβ = _⦄ Complex.measurable_equiv_real_prod))
-            f,
-          ← Up.PolarCoord.integral-comp-polar_coord_symm {E = E})
-        refl
-
-  pub lintegral-comp-polar_coord_symm : (f : ℂ → ℝ≥0∞)
-      → ∫⁻∈ Up.PolarCoord.polar_coord.target
-          (λ p. EnnReal.of_real p.0 • f (⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ p))
-        ≡ ∫⁻ f
-  unfolding polar_coord Complex.measurable_equiv_real_prod DFunLike.coe Equiv.to_partial_equiv
-      Equiv.to_partial_equiv_of_image_eq Homeomorph.to_measurable_equiv
-      Homeomorph.trans_open_partial_homeomorph MeasurableEquiv.symm OpenPartialHomeomorph.symm
-      OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr PartialEquiv.copy PartialEquiv.restr
-      PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans' PartialHomeomorph.symm
-  lintegral-comp-polar_coord_symm f =
-      rw
-        (← MeasurePreserving.lintegral-comp-emb
-            (MeasurePreserving.symm Complex.measurable_equiv_real_prod
-              Complex.volume_preserving_equiv-Real-prod)
-            (MeasurableEquiv.measurable_embedding
-              (MeasurableEquiv.symm Complex.measurable_equiv_real_prod))
-            f,
-          ← Up.PolarCoord.lintegral-comp-polar_coord_symm)
-        refl
-
--- The derivative of the inverse of `polar_coord` on `ι → ℝ × ℝ`, see
--- `HasFDerivAt.pi-polar_coord_symm`.
-unfoldable pub fderiv_pi_polar_coord_symm {ℓ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ (p : ι → ℝ × ℝ) → (ι → ℝ × ℝ) →L⟨ ℝ ⟩ (ι → ℝ × ℝ)
-fderiv_pi_polar_coord_symm p =
-    ContinuousLinearMap.pi λ i. fderiv_polar_coord_symm (p i) ∘L ContinuousLinearMap.proj i
-
-pub mod InjOn where
-  pub pi-polar_coord_symm {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄
-      → InjOn {β = ι → ℝ × ℝ}
-          (λ (p : ι → ℝ × ℝ) i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (p i))
-          (Set.pi Set.univ λ _. polar_coord.target)
-  unfolding OpenPartialHomeomorph.symm PartialEquiv.symm PartialHomeomorph.symm
-  pi-polar_coord_symm = fold λ x hx y hy h. fun_ext λ i.
-      InjOn.unfold (OpenPartialHomeomorph.inj_on (OpenPartialHomeomorph.symm polar_coord)) (x i)
-        ((Set.mem-univ-pi {t = λ _. polar_coord.target}).0 hx i) (y i)
-        ((Set.mem-univ-pi {t = λ _. polar_coord.target}).0 hy i) (fun_ext⁻ h i)
-
-pub abs-fst_of_mem-pi-polar_coord-target {ℓ} :
-    {ι : Type ℓ} ⦃cι : Coded ι⦄ {p : ι → ℝ × ℝ}
-    (hp : p ∈ Set.pi Set.univ λ (_ : ι). polar_coord.target) (i : ι)
-    → ∣ (p i).0 ∣ ≡ (p i).0
-unfolding Set Set.Ioi Set.prod polar_coord ◌∈ᵖ◌
-abs-fst_of_mem-pi-polar_coord-target hp i = abs_of_pos (Set.mem-univ-pi.0 hp i ⬝₀)
-
-pub mod HasFDerivAt where
-  pub pi-polar_coord_symm {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄ (p : ι → ℝ × ℝ)
-      → HasFDerivAt
-          (λ x i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (x i))
-          (fderiv_pi_polar_coord_symm p)
-          p
-  unfolding OpenPartialHomeomorph.to_fun' fderiv_pi_polar_coord_symm
-  pi-polar_coord_symm {ι} p =
-      let instance a = Fintype.of_finite ι in
-      let instance i = NormedAlgebra.to_normed_space {𝕜 = ℝ} ℝ in
-      pi.1 λ i. comp p (polar_coord_symm (p i)) (apply i p)
-
-pub mod MeasurableSet where
-  pub pi-polar_coord-target {ℓ} : {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃finι : Finite ι⦄
-      → MeasurableSet (Set.pi Set.univ λ (_ : ι). polar_coord.target)
-  pi-polar_coord-target =
-      univ-pi λ _. IsOpen.measurable_set (OpenPartialHomeomorph.IsOpen-target polar_coord)
-
 mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ where
-  pub det-fderiv_pi_polar_coord_symm : (p : ι → ℝ × ℝ)
-      → ContinuousLinearMap.det (fderiv_pi_polar_coord_symm p) ≡ ∏ λ (i : ι). (p i).0
-  unfolding fderiv_pi_polar_coord_symm
-  det-fderiv_pi_polar_coord_symm p =
-      ContinuousLinearMap.det-pi (λ (i : ι). fderiv_polar_coord_symm (p i))
-      ∙ Finset.prod_congr refl λ x _. det-fderiv_polar_coord_symm (p x)
-
-  pub pi-polar_coord_symm_target-ae-eq-univ :
-      Pi.map (λ (_ : ι). ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ)
-        '' Set.pi Set.univ (λ _. polar_coord.target)
-      =ᵐˢ⟨ volume {α = ι → ℝ × ℝ} ⟩ Set.univ
-  pi-polar_coord_symm_target-ae-eq-univ =
-      rw (Set.pi_map-image-univ-pi, OpenPartialHomeomorph.symm_image-target-eq-source polar_coord,
-          ← Set.pi-univ {ι = ι} {α = λ x. ℝ × ℝ} Set.univ)
-        (Measure.ae-eq-Set-pi λ _ _. polar_coord-source-ae-eq-univ)
-
-  pub integral-comp-pi-polar_coord_symm {κ} :
-      {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-      (f : (ι → ℝ × ℝ) → E)
-      → ∫∈ (Set.pi Set.univ λ _. polar_coord.target) (λ (p : ι → ℝ × ℝ).
-        ∏ (λ (i : ι). (p i).0) • f λ i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (p i))
-        ≡ ∫ f
-  unfolding Pi.map
-  integral-comp-pi-polar_coord_symm f =
-      let instance i = NormedAlgebra.to_normed_space {𝕜 = ℝ} ℝ in
-      let L =
-        integral-image-eq-integral-abs-det-fderiv-smul volume MeasurableSet.pi-polar_coord-target
-          (λ p _. HasFDerivAt.has_fderiv_within_at (HasFDerivAt.pi-polar_coord_symm p))
-          InjOn.pi-polar_coord_symm f in
-      set_integral_congr_fun MeasurableSet.pi-polar_coord-target (
-        EqOn.fold λ x hx.
-          ap (λ r. r • f λ i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (x i))
-            (sym (
-              ap (λ r. ∣ r ∣) (det-fderiv_pi_polar_coord_symm x)
-              ∙ Finset.abs-prod Finset.univ (λ i. (x i).0)
-              ∙ Finset.prod_congr refl λ i _. abs-fst_of_mem-pi-polar_coord-target hx i)))
-      ∙ sym L
-      ∙ set_integral_congr_Set pi-polar_coord_symm_target-ae-eq-univ
-      ∙ set_integral-univ
-
-  pub lintegral-comp-pi-polar_coord_symm : (f : (ι → ℝ × ℝ) → ℝ≥0∞)
-      → ∫⁻∈ (Set.pi Set.univ λ _. polar_coord.target) (λ (p : ι → ℝ × ℝ).
-        ∏ (λ (i : ι). EnnReal.of_real (p i).0)
-        * f λ i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (p i))
-        ≡ ∫⁻ f
-  unfolding Pi.map
-  lintegral-comp-pi-polar_coord_symm f =
-      let instance i = NormedAlgebra.to_normed_space {𝕜 = ℝ} ℝ in
-      let L =
-        lintegral-image-eq-lintegral-abs-det-fderiv-mul volume MeasurableSet.pi-polar_coord-target
-          (λ p _. HasFDerivAt.has_fderiv_within_at (HasFDerivAt.pi-polar_coord_symm p))
-          InjOn.pi-polar_coord_symm f in
-      set_lintegral_congr_fun MeasurableSet.pi-polar_coord-target (
-        EqOn.fold λ x hx.
-          let e =
-            ap (λ c. EnnReal.of_real (abs c)) (det-fderiv_pi_polar_coord_symm x)
-            ∙ ap EnnReal.of_real (Finset.abs-prod Finset.univ λ i. (x i).0)
-            ∙ EnnReal.of_real-prod_of_nonneg (λ _ _. abs_nonneg _)
-            ∙ Finset.prod_congr refl
-                λ i _. ap EnnReal.of_real (abs-fst_of_mem-pi-polar_coord-target hx i) in
-          sym (ap (λ c. c * f λ i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (x i)) e))
-      ∙ sym L
-      ∙ set_lintegral_congr pi-polar_coord_symm_target-ae-eq-univ
-      ∙ set_lintegral-univ f
-
+mod ContinuousLinearMap where
+mod ContinuousOn where
+mod EnnReal where
+mod Equiv where
+mod Filter where
+mod Finset where
+mod Homeomorph where
+mod IsOpen where
+mod LinearMap where
+mod Matrix where
+mod Measure where
+mod MeasurePreserving where
+mod OpenPartialHomeomorph where
+mod Prod where
+mod Real where
+mod Set where
+polar_coord = record {
+polar_coord-source = refl
+polar_coord-source-ae-eq-univ =
+polar_coord-target = refl
+polar_coord_apply q = refl
+polar_coord_symm_apply p = refl
+pub abs-fst_of_mem-pi-polar_coord-target {ℓ} :
+pub det-fderiv_polar_coord_symm :
+pub integral-comp-polar_coord_symm {ℓ} :
+pub lintegral-comp-polar_coord_symm : (f : ℝ × ℝ → ℝ≥0∞)
 pub mod Complex where
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ ⦃ftι : Fintype ι⦄ where
-    pub lintegral-comp-pi-polar_coord_symm : (f : (ι → ℂ) → ℝ≥0∞)
-        → ∫⁻∈ (Set.pi Set.univ λ _. polar_coord.target) (λ (p : ι → ℝ × ℝ).
-          ∏ (λ (i : ι). EnnReal.of_real (p i).0)
-          * f λ i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (p i))
-          ≡ (∫⁻ f)
-    unfolding polar_coord Complex.measurable_equiv_real_prod Complex.mul DFunLike.coe
-        Equiv.pi_congr_right Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
-        Homeomorph.to_measurable_equiv Homeomorph.trans_open_partial_homeomorph
-        MeasurableEquiv.pi_congr_right MeasurableEquiv.symm OpenPartialHomeomorph.symm
-        OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr PartialEquiv.copy
-        PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
-        PartialHomeomorph.symm Pi.map
-    lintegral-comp-pi-polar_coord_symm f =
-        let m = Complex.measurable_equiv_real_prod in
-        Up.PolarCoord.lintegral-comp-pi-polar_coord_symm _
-        ∙ MeasurePreserving.lintegral-comp-emb
-            (volume_preserving_pi
-              ⦃msβ' = λ _.
-                mathlib.MeasureTheory.Measure.Haar.OfBasis.measure_space_of_inner_product_space
-                  ⦃fdE = _⦄⦄
-              ⦃h = λ _.
-                SigmaFinite.of_is_finite_measure_on_compacts _
-                  ⦃fmocμ = Measure.IsAddHaarMeasure-to_is_finite_measure_on_compacts⦄⦄
-              λ _. MeasurePreserving.symm m Complex.volume_preserving_equiv-Real-prod)
-            (MeasurableEquiv.measurable_embedding
-              (MeasurableEquiv.pi_congr_right λ _. MeasurableEquiv.symm m))
-            f
-
-    pub integral-comp-pi-polar_coord_symm {κ} :
-        {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄
-        (f : (ι → ℂ) → E)
-        → ∫∈ (Set.pi Set.univ λ _. polar_coord.target) (λ (p : ι → ℝ × ℝ).
-          ∏ (λ (i : ι). (p i).0) • f λ i. ⟦ OpenPartialHomeomorph.symm polar_coord ⟧ʰ (p i))
-          ≡ ∫◌
-              ⦃msα = MeasureSpace.pi
-                ⦃msα = λ _.
-                  measure_space_of_inner_product_space
-                    ⦃fdE = unfold Complex.mul DFunLike.coe in
-                      FiniteDimensional.rclike_to_real {0} {K = ℂ} ⦃cK = Complex.coded⦄
-                        ⦃rcK = Complex.rc_like⦄⦄⦄⦄
-              f
-    unfolding polar_coord Complex.measurable_equiv_real_prod Complex.mul DFunLike.coe
-        Equiv.pi_congr_right Equiv.to_partial_equiv Equiv.to_partial_equiv_of_image_eq
-        Homeomorph.to_measurable_equiv Homeomorph.trans_open_partial_homeomorph
-        MeasurableEquiv.pi_congr_right MeasurableEquiv.symm OpenPartialHomeomorph.symm
-        OpenPartialHomeomorph.to_fun' PartialEquiv.IsImage.restr PartialEquiv.copy
-        PartialEquiv.restr PartialEquiv.symm PartialEquiv.trans PartialEquiv.trans'
-        PartialHomeomorph.symm Pi.map
-    integral-comp-pi-polar_coord_symm f =
-        let instance i = measure_space_of_inner_product_space {E = ℂ} in
-        let this = volume_preserving_pi λ (_ : ι).
-          MeasurePreserving.symm Complex.measurable_equiv_real_prod
-            Complex.volume_preserving_equiv-Real-prod in
-        rw
-          (← MeasurePreserving.integral-comp this
-            (MeasurableEquiv.measurable_embedding (
-              MeasurableEquiv.pi_congr_right
-                λ _. MeasurableEquiv.symm Complex.measurable_equiv_real_prod))
-            f)
-          (Up.PolarCoord.integral-comp-pi-polar_coord_symm (
-            f
-            ∘ ⟦ MeasurableEquiv.pi_congr_right
-                (λ (_ : ι). MeasurableEquiv.symm Complex.measurable_equiv_real_prod) ⟧))
-
--- ── rulesets
-pub ruleset simps = (polar_coord-source, polar_coord_apply, polar_coord-target,
-    polar_coord_symm_apply, Complex.polar_coord_symm_apply)
-
+pub mod Complex where
+pub mod Complex where
+pub mod Continuous where
+pub mod Continuous where
+pub mod HasFDerivAt where
+pub mod HasFDerivAt where
+pub mod HasFDerivAt where
+pub mod InjOn where
+pub mod InjOn where
+pub mod MeasurableSet where
+pub mod MeasurableSet where
+pub polar_coord-source : polar_coord.source ≡ set_of (λ q. 𝟘 <ᵖ q.0) ∪ set_of λ q. q.1 ≢ᵖ 𝟘
+pub polar_coord-source-ae-eq-univ : polar_coord.source =ᵐˢ⟨ volume {α = ℝ × ℝ} ⟩ Set.univ
+pub polar_coord-target : polar_coord.target ≡ Set.Ioi 𝟘 ×ˢ Set.Ioo (- π) π
+pub polar_coord_apply : (q : ℝ × ℝ)
+pub polar_coord_symm_apply : (p : ℝ × ℝ)
 pub ruleset fun_prop = (Continuous.polar_coord_symm)
+pub ruleset simps = (polar_coord-source, polar_coord_apply, polar_coord-target,
+unfoldable pub fderiv_pi_polar_coord_symm {ℓ} :
+unfoldable pub fderiv_polar_coord_symm : (p : ℝ × ℝ) → (ℝ × ℝ) →L⟨ ℝ ⟩ (ℝ × ℝ)
+unfoldable pub polar_coord : OpenPartialHomeomorph (ℝ × ℝ) (ℝ × ℝ)
+unfolding DFunLike.coe LinearMap.ker LinearMap.snd Set Set.singleton SetLike.coe ◌∈ᵖ◌ ◌≤ᵖ◌
+unfolding DFunLike.coe LinearMap.to_continuous_linear_map fderiv_polar_coord_symm
+unfolding OpenPartialHomeomorph.symm OpenPartialHomeomorph.to_fun' PartialEquiv.symm
+unfolding OpenPartialHomeomorph.symm PartialEquiv.symm PartialHomeomorph.symm Set Set.Ioi Set.prod
+unfolding OpenPartialHomeomorph.to_fun' polar_coord
+unfolding Set Set.Ioi Set.prod polar_coord ◌∈ᵖ◌
+unfolding Set Set.Ioi Set.prod polar_coord ◌∈ᵖ◌
+unfolding Set.prod polar_coord
+unfolding Set.union polar_coord
+use mathlib.Algebra.CharZero.Defs.NeZero
+use mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt
+use mathlib.Analysis.Normed.Module.Basic.NormedAlgebra
+use mathlib.Analysis.Normed.Module.Basic.NormedField
+use mathlib.Analysis.Normed.Operator.ContinuousLinearMap.LinearEquiv
+use mathlib.Analysis.RcLike.Lemmas.FiniteDimensional
+use mathlib.Analysis.SpecialFunctions as Up
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Data.Fintype.EquivFin.Fintype
+use mathlib.Data.Set.Operations.EqOn
+use mathlib.Data.Set.Operations.MapsTo
+use mathlib.LinearAlgebra.Basis.Fin.Basis
+use mathlib.Logic.Equiv.PartialEquiv.PartialEquiv
+use mathlib.Logic.Function.Defs.Function
+use mathlib.Logic.Function.Defs.Pi
+use mathlib.MeasureTheory.Constructions.Pi.MeasureSpace
+use mathlib.MeasureTheory.MeasurableSpace.Embedding.MeasurableEquiv
+use mathlib.MeasureTheory.Measure.Typeclasses.SFinite.SigmaFinite
+use mathlib.Topology.Algebra.Module.Equiv.Basic.ContinuousLinearEquiv
+use mathlib.Topology.ContinuousOn.ContinuousAt
+use mathlib.Topology.PartialHomeomorph.Defs.PartialHomeomorph
+}

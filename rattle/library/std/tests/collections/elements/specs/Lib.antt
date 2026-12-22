@@ -1,15 +1,15 @@
+
+
+    {A : Type 0} → List A → Option (RefValue A × RefValue (List A) × RefValue A) → Type 0
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub Surrounds :
+from native.List use length
 from Prim.Native.Nat use ◌<◌
 from RattleOwnership.References use RefValue
-from native.List use length
-pub from native.List use replicate, set
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
-
-abbrev pub Surrounds :
-    {A : Type 0} → List A → Option (RefValue A × RefValue (List A) × RefValue A) → Type 0
+pub from native.List use replicate, set
 Surrounds list (some (first, inside, last)) = list ≡ first.now ∷ (inside.now ++ [ last.now ])
 Surrounds list none = length list < 2

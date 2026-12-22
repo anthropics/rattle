@@ -1,15 +1,193 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        panics_only_if { ⊥ }
+                        panics_only_if { ⊥ }
+                        requires finish { (call : _) (it : _) (done : _) → A-Agenda.finish-allows call it done panic → ⊥ }
+                        requires ready { (call : _) (it : _) → A-Agenda.ready-allows call it panic → ⊥ }
+                        requires run { (call : _) (job : _) (pool : _) → A-Agenda.run-allows call job pool panic → ⊥ }
+                        requires take { (call : _) (it : _) → A-Agenda.take-allows call it panic → ⊥ }
+                    &|_|
+                    move ||
+                    pool,
+                    { take_jobs(queue, id, shared, pool) },
+                    {},
+                );
+                );
+                helpers.push(Helper::new(help));
+                let help = scope.defer_without_panics(
+                shared.run_ready(
+            _ => {
+            for _ in 0..count {
+            helper.run();
+            len: AtomicUsize::new(0),
+            len: AtomicUsize::new(started.min(wanted)),
+            let mut helpers = Vec::with_capacity(count);
+            None => None,
+            panics_only_if { ⊥ }
+            panics_only_if { ⊥ }
+            queue.hold(id, helpers);
+            queue.lend_place();
+            queue.lend_place();
+            queue.shut_down();
+            queue.shut_down();
+            queue: None,
+            queue: Some(queue),
+            requires finish { (call : _) (it : _) (done : _) → A-Agenda.finish-allows call it done panic → ⊥ }
+            requires ready { (call : _) (it : _) → A-Agenda.ready-allows call it panic → ⊥ }
+            requires run { (call : _) (job : _) (pool : _) → A-Agenda.run-allows call job pool panic → ⊥ }
+            requires take { (call : _) (it : _) → A-Agenda.take-allows call it panic → ⊥ }
+            return;
+            self.len.fetch_add(1, Relaxed);
+            Some(queue) => Some(queue),
+            Some(queue) if self.len() > 0 => share_jobs(queue, count, shared, pool),
+            started += 1;
+            take_jobs(queue, id, shared, pool);
+            }
+            }
+        &|count|
+        .spawn(move || serve(&queue))?;
+        .stack_size(WORKER_STACK_BYTES)
+        // The scope waits for every helper, so run the rest. They find nothing left to do.
+        ensures { self.now.queue ≡ None → result ≡ None }
+        for helper in queue.close(id) {
+        has_place = true;
+        helper.run();
+        if let Some(queue) = &self.queue {
+        if let Some(queue) = &self.queue {
+        let all = wanted.saturating_add(spares);
+        let mut started = 0;
+        let queue = Arc::new(Queue::new(wanted));
+        let Some(queue) = &self.queue else {
+        let spares = if wanted == 0 { 0 } else { SPARE_WORKERS };
+        match &self.queue {
+        match &self.queue {
+        move |scope|
+        panics_only_if { ⊥ }
+        panics_only_if { ⊥ }
+        panics_only_if { ⊥ }
+        pool,
+        requires finish { (call : _) (it : _) (done : _) → A-Agenda.finish-allows call it done panic → ⊥ }
+        requires ready { (call : _) (it : _) → A-Agenda.ready-allows call it panic → ⊥ }
+        requires run { (call : _) (job : _) (pool : _) → A-Agenda.run-allows call job pool panic → ⊥ }
+        requires take { (call : _) (it : _) → A-Agenda.take-allows call it panic → ⊥ }
+        self.len.load(Relaxed)
+        total_if { MayWait this-call.lock_limit }
+        total_if { MayWait this-call.lock_limit }
+        while self.len() < wanted && spawn(Arc::clone(queue), threads).is_ok() {
+        while started < all && spawn(Arc::clone(&queue), threads).is_ok() {
+        Workers {
+        Workers {
+        {
+        { queue.release(id, count) },
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        },
+        };
+    #[never_panics]
+    #[never_panics]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    ) {
+    );
+    // Other threads' heaps can't end empty while this one keeps some of their blocks.
+    /// `None` if no thread waits for work.
+    /// Starts `wanted` threads and their spares, or as many as the system allows.
+    /// Works on this thread, and on a worker for each other job that is ready, up to `count` times.
+    fn drop(&mut self)
+    if shared.run_ready(
+    len: AtomicUsize,
+    let id = queue.new_id();
+    let mut has_place = false;
+    let thread = Builder::new()
+    Ok(())
+    panics_only_if { ⊥ }
+    panics_only_if { ⊥ }
+    pub fn dismiss(&self)
+    pub fn grow(&self, wanted: usize, threads: &mut Vec<JoinHandle<()>>) {
+    pub fn len(&self) -> usize {
+    pub fn none() -> Self {
+    pub fn queue(&self) -> Option<&Queue>
+    pub fn run_agenda<A: Agenda>(&self, shared: &Shared<A>, count: usize, pool: &Pool)
+    pub fn start(wanted: usize, threads: &mut Vec<JoinHandle<()>>) -> Self {
+    queue.take_place_back();
+    queue: Option<Arc<Queue>>,
+    requires finish { (call : _) (it : _) (done : _) → A-Agenda.finish-allows call it done panic → ⊥ }
+    requires finish { (call : _) (it : _) (done : _) → A-Agenda.finish-allows call it done panic → ⊥ }
+    requires ready { (call : _) (it : _) → A-Agenda.ready-allows call it panic → ⊥ }
+    requires ready { (call : _) (it : _) → A-Agenda.ready-allows call it panic → ⊥ }
+    requires run { (call : _) (job : _) (pool : _) → A-Agenda.run-allows call job pool panic → ⊥ }
+    requires run { (call : _) (job : _) (pool : _) → A-Agenda.run-allows call job pool panic → ⊥ }
+    requires take { (call : _) (it : _) → A-Agenda.take-allows call it panic → ⊥ }
+    requires take { (call : _) (it : _) → A-Agenda.take-allows call it panic → ⊥ }
+    std::alloc::release_kept();
+    thread::scope(
+    threads.push(thread);
+    while let Some(helper) = queue.next_helper(has_place) {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[never_panics]
+#[never_panics]
+#[partial]
+#[partial]
+#[partial]
+#[partial]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! The pool's threads.
 //!
 //! A worker knows nothing of the loops that it helps with. A `Deferred` hides a closure's type
 //! and what it borrows, and its scope doesn't end until the closure has run.
-
+//! The pool's threads.
+/// Tells the threads to exit, and doesn't wait for them.
+/// The helpers are held back until a job calls for them.
+fn serve(queue: &Queue) {
+fn share_jobs<A: Agenda>(queue: &Queue, count: usize, shared: &Shared<A>, pool: &Pool)
+fn spawn(queue: Arc<Queue>, threads: &mut Vec<JoinHandle<()>>) -> io::Result<()> {
+fn take_jobs<A: Agenda>(queue: &Queue, id: LoopId, shared: &Shared<A>, pool: &Pool)
 ghost { from Rattle.pool.specs.Waiting use MayWait };
-
-use crate::Pool;
+impl Drop for Workers {
+impl Workers {
+pub struct Workers {
 use crate::agenda::{Agenda, Shared};
+use crate::Pool;
 use crate::queue::{Helper, LoopId, Queue};
 use limits::{SPARE_WORKERS, WORKER_STACK_BYTES};
 use std::io;
@@ -17,190 +195,12 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering::Relaxed;
 use std::thread::{self, Builder, JoinHandle};
-
-pub struct Workers {
-    len: AtomicUsize,
-    queue: Option<Arc<Queue>>,
-}
-
-impl Workers {
-    /// Starts `wanted` threads and their spares, or as many as the system allows.
-    #[partial]
-    #[never_panics]
-    pub fn start(wanted: usize, threads: &mut Vec<JoinHandle<()>>) -> Self {
-        let queue = Arc::new(Queue::new(wanted));
-        let spares = if wanted == 0 { 0 } else { SPARE_WORKERS };
-        let all = wanted.saturating_add(spares);
-        let mut started = 0;
-
-        while started < all && spawn(Arc::clone(&queue), threads).is_ok() {
-            started += 1;
-        }
-
-        Workers {
-            len: AtomicUsize::new(started.min(wanted)),
-            queue: Some(queue),
-        }
-    }
-
-    #[partial]
-    #[never_panics]
-    pub fn grow(&self, wanted: usize, threads: &mut Vec<JoinHandle<()>>) {
-        let Some(queue) = &self.queue else {
-            return;
-        };
-        while self.len() < wanted && spawn(Arc::clone(queue), threads).is_ok() {
-            self.len.fetch_add(1, Relaxed);
-            queue.lend_place();
-        }
-    }
-
-    #[partial]
-    pub fn dismiss(&self)
-        total_if { MayWait this-call.lock_limit }
-        panics_only_if { ⊥ }
-    {
-        if let Some(queue) = &self.queue {
-            queue.shut_down();
-        }
-    }
-
-    pub fn none() -> Self {
-        Workers {
-            len: AtomicUsize::new(0),
-            queue: None,
-        }
-    }
-
-    pub fn len(&self) -> usize {
-        self.len.load(Relaxed)
-    }
-
-    /// `None` if no thread waits for work.
-    pub fn queue(&self) -> Option<&Queue>
-        ensures { self.now.queue ≡ None → result ≡ None }
-    {
-        match &self.queue {
-            Some(queue) => Some(queue),
-            None => None,
-        }
-    }
-
-    /// Works on this thread, and on a worker for each other job that is ready, up to `count` times.
-    #[partial]
-    pub fn run_agenda<A: Agenda>(&self, shared: &Shared<A>, count: usize, pool: &Pool)
-        requires ready { (call : _) (it : _) → A-Agenda.ready-allows call it panic → ⊥ }
-        requires take { (call : _) (it : _) → A-Agenda.take-allows call it panic → ⊥ }
-        requires run { (call : _) (job : _) (pool : _) → A-Agenda.run-allows call job pool panic → ⊥ }
-        requires finish { (call : _) (it : _) (done : _) → A-Agenda.finish-allows call it done panic → ⊥ }
-        panics_only_if { ⊥ }
-    {
-        match &self.queue {
-            Some(queue) if self.len() > 0 => share_jobs(queue, count, shared, pool),
-            _ => {
-                shared.run_ready(
-                    pool,
-                    &|_|
-                        panics_only_if { ⊥ }
-                    {},
-                );
-            }
-        }
-    }
-}
-
-/// Tells the threads to exit, and doesn't wait for them.
-impl Drop for Workers {
-    #[partial]
-    fn drop(&mut self)
-        total_if { MayWait this-call.lock_limit }
-        panics_only_if { ⊥ }
-    {
-        if let Some(queue) = &self.queue {
-            queue.shut_down();
-        }
-    }
-}
-
-/// The helpers are held back until a job calls for them.
-#[partial]
-fn share_jobs<A: Agenda>(queue: &Queue, count: usize, shared: &Shared<A>, pool: &Pool)
-    requires ready { (call : _) (it : _) → A-Agenda.ready-allows call it panic → ⊥ }
-    requires take { (call : _) (it : _) → A-Agenda.take-allows call it panic → ⊥ }
-    requires run { (call : _) (job : _) (pool : _) → A-Agenda.run-allows call job pool panic → ⊥ }
-    requires finish { (call : _) (it : _) (done : _) → A-Agenda.finish-allows call it done panic → ⊥ }
-    panics_only_if { ⊥ }
 {
-    let id = queue.new_id();
-    thread::scope(
-        move |scope|
-            requires ready { (call : _) (it : _) → A-Agenda.ready-allows call it panic → ⊥ }
-            requires take { (call : _) (it : _) → A-Agenda.take-allows call it panic → ⊥ }
-            requires run { (call : _) (job : _) (pool : _) → A-Agenda.run-allows call job pool panic → ⊥ }
-            requires finish { (call : _) (it : _) (done : _) → A-Agenda.finish-allows call it done panic → ⊥ }
-            panics_only_if { ⊥ }
-        {
-            let mut helpers = Vec::with_capacity(count);
-            for _ in 0..count {
-                let help = scope.defer_without_panics(
-                    move ||
-                        requires ready { (call : _) (it : _) → A-Agenda.ready-allows call it panic → ⊥ }
-                        requires take { (call : _) (it : _) → A-Agenda.take-allows call it panic → ⊥ }
-                        requires run { (call : _) (job : _) (pool : _) → A-Agenda.run-allows call job pool panic → ⊥ }
-                        requires finish { (call : _) (it : _) (done : _) → A-Agenda.finish-allows call it done panic → ⊥ }
-                        panics_only_if { ⊥ }
-                    { take_jobs(queue, id, shared, pool) },
-                );
-                helpers.push(Helper::new(help));
-            }
-
-            queue.hold(id, helpers);
-            take_jobs(queue, id, shared, pool);
-            queue.lend_place();
-        },
-    );
-    queue.take_place_back();
-}
-
-#[partial]
-fn take_jobs<A: Agenda>(queue: &Queue, id: LoopId, shared: &Shared<A>, pool: &Pool)
-    requires ready { (call : _) (it : _) → A-Agenda.ready-allows call it panic → ⊥ }
-    requires take { (call : _) (it : _) → A-Agenda.take-allows call it panic → ⊥ }
-    requires run { (call : _) (job : _) (pool : _) → A-Agenda.run-allows call job pool panic → ⊥ }
-    requires finish { (call : _) (it : _) (done : _) → A-Agenda.finish-allows call it done panic → ⊥ }
-    panics_only_if { ⊥ }
 {
-    if shared.run_ready(
-        pool,
-        &|count|
-            panics_only_if { ⊥ }
-        { queue.release(id, count) },
-    ) {
-        // The scope waits for every helper, so run the rest. They find nothing left to do.
-        for helper in queue.close(id) {
-            helper.run();
-        }
-    }
 }
-
-#[partial]
-#[never_panics]
-fn spawn(queue: Arc<Queue>, threads: &mut Vec<JoinHandle<()>>) -> io::Result<()> {
-    let thread = Builder::new()
-        .stack_size(WORKER_STACK_BYTES)
-        .spawn(move || serve(&queue))?;
-    threads.push(thread);
-    Ok(())
 }
-
-#[partial]
-#[never_panics]
-fn serve(queue: &Queue) {
-    let mut has_place = false;
-    while let Some(helper) = queue.next_helper(has_place) {
-        helper.run();
-        has_place = true;
-    }
-    // Other threads' heaps can't end empty while this one keeps some of their blocks.
-    std::alloc::release_kept();
+}
+}
+}
+}
 }

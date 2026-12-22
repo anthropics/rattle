@@ -1,12 +1,64 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+    CanEndIn, HasTask, closes, gives_places, gives_values, opened_before, reach, takes_places,
+    CanLeave it outer.closure outer.open
+    CanPrecede it task (wanted later) × AllWait it later
+    CanResume it outer (wanted later) × AllWait outer.seen.value later
+    HasTask it task
+    takes_values
+    × (gives_places task ≤ later.places)
+    × (gives_values task ≤ later.values)
+    × (length outer.places ≡ later.places)
+    × (length outer.values ≡ later.values)
+    × (outer.open.draft.depth ≡ later.depth)
+    × (outer.open.draft.opened ≡ later.opened)
+    × (reach task ≤ later.depth + closes task)
+    × CanEndIn task later.opened
+    × Grows outer.seen.value (reopened it outer.open)
+    × HasAll outer.seen.value outer.places
+    × HasValues outer.seen.value outer.values
+  -- The draft, the types and the tree that the tasks' ids are for.
+  depth = later.depth + closes task;
+  opened = opened_before task later.opened;
+  places = later.places - gives_places task + takes_places task;
+  pub depth : ℕ
+  pub draft : Sizes
+  pub next : Start
+  pub opened : List Takes
+  pub places : ℕ
+  pub places : ℕ
+  pub tree : Ids
+  pub types : Knowledge
+  pub values : ℕ
+  pub values : ℕ
+  values = later.values - gives_values task + takes_values task;
+-- Copyright 2026 Anthropic PBC
+-- How many statements are open when a task starts, and how many operands and places wait.
+-- SPDX-License-Identifier: Apache-2.0
 -- The tasks that wait, with the next one first.
+-- What a contract sees of `Tasks`.
+abbrev pub before : Task → Start → Start
+abbrev pub CanPrecede : Walk → Task → Start → Type 0
+abbrev pub CanResume : Walk → Outer → Start → Type 0
+abbrev pub finished : Start
+AllWait it (Entry-variants.Closure outer ∷ later) =
+AllWait it (Entry-variants.Task task _ ∷ later) =
+AllWait it [] = ⊤
+before task later = record {
+CanPrecede it task later =
+CanResume it outer later =
+finished = record { depth = 1; opened = []; values = 0; places = 0 }
+from native.List use length
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌
 from Rattle.elaborate.specs.Internal.Drafting use Sizes
 from Rattle.elaborate.specs.Internal.Tasks use
-    CanEndIn, HasTask, closes, gives_places, gives_values, opened_before, reach, takes_places,
-    takes_values
 from Rattle.elaborate.specs.Internal.Typing use Knowledge
 from Rattle.elaborate.specs.Internal.Walking use CanLeave, Grows, HasAll, HasValues, reopened
 from Rattle.elaborate.specs.Types.Walk use Walk
@@ -16,65 +68,13 @@ from Rattle.elaborate.specs.Types.WalkTasksOuter use Outer
 from Rattle.elaborate.types use draft-balance-Takes as Takes, walk-tasks-Entry as Entry-variants
 from Rattle.typeck.specs.Ids use Ids
 from RattleGenerated.Prelude use ⊤
-from native.List use length
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
-
--- How many statements are open when a task starts, and how many operands and places wait.
-pub record Start : Type 0 where
-  pub depth : ℕ
-  pub opened : List Takes
-  pub values : ℕ
-  pub places : ℕ
-
--- What a contract sees of `Tasks`.
 pub record Agenda : Type 0 where
-  -- The draft, the types and the tree that the tasks' ids are for.
-  pub draft : Sizes
-  pub types : Knowledge
-  pub tree : Ids
-  pub values : ℕ
-  pub places : ℕ
-  pub next : Start
-
-abbrev pub before : Task → Start → Start
-before task later = record {
-  depth = later.depth + closes task;
-  opened = opened_before task later.opened;
-  values = later.values - gives_values task + takes_values task;
-  places = later.places - gives_places task + takes_places task;
-}
-
-abbrev pub finished : Start
-finished = record { depth = 1; opened = []; values = 0; places = 0 }
-
-unfoldable pub wanted : List Entry → Start
-wanted [] = finished
-wanted (Entry-variants.Task task _ ∷ later) = before task (wanted later)
-wanted (Entry-variants.Closure _ ∷ _) = finished
-
-abbrev pub CanPrecede : Walk → Task → Start → Type 0
-CanPrecede it task later =
-    HasTask it task
-    × (reach task ≤ later.depth + closes task)
-    × (gives_values task ≤ later.values)
-    × (gives_places task ≤ later.places)
-    × CanEndIn task later.opened
-
-abbrev pub CanResume : Walk → Outer → Start → Type 0
-CanResume it outer later =
-    CanLeave it outer.closure outer.open
-    × Grows outer.seen.value (reopened it outer.open)
-    × HasValues outer.seen.value outer.values
-    × HasAll outer.seen.value outer.places
-    × (outer.open.draft.depth ≡ later.depth)
-    × (length outer.values ≡ later.values)
-    × (length outer.places ≡ later.places)
-    × (outer.open.draft.opened ≡ later.opened)
-
+pub record Start : Type 0 where
 unfoldable pub AllWait : Walk → List Entry → Type 0
-AllWait it [] = ⊤
-AllWait it (Entry-variants.Task task _ ∷ later) =
-    CanPrecede it task (wanted later) × AllWait it later
-AllWait it (Entry-variants.Closure outer ∷ later) =
-    CanResume it outer (wanted later) × AllWait outer.seen.value later
+unfoldable pub wanted : List Entry → Start
+wanted (Entry-variants.Closure _ ∷ _) = finished
+wanted (Entry-variants.Task task _ ∷ later) = before task (wanted later)
+wanted [] = finished
+}

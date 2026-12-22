@@ -1,69 +1,88 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! `concat!` and the macros that format need literals, so they expand a call that stands for one.
 
-ghost { from Rattle.expansion.specs.Arguments use AreRead };
 
-use super::{Expander, Question, Scope, called_path, copy_of};
-use crate::arguments::Arguments;
-use crate::built_in::push_string;
-use crate::contracts::Written;
-use crate::token::{Tokens, push_one, read};
-use crate::{Error, Macro};
-use base::Span;
-use syntax::{
-    Call, ExprKind, Input, Kind, Literal, Nonterminal, Origin, Piece, Scratch, StatementKind,
-    TokenBuf, TokenKind, Trace, escapes,
-};
 
-/// The text so far, and the expressions that give the rest, from the last to the first.
-#[derive(Drop)]
-struct Joining {
-    text: String,
-    pending: Vec<TokenBuf>,
-    /// Only there can a literal be anything but a string.
-    is_in_concat: bool,
-}
 
-impl Expander {
-    /// What a call writes. It is `None` if that needs a macro which this item may be about to define.
-    pub(super) fn call_or_wait<'m, S: Scope<'m>>(
-        &mut self,
-        scope: &mut S,
-        called: &Macro,
-        input: Arguments<'_>,
-        trace: Trace,
-    ) -> Result<Option<Written>, Error>
-        requires { AreRead input }
-    {
-        match self.call(scope, called, input, trace) {
-            Ok(written) => Ok(Some(written)),
-            Err(Error::UnknownMacro) if !self.defined.is_empty() => Ok(None),
-            Err(error) => Err(error),
-        }
-    }
 
-    fn call<'m, S: Scope<'m>>(
-        &mut self,
-        scope: &mut S,
-        called: &Macro,
-        input: Arguments<'_>,
-        trace: Trace,
-    ) -> Result<Written, Error>
-        requires { AreRead input }
-    {
-        let arguments = input.input;
-        match called.built_in() {
-            "concat" => {
-                let (text, mut out) = (
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    called,
+                    false,
+                    scope.conditions(),
                     self.join(scope, parts_of(&input.tokens), true)?,
                     TokenBuf::new(),
+                    trace,
+                    with_literal.input(),
+                )
                 );
-                push_string(&text, &mut out)?;
+                .append(&mut parts_of(&Tokens::of(call.arguments)?));
+                .pending
+                if !starts_with_string(arguments) => {
+                let (text, mut out) = (
+                let with_literal = self.with_template(scope, &input.tokens)?;
                 Ok(Written::new(out, false))
-            }
+                push_string(&text, &mut out)?;
+                self.apply_to(
+                self.text.push('-')
             "check_format"
+            "concat" => {
+            .find_token(trace)
+            .in_item;
+            .ok_or(Error::TooLarge)?
+            .push_str(&text_of(last.spelling(), self.is_in_concat).ok_or(error)?);
+            .traces
+            [] => {}
+            [sign] if sign.1.spelling() == "-" && last.kind() == Kind::Plain(TokenKind::Number) => {
+            _ => return Err(error),
+            _ => self.apply(scope.conditions(), called, false, input, trace),
+            _ => self.apply_to(scope.conditions(), called, false, call.arguments, trace)?,
+            _,
+            digits.replace("_", ""),
+            Err(error) => Err(error),
+            Err(Error::UnknownMacro) if !self.defined.is_empty() => Ok(None),
+            error,
+            Error::CannotConcatenate
+            Error::FormatIsNoLiteral
+            Error::NotIncluded,
+            is_in_concat,
+            joining
+            joining.is_in_concat = true;
+            let first = std::mem::replace(&mut out, TokenBuf::new());
+            let text = self.join(scope, vec![first], false)?;
+            name if is_question(name) => self.ask(scope, name, arguments, trace),
+            name if is_question(name) => self.ask(scope, name, call.arguments, trace)?,
+            Ok(written) => Ok(Some(written)),
+            pending,
+            push_one(&format!("{answer}u32"), Origin::Source, &mut out)?;
+            push_one(&format!("{text:?}"), Origin::Mark(self.last_mark), &mut out)?;
+            push_string(&answer, &mut out)?;
+            return Err(Error::UnknownMacro);
+            return joining.add_literal(part);
+            return Ok(());
+            self.add_part(scope, part.input(), &mut joining)?;
+            self.fuel.spend(part.weight())?;
+            self.last_mark = self.last_mark.checked_add(1).ok_or(Error::TooLarge)?;
+            self.latest = call.written.trace_at(0);
+            text: String::new(),
             | "env"
             | "format_args"
             | "format_args_nl"
@@ -71,239 +90,220 @@ impl Expander {
             | "option_env"
             | "print"
             | "print_nl"
-                if !starts_with_string(arguments) => {
-                let with_literal = self.with_template(scope, &input.tokens)?;
-                self.apply_to(
-                    scope.conditions(),
-                    called,
-                    false,
-                    with_literal.input(),
-                    trace,
-                )
             }
-            name if is_question(name) => self.ask(scope, name, arguments, trace),
-            _ => self.apply(scope.conditions(), called, false, input, trace),
-        }
-    }
-
-    fn ask<'m, S: Scope<'m>>(
-        &mut self,
-        scope: &mut S,
-        built_in: &str,
-        arguments: Input<'_>,
-        trace: Trace,
-    ) -> Result<Written, Error> {
-        // Only an enormous expansion runs out of traces.
-        let cause = self
-            .traces
-            .find_token(trace)
-            .ok_or(Error::TooLarge)?
-            .in_item;
-        let question = question_of(built_in, arguments, cause)?;
-
-        let (answer, mut out) = (scope.answer(&question)?, TokenBuf::new());
-        if matches!(&question, Question::Line(_) | Question::Column(_)) {
-            push_one(&format!("{answer}u32"), Origin::Source, &mut out)?;
-        } else {
-            push_string(&answer, &mut out)?;
-        }
-        self.fuel.spend(out.weight())?;
-        Ok(Written::new(out, false))
-    }
-
-    /// Replaces the first argument by its text. That has a new mark, so its holes can't name a variable.
-    fn with_template<'m, S: Scope<'m>>(
-        &mut self,
-        scope: &mut S,
-        tokens: &Tokens,
-    ) -> Result<TokenBuf, Error> {
-        let (end, mut out) = (next_comma(tokens, 0), TokenBuf::new());
-        tokens.copy(0, end, &mut out);
-
-        if is_call(out.input()) {
-            let first = std::mem::replace(&mut out, TokenBuf::new());
-            let text = self.join(scope, vec![first], false)?;
-            self.last_mark = self.last_mark.checked_add(1).ok_or(Error::TooLarge)?;
-            push_one(&format!("{text:?}"), Origin::Mark(self.last_mark), &mut out)?;
-        }
-        tokens.copy(end, tokens.len(), &mut out);
-        Ok(out)
-    }
-
-    fn join<'m, S: Scope<'m>>(
-        &mut self,
-        scope: &mut S,
-        pending: Vec<TokenBuf>,
-        is_in_concat: bool,
-    ) -> Result<String, Error> {
-        let mut joining = Joining {
-            text: String::new(),
-            pending,
-            is_in_concat,
-        };
-        while let Some(part) = joining.pending.pop() {
-            self.fuel.spend(part.weight())?;
-            self.add_part(scope, part.input(), &mut joining)?;
-        }
-        let Joining { text, .. } = joining;
-        Ok(text)
-    }
-
-    fn add_part<'m, S: Scope<'m>>(
-        &mut self,
-        scope: &mut S,
-        part: Input<'_>,
-        joining: &mut Joining,
-    ) -> Result<(), Error> {
-        let piece = syntax::parse_piece(Nonterminal::Expression, part).map_err(|(
-            _,
-            error,
-        )| Error::Syntax(error))?;
-        let Some(call) = whole_call(&piece) else {
-            return joining.add_literal(part);
-        };
-
-        let Some(called) = self.find(scope, called_path(call.path)) else {
-            self.latest = call.written.trace_at(0);
-            return Err(Error::UnknownMacro);
-        };
-        if called.built_in() == "concat" {
-            joining.is_in_concat = true;
-            joining
-                .pending
-                .append(&mut parts_of(&Tokens::of(call.arguments)?));
-            return Ok(());
-        }
-
-        let trace = self.traces.for_call(call.written);
-        let written = match called.built_in() {
-            name if is_question(name) => self.ask(scope, name, call.arguments, trace)?,
-            _ => self.apply_to(scope.conditions(), called, false, call.arguments, trace)?,
-        };
-        joining.pending.push(copy_of(written.input()));
-        Ok(())
-    }
-}
-
-impl Joining {
-    fn add_literal(&mut self, part: Input<'_>) -> Result<(), Error> {
-        let error = if self.is_in_concat {
-            Error::CannotConcatenate
-        } else {
-            Error::FormatIsNoLiteral
-        };
-        let mut list = read(part)?;
-        list.retain(|it| matches!(it.1.kind(), Kind::Plain(_)));
-
-        let (_, last) = list.pop().ok_or(error)?;
-        match list.as_slice() {
-            [] => {}
-            [sign] if sign.1.spelling() == "-" && last.kind() == Kind::Plain(TokenKind::Number) => {
-                self.text.push('-')
             }
-            _ => return Err(error),
-        }
-        self.text
-            .push_str(&text_of(last.spelling(), self.is_in_concat).ok_or(error)?);
-        Ok(())
-    }
-}
-
-fn is_question(built_in: &str) -> bool {
-    matches!(
-        built_in,
+            }
         "column" | "file" | "include_str" | "line" | "module_path"
-    )
-}
-
-fn question_of(built_in: &str, arguments: Input<'_>, cause: Span) -> Result<Question, Error> {
-    let tokens = Tokens::of(arguments)?;
-    let count = tokens
-        .len()
-        .saturating_sub(tokens.is(1, TokenKind::Comma) as usize);
-    Ok(match (built_in, count) {
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
         ("column", 0) => Question::Column(cause),
         ("file", 0) => Question::File,
+        ("include_str", 1) => Question::Text(text_of(tokens.spelling(0), false).ok_or(
+        ("include_str", _) => return Err(Error::NotIncluded),
         ("line", 0) => Question::Line(cause),
         ("module_path", 0) => Question::Module,
-        ("include_str", 1) => Question::Text(text_of(tokens.spelling(0), false).ok_or(
-            Error::NotIncluded,
+        ),
         )?),
-        ("include_str", _) => return Err(Error::NotIncluded),
+        )| Error::Syntax(error))?;
+        .len()
+        .saturating_sub(tokens.is(1, TokenKind::Comma) as usize);
+        // Only an enormous expansion runs out of traces.
+        _ => None,
         _ => return Err(Error::NoRuleMatches),
-    })
-}
-
-pub(crate) fn text_of(spelling: &str, is_in_concat: bool) -> Option<String> {
+        _ if !is_in_concat => None,
+        arguments: Input<'_>,
+        built_in,
+        built_in: &str,
+        called: &Macro,
+        called: &Macro,
+        if called.built_in() == "concat" {
+        if is_call(out.input()) {
+        if matches!(&question, Question::Line(_) | Question::Column(_)) {
+        index = tokens.at(index).after;
+        input: Arguments<'_>,
+        input: Arguments<'_>,
+        is_in_concat: bool,
+        joining.pending.push(copy_of(written.input()));
+        joining: &mut Joining,
+        let (_, last) = list.pop().ok_or(error)?;
+        let (answer, mut out) = (scope.answer(&question)?, TokenBuf::new());
+        let (end, mut out) = (next_comma(tokens, 0), TokenBuf::new());
+        let (end, mut part) = (next_comma(tokens, start), TokenBuf::new());
+        let arguments = input.input;
+        let cause = self
+        let error = if self.is_in_concat {
+        let Joining { text, .. } = joining;
+        let mut joining = Joining {
+        let mut list = read(part)?;
+        let piece = syntax::parse_piece(Nonterminal::Expression, part).map_err(|(
+        let question = question_of(built_in, arguments, cause)?;
+        let Some(call) = whole_call(&piece) else {
+        let Some(called) = self.find(scope, called_path(call.path)) else {
+        let trace = self.traces.for_call(call.written);
+        let written = match called.built_in() {
+        list.retain(|it| matches!(it.1.kind(), Kind::Plain(_)));
+        Literal::Bool(value) => Some(format!("{value}")),
+        Literal::Char(escaped) => unescaped(escaped).filter(|it| it.chars().count() == 1),
+        Literal::Float { digits, suffix } if matches!(suffix, "" | "f32" | "f64") => Some(
+        Literal::Integer { value, suffix } if is_suffix(suffix) => Some(format!("{value}")),
+        Literal::RawString(text) => unescaped(&text.replace("\\", "\\\\")),
+        Literal::String(escaped) => unescaped(escaped),
+        match called.built_in() {
+        match list.as_slice() {
+        match self.call(scope, called, input, trace) {
+        None => suffix.is_empty(),
+        Ok(())
+        Ok(())
+        Ok(out)
+        Ok(text)
+        Ok(Written::new(out, false))
+        part: Input<'_>,
+        parts.push(part);
+        pending: Vec<TokenBuf>,
+        requires { AreRead input }
+        requires { AreRead input }
+        return None;
+        return None;
+        scope: &mut S,
+        scope: &mut S,
+        scope: &mut S,
+        scope: &mut S,
+        scope: &mut S,
+        scope: &mut S,
+        self.fuel.spend(out.weight())?;
+        self.text
+        Some(width) => matches!(width, "8" | "16" | "32" | "64" | "128" | "size"),
+        start = end.saturating_add(1);
+        tokens.copy(0, end, &mut out);
+        tokens.copy(end, tokens.len(), &mut out);
+        tokens.copy(start, end, &mut part);
+        tokens: &Tokens,
+        trace: Trace,
+        trace: Trace,
+        trace: Trace,
+        while let Some(part) = joining.pending.pop() {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        } else {
+        } else {
+        };
+        };
+        };
+        };
+        };
+    )
+    ) -> Result<(), Error> {
+    ) -> Result<Option<Written>, Error>
+    ) -> Result<String, Error> {
+    ) -> Result<TokenBuf, Error> {
+    ) -> Result<Written, Error>
+    ) -> Result<Written, Error> {
+    /// Only there can a literal be anything but a string.
+    /// Replaces the first argument by its text. That has a new mark, so its holes can't name a variable.
+    /// What a call writes. It is `None` if that needs a macro which this item may be about to define.
+    arguments.as_str().trim_start().starts_with("\"")
+    Call, ExprKind, Input, Kind, Literal, Nonterminal, Origin, Piece, Scratch, StatementKind,
+    fn add_literal(&mut self, part: Input<'_>) -> Result<(), Error> {
+    fn add_part<'m, S: Scope<'m>>(
+    fn ask<'m, S: Scope<'m>>(
+    fn call<'m, S: Scope<'m>>(
+    fn join<'m, S: Scope<'m>>(
+    fn with_template<'m, S: Scope<'m>>(
+    index
+    is_in_concat: bool,
+    is_whole.then_some(call)
+    let (mut parts, mut start) = (Vec::new(), 0);
     let block = format!("{{ {spelling} }}");
     let body = syntax::parse_body_input(Input::source(&block), &mut Scratch::new()).ok()?;
-    let StatementKind::Expr { value, .. } = body.block().statements().get(0)?.kind() else {
-        return None;
-    };
-    let ExprKind::Literal(token) = value.kind() else {
-        return None;
-    };
-    shown(token.value().ok()?, is_in_concat)
-}
-
-fn shown(literal: Literal<'_>, is_in_concat: bool) -> Option<String> {
-    match literal {
-        Literal::String(escaped) => unescaped(escaped),
-        Literal::RawString(text) => unescaped(&text.replace("\\", "\\\\")),
-        _ if !is_in_concat => None,
-        Literal::Char(escaped) => unescaped(escaped).filter(|it| it.chars().count() == 1),
-        Literal::Bool(value) => Some(format!("{value}")),
-        Literal::Integer { value, suffix } if is_suffix(suffix) => Some(format!("{value}")),
-        Literal::Float { digits, suffix } if matches!(suffix, "" | "f32" | "f64") => Some(
-            digits.replace("_", ""),
-        ),
-        _ => None,
-    }
-}
-
-/// An integer with a float's suffix would keep its leading zeros.
-fn is_suffix(suffix: &str) -> bool {
-    match suffix.strip_prefix("i").or(suffix.strip_prefix("u")) {
-        Some(width) => matches!(width, "8" | "16" | "32" | "64" | "128" | "size"),
-        None => suffix.is_empty(),
-    }
-}
-
-fn unescaped(escaped: &str) -> Option<String> {
-    String::from_utf8(escapes::unescape(escaped.as_bytes(), escapes::Escapes::Characters)?).ok()
-}
-
-/// A fragment's brackets are spelled as spaces.
-fn starts_with_string(arguments: Input<'_>) -> bool {
-    arguments.as_str().trim_start().starts_with("\"")
-}
-
-fn is_call(part: Input<'_>) -> bool {
-    matches!(&syntax::parse_piece(Nonterminal::Expression, part), Ok(piece) if whole_call(piece).is_some())
-}
-
-fn whole_call<'a>(piece: &'a Piece<'_>) -> Option<Call<'a>> {
     let call = piece.calls().pop()?;
+    let count = tokens
+    let ExprKind::Literal(token) = value.kind() else {
     let is_whole = call.before.as_str().trim().is_empty() && call.after.as_str().trim().is_empty();
-    is_whole.then_some(call)
-}
-
-/// What lies between the commas, from the last to the first.
-fn parts_of(tokens: &Tokens) -> Vec<TokenBuf> {
-    let (mut parts, mut start) = (Vec::new(), 0);
-    while start < tokens.len() {
-        let (end, mut part) = (next_comma(tokens, start), TokenBuf::new());
-        tokens.copy(start, end, &mut part);
-        parts.push(part);
-        start = end.saturating_add(1);
-    }
-    parts.reverse();
+    let StatementKind::Expr { value, .. } = body.block().statements().get(0)?.kind() else {
+    let tokens = Tokens::of(arguments)?;
+    match literal {
+    match suffix.strip_prefix("i").or(suffix.strip_prefix("u")) {
+    matches!(
+    matches!(&syntax::parse_piece(Nonterminal::Expression, part), Ok(piece) if whole_call(piece).is_some())
+    Ok(match (built_in, count) {
     parts
-}
-
-fn next_comma(tokens: &Tokens, mut index: usize) -> usize {
+    parts.reverse();
+    pending: Vec<TokenBuf>,
+    pub(super) fn call_or_wait<'m, S: Scope<'m>>(
+    shown(token.value().ok()?, is_in_concat)
+    String::from_utf8(escapes::unescape(escaped.as_bytes(), escapes::Escapes::Characters)?).ok()
+    text: String,
+    TokenBuf, TokenKind, Trace, escapes,
     while index < tokens.len() && !tokens.is(index, TokenKind::Comma) {
-        index = tokens.at(index).after;
+    while start < tokens.len() {
+    {
+    {
     }
-    index
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    })
+    };
+    };
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! `concat!` and the macros that format need literals, so they expand a call that stands for one.
+/// A fragment's brackets are spelled as spaces.
+/// An integer with a float's suffix would keep its leading zeros.
+/// The text so far, and the expressions that give the rest, from the last to the first.
+/// What lies between the commas, from the last to the first.
+fn is_call(part: Input<'_>) -> bool {
+fn is_question(built_in: &str) -> bool {
+fn is_suffix(suffix: &str) -> bool {
+fn next_comma(tokens: &Tokens, mut index: usize) -> usize {
+fn parts_of(tokens: &Tokens) -> Vec<TokenBuf> {
+fn question_of(built_in: &str, arguments: Input<'_>, cause: Span) -> Result<Question, Error> {
+fn shown(literal: Literal<'_>, is_in_concat: bool) -> Option<String> {
+fn starts_with_string(arguments: Input<'_>) -> bool {
+fn unescaped(escaped: &str) -> Option<String> {
+fn whole_call<'a>(piece: &'a Piece<'_>) -> Option<Call<'a>> {
+ghost { from Rattle.expansion.specs.Arguments use AreRead };
+impl Expander {
+impl Joining {
+pub(crate) fn text_of(spelling: &str, is_in_concat: bool) -> Option<String> {
+struct Joining {
+use base::Span;
+use crate::arguments::Arguments;
+use crate::built_in::push_string;
+use crate::contracts::Written;
+use crate::token::{Tokens, push_one, read};
+use crate::{Error, Macro};
+use super::{Expander, Question, Scope, called_path, copy_of};
+use syntax::{
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};

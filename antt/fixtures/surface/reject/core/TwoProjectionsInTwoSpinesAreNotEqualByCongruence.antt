@@ -1,18 +1,18 @@
+
+
+
+  mk : (n : ℕ) → T n
+  suc : ℕ → ℕ
+  zero : ℕ
+-- `?F q.0 ≟ ?F q.1` waits for `?F`, and the elaborator refuses it once `?F` is `T`.
+-- A projection of a variable in a metavariable's spine takes no position. That does not make two projections equal:
+-- Copyright 2026 Anthropic PBC
 -- expect: reject [TypeMismatch] f
 -- message: `q.0` ≟ `q.1`: does not hold
--- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
--- A projection of a variable in a metavariable's spine takes no position. That does not make two projections equal:
--- `?F q.0 ≟ ?F q.1` waits for `?F`, and the elaborator refuses it once `?F` is `T`.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-data T : ℕ → Type 0 where
-  mk : (n : ℕ) → T n
-
-abbrev pick : {F : ℕ → Type 0} → (p : ℕ × ℕ) → (F p.0 → F p.1) → ((n : ℕ) → F n) → ℕ
-pick p f k = zero
-
 abbrev f : ℕ × ℕ → ℕ
+abbrev pick : {F : ℕ → Type 0} → (p : ℕ × ℕ) → (F p.0 → F p.1) → ((n : ℕ) → F n) → ℕ
+data T : ℕ → Type 0 where
+data ℕ : Type 0 where
 f q = pick q (λ x. x) (λ n. mk n)
+pick p f k = zero

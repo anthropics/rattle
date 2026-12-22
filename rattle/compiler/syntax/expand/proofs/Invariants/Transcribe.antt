@@ -1,48 +1,48 @@
+
+
+
+
+
+
+
+        now.index λ index-at. Unit;
+        λ iterations-index. Unit;
+        λ list-index. AllWithin (λ list. length list ≡ now.len) now.lists.now 0 list-index;
+      loops.Counted now.iterations-iterator-initial now.iterations-iterator
+      loops.Counted now.list-iterator-initial now.list-iterator
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      λ now. loops.Counted now.binding-iterator-initial now.binding-iterator λ binding-index. Unit;
+    goal.transcribe-impl-Repeating-r-a-start_iteration-given {0}
+    goal.transcribe-impl-Transcriber-a-variables_in-given {0}
+    goal.transcribe-impl-Transcriber-a-write_from-given {0}
+  loop-binding =
+  loop-index = λ now.
+  loop-iterations = λ now.
+  loop-list = λ now.
+  loop-variable = λ now. Unit;
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Transcribe {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub transcribe-common_len : (generics : _) → goal.transcribe-common_len-given {0} generics
+abbrev pub transcribe-impl-Repeating-r-a-new : goal.transcribe-impl-Repeating-r-a-new-given {0}
+abbrev pub transcribe-impl-Repeating-r-a-start_iteration :
+abbrev pub transcribe-impl-Transcriber-a-variables_in :
+abbrev pub transcribe-impl-Transcriber-a-write : goal.transcribe-impl-Transcriber-a-write-given {0}
+abbrev pub transcribe-impl-Transcriber-a-write_from :
+from native.List use length
 from Prim.Native.Nat use ◌-◌, ◌≤◌
+from RattleGenerated.Prelude use ThisTarget
+from RattleLemmas.Quantifiers use AllWithin
+from std.Path use ◌≡◌
+mod Transcribe {𝓁} ⦃this_target : ThisTarget⦄ where
+transcribe-common_len generics = record {
+transcribe-impl-Repeating-r-a-new = record {
+transcribe-impl-Repeating-r-a-start_iteration = record {
+transcribe-impl-Transcriber-a-variables_in = record {
+transcribe-impl-Transcriber-a-write = record { loop-open = λ now. Unit }
+transcribe-impl-Transcriber-a-write_from = record { loop-index = λ now. Unit }
 use Rattle.expansion.crate.given {𝓁} as goal
 use Rattle.goal_lemmas.specs.Loops as loops
-from RattleLemmas.Quantifiers use AllWithin
-from native.List use length
-from std.Path use ◌≡◌
-
-abbrev pub transcribe-common_len : (generics : _) → goal.transcribe-common_len-given {0} generics
-transcribe-common_len generics = record {
-  loop-list = λ now.
-      loops.Counted now.list-iterator-initial now.list-iterator
-        λ list-index. AllWithin (λ list. length list ≡ now.len) now.lists.now 0 list-index;
 }
-
-abbrev pub transcribe-impl-Repeating-r-a-new : goal.transcribe-impl-Repeating-r-a-new-given {0}
-transcribe-impl-Repeating-r-a-new = record {
-  loop-binding =
-      λ now. loops.Counted now.binding-iterator-initial now.binding-iterator λ binding-index. Unit;
 }
-
-abbrev pub transcribe-impl-Repeating-r-a-start_iteration :
-    goal.transcribe-impl-Repeating-r-a-start_iteration-given {0}
-transcribe-impl-Repeating-r-a-start_iteration = record {
-  loop-iterations = λ now.
-      loops.Counted now.iterations-iterator-initial now.iterations-iterator
-        λ iterations-index. Unit;
 }
-
-abbrev pub transcribe-impl-Transcriber-a-variables_in :
-    goal.transcribe-impl-Transcriber-a-variables_in-given {0}
-transcribe-impl-Transcriber-a-variables_in = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index λ index-at. Unit;
-  loop-variable = λ now. Unit;
 }
-
-abbrev pub transcribe-impl-Transcriber-a-write : goal.transcribe-impl-Transcriber-a-write-given {0}
-transcribe-impl-Transcriber-a-write = record { loop-open = λ now. Unit }
-
-abbrev pub transcribe-impl-Transcriber-a-write_from :
-    goal.transcribe-impl-Transcriber-a-write_from-given {0}
-transcribe-impl-Transcriber-a-write_from = record { loop-index = λ now. Unit }

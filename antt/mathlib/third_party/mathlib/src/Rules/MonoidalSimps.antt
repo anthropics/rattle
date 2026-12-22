@@ -1,10 +1,4 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
 
--- Monoidal, braided and cartesian categories: `simp (monoidal_simps, cat_simps)`.
-pub ruleset monoidal_simps =
-    (mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory.braiding-inv_naturality,
       mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory.braiding-inv_naturality_assoc,
       mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory.braiding-inv_naturality_left,
       mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory.braiding-inv_naturality_left_assoc,
@@ -20,12 +14,12 @@ pub ruleset monoidal_simps =
       mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory.braiding_naturality_left_assoc,
       mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory.braiding_naturality_right,
       mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory.braiding_naturality_right_assoc,
-      mathlib.CategoryTheory.Monoidal.Braided.Basic.SymmetricCategory.symmetry,
-      mathlib.CategoryTheory.Monoidal.Braided.Basic.SymmetricCategory.symmetry_assoc,
       mathlib.CategoryTheory.Monoidal.Braided.Basic.braiding-inv-tensor_unit_left,
       mathlib.CategoryTheory.Monoidal.Braided.Basic.braiding-inv-tensor_unit_right,
       mathlib.CategoryTheory.Monoidal.Braided.Basic.braiding-tensor_unit_left,
       mathlib.CategoryTheory.Monoidal.Braided.Basic.braiding-tensor_unit_right,
+      mathlib.CategoryTheory.Monoidal.Braided.Basic.SymmetricCategory.symmetry,
+      mathlib.CategoryTheory.Monoidal.Braided.Basic.SymmetricCategory.symmetry_assoc,
       mathlib.CategoryTheory.Monoidal.Cartesian.Basic.CartesianMonoidalCategory.associator-hom-fst,
       mathlib.CategoryTheory.Monoidal.Cartesian.Basic.CartesianMonoidalCategory.associator-hom-fst_assoc,
       mathlib.CategoryTheory.Monoidal.Cartesian.Basic.CartesianMonoidalCategory.associator-hom-snd-fst,
@@ -98,16 +92,16 @@ pub ruleset monoidal_simps =
       mathlib.CategoryTheory.Monoidal.Cartesian.Basic.CartesianMonoidalCategory.whisker_right-snd_assoc,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.associator_conjugation,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.comp-whisker_right,
-      mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.hom-inv-whisker_right,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.hom-inv-whisker_right',
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.hom-inv-whisker_right'_assoc,
+      mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.hom-inv-whisker_right,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.hom-inv-whisker_right_assoc,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.id-tensor_hom,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.id-whisker_left,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.id-whisker_right,
-      mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.inv-hom-whisker_right,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.inv-hom-whisker_right',
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.inv-hom-whisker_right'_assoc,
+      mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.inv-hom-whisker_right,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.inv-hom-whisker_right_assoc,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.inv-tensor,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.inv-whisker_left,
@@ -115,6 +109,7 @@ pub ruleset monoidal_simps =
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.left_unitor-inv-whisker_right,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.left_unitor-whisker_right,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.pentagon,
+      mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.pentagon_assoc,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.pentagon_hom-hom-inv-hom-hom,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.pentagon_hom-hom-inv-hom-hom_assoc,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.pentagon_hom-hom-inv-inv-hom,
@@ -133,7 +128,6 @@ pub ruleset monoidal_simps =
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.pentagon_inv-inv-hom-inv-inv,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.pentagon_inv-inv-hom-inv-inv_assoc,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.pentagon_inv_assoc,
-      mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.pentagon_assoc,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.tensor-whisker_left,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.tensor_hom-comp-tensor_hom,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.tensor_hom-comp-tensor_hom_assoc,
@@ -148,14 +142,14 @@ pub ruleset monoidal_simps =
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.triangle_assoc_comp_right_inv_assoc,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_assoc,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-comp,
-      mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-hom-inv,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-hom-inv',
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-hom-inv'_assoc,
+      mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-hom-inv,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-hom-inv_assoc,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-id,
-      mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-inv-hom,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-inv-hom',
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-inv-hom'_assoc,
+      mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-inv-hom,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-inv-hom_assoc,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-right_unitor,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_left-right_unitor-inv,
@@ -171,3 +165,9 @@ pub ruleset monoidal_simps =
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_right_iso_refl,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_right_iso_symm,
       mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory.whisker_right_iso_trans)
+    (mathlib.CategoryTheory.Monoidal.Braided.Basic.BraidedCategory.braiding-inv_naturality,
+-- Copyright 2026 Anthropic PBC
+-- Monoidal, braided and cartesian categories: `simp (monoidal_simps, cat_simps)`.
+-- Parts follow Lean, Mathlib or other projects, whose authors NOTICE.md names.
+-- SPDX-License-Identifier: Apache-2.0
+pub ruleset monoidal_simps =

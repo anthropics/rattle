@@ -1,48 +1,48 @@
-#!/bin/bash
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-# A theorem covers the files that only an expansion names, so an edit of one puts it out of date.
-set -euo pipefail
 
-work=$1
-shift
-logic=(--logic-hashes "$LOGIC_HASHES")
-while (($#)); do
+
+
+
+
+
+    ! grep -qF "$file has changed" "$work/errors"; then
+    cat "$work/errors"
+    echo "an edit of $file went unseen"
+    exit 1
+  "$RATTLE" "$1" --crate-name app --library-crates app --threads 8 --output "$work/app.$1" "${@:2}"
+  cp "$work/$file" "$work/kept"
+  cp "$work/kept" "$work/$file"
+  echo '// edited' >> "$work/$file"
+  fi
+  if proving_step verdict --fuel 0 --no-fallback "$work/app.theorem" 2> "$work/errors" ||
   logic+=(--logic "$1=$2")
   shift 2
-done
-mkdir -p "$work/top"
-
-# step STEP ARGUMENT...
-step() {
-  "$RATTLE" "$1" --crate-name app --library-crates app --threads 8 --output "$work/app.$1" "${@:2}"
-}
-
-proving_step() {
   step "$@" "${logic[@]}" --checked-logic "$work/app.logic"
-}
-
+# A theorem covers the files that only an expansion names, so an edit of one puts it out of date.
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+# step STEP ARGUMENT...
+#!/bin/bash
+declare!(named #[path = "there.rs"] mod moved;);
+done
+done
 echo '#[lang = "prelude"] pub mod prelude {} mod top; fn main() -> u8 { top::get() }' > "$work/app.rt"
 echo 'macro_rules! declare { ($name:ident $($rest:item)*) => { mod $name; $($rest)* }; }
-declare!(named #[path = "there.rs"] mod moved;);
-pub fn get() -> u8 { named::pass(moved::SEVEN) }' > "$work/top.rs"
-echo 'pub fn pass(value: u8) -> u8 { value }' > "$work/top/named.rs"
 echo 'pub const SEVEN: u8 = 7;' > "$work/there.rs"
-
-step logic "${logic[@]}"
+echo 'pub fn pass(value: u8) -> u8 { value }' > "$work/top/named.rs"
+for file in top/named.rs there.rs; do
+logic=(--logic-hashes "$LOGIC_HASHES")
+mkdir -p "$work/top"
 proving_step contracts "$work/app.rt"
 proving_step theorem "$work/app.rt" --contracts "$work/app.contracts"
 proving_step verdict --fuel 0 --no-fallback "$work/app.theorem"
-
-for file in top/named.rs there.rs; do
-  cp "$work/$file" "$work/kept"
-  echo '// edited' >> "$work/$file"
-  if proving_step verdict --fuel 0 --no-fallback "$work/app.theorem" 2> "$work/errors" ||
-    ! grep -qF "$file has changed" "$work/errors"; then
-    echo "an edit of $file went unseen"
-    cat "$work/errors"
-    exit 1
-  fi
-  cp "$work/kept" "$work/$file"
-done
+proving_step() {
+pub fn get() -> u8 { named::pass(moved::SEVEN) }' > "$work/top.rs"
+set -euo pipefail
+shift
+step logic "${logic[@]}"
+step() {
+while (($#)); do
+work=$1
+}
+}

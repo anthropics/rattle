@@ -1,190 +1,190 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                abi: node.get(0),
+                alias: node.get(1),
+                arguments: node.get(1),
+                bounds: node.get(2),
+                generics: node.get(1),
+                is_mutable: node.get(0),
+                items: node.get(1),
+                items: node.get(1),
+                later_predicates: node.get(5),
+                name: node.get(0),
+                name: node.get(0),
+                name: node.get(0),
+                name: node.get(0),
+                name: node.get(0),
+                name: node.get(0),
+                name: node.get(1),
+                path: node.get(0),
+                predicates: node.get(3),
+                rules: node.get(1),
+                ty: node.get(1),
+                ty: node.get(1),
+                ty: node.get(2),
+                ty: node.get(4),
+                value: node.get(2),
+                value: node.get(2),
+                value: node.get(3),
+            _ => ItemKind::Broken,
+            abi: node.get(0),
+            body: node.get(7),
+            clauses: node.get(6),
+            fields: node.get(2),
+            fields: node.get(3),
+            Form::Attribute => ItemKind::InnerAttribute(View::of(node)),
+            Form::Const => ItemKind::Const {
+            Form::Enum => ItemKind::Enum(Enum::of(node)),
+            Form::Extern => ItemKind::Extern {
+            Form::ExternCrate => ItemKind::ExternCrate {
+            Form::Function => ItemKind::Function(Function::of(node)),
+            Form::Ghost => ItemKind::Ghost {
+            Form::GhostUse => ItemKind::GhostUse(node.get(0)),
+            Form::Impl => ItemKind::Impl(Impl::of(node)),
+            Form::MacroItem => ItemKind::Macro {
+            Form::MacroRules => ItemKind::MacroRules {
+            Form::Module => ItemKind::Module {
+            Form::Static => ItemKind::Static {
+            Form::Struct => ItemKind::Struct(Struct::of(node)),
+            Form::Trait => ItemKind::Trait(Trait::of(node)),
+            Form::TupleStruct => ItemKind::Struct(Struct::of_tuple(node)),
+            Form::TypeAlias => ItemKind::TypeAlias {
+            Form::Use => ItemKind::Use(node.get(0)),
+            generics: node.get(0),
+            generics: node.get(1),
+            generics: node.get(1),
+            generics: node.get(1),
+            generics: node.get(1),
+            generics: node.get(2),
+            members: node.get(4),
+            members: node.get(6),
+            name: node.get(0),
+            name: node.get(0),
+            name: node.get(0),
+            name: node.get(0),
+            name: node.get(1),
+            name: node.get(4),
+            parameters: node.get(3),
+            polarity: node.get(1),
+            predicates: node.get(2),
+            predicates: node.get(2),
+            predicates: node.get(3),
+            predicates: node.get(3),
+            predicates: node.get(5),
+            predicates: node.get(5),
+            result: node.get(4),
+            self_type: node.get(if has_trait { 3 } else { 2 }),
+            supertraits: node.get(2),
+            trait_path: if has_trait { Some(node.get(2)) } else { None },
+            variants: node.get(3),
+            },
+            },
+            },
+            },
+            },
+            },
+            },
+            },
+            },
+        ensures { enum_of result ≡ read_as Form.Enum Sort.declaration node }
+        ensures { function_of result ≡ read_as Form.Function Sort.declaration node }
+        ensures { impl_of result ≡ read_as Form.Impl Sort.declaration node }
+        ensures { item_kind_of result ≡ ast_in (tree_at node) Sort.declaration }
+        ensures { struct_of result ≡ read_as Form.TupleStruct Sort.declaration node }
+        ensures { struct_of result ≡ read_as types.form-Form.Struct Sort.declaration node }
+        ensures { trait_of result ≡ read_as types.form-Form.Trait Sort.declaration node }
+        Enum {
+        Function {
+        Impl {
+        let has_trait: bool = node.get(3);
+        match node.form() {
+        requires { IsPlaced node × (are_parts Form.Enum (children_of node) ≡ true) }
+        requires { IsPlaced node × (are_parts Form.Function (children_of node) ≡ true) }
+        requires { IsPlaced node × (are_parts Form.Impl (children_of node) ≡ true) }
+        requires { IsPlaced node × (are_parts Form.TupleStruct (children_of node) ≡ true) }
+        requires { IsPlaced node × (are_parts types.form-Form.Struct (children_of node) ≡ true) }
+        requires { IsPlaced node × (are_parts types.form-Form.Trait (children_of node) ≡ true) }
+        requires { Plays node (Role.of Sort.declaration) }
+        Struct {
+        Struct {
+        Trait {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    fn of(node: Subtree<'a>) -> Self
+    fn of(node: Subtree<'a>) -> Self
+    fn of(node: Subtree<'a>) -> Self
+    fn of(node: Subtree<'a>) -> Self
+    fn of(node: Subtree<'a>) -> Self
+    fn of_tuple(node: Subtree<'a>) -> Self
+    ghost { from Rattle.syntax.specs.Views use enum_of };
+    ghost { from Rattle.syntax.specs.Views use function_of };
+    ghost { from Rattle.syntax.specs.Views use impl_of };
+    ghost { from Rattle.syntax.specs.Views use item_kind_of };
+    ghost { from Rattle.syntax.specs.Views use struct_of };
+    ghost { from Rattle.syntax.specs.Views use trait_of };
+    pub(super) fn of(node: Subtree<'a>) -> Self
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.syntax.specs.Internal.Subtree use IsPlaced, Plays, children_of, read_as, tree_at
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Reads what an item declares.
-
+ghost {
 ghost { from Rattle.syntax.specs.Ast use Sort };
 ghost { from Rattle.syntax.specs.Internal.Roles use are_parts };
-ghost {
-  from Rattle.syntax.specs.Internal.Subtree use IsPlaced, Plays, children_of, read_as, tree_at
-};
 ghost { from Rattle.syntax.specs.Internal.Tree use Role, ast_in };
 ghost { from Rattle.syntax.types use form-Form as Form };
-
+impl<'a> Enum<'a> {
+impl<'a> Function<'a> {
+impl<'a> Impl<'a> {
+impl<'a> ItemKind<'a> {
+impl<'a> Struct<'a> {
+impl<'a> Trait<'a> {
 use crate::form::Form;
 use crate::view::items::{Enum, Function, Impl, ItemKind, Struct, Trait};
 use crate::view::{Subtree, View};
-
-impl<'a> ItemKind<'a> {
-    ghost { from Rattle.syntax.specs.Views use item_kind_of };
-
-    #[inline(always)]
-    pub(super) fn of(node: Subtree<'a>) -> Self
-        requires { Plays node (Role.of Sort.declaration) }
-        ensures { item_kind_of result ≡ ast_in (tree_at node) Sort.declaration }
-    {
-        match node.form() {
-            Form::Function => ItemKind::Function(Function::of(node)),
-            Form::Struct => ItemKind::Struct(Struct::of(node)),
-            Form::TupleStruct => ItemKind::Struct(Struct::of_tuple(node)),
-            Form::Enum => ItemKind::Enum(Enum::of(node)),
-            Form::Trait => ItemKind::Trait(Trait::of(node)),
-            Form::Impl => ItemKind::Impl(Impl::of(node)),
-            Form::TypeAlias => ItemKind::TypeAlias {
-                name: node.get(0),
-                generics: node.get(1),
-                bounds: node.get(2),
-                predicates: node.get(3),
-                ty: node.get(4),
-                later_predicates: node.get(5),
-            },
-            Form::Const => ItemKind::Const {
-                name: node.get(0),
-                ty: node.get(1),
-                value: node.get(2),
-            },
-            Form::Static => ItemKind::Static {
-                is_mutable: node.get(0),
-                name: node.get(1),
-                ty: node.get(2),
-                value: node.get(3),
-            },
-            Form::Module => ItemKind::Module {
-                name: node.get(0),
-                items: node.get(1),
-            },
-            Form::Extern => ItemKind::Extern {
-                abi: node.get(0),
-                items: node.get(1),
-            },
-            Form::ExternCrate => ItemKind::ExternCrate {
-                name: node.get(0),
-                alias: node.get(1),
-            },
-            Form::Ghost => ItemKind::Ghost {
-                name: node.get(0),
-                ty: node.get(1),
-                value: node.get(2),
-            },
-            Form::GhostUse => ItemKind::GhostUse(node.get(0)),
-            Form::MacroRules => ItemKind::MacroRules {
-                name: node.get(0),
-                rules: node.get(1),
-            },
-            Form::MacroItem => ItemKind::Macro {
-                path: node.get(0),
-                arguments: node.get(1),
-            },
-            Form::Use => ItemKind::Use(node.get(0)),
-            Form::Attribute => ItemKind::InnerAttribute(View::of(node)),
-            _ => ItemKind::Broken,
-        }
-    }
 }
-
-impl<'a> Function<'a> {
-    ghost { from Rattle.syntax.specs.Views use function_of };
-
-    #[inline(always)]
-    fn of(node: Subtree<'a>) -> Self
-        requires { IsPlaced node × (are_parts Form.Function (children_of node) ≡ true) }
-        ensures { function_of result ≡ read_as Form.Function Sort.declaration node }
-    {
-        Function {
-            abi: node.get(0),
-            name: node.get(1),
-            generics: node.get(2),
-            parameters: node.get(3),
-            result: node.get(4),
-            predicates: node.get(5),
-            clauses: node.get(6),
-            body: node.get(7),
-        }
-    }
 }
-
-impl<'a> Struct<'a> {
-    ghost { from Rattle.syntax.specs.Views use struct_of };
-
-    #[inline(always)]
-    fn of(node: Subtree<'a>) -> Self
-        requires { IsPlaced node × (are_parts types.form-Form.Struct (children_of node) ≡ true) }
-        ensures { struct_of result ≡ read_as types.form-Form.Struct Sort.declaration node }
-    {
-        Struct {
-            name: node.get(0),
-            generics: node.get(1),
-            predicates: node.get(2),
-            fields: node.get(3),
-        }
-    }
-
-    #[inline(always)]
-    fn of_tuple(node: Subtree<'a>) -> Self
-        requires { IsPlaced node × (are_parts Form.TupleStruct (children_of node) ≡ true) }
-        ensures { struct_of result ≡ read_as Form.TupleStruct Sort.declaration node }
-    {
-        Struct {
-            name: node.get(0),
-            generics: node.get(1),
-            predicates: node.get(3),
-            fields: node.get(2),
-        }
-    }
 }
-
-impl<'a> Enum<'a> {
-    ghost { from Rattle.syntax.specs.Views use enum_of };
-
-    #[inline(always)]
-    fn of(node: Subtree<'a>) -> Self
-        requires { IsPlaced node × (are_parts Form.Enum (children_of node) ≡ true) }
-        ensures { enum_of result ≡ read_as Form.Enum Sort.declaration node }
-    {
-        Enum {
-            name: node.get(0),
-            generics: node.get(1),
-            predicates: node.get(2),
-            variants: node.get(3),
-        }
-    }
 }
-
-impl<'a> Trait<'a> {
-    ghost { from Rattle.syntax.specs.Views use trait_of };
-
-    #[inline(always)]
-    fn of(node: Subtree<'a>) -> Self
-        requires { IsPlaced node × (are_parts types.form-Form.Trait (children_of node) ≡ true) }
-        ensures { trait_of result ≡ read_as types.form-Form.Trait Sort.declaration node }
-    {
-        Trait {
-            name: node.get(0),
-            generics: node.get(1),
-            supertraits: node.get(2),
-            predicates: node.get(3),
-            members: node.get(4),
-        }
-    }
 }
-
-impl<'a> Impl<'a> {
-    ghost { from Rattle.syntax.specs.Views use impl_of };
-
-    #[inline(always)]
-    fn of(node: Subtree<'a>) -> Self
-        requires { IsPlaced node × (are_parts Form.Impl (children_of node) ≡ true) }
-        ensures { impl_of result ≡ read_as Form.Impl Sort.declaration node }
-    {
-        let has_trait: bool = node.get(3);
-        Impl {
-            generics: node.get(0),
-            polarity: node.get(1),
-            trait_path: if has_trait { Some(node.get(2)) } else { None },
-            self_type: node.get(if has_trait { 3 } else { 2 }),
-            name: node.get(4),
-            predicates: node.get(5),
-            members: node.get(6),
-        }
-    }
 }
+};

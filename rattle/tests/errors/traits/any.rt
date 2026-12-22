@@ -1,42 +1,42 @@
+
+
+
+
+
+
+
+
+
+
+
+
+    id_of(&pointer())
+    id_of(&Some(pointer()))
+    of_a_dyn as fn() -> TypeId
+    TypeId::of::<&'static dyn Both<T>>()
+    TypeId::of::<Box<dyn Fn(&u8)>>()
+    TypeId::of::<fn(&u8)>()
+    TypeId::of::<T>()
+    TypeId::of::<T>()
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! What isn't `Any`.
-
-use std::any::{Any, TypeId};
-
-fn of_a_function_pointer() -> TypeId {
-    TypeId::of::<fn(&u8)>()
-}
-
-fn of_a_dyn() -> TypeId {
-    TypeId::of::<Box<dyn Fn(&u8)>>()
-}
-
-fn with_no_bound<T: 'static>() -> TypeId {
-    TypeId::of::<T>()
-}
-
-fn pointer() -> impl Copy + 'static {
-    of_a_dyn as fn() -> TypeId
-}
-
 fn id_of<T: Any>(_value: &T) -> TypeId {
-    TypeId::of::<T>()
-}
-
-fn of_a_returned_type() -> TypeId {
-    id_of(&pointer())
-}
-
-fn of_one_inside_another() -> TypeId {
-    id_of(&Some(pointer()))
-}
-
-trait Of<T> {}
-
-trait Both<T>: Of<T> + Of<u8> {}
-
+fn of_a_dyn() -> TypeId {
 fn of_a_dyn_with_a_trait_twice<T: Any>() -> TypeId {
-    TypeId::of::<&'static dyn Both<T>>()
+fn of_a_function_pointer() -> TypeId {
+fn of_a_returned_type() -> TypeId {
+fn of_one_inside_another() -> TypeId {
+fn pointer() -> impl Copy + 'static {
+fn with_no_bound<T: 'static>() -> TypeId {
+trait Both<T>: Of<T> + Of<u8> {}
+trait Of<T> {}
+use std::any::{Any, TypeId};
+}
+}
+}
+}
+}
+}
+}
 }

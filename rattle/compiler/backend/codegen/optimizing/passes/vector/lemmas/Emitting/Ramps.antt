@@ -1,7 +1,35 @@
+
+
+
+              let (i, among, here, one) = serves k w 1 q omega (rw is at l) in
+              let few : q < n = rw (count, sym same) among in
+              let same : i ≡ q = one refl in
+              rw (step, is) (ap ρ' omega ∙ p.0 q few)))
+            (λ q. Inst.Move (record { id = d.first.id + q }) (Operand.Imm (ramp_word way k by w q)))
+            (λ q. ramp_word way k by w q) ρ m omega λ q ρ' l below. refl)
+            Carries-ramp way k by ρ' (group_of d) λ q l.
+          (fresh_lines area (regs_of e) d.first.id n
+          (new (Whole-back e₁ e₂ (up_to n (ramp_line d way k by w)) lines fine.0)).0 in
+          λ ρ' below p. rw turns (
+        Computes-map area (up_to n (ramp_line d way k by w))
+        let at : d.first.id ≡ regs_of e =
+      Added-then e e₁ e₂ [] (up_to n (ramp_line d way k by w)) first lines,
+      λ fine area ρ m.
+    (up_to n (ramp_line d way k by w),
+    plain (Inst.Move (record { id = d.first.id + q }) (Operand.Imm (ramp_word way k by w q)))
+    → Added e e₁ []
+    → Added e₁ e₂ (up_to n (ramp_line d way k by w))
+    → d.step ≡ 1
+    → d.w ≡ w
+    → e.turns ≡ k
+    → n ≡ words_of k w
+    → New e e₁ d
+    → Wrote e e₂ λ φ ρ ρ'. Carries e.turns ρ' (group_of d) λ j. turn_of way e.turns j * by
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+-- the line that writes word q of the ramp
 -- The words of a ramp, written line by line.
+abbrev pub ramp_line : Row → Way → ℕ → ℕ → Width → ℕ → Line
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌
 from Rattle.lower_kit.specs.Lemmas.Lines use Computes-map
 from Rattle.machine.types use Width
@@ -17,35 +45,7 @@ from Rattle.vector_theory.specs.Lemmas.Carrying.Ramp use Carries-ramp
 from Rattle.vector_theory.specs.Way use Way, ramp_word, turn_of
 from std.List use []
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
-
--- the line that writes word q of the ramp
-abbrev pub ramp_line : Row → Way → ℕ → ℕ → Width → ℕ → Line
-ramp_line d way k by w q =
-    plain (Inst.Move (record { id = d.first.id + q }) (Operand.Imm (ramp_word way k by w q)))
-
 pub ramp_Wrote : (e e₁ e₂ : Emitter) (d : Row) (way : Way) (k by : ℕ) (w : Width) (n : ℕ)
-    → e.turns ≡ k
-    → Added e e₁ []
-    → New e e₁ d
-    → d.step ≡ 1
-    → d.w ≡ w
-    → n ≡ words_of k w
-    → Added e₁ e₂ (up_to n (ramp_line d way k by w))
-    → Wrote e e₂ λ φ ρ ρ'. Carries e.turns ρ' (group_of d) λ j. turn_of way e.turns j * by
-unfolding effect
+ramp_line d way k by w q =
 ramp_Wrote e e₁ e₂ d way k by w n turns first new step is count lines =
-    (up_to n (ramp_line d way k by w),
-      Added-then e e₁ e₂ [] (up_to n (ramp_line d way k by w)) first lines,
-      λ fine area ρ m.
-        let at : d.first.id ≡ regs_of e =
-          (new (Whole-back e₁ e₂ (up_to n (ramp_line d way k by w)) lines fine.0)).0 in
-        Computes-map area (up_to n (ramp_line d way k by w))
-          (fresh_lines area (regs_of e) d.first.id n
-            (λ q. Inst.Move (record { id = d.first.id + q }) (Operand.Imm (ramp_word way k by w q)))
-            (λ q. ramp_word way k by w q) ρ m omega λ q ρ' l below. refl)
-          λ ρ' below p. rw turns (
-            Carries-ramp way k by ρ' (group_of d) λ q l.
-              let (i, among, here, one) = serves k w 1 q omega (rw is at l) in
-              let same : i ≡ q = one refl in
-              let few : q < n = rw (count, sym same) among in
-              rw (step, is) (ap ρ' omega ∙ p.0 q few)))
+unfolding effect

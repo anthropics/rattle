@@ -1,45 +1,6 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `PowerBasis`.
 
-pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.PowerBasis use
-    equiv_adjoin_simple-aeval, equiv_adjoin_simple-gen, equiv_adjoin_simple_symm_aeval,
-    equiv_adjoin_simple_symm_gen, of_adjoin_simple_eq_top-dim, of_adjoin_simple_eq_top-gen
-unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.PowerBasis use
-    equiv_adjoin_simple, of_adjoin_simple_eq_top
-pub from mathlib.FieldTheory.Minpoly.IsIntegrallyClosed.PowerBasis use
-    of_adjoin_eq_top'-dim, of_adjoin_eq_top'-gen
-unfoldable pub from mathlib.FieldTheory.Minpoly.IsIntegrallyClosed.PowerBasis use of_adjoin_eq_top'
-pub from mathlib.RingTheory.Adjoin.PowerBasis.PowerBasis use
-    of_adjoin_eq_top-dim, of_adjoin_eq_top-gen, repr-gen-pow-IsIntegral, repr-mul-IsIntegral,
-    repr-pow-IsIntegral, to_matrix-IsIntegral
-unfoldable pub from mathlib.RingTheory.Adjoin.PowerBasis.PowerBasis use of_adjoin_eq_top
-pub from mathlib.RingTheory.AdjoinRoot.PowerBasis use
-    quotient_equiv_quotient_minpoly_map_apply, quotient_equiv_quotient_minpoly_map_apply_mk,
-    quotient_equiv_quotient_minpoly_map_symm_apply,
-    quotient_equiv_quotient_minpoly_map_symm_apply_mk
-unfoldable pub from mathlib.RingTheory.AdjoinRoot.PowerBasis use quotient_equiv_quotient_minpoly_map
-pub from mathlib.RingTheory.PowerBasis use PowerBasis
-pub from mathlib.RingTheory.PowerBasis.PowerBasis use
-    AlgHom-ext, AlgHom-fintype, IsIntegral-gen, adjoin-eq-top_of_gen-mem-adjoin, adjoin-gen-eq-top,
-    aeval-minpoly_gen, basis-eq-pow, coded, coe-basis, constr-pow-aeval, constr-pow-algebra_map,
-    constr-pow-gen, constr-pow-mul, degree-minpoly, degree-minpoly_gen, dim-le-degree_of_root,
-    dim-le-nat_degree_of_root, dim-ne-zero, dim-pos, equiv_of_minpoly-aeval, equiv_of_minpoly-gen,
-    equiv_of_minpoly-map, equiv_of_minpoly_apply, equiv_of_minpoly_symm, equiv_of_root-aeval,
-    equiv_of_root-gen, equiv_of_root-map, equiv_of_root_apply, equiv_of_root_symm, exists_SModEq,
-    exists_eq-aeval, exists_eq-aeval', exists_gen-dvd-sub, finite, finrank, left_mul_matrix,
-    lift-aeval, lift-gen, lift_equiv'_apply_coe, lift_equiv'_symm_apply_apply, lift_equiv_apply_coe,
-    lift_equiv_symm_apply, map-basis, map-dim, map-gen, mem-span-pow, mem-span-pow',
-    minpoly_gen-Monic, minpoly_gen-eq, minpoly_gen-map, nat_degree-minpoly, nat_degree-minpoly_gen
-unfoldable pub from mathlib.RingTheory.PowerBasis.PowerBasis use
-    equiv_of_minpoly, equiv_of_root, lift, lift_equiv, lift_equiv', map, minpoly_gen
-pub from mathlib.RingTheory.Trace.Basic.PowerBasis use
-    trace-gen-eq-next_coeff-minpoly, trace-gen-eq-sum-roots
 
--- ── rulesets
-pub ruleset simps =
-    (mathlib.FieldTheory.IntermediateField.Adjoin.Basic.PowerBasis.equiv_adjoin_simple-aeval,
       mathlib.FieldTheory.IntermediateField.Adjoin.Basic.PowerBasis.equiv_adjoin_simple-gen,
       mathlib.FieldTheory.IntermediateField.Adjoin.Basic.PowerBasis.equiv_adjoin_simple_symm_aeval,
       mathlib.FieldTheory.IntermediateField.Adjoin.Basic.PowerBasis.equiv_adjoin_simple_symm_gen,
@@ -72,3 +33,42 @@ pub ruleset simps =
       mathlib.RingTheory.PowerBasis.PowerBasis.map-gen,
       mathlib.RingTheory.PowerBasis.PowerBasis.minpoly_gen-eq,
       mathlib.RingTheory.PowerBasis.PowerBasis.nat_degree-minpoly)
+    (mathlib.FieldTheory.IntermediateField.Adjoin.Basic.PowerBasis.equiv_adjoin_simple-aeval,
+    aeval-minpoly_gen, basis-eq-pow, coded, coe-basis, constr-pow-aeval, constr-pow-algebra_map,
+    AlgHom-ext, AlgHom-fintype, IsIntegral-gen, adjoin-eq-top_of_gen-mem-adjoin, adjoin-gen-eq-top,
+    constr-pow-gen, constr-pow-mul, degree-minpoly, degree-minpoly_gen, dim-le-degree_of_root,
+    dim-le-nat_degree_of_root, dim-ne-zero, dim-pos, equiv_of_minpoly-aeval, equiv_of_minpoly-gen,
+    equiv_adjoin_simple, of_adjoin_simple_eq_top
+    equiv_adjoin_simple-aeval, equiv_adjoin_simple-gen, equiv_adjoin_simple_symm_aeval,
+    equiv_adjoin_simple_symm_gen, of_adjoin_simple_eq_top-dim, of_adjoin_simple_eq_top-gen
+    equiv_of_minpoly, equiv_of_root, lift, lift_equiv, lift_equiv', map, minpoly_gen
+    equiv_of_minpoly-map, equiv_of_minpoly_apply, equiv_of_minpoly_symm, equiv_of_root-aeval,
+    equiv_of_root-gen, equiv_of_root-map, equiv_of_root_apply, equiv_of_root_symm, exists_SModEq,
+    exists_eq-aeval, exists_eq-aeval', exists_gen-dvd-sub, finite, finrank, left_mul_matrix,
+    lift-aeval, lift-gen, lift_equiv'_apply_coe, lift_equiv'_symm_apply_apply, lift_equiv_apply_coe,
+    lift_equiv_symm_apply, map-basis, map-dim, map-gen, mem-span-pow, mem-span-pow',
+    minpoly_gen-Monic, minpoly_gen-eq, minpoly_gen-map, nat_degree-minpoly, nat_degree-minpoly_gen
+    of_adjoin_eq_top'-dim, of_adjoin_eq_top'-gen
+    of_adjoin_eq_top-dim, of_adjoin_eq_top-gen, repr-gen-pow-IsIntegral, repr-mul-IsIntegral,
+    quotient_equiv_quotient_minpoly_map_apply, quotient_equiv_quotient_minpoly_map_apply_mk,
+    quotient_equiv_quotient_minpoly_map_symm_apply,
+    quotient_equiv_quotient_minpoly_map_symm_apply_mk
+    repr-pow-IsIntegral, to_matrix-IsIntegral
+    trace-gen-eq-next_coeff-minpoly, trace-gen-eq-sum-roots
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `PowerBasis`.
+-- ── rulesets
+pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.PowerBasis use
+pub from mathlib.FieldTheory.Minpoly.IsIntegrallyClosed.PowerBasis use
+pub from mathlib.RingTheory.Adjoin.PowerBasis.PowerBasis use
+pub from mathlib.RingTheory.AdjoinRoot.PowerBasis use
+pub from mathlib.RingTheory.PowerBasis use PowerBasis
+pub from mathlib.RingTheory.PowerBasis.PowerBasis use
+pub from mathlib.RingTheory.Trace.Basic.PowerBasis use
+pub ruleset simps =
+unfoldable pub from mathlib.FieldTheory.IntermediateField.Adjoin.Basic.PowerBasis use
+unfoldable pub from mathlib.FieldTheory.Minpoly.IsIntegrallyClosed.PowerBasis use of_adjoin_eq_top'
+unfoldable pub from mathlib.RingTheory.Adjoin.PowerBasis.PowerBasis use of_adjoin_eq_top
+unfoldable pub from mathlib.RingTheory.AdjoinRoot.PowerBasis use quotient_equiv_quotient_minpoly_map
+unfoldable pub from mathlib.RingTheory.PowerBasis.PowerBasis use

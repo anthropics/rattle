@@ -1,63 +1,63 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        &mut self.0[at]
+        &self.0
+        &self.0
+        &self.0[at]
+        &self.1
+    assert!(bytes.len() == 2 && size_of_val(&bytes[1]) == 1);
+    assert!(levels[0] == 400);
+    assert!(size_of_val(&boxed[true]) == 4);
+    assert!(wide[0] == 5);
+    fn deref(&self) -> &[u8] {
+    fn deref(&self) -> &str {
+    fn index(&self, _: bool) -> &T {
+    fn index(&self, at: usize) -> &T {
+    fn index_mut(&mut self, at: usize) -> &mut T {
+    let boxed = Box::new(Titled(7, String::new()));
+    let bytes = Samples(vec![1, 2]);
+    let mut levels = Samples(vec![200]);
+    let wide = Samples(vec![5i64]);
+    levels[0] <<= 1;
+    type Output = T;
+    type Output = T;
+    type Target = [u8];
+    type Target = str;
+    }
+    }
+    }
+    }
+    }
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A type's own `Index` uses no `Deref` to a slice or text, so that decides no literal, and needn't hold.
-
-use std::ops::{Deref, Index, IndexMut};
-
-struct Samples<T>(Vec<T>);
-
-impl Deref for Samples<u8> {
-    type Target = [u8];
-
-    fn deref(&self) -> &[u8] {
-        &self.0
-    }
-}
-
-impl<T> Index<usize> for Samples<T> {
-    type Output = T;
-
-    fn index(&self, at: usize) -> &T {
-        &self.0[at]
-    }
-}
-
-impl<T> IndexMut<usize> for Samples<T> {
-    fn index_mut(&mut self, at: usize) -> &mut T {
-        &mut self.0[at]
-    }
-}
-
-struct Titled<T>(T, String);
-
-impl Deref for Titled<u8> {
-    type Target = str;
-
-    fn deref(&self) -> &str {
-        &self.1
-    }
-}
-
-impl<T> Index<bool> for Titled<T> {
-    type Output = T;
-
-    fn index(&self, _: bool) -> &T {
-        &self.0
-    }
-}
-
 fn main() {
-    let mut levels = Samples(vec![200]);
-    levels[0] <<= 1;
-    assert!(levels[0] == 400);
-
-    let boxed = Box::new(Titled(7, String::new()));
-    assert!(size_of_val(&boxed[true]) == 4);
-
-    let wide = Samples(vec![5i64]);
-    assert!(wide[0] == 5);
-
-    let bytes = Samples(vec![1, 2]);
-    assert!(bytes.len() == 2 && size_of_val(&bytes[1]) == 1);
+impl Deref for Samples<u8> {
+impl Deref for Titled<u8> {
+impl<T> Index<bool> for Titled<T> {
+impl<T> Index<usize> for Samples<T> {
+impl<T> IndexMut<usize> for Samples<T> {
+struct Samples<T>(Vec<T>);
+struct Titled<T>(T, String);
+use std::ops::{Deref, Index, IndexMut};
+}
+}
+}
+}
+}
 }

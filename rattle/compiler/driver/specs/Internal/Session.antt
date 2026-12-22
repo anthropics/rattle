@@ -1,11 +1,19 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+    : Type 0 where
+    batch-Batch as Batch, batch-Batches as Batches, query-Key as Key, query-Value as Value
+  pub built_ins : (id : ℕ) → batches.built_ins ≡ Some id → HasBatch inputs id
+  pub files : All (λ file. HasBatches inputs file.batches) (values batches.files)
+  pub owners : AreInputs inputs (IsOwner batch_of)
+  pub shared : AreInputs inputs IsShared
+-- Copyright 2026 Anthropic PBC
 -- Each input that a session can lead a query to has been set.
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub HasBatches : Table Key Value → List Batch → Type 0
 from Prim.Native.Nat use ℕ
 from Rattle.driver.specs.Inputs use HasBatch, IsOwner, IsShared
 from Rattle.driver.types use
-    batch-Batch as Batch, batch-Batches as Batches, query-Key as Key, query-Value as Value
 from Rattle.engine.specs.Inputs use AreInputs
 from Rattle.engine.specs.Table use Table
 from Rattle.parallel.types use shards-Shards as Shards
@@ -16,13 +24,5 @@ from RattleLemmas.Quantifiers use All
 from std.List use List
 from std.Option use some as Some
 from std.Path use ◌≡◌
-
-abbrev pub HasBatches : Table Key Value → List Batch → Type 0
 HasBatches inputs = All λ (batch : Batch). HasBatch inputs (batch).id
-
 pub record HasInputs (inputs : Table Key Value) (batches : Batches) (batch_of : Shards (Map ℕ ℕ))
-    : Type 0 where
-  pub shared : AreInputs inputs IsShared
-  pub files : All (λ file. HasBatches inputs file.batches) (values batches.files)
-  pub built_ins : (id : ℕ) → batches.built_ins ≡ Some id → HasBatch inputs id
-  pub owners : AreInputs inputs (IsOwner batch_of)

@@ -1,34 +1,34 @@
+
+
+
+
+
+
+      checkFixed everyBit (f (← regs).cr0).toBits .cr0
+      checkFixed everyBit v cr
+      checkTracing index
+      direct.changeCr0 f v
+      direct.writeCr cr v
+      direct.writeMsr index v }
+    changeCr0 := fun f v => do
+    writeCr := fun cr v => do
+    writeMsr := fun index v => do
+  match i with
+  { direct with
+  | .confidential .tdcall => ud
+  | .privileged k => k.runWith access
+  | _ => i.dispatch
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-module
-
-public import X86.Virt.Vmx.Msr
-
 /-! Instructions that are restricted in VMX root operation. SDM 3C 26.8. -/
-
 @[expose] public section
-namespace X86
-open Insn Sem
-namespace VmxRoot
-open Insn.SystemAccess
-
 def access : SystemAccess :=
-  { direct with
-    writeCr := fun cr v => do
-      checkFixed everyBit v cr
-      direct.writeCr cr v
-    changeCr0 := fun f v => do
-      checkFixed everyBit (f (← regs).cr0).toBits .cr0
-      direct.changeCr0 f v
-    writeMsr := fun index v => do
-      checkTracing index
-      direct.writeMsr index v }
-
 def dispatch (i : Instr) : Sem Unit :=
-  match i with
-  | .privileged k => k.runWith access
-  | .confidential .tdcall => ud
-  | _ => i.dispatch
-
 end VmxRoot
 end X86
+module
+namespace VmxRoot
+namespace X86
+open Insn Sem
+open Insn.SystemAccess
+public import X86.Virt.Vmx.Msr

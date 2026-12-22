@@ -1,17 +1,266 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Loops over a vector's lanes, and one lane of an operand. The number of lanes can be generic.
-//!
-//! A lane that the code for scalars works on goes into its vector's spare.
 
-ghost { from Rattle.assembler.specs.Assembler use ◌▹◌ };
-ghost { from Rattle.assembler.specs.Labels use IsMade };
-ghost {
-  from Rattle.assembler.types use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            let lane = fetch(pass, lanes, source)?;
+            let lane = fetch(pass, lanes, source)?;
+            load_index(pass, count)?;
+            pass.compare(Condition::Above, Mem(lanes.index));
+            pass.emit(Mov(Rax, Reg(Rcx)));
+            pass.emit(Mov(Rcx, Mem(lanes.index)));
+            pass.load_scalar(Rax, lane)?;
+            pass.load_word(Rcx, top_bit(pass.operand_repr(lane)?));
+            return Err(Refusal::IllTyped);
+            test_bit(pass, bits)?;
+            test_bit(pass, lane)?;
+            Width::Bits16 => 1,
+            Width::Bits16 => 15,
+            Width::Bits32 => 2,
+            Width::Bits32 => 31,
+            Width::Bits64 => 3,
+            Width::Bits64 => 63,
+            Width::Bits8 => 0,
+            Width::Bits8 => 7,
+          (Emits pass.old pass.new (λ plan. spec.Fetch plan lanes.depth (operand_of operand)))
+          (Emits pass.old pass.new (λ plan. spec.LaneOf plan lanes.depth (operand_of operand)))
+          (Emits pass.old pass.new (λ plan. spec.TestMask plan lanes.depth (mask_of mask)))
+          (EmitsUsing pass.old pass.new (λ plan. spec.StartLanes plan pass.old.depth vector))
+          (plan : Plan) → Agrees plan pass.now → (it ≡ spare_of plan vector) × IsVector plan vector
+          spec.NextLane lanes.depth
+          λ it. (plan : Plan) → Agrees plan pass.now → it ≡ spec.is_plain plan (operand_of operand)
+          λ it. (plan : Plan) → Agrees plan pass.now → repr_from it ≡ spec.lane_repr plan vector
+          → Agrees plan pass.old
+          → operand_of it ≡ spec.in_lane plan (operand_of operand)
+          ▹ JumpWhen Register.Rax Condition.Below (Source.Mem (spec.count_at lanes.depth)) start)
+        Adds pass.old pass.new (
+        count,
+        depth,
+        IfOk result
+        IfOk result
+        IfOk result λ it.
+        IfOk result λ it. (plan : Plan)
+        IfOk result λ it. (plan : Plan) → Agrees plan pass.old → it.depth ≡ pass.old.depth
+        index,
+        let Repr::Open(_) = pass.local_home(vector)?.repr else {
+        load_plain(pass, operand)?;
+        Mask::FirstLanes(count) => {
+        Mask::SetBits(bits) => {
+        Mask::TopBits(source) => {
+        Mask::TrueLanes(source) => {
+        OnOk result
+        OnOk result
+        OnOk result
+        OnOk result
+        OnOk result (Emits pass.old pass.new (λ plan. spec.LoadIndex plan (operand_of index)))
+        OnOk result (Emits pass.old pass.new (λ plan. spec.LoadPlain plan (operand_of operand)))
+        OnOk result (Emits pass.old pass.new (λ plan. spec.TestBit plan (operand_of integer)))
+        pass.load_long(Rax, Rdx, operand)?;
+        pass.load_scalar(Rax, operand)?;
+        pass.unproved()?;
+        Repr::Scalar(_) => Ok(true),
+        Repr::Scalar(scalar) => match scalar.width() {
+        Repr::Scalar(scalar) => match scalar.width() {
+        Repr::Scalar(scalar) => pass.emit(Load(Rax, scalar.width(), from)),
+        Repr::Scalar(scalar) => pass.emit(Store(scalar.width(), to, Rax)),
+        Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => 127,
+        Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => 4,
+        Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => Ok(is_long(pass, repr)),
+        Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => pass.load_pair(from),
+        Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => pass.store_pair(to),
+        return Err(Refusal::IllTyped);
+        return Err(Refusal::Unsupported);
+        return Ok(());
+        return Ok(operand);
+        }
+        }
+        }
+        }
+        },
+        },
+        };
+    /// The depth that the words come after.
+    count_lanes(pass, vector)?;
+    ensures depth { IfOk result λ it. pass.new.depth ≡ spec.lanes_depth it.depth }
+    ensures emits {
+    ensures emits {
+    ensures lane {
+    ensures local { IfOk result λ it. operand ≡ Operand.Copy it }
+    ensures start {
+    ensures vector { IfOk result λ it. (plan : Plan) → Agrees plan pass.now → IsVector plan it }
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures { Adds pass.old pass.new (spec.LoadBytes (repr_from lane) from) }
+    ensures { Adds pass.old pass.new (spec.NextLane lanes.depth) }
+    ensures { Adds pass.old pass.new (spec.StoreBytes (repr_from lane) to) }
+    ensures { OnOk result (Emits pass.old pass.new (λ plan. spec.CountLanes plan vector)) }
+    ensures { OnOk result (Emits pass.old pass.new (λ plan. spec.FindLane plan vector)) }
+    ensures { OnOk result (Emits pass.old pass.new (λ plan. spec.LoadLane plan vector)) }
+    ensures { result ≡ 8 * 2 ^ spec.log_size (repr_from lane) - 1 }
+    ensures { result ≡ spec.log_size (repr_from lane) }
+    find_lane(pass, vector)?;
+    find_lane(pass, vector)?;
+    if is_long(pass, pass.operand_repr(operand)?) {
+    if is_plain(pass, operand)? {
+    if is_plain(pass, operand)? {
     instruction-Condition as Condition, instruction-Register as Register,
     instruction-Source as Source
-};
+    let count = pass.spill(Rax)?;
+    let depth = pass.depth;
+    let index = pass.spill(Rax)?;
+    let lane = lane_repr(pass, vector)?;
+    let lane = lane_repr(pass, vector)?;
+    let lane = lane_repr(pass, vector)?;
+    let Operand::Copy(local) = operand else {
+    let repr = pass.operand_repr(operand)?;
+    let Some(spare) = pass.frame.spare_of(vector) else {
+    let spare = spare_for(pass, vector)?;
+    let start = pass.local_bytes(Rsi, vector)?;
+    let vector = vector_in(pass, operand)?;
+    let vector = vector_in(pass, operand)?;
+    let whole = pass.local_home(vector)?.repr;
+    load_bytes(pass, lane, at(Rsi, 0));
+    load_lane(pass, vector)?;
+    match lane {
+    match lane {
+    match lane {
+    match lane {
+    match mask {
+    match repr {
+    next_lane(pass, lanes);
+    Ok(())
+    Ok(())
+    Ok(())
+    Ok(())
+    Ok(())
+    Ok(())
+    Ok(())
+    Ok(())
+    Ok(Lanes {
+    Ok(local)
+    Ok(Operand::Copy(spare))
+    Ok(pass.local_home(spare_for(pass, vector)?)?.repr)
+    Ok(spare)
+    pass.emit(Alu(AluOp::Add, Rax, Imm(1)));
+    pass.emit(Alu(AluOp::Add, Rsi, Reg(Rcx)));
+    pass.emit(Alu(AluOp::And, Rax, Imm(1)));
+    pass.emit(Alu(AluOp::Cmp, Rcx, Imm(64)));
+    pass.emit(Alu(AluOp::Cmp, Rdx, Imm(0)));
+    pass.emit(Cmov(Condition::AboveOrEqual, Rax, Rdx));
+    pass.emit(Cmov(Condition::NotEqual, Rcx, Rax));
+    pass.emit(Mov(Rax, Imm(-1)));
+    pass.emit(Mov(Rax, Imm(0)));
+    pass.emit(Mov(Rax, Mem(lanes.index)));
+    pass.emit(Mov(Rcx, Mem(lanes.index)));
+    pass.emit(Mov(Rcx, Mem(lanes.index)));
+    pass.emit(Shift(ShiftOp::Shr, Rax));
+    pass.emit(ShiftImm(ShiftOp::Shl, Rcx, log_size(lane)));
+    pass.emit(ShiftImm(ShiftOp::Shr, Rax, log_size(lane)));
+    pass.jump_if(Rax, Condition::Below, Mem(lanes.count), start);
+    pass.load_address(Rsi, start);
+    pass.load_long(Rax, Rdx, integer)?;
+    pass.load_long(Rcx, Rdx, index)?;
+    pass.load_size(Rax, whole)?;
+    pass.read(spare, at(Rsi, 0))?;
+    pass.store(lanes.index, Rax);
+    pub count: Address,
+    pub depth: u32,
+    pub ghost has_count: { count ≡ spec.count_at depth },
+    pub ghost has_index: { index ≡ spec.index_at depth },
+    pub index: Address,
+    requires { CanAdd from 8 }
+    requires { CanAdd to 8 }
+    requires { IsMade pass.old.asm start }
+    spare_for(pass, local)?;
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+    })
+    };
+    };
+  from Rattle.assembler.types use
+#[derive(Clone, Copy)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//!
+//! A lane that the code for scalars works on goes into its vector's spare.
+//! Loops over a vector's lanes, and one lane of an operand. The number of lanes can be generic.
+/// Goes back to the start, unless this was the last lane.
+/// Leaves 1 in `rax` if the current lane is active, and otherwise 0.
+/// Leaves an operand's current lane in `rdx:rax`.
+/// Leaves bit `rcx` of an integer in `rax`.
+/// Leaves lane `rcx` in `rdx:rax`.
+/// Leaves the address of lane `rcx` in `rsi`.
+/// Leaves the number of lanes in `rax`.
+/// Loads a lane's bytes into `rdx:rax`.
+/// Loads an integer that isn't negative into `rcx`, stopping at the largest word.
+/// Puts a vector's current lane in its spare, and gives the operand that stands for the lane.
+/// The base-two logarithm of a lane's size.
+/// The local of an operand that has to be a vector.
+/// The words of a loop over lanes.
+/// There is no code for lanes of a generic type.
+/// Whether it stands for itself in every lane.
+fn is_plain(pass: &Codegen<'_>, operand: Operand) -> Result<bool, Refusal>
+fn test_bit(pass: &mut Codegen<'_>, integer: Operand) -> Result<(), Refusal>
+fn top_bit(lane: Repr) -> u64
+ghost {
+ghost { from Rattle.assembler.specs.Assembler use ◌▹◌ };
+ghost { from Rattle.assembler.specs.Labels use IsMade };
 ghost { from Rattle.mir.specs.Meaning use mask_of, operand_of };
 ghost { from Rattle.mir.types use rvalue-Operand as Operand };
 ghost { from Rattle.x64_backend.specs.Bounds use CanAdd };
@@ -20,323 +269,74 @@ ghost { from Rattle.x64_backend.specs.Meaning use repr_from };
 ghost { from Rattle.x64_refinement.specs.Internal.Codegen use JumpWhen };
 ghost { from Rattle.x64_refinement.specs.Internal.Frame use Plan, spare_of };
 ghost { from Rattle.x64_refinement.specs.Internal.Intrinsic.Lanes use IsVector };
-ghost { use Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise as spec };
 ghost { from RattleLemmas.Results use IfOk, OnOk };
-
-use crate::codegen::Codegen;
-use crate::frame::{Repr, at};
-use crate::long::values::is_long;
-use crate::refusal::Refusal;
+ghost { use Rattle.x64_refinement.specs.Internal.Intrinsic.Lanewise as spec };
+pub fn count_lanes(pass: &mut Codegen<'_>, vector: Local) -> Result<(), Refusal>
+pub fn end_lanes(pass: &mut Codegen<'_>, lanes: Lanes, start: Label)
+pub fn fetch(pass: &mut Codegen<'_>, lanes: Lanes, operand: Operand) -> Result<Operand, Refusal>
+pub fn find_lane(pass: &mut Codegen<'_>, vector: Local) -> Result<(), Refusal>
+pub fn lane_of(pass: &mut Codegen<'_>, lanes: Lanes, operand: Operand) -> Result<(), Refusal>
+pub fn lane_repr(pass: &Codegen<'_>, vector: Local) -> Result<Repr, Refusal>
+pub fn load_bytes(pass: &mut Codegen<'_>, lane: Repr, from: Address)
+pub fn load_index(pass: &mut Codegen<'_>, index: Operand) -> Result<(), Refusal>
+pub fn load_lane(pass: &mut Codegen<'_>, vector: Local) -> Result<(), Refusal>
+pub fn load_plain(pass: &mut Codegen<'_>, operand: Operand) -> Result<(), Refusal>
+pub fn log_size(lane: Repr) -> u8
+pub fn next_lane(pass: &mut Codegen<'_>, lanes: Lanes)
+pub fn spare_for(pass: &Codegen<'_>, vector: Local) -> Result<Local, Refusal>
+pub fn start_lanes(pass: &mut Codegen<'_>, vector: Local) -> Result<Lanes, Refusal>
+pub fn store_bytes(pass: &mut Codegen<'_>, lane: Repr, to: Address)
+pub fn test_mask(pass: &mut Codegen<'_>, lanes: Lanes, mask: Mask) -> Result<(), Refusal>
+pub fn vector_in(pass: &Codegen<'_>, operand: Operand) -> Result<Local, Refusal>
+pub struct Lanes {
 use assembler::Instruction::*;
 use assembler::Register::*;
 use assembler::Source::{Imm, Mem, Reg};
 use assembler::{Address, AluOp, Condition, Label, Register, ShiftOp, Source, Width};
+use crate::codegen::Codegen;
+use crate::frame::{Repr, at};
+use crate::long::values::is_long;
+use crate::refusal::Refusal;
 use mir::{Local, Mask, Operand};
-
-/// The words of a loop over lanes.
-#[derive(Clone, Copy)]
-pub struct Lanes {
-    /// The depth that the words come after.
-    pub depth: u32,
-    pub count: Address,
-    pub index: Address,
-    pub ghost has_count: { count ≡ spec.count_at depth },
-    pub ghost has_index: { index ≡ spec.index_at depth },
-}
-
-/// The base-two logarithm of a lane's size.
-pub fn log_size(lane: Repr) -> u8
-    ensures { result ≡ spec.log_size (repr_from lane) }
 {
-    match lane {
-        Repr::Scalar(scalar) => match scalar.width() {
-            Width::Bits8 => 0,
-            Width::Bits16 => 1,
-            Width::Bits32 => 2,
-            Width::Bits64 => 3,
-        },
-        Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => 4,
-    }
-}
-
-fn top_bit(lane: Repr) -> u64
-    ensures { result ≡ 8 * 2 ^ spec.log_size (repr_from lane) - 1 }
 {
-    match lane {
-        Repr::Scalar(scalar) => match scalar.width() {
-            Width::Bits8 => 7,
-            Width::Bits16 => 15,
-            Width::Bits32 => 31,
-            Width::Bits64 => 63,
-        },
-        Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => 127,
-    }
-}
-
-/// Loads a lane's bytes into `rdx:rax`.
-pub fn load_bytes(pass: &mut Codegen<'_>, lane: Repr, from: Address)
-    requires { CanAdd from 8 }
-    ensures { Adds pass.old pass.new (spec.LoadBytes (repr_from lane) from) }
 {
-    match lane {
-        Repr::Scalar(scalar) => pass.emit(Load(Rax, scalar.width(), from)),
-        Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => pass.load_pair(from),
-    }
-}
-
-pub fn store_bytes(pass: &mut Codegen<'_>, lane: Repr, to: Address)
-    requires { CanAdd to 8 }
-    ensures { Adds pass.old pass.new (spec.StoreBytes (repr_from lane) to) }
 {
-    match lane {
-        Repr::Scalar(scalar) => pass.emit(Store(scalar.width(), to, Rax)),
-        Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => pass.store_pair(to),
-    }
-}
-
-/// The local of an operand that has to be a vector.
-pub fn vector_in(pass: &Codegen<'_>, operand: Operand) -> Result<Local, Refusal>
-    ensures local { IfOk result λ it. operand ≡ Operand.Copy it }
-    ensures vector { IfOk result λ it. (plan : Plan) → Agrees plan pass.now → IsVector plan it }
 {
-    let Operand::Copy(local) = operand else {
-        return Err(Refusal::IllTyped);
-    };
-    spare_for(pass, local)?;
-    Ok(local)
-}
-
-/// There is no code for lanes of a generic type.
-pub fn spare_for(pass: &Codegen<'_>, vector: Local) -> Result<Local, Refusal>
-    ensures {
-        IfOk result λ it.
-          (plan : Plan) → Agrees plan pass.now → (it ≡ spare_of plan vector) × IsVector plan vector
-    }
 {
-    let Some(spare) = pass.frame.spare_of(vector) else {
-        let Repr::Open(_) = pass.local_home(vector)?.repr else {
-            return Err(Refusal::IllTyped);
-        };
-        pass.unproved()?;
-        return Err(Refusal::Unsupported);
-    };
-    Ok(spare)
-}
-
-pub fn lane_repr(pass: &Codegen<'_>, vector: Local) -> Result<Repr, Refusal>
-    ensures {
-        IfOk result
-          λ it. (plan : Plan) → Agrees plan pass.now → repr_from it ≡ spec.lane_repr plan vector
-    }
 {
-    Ok(pass.local_home(spare_for(pass, vector)?)?.repr)
-}
-
-/// Leaves the number of lanes in `rax`.
-pub fn count_lanes(pass: &mut Codegen<'_>, vector: Local) -> Result<(), Refusal>
-    ensures { OnOk result (Emits pass.old pass.new (λ plan. spec.CountLanes plan vector)) }
 {
-    let whole = pass.local_home(vector)?.repr;
-    let lane = lane_repr(pass, vector)?;
-
-    pass.load_size(Rax, whole)?;
-    pass.emit(ShiftImm(ShiftOp::Shr, Rax, log_size(lane)));
-    Ok(())
-}
-
-pub fn start_lanes(pass: &mut Codegen<'_>, vector: Local) -> Result<Lanes, Refusal>
-    ensures emits {
-        OnOk result
-          (EmitsUsing pass.old pass.new (λ plan. spec.StartLanes plan pass.old.depth vector))
-    }
-    ensures start {
-        IfOk result λ it. (plan : Plan) → Agrees plan pass.old → it.depth ≡ pass.old.depth
-    }
-    ensures depth { IfOk result λ it. pass.new.depth ≡ spec.lanes_depth it.depth }
 {
-    count_lanes(pass, vector)?;
-
-    let depth = pass.depth;
-    let count = pass.spill(Rax)?;
-    pass.emit(Mov(Rax, Imm(0)));
-    let index = pass.spill(Rax)?;
-    Ok(Lanes {
-        depth,
-        count,
-        index,
-    })
-}
-
-pub fn next_lane(pass: &mut Codegen<'_>, lanes: Lanes)
-    ensures { Adds pass.old pass.new (spec.NextLane lanes.depth) }
 {
-    pass.emit(Mov(Rax, Mem(lanes.index)));
-    pass.emit(Alu(AluOp::Add, Rax, Imm(1)));
-    pass.store(lanes.index, Rax);
-}
-
-/// Goes back to the start, unless this was the last lane.
-pub fn end_lanes(pass: &mut Codegen<'_>, lanes: Lanes, start: Label)
-    requires { IsMade pass.old.asm start }
-    ensures {
-        Adds pass.old pass.new (
-          spec.NextLane lanes.depth
-          ▹ JumpWhen Register.Rax Condition.Below (Source.Mem (spec.count_at lanes.depth)) start)
-    }
 {
-    next_lane(pass, lanes);
-    pass.jump_if(Rax, Condition::Below, Mem(lanes.count), start);
-}
-
-/// Leaves the address of lane `rcx` in `rsi`.
-pub fn find_lane(pass: &mut Codegen<'_>, vector: Local) -> Result<(), Refusal>
-    ensures { OnOk result (Emits pass.old pass.new (λ plan. spec.FindLane plan vector)) }
 {
-    let lane = lane_repr(pass, vector)?;
-
-    let start = pass.local_bytes(Rsi, vector)?;
-    pass.load_address(Rsi, start);
-    pass.emit(ShiftImm(ShiftOp::Shl, Rcx, log_size(lane)));
-    pass.emit(Alu(AluOp::Add, Rsi, Reg(Rcx)));
-    Ok(())
-}
-
-/// Leaves lane `rcx` in `rdx:rax`.
-pub fn load_lane(pass: &mut Codegen<'_>, vector: Local) -> Result<(), Refusal>
-    ensures { OnOk result (Emits pass.old pass.new (λ plan. spec.LoadLane plan vector)) }
 {
-    let lane = lane_repr(pass, vector)?;
-
-    find_lane(pass, vector)?;
-    load_bytes(pass, lane, at(Rsi, 0));
-    Ok(())
-}
-
-/// Whether it stands for itself in every lane.
-fn is_plain(pass: &Codegen<'_>, operand: Operand) -> Result<bool, Refusal>
-    ensures {
-        IfOk result
-          λ it. (plan : Plan) → Agrees plan pass.now → it ≡ spec.is_plain plan (operand_of operand)
-    }
 {
-    let repr = pass.operand_repr(operand)?;
-
-    match repr {
-        Repr::Scalar(_) => Ok(true),
-        Repr::Unit | Repr::Fixed(..) | Repr::Open(_) => Ok(is_long(pass, repr)),
-    }
-}
-
-pub fn load_plain(pass: &mut Codegen<'_>, operand: Operand) -> Result<(), Refusal>
-    ensures {
-        OnOk result (Emits pass.old pass.new (λ plan. spec.LoadPlain plan (operand_of operand)))
-    }
 {
-    if is_long(pass, pass.operand_repr(operand)?) {
-        pass.load_long(Rax, Rdx, operand)?;
-    } else {
-        pass.load_scalar(Rax, operand)?;
-    }
-    Ok(())
-}
-
-/// Loads an integer that isn't negative into `rcx`, stopping at the largest word.
-pub fn load_index(pass: &mut Codegen<'_>, index: Operand) -> Result<(), Refusal>
-    ensures {
-        OnOk result (Emits pass.old pass.new (λ plan. spec.LoadIndex plan (operand_of index)))
-    }
 {
-    pass.load_long(Rcx, Rdx, index)?;
-    pass.emit(Mov(Rax, Imm(-1)));
-    pass.emit(Alu(AluOp::Cmp, Rdx, Imm(0)));
-    pass.emit(Cmov(Condition::NotEqual, Rcx, Rax));
-    Ok(())
-}
-
-/// Leaves bit `rcx` of an integer in `rax`.
-fn test_bit(pass: &mut Codegen<'_>, integer: Operand) -> Result<(), Refusal>
-    ensures {
-        OnOk result (Emits pass.old pass.new (λ plan. spec.TestBit plan (operand_of integer)))
-    }
 {
-    pass.load_long(Rax, Rdx, integer)?;
-    pass.emit(Alu(AluOp::Cmp, Rcx, Imm(64)));
-    pass.emit(Cmov(Condition::AboveOrEqual, Rax, Rdx));
-    pass.emit(Shift(ShiftOp::Shr, Rax));
-    pass.emit(Alu(AluOp::And, Rax, Imm(1)));
-    Ok(())
-}
-
-/// Puts a vector's current lane in its spare, and gives the operand that stands for the lane.
-pub fn fetch(pass: &mut Codegen<'_>, lanes: Lanes, operand: Operand) -> Result<Operand, Refusal>
-    ensures emits {
-        OnOk result
-          (Emits pass.old pass.new (λ plan. spec.Fetch plan lanes.depth (operand_of operand)))
-    }
-    ensures lane {
-        IfOk result λ it. (plan : Plan)
-          → Agrees plan pass.old
-          → operand_of it ≡ spec.in_lane plan (operand_of operand)
-    }
 {
-    if is_plain(pass, operand)? {
-        return Ok(operand);
-    }
-
-    let vector = vector_in(pass, operand)?;
-    let spare = spare_for(pass, vector)?;
-
-    pass.emit(Mov(Rcx, Mem(lanes.index)));
-    find_lane(pass, vector)?;
-    pass.read(spare, at(Rsi, 0))?;
-    Ok(Operand::Copy(spare))
-}
-
-/// Leaves an operand's current lane in `rdx:rax`.
-pub fn lane_of(pass: &mut Codegen<'_>, lanes: Lanes, operand: Operand) -> Result<(), Refusal>
-    ensures {
-        OnOk result
-          (Emits pass.old pass.new (λ plan. spec.LaneOf plan lanes.depth (operand_of operand)))
-    }
 {
-    if is_plain(pass, operand)? {
-        load_plain(pass, operand)?;
-        return Ok(());
-    }
-
-    let vector = vector_in(pass, operand)?;
-
-    pass.emit(Mov(Rcx, Mem(lanes.index)));
-    load_lane(pass, vector)?;
-    Ok(())
-}
-
-/// Leaves 1 in `rax` if the current lane is active, and otherwise 0.
-pub fn test_mask(pass: &mut Codegen<'_>, lanes: Lanes, mask: Mask) -> Result<(), Refusal>
-    ensures {
-        OnOk result
-          (Emits pass.old pass.new (λ plan. spec.TestMask plan lanes.depth (mask_of mask)))
-    }
 {
-    match mask {
-        Mask::TrueLanes(source) => {
-            let lane = fetch(pass, lanes, source)?;
-            pass.load_scalar(Rax, lane)?;
-        }
-        Mask::TopBits(source) => {
-            let lane = fetch(pass, lanes, source)?;
-            pass.load_word(Rcx, top_bit(pass.operand_repr(lane)?));
-            test_bit(pass, lane)?;
-        }
-        Mask::SetBits(bits) => {
-            pass.emit(Mov(Rcx, Mem(lanes.index)));
-            test_bit(pass, bits)?;
-        }
-        Mask::FirstLanes(count) => {
-            load_index(pass, count)?;
-            pass.emit(Mov(Rax, Reg(Rcx)));
-            pass.compare(Condition::Above, Mem(lanes.index));
-        }
-    }
-    Ok(())
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};

@@ -1,1180 +1,1180 @@
--- Copyright (c) 2021 Aaron Anderson, Yaël Dillies. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Aaron Anderson, Kevin Buzzard, Yaël Dillies, Eric Wieser
--- Modified by Anthropic, 2026-12-13
---
--- # Supremum independence
---
--- In this file, we define supremum independence of indexed sets. An indexed family `f : ι → α` is
--- sup-independent if, for all `a`, `f a` and the supremum of the rest are disjoint.
---
--- ## Main definitions
---
--- * `Finset.SupIndep s f`: a family of elements `f` are supremum independent on the finite set `s`.
--- * `SSupIndep s`: a set of elements are supremum independent.
--- * `ISupIndep f`: a family of elements are supremum independent.
---
--- ## Main statements
---
--- * In a distributive lattice, supremum independence is equivalent to pairwise disjointness:
---   * `Finset.SupIndep.iff_PairwiseDisjoint`
---   * `SSupIndep.iff_PairwiseDisjoint`
---   * `ISupIndep.iff_PairwiseDisjoint`
--- * Otherwise, supremum independence is stronger than pairwise disjointness:
---   * `Finset.SupIndep.pairwise_disjoint`
---   * `SSupIndep.pairwise_disjoint`
---   * `ISupIndep.pairwise_disjoint`
---
--- ## Implementation notes
---
--- For the finite version, we avoid the "obvious" definition
--- `(i : _) → i ∈ s → Disjoint (f i) (Finset.sup (Finset.erase s i) f)` because `Finset.erase` would
--- require decidable equality on `ι`.
 
-from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
-from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
-from mathlib.Base.Notation use ◌≢◌
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Basic.IsEmpty.Defs use False-is_empty
-from mathlib.Basic.Logic.Basic use eq-or-ne
-from mathlib.Basic.SetLike.Basic use SetLike-has_membership
-use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Core.Classical use classical_eq
-from mathlib.Core.Core use Sigma, Subsingleton
-use mathlib.Core.Core.Sigma
-use mathlib.Core.Core.Subsingleton
-from mathlib.Core.Data.Function use Injective, Surjective
-use mathlib.Core.Data.Function.Injective
-from mathlib.Core.Prelude use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                              λ m. or_elim ((Set.mem-union j t' ⟦ s₀ ⟧).0 m) sp.0 hj))))) in
+                            (ih ⬝ insert j t' ⬝ Set.Disjoint.insert_right.1 (hj, sp.1)))
+                            Disjoint-bi_sup hf
+                            λ a p. hni (mem-product.0 (rw (sym p.1) at m')).0)),
+                            λ a p. hni (mem-product.0 (rw (sym p.1) at m')).1))),
+                            λ a p. rw (sym p.1) (mem-product.1 (hi, p.0)))
+                            λ a p. rw (sym p.1) (mem-product.1 (p.0, hi)))
+                            λ e. (i_sup-eq-bot {s = λ (_ : El (j ≢ᵖ i)). t j}).1 λ _. out_eq e,
+                          (rw (← i_sup-union) (
+                          (rw i_sup-insert at
+                          hj.0)))
+                          i_sup-eq-bot.1
+                          let q = mem-product.0 m in mem-product.1 (q.0, subset_iff.0 hu x.1 q.1))
+                          let q = mem-product.0 m in mem-product.1 (subset_iff.0 hu x.0 q.0, q.1))
+                          obtain ((mem-image ⦃dβ = d⦄).0 m)
+                          obtain ((mem-image ⦃dβ = d⦄).0 m)
+                          obtain ((mem-image ⦃dβ = d⦄).0 m)
+                          obtain ((mem-image ⦃dβ = d⦄).0 m)
+                        (Disjoint-left.1 λ x m m'.
+                        (Disjoint-left.1 λ x m m'.
+                        (i_sup-eq-bot {α = α}).1 λ _. refl, sup_of_le_right (bot-le {α = α}), m)
+                        (or_inr (mem-erase.1 (hxb, subst (λ z. x ∈ g z) q hxa))))
+                        (subset_iff.1 λ x m.
+                        (subset_iff.1 λ x m.
+                        (subset_iff.1 λ x m.
+                        (subset_iff.1 λ x m.
+                        (subst (λ y. y ∈ t) ej (subst (λ x. g j ∈ x) e (mem-image_of_mem g hj'))))))
+                        (∣ (a, ((mem-erase ⦃dα = Classical.dec_eq ι'⦄).1 (n, has), hxa)) ∣₁))) in
+                        Disjoint.sup_right_of_Disjoint-sup_right
+                        subst (λ (k : ι). k ∈ t) (ap (λ (z : Sigma β). z.fst) (hc.1 ∙ sym hb.1))
+                        λ b hb. rw (← hb.1) (mem-sigma.1 (subset_iff.0 ht j hj.0, hb.0)))
+                      (Disjoint-sup-sup h'
+                      (Disjoint-sup-sup h'
+                      (mem-union {s = Finset.bi_union (erase ⦃dα = Classical.dec_eq ι'⦄ s i') g}).1
+                      (λ (j : ι).
+                      erase-eq_of_not_mem λ m. hij (sym (mem-singleton.0 m)), sup-singleton)
+                      hit
+                      obtain (mem-bi_union.0 hx') λ j hj. obtain (mem-map.0 hj.1) λ c hc. hit (
+                      obtain (mem-map.0 hj.1)
+                      refl) in
+                      rw (sup_comm (f j) (⨆∈ s₀ f)) (
+                      sup-singleton)
+                      λ b hb. hjt (rw (Injective.unfold sigma-mk-Injective b j hb.1) at hb.0))
+                      λ b hb. rw (← hb.1) (mem-sigma.1 (hi, subset_iff.0 ht b hb.0)))
+                      λ x hx. obtain (mem-map.0 hx) λ b hb. rw (← hb.1) (mem-sigma.1 (hi, hb.0)))
+                      ⨆ λ (_ : El (j ≢ᵖ (i, enc hi))). t j.0 =
+                    (Disjoint-left.1 λ x hx hx'. obtain (mem-map.0 hx) λ b hb.
+                    (Disjoint.symm ((iff_Disjoint-erase ⦃dι = Classical.dec_eq ι'⦄).0 hs i' hi')))))
+                    (Disjoint.symm («unfold» h₁ i)))).0
+                    (Disjoint.symm d))
+                    (Equiv.left_inv f.to_equiv))
+                    (Finset.sup (g i) λ b. f (Sigma.mk i b))
+                    (Finset.sup t λ j. Finset.sup (g j) λ b. f (Sigma.mk j b))
+                    (simp
+                    (subset_iff.1
+                    (subset_iff.1 λ x hx. obtain (mem-bi_union.0 hx) λ j hj.
+                    (λ q.
+                    (λ q. (mem-union {s = erase (g i') b}).1 (or_inr (mem-singleton.1 q)))
+                    d)
+                    Disjoint.symm (
+                    false' = λ h. absurd (out_not h (in_eq (Subsingleton.elim j i)));
+                    obtain (mem-image.0 hx)
+                    obtain (mem-image.0 m)
+                    rw (sup-image, sup-product_left) at
+                    rw (sup-image, sup-product_right) at
+                    s_sup-singleton {a = a})
+                    Set.sdiff-singleton-eq_self nab, s_sup-singleton {a = b})
+                    {s₂ = erase (g i') b},
+                    {v = Finset.bi_union t λ j. Finset.map (Embedding.sigma_mk j) (g j)} h
+                    «unfold» hs t' hts j hj λ hj'.
+                    λ hl. let n : l ≢ i = dec hl in le_of_eq (ap t (Or.resolve_left (huniv l) n)))
+                    λ hl. let n : l ≢ j = dec hl in le_of_eq (ap t (Or.resolve_right (huniv l) n)))
+                    λ n. mem-union.1 (or_inl (mem-bi_union.1
+                    λ n. mem-union.1 (or_inl (mem-erase.1 (n, hy)))) in
+                    λ x hx. or_elim (mem-union.0 hx) (subset_iff.0 wsub x) (subset_iff.0 hv x) in
+                    ≡ ⨆ λ (j : Subtype λ (k : ι). t k ≢ᵖ ⊥ₒ).
+                  (a x))
+                  (Codisjoint.iff.1 (sym (i_sup-split-single f i) ∙ h₂))
+                  (Disjoint-sup-sup {u = Finset.map (Embedding.sigma_mk i) (g i)}
+                  (Disjoint.mono_left (i_sup₂_mono {α = α} λ j _. hle j)
+                  (Disjoint.symm (iff_Disjoint-erase.0 (hg i' hi') b hb'))
+                  (Disjoint.symm h))
+                  (LeftInverse.comp-eq-id {f = Equiv.inv_fun f.to_equiv}
+                  (rw (sup-image t' g f) (
+                  (rw e
+                  (Sigma.mk i j) (mem-sigma.1 (hi, hj))
+                  (subset_iff.1 λ x hx.
+                  (λ _. t j)
+                  (↔_symm (iff_by (eqv (Disjoint.iff {a = f a} {b = Finset.sup (erase s a) f}))))⦄⦄
+                  by_em (a ≡ i')
+                  by_em (y ≡ b)
+                  fold λ u' hu i hi hni.
+                  h)
+                  i_sup-le
+                  i_sup-le
+                  le-i_sup₂ k.0 ((Finset.mem-erase ⦃dα = d⦄).1 (ne, k.1))) in
+                  let (has, hxa) = ha in
+                  let m : x ≢ i × x ∈ s = (Finset.mem-erase ⦃dα = d⦄).0 hx in
+                  let n : x' ≢ i' = λ e. m.0 (ap (λ z. z.0) e) in le-i_sup₂ x' (enc n)) in
+                  let ne : k.0 ≢ j.0 = λ e. dec {P = k ≢ j} hk (Subtype.ext e) in
+                  let sp = Set.Disjoint.insert_left.0 (rw (Finset.coe-insert j s₀) at h) in
+                  let x' : ↥ s = (x, m.1) in
+                  or_elim (mem-union.0 hy) (λ h. (mem-erase.0 h).1) λ h. rw (mem-singleton.0 h) hb',
+                  rw (e, erase-insert-eq-erase, erase-eq_of_not_mem λ m. hij (mem-singleton.0 m),
+                  rw (Finset.i_sup-insert j s₀ f) (
+                  rw (i_sup-split (λ j. ⨆ λ (_ : El (j ≢ᵖ i)). t j) λ j. t j ≡ᵖ ⊥ₒ, i_sup-Subtype)
+                  rw (mem-singleton.0 m, pair_comm i j, erase-insert-eq-erase,
+                  subset_iff.1
+                  sup-bi_union (erase ⦃dα = Classical.dec_eq ι'⦄ s i') g)
+                  sup-singleton)
+                  }⦄
+                  λ m.
+                  λ m. hit ((mem-map' g).0 m)),
+                  λ n. (pair n).1 h)
+                  → Disjoint (⨆∈ (insert j s₀) f) (⨆∈ t' f) =
+                  → Disjoint ⟦ insert j s₀ ⟧ t'
+                  ⦃empι = record {
+                (by_em (s ≡ t) (λ a. rw (insert-eq_of_mem (mem-singleton.1 a)) (singleton t _))
+                (Disjoint.symm h)))
+                (fold λ u' hu i hi hni.
+                (hle i),
+                (i_sup-le λ l.
+                (i_sup-le λ l.
+                (Ne.symm (ne_of_mem_of_not-mem {s = x} hj hit)))
+                (subst (λ x. Disjoint (f (g j)) (Finset.sup x f)) e
+                (sup-union {s₁ = Finset.bi_union (erase ⦃dα = Classical.dec_eq ι'⦄ s i') g}
+                (λ e.
+                at (sup_mono {f = f} sub))
+                at H,
+                decidable_of_iff (f a ⊓ Finset.sup (erase s a) f ≡ᵖ ⊥ₒ)
+                Disjoint.Disjoint-sup_left_of_Disjoint-sup_right
+                fun_ext⁻
+                h))
+                i_sup_of_empty'
+                i_sup₂-le λ k hk.
+                i_sup₂-le λ x hx.
+                let (hxb, hxs) = mem-erase.0 hx in
+                let a : ⨆ (λ (j : ι). ⨆ λ (_ : El (j ≢ᵖ i)). t j)
+                let as' : a ∈ s = sub a (mem-insert.1 (or_inl refl)) in
+                let d : DecidableEq (ι × ι') = λ a b. Classical.prop_decidable (a ≡ᵖ b) in
+                let dd = Disjoint-insert_left.0 hd in
+                let h' = rw product-eq-sprod at h in
+                let hsup = rw sup-union at («unfold» hs (w ∪ v) usub a as' nuv) in
+                let nuv : a ∉ w ∪ v = λ h. or_elim (mem-union.0 h) ha dd.0 in
+                let sub = subset_iff.0 haw in
+                let usub : w ∪ v ⊆ s =
+                let wsub : w ⊆ s = subset_iff.1 λ x hx. sub x (mem-insert.1 (or_inr hx)) in
+                obtain (mem-bi_union.0 hxs) λ a ha.
+                rw (e, Set.insert-sdiff_of_mem _ (Set.mem-singleton a),
+                rw (Set.mem-singleton_iff.0 m, Set.insert-sdiff-eq-singleton nab,
+                rw a («unfold» h (i, enc hi)),
+                rw sup-insert (Disjoint.Disjoint-sup_left_of_Disjoint-sup_right (ih wsub dd.1) hsup)
+                s_sup-singleton {a = b})
+                simp (sup-map, sup-bi_union) at
+                «unfold» h (Finset.image (Sigma.mk i) t)
+                «unfold» hs (Finset.map g t) (map-subset-map.1 ht) (⟦ g ⟧ i) ((mem-map' g).1 hi)
+                × ((i : ι) → i ∈ s → SupIndep (g i) λ b. f (Sigma.mk i b))
+                × SupIndep t λ i'. Finset.sup s λ i. f (i, i')
+                λ hy.
+                λ i hi. image ⦃dι = _⦄ (mono ht λ j hj. le-sup hi))
+                λ i hi. map.1 (hg i hi))
+                λ j hj. mem-erase.1 (ne_of_mem_of_not-mem hj hit, ht ⬝ j ⬝ hj) in
+                λ m.
+                λ t' h.
+                λ u' m. or_elim (mem-insert.0 m) (λ a. rw a hs) λ b. rw (mem-singleton.0 b) ht)
+                → (i : ι) → i ∈ s
+                → (i : ι) → i ∈ s
+                → (j : β i) → j ∈ g i
+                → (t : Finset (β i)) → t ⊆ g i
+                → (t : Finset ι) → t ⊆ s
+                → (w ⊆ s → Disjoint w v → Disjoint (Finset.sup w f) (Finset.sup v f))
+                → a ∉ w
+                → Disjoint
+                → Disjoint (f (Sigma.mk i j)) (Finset.sup t λ b. f (Sigma.mk i b))
+                → Disjoint (Finset.sup (Root.insert a w) f) (Finset.sup v f)
+                → Disjoint (Root.insert a w) v
+                → i ∉ t
+                → j ∉ t
+                → Root.insert a w ⊆ s
+                → SupIndep (Finset.sigma s g) f
+                → SupIndep (Finset.sigma s g) f
+                ∙ s_sup-empty),
+                ⊆ Finset.bi_union (erase ⦃dα = Classical.dec_eq ι'⦄ s i') g ∪ erase (g i') b =
+              (bi_sup_mono λ j hj. in_not λ e. c (subst (λ z. z ∈ s) (out_eq e) hj))
+              (bi_sup_mono λ j' hij. enc {P = j' ≢ i'} λ q. dec {P = f j' ≢ f i'} hij (ap f q))
+              (Disjoint.symm (
+              (fun_ext λ x.
+              (induction ⦃dα = dι⦄ (enc e0) (λ a w ha ih. enc (st ⦃d = dι⦄ a w ha (dec ih))) u) hu
+              (le_iff_eq_of_Codisjoint_of_Disjoint
+              (map-OrderIso (OrderIso.symm f) h),
+              (rw
+              («unfold» (ht i) (b₁ i))) in
+              («unfold» ht i')))
+              («unfold» h₁ i))))
+              (λ e.
+              (λ hy.
+              absurd (hf i (Disjoint.self.0 (Disjoint.mono_right h («unfold» hs t hts i hi hit)))),
+              ap₂ ◌⊔◌ refl (sym sup-singleton) ∙ sym sup-union ∙ ap (λ z. Finset.sup z f) eq_u in
+              at («unfold» h a (Set.mem-insert a _)),
+              bi_union
+              bi_union ⦃dι = _⦄ (rw (fun_ext λ i. sup-image ⦃dβ = _⦄ t (λ b. (i, b)) f) hs)
+              bi_union ⦃dι = _⦄ (rw (fun_ext λ i. sup-map (g i) (Embedding.sigma_mk i) f) hs)
+              Disjoint.bot_left in
+              Disjoint.mono_right
+              Disjoint.mono_right
+              Disjoint.mono_right (sup_mono {α = α} (enc sub)) (hs i hi))
+              enc st)
+              fun_ext λ j.
+              huv
+              let H = iff_Disjoint-erase.0 h i (mem-insert.1 (or_inl refl)) in
+              let st : (t' : Set ι)
+              let sub : (j : ι) → j ∈ t → j ∈ erase s i =
+              or_elim (mem-insert.0 hk)
+              rw (erase-insert-eq-erase, erase-eq_of_not_mem λ m. hij (mem-singleton.0 m),
+              rw (Finset.sup-eq-i_sup (Finset.erase ⦃dα = d⦄ s i) f) (
+              rw (Finset.sup-eq-i_sup (Finset.erase ⦃dα = d⦄ s j.0) f) (
+              Set.Pairwise.unfold hs x' hi x'' (ht ⬝ x'' ⬝ hj)
+              subset_iff.1 λ x hx.
+              subst (λ y. Disjoint (f y) (Finset.sup t f)) ej
+              sup-empty)
+              sym (rw (bi_union-insert, singleton-bi_union) refl) in
+              λ h. rw product-eq-sprod (product h.0 h.1))
+              λ h. sigma h.0 h.1)
+              λ hi.
+              λ hs. rw (map-eq-image ⦃dβ = d⦄ g s) (image ⦃dι = d⦄ hs))
+              λ m.
+              ↔ SupIndep s (λ i. Finset.sup (g i) λ b. f (Sigma.mk i b))
+              ↔ SupIndep s (λ i. Finset.sup t λ i'. f (i, i'))
+              ≡ ⨆ (λ (j : ι). ⨆ λ (_ : El (j ≢ᵖ i)). f j) =
+              ⦃dp = λ a _.
+            (h : Disjoint (f i) (Finset.sup s f))
+            (h : Disjoint (Finset.sup s f) (Finset.sup t f))
+            (hg : (i : ι) → i ∈ s → SupIndep (g i) λ b. f (Sigma.mk i b))
+            (hs : SupIndep s λ i. Finset.sup t λ i'. f (i, i'))
+            (ht : SupIndep t λ i'. Finset.sup s λ i. f (i, i'))
+            (i_sup-comp-le (λ j. ⨆ λ _. t j) f))
+            (i_sup_mono λ j. i_sup-const_mono λ h. enc (Injective.ne hf (dec {P = j ≢ i} h)))
+            (in_and (cv (sym s1) t.1.0) (in_and (cv (sym s2) t.1.1) in_true)))
+            (set_of λ b. ⨅ (λ (i : ι). t i (b i)) ≢ᵖ ⊥ₒ)
+            (simp (Set.mem-sdiffᵖ, Set.mem-singleton_iffᵖ, i_sup-and, m) refl)
+            («unfold» h t ht j hj htj)
+            («unfold» hf t ht j hj htj)
+            («unfold» hs ｛ y ｝ᶠ (singleton-subset_iff.1 hb) x ha (not_mem-singleton.1 hab))
+            (λ (b : (i : ι) → β i). ⨅ λ (i : ι). t i (b i))
+            (λ e. rw e (
+            (λ h.
+            (λ h. (fold (p1 ⦃d = classical_eq⦄ h), λ i hi. fold (p2 ⦃d = classical_eq⦄ h i hi)),
+            (λ h. absurd (dec {P = i ≢ i} h refl), λ x. absurd (dec {P = ⊥} x))
+            (λ hs. fold λ t ht i hi hit. rw (← sup-map t g f) (
+            (λ j s₀ hj ih.
+            (λ x. absurd (dec {P = ⊥} x))
+            (↔_symm (iff_by (eqv (iff_Disjoint-erase {s = s} {f = f}))))
+            d : DecidableEq ι
+            d a b = Classical.prop_decidable (a ≡ᵖ b)
+            dec {P = u ⊆ s → Disjoint u v → Disjoint (Finset.sup u f) (Finset.sup v f)}
+            Disjoint.bot_right
+            Disjoint.mono_left (i_sup₂-le λ x hx. absurd (Finset.not_mem-empty x hx))
+            Disjoint.mono_right
+            Disjoint.mono_right
+            Disjoint.mono_right
+            Disjoint.mono_right (le-i_sup₂_of_le (b₂ i) (enc (Ne.symm hi)) le_rfl)
+            Disjoint.symm (Disjoint.mono_left le1 (Disjoint.symm («unfold» hI i'))),
+            Disjoint.symm (Disjoint.mono_left le2 (Disjoint.symm (E.0 hS j.0 j.1))))
+            dι : DecidableEq ι
+            dι a b = Classical.prop_decidable (a ≡ᵖ b)
+            e0 : ∅ ⊆ s → Disjoint ∅ v → Disjoint (Finset.sup ∅ f) (Finset.sup v f)
+            e0 _ _ = rw sup-empty Disjoint.bot_left
+            Finset.sup-eq-i_sup _ f
+            fun_ext λ i.
+            i_sup-bot {α = α})
+            le-i_sup₂ j (in_not λ e. contra (in_eq (sym (out_eq e)))) in
+            le-inf (i_inf-le (λ k. t k (b₁ k)) i) (rw e (i_inf-le (λ k. t k (b₂ k)) i)) in
+            le-sup)
+            let (hi', hb') = hx in
+            let e : Finset.sup (erase (g i') b) f ⊔ f b ≡ Finset.sup (g i') f =
+            let e : s ∪ t ≡ Finset.bi_union (Root.insert s ｛ t ｝ᶠ) (λ x. x) =
+            let eq_u : erase (g i') b ∪ ｛ b ｝ᶠ ≡ g i' = ext λ y.
+            let h' : Disjoint (Finset.sup ｛ i ｝ᶠ f) (Finset.sup s f) = rw sup-singleton h in
+            let hle : (j : ι) → f j ≤ g j = λ j. h₃ ⬝ j in
+            let i' : ↥ s = (i, hi) in
+            let le1 : Finset.sup (Finset.erase ⦃dα = d⦄ s i) f ≤ ⨆ (λ j. ⨆ λ _. f j.0) =
+            let le2 : ⨆ (λ k. ⨆ λ _. f k.0) ≤ Finset.sup (Finset.erase ⦃dα = d⦄ s j.0) f =
+            let sub : erase (Finset.bi_union s g) b
+            obtain (mem-image.0 hi) λ j (hj, ej).
+            or_elim (eq-or-ne (t i) ⊥ₒ) (λ hi. rw hi Disjoint.bot_left)
+            or_elim (Set.mem-insert_iff.0 hc)
+            p1 : ⦃d : DecidableEq (Sigma β)⦄
+            p1 h t ht i hi hit =
+            p2 : ⦃d : DecidableEq (Sigma β)⦄
+            p2 h i hi t ht j hj hjt = rw (sup-image t (Sigma.mk i) f) at (
+            rw (insert-eq i s) (union (singleton i f) hs h')
+            rw (product-eq-bi_union ⦃dαβ = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ s t) (
+            rw (Set.insert-sdiff_of_mem _ (Set.mem-singleton a), Set.sdiff-singleton-eq_self nab,
+            rw (sigma-eq-bi_union ⦃dια = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ s g) (
+            rw e (
+            st : ⦃d : DecidableEq ι⦄ (a : ι) (w : Finset ι)
+            st a w ha ih haw hd =
+            subst ISupIndep
+            {f : Sigma β → α}
+            {f : Sigma β → α} (hs : SupIndep s λ i. Finset.sup (g i) λ b. f (Sigma.mk i b))
+            {i : ι} {s : Finset ι} {f : ι → α} (hs : SupIndep s f)
+            {s t : Finset ι} {f : ι → α} (hs : SupIndep s f) (ht : SupIndep t f)
+            {u v : Finset ι} (hs : SupIndep s f) (hu : u ⊆ s) (hv : v ⊆ s) (huv : Disjoint u v)
+            {ι' : Type μ} ⦃cι' : Coded ι'⦄ ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄
+            {ι' : Type μ} ⦃cι' : Coded ι'⦄ ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄
+            λ d. iff_Disjoint-erase.1 λ k hk.
+            λ e. in_eq (Injective.unfold Subtype.val-Injective x y (out_eq e)))
+            λ e. rw e (
+            λ h. (Finset.mem-erase ⦃dα = d⦄).1 (dec {P = j ≢ i} h, Finset.mem-univ j)) in
+            λ hs. fold λ t ht i hi hit.
+            λ hs. fold λ x ht x' hi hit. Disjoint-sup_right.1 λ x'' hj.
+            → Disjoint (Finset.sup u f) (Finset.sup v f)
+            → Disjoint (⨆∈ (∅ {α = Finset ι}) f) (⨆∈ t' f) =
+            → Disjoint ⟦ ∅ {α = Finset ι} ⟧ t'
+            → Finset.sup (Finset.erase ⦃dα = d⦄ Finset.univ i) f
+            → SupIndep (Finset.image g s) f
+            → SupIndep (Finset.map g s) f ↔ SupIndep s (f ∘ ⟦ g ⟧)
+            → SupIndep (Finset.product s t) f
+            → SupIndep (Finset.sigma s g) f
+            → SupIndep (Finset.sigma s g) f
+            → SupIndep (Root.insert i s) f
+            → SupIndep (s ×ˢᶠ t) f
+            → SupIndep (s ∪ t) f
+            → SupIndep s f ↔ PairwiseDisjoint ⟦ s ⟧ f
+            ∙ ap (λ g. ⨆ g) (fun_ext λ j. i_sup_congr_Prop (P i j) λ _. refl) in
+            ⦃cβ : (a : ι) → Coded (β a)⦄ {s : Finset ι} {g : (i : ι) → Finset (β i)}
+            ⦃cβ : (a : ι) → Coded (β a)⦄ {s : Finset ι} {g : (i : ι) → Finset (β i)}
+            ⦃da = decidable_dforall_finset
+            ⦃dι : DecidableEq ι⦄ {f : ι → α} {s : Finset ι'} {g : ι' → ι} (hs : SupIndep s (f ∘ g))
+            ⦃lα : DistribLattice α⦄ ⦃oα : OrderBot α⦄ {s : Finset ι} {f : ι → α}
+            ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄ ⦃oα : OrderBot α⦄ {s : Finset ι} {f : ι → α}
+            ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄ ⦃oα : OrderBot α⦄ {β : ι → Type μ}
+            ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄ ⦃oα : OrderBot α⦄ {β : ι → Type μ}
+            ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄ ⦃oα : OrderBot α⦄ ⦃dι : DecidableEq ι⦄
+            ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄ ⦃oα : OrderBot α⦄ ⦃dι : DecidableEq ι⦄
+            ⦃oα : OrderBot α⦄ {s : Finset ι} {t : Finset ι'} {f : ι × ι' → α}
+            ⦃oα : OrderBot α⦄ {s : Finset ι} {t : Finset ι'} {f : ι × ι' → α}
+          ((Set.mem-sdiff y).1 (hy, λ m. out_not h (in_eq (sym (Set.mem-singleton_iff.0 m)))))
+          (ap ⨆◌ (
+          (h : (t : Finset ι) → t ⊆ s → (i : ι) → i ∈ s → i ∉ t → Disjoint (f i) (Finset.sup t f))
+          (hf : (i : ι) → f i ≢ ⊥ₒ)
+          (hg : (i' : ι') → i' ∈ s → SupIndep (g i') f) where
+          (hij : i ≢ j)
+          (le_trans
+          (rw (← Surjective.i_sup-comp hf λ j. ⨆ λ _. t j) (
+          («unfold» (mono hs (Set.insert-subset_iff.1 (hx, hy))) x (Set.mem-insert x y))
+          («unfold» hs a (hst ⬝ a ⬝ ha))
+          («unfold» ht (f i))
+          («unfold» ht x)
+          (λ a. in_all λ h. h ⬝₀) λ b a k. in_all λ h. k ⬝ (h ⬝₁))
+          (λ h.
+          (λ h. let n : j ≢ i = ((Finset.mem-erase ⦃dα = d⦄).0 h).0 in enc n,
+          (λ h. suppose_not λ hit.
+          (λ hs i hi. «unfold» hs (erase s i) (erase-subset i s) i hi (not_mem-erase i s),
+          ap (λ g. ⨆ g) (fun_ext λ x. i_sup_congr_Prop (Set.Finite.mem-to_finset hs) λ _. refl) in
+          decidable_of_iff (∀ᵖ λ (i : ι). i ∈ᵖ s →ᵖ Disjointᵖ (f i) (Finset.sup (erase s i) f))
+          Disjoint.bot_right
+          Disjoint.mono (h j hj) (sup_mono_fun {α = α} λ b a. h b (ht ⬝ b ⬝ a))
+          Disjoint.mono (hle j hj) (sup_mono_fun {α = α} λ b a. hle b (ht ⬝ b ⬝ a))
+          Finset.induction_on {motive = λ u. El (M u)} (Set.Finite.to_finset hs) (enc z)
+          h1 (le-bot_iff.0 (rw eb at le)))
+          hj' (Disjoint.self.0 (rw h at (Disjoint.mono_right le («unfold» ht i)))))
+          i_sup_congr_Prop {f₂ = λ _. f i}
+          le_of_eq)
+          let eb : t i (b₁ i) ⊓ t i (b₂ i) ≡ ⊥ₒ = Disjoint.eq-bot (
+          let h1 : ⨅ (λ k. t k (b₁ k)) ≢ ⊥ₒ = dec hb₁ in
+          let hj' : t j ≢ ⊥ₒ = dec hj in
+          let le : t j ≤ ⨆ (λ k. ⨆ λ _. t k) =
+          let le : ⨅ (λ k. t k (b₁ k)) ≤ t i (b₁ i) ⊓ t i (b₂ i) =
+          map-OrderIso f)
+          Multiset.ndinsert Multiset.zero
+          or_elim (huniv k)
+          rw (eq-empty_of_ssubset-singleton (in_and hs (in_not λ h. hj (subset_iff.0 h j hji))),
+          rw (s_sup-eq-i_sup, i_sup-Subtype)
+          rw (Set.mem-singleton_iff.0 hi, sdiff_self, s_sup-empty {α = α}) Disjoint.bot_right
+          rw h₂ at (
+          Set.range_factorization-Surjective)
+          subst (Disjoint (f x)) sup-singleton
+          sup_of_le_left (bot-le {a = f (#' 0) ⊔ f (#' 1)}))
+          sup_of_le_left (bot-le {a = f (#' 0)}), sup_comm (f (#' 0)) (f (#' 2)))
+          sup_of_le_right (bot-le {a = f (#' 1)}))
+          T : Bool → Type 0
+          T false = ⊥
+          T true = Unit
+          where
+          where
+          where
+          {g : ι' → Finset ι} {f : ι → α} (hs : SupIndep s λ i. Finset.sup (g i) f)
+          {s : Finset ι} {f : ι → α}
+          {s : Finset ι} {f : ι → α} (hs : SupIndep s f) → PairwiseDisjoint ⟦ s ⟧ f
+          {s : Finset ι} {f g : ι → α} (hle : (x : ι) → x ∈ s → f x ≤ g x) (h : SupIndep s g)
+          {s t : Finset ι} {f : ι → α} {i : ι} (hs : SupIndep s f) (hts : t ⊆ s) (hi : i ∈ s)
+          {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : Lattice α⦄ ⦃oα : OrderBot α⦄ {s : Finset ι} {f : ι → α}
+          × (Disjoint (f (#' 1)) (f (#' 2) ⊔ f (#' 0)) × Disjoint (f (#' 2)) (f (#' 0) ⊔ f (#' 1)))
+          λ _ _.
+          λ e. in_eq (Injective.unfold Subtype.val-Injective x y (out_eq e)))
+          λ h. comp h Subtype.val-Injective)
+          λ h. fold λ c hc.
+          λ h. fold λ i. rw (← Q i) (E.0 h i (Finset.mem-univ i)))
+          λ hS. fold λ j.
+          λ i.
+          λ u. ∀ᵖ λ (t' : Set ι). Disjointᵖ ⟦ u ⟧ t' →ᵖ Disjointᵖ (⨆∈ u f) (⨆∈ t' f) in
+          λ x' hj. Set.Pairwise.unfold hs x hi x' (hj ⬝₀) (Ne.symm (dec (hj ⬝₁))))
+          → (i : ι) → i ∈ s
+          → Decidable (SupIndepᵖ s f)
+          → Disjoint (f i) (Finset.sup t f)
+          → f i ≤ Finset.sup t f ↔ i ∈ t
+          → i ∉ t
+          → s_sup (s ∖ ｛ a ｝ˢ) ≡ ⨆ λ (j : Subtype λ x. x ∈ᵖ s). ⨆ λ (_ : El (j ≢ᵖ (a, ha))). j.0
+          → SupIndep (Finset.attach s) λ a. f a.0
+          → SupIndep s f
+          → SupIndep s f
+          → SupIndep s f
+          → SupIndep s f ↔ ((i : ι) → i ∈ s → Disjoint (f i) (Finset.sup (erase s i) f))
+          → SupIndep s g
+          → SupIndep ｛ i ， j ｝ᶠ f ↔ Disjoint (f i) (f j)
+          → t ⊆ s
+          ↔ ((i : ι) → Disjoint (t i) (s_sup (set_of λ a. ∃ᵖ λ (j : ι). j ≢ᵖ i ∧ᵖ t j ≡ᵖ a)))
+          ∙ i_sup_of_empty' (λ _. f i)
+          ∙ s_sup-empty
+          ≡ ⨆ (λ (j : ι). ⨆ λ (_ : El (j ≢ᵖ i)). (t j).0) =
+          ⦃dι : DecidableEq ι⦄ ⦃dα : DecidableEq α⦄ {s : Finset ι} {f : ι → α}
+          ⦃lα : Lattice α⦄ ⦃oα : OrderBot α⦄ ⦃dι : DecidableEq ι⦄ {f : ι → α} {i j : ι}
+          ⦃mlα : IsModularLattice α⦄ ⦃oα : OrderBot α⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι'}
+          ⬝ rw (Set.Finite.coe-to_finset hs) hst)
+          ⬝ t
+        (Disjoint.map-OrderIso f («unfold» ha i))
+        (hs : Set.Finite s)
+        (ht : (i : ι) → ISupIndep (t i))
+        (List.Mem.unfold i _ (Fintype.complete i) (λ l. A l →ᵖ Disjointᵖ (f i) (S i))
+        (SupIndep.map {f = f} {s = attach s} {g = Embedding.subtype λ x. x ∈ᵖ s}))
+        (λ h.
+        (λ h.
+        (λ h. E.1 λ i _. rw (Q i) («unfold» h i),
+        (λ h. fold λ i.
+        (λ hI. E.1 λ i hi.
+        (λ h₃.
+        -- Bind operation for `SupIndep`.
+        -- Bind operation for `SupIndep`.
+        -- Bind operation for `SupIndep`.
+        bi_union = iff_Disjoint-erase.1 λ b hb. obtain (mem-bi_union.0 hb) λ i' hx.
+        Classical.by_contradiction λ contra.
+        Classical.by_contradiction λ hne. obtain (Function.ne_iff.0 λ p. hne (in_eq p)) λ i hi.
+        code_of ((t : Finset ι) → t ⊆ s → (i : ι) → i ∈ s → El (i ∉ᵖ t) → Disjoint (f i) (sup t f))
+        comp' (subst ISupIndep (sym (Set.coe-comp-range_factorization t)) ht)
+        Disjoint-sup-sup {s} {f} {u} {v} hs hu hv huv =
+        Disjoint.i_sup_iff.1 λ hij. let n : j ≢ i = dec hij in Pairwise.unfold hs i j (Ne.symm n))
+        Disjoint.mono_right
+        Disjoint.mono_right (bi_sup_mono λ i hi. in_not λ e. ne_of_mem_of_not-mem hi hx (out_eq e))
+        Disjoint.mono_right (s_sup-le-s_sup (Set.sdiff-subset-sdiff_left hst))
+        Disjoint.s_sup_iff.1
+        Disjoint.s_sup_right («unfold» hs x hx)
+        Disjoint.s_sup_right («unfold» ht x) (in_ex y (in_eq (i_sup-pos (enc (Ne.symm h)))))
+        fold λ i hi.
+        fold λ i. Disjoint.mono (hst ⬝ i) (i_sup₂_mono {α = α} λ j _. hst ⬝ j) («unfold» hs i)
+        iff_PairwiseDisjoint = (pairwise_disjoint,
+        image {f} {g} hs = fold λ t ht i hi hit. obtain (subset-image_iff.0 ht) λ t' (hts, e).
+        Injective.fold λ a b. InjOn.unfold (inj_on ht) a (enc (h_ne_bot a)) b (enc (h_ne_bot b))
+        insert {i} {s} {f} hs h =
+        let d : DecidableEq ι = λ a b. Classical.prop_decidable (a ≡ᵖ b) in
+        let d : DecidableEq ι = λ a b. Classical.prop_decidable (a ≡ᵖ b) in
+        let E = Finset.SupIndep.iff_Disjoint-erase ⦃dι = d⦄ in
+        let E = Finset.SupIndep.iff_Disjoint-erase ⦃dι = d⦄ in
+        let eq : ⨆∈ (Set.Finite.to_finset hs) f ≡ ⨆∈ s f =
+        let instance d = classical_eq {α = ι} in
+        let M : Finset ι → Ω =
+        let nab : a ∉ ｛ b ｝ˢ = λ m. hab (Set.mem-singleton_iff.0 m) in
+        let P : (i j : ι) → El (j ∈ᵖ Finset.erase ⦃dα = d⦄ Finset.univ i) ↔ El (j ≢ᵖ i) = λ i j.
+        let Q : (i : ι)
+        let z : (t' : Set ι)
+        m : {p : ι → Ω} (x y : Subtype p) → (x ≡ᵖ y) ≡ (x.0 ≡ᵖ y.0)
+        m x y = propext (λ e. in_eq (ap (λ a. a.0) (out_eq e)),
+        map {f} {s} {g} =
+        product {s} {t} {f} hs ht =
+        product_iff {ι'} =
+        pub bi_union : SupIndep (Finset.bi_union s g) f
+        pub Disjoint-sup-sup :
+        pub iff_PairwiseDisjoint :
+        pub image :
+        pub insert :
+        pub map : {f : ι → α} {s : Finset ι'} {g : ι' ↪ ι}
+        pub product {μ} :
+        pub product_iff {μ} :
+        pub sigma {μ} :
+        pub sigma_iff' {μ} :
+        pub sup : let instance j = Root.Finset.lattice {α = ι} in SupIndep (Finset.sup s g) f
+        pub union :
+        rw
+        rw (Set.insert-sdiff_of_mem y (Set.mem-singleton x), Set.sdiff-singleton-eq_self hxy) at
+        rw (← eq) (
+        Set.Iic.coe-i_sup _ ∙ ap (λ g. ⨆ g) (fun_ext λ j. Set.Iic.coe-i_sup _) in
+        sigma {s} {g} {f} hs hg =
+        sigma_iff' {β} {s} {g} {f} =
+        subst (λ k. Disjoint (t k) (⨆ λ j. ⨆ λ (_ : El (j ≢ᵖ k)). t j)) e
+        sup = rw (sup-eq-bi_union s g) bi_union
+        unfolding DFunLike.coe Embedding.sigma_mk
+        unfolding DFunLike.coe Embedding.sigma_mk
+        unfolding PairwiseDisjointᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+        union {s} {t} hs ht h =
+        where
+        {a : ι → α}
+        {f : ι → α} {s : Set ι} (h₁ : ISupIndep f) (h₂ : ⨆∈ s f ≡ ⊤) {i : ι} (hi : f i ≢ ⊥ₒ) → i ∈ s
+        {s : Finset ι} {f : ι → α}
+        {s : Set α} (hs : SSupIndep s) {x : α} {y : Set α} (hx : x ∈ s) (hy : y ⊆ s) (hxy : x ∉ y)
+        {t : ι → α} → ISupIndep t ↔ ((i : ι) → Disjoint (t i) (⨆ λ (j : ι). ⨆ λ (_ : j ≭ i). t j))
+        {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄
+        {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄
+        {β : Type μ} ⦃cβ : Coded β⦄ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ (f : α ≃o β)
+        {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ (t : (i : ι) → β i → α)
+        λ h. fold λ k.
+        → Disjoint (t x) (⨆∈ y t)
+        → Disjoint (⨆∈ s f) (⨆∈ t f)
+        → Disjoint x (s_sup y)
+        → InjOn
+        → ISupIndep (f ∘ λ (a : ↥ s). a.0)
+        → ISupIndep (⟦ f ⟧ ∘ a) ↔ ISupIndep a
+        → ISupIndep f
+        → ISupIndep t
+        → ISupIndep t ↔ Disjoint (t i) (t j)
+        → SupIndep s f
+        → SupIndep univ f
+        ↔ Disjoint (f (#' 0)) (f (#' 1) ⊔ f (#' 2))
+        ≡ insert {α = Fin 3} (#' 0) (insert {α = Fin 3} (#' 1) ｛ #' 2 ｝ᶠ) =
+        ⦃ftι : Fintype ι⦄ {f : ι → α}
+        ⦃ftι : Fintype ι⦄ {f : ι → α} → ISupIndep f ↔ Finset.SupIndep Finset.univ f
+        ⦃lα : CompleteLattice α⦄ {t : ι → α} (ht : ISupIndep t) {x : ι} {y : Set ι} (hx : x ∉ y)
+        ⦃mlα : IsModularLattice α⦄ {f : ι → α} {s t : Set ι} (hf : ISupIndep f) (hst : Disjoint s t)
+        ⦃mlα : IsModularLattice α⦄ {f g : ι → α} (h₁ : ISupIndep g) (h₂ : ⨆ f ≡ ⊤) → f ≤ g ↔ f ≡ g
+        ⦃oα : OrderBot α⦄ where
+        ⬝ in_and (cv (sym s0) t.0)
+      (s : Finset ι) (f : ι → α) where
+      -- If both the index type and the lattice have decidable equality,
+      -- The RHS looks like the definition of `ISupIndep`.
+      -- then the `SupIndep` predicate is decidable.
+      A (a ∷ l) = Disjointᵖ (f a) (S a) ∧ᵖ A l
+      A : List (Fin 3) → Ω
+      A [] = ⊤ᵖ
+      antitone_fun hle h = fold λ t ht j hj htj.
+      ap i_sup (fun_ext λ i. sym (i_sup-pos (Finset.mem-univ i)))
+      attach h = grind sup_indep-attach
+      attach-map-val, image, map, map-eq-image, map-subset-map, mem-image, mem-image_of_mem,
+      bi_union, bi_union-insert, mem-bi_union, singleton-bi_union
+      bot_left, bot_right, comm, eq-bot, fold, iff, mono, mono_left, mono_right, self, symm, top,
+      coe-insert, eq-empty_of_ssubset-singleton, induction, induction_on, insert-eq_of_mem,
+      cv : {a x y : α} → x ≡ y → Disjoint a x → Disjoint a y
+      cv {a} e d = subst (Disjoint a) e d
+      decidable {s} {f} =
+      Disjoint-sup_left_of_Disjoint-sup_right, sup_right_of_Disjoint-sup_right
+      Disjoint-sup_right, le-sup, sup, sup-empty, sup-eq-i_sup, sup-image, sup-insert, sup-map,
+      Disjoint.mono_right (Monotone.le-map-i_sup₂ (OrderIso.monotone f) λ j _. a j)
+      Disjoint.unfold («unfold» ht i) x.0 h1 (subst (λ z. El (x.0 ≤ᵖ z)) E h2)
+      e : (a : α) (ha : El (a ∈ᵖ s))
+      e a ha =
+      empty f = fold λ t ht a ha hat. absurd (not_mem-empty a ha)
+      erase, erase-eq_of_not_mem, erase-subset, mem-erase, not_mem-erase
+      fold h = enc h
+      iff_Disjoint-erase {s} =
+      insert-sdiff-eq-singleton, insert-subset_iff, mem-insert, mem-insert_iff, mem-singleton,
+      insert-sdiff_of_mem, sdiff-singleton-eq_self, sdiff-subset-sdiff_left
+      instance abbrev pub decidable :
+      le-sup_iff {t} {i} hs hts hi hf =
+      let E : (⨆ λ (j : ι). ⨆ λ (_ : El (j ≢ᵖ i)). t j).0
+      m : {p : α → Ω} (x y : Subtype p) → (x ≡ᵖ y) ≡ (x.0 ≡ᵖ y.0)
+      m x y = propext (λ e. in_eq (ap (λ a. a.0) (out_eq e)),
+      mem-insert, mem-singleton, not_mem-singleton, pair_comm, singleton-subset_iff
+      mem-map, mem-map', subset-image_iff
+      mem-product, product, product-eq-bi_union, product-eq-sprod
+      mem-singleton_iff, mem-singleton_iffᵖ
+      mod _ {κ μ} {ι : Type κ} ⦃cι : Coded ι⦄ {ι' : Type μ} ⦃cι' : Coded ι'⦄ ⦃lα : Lattice α⦄
+      mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ where
+      mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ where
+      mod _ {μ} {ι' : Type μ} ⦃cι' : Coded ι'⦄ ⦃lα : Lattice α⦄ ⦃oα : OrderBot α⦄ where
+      mono hf h = fold λ t ht j hj htj.
+      nc : {a b : Fin 3} → a ≡ b → El (Bool.rec {motive = λ _. Ω} ⊥ᵖ ⊤ᵖ (Nat.beq a.val b.val))
+      nc = no_confusion_of_nat λ x. x.val
+      pair {i} {j} hij =
+      pairwise_disjoint {f} hs = Set.Pairwise.fold λ x ha y hb hab.
+      pub antitone_fun :
+      pub attach {κ} :
+      pub empty : (f : ι → α) → SupIndep ∅ f
+      pub fold :
+      pub iff_Disjoint-erase : ⦃dι : DecidableEq ι⦄ {s : Finset ι} {f : ι → α}
+      pub le-sup_iff :
+      pub mono : {s : Finset ι} {f g : ι → α} (hf : SupIndep s f) (h : (i : ι) → i ∈ s → g i ≤ f i)
+      pub pair :
+      pub pairwise_disjoint :
+      pub singleton : (i : ι) (f : ι → α) → SupIndep ｛ i ｝ᶠ f
+      pub subset : {s t : Finset ι} {f : ι → α} (ht : SupIndep t f) (h : s ⊆ t) → SupIndep s f
+      pub univ-Bool : (f : Bool → α) → SupIndep univ f ↔ Disjoint (f false) (f true)
+      pub univ-Fin-two : (f : Fin 2 → α) → SupIndep univ f ↔ Disjoint (f (#' 0)) (f (#' 1))
+      pub «unfold» : {s : Finset ι} {f : ι → α} (h : SupIndep s f) (t : Finset ι)
+      refl in
+      rw attach-map-val at
+      S : Fin 3 → α
+      S i = ⨆ λ (j : Fin 3). ⨆ λ (_ : El (j ≢ᵖ i)). f j
+      s0 : S (#' 0) ≡ f (#' 1) ⊔ f (#' 2)
+      s0 = rw (i_sup-Fin-three, sn (#' 0), sp (#' 0) (#' 1) nc, sp (#' 0) (#' 2) nc,
+      s1 : S (#' 1) ≡ f (#' 2) ⊔ f (#' 0)
+      s1 = rw (i_sup-Fin-three, sn (#' 1), sp (#' 1) (#' 0) nc, sp (#' 1) (#' 2) nc,
+      s2 : S (#' 2) ≡ f (#' 0) ⊔ f (#' 1)
+      s2 = rw (i_sup-Fin-three, sn (#' 2), sp (#' 2) (#' 0) nc, sp (#' 2) (#' 1) nc,
+      Set.Unwrapᵖ SetLike.coe ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
+      singleton i f = fold λ t hs j hji hj.
+      sn : (i : Fin 3) → ⨆ (λ (_ : El (i ≢ᵖ i)). f i) ≡ ⊥ₒ
+      sn i =
+      sp : (i j : Fin 3) → (j ≡ i → El ⊥ᵖ) → ⨆ (λ (_ : El (j ≢ᵖ i)). f j) ≡ f j
+      sp i j n = let m : j ≢ i = λ e. dec {P = ⊥} (n e) in i_sup-pos (enc m)
+      subset ht h = fold λ u' hu i hi. «unfold» ht u' (le_trans {α = Finset ι} hu h) i (h ⬝ i ⬝ hi)
+      sup-singleton, sup-union, sup_mono, sup_mono_fun
+      unfolding Fin.foldr Fin.foldr-loop univ List.elem List.insert List.of_fn Multiset.cons
+      unfolding PairwiseDisjointᵖ ◌∈ᵖ◌
+      unfolding SupIndepᵖ
+      unfolding SupIndepᵖ
+      unfolding univ List.elem List.insert Multiset.cons Multiset.ndinsert Multiset.zero
+      unfolding ∀ᵖ ◌≤ᵖ◌
+      unfolding ∀ᵖ ◌≤ᵖ◌
+      unfolding ∀ᵖ ◌≤ᵖ◌
+      unfolding ◌<ᵖ◌
+      unfolding ◌≤ᵖ◌
+      univ-Bool f = Iff.trans (pair λ p. subst T p tt) Disjoint.comm
+      univ-Fin-two f = pair λ p. Nat.succ-ne_self 1 (Fin.zero-eq-one_iff.0 p)
+      where
+      {s : Finset ι} {f : ι → α}
+      {s : Finset ι} {f : ι → α} where
+      {t : ι → α} where
+      {t : ι → ↥ (Set.Iic a)} (ht : ISupIndep ((λ s. s.0) ∘ t))
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃frameα : Order.Frame α⦄ {f : ι → α}
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : DistribLattice α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : Lattice α⦄ ⦃oα : OrderBot α⦄
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {a : α}
+      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
+      {ι' : Type μ} ⦃cι' : Coded ι'⦄ {t : ι → α} {f : ι' → ι} where
+      «unfold»
+      «unfold» h = dec h
+      λ h. fold λ a ha. rw (e a ha) (ISupIndep.unfold h (a, ha)))
+      λ hs. fold λ i. Disjoint.i_sup_iff.1 λ j.
+      λ hs. fold λ x hi.
+      λ t i.
+      → Finset.SupIndep s f
+      → ISupIndep (⟦ f ⟧ ∘ a)
+      → ISupIndep f
+      → ISupIndep f ↔ Pairwise (Disjointᵖ on f)
+      → ISupIndep t
+      → PairwiseDisjoint s id
+      → PairwiseDisjoint ⟦ s ⟧ f
+      → SSupIndep s
+      → SSupIndep s ↔ ISupIndep λ (a : Subtype λ (x : α). x ∈ᵖ s). a.0
+      → SSupIndep s ↔ PairwiseDisjoint s id
+      → SupIndep (attach s) (λ a. f a.0) ↔ SupIndep s f
+      ∙ sym (Finset.sup-eq-i_sup Finset.univ f) in
+      ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ (f : α ≃o β) {a : ι → α} (ha : ISupIndep a)
+      ⦃oα : OrderBot α⦄ {s : Finset ι} {f : ι → α}
+    #', Bool, Coded, El, El-reads, Fin, List, Subtype, ap, ap₂, by_em, code_of, dec, enc, eqv,
+    -- ### On lattices with a bottom element, via `Finset.sup`
+    -- `Finset.erase s i` because `Finset.erase` would require decidable equality on `ι`.
+    -- `Set.Finite s` may be omitted if the lattice is compactly-generated.
+    -- A variant of `comp-coe_iff_SupIndep` for `Fintype`s.
+    -- another independent indexed family.
+    -- Composing an independent indexed family with an injective function on the index results in
+    -- If the elements of a set are independent, then any element is disjoint from the `i_sup` of
+    -- If the elements of a set are independent, then any element is disjoint from the `s_sup` of
+    -- If the elements of a set are independent, then any pair within that set is disjoint.
+    -- If the elements of a set are independent, then any pair within that set is disjoint.
+    -- See also `ISupIndep.Disjoint-bi_sup-bi_sup` where it is shown that the hypothesis
+    -- some subset of the rest.
+    -- some subset of the rest.
+    -- Supremum independence of finite sets. We avoid the "obvious" definition using
+    abbrev pub SupIndep : Type 0
+    bi_sup_mono, i_inf-le, i_sup-Subtype, i_sup-and, i_sup-comp-le, i_sup-const_mono, i_sup-eq-bot,
     Bool-decidable_eq, Decidable, DecidableEq, Fin-decidable_eq, id, ◌∘◌, ◌⊆◌
-use mathlib.Core.Prelude.Or
-from mathlib.Core.PropLemmas use decidable_of_iff, ne_of_mem_of_not-mem
-from mathlib.Data.Finset.Defs use
-    Finset, Finset-coded, Finset-decidable_dforall_finset, Finset-decidable_eq,
-    Finset-has_subset_sign, Finset-partial_order, Finset-set_like, Finset-set_like-coe,
-    Finset-set_like-sort
-from mathlib.Data.Finset.Empty use Finset-has_empty_collection, Finset-order_bot
-from mathlib.Data.Finset.Insert use Finset-has_insert, ｛◌，◌｝ᶠ, ｛◌｝ᶠ
-from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
-from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
-from mathlib.Data.Fintype.Basic use Fin-fintype
-from mathlib.Data.Fintype.Defs use Bool-fintype, Fintype
-use mathlib.Data.Fintype.Defs.Fintype
-from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
-from mathlib.Data.Set.CoeSort use Set-Elem-sort
-from mathlib.Data.Set.Defs use
-    Set, Set-has_empty_collection, Set-has_insert, Set-has_le, Set-has_membership, Set-has_sdiff,
-    Set-has_union, set_of, ◌''◌, ｛◌，◌｝ˢ, ｛◌｝ˢ
-from mathlib.Data.Set.Operations use InjOn
-use mathlib.Data.Set.Operations.InjOn
-from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint, PairwiseDisjointᵖ
-from mathlib.Data.Sigma.Basic use sigma-mk-Injective
-from mathlib.Instances.Parts.Order use basics, lattices
-from mathlib.Logic.Embedding.Basic use Embedding-fun_like-coe, ◌↪◌
-use mathlib.Logic.Embedding.Basic.Embedding
-use mathlib.Logic.Equiv.Defs.Equiv
-use mathlib.Logic.Function.Basic.Function
-use mathlib.Logic.Function.Basic.LeftInverse
-from mathlib.Logic.Function.Defs use ◌on◌
-from mathlib.Logic.Pairwise use Pairwise, Pairwiseᵖ
-use mathlib.Logic.Pairwise.Pairwise
-from mathlib.Order.Basic use Pi-preorder
-from mathlib.Order.BoundedOrder.Basic use
     BoundedOrder-to_order_bot, BoundedOrder-to_order_top, OrderBot, OrderBot-to_bot,
-    OrderTop-to_top, bot-le, le-bot_iff
-from mathlib.Order.Bounds.Basic use i_sup-bot, i_sup_of_empty', s_sup-empty, s_sup-singleton
-from mathlib.Order.Bounds.Defs use s_sup
-from mathlib.Order.CompleteBooleanAlgebra use
+    comp ht hf = fold λ i.
+    comp' ht hf = fold λ i. obtain (Surjective.unfold hf i) λ i' e.
+    comp-coe_iff_SupIndep =
     CompleteAtomicBooleanAlgebra-to_complete_boolean_algebra,
     CompleteBooleanAlgebra-to_complete_distrib_lattice, CompleteBooleanAlgebra-to_complete_lattice,
     CompleteDistribLattice-to_coframe, Order-Coframe-to_coheyting_algebra,
-    Order-Frame-to_complete_lattice
-use mathlib.Order.CompleteBooleanAlgebra.Order
-from mathlib.Order.CompleteLattice.Basic use
-    bi_sup_mono, i_inf-le, i_sup-Subtype, i_sup-and, i_sup-comp-le, i_sup-const_mono, i_sup-eq-bot,
-    i_sup-insert, i_sup-le, i_sup-pos, i_sup-split, i_sup-split-single, i_sup-union,
-    i_sup_congr_Prop, i_sup_mono, i_sup₂-le, i_sup₂_mono, le-i_sup₂, le-i_sup₂_of_le,
-    s_sup-eq-i_sup, s_sup-image
-use mathlib.Order.CompleteLattice.Basic.Monotone
-from mathlib.Order.CompleteLattice.Defs use
     CompleteLattice, CompleteLattice-to_bounded_order, CompleteLattice-to_complete_semilattice_inf,
     CompleteLattice-to_complete_semilattice_sup, CompleteLattice-to_lattice,
+    CompleteLattice-to_conditionally_complete_lattice
     CompleteSemilatticeInf-to_partial_order, CompleteSemilatticeSup-to_order_sup_set,
     CompleteSemilatticeSup-to_sup_set, s_sup-le-s_sup
-from mathlib.Order.CompleteLatticeIntervals use Set-Iic-complete_lattice
-from mathlib.Order.ConditionallyCompleteLattice.Basic use
-    CompleteLattice-to_conditionally_complete_lattice
-from mathlib.Order.ConditionallyCompleteLattice.Defs use
     ConditionallyCompleteLattice-to_conditionally_complete_partial_order,
-    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
-    ConditionallyCompletePartialOrderSup-to_partial_order
-from mathlib.Order.ConditionallyCompletePartialOrder.Defs use
     ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_inf,
+    ConditionallyCompletePartialOrder-to_conditionally_complete_partial_order_sup,
     ConditionallyCompletePartialOrderInf-to_inf_set, ConditionallyCompletePartialOrderSup-to_sup_set
-from mathlib.Order.Defs.Lattice use
+    ConditionallyCompletePartialOrderSup-to_partial_order
+    def = (dec, enc)
+    def' = Iff.trans def (λ h i. rw s_sup-image (h i), λ h i. rw s_sup-image at (h i))
+    def'' = def'
+    Disjoint-bi_sup ht {x} hx =
+    Disjoint-bi_sup-bi_sup' {f} {s} {t} hf hst hs =
+    Disjoint-s_sup hs {x} {y} hx hy hxy =
     DistribLattice, Lattice, SemilatticeInf-to_min, SemilatticeInf-to_partial_order, le-inf,
-    sup_assoc, sup_comm, sup_of_le_left, sup_of_le_right
-from mathlib.Order.Defs.PartialOrder use le_of_eq, le_rfl, le_trans
-from mathlib.Order.Disjoint use Disjoint, Disjointᵖ
-use mathlib.Order.Disjoint.Codisjoint
-from mathlib.Order.Heyting.Basic use CoheytingAlgebra-to_generalized_coheyting_algebra, sdiff_self
-from mathlib.Order.Hom.Basic use OrderIso-fun_like-coe, ◌≃o◌
-use mathlib.Order.Hom.Basic.OrderIso
-from mathlib.Order.ModularLattice use IsModularLattice, le_iff_eq_of_Codisjoint_of_Disjoint
-from mathlib.Order.Notation use ⊤, ⊥ₒ
-use mathlib.Order.RelIso.Basic.RelIso
-from mathlib.Order.SetNotation use i_sup, ⨆∈, ⨅◌, ⨆◌
-from mathlib.Prelude.Base use
-    #', Bool, Coded, El, El-reads, Fin, List, Subtype, ap, ap₂, by_em, code_of, dec, enc, eqv,
+    empty = fold λ x hx. absurd (Set.not_mem-empty x hx)
     false, fun_ext, fun_ext⁻, iff_by, in_all, in_all₅, in_and, in_eq, in_ex, in_not, in_true,
+    Finset, Finset-coded, Finset-decidable_dforall_finset, Finset-decidable_eq,
+    Finset-has_subset_sign, Finset-partial_order, Finset-set_like, Finset-set_like-coe,
+    Finset-set_like-sort
+    Finset.sup_indep-attach, Finset.SupIndep.empty, Finset.SupIndep.univ-Fin-two, SSupIndep.empty,
+    fold h = enc h
+    fold h = in_all h
+    h1 ∙ rw (e, Finset.sup-insert, Finset.sup-insert, Finset.sup-singleton, sup_assoc) refl
+    i_sup-insert, i_sup-le, i_sup-pos, i_sup-split, i_sup-split-single, i_sup-union,
+    i_sup_congr_Prop, i_sup_mono, i_sup₂-le, i_sup₂_mono, le-i_sup₂, le-i_sup₂_of_le,
+    iff_SupIndep-univ {f} =
+    independent h = grind ISupIndep.comp-coe_iff_SupIndep
+    inj_on {t} ht = InjOn.fold λ i _ j hj h. out_eq (
+    injective ht h_ne_bot =
+    InjOn-i_inf t ht = InjOn.fold λ b₁ hb₁ b₂ hb₂ e. out_eq (
     insert, no_confusion_of_nat, obtain, or_elim, or_inl, or_inr, out_all, out_eq, out_not, propext,
+    ISupIndep-of_univ h = grind ISupIndep.iff_SupIndep-univ
+    ISupIndep.map-OrderIso_iff, ISupIndep.ne-bot, i_sup-Fin-three)
+    le_iff_eq_of_i_sup-eq-top {f} {g} h₁ h₂ =
+    let e : Finset.univ {α = Fin 3}
+    let h1 : ⨆ f ≡ Finset.sup Finset.univ f =
+    map-OrderIso_iff f {a} =
+    mem_of_bi_sup-eq-top {s} h₁ h₂ {i} hi = suppose_not λ c. hi (Disjoint.top.0 (
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : Lattice α⦄
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : OrderBot α⦄ where
+    mono hs hst =
+    mono hs hst = fold λ a ha.
+    Multiset.ndinsert Multiset.of_list Multiset.zero
+    ne-bot {t} =
+    Order-Frame-to_complete_lattice
+    OrderTop-to_top, bot-le, le-bot_iff
+    pair {a} {b} hab =
+    pair {t} {i} {j} hij huniv = (λ h. pairwise_disjoint h ⬝ i ⬝ j ⬝ enc hij,
+    pairwise_disjoint hs = in_all₅ λ x hx y hy h.
+    pairwise_disjoint ht = Pairwise.fold λ x y h.
+    pub comp : (ht : ISupIndep t) (hf : Injective f) → ISupIndep (t ∘ f)
+    pub comp' : (ht : ISupIndep (t ∘ f)) (hf : Surjective f) → ISupIndep t
+    pub comp-coe_iff_SupIndep : ISupIndep (f ∘ λ (a : ↥ s). a.0) ↔ Finset.SupIndep s f
+    pub def :
+    pub def' : {t : ι → α} → ISupIndep t ↔ ((i : ι) → Disjoint (t i) (s_sup (t '' set_of (◌≢ᵖ i))))
+    pub def'' : {t : ι → α}
+    pub Disjoint-bi_sup :
+    pub Disjoint-bi_sup-bi_sup' :
+    pub Disjoint-s_sup :
+    pub empty : SSupIndep {α = α} ∅
+    pub fold : (h : (i : ι) → Disjoint (t i) (⨆ λ (j : ι). ⨆ λ (_ : j ≭ i). t j)) → ISupIndep t
+    pub fold : {s : Set α} (h : (a : α) → a ∈ s → Disjoint a (s_sup (s ∖ ｛ a ｝ˢ))) → SSupIndep s
+    pub from mathlib.Core.Data.List.Basic.List.Mem use «unfold»
+    pub from mathlib.Data.Finset.Lattice.Basic.Finset use lattice
+    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use coe-to_finset, mem-to_finset, to_finset
+    pub from mathlib.Data.Set.Insert.Set.Disjoint use insert_left, insert_right
+    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold, «unfold»
+    pub from mathlib.Order.CompleteLatticeIntervals.Set.Iic use coe-i_sup
+    pub iff_SupIndep-univ :
+    pub independent {ℓ κ} :
+    pub inj_on : {t : ι → α} (ht : ISupIndep t) → InjOn t (set_of λ i. t i ≢ᵖ ⊥ₒ)
+    pub injective : {t : ι → α} (ht : ISupIndep t) (h_ne_bot : (i : ι) → t i ≢ ⊥ₒ) → Injective t
+    pub InjOn-i_inf {μ} :
+    pub ISupIndep-of_univ {ℓ κ} :
+    pub le_iff_eq_of_i_sup-eq-top :
+    pub map-OrderIso_iff {μ} :
+    pub mem_of_bi_sup-eq-top :
+    pub mono : {s : Set α} (hs : SSupIndep s) {t : Set α} (hst : t ⊆ s) → SSupIndep t
+    pub mono : {s t : ι → α} (hs : ISupIndep s) (hst : t ≤ s) → ISupIndep t
+    pub ne-bot : {t : ι → α} → ISupIndep (λ (i : Subtype λ (i : ι). t i ≢ᵖ ⊥ₒ). t i.0) ↔ ISupIndep t
+    pub pair : {a b : α} (hab : a ≢ b) → SSupIndep ｛ a ， b ｝ˢ ↔ Disjoint a b
+    pub pair : {t : ι → α} {i j : ι} (hij : i ≢ j) (huniv : (k : ι) → k ≡ i ∨₁ k ≡ j)
+    pub pairwise_disjoint : {s : Set α} (hs : SSupIndep s) → PairwiseDisjoint s id
+    pub pairwise_disjoint : {t : ι → α} (ht : ISupIndep t) → Pairwise (Disjointᵖ on t)
+    pub singleton : (a : α) → SSupIndep ｛ a ｝ˢ
+    pub SSupIndep-range : {t : ι → α} (ht : ISupIndep t) → SSupIndep (Set.range t)
+    pub subsingleton : ⦃ssι : Subsingleton ι⦄ (t : ι → α) → ISupIndep t
+    pub sup_indep : ISupIndep (f ∘ λ (a : ↥ s). a.0) → Finset.SupIndep s f
+    pub sup_indep' : {f : ι → α} (s : Finset ι) (h : ISupIndep f) → Finset.SupIndep s f
+    pub sup_indep_univ : ⦃ftι : Fintype ι⦄ {f : ι → α} → ISupIndep f → Finset.SupIndep Finset.univ f
+    pub «unfold» : (h : ISupIndep t) (i : ι) → Disjoint (t i) (⨆ λ (j : ι). ⨆ λ (_ : j ≭ i). t j)
+    pub «unfold» : {s : Set α} (h : SSupIndep s) (a : α) → a ∈ s → Disjoint a (s_sup (s ∖ ｛ a ｝ˢ))
     refl, subst, suppose_not, sym, true, Π_reads, Ω, ↔_symm, ∀ᵖ, ∃ᵖ, ∅, ⊤ᵖ, ⊥ᵖ, ↥◌, ◌<ᵖ◌, ◌→ᵖ◌, ◌↔◌,
+    s_sup-eq-i_sup, s_sup-image
+    Set, Set-has_empty_collection, Set-has_insert, Set-has_le, Set-has_membership, Set-has_sdiff,
+    Set-has_union, set_of, ◌''◌, ｛◌，◌｝ˢ, ｛◌｝ˢ
+    singleton a =
+    SSupIndep-range {t} ht = (SSupIndep.iff (Set.range t)).1 (
+    subsingleton t = fold λ i.
+    sup_assoc, sup_comm, sup_of_le_left, sup_of_le_right
+    sup_indep h = grind comp-coe_iff_SupIndep
+    sup_indep' s h = search (sup_indep, comp, Subtype.coe-Injective)
+    sup_indep_univ h = grind iff_SupIndep-univ
+    SupIndep = El SupIndepᵖ
+    SupIndepᵖ =
+    unfoldable pub SupIndepᵖ : Ω
+    unfolding DFunLike.coe OrderIso.symm RelIso.symm
+    unfolding ISupIndepᵖ
+    unfolding ISupIndepᵖ
+    unfolding ISupIndepᵖ
+    unfolding PairwiseDisjointᵖ Set.Pairwiseᵖ
+    unfolding Pairwiseᵖ
+    unfolding Set ◌∈ᵖ◌
+    unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
+    unfolding Set.Unwrapᵖ Set.image ∀ᵖ ◌∈ᵖ◌
+    unfolding Set.Unwrapᵖ Set.range i_sup ∃ᵖ ◌∈ᵖ◌
+    unfolding Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
+    unfolding Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
+    unfolding Set.Unwrapᵖ ◌∈ᵖ◌
+    unfolding SSupIndepᵖ
+    unfolding SSupIndepᵖ
+    unfolding ◌∈ᵖ◌
+    unfolding ◌≤ᵖ◌
+    unfolding ◌≤ᵖ◌
+    where
+    where
+    «unfold» h = dec h
+    «unfold» h = out_all h
+    → ⨆ f ≡ f (#' 0) ⊔ f (#' 1) ⊔ f (#' 2)
     ◌∈ᵖ◌, ◌∈◌, ◌∉ᵖ◌, ◌∉◌, ◌∖◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≢ᵖ◌, ◌≤ᵖ◌, ◌≤◌, ◌≭◌, ◌⊓◌, ◌⊔◌, ◌⬝₀,
     ◌⬝₁, ◌⬝◌, ⟦◌⟧
-from std.List use [], ◌∷◌
-use std.Logic.Iff
-
-mod Root where
-  pub mod Finset where
-    pub from mathlib.Data.Finset.Lattice.Basic.Finset use lattice
-
-mod Bool where
+  --
+  --
+  -- ### On complete lattices via `s_sup`
+  -- An independent indexed family of elements in a complete lattice is one in which every element
+  -- An independent set of elements in a complete lattice is one in which every element is disjoint
+  -- another independent indexed family.
+  -- Composing an independent indexed family with an order isomorphism on the elements results in
+  -- Example: an indexed family of non-zero elements in a
+  -- Example: an indexed family of submodules of a module is independent in this sense if and only
+  -- from the supremum of the rest.
+  -- if the natural map from the direct sum of the submodules to the module is injective.
+  -- independent in this sense.
+  -- is disjoint from the `i_sup` of the rest.
+  -- vector space is linearly independent iff the indexed family of subspaces they generate is
+  abbrev pub ISupIndep : Type 0
+  abbrev pub SSupIndep : Type 0
+  Fin-three {α} {f} = Iff.trans def (λ h. (cv s0 (h (#' 0)), (cv s1 (h (#' 1)), cv s2 (h (#' 2)))),
+  from SupIndep use decidable as SupIndep-decidable
+  iff {α} s = (λ h. ISupIndep.fold λ (a, ha). rw (← e a ha) («unfold» h a ha),
+  iff_PairwiseDisjoint = (pairwise_disjoint,
+  iff_PairwiseDisjoint = (pairwise_disjoint,
+  ISupIndep = El ISupIndepᵖ
+  ISupIndepᵖ = code_of ((i : ι) → Disjoint (t i) (⨆ λ (j : ι). ⨆ λ (_ : j ≭ i). t j))
+  map-OrderIso f {a} ha = fold λ i.
+  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃lα : Lattice α⦄ ⦃oα : OrderBot α⦄
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ where
+  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ where
+  of_coe-Iic-comp {ι} {t} ht = fold λ i. Disjoint.fold λ x h1 h2.
+  pub Fin-three {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {f : Fin 3 → α}
+  pub from mathlib.Algebra.Arithmetic.FinLemmas use zero-eq-one_iff
+  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne_self
   pub from mathlib.Base.Data.Bool use rec
-
-mod Classical where
+  pub from mathlib.Base.Lemmas.Ne use symm
+  pub from mathlib.Base.Nat.Nat use beq
+  pub from mathlib.Basic.Finite.Defs.Set use Finite
   pub from mathlib.Basic.Logic.Basic.Classical use dec_eq
   pub from mathlib.Core.Classical.Classical use by_contradiction, prop_decidable
-
-mod Disjoint where
-  pub from mathlib.Order.CompleteBooleanAlgebra.Disjoint use i_sup_iff, s_sup_iff
-  pub from mathlib.Order.CompleteLattice.Lemmas.Disjoint use s_sup_right
-  pub from mathlib.Order.Disjoint.Disjoint use
-      bot_left, bot_right, comm, eq-bot, fold, iff, mono, mono_left, mono_right, self, symm, top,
-      «unfold»
-  pub from mathlib.Order.Hom.Basic.Disjoint use map-OrderIso
-  pub from mathlib.Order.ModularLattice.Disjoint use
-      Disjoint-sup_left_of_Disjoint-sup_right, sup_right_of_Disjoint-sup_right
-
-mod Fin where
-  pub from mathlib.Algebra.Arithmetic.FinLemmas use zero-eq-one_iff
-  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
-
-pub mod Finset where
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Core.Data.Function.Surjective use «unfold»
   pub from mathlib.Data.Finset.Attach.Finset use attach
   pub from mathlib.Data.Finset.Basic.Finset use erase-insert-eq-erase
   pub from mathlib.Data.Finset.Defs.Finset use decidable_dforall_finset, ext, subset_iff
   pub from mathlib.Data.Finset.Disjoint.Finset use Disjoint-insert_left, Disjoint-left
   pub from mathlib.Data.Finset.Empty.Finset use not_mem-empty
   pub from mathlib.Data.Finset.Erase.Finset use
-      erase, erase-eq_of_not_mem, erase-subset, mem-erase, not_mem-erase
   pub from mathlib.Data.Finset.Image.Finset use
-      attach-map-val, image, map, map-eq-image, map-subset-map, mem-image, mem-image_of_mem,
-      mem-map, mem-map', subset-image_iff
   pub from mathlib.Data.Finset.Insert.Finset use
-      coe-insert, eq-empty_of_ssubset-singleton, induction, induction_on, insert-eq_of_mem,
-      mem-insert, mem-singleton, not_mem-singleton, pair_comm, singleton-subset_iff
   pub from mathlib.Data.Finset.Lattice.Basic.Finset use mem-union
   pub from mathlib.Data.Finset.Lattice.Fold.Finset use
-      Disjoint-sup_right, le-sup, sup, sup-empty, sup-eq-i_sup, sup-image, sup-insert, sup-map,
-      sup-singleton, sup-union, sup_mono, sup_mono_fun
   pub from mathlib.Data.Finset.Lattice.Lemmas.Finset use insert-eq
   pub from mathlib.Data.Finset.Lattice.Prod.Finset use sup-product_left, sup-product_right
   pub from mathlib.Data.Finset.Lattice.Union.Finset use sup-bi_union, sup-eq-bi_union
   pub from mathlib.Data.Finset.Prod.Finset use
-      mem-product, product, product-eq-bi_union, product-eq-sprod
   pub from mathlib.Data.Finset.Sigma.Finset use mem-sigma, sigma, sigma-eq-bi_union
   pub from mathlib.Data.Finset.Union.Finset use
-      bi_union, bi_union-insert, mem-bi_union, singleton-bi_union
   pub from mathlib.Data.Fintype.Defs.Finset use mem-univ
-  pub from mathlib.Order.CompleteLattice.Finset.Finset use i_sup-insert
-  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
-
-mod List where
-  unfoldable pub from mathlib.Core.Data.List.Basic.List use elem, insert
-  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
-  unfoldable pub from mathlib.Core.Prelude.List use ctor_idx
-
-  pub mod Mem where
-    pub from mathlib.Core.Data.List.Basic.List.Mem use «unfold»
-
-mod Multiset where
-  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ, of_list
-  unfoldable pub from mathlib.Data.Multiset.FinsetOps.Multiset use ndinsert
-  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
-
-mod Nat where
-  pub from mathlib.Algebra.Arithmetic.Nat use succ-ne_self
-  pub from mathlib.Base.Nat.Nat use beq
-
-mod Ne where
-  pub from mathlib.Base.Lemmas.Ne use symm
-
-mod Set where
-  pub from mathlib.Basic.Finite.Defs.Set use Finite
   pub from mathlib.Data.Set.Basic.Set use mem-union, not_mem-empty
   pub from mathlib.Data.Set.Image.Set use coe-comp-range_factorization
   pub from mathlib.Data.Set.Insert.Set use
-      insert-sdiff-eq-singleton, insert-subset_iff, mem-insert, mem-insert_iff, mem-singleton,
-      mem-singleton_iff, mem-singleton_iffᵖ
   pub from mathlib.Data.Set.Operations.Set use mem-sdiff, mem-sdiffᵖ, range_factorization-Surjective
+  pub from mathlib.Data.Subtype.Subtype use coe-Injective, val-Injective
   pub from mathlib.Order.BooleanAlgebra.Set.Set use
-      insert-sdiff_of_mem, sdiff-singleton-eq_self, sdiff-subset-sdiff_left
+  pub from mathlib.Order.CompleteBooleanAlgebra.Disjoint use i_sup_iff, s_sup_iff
+  pub from mathlib.Order.CompleteLattice.Basic.Surjective use i_sup-comp
+  pub from mathlib.Order.CompleteLattice.Finset.Finset use i_sup-insert
+  pub from mathlib.Order.CompleteLattice.Lemmas.Disjoint use s_sup_right
+  pub from mathlib.Order.Disjoint.Disjoint use
+  pub from mathlib.Order.Hom.Basic.Disjoint use map-OrderIso
   pub from mathlib.Order.Interval.Set.Defs.Set use Iic
+  pub from mathlib.Order.ModularLattice.Disjoint use
+  pub from mathlib.Prelude.Base use insert
+  pub iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ (s : Set α)
+  pub iff_PairwiseDisjoint {ℓ κ} :
+  pub iff_PairwiseDisjoint {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃frameα : Order.Frame α⦄ {s : Set α}
+  pub map-OrderIso {ℓ κ μ} :
+  pub mod Disjoint where
+  pub mod Finite where
+  pub mod Finset where
+  pub mod Iic where
+  pub mod Mem where
+  pub mod Pairwise where
+  pub mod SupIndep where
+  pub mod SupIndep where
+  pub mod SupIndep where
+  pub mod SupIndep where
+  pub of_coe-Iic-comp {ℓ κ} :
+  pub s_sup_indep {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃frameα : Order.Frame α⦄ {s : Set α}
+  pub sup_indep {ℓ κ} :
+  pub sup_indep-attach {ℓ κ} :
+  s_sup_indep h = grind SSupIndep.iff_PairwiseDisjoint
+  SSupIndep = El SSupIndepᵖ
+  SSupIndepᵖ = code_of ((a : α) → a ∈ s → Disjoint a (s_sup (s ∖ ｛ a ｝ˢ)))
+  sup_indep h = grind Finset.SupIndep.iff_PairwiseDisjoint
+  sup_indep-attach {s} {f} = Iff.symm (
+  unfoldable pub from mathlib.Core.Data.Fin.Fold.Fin use foldr, foldr-loop
+  unfoldable pub from mathlib.Core.Data.List.Basic.List use elem, insert
+  unfoldable pub from mathlib.Core.Data.List.OfFn.List use of_fn
+  unfoldable pub from mathlib.Core.Prelude.List use ctor_idx
+  unfoldable pub from mathlib.Data.Fintype.Defs.Finset use univ
+  unfoldable pub from mathlib.Data.Multiset.Defs.Multiset use Memᵖ, of_list
+  unfoldable pub from mathlib.Data.Multiset.FinsetOps.Multiset use ndinsert
+  unfoldable pub from mathlib.Data.Multiset.ZeroCons.Multiset use cons, zero
   unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ, diff, image, singleton
   unfoldable pub from mathlib.Data.Set.Operations.Set use range
   unfoldable pub from mathlib.Logic.Pairwise.Set use Pairwiseᵖ
-
-  pub mod Disjoint where
-    pub from mathlib.Data.Set.Insert.Set.Disjoint use insert_left, insert_right
-
-  pub mod Finite where
-    pub from mathlib.Data.Set.Finite.Basic.Set.Finite use coe-to_finset, mem-to_finset, to_finset
-
-  pub mod Iic where
-    pub from mathlib.Order.CompleteLatticeIntervals.Set.Iic use coe-i_sup
-
-  pub mod Pairwise where
-    pub from mathlib.Logic.Pairwise.Set.Pairwise use fold, «unfold»
-
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  pub from mathlib.Data.Subtype.Subtype use coe-Injective, val-Injective
-
-mod Surjective where
-  pub from mathlib.Core.Data.Function.Surjective use «unfold»
-  pub from mathlib.Order.CompleteLattice.Basic.Surjective use i_sup-comp
-
-mod Root where
-  pub from mathlib.Prelude.Base use insert
-
-pub mod Finset where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃lα : Lattice α⦄ ⦃oα : OrderBot α⦄
-      (s : Finset ι) (f : ι → α) where
-    -- ### On lattices with a bottom element, via `Finset.sup`
-
-    unfoldable pub SupIndepᵖ : Ω
-    SupIndepᵖ =
-        code_of ((t : Finset ι) → t ⊆ s → (i : ι) → i ∈ s → El (i ∉ᵖ t) → Disjoint (f i) (sup t f))
-
-    -- Supremum independence of finite sets. We avoid the "obvious" definition using
-    -- `Finset.erase s i` because `Finset.erase` would require decidable equality on `ι`.
-    abbrev pub SupIndep : Type 0
-    SupIndep = El SupIndepᵖ
-
-  pub mod SupIndep where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : Lattice α⦄
-        ⦃oα : OrderBot α⦄ where
-      pub fold :
-          {s : Finset ι} {f : ι → α}
-          (h : (t : Finset ι) → t ⊆ s → (i : ι) → i ∈ s → i ∉ t → Disjoint (f i) (Finset.sup t f))
-          → SupIndep s f
-      unfolding SupIndepᵖ
-      fold h = enc h
-
-      pub «unfold» : {s : Finset ι} {f : ι → α} (h : SupIndep s f) (t : Finset ι)
-          → t ⊆ s
-          → (i : ι) → i ∈ s
-          → i ∉ t
-          → Disjoint (f i) (Finset.sup t f)
-      unfolding SupIndepᵖ
-      «unfold» h = dec h
-
-      -- The RHS looks like the definition of `ISupIndep`.
-      pub iff_Disjoint-erase : ⦃dι : DecidableEq ι⦄ {s : Finset ι} {f : ι → α}
-          → SupIndep s f ↔ ((i : ι) → i ∈ s → Disjoint (f i) (Finset.sup (erase s i) f))
-      unfolding ∀ᵖ ◌≤ᵖ◌
-      iff_Disjoint-erase {s} =
-          (λ hs i hi. «unfold» hs (erase s i) (erase-subset i s) i hi (not_mem-erase i s),
-            λ hs. fold λ t ht i hi hit.
-              let sub : (j : ι) → j ∈ t → j ∈ erase s i =
-                λ j hj. mem-erase.1 (ne_of_mem_of_not-mem hj hit, ht ⬝ j ⬝ hj) in
-              Disjoint.mono_right (sup_mono {α = α} (enc sub)) (hs i hi))
-
-      -- If both the index type and the lattice have decidable equality,
-      -- then the `SupIndep` predicate is decidable.
-      instance abbrev pub decidable :
-          ⦃dι : DecidableEq ι⦄ ⦃dα : DecidableEq α⦄ {s : Finset ι} {f : ι → α}
-          → Decidable (SupIndepᵖ s f)
-      decidable {s} {f} =
-          decidable_of_iff (∀ᵖ λ (i : ι). i ∈ᵖ s →ᵖ Disjointᵖ (f i) (Finset.sup (erase s i) f))
-            (↔_symm (iff_by (eqv (iff_Disjoint-erase {s = s} {f = f}))))
-            ⦃da = decidable_dforall_finset
-              ⦃dp = λ a _.
-                decidable_of_iff (f a ⊓ Finset.sup (erase s a) f ≡ᵖ ⊥ₒ)
-                  (↔_symm (iff_by (eqv (Disjoint.iff {a = f a} {b = Finset.sup (erase s a) f}))))⦄⦄
-
-      pub subset : {s t : Finset ι} {f : ι → α} (ht : SupIndep t f) (h : s ⊆ t) → SupIndep s f
-      unfolding ◌≤ᵖ◌
-      subset ht h = fold λ u' hu i hi. «unfold» ht u' (le_trans {α = Finset ι} hu h) i (h ⬝ i ⬝ hi)
-
-      pub mono : {s : Finset ι} {f g : ι → α} (hf : SupIndep s f) (h : (i : ι) → i ∈ s → g i ≤ f i)
-          → SupIndep s g
-      unfolding ∀ᵖ ◌≤ᵖ◌
-      mono hf h = fold λ t ht j hj htj.
-          Disjoint.mono (h j hj) (sup_mono_fun {α = α} λ b a. h b (ht ⬝ b ⬝ a))
-            («unfold» hf t ht j hj htj)
-
-      pub empty : (f : ι → α) → SupIndep ∅ f
-      empty f = fold λ t ht a ha hat. absurd (not_mem-empty a ha)
-
-      pub singleton : (i : ι) (f : ι → α) → SupIndep ｛ i ｝ᶠ f
-      unfolding ◌<ᵖ◌
-      singleton i f = fold λ t hs j hji hj.
-          rw (eq-empty_of_ssubset-singleton (in_and hs (in_not λ h. hj (subset_iff.0 h j hji))),
-              sup-empty)
-            Disjoint.bot_right
-
-      pub pairwise_disjoint :
-          {s : Finset ι} {f : ι → α} (hs : SupIndep s f) → PairwiseDisjoint ⟦ s ⟧ f
-      unfolding PairwiseDisjointᵖ ◌∈ᵖ◌
-      pairwise_disjoint {f} hs = Set.Pairwise.fold λ x ha y hb hab.
-          subst (Disjoint (f x)) sup-singleton
-            («unfold» hs ｛ y ｝ᶠ (singleton-subset_iff.1 hb) x ha (not_mem-singleton.1 hab))
-
-      pub le-sup_iff :
-          {s t : Finset ι} {f : ι → α} {i : ι} (hs : SupIndep s f) (hts : t ⊆ s) (hi : i ∈ s)
-          (hf : (i : ι) → f i ≢ ⊥ₒ)
-          → f i ≤ Finset.sup t f ↔ i ∈ t
-      le-sup_iff {t} {i} hs hts hi hf =
-          (λ h. suppose_not λ hit.
-              absurd (hf i (Disjoint.self.0 (Disjoint.mono_right h («unfold» hs t hts i hi hit)))),
-            le-sup)
-
-      pub antitone_fun :
-          {s : Finset ι} {f g : ι → α} (hle : (x : ι) → x ∈ s → f x ≤ g x) (h : SupIndep s g)
-          → SupIndep s f
-      unfolding ∀ᵖ ◌≤ᵖ◌
-      antitone_fun hle h = fold λ t ht j hj htj.
-          Disjoint.mono (hle j hj) (sup_mono_fun {α = α} λ b a. hle b (ht ⬝ b ⬝ a))
-            («unfold» h t ht j hj htj)
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ where
-      mod _ {μ} {ι' : Type μ} ⦃cι' : Coded ι'⦄ ⦃lα : Lattice α⦄ ⦃oα : OrderBot α⦄ where
-        pub image :
-            ⦃dι : DecidableEq ι⦄ {f : ι → α} {s : Finset ι'} {g : ι' → ι} (hs : SupIndep s (f ∘ g))
-            → SupIndep (Finset.image g s) f
-        image {f} {g} hs = fold λ t ht i hi hit. obtain (subset-image_iff.0 ht) λ t' (hts, e).
-            obtain (mem-image.0 hi) λ j (hj, ej).
-              subst (λ y. Disjoint (f y) (Finset.sup t f)) ej
-                (subst (λ x. Disjoint (f (g j)) (Finset.sup x f)) e
-                  (rw (sup-image t' g f) (
-                    «unfold» hs t' hts j hj λ hj'.
-                      hit
-                        (subst (λ y. y ∈ t) ej (subst (λ x. g j ∈ x) e (mem-image_of_mem g hj'))))))
-
-        pub map : {f : ι → α} {s : Finset ι'} {g : ι' ↪ ι}
-            → SupIndep (Finset.map g s) f ↔ SupIndep s (f ∘ ⟦ g ⟧)
-        map {f} {s} {g} =
-            (λ hs. fold λ t ht i hi hit. rw (← sup-map t g f) (
-                «unfold» hs (Finset.map g t) (map-subset-map.1 ht) (⟦ g ⟧ i) ((mem-map' g).1 hi)
-                  λ m. hit ((mem-map' g).0 m)),
-              λ hs. rw (map-eq-image ⦃dβ = d⦄ g s) (image ⦃dι = d⦄ hs))
-          where
-            d : DecidableEq ι
-            d a b = Classical.prop_decidable (a ≡ᵖ b)
-
-      pub pair :
-          ⦃lα : Lattice α⦄ ⦃oα : OrderBot α⦄ ⦃dι : DecidableEq ι⦄ {f : ι → α} {i j : ι}
-          (hij : i ≢ j)
-          → SupIndep ｛ i ， j ｝ᶠ f ↔ Disjoint (f i) (f j)
-      pair {i} {j} hij =
-          (λ h.
-              let H = iff_Disjoint-erase.0 h i (mem-insert.1 (or_inl refl)) in
-              rw (erase-insert-eq-erase, erase-eq_of_not_mem λ m. hij (mem-singleton.0 m),
-                  sup-singleton)
-                at H,
-            λ d. iff_Disjoint-erase.1 λ k hk.
-              or_elim (mem-insert.0 hk)
-                (λ e.
-                  rw (e, erase-insert-eq-erase, erase-eq_of_not_mem λ m. hij (mem-singleton.0 m),
-                      sup-singleton)
-                    d)
-                λ m.
-                  rw (mem-singleton.0 m, pair_comm i j, erase-insert-eq-erase,
-                      erase-eq_of_not_mem λ m. hij (sym (mem-singleton.0 m)), sup-singleton)
-                    (Disjoint.symm d))
-
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : Lattice α⦄ ⦃oα : OrderBot α⦄ where
-      pub univ-Bool : (f : Bool → α) → SupIndep univ f ↔ Disjoint (f false) (f true)
-      unfolding univ List.elem List.insert Multiset.cons Multiset.ndinsert Multiset.zero
-      univ-Bool f = Iff.trans (pair λ p. subst T p tt) Disjoint.comm
-        where
-          T : Bool → Type 0
-          T true = Unit
-          T false = ⊥
-
-      pub univ-Fin-two : (f : Fin 2 → α) → SupIndep univ f ↔ Disjoint (f (#' 0)) (f (#' 1))
-      unfolding Fin.foldr Fin.foldr-loop univ List.elem List.insert List.of_fn Multiset.cons
-          Multiset.ndinsert Multiset.zero
-      univ-Fin-two f = pair λ p. Nat.succ-ne_self 1 (Fin.zero-eq-one_iff.0 p)
-
-  from SupIndep use decidable as SupIndep-decidable
-
-  pub sup_indep-attach {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : Lattice α⦄ ⦃oα : OrderBot α⦄
-      {s : Finset ι} {f : ι → α}
-      → SupIndep (attach s) (λ a. f a.0) ↔ SupIndep s f
-  unfolding DFunLike.coe Embedding.subtype
-  sup_indep-attach {s} {f} = Iff.symm (
-      rw attach-map-val at
-        (SupIndep.map {f = f} {s = attach s} {g = Embedding.subtype λ x. x ∈ᵖ s}))
-
-  pub mod SupIndep where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      pub attach {κ} :
-          {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : Lattice α⦄ ⦃oα : OrderBot α⦄ {s : Finset ι} {f : ι → α}
-          → SupIndep s f
-          → SupIndep (Finset.attach s) λ a. f a.0
-      attach h = grind sup_indep-attach
-
-      mod _ {κ μ} {ι : Type κ} ⦃cι : Coded ι⦄ {ι' : Type μ} ⦃cι' : Coded ι'⦄ ⦃lα : Lattice α⦄
-          ⦃mlα : IsModularLattice α⦄ ⦃oα : OrderBot α⦄ ⦃dι : DecidableEq ι⦄ {s : Finset ι'}
-          {g : ι' → Finset ι} {f : ι → α} (hs : SupIndep s λ i. Finset.sup (g i) f)
-          (hg : (i' : ι') → i' ∈ s → SupIndep (g i') f) where
-        -- Bind operation for `SupIndep`.
-        pub bi_union : SupIndep (Finset.bi_union s g) f
-        bi_union = iff_Disjoint-erase.1 λ b hb. obtain (mem-bi_union.0 hb) λ i' hx.
-            let (hi', hb') = hx in
-            let eq_u : erase (g i') b ∪ ｛ b ｝ᶠ ≡ g i' = ext λ y.
-              (λ hy.
-                  or_elim (mem-union.0 hy) (λ h. (mem-erase.0 h).1) λ h. rw (mem-singleton.0 h) hb',
-                λ hy.
-                  by_em (y ≡ b)
-                    (λ q. (mem-union {s = erase (g i') b}).1 (or_inr (mem-singleton.1 q)))
-                    λ n. mem-union.1 (or_inl (mem-erase.1 (n, hy)))) in
-            let e : Finset.sup (erase (g i') b) f ⊔ f b ≡ Finset.sup (g i') f =
-              ap₂ ◌⊔◌ refl (sym sup-singleton) ∙ sym sup-union ∙ ap (λ z. Finset.sup z f) eq_u in
-            let sub : erase (Finset.bi_union s g) b
-                ⊆ Finset.bi_union (erase ⦃dα = Classical.dec_eq ι'⦄ s i') g ∪ erase (g i') b =
-              subset_iff.1 λ x hx.
-                let (hxb, hxs) = mem-erase.0 hx in
-                obtain (mem-bi_union.0 hxs) λ a ha.
-                  let (has, hxa) = ha in
-                  by_em (a ≡ i')
-                    (λ q.
-                      (mem-union {s = Finset.bi_union (erase ⦃dα = Classical.dec_eq ι'⦄ s i') g}).1
-                        (or_inr (mem-erase.1 (hxb, subst (λ z. x ∈ g z) q hxa))))
-                    λ n. mem-union.1 (or_inl (mem-bi_union.1
-                        (∣ (a, ((mem-erase ⦃dα = Classical.dec_eq ι'⦄).1 (n, has), hxa)) ∣₁))) in
-            Disjoint.mono_right
-              (rw
-                (sup-union {s₁ = Finset.bi_union (erase ⦃dα = Classical.dec_eq ι'⦄ s i') g}
-                    {s₂ = erase (g i') b},
-                  sup-bi_union (erase ⦃dα = Classical.dec_eq ι'⦄ s i') g)
-                at (sup_mono {f = f} sub))
-              (Disjoint.symm (
-                Disjoint.Disjoint-sup_left_of_Disjoint-sup_right
-                  (Disjoint.symm (iff_Disjoint-erase.0 (hg i' hi') b hb'))
-                  (rw e
-                    (Disjoint.symm ((iff_Disjoint-erase ⦃dι = Classical.dec_eq ι'⦄).0 hs i' hi')))))
-
-        -- Bind operation for `SupIndep`.
-        pub sup : let instance j = Root.Finset.lattice {α = ι} in SupIndep (Finset.sup s g) f
-        sup = rw (sup-eq-bi_union s g) bi_union
-
-      mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ where
-        -- Bind operation for `SupIndep`.
-        pub sigma {μ} :
-            ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄ ⦃oα : OrderBot α⦄ {β : ι → Type μ}
-            ⦃cβ : (a : ι) → Coded (β a)⦄ {s : Finset ι} {g : (i : ι) → Finset (β i)}
-            {f : Sigma β → α} (hs : SupIndep s λ i. Finset.sup (g i) λ b. f (Sigma.mk i b))
-            (hg : (i : ι) → i ∈ s → SupIndep (g i) λ b. f (Sigma.mk i b))
-            → SupIndep (Finset.sigma s g) f
-        unfolding DFunLike.coe Embedding.sigma_mk
-        sigma {s} {g} {f} hs hg =
-            rw (sigma-eq-bi_union ⦃dια = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ s g) (
-              bi_union ⦃dι = _⦄ (rw (fun_ext λ i. sup-map (g i) (Embedding.sigma_mk i) f) hs)
-                λ i hi. map.1 (hg i hi))
-
-        pub product {μ} :
-            {ι' : Type μ} ⦃cι' : Coded ι'⦄ ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄
-            ⦃oα : OrderBot α⦄ {s : Finset ι} {t : Finset ι'} {f : ι × ι' → α}
-            (hs : SupIndep s λ i. Finset.sup t λ i'. f (i, i'))
-            (ht : SupIndep t λ i'. Finset.sup s λ i. f (i, i'))
-            → SupIndep (s ×ˢᶠ t) f
-        product {s} {t} {f} hs ht =
-            rw (product-eq-bi_union ⦃dαβ = λ a b. Classical.prop_decidable (a ≡ᵖ b)⦄ s t) (
-              bi_union ⦃dι = _⦄ (rw (fun_ext λ i. sup-image ⦃dβ = _⦄ t (λ b. (i, b)) f) hs)
-                λ i hi. image ⦃dι = _⦄ (mono ht λ j hj. le-sup hi))
-
-        pub Disjoint-sup-sup :
-            ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄ ⦃oα : OrderBot α⦄ {s : Finset ι} {f : ι → α}
-            {u v : Finset ι} (hs : SupIndep s f) (hu : u ⊆ s) (hv : v ⊆ s) (huv : Disjoint u v)
-            → Disjoint (Finset.sup u f) (Finset.sup v f)
-        Disjoint-sup-sup {s} {f} {u} {v} hs hu hv huv =
-            dec {P = u ⊆ s → Disjoint u v → Disjoint (Finset.sup u f) (Finset.sup v f)}
-              (induction ⦃dα = dι⦄ (enc e0) (λ a w ha ih. enc (st ⦃d = dι⦄ a w ha (dec ih))) u) hu
-              huv
-          where
-            dι : DecidableEq ι
-            dι a b = Classical.prop_decidable (a ≡ᵖ b)
-
-            e0 : ∅ ⊆ s → Disjoint ∅ v → Disjoint (Finset.sup ∅ f) (Finset.sup v f)
-            e0 _ _ = rw sup-empty Disjoint.bot_left
-
-            st : ⦃d : DecidableEq ι⦄ (a : ι) (w : Finset ι)
-                → a ∉ w
-                → (w ⊆ s → Disjoint w v → Disjoint (Finset.sup w f) (Finset.sup v f))
-                → Root.insert a w ⊆ s
-                → Disjoint (Root.insert a w) v
-                → Disjoint (Finset.sup (Root.insert a w) f) (Finset.sup v f)
-            st a w ha ih haw hd =
-                let sub = subset_iff.0 haw in
-                let wsub : w ⊆ s = subset_iff.1 λ x hx. sub x (mem-insert.1 (or_inr hx)) in
-                let as' : a ∈ s = sub a (mem-insert.1 (or_inl refl)) in
-                let dd = Disjoint-insert_left.0 hd in
-                let usub : w ∪ v ⊆ s =
-                  subset_iff.1
-                    λ x hx. or_elim (mem-union.0 hx) (subset_iff.0 wsub x) (subset_iff.0 hv x) in
-                let nuv : a ∉ w ∪ v = λ h. or_elim (mem-union.0 h) ha dd.0 in
-                let hsup = rw sup-union at («unfold» hs (w ∪ v) usub a as' nuv) in
-                rw sup-insert (Disjoint.Disjoint-sup_left_of_Disjoint-sup_right (ih wsub dd.1) hsup)
-
-      mod _ {κ} {ι : Type κ} ⦃cι : Coded ι⦄ where
-        pub sigma_iff' {μ} :
-            ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄ ⦃oα : OrderBot α⦄ {β : ι → Type μ}
-            ⦃cβ : (a : ι) → Coded (β a)⦄ {s : Finset ι} {g : (i : ι) → Finset (β i)}
-            {f : Sigma β → α}
-            → SupIndep (Finset.sigma s g) f
-              ↔ SupIndep s (λ i. Finset.sup (g i) λ b. f (Sigma.mk i b))
-                × ((i : ι) → i ∈ s → SupIndep (g i) λ b. f (Sigma.mk i b))
-        unfolding DFunLike.coe Embedding.sigma_mk
-        sigma_iff' {β} {s} {g} {f} =
-            (λ h. (fold (p1 ⦃d = classical_eq⦄ h), λ i hi. fold (p2 ⦃d = classical_eq⦄ h i hi)),
-              λ h. sigma h.0 h.1)
-          where
-            p2 : ⦃d : DecidableEq (Sigma β)⦄
-                → SupIndep (Finset.sigma s g) f
-                → (i : ι) → i ∈ s
-                → (t : Finset (β i)) → t ⊆ g i
-                → (j : β i) → j ∈ g i
-                → j ∉ t
-                → Disjoint (f (Sigma.mk i j)) (Finset.sup t λ b. f (Sigma.mk i b))
-            p2 h i hi t ht j hj hjt = rw (sup-image t (Sigma.mk i) f) at (
-                «unfold» h (Finset.image (Sigma.mk i) t)
-                  (subset_iff.1 λ x hx.
-                    obtain (mem-image.0 hx)
-                      λ b hb. rw (← hb.1) (mem-sigma.1 (hi, subset_iff.0 ht b hb.0)))
-                  (Sigma.mk i j) (mem-sigma.1 (hi, hj))
-                  λ m.
-                    obtain (mem-image.0 m)
-                      λ b hb. hjt (rw (Injective.unfold sigma-mk-Injective b j hb.1) at hb.0))
-
-            p1 : ⦃d : DecidableEq (Sigma β)⦄
-                → SupIndep (Finset.sigma s g) f
-                → (t : Finset ι) → t ⊆ s
-                → (i : ι) → i ∈ s
-                → i ∉ t
-                → Disjoint
-                    (Finset.sup (g i) λ b. f (Sigma.mk i b))
-                    (Finset.sup t λ j. Finset.sup (g j) λ b. f (Sigma.mk j b))
-            p1 h t ht i hi hit =
-                simp (sup-map, sup-bi_union) at
-                  (Disjoint-sup-sup {u = Finset.map (Embedding.sigma_mk i) (g i)}
-                    {v = Finset.bi_union t λ j. Finset.map (Embedding.sigma_mk j) (g j)} h
-                    (subset_iff.1
-                      λ x hx. obtain (mem-map.0 hx) λ b hb. rw (← hb.1) (mem-sigma.1 (hi, hb.0)))
-                    (subset_iff.1 λ x hx. obtain (mem-bi_union.0 hx) λ j hj.
-                      obtain (mem-map.0 hj.1)
-                        λ b hb. rw (← hb.1) (mem-sigma.1 (subset_iff.0 ht j hj.0, hb.0)))
-                    (Disjoint-left.1 λ x hx hx'. obtain (mem-map.0 hx) λ b hb.
-                      obtain (mem-bi_union.0 hx') λ j hj. obtain (mem-map.0 hj.1) λ c hc. hit (
-                        subst (λ (k : ι). k ∈ t) (ap (λ (z : Sigma β). z.fst) (hc.1 ∙ sym hb.1))
-                          hj.0)))
-
-        pub product_iff {μ} :
-            {ι' : Type μ} ⦃cι' : Coded ι'⦄ ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄
-            ⦃oα : OrderBot α⦄ {s : Finset ι} {t : Finset ι'} {f : ι × ι' → α}
-            → SupIndep (Finset.product s t) f
-              ↔ SupIndep s (λ i. Finset.sup t λ i'. f (i, i'))
-                × SupIndep t λ i'. Finset.sup s λ i. f (i, i')
-        product_iff {ι'} =
-            (λ h.
-                let d : DecidableEq (ι × ι') = λ a b. Classical.prop_decidable (a ≡ᵖ b) in
-                let h' = rw product-eq-sprod at h in
-                (fold λ u' hu i hi hni.
-                    rw (sup-image, sup-product_left) at
-                      (Disjoint-sup-sup h'
-                        (subset_iff.1 λ x m.
-                          obtain ((mem-image ⦃dβ = d⦄).0 m)
-                            λ a p. rw (sym p.1) (mem-product.1 (hi, p.0)))
-                        (subset_iff.1 λ x m.
-                          let q = mem-product.0 m in mem-product.1 (subset_iff.0 hu x.0 q.0, q.1))
-                        (Disjoint-left.1 λ x m m'.
-                          obtain ((mem-image ⦃dβ = d⦄).0 m)
-                            λ a p. hni (mem-product.0 (rw (sym p.1) at m')).0)),
-                  fold λ u' hu i hi hni.
-                    rw (sup-image, sup-product_right) at
-                      (Disjoint-sup-sup h'
-                        (subset_iff.1 λ x m.
-                          obtain ((mem-image ⦃dβ = d⦄).0 m)
-                            λ a p. rw (sym p.1) (mem-product.1 (p.0, hi)))
-                        (subset_iff.1 λ x m.
-                          let q = mem-product.0 m in mem-product.1 (q.0, subset_iff.0 hu x.1 q.1))
-                        (Disjoint-left.1 λ x m m'.
-                          obtain ((mem-image ⦃dβ = d⦄).0 m)
-                            λ a p. hni (mem-product.0 (rw (sym p.1) at m')).1))),
-              λ h. rw product-eq-sprod (product h.0 h.1))
-
-        pub union :
-            ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄ ⦃oα : OrderBot α⦄ ⦃dι : DecidableEq ι⦄
-            {s t : Finset ι} {f : ι → α} (hs : SupIndep s f) (ht : SupIndep t f)
-            (h : Disjoint (Finset.sup s f) (Finset.sup t f))
-            → SupIndep (s ∪ t) f
-        union {s} {t} hs ht h =
-            let e : s ∪ t ≡ Finset.bi_union (Root.insert s ｛ t ｝ᶠ) (λ x. x) =
-              sym (rw (bi_union-insert, singleton-bi_union) refl) in
-            rw e (
-              bi_union
-                (by_em (s ≡ t) (λ a. rw (insert-eq_of_mem (mem-singleton.1 a)) (singleton t _))
-                  λ n. (pair n).1 h)
-                λ u' m. or_elim (mem-insert.0 m) (λ a. rw a hs) λ b. rw (mem-singleton.0 b) ht)
-
-        pub insert :
-            ⦃lα : Lattice α⦄ ⦃mlα : IsModularLattice α⦄ ⦃oα : OrderBot α⦄ ⦃dι : DecidableEq ι⦄
-            {i : ι} {s : Finset ι} {f : ι → α} (hs : SupIndep s f)
-            (h : Disjoint (f i) (Finset.sup s f))
-            → SupIndep (Root.insert i s) f
-        insert {i} {s} {f} hs h =
-            let h' : Disjoint (Finset.sup ｛ i ｝ᶠ f) (Finset.sup s f) = rw sup-singleton h in
-            rw (insert-eq i s) (union (singleton i f) hs h')
-
-        pub iff_PairwiseDisjoint :
-            ⦃lα : DistribLattice α⦄ ⦃oα : OrderBot α⦄ {s : Finset ι} {f : ι → α}
-            → SupIndep s f ↔ PairwiseDisjoint ⟦ s ⟧ f
-        unfolding PairwiseDisjointᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-        iff_PairwiseDisjoint = (pairwise_disjoint,
-            λ hs. fold λ x ht x' hi hit. Disjoint-sup_right.1 λ x'' hj.
-              Set.Pairwise.unfold hs x' hi x'' (ht ⬝ x'' ⬝ hj)
-                (Ne.symm (ne_of_mem_of_not-mem {s = x} hj hit)))
-
-pub from Finset.SupIndep use decidable as Finset-SupIndep-decidable
-
-pub mod PairwiseDisjoint where
-  pub sup_indep {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : DistribLattice α⦄
-      ⦃oα : OrderBot α⦄ {s : Finset ι} {f : ι → α}
-      → PairwiseDisjoint ⟦ s ⟧ f
-      → Finset.SupIndep s f
-  sup_indep h = grind Finset.SupIndep.iff_PairwiseDisjoint
-
-mod _ {ℓ} {α : Type ℓ} ⦃lα : CompleteLattice α⦄ (s : Set α) where
-  -- ### On complete lattices via `s_sup`
-
-  unfoldable pub SSupIndepᵖ : Ω
-  SSupIndepᵖ = code_of ((a : α) → a ∈ s → Disjoint a (s_sup (s ∖ ｛ a ｝ˢ)))
-
-  -- An independent set of elements in a complete lattice is one in which every element is disjoint
-  -- from the supremum of the rest.
-  abbrev pub SSupIndep : Type 0
-  SSupIndep = El SSupIndepᵖ
-
-pub mod SSupIndep where
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ where
-    pub fold : {s : Set α} (h : (a : α) → a ∈ s → Disjoint a (s_sup (s ∖ ｛ a ｝ˢ))) → SSupIndep s
-    unfolding SSupIndepᵖ
-    fold h = enc h
-
-    pub empty : SSupIndep {α = α} ∅
-    empty = fold λ x hx. absurd (Set.not_mem-empty x hx)
-
-    pub «unfold» : {s : Set α} (h : SSupIndep s) (a : α) → a ∈ s → Disjoint a (s_sup (s ∖ ｛ a ｝ˢ))
-    unfolding SSupIndepᵖ
-    «unfold» h = dec h
-
-    pub mono : {s : Set α} (hs : SSupIndep s) {t : Set α} (hst : t ⊆ s) → SSupIndep t
-    unfolding Set.Subsetᵖ ∀ᵖ ◌≤ᵖ◌
-    mono hs hst = fold λ a ha.
-        Disjoint.mono_right (s_sup-le-s_sup (Set.sdiff-subset-sdiff_left hst))
-          («unfold» hs a (hst ⬝ a ⬝ ha))
-
-    -- If the elements of a set are independent, then any pair within that set is disjoint.
-    pub pairwise_disjoint : {s : Set α} (hs : SSupIndep s) → PairwiseDisjoint s id
-    unfolding PairwiseDisjointᵖ Set.Pairwiseᵖ
-    pairwise_disjoint hs = in_all₅ λ x hx y hy h.
-        Disjoint.s_sup_right («unfold» hs x hx)
-          ((Set.mem-sdiff y).1 (hy, λ m. out_not h (in_eq (sym (Set.mem-singleton_iff.0 m)))))
-
-    pub singleton : (a : α) → SSupIndep ｛ a ｝ˢ
-    singleton a =
-        fold λ i hi.
-          rw (Set.mem-singleton_iff.0 hi, sdiff_self, s_sup-empty {α = α}) Disjoint.bot_right
-
-    pub pair : {a b : α} (hab : a ≢ b) → SSupIndep ｛ a ， b ｝ˢ ↔ Disjoint a b
-    pair {a} {b} hab =
-        let nab : a ∉ ｛ b ｝ˢ = λ m. hab (Set.mem-singleton_iff.0 m) in
-        (λ h.
-            rw (Set.insert-sdiff_of_mem _ (Set.mem-singleton a), Set.sdiff-singleton-eq_self nab,
-                s_sup-singleton {a = b})
-              at («unfold» h a (Set.mem-insert a _)),
-          λ h. fold λ c hc.
-            or_elim (Set.mem-insert_iff.0 hc)
-              (λ e.
-                rw (e, Set.insert-sdiff_of_mem _ (Set.mem-singleton a),
-                    Set.sdiff-singleton-eq_self nab, s_sup-singleton {a = b})
-                  h)
-              λ m.
-                rw (Set.mem-singleton_iff.0 m, Set.insert-sdiff-eq-singleton nab,
-                    s_sup-singleton {a = a})
-                  (Disjoint.symm h))
-
-    -- If the elements of a set are independent, then any element is disjoint from the `s_sup` of
-    -- some subset of the rest.
-    pub Disjoint-s_sup :
-        {s : Set α} (hs : SSupIndep s) {x : α} {y : Set α} (hx : x ∈ s) (hy : y ⊆ s) (hxy : x ∉ y)
-        → Disjoint x (s_sup y)
-    Disjoint-s_sup hs {x} {y} hx hy hxy =
-        rw (Set.insert-sdiff_of_mem y (Set.mem-singleton x), Set.sdiff-singleton-eq_self hxy) at
-          («unfold» (mono hs (Set.insert-subset_iff.1 (hx, hy))) x (Set.mem-insert x y))
-
-mod _ {ℓ κ} {ι : Type ℓ} {α : Type κ} ⦃lα : CompleteLattice α⦄ (t : ι → α) where
   unfoldable pub ISupIndepᵖ : Ω
-  ISupIndepᵖ = code_of ((i : ι) → Disjoint (t i) (⨆ λ (j : ι). ⨆ λ (_ : j ≭ i). t j))
-
-  -- An independent indexed family of elements in a complete lattice is one in which every element
-  -- is disjoint from the `i_sup` of the rest.
-  --
-  -- Example: an indexed family of non-zero elements in a
-  -- vector space is linearly independent iff the indexed family of subspaces they generate is
-  -- independent in this sense.
-  --
-  -- Example: an indexed family of submodules of a module is independent in this sense if and only
-  -- if the natural map from the direct sum of the submodules to the module is injective.
-  abbrev pub ISupIndep : Type 0
-  ISupIndep = El ISupIndepᵖ
-
-pub mod ISupIndep where
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄
-      {t : ι → α} where
-    pub fold : (h : (i : ι) → Disjoint (t i) (⨆ λ (j : ι). ⨆ λ (_ : j ≭ i). t j)) → ISupIndep t
-    unfolding ISupIndepᵖ
-    fold h = in_all h
-
-    pub «unfold» : (h : ISupIndep t) (i : ι) → Disjoint (t i) (⨆ λ (j : ι). ⨆ λ (_ : j ≭ i). t j)
-    unfolding ISupIndepᵖ
-    «unfold» h = out_all h
-
-pub mod SSupIndep where
-  pub iff {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ (s : Set α)
-      → SSupIndep s ↔ ISupIndep λ (a : Subtype λ (x : α). x ∈ᵖ s). a.0
-  iff {α} s = (λ h. ISupIndep.fold λ (a, ha). rw (← e a ha) («unfold» h a ha),
-      λ h. fold λ a ha. rw (e a ha) (ISupIndep.unfold h (a, ha)))
-    where
-      m : {p : α → Ω} (x y : Subtype p) → (x ≡ᵖ y) ≡ (x.0 ≡ᵖ y.0)
-      m x y = propext (λ e. in_eq (ap (λ a. a.0) (out_eq e)),
-          λ e. in_eq (Injective.unfold Subtype.val-Injective x y (out_eq e)))
-
-      e : (a : α) (ha : El (a ∈ᵖ s))
-          → s_sup (s ∖ ｛ a ｝ˢ) ≡ ⨆ λ (j : Subtype λ x. x ∈ᵖ s). ⨆ λ (_ : El (j ≢ᵖ (a, ha))). j.0
-      e a ha =
-          rw (s_sup-eq-i_sup, i_sup-Subtype)
-            (simp (Set.mem-sdiffᵖ, Set.mem-singleton_iffᵖ, i_sup-and, m) refl)
-
-pub mod ISupIndep where
-  mod _ {ℓ κ μ} {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {ι : Type κ} ⦃cι : Coded ι⦄
-      {ι' : Type μ} ⦃cι' : Coded ι'⦄ {t : ι → α} {f : ι' → ι} where
-    -- Composing an independent indexed family with an injective function on the index results in
-    -- another independent indexed family.
-    pub comp : (ht : ISupIndep t) (hf : Injective f) → ISupIndep (t ∘ f)
-    comp ht hf = fold λ i.
-        Disjoint.mono_right
-          (le_trans
-            (i_sup_mono λ j. i_sup-const_mono λ h. enc (Injective.ne hf (dec {P = j ≢ i} h)))
-            (i_sup-comp-le (λ j. ⨆ λ _. t j) f))
-          («unfold» ht (f i))
-
-    pub comp' : (ht : ISupIndep (t ∘ f)) (hf : Surjective f) → ISupIndep t
-    comp' ht hf = fold λ i. obtain (Surjective.unfold hf i) λ i' e.
-        subst (λ k. Disjoint (t k) (⨆ λ j. ⨆ λ (_ : El (j ≢ᵖ k)). t j)) e
-          (rw (← Surjective.i_sup-comp hf λ j. ⨆ λ _. t j) (
-            Disjoint.mono_right
-              (bi_sup_mono λ j' hij. enc {P = j' ≢ i'} λ q. dec {P = f j' ≢ f i'} hij (ap f q))
-              («unfold» ht i')))
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄ where
-    pub def :
-        {t : ι → α} → ISupIndep t ↔ ((i : ι) → Disjoint (t i) (⨆ λ (j : ι). ⨆ λ (_ : j ≭ i). t j))
-    unfolding ISupIndepᵖ
-    def = (dec, enc)
-
-    pub def' : {t : ι → α} → ISupIndep t ↔ ((i : ι) → Disjoint (t i) (s_sup (t '' set_of (◌≢ᵖ i))))
-    unfolding Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
-    def' = Iff.trans def (λ h i. rw s_sup-image (h i), λ h i. rw s_sup-image at (h i))
-
-    pub def'' : {t : ι → α}
-        → ISupIndep t
-          ↔ ((i : ι) → Disjoint (t i) (s_sup (set_of λ a. ∃ᵖ λ (j : ι). j ≢ᵖ i ∧ᵖ t j ≡ᵖ a)))
-    unfolding Set.Unwrapᵖ Set.image ∀ᵖ ◌∈ᵖ◌
-    def'' = def'
-
-    pub subsingleton : ⦃ssι : Subsingleton ι⦄ (t : ι → α) → ISupIndep t
-    subsingleton t = fold λ i.
-        rw
-          (ap ⨆◌ (
-              fun_ext λ j.
-                i_sup_of_empty'
-                  ⦃empι = record {
-                    false' = λ h. absurd (out_not h (in_eq (Subsingleton.elim j i)));
-                  }⦄
-                  (λ _. t j)
-                ∙ s_sup-empty),
-            i_sup-bot {α = α})
-          Disjoint.bot_right
-
-    -- If the elements of a set are independent, then any pair within that set is disjoint.
-    pub pairwise_disjoint : {t : ι → α} (ht : ISupIndep t) → Pairwise (Disjointᵖ on t)
-    unfolding Set.Unwrapᵖ Set.range i_sup ∃ᵖ ◌∈ᵖ◌
-    pairwise_disjoint ht = Pairwise.fold λ x y h.
-        Disjoint.s_sup_right («unfold» ht x) (in_ex y (in_eq (i_sup-pos (enc (Ne.symm h)))))
-
-    pub mono : {s t : ι → α} (hs : ISupIndep s) (hst : t ≤ s) → ISupIndep t
-    unfolding ◌≤ᵖ◌
-    mono hs hst =
-        fold λ i. Disjoint.mono (hst ⬝ i) (i_sup₂_mono {α = α} λ j _. hst ⬝ j) («unfold» hs i)
-
-    pub SSupIndep-range : {t : ι → α} (ht : ISupIndep t) → SSupIndep (Set.range t)
-    SSupIndep-range {t} ht = (SSupIndep.iff (Set.range t)).1 (
-        comp' (subst ISupIndep (sym (Set.coe-comp-range_factorization t)) ht)
-          Set.range_factorization-Surjective)
-
-    pub ne-bot : {t : ι → α} → ISupIndep (λ (i : Subtype λ (i : ι). t i ≢ᵖ ⊥ₒ). t i.0) ↔ ISupIndep t
-    ne-bot {t} =
-        (λ h. fold λ i.
-            or_elim (eq-or-ne (t i) ⊥ₒ) (λ hi. rw hi Disjoint.bot_left)
-              λ hi.
-                let a : ⨆ (λ (j : ι). ⨆ λ (_ : El (j ≢ᵖ i)). t j)
-                    ≡ ⨆ λ (j : Subtype λ (k : ι). t k ≢ᵖ ⊥ₒ).
-                      ⨆ λ (_ : El (j ≢ᵖ (i, enc hi))). t j.0 =
-                  rw (i_sup-split (λ j. ⨆ λ (_ : El (j ≢ᵖ i)). t j) λ j. t j ≡ᵖ ⊥ₒ, i_sup-Subtype)
-                    (simp
-                      (λ (j : ι).
-                          i_sup-eq-bot.1
-                            λ e. (i_sup-eq-bot {s = λ (_ : El (j ≢ᵖ i)). t j}).1 λ _. out_eq e,
-                        (i_sup-eq-bot {α = α}).1 λ _. refl, sup_of_le_right (bot-le {α = α}), m)
-                      refl) in
-                rw a («unfold» h (i, enc hi)),
-          λ h. comp h Subtype.val-Injective)
-      where
-        m : {p : ι → Ω} (x y : Subtype p) → (x ≡ᵖ y) ≡ (x.0 ≡ᵖ y.0)
-        m x y = propext (λ e. in_eq (ap (λ a. a.0) (out_eq e)),
-            λ e. in_eq (Injective.unfold Subtype.val-Injective x y (out_eq e)))
-
-    pub inj_on : {t : ι → α} (ht : ISupIndep t) → InjOn t (set_of λ i. t i ≢ᵖ ⊥ₒ)
-    unfolding Set.Unwrapᵖ ◌∈ᵖ◌
-    inj_on {t} ht = InjOn.fold λ i _ j hj h. out_eq (
-        Classical.by_contradiction λ contra.
-          let hj' : t j ≢ ⊥ₒ = dec hj in
-          let le : t j ≤ ⨆ (λ k. ⨆ λ _. t k) =
-            le-i_sup₂ j (in_not λ e. contra (in_eq (sym (out_eq e)))) in
-          hj' (Disjoint.self.0 (rw h at (Disjoint.mono_right le («unfold» ht i)))))
-
-    pub InjOn-i_inf {μ} :
-        {β : ι → Type μ} ⦃cβ : (a : ι) → Coded (β a)⦄ (t : (i : ι) → β i → α)
-        (ht : (i : ι) → ISupIndep (t i))
-        → InjOn
-            (λ (b : (i : ι) → β i). ⨅ λ (i : ι). t i (b i))
-            (set_of λ b. ⨅ (λ (i : ι). t i (b i)) ≢ᵖ ⊥ₒ)
-    unfolding Set.Unwrapᵖ ∀ᵖ ◌∈ᵖ◌
-    InjOn-i_inf t ht = InjOn.fold λ b₁ hb₁ b₂ hb₂ e. out_eq (
-        Classical.by_contradiction λ hne. obtain (Function.ne_iff.0 λ p. hne (in_eq p)) λ i hi.
-          let h1 : ⨅ (λ k. t k (b₁ k)) ≢ ⊥ₒ = dec hb₁ in
-          let le : ⨅ (λ k. t k (b₁ k)) ≤ t i (b₁ i) ⊓ t i (b₂ i) =
-            le-inf (i_inf-le (λ k. t k (b₁ k)) i) (rw e (i_inf-le (λ k. t k (b₂ k)) i)) in
-          let eb : t i (b₁ i) ⊓ t i (b₂ i) ≡ ⊥ₒ = Disjoint.eq-bot (
-            Disjoint.mono_right (le-i_sup₂_of_le (b₂ i) (enc (Ne.symm hi)) le_rfl)
-              («unfold» (ht i) (b₁ i))) in
-          h1 (le-bot_iff.0 (rw eb at le)))
-
-    pub injective : {t : ι → α} (ht : ISupIndep t) (h_ne_bot : (i : ι) → t i ≢ ⊥ₒ) → Injective t
-    unfolding Set ◌∈ᵖ◌
-    injective ht h_ne_bot =
-        Injective.fold λ a b. InjOn.unfold (inj_on ht) a (enc (h_ne_bot a)) b (enc (h_ne_bot b))
-
-    pub pair : {t : ι → α} {i j : ι} (hij : i ≢ j) (huniv : (k : ι) → k ≡ i ∨₁ k ≡ j)
-        → ISupIndep t ↔ Disjoint (t i) (t j)
-    unfolding Pairwiseᵖ
-    pair {t} {i} {j} hij huniv = (λ h. pairwise_disjoint h ⬝ i ⬝ j ⬝ enc hij,
-        λ h. fold λ k.
-          or_elim (huniv k)
-            (λ e. rw e (
-              Disjoint.mono_right
-                (i_sup-le λ l.
-                  i_sup-le
-                    λ hl. let n : l ≢ i = dec hl in le_of_eq (ap t (Or.resolve_left (huniv l) n)))
-                h))
-            λ e. rw e (
-              Disjoint.mono_right
-                (i_sup-le λ l.
-                  i_sup-le
-                    λ hl. let n : l ≢ j = dec hl in le_of_eq (ap t (Or.resolve_right (huniv l) n)))
-                (Disjoint.symm h)))
-
-pub i_sup-Fin-three {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {f : Fin 3 → α}
-    → ⨆ f ≡ f (#' 0) ⊔ f (#' 1) ⊔ f (#' 2)
-unfolding Fin.foldr Fin.foldr-loop Finset.univ List.elem List.insert List.of_fn Multiset.cons
-    Multiset.ndinsert Multiset.of_list Multiset.zero
-i_sup-Fin-three {f} =
-    let e : Finset.univ {α = Fin 3}
-        ≡ insert {α = Fin 3} (#' 0) (insert {α = Fin 3} (#' 1) ｛ #' 2 ｝ᶠ) =
-      refl in
-    let h1 : ⨆ f ≡ Finset.sup Finset.univ f =
-      ap i_sup (fun_ext λ i. sym (i_sup-pos (Finset.mem-univ i)))
-      ∙ sym (Finset.sup-eq-i_sup Finset.univ f) in
-    h1 ∙ rw (e, Finset.sup-insert, Finset.sup-insert, Finset.sup-singleton, sup_assoc) refl
-
-pub mod ISupIndep where
-  pub Fin-three {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {f : Fin 3 → α}
-      → ISupIndep f
-        ↔ Disjoint (f (#' 0)) (f (#' 1) ⊔ f (#' 2))
-          × (Disjoint (f (#' 1)) (f (#' 2) ⊔ f (#' 0)) × Disjoint (f (#' 2)) (f (#' 0) ⊔ f (#' 1)))
+  unfoldable pub SSupIndepᵖ : Ω
+  unfolding DFunLike.coe Embedding.subtype
   unfolding Fin.foldr Fin.foldr-loop List.ctor_idx List.of_fn Multiset.Memᵖ Multiset.of_list Set
-      Set.Unwrapᵖ SetLike.coe ◌<ᵖ◌ ◌∈ᵖ◌ ◌≤ᵖ◌
-  Fin-three {α} {f} = Iff.trans def (λ h. (cv s0 (h (#' 0)), (cv s1 (h (#' 1)), cv s2 (h (#' 2)))),
-      λ t i.
-        (List.Mem.unfold i _ (Fintype.complete i) (λ l. A l →ᵖ Disjointᵖ (f i) (S i))
-          (λ a. in_all λ h. h ⬝₀) λ b a k. in_all λ h. k ⬝ (h ⬝₁))
-        ⬝ in_and (cv (sym s0) t.0)
-            (in_and (cv (sym s1) t.1.0) (in_and (cv (sym s2) t.1.1) in_true)))
-    where
-      S : Fin 3 → α
-      S i = ⨆ λ (j : Fin 3). ⨆ λ (_ : El (j ≢ᵖ i)). f j
-
-      A : List (Fin 3) → Ω
-      A [] = ⊤ᵖ
-      A (a ∷ l) = Disjointᵖ (f a) (S a) ∧ᵖ A l
-
-      cv : {a x y : α} → x ≡ y → Disjoint a x → Disjoint a y
-      cv {a} e d = subst (Disjoint a) e d
-
-      nc : {a b : Fin 3} → a ≡ b → El (Bool.rec {motive = λ _. Ω} ⊥ᵖ ⊤ᵖ (Nat.beq a.val b.val))
-      nc = no_confusion_of_nat λ x. x.val
-
-      sp : (i j : Fin 3) → (j ≡ i → El ⊥ᵖ) → ⨆ (λ (_ : El (j ≢ᵖ i)). f j) ≡ f j
-      sp i j n = let m : j ≢ i = λ e. dec {P = ⊥} (n e) in i_sup-pos (enc m)
-
-      sn : (i : Fin 3) → ⨆ (λ (_ : El (i ≢ᵖ i)). f i) ≡ ⊥ₒ
-      sn i =
-          i_sup_congr_Prop {f₂ = λ _. f i}
-            (λ h. absurd (dec {P = i ≢ i} h refl), λ x. absurd (dec {P = ⊥} x))
-            (λ x. absurd (dec {P = ⊥} x))
-          ∙ i_sup_of_empty' (λ _. f i)
-          ∙ s_sup-empty
-
-      s0 : S (#' 0) ≡ f (#' 1) ⊔ f (#' 2)
-      s0 = rw (i_sup-Fin-three, sn (#' 0), sp (#' 0) (#' 1) nc, sp (#' 0) (#' 2) nc,
-          sup_of_le_right (bot-le {a = f (#' 1)}))
-
-      s1 : S (#' 1) ≡ f (#' 2) ⊔ f (#' 0)
-      s1 = rw (i_sup-Fin-three, sn (#' 1), sp (#' 1) (#' 0) nc, sp (#' 1) (#' 2) nc,
-          sup_of_le_left (bot-le {a = f (#' 0)}), sup_comm (f (#' 0)) (f (#' 2)))
-
-      s2 : S (#' 2) ≡ f (#' 0) ⊔ f (#' 1)
-      s2 = rw (i_sup-Fin-three, sn (#' 2), sp (#' 2) (#' 0) nc, sp (#' 2) (#' 1) nc,
-          sup_of_le_left (bot-le {a = f (#' 0) ⊔ f (#' 1)}))
-
-  -- Composing an independent indexed family with an order isomorphism on the elements results in
-  -- another independent indexed family.
-  pub map-OrderIso {ℓ κ μ} :
-      {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ {β : Type μ} ⦃cβ : Coded β⦄
-      ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ (f : α ≃o β) {a : ι → α} (ha : ISupIndep a)
-      → ISupIndep (⟦ f ⟧ ∘ a)
-  map-OrderIso f {a} ha = fold λ i.
-      Disjoint.mono_right (Monotone.le-map-i_sup₂ (OrderIso.monotone f) λ j _. a j)
-        (Disjoint.map-OrderIso f («unfold» ha i))
-
-  mod _ {ℓ κ} {ι : Type ℓ} ⦃cι : Coded ι⦄ {α : Type κ} ⦃cα : Coded α⦄ where
-    pub map-OrderIso_iff {μ} :
-        {β : Type μ} ⦃cβ : Coded β⦄ ⦃lα : CompleteLattice α⦄ ⦃lβ : CompleteLattice β⦄ (f : α ≃o β)
-        {a : ι → α}
-        → ISupIndep (⟦ f ⟧ ∘ a) ↔ ISupIndep a
-    unfolding DFunLike.coe OrderIso.symm RelIso.symm
-    map-OrderIso_iff f {a} =
-        (λ h.
-            subst ISupIndep
-              (fun_ext λ x.
-                fun_ext⁻
-                  (LeftInverse.comp-eq-id {f = Equiv.inv_fun f.to_equiv}
-                    (Equiv.left_inv f.to_equiv))
-                  (a x))
-              (map-OrderIso (OrderIso.symm f) h),
-          map-OrderIso f)
-
-    -- If the elements of a set are independent, then any element is disjoint from the `i_sup` of
-    -- some subset of the rest.
-    pub Disjoint-bi_sup :
-        ⦃lα : CompleteLattice α⦄ {t : ι → α} (ht : ISupIndep t) {x : ι} {y : Set ι} (hx : x ∉ y)
-        → Disjoint (t x) (⨆∈ y t)
-    Disjoint-bi_sup ht {x} hx =
-        Disjoint.mono_right (bi_sup_mono λ i hi. in_not λ e. ne_of_mem_of_not-mem hi hx (out_eq e))
-          («unfold» ht x)
-
-  pub of_coe-Iic-comp {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {a : α}
-      {t : ι → ↥ (Set.Iic a)} (ht : ISupIndep ((λ s. s.0) ∘ t))
-      → ISupIndep t
-  unfolding ◌≤ᵖ◌
-  of_coe-Iic-comp {ι} {t} ht = fold λ i. Disjoint.fold λ x h1 h2.
-      let E : (⨆ λ (j : ι). ⨆ λ (_ : El (j ≢ᵖ i)). t j).0
-          ≡ ⨆ (λ (j : ι). ⨆ λ (_ : El (j ≢ᵖ i)). (t j).0) =
-        Set.Iic.coe-i_sup _ ∙ ap (λ g. ⨆ g) (fun_ext λ j. Set.Iic.coe-i_sup _) in
-      Disjoint.unfold («unfold» ht i) x.0 h1 (subst (λ z. El (x.0 ≤ᵖ z)) E h2)
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄
-      {s : Finset ι} {f : ι → α} where
-    pub comp-coe_iff_SupIndep : ISupIndep (f ∘ λ (a : ↥ s). a.0) ↔ Finset.SupIndep s f
-    comp-coe_iff_SupIndep =
-        let d : DecidableEq ι = λ a b. Classical.prop_decidable (a ≡ᵖ b) in
-        let E = Finset.SupIndep.iff_Disjoint-erase ⦃dι = d⦄ in
-        (λ hI. E.1 λ i hi.
-            let i' : ↥ s = (i, hi) in
-            let le1 : Finset.sup (Finset.erase ⦃dα = d⦄ s i) f ≤ ⨆ (λ j. ⨆ λ _. f j.0) =
-              rw (Finset.sup-eq-i_sup (Finset.erase ⦃dα = d⦄ s i) f) (
-                i_sup₂-le λ x hx.
-                  let m : x ≢ i × x ∈ s = (Finset.mem-erase ⦃dα = d⦄).0 hx in
-                  let x' : ↥ s = (x, m.1) in
-                  let n : x' ≢ i' = λ e. m.0 (ap (λ z. z.0) e) in le-i_sup₂ x' (enc n)) in
-            Disjoint.symm (Disjoint.mono_left le1 (Disjoint.symm («unfold» hI i'))),
-          λ hS. fold λ j.
-            let le2 : ⨆ (λ k. ⨆ λ _. f k.0) ≤ Finset.sup (Finset.erase ⦃dα = d⦄ s j.0) f =
-              rw (Finset.sup-eq-i_sup (Finset.erase ⦃dα = d⦄ s j.0) f) (
-                i_sup₂-le λ k hk.
-                  let ne : k.0 ≢ j.0 = λ e. dec {P = k ≢ j} hk (Subtype.ext e) in
-                  le-i_sup₂ k.0 ((Finset.mem-erase ⦃dα = d⦄).1 (ne, k.1))) in
-            Disjoint.symm (Disjoint.mono_left le2 (Disjoint.symm (E.0 hS j.0 j.1))))
-
-    pub sup_indep : ISupIndep (f ∘ λ (a : ↥ s). a.0) → Finset.SupIndep s f
-    sup_indep h = grind comp-coe_iff_SupIndep
-
-pub mod Finset where
-  pub mod SupIndep where
-    pub independent {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄
-        {s : Finset ι} {f : ι → α}
-        → SupIndep s f
-        → ISupIndep (f ∘ λ (a : ↥ s). a.0)
-    independent h = grind ISupIndep.comp-coe_iff_SupIndep
-
-pub mod ISupIndep where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄ where
-    pub sup_indep' : {f : ι → α} (s : Finset ι) (h : ISupIndep f) → Finset.SupIndep s f
-    sup_indep' s h = search (sup_indep, comp, Subtype.coe-Injective)
-
-    -- A variant of `comp-coe_iff_SupIndep` for `Fintype`s.
-    pub iff_SupIndep-univ :
-        ⦃ftι : Fintype ι⦄ {f : ι → α} → ISupIndep f ↔ Finset.SupIndep Finset.univ f
-    iff_SupIndep-univ {f} =
-        let d : DecidableEq ι = λ a b. Classical.prop_decidable (a ≡ᵖ b) in
-        let E = Finset.SupIndep.iff_Disjoint-erase ⦃dι = d⦄ in
-        let P : (i j : ι) → El (j ∈ᵖ Finset.erase ⦃dα = d⦄ Finset.univ i) ↔ El (j ≢ᵖ i) = λ i j.
-          (λ h. let n : j ≢ i = ((Finset.mem-erase ⦃dα = d⦄).0 h).0 in enc n,
-            λ h. (Finset.mem-erase ⦃dα = d⦄).1 (dec {P = j ≢ i} h, Finset.mem-univ j)) in
-        let Q : (i : ι)
-            → Finset.sup (Finset.erase ⦃dα = d⦄ Finset.univ i) f
-              ≡ ⨆ (λ (j : ι). ⨆ λ (_ : El (j ≢ᵖ i)). f j) =
-          λ i.
-            Finset.sup-eq-i_sup _ f
-            ∙ ap (λ g. ⨆ g) (fun_ext λ j. i_sup_congr_Prop (P i j) λ _. refl) in
-        (λ h. E.1 λ i _. rw (Q i) («unfold» h i),
-          λ h. fold λ i. rw (← Q i) (E.0 h i (Finset.mem-univ i)))
-
-    pub sup_indep_univ : ⦃ftι : Fintype ι⦄ {f : ι → α} → ISupIndep f → Finset.SupIndep Finset.univ f
-    sup_indep_univ h = grind iff_SupIndep-univ
-
-    pub le_iff_eq_of_i_sup-eq-top :
-        ⦃mlα : IsModularLattice α⦄ {f g : ι → α} (h₁ : ISupIndep g) (h₂ : ⨆ f ≡ ⊤) → f ≤ g ↔ f ≡ g
-    unfolding ◌≤ᵖ◌
-    le_iff_eq_of_i_sup-eq-top {f} {g} h₁ h₂ =
-        (λ h₃.
-            let hle : (j : ι) → f j ≤ g j = λ j. h₃ ⬝ j in
-            fun_ext λ i.
-              (le_iff_eq_of_Codisjoint_of_Disjoint
-                  (Codisjoint.iff.1 (sym (i_sup-split-single f i) ∙ h₂))
-                  (Disjoint.mono_left (i_sup₂_mono {α = α} λ j _. hle j)
-                    (Disjoint.symm («unfold» h₁ i)))).0
-                (hle i),
-          le_of_eq)
-
-    -- See also `ISupIndep.Disjoint-bi_sup-bi_sup` where it is shown that the hypothesis
-    -- `Set.Finite s` may be omitted if the lattice is compactly-generated.
-    pub Disjoint-bi_sup-bi_sup' :
-        ⦃mlα : IsModularLattice α⦄ {f : ι → α} {s t : Set ι} (hf : ISupIndep f) (hst : Disjoint s t)
-        (hs : Set.Finite s)
-        → Disjoint (⨆∈ s f) (⨆∈ t f)
-    unfolding ◌∈ᵖ◌
-    Disjoint-bi_sup-bi_sup' {f} {s} {t} hf hst hs =
-        let instance d = classical_eq {α = ι} in
-        let M : Finset ι → Ω =
-          λ u. ∀ᵖ λ (t' : Set ι). Disjointᵖ ⟦ u ⟧ t' →ᵖ Disjointᵖ (⨆∈ u f) (⨆∈ t' f) in
-        let z : (t' : Set ι)
-            → Disjoint ⟦ ∅ {α = Finset ι} ⟧ t'
-            → Disjoint (⨆∈ (∅ {α = Finset ι}) f) (⨆∈ t' f) =
-          λ _ _.
-            Disjoint.mono_left (i_sup₂-le λ x hx. absurd (Finset.not_mem-empty x hx))
-              Disjoint.bot_left in
-        let eq : ⨆∈ (Set.Finite.to_finset hs) f ≡ ⨆∈ s f =
-          ap (λ g. ⨆ g) (fun_ext λ x. i_sup_congr_Prop (Set.Finite.mem-to_finset hs) λ _. refl) in
-        rw (← eq) (
-          Finset.induction_on {motive = λ u. El (M u)} (Set.Finite.to_finset hs) (enc z)
-            (λ j s₀ hj ih.
-              let st : (t' : Set ι)
-                  → Disjoint ⟦ insert j s₀ ⟧ t'
-                  → Disjoint (⨆∈ (insert j s₀) f) (⨆∈ t' f) =
-                λ t' h.
-                  let sp = Set.Disjoint.insert_left.0 (rw (Finset.coe-insert j s₀) at h) in
-                  rw (Finset.i_sup-insert j s₀ f) (
-                    Disjoint.symm (
-                      rw (sup_comm (f j) (⨆∈ s₀ f)) (
-                        Disjoint.sup_right_of_Disjoint-sup_right
-                          (rw i_sup-insert at
-                            (ih ⬝ insert j t' ⬝ Set.Disjoint.insert_right.1 (hj, sp.1)))
-                          (rw (← i_sup-union) (
-                            Disjoint-bi_sup hf
-                              λ m. or_elim ((Set.mem-union j t' ⟦ s₀ ⟧).0 m) sp.0 hj))))) in
-              enc st)
-          ⬝ t
-          ⬝ rw (Set.Finite.coe-to_finset hs) hst)
-
-    pub mem_of_bi_sup-eq-top :
-        {f : ι → α} {s : Set ι} (h₁ : ISupIndep f) (h₂ : ⨆∈ s f ≡ ⊤) {i : ι} (hi : f i ≢ ⊥ₒ) → i ∈ s
-    mem_of_bi_sup-eq-top {s} h₁ h₂ {i} hi = suppose_not λ c. hi (Disjoint.top.0 (
-          rw h₂ at (
-            Disjoint.mono_right
-              (bi_sup_mono λ j hj. in_not λ e. c (subst (λ z. z ∈ s) (out_eq e) hj))
-              («unfold» h₁ i))))
-
-pub mod Finset where
-  pub mod SupIndep where
-    pub ISupIndep-of_univ {ℓ κ} :
-        {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃lα : CompleteLattice α⦄
-        ⦃ftι : Fintype ι⦄ {f : ι → α}
-        → SupIndep univ f
-        → ISupIndep f
-    ISupIndep-of_univ h = grind ISupIndep.iff_SupIndep-univ
-
-pub mod SSupIndep where
-  pub iff_PairwiseDisjoint {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃frameα : Order.Frame α⦄ {s : Set α}
-      → SSupIndep s ↔ PairwiseDisjoint s id
   unfolding PairwiseDisjointᵖ Set Set.diff Set.singleton ◌∈ᵖ◌
-  iff_PairwiseDisjoint = (pairwise_disjoint,
-      λ hs. fold λ x hi.
-        Disjoint.s_sup_iff.1
-          λ x' hj. Set.Pairwise.unfold hs x hi x' (hj ⬝₀) (Ne.symm (dec (hj ⬝₁))))
-
-pub mod PairwiseDisjoint where
-  pub s_sup_indep {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃frameα : Order.Frame α⦄ {s : Set α}
-      → PairwiseDisjoint s id
-      → SSupIndep s
-  s_sup_indep h = grind SSupIndep.iff_PairwiseDisjoint
-
-pub mod ISupIndep where
-  pub iff_PairwiseDisjoint {ℓ κ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {ι : Type κ} ⦃cι : Coded ι⦄ ⦃frameα : Order.Frame α⦄ {f : ι → α}
-      → ISupIndep f ↔ Pairwise (Disjointᵖ on f)
-  iff_PairwiseDisjoint = (pairwise_disjoint,
-      λ hs. fold λ i. Disjoint.i_sup_iff.1 λ j.
-        Disjoint.i_sup_iff.1 λ hij. let n : j ≢ i = dec hij in Pairwise.unfold hs i j (Ne.symm n))
-
+  unfolding ◌≤ᵖ◌
+--
+--
+--
+--
+--
+--
+--
+--
+--   * `Finset.SupIndep.iff_PairwiseDisjoint`
+--   * `Finset.SupIndep.pairwise_disjoint`
+--   * `ISupIndep.iff_PairwiseDisjoint`
+--   * `ISupIndep.pairwise_disjoint`
+--   * `SSupIndep.iff_PairwiseDisjoint`
+--   * `SSupIndep.pairwise_disjoint`
+-- # Supremum independence
+-- ## Implementation notes
+-- ## Main definitions
+-- ## Main statements
+-- * `Finset.SupIndep s f`: a family of elements `f` are supremum independent on the finite set `s`.
+-- * `ISupIndep f`: a family of elements are supremum independent.
+-- * `SSupIndep s`: a set of elements are supremum independent.
+-- * In a distributive lattice, supremum independence is equivalent to pairwise disjointness:
+-- * Otherwise, supremum independence is stronger than pairwise disjointness:
+-- `(i : _) → i ∈ s → Disjoint (f i) (Finset.sup (Finset.erase s i) f)` because `Finset.erase` would
+-- Authors: Aaron Anderson, Kevin Buzzard, Yaël Dillies, Eric Wieser
+-- Copyright (c) 2021 Aaron Anderson, Yaël Dillies. All rights reserved.
+-- For the finite version, we avoid the "obvious" definition
+-- In this file, we define supremum independence of indexed sets. An indexed family `f : ι → α` is
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- require decidable equality on `ι`.
+-- sup-independent if, for all `a`, `f a` and the supremum of the rest are disjoint.
 -- ── rulesets
+from mathlib.Algebra.Arithmetic.Fin use has_of_nat as Fin-has_of_nat
+from mathlib.Algebra.Arithmetic.Nat use ne_zero_succ as Nat-ne_zero_succ
+from mathlib.Base.Notation use ◌≢◌
+from mathlib.Basic.IsEmpty.Defs use False-is_empty
+from mathlib.Basic.Logic.Basic use eq-or-ne
+from mathlib.Basic.SetLike.Basic use SetLike-has_membership
+from mathlib.Core.Classical use classical_eq
+from mathlib.Core.Core use Sigma, Subsingleton
+from mathlib.Core.Data.Function use Injective, Surjective
+from mathlib.Core.Prelude use
+from mathlib.Core.PropLemmas use decidable_of_iff, ne_of_mem_of_not-mem
+from mathlib.Data.Finset.Defs use
+from mathlib.Data.Finset.Empty use Finset-has_empty_collection, Finset-order_bot
+from mathlib.Data.Finset.Insert use Finset-has_insert, ｛◌，◌｝ᶠ, ｛◌｝ᶠ
+from mathlib.Data.Finset.Lattice.Basic use Finset-has_union
+from mathlib.Data.Finset.Prod use ◌×ˢᶠ◌
+from mathlib.Data.Fintype.Basic use Fin-fintype
+from mathlib.Data.Fintype.Defs use Bool-fintype, Fintype
+from mathlib.Data.Set.BooleanAlgebra use Set-complete_atomic_boolean_algebra
+from mathlib.Data.Set.CoeSort use Set-Elem-sort
+from mathlib.Data.Set.Defs use
+from mathlib.Data.Set.Operations use InjOn
+from mathlib.Data.Set.Pairwise.Basic use PairwiseDisjoint, PairwiseDisjointᵖ
+from mathlib.Data.Sigma.Basic use sigma-mk-Injective
+from mathlib.Instances.Parts.Order use basics, lattices
+from mathlib.Logic.Embedding.Basic use Embedding-fun_like-coe, ◌↪◌
+from mathlib.Logic.Function.Defs use ◌on◌
+from mathlib.Logic.Pairwise use Pairwise, Pairwiseᵖ
+from mathlib.Order.Basic use Pi-preorder
+from mathlib.Order.BoundedOrder.Basic use
+from mathlib.Order.Bounds.Basic use i_sup-bot, i_sup_of_empty', s_sup-empty, s_sup-singleton
+from mathlib.Order.Bounds.Defs use s_sup
+from mathlib.Order.CompleteBooleanAlgebra use
+from mathlib.Order.CompleteLattice.Basic use
+from mathlib.Order.CompleteLattice.Defs use
+from mathlib.Order.CompleteLatticeIntervals use Set-Iic-complete_lattice
+from mathlib.Order.ConditionallyCompleteLattice.Basic use
+from mathlib.Order.ConditionallyCompleteLattice.Defs use
+from mathlib.Order.ConditionallyCompletePartialOrder.Defs use
+from mathlib.Order.Defs.Lattice use
+from mathlib.Order.Defs.PartialOrder use le_of_eq, le_rfl, le_trans
+from mathlib.Order.Disjoint use Disjoint, Disjointᵖ
+from mathlib.Order.Heyting.Basic use CoheytingAlgebra-to_generalized_coheyting_algebra, sdiff_self
+from mathlib.Order.Hom.Basic use OrderIso-fun_like-coe, ◌≃o◌
+from mathlib.Order.ModularLattice use IsModularLattice, le_iff_eq_of_Codisjoint_of_Disjoint
+from mathlib.Order.Notation use ⊤, ⊥ₒ
+from mathlib.Order.SetNotation use i_sup, ⨆∈, ⨅◌, ⨆◌
+from mathlib.Prelude.Base use
+from std.List use [], ◌∷◌
+i_sup-Fin-three {f} =
+mod _ {ℓ κ} {ι : Type ℓ} {α : Type κ} ⦃lα : CompleteLattice α⦄ (t : ι → α) where
+mod _ {ℓ} {α : Type ℓ} ⦃lα : CompleteLattice α⦄ (s : Set α) where
+mod Bool where
+mod Classical where
+mod Disjoint where
+mod Fin where
+mod List where
+mod Multiset where
+mod Nat where
+mod Ne where
+mod Root where
+mod Root where
+mod Set where
+mod Subtype where
+mod Surjective where
+pub from Finset.SupIndep use decidable as Finset-SupIndep-decidable
+pub i_sup-Fin-three {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ ⦃lα : CompleteLattice α⦄ {f : Fin 3 → α}
+pub mod Finset where
+pub mod Finset where
+pub mod Finset where
+pub mod Finset where
+pub mod ISupIndep where
+pub mod ISupIndep where
+pub mod ISupIndep where
+pub mod ISupIndep where
+pub mod ISupIndep where
+pub mod PairwiseDisjoint where
+pub mod PairwiseDisjoint where
+pub mod SSupIndep where
+pub mod SSupIndep where
+pub mod SSupIndep where
 pub ruleset simps = (Finset.SupIndep.singleton, Finset.SupIndep.pair, ISupIndep.subsingleton,
-    Finset.sup_indep-attach, Finset.SupIndep.empty, Finset.SupIndep.univ-Fin-two, SSupIndep.empty,
-    ISupIndep.map-OrderIso_iff, ISupIndep.ne-bot, i_sup-Fin-three)
+unfolding Fin.foldr Fin.foldr-loop Finset.univ List.elem List.insert List.of_fn Multiset.cons
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Basic.SetLike.Basic.SetLike
+use mathlib.Core.Core.Sigma
+use mathlib.Core.Core.Subsingleton
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Prelude.Or
+use mathlib.Data.Fintype.Defs.Fintype
+use mathlib.Data.Set.Operations.InjOn
+use mathlib.Logic.Embedding.Basic.Embedding
+use mathlib.Logic.Equiv.Defs.Equiv
+use mathlib.Logic.Function.Basic.Function
+use mathlib.Logic.Function.Basic.LeftInverse
+use mathlib.Logic.Pairwise.Pairwise
+use mathlib.Order.CompleteBooleanAlgebra.Order
+use mathlib.Order.CompleteLattice.Basic.Monotone
+use mathlib.Order.Disjoint.Codisjoint
+use mathlib.Order.Hom.Basic.OrderIso
+use mathlib.Order.RelIso.Basic.RelIso
+use std.Logic.Iff

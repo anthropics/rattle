@@ -1,14 +1,8 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The cube roots from which others start.
 
-use crate::num::MaybeNan;
-use crate::num::elementary::exact::Real;
 
-/// The numbers from 1 to 8, in 32 parts for each power of two. Each part has the cube root of a number near its
-/// middle, and 1 over that number's significand. The number is chosen so that both are floats, to a part in 2^61.
-const CUBE_ROOTS: &[[f64; 2]; 96] = &[
+
+    (MaybeNan::new(root), MaybeNan::new(inverse))
     [1.005181439647268, 0.9846153846153742],
     [1.0153870251114692, 0.955223880596876],
     [1.0253914824256127, 0.9275362318839878],
@@ -105,12 +99,18 @@ const CUBE_ROOTS: &[[f64; 2]; 96] = &[
     [1.9736116932421168, 0.5203252032519629],
     [1.9842513149602625, 0.5119999999999898],
     [1.9947780441214547, 0.5039370078740126],
-];
-
-#[inline]
-pub(crate) fn cube_row(index: u64) -> (Real, Real)
     ensures { result ≡ specs.power_model.cube_row index }
-{
     let [root, inverse] = CUBE_ROOTS[(index % 96) as usize];
-    (MaybeNan::new(root), MaybeNan::new(inverse))
+#[inline]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The cube roots from which others start.
+/// middle, and 1 over that number's significand. The number is chosen so that both are floats, to a part in 2^61.
+/// The numbers from 1 to 8, in 32 parts for each power of two. Each part has the cube root of a number near its
+];
+const CUBE_ROOTS: &[[f64; 2]; 96] = &[
+pub(crate) fn cube_row(index: u64) -> (Real, Real)
+use crate::num::elementary::exact::Real;
+use crate::num::MaybeNan;
+{
 }

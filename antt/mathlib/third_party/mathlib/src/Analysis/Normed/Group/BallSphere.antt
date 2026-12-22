@@ -1,143 +1,143 @@
--- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov, Heather Macbeth
--- Modified by Anthropic, 2026-12-13
---
--- # Negation on spheres and balls
---
--- In this file we define `InvolutiveNeg` and `ContinuousNeg` instances for spheres, open balls, and
--- closed balls in a seminormed group.
 
-from mathlib.Instances.Parts.Analysis use add_groups, normed_groups, sets
-from mathlib.Prelude.Algebra use
-    AddCommGroup-to_add_group, InvolutiveNeg, InvolutiveNeg-to_neg, NegZeroClass-to_neg,
-    NegZeroClass-to_zero, SubtractionMonoid-to_involutive_neg, neg-neg, sub-zero
-from mathlib.Prelude.Analysis use
-    SeminormedAddCommGroup, SeminormedAddCommGroup-to_pseudo_metric_space, dist-zero_right,
-    mem-sphere_iff_norm, norm-neg, ℝ
-from mathlib.Prelude.Base use Coded, El-coded, in_eq, logic, refl, Σ_coded, 𝟘, -◌, ↥◌, ◌∈◌, ◌≡◌
-from mathlib.Prelude.Topology use
-    ContinuousNeg, Subtype-topological_space, ball, closed_ball, sphere
-use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric
-mod IsInducing where
-  pub from mathlib.Topology.Algebra.Group.ContinuousInv.IsInducing use continuous_neg
-  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
-mod Subtype where
-  pub from mathlib.Core.Core.Subtype use ext
-  unfoldable pub from mathlib.Data.Subtype.Subtype use map
 
-pub mod Set where
-  pub mod Elem where
-    mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ} where
-      pub involutive_neg_sphere-neg-mem :
-          (w : E) → w ∈ sphere (𝟘 {α = E}) r → - w ∈ sphere (𝟘 {α = E}) r
-      involutive_neg_sphere-neg-mem _ =
-          simp (mem-sphere_iff_norm, sub-zero {G = E} _, norm-neg {E = E} _, logic) tt
 
-      -- We equip the sphere, in a seminormed group, with a formal operation of negation, namely the
-      -- antipodal map.
-      instance abbrev pub involutive_neg_sphere : InvolutiveNeg (↥ (sphere (𝟘 {α = E}) r))
-      involutive_neg_sphere = record {
-        to_neg = record { neg = Subtype.map -◌ involutive_neg_sphere-neg-mem };
-        neg_neg' = unfold Subtype.map in λ x. in_eq (Subtype.ext (neg-neg x.0));
-      }
 
-  from Elem use involutive_neg_sphere as Elem-involutive_neg_sphere
 
-pub from Set.Elem use involutive_neg_sphere as Set-Elem-involutive_neg_sphere
 
-pub coe-neg-sphere {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ}
-    (v : ↥ (sphere (𝟘 {α = E}) r))
-    → (- v).0 ≡ - v.0
-unfolding Subtype.map
-coe-neg-sphere v = refl
 
-pub mod Set where
-  pub mod Elem where
-    mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ} where
-      instance pub continuous_neg : ContinuousNeg (↥ (sphere (𝟘 {α = E}) r))
-      unfolding Subtype.map
-      continuous_neg = IsInducing.continuous_neg IsInducing.subtype_val λ _. refl
 
-      pub involutive_neg_ball-neg-mem : (w : E) → w ∈ ball (𝟘 {α = E}) r → - w ∈ ball (𝟘 {α = E}) r
-      involutive_neg_ball-neg-mem _ =
-          simp (Metric.mem-ball, dist-zero_right {E = E} _, norm-neg {E = E} _, logic) tt
 
-      -- We equip the ball, in a seminormed group, with a formal operation of negation, namely the
-      -- antipodal map.
-      instance abbrev pub involutive_neg_ball : InvolutiveNeg (↥ (ball (𝟘 {α = E}) r))
-      involutive_neg_ball = record {
-        to_neg = record {
-          neg =
-              Subtype.map -◌ λ _.
+
+
+
+
+
+
+
+
+
+
+
+
+
                 simp (Metric.mem-ball, dist-zero_right {E = E} _, norm-neg {E = E} _, logic) tt;
-        };
+                tt;
+              simp (Metric.mem-closed_ball, dist-zero_right {E = E} _, norm-neg {E = E} _, logic)
+              Subtype.map -◌ λ _.
+          (w : E) → w ∈ closed_ball (𝟘 {α = E}) r → - w ∈ closed_ball (𝟘 {α = E}) r
+          (w : E) → w ∈ sphere (𝟘 {α = E}) r → - w ∈ sphere (𝟘 {α = E}) r
+          neg =
+          neg = Subtype.map -◌ λ _.
+          simp (mem-sphere_iff_norm, sub-zero {G = E} _, norm-neg {E = E} _, logic) tt
+          simp (Metric.mem-ball, dist-zero_right {E = E} _, norm-neg {E = E} _, logic) tt
+          simp (Metric.mem-closed_ball, dist-zero_right {E = E} _, norm-neg {E = E} _, logic) tt
         neg_neg' = unfold Subtype.map in λ x. in_eq (Subtype.ext (neg-neg x.0));
-      }
-
-  from Elem use
+        neg_neg' = unfold Subtype.map in λ x. in_eq (Subtype.ext (neg-neg x.0));
+        neg_neg' = unfold Subtype.map in λ x. in_eq (Subtype.ext (neg-neg x.0));
+        to_neg = record {
+        to_neg = record {
+        to_neg = record { neg = Subtype.map -◌ involutive_neg_sphere-neg-mem };
+        {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ}
+        };
+        };
+        → ContinuousNeg (↥ (closed_ball (𝟘 {α = E}) r))
+      -- antipodal map.
+      -- antipodal map.
+      -- namely the antipodal map.
+      -- We equip the ball, in a seminormed group, with a formal operation of negation, namely the
+      -- We equip the closed ball, in a seminormed group, with a formal operation of negation,
+      -- We equip the sphere, in a seminormed group, with a formal operation of negation, namely the
+      continuous_neg = IsInducing.continuous_neg IsInducing.subtype_val λ _. refl
       continuous_neg as Elem-continuous_neg, involutive_neg_ball as Elem-involutive_neg_ball
-
-pub from Set.Elem use
+      continuous_neg_ball = IsInducing.continuous_neg IsInducing.subtype_val λ _. refl
+      continuous_neg_ball as Elem-continuous_neg_ball,
+      instance abbrev pub involutive_neg_ball : InvolutiveNeg (↥ (ball (𝟘 {α = E}) r))
+      instance abbrev pub involutive_neg_closed_ball : InvolutiveNeg (↥ (closed_ball (𝟘 {α = E}) r))
+      instance abbrev pub involutive_neg_sphere : InvolutiveNeg (↥ (sphere (𝟘 {α = E}) r))
+      instance pub continuous_neg : ContinuousNeg (↥ (sphere (𝟘 {α = E}) r))
+      instance pub continuous_neg_ball : ContinuousNeg (↥ (ball (𝟘 {α = E}) r))
+      involutive_neg_ball = record {
+      involutive_neg_ball-neg-mem _ =
+      involutive_neg_closed_ball = record {
+      involutive_neg_closed_ball as Elem-involutive_neg_closed_ball
+      involutive_neg_closed_ball-neg-mem _ =
+      involutive_neg_sphere = record {
+      involutive_neg_sphere-neg-mem _ =
+      pub involutive_neg_ball-neg-mem : (w : E) → w ∈ ball (𝟘 {α = E}) r → - w ∈ ball (𝟘 {α = E}) r
+      pub involutive_neg_closed_ball-neg-mem :
+      pub involutive_neg_sphere-neg-mem :
+      unfolding Subtype.map
+      unfolding Subtype.map
+      }
+      }
+      }
+    (v : ↥ (closed_ball (𝟘 {α = E}) r))
+    (v : ↥ (sphere (𝟘 {α = E}) r))
+    AddCommGroup-to_add_group, InvolutiveNeg, InvolutiveNeg-to_neg, NegZeroClass-to_neg,
     continuous_neg as Set-Elem-continuous_neg, involutive_neg_ball as Set-Elem-involutive_neg_ball
-
-pub coe-neg-ball {ℓ} :
+    continuous_neg_ball as Set-Elem-continuous_neg_ball,
+    continuous_neg_closed_ball = IsInducing.continuous_neg IsInducing.subtype_val λ _. refl
+    ContinuousNeg, Subtype-topological_space, ball, closed_ball, sphere
+    instance pub continuous_neg_closed_ball {ℓ} :
+    involutive_neg_closed_ball as Set-Elem-involutive_neg_closed_ball
+    mem-sphere_iff_norm, norm-neg, ℝ
+    mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ} where
+    mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ} where
+    mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ} where
+    NegZeroClass-to_zero, SubtractionMonoid-to_involutive_neg, neg-neg, sub-zero
+    SeminormedAddCommGroup, SeminormedAddCommGroup-to_pseudo_metric_space, dist-zero_right,
+    unfolding Subtype.map
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ}
+    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ}
     {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ} (v : ↥ (ball (𝟘 {α = E}) r))
     → (- v).0 ≡ - v.0
-unfolding Subtype.map
-coe-neg-ball v = refl
-
-pub mod Set where
-  pub mod Elem where
-    mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ} where
-      instance pub continuous_neg_ball : ContinuousNeg (↥ (ball (𝟘 {α = E}) r))
-      unfolding Subtype.map
-      continuous_neg_ball = IsInducing.continuous_neg IsInducing.subtype_val λ _. refl
-
-      pub involutive_neg_closed_ball-neg-mem :
-          (w : E) → w ∈ closed_ball (𝟘 {α = E}) r → - w ∈ closed_ball (𝟘 {α = E}) r
-      involutive_neg_closed_ball-neg-mem _ =
-          simp (Metric.mem-closed_ball, dist-zero_right {E = E} _, norm-neg {E = E} _, logic) tt
-
-      -- We equip the closed ball, in a seminormed group, with a formal operation of negation,
-      -- namely the antipodal map.
-      instance abbrev pub involutive_neg_closed_ball : InvolutiveNeg (↥ (closed_ball (𝟘 {α = E}) r))
-      involutive_neg_closed_ball = record {
-        to_neg = record {
-          neg = Subtype.map -◌ λ _.
-              simp (Metric.mem-closed_ball, dist-zero_right {E = E} _, norm-neg {E = E} _, logic)
-                tt;
-        };
-        neg_neg' = unfold Subtype.map in λ x. in_eq (Subtype.ext (neg-neg x.0));
-      }
-
-  from Elem use
-      continuous_neg_ball as Elem-continuous_neg_ball,
-      involutive_neg_closed_ball as Elem-involutive_neg_closed_ball
-
-pub from Set.Elem use
-    continuous_neg_ball as Set-Elem-continuous_neg_ball,
-    involutive_neg_closed_ball as Set-Elem-involutive_neg_closed_ball
-
-pub coe-neg-closed_ball {ℓ} :
-    {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ}
-    (v : ↥ (closed_ball (𝟘 {α = E}) r))
     → (- v).0 ≡ - v.0
-unfolding Subtype.map
-coe-neg-closed_ball v = refl
-
-pub mod Set where
-  pub mod Elem where
-    instance pub continuous_neg_closed_ball {ℓ} :
-        {E : Type ℓ} ⦃cE : Coded E⦄ ⦃i : SeminormedAddCommGroup E⦄ {r : ℝ}
-        → ContinuousNeg (↥ (closed_ball (𝟘 {α = E}) r))
-    unfolding Subtype.map
-    continuous_neg_closed_ball = IsInducing.continuous_neg IsInducing.subtype_val λ _. refl
-
+    → (- v).0 ≡ - v.0
+  from Elem use
+  from Elem use
   from Elem use continuous_neg_closed_ball as Elem-continuous_neg_closed_ball
-
-pub from Set.Elem use continuous_neg_closed_ball as Set-Elem-continuous_neg_closed_ball
-
+  from Elem use involutive_neg_sphere as Elem-involutive_neg_sphere
+  pub from mathlib.Core.Core.Subtype use ext
+  pub from mathlib.Topology.Algebra.Group.ContinuousInv.IsInducing use continuous_neg
+  pub from mathlib.Topology.Constructions.IsInducing use subtype_val
+  pub mod Elem where
+  pub mod Elem where
+  pub mod Elem where
+  pub mod Elem where
+  unfoldable pub from mathlib.Data.Subtype.Subtype use map
+--
+--
+-- # Negation on spheres and balls
+-- Authors: Yury Kudryashov, Heather Macbeth
+-- closed balls in a seminormed group.
+-- Copyright (c) 2022 Yury Kudryashov. All rights reserved.
+-- In this file we define `InvolutiveNeg` and `ContinuousNeg` instances for spheres, open balls, and
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- ── rulesets
+coe-neg-ball v = refl
+coe-neg-closed_ball v = refl
+coe-neg-sphere v = refl
+from mathlib.Instances.Parts.Analysis use add_groups, normed_groups, sets
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use Coded, El-coded, in_eq, logic, refl, Σ_coded, 𝟘, -◌, ↥◌, ◌∈◌, ◌≡◌
+from mathlib.Prelude.Topology use
+mod IsInducing where
+mod Subtype where
+pub coe-neg-ball {ℓ} :
+pub coe-neg-closed_ball {ℓ} :
+pub coe-neg-sphere {ℓ} :
+pub from Set.Elem use
+pub from Set.Elem use
+pub from Set.Elem use continuous_neg_closed_ball as Set-Elem-continuous_neg_closed_ball
+pub from Set.Elem use involutive_neg_sphere as Set-Elem-involutive_neg_sphere
+pub mod Set where
+pub mod Set where
+pub mod Set where
+pub mod Set where
 pub ruleset simps = (coe-neg-ball, coe-neg-sphere, coe-neg-closed_ball)
+unfolding Subtype.map
+unfolding Subtype.map
+unfolding Subtype.map
+use mathlib.Topology.MetricSpace.Pseudo.Defs.Metric

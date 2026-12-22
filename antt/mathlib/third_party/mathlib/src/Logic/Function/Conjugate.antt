@@ -1,266 +1,266 @@
--- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
---
--- # Semiconjugate and commuting maps
---
--- We define the following predicates:
---
--- * `Semiconj`: `f : α → β` semiconjugates `ga : α → α` to `gb : β → β` if `f ∘ ga ≡ gb ∘ f`;
--- * `Function.Semiconj₂`: `f : α → β` semiconjugates a binary operation `ga : α → α → α`
---   to `gb : β → β → β` if `f (ga x y) ≡ gb (f x) (f y)`;
--- * `Function.Commute`: `f : α → α` commutes with `g : α → α` if `f ∘ g ≡ g ∘ f`,
---   or equivalently `Semiconj f g g`.
 
-use mathlib.Core.Core.Std
-from mathlib.Core.Data.Function use Injective, LeftInverse, RightInverse, Surjective
-use mathlib.Core.Data.Function.Injective
-use mathlib.Core.Data.Function.LeftInverse
-from mathlib.Core.Prelude use Option-coded, id, ◌∘◌
-use mathlib.Core.Prelude.Option
-use mathlib.Logic.Function.Basic.Surjective
-from mathlib.Prelude.Base use
-    Coded, El, El-encodes, El-mere, Option, ap, code_of, dec, enc, fun_ext, fun_ext⁻, in_all, in_eq,
-    in_refl, none, out_eq, refl, some, sym, Π_encodes, Π_reads, Ω, →_encodes, ≡_encodes, ≡_reads,
-    ◌↔◌, ◌∙◌, ◌≡◌, ◌⬝◌
-pub mod Function where
-  unfoldable pub from mathlib.Logic.Function.Defs.Function use bicompl, bicompr
 
-mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (f : α → β) (ga : α → α) (gb : β → β) where
-  unfoldable pub Semiconjᵖ : Ω
-  Semiconjᵖ = code_of ((x : α) → f (ga x) ≡ gb (f x))
 
-  -- We say that `f : α → β` semiconjugates `ga : α → α` to `gb : β → β` if `f ∘ ga ≡ gb ∘ f`. We
-  -- use `(x : α) → f (ga x) ≡ gb (f x)` as the definition, so given `h : Semiconj f ga gb` and
-  -- `a : α`, we have `Semiconj.eq h a : f (ga a) ≡ gb (f a)` and
-  -- `Semiconj.comp-eq h : f ∘ ga ≡ gb ∘ f`.
-  abbrev pub Semiconj : Type 0
-  Semiconj = El Semiconjᵖ
 
-pub mod Semiconj where
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} {ga : α → α}
-      {gb : β → β} where
-    -- Definition of `Semiconj` in terms of functional equality.
-    pub iff_comp-eq : Semiconj f ga gb ↔ f ∘ ga ≡ gb ∘ f
-    unfolding Semiconjᵖ
-    iff_comp-eq = (λ h. fun_ext λ x. out_eq (h ⬝ x), λ p. in_all λ x. in_eq (fun_ext⁻ p x))
 
-    pub comp-eq : Semiconj f ga gb → f ∘ ga ≡ gb ∘ f
-    comp-eq h = iff_comp-eq.0 h
 
-    pub «unfold» : (h : Semiconj f ga gb) (x : α) → f (ga x) ≡ gb (f x)
-    unfolding Semiconjᵖ
-    «unfold» h = dec h
 
-    pub eq : (h : Semiconj f ga gb) (x : α) → f (ga x) ≡ gb (f x)
-    eq h x = «unfold» h x
 
-    pub fold : (h : (x : α) → f (ga x) ≡ gb (f x)) → Semiconj f ga gb
-    unfolding Semiconjᵖ
-    fold h = enc h
 
-  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ where
-      -- If `f` semiconjugates `ga` to `gb` and `ga'` to `gb'`,
-      -- then it semiconjugates `ga ∘ ga'` to `gb ∘ gb'`.
-      pub comp_right :
-          {f : α → β} {ga ga' : α → α} {gb gb' : β → β} (h : Semiconj f ga gb)
-          (h' : Semiconj f ga' gb')
-          → Semiconj f (ga ∘ ga') (gb ∘ gb')
-      comp_right {ga'} {gb} h h' = fold λ x. eq h (ga' x) ∙ ap gb (eq h' x)
 
-      mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ {fab : α → β} {fbc : β → γ} {ga : α → α} {gb : β → β}
-          {gc : γ → γ} where
-        -- If `fab : α → β` semiconjugates `ga` to `gb` and `fbc : β → γ` semiconjugates `gb` to
-        -- `gc`, then `fbc ∘ fab` semiconjugates `ga` to `gc`.
-        --
-        -- See also `Semiconj.comp_left` for a version with reversed arguments.
-        pub trans :
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              (Injective.unfold h_inj _ _ (rw (eq h, Std.IdempotentOp.idempotent {op = gb} (f x))))
+              (rw (eq h, eq h, eq h, eq h, Std.Associative.assoc {op = gb} (f x₁))))
+              in_eq (rw (← eq h, ← eq h, ← eq h, ← eq h, Std.Associative.assoc {op = ga} x₁)))
+              λ x. in_eq (rw (← eq h, Std.IdempotentOp.idempotent {op = ga} x)))
             (hab : Semiconj fab ga gb) (hbc : Semiconj fbc gb gc) → Semiconj (fbc ∘ fab) ga gc
-        trans hab hbc = fold λ x. ap fbc (eq hab x) ∙ eq hbc (fab x)
-
-        -- If `fbc : β → γ` semiconjugates `gb` to `gc` and `fab : α → β` semiconjugates `ga` to
-        -- `gb`, then `fbc ∘ fab` semiconjugates `ga` to `gc`.
-        --
-        -- See also `trans` for a version with reversed arguments.
-        pub comp_left :
             (hbc : Semiconj fbc gb gc) (hab : Semiconj fab ga gb) → Semiconj (fbc ∘ fab) ga gc
-        comp_left hbc hab = grind trans
-
-      -- Any function semiconjugates the identity function to the identity function.
-      pub id_right : {f : α → β} → Semiconj f id id
-      unfolding Semiconjᵖ
-      id_right = in_all λ x. in_refl
-
-    -- The identity function semiconjugates any function to itself.
-    pub id_left : {ga : α → α} → Semiconj id ga ga
-    id_left = fold λ x. refl
-
-    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} {ga : α → α} where
-      -- If `f : α → β` semiconjugates `ga : α → α` to `gb : β → β`,
-      -- `ga'` is a right inverse of `ga`, and `gb'` is a left inverse of `gb`,
-      -- then `f` semiconjugates `ga'` to `gb'` as well.
-      pub inverses_right :
-          {ga' : α → α} {gb gb' : β → β} (h : Semiconj f ga gb) (ha : RightInverse ga' ga)
-          (hb : LeftInverse gb' gb)
-          → Semiconj f ga' gb'
-      inverses_right {ga'} {gb'} h ha hb =
-          fold λ x.
-            sym (out_eq (hb ⬝ f (ga' x))) ∙ ap gb' (sym (eq h (ga' x)) ∙ ap f (out_eq (ha ⬝ x)))
-
-      -- If `f` semiconjugates `ga` to `gb` and `f'` is both a left and a right inverse of `f`,
-      -- then `f'` semiconjugates `gb` to `ga`.
-      pub inverse_left :
-          {gb : β → β} {f' : β → α} (h : Semiconj f ga gb) (hf₁ : LeftInverse f' f)
-          (hf₂ : RightInverse f' f)
-          → Semiconj f' gb ga
-      inverse_left {gb} {f'} h hf₁ hf₂ = fold λ x.
-          (Injective.eq_iff (LeftInverse.injective {g = f'} hf₁)).0
             (out_eq (hf₂ ⬝ gb x) ∙ sym (eq h (f' x) ∙ ap gb (out_eq (hf₂ ⬝ x))))
-
-      -- If `f : α → β` semiconjugates `ga : α → α` to `gb : β → β`,
-      -- then `Option.map f` semiconjugates `Option.map ga` to `Option.map gb`.
-      pub Option-map : {gb : β → β} (h : Semiconj f ga gb)
-          → Semiconj (Option.map f) (Option.map ga) (Option.map gb)
-      Option-map {gb} h = fold go
-        where
+            (Surjective.forall h_surj).1
+            (Surjective.forall₃ h_surj).1 λ x₁ x₂ x₃.
+            in_eq
+            Injective.unfold h_inj _ _
+            sym (out_eq (hb ⬝ f (ga' x))) ∙ ap gb' (sym (eq h (ga' x)) ∙ ap f (out_eq (ha ⬝ x)))
+            → Std.Associative ga
+            → Std.Associative gb
+            → Std.IdempotentOp ga
+            → Std.IdempotentOp gb
+            ⦃assga : Std.Associative ga⦄ (h : Semiconj₂ f ga gb) (h_surj : Surjective f)
+            ⦃assgb : Std.Associative gb⦄ (h : Semiconj₂ f ga gb) (h_inj : Injective f)
+            ⦃ioga : Std.IdempotentOp ga⦄ (h : Semiconj₂ f ga gb) (h_surj : Surjective f)
+            ⦃iogb : Std.IdempotentOp gb⦄ (h : Semiconj₂ f ga gb) (h_inj : Injective f)
+          (h' : Semiconj f ga' gb')
+          (hb : LeftInverse gb' gb)
+          (hf₂ : RightInverse f' f)
+          (Injective.eq_iff (LeftInverse.injective {g = f'} hf₁)).0
+          fold λ x.
+          go (some a) = ap some («unfold» h a)
           go : (o : Option α) → Option.map f (Option.map ga o) ≡ Option.map gb (Option.map f o)
           go none = refl
-          go (some a) = ap some («unfold» h a)
-
-pub mod Function where
-  unfoldable pub Commuteᵖ {ℓ} : {α : Type ℓ} (f g : α → α) → Ω
-  Commuteᵖ f g = Semiconjᵖ f g g
-
-  -- Two maps `f g : α → α` commute if `f (g x) ≡ g (f x)` for all `x : α`. Given
-  -- `h : Commute f g` and `a : α`, we have `f (g a) ≡ g (f a)` and `f ∘ g ≡ g ∘ f`.
-  abbrev pub Commute {ℓ} : {α : Type ℓ} (f g : α → α) → Type 0
-  Commute f g = El (Commuteᵖ f g)
-
-  pub mod Commute where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {f g : α → α} where
-      pub fold : (h : (x : α) → f (g x) ≡ g (f x)) → Commute f g
-      unfolding Commuteᵖ Semiconjᵖ
-      fold h = enc h
-
-      pub «unfold» : (h : Commute f g) (x : α) → f (g x) ≡ g (f x)
-      unfolding Commuteᵖ Semiconjᵖ
-      «unfold» h = dec h
-
-pub mod Semiconj where
-  -- Reinterpret `Semiconj f g g` as `Function.Commute f g`.
-  pub commute {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ {f g : α → α} (h : Semiconj f g g) → Function.Commute f g
-  unfolding Function.Commuteᵖ
-  commute h = search
-
-pub mod Function where
-  pub mod Commute where
-    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
-      -- Reinterpret `Commute f g` as `Semiconj f g g`.
-      pub semiconj : {f g : α → α} (h : Commute f g) → Semiconj f g g
-      unfolding Commuteᵖ Semiconjᵖ
-      semiconj h = search
-
-      pub refl : (f : α → α) → Commute f f
-      unfolding Commuteᵖ Semiconjᵖ
-      refl f = in_all λ x. in_refl
-
-      mod _ {f : α → α} where
-        pub symm : {g : α → α} (h : Commute f g) → Commute g f
-        unfolding Commuteᵖ Semiconjᵖ
-        symm h = in_all λ x. in_eq (sym (out_eq (h ⬝ x)))
-
-        -- If `f` commutes with `g` and `g'`, then it commutes with `g ∘ g'`.
-        pub comp_right : {g g' : α → α} (h : Commute f g) (h' : Commute f g') → Commute f (g ∘ g')
-        unfolding Commuteᵖ
-        comp_right h h' = grind Semiconj.comp_right
-
-        -- If `f` and `f'` commute with `g`, then `f ∘ f'` commutes with `g` as well.
-        pub comp_left : {f' g : α → α} (h : Commute f g) (h' : Commute f' g) → Commute (f ∘ f') g
-        unfolding Commuteᵖ
-        comp_left h h' = grind Semiconj.comp_left
-
-        -- Any self-map commutes with the identity map.
-        pub id_right : Commute f id
-        unfolding Commuteᵖ
-        id_right = grind Semiconj.id_right
-
-        -- The identity map commutes with any self-map.
-        pub id_left : Commute id f
-        unfolding Commuteᵖ
-        id_left = grind Semiconj.id_left
-
-        -- If `f` commutes with `g`, then `Option.map f` commutes with `Option.map g`.
-        pub Option-map : {g : α → α} (h : Commute f g) → Commute (Option.map f) (Option.map g)
-        unfolding Commuteᵖ
-        Option-map h = grind Semiconj.Option-map
-
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (f : α → β) (ga : α → α → α) (gb : β → β → β) where
-    unfoldable pub Semiconj₂ᵖ : Ω
-    Semiconj₂ᵖ = code_of ((x y : α) → f (ga x y) ≡ gb (f x) (f y))
-
-    -- A map `f` semiconjugates a binary operation `ga` to a binary operation `gb` if for all `x`,
-    -- `y` we have `f (ga x y) ≡ gb (f x) (f y)`. E.g., a monoid homomorphism semiconjugates
-    -- multiplication to multiplication.
-    abbrev pub Semiconj₂ : Type 0
-    Semiconj₂ = El Semiconj₂ᵖ
-
-  pub mod Semiconj₂ where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} {ga : α → α → α}
-        {gb : β → β → β} where
-      pub «unfold» : (h : Semiconj₂ f ga gb) (x y : α) → f (ga x y) ≡ gb (f x) (f y)
-      unfolding Semiconj₂ᵖ
-      «unfold» h = dec h
-
-      pub eq : (h : Semiconj₂ f ga gb) (x y : α) → f (ga x y) ≡ gb (f x) (f y)
-      eq h x y = «unfold» h x y
-
-      pub comp-eq : (h : Semiconj₂ f ga gb) → bicompr f ga ≡ bicompl gb f f
-      unfolding bicompl bicompr
-      comp-eq h = fun_ext λ x. fun_ext («unfold» h x)
-
-      pub fold : (h : (x y : α) → f (ga x y) ≡ gb (f x) (f y)) → Semiconj₂ f ga gb
-      unfolding Semiconj₂ᵖ
-      fold h = enc h
-
-    pub id_left {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (op : α → α → α) → Semiconj₂ id op op
-    unfolding Semiconj₂ᵖ
-    id_left op = in_all λ x. in_all λ y. in_refl
-
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub comp {μ} :
-          {γ : Type μ} ⦃cγ : Coded γ⦄ {f : α → β} {ga : α → α → α} {gb : β → β → β} {f' : β → γ}
+          {f : α → β} {ga ga' : α → α} {gb gb' : β → β} (h : Semiconj f ga gb)
+          {ga' : α → α} {gb gb' : β → β} (h : Semiconj f ga gb) (ha : RightInverse ga' ga)
+          {gb : β → β} {f' : β → α} (h : Semiconj f ga gb) (hf₁ : LeftInverse f' f)
           {gc : γ → γ → γ} (hf' : Semiconj₂ f' gb gc) (hf : Semiconj₂ f ga gb)
+          {gc : γ → γ} where
+          {γ : Type μ} ⦃cγ : Coded γ⦄ {f : α → β} {ga : α → α → α} {gb : β → β → β} {f' : β → γ}
+          → Semiconj (Option.map f) (Option.map ga) (Option.map gb)
+          → Semiconj f (ga ∘ ga') (gb ∘ gb')
+          → Semiconj f ga' gb'
+          → Semiconj f' gb ga
           → Semiconj₂ (f' ∘ f) ga gc
-      comp {f} {f'} hf' hf = fold λ x y. ap f' (eq hf x y) ∙ eq hf' (f x) (f y)
-
-      mod _ {f : α → β} {ga : α → α → α} {gb : β → β → β} where
-        pub is_associative_right :
-            ⦃assga : Std.Associative ga⦄ (h : Semiconj₂ f ga gb) (h_surj : Surjective f)
-            → Std.Associative gb
-        is_associative_right h h_surj = Std.Associative.mk (
-            (Surjective.forall₃ h_surj).1 λ x₁ x₂ x₃.
-              in_eq (rw (← eq h, ← eq h, ← eq h, ← eq h, Std.Associative.assoc {op = ga} x₁)))
-
-        pub is_associative_left :
-            ⦃assgb : Std.Associative gb⦄ (h : Semiconj₂ f ga gb) (h_inj : Injective f)
-            → Std.Associative ga
+        --
+        --
+        -- `gb`, then `fbc ∘ fab` semiconjugates `ga` to `gc`.
+        -- `gc`, then `fbc ∘ fab` semiconjugates `ga` to `gc`.
+        -- Any self-map commutes with the identity map.
+        -- If `f` and `f'` commute with `g`, then `f ∘ f'` commutes with `g` as well.
+        -- If `f` commutes with `g` and `g'`, then it commutes with `g ∘ g'`.
+        -- If `f` commutes with `g`, then `Option.map f` commutes with `Option.map g`.
+        -- If `fab : α → β` semiconjugates `ga` to `gb` and `fbc : β → γ` semiconjugates `gb` to
+        -- If `fbc : β → γ` semiconjugates `gb` to `gc` and `fab : α → β` semiconjugates `ga` to
+        -- See also `Semiconj.comp_left` for a version with reversed arguments.
+        -- See also `trans` for a version with reversed arguments.
+        -- The identity map commutes with any self-map.
+        comp_left h h' = grind Semiconj.comp_left
+        comp_left hbc hab = grind trans
+        comp_right h h' = grind Semiconj.comp_right
+        id_left = grind Semiconj.id_left
+        id_right = grind Semiconj.id_right
         is_associative_left h h_inj = Std.Associative.mk λ x₁ x₂ x₃. in_eq (
-            Injective.unfold h_inj _ _
-              (rw (eq h, eq h, eq h, eq h, Std.Associative.assoc {op = gb} (f x₁))))
-
-        pub IsIdempotent-right :
-            ⦃ioga : Std.IdempotentOp ga⦄ (h : Semiconj₂ f ga gb) (h_surj : Surjective f)
-            → Std.IdempotentOp gb
-        IsIdempotent-right h h_surj = Std.IdempotentOp.mk (
-            (Surjective.forall h_surj).1
-              λ x. in_eq (rw (← eq h, Std.IdempotentOp.idempotent {op = ga} x)))
-
-        pub IsIdempotent-left :
-            ⦃iogb : Std.IdempotentOp gb⦄ (h : Semiconj₂ f ga gb) (h_inj : Injective f)
-            → Std.IdempotentOp ga
+        is_associative_right h h_surj = Std.Associative.mk (
         IsIdempotent-left h h_inj = Std.IdempotentOp.mk λ x.
-            in_eq
-              (Injective.unfold h_inj _ _ (rw (eq h, Std.IdempotentOp.idempotent {op = gb} (f x))))
+        IsIdempotent-right h h_surj = Std.IdempotentOp.mk (
+        Option-map h = grind Semiconj.Option-map
+        pub comp_left :
+        pub comp_left : {f' g : α → α} (h : Commute f g) (h' : Commute f' g) → Commute (f ∘ f') g
+        pub comp_right : {g g' : α → α} (h : Commute f g) (h' : Commute f g') → Commute f (g ∘ g')
+        pub id_left : Commute id f
+        pub id_right : Commute f id
+        pub is_associative_left :
+        pub is_associative_right :
+        pub IsIdempotent-left :
+        pub IsIdempotent-right :
+        pub Option-map : {g : α → α} (h : Commute f g) → Commute (Option.map f) (Option.map g)
+        pub symm : {g : α → α} (h : Commute f g) → Commute g f
+        pub trans :
+        symm h = in_all λ x. in_eq (sym (out_eq (h ⬝ x)))
+        trans hab hbc = fold λ x. ap fbc (eq hab x) ∙ eq hbc (fab x)
+        unfolding Commuteᵖ
+        unfolding Commuteᵖ
+        unfolding Commuteᵖ
+        unfolding Commuteᵖ
+        unfolding Commuteᵖ
+        unfolding Commuteᵖ Semiconjᵖ
+        where
+        {gb : β → β → β} where
+      -- `ga'` is a right inverse of `ga`, and `gb'` is a left inverse of `gb`,
+      -- Any function semiconjugates the identity function to the identity function.
+      -- If `f : α → β` semiconjugates `ga : α → α` to `gb : β → β`,
+      -- If `f : α → β` semiconjugates `ga : α → α` to `gb : β → β`,
+      -- If `f` semiconjugates `ga` to `gb` and `f'` is both a left and a right inverse of `f`,
+      -- If `f` semiconjugates `ga` to `gb` and `ga'` to `gb'`,
+      -- Reinterpret `Commute f g` as `Semiconj f g g`.
+      -- then `f'` semiconjugates `gb` to `ga`.
+      -- then `f` semiconjugates `ga'` to `gb'` as well.
+      -- then `Option.map f` semiconjugates `Option.map ga` to `Option.map gb`.
+      -- then it semiconjugates `ga ∘ ga'` to `gb ∘ gb'`.
+      comp {f} {f'} hf' hf = fold λ x y. ap f' (eq hf x y) ∙ eq hf' (f x) (f y)
+      comp-eq h = fun_ext λ x. fun_ext («unfold» h x)
+      comp_right {ga'} {gb} h h' = fold λ x. eq h (ga' x) ∙ ap gb (eq h' x)
+      eq h x y = «unfold» h x y
+      fold h = enc h
+      fold h = enc h
+      id_right = in_all λ x. in_refl
+      inverse_left {gb} {f'} h hf₁ hf₂ = fold λ x.
+      inverses_right {ga'} {gb'} h ha hb =
+      mod _ {f : α → α} where
+      mod _ {f : α → β} {ga : α → α → α} {gb : β → β → β} where
+      mod _ {μ} {γ : Type μ} ⦃cγ : Coded γ⦄ {fab : α → β} {fbc : β → γ} {ga : α → α} {gb : β → β}
+      Option-map {gb} h = fold go
+      pub comp {μ} :
+      pub comp-eq : (h : Semiconj₂ f ga gb) → bicompr f ga ≡ bicompl gb f f
+      pub comp_right :
+      pub eq : (h : Semiconj₂ f ga gb) (x y : α) → f (ga x y) ≡ gb (f x) (f y)
+      pub fold : (h : (x : α) → f (g x) ≡ g (f x)) → Commute f g
+      pub fold : (h : (x y : α) → f (ga x y) ≡ gb (f x) (f y)) → Semiconj₂ f ga gb
+      pub id_right : {f : α → β} → Semiconj f id id
+      pub inverse_left :
+      pub inverses_right :
+      pub Option-map : {gb : β → β} (h : Semiconj f ga gb)
+      pub refl : (f : α → α) → Commute f f
+      pub semiconj : {f g : α → α} (h : Commute f g) → Semiconj f g g
+      pub «unfold» : (h : Commute f g) (x : α) → f (g x) ≡ g (f x)
+      pub «unfold» : (h : Semiconj₂ f ga gb) (x y : α) → f (ga x y) ≡ gb (f x) (f y)
+      refl f = in_all λ x. in_refl
+      semiconj h = search
+      unfolding bicompl bicompr
+      unfolding Commuteᵖ Semiconjᵖ
+      unfolding Commuteᵖ Semiconjᵖ
+      unfolding Commuteᵖ Semiconjᵖ
+      unfolding Commuteᵖ Semiconjᵖ
+      unfolding Semiconjᵖ
+      unfolding Semiconj₂ᵖ
+      unfolding Semiconj₂ᵖ
+      {gb : β → β} where
+      {α : Type ℓ} ⦃cα : Coded α⦄ {f g : α → α} (h : Semiconj f g g) → Function.Commute f g
+      «unfold» h = dec h
+      «unfold» h = dec h
+    -- `y` we have `f (ga x y) ≡ gb (f x) (f y)`. E.g., a monoid homomorphism semiconjugates
+    -- A map `f` semiconjugates a binary operation `ga` to a binary operation `gb` if for all `x`,
+    -- Definition of `Semiconj` in terms of functional equality.
+    -- multiplication to multiplication.
+    -- The identity function semiconjugates any function to itself.
+    abbrev pub Semiconj₂ : Type 0
+    Coded, El, El-encodes, El-mere, Option, ap, code_of, dec, enc, fun_ext, fun_ext⁻, in_all, in_eq,
+    comp-eq h = iff_comp-eq.0 h
+    eq h x = «unfold» h x
+    fold h = enc h
+    id_left = fold λ x. refl
+    id_left op = in_all λ x. in_all λ y. in_refl
+    iff_comp-eq = (λ h. fun_ext λ x. out_eq (h ⬝ x), λ p. in_all λ x. in_eq (fun_ext⁻ p x))
+    in_refl, none, out_eq, refl, some, sym, Π_encodes, Π_reads, Ω, →_encodes, ≡_encodes, ≡_reads,
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ {κ} {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} {ga : α → α} where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} {ga : α → α → α}
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+    mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ {f g : α → α} where
+    pub comp-eq : Semiconj f ga gb → f ∘ ga ≡ gb ∘ f
+    pub eq : (h : Semiconj f ga gb) (x : α) → f (ga x) ≡ gb (f x)
+    pub fold : (h : (x : α) → f (ga x) ≡ gb (f x)) → Semiconj f ga gb
+    pub id_left : {ga : α → α} → Semiconj id ga ga
+    pub id_left {ℓ} : {α : Type ℓ} ⦃cα : Coded α⦄ (op : α → α → α) → Semiconj₂ id op op
+    pub iff_comp-eq : Semiconj f ga gb ↔ f ∘ ga ≡ gb ∘ f
+    pub «unfold» : (h : Semiconj f ga gb) (x : α) → f (ga x) ≡ gb (f x)
+    Semiconj₂ = El Semiconj₂ᵖ
+    Semiconj₂ᵖ = code_of ((x y : α) → f (ga x y) ≡ gb (f x) (f y))
+    unfoldable pub Semiconj₂ᵖ : Ω
+    unfolding Semiconjᵖ
+    unfolding Semiconjᵖ
+    unfolding Semiconjᵖ
+    unfolding Semiconj₂ᵖ
+    «unfold» h = dec h
+    ◌↔◌, ◌∙◌, ◌≡◌, ◌⬝◌
+  -- `a : α`, we have `Semiconj.eq h a : f (ga a) ≡ gb (f a)` and
+  -- `h : Commute f g` and `a : α`, we have `f (g a) ≡ g (f a)` and `f ∘ g ≡ g ∘ f`.
+  -- `Semiconj.comp-eq h : f ∘ ga ≡ gb ∘ f`.
+  -- Reinterpret `Semiconj f g g` as `Function.Commute f g`.
+  -- Two maps `f g : α → α` commute if `f (g x) ≡ g (f x)` for all `x : α`. Given
+  -- use `(x : α) → f (ga x) ≡ gb (f x)` as the definition, so given `h : Semiconj f ga gb` and
+  -- We say that `f : α → β` semiconjugates `ga : α → α` to `gb : β → β` if `f ∘ ga ≡ gb ∘ f`. We
+  abbrev pub Commute {ℓ} : {α : Type ℓ} (f g : α → α) → Type 0
+  abbrev pub Semiconj : Type 0
+  Commute f g = El (Commuteᵖ f g)
+  commute h = search
+  Commuteᵖ f g = Semiconjᵖ f g g
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (f : α → β) (ga : α → α → α) (gb : β → β → β) where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ {f : α → β} {ga : α → α}
+  mod _ {ℓ} {α : Type ℓ} ⦃cα : Coded α⦄ where
+  pub commute {ℓ} :
+  pub mod Commute where
+  pub mod Commute where
+  pub mod Semiconj₂ where
+  Semiconj = El Semiconjᵖ
+  Semiconjᵖ = code_of ((x : α) → f (ga x) ≡ gb (f x))
+  unfoldable pub Commuteᵖ {ℓ} : {α : Type ℓ} (f g : α → α) → Ω
+  unfoldable pub from mathlib.Logic.Function.Defs.Function use bicompl, bicompr
+  unfoldable pub Semiconjᵖ : Ω
+  unfolding Function.Commuteᵖ
+--
+--
+--
+--   or equivalently `Semiconj f g g`.
+--   to `gb : β → β → β` if `f (ga x y) ≡ gb (f x) (f y)`;
+-- # Semiconjugate and commuting maps
+-- * `Function.Commute`: `f : α → α` commutes with `g : α → α` if `f ∘ g ≡ g ∘ f`,
+-- * `Function.Semiconj₂`: `f : α → β` semiconjugates a binary operation `ga : α → α → α`
+-- * `Semiconj`: `f : α → β` semiconjugates `ga : α → α` to `gb : β → β` if `f ∘ ga ≡ gb ∘ f`;
+-- Authors: Yury Kudryashov
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We define the following predicates:
+from mathlib.Core.Data.Function use Injective, LeftInverse, RightInverse, Surjective
+from mathlib.Core.Prelude use Option-coded, id, ◌∘◌
+from mathlib.Prelude.Base use
+mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} (f : α → β) (ga : α → α) (gb : β → β) where
+pub mod Function where
+pub mod Function where
+pub mod Function where
+pub mod Semiconj where
+pub mod Semiconj where
+use mathlib.Core.Core.Std
+use mathlib.Core.Data.Function.Injective
+use mathlib.Core.Data.Function.LeftInverse
+use mathlib.Core.Prelude.Option
+use mathlib.Logic.Function.Basic.Surjective

@@ -1,15 +1,6 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
-from std.List use List, [], ◌∷◌
 
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", allocations),
   ("builder::Builder::impl-Drop::drop", fallible_allocations),
   ("builder::Level::impl-Clone::clone", no_more),
@@ -48,13 +39,13 @@ allowances = [
   ("place::Places::impl-Drop::drop", fallible_allocations),
   ("place::Step::impl-Clone::clone", no_more),
   ("place::Step::impl-PartialEq::eq", no_more),
+  ("ranged::coroutine::RangedCoroutine::impl-Clone::clone", no_more),
   ("ranged::Ranged::impl-Clone::clone", no_more),
   ("ranged::RangedPlaces::impl-Clone::clone", no_more),
-  ("ranged::coroutine::RangedCoroutine::impl-Clone::clone", no_more),
   ("ranged::scopes::Task::impl-Clone::clone", no_more),
   ("ranged::structure::Lowering::impl-Clone::clone", no_more),
-  ("ranged::structure::Test::impl-Clone::clone", no_more),
   ("ranged::structure::places::Mark::impl-Clone::clone", no_more),
+  ("ranged::structure::Test::impl-Clone::clone", no_more),
   ("ranged::typing::Test::impl-Clone::clone", no_more),
   ("slots::Slots::impl-Drop::drop", fallible_allocations),
   ("statement", no_more),
@@ -68,4 +59,13 @@ allowances = [
   ("statement::impl-crate-fmt-Debug-for-UnaryOp::fmt", allocations),
   ("walk::Walk::impl-Drop::drop", fallible_allocations),
   ("writer::Writer::impl-Drop::drop", fallible_allocations),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

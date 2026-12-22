@@ -1,25 +1,433 @@
--- Copyright (c) 2022 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            | WalkingPair.left ↦ Category.comp-id _
+                            | WalkingPair.right ↦ Category.comp-id _
+                          (record { as' = x })) [
+                          ])))))
+                          ap (◌≫ m) (sym (l₁ i))
+                          ap (◌≫ m) (sym (l₂ i))
+                          ∙ ap (Cofan.inj c₁ i ≫◌) h₁
+                          ∙ ap (Cofan.inj c₂ i ≫◌) h₂
+                          ∙ Category.assoc _ _ _
+                          ∙ Category.assoc _ _ _
+                          ∙ sym (Cofan.IsColimit.fac hc (F T f₁ f₂) (Sum.inl i))
+                          ∙ sym (Cofan.IsColimit.fac hc (F T f₁ f₂) (Sum.inr i))
+                        unfold CategoryStruct-comp DFunLike.coe in
+                        unfold CategoryStruct-comp DFunLike.coe in
+                        λ i. ⟦◌⟧ ((TypeCat.Fun.concrete_category).hom A T (h₁ i)) x
+                        λ i. ⟦◌⟧ ((TypeCat.Fun.concrete_category).hom B T (h₂ i)) x
+                      (⇓ c.ι).app (record { as' = x }) ≫ 𝟙⟨ 𝒞 ⟩ c.pt
+                      | Sum.inl i ↦
+                      | Sum.inr i ↦
+                      ≡ (⇓ (BinaryCofan.mk (BinaryCofan.inl c) (BinaryCofan.inr c)).ι).app
+                    (record { as' = WalkingPair.left }),
+                    ])
+                    as (λ x.
+                    Cofan.inj c i ≫ m ≡ Cofan.inj c i ≫ Cofan.IsColimit.desc hc (F T f₁ f₂)) [
+                    | Sum.inl x ↦
+                    | Sum.inr x ↦
+                  (elim j.as'
+                  (TypeCat.Fun.ext (fun_ext (elim [
+                  ])))))
+                  as (λ i.
+                  ← Category.assoc g, ← Category.assoc h, e)
+                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
+                  ⦃conCFC = TypeCat.Fun.concrete_category⦄
+                (Discrete.mk WalkingPair.left))))⦄⦄).mono
+                (rw (← h₁, ← h₂, BinaryCofan.IsColimit.inr-desc))))
+                (← IsColimit.comp-cocone_point_unique_up_to_iso-hom hc' hc
+                ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
+                elim i
+                in_eq
+                refl))
+                sym (Category.assoc _ _ _)
+                sym (Category.assoc _ _ _)
+                via h (simp TypeCat.of_hom_apply) in
+                λ _. in_eq (Category.comp-id _ ∙ Category.id-comp _)))
+                ∙ ap (◌≫ Cofan.IsColimit.desc hc (F T f₁ f₂)) (l₁ i)
+                ∙ ap (◌≫ Cofan.IsColimit.desc hc (F T f₁ f₂)) (l₂ i)
+                ∙ Cofan.IsColimit.fac hc (F T f₁ f₂) (Sum.inl i)))
+                ∙ Cofan.IsColimit.fac hc (F T f₁ f₂) (Sum.inr i)))
+                ≡ Cofan.inj c (Sum.inl i)
+                ≡ Cofan.inj c (Sum.inr i)
+              (Cocone.ext (Iso.refl 𝒞 (reindex.functor.obj c).pt)
+              (Discrete.functor 𝒞 ((λ _. A) ∘ ⟦ ι ⟧)))⦄
+              (Discrete.functor 𝒞 λ (_ : I.carrier). A))⦄
+              (Discrete.functor 𝒞 λ (_ : ↥ (Set.range ⟦ ι ⟧ ᶜ)). A))⦄
+              (Equiv.Set.sum_compl (Set.range ι)) in
+              (is_colimit_binary_cofan_sum c c₁ c₂ hc hc₁ hc₂))
+              (is_colimit_binary_cofan_sum c c₁ c₂ hc hc₁ hc₂))
+              (Iso.refl _ ((Discrete.equivalence e).functor ⋙ Discrete.functor 𝒞 X)) in
+              (Limits.Sigma.desc λ j. Limits.Sigma.ι 𝒞 X (ι j))
+              (simp Cofan.IsColimit.fac hinl) in
+              (simp Cofan.IsColimit.fac hinr) in
+              (⟦ Equiv.symm (IsColimit.of_cocone_equiv reindex {c = c}) ⟧ hc)
+              ap (λ s. Sum.cases_on {motive = λ _. A.carrier} s (λ x. x) λ _. a₁) e))
+              BinaryCofan.IsColimit.hom_ext hc (rw (← h₁, ← h₂, BinaryCofan.IsColimit.inl-desc))
+              Cocone.ext (Iso.refl 𝒞 c.pt) λ j.
+              Cofan.IsColimit.hom_ext hc _ _ λ i.
+              Cofan.IsColimit.hom_ext hc₁ _ _ λ i.
+              Cofan.IsColimit.hom_ext hc₂ _ _ λ i.
+              IsColimit.fac hc (BinaryCofan.mk (𝟙⟨ 𝒞 ⟩ A) 𝟘)
+              let e : Sum.inl-at {β = B.carrier} a₁ ≡ Sum.inl-at a₂ =
+              let instance cT = T.coded in
+              let instance cT = T.coded in
+              let instance cT = T.coded in
+              let instance cT = T.coded in
+              rw
+              λ _ _ _ h₁ h₂. in_eq (
+              λ _ _. unfold CategoryStruct-comp DFunLike.coe in in_refl)
+              λ _ _. unfold CategoryStruct-comp DFunLike.coe in in_refl)
+              λ f₁ f₂. ↾ λ x. Sum.cases_on {motive = λ _. T.carrier} x ⟦ f₁ ⟧ ⟦ f₂ ⟧)
+              λ j. rw (Limits.Sigma.ι-comp-map', Category.id-comp, colimit-ι-desc) refl)
+              → Cofan.inj c₁ i ≫ BinaryCofan.inl (binary_cofan_sum c c₁ c₂ hc₁ hc₂)
+              → Cofan.inj c₂ i ≫ BinaryCofan.inr (binary_cofan_sum c c₁ c₂ hc₁ hc₂)
+              ⦃cosJC = dec (copC.out ⬝ ⟨ ↥ (Set.range ⟦ ι ⟧ ᶜ) ⟩)⦄
+            (Cofan.IsColimit.desc hc₂ λ i₂. Cofan.inj {f = X} c (Sum.inr i₂))
+            (colimit-is_colimit (Discrete.functor 𝒞 (X ∘ ι)) ⦃colF = dec copXι.out⦄)
+            (IsColimit.of_iso_colimit
+            (Limits.Sigma.hom_ext (Limits.Sigma.map' ι λ j. 𝟙⟨ 𝒞 ⟩ ((X ∘ ι) j))
+            (λ s j. in_eq (simp Category.id-comp))
+            (λ T f g. in_eq (rw (BinaryCofan.IsColimit.inl-desc hc g f)))
+            (λ T f g. in_eq (rw (BinaryCofan.IsColimit.inr-desc hc g f)))
+            (λ T f₁ f₂. in_eq (
+            (λ T f₁ f₂. in_eq (
+            (λ T.
+            (λ T.
+            (λ T.
+            BinaryCofan-inl (binary_cofan_sum c c₁ c₂ hc₁ hc₂)
+            BinaryCofan-inr (binary_cofan_sum c c₁ c₂ hc₁ hc₂)
+            classical_pred {p = Membership.memᵖ ⦃i = Set.has_membership⦄ (Set.range ι)} in
+            Cocone.equivalence_of_reindexing (Discrete.equivalence e)
+            Cofan.IsColimit.hom_ext hc₁ inl' (BinaryCofan.inl (binary_cofan_sum c c₁ c₂ hc₁ hc₂))
+            Cofan.IsColimit.hom_ext hc₂ inr' (BinaryCofan.inr (binary_cofan_sum c c₁ c₂ hc₁ hc₂))
+            Equiv.trans (Equiv.sum_congr (Equiv.of_injective ι hι) (Equiv.refl (↥ Set.range ι ᶜ)))
+            has_colimit_of_has_colimits_of_shape
+            has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ I)⦄
+            has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ J)⦄
+            hc₁ hc₂ (Cofan.IsColimit.desc hc₁ λ i. Cofan.inj c (ι i)) (Cofan.IsColimit.fac hc₁ _)
+            in_eq (
+            Injective.fold λ a₁ a₂ h.
+            IsColimit.of_iso_colimit h (
+            m.right_cancellation' Z g h (
+            Mono-of_Injective'
+            obtain (h A B) λ c r. obtain r λ hc₁ hc₂. enc ((Mono-inl_iff hc₁ hc').0 hc₂)))
+            | Sum.inl i₁ ↦ Cofan.inj c₁ i₁ ≫ f₁
+            | Sum.inr i₂ ↦ Cofan.inj c₂ i₂ ≫ f₂
+            λ s _ x. via (x mathlib.Core.Prelude.Unit.unit) (simp Category.id-comp))
+            λ T _ _ _ h₁ h₂. in_eq (
+            λ T f₁ f₂ m h₁ h₂. in_eq (
+            λ T.
+            → IsColimit c
+            → IsColimit c'
+            → Mono (BinaryCofan.inl c')
+            → Mono (BinaryCofan.inl c)
+          ((Mono.iff_Injective _).1 (
+          (BinaryCofan.IsColimit.mk _
+          (c : Cofan 𝒞 X) (c₁ : Cofan 𝒞 (X ∘ ι)) (hc : IsColimit c) (hc₁ : IsColimit c₁)
+          (c : Cofan 𝒞 X) (c₁ : Cofan 𝒞 (X ∘ ι)) (hc : IsColimit c) (hc₁ : IsColimit c₁)
+          (Cofan.IsColimit.mk _ (λ s. Cofan.inj s mathlib.Core.Prelude.Unit.unit)
+          (Cofan.mk (X i) λ _. 𝟙⟨ 𝒞 ⟩ (X i)) h
+          (c₂ : Cofan 𝒞 (X ∘ Sum.inr)) (hc : IsColimit c) (hc₁ : IsColimit c₁) (hc₂ : IsColimit c₂)
+          (c₂ : Cofan 𝒞 (X ∘ Sum.inr)) (hc₁ : IsColimit c₁) (hc₂ : IsColimit c₂)
+          (c₂ : Cofan 𝒞 λ (k : ↥ ((Set.range ι) ᶜ)). X k.0) (hc₂ : IsColimit c₂)
+          (hinl : (i₁ : I₁) → Cofan.inj c₁ i₁ ≫ inl' ≡ Cofan.inj c (Sum.inl i₁))
+          (hinr : (i₂ : I₂) → Cofan.inj c₂ i₂ ≫ inr' ≡ Cofan.inj c (Sum.inr i₂))
+          (inl' : c₁.pt ⟶⟨ 𝒞 ⟩ c.pt)
+          (inr' : c₂.pt ⟶⟨ 𝒞 ⟩ c.pt)
+          ]
+          BinaryCofan.IsColimit.mk _ (λ T f₁ f₂. BinaryCofan.IsColimit.desc hc f₂ f₁)
+          BinaryCofan.IsColimit.mk _ (λ T f₁ f₂. Cofan.IsColimit.desc hc (F T f₁ f₂))
+          BinaryCofan.mk (Cofan.IsColimit.desc hc₁ λ i₁. Cofan.inj {f = X} c (Sum.inl i₁))
+          Equiv.of_injective Equiv.refl Equiv.sum_compl Equiv.sum_congr Equiv.trans Sum.map
+          F : (T : C) → c₁.pt ⟶⟨ 𝒞 ⟩ T → c₂.pt ⟶⟨ 𝒞 ⟩ T → (i : I₁ ⊎ I₂) → X i ⟶⟨ 𝒞 ⟩ T
+          F T f₁ f₂ i = elim i as (λ i. X i ⟶⟨ 𝒞 ⟩ T) [
+          in_all₄ λ A B c' hc'.
+          let e =
+          let instance d =
+          let reindex =
+          let this =
+          let this =
+          l₁ : (i : I₁)
+          l₁ i = Cofan.IsColimit.fac hc₁ (λ j. Cofan.inj c (Sum.inl j)) i
+          l₂ : (i : I₂)
+          l₂ i = Cofan.IsColimit.fac hc₂ (λ j. Cofan.inj c (Sum.inr j)) i
+          map_is_colimit_of_preserves_of_is_colimit F (BinaryCofan.inl c) (BinaryCofan.inr c) (
+          Mono-binary_cofan_sum-inl' (Cofan.mk c.pt λ i'. Cofan.inj c (⟦ e ⟧ i')) c₁ c₂
+          Mono-of_Injective _ _ (colimit-is_colimit (Discrete.functor 𝒞 X) ⦃colF = dec copX.out⦄)
+          Mono-of_Injective_aux c c₁ hc hc₁ _ (colimit-is_colimit _ ⦃colF = dec copιX.out⦄)
+          rw
+          rw this (
+          rw this (
+          SplitMono.mk (BinaryCofan.IsColimit.desc hc (𝟙⟨ 𝒞 ⟩ A) 𝟘) (
+          {X : I₁ ⊎ I₂ → C} (c : Cofan 𝒞 X) (c₁ : Cofan 𝒞 (X ∘ Sum.inl))
+          {X : I₁ ⊎ I₂ → C} (c : Cofan 𝒞 X) (c₁ : Cofan 𝒞 (X ∘ Sum.inl))
+          → BinaryCofan 𝒞 c₁.pt c₂.pt
+          → IsColimit (binary_cofan_sum c c₁ c₂ hc₁ hc₂)
+          → IsColimit c
+          → Mono (BinaryCofan.inl c))
+          → Mono (Cofan.IsColimit.desc hc₁ λ i. Cofan.inj c (ι i))
+          → Mono (Cofan.IsColimit.desc hc₁ λ i. Cofan.inj c (ι i))
+          → Mono (Limits.Sigma.desc λ (j : J). Limits.Sigma.ι 𝒞 X (ι j))
+          → Mono (Limits.Sigma.map' {f = X} ι λ j. 𝟙⟨ 𝒞 ⟩ ((X ∘ ι) j))
+          → Mono inl'
+          → Mono inr'
+          ⦃copX = recode (
+          ⦃copXι : HasCoproduct 𝒞 (X ∘ ι)⦄ ⦃copX : HasCoproduct 𝒞 X⦄
+          ⦃copXι : HasCoproduct 𝒞 (X ∘ ι)⦄ ⦃copX : HasCoproduct 𝒞 X⦄
+          ⦃copXι = recode (
+          ⦃copιX : HasCoproduct 𝒞 λ (k : ↥ ((Set.range ι) ᶜ)). X k.0⦄
+          ⦃copιX : HasCoproduct 𝒞 λ (k : ↥ ((Set.range ι) ᶜ)). X k.0⦄
+          ⦃copιX : HasCoproduct 𝒞 λ (k : ↥ ((Set.range ι) ᶜ)). X k.0⦄
+          ⦃copιX = recode (
+        (binary_cofan_inl : (A B : C) (c : BinaryCofan 𝒞 A B)
+        (c : Cofan 𝒞 X) (c₁ : Cofan 𝒞 (X ∘ Sum.inl)) (c₂ : Cofan 𝒞 (X ∘ Sum.inr)) (hc : IsColimit c)
+        (h : (A B : C) → ∃₂ λ (c : BinaryCofan 𝒞 A B) (_ : IsColimit c). Mono (BinaryCofan.inl c))
+        (h : IsColimit c) (i : I)
+        (hc₁ : IsColimit c₁) (hc₂ : IsColimit c₂) ⦃mcC : MonoCoprod 𝒞⦄ where
+        (i : I) ⦃copiX : HasCoproduct 𝒞 λ (k : ↥ ((Set.range λ (_ : Unit {0}). i) ᶜ)). X k.0⦄
+        (X : I → C) (ι : J → I) (hι : Injective ι) where
+        aux : (c c' : BinaryCofan 𝒞 A B)
+        aux c c' hc hc' m = Mono.intro λ Z g h e. out_eq (
+        BinaryCofan-inl (BinaryCofan.mk (BinaryCofan.inr c) (BinaryCofan.inl c)) (
+        BinaryCofan-inl (BinaryCofan.mk (F $₁ BinaryCofan.inl c) (F $₁ BinaryCofan.inr c)) (
+        desc, hom_ext, map', ι, ι-comp-map'
+        let instance cB = B.coded in
+        Mono-of_Injective X (λ _. i) (Injective.fold λ _ _ _. refl) c
+        MonoCoprod.Mono-map'_of_Injective (λ _. A) ⟦ ι ⟧ ((Mono.iff_Injective ι).0 hι)
+        where
+        witness₂ (BinaryCofan.mk (↾ Sum.inl-at) (↾ Sum.inr))
+        {A B : C} {c₁ c₂ : BinaryCofan 𝒞 A B} (hc₁ : IsColimit c₁) (hc₂ : IsColimit c₂)
+        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃mcD : MonoCoprod 𝒟⦄
+        {FC : C → C → Type μ} ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν}
+        → Mono (BinaryCofan.inl c)
+        → Mono (BinaryCofan.inl c₁) ↔ Mono (BinaryCofan.inl c₂)
+        → Mono (BinaryCofan.inr c)
+        → Mono (Cofan.inj c i)
+        → Mono (coprod-inl 𝒞 {X = A} {Y = B})
+        → Mono (coprod-inr 𝒞 {X = A} {Y = B})
+        → Mono (Limits.Sigma.ι 𝒞 X i)
+        → MonoCoprod 𝒞
+        → MonoCoprod 𝒞
+        → MonoCoprod 𝒞
+        → MonoCoprod 𝒞
+        ⦃cCC : (a : C) → Coded (CC a)⦄ ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄
+        ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
+        ⦃copiX : HasCoproduct 𝒞 λ (k : ↥ ((Set.range λ (_ : Unit {0}). i) ᶜ)). X k.0⦄
+        ⦃mcC : MonoCoprod 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ (X : I → C) (c : Cofan 𝒞 X)
+        ⦃mcC : MonoCoprod 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ (X : I → C) ⦃copX : HasCoproduct 𝒞 X⦄
+        ⦃pcosC : PreservesColimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ forget⟨ conCFC ⟩⦄
+        ⦃pcosF : PreservesColimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ F⦄
+        ⦃rmC : Functor.ReflectsMonomorphisms forget⟨ conCFC ⟩⦄
+        ⦃rmF : Functor.ReflectsMonomorphisms F⦄
+        ⦃smf = IsSplitMono.mk' (
+      (A B : C) (c : BinaryCofan 𝒞 A B) → IsColimit c → Mono (BinaryCofan.inl {X = A} {Y = B} c)
+      -- `c.pt`.
+      -- `X ∘ Sum.inl` and `X ∘ Sum.inr`, this is a cofan for `c₁.pt` and `c₂.pt` whose point is
+      -- Given a family of objects `X : I₁ ⊎ I₂ → C`, a cofan of `X`, and two colimit cofans of
+      -- The binary cofan `binary_cofan_sum c c₁ c₂ hc₁ hc₂` is colimit.
+      abbrev pub binary_cofan_sum :
+      binary_cofan_sum {X} c c₁ c₂ hc₁ hc₂ =
+      is_colimit_binary_cofan_sum {X} c c₁ c₂ hc hc₁ hc₂ =
+      let instance cA = A.coded in
+      let instance cI = I.coded in
+      let instance i𝒞 = 𝒞 in
+      Mono-binary_cofan_sum-inl = BinaryCofan-inl _ (is_colimit_binary_cofan_sum c c₁ c₂ hc hc₁ hc₂)
+      Mono-binary_cofan_sum-inl' inl' hinl =
+      Mono-binary_cofan_sum-inr = BinaryCofan-inr _ (is_colimit_binary_cofan_sum c c₁ c₂ hc hc₁ hc₂)
+      Mono-binary_cofan_sum-inr' inr' hinr =
+      Mono-map'_of_Injective =
+      Mono-of_Injective c c₁ hc hc₁ ⦃copιX⦄ =
+      Mono-of_Injective' ⦃copXι⦄ ⦃copX⦄ =
+      Mono-of_Injective_aux c c₁ hc hc₁ c₂ hc₂ =
+      pub Mono-binary_cofan_sum-inl : Mono (BinaryCofan.inl (binary_cofan_sum c c₁ c₂ hc₁ hc₂))
+      pub Mono-binary_cofan_sum-inl' :
+      pub Mono-binary_cofan_sum-inr : Mono (BinaryCofan.inr (binary_cofan_sum c c₁ c₂ hc₁ hc₂))
+      pub Mono-binary_cofan_sum-inr' :
+      pub Mono-map'_of_Injective :
+      pub Mono-of_Injective :
+      pub Mono-of_Injective' :
+      pub Mono-of_Injective_aux :
+      unfoldable pub is_colimit_binary_cofan_sum :
+      unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.Set.sum_compl
+      unfolding Cofan.IsColimit.desc colimit-desc
+      where
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Enc (MonoCoprod 𝒞)
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (MonoCoprod 𝒞)
+      λ B.
+      λ ι hι.
+      ⦃rmf = is_regular_mono_of_is_split_mono _
+    (strong_mono_of_is_regular_mono _
+    BinaryCofan-inl ⦃i⦄ {A} {B} c x = dec (enc i.binary_cofan_inl' ⬝ A ⬝ B ⬝ c ⬝ x)
+    BinaryCofan-inr c hc =
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Cocone-coded,
+    classical_pred, ◌ᶜ, ◌∘◌
+    Coded, Enc, Mere, U, ap, by_prf, dec, enc, fun_ext, in_all₄, in_eq, in_refl, obtain, out_eq,
+    Cofan, HasCoproduct, HasCoproduct-encodes, HasCoproducts, sigma_const
+    colimit-desc, colimit-is_colimit, colimit-ι-desc, discrete_category,
+    ConcreteCategory, Discrete, Discrete-coded, Functor-coded, HasColimit-encodes,
+    Equiv-equiv_like-coe, FunLike, Injective, Set-Elem-sort, Set-has_compl, Set-has_membership,
+    has_colimit_of_has_colimits_of_shape, types, ↾◌, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    HasBinaryCoproduct, coprod-inl, coprod-inr
+    HasColimitsOfShape-encodes, HasZeroMorphisms, HasZeroMorphisms-zero, IsColimit, IsColimit-coded,
+    instance pub mono_inl : ⦃mcC : MonoCoprod 𝒞⦄ {A B : C} ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄
+    instance pub mono_inr : ⦃mcC : MonoCoprod 𝒞⦄ {A B : C} ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄
+    instance pub mono_ι {μ} :
+    is_regular_mono_of_is_split_mono, strong_mono_of_is_regular_mono
+    let instance cJ = J.coded in
+    map_is_colimit_of_preserves_of_is_colimit
+    mk binary_cofan_inl = record { binary_cofan_inl' = binary_cofan_inl }
+    mk' h = mk (dec (
+    mod _ {μ ν} {I₁ : Type μ} ⦃cI₁ : Coded I₁⦄ {I₂ : Type ν} ⦃cI₂ : Coded I₂⦄ where
+    mod _ {μ ν} {I₁ : Type μ} ⦃cI₁ : Coded I₁⦄ {I₂ : Type ν} ⦃cI₂ : Coded I₂⦄ {X : I₁ ⊎ I₂ → C}
+    mod _ {μ ν} ⦃mcC : MonoCoprod 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ {J : Type ν} ⦃cJ : Coded J⦄
+    Mono, Mono-encodes, PreservesColimitsOfShape, PreservesColimitsOfShape-preserves_colimit,
+    Mono-inj X c h i =
+    Mono-inl_iff {A} {B} {c₁} {c₂} hc₁ hc₂ = (aux c₁ c₂ hc₁ hc₂, aux c₂ c₁ hc₂ hc₁)
+    mono_coprod_of_forget = search MonoCoprod-of_preserves_coprod_of_reflects_mono
+    mono_coprod_type as MonoCoprod-mono_coprod_type, mono_ι as MonoCoprod-mono_ι
+    mono_inl = grind BinaryCofan-inl
+    mono_inl as MonoCoprod-mono_inl, mono_inr as MonoCoprod-mono_inr,
+    mono_inr = grind BinaryCofan-inr
+    mono_ι X i = grind Mono-inj
+    MonoCoprod-of_preserves_coprod_of_reflects_mono F = mk λ A B c h. Functor.Mono-of_Mono-map F (
+    pub BinaryCofan-inl : ⦃i : MonoCoprod 𝒞⦄ {A B : C} (c : BinaryCofan 𝒞 A B) (x : IsColimit c)
+    pub BinaryCofan-inr : ⦃mcC : MonoCoprod 𝒞⦄ {A B : C} (c : BinaryCofan 𝒞 A B) (hc : IsColimit c)
+    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use
+    pub mk :
+    pub mk' :
+    pub Mono-inj {μ} :
+    pub Mono-inl_iff :
+    pub mono_coprod_of_forget {μ ν} :
+    pub MonoCoprod-of_preserves_coprod_of_reflects_mono {μ ν} :
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category,
+    recode, refl, sym, via, witness₂, Ω, ⇓, ∃₂, 𝟘, ↥◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌⊎◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
+    TypeCat-Fun-concrete_category-coe, TypeCat-Fun-fun_like-coe, WalkingPair, WalkingPair-coded,
+    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use sum_compl
+    unfolding Cofan.IsColimit.desc Cofan.IsColimit.mk
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (A : C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ → MonoCoprod 𝒞
+    λ I.
+    → Functor.PreservesMonomorphisms ((sigma_const {ℓ, κ, μ} 𝒞).obj A)
+    ⦃mcC : MonoCoprod 𝒞⦄
+  -- the left inclusion of a colimit binary cofan is mono
+  encodes = by_prf λ x _ _. x
+  instance abbrev pub encodes {ℓ κ} :
+  instance pub mere {ℓ κ} :
+  instance pub mono_coprod_type {ℓ} : MonoCoprod ⌜ U {ℓ} ⌝
+  mere = Root.mere λ x _ _. x
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
+  mono_coprod_type = mk' λ A.
+  pub binary_cofan_inl' :
+  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.CategoryTheory.Category.Basic.Mono use intro
+  pub from mathlib.CategoryTheory.Types.Basic.Mono use iff_Injective
+  pub from mathlib.Core.Core.Sum use cases_on, inl-at
+  pub from mathlib.Data.Set.Defs.Set use has_membership
+  pub from mathlib.Data.Set.Operations.Set use range
+  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
+  pub from mathlib.Prelude.Base use mere
+  pub mod Set where
+  pub mod Sigma where
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use map
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
+  unfoldable pub from mathlib.Logic.Equiv.Set.Equiv use of_injective
+  unfoldable pub from mathlib.Logic.Equiv.Sum.Equiv use sum_compl, sum_congr
+--
+--
 --
 -- # Categories where inclusions into coproducts are monomorphisms
---
--- If `C` is a category, the class `MonoCoprod C` expresses that left
--- inclusions `A ⟶ A ⨿⟨ 𝒞 ⟩ B` are monomorphisms when `HasBinaryCoproduct A B`
--- holds. If so, it is shown that right inclusions are
--- also monomorphisms.
---
--- More generally, we deduce that when suitable coproducts exist, then
--- if `X : I → C` and `ι : J → I` is an injective map,
--- then the canonical morphism `∐⟨ 𝒞 ⟩ (X ∘ ι) ⟶ ∐⟨ 𝒞 ⟩ X` is a monomorphism.
--- It also follows that for any `i : I`, `Limits.Sigma.ι X i : X i ⟶ ∐⟨ 𝒞 ⟩ X` is
 -- a monomorphism.
-
+-- also monomorphisms.
+-- Authors: Joël Riou
+-- Copyright (c) 2022 Joël Riou. All rights reserved.
+-- holds. If so, it is shown that right inclusions are
+-- If `C` is a category, the class `MonoCoprod C` expresses that left
+-- if `X : I → C` and `ι : J → I` is an injective map,
+-- inclusions `A ⟶ A ⨿⟨ 𝒞 ⟩ B` are monomorphisms when `HasBinaryCoproduct A B`
+-- It also follows that for any `i : I`, `Limits.Sigma.ι X i : X i ⟶ ∐⟨ 𝒞 ⟩ X` is
+-- Modified by Anthropic, 2026-12-13
+-- More generally, we deduce that when suitable coproducts exist, then
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- then the canonical morphism `∐⟨ 𝒞 ⟩ (X ∘ ι) ⟶ ∐⟨ 𝒞 ⟩ X` is a monomorphism.
+-- This condition expresses that inclusion morphisms into coproducts are monomorphisms.
+-- ── rulesets
+abbrev pub MonoCoprodᵖ {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → Ω
+from mathlib.CategoryTheory.ConcreteCategory.Forget use forget⟨◌⟩
+from mathlib.CategoryTheory.Limits.Preserves.Shapes.BinaryProducts use
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan use BinaryCofan
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
+from mathlib.CategoryTheory.Limits.Shapes.Products use
+from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Category use
+instance pub mono_coprod_of_has_zero_morphisms {ℓ κ} :
+instance pub preserves_monomorphisms_sigma_const {ℓ κ μ} :
+mod Equiv where
+mod Limits where
+mod Membership where
+mod Mono where
+mod Root where
+mod Set where
+mod Sum where
+mono_coprod_of_has_zero_morphisms ⦃𝒞⦄ = MonoCoprod.mk λ A B c hc.
+MonoCoprodᵖ 𝒞 = ⟪ MonoCoprod 𝒞 ⟫
+preserves_monomorphisms_sigma_const ⦃𝒞⦄ A ⦃copC⦄ = Functor.PreservesMonomorphisms.mk λ J.
+pub from MonoCoprod use
+pub from MonoCoprod use encodes as MonoCoprod-encodes, mere as MonoCoprod-mere
+pub mod MonoCoprod where
+pub mod MonoCoprod where
+pub record MonoCoprod {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
+pub ruleset unmarked = (MonoCoprod.mono_coprod_of_forget)
+unfolding BinaryCofan.IsColimit.desc
 use mathlib.Basic.FunLike.Basic.DFunLike
 use mathlib.CategoryTheory.Category.Basic.Category
 use mathlib.CategoryTheory.ConcreteCategory.Basic.ConcreteCategory
-from mathlib.CategoryTheory.ConcreteCategory.Forget use forget⟨◌⟩
 use mathlib.CategoryTheory.Discrete.Basic.Discrete
 use mathlib.CategoryTheory.EpiMono.IsSplitMono
 use mathlib.CategoryTheory.EpiMono.SplitMono
@@ -27,415 +435,7 @@ use mathlib.CategoryTheory.Functor.EpiMono.Functor
 use mathlib.CategoryTheory.Iso.Iso
 use mathlib.CategoryTheory.Limits.Cones.Cocone
 use mathlib.CategoryTheory.Limits.IsLimit.IsColimit
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.BinaryProducts use
-    map_is_colimit_of_preserves_of_is_colimit
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan use BinaryCofan
 use mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryFan.BinaryCofan
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
-    HasBinaryCoproduct, coprod-inl, coprod-inr
-from mathlib.CategoryTheory.Limits.Shapes.Products use
-    Cofan, HasCoproduct, HasCoproduct-encodes, HasCoproducts, sigma_const
 use mathlib.CategoryTheory.Limits.Shapes.Products.Cofan
-from mathlib.CategoryTheory.Limits.Shapes.RegularMono use
-    is_regular_mono_of_is_split_mono, strong_mono_of_is_regular_mono
 use mathlib.CategoryTheory.Types.Basic.TypeCat
 use mathlib.Core.Data.Function.Injective
-from mathlib.Instances.Parts.Base use basics
-from mathlib.Prelude.Base use
-    Coded, Enc, Mere, U, ap, by_prf, dec, enc, fun_ext, in_all₄, in_eq, in_refl, obtain, out_eq,
-    recode, refl, sym, via, witness₂, Ω, ⇓, ∃₂, 𝟘, ↥◌, ◌↔◌, ◌∙◌, ◌≡◌, ◌⊎◌, ◌⬝◌, ⟦◌⟧, ⟨◌⟩, ⟪◌⟫
-from mathlib.Prelude.Basic use
-    Equiv-equiv_like-coe, FunLike, Injective, Set-Elem-sort, Set-has_compl, Set-has_membership,
-    classical_pred, ◌ᶜ, ◌∘◌
-from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Cocone-coded,
-    ConcreteCategory, Discrete, Discrete-coded, Functor-coded, HasColimit-encodes,
-    HasColimitsOfShape-encodes, HasZeroMorphisms, HasZeroMorphisms-zero, IsColimit, IsColimit-coded,
-    Mono, Mono-encodes, PreservesColimitsOfShape, PreservesColimitsOfShape-preserves_colimit,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category,
-    TypeCat-Fun-concrete_category-coe, TypeCat-Fun-fun_like-coe, WalkingPair, WalkingPair-coded,
-    colimit-desc, colimit-is_colimit, colimit-ι-desc, discrete_category,
-    has_colimit_of_has_colimits_of_shape, types, ↾◌, ⌜◌⌝, ⌜◌⌝ₛ, ◌$₁◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-
-mod Equiv where
-  pub from mathlib.Logic.Equiv.Defs.Equiv use symm
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use refl, trans
-  unfoldable pub from mathlib.Logic.Equiv.Set.Equiv use of_injective
-  unfoldable pub from mathlib.Logic.Equiv.Sum.Equiv use sum_compl, sum_congr
-
-  pub mod Set where
-    unfoldable pub from mathlib.Logic.Equiv.Set.Equiv.Set use sum_compl
-
-mod Limits where
-  pub mod Sigma where
-    pub from mathlib.CategoryTheory.Limits.Shapes.Products.Limits.Sigma use
-        desc, hom_ext, map', ι, ι-comp-map'
-
-mod Membership where
-  pub from mathlib.Base.Notation.Classes.Membership use memᵖ
-
-mod Mono where
-  pub from mathlib.CategoryTheory.Category.Basic.Mono use intro
-  pub from mathlib.CategoryTheory.Types.Basic.Mono use iff_Injective
-
-mod Set where
-  pub from mathlib.Data.Set.Defs.Set use has_membership
-  pub from mathlib.Data.Set.Operations.Set use range
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use cases_on, inl-at
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use map
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- This condition expresses that inclusion morphisms into coproducts are monomorphisms.
-pub record MonoCoprod {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) : Type (ℓ ⊔ κ) where
-  -- the left inclusion of a colimit binary cofan is mono
-  pub binary_cofan_inl' :
-      let instance i𝒞 = 𝒞 in
-      (A B : C) (c : BinaryCofan 𝒞 A B) → IsColimit c → Mono (BinaryCofan.inl {X = A} {Y = B} c)
-
-abbrev pub MonoCoprodᵖ {ℓ κ} : {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) → Ω
-MonoCoprodᵖ 𝒞 = ⟪ MonoCoprod 𝒞 ⟫
-
-pub mod MonoCoprod where
-  instance abbrev pub encodes {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Enc (MonoCoprod 𝒞)
-  encodes = by_prf λ x _ _. x
-
-  instance pub mere {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} → Mere (MonoCoprod 𝒞)
-  mere = Root.mere λ x _ _. x
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub mk :
-        (binary_cofan_inl : (A B : C) (c : BinaryCofan 𝒞 A B)
-          → IsColimit c
-          → Mono (BinaryCofan.inl c))
-        → MonoCoprod 𝒞
-    mk binary_cofan_inl = record { binary_cofan_inl' = binary_cofan_inl }
-
-    pub BinaryCofan-inl : ⦃i : MonoCoprod 𝒞⦄ {A B : C} (c : BinaryCofan 𝒞 A B) (x : IsColimit c)
-        → Mono (BinaryCofan.inl c)
-    BinaryCofan-inl ⦃i⦄ {A} {B} c x = dec (enc i.binary_cofan_inl' ⬝ A ⬝ B ⬝ c ⬝ x)
-
-pub from MonoCoprod use encodes as MonoCoprod-encodes, mere as MonoCoprod-mere
-
-instance pub mono_coprod_of_has_zero_morphisms {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃zmC : HasZeroMorphisms 𝒞⦄ → MonoCoprod 𝒞
-unfolding BinaryCofan.IsColimit.desc
-mono_coprod_of_has_zero_morphisms ⦃𝒞⦄ = MonoCoprod.mk λ A B c hc.
-    (strong_mono_of_is_regular_mono _
-      ⦃rmf = is_regular_mono_of_is_split_mono _
-        ⦃smf = IsSplitMono.mk' (
-          SplitMono.mk (BinaryCofan.IsColimit.desc hc (𝟙⟨ 𝒞 ⟩ A) 𝟘) (
-            in_eq (
-              IsColimit.fac hc (BinaryCofan.mk (𝟙⟨ 𝒞 ⟩ A) 𝟘)
-                (Discrete.mk WalkingPair.left))))⦄⦄).mono
-
-pub mod MonoCoprod where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    pub BinaryCofan-inr : ⦃mcC : MonoCoprod 𝒞⦄ {A B : C} (c : BinaryCofan 𝒞 A B) (hc : IsColimit c)
-        → Mono (BinaryCofan.inr c)
-    BinaryCofan-inr c hc =
-        BinaryCofan-inl (BinaryCofan.mk (BinaryCofan.inr c) (BinaryCofan.inl c)) (
-          BinaryCofan.IsColimit.mk _ (λ T f₁ f₂. BinaryCofan.IsColimit.desc hc f₂ f₁)
-            (λ T f g. in_eq (rw (BinaryCofan.IsColimit.inr-desc hc g f)))
-            (λ T f g. in_eq (rw (BinaryCofan.IsColimit.inl-desc hc g f)))
-            λ T _ _ _ h₁ h₂. in_eq (
-              BinaryCofan.IsColimit.hom_ext hc (rw (← h₁, ← h₂, BinaryCofan.IsColimit.inl-desc))
-                (rw (← h₁, ← h₂, BinaryCofan.IsColimit.inr-desc))))
-
-    instance pub mono_inl : ⦃mcC : MonoCoprod 𝒞⦄ {A B : C} ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄
-        → Mono (coprod-inl 𝒞 {X = A} {Y = B})
-    mono_inl = grind BinaryCofan-inl
-
-    instance pub mono_inr : ⦃mcC : MonoCoprod 𝒞⦄ {A B : C} ⦃bcAB : HasBinaryCoproduct 𝒞 A B⦄
-        → Mono (coprod-inr 𝒞 {X = A} {Y = B})
-    mono_inr = grind BinaryCofan-inr
-
-    pub Mono-inl_iff :
-        {A B : C} {c₁ c₂ : BinaryCofan 𝒞 A B} (hc₁ : IsColimit c₁) (hc₂ : IsColimit c₂)
-        → Mono (BinaryCofan.inl c₁) ↔ Mono (BinaryCofan.inl c₂)
-    Mono-inl_iff {A} {B} {c₁} {c₂} hc₁ hc₂ = (aux c₁ c₂ hc₁ hc₂, aux c₂ c₁ hc₂ hc₁)
-      where
-        aux : (c c' : BinaryCofan 𝒞 A B)
-            → IsColimit c
-            → IsColimit c'
-            → Mono (BinaryCofan.inl c)
-            → Mono (BinaryCofan.inl c')
-        aux c c' hc hc' m = Mono.intro λ Z g h e. out_eq (
-            m.right_cancellation' Z g h (
-              rw
-                (← IsColimit.comp-cocone_point_unique_up_to_iso-hom hc' hc
-                    (record { as' = WalkingPair.left }),
-                  ← Category.assoc g, ← Category.assoc h, e)
-                refl))
-
-    pub mk' :
-        (h : (A B : C) → ∃₂ λ (c : BinaryCofan 𝒞 A B) (_ : IsColimit c). Mono (BinaryCofan.inl c))
-        → MonoCoprod 𝒞
-    mk' h = mk (dec (
-          in_all₄ λ A B c' hc'.
-            obtain (h A B) λ c r. obtain r λ hc₁ hc₂. enc ((Mono-inl_iff hc₁ hc').0 hc₂)))
-
-  instance pub mono_coprod_type {ℓ} : MonoCoprod ⌜ U {ℓ} ⌝
-  mono_coprod_type = mk' λ A.
-      let instance cA = A.coded in
-      λ B.
-        let instance cB = B.coded in
-        witness₂ (BinaryCofan.mk (↾ Sum.inl-at) (↾ Sum.inr))
-          (BinaryCofan.IsColimit.mk _
-            (λ T.
-              let instance cT = T.coded in
-              λ f₁ f₂. ↾ λ x. Sum.cases_on {motive = λ _. T.carrier} x ⟦ f₁ ⟧ ⟦ f₂ ⟧)
-            (λ T.
-              let instance cT = T.coded in
-              λ _ _. unfold CategoryStruct-comp DFunLike.coe in in_refl)
-            (λ T.
-              let instance cT = T.coded in
-              λ _ _. unfold CategoryStruct-comp DFunLike.coe in in_refl)
-            λ T.
-              let instance cT = T.coded in
-              λ _ _ _ h₁ h₂. in_eq (
-                ConcreteCategory.ext ⦃cFC = TypeCat.Fun.concrete_category-hom_coded⦄
-                  ⦃cCC = TypeCat.Fun.concrete_category-carrier_coded⦄ ⦃flFC = _⦄
-                  ⦃conCFC = TypeCat.Fun.concrete_category⦄
-                  (TypeCat.Fun.ext (fun_ext (elim [
-                    | Sum.inl x ↦
-                        unfold CategoryStruct-comp DFunLike.coe in
-                        λ i. ⟦◌⟧ ((TypeCat.Fun.concrete_category).hom A T (h₁ i)) x
-                    | Sum.inr x ↦
-                        unfold CategoryStruct-comp DFunLike.coe in
-                        λ i. ⟦◌⟧ ((TypeCat.Fun.concrete_category).hom B T (h₂ i)) x
-                  ])))))
-          ((Mono.iff_Injective _).1 (
-            Injective.fold λ a₁ a₂ h.
-              let e : Sum.inl-at {β = B.carrier} a₁ ≡ Sum.inl-at a₂ =
-                via h (simp TypeCat.of_hom_apply) in
-              ap (λ s. Sum.cases_on {motive = λ _. A.carrier} s (λ x. x) λ _. a₁) e))
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ where
-    mod _ {μ ν} {I₁ : Type μ} ⦃cI₁ : Coded I₁⦄ {I₂ : Type ν} ⦃cI₂ : Coded I₂⦄ where
-      -- Given a family of objects `X : I₁ ⊎ I₂ → C`, a cofan of `X`, and two colimit cofans of
-      -- `X ∘ Sum.inl` and `X ∘ Sum.inr`, this is a cofan for `c₁.pt` and `c₂.pt` whose point is
-      -- `c.pt`.
-      abbrev pub binary_cofan_sum :
-          {X : I₁ ⊎ I₂ → C} (c : Cofan 𝒞 X) (c₁ : Cofan 𝒞 (X ∘ Sum.inl))
-          (c₂ : Cofan 𝒞 (X ∘ Sum.inr)) (hc₁ : IsColimit c₁) (hc₂ : IsColimit c₂)
-          → BinaryCofan 𝒞 c₁.pt c₂.pt
-      binary_cofan_sum {X} c c₁ c₂ hc₁ hc₂ =
-          BinaryCofan.mk (Cofan.IsColimit.desc hc₁ λ i₁. Cofan.inj {f = X} c (Sum.inl i₁))
-            (Cofan.IsColimit.desc hc₂ λ i₂. Cofan.inj {f = X} c (Sum.inr i₂))
-
-      -- The binary cofan `binary_cofan_sum c c₁ c₂ hc₁ hc₂` is colimit.
-      unfoldable pub is_colimit_binary_cofan_sum :
-          {X : I₁ ⊎ I₂ → C} (c : Cofan 𝒞 X) (c₁ : Cofan 𝒞 (X ∘ Sum.inl))
-          (c₂ : Cofan 𝒞 (X ∘ Sum.inr)) (hc : IsColimit c) (hc₁ : IsColimit c₁) (hc₂ : IsColimit c₂)
-          → IsColimit (binary_cofan_sum c c₁ c₂ hc₁ hc₂)
-      is_colimit_binary_cofan_sum {X} c c₁ c₂ hc hc₁ hc₂ =
-          BinaryCofan.IsColimit.mk _ (λ T f₁ f₂. Cofan.IsColimit.desc hc (F T f₁ f₂))
-            (λ T f₁ f₂. in_eq (
-              Cofan.IsColimit.hom_ext hc₁ _ _ λ i.
-                sym (Category.assoc _ _ _)
-                ∙ ap (◌≫ Cofan.IsColimit.desc hc (F T f₁ f₂)) (l₁ i)
-                ∙ Cofan.IsColimit.fac hc (F T f₁ f₂) (Sum.inl i)))
-            (λ T f₁ f₂. in_eq (
-              Cofan.IsColimit.hom_ext hc₂ _ _ λ i.
-                sym (Category.assoc _ _ _)
-                ∙ ap (◌≫ Cofan.IsColimit.desc hc (F T f₁ f₂)) (l₂ i)
-                ∙ Cofan.IsColimit.fac hc (F T f₁ f₂) (Sum.inr i)))
-            λ T f₁ f₂ m h₁ h₂. in_eq (
-              Cofan.IsColimit.hom_ext hc _ _ λ i.
-                elim i
-                  as (λ i.
-                    Cofan.inj c i ≫ m ≡ Cofan.inj c i ≫ Cofan.IsColimit.desc hc (F T f₁ f₂)) [
-                      | Sum.inl i ↦
-                          ap (◌≫ m) (sym (l₁ i))
-                          ∙ Category.assoc _ _ _
-                          ∙ ap (Cofan.inj c₁ i ≫◌) h₁
-                          ∙ sym (Cofan.IsColimit.fac hc (F T f₁ f₂) (Sum.inl i))
-                      | Sum.inr i ↦
-                          ap (◌≫ m) (sym (l₂ i))
-                          ∙ Category.assoc _ _ _
-                          ∙ ap (Cofan.inj c₂ i ≫◌) h₂
-                          ∙ sym (Cofan.IsColimit.fac hc (F T f₁ f₂) (Sum.inr i))
-                    ])
-        where
-          F : (T : C) → c₁.pt ⟶⟨ 𝒞 ⟩ T → c₂.pt ⟶⟨ 𝒞 ⟩ T → (i : I₁ ⊎ I₂) → X i ⟶⟨ 𝒞 ⟩ T
-          F T f₁ f₂ i = elim i as (λ i. X i ⟶⟨ 𝒞 ⟩ T) [
-            | Sum.inl i₁ ↦ Cofan.inj c₁ i₁ ≫ f₁
-            | Sum.inr i₂ ↦ Cofan.inj c₂ i₂ ≫ f₂
-          ]
-
-          l₁ : (i : I₁)
-              → Cofan.inj c₁ i ≫ BinaryCofan.inl (binary_cofan_sum c c₁ c₂ hc₁ hc₂)
-                ≡ Cofan.inj c (Sum.inl i)
-          l₁ i = Cofan.IsColimit.fac hc₁ (λ j. Cofan.inj c (Sum.inl j)) i
-
-          l₂ : (i : I₂)
-              → Cofan.inj c₂ i ≫ BinaryCofan.inr (binary_cofan_sum c c₁ c₂ hc₁ hc₂)
-                ≡ Cofan.inj c (Sum.inr i)
-          l₂ i = Cofan.IsColimit.fac hc₂ (λ j. Cofan.inj c (Sum.inr j)) i
-
-    mod _ {μ ν} {I₁ : Type μ} ⦃cI₁ : Coded I₁⦄ {I₂ : Type ν} ⦃cI₂ : Coded I₂⦄ {X : I₁ ⊎ I₂ → C}
-        (c : Cofan 𝒞 X) (c₁ : Cofan 𝒞 (X ∘ Sum.inl)) (c₂ : Cofan 𝒞 (X ∘ Sum.inr)) (hc : IsColimit c)
-        (hc₁ : IsColimit c₁) (hc₂ : IsColimit c₂) ⦃mcC : MonoCoprod 𝒞⦄ where
-      pub Mono-binary_cofan_sum-inl : Mono (BinaryCofan.inl (binary_cofan_sum c c₁ c₂ hc₁ hc₂))
-      Mono-binary_cofan_sum-inl = BinaryCofan-inl _ (is_colimit_binary_cofan_sum c c₁ c₂ hc hc₁ hc₂)
-
-      pub Mono-binary_cofan_sum-inr : Mono (BinaryCofan.inr (binary_cofan_sum c c₁ c₂ hc₁ hc₂))
-      Mono-binary_cofan_sum-inr = BinaryCofan-inr _ (is_colimit_binary_cofan_sum c c₁ c₂ hc hc₁ hc₂)
-
-      pub Mono-binary_cofan_sum-inl' :
-          (inl' : c₁.pt ⟶⟨ 𝒞 ⟩ c.pt)
-          (hinl : (i₁ : I₁) → Cofan.inj c₁ i₁ ≫ inl' ≡ Cofan.inj c (Sum.inl i₁))
-          → Mono inl'
-      Mono-binary_cofan_sum-inl' inl' hinl =
-          let this =
-            Cofan.IsColimit.hom_ext hc₁ inl' (BinaryCofan.inl (binary_cofan_sum c c₁ c₂ hc₁ hc₂))
-              (simp Cofan.IsColimit.fac hinl) in
-          rw this (
-            BinaryCofan-inl (binary_cofan_sum c c₁ c₂ hc₁ hc₂)
-              (is_colimit_binary_cofan_sum c c₁ c₂ hc hc₁ hc₂))
-
-      pub Mono-binary_cofan_sum-inr' :
-          (inr' : c₂.pt ⟶⟨ 𝒞 ⟩ c.pt)
-          (hinr : (i₂ : I₂) → Cofan.inj c₂ i₂ ≫ inr' ≡ Cofan.inj c (Sum.inr i₂))
-          → Mono inr'
-      Mono-binary_cofan_sum-inr' inr' hinr =
-          let this =
-            Cofan.IsColimit.hom_ext hc₂ inr' (BinaryCofan.inr (binary_cofan_sum c c₁ c₂ hc₁ hc₂))
-              (simp Cofan.IsColimit.fac hinr) in
-          rw this (
-            BinaryCofan-inr (binary_cofan_sum c c₁ c₂ hc₁ hc₂)
-              (is_colimit_binary_cofan_sum c c₁ c₂ hc hc₁ hc₂))
-
-    mod _ {μ ν} ⦃mcC : MonoCoprod 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ {J : Type ν} ⦃cJ : Coded J⦄
-        (X : I → C) (ι : J → I) (hι : Injective ι) where
-      pub Mono-of_Injective_aux :
-          (c : Cofan 𝒞 X) (c₁ : Cofan 𝒞 (X ∘ ι)) (hc : IsColimit c) (hc₁ : IsColimit c₁)
-          (c₂ : Cofan 𝒞 λ (k : ↥ ((Set.range ι) ᶜ)). X k.0) (hc₂ : IsColimit c₂)
-          → Mono (Cofan.IsColimit.desc hc₁ λ i. Cofan.inj c (ι i))
-      unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.Set.sum_compl
-          Equiv.of_injective Equiv.refl Equiv.sum_compl Equiv.sum_congr Equiv.trans Sum.map
-      Mono-of_Injective_aux c c₁ hc hc₁ c₂ hc₂ =
-          let instance d =
-            classical_pred {p = Membership.memᵖ ⦃i = Set.has_membership⦄ (Set.range ι)} in
-          let e =
-            Equiv.trans (Equiv.sum_congr (Equiv.of_injective ι hι) (Equiv.refl (↥ Set.range ι ᶜ)))
-              (Equiv.Set.sum_compl (Set.range ι)) in
-          let reindex =
-            Cocone.equivalence_of_reindexing (Discrete.equivalence e)
-              (Iso.refl _ ((Discrete.equivalence e).functor ⋙ Discrete.functor 𝒞 X)) in
-          Mono-binary_cofan_sum-inl' (Cofan.mk c.pt λ i'. Cofan.inj c (⟦ e ⟧ i')) c₁ c₂
-            (IsColimit.of_iso_colimit
-              (⟦ Equiv.symm (IsColimit.of_cocone_equiv reindex {c = c}) ⟧ hc)
-              (Cocone.ext (Iso.refl 𝒞 (reindex.functor.obj c).pt)
-                λ _. in_eq (Category.comp-id _ ∙ Category.id-comp _)))
-            hc₁ hc₂ (Cofan.IsColimit.desc hc₁ λ i. Cofan.inj c (ι i)) (Cofan.IsColimit.fac hc₁ _)
-
-      pub Mono-of_Injective :
-          (c : Cofan 𝒞 X) (c₁ : Cofan 𝒞 (X ∘ ι)) (hc : IsColimit c) (hc₁ : IsColimit c₁)
-          ⦃copιX : HasCoproduct 𝒞 λ (k : ↥ ((Set.range ι) ᶜ)). X k.0⦄
-          → Mono (Cofan.IsColimit.desc hc₁ λ i. Cofan.inj c (ι i))
-      Mono-of_Injective c c₁ hc hc₁ ⦃copιX⦄ =
-          Mono-of_Injective_aux c c₁ hc hc₁ _ (colimit-is_colimit _ ⦃colF = dec copιX.out⦄)
-
-      pub Mono-of_Injective' :
-          ⦃copXι : HasCoproduct 𝒞 (X ∘ ι)⦄ ⦃copX : HasCoproduct 𝒞 X⦄
-          ⦃copιX : HasCoproduct 𝒞 λ (k : ↥ ((Set.range ι) ᶜ)). X k.0⦄
-          → Mono (Limits.Sigma.desc λ (j : J). Limits.Sigma.ι 𝒞 X (ι j))
-      unfolding Cofan.IsColimit.desc colimit-desc
-      Mono-of_Injective' ⦃copXι⦄ ⦃copX⦄ =
-          Mono-of_Injective _ _ (colimit-is_colimit (Discrete.functor 𝒞 X) ⦃colF = dec copX.out⦄)
-            (colimit-is_colimit (Discrete.functor 𝒞 (X ∘ ι)) ⦃colF = dec copXι.out⦄)
-
-      pub Mono-map'_of_Injective :
-          ⦃copXι : HasCoproduct 𝒞 (X ∘ ι)⦄ ⦃copX : HasCoproduct 𝒞 X⦄
-          ⦃copιX : HasCoproduct 𝒞 λ (k : ↥ ((Set.range ι) ᶜ)). X k.0⦄
-          → Mono (Limits.Sigma.map' {f = X} ι λ j. 𝟙⟨ 𝒞 ⟩ ((X ∘ ι) j))
-      Mono-map'_of_Injective =
-          rw
-            (Limits.Sigma.hom_ext (Limits.Sigma.map' ι λ j. 𝟙⟨ 𝒞 ⟩ ((X ∘ ι) j))
-              (Limits.Sigma.desc λ j. Limits.Sigma.ι 𝒞 X (ι j))
-              λ j. rw (Limits.Sigma.ι-comp-map', Category.id-comp, colimit-ι-desc) refl)
-            Mono-of_Injective'
-
-    pub Mono-inj {μ} :
-        ⦃mcC : MonoCoprod 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ (X : I → C) (c : Cofan 𝒞 X)
-        (h : IsColimit c) (i : I)
-        ⦃copiX : HasCoproduct 𝒞 λ (k : ↥ ((Set.range λ (_ : Unit {0}). i) ᶜ)). X k.0⦄
-        → Mono (Cofan.inj c i)
-    unfolding Cofan.IsColimit.desc Cofan.IsColimit.mk
-    Mono-inj X c h i =
-        Mono-of_Injective X (λ _. i) (Injective.fold λ _ _ _. refl) c
-          (Cofan.mk (X i) λ _. 𝟙⟨ 𝒞 ⟩ (X i)) h
-          (Cofan.IsColimit.mk _ (λ s. Cofan.inj s mathlib.Core.Prelude.Unit.unit)
-            (λ s j. in_eq (simp Category.id-comp))
-            λ s _ x. via (x mathlib.Core.Prelude.Unit.unit) (simp Category.id-comp))
-
-    instance pub mono_ι {μ} :
-        ⦃mcC : MonoCoprod 𝒞⦄ {I : Type μ} ⦃cI : Coded I⦄ (X : I → C) ⦃copX : HasCoproduct 𝒞 X⦄
-        (i : I) ⦃copiX : HasCoproduct 𝒞 λ (k : ↥ ((Set.range λ (_ : Unit {0}). i) ᶜ)). X k.0⦄
-        → Mono (Limits.Sigma.ι 𝒞 X i)
-    mono_ι X i = grind Mono-inj
-
-    pub MonoCoprod-of_preserves_coprod_of_reflects_mono {μ ν} :
-        {D : Type μ} ⦃cD : Coded D⦄ ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) ⦃mcD : MonoCoprod 𝒟⦄
-        ⦃pcosF : PreservesColimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ F⦄
-        ⦃rmF : Functor.ReflectsMonomorphisms F⦄
-        → MonoCoprod 𝒞
-    MonoCoprod-of_preserves_coprod_of_reflects_mono F = mk λ A B c h. Functor.Mono-of_Mono-map F (
-        BinaryCofan-inl (BinaryCofan.mk (F $₁ BinaryCofan.inl c) (F $₁ BinaryCofan.inr c)) (
-          map_is_colimit_of_preserves_of_is_colimit F (BinaryCofan.inl c) (BinaryCofan.inr c) (
-            IsColimit.of_iso_colimit h (
-              Cocone.ext (Iso.refl 𝒞 c.pt) λ j.
-                in_eq
-                  (elim j.as'
-                    as (λ x.
-                      (⇓ c.ι).app (record { as' = x }) ≫ 𝟙⟨ 𝒞 ⟩ c.pt
-                      ≡ (⇓ (BinaryCofan.mk (BinaryCofan.inl c) (BinaryCofan.inr c)).ι).app
-                          (record { as' = x })) [
-                            | WalkingPair.left ↦ Category.comp-id _
-                            | WalkingPair.right ↦ Category.comp-id _
-                          ])))))
-
-    pub mono_coprod_of_forget {μ ν} :
-        {FC : C → C → Type μ} ⦃cFC : (a a' : C) → Coded (FC a a')⦄ {CC : C → Type ν}
-        ⦃cCC : (a : C) → Coded (CC a)⦄ ⦃flFC : (X Y : C) → FunLike (FC X Y) (CC X) (CC Y)⦄
-        ⦃conCFC : ConcreteCategory 𝒞 FC CC⦄
-        ⦃pcosC : PreservesColimitsOfShape ⌜ Discrete WalkingPair ⌝ₛ forget⟨ conCFC ⟩⦄
-        ⦃rmC : Functor.ReflectsMonomorphisms forget⟨ conCFC ⟩⦄
-        → MonoCoprod 𝒞
-    mono_coprod_of_forget = search MonoCoprod-of_preserves_coprod_of_reflects_mono
-
-pub from MonoCoprod use
-    mono_inl as MonoCoprod-mono_inl, mono_inr as MonoCoprod-mono_inr,
-    mono_coprod_type as MonoCoprod-mono_coprod_type, mono_ι as MonoCoprod-mono_ι
-
-instance pub preserves_monomorphisms_sigma_const {ℓ κ μ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ (A : C) ⦃copC : HasCoproducts {ℓ, κ, μ} 𝒞⦄
-    ⦃mcC : MonoCoprod 𝒞⦄
-    → Functor.PreservesMonomorphisms ((sigma_const {ℓ, κ, μ} 𝒞).obj A)
-preserves_monomorphisms_sigma_const ⦃𝒞⦄ A ⦃copC⦄ = Functor.PreservesMonomorphisms.mk λ J.
-    let instance cJ = J.coded in
-    λ I.
-      let instance cI = I.coded in
-      λ ι hι.
-        MonoCoprod.Mono-map'_of_Injective (λ _. A) ⟦ ι ⟧ ((Mono.iff_Injective ι).0 hι)
-          ⦃copXι = recode (
-            has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ J)⦄
-              (Discrete.functor 𝒞 ((λ _. A) ∘ ⟦ ι ⟧)))⦄
-          ⦃copX = recode (
-            has_colimit_of_has_colimits_of_shape ⦃cosJC = dec (copC.out ⬝ I)⦄
-              (Discrete.functor 𝒞 λ (_ : I.carrier). A))⦄
-          ⦃copιX = recode (
-            has_colimit_of_has_colimits_of_shape
-              ⦃cosJC = dec (copC.out ⬝ ⟨ ↥ (Set.range ⟦ ι ⟧ ᶜ) ⟩)⦄
-              (Discrete.functor 𝒞 λ (_ : ↥ (Set.range ⟦ ι ⟧ ᶜ)). A))⦄
-
--- ── rulesets
-pub ruleset unmarked = (MonoCoprod.mono_coprod_of_forget)

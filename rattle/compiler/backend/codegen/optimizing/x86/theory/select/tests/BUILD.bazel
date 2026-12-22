@@ -1,15 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "x64_select_theory_tests",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:backend_logic",
-    deps = [
+
         "//compiler/backend/codegen/optimizing/ir/ids",
         "//compiler/backend/codegen/optimizing/ir/low:wide_low",
         "//compiler/backend/codegen/optimizing/ir/mid",
@@ -23,11 +14,20 @@ rattle_library(
         "//compiler/lemmas/goals:goal_lemmas",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "x64_select_theory_tests_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":x64_select_theory_tests",
+    deps = [
+    logic = "//compiler:backend_logic",
+    name = "x64_select_theory_tests",
+    name = "x64_select_theory_tests_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

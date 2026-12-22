@@ -1,8 +1,74 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        Low.Address (register 7) 1, Low.Call (record { id = 2 }) ]
+      ret
+    action = to_symbol (Symbol.Function number);
+    leaves = false;
+    one_block [ copy 32 11, Low.Call (record { id = 2 }), copy 11 32, Low.Address (register 1) 0,
+    parameters = parameters;
+    results = results;
+  callee = λ number. record {
+  in_line = false;
+  leaves = false;
+  parameters = parameters;
+  params = parameters;
+  results = results;
+  results = results;
+  step = none;
+  symbol = Symbol.Static;
+  words = 0;
+  };
+-- ## A function that never returns
+-- ## A function that returns the first of two words
+-- ## A function that spills, calls, names a symbol and the pool, and ends in a tail call
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
+-- It overwrites a register that the caller counts on.
 -- Small functions of Low, and code for them.
-
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub clobbering_code : Code
+abbrev pub code_of : List Inst → Code
+abbrev pub copy : (to from : ℕ) → LowInst
+abbrev pub endless : Graph
+abbrev pub first_word : Graph
+abbrev pub move : (to from : ℕ) → Inst
+abbrev pub names_for : (parameters results : List Place) → Names
+abbrev pub one_block : List LowInst → LowEnd → Graph
+abbrev pub pair_names : Names
+abbrev pub pair_places : ℕ → Places
+abbrev pub places_for : (parameters results : List Where) → ℕ → Places
+abbrev pub relay : Graph
+abbrev pub relay_names : Names
+abbrev pub relay_places : ℕ → Places
+abbrev pub returning_code : Code
+abbrev pub right_code : Code
+abbrev pub spelled : List Inst → List ℕ
+abbrev pub swapped_code : Code
+clobbering_code = code_of [ move 0 7, move 3 6, Inst.Ret ]
+code_of instructions = record { bytes = spelled instructions; relocations = [] }
+copy to from = Low.Move (Loc.Gpr (register to)) (Loc.Gpr (register from))
+endless = one_block [] (jmp 0)
+first_word = one_block [ copy 0 7 ] ret
 from Prim.Native.Nat use ℕ
 from Rattle.machine.types use Size
 from Rattle.o3_emission.specs.Rewritten use register
@@ -19,85 +85,19 @@ from Rattle.x64_refinement.specs.Instructions use R11, Rax, Rdi, Rsi
 from std.Bool use false
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use none
-
-abbrev pub names_for : (parameters results : List Place) → Names
-names_for parameters results = record {
-  parameters = parameters;
-  results = results;
-  callee = λ number. record {
-    action = to_symbol (Symbol.Function number);
-    parameters = parameters;
-    results = results;
-    leaves = false;
-  };
-  symbol = Symbol.Static;
-}
-
-abbrev pub places_for : (parameters results : List Where) → ℕ → Places
-places_for parameters results _ = record {
-  params = parameters;
-  results = results;
-  words = 0;
-  in_line = false;
-  leaves = false;
-  step = none;
-}
-
-abbrev pub one_block : List LowInst → LowEnd → Graph
-one_block lines end = record { id = 0; blocks = [ (lines, end) ]; outgoing = 0; area = 0 }
-
-abbrev pub copy : (to from : ℕ) → LowInst
-copy to from = Low.Move (Loc.Gpr (register to)) (Loc.Gpr (register from))
-
-abbrev pub move : (to from : ℕ) → Inst
 move to from = Inst.Op Coding.Plain (Op.Mov Size.S64 (register to) (Rm.Reg (register from)))
-
-abbrev pub spelled : List Inst → List ℕ
-spelled [] = []
-spelled (first ∷ rest) = bytes_of first ++ spelled rest
-
-abbrev pub code_of : List Inst → Code
-code_of instructions = record { bytes = spelled instructions; relocations = [] }
-
--- ## A function that returns the first of two words
-
-abbrev pub pair_names : Names
+names_for parameters results = record {
+one_block lines end = record { id = 0; blocks = [ (lines, end) ]; outgoing = 0; area = 0 }
 pair_names = names_for [ in_register Rdi, in_register Rsi ] [ in_register Rax ]
-
-abbrev pub pair_places : ℕ → Places
 pair_places = places_for [ gpr 7, gpr 6 ] [ gpr 0 ]
-
-abbrev pub first_word : Graph
-first_word = one_block [ copy 0 7 ] ret
-
-abbrev pub right_code : Code
-right_code = code_of [ move 0 7, Inst.Ret ]
-
-abbrev pub swapped_code : Code
-swapped_code = code_of [ move 0 6, Inst.Ret ]
-
--- It overwrites a register that the caller counts on.
-abbrev pub clobbering_code : Code
-clobbering_code = code_of [ move 0 7, move 3 6, Inst.Ret ]
-
--- ## A function that never returns
-
-abbrev pub endless : Graph
-endless = one_block [] (jmp 0)
-
-abbrev pub returning_code : Code
-returning_code = code_of [ Inst.Ret ]
-
--- ## A function that spills, calls, names a symbol and the pool, and ends in a tail call
-
-abbrev pub relay_names : Names
-relay_names = names_for [ in_register R11, in_register Rdi ] []
-
-abbrev pub relay_places : ℕ → Places
-relay_places = places_for [ gpr 11, gpr 7 ] []
-
-abbrev pub relay : Graph
+places_for parameters results _ = record {
 relay =
-    one_block [ copy 32 11, Low.Call (record { id = 2 }), copy 11 32, Low.Address (register 1) 0,
-        Low.Address (register 7) 1, Low.Call (record { id = 2 }) ]
-      ret
+relay_names = names_for [ in_register R11, in_register Rdi ] []
+relay_places = places_for [ gpr 11, gpr 7 ] []
+returning_code = code_of [ Inst.Ret ]
+right_code = code_of [ move 0 7, Inst.Ret ]
+spelled (first ∷ rest) = bytes_of first ++ spelled rest
+spelled [] = []
+swapped_code = code_of [ move 0 6, Inst.Ret ]
+}
+}

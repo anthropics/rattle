@@ -1,35 +1,35 @@
+
+
+
+
+
+
+
+
+
+
+    assert!(TABLE.with_borrow(|it| it.names.0.is_empty() && it.last.is_none()));
+    End,
+    last: Option<(Names, u8)>,
+    More(Box<List>),
+    names: Names,
+    static TABLE: RefCell<Table> = RefCell::default();
+#![dialect(Rust)]
+#[derive(Default)]
+#[derive(Default)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! A thread local's drop has to end, and a derived one does if its fields' do.
-
-#![dialect(Rust)]
-
-use std::cell::RefCell;
-
-#[derive(Default)]
-struct Table {
-    names: Names,
-    last: Option<(Names, u8)>,
-}
-
-#[derive(Default)]
-struct Names(Vec<String>);
-
-thread_local! {
-    static TABLE: RefCell<Table> = RefCell::default();
-}
-
 // These three stay partial, and so have no goals.
+//! A thread local's drop has to end, and a derived one does if its fields' do.
 enum List {
-    End,
-    More(Box<List>),
-}
-
-struct Handler(Box<dyn Fn()>);
-
-struct HoldsHandler(Handler);
-
 fn main() {
-    assert!(TABLE.with_borrow(|it| it.names.0.is_empty() && it.last.is_none()));
+struct Handler(Box<dyn Fn()>);
+struct HoldsHandler(Handler);
+struct Names(Vec<String>);
+struct Table {
+thread_local! {
+use std::cell::RefCell;
+}
+}
+}
 }

@@ -1,69 +1,69 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! A program that is proved to end, though it opens `dyn`s and drops values of their hidden types.
 
-trait Shape: Clone + Drop {
-    fn sides(&self) -> u8;
 
-    fn twin(&self) -> Self;
 
-    fn split(&mut self) -> Self;
-}
 
-#[derive(Drop)]
-#[total]
-struct Polygon(u8);
 
-impl Clone for Polygon {
+
+
+
+
+
+
+
+        Polygon(self.0)
+        Polygon(self.0)
+        Polygon(self.0)
+        self.0
+        self.0 /= 2;
+    #[total]
+    #[total]
+    #[total]
     #[total]
     fn clone(&self) -> Polygon {
-        Polygon(self.0)
-    }
-}
-
-impl Shape for Polygon {
-    #[total]
     fn sides(&self) -> u8 {
-        self.0
-    }
-
-    #[total]
-    fn twin(&self) -> Polygon {
-        Polygon(self.0)
-    }
-
-    #[total]
+    fn sides(&self) -> u8;
     fn split(&mut self) -> Polygon {
-        self.0 /= 2;
-        Polygon(self.0)
-    }
-}
-
-#[total]
-fn sides_of<T: Shape>(shape: T) -> u8 {
-    shape.sides()
-}
-
-#[total]
-fn sides_of_twin(shape: &dyn Shape) -> u8
-    requires { CallsEnd this-call shape.now }
-{
-    sides_of(shape.twin().clone())
-}
-
-#[total]
-fn halve(shape: &mut dyn Shape)
-    requires { CallsEnd this-call shape.old }
-{
-    shape.split();
-}
-
-#[total]
-fn main() -> u8 {
-    let mut hexagon = Polygon(6);
+    fn split(&mut self) -> Self;
+    fn twin(&self) -> Polygon {
+    fn twin(&self) -> Self;
     halve(&mut hexagon);
-    sides_of_twin(&hexagon);
+    let mut hexagon = Polygon(6);
     let shape: &dyn Shape = &hexagon;
+    requires { CallsEnd this-call shape.now }
+    requires { CallsEnd this-call shape.old }
+    shape.sides()
+    shape.split();
     shape.twin().sides()
+    sides_of(shape.twin().clone())
+    sides_of_twin(&hexagon);
+    }
+    }
+    }
+    }
+#[derive(Drop)]
+#[total]
+#[total]
+#[total]
+#[total]
+#[total]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! A program that is proved to end, though it opens `dyn`s and drops values of their hidden types.
+fn halve(shape: &mut dyn Shape)
+fn main() -> u8 {
+fn sides_of<T: Shape>(shape: T) -> u8 {
+fn sides_of_twin(shape: &dyn Shape) -> u8
+impl Clone for Polygon {
+impl Shape for Polygon {
+struct Polygon(u8);
+trait Shape: Clone + Drop {
+{
+{
+}
+}
+}
+}
+}
+}
 }

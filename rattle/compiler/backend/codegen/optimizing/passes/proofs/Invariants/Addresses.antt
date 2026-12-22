@@ -1,108 +1,108 @@
+
+
+
+
+
+
+
+
+
+                  (take instruction-index now.instruction-iterator-initial))
+                (map (line_of now.function.now)
+                (take instruction-index now.instruction-iterator-initial));
+                now.self-initial.old now.self.old;
+              (rows now.function.now.results now.function.now.params);
+              (take argument-index now.arguments.now) passed passed now.args.self.old now.self.old;
+              map (line_of now.function.now)
+              RewritesLines now.function.now now.written.now
+            (passed : List Operand) × PassesSome now.written.now
+            AreNoted now.written.old Written.Parameter
+          bases : HasBases now.written.old;
+          covers : All (Covers now.written.old) (
+          grows : rows_in now.self.old ≤ rows_in now.args.self.old + register-at;
+          is_later : length now.args.self.old.instructions ≤ length now.self.old.instructions;
+          is_small : rows_in now.self.old ≤ 2 ^ 23 + 1024 * instruction-index;
+          IsFilledTo now.function.now now.written index-at now.rebuilt × HasRoom now.rebuilt;
+          later : IsLater now.args.written.old now.written.old;
+          opens : OpensTo now.written.now now.registers register-at now.args.self.old now.self.old;
+          rewrites :
+        (λ at. now.register-initial ≤ now.register-end → at ≤ now.register-end) now.register
+        (λ at. now.register-initial ≤ now.register-end → at ≤ now.register-end) now.register
+        bases : HasBases now.written.old;
+        bases : HasBases now.written.old;
+        blocks : CoversBlocks now.function.now now.written.old block-index;
+        covers : AreNoted now.written.old now.value (take register-index now.registers.now);
+        grows : rows_in now.self.old ≤ rows_in now.args.self.old + 3 * argument-index;
+        later : IsLater now.args.written.old now.written.old;
+        now.index
+        parameters :
+        passes :
+        record {
+        record {
+        };
+        };
+        };
+        λ index-at.
+        λ register-at. record {
+        λ register-at. Unit;
+      loops.Counted now.argument-iterator-initial now.argument-iterator λ argument-index. record {
+      loops.Counted now.instruction-iterator-initial now.instruction-iterator λ instruction-index.
+      loops.Counted now.instruction-iterator-initial now.instruction-iterator λ instruction-index.
+      loops.Counted now.register-iterator-initial now.register-iterator λ register-index. record {
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+      loops.Ranged now.register-initial
+      loops.Ranged now.register-initial
+      record {
+      };
+      };
+      };
+    goal.addresses-impl-Rebuilt-set_addresses-given {0}
+    HasRoom, IsFilledTo, OpensTo, PassesSome, RewritesLines, rows_in
+  loop-argument = λ now.
+  loop-block = λ now. loops.Counted now.block-iterator-initial now.block-iterator λ block-index.
+  loop-index = λ now.
+  loop-instruction = λ now.
+  loop-instruction = λ now.
+  loop-register = λ now.
+  loop-register = λ now.
+  loop-register = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Addresses {𝓁} ⦃this_target : ThisTarget⦄ where
+abbrev pub addresses-has_address : goal.addresses-has_address-given {0}
+abbrev pub addresses-impl-Rebuilt-arguments : goal.addresses-impl-Rebuilt-arguments-given {0}
+abbrev pub addresses-impl-Rebuilt-block : goal.addresses-impl-Rebuilt-block-given {0}
+abbrev pub addresses-impl-Rebuilt-set_addresses :
+abbrev pub addresses-note_all : goal.addresses-note_all-given {0}
+abbrev pub addresses-note_block : goal.addresses-note_block-given {0}
+abbrev pub addresses-note_function : goal.addresses-note_function-given {0}
+abbrev pub addresses-recompute : goal.addresses-recompute-given {0}
+addresses-has_address = record {
+addresses-impl-Rebuilt-arguments = record {
+addresses-impl-Rebuilt-block = record {
+addresses-impl-Rebuilt-set_addresses = record {
+addresses-note_all = record {
+addresses-note_block = record {
+addresses-note_function = record {
+addresses-recompute = record {
+from native.List use length, take
 from Prim.Native.Nat use ◌*◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.ids.specs.Rows use rows
 from Rattle.mid.specs.Graph use line_of
 from Rattle.mid.types use Operand
-use Rattle.o3_passes.crate.given {𝓁} as goal
 from Rattle.o3_passes.specs.Internal.Rebuilding use
-    HasRoom, IsFilledTo, OpensTo, PassesSome, RewritesLines, rows_in
 from Rattle.o3_passes.specs.Internal.Surveying use AreNoted, Covers, CoversBlocks, HasBases, IsLater
 from Rattle.o3_passes.types use addresses-Written as Written
 from Rattle.simplify_theory.specs.Uses use All
-from native.List use length, take
+from RattleGenerated.Prelude use ThisTarget
 from std.List use List, map
-
-abbrev pub addresses-has_address : goal.addresses-has_address-given {0}
-addresses-has_address = record {
-  loop-register = λ now.
-      loops.Ranged now.register-initial
-        (λ at. now.register-initial ≤ now.register-end → at ≤ now.register-end) now.register
-        λ register-at. Unit;
+mod Addresses {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.o3_passes.crate.given {𝓁} as goal
 }
-
-abbrev pub addresses-impl-Rebuilt-arguments : goal.addresses-impl-Rebuilt-arguments-given {0}
-addresses-impl-Rebuilt-arguments = record {
-  loop-argument = λ now.
-      loops.Counted now.argument-iterator-initial now.argument-iterator λ argument-index. record {
-        passes :
-            (passed : List Operand) × PassesSome now.written.now
-              (take argument-index now.arguments.now) passed passed now.args.self.old now.self.old;
-        grows : rows_in now.self.old ≤ rows_in now.args.self.old + 3 * argument-index;
-      };
 }
-
-abbrev pub addresses-impl-Rebuilt-block : goal.addresses-impl-Rebuilt-block-given {0}
-addresses-impl-Rebuilt-block = record {
-  loop-instruction = λ now.
-      loops.Counted now.instruction-iterator-initial now.instruction-iterator λ instruction-index.
-        record {
-          rewrites :
-              RewritesLines now.function.now now.written.now
-                (map (line_of now.function.now)
-                  (take instruction-index now.instruction-iterator-initial))
-                now.self-initial.old now.self.old;
-          is_later : length now.args.self.old.instructions ≤ length now.self.old.instructions;
-          is_small : rows_in now.self.old ≤ 2 ^ 23 + 1024 * instruction-index;
-        };
 }
-
-abbrev pub addresses-impl-Rebuilt-set_addresses :
-    goal.addresses-impl-Rebuilt-set_addresses-given {0}
-addresses-impl-Rebuilt-set_addresses = record {
-  loop-register = λ now.
-      loops.Ranged now.register-initial
-        (λ at. now.register-initial ≤ now.register-end → at ≤ now.register-end) now.register
-        λ register-at. record {
-          opens : OpensTo now.written.now now.registers register-at now.args.self.old now.self.old;
-          grows : rows_in now.self.old ≤ rows_in now.args.self.old + register-at;
-        };
 }
-
-abbrev pub addresses-note_all : goal.addresses-note_all-given {0}
-addresses-note_all = record {
-  loop-register = λ now.
-      loops.Counted now.register-iterator-initial now.register-iterator λ register-index. record {
-        later : IsLater now.args.written.old now.written.old;
-        covers : AreNoted now.written.old now.value (take register-index now.registers.now);
-        bases : HasBases now.written.old;
-      };
 }
-
-abbrev pub addresses-note_block : goal.addresses-note_block-given {0}
-addresses-note_block = record {
-  loop-instruction = λ now.
-      loops.Counted now.instruction-iterator-initial now.instruction-iterator λ instruction-index.
-        record {
-          later : IsLater now.args.written.old now.written.old;
-          covers : All (Covers now.written.old) (
-              map (line_of now.function.now)
-                (take instruction-index now.instruction-iterator-initial));
-          bases : HasBases now.written.old;
-        };
 }
-
-abbrev pub addresses-note_function : goal.addresses-note_function-given {0}
-addresses-note_function = record {
-  loop-block = λ now. loops.Counted now.block-iterator-initial now.block-iterator λ block-index.
-      record {
-        parameters :
-            AreNoted now.written.old Written.Parameter
-              (rows now.function.now.results now.function.now.params);
-        blocks : CoversBlocks now.function.now now.written.old block-index;
-        bases : HasBases now.written.old;
-      };
 }
-
-abbrev pub addresses-recompute : goal.addresses-recompute-given {0}
-addresses-recompute = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          IsFilledTo now.function.now now.written index-at now.rebuilt × HasRoom now.rebuilt;
 }

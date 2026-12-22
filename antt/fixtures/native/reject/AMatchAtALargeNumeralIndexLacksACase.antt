@@ -1,14 +1,14 @@
--- expect: reject [MissingCases] k
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- Coverage at a native numeral index of 10^12 is decided as at a small one, and at no cost that grows with the
--- numeral: `fs` is possible at `Fin 1000000000000`, and no clause has it.
--- twin: accept/AMatchAtALargeNumeralIndex.antt; its `isZero`; broken: the clause for `fs` is left out
-from Prim.Native.Nat use ℕ, zero, suc
 
-data Fin : ℕ → Type 0 where
-  fz : {n : ℕ} → Fin (suc n)
+
   fs : {n : ℕ} → Fin n → Fin (suc n)
-
+  fz : {n : ℕ} → Fin (suc n)
+-- Copyright 2026 Anthropic PBC
+-- Coverage at a native numeral index of 10^12 is decided as at a small one, and at no cost that grows with the
+-- expect: reject [MissingCases] k
+-- numeral: `fs` is possible at `Fin 1000000000000`, and no clause has it.
+-- SPDX-License-Identifier: Apache-2.0
+-- twin: accept/AMatchAtALargeNumeralIndex.antt; its `isZero`; broken: the clause for `fs` is left out
 abbrev k : Fin 1000000000000 → ℕ
+data Fin : ℕ → Type 0 where
+from Prim.Native.Nat use ℕ, zero, suc
 k fz = 0

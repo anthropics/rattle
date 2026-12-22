@@ -1,18 +1,286 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Compiles a crate, or the top of a program, to an object, for a build with no verdict. No theorem
-//! covers the code that this emits.
-//!
-//! [`compile`] uses the optimizer and the generator that a `Config` picks, but none of its passes
-//! over the whole program. The other functions specialize, as a dev build does.
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            ids.push(id);
+            return Some(id);
+        &foreign,
+        &foreign,
+        &lower_shelf,
+        &lower_shelf,
+        &own.shelf,
+        &own_shelf,
+        // With no fuel, the baseline generator compiles every function.
+        afterward,
+        afterward,
+        afterward,
+        afterward,
+        afterward,
+        Afterward::Exits,
+        below,
+        below,
+        below,
+        crate_id,
+        crate_name,
+        entries.as_ref(),
+        entries.extend(own.linked.iter().copied());
+        Generator::Baseline | Generator::Optimizing => Policy::with_exposed(0),
+        Generator::Quick(policy) => policy,
+        if is_entry(library, id, entries) {
+        if library.function(id).is_some() || library.declaration(id).is_some() {
+        ItemId::root(crate_name),
+        ItemId::root(main_crate),
+        let crate_id = ItemId::root(crate_name);
+        let id = object::foreign_id(name.as_str());
+        limits,
+        limits,
+        limits,
+        limits,
+        limits,
+        main_crate,
+        main_crate,
+        main_crate, imported, shelved, below, policy, limits, afterward, pool,
+        names.append(&mut bodies.foreign().to_vec());
+        None => library.own_function(id).is_some_and(|it| !it.is_generic),
+        None,
+        None,
+        own,
+        own,
+        parallel::leave(pool, vec![own]);
+        policy,
+        policy,
+        policy,
+        policy,
+        policy,
+        pool,
+        pool,
+        pool,
+        pool,
+        pool,
+        return Err(BuildError::SameId(id));
+        return Err(BuildError::SameId(id));
+        return library.own_ids().to_vec();
+        return optimize::compile(crate_id, crates, optimizer.budget, limits, workers, pool);
+        scope,
+        scope,
+        Scope::Crate,
+        Scope::Program,
+        Scope::Program,
+        Shelved::new(own, pool),
+        Some(entries) => entries.contains(&id),
+        Some(imported),
+        }
+        }
+    )
+    )
+    )
+    )
+    )
+    );
+    /// Other objects only use its linked functions, so it needs only the shared code and the tables
+    /// that it refers to.
+    /// The functions that a pass gave up on.
+    /// The tries that failed before this one.
+    afterward: Afterward,
+    afterward: Afterward,
+    afterward: Afterward,
+    afterward: Afterward,
+    afterward: Afterward,
+    below: &'a [Bodies],
+    below: &'a [Bodies],
+    below: &'a [Bodies],
+    below: &'a [Bodies],
+    below: &'a [Bodies],
+    below: &'a [Bodies],
+    below: &'a [Bodies],
+    below: &'s Shelf<'a>,
+    below: &'s Shelf<'a>,
+    compile_from(
+    compile_from(
+    compile_shelved(
+    compile_shelves(
+    compiled
+    compiled.object = linking::with_foreign(compiled.object, foreign);
+    config: Config,
+    copies: &[&Named<PackedFunction>],
+    copies: &[&Named<PackedFunction>],
+    Crate,
+    crate_id: ItemId,
+    crate_name: &str,
+    crate_name: &str,
+    crate_name: &str,
+    crates: &[Bodies],
+    ensures { AllAre (IsOwn library.now) result }
+    entries: Option<&HashSet<ItemId>>,
+    Exits,
+    for &id in library.own_ids() {
+    for bodies in crates {
+    for name in foreign {
+    foreign: &[Name],
+    foreign: &[Name],
+    GoesOn,
+    ids
+    if let Afterward::Exits = afterward {
+    if let Scope::Crate = scope {
+    if let Some(entries) = &mut entries {
+    if let Some(id) = library.clash().or(foreign_clash(&library, foreign)) {
+    if let Some(id) = library.clash().or(foreign_clash(&library, foreign)) {
+    if let Some(optimizer) = config.optimizer() {
+    imported.insert(ItemId::root(main_crate).child("main"));
+    imported: HashSet<ItemId>,
+    let (own, below) = crates.split_first().ok_or(BuildError::NoMain)?;
+    let afterward = Afterward::Exits;
+    let compiled = compile_shelves(
+    let foreign = foreign_functions(foreign_functions(Vec::new(), own.crates), &*below);
+    let foreign = foreign_functions(own.foreign().to_vec(), &*below);
+    let foreign = foreign_functions(own.foreign().to_vec(), &*below);
+    let goal = Goal {
+    let ids = roots(&library, scope, entries);
+    let library = Library::new(own, vec![below], limits);
+    let library = Library::new(own, vec![below], limits);
+    let lower_shelf = shelves::below(own.crates.iter().collect(), &*below);
+    let lower_shelf = shelves::below(vec![&*own], &*below);
+    let lower_shelf = shelves::below(vec![&*own], &*below);
+    let mut compiled = tries::compile(goal, &library, &ids, policy, pool)?;
+    let mut ids = Vec::new();
+    let own_shelf = shelves::of_one(&*own);
+    let own_shelf = shelves::of_one(&*own);
+    let policy = match config.generator() {
+    let shelved = Shelved::new(own, pool);
+    library.add_own_storage(&mut ids);
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    limits: CompilationConfig,
+    main_crate: &str,
+    main_crate: &str,
+    main_crate: &str,
+    main_crate: &str,
+    match entries {
+    mut entries: Option<HashSet<ItemId>>,
+    mut imported: HashSet<ItemId>,
+    names
+    None
+    object_of_shelves(pieces, copies, &own_shelf, &lower_shelf, &foreign, limits)
+    Ok(compiled)
+    Ok(linking::with_foreign(linking::of_pieces(&library, pieces, copies), foreign))
+    own: &'a [Bodies],
+    own: &'a [Bodies],
+    own: &'a Bodies,
+    own: &'a Bodies,
+    own: &'a Bodies,
+    own: &'s Shelf<'a>,
+    own: &'s Shelf<'a>,
+    own: Shelved<'a>,
+    own: Shelved<'a>,
+    pieces: &[Piece],
+    pieces: &[Piece],
+    policy: Policy,
+    policy: Policy,
+    policy: Policy,
+    policy: Policy,
+    policy: Policy,
+    policy: Policy,
+    policy: Policy,
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    pool: &Pool,
+    Program,
+    pub fallbacks: Vec<Fallback>,
+    pub object: Object,
+    pub retries: Vec<Retry>,
+    scope: Scope,
+    scope: Scope,
+    specialize(crate_name, own, below, policy, limits, pool)
+    specialize_crate(
+    workers: &mut Vec<o3_worker::Worker>,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+#![never_panics]
 #![targets("x86_64-linux")]
 #![total(derives)]
-#![never_panics]
-
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Drop)]
+) -> Result<Compiled, BuildError> {
+) -> Result<Compiled, BuildError> {
+) -> Result<Compiled, BuildError> {
+) -> Result<Compiled, BuildError> {
+) -> Result<Compiled, BuildError> {
+) -> Result<Compiled, BuildError> {
+) -> Result<Compiled, BuildError> {
+) -> Result<Compiled, BuildError> {
+) -> Result<Object, BuildError> {
+) -> Result<Object, BuildError> {
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//!
+//! [`compile`] uses the optimizer and the generator that a `Config` picks, but none of its passes
+//! Compiles a crate, or the top of a program, to an object, for a build with no verdict. No theorem
+//! covers the code that this emits.
+//! over the whole program. The other functions specialize, as a dev build does.
+/// `below` has what each crate under this one exports.
+/// A process that is about to exit would only waste time by freeing memory.
+/// An id that both an item and a foreign function have.
+/// aren't refused.
+/// Compiles the first crate, which may copy bodies from those after it. Every level has one ABI.
+/// Like [`specialize`], for a process that may go on.
+/// One object for all the crates at the top of a program. They share their copies.
+/// The object of a crate whose code is already made.
+/// The same, but for the functions that no code refers to, and no object imports. So those
+/// The same, where these crates were shelved while the ones below were read.
+enum Scope {
+fn compile_from<'a>(
+fn compile_shelves<'s, 'a>(
+fn foreign_clash(library: &Library<'_, '_>, foreign: &[Name]) -> Option<ItemId> {
+fn foreign_functions(mut names: Vec<Name>, crates: &[Bodies]) -> Vec<Name> {
+fn is_entry(library: &Library<'_, '_>, id: ItemId, entries: Option<&HashSet<ItemId>>) -> bool {
+fn object_of<'a>(
+fn object_of_shelves<'s, 'a>(
+fn roots(library: &Library<'_, '_>, scope: Scope, entries: Option<&HashSet<ItemId>>) -> Vec<ItemId>
 ghost { from Rattle.specializer.specs.Shelves use AllAre, IsOwn };
-
 mod build;
 mod claims;
 mod declaring;
@@ -24,312 +292,44 @@ mod optimize;
 mod shelves;
 mod tries;
 mod worker;
-
+pub enum Afterward {
+pub fn compile(
+pub fn compile_reached<'a>(
+pub fn compile_shelved<'a>(
+pub fn specialize<'a>(
+pub fn specialize_crate<'a>(
+pub fn specialize_program<'a>(
+pub struct Compiled {
+pub use kept::{Kept, Settings};
+pub use shelves::Shelved;
+pub use specializer::{DEFAULT_FUEL, Policy};
 use backend::{Config, Generator, Retry};
 use base::{ItemId, Name};
 use codegen::{BuildError, Named, Piece};
 use fallback::Fallback;
-pub use kept::{Kept, Settings};
 use limits::CompilationConfig;
 use mir::PackedFunction;
 use mir_library::Bodies;
 use object::Object;
 use pool::Pool;
-pub use shelves::Shelved;
-pub use specializer::{DEFAULT_FUEL, Policy};
 use specializer::{Library, Shelf};
 use std::collections::HashSet;
 use tries::Goal;
-
-#[derive(Drop)]
-pub struct Compiled {
-    pub object: Object,
-    /// The functions that a pass gave up on.
-    pub fallbacks: Vec<Fallback>,
-    /// The tries that failed before this one.
-    pub retries: Vec<Retry>,
-}
-
-/// Compiles the first crate, which may copy bodies from those after it. Every level has one ABI.
-pub fn compile(
-    crate_name: &str,
-    crates: &[Bodies],
-    config: Config,
-    limits: CompilationConfig,
-    workers: &mut Vec<o3_worker::Worker>,
-    pool: &Pool,
-) -> Result<Compiled, BuildError> {
-    if let Some(optimizer) = config.optimizer() {
-        let crate_id = ItemId::root(crate_name);
-        return optimize::compile(crate_id, crates, optimizer.budget, limits, workers, pool);
-    }
-
-    let (own, below) = crates.split_first().ok_or(BuildError::NoMain)?;
-    let policy = match config.generator() {
-        Generator::Quick(policy) => policy,
-        // With no fuel, the baseline generator compiles every function.
-        Generator::Baseline | Generator::Optimizing => Policy::with_exposed(0),
-    };
-    specialize(crate_name, own, below, policy, limits, pool)
-}
-
-/// `below` has what each crate under this one exports.
-pub fn specialize<'a>(
-    crate_name: &str,
-    own: &'a Bodies,
-    below: &'a [Bodies],
-    policy: Policy,
-    limits: CompilationConfig,
-    pool: &Pool,
-) -> Result<Compiled, BuildError> {
-    specialize_crate(
-        crate_name,
-        own,
-        below,
-        policy,
-        limits,
-        Afterward::Exits,
-        pool,
-    )
-}
-
-/// A process that is about to exit would only waste time by freeing memory.
-#[derive(Clone, Copy)]
-pub enum Afterward {
-    Exits,
-    GoesOn,
-}
-
-/// Like [`specialize`], for a process that may go on.
-pub fn specialize_crate<'a>(
-    crate_name: &str,
-    own: &'a Bodies,
-    below: &'a [Bodies],
-    policy: Policy,
-    limits: CompilationConfig,
-    afterward: Afterward,
-    pool: &Pool,
-) -> Result<Compiled, BuildError> {
-    let own_shelf = shelves::of_one(&*own);
-    let lower_shelf = shelves::below(vec![&*own], &*below);
-    let foreign = foreign_functions(own.foreign().to_vec(), &*below);
-    compile_shelves(
-        ItemId::root(crate_name),
-        &own_shelf,
-        &lower_shelf,
-        &foreign,
-        Scope::Crate,
-        None,
-        policy,
-        limits,
-        afterward,
-        pool,
-    )
-}
-
-/// One object for all the crates at the top of a program. They share their copies.
-pub fn specialize_program<'a>(
-    main_crate: &str,
-    own: &'a [Bodies],
-    below: &'a [Bodies],
-    policy: Policy,
-    limits: CompilationConfig,
-    pool: &Pool,
-) -> Result<Compiled, BuildError> {
-    let afterward = Afterward::Exits;
-    compile_from(
-        Scope::Program,
-        None,
-        main_crate,
-        Shelved::new(own, pool),
-        below,
-        policy,
-        limits,
-        afterward,
-        pool,
-    )
-}
-
-/// The same, but for the functions that no code refers to, and no object imports. So those
-/// aren't refused.
-pub fn compile_reached<'a>(
-    main_crate: &str,
-    imported: HashSet<ItemId>,
-    own: &'a [Bodies],
-    below: &'a [Bodies],
-    policy: Policy,
-    limits: CompilationConfig,
-    afterward: Afterward,
-    pool: &Pool,
-) -> Result<Compiled, BuildError> {
-    let shelved = Shelved::new(own, pool);
-    compile_shelved(
-        main_crate, imported, shelved, below, policy, limits, afterward, pool,
-    )
-}
-
-/// The same, where these crates were shelved while the ones below were read.
-pub fn compile_shelved<'a>(
-    main_crate: &str,
-    mut imported: HashSet<ItemId>,
-    own: Shelved<'a>,
-    below: &'a [Bodies],
-    policy: Policy,
-    limits: CompilationConfig,
-    afterward: Afterward,
-    pool: &Pool,
-) -> Result<Compiled, BuildError> {
-    imported.insert(ItemId::root(main_crate).child("main"));
-    compile_from(
-        Scope::Program,
-        Some(imported),
-        main_crate,
-        own,
-        below,
-        policy,
-        limits,
-        afterward,
-        pool,
-    )
-}
-
-fn compile_from<'a>(
-    scope: Scope,
-    mut entries: Option<HashSet<ItemId>>,
-    main_crate: &str,
-    own: Shelved<'a>,
-    below: &'a [Bodies],
-    policy: Policy,
-    limits: CompilationConfig,
-    afterward: Afterward,
-    pool: &Pool,
-) -> Result<Compiled, BuildError> {
-    if let Some(entries) = &mut entries {
-        entries.extend(own.linked.iter().copied());
-    }
-    let lower_shelf = shelves::below(own.crates.iter().collect(), &*below);
-    let foreign = foreign_functions(foreign_functions(Vec::new(), own.crates), &*below);
-    let compiled = compile_shelves(
-        ItemId::root(main_crate),
-        &own.shelf,
-        &lower_shelf,
-        &foreign,
-        scope,
-        entries.as_ref(),
-        policy,
-        limits,
-        afterward,
-        pool,
-    );
-
-    if let Afterward::Exits = afterward {
-        parallel::leave(pool, vec![own]);
-    }
-    compiled
-}
-
-/// The object of a crate whose code is already made.
-fn object_of<'a>(
-    pieces: &[Piece],
-    copies: &[&Named<PackedFunction>],
-    own: &'a Bodies,
-    below: &'a [Bodies],
-    limits: CompilationConfig,
-) -> Result<Object, BuildError> {
-    let own_shelf = shelves::of_one(&*own);
-    let lower_shelf = shelves::below(vec![&*own], &*below);
-    let foreign = foreign_functions(own.foreign().to_vec(), &*below);
-    object_of_shelves(pieces, copies, &own_shelf, &lower_shelf, &foreign, limits)
-}
-
-fn object_of_shelves<'s, 'a>(
-    pieces: &[Piece],
-    copies: &[&Named<PackedFunction>],
-    own: &'s Shelf<'a>,
-    below: &'s Shelf<'a>,
-    foreign: &[Name],
-    limits: CompilationConfig,
-) -> Result<Object, BuildError> {
-    let library = Library::new(own, vec![below], limits);
-    if let Some(id) = library.clash().or(foreign_clash(&library, foreign)) {
-        return Err(BuildError::SameId(id));
-    }
-    Ok(linking::with_foreign(linking::of_pieces(&library, pieces, copies), foreign))
-}
-
-#[derive(Clone, Copy)]
-enum Scope {
-    Crate,
-    /// Other objects only use its linked functions, so it needs only the shared code and the tables
-    /// that it refers to.
-    Program,
-}
-
-fn roots(library: &Library<'_, '_>, scope: Scope, entries: Option<&HashSet<ItemId>>) -> Vec<ItemId>
-    ensures { AllAre (IsOwn library.now) result }
 {
-    if let Scope::Crate = scope {
-        return library.own_ids().to_vec();
-    }
-
-    let mut ids = Vec::new();
-    for &id in library.own_ids() {
-        if is_entry(library, id, entries) {
-            ids.push(id);
-        }
-    }
-    library.add_own_storage(&mut ids);
-    ids
 }
-
-fn is_entry(library: &Library<'_, '_>, id: ItemId, entries: Option<&HashSet<ItemId>>) -> bool {
-    match entries {
-        Some(entries) => entries.contains(&id),
-        None => library.own_function(id).is_some_and(|it| !it.is_generic),
-    }
 }
-
-fn foreign_functions(mut names: Vec<Name>, crates: &[Bodies]) -> Vec<Name> {
-    for bodies in crates {
-        names.append(&mut bodies.foreign().to_vec());
-    }
-    names
 }
-
-/// An id that both an item and a foreign function have.
-fn foreign_clash(library: &Library<'_, '_>, foreign: &[Name]) -> Option<ItemId> {
-    for name in foreign {
-        let id = object::foreign_id(name.as_str());
-        if library.function(id).is_some() || library.declaration(id).is_some() {
-            return Some(id);
-        }
-    }
-    None
 }
-
-fn compile_shelves<'s, 'a>(
-    crate_id: ItemId,
-    own: &'s Shelf<'a>,
-    below: &'s Shelf<'a>,
-    foreign: &[Name],
-    scope: Scope,
-    entries: Option<&HashSet<ItemId>>,
-    policy: Policy,
-    limits: CompilationConfig,
-    afterward: Afterward,
-    pool: &Pool,
-) -> Result<Compiled, BuildError> {
-    let library = Library::new(own, vec![below], limits);
-    if let Some(id) = library.clash().or(foreign_clash(&library, foreign)) {
-        return Err(BuildError::SameId(id));
-    }
-    let ids = roots(&library, scope, entries);
-    let goal = Goal {
-        crate_id,
-        scope,
-        afterward,
-    };
-    let mut compiled = tries::compile(goal, &library, &ids, policy, pool)?;
-    compiled.object = linking::with_foreign(compiled.object, foreign);
-    Ok(compiled)
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
 }

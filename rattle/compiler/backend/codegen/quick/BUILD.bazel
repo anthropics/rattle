@@ -1,17 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "flat",
-    proves_on_build = False,
-    const_eval = True,
-    large = True,
-    logic = "//compiler:logic",
-    threads = 8,
-    deps = [
+
         "//compiler/backend/abi/layout",
         "//compiler/backend/abi/tables",
         "//compiler/backend/abi/tables/recipes",
@@ -59,11 +48,22 @@ rattle_library(
         "//compiler/mir",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "flat_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":flat",
+    deps = [
+    large = True,
+    logic = "//compiler:logic",
+    name = "flat",
+    name = "flat_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+    threads = 8,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

@@ -1,7 +1,156 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+
+
+
+
+
+
+            "a loop to three past its start is written out",
+            .count()
+            >= 7
+            imm(3),
+            true,
+            |row: &u32| matches!(f.insts[*row as usize], Inst::Bin { op: BinOp::Rol, .. });
+        (
+        ("one to an unknown end stays", reg(TURNS), false),
+        ),
+        dst,
+        effort,
+        lanes::NONE,
+        let insts = f.blocks[b].insts;
+        let insts = f.blocks[b].insts;
+        let is_done = simplified(t, true);
+        let rotates =
+        let rows = insts.first..insts.first + insts.len;
+        let rows = insts.first..insts.first + insts.len;
+        lhs,
+        op,
+        parts_exits: false,
+        report(name, is_done && rotates_by_threes(t.function) == is_whole);
+        rhs,
+        rows.filter(rotates).count() % 3 == 0
+        rows.filter(|row| matches!(f.insts[*row as usize], Inst::Bin { op: BinOp::Xor, .. }))
+        s,
+        slides(t.function, reach);
+        t.equations,
+        t.function,
+        t.middle.saved,
+        t.middle.simplify,
+        t.middle.spare,
+        unroll_growth: 16000,
+        unrolls: true,
+        vectorizes: false,
+    (0..f.nblocks).all(|b| {
+    (0..f.nblocks).any(|b| {
+    );
+    ] {
+    bin(f, BinOp::Add, end, i, reach);
+    bin(f, BinOp::Add, i, i, imm(1));
+    bin(f, BinOp::Add, i, i, imm(1));
+    bin(f, BinOp::Add, j, i, imm(0));
+    bin(f, BinOp::Add, j, j, imm(1));
+    bin(f, BinOp::Add, j, j, imm(1));
+    bin(f, BinOp::Mul, low, i, reg(j));
+    bin(f, BinOp::MulHigh, high, i, reg(j));
+    bin(f, BinOp::Rol, mixed, mixed, reg(j));
+    bin(f, BinOp::Shr, turns, given, imm(8));
+    bin(f, BinOp::Xor, mixed, mixed, reg(given));
+    bin(f, BinOp::Xor, mixed, mixed, reg(low));
+    branch(f, body, Cond::Eq, [reg(high), imm(0)], fits, trap);
+    branch(f, inner, Cond::Ult, [reg(j), imm(8)], body, next);
+    branch(f, inner, Cond::Ult, [reg(j), reg(end)], body, next);
+    branch(f, outer, Cond::Ult, [reg(i), reg(TURNS)], start, after);
+    branch(f, outer, Cond::Ult, [reg(i), reg(turns)], start, after);
+    build::clear(f);
+    build::clear(f);
+    build::end(f, after, Term::Return { values });
+    build::end(f, after, Term::Return { values });
+    build::end(f, body, Term::Jump { to: inner });
+    build::end(f, entry, Term::Jump { to: outer });
+    build::end(f, entry, Term::Jump { to: outer });
+    build::end(f, fits, Term::Jump { to: inner });
+    build::end(f, from, Term::Branch { test, yes, no });
+    build::end(f, next, Term::Jump { to: outer });
+    build::end(f, next, Term::Jump { to: outer });
+    build::end(f, start, Term::Jump { to: inner });
+    build::end(f, start, Term::Jump { to: inner });
+    build::end(f, trap, Term::Stuck);
+    build::push(f, Inst::Move { dst, src: imm(0) });
+    build::push(f, line);
+    build::push_operand(f, reg(mixed));
+    build::push_operand(f, reg(mixed));
+    build::push_result(f, given);
+    build::push_result(f, param);
+    build::start(f, after);
+    build::start(f, after);
+    build::start(f, body);
+    build::start(f, body);
+    build::start(f, entry);
+    build::start(f, entry);
+    build::start(f, fits);
+    build::start(f, inner);
+    build::start(f, inner);
+    build::start(f, next);
+    build::start(f, next);
+    build::start(f, outer);
+    build::start(f, outer);
+    build::start(f, start);
+    build::start(f, start);
+    build::start(f, trap);
+    clear(f, i);
+    clear(f, i);
+    clear(f, j);
+    clear(f, mixed);
+    clear(f, mixed);
+    f.params = support::run::from(0, 1);
+    f.params = support::run::from(0, 1);
+    for (name, reach, is_whole) in [
+    let (entry, outer, start) = (build::label(f), build::label(f), build::label(f));
+    let (high, low) = (build::fresh(f, Class::Int), build::fresh(f, Class::Int));
+    let (i, j) = (build::fresh(f, Class::Int), build::fresh(f, Class::Int));
+    let (inner, body, fits) = (build::label(f), build::label(f), build::label(f));
+    let (next, trap, after) = (build::label(f), build::label(f), build::label(f));
+    let (s, lhs) = (Size::S64, reg(lhs));
+    let (w, lhs, rhs) = (Width::W64, sides[0], sides[1]);
+    let [entry, outer, start, inner, body, next, after] = [0; 7].map(|_| build::label(f));
+    let [given, turns, i, j, end, mixed] = [0; 6].map(|_| build::fresh(f, Class::Int));
+    let effort = Effort {
+    let first = f.noperands;
+    let first = f.noperands;
+    let holds = matches!(outcome, Outcome::Ok) && mixes_at_once(t.function);
+    let line = Inst::Bin {
+    let mixed = build::fresh(f, Class::Int);
+    let outcome = simplify(
+    let param = build::fresh(f, Class::Int);
+    let test = Test::Int { cond, w, lhs, rhs };
+    let values = support::run::from(first, first + 1);
+    let values = support::run::from(first, first + 1);
+    mixes(t.function);
+    report("the tests of an unrolled loop are counted", holds);
+    }
+    })
+    })
+    };
+    };
+// Copyright 2026 Anthropic PBC
 // Loops round short ones.
+// SPDX-License-Identifier: Apache-2.0
+/// Each turn rotates once for each number from its counter on, for `reach` numbers.
+/// Whether a block mixes all the products of a turn, with no test between them.
+/// Whether each block that rotates does so for whole turns of three.
+const TURNS: Reg = Reg { id: 0 };
+fn bin(f: &mut Func, op: BinOp, dst: Reg, lhs: Reg, rhs: Operand) {
+fn branch(f: &mut Func, from: Label, cond: Cond, sides: [Operand; 2], yes: Label, no: Label) {
+fn clear(f: &mut Func, dst: Reg) {
+fn mixes(f: &mut Func) {
+fn mixes_at_once(f: &Func) -> bool {
+fn rotates_by_threes(f: &Func) -> bool {
+fn slides(f: &mut Func, reach: Operand) {
+pub fn run(t: &mut Tables) {
 use crate::{report, simplified};
 use ids::{Class, Label};
 use machine::{Size, Width};
@@ -11,160 +160,11 @@ use mid_func::{build, lanes};
 use o3_passes::Tables;
 use refusal::Outcome;
 use simplify::{Effort, simplify};
-
-const TURNS: Reg = Reg { id: 0 };
-
-fn branch(f: &mut Func, from: Label, cond: Cond, sides: [Operand; 2], yes: Label, no: Label) {
-    let (w, lhs, rhs) = (Width::W64, sides[0], sides[1]);
-    let test = Test::Int { cond, w, lhs, rhs };
-    build::end(f, from, Term::Branch { test, yes, no });
 }
-
-fn bin(f: &mut Func, op: BinOp, dst: Reg, lhs: Reg, rhs: Operand) {
-    let (s, lhs) = (Size::S64, reg(lhs));
-    let line = Inst::Bin {
-        op,
-        s,
-        dst,
-        lhs,
-        rhs,
-    };
-    build::push(f, line);
 }
-
-fn clear(f: &mut Func, dst: Reg) {
-    build::push(f, Inst::Move { dst, src: imm(0) });
 }
-
-fn mixes(f: &mut Func) {
-    build::clear(f);
-    let param = build::fresh(f, Class::Int);
-    build::push_result(f, param);
-    f.params = support::run::from(0, 1);
-    let (entry, outer, start) = (build::label(f), build::label(f), build::label(f));
-    let (inner, body, fits) = (build::label(f), build::label(f), build::label(f));
-    let (next, trap, after) = (build::label(f), build::label(f), build::label(f));
-    let (i, j) = (build::fresh(f, Class::Int), build::fresh(f, Class::Int));
-    let (high, low) = (build::fresh(f, Class::Int), build::fresh(f, Class::Int));
-    let mixed = build::fresh(f, Class::Int);
-
-    build::start(f, entry);
-    clear(f, i);
-    clear(f, mixed);
-    build::end(f, entry, Term::Jump { to: outer });
-    build::start(f, outer);
-    branch(f, outer, Cond::Ult, [reg(i), reg(TURNS)], start, after);
-    build::start(f, start);
-    clear(f, j);
-    build::end(f, start, Term::Jump { to: inner });
-    build::start(f, inner);
-    branch(f, inner, Cond::Ult, [reg(j), imm(8)], body, next);
-    build::start(f, body);
-    bin(f, BinOp::MulHigh, high, i, reg(j));
-    branch(f, body, Cond::Eq, [reg(high), imm(0)], fits, trap);
-    build::start(f, fits);
-    bin(f, BinOp::Mul, low, i, reg(j));
-    bin(f, BinOp::Xor, mixed, mixed, reg(low));
-    bin(f, BinOp::Add, j, j, imm(1));
-    build::end(f, fits, Term::Jump { to: inner });
-    build::start(f, next);
-    bin(f, BinOp::Add, i, i, imm(1));
-    build::end(f, next, Term::Jump { to: outer });
-    build::start(f, trap);
-    build::end(f, trap, Term::Stuck);
-    build::start(f, after);
-    let first = f.noperands;
-    build::push_operand(f, reg(mixed));
-    let values = support::run::from(first, first + 1);
-    build::end(f, after, Term::Return { values });
 }
-
-/// Whether a block mixes all the products of a turn, with no test between them.
-fn mixes_at_once(f: &Func) -> bool {
-    (0..f.nblocks).any(|b| {
-        let insts = f.blocks[b].insts;
-        let rows = insts.first..insts.first + insts.len;
-        rows.filter(|row| matches!(f.insts[*row as usize], Inst::Bin { op: BinOp::Xor, .. }))
-            .count()
-            >= 7
-    })
 }
-
-/// Each turn rotates once for each number from its counter on, for `reach` numbers.
-fn slides(f: &mut Func, reach: Operand) {
-    build::clear(f);
-    let [given, turns, i, j, end, mixed] = [0; 6].map(|_| build::fresh(f, Class::Int));
-    build::push_result(f, given);
-    f.params = support::run::from(0, 1);
-    let [entry, outer, start, inner, body, next, after] = [0; 7].map(|_| build::label(f));
-    build::start(f, entry);
-    bin(f, BinOp::Shr, turns, given, imm(8));
-    clear(f, i);
-    clear(f, mixed);
-    build::end(f, entry, Term::Jump { to: outer });
-    build::start(f, outer);
-    branch(f, outer, Cond::Ult, [reg(i), reg(turns)], start, after);
-    build::start(f, start);
-    bin(f, BinOp::Add, j, i, imm(0));
-    bin(f, BinOp::Add, end, i, reach);
-    build::end(f, start, Term::Jump { to: inner });
-    build::start(f, inner);
-    branch(f, inner, Cond::Ult, [reg(j), reg(end)], body, next);
-    build::start(f, body);
-    bin(f, BinOp::Rol, mixed, mixed, reg(j));
-    bin(f, BinOp::Xor, mixed, mixed, reg(given));
-    bin(f, BinOp::Add, j, j, imm(1));
-    build::end(f, body, Term::Jump { to: inner });
-    build::start(f, next);
-    bin(f, BinOp::Add, i, i, imm(1));
-    build::end(f, next, Term::Jump { to: outer });
-    build::start(f, after);
-    let first = f.noperands;
-    build::push_operand(f, reg(mixed));
-    let values = support::run::from(first, first + 1);
-    build::end(f, after, Term::Return { values });
 }
-
-/// Whether each block that rotates does so for whole turns of three.
-fn rotates_by_threes(f: &Func) -> bool {
-    (0..f.nblocks).all(|b| {
-        let insts = f.blocks[b].insts;
-        let rows = insts.first..insts.first + insts.len;
-        let rotates =
-            |row: &u32| matches!(f.insts[*row as usize], Inst::Bin { op: BinOp::Rol, .. });
-        rows.filter(rotates).count() % 3 == 0
-    })
 }
-
-pub fn run(t: &mut Tables) {
-    for (name, reach, is_whole) in [
-        (
-            "a loop to three past its start is written out",
-            imm(3),
-            true,
-        ),
-        ("one to an unknown end stays", reg(TURNS), false),
-    ] {
-        slides(t.function, reach);
-        let is_done = simplified(t, true);
-        report(name, is_done && rotates_by_threes(t.function) == is_whole);
-    }
-    mixes(t.function);
-    let effort = Effort {
-        unrolls: true,
-        vectorizes: false,
-        parts_exits: false,
-        unroll_growth: 16000,
-    };
-    let outcome = simplify(
-        t.function,
-        t.middle.spare,
-        t.middle.saved,
-        t.middle.simplify,
-        t.equations,
-        effort,
-        lanes::NONE,
-    );
-    let holds = matches!(outcome, Outcome::Ok) && mixes_at_once(t.function);
-    report("the tests of an unrolled loop are counted", holds);
 }

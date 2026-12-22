@@ -1,260 +1,260 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    arguments: Arguments::new(of, arguments, number),
+                    member: Member::new(index, declared.method(index)),
+                    of: declared,
+                    witness: Ty::new(of, witness).at(of.levels().witness_of_callee(number)),
+                ..
+                _ => Callee::Function(items.function(id), Arguments::new(of, given, number)),
+                arguments,
+                Arms::new(of, arms),
+                Await::new(of, it, tree),
+                Body::new(of, inner),
+                Body::new(of, on_cancel),
+                Body::new(of, on_false),
+                Body::new(of, on_true),
+                Body::new(of, otherwise),
+                Callee::Method {
+                CalleeId::new(of, callee),
+                index,
+                index,
+                ItemKind::Const(_) => Callee::Constant,
+                let declared = items.trait_of(trait_id);
+                markers,
+                op,
+                Operand::new(of, condition),
+                Operand::new(of, left),
+                Operand::new(of, right),
+                Operand::new(of, value),
+                Operand::new(of, value),
+                Operands::new(of, fields),
+                Operands::new(of, operands),
+                Place::new(of, place),
+                Place::new(of, place),
+                Place::new(of, place),
+                Place::new(of, place),
+                Place::new(of, place),
+                Rvalue::new(of, value, tree),
+                trait_id,
+                trait_id,
+                Ty::new(of, ty).at(witness),
+                Ty::new(of, witness).at(tree),
+                Ty::new(of, witness).at(tree),
+                Variable::new(of, variable),
+                Variable::new(of, variable),
+                Variables::new(of, variables),
+                variant,
+                variant,
+                witness,
+                }
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            ),
+            body::Callee::DynMethod {
+            body::Callee::Function(id, given) => match items.item(id).get().kind() {
+            body::Callee::Indirect(pointer) => Callee::Indirect(Variable::new(of, pointer)),
+            body::Callee::Method {
+            body::Operand::Constant(ty, bits) => Operand::Constant(Ty::new(of, ty), bits),
+            body::Operand::Copy(it) => Operand::Copy(Variable::new(of, it)),
+            body::Operand::Move(it) => Operand::Move(Variable::new(of, it)),
+            body::Rvalue::Address(place) => Rvalue::Address(Place::new(of, place)),
+            body::Rvalue::Binary(op, left, right) => Rvalue::Binary(
+            body::Rvalue::Borrow(access, place) => Rvalue::Borrow(access, Place::new(of, place)),
+            body::Rvalue::BorrowStatic(id) => Rvalue::BorrowStatic(id),
+            body::Rvalue::Cast(it) => Rvalue::Cast(Operand::new(of, it)),
+            body::Rvalue::Construct(variant, fields) => Rvalue::Construct(
+            body::Rvalue::ConstValue(ty) => Rvalue::ConstValue(Ty::new(of, ty)),
+            body::Rvalue::Operand(it) => Rvalue::Operand(Operand::new(of, it)),
+            body::Rvalue::Read(place) => Rvalue::Read(Place::new(of, place)),
+            body::Rvalue::Reborrow(place) => Rvalue::Reborrow(Place::new(of, place)),
+            body::Rvalue::Repeat(it, ty) => Rvalue::Repeat(Operand::new(of, it), Ty::new(of, ty)),
+            body::Rvalue::Take(place) => Rvalue::Take(Place::new(of, place)),
+            body::Rvalue::ThreadLocal(id) => Rvalue::ThreadLocal(id),
+            body::Rvalue::ToPointer(callee) => Rvalue::ToPointer(CalleeId::new(of, callee)),
+            body::Rvalue::ToSlice(it, ty) => Rvalue::ToSlice(Operand::new(of, it), Ty::new(of, ty)),
+            body::Rvalue::ToTable(ty, markers) => Rvalue::ToTable(
+            body::Rvalue::Unary(op, it) => Rvalue::Unary(op, Operand::new(of, it)),
+            body::Rvalue::VariantOf(place) => Rvalue::VariantOf(Place::new(of, place)),
+            body::Rvalue::WideConstant(bits) => Rvalue::WideConstant(bits),
+            body::Statement::Assign(variable, value) => Statement::Assign(
+            body::Statement::Await(it, on_cancel) => Statement::Await(
+            body::Statement::Block(inner) => Statement::Block(Body::new(of, inner)),
+            body::Statement::Branch(condition, on_true, on_false) => Statement::Branch(
+            body::Statement::Call(variable, callee, operands) => Statement::Call(
+            body::Statement::Drop(place, witness) => Statement::Drop(
+            body::Statement::Exit(depth) => Statement::Exit(depth),
+            body::Statement::Loop(inner) => Statement::Loop(Body::new(of, inner)),
+            body::Statement::Note(note) => Statement::Note(note),
+            body::Statement::Replace(place, value, witness) => Statement::Replace(
+            body::Statement::Return(value) => Statement::Return(Operand::new(of, value)),
+            body::Statement::Scope(variables, inner) => Statement::Scope(
+            body::Statement::Switch(place, arms, otherwise) => Statement::Switch(
+            body::Statement::Unpack(place, variant) => Statement::Unpack(
+            body::Statement::Unreachable => Statement::Unreachable,
+            body::Statement::Write(place, value) => Statement::Write(
+            destination: Variable::new(of, it.destination),
+            future: Variable::new(of, it.future),
+            kept: Variables::new(of, it.kept),
+            polled: Variable::new(of, it.polled),
+            saved: Kept::new(of.coroutine().unwrap(), it.kept),
+            state: it.state,
+            witness: Ty::new(of, it.witness).at(witness),
+            }
+            } => Callee::DynMethod { trait_id, index },
+            } => {
+            },
+        arguments: Arguments<'a>,
+        Await {
+        let items = of.items();
+        let of = point.of;
+        let tree = of.levels().witness(point.point);
+        match *of.ranged().statement(point.point) {
+        match callee {
+        match operand {
+        match value {
+        member: Member<'a>,
+        of: TraitRef<'a>,
+        requires has { AwaitIn (body_of of) it }
+        requires keeps { KeepsAt (body_of of) (frame_of of) it }
+        requires known { KnowsCallee (items_seen_by of) callee }
+        requires known { KnowsRvalue (items_seen_by of) (body_of of) value }
+        requires listed { CalleeIn (body_of of) callee }
+        requires listed { RvalueIn (body_of of) value }
+        requires { OperandIn (body_of of) operand }
+        witness: Ty<'a>,
+        }
+        }
+        }
+        }
+        }
+    /// `witness` has the levels of the one that its statement names.
+    /// No step reads the ids in it.
+    /// No step reads the markers.
+    /// One that proofs don't see as a function.
+    Address(Place<'a>),
+    Arguments, Arms, Body, CalleeId, Function, Kept, Operands, Place, Point, Ty, Variable,
+    Assign(Variable<'a>, Rvalue<'a>),
+    Await(Await<'a>, Body<'a>),
+    Binary(BinaryOp, Operand<'a>, Operand<'a>),
+    Block(Body<'a>),
+    Borrow(Access, Place<'a>),
+    BorrowStatic(ItemId),
+    Branch(Operand<'a>, Body<'a>, Body<'a>),
+    Call(Variable<'a>, CalleeId<'a>, Operands<'a>),
+    Cast(Operand<'a>),
+    Constant(Ty<'a>, u64),
+    Constant,
+    Construct(u32, Operands<'a>),
+    ConstValue(Ty<'a>),
+    Copy(Variable<'a>),
+    Drop(Place<'a>, Ty<'a>),
+    DynMethod { trait_id: ItemId, index: u32 },
+    Exit(u32),
+    fn new(of: Function<'a>, it: body::Await, witness: Tree) -> Self
+    fn new(of: Function<'a>, value: body::Rvalue, witness: Tree) -> Self
+    Function(FunctionRef<'a>, Arguments<'a>),
+    Indirect(Variable<'a>),
+    Loop(Body<'a>),
+    Method {
+    Move(Variable<'a>),
+    Note(Note),
+    Operand(Operand<'a>),
+    pub(crate) destination: Variable<'a>,
+    pub(crate) future: Variable<'a>,
+    pub(crate) kept: Variables<'a>,
+    pub(crate) polled: Variable<'a>,
+    pub(crate) saved: Kept<'a>,
+    pub(crate) state: u32,
+    pub(crate) witness: Ty<'a>,
+    pub(super) fn at(point: Point<'a>) -> Self {
+    pub(super) fn new(of: Function<'a>, number: body::CalleeId, callee: body::Callee) -> Self
+    pub(super) fn new(of: Function<'a>, operand: body::Operand) -> Self
+    Read(Place<'a>),
+    Reborrow(Place<'a>),
+    Repeat(Operand<'a>, Ty<'a>),
+    Replace(Place<'a>, Operand<'a>, Ty<'a>),
+    Return(Operand<'a>),
+    Scope(Variables<'a>, Body<'a>),
+    Switch(Place<'a>, Arms<'a>, Body<'a>),
+    Take(Place<'a>),
+    ThreadLocal(ItemId),
+    ToPointer(CalleeId<'a>),
+    ToSlice(Operand<'a>, Ty<'a>),
+    ToTable(Ty<'a>, Types),
+    Unary(UnaryOp, Operand<'a>),
+    Unpack(Place<'a>, u32),
+    Unreachable,
+    Variables,
+    VariantOf(Place<'a>),
+    WideConstant(WideBits),
+    Write(Place<'a>, Operand<'a>),
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    },
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Statements, with a handle in place of each id.
-
 ghost { from Rattle.body.specs.Ranges use AwaitIn, CalleeIn, OperandIn, RvalueIn };
 ghost { from Rattle.proof_terms.specs.Internal.Frames use KeepsAt };
 ghost { from Rattle.proof_terms.specs.Internal.Items use KnowsCallee, KnowsRvalue };
 ghost { from Rattle.proof_terms.specs.Internal.Subject use body_of, frame_of, items_seen_by };
-
-use super::{
-    Arguments, Arms, Body, CalleeId, Function, Kept, Operands, Place, Point, Ty, Variable,
-    Variables,
-};
-use crate::items::Member;
+impl<'a> Await<'a> {
+impl<'a> Callee<'a> {
+impl<'a> Operand<'a> {
+impl<'a> Rvalue<'a> {
+impl<'a> Statement<'a> {
+pub(crate) enum Callee<'a> {
+pub(crate) enum Operand<'a> {
+pub(crate) enum Rvalue<'a> {
+pub(crate) enum Statement<'a> {
+pub(crate) struct Await<'a> {
 use base::ItemId;
 use body::{BinaryOp, Note, Types, UnaryOp};
+use crate::items::Member;
 use levels::Tree;
+use super::{
 use types::{Access, FunctionRef, ItemKind, TraitRef, WideBits};
-
-#[derive(Clone, Copy)]
-pub(crate) enum Operand<'a> {
-    Copy(Variable<'a>),
-    Move(Variable<'a>),
-    Constant(Ty<'a>, u64),
 }
-
-impl<'a> Operand<'a> {
-    pub(super) fn new(of: Function<'a>, operand: body::Operand) -> Self
-        requires { OperandIn (body_of of) operand }
-    {
-        match operand {
-            body::Operand::Copy(it) => Operand::Copy(Variable::new(of, it)),
-            body::Operand::Move(it) => Operand::Move(Variable::new(of, it)),
-            body::Operand::Constant(ty, bits) => Operand::Constant(Ty::new(of, ty), bits),
-        }
-    }
 }
-
-#[derive(Clone, Copy)]
-pub(crate) enum Callee<'a> {
-    Function(FunctionRef<'a>, Arguments<'a>),
-    /// One that proofs don't see as a function.
-    Constant,
-    Method {
-        witness: Ty<'a>,
-        of: TraitRef<'a>,
-        member: Member<'a>,
-        arguments: Arguments<'a>,
-    },
-    DynMethod { trait_id: ItemId, index: u32 },
-    Indirect(Variable<'a>),
 }
-
-impl<'a> Callee<'a> {
-    pub(super) fn new(of: Function<'a>, number: body::CalleeId, callee: body::Callee) -> Self
-        requires listed { CalleeIn (body_of of) callee }
-        requires known { KnowsCallee (items_seen_by of) callee }
-    {
-        let items = of.items();
-        match callee {
-            body::Callee::Function(id, given) => match items.item(id).get().kind() {
-                ItemKind::Const(_) => Callee::Constant,
-                _ => Callee::Function(items.function(id), Arguments::new(of, given, number)),
-            },
-            body::Callee::Method {
-                witness,
-                trait_id,
-                index,
-                arguments,
-            } => {
-                let declared = items.trait_of(trait_id);
-                Callee::Method {
-                    witness: Ty::new(of, witness).at(of.levels().witness_of_callee(number)),
-                    of: declared,
-                    member: Member::new(index, declared.method(index)),
-                    arguments: Arguments::new(of, arguments, number),
-                }
-            }
-            body::Callee::DynMethod {
-                trait_id,
-                index,
-                ..
-            } => Callee::DynMethod { trait_id, index },
-            body::Callee::Indirect(pointer) => Callee::Indirect(Variable::new(of, pointer)),
-        }
-    }
 }
-
-#[derive(Clone, Copy)]
-pub(crate) enum Rvalue<'a> {
-    Operand(Operand<'a>),
-    Read(Place<'a>),
-    Take(Place<'a>),
-    Borrow(Access, Place<'a>),
-    Address(Place<'a>),
-    VariantOf(Place<'a>),
-    ConstValue(Ty<'a>),
-    BorrowStatic(ItemId),
-    ThreadLocal(ItemId),
-    Unary(UnaryOp, Operand<'a>),
-    Binary(BinaryOp, Operand<'a>, Operand<'a>),
-    WideConstant(WideBits),
-    Cast(Operand<'a>),
-    Construct(u32, Operands<'a>),
-    Repeat(Operand<'a>, Ty<'a>),
-    ToSlice(Operand<'a>, Ty<'a>),
-    Reborrow(Place<'a>),
-    /// No step reads the markers.
-    ToTable(Ty<'a>, Types),
-    ToPointer(CalleeId<'a>),
 }
-
-impl<'a> Rvalue<'a> {
-    /// `witness` has the levels of the one that its statement names.
-    fn new(of: Function<'a>, value: body::Rvalue, witness: Tree) -> Self
-        requires listed { RvalueIn (body_of of) value }
-        requires known { KnowsRvalue (items_seen_by of) (body_of of) value }
-    {
-        match value {
-            body::Rvalue::Operand(it) => Rvalue::Operand(Operand::new(of, it)),
-            body::Rvalue::Read(place) => Rvalue::Read(Place::new(of, place)),
-            body::Rvalue::Take(place) => Rvalue::Take(Place::new(of, place)),
-            body::Rvalue::Borrow(access, place) => Rvalue::Borrow(access, Place::new(of, place)),
-            body::Rvalue::Address(place) => Rvalue::Address(Place::new(of, place)),
-            body::Rvalue::VariantOf(place) => Rvalue::VariantOf(Place::new(of, place)),
-            body::Rvalue::ConstValue(ty) => Rvalue::ConstValue(Ty::new(of, ty)),
-            body::Rvalue::BorrowStatic(id) => Rvalue::BorrowStatic(id),
-            body::Rvalue::ThreadLocal(id) => Rvalue::ThreadLocal(id),
-            body::Rvalue::Unary(op, it) => Rvalue::Unary(op, Operand::new(of, it)),
-            body::Rvalue::Binary(op, left, right) => Rvalue::Binary(
-                op,
-                Operand::new(of, left),
-                Operand::new(of, right),
-            ),
-            body::Rvalue::WideConstant(bits) => Rvalue::WideConstant(bits),
-            body::Rvalue::Cast(it) => Rvalue::Cast(Operand::new(of, it)),
-            body::Rvalue::Construct(variant, fields) => Rvalue::Construct(
-                variant,
-                Operands::new(of, fields),
-            ),
-            body::Rvalue::Repeat(it, ty) => Rvalue::Repeat(Operand::new(of, it), Ty::new(of, ty)),
-            body::Rvalue::ToSlice(it, ty) => Rvalue::ToSlice(Operand::new(of, it), Ty::new(of, ty)),
-            body::Rvalue::Reborrow(place) => Rvalue::Reborrow(Place::new(of, place)),
-            body::Rvalue::ToTable(ty, markers) => Rvalue::ToTable(
-                Ty::new(of, ty).at(witness),
-                markers,
-            ),
-            body::Rvalue::ToPointer(callee) => Rvalue::ToPointer(CalleeId::new(of, callee)),
-        }
-    }
 }
-
-#[derive(Clone, Copy)]
-pub(crate) struct Await<'a> {
-    pub(crate) destination: Variable<'a>,
-    pub(crate) future: Variable<'a>,
-    pub(crate) polled: Variable<'a>,
-    pub(crate) witness: Ty<'a>,
-    pub(crate) state: u32,
-    pub(crate) kept: Variables<'a>,
-    pub(crate) saved: Kept<'a>,
 }
-
-impl<'a> Await<'a> {
-    fn new(of: Function<'a>, it: body::Await, witness: Tree) -> Self
-        requires has { AwaitIn (body_of of) it }
-        requires keeps { KeepsAt (body_of of) (frame_of of) it }
-    {
-        Await {
-            destination: Variable::new(of, it.destination),
-            future: Variable::new(of, it.future),
-            polled: Variable::new(of, it.polled),
-            witness: Ty::new(of, it.witness).at(witness),
-            state: it.state,
-            kept: Variables::new(of, it.kept),
-            saved: Kept::new(of.coroutine().unwrap(), it.kept),
-        }
-    }
 }
-
-#[derive(Clone, Copy)]
-pub(crate) enum Statement<'a> {
-    Assign(Variable<'a>, Rvalue<'a>),
-    Call(Variable<'a>, CalleeId<'a>, Operands<'a>),
-    Write(Place<'a>, Operand<'a>),
-    Unpack(Place<'a>, u32),
-    Replace(Place<'a>, Operand<'a>, Ty<'a>),
-    Drop(Place<'a>, Ty<'a>),
-    Scope(Variables<'a>, Body<'a>),
-    Branch(Operand<'a>, Body<'a>, Body<'a>),
-    Switch(Place<'a>, Arms<'a>, Body<'a>),
-    Block(Body<'a>),
-    Loop(Body<'a>),
-    Exit(u32),
-    Return(Operand<'a>),
-    Unreachable,
-    Await(Await<'a>, Body<'a>),
-    /// No step reads the ids in it.
-    Note(Note),
 }
-
-impl<'a> Statement<'a> {
-    pub(super) fn at(point: Point<'a>) -> Self {
-        let of = point.of;
-        let tree = of.levels().witness(point.point);
-        match *of.ranged().statement(point.point) {
-            body::Statement::Assign(variable, value) => Statement::Assign(
-                Variable::new(of, variable),
-                Rvalue::new(of, value, tree),
-            ),
-            body::Statement::Call(variable, callee, operands) => Statement::Call(
-                Variable::new(of, variable),
-                CalleeId::new(of, callee),
-                Operands::new(of, operands),
-            ),
-            body::Statement::Write(place, value) => Statement::Write(
-                Place::new(of, place),
-                Operand::new(of, value),
-            ),
-            body::Statement::Unpack(place, variant) => Statement::Unpack(
-                Place::new(of, place),
-                variant,
-            ),
-            body::Statement::Replace(place, value, witness) => Statement::Replace(
-                Place::new(of, place),
-                Operand::new(of, value),
-                Ty::new(of, witness).at(tree),
-            ),
-            body::Statement::Drop(place, witness) => Statement::Drop(
-                Place::new(of, place),
-                Ty::new(of, witness).at(tree),
-            ),
-            body::Statement::Scope(variables, inner) => Statement::Scope(
-                Variables::new(of, variables),
-                Body::new(of, inner),
-            ),
-            body::Statement::Branch(condition, on_true, on_false) => Statement::Branch(
-                Operand::new(of, condition),
-                Body::new(of, on_true),
-                Body::new(of, on_false),
-            ),
-            body::Statement::Switch(place, arms, otherwise) => Statement::Switch(
-                Place::new(of, place),
-                Arms::new(of, arms),
-                Body::new(of, otherwise),
-            ),
-            body::Statement::Block(inner) => Statement::Block(Body::new(of, inner)),
-            body::Statement::Loop(inner) => Statement::Loop(Body::new(of, inner)),
-            body::Statement::Exit(depth) => Statement::Exit(depth),
-            body::Statement::Return(value) => Statement::Return(Operand::new(of, value)),
-            body::Statement::Unreachable => Statement::Unreachable,
-            body::Statement::Await(it, on_cancel) => Statement::Await(
-                Await::new(of, it, tree),
-                Body::new(of, on_cancel),
-            ),
-            body::Statement::Note(note) => Statement::Note(note),
-        }
-    }
 }
+};

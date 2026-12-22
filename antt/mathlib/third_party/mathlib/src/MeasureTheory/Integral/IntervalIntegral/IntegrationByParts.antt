@@ -1,842 +1,842 @@
--- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov, Patrick Massot, Sébastien Gouëzel
--- Modified by Anthropic, 2026-12-13
---
--- # Integration by parts and by substitution
---
--- We derive additional integration techniques from FTC-2:
--- * `interval_integral-integral-mul-deriv-eq-deriv-mul` - integration by parts
--- * `interval_integral-integral-comp-mul-deriv''` - integration by substitution
---
--- Versions of the change of variables formula for monotone and antitone functions, but with much
--- weaker assumptions on the integrands and not restricted to intervals,
--- can be found in `mathlib.MeasureTheory.Function.JacobianOneDim`
---
--- ## Tags
---
--- integration by parts, change of variables in integrals
 
-use mathlib.Algebra.Group.Basic.SubtractionMonoid
-from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, HasDerivWithinAt
-use mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt
-use mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn
-use mathlib.Analysis.Convex.Basic.Convex
-from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
-from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
-use mathlib.Basic.Logic.Basic.Fact
-from mathlib.Instances.Parts.Measure use
-    basics, complete_lattices, fields, inner_product_spaces, measures, modules, order_topologies,
-    ordered_modules, ordered_rings, real_numbers, sets
-use mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet
-from mathlib.MeasureTheory.Function.JacobianOneDim use
-    integral-Icc-deriv-smul_of_deriv_nonneg, integral-Icc-deriv-smul_of_deriv_nonpos
-use mathlib.MeasureTheory.Function.JacobianOneDim.IntegrableOn
-from mathlib.MeasureTheory.Integral.Bochner.Basic use integral_def, ∫∂
-from mathlib.MeasureTheory.Integral.Bochner.Set use integral-Icc-eq-integral-Ioc
-from mathlib.MeasureTheory.Integral.DominatedConvergence use
-    interval_integral-ContinuousOn-primitive_interval'
-from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn
-from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use
-    IntervalIntegrable, interval_integral, interval_integral-integral-sub,
-    interval_integral-integral_of_ge, interval_integral-integral_of_le,
-    interval_integral-integral_same, ∫⟨◌⋯◌⟩
-use mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable
-from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use
-    interval_integral-FtcFilter-nhds_u_icc, interval_integral-integral-HasDerivWithinAt_right,
-    interval_integral-integral-eq-sub_of_HasDerivAt,
-    interval_integral-integral-eq-sub_of_has_deriv_right
-from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_u_icc
-from mathlib.Order.Interval.Set.UnorderedInterval use ⟦⟦◌，◌⟧⟧
-from mathlib.Prelude.Algebra use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                          (Set.mem_of_mem_of_subset hx hS)))
+                        (enorm-ne-top {E = E})))
+                        (MonotoneOn.unfold M b Set.right_mem-u_icc a Set.left_mem-u_icc hle)
+                        (Set.Subset.trans (Set.Icc.subset-Icc_left l) Set.Icc.subset-u_icc))
+                        ContinuousOn.SurjOn-u_icc hf Set.left_mem-u_icc
+                      (AntitoneOn.unfold M a Set.left_mem-u_icc b Set.right_mem-u_icc hab)
+                      (AntitoneOn.unfold M b Set.right_mem-u_icc a Set.left_mem-u_icc hle)
+                      (enorm-ne-top {E = E})))
+                      (enorm-ne-top {E = E})))))
+                      (Set.Subset.trans Set.Ioo.subset-Icc_self
+                      IntervalIntegrable.iff_IntegrableOn-Icc_of_le
+                      Set.Subset.rfl)))
+                      unfold SurjOnᵖ in
+                    (enorm-ne-top {E = E})))))
+                    (Iff.symm (
+                    (MonotoneOn.unfold M a Set.left_mem-u_icc b Set.right_mem-u_icc hab)
+                    (subst (ContinuousOn f) (Set.u_icc_of_ge hle) hf)
+                    (subst (ContinuousOn f) (Set.u_icc_of_ge hle) hf)
+                    (unfold Set.u_icc in MeasurableSet.icc) (f x))
+                    (λ x hx. hf' x (rw (min-eq_right hle, max-eq_left hle) hx)) hle)
+                    (λ x hx. hf' x (rw (min-eq_right hle, max-eq_left hle) hx)) hle)
+                    (λ x hx. hff' x (rw (min-eq_right hle, max-eq_left hle) hx))
+                    (λ x hx. hff' x (rw (min-eq_right hle, max-eq_left hle) hx))
+                    IntervalIntegrable.iff_IntegrableOn-Icc_of_le
+                    IntervalIntegrable.iff_IntegrableOn-Icc_of_le
+                    IntervalIntegrable.symm_iff)))
+                    MapsTo.mono (MapsTo.image _ _)
+                    subst (λ S. ⟦⟦ f a ， f x ⟧⟧ ⊆ S) hI
+                  ((IntervalIntegrable.iff' (enorm-ne-top {E = E})).1 hg2),
+                  (ContinuousOn.StronglyMeasurableAtFilter-nhds_within k
+                  (ContinuousOn.unfold k (f x) m) in
+                  (Iff.symm (
+                  (Iff.symm (
+                  (Iff.trans
+                  (IntegrableOn.Icc-deriv-smul_iff_of_deriv_nonneg
+                  (IntegrableOn.Icc-deriv-smul_iff_of_deriv_nonpos
+                  (interval_integral-integral_of_ge {f = g} {μ = volume} fm)))
+                  (IntervalIntegrable.mono_Set hG (
+                  (Set.Icc.subset-Ioo hc.0 hd.1) in
+                  (Set.mem-image_of_mem f (Set.mem-u_icc_of_le l (le_of_lt hd.0))) in
+                  (subst (ContinuousOn f) (Set.u_icc_of_ge hl) hf) (λ x hx. hff' x (rw (mn, mx) hx))
+                  (subst (ContinuousOn f) (Set.u_icc_of_le hab) hf)
+                  (subst (ContinuousOn f) (Set.u_icc_of_le hab) hf)
+                  (λ x hx. hf' x (rw (min-eq_left hab, max-eq_right hab) hx)) hab)
+                  (λ x hx. hf' x (rw (min-eq_left hab, max-eq_right hab) hx)) hab)
+                  (λ x hx. hf' x (rw (mn, mx) hx)) hl)
+                  (λ x hx. hff' x (rw (min-eq_left hab, max-eq_right hab) hx))
+                  (λ x hx. hff' x (rw (min-eq_left hab, max-eq_right hab) hx))
+                  (λ x hx. hff' x (rw (mn, mx) hx)) (λ x hx. hf' x (rw (mn, mx) hx)) hl
+                  IntervalIntegrable.iff_IntegrableOn-Icc_of_le
+                  IntervalIntegrable.symm_iff)))
+                  subst (MapsTo f (Set.Ioo x d)) hJ (
+                (hf' z (jj z hz)) in
+                (hf' z (jj z hz)) in
+                (Iff.symm (
+                (Iff.trans
+                (IntegrableOn.Icc-deriv-smul_iff_of_deriv_nonneg
+                (IntegrableOn.Icc-deriv-smul_iff_of_deriv_nonpos
+                (subst (ContinuousOn f) (Set.u_icc_of_le hab) hf) (λ x hx. hff' x (rw (mn, mx) hx))
+                (subst (λ S. f a ∈ S) hI (Set.mem-image_of_mem f Set.left_mem-u_icc)))
+                (λ x hx. hf' x (rw (mn, mx) hx)) hab
+                (λ x hx. hff' x (rw (mn, mx) hx)) (λ x hx. hf' x (rw (mn, mx) hx)) hab
+                ContinuousOn.image-u_icc (ContinuousOn.mono hf (Set.Subset.trans s hS)) in
+                HasDerivAt.differentiable_at (hff' z (d z hz))))
+                HasDerivAt.differentiable_at (hff' z (j z hz))))
+                HasDerivWithinAt.scomp x t (HasDerivWithinAt.Ioo_of_Ioi hd.0 (hff' x hx)) (
+                Iff.trans
+                Iff.trans
+                integral-Icc-deriv-smul_of_deriv_nonpos {g = g}
+                interval_integral-integral-HasDerivWithinAt_right ⦃cplE = hE⦄
+                interval_integral-integral_same)
+                rw (Set.u_icc_of_le (le_of_lt (lt_trans hc.1 hd.0)))
+                rw (← integral-Icc-eq-integral-Ioc {X = ℝ} {E = E} {x = f b}) at
+                subst (ContinuousOn g) hJ (ContinuousOn.mono hg_cont (Set.image_mono s)) in
+                subst (λ (t : ℝ). t ≤ 𝟘) (sym (HasDerivAt.deriv (hff' z (j z hz)))) (hf' z (j z hz))
+                subst (λ S. f x ∈ S) hJ
+                unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in Set.subset-preimage-image f ⟦⟦ a ， b ⟧⟧)))
+              (DifferentiableOn.fold λ z hz. DifferentiableAt.differentiable_within_at (
+              (DifferentiableOn.fold λ z hz. DifferentiableAt.differentiable_within_at (
+              (interval_integral-ContinuousOn-primitive_interval' hG
+              (interval_integral-integral-eq-sub_of_has_deriv_right ⦃cplE = hE⦄ hC (hD hE)
+              (IntervalIntegrable.ContinuousOn-mul hv' hu))
+              (sub-zero ⦃mG = SubtractionMonoid.to_sub_neg_zero_monoid⦄ _))
+              (subst (λ S. IntegrableOn g S volume) hI hg1)
+              AntitoneOn.unfold M a Set.left_mem-u_icc b Set.right_mem-u_icc hab in
+              AntitoneOn.unfold M b Set.right_mem-u_icc a Set.left_mem-u_icc hl in
+              at (interval_integral-integral_of_ge {f = λ x. f' x • (g ∘ f) x} {μ = volume} hl)
+              ContinuousOn.comp hg hf
+              HasDerivAt.differentiable_at (hff' z (jj z hz))))
+              HasDerivAt.differentiable_at (hff' z (jj z hz))))
+              HasDerivWithinAt.Ioi_of_Ioo hd.0 (
+              hf (subst (MapsTo f ⟦⟦ a ， b ⟧⟧) hI (MapsTo.image _ _))
+              Iff.trans
+              Iff.trans
+              Iff.trans (IntervalIntegrable.iff_IntegrableOn-Icc_of_le hle (enorm-ne-top {E = E})) (
+              Iff.trans (IntervalIntegrable.iff_IntegrableOn-Icc_of_le hle (enorm-ne-top {E = E})) (
+              let hc = Set.mem-Ioo.0 hc in
+              let hd = Set.mem-Ioo.0 hd in
+              let hJ : f '' ⟦⟦ c ， d ⟧⟧ ≡ J =
+              let instance fx = Fact.mk m in
+              let J = ⟦⟦ s_inf (f '' ⟦⟦ c ， d ⟧⟧) ， s_sup (f '' ⟦⟦ c ， d ⟧⟧) ⟧⟧ in
+              let k : ContinuousOn g J =
+              let l = le_of_lt hc.1 in
+              let m : f x ∈ J =
+              let s : ⟦⟦ c ， d ⟧⟧ ⊆ Set.Ioo (min a b) (max a b) =
+              let t : HasDerivWithinAt (λ u. ∫⟨ f a ⋯ u ⟩ g) (g (f x)) J (f x) =
+              max_def a b ∙ ite-eq_left_of_eq-true b a (propext (λ _. in_true, λ _. hab)) in
+              max_def a b ∙ ite-eq_left_of_eq-true b a (propext (λ _. in_true, λ _. hab)) in
+              min_def a b ∙ ite-eq_left_of_eq-true a b (propext (λ _. in_true, λ _. hab)) in
+              min_def a b ∙ ite-eq_left_of_eq-true a b (propext (λ _. in_true, λ _. hab)) in
+              MonotoneOn.unfold M a Set.left_mem-u_icc b Set.right_mem-u_icc hab in
+              MonotoneOn.unfold M b Set.right_mem-u_icc a Set.left_mem-u_icc hl in
+              propext (λ h. absurd (hE (dec h)), λ e. absurd (out_false e)) in
+              propext (λ h. in_false (lt_irrefl a (lt_of_le_of_lt h hab)), λ z. absurd (dec z)) in
+              subst (λ (t : ℝ). t ≤ 𝟘) (sym (HasDerivAt.deriv (hff' z (jj z hz))))
+              subst (λ (t : ℝ). 𝟘 ≤ t) (sym (HasDerivAt.deriv (hff' z (jj z hz))))
+              sym integral-Icc-eq-integral-Ioc
+              λ z hz.
+              λ z hz. subst (λ y. 𝟘 ≤ y) (sym (HasDerivAt.deriv (hff' z (d z hz)))) (hf' z (d z hz))
+              λ μ h. rw (integral_def μ h, dite-eq_right_of_eq-false hc) in
+              ∙ integral-Icc-deriv-smul_of_deriv_nonneg {g = g} (rw (Set.u_icc_of_ge hl) at hf)
+              ∙ integral-Icc-eq-integral-Ioc in
+            (ContinuousOn.IntegrableOn-Icc (rw (ContinuousOn.image-u_icc hf) at hg)))
+            (DifferentiableOn.fold λ z hz. DifferentiableAt.differentiable_within_at (
+            (DifferentiableOn.fold λ z hz. DifferentiableAt.differentiable_within_at (
+            (Icc-mem-nhds (hx ⬝₀) (hx ⬝₁)))
+            (Icc-mem-nhds (hx ⬝₀) (hx ⬝₁)))
+            (Icc-mem-nhds (hx ⬝₀) (hx ⬝₁)))
+            (Icc-mem-nhds (hx ⬝₀) (hx ⬝₁)))
+            (Icc-mem-nhds (out_and hx).0 (out_and hx).1))
+            (Icc-mem-nhds (out_and hx).0 (out_and hx).1))
+            (IntervalIntegrable.add (IntervalIntegrable.mul-ContinuousOn hu' hv)
+            (IntervalIntegrable.ContinuousOn-smul hv' hu))
+            (IntervalIntegrable.iff' (enorm-ne-top {E = E})).1
+            (IntervalIntegrable.mul-ContinuousOn hu' hv))
+            (IntervalIntegrable.smul-ContinuousOn hu' hv)))
+            AntitoneOn.of_deriv_nonpos (Convex.u_icc a b) hf
+            CompleteSpace E
+            ContinuousOn.comp
+            ContinuousOn.interval_integrable (ContinuousOn.mono hg' (intermediate_value-u_icc hf))))
+            ContinuousOn.smul hf' (
+            ContinuousOn.smul hf' (Continuous.comp-ContinuousOn hg' (HasDerivAt.continuous_on hf))))
+            Iff.trans (IntervalIntegrable.iff_IntegrableOn-Icc_of_le hab (enorm-ne-top {E = E})) (
+            Iff.trans (IntervalIntegrable.iff_IntegrableOn-Icc_of_le hab (enorm-ne-top {E = E})) (
+            Iff.trans IntervalIntegrable.symm_iff (
+            Iff.trans IntervalIntegrable.symm_iff (
+            interval_integral-integral_of_ge hl ∙ rw q (sym (interval_integral-integral_of_ge fm))
+            interval_integral-integral_of_le hab
+            interval_integral-integral_of_le hab
+            let c : (a ≤ᵖ b) ≡ ⊥ᵖ =
+            let fm : f a ≤ f b =
+            let fm : f a ≤ f b =
+            let fm : f b ≤ f a =
+            let fm : f b ≤ f a =
+            let hc : CompleteSpaceᵖ E ≡ ⊥ᵖ =
+            let hl : b ≤ a = le_of_lt hab in
+            let hl : b ≤ a = le_of_lt hab in
+            let hle : b ≤ a = le_of_lt hab in
+            let hle : b ≤ a = le_of_lt hab in
+            let mn : min a b ≡ a =
+            let mn : min a b ≡ a =
+            let mn : min a b ≡ b = min-eq_right hl in
+            let mn : min a b ≡ b = min_def a b ∙ ite-eq_right_of_eq-false a b c in
+            let mx : max a b ≡ a = max-eq_left hl in
+            let mx : max a b ≡ a = max_def a b ∙ ite-eq_right_of_eq-false b a c in
+            let mx : max a b ≡ b =
+            let mx : max a b ≡ b =
+            let q =
+            let z : (μ : Measure ℝ) (h : ℝ → E) → ∫∂ μ h ≡ 𝟘 =
+            MonotoneOn.of_deriv_nonneg (Convex.u_icc a b) hf
+            obtain (Set.Nonempty.unfold (Set.Nonempty.ioo.1 (Set.mem-Ioo.0 hx).1)) λ d hd.
+            rw
+            rw (← integral-Icc-eq-integral-Ioc {X = ℝ} {E = E} {x = b},
+            unfold interval_integral in rw (z, z, z, z)
+            λ z hz.
+            λ z hz.
+            → (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b)
+            → HasDerivWithinAt (λ u. ∫⟨ f a ⋯ f u ⟩ g) (f' x • (g ∘ f) x) (Set.Ioi x) x
+            ∙ integral-Icc-deriv-smul_of_deriv_nonneg (rw (Set.u_icc_of_le hab) at hf)
+            ∙ integral-Icc-deriv-smul_of_deriv_nonpos
+            ∙ integral-Icc-eq-integral-Ioc
+            ∙ integral-Icc-eq-integral-Ioc
+            ∙ neg-neg _
+            ∙ sym (
+            ∙ sym (interval_integral-integral_of_le fm)
+            ∙ sym (interval_integral-integral_of_le fm))
+            ∙ sym integral-Icc-eq-integral-Ioc
+            ∙ sym integral-Icc-eq-integral-Ioc
+          (ContinuousOn.IntegrableOn-Icc (
+          (ContinuousOn.interval_integrable (
+          (ContinuousOn.mono hg (Set.image_mono Set.Ioo.subset-Icc_self))
+          (interval_integral-integrable_deriv-smul-comp_iff_of_deriv_nonneg hf hff' hf')
+          (interval_integral-integrable_deriv-smul-comp_iff_of_deriv_nonpos hf hff' hf')
+          (interval_integral-integral-deriv-smul-comp_of_deriv_nonneg hf hff' hf')
+          (interval_integral-integral-deriv-smul-comp_of_deriv_nonpos hf hff' hf')
+          (IntervalIntegrable.add (IntervalIntegrable.ContinuousOn-smul hv' hu)
+          (IntervalIntegrable.add (IntervalIntegrable.smul-ContinuousOn hu' hv)
+          (IntervalIntegrable.ContinuousOn-mul hv' hu))
+          (IntervalIntegrable.smul-ContinuousOn hu' hv),
+          (rw (ContinuousOn.image-u_icc hf)
+          (rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x)) at hg2))
+          (λ hab.
+          (λ hab.
+          (λ hab.
+          (λ hab.
+          (λ hE.
+          (λ x hx. HasDerivAt.scomp x (hg x hx) (hf x hx))
+          (λ x hx. HasDerivWithinAt.smul (huu' x hx) (hvv' x hx))
+          AntitoneOn.of_deriv_nonpos (Convex.u_icc a b) hf
+          HasDerivAt.has_deriv_within_at (h x (Set.Subset.unfold Set.Ioo.subset-Icc_self x hx)))
+          HasDerivWithinAt.has_deriv_at (hu x (Set.mem-Icc_of_Ioo hx))
+          HasDerivWithinAt.has_deriv_at (hu x (Set.mem-Icc_of_Ioo hx))
+          HasDerivWithinAt.has_deriv_at (hu x (Set.mem-Icc_of_Ioo hx))
+          HasDerivWithinAt.has_deriv_at (hv x (Set.mem-Icc_of_Ioo hx))
+          HasDerivWithinAt.has_deriv_at (hv x (Set.mem-Icc_of_Ioo hx))
+          HasDerivWithinAt.has_deriv_at (hv x (Set.mem-Icc_of_Ioo hx))
+          interval_integral-integral-eq-sub_of_has_deriv_right hg hgg' (
+          MonotoneOn.of_deriv_nonneg (Convex.u_icc a b) hf
+          unfold Set.u_icc in interior-Icc in
+          unfold Set.u_icc in interior-Icc in
+          λ hab.
+          λ hab.
+          λ hab.
+          λ hab.
+          λ hE.
+          λ x hx. ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (h x hx)))
+          λ z. subst (λ s. z ∈ s) ii in
+          λ z. subst (λ s. z ∈ s) ii in
+          ← interval_integral-integral-sub
+          → HasDerivWithinAt g (g' x) (Set.Ioi x) x)
+          → x ∈ Set.Ioo (min (f a) (f b)) (max (f a) (f b))
+          ↔ IntervalIntegrable g volume (f a) (f b)
+          ↔ IntervalIntegrable g volume (f a) (f b)
+          ↔ IntervalIntegrable g volume (f a) (f b)
+          ↔ IntervalIntegrable g volume (f a) (f b)
+        (ContinuousOn.fold
+        (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hu x hx))
+        (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hu x hx))
+        (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hu x hx))
+        (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hv x hx))
+        (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hv x hx))
+        (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hv x hx))
+        (hf : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt f (f' x) x)
+        (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
+        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → f' x ≤ 𝟘)
+        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → f' x ≤ 𝟘)
+        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → f' x ≤ 𝟘)
+        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → f' x ≤ 𝟘)
+        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → 𝟘 ≤ f' x)
+        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → 𝟘 ≤ f' x)
+        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → 𝟘 ≤ f' x)
+        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → 𝟘 ≤ f' x)
+        (hf' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : ContinuousOn g (f '' ⟦⟦ a ， b ⟧⟧))
+        (hf' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : ContinuousOn g ⟦⟦ f a ， f b ⟧⟧)
+        (hf' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg' : Continuous g')
+        (hff' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt f (f' x) (Set.Ioi x) x)
+        (hg : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt g (g' (f x)) (f x))
+        (hg' : ContinuousOn g' (f '' ⟦⟦ a ， b ⟧⟧))
+        (hg1 : IntegrableOn g (f '' ⟦⟦ a ， b ⟧⟧) volume)
+        (hg2 : IntegrableOn (λ x. f' x • (g ∘ f) x) ⟦⟦ a ， b ⟧⟧ volume)
+        (hg_cont : ContinuousOn g (f '' Set.Ioo (min a b) (max a b)))
+        (hgg' : (x : ℝ)
+        (interval_integral-integral-deriv-smul-comp'' hf hff' hf' hg)
+        (interval_integral-integral-deriv-smul-deriv-comp hf hg hf' hg')
+        (interval_integral-integral-deriv-smul-deriv-comp' hf hff' hf' hg hgg' hg')
+        (IntervalIntegrable.add (IntervalIntegrable.mul-ContinuousOn hu' hv)
+        (simp (add-sub_cancel_left {G = A} _))
+        (λ x hx.
+        (λ x hx.
+        (λ x hx.
+        (λ x hx.
+        (λ x hx.
+        (λ x hx.
+        (λ x hx.
+        (λ x hx. HasDerivAt.has_deriv_within_at (hu x hx))
+        (λ x hx. HasDerivAt.has_deriv_within_at (hu x hx))
+        (λ x hx. HasDerivAt.has_deriv_within_at (hu x hx))
+        (λ x hx. HasDerivAt.has_deriv_within_at (huu' x hx))
+        (λ x hx. HasDerivAt.has_deriv_within_at (huu' x hx))
+        (λ x hx. HasDerivAt.has_deriv_within_at (huu' x hx))
+        (λ x hx. HasDerivAt.has_deriv_within_at (hv x hx)) hu' hv'
+        (λ x hx. HasDerivAt.has_deriv_within_at (hv x hx)) hu' hv'
+        (λ x hx. HasDerivAt.has_deriv_within_at (hv x hx)) hu' hv'
+        (λ x hx. HasDerivAt.has_deriv_within_at (hvv' x hx)) hu' hv'
+        (λ x hx. HasDerivAt.has_deriv_within_at (hvv' x hx)) hu' hv'
+        (λ x hx. HasDerivAt.has_deriv_within_at (hvv' x hx)) hu' hv'
+        (λ x hx. HasDerivWithinAt.mul (huu' x hx) (hvv' x hx))
+        by_em (CompleteSpace E)
+        d : (z : ℝ) → z ∈ interior ⟦⟦ a ， b ⟧⟧ → z ∈ Set.Ioo (min a b) (max a b)
+        d z hz = subst (λ s. z ∈ s) e hz
+        e : interior ⟦⟦ a ， b ⟧⟧ ≡ Set.Ioo (min a b) (max a b)
+        e : interior ⟦⟦ a ， b ⟧⟧ ≡ Set.Ioo (min a b) (max a b)
+        e = unfold Set.u_icc in interior-Icc
+        e = unfold Set.u_icc in interior-Icc
+        fun_ext λ x. add-sub_cancel_left (u' x • v x) (u x • v' x))
+        h' hg
+        hC : ContinuousOn (λ u. ∫⟨ f a ⋯ f u ⟩ g) ⟦⟦ a ， b ⟧⟧
+        hC =
+        hD :
+        hD hE x hx = obtain (Set.Nonempty.unfold (Set.Nonempty.ioo.1 (Set.mem-Ioo.0 hx).0)) λ c hc.
+        hG : IntervalIntegrable g volume (s_inf (f '' ⟦⟦ a ， b ⟧⟧)) (s_sup (f '' ⟦⟦ a ， b ⟧⟧))
+        hG =
+        hI : f '' ⟦⟦ a ， b ⟧⟧ ≡ ⟦⟦ s_inf (f '' ⟦⟦ a ， b ⟧⟧) ， s_sup (f '' ⟦⟦ a ， b ⟧⟧) ⟧⟧
+        hI = ContinuousOn.image-u_icc hf
+        hS : Set.Ioo (min a b) (max a b) ⊆ ⟦⟦ a ， b ⟧⟧
+        hS = unfold Set.u_icc in Set.Ioo.subset-Icc_self
+        hu' hv'
+        hu' hv'
+        hu' hv'
+        interval_integral-integral-deriv-smul-comp'''
+        interval_integral-integral-deriv-smul-comp''' hf hff' hg_cont hg1
+        interval_integral-integral-eq-sub_of_has_deriv_right (ContinuousOn.smul hu hv)
+        interval_integral-integral-eq-sub_of_HasDerivAt
+        j : (z : ℝ) → z ∈ interior ⟦⟦ a ， b ⟧⟧ → z ∈ Set.Ioo (min a b) (max a b)
+        j z = subst (λ s. z ∈ s) e
+        let ii : interior ⟦⟦ a ， b ⟧⟧ ≡ Set.Ioo (min a b) (max a b) =
+        let ii : interior ⟦⟦ a ， b ⟧⟧ ≡ Set.Ioo (min a b) (max a b) =
+        let jj : (z : ℝ) → z ∈ interior ⟦⟦ a ， b ⟧⟧ → z ∈ Set.Ioo (min a b) (max a b) =
+        let jj : (z : ℝ) → z ∈ interior ⟦⟦ a ， b ⟧⟧ → z ∈ Set.Ioo (min a b) (max a b) =
+        let M : AntitoneOn f ⟦⟦ a ， b ⟧⟧ =
+        let M : MonotoneOn f ⟦⟦ a ， b ⟧⟧ =
+        M : AntitoneOn f ⟦⟦ a ， b ⟧⟧
+        M : MonotoneOn f ⟦⟦ a ， b ⟧⟧
+        M =
+        M =
+        or_elim (le-or-gt a b)
+        or_elim (le-or-gt a b)
+        or_elim (le-or-gt a b)
+        or_elim (le-or-gt a b)
+        rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x))
+        rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x))
+        rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x))
+        rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x))
+        rw (interval_integral-integral-deriv-smul-comp'' hf hff' hf' hg') (
+        ← interval_integral-integral-sub
+        → HasDerivWithinAt f (f' x) (Set.Ioi x) x) where
+        → HasDerivWithinAt g (g' x) (Set.Ioi x) x)
+        → IntervalIntegrable (λ x. (g ∘ f) x * f' x) volume a b
+        → IntervalIntegrable (λ x. (g ∘ f) x * f' x) volume a b
+        → IntervalIntegrable (λ x. f' x • (g ∘ f) x) volume a b
+        → IntervalIntegrable (λ x. f' x • (g ∘ f) x) volume a b
+        → x ∈ Set.Ioo (min (f a) (f b)) (max (f a) (f b))
+        → x ∈ Set.Ioo (min a b) (max a b)
+        → ∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g
+        → ∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g
+        → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g
+        → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g
+        → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g
+        → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g
+        → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g' ∘ f) x) ≡ (g ∘ f) b - (g ∘ f) a
+        → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g' ∘ f) x) ≡ (g ∘ f) b - (g ∘ f) a
+      (h : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt f (f' x) x) (h' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧)
+      (h' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : Continuous g)
+      (h' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : ContinuousOn g (f '' ⟦⟦ a ， b ⟧⟧))
+      (hf' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : ContinuousOn g (f '' ⟦⟦ a ， b ⟧⟧))
+      (hf' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : ContinuousOn g ⟦⟦ f a ， f b ⟧⟧)
+      (hf' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg' : Continuous g')
+      (hff' : (x : ℝ)
+      (hff' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt f (f' x) x) where
+      (hff' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt f (f' x) x) where
+      (hff' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt f (f' x) (Set.Ioi x) x)
+      (hg : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt g (g' (f x)) (f x))
+      (hg : Continuous g)
+      (hg' : ContinuousOn g' (f '' ⟦⟦ a ， b ⟧⟧))
+      (hg1 : IntegrableOn g (f '' ⟦⟦ a ， b ⟧⟧) volume)
+      (hg2 : IntegrableOn (λ x. (g ∘ f) x * f' x) ⟦⟦ a ， b ⟧⟧ volume)
+      (hg_cont : ContinuousOn g (f '' Set.Ioo (min a b) (max a b)))
+      (hgg' : (x : ℝ)
+      (hu : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt u (u' x) x)
+      (hu : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivWithinAt u (u' x) ⟦⟦ a ， b ⟧⟧ x)
+      (hu : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivWithinAt u (u' x) ⟦⟦ a ， b ⟧⟧ x)
+      (hu : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivWithinAt u (u' x) ⟦⟦ a ， b ⟧⟧ x)
+      (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧) (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
+      (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧) (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
+      (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧) (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
+      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt u (u' x) x)
+      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt u (u' x) x)
+      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt u (u' x) x)
+      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt u (u' x) (Set.Ioi x) x)
+      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt u (u' x) (Set.Ioi x) x)
+      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt u (u' x) (Set.Ioi x) x)
+      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt u (u' x) (Set.Ioi x) x)
+      (hv : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt v (v' x) x)
+      (hv : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt v (v' x) x)
+      (hv : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt v (v' x) x)
+      (hv : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivWithinAt v (v' x) ⟦⟦ a ， b ⟧⟧ x)
+      (hv : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivWithinAt v (v' x) ⟦⟦ a ， b ⟧⟧ x)
+      (hv : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivWithinAt v (v' x) ⟦⟦ a ， b ⟧⟧ x)
+      (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
+      (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
+      (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
+      (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
+      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt v (v' x) x)
+      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt v (v' x) x)
+      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt v (v' x) x)
+      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt v (v' x) (Set.Ioi x) x)
+      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt v (v' x) (Set.Ioi x) x)
+      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt v (v' x) (Set.Ioi x) x)
+      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt v (v' x) (Set.Ioi x) x)
+      (interval_integral-integral-deriv-smul-comp' h h' hg)
+      continuous_at, continuous_on, deriv, differentiable_at, has_deriv_within_at
+      interval_integrable
+      interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right hu hv
+      interval_integral-integral-deriv-mul-eq-sub_of_HasDerivAt
+      interval_integral-integral-deriv-mul-eq-sub_of_HasDerivWithinAt
+      interval_integral-integral-deriv-smul-comp' h h' (Continuous.continuous_on hg)
+      interval_integral-integral-deriv-smul-comp''
+      interval_integral-integral-eq-sub_of_has_deriv_right (ContinuousOn.mul hu hv)
+      interval_integral-integral-mul-deriv-eq-deriv-mul_of_has_deriv_right hu hv
+      interval_integral-integral-mul-deriv-eq-deriv-mul_of_HasDerivAt
+      interval_integral-integral-mul-deriv-eq-deriv-mul_of_HasDerivWithinAt
+      interval_integral-integral-smul-deriv-eq-deriv-smul_of_has_deriv_right hu hv
+      interval_integral-integral-smul-deriv-eq-deriv-smul_of_HasDerivAt
+      interval_integral-integral-smul-deriv-eq-deriv-smul_of_HasDerivWithinAt
+      Ioi_of_Ioo, Ioo_of_Ioi, continuous_within_at, has_deriv_at
+      left_mem-u_icc, mem-u_icc_of_le, right_mem-u_icc, u_icc_of_ge, u_icc_of_le
+      rw (fun_ext λ x. add_comm (u' x • v x) (u x • v' x)) (
+      rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x))
+      rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x)) (
+      rw (fun_ext λ x. mul_comm ((g' ∘ f) x) (f' x))
+      rw (fun_ext λ x. mul_comm ((g' ∘ f) x) (f' x))
+      rw (← interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right hu hv huu' hvv' hu' hv',
+      rw (← interval_integral-integral-deriv-smul-eq-sub_of_has_deriv_right hu hv huu' hvv' hu' hv',
+      search (interval_integral-integral-comp-mul-deriv', Continuous.continuous_on)
+      StronglyMeasurableAtFilter-nhds_within
+      where
+      where
+      where
+      {a b : ℝ} {f f' : ℝ → ℝ} {g : ℝ → E} (h : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt f (f' x) x)
+      {a b : ℝ} {f f' : ℝ → ℝ} {g : ℝ → E} (h : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt f (f' x) x)
+      {a b : ℝ} {u v u' v' : ℝ → A}
+      {a b : ℝ} {u v u' v' : ℝ → A}
+      {a b : ℝ} {u v u' v' : ℝ → A} (hu : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt u (u' x) x)
+      {a b : ℝ} {u v u' v' : ℝ → A} (hu : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt u (u' x) x)
+      {a b : ℝ} {u v u' v' : ℝ → A} (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧)
+      {a b : ℝ} {u v u' v' : ℝ → A} (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧)
+      {a b : ℝ} {u v u' v' : ℝ → A} (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧)
+      {a b : ℝ} {u v u' v' : ℝ → A} (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧)
+      {g' : ℝ → ℝ} (hf : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt f (f' x) x)
+      {g' : ℝ → ℝ} (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
+      → HasDerivWithinAt f (f' x) (Set.Ioi x) x) where
+      → x ∈ Set.Ioo (min a b) (max a b)
+      → ∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g
+      → ∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g
+      → ∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g
+      → ∫⟨ a ⋯ b ⟩ (λ x. (g' ∘ f) x * f' x) ≡ (g ∘ f) b - (g ∘ f) a
+      → ∫⟨ a ⋯ b ⟩ (λ x. (g' ∘ f) x * f' x) ≡ (g ∘ f) b - (g ∘ f) a
+      → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g
+      → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g
+      → ∫⟨ a ⋯ b ⟩ (λ x. u x * v' x) ≡ u b * v b - u a * v a - ∫⟨ a ⋯ b ⟩ λ x. u' x * v x
+      → ∫⟨ a ⋯ b ⟩ (λ x. u x * v' x) ≡ u b * v b - u a * v a - ∫⟨ a ⋯ b ⟩ λ x. u' x * v x
+      → ∫⟨ a ⋯ b ⟩ (λ x. u x * v' x) ≡ u b * v b - u a * v a - ∫⟨ a ⋯ b ⟩ λ x. u' x * v x
+      → ∫⟨ a ⋯ b ⟩ (λ x. u x * v' x) ≡ u b * v b - u a * v a - ∫⟨ a ⋯ b ⟩ λ x. u' x * v x
+      → ∫⟨ a ⋯ b ⟩ (λ x. u x • v' x) ≡ u b • v b - u a • v a - ∫⟨ a ⋯ b ⟩ λ x. u' x • v x
+      → ∫⟨ a ⋯ b ⟩ (λ x. u x • v' x) ≡ u b • v b - u a • v a - ∫⟨ a ⋯ b ⟩ λ x. u' x • v x
+      → ∫⟨ a ⋯ b ⟩ (λ x. u x • v' x) ≡ u b • v b - u a • v a - ∫⟨ a ⋯ b ⟩ λ x. u' x • v x
+      → ∫⟨ a ⋯ b ⟩ (λ x. u x • v' x) ≡ u b • v b - u a • v a - ∫⟨ a ⋯ b ⟩ λ x. u' x • v x
+      → ∫⟨ a ⋯ b ⟩ (λ x. u' x * v x + u x * v' x) ≡ u b * v b - u a * v a
+      → ∫⟨ a ⋯ b ⟩ (λ x. u' x * v x + u x * v' x) ≡ u b * v b - u a * v a
+      → ∫⟨ a ⋯ b ⟩ (λ x. u' x * v x + u x * v' x) ≡ u b * v b - u a * v a
+      → ∫⟨ a ⋯ b ⟩ (λ x. u' x * v x + u x * v' x) ≡ u b * v b - u a * v a
+      → ∫⟨ a ⋯ b ⟩ (λ x. u' x • v x + u x • v' x) ≡ u b • v b - u a • v a
+    (h' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : ContinuousOn g (f '' ⟦⟦ a ， b ⟧⟧))
+    (hff' : (x : ℝ)
+    --
+    --
+    -- ### Integration by substitution / Change of variables
+    -- `f '' ⟦⟦ a ， b ⟧⟧`, and `f' x • (g ∘ f) x` is integrable on [a, b], then we can substitute
+    -- `f'` in (a, b), `g` is continuous on `f '' Set.Ioo (min a b) (max a b)` and integrable on
+    -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonneg` and
+    -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonneg` and
+    -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonpos` dropping all assumptions on `g`.
+    -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonpos` dropping all assumptions on `g`.
+    -- `u ≡ f x` to get `∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
+    -- `∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
+    -- `∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
+    -- `∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
+    -- `∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
+    -- Change of variables for antitone functions. If `f` is continuous on [a, b] and has a
+    -- Change of variables for continuous integrands. If `f` is continuous on [a, b] and has
+    -- Change of variables for monotone functions. If `f` is continuous on [a, b] and has a
+    -- Change of variables for monotone functions. If `f` is continuous on [a, b] and has a
+    -- Change of variables for monotone functions. If `f` is continuous on [a, b] and has a
+    -- Change of variables, general form. If `f` is continuous on [a, b] and has right-derivative
+    -- continuous right-derivative `f'` in (a, b), and `g` is continuous on `f '' ⟦⟦ a ， b ⟧⟧` then
+    -- If the function `f` is monotone or antitone, see also
+    -- If the function `f` is monotone or antitone, see also
+    -- nonnegative derivative `f'` in (a, b), then we can substitute `u ≡ f x` to get
+    -- nonnegative derivative `f'` in (a, b), then we can substitute `u ≡ f x` to get
+    -- nonnegative derivative `f'` in (a, b), then we can substitute `u ≡ f x` to get
+    -- nonpositive derivative `f'` in (a, b), then we can substitute `u ≡ f x` to get
+    -- we can substitute `u ≡ f x` to get `∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
     AddCommGroup-to_add_comm_monoid, AddCommGroup-to_add_group, AddCommMagma-to_add,
     AddCommMonoid-to_add_monoid, AddZero-to_zero, Algebra-to_smul, DivisionRing-to_ring,
-    IsScalarTower, MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero,
-    NonUnitalNonAssocRing-to_add_comm_group, Ring-to_add_comm_group, SMulZeroClass-to_smul,
-    Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
-    SubtractionMonoid-to_involutive_neg, add-sub_cancel_left, add_comm, mul_comm, neg-neg, sub-zero
-from mathlib.Prelude.Analysis use
+    AntitoneOn, ConditionallyCompletePartialOrderInf-to_inf_set, LinearOrder-to_decidable_le,
+    basics, complete_lattices, fields, inner_product_spaces, measures, modules, order_topologies,
+    Coded, by_em, dec, fun_ext, in_false, in_true, max, min, obtain, or_elim, out_and, out_false,
+    CompleteSpace, CompleteSpace-encodes, CompleteSpace-mere, CompleteSpaceᵖ, Continuous,
+    ContinuousOn, EMetricSpace-to_pseudo_emetric_space, Icc-mem-nhds, interior
     InnerProductSpace-to_normed_space, NonUnitalNormedCommRing-to_non_unital_normed_ring,
-    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
+    integral-Icc-deriv-smul_of_deriv_nonneg, integral-Icc-deriv-smul_of_deriv_nonpos
+    interval_integral-ContinuousOn-primitive_interval'
+    interval_integral-FtcFilter-nhds_u_icc, interval_integral-integral-HasDerivWithinAt_right,
+    interval_integral-integrable_comp-mul-deriv_iff_of_deriv_nonneg hf' =
+    interval_integral-integrable_comp-mul-deriv_iff_of_deriv_nonpos hf' =
+    interval_integral-integrable_deriv-smul-comp_iff_of_deriv_nonneg hf' =
+    interval_integral-integrable_deriv-smul-comp_iff_of_deriv_nonpos hf' =
+    interval_integral-integral-comp-mul-deriv_of_deriv_nonneg hf' =
+    interval_integral-integral-comp-mul-deriv_of_deriv_nonpos hf' =
+    interval_integral-integral-deriv-smul-comp'' hf' hg =
+    interval_integral-integral-deriv-smul-comp''' hg_cont hg1 hg2 =
+    interval_integral-integral-deriv-smul-comp_of_deriv_nonneg hf' =
+    interval_integral-integral-deriv-smul-comp_of_deriv_nonpos hf' =
+    interval_integral-integral-deriv-smul-deriv-comp hf hg hf' hg' =
+    interval_integral-integral-deriv-smul-deriv-comp' hf hff' hf' hg hgg' hg' =
+    interval_integral-integral-eq-sub_of_has_deriv_right
+    interval_integral-integral-eq-sub_of_HasDerivAt,
+    interval_integral-integral_of_ge, interval_integral-integral_of_le,
+    interval_integral-integral_same, ∫⟨◌⋯◌⟩
+    IntervalIntegrable, interval_integral, interval_integral-integral-sub,
+    IsScalarTower, MulZeroClass-to_mul, MulZeroClass-to_smul_with_zero,
+    ite-eq_left_of_eq-true, ite-eq_right_of_eq-false, le-or-gt, le_of_lt, lt_irrefl, lt_of_le_of_lt,
+    LinearOrder-to_partial_order, MapsTo, MapsToᵖ, MonotoneOn, SemilatticeInf-to_min,
+    lt_trans, max-eq_left, max-eq_right, max_def, min-eq_left, min-eq_right, min_def, s_inf, s_sup,
     NontriviallyNormedField, NormedAddCommGroup, NormedAddCommGroup-to_metric_space,
+    NonUnitalNonAssocRing-to_add_comm_group, Ring-to_add_comm_group, SMulZeroClass-to_smul,
+    NonUnitalNormedRing-to_non_unital_seminormed_ring, NonUnitalNormedRing-to_normed_add_comm_group,
     NormedAddGroup-to_seminormed_add_group, NormedAlgebra, NormedAlgebra-to_algebra,
     NormedAlgebra-to_normed_space, NormedField-to_field, NormedRing, NormedRing-to_ring,
     NormedRing-to_seminormed_ring, NormedSpace, Real-densely_normed_field,
-    Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space, enorm-ne-top, ℝ
-from mathlib.Prelude.Base use
-    Coded, by_em, dec, fun_ext, in_false, in_true, max, min, obtain, or_elim, out_and, out_false,
+    ordered_modules, ordered_rings, real_numbers, sets
     propext, subst, sym, ⊥ᵖ, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌•◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∙◌, ◌∧ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌≤◌, ◌⬝₀,
-    ◌⬝₁
-from mathlib.Prelude.Basic use
-    AntitoneOn, ConditionallyCompletePartialOrderInf-to_inf_set, LinearOrder-to_decidable_le,
-    LinearOrder-to_partial_order, MapsTo, MapsToᵖ, MonotoneOn, SemilatticeInf-to_min,
+    pub from mathlib.Data.Set.Basic.Set.Subset use rfl, trans
+    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
+    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
+    pub from mathlib.Order.Interval.Set.Basic.Set.Icc use subset-Icc_left, subset-Ioo
+    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use subset-Icc_self
+    pub from mathlib.Order.Interval.Set.Basic.Set.Nonempty use ioo
+    pub from mathlib.Order.Interval.Set.UnorderedInterval.Set.Icc use subset-u_icc
+    pub interval_integral-integrable_comp-mul-deriv_iff_of_deriv_nonneg :
+    pub interval_integral-integrable_comp-mul-deriv_iff_of_deriv_nonpos :
+    pub interval_integral-integrable_deriv-smul-comp_iff_of_deriv_nonneg :
+    pub interval_integral-integrable_deriv-smul-comp_iff_of_deriv_nonpos :
+    pub interval_integral-integral-comp-mul-deriv_of_deriv_nonneg :
+    pub interval_integral-integral-comp-mul-deriv_of_deriv_nonpos :
+    pub interval_integral-integral-deriv-smul-comp'' :
+    pub interval_integral-integral-deriv-smul-comp''' :
+    pub interval_integral-integral-deriv-smul-comp_of_deriv_nonneg :
+    pub interval_integral-integral-deriv-smul-comp_of_deriv_nonpos :
+    pub interval_integral-integral-deriv-smul-deriv-comp :
+    pub interval_integral-integral-deriv-smul-deriv-comp' :
+    Real-normed_add_comm_group, SeminormedAddCommGroup-to_pseudo_metric_space, enorm-ne-top, ℝ
+    rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x))
+    Semifield-to_comm_semiring, SubNegMonoid-to_add_monoid, SubNegMonoid-to_sub,
     SemilatticeInf-to_partial_order, Set, SurjOnᵖ, dite-eq_right_of_eq-false,
-    ite-eq_left_of_eq-true, ite-eq_right_of_eq-false, le-or-gt, le_of_lt, lt_irrefl, lt_of_le_of_lt,
-    lt_trans, max-eq_left, max-eq_right, max_def, min-eq_left, min-eq_right, min_def, s_inf, s_sup,
+    SubtractionMonoid-to_involutive_neg, add-sub_cancel_left, add_comm, mul_comm, neg-neg, sub-zero
+    unfolding MapsToᵖ Set.Subsetᵖ Set.u_icc
+    {a b : ℝ} {f f' g : ℝ → ℝ} (h : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt f (f' x) x)
+    {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
+    {u u' : ℝ → 𝕜} {v v' : ℝ → E} where
+    → ∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g
     ◌''◌, ◌∘◌, ◌⊆◌
-from mathlib.Prelude.Measure use Measure, second_countable_topology_either_of_left, volume
-from mathlib.Prelude.Topology use
-    CompleteSpace, CompleteSpace-encodes, CompleteSpace-mere, CompleteSpaceᵖ, Continuous,
-    ContinuousOn, EMetricSpace-to_pseudo_emetric_space, Icc-mem-nhds, interior
-use mathlib.Topology.ContinuousOn.Continuous
-use mathlib.Topology.ContinuousOn.ContinuousAt
-from mathlib.Topology.Order.DenselyOrdered use interior-Icc
-from mathlib.Topology.Order.IntermediateValue use intermediate_value-u_icc
-use std.Logic.Iff
-mod AntitoneOn where
+    ◌⬝₁
+    ⦃cplA : CompleteSpace A⦄ where
+    ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ ⦃st𝕜 : IsScalarTower ℝ 𝕜 E⦄ {a b : ℝ}
+  --
+  --
+  -- **Integration by parts** (vector-valued).
+  -- **Integration by parts** (vector-valued).
+  -- **Integration by parts** (vector-valued). Special case of
+  -- **Integration by parts** (vector-valued). Special case of
+  -- **Integration by parts**. For improper integrals, see
+  -- **Integration by parts**. Special case of
+  -- **Integration by parts**. Special case of
+  -- **Integration by parts**. Special case of
+  -- `f '' Set.Ioo (min a b) (max a b)` and integrable on `f '' ⟦⟦ a ， b ⟧⟧`, and `(g ∘ f) x * f' x`
+  -- `f '' ⟦⟦ a ， b ⟧⟧`, then we can substitute `u ≡ f x` to get
+  -- `f '' ⟦⟦ a ， b ⟧⟧`.
+  -- `g` is continuous, then we can substitute `u ≡ f x` to get
+  -- `g` is continuous, then we can substitute `u ≡ f x` to get ∫_{a}^{b} (g ∘ f) x * f' x dx = ∫_{f
+  -- `integral-Ioi-deriv-mul-eq-sub`, and `integral-Iic-deriv-mul-eq-sub`.
+  -- `integral-Ioi-mul-deriv-eq-deriv-mul`,
+  -- `integral-Ioi-mul-deriv-eq-deriv-mul`,
+  -- `integral-mul-deriv-eq-deriv-mul`,
+  -- `integral-mul-deriv-eq-deriv-mul`,
+  -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonneg` and
+  -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonneg` and
+  -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonpos` dropping all assumptions on `g`.
+  -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonpos` dropping all assumptions on `g`.
+  -- `interval_integral-integral-deriv-smul-comp` we only require that `g` is continuous on
+  -- `interval_integral-integral-mul-deriv-eq-deriv-mul_of_has_deriv_right`
+  -- `interval_integral-integral-mul-deriv-eq-deriv-mul_of_has_deriv_right`
+  -- `interval_integral-integral-mul-deriv-eq-deriv-mul_of_has_deriv_right` where the functions have
+  -- `interval_integral-integral-smul-deriv-eq-deriv-smul_of_has_deriv_right`
+  -- `interval_integral-integral-smul-deriv-eq-deriv-smul_of_has_deriv_right`
+  -- `∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
+  -- `∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
+  -- `∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g`. Compared to
+  -- a two-sided derivative in the interior of the interval.
+  -- and `integral-Iic-mul-deriv-eq-deriv-mul`.
+  -- and `integral-Iic-mul-deriv-eq-deriv-mul`.
+  -- a}^{f b} g u du.
+  -- can substitute `u ≡ f x` to get `∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
+  -- Change of variables for continuous integrands. If `f` is continuous on [a, b] and has
+  -- Change of variables, general form for scalar functions. If `f` is continuous on [a, b] and has
+  -- Change of variables, most common version. If `f` has continuous derivative `f'` on [a, b], and
+  -- Change of variables, most common version. If `f` has continuous derivative `f'` on [a, b], and
+  -- Change of variables. If `f` has continuous derivative `f'` on [a, b], and `g` is continuous on
+  -- continuous right-derivative `f'` in (a, b), `g` is continuous on
+  -- continuous right-derivative `f'` in (a, b), and `g` is continuous on `f '' ⟦⟦ a ， b ⟧⟧` then we
+  -- For improper integrals, see
+  -- For improper integrals, see `integral-deriv-mul-eq-sub`,
+  -- functions have a derivative at the endpoints.
+  -- functions have a one-sided derivative at the endpoints.
+  -- functions have a two-sided derivative in the interior of the interval.
+  -- If the function `f` is monotone or antitone, see also
+  -- If the function `f` is monotone or antitone, see also
+  -- is integrable on [a, b], then we can substitute `u ≡ f x` to get
+  -- Special case of `interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right` where the
+  -- Special case of `interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right` where the
+  -- Special case of `interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right` where the
+  -- Special case of `interval_integral-integral-smul-deriv-eq-deriv-smul_of_has_deriv_right`
+  -- The integral of the derivative of a product of two maps.
+  -- The integral of the derivative of a product of two maps.
+  -- The integral of the derivative of a product of two maps.
+  -- The integral of the derivative of a scalar multiplication.
+  -- where the functions have a derivative also at the endpoints.
+  -- where the functions have a derivative also at the endpoints.
+  -- where the functions have a one-sided derivative at the endpoints.
+  -- where the functions have a one-sided derivative at the endpoints.
+  -- where the functions have a two-sided derivative in the interior of the interval.
+  interval_integral-integral-comp-mul-deriv h h' hg =
+  interval_integral-integral-comp-mul-deriv'' hf' hg =
+  interval_integral-integral-comp-mul-deriv''' hg_cont hg1 hg2 =
+  interval_integral-integral-deriv-comp-mul-deriv {g'} hf hg hf' hg' =
+  interval_integral-integral-deriv-comp-mul-deriv' {g'} hf hff' hf' hg hgg' hg' =
+  interval_integral-integral-deriv-mul-eq-sub hu hv hu' hv' =
+  interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right hu hv huu' hvv' hu' hv' =
+  interval_integral-integral-deriv-mul-eq-sub_of_HasDerivAt hu hv huu' hvv' hu' hv' =
+  interval_integral-integral-deriv-mul-eq-sub_of_HasDerivWithinAt hu hv hu' hv' =
+  interval_integral-integral-deriv-smul-comp h h' hg =
+  interval_integral-integral-deriv-smul-comp' h h' hg =
+  interval_integral-integral-deriv-smul-eq-sub_of_has_deriv_right hu hv huu' hvv' hu' hv' =
+  interval_integral-integral-mul-deriv-eq-deriv-mul hu hv hu' hv' =
+  interval_integral-integral-mul-deriv-eq-deriv-mul_of_has_deriv_right hu hv huu' hvv' hu' hv' =
+  interval_integral-integral-mul-deriv-eq-deriv-mul_of_HasDerivAt hu hv huu' hvv' hu' hv' =
+  interval_integral-integral-mul-deriv-eq-deriv-mul_of_HasDerivWithinAt hu hv hu' hv' =
+  interval_integral-integral-smul-deriv-eq-deriv-smul hu hv hu' hv' =
+  interval_integral-integral-smul-deriv-eq-deriv-smul_of_has_deriv_right hu hv huu' hvv' hu' hv' =
+  interval_integral-integral-smul-deriv-eq-deriv-smul_of_HasDerivAt hu hv huu' hvv' hu' hv' =
+  interval_integral-integral-smul-deriv-eq-deriv-smul_of_HasDerivWithinAt hu hv hu' hv' =
+  mod _ (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
+  mod _ {a b : ℝ} {f f' : ℝ → ℝ} {g : ℝ → E} (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
+  mod _ {a b : ℝ} {f f' : ℝ → ℝ} {g : ℝ → E} (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
+  mod _ ⦃cplE : CompleteSpace E⦄ {a b : ℝ} {f f' : ℝ → ℝ} {g g' : ℝ → E} where
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use
+  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt use
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use scomp
+  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivWithinAt use scomp
   pub from mathlib.Analysis.Calculus.Deriv.MeanValue.AntitoneOn use of_deriv_nonpos
-  pub from mathlib.Order.Monotone.Defs.AntitoneOn use «unfold»
-mod ContinuousOn where
+  pub from mathlib.Analysis.Calculus.Deriv.MeanValue.MonotoneOn use of_deriv_nonneg
+  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivWithinAt use mul, smul
+  pub from mathlib.Data.Set.Basic.Set use mem_of_mem_of_subset
+  pub from mathlib.Data.Set.Function.MapsTo use mono
+  pub from mathlib.Data.Set.Image.Set use image_mono, subset-preimage-image
+  pub from mathlib.Data.Set.Operations.MapsTo use image
+  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
   pub from mathlib.MeasureTheory.Function.LocallyIntegrable.ContinuousOn use IntegrableOn-Icc
   pub from mathlib.MeasureTheory.Integral.IntegrableOn.ContinuousOn use
-      StronglyMeasurableAtFilter-nhds_within
   pub from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.ContinuousOn use
-      interval_integrable
+  pub from mathlib.Order.Interval.Set.Basic.Set use mem-Icc_of_Ioo
+  pub from mathlib.Order.Interval.Set.Defs.Set use Ioi, mem-Ioo
+  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use
+  pub from mathlib.Order.Monotone.Defs.AntitoneOn use «unfold»
+  pub from mathlib.Order.Monotone.Defs.MonotoneOn use «unfold»
   pub from mathlib.Topology.Algebra.Monoid.Defs.ContinuousOn use mul
   pub from mathlib.Topology.Algebra.MulAction.ContinuousOn use smul
   pub from mathlib.Topology.ContinuousOn.ContinuousOn use comp, mono
   pub from mathlib.Topology.Defs.Filter.ContinuousOn use fold, «unfold»
   pub from mathlib.Topology.Order.Compact.ContinuousOn use image-u_icc
   pub from mathlib.Topology.Order.IntermediateValue.ContinuousOn use SurjOn-u_icc
-mod HasDerivAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivAt use
-      continuous_at, continuous_on, deriv, differentiable_at, has_deriv_within_at
-  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivAt use scomp
-mod HasDerivWithinAt where
-  pub from mathlib.Analysis.Calculus.Deriv.Basic.HasDerivWithinAt use
-      Ioi_of_Ioo, Ioo_of_Ioi, continuous_within_at, has_deriv_at
-  pub from mathlib.Analysis.Calculus.Deriv.Comp.HasDerivWithinAt use scomp
-  pub from mathlib.Analysis.Calculus.Deriv.Mul.HasDerivWithinAt use mul, smul
-mod MapsTo where
-  pub from mathlib.Data.Set.Function.MapsTo use mono
-  pub from mathlib.Data.Set.Operations.MapsTo use image
-mod MonotoneOn where
-  pub from mathlib.Analysis.Calculus.Deriv.MeanValue.MonotoneOn use of_deriv_nonneg
-  pub from mathlib.Order.Monotone.Defs.MonotoneOn use «unfold»
-
-mod Set where
-  pub from mathlib.Data.Set.Basic.Set use mem_of_mem_of_subset
-  pub from mathlib.Data.Set.Image.Set use image_mono, subset-preimage-image
-  pub from mathlib.Data.Set.Operations.Set use mem-image_of_mem
-  pub from mathlib.Order.Interval.Set.Basic.Set use mem-Icc_of_Ioo
-  pub from mathlib.Order.Interval.Set.Defs.Set use Ioi, mem-Ioo
-  pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use
-      left_mem-u_icc, mem-u_icc_of_le, right_mem-u_icc, u_icc_of_ge, u_icc_of_le
+  pub interval_integral-integral-comp-mul-deriv :
+  pub interval_integral-integral-comp-mul-deriv'' :
+  pub interval_integral-integral-comp-mul-deriv''' :
+  pub interval_integral-integral-deriv-comp-mul-deriv :
+  pub interval_integral-integral-deriv-comp-mul-deriv' :
+  pub interval_integral-integral-deriv-mul-eq-sub :
+  pub interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right :
+  pub interval_integral-integral-deriv-mul-eq-sub_of_HasDerivAt :
+  pub interval_integral-integral-deriv-mul-eq-sub_of_HasDerivWithinAt :
+  pub interval_integral-integral-deriv-smul-comp :
+  pub interval_integral-integral-deriv-smul-comp' :
+  pub interval_integral-integral-deriv-smul-eq-sub_of_has_deriv_right :
+  pub interval_integral-integral-mul-deriv-eq-deriv-mul :
+  pub interval_integral-integral-mul-deriv-eq-deriv-mul_of_has_deriv_right :
+  pub interval_integral-integral-mul-deriv-eq-deriv-mul_of_HasDerivAt :
+  pub interval_integral-integral-mul-deriv-eq-deriv-mul_of_HasDerivWithinAt :
+  pub interval_integral-integral-smul-deriv-eq-deriv-smul :
+  pub interval_integral-integral-smul-deriv-eq-deriv-smul_of_has_deriv_right :
+  pub interval_integral-integral-smul-deriv-eq-deriv-smul_of_HasDerivAt :
+  pub interval_integral-integral-smul-deriv-eq-deriv-smul_of_HasDerivWithinAt :
+  pub mod Icc where
+  pub mod Ioo where
+  pub mod Nonempty where
+  pub mod Subset where
   unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, Unwrapᵖ
   unfoldable pub from mathlib.Order.Interval.Set.Defs.Set use Ioo
   unfoldable pub from mathlib.Order.Interval.Set.UnorderedInterval.Set use u_icc
-
-  pub mod Icc where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Icc use subset-Icc_left, subset-Ioo
-    pub from mathlib.Order.Interval.Set.UnorderedInterval.Set.Icc use subset-u_icc
-
-  pub mod Ioo where
-    pub from mathlib.Order.Interval.Set.Basic.Set.Ioo use subset-Icc_self
-
-  pub mod Nonempty where
-    pub from mathlib.Data.Set.Defs.Set.Nonempty use «unfold»
-    pub from mathlib.Order.Interval.Set.Basic.Set.Nonempty use ioo
-
-  pub mod Subset where
-    pub from mathlib.Data.Set.Basic.Set.Subset use rfl, trans
-    pub from mathlib.Data.Set.Defs.Set.Subset use «unfold»
-
-mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NormedRing A⦄ ⦃algA : NormedAlgebra ℝ A⦄
-    ⦃cplA : CompleteSpace A⦄ where
-  -- The integral of the derivative of a product of two maps.
-  -- For improper integrals, see `integral-deriv-mul-eq-sub`,
-  -- `integral-Ioi-deriv-mul-eq-sub`, and `integral-Iic-deriv-mul-eq-sub`.
-  pub interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right :
-      {a b : ℝ} {u v u' v' : ℝ → A} (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧)
-      (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
-      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt u (u' x) (Set.Ioi x) x)
-      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt v (v' x) (Set.Ioi x) x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u' x * v x + u x * v' x) ≡ u b * v b - u a * v a
-  interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right hu hv huu' hvv' hu' hv' =
-      interval_integral-integral-eq-sub_of_has_deriv_right (ContinuousOn.mul hu hv)
-        (λ x hx. HasDerivWithinAt.mul (huu' x hx) (hvv' x hx))
-        (IntervalIntegrable.add (IntervalIntegrable.mul-ContinuousOn hu' hv)
-          (IntervalIntegrable.ContinuousOn-mul hv' hu))
-
-  -- The integral of the derivative of a product of two maps.
-  -- Special case of `interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right` where the
-  -- functions have a two-sided derivative in the interior of the interval.
-  pub interval_integral-integral-deriv-mul-eq-sub_of_HasDerivAt :
-      {a b : ℝ} {u v u' v' : ℝ → A} (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧)
-      (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
-      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt u (u' x) x)
-      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt v (v' x) x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u' x * v x + u x * v' x) ≡ u b * v b - u a * v a
-  interval_integral-integral-deriv-mul-eq-sub_of_HasDerivAt hu hv huu' hvv' hu' hv' =
-      interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right hu hv
-        (λ x hx. HasDerivAt.has_deriv_within_at (huu' x hx))
-        (λ x hx. HasDerivAt.has_deriv_within_at (hvv' x hx)) hu' hv'
-
-  -- The integral of the derivative of a product of two maps.
-  -- Special case of `interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right` where the
-  -- functions have a one-sided derivative at the endpoints.
-  pub interval_integral-integral-deriv-mul-eq-sub_of_HasDerivWithinAt :
-      {a b : ℝ} {u v u' v' : ℝ → A}
-      (hu : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivWithinAt u (u' x) ⟦⟦ a ， b ⟧⟧ x)
-      (hv : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivWithinAt v (v' x) ⟦⟦ a ， b ⟧⟧ x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u' x * v x + u x * v' x) ≡ u b * v b - u a * v a
   unfolding Set Set.Ioo Set.u_icc ◌∈ᵖ◌
-  interval_integral-integral-deriv-mul-eq-sub_of_HasDerivWithinAt hu hv hu' hv' =
-      interval_integral-integral-deriv-mul-eq-sub_of_HasDerivAt
-        (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hu x hx))
-        (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hv x hx))
-        (λ x hx.
-          HasDerivWithinAt.has_deriv_at (hu x (Set.mem-Icc_of_Ioo hx))
-            (Icc-mem-nhds (hx ⬝₀) (hx ⬝₁)))
-        (λ x hx.
-          HasDerivWithinAt.has_deriv_at (hv x (Set.mem-Icc_of_Ioo hx))
-            (Icc-mem-nhds (hx ⬝₀) (hx ⬝₁)))
-        hu' hv'
-
-  -- Special case of `interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right` where the
-  -- functions have a derivative at the endpoints.
-  pub interval_integral-integral-deriv-mul-eq-sub :
-      {a b : ℝ} {u v u' v' : ℝ → A} (hu : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt u (u' x) x)
-      (hv : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt v (v' x) x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u' x * v x + u x * v' x) ≡ u b * v b - u a * v a
-  interval_integral-integral-deriv-mul-eq-sub hu hv hu' hv' =
-      interval_integral-integral-deriv-mul-eq-sub_of_HasDerivWithinAt
-        (λ x hx. HasDerivAt.has_deriv_within_at (hu x hx))
-        (λ x hx. HasDerivAt.has_deriv_within_at (hv x hx)) hu' hv'
-
-  -- **Integration by parts**. For improper integrals, see
-  -- `integral-mul-deriv-eq-deriv-mul`,
-  -- `integral-Ioi-mul-deriv-eq-deriv-mul`,
-  -- and `integral-Iic-mul-deriv-eq-deriv-mul`.
-  pub interval_integral-integral-mul-deriv-eq-deriv-mul_of_has_deriv_right :
-      {a b : ℝ} {u v u' v' : ℝ → A} (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧)
-      (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
-      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt u (u' x) (Set.Ioi x) x)
-      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt v (v' x) (Set.Ioi x) x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u x * v' x) ≡ u b * v b - u a * v a - ∫⟨ a ⋯ b ⟩ λ x. u' x * v x
-  interval_integral-integral-mul-deriv-eq-deriv-mul_of_has_deriv_right hu hv huu' hvv' hu' hv' =
-      rw (← interval_integral-integral-deriv-mul-eq-sub_of_has_deriv_right hu hv huu' hvv' hu' hv',
-          ← interval_integral-integral-sub
-            (IntervalIntegrable.add (IntervalIntegrable.mul-ContinuousOn hu' hv)
-              (IntervalIntegrable.ContinuousOn-mul hv' hu))
-            (IntervalIntegrable.mul-ContinuousOn hu' hv))
-        (simp (add-sub_cancel_left {G = A} _))
-
-  -- **Integration by parts**. Special case of
-  -- `interval_integral-integral-mul-deriv-eq-deriv-mul_of_has_deriv_right` where the functions have
-  -- a two-sided derivative in the interior of the interval.
-  pub interval_integral-integral-mul-deriv-eq-deriv-mul_of_HasDerivAt :
-      {a b : ℝ} {u v u' v' : ℝ → A} (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧)
-      (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
-      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt u (u' x) x)
-      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt v (v' x) x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u x * v' x) ≡ u b * v b - u a * v a - ∫⟨ a ⋯ b ⟩ λ x. u' x * v x
-  interval_integral-integral-mul-deriv-eq-deriv-mul_of_HasDerivAt hu hv huu' hvv' hu' hv' =
-      interval_integral-integral-mul-deriv-eq-deriv-mul_of_has_deriv_right hu hv
-        (λ x hx. HasDerivAt.has_deriv_within_at (huu' x hx))
-        (λ x hx. HasDerivAt.has_deriv_within_at (hvv' x hx)) hu' hv'
-
-  -- **Integration by parts**. Special case of
-  -- `interval_integral-integral-mul-deriv-eq-deriv-mul_of_has_deriv_right`
-  -- where the functions have a one-sided derivative at the endpoints.
-  pub interval_integral-integral-mul-deriv-eq-deriv-mul_of_HasDerivWithinAt :
-      {a b : ℝ} {u v u' v' : ℝ → A}
-      (hu : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivWithinAt u (u' x) ⟦⟦ a ， b ⟧⟧ x)
-      (hv : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivWithinAt v (v' x) ⟦⟦ a ， b ⟧⟧ x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u x * v' x) ≡ u b * v b - u a * v a - ∫⟨ a ⋯ b ⟩ λ x. u' x * v x
+  unfolding Set Set.Ioo Set.u_icc ◌∈ᵖ◌
   unfolding Set.Ioo Set.Unwrapᵖ Set.u_icc ◌∈ᵖ◌ ◌∧ᵖ◌
-  interval_integral-integral-mul-deriv-eq-deriv-mul_of_HasDerivWithinAt hu hv hu' hv' =
-      interval_integral-integral-mul-deriv-eq-deriv-mul_of_HasDerivAt
-        (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hu x hx))
-        (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hv x hx))
-        (λ x hx.
-          HasDerivWithinAt.has_deriv_at (hu x (Set.mem-Icc_of_Ioo hx))
-            (Icc-mem-nhds (out_and hx).0 (out_and hx).1))
-        (λ x hx.
-          HasDerivWithinAt.has_deriv_at (hv x (Set.mem-Icc_of_Ioo hx))
-            (Icc-mem-nhds (out_and hx).0 (out_and hx).1))
-        hu' hv'
-
-  -- **Integration by parts**. Special case of
-  -- `interval_integral-integral-mul-deriv-eq-deriv-mul_of_has_deriv_right`
-  -- where the functions have a derivative also at the endpoints.
-  -- For improper integrals, see
-  -- `integral-mul-deriv-eq-deriv-mul`,
-  -- `integral-Ioi-mul-deriv-eq-deriv-mul`,
-  -- and `integral-Iic-mul-deriv-eq-deriv-mul`.
-  pub interval_integral-integral-mul-deriv-eq-deriv-mul :
-      {a b : ℝ} {u v u' v' : ℝ → A} (hu : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt u (u' x) x)
-      (hv : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt v (v' x) x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u x * v' x) ≡ u b * v b - u a * v a - ∫⟨ a ⋯ b ⟩ λ x. u' x * v x
-  interval_integral-integral-mul-deriv-eq-deriv-mul hu hv hu' hv' =
-      interval_integral-integral-mul-deriv-eq-deriv-mul_of_HasDerivWithinAt
-        (λ x hx. HasDerivAt.has_deriv_within_at (hu x hx))
-        (λ x hx. HasDerivAt.has_deriv_within_at (hv x hx)) hu' hv'
-
-mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra ℝ 𝕜⦄
-    {E : Type κ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃n𝕜E : NormedSpace 𝕜 E⦄
-    ⦃nE : NormedSpace ℝ E⦄ ⦃cplE : CompleteSpace E⦄ ⦃st𝕜 : IsScalarTower ℝ 𝕜 E⦄ {a b : ℝ}
-    {u u' : ℝ → 𝕜} {v v' : ℝ → E} where
-  -- The integral of the derivative of a scalar multiplication.
-  pub interval_integral-integral-deriv-smul-eq-sub_of_has_deriv_right :
-      (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧) (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
-      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt u (u' x) (Set.Ioi x) x)
-      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt v (v' x) (Set.Ioi x) x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u' x • v x + u x • v' x) ≡ u b • v b - u a • v a
-  interval_integral-integral-deriv-smul-eq-sub_of_has_deriv_right hu hv huu' hvv' hu' hv' =
-      rw (fun_ext λ x. add_comm (u' x • v x) (u x • v' x)) (
-        interval_integral-integral-eq-sub_of_has_deriv_right (ContinuousOn.smul hu hv)
-          (λ x hx. HasDerivWithinAt.smul (huu' x hx) (hvv' x hx))
-          (IntervalIntegrable.add (IntervalIntegrable.ContinuousOn-smul hv' hu)
-            (IntervalIntegrable.smul-ContinuousOn hu' hv)))
-
-  -- **Integration by parts** (vector-valued).
-  pub interval_integral-integral-smul-deriv-eq-deriv-smul_of_has_deriv_right :
-      (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧) (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
-      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt u (u' x) (Set.Ioi x) x)
-      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt v (v' x) (Set.Ioi x) x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u x • v' x) ≡ u b • v b - u a • v a - ∫⟨ a ⋯ b ⟩ λ x. u' x • v x
-  interval_integral-integral-smul-deriv-eq-deriv-smul_of_has_deriv_right hu hv huu' hvv' hu' hv' =
-      rw (← interval_integral-integral-deriv-smul-eq-sub_of_has_deriv_right hu hv huu' hvv' hu' hv',
-        ← interval_integral-integral-sub
-          (IntervalIntegrable.add (IntervalIntegrable.smul-ContinuousOn hu' hv)
-            (IntervalIntegrable.ContinuousOn-smul hv' hu))
-          (IntervalIntegrable.smul-ContinuousOn hu' hv),
-        fun_ext λ x. add-sub_cancel_left (u' x • v x) (u x • v' x))
-
-  -- **Integration by parts** (vector-valued).
-  -- Special case of `interval_integral-integral-smul-deriv-eq-deriv-smul_of_has_deriv_right`
-  -- where the functions have a two-sided derivative in the interior of the interval.
-  pub interval_integral-integral-smul-deriv-eq-deriv-smul_of_HasDerivAt :
-      (hu : ContinuousOn u ⟦⟦ a ， b ⟧⟧) (hv : ContinuousOn v ⟦⟦ a ， b ⟧⟧)
-      (huu' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt u (u' x) x)
-      (hvv' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt v (v' x) x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u x • v' x) ≡ u b • v b - u a • v a - ∫⟨ a ⋯ b ⟩ λ x. u' x • v x
-  interval_integral-integral-smul-deriv-eq-deriv-smul_of_HasDerivAt hu hv huu' hvv' hu' hv' =
-      interval_integral-integral-smul-deriv-eq-deriv-smul_of_has_deriv_right hu hv
-        (λ x hx. HasDerivAt.has_deriv_within_at (huu' x hx))
-        (λ x hx. HasDerivAt.has_deriv_within_at (hvv' x hx)) hu' hv'
-
-  -- **Integration by parts** (vector-valued). Special case of
-  -- `interval_integral-integral-smul-deriv-eq-deriv-smul_of_has_deriv_right`
-  -- where the functions have a one-sided derivative at the endpoints.
-  pub interval_integral-integral-smul-deriv-eq-deriv-smul_of_HasDerivWithinAt :
-      (hu : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivWithinAt u (u' x) ⟦⟦ a ， b ⟧⟧ x)
-      (hv : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivWithinAt v (v' x) ⟦⟦ a ， b ⟧⟧ x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u x • v' x) ≡ u b • v b - u a • v a - ∫⟨ a ⋯ b ⟩ λ x. u' x • v x
-  unfolding Set Set.Ioo Set.u_icc ◌∈ᵖ◌
-  interval_integral-integral-smul-deriv-eq-deriv-smul_of_HasDerivWithinAt hu hv hu' hv' =
-      interval_integral-integral-smul-deriv-eq-deriv-smul_of_HasDerivAt
-        (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hu x hx))
-        (ContinuousOn.fold λ x hx. HasDerivWithinAt.continuous_within_at (hv x hx))
-        (λ x hx.
-          HasDerivWithinAt.has_deriv_at (hu x (Set.mem-Icc_of_Ioo hx))
-            (Icc-mem-nhds (hx ⬝₀) (hx ⬝₁)))
-        (λ x hx.
-          HasDerivWithinAt.has_deriv_at (hv x (Set.mem-Icc_of_Ioo hx))
-            (Icc-mem-nhds (hx ⬝₀) (hx ⬝₁)))
-        hu' hv'
-
-  -- **Integration by parts** (vector-valued). Special case of
-  -- `interval_integral-integral-smul-deriv-eq-deriv-smul_of_has_deriv_right`
-  -- where the functions have a derivative also at the endpoints.
-  pub interval_integral-integral-smul-deriv-eq-deriv-smul :
-      (hu : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt u (u' x) x)
-      (hv : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt v (v' x) x)
-      (hu' : IntervalIntegrable u' volume a b) (hv' : IntervalIntegrable v' volume a b)
-      → ∫⟨ a ⋯ b ⟩ (λ x. u x • v' x) ≡ u b • v b - u a • v a - ∫⟨ a ⋯ b ⟩ λ x. u' x • v x
-  interval_integral-integral-smul-deriv-eq-deriv-smul hu hv hu' hv' =
-      interval_integral-integral-smul-deriv-eq-deriv-smul_of_HasDerivWithinAt
-        (λ x hx. HasDerivAt.has_deriv_within_at (hu x hx))
-        (λ x hx. HasDerivAt.has_deriv_within_at (hv x hx)) hu' hv'
-
-mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
-  mod _ {a b : ℝ} {f f' : ℝ → ℝ} {g : ℝ → E} (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
-      (hff' : (x : ℝ)
-        → x ∈ Set.Ioo (min a b) (max a b)
-        → HasDerivWithinAt f (f' x) (Set.Ioi x) x) where
-    -- ### Integration by substitution / Change of variables
-
-    -- Change of variables, general form. If `f` is continuous on [a, b] and has right-derivative
-    -- `f'` in (a, b), `g` is continuous on `f '' Set.Ioo (min a b) (max a b)` and integrable on
-    -- `f '' ⟦⟦ a ， b ⟧⟧`, and `f' x • (g ∘ f) x` is integrable on [a, b], then we can substitute
-    -- `u ≡ f x` to get `∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
-    --
-    -- If the function `f` is monotone or antitone, see also
-    -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonneg` and
-    -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonpos` dropping all assumptions on `g`.
-    pub interval_integral-integral-deriv-smul-comp''' :
-        (hg_cont : ContinuousOn g (f '' Set.Ioo (min a b) (max a b)))
-        (hg1 : IntegrableOn g (f '' ⟦⟦ a ， b ⟧⟧) volume)
-        (hg2 : IntegrableOn (λ x. f' x • (g ∘ f) x) ⟦⟦ a ， b ⟧⟧ volume)
-        → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g
-    interval_integral-integral-deriv-smul-comp''' hg_cont hg1 hg2 =
-        by_em (CompleteSpace E)
-          (λ hE.
-            rw
-              (interval_integral-integral-eq-sub_of_has_deriv_right ⦃cplE = hE⦄ hC (hD hE)
-                  ((IntervalIntegrable.iff' (enorm-ne-top {E = E})).1 hg2),
-                interval_integral-integral_same)
-              (sub-zero ⦃mG = SubtractionMonoid.to_sub_neg_zero_monoid⦄ _))
-          λ hE.
-            let hc : CompleteSpaceᵖ E ≡ ⊥ᵖ =
-              propext (λ h. absurd (hE (dec h)), λ e. absurd (out_false e)) in
-            let z : (μ : Measure ℝ) (h : ℝ → E) → ∫∂ μ h ≡ 𝟘 =
-              λ μ h. rw (integral_def μ h, dite-eq_right_of_eq-false hc) in
-            unfold interval_integral in rw (z, z, z, z)
-      where
-        hI : f '' ⟦⟦ a ， b ⟧⟧ ≡ ⟦⟦ s_inf (f '' ⟦⟦ a ， b ⟧⟧) ， s_sup (f '' ⟦⟦ a ， b ⟧⟧) ⟧⟧
-        hI = ContinuousOn.image-u_icc hf
-
-        hG : IntervalIntegrable g volume (s_inf (f '' ⟦⟦ a ， b ⟧⟧)) (s_sup (f '' ⟦⟦ a ， b ⟧⟧))
-        hG =
-            (IntervalIntegrable.iff' (enorm-ne-top {E = E})).1
-              (subst (λ S. IntegrableOn g S volume) hI hg1)
-
-        hC : ContinuousOn (λ u. ∫⟨ f a ⋯ f u ⟩ g) ⟦⟦ a ， b ⟧⟧
-        hC =
-            ContinuousOn.comp
-              (interval_integral-ContinuousOn-primitive_interval' hG
-                (subst (λ S. f a ∈ S) hI (Set.mem-image_of_mem f Set.left_mem-u_icc)))
-              hf (subst (MapsTo f ⟦⟦ a ， b ⟧⟧) hI (MapsTo.image _ _))
-
-        hS : Set.Ioo (min a b) (max a b) ⊆ ⟦⟦ a ， b ⟧⟧
-        hS = unfold Set.u_icc in Set.Ioo.subset-Icc_self
-
-        hD :
-            CompleteSpace E
-            → (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b)
-            → HasDerivWithinAt (λ u. ∫⟨ f a ⋯ f u ⟩ g) (f' x • (g ∘ f) x) (Set.Ioi x) x
-        hD hE x hx = obtain (Set.Nonempty.unfold (Set.Nonempty.ioo.1 (Set.mem-Ioo.0 hx).0)) λ c hc.
-            obtain (Set.Nonempty.unfold (Set.Nonempty.ioo.1 (Set.mem-Ioo.0 hx).1)) λ d hd.
-              let hc = Set.mem-Ioo.0 hc in
-              let hd = Set.mem-Ioo.0 hd in
-              let l = le_of_lt hc.1 in
-              let J = ⟦⟦ s_inf (f '' ⟦⟦ c ， d ⟧⟧) ， s_sup (f '' ⟦⟦ c ， d ⟧⟧) ⟧⟧ in
-              let s : ⟦⟦ c ， d ⟧⟧ ⊆ Set.Ioo (min a b) (max a b) =
-                rw (Set.u_icc_of_le (le_of_lt (lt_trans hc.1 hd.0)))
-                  (Set.Icc.subset-Ioo hc.0 hd.1) in
-              let hJ : f '' ⟦⟦ c ， d ⟧⟧ ≡ J =
-                ContinuousOn.image-u_icc (ContinuousOn.mono hf (Set.Subset.trans s hS)) in
-              let k : ContinuousOn g J =
-                subst (ContinuousOn g) hJ (ContinuousOn.mono hg_cont (Set.image_mono s)) in
-              let m : f x ∈ J =
-                subst (λ S. f x ∈ S) hJ
-                  (Set.mem-image_of_mem f (Set.mem-u_icc_of_le l (le_of_lt hd.0))) in
-              let instance fx = Fact.mk m in
-              let t : HasDerivWithinAt (λ u. ∫⟨ f a ⋯ u ⟩ g) (g (f x)) J (f x) =
-                interval_integral-integral-HasDerivWithinAt_right ⦃cplE = hE⦄
-                  (IntervalIntegrable.mono_Set hG (
-                    subst (λ S. ⟦⟦ f a ， f x ⟧⟧ ⊆ S) hI
-                      unfold SurjOnᵖ in
-                        ContinuousOn.SurjOn-u_icc hf Set.left_mem-u_icc
-                          (Set.mem_of_mem_of_subset hx hS)))
-                  (ContinuousOn.StronglyMeasurableAtFilter-nhds_within k
-                    (unfold Set.u_icc in MeasurableSet.icc) (f x))
-                  (ContinuousOn.unfold k (f x) m) in
-              HasDerivWithinAt.Ioi_of_Ioo hd.0 (
-                HasDerivWithinAt.scomp x t (HasDerivWithinAt.Ioo_of_Ioi hd.0 (hff' x hx)) (
-                  subst (MapsTo f (Set.Ioo x d)) hJ (
-                    MapsTo.mono (MapsTo.image _ _)
-                      (Set.Subset.trans Set.Ioo.subset-Icc_self
-                        (Set.Subset.trans (Set.Icc.subset-Icc_left l) Set.Icc.subset-u_icc))
-                      Set.Subset.rfl)))
-
-    -- Change of variables for continuous integrands. If `f` is continuous on [a, b] and has
-    -- continuous right-derivative `f'` in (a, b), and `g` is continuous on `f '' ⟦⟦ a ， b ⟧⟧` then
-    -- we can substitute `u ≡ f x` to get `∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
-    --
-    -- If the function `f` is monotone or antitone, see also
-    -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonneg` and
-    -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonpos` dropping all assumptions on `g`.
-    pub interval_integral-integral-deriv-smul-comp'' :
-        (hf' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : ContinuousOn g (f '' ⟦⟦ a ， b ⟧⟧))
-        → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g
-    unfolding MapsToᵖ Set.Subsetᵖ Set.u_icc
-    interval_integral-integral-deriv-smul-comp'' hf' hg =
-        interval_integral-integral-deriv-smul-comp'''
-          (ContinuousOn.mono hg (Set.image_mono Set.Ioo.subset-Icc_self))
-          (rw (ContinuousOn.image-u_icc hf)
-            (ContinuousOn.IntegrableOn-Icc (rw (ContinuousOn.image-u_icc hf) at hg)))
-          (ContinuousOn.IntegrableOn-Icc (
-            ContinuousOn.smul hf' (
-              ContinuousOn.comp hg hf
-                unfold Set ◌∈ᵖ◌ ◌≤ᵖ◌ in Set.subset-preimage-image f ⟦⟦ a ， b ⟧⟧)))
-
-  -- Change of variables. If `f` has continuous derivative `f'` on [a, b], and `g` is continuous on
-  -- `f '' ⟦⟦ a ， b ⟧⟧`, then we can substitute `u ≡ f x` to get
-  -- `∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g`. Compared to
-  -- `interval_integral-integral-deriv-smul-comp` we only require that `g` is continuous on
-  -- `f '' ⟦⟦ a ， b ⟧⟧`.
-  --
-  -- If the function `f` is monotone or antitone, see also
-  -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonneg` and
-  -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonpos` dropping all assumptions on `g`.
-  pub interval_integral-integral-deriv-smul-comp' :
-      {a b : ℝ} {f f' : ℝ → ℝ} {g : ℝ → E} (h : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt f (f' x) x)
-      (h' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : ContinuousOn g (f '' ⟦⟦ a ， b ⟧⟧))
-      → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g
   unfolding Set.Subsetᵖ Set.u_icc ◌≤ᵖ◌
-  interval_integral-integral-deriv-smul-comp' h h' hg =
-      interval_integral-integral-deriv-smul-comp''
-        (ContinuousOn.fold
-          λ x hx. ContinuousAt.continuous_within_at (HasDerivAt.continuous_at (h x hx)))
-        (λ x hx.
-          HasDerivAt.has_deriv_within_at (h x (Set.Subset.unfold Set.Ioo.subset-Icc_self x hx)))
-        h' hg
-
-  -- Change of variables, most common version. If `f` has continuous derivative `f'` on [a, b], and
-  -- `g` is continuous, then we can substitute `u ≡ f x` to get
-  -- `∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
-  --
-  -- If the function `f` is monotone or antitone, see also
-  -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonneg` and
-  -- `interval_integral-integral-deriv-smul-comp_of_deriv_nonpos` dropping all assumptions on `g`.
-  pub interval_integral-integral-deriv-smul-comp :
-      {a b : ℝ} {f f' : ℝ → ℝ} {g : ℝ → E} (h : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt f (f' x) x)
-      (h' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : Continuous g)
-      → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g
-  interval_integral-integral-deriv-smul-comp h h' hg =
-      interval_integral-integral-deriv-smul-comp' h h' (Continuous.continuous_on hg)
-
-  mod _ {a b : ℝ} {f f' : ℝ → ℝ} {g : ℝ → E} (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
-      (hff' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt f (f' x) x) where
-    -- Change of variables for monotone functions. If `f` is continuous on [a, b] and has a
-    -- nonnegative derivative `f'` in (a, b), then we can substitute `u ≡ f x` to get
-    -- `∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
-    pub interval_integral-integral-deriv-smul-comp_of_deriv_nonneg :
-        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → 𝟘 ≤ f' x)
-        → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g
-    interval_integral-integral-deriv-smul-comp_of_deriv_nonneg hf' =
-        or_elim (le-or-gt a b)
-          (λ hab.
-            let mn : min a b ≡ a =
-              min_def a b ∙ ite-eq_left_of_eq-true a b (propext (λ _. in_true, λ _. hab)) in
-            let mx : max a b ≡ b =
-              max_def a b ∙ ite-eq_left_of_eq-true b a (propext (λ _. in_true, λ _. hab)) in
-            let fm : f a ≤ f b =
-              MonotoneOn.unfold M a Set.left_mem-u_icc b Set.right_mem-u_icc hab in
-            interval_integral-integral_of_le hab
-            ∙ sym integral-Icc-eq-integral-Ioc
-            ∙ integral-Icc-deriv-smul_of_deriv_nonneg (rw (Set.u_icc_of_le hab) at hf)
-                (λ x hx. hff' x (rw (mn, mx) hx)) (λ x hx. hf' x (rw (mn, mx) hx)) hab
-            ∙ integral-Icc-eq-integral-Ioc
-            ∙ sym (interval_integral-integral_of_le fm))
-          λ hab.
-            let hl : b ≤ a = le_of_lt hab in
-            let c : (a ≤ᵖ b) ≡ ⊥ᵖ =
-              propext (λ h. in_false (lt_irrefl a (lt_of_le_of_lt h hab)), λ z. absurd (dec z)) in
-            let mn : min a b ≡ b = min_def a b ∙ ite-eq_right_of_eq-false a b c in
-            let mx : max a b ≡ a = max_def a b ∙ ite-eq_right_of_eq-false b a c in
-            let fm : f b ≤ f a =
-              MonotoneOn.unfold M b Set.right_mem-u_icc a Set.left_mem-u_icc hl in
-            let q =
-              sym integral-Icc-eq-integral-Ioc
-              ∙ integral-Icc-deriv-smul_of_deriv_nonneg {g = g} (rw (Set.u_icc_of_ge hl) at hf)
-                  (λ x hx. hff' x (rw (mn, mx) hx)) (λ x hx. hf' x (rw (mn, mx) hx)) hl
-              ∙ integral-Icc-eq-integral-Ioc in
-            interval_integral-integral_of_ge hl ∙ rw q (sym (interval_integral-integral_of_ge fm))
-      where
-        e : interior ⟦⟦ a ， b ⟧⟧ ≡ Set.Ioo (min a b) (max a b)
-        e = unfold Set.u_icc in interior-Icc
-
-        d : (z : ℝ) → z ∈ interior ⟦⟦ a ， b ⟧⟧ → z ∈ Set.Ioo (min a b) (max a b)
-        d z hz = subst (λ s. z ∈ s) e hz
-
-        M : MonotoneOn f ⟦⟦ a ， b ⟧⟧
-        M =
-            MonotoneOn.of_deriv_nonneg (Convex.u_icc a b) hf
-              (DifferentiableOn.fold λ z hz. DifferentiableAt.differentiable_within_at (
-                HasDerivAt.differentiable_at (hff' z (d z hz))))
-              λ z hz. subst (λ y. 𝟘 ≤ y) (sym (HasDerivAt.deriv (hff' z (d z hz)))) (hf' z (d z hz))
-
-    pub interval_integral-integrable_deriv-smul-comp_iff_of_deriv_nonneg :
-        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → 𝟘 ≤ f' x)
-        → IntervalIntegrable (λ x. f' x • (g ∘ f) x) volume a b
-          ↔ IntervalIntegrable g volume (f a) (f b)
-    interval_integral-integrable_deriv-smul-comp_iff_of_deriv_nonneg hf' =
-        let ii : interior ⟦⟦ a ， b ⟧⟧ ≡ Set.Ioo (min a b) (max a b) =
-          unfold Set.u_icc in interior-Icc in
-        let jj : (z : ℝ) → z ∈ interior ⟦⟦ a ， b ⟧⟧ → z ∈ Set.Ioo (min a b) (max a b) =
-          λ z. subst (λ s. z ∈ s) ii in
-        let M : MonotoneOn f ⟦⟦ a ， b ⟧⟧ =
-          MonotoneOn.of_deriv_nonneg (Convex.u_icc a b) hf
-            (DifferentiableOn.fold λ z hz. DifferentiableAt.differentiable_within_at (
-              HasDerivAt.differentiable_at (hff' z (jj z hz))))
-            λ z hz.
-              subst (λ (t : ℝ). 𝟘 ≤ t) (sym (HasDerivAt.deriv (hff' z (jj z hz))))
-                (hf' z (jj z hz)) in
-        or_elim (le-or-gt a b)
-          (λ hab.
-            Iff.trans (IntervalIntegrable.iff_IntegrableOn-Icc_of_le hab (enorm-ne-top {E = E})) (
-              Iff.trans
-                (IntegrableOn.Icc-deriv-smul_iff_of_deriv_nonneg
-                  (subst (ContinuousOn f) (Set.u_icc_of_le hab) hf)
-                  (λ x hx. hff' x (rw (min-eq_left hab, max-eq_right hab) hx))
-                  (λ x hx. hf' x (rw (min-eq_left hab, max-eq_right hab) hx)) hab)
-                (Iff.symm (
-                  IntervalIntegrable.iff_IntegrableOn-Icc_of_le
-                    (MonotoneOn.unfold M a Set.left_mem-u_icc b Set.right_mem-u_icc hab)
-                    (enorm-ne-top {E = E})))))
-          λ hab.
-            let hle : b ≤ a = le_of_lt hab in
-            Iff.trans IntervalIntegrable.symm_iff (
-              Iff.trans (IntervalIntegrable.iff_IntegrableOn-Icc_of_le hle (enorm-ne-top {E = E})) (
-                Iff.trans
-                  (IntegrableOn.Icc-deriv-smul_iff_of_deriv_nonneg
-                    (subst (ContinuousOn f) (Set.u_icc_of_ge hle) hf)
-                    (λ x hx. hff' x (rw (min-eq_right hle, max-eq_left hle) hx))
-                    (λ x hx. hf' x (rw (min-eq_right hle, max-eq_left hle) hx)) hle)
-                  (Iff.trans
-                    (Iff.symm (
-                      IntervalIntegrable.iff_IntegrableOn-Icc_of_le
-                        (MonotoneOn.unfold M b Set.right_mem-u_icc a Set.left_mem-u_icc hle)
-                        (enorm-ne-top {E = E})))
-                    IntervalIntegrable.symm_iff)))
-
-    -- Change of variables for antitone functions. If `f` is continuous on [a, b] and has a
-    -- nonpositive derivative `f'` in (a, b), then we can substitute `u ≡ f x` to get
-    -- `∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
-    pub interval_integral-integral-deriv-smul-comp_of_deriv_nonpos :
-        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → f' x ≤ 𝟘)
-        → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g ∘ f) x) ≡ ∫⟨ f a ⋯ f b ⟩ g
-    interval_integral-integral-deriv-smul-comp_of_deriv_nonpos hf' =
-        or_elim (le-or-gt a b)
-          (λ hab.
-            let mn : min a b ≡ a =
-              min_def a b ∙ ite-eq_left_of_eq-true a b (propext (λ _. in_true, λ _. hab)) in
-            let mx : max a b ≡ b =
-              max_def a b ∙ ite-eq_left_of_eq-true b a (propext (λ _. in_true, λ _. hab)) in
-            let fm : f b ≤ f a =
-              AntitoneOn.unfold M a Set.left_mem-u_icc b Set.right_mem-u_icc hab in
-            interval_integral-integral_of_le hab
-            ∙ sym integral-Icc-eq-integral-Ioc
-            ∙ integral-Icc-deriv-smul_of_deriv_nonpos
-                (subst (ContinuousOn f) (Set.u_icc_of_le hab) hf) (λ x hx. hff' x (rw (mn, mx) hx))
-                (λ x hx. hf' x (rw (mn, mx) hx)) hab
-            ∙ sym (
-                rw (← integral-Icc-eq-integral-Ioc {X = ℝ} {E = E} {x = f b}) at
-                  (interval_integral-integral_of_ge {f = g} {μ = volume} fm)))
-          λ hab.
-            let hl : b ≤ a = le_of_lt hab in
-            let mn : min a b ≡ b = min-eq_right hl in
-            let mx : max a b ≡ a = max-eq_left hl in
-            let fm : f a ≤ f b =
-              AntitoneOn.unfold M b Set.right_mem-u_icc a Set.left_mem-u_icc hl in
-            rw (← integral-Icc-eq-integral-Ioc {X = ℝ} {E = E} {x = b},
-                integral-Icc-deriv-smul_of_deriv_nonpos {g = g}
-                  (subst (ContinuousOn f) (Set.u_icc_of_ge hl) hf) (λ x hx. hff' x (rw (mn, mx) hx))
-                  (λ x hx. hf' x (rw (mn, mx) hx)) hl)
-              at (interval_integral-integral_of_ge {f = λ x. f' x • (g ∘ f) x} {μ = volume} hl)
-            ∙ neg-neg _
-            ∙ integral-Icc-eq-integral-Ioc
-            ∙ sym (interval_integral-integral_of_le fm)
-      where
-        e : interior ⟦⟦ a ， b ⟧⟧ ≡ Set.Ioo (min a b) (max a b)
-        e = unfold Set.u_icc in interior-Icc
-
-        j : (z : ℝ) → z ∈ interior ⟦⟦ a ， b ⟧⟧ → z ∈ Set.Ioo (min a b) (max a b)
-        j z = subst (λ s. z ∈ s) e
-
-        M : AntitoneOn f ⟦⟦ a ， b ⟧⟧
-        M =
-            AntitoneOn.of_deriv_nonpos (Convex.u_icc a b) hf
-              (DifferentiableOn.fold λ z hz. DifferentiableAt.differentiable_within_at (
-                HasDerivAt.differentiable_at (hff' z (j z hz))))
-              λ z hz.
-                subst (λ (t : ℝ). t ≤ 𝟘) (sym (HasDerivAt.deriv (hff' z (j z hz)))) (hf' z (j z hz))
-
-    pub interval_integral-integrable_deriv-smul-comp_iff_of_deriv_nonpos :
-        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → f' x ≤ 𝟘)
-        → IntervalIntegrable (λ x. f' x • (g ∘ f) x) volume a b
-          ↔ IntervalIntegrable g volume (f a) (f b)
-    interval_integral-integrable_deriv-smul-comp_iff_of_deriv_nonpos hf' =
-        let ii : interior ⟦⟦ a ， b ⟧⟧ ≡ Set.Ioo (min a b) (max a b) =
-          unfold Set.u_icc in interior-Icc in
-        let jj : (z : ℝ) → z ∈ interior ⟦⟦ a ， b ⟧⟧ → z ∈ Set.Ioo (min a b) (max a b) =
-          λ z. subst (λ s. z ∈ s) ii in
-        let M : AntitoneOn f ⟦⟦ a ， b ⟧⟧ =
-          AntitoneOn.of_deriv_nonpos (Convex.u_icc a b) hf
-            (DifferentiableOn.fold λ z hz. DifferentiableAt.differentiable_within_at (
-              HasDerivAt.differentiable_at (hff' z (jj z hz))))
-            λ z hz.
-              subst (λ (t : ℝ). t ≤ 𝟘) (sym (HasDerivAt.deriv (hff' z (jj z hz))))
-                (hf' z (jj z hz)) in
-        or_elim (le-or-gt a b)
-          (λ hab.
-            Iff.trans (IntervalIntegrable.iff_IntegrableOn-Icc_of_le hab (enorm-ne-top {E = E})) (
-              Iff.trans
-                (IntegrableOn.Icc-deriv-smul_iff_of_deriv_nonpos
-                  (subst (ContinuousOn f) (Set.u_icc_of_le hab) hf)
-                  (λ x hx. hff' x (rw (min-eq_left hab, max-eq_right hab) hx))
-                  (λ x hx. hf' x (rw (min-eq_left hab, max-eq_right hab) hx)) hab)
-                (Iff.trans
-                  (Iff.symm (
-                    IntervalIntegrable.iff_IntegrableOn-Icc_of_le
-                      (AntitoneOn.unfold M a Set.left_mem-u_icc b Set.right_mem-u_icc hab)
-                      (enorm-ne-top {E = E})))
-                  IntervalIntegrable.symm_iff)))
-          λ hab.
-            let hle : b ≤ a = le_of_lt hab in
-            Iff.trans IntervalIntegrable.symm_iff (
-              Iff.trans (IntervalIntegrable.iff_IntegrableOn-Icc_of_le hle (enorm-ne-top {E = E})) (
-                Iff.trans
-                  (IntegrableOn.Icc-deriv-smul_iff_of_deriv_nonpos
-                    (subst (ContinuousOn f) (Set.u_icc_of_ge hle) hf)
-                    (λ x hx. hff' x (rw (min-eq_right hle, max-eq_left hle) hx))
-                    (λ x hx. hf' x (rw (min-eq_right hle, max-eq_left hle) hx)) hle)
-                  (Iff.symm (
-                    IntervalIntegrable.iff_IntegrableOn-Icc_of_le
-                      (AntitoneOn.unfold M b Set.right_mem-u_icc a Set.left_mem-u_icc hle)
-                      (enorm-ne-top {E = E})))))
-
-  mod _ ⦃cplE : CompleteSpace E⦄ {a b : ℝ} {f f' : ℝ → ℝ} {g g' : ℝ → E} where
-    pub interval_integral-integral-deriv-smul-deriv-comp' :
-        (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
-        (hff' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt f (f' x) (Set.Ioi x) x)
-        (hf' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : ContinuousOn g ⟦⟦ f a ， f b ⟧⟧)
-        (hgg' : (x : ℝ)
-          → x ∈ Set.Ioo (min (f a) (f b)) (max (f a) (f b))
-          → HasDerivWithinAt g (g' x) (Set.Ioi x) x)
-        (hg' : ContinuousOn g' (f '' ⟦⟦ a ， b ⟧⟧))
-        → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g' ∘ f) x) ≡ (g ∘ f) b - (g ∘ f) a
-    interval_integral-integral-deriv-smul-deriv-comp' hf hff' hf' hg hgg' hg' =
-        rw (interval_integral-integral-deriv-smul-comp'' hf hff' hf' hg') (
-          interval_integral-integral-eq-sub_of_has_deriv_right hg hgg' (
-            ContinuousOn.interval_integrable (ContinuousOn.mono hg' (intermediate_value-u_icc hf))))
-
-    pub interval_integral-integral-deriv-smul-deriv-comp :
-        (hf : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt f (f' x) x)
-        (hg : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt g (g' (f x)) (f x))
-        (hf' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg' : Continuous g')
-        → ∫⟨ a ⋯ b ⟩ (λ x. f' x • (g' ∘ f) x) ≡ (g ∘ f) b - (g ∘ f) a
-    interval_integral-integral-deriv-smul-deriv-comp hf hg hf' hg' =
-        interval_integral-integral-eq-sub_of_HasDerivAt
-          (λ x hx. HasDerivAt.scomp x (hg x hx) (hf x hx))
-          (ContinuousOn.interval_integrable (
-            ContinuousOn.smul hf' (Continuous.comp-ContinuousOn hg' (HasDerivAt.continuous_on hf))))
-
-mod _ {a b : ℝ} {f f' g : ℝ → ℝ} (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
-    (hff' : (x : ℝ)
-      → x ∈ Set.Ioo (min a b) (max a b)
-      → HasDerivWithinAt f (f' x) (Set.Ioi x) x) where
-  -- Change of variables, general form for scalar functions. If `f` is continuous on [a, b] and has
-  -- continuous right-derivative `f'` in (a, b), `g` is continuous on
-  -- `f '' Set.Ioo (min a b) (max a b)` and integrable on `f '' ⟦⟦ a ， b ⟧⟧`, and `(g ∘ f) x * f' x`
-  -- is integrable on [a, b], then we can substitute `u ≡ f x` to get
-  -- `∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
-  pub interval_integral-integral-comp-mul-deriv''' :
-      (hg_cont : ContinuousOn g (f '' Set.Ioo (min a b) (max a b)))
-      (hg1 : IntegrableOn g (f '' ⟦⟦ a ， b ⟧⟧) volume)
-      (hg2 : IntegrableOn (λ x. (g ∘ f) x * f' x) ⟦⟦ a ， b ⟧⟧ volume)
-      → ∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g
-  interval_integral-integral-comp-mul-deriv''' hg_cont hg1 hg2 =
-      rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x)) (
-        interval_integral-integral-deriv-smul-comp''' hf hff' hg_cont hg1
-          (rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x)) at hg2))
-
-  -- Change of variables for continuous integrands. If `f` is continuous on [a, b] and has
-  -- continuous right-derivative `f'` in (a, b), and `g` is continuous on `f '' ⟦⟦ a ， b ⟧⟧` then we
-  -- can substitute `u ≡ f x` to get `∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
-  pub interval_integral-integral-comp-mul-deriv'' :
-      (hf' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : ContinuousOn g (f '' ⟦⟦ a ， b ⟧⟧))
-      → ∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g
-  interval_integral-integral-comp-mul-deriv'' hf' hg =
-      rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x))
-        (interval_integral-integral-deriv-smul-comp'' hf hff' hf' hg)
-
--- Change of variables. If `f` has continuous derivative `f'` on [a, b], and `g` is continuous on
+--
+--
+--
+--
+--
+-- # Integration by parts and by substitution
+-- ## Tags
+-- * `interval_integral-integral-comp-mul-deriv''` - integration by substitution
+-- * `interval_integral-integral-mul-deriv-eq-deriv-mul` - integration by parts
 -- `f '' ⟦⟦ a ， b ⟧⟧`, then we can substitute `u ≡ f x` to get
--- `∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g`. Compared to
--- `interval_integral-integral-comp-mul-deriv` we only require that `g` is continuous on
 -- `f '' ⟦⟦ a ， b ⟧⟧`.
-pub interval_integral-integral-comp-mul-deriv' :
-    {a b : ℝ} {f f' g : ℝ → ℝ} (h : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt f (f' x) x)
-    (h' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : ContinuousOn g (f '' ⟦⟦ a ， b ⟧⟧))
-    → ∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g
+-- `interval_integral-integral-comp-mul-deriv` we only require that `g` is continuous on
+-- `∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g`. Compared to
+-- Authors: Yury Kudryashov, Patrick Massot, Sébastien Gouëzel
+-- can be found in `mathlib.MeasureTheory.Function.JacobianOneDim`
+-- Change of variables. If `f` has continuous derivative `f'` on [a, b], and `g` is continuous on
+-- Copyright (c) 2020 Yury Kudryashov. All rights reserved.
+-- integration by parts, change of variables in integrals
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Versions of the change of variables formula for monotone and antitone functions, but with much
+-- We derive additional integration techniques from FTC-2:
+-- weaker assumptions on the integrands and not restricted to intervals,
+from mathlib.Analysis.Calculus.Deriv.Basic use HasDerivAt, HasDerivWithinAt
+from mathlib.Analysis.Normed.Ring.Lemmas use NonUnitalSeminormedRing-to_continuous_mul
+from mathlib.Analysis.RcLike.Lemmas use FiniteDimensional-rclike_to_real
+from mathlib.Instances.Parts.Measure use
+from mathlib.MeasureTheory.Function.JacobianOneDim use
+from mathlib.MeasureTheory.Integral.Bochner.Basic use integral_def, ∫∂
+from mathlib.MeasureTheory.Integral.Bochner.Set use integral-Icc-eq-integral-Ioc
+from mathlib.MeasureTheory.Integral.DominatedConvergence use
+from mathlib.MeasureTheory.Integral.IntegrableOn use IntegrableOn
+from mathlib.MeasureTheory.Integral.IntervalIntegral.Basic use
+from mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus use
+from mathlib.Order.Interval.Set.OrdConnected use Set-ord_connected_u_icc
+from mathlib.Order.Interval.Set.UnorderedInterval use ⟦⟦◌，◌⟧⟧
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Analysis use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use
+from mathlib.Prelude.Measure use Measure, second_countable_topology_either_of_left, volume
+from mathlib.Prelude.Topology use
+from mathlib.Topology.Order.DenselyOrdered use interior-Icc
+from mathlib.Topology.Order.IntermediateValue use intermediate_value-u_icc
 interval_integral-integral-comp-mul-deriv' {f} {f'} {g} h h' hg =
-    rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x))
-      (interval_integral-integral-deriv-smul-comp' h h' hg)
-
+mod _ {a b : ℝ} {f f' g : ℝ → ℝ} (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
 mod _ {a b : ℝ} {f f' g : ℝ → ℝ} where
-  -- Change of variables, most common version. If `f` has continuous derivative `f'` on [a, b], and
-  -- `g` is continuous, then we can substitute `u ≡ f x` to get ∫_{a}^{b} (g ∘ f) x * f' x dx = ∫_{f
-  -- a}^{f b} g u du.
-  pub interval_integral-integral-comp-mul-deriv :
-      (h : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt f (f' x) x) (h' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧)
-      (hg : Continuous g)
-      → ∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g
-  interval_integral-integral-comp-mul-deriv h h' hg =
-      search (interval_integral-integral-comp-mul-deriv', Continuous.continuous_on)
-
-  mod _ (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
-      (hff' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivAt f (f' x) x) where
-    -- Change of variables for monotone functions. If `f` is continuous on [a, b] and has a
-    -- nonnegative derivative `f'` in (a, b), then we can substitute `u ≡ f x` to get
-    -- `∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
-    pub interval_integral-integral-comp-mul-deriv_of_deriv_nonneg :
-        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → 𝟘 ≤ f' x)
-        → ∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g
-    interval_integral-integral-comp-mul-deriv_of_deriv_nonneg hf' =
-        rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x))
-          (interval_integral-integral-deriv-smul-comp_of_deriv_nonneg hf hff' hf')
-
-    -- Change of variables for monotone functions. If `f` is continuous on [a, b] and has a
-    -- nonnegative derivative `f'` in (a, b), then we can substitute `u ≡ f x` to get
-    -- `∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g`.
-    pub interval_integral-integral-comp-mul-deriv_of_deriv_nonpos :
-        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → f' x ≤ 𝟘)
-        → ∫⟨ a ⋯ b ⟩ (λ x. (g ∘ f) x * f' x) ≡ ∫⟨ f a ⋯ f b ⟩ g
-    interval_integral-integral-comp-mul-deriv_of_deriv_nonpos hf' =
-        rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x))
-          (interval_integral-integral-deriv-smul-comp_of_deriv_nonpos hf hff' hf')
-
-    pub interval_integral-integrable_comp-mul-deriv_iff_of_deriv_nonneg :
-        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → 𝟘 ≤ f' x)
-        → IntervalIntegrable (λ x. (g ∘ f) x * f' x) volume a b
-          ↔ IntervalIntegrable g volume (f a) (f b)
-    interval_integral-integrable_comp-mul-deriv_iff_of_deriv_nonneg hf' =
-        rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x))
-          (interval_integral-integrable_deriv-smul-comp_iff_of_deriv_nonneg hf hff' hf')
-
-    pub interval_integral-integrable_comp-mul-deriv_iff_of_deriv_nonpos :
-        (hf' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → f' x ≤ 𝟘)
-        → IntervalIntegrable (λ x. (g ∘ f) x * f' x) volume a b
-          ↔ IntervalIntegrable g volume (f a) (f b)
-    interval_integral-integrable_comp-mul-deriv_iff_of_deriv_nonpos hf' =
-        rw (fun_ext λ x. mul_comm ((g ∘ f) x) (f' x))
-          (interval_integral-integrable_deriv-smul-comp_iff_of_deriv_nonpos hf hff' hf')
-
-  pub interval_integral-integral-deriv-comp-mul-deriv' :
-      {g' : ℝ → ℝ} (hf : ContinuousOn f ⟦⟦ a ， b ⟧⟧)
-      (hff' : (x : ℝ) → x ∈ Set.Ioo (min a b) (max a b) → HasDerivWithinAt f (f' x) (Set.Ioi x) x)
-      (hf' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg : ContinuousOn g ⟦⟦ f a ， f b ⟧⟧)
-      (hgg' : (x : ℝ)
-        → x ∈ Set.Ioo (min (f a) (f b)) (max (f a) (f b))
-        → HasDerivWithinAt g (g' x) (Set.Ioi x) x)
-      (hg' : ContinuousOn g' (f '' ⟦⟦ a ， b ⟧⟧))
-      → ∫⟨ a ⋯ b ⟩ (λ x. (g' ∘ f) x * f' x) ≡ (g ∘ f) b - (g ∘ f) a
-  interval_integral-integral-deriv-comp-mul-deriv' {g'} hf hff' hf' hg hgg' hg' =
-      rw (fun_ext λ x. mul_comm ((g' ∘ f) x) (f' x))
-        (interval_integral-integral-deriv-smul-deriv-comp' hf hff' hf' hg hgg' hg')
-
-  pub interval_integral-integral-deriv-comp-mul-deriv :
-      {g' : ℝ → ℝ} (hf : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt f (f' x) x)
-      (hg : (x : ℝ) → x ∈ ⟦⟦ a ， b ⟧⟧ → HasDerivAt g (g' (f x)) (f x))
-      (hf' : ContinuousOn f' ⟦⟦ a ， b ⟧⟧) (hg' : Continuous g')
-      → ∫⟨ a ⋯ b ⟩ (λ x. (g' ∘ f) x * f' x) ≡ (g ∘ f) b - (g ∘ f) a
-  interval_integral-integral-deriv-comp-mul-deriv {g'} hf hg hf' hg' =
-      rw (fun_ext λ x. mul_comm ((g' ∘ f) x) (f' x))
-        (interval_integral-integral-deriv-smul-deriv-comp hf hg hf' hg')
+mod _ {ℓ κ} {𝕜 : Type ℓ} ⦃c𝕜 : Coded 𝕜⦄ ⦃f𝕜 : NontriviallyNormedField 𝕜⦄ ⦃alg𝕜 : NormedAlgebra ℝ 𝕜⦄
+mod _ {ℓ} {A : Type ℓ} ⦃cA : Coded A⦄ ⦃rA : NormedRing A⦄ ⦃algA : NormedAlgebra ℝ A⦄
+mod _ {ℓ} {E : Type ℓ} ⦃cE : Coded E⦄ ⦃gE : NormedAddCommGroup E⦄ ⦃nE : NormedSpace ℝ E⦄ where
+mod AntitoneOn where
+mod ContinuousOn where
+mod HasDerivAt where
+mod HasDerivWithinAt where
+mod MapsTo where
+mod MonotoneOn where
+mod Set where
+pub interval_integral-integral-comp-mul-deriv' :
+use mathlib.Algebra.Group.Basic.SubtractionMonoid
+use mathlib.Analysis.Calculus.FDeriv.Basic.DifferentiableAt
+use mathlib.Analysis.Calculus.FDeriv.Defs.DifferentiableOn
+use mathlib.Analysis.Convex.Basic.Convex
+use mathlib.Basic.Logic.Basic.Fact
+use mathlib.MeasureTheory.Constructions.BorelSpace.Order.MeasurableSet
+use mathlib.MeasureTheory.Function.JacobianOneDim.IntegrableOn
+use mathlib.MeasureTheory.Integral.IntervalIntegral.Basic.IntervalIntegrable
+use mathlib.Topology.ContinuousOn.Continuous
+use mathlib.Topology.ContinuousOn.ContinuousAt
+use std.Logic.Iff

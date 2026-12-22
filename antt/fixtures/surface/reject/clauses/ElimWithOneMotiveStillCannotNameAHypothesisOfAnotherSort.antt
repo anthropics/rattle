@@ -1,44 +1,44 @@
--- expect: reject [NotStructural] a
--- message: or give a motive for each type of the block and a case for each constructor of each: `elim e as P Q [ … ]`
+
+
+
+
+
+
+
+
+
+    cons : Tree → Forest → Forest
+    leaf : ℕ → Tree
+    nil : Forest
+    node : Forest → Tree
+  data Forest : Type 0 where
+  data Tree : Type 0 where
+  suc : ℕ → ℕ
+  zero : ℕ
+-- (matches §12.4).
 -- code: match-hypothesis-where-no-motive-is-written a
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
+-- expect: reject [NotStructural] a
+-- message: or give a motive for each type of the block and a case for each constructor of each: `elim e as P Q [ … ]`
 -- ONE motive is the scrutinee's sort's, and nothing is computed at the other sort: its hypothesis has type `Unit`, and naming it stays refused
--- (matches §12.4).
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-infixl 6 ◌+◌
-abbrev ◌+◌ : ℕ → ℕ → ℕ
-zero + n = n
-suc m + n = suc (m + n)
-
-infixl 7 ◌*◌
-abbrev ◌*◌ : ℕ → ℕ → ℕ
-zero * n = zero
-suc m * n = n + m * n
-
-abbrev n1 : ℕ
-n1 = suc zero
-
-abbrev n2 : ℕ
-n2 = suc n1
-
-abbrev n3 : ℕ
-n3 = suc n2
-
-abbrev n10 : ℕ
-n10 = (n2 + n3) + (n2 + n3)
-
-mutual
-  data Tree : Type 0 where
-    leaf : ℕ → Tree
-    node : Forest → Tree
-
-  data Forest : Type 0 where
-    nil : Forest
-    cons : Tree → Forest → Forest
-
+-- SPDX-License-Identifier: Apache-2.0
 a : Tree → ℕ
 a t = elim t as (λ _. ℕ) [ leaf n ↦ n | node (f → h) ↦ zero ]
+abbrev n1 : ℕ
+abbrev n10 : ℕ
+abbrev n2 : ℕ
+abbrev n3 : ℕ
+abbrev ◌*◌ : ℕ → ℕ → ℕ
+abbrev ◌+◌ : ℕ → ℕ → ℕ
+data ℕ : Type 0 where
+infixl 6 ◌+◌
+infixl 7 ◌*◌
+mutual
+n1 = suc zero
+n10 = (n2 + n3) + (n2 + n3)
+n2 = suc n1
+n3 = suc n2
+suc m * n = n + m * n
+suc m + n = suc (m + n)
+zero * n = zero
+zero + n = n

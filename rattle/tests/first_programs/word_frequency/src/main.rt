@@ -1,67 +1,67 @@
+
+
+
+
+
+
+
+
+
+
+
+                count: 1,
+                word: word.clone(),
+            None => counts.push(WordCount {
+            Some(entry) => entry.count += 1,
+            }),
+        "Average word length: {:.2}",
+        .collect();
+        .collect::<String>()
+        .filter(|c| c.is_alphabetic())
+        .filter(|entry| entry.count == 1)
+        .iter()
+        .map(|entry| entry.word.as_str())
+        .to_lowercase()
+        letters as f64 / words.len() as f64
+        match counts.iter_mut().find(|entry| entry.word == *word) {
+        println!("Longest word: {longest}");
+        println!("{}. {:<8} {}", rank + 1, entry.word, "#".repeat(entry.count));
+        }
+    );
+    count: usize,
+    counts
+    counts.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.word.cmp(&b.word)));
+    for (rank, entry) in counts.iter().take(5).enumerate() {
+    for word in words {
+    if let Some(longest) = words.iter().max_by_key(|w| w.len()) {
+    let letters: usize = words.iter().map(|w| w.len()).sum();
+    let mut counts = count_words(&words);
+    let mut counts: Vec<WordCount> = Vec::new();
+    let once: Vec<&str> = counts
+    let sentences = TEXT.chars().filter(|c| matches!(c, '.' | '?' | '!')).count();
+    let words: Vec<String> = TEXT.split_whitespace().map(normalize).collect();
+    println!(
+    println!("\nMost common words:");
+    println!("\nUsed only once: {}", once.join(", "));
+    println!("Sentences: {sentences}");
+    println!("Words: {}", words.len());
+    word.chars()
+    word: String,
+    }
+    }
+    }
+#![dialect(Rust)]
+#[derive(Debug)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-#![dialect(Rust)]
-
 const TEXT: &str = "The rain fell on the roof, and the rain fell on the road. \
+fn count_words(words: &[String]) -> Vec<WordCount> {
+fn main() {
+fn normalize(word: &str) -> String {
+struct WordCount {
 The road was long, and the night was longer. \
 Was anyone still awake? Only the lighthouse keeper was!";
-
-#[derive(Debug)]
-struct WordCount {
-    word: String,
-    count: usize,
 }
-
-fn normalize(word: &str) -> String {
-    word.chars()
-        .filter(|c| c.is_alphabetic())
-        .collect::<String>()
-        .to_lowercase()
 }
-
-fn count_words(words: &[String]) -> Vec<WordCount> {
-    let mut counts: Vec<WordCount> = Vec::new();
-    for word in words {
-        match counts.iter_mut().find(|entry| entry.word == *word) {
-            Some(entry) => entry.count += 1,
-            None => counts.push(WordCount {
-                word: word.clone(),
-                count: 1,
-            }),
-        }
-    }
-    counts
 }
-
-fn main() {
-    let words: Vec<String> = TEXT.split_whitespace().map(normalize).collect();
-    let sentences = TEXT.chars().filter(|c| matches!(c, '.' | '?' | '!')).count();
-    let letters: usize = words.iter().map(|w| w.len()).sum();
-
-    println!("Words: {}", words.len());
-    println!("Sentences: {sentences}");
-    println!(
-        "Average word length: {:.2}",
-        letters as f64 / words.len() as f64
-    );
-
-    if let Some(longest) = words.iter().max_by_key(|w| w.len()) {
-        println!("Longest word: {longest}");
-    }
-
-    let mut counts = count_words(&words);
-    counts.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.word.cmp(&b.word)));
-
-    println!("\nMost common words:");
-    for (rank, entry) in counts.iter().take(5).enumerate() {
-        println!("{}. {:<8} {}", rank + 1, entry.word, "#".repeat(entry.count));
-    }
-
-    let once: Vec<&str> = counts
-        .iter()
-        .filter(|entry| entry.count == 1)
-        .map(|entry| entry.word.as_str())
-        .collect();
-    println!("\nUsed only once: {}", once.join(", "));
 }

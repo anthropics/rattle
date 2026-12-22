@@ -1,12 +1,159 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                Err(errno) => Error::from_errno(errno).unless_interrupted()?,
+                Ok(0) => return Err(Error::from(ErrorKind::InvalidData)),
+                Ok(_) => return Signal::from_number(details[0] as u32).ok_or(Error::from(ErrorKind::InvalidData)),
+            1 => Some(Signal::Hangup),
+            10 => Some(Signal::User1),
+            12 => Some(Signal::User2),
+            15 => Some(Signal::Terminate),
+            2 => Some(Signal::Interrupt),
+            28 => Some(Signal::WindowChange),
+            3 => Some(Signal::Quit),
+            _ => None,
+            match io::read(self.0.descriptor, &mut details) {
+            return Err(error);
+            return Err(Error::with_message(message!(Unsupported, "a thread was started before subscribing")));
+            Signal::Hangup => 1,
+            Signal::Interrupt => 2,
+            Signal::Quit => 3,
+            Signal::Terminate => 15,
+            Signal::User1 => 10,
+            Signal::User2 => 12,
+            Signal::WindowChange => 28,
+            unsafe { linux::close(descriptor) };
+            }
+        // A `signalfd_siginfo`, which starts with the number.
+        always io { specs.io.Own (specs.linux.Appends (specs.signals.closing self) io.old) io.log }
+        always io { specs.io.Own (specs.signals.IsSubscribing signals.now io.old) io.log }
+        always io { specs.io.Own (specs.signals.IsWaiting self.now io.old) io.log }
+        ensures io { (it : specs.signals.IsWaiting self.now io.old io.new) × specs.signals.Gives it.last.call result }
+        ensures io { specs.signals.Answers (specs.signals.closing self) io.old io.new result }
+        ensures io { specs.signals.Subscribes signals.now io.old io.new result }
+        ensures range { 1 ≤ result × result ≤ 32 }
+        ensures value { result ≡ specs.signals.number self }
+        ensures { (it : _) → (result ≡ Some it) ↔ (specs.signals.number it ≡ number) }
+        if let Err(error) = io::described(io::decode(linux::rt_sigprocmask_block(SIG_BLOCK, &set, 0, 8))) {
+        if thread::has_spawned() {
+        io::described(io::decode(unsafe { linux::close(kept.0.descriptor) }))
+        let descriptor = io::described(io::decode(linux::signalfd4(NEW_DESCRIPTOR, &set, 8, SFD_CLOEXEC)))? as u32;
+        let kept = ManuallyDrop::new(self);
+        let mut details: [u8; 128] = [0; 128];
+        let set = set_of(signals);
+        loop {
+        match number {
+        match self {
+        Ok(Signals(OwnedFd { descriptor }))
+        self.0.as_fd()
+        self.0.as_raw_fd()
+        set |= 1 << (signal.number() - 1);
+        }
+        }
+        }
+        }
+        }
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[never_panics]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[partial]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    #[unconfined]
+    ///
+    /// `nohup`, now arrives too.
+    /// `SIGHUP`
+    /// `SIGINT`
+    /// `SIGQUIT`
+    /// `SIGTERM`
+    /// `SIGUSR1`
+    /// `SIGUSR2`
+    /// `SIGWINCH`
+    /// It fails once the program has tried to start a thread.
+    /// The signals stay blocked for good, even after the result is dropped. One that was ignored, as under
+    /// Unlike a drop, this reports a failure. The descriptor is closed either way.
+    /// Waits for one of the signals, and takes it. One that is sent again while it is pending may come only once.
+    [(set % 256) as u8, (set / 0x100 % 256) as u8, (set / 0x1_0000 % 256) as u8, (set / 0x100_0000) as u8, 0, 0, 0, 0]
+    ensures allowed { specs.linux.may_start "rt_sigprocmask_block" [ result ] ≡ true }
+    ensures value { result ≡ specs.signals.as_bytes (specs.signals.bits signals.now) }
+    fn as_fd(&self) -> BorrowedFd<'_> {
+    fn as_raw_fd(&self) -> RawFd {
+    fn drop(&mut self);
+    for signal in signals {
+    ghost Signals = { λ file. file.descriptor };
+    ghost Value = { ℕ };
+    Hangup,
+    Interrupt,
+    let mut set: u32 = 0;
+    pub fn close(self) -> io::Result<usize>
+    pub fn from_number(number: u32) -> Option<Signal>
+    pub fn new(signals: &[Signal]) -> io::Result<Signals>
+    pub fn number(self) -> u32
+    pub fn wait(&self) -> io::Result<Signal>
+    Quit,
+    Terminate,
+    User1,
+    User2,
+    WindowChange,
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[never_panics]
+#[partial]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! Receiving signals. No handler runs: a signal stays pending until the program reads it.
 //!
 //! A program subscribes before it starts any thread, since each thread has to block the signals and a new one
 //! copies its parent. Until then a signal has its usual effect, and most kill the process. So it may in a
 //! process that has foreign threads, which this library can't see.
-
+//! Receiving signals. No handler runs: a signal stays pending until the program reads it.
+///
+/// `ManuallyDrop`.
+/// A contract sees the descriptor's number. A function with clauses about IO has to close it, or keep it in a
+/// A subscription to some signals. Its descriptor is ready to read while one of them is pending.
+/// Linux's form of a set, in which signal `n` is bit `n - 1`.
+/// One that is sent to a single thread can be read only there, and an epoll that threads share may miss it.
+const NEW_DESCRIPTOR: u32 = 0xffff_ffff;
+const SFD_CLOEXEC: u32 = 0x8_0000;
+const SIG_BLOCK: u32 = 0;
+fn set_of(signals: &[Signal]) -> [u8; 8]
+impl AsFd for Signals {
+impl AsRawFd for Signals {
+impl Drop for Signals {
+impl Model for Signals {
+impl Signal {
+impl Signals {
+pub enum Signal {
+pub struct Signals(OwnedFd);
 use core::marker::Model;
 use core::mem::ManuallyDrop;
 use crate::fmt::Debug;
@@ -14,159 +161,12 @@ use crate::io::{self, Error, ErrorKind, message};
 use crate::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use crate::os::linux;
 use crate::thread;
-
-const SIG_BLOCK: u32 = 0;
-const NEW_DESCRIPTOR: u32 = 0xffff_ffff;
-const SFD_CLOEXEC: u32 = 0x8_0000;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Signal {
-    /// `SIGHUP`
-    Hangup,
-    /// `SIGINT`
-    Interrupt,
-    /// `SIGQUIT`
-    Quit,
-    /// `SIGUSR1`
-    User1,
-    /// `SIGUSR2`
-    User2,
-    /// `SIGTERM`
-    Terminate,
-    /// `SIGWINCH`
-    WindowChange,
-}
-
-impl Signal {
-    pub fn number(self) -> u32
-        ensures value { result ≡ specs.signals.number self }
-        ensures range { 1 ≤ result × result ≤ 32 }
-    {
-        match self {
-            Signal::Hangup => 1,
-            Signal::Interrupt => 2,
-            Signal::Quit => 3,
-            Signal::User1 => 10,
-            Signal::User2 => 12,
-            Signal::Terminate => 15,
-            Signal::WindowChange => 28,
-        }
-    }
-
-    pub fn from_number(number: u32) -> Option<Signal>
-        ensures { (it : _) → (result ≡ Some it) ↔ (specs.signals.number it ≡ number) }
-    {
-        match number {
-            1 => Some(Signal::Hangup),
-            2 => Some(Signal::Interrupt),
-            3 => Some(Signal::Quit),
-            10 => Some(Signal::User1),
-            12 => Some(Signal::User2),
-            15 => Some(Signal::Terminate),
-            28 => Some(Signal::WindowChange),
-            _ => None,
-        }
-    }
-}
-
-/// A subscription to some signals. Its descriptor is ready to read while one of them is pending.
-/// One that is sent to a single thread can be read only there, and an epoll that threads share may miss it.
-///
-/// A contract sees the descriptor's number. A function with clauses about IO has to close it, or keep it in a
-/// `ManuallyDrop`.
-pub struct Signals(OwnedFd);
-
-impl Model for Signals {
-    ghost Value = { ℕ };
-    ghost Signals = { λ file. file.descriptor };
-}
-
-impl Signals {
-    /// The signals stay blocked for good, even after the result is dropped. One that was ignored, as under
-    /// `nohup`, now arrives too.
-    ///
-    /// It fails once the program has tried to start a thread.
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn new(signals: &[Signal]) -> io::Result<Signals>
-        always io { specs.io.Own (specs.signals.IsSubscribing signals.now io.old) io.log }
-        ensures io { specs.signals.Subscribes signals.now io.old io.new result }
-    {
-        if thread::has_spawned() {
-            return Err(Error::with_message(message!(Unsupported, "a thread was started before subscribing")));
-        }
-
-        let set = set_of(signals);
-        let descriptor = io::described(io::decode(linux::signalfd4(NEW_DESCRIPTOR, &set, 8, SFD_CLOEXEC)))? as u32;
-        if let Err(error) = io::described(io::decode(linux::rt_sigprocmask_block(SIG_BLOCK, &set, 0, 8))) {
-            unsafe { linux::close(descriptor) };
-            return Err(error);
-        }
-        Ok(Signals(OwnedFd { descriptor }))
-    }
-
-    /// Waits for one of the signals, and takes it. One that is sent again while it is pending may come only once.
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn wait(&self) -> io::Result<Signal>
-        always io { specs.io.Own (specs.signals.IsWaiting self.now io.old) io.log }
-        ensures io { (it : specs.signals.IsWaiting self.now io.old io.new) × specs.signals.Gives it.last.call result }
-    {
-        // A `signalfd_siginfo`, which starts with the number.
-        let mut details: [u8; 128] = [0; 128];
-        loop {
-            match io::read(self.0.descriptor, &mut details) {
-                Ok(0) => return Err(Error::from(ErrorKind::InvalidData)),
-                Ok(_) => return Signal::from_number(details[0] as u32).ok_or(Error::from(ErrorKind::InvalidData)),
-                Err(errno) => Error::from_errno(errno).unless_interrupted()?,
-            }
-        }
-    }
-
-    /// Unlike a drop, this reports a failure. The descriptor is closed either way.
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    pub fn close(self) -> io::Result<usize>
-        always io { specs.io.Own (specs.linux.Appends (specs.signals.closing self) io.old) io.log }
-        ensures io { specs.signals.Answers (specs.signals.closing self) io.old io.new result }
-    {
-        let kept = ManuallyDrop::new(self);
-        io::described(io::decode(unsafe { linux::close(kept.0.descriptor) }))
-    }
-}
-
-impl Drop for Signals {
-    #[partial]
-    #[never_panics]
-    #[unconfined]
-    fn drop(&mut self);
-}
-
-impl AsFd for Signals {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.0.as_fd()
-    }
-}
-
-impl AsRawFd for Signals {
-    fn as_raw_fd(&self) -> RawFd {
-        self.0.as_raw_fd()
-    }
-}
-
-/// Linux's form of a set, in which signal `n` is bit `n - 1`.
-#[partial]
-#[never_panics]
-fn set_of(signals: &[Signal]) -> [u8; 8]
-    ensures value { result ≡ specs.signals.as_bytes (specs.signals.bits signals.now) }
-    ensures allowed { specs.linux.may_start "rt_sigprocmask_block" [ result ] ≡ true }
 {
-    let mut set: u32 = 0;
-    for signal in signals {
-        set |= 1 << (signal.number() - 1);
-    }
-    [(set % 256) as u8, (set / 0x100 % 256) as u8, (set / 0x1_0000 % 256) as u8, (set / 0x100_0000) as u8, 0, 0, 0, 0]
+}
+}
+}
+}
+}
+}
+}
 }

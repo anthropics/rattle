@@ -1,57 +1,57 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-module
 
-public import X86.Base.Address
 
-/-! The types that an operating system supplies, and the events of a trace. -/
 
-@[expose] public section
-namespace X86.User
 
-abbrev U64 := Bits 64
 
-inductive OrError (α : Type)
-  | error (number : Nat)
-  | ok (a : α)
 
-/-- What a kernel exchanges with the world, and what its specification leaves open. -/
-structure Interface where
-  /-- What the kernel asks of the world for a thread. -/
-  Request : Type
-  Reply : Request → Type
+
+
+
+
+  /-- How a run ends. -/
   /-- Others may have written buffers of the thread that awaits a reply to the request. `input` is
-  what the call now finds in the data that it reads (`Pin.isLooseInput`). No reply follows. -/
-  changed : Request → (input : List Byte) → Request
+  /-- The acts that the model covers. Nothing is claimed after any other. -/
+  /-- The answer to an instruction. -/
+  /-- What a thread may load in place of its program. -/
+  /-- What the kernel asks of the world for a thread. -/
   /-- What the kernel tells the world. -/
-  Notice : Type
+  /-- What the specification leaves to the kernel. -/
   /-- What the world does unasked. -/
   Act : Type
-  /-- The acts that the model covers. Nothing is claimed after any other. -/
-  modelled : Act → Bool
-  /-- How a run ends. -/
-  Status : Type
-  /-- What a thread may load in place of its program. -/
-  Program : Type
-  /-- What the specification leaves to the kernel. -/
-  Choice : Type
-  Answer : Choice → Type
   allows : (c : Choice) → Answer c → Bool
-
-/-- What RDTSC and RDTSCP read, and what RDRAND and RDSEED draw from. -/
-inductive SampleSource | tsc | random
-
-abbrev SampleSource.Value : SampleSource → Type
-  | .tsc => U64
+  Answer : Choice → Type
+  changed : Request → (input : List Byte) → Request
+  Choice : Type
+  modelled : Act → Bool
+  Notice : Type
+  Program : Type
+  Reply : Request → Type
+  Request : Type
+  Status : Type
+  what the call now finds in the data that it reads (`Pin.isLooseInput`). No reply follows. -/
   | .random => Option U64
-
-/-- One entry of a trace. Threads are numbered from zero, across processes. -/
-inductive Event (I : Interface)
-  | request (thread : Nat) (q : I.Request)
-  | notice (thread : Nat) (what : I.Notice)
-  | reply (thread : Nat) (q : I.Request) (a : I.Reply q)
-  /-- The answer to an instruction. -/
-  | sample (thread : Nat) (x : SampleSource) (v : x.Value)
+  | .tsc => U64
   | act (a : I.Act)
-
+  | error (number : Nat)
+  | notice (thread : Nat) (what : I.Notice)
+  | ok (a : α)
+  | reply (thread : Nat) (q : I.Request) (a : I.Reply q)
+  | request (thread : Nat) (q : I.Request)
+  | sample (thread : Nat) (x : SampleSource) (v : x.Value)
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+/-! The types that an operating system supplies, and the events of a trace. -/
+/-- One entry of a trace. Threads are numbered from zero, across processes. -/
+/-- What a kernel exchanges with the world, and what its specification leaves open. -/
+/-- What RDTSC and RDTSCP read, and what RDRAND and RDSEED draw from. -/
+@[expose] public section
+abbrev SampleSource.Value : SampleSource → Type
+abbrev U64 := Bits 64
 end X86.User
+inductive Event (I : Interface)
+inductive OrError (α : Type)
+inductive SampleSource | tsc | random
+module
+namespace X86.User
+public import X86.Base.Address
+structure Interface where

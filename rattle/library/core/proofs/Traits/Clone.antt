@@ -1,24 +1,44 @@
+
+
+                (⊑_trans lasts (meet_left κ B.witnesses.during)))
+              (first _ ⨾ first _ ⨾ ref_out ⦃B = G.runtime.builtins⦄ κ g.T.name m self)
+              (G.laws.copy g.T.name (fact_of met.0.satisfied)).read κ τ m (pointer_of self)
+          _ ← obtain "self" (pick_share _ _)
+          _ ← obtain "self" itself
+          have [ "pre" ] [ "self" ]
+          have [ "self" ] [ "self", "back" ] itself
+          have [ "self" ] [ "self", "value" ] itself
+          leaving [ "value" ] refl (choosing _ m (alone ⨾ mono itself (Written.observed_always λ _. refl)))
+          let m = left_of a.0.models
+          let self = first_value a.0.values
+          let κ = a.0.ghost.0 0
+          loading _ _ "self" refl itself
+          past_copies refl
+          past_copies refl
+          returning refl
+          update [ "back", "self" ] [ "alive" ] (done_reading _ τ)
+          update [ "self", "alive" ] [ "self" ] (
+        (goal_contract contracts.clone-impl-Clone-for-T-clone-contract none B g) nothing_known refl
+        refl
+        λ a τ _ lasts _. do
+      implementing src.clone-impl-Clone-for-T-clone [ concrete_of g.T.name ]
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+  clone-impl-Clone-for-T-clone-by_hand G B g _ met _ =
+  pub clone-impl-Clone-for-T-clone-by_hand : goals.clone-impl-Clone-for-T-clone
+-- `Clone`, for a `Copy` type.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- `Clone`, for a `Copy` type.
-from RattleGenerated.Prelude use ThisTarget
-mod Clone {𝓁} ⦃this_target : ThisTarget⦄ where
-use Rattle.core.contracts {𝓁} as contracts
-use Rattle.core.crate.goals {𝓁} as goals
-use Rattle.core.crate.src
-use Rattle.core.specs.Lemmas.Written
 from Rattle.core.specs.Lemmas.Written use fact_of
 from RattleAssertions.Assertion {𝓁} use Resources
 from RattleContracts.Copy {𝓁} use done_reading
 from RattleContracts.Steps use implementing
 from RattleContracts.Steps {𝓁, 𝓁} use leaving
+from RattleGenerated.Prelude use ThisTarget
 from RattleOwnership.Lifetime use ◌⊑◌
 from RattleOwnership.Model use left_of
 from RattleOwnership.Name {𝓁} use concrete_of
 from RattleOwnership.Proofs.Lifetime use ⊑_trans
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Values use first_value, pointer_of
 from RattleSep.Places.Padding {𝓁} use pick_share
 from RattleSep.Statements.Accesses {𝓁} use loading
@@ -36,29 +56,9 @@ from RattleTypes.Lifetime use meet_left
 from std.List use [], ◌∷◌
 from std.Option use none
 from std.Path use refl
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  pub clone-impl-Clone-for-T-clone-by_hand : goals.clone-impl-Clone-for-T-clone
-  clone-impl-Clone-for-T-clone-by_hand G B g _ met _ =
-      implementing src.clone-impl-Clone-for-T-clone [ concrete_of g.T.name ]
-        (goal_contract contracts.clone-impl-Clone-for-T-clone-contract none B g) nothing_known refl
-        refl
-        λ a τ _ lasts _. do
-          let κ = a.0.ghost.0 0
-          let m = left_of a.0.models
-          let self = first_value a.0.values
-          have [ "pre" ] [ "self" ]
-              (first _ ⨾ first _ ⨾ ref_out ⦃B = G.runtime.builtins⦄ κ g.T.name m self)
-          update [ "self", "alive" ] [ "self" ] (
-              (G.laws.copy g.T.name (fact_of met.0.satisfied)).read κ τ m (pointer_of self)
-                (⊑_trans lasts (meet_left κ B.witnesses.during)))
-          _ ← obtain "self" itself
-          have [ "self" ] [ "self", "value" ] itself
-          _ ← obtain "self" (pick_share _ _)
-          have [ "self" ] [ "self", "back" ] itself
-          past_copies refl
-          loading _ _ "self" refl itself
-          update [ "back", "self" ] [ "alive" ] (done_reading _ τ)
-          past_copies refl
-          returning refl
-          leaving [ "value" ] refl (choosing _ m (alone ⨾ mono itself (Written.observed_always λ _. refl)))
+mod Clone {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.core.contracts {𝓁} as contracts
+use Rattle.core.crate.goals {𝓁} as goals
+use Rattle.core.crate.src
+use Rattle.core.specs.Lemmas.Written

@@ -1,247 +1,247 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  -- Fields that get another value than the usual one.
+  -- The event that exits, with its error code in the upper half.
+  code = code;
+  details = [];
+  event = none;
+  linear = none;
+  nextRip = none;
+  pub code : Nat
+  pub details : VmcsFields
+  pub event : Option (Bits 64)
+  pub linear : Option (Bits 64)
+  pub nextRip : Option (Bits 64)
+  pub qualification : Option (Bits 64)
+  qualification = none;
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 -- Mirrors the Lean file of the same name.
+-- SPDX-License-Identifier: Apache-2.0
 -- What a VMX exit reports, and the numbers of exit reasons. SDM 3C 27, 3D Appendix C.
+-- What an exit reports. `none` is a value the manual leaves open.
+apicAccess = 44
+apicWrite = 56
+busLock = 74
+controlReg = 28
+cpuid = 10
+debugReg = 29
+encls = 60
+eptMisconfigured = 49
+eptViolation = 48
+exception = 0
+getsec = 11
+hlt = 12
+init = 3
+instructionTimeout = 75
+interrupt = 1
+interruptWindow = 7
+invalidGuest = 33
+invd = 13
+invept = 50
+invlpg = 14
+invpcid = 58
+invvpid = 53
+io = 30
+loadiwkey = 69
+logFull = 62
+monitor = 39
+monitorTrap = 37
+msrLoading = 34
+mwait = 36
+nmiWindow = 8
+pause = 40
+pconfig = 65
+plain code = record {
+preemption = 52
+pub record VmxExit : Type 0 where
+qualified code info = record (plain code) { qualification = some info }
+rdmsr = 31
+rdmsrImm = 84
+rdmsrlist = 78
+rdpmc = 15
+rdrand = 57
+rdseed = 61
+rdtsc = 16
+rdtscp = 51
+seamcall = 76
+sipi = 4
+systemSegment = 47
+tableRegister = 46
+taskSwitch = 9
+tdcall = 77
+tpause = 68
+tprThreshold = 43
+tripleFault = 2
+umwait = 67
+unfoldable pub apicAccess : Nat
+unfoldable pub apicWrite : Nat
+unfoldable pub busLock : Nat
+unfoldable pub controlReg : Nat
+unfoldable pub cpuid : Nat
+unfoldable pub debugReg : Nat
+unfoldable pub encls : Nat
+unfoldable pub eptMisconfigured : Nat
+unfoldable pub eptViolation : Nat
+unfoldable pub exception : Nat
+unfoldable pub getsec : Nat
+unfoldable pub hlt : Nat
+unfoldable pub init : Nat
+unfoldable pub instructionTimeout : Nat
+unfoldable pub interrupt : Nat
+unfoldable pub interruptWindow : Nat
+unfoldable pub invalidGuest : Nat
+unfoldable pub invd : Nat
+unfoldable pub invept : Nat
+unfoldable pub invlpg : Nat
+unfoldable pub invpcid : Nat
+unfoldable pub invvpid : Nat
+unfoldable pub io : Nat
+unfoldable pub loadiwkey : Nat
+unfoldable pub logFull : Nat
+unfoldable pub monitor : Nat
+unfoldable pub monitorTrap : Nat
+unfoldable pub msrLoading : Nat
+unfoldable pub mwait : Nat
+unfoldable pub nmiWindow : Nat
+unfoldable pub pause : Nat
+unfoldable pub pconfig : Nat
+unfoldable pub plain : (code : Nat) → VmxExit
+unfoldable pub preemption : Nat
+unfoldable pub qualified : (code : Nat) (info : Bits 64) → VmxExit
+unfoldable pub rdmsr : Nat
+unfoldable pub rdmsrImm : Nat
+unfoldable pub rdmsrlist : Nat
+unfoldable pub rdpmc : Nat
+unfoldable pub rdrand : Nat
+unfoldable pub rdseed : Nat
+unfoldable pub rdtsc : Nat
+unfoldable pub rdtscp : Nat
+unfoldable pub seamcall : Nat
+unfoldable pub sipi : Nat
+unfoldable pub systemSegment : Nat
+unfoldable pub tableRegister : Nat
+unfoldable pub taskSwitch : Nat
+unfoldable pub tdcall : Nat
+unfoldable pub tpause : Nat
+unfoldable pub tprThreshold : Nat
+unfoldable pub tripleFault : Nat
+unfoldable pub umwait : Nat
+unfoldable pub urdmsr : Nat
+unfoldable pub uwrmsr : Nat
+unfoldable pub virtualizedEoi : Nat
+unfoldable pub vmcall : Nat
+unfoldable pub vmclear : Nat
+unfoldable pub vmfunc : Nat
+unfoldable pub vmlaunch : Nat
+unfoldable pub vmptrld : Nat
+unfoldable pub vmptrst : Nat
+unfoldable pub vmread : Nat
+unfoldable pub vmresume : Nat
+unfoldable pub vmwrite : Nat
+unfoldable pub vmxoff : Nat
+unfoldable pub vmxon : Nat
+unfoldable pub wbinvd : Nat
+unfoldable pub wrmsr : Nat
+unfoldable pub wrmsrlist : Nat
+unfoldable pub wrmsrnsImm : Nat
+unfoldable pub xrstors : Nat
+unfoldable pub xsaves : Nat
+unfoldable pub xsetbv : Nat
+urdmsr = 80
 use X86.Base.Bits.{Bits}
 use X86.Config.Vmx.{VmcsFields}
 use X86.Init.{Nat, Option, [], none, some}
-
--- What an exit reports. `none` is a value the manual leaves open.
-pub record VmxExit : Type 0 where
-  pub code : Nat
-  pub qualification : Option (Bits 64)
-  pub linear : Option (Bits 64)
-  -- The event that exits, with its error code in the upper half.
-  pub event : Option (Bits 64)
-  pub nextRip : Option (Bits 64)
-  -- Fields that get another value than the usual one.
-  pub details : VmcsFields
-
-unfoldable pub plain : (code : Nat) → VmxExit
-plain code = record {
-  code = code;
-  qualification = none;
-  linear = none;
-  event = none;
-  nextRip = none;
-  details = [];
-}
-
-unfoldable pub qualified : (code : Nat) (info : Bits 64) → VmxExit
-qualified code info = record (plain code) { qualification = some info }
-
-unfoldable pub exception : Nat
-exception = 0
-
-unfoldable pub interrupt : Nat
-interrupt = 1
-
-unfoldable pub tripleFault : Nat
-tripleFault = 2
-
-unfoldable pub init : Nat
-init = 3
-
-unfoldable pub sipi : Nat
-sipi = 4
-
-unfoldable pub interruptWindow : Nat
-interruptWindow = 7
-
-unfoldable pub nmiWindow : Nat
-nmiWindow = 8
-
-unfoldable pub taskSwitch : Nat
-taskSwitch = 9
-
-unfoldable pub cpuid : Nat
-cpuid = 10
-
-unfoldable pub getsec : Nat
-getsec = 11
-
-unfoldable pub hlt : Nat
-hlt = 12
-
-unfoldable pub invd : Nat
-invd = 13
-
-unfoldable pub invlpg : Nat
-invlpg = 14
-
-unfoldable pub rdpmc : Nat
-rdpmc = 15
-
-unfoldable pub rdtsc : Nat
-rdtsc = 16
-
-unfoldable pub vmcall : Nat
-vmcall = 18
-
-unfoldable pub vmclear : Nat
-vmclear = 19
-
-unfoldable pub vmlaunch : Nat
-vmlaunch = 20
-
-unfoldable pub vmptrld : Nat
-vmptrld = 21
-
-unfoldable pub vmptrst : Nat
-vmptrst = 22
-
-unfoldable pub vmread : Nat
-vmread = 23
-
-unfoldable pub vmresume : Nat
-vmresume = 24
-
-unfoldable pub vmwrite : Nat
-vmwrite = 25
-
-unfoldable pub vmxoff : Nat
-vmxoff = 26
-
-unfoldable pub vmxon : Nat
-vmxon = 27
-
-unfoldable pub controlReg : Nat
-controlReg = 28
-
-unfoldable pub debugReg : Nat
-debugReg = 29
-
-unfoldable pub io : Nat
-io = 30
-
-unfoldable pub rdmsr : Nat
-rdmsr = 31
-
-unfoldable pub wrmsr : Nat
-wrmsr = 32
-
-unfoldable pub invalidGuest : Nat
-invalidGuest = 33
-
-unfoldable pub msrLoading : Nat
-msrLoading = 34
-
-unfoldable pub mwait : Nat
-mwait = 36
-
-unfoldable pub monitorTrap : Nat
-monitorTrap = 37
-
-unfoldable pub monitor : Nat
-monitor = 39
-
-unfoldable pub pause : Nat
-pause = 40
-
-unfoldable pub tprThreshold : Nat
-tprThreshold = 43
-
-unfoldable pub apicAccess : Nat
-apicAccess = 44
-
-unfoldable pub virtualizedEoi : Nat
-virtualizedEoi = 45
-
-unfoldable pub tableRegister : Nat
-tableRegister = 46
-
-unfoldable pub systemSegment : Nat
-systemSegment = 47
-
-unfoldable pub eptViolation : Nat
-eptViolation = 48
-
-unfoldable pub eptMisconfigured : Nat
-eptMisconfigured = 49
-
-unfoldable pub invept : Nat
-invept = 50
-
-unfoldable pub rdtscp : Nat
-rdtscp = 51
-
-unfoldable pub preemption : Nat
-preemption = 52
-
-unfoldable pub invvpid : Nat
-invvpid = 53
-
-unfoldable pub wbinvd : Nat
-wbinvd = 54
-
-unfoldable pub xsetbv : Nat
-xsetbv = 55
-
-unfoldable pub apicWrite : Nat
-apicWrite = 56
-
-unfoldable pub rdrand : Nat
-rdrand = 57
-
-unfoldable pub invpcid : Nat
-invpcid = 58
-
-unfoldable pub vmfunc : Nat
-vmfunc = 59
-
-unfoldable pub encls : Nat
-encls = 60
-
-unfoldable pub rdseed : Nat
-rdseed = 61
-
-unfoldable pub logFull : Nat
-logFull = 62
-
-unfoldable pub xsaves : Nat
-xsaves = 63
-
-unfoldable pub xrstors : Nat
-xrstors = 64
-
-unfoldable pub pconfig : Nat
-pconfig = 65
-
-unfoldable pub umwait : Nat
-umwait = 67
-
-unfoldable pub tpause : Nat
-tpause = 68
-
-unfoldable pub loadiwkey : Nat
-loadiwkey = 69
-
-unfoldable pub busLock : Nat
-busLock = 74
-
-unfoldable pub instructionTimeout : Nat
-instructionTimeout = 75
-
-unfoldable pub seamcall : Nat
-seamcall = 76
-
-unfoldable pub tdcall : Nat
-tdcall = 77
-
-unfoldable pub rdmsrlist : Nat
-rdmsrlist = 78
-
-unfoldable pub wrmsrlist : Nat
-wrmsrlist = 79
-
-unfoldable pub urdmsr : Nat
-urdmsr = 80
-
-unfoldable pub uwrmsr : Nat
 uwrmsr = 81
-
-unfoldable pub rdmsrImm : Nat
-rdmsrImm = 84
-
-unfoldable pub wrmsrnsImm : Nat
+virtualizedEoi = 45
+vmcall = 18
+vmclear = 19
+vmfunc = 59
+vmlaunch = 20
+vmptrld = 21
+vmptrst = 22
+vmread = 23
+vmresume = 24
+vmwrite = 25
+vmxoff = 26
+vmxon = 27
+wbinvd = 54
+wrmsr = 32
+wrmsrlist = 79
 wrmsrnsImm = 85
+xrstors = 64
+xsaves = 63
+xsetbv = 55
+}

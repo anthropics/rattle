@@ -1,81 +1,81 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-// Each of these would check if an impl were taken to hold at every lifetime.
 
-struct Token<'a>(*mut &'a u8);
 
-impl Copy for Token<'static> {}
 
-impl Clone for Token<'static> {
-    fn clone(&self) -> Self {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         loop {}
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Derived<'a>(Token<'a>);
-
-struct Written<'a>(Option<Token<'a>>);
-
-impl Copy for Written<'_> {}
-
-impl Clone for Written<'_> {
-    fn clone(&self) -> Self {
         loop {}
-    }
-}
-
-#[derive(Drop)]
-struct Dropped<'a>(Token<'a>);
-
-fn lose(token: Token<'_>) {}
-
-trait Lasts<'a> {}
-
-impl<'a> Lasts<'a> for Token<'a> {}
-
-struct Sendable<T>(*mut T);
-
-unsafe impl<T: Lasts<'static>> Send for Sendable<T> {}
-
-struct Sent<'a>(Sendable<Token<'a>>);
-
-fn send<T: Send>(value: &T) {}
-
-fn send_short(sent: &Sent<'_>) {
-    send(sent);
-}
-
-// No type in this call has a lifetime, but the impl's bound does.
-fn send_generic<'a, T: Lasts<'a>>(sendable: &Sendable<T>) {
+        loop {}
+    fn clone(&self) -> Self {
+    fn clone(&self) -> Self {
+    fn clone(&self) -> Self {
     send(sendable);
-}
-
-trait Gives {
-    type Out;
-}
-
-impl<'a> Gives for Token<'a> {
+    send(sent);
     type Out = &'a u8;
-}
-
-struct Tied<T, U>(*mut (T, U));
-
-impl<U, T: Gives<Out = U>> Copy for Tied<T, U> {}
-
-impl<U, T: Gives<Out = U>> Clone for Tied<T, U> {
-    fn clone(&self) -> Self {
-        loop {}
+    type Out;
     }
-}
-
+    }
+    }
 #[derive(Clone, Copy)]
-struct Untied<'a, 'b>(Tied<Token<'a>, &'b u8>);
-
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Drop)]
+// Copyright 2026 Anthropic PBC
+// Each of these would check if an impl were taken to hold at every lifetime.
+// No type in this call has a lifetime, but the impl's bound does.
+// SPDX-License-Identifier: Apache-2.0
 // These are fine.
-
-#[derive(Clone, Copy)]
-struct Forever(Token<'static>);
-
+fn lose(token: Token<'_>) {}
 fn lose_forever(token: Token<'static>, forever: Forever) {}
+fn send<T: Send>(value: &T) {}
+fn send_generic<'a, T: Lasts<'a>>(sendable: &Sendable<T>) {
+fn send_short(sent: &Sent<'_>) {
+impl Clone for Token<'static> {
+impl Clone for Written<'_> {
+impl Copy for Token<'static> {}
+impl Copy for Written<'_> {}
+impl<'a> Gives for Token<'a> {
+impl<'a> Lasts<'a> for Token<'a> {}
+impl<U, T: Gives<Out = U>> Clone for Tied<T, U> {
+impl<U, T: Gives<Out = U>> Copy for Tied<T, U> {}
+struct Derived<'a>(Token<'a>);
+struct Dropped<'a>(Token<'a>);
+struct Forever(Token<'static>);
+struct Sendable<T>(*mut T);
+struct Sent<'a>(Sendable<Token<'a>>);
+struct Tied<T, U>(*mut (T, U));
+struct Token<'a>(*mut &'a u8);
+struct Untied<'a, 'b>(Tied<Token<'a>, &'b u8>);
+struct Written<'a>(Option<Token<'a>>);
+trait Gives {
+trait Lasts<'a> {}
+unsafe impl<T: Lasts<'static>> Send for Sendable<T> {}
+}
+}
+}
+}
+}
+}
+}

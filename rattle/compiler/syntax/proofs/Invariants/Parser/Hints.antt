@@ -1,33 +1,33 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod Hints {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.limits.specs.TheConstants use MAX_FILE_BYTES
-use Rattle.syntax.crate.given {𝓁} as goal
-from Rattle.syntax.specs.Hints use after_bracket, after_hints
-from std.Path use ◌≡◌
 
-abbrev pub parser-hints-after_hints : goal.parser-hints-after_hints-given {0}
-parser-hints-after_hints = record {
-  loop-end = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ end-at.
-          (now.end.input ≡ now.args.tokens.now.input)
-          × (after_hints MAX_FILE_BYTES now.is_closure now.args.tokens.now.rest
+
+              ≡ after_bracket (MAX_FILE_BYTES - tokens-at) now.tokens.old.rest);
               ≡ after_hints (MAX_FILE_BYTES - end-at) now.is_closure now.end.rest);
-}
-
-abbrev pub parser-hints-skip_bracket : goal.parser-hints-skip_bracket-given {0}
-parser-hints-skip_bracket = record {
-  loop-tokens = λ now.
-      loops.Ranged now.for-counter-initial
-        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
-        λ tokens-at.
+          (now.end.input ≡ now.args.tokens.now.input)
           (now.tokens.old.input ≡ now.args.tokens.old.input)
           × (after_bracket MAX_FILE_BYTES now.args.tokens.old.rest
-              ≡ after_bracket (MAX_FILE_BYTES - tokens-at) now.tokens.old.rest);
+          × (after_hints MAX_FILE_BYTES now.is_closure now.args.tokens.now.rest
+        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
+        (λ at. now.for-counter-initial ≤ now.for-end → at ≤ now.for-end) now.for-counter
+        λ end-at.
+        λ tokens-at.
+      loops.Ranged now.for-counter-initial
+      loops.Ranged now.for-counter-initial
+  loop-end = λ now.
+  loop-tokens = λ now.
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+abbrev pub parser-hints-after_hints : goal.parser-hints-after_hints-given {0}
+abbrev pub parser-hints-skip_bracket : goal.parser-hints-skip_bracket-given {0}
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.limits.specs.TheConstants use MAX_FILE_BYTES
+from Rattle.syntax.specs.Hints use after_bracket, after_hints
+from RattleGenerated.Prelude use ThisTarget
+from std.Path use ◌≡◌
+mod Hints {𝓁} ⦃this_target : ThisTarget⦄ where
+parser-hints-after_hints = record {
+parser-hints-skip_bracket = record {
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.syntax.crate.given {𝓁} as goal
+}
 }

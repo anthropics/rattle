@@ -1,6 +1,65 @@
+
+
+        (format_of_IdVec {K = Unit {0}} (format_of_Pair format_of_u32 format_of_ItemId)))
+      format_of_Pair format_of_ItemId
+    align = align;
+    bounds = bounds;
+    contents = contents;
+    default_only = default_only;
+    discriminants = discriminants;
+    drop_uses = drop_uses;
+    dyn_form = dyn_form;
+    footprint = footprint;
+    ghost_parameters = ghost_parameters;
+    has_destructor = has_destructor;
+    has_repr = has_repr;
+    has_written_drop = has_written_drop;
+    is_enum = is_enum;
+    is_never_zero = is_never_zero;
+    is_non_exhaustive = is_non_exhaustive;
+    is_transparent = is_transparent;
+    keeps_invariants = keeps_invariants;
+    markers = markers;
+    origin = origin;
+    promised = promised;
+    proof_view = proof_view;
+    rust_path = rust_path;
+    tag = tag;
+    takes_given = takes_given;
+    variances = variances;
+    variants = variants;
+  align ← format_of_u32
+  bounds ← format_of_IdVec {K = Unit {0}} format_of_Ty
+  contents ← format_of_Contents
+  default_only ← format_of_IdVec {K = Unit {0}} format_of_ItemId
+  discriminants ← format_of_IdVec {K = Unit {0}} (format_of_Pair format_of_u32 format_of_Ty)
+  drop_uses ← format_of_IdVec {K = Unit {0}} format_of_DropUse
+  dyn_form ← format_of_Option format_of_ItemId
+  footprint ← format_of_Option format_of_Footprint
+  ghost_parameters ← format_of_IdVec {K = Unit {0}} (format_of_Pair format_of_ItemId format_of_Name)
+  has_destructor ← format_of_bool
+  has_repr ← format_of_bool
+  has_written_drop ← format_of_bool
+  is_enum ← format_of_bool
+  is_never_zero ← format_of_bool
+  is_non_exhaustive ← format_of_bool
+  is_transparent ← format_of_bool
+  keeps_invariants ← format_of_bool
+  markers ← format_of_IdVec {K = Unit {0}} (
+  origin ← format_of_Origin
+  promised ← format_of_Option format_of_Lifetime
+  proof_view ← format_of_ProofView
+  return (record {
+  rust_path ← format_of_Option format_of_Name
+  tag ← format_of_Option format_of_IntTy
+  takes_given ← format_of_bool
+  variances ← format_of_IdVec {K = Unit {0}} format_of_Variance
+  variants ← format_of_IdVec {K = Unit {0}} format_of_Variant
+  })
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub format : Format Of-Definition
+format = do
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
 from Rattle.encoding.specs.Formats.Bool use format as format_of_bool
 from Rattle.encoding.specs.Formats.IdIdVec use format as format_of_IdVec
@@ -21,62 +80,3 @@ from Rattle.types.specs.Formats.Items.ItemOrigin use format as format_of_Origin
 from Rattle.types.specs.Formats.TableTy use format as format_of_Ty
 from Rattle.types.types use definition-Definition as Of-Definition
 from std.List use [], ◌∷◌
-
-abbrev pub format : Format Of-Definition
-format = do
-  origin ← format_of_Origin
-  proof_view ← format_of_ProofView
-  is_enum ← format_of_bool
-  has_written_drop ← format_of_bool
-  dyn_form ← format_of_Option format_of_ItemId
-  variances ← format_of_IdVec {K = Unit {0}} format_of_Variance
-  drop_uses ← format_of_IdVec {K = Unit {0}} format_of_DropUse
-  variants ← format_of_IdVec {K = Unit {0}} format_of_Variant
-  ghost_parameters ← format_of_IdVec {K = Unit {0}} (format_of_Pair format_of_ItemId format_of_Name)
-  has_destructor ← format_of_bool
-  markers ← format_of_IdVec {K = Unit {0}} (
-      format_of_Pair format_of_ItemId
-        (format_of_IdVec {K = Unit {0}} (format_of_Pair format_of_u32 format_of_ItemId)))
-  bounds ← format_of_IdVec {K = Unit {0}} format_of_Ty
-  contents ← format_of_Contents
-  default_only ← format_of_IdVec {K = Unit {0}} format_of_ItemId
-  tag ← format_of_Option format_of_IntTy
-  discriminants ← format_of_IdVec {K = Unit {0}} (format_of_Pair format_of_u32 format_of_Ty)
-  rust_path ← format_of_Option format_of_Name
-  has_repr ← format_of_bool
-  keeps_invariants ← format_of_bool
-  is_non_exhaustive ← format_of_bool
-  promised ← format_of_Option format_of_Lifetime
-  takes_given ← format_of_bool
-  is_never_zero ← format_of_bool
-  align ← format_of_u32
-  footprint ← format_of_Option format_of_Footprint
-  is_transparent ← format_of_bool
-  return (record {
-    origin = origin;
-    proof_view = proof_view;
-    is_enum = is_enum;
-    has_written_drop = has_written_drop;
-    dyn_form = dyn_form;
-    variances = variances;
-    drop_uses = drop_uses;
-    variants = variants;
-    ghost_parameters = ghost_parameters;
-    has_destructor = has_destructor;
-    markers = markers;
-    bounds = bounds;
-    contents = contents;
-    default_only = default_only;
-    tag = tag;
-    discriminants = discriminants;
-    rust_path = rust_path;
-    has_repr = has_repr;
-    keeps_invariants = keeps_invariants;
-    is_non_exhaustive = is_non_exhaustive;
-    promised = promised;
-    takes_given = takes_given;
-    is_never_zero = is_never_zero;
-    align = align;
-    footprint = footprint;
-    is_transparent = is_transparent;
-  })

@@ -1,52 +1,52 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-use crate::Members;
-use std::hash::Hash;
 
-/// What a walk collects, in order and without repeats.
-#[derive(Drop)]
-#[keyed_by(Eq, Hash)]
-pub struct Distinct<T: Copy + Eq + Hash> {
-    items: Vec<T>,
-    members: Members<T>,
-}
 
-impl<T: Copy + Eq + Hash> Distinct<T> {
-    /// It starts with these, even if they repeat.
-    pub fn new(items: Vec<T>) -> Self
-        ensures { result.items ≡ items }
-    {
-        Distinct {
+
+
+
+            (self.new.items ≡ self.old.items)
             items,
             members: Members::new(),
-        }
-    }
-
-    /// Says whether the item is new.
-    pub fn add(&mut self, item: T) -> bool
-        ensures {
-            (self.new.items ≡ self.old.items)
-            ⊎ (self.new.items ≡ self.old.items ++ [ item ])
-        }
-    {
-        let is_new = !self.members.contains(&self.items, item);
-        if is_new {
             self.items.push(item);
-        }
-        is_new
-    }
-
-    pub fn as_slice(&self) -> &[T]
-        ensures { result.now ≡ self.now.items }
-    {
+            ⊎ (self.new.items ≡ self.old.items ++ [ item ])
         &self.items
-    }
-
-    pub fn into_vec(self) -> Vec<T>
+        Distinct {
+        ensures {
         ensures { result ≡ self.items }
-    {
-        let Distinct { items, .. } = self;
+        ensures { result.items ≡ items }
+        ensures { result.now ≡ self.now.items }
+        if is_new {
+        is_new
         items
+        let Distinct { items, .. } = self;
+        let is_new = !self.members.contains(&self.items, item);
+        }
+        }
+        }
+    /// It starts with these, even if they repeat.
+    /// Says whether the item is new.
+    items: Vec<T>,
+    members: Members<T>,
+    pub fn add(&mut self, item: T) -> bool
+    pub fn as_slice(&self) -> &[T]
+    pub fn into_vec(self) -> Vec<T>
+    pub fn new(items: Vec<T>) -> Self
+    {
+    {
+    {
+    {
     }
+    }
+    }
+    }
+#[derive(Drop)]
+#[keyed_by(Eq, Hash)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+/// What a walk collects, in order and without repeats.
+impl<T: Copy + Eq + Hash> Distinct<T> {
+pub struct Distinct<T: Copy + Eq + Hash> {
+use crate::Members;
+use std::hash::Hash;
+}
 }

@@ -1,6 +1,60 @@
--- The tests' hosts, which have Linux's system calls on any of three targets, and Linux itself.
 
-mod Hosts {𝓁} where
+
+
+
+
+
+
+
+
+
+
+
+
+
+      (record { is_given = refl; starts = (first, (placement alone (no_scripts alone), started)) })
+      start (main_call main.id) (first_memory alone (no_scripts alone)) ≡ some first
+      → IsCorrect alone main.id (claim_of main empty_launch.started)
+    it.correct.given no_inputs
+    let alone = link_alone host crates in
+    with_inputs no_inputs (link host.target host.limits host.system_calls crates)
+    {host : Host} {crates : List CrateCode} {main : MainContract {0, 0}} {first : State}
+    → let alone = link_alone host crates in
+    → ProgramIsCorrect host crates main
+  copies = [];
+  facts = [ record { id = 1; Holds = AlignsAtomics; proof = (aligns_atomics chip).0 } ];
+  foreign = nothing_foreign;
+  functions = functions;
+  height = height;
+  laws = [];
+  limits = usual_limits;
+  loading = loader_for chip;
+  more_specs = [];
+  rules = [];
+  statics = [];
+  system_calls = linux_calls;
+  target = target_of chip;
+  valid = is_valid chip;
+  weakenings = [];
+-- A crate that has only functions, each with just its contract.
+-- Linux's loader wants pointers of 8 bytes.
+-- The equation is `refl`.
+-- The program, started with no arguments or environment.
+-- The tests' hosts, which have Linux's system calls on any of three targets, and Linux itself.
+abbrev pub AlignsAtomics : Host → Type 0
+abbrev pub empty_launch : Launch
+abbrev pub IsCorrectOn : Chip → List CrateCode → MainContract {0, 0} → Type 0
+abbrev pub known_test_host : (chip : Chip) → KnownHost (test_host chip)
+abbrev pub known_usual_linux : KnownHost usual_linux
+abbrev pub link_alone : Host → List CrateCode → Program
+abbrev pub loader_for : Chip → KnownLoader
+abbrev pub only_functions : (height : ℕ) → List RankedFunction → CrateProofs
+abbrev pub ProgramIsCorrect : Host → List CrateCode → MainContract {0, 0} → Type 0
+abbrev pub ranked : (rank : ℕ) {mir : Function} → ProvedFunction mir → RankedFunction
+abbrev pub test_host : Chip → Host
+abbrev pub usual_linux : Host
+AlignsAtomics host = 4 ≤ host.target.int_max_align
+empty_launch = launch_of known_linux_loader no_inputs
 from Prim.Native.Nat use ℕ, ◌≤◌
 from RattleContractsTests.Support.Targets use Chip, aligns_atomics, is_valid, little32, target_of
 from RattleDenotation.Program use Program
@@ -26,74 +80,20 @@ from RattleStatements.Use {𝓁} use ProvedFunction
 from std.List use List, [], ◌∷◌
 from std.Option use some
 from std.Path use refl, ◌≡◌
-
-abbrev pub test_host : Chip → Host
-test_host chip = record {
-  target = target_of chip;
-  limits = usual_limits;
-  system_calls = linux_calls;
-}
-
-abbrev pub AlignsAtomics : Host → Type 0
-AlignsAtomics host = 4 ≤ host.target.int_max_align
-
--- Linux's loader wants pointers of 8 bytes.
-abbrev pub loader_for : Chip → KnownLoader
-loader_for little32 = no_loader
-loader_for _ = known_linux_loader
-
-abbrev pub known_test_host : (chip : Chip) → KnownHost (test_host chip)
-known_test_host chip = record {
-  valid = is_valid chip;
-  foreign = nothing_foreign;
-  loading = loader_for chip;
-  facts = [ record { id = 1; Holds = AlignsAtomics; proof = (aligns_atomics chip).0 } ];
-}
-
-abbrev pub usual_linux : Host
-usual_linux = linux_host usual_limits
-
-abbrev pub known_usual_linux : KnownHost usual_linux
-known_usual_linux = known_linux usual_limits
-
--- A crate that has only functions, each with just its contract.
-abbrev pub ranked : (rank : ℕ) {mir : Function} → ProvedFunction mir → RankedFunction
-ranked rank proved = with_rank rank 0 proved
-
-abbrev pub only_functions : (height : ℕ) → List RankedFunction → CrateProofs
-only_functions height functions = record {
-  functions = functions;
-  more_specs = [];
-  copies = [];
-  statics = [];
-  weakenings = [];
-  laws = [];
-  rules = [];
-  height = height;
-}
-
-abbrev pub ProgramIsCorrect : Host → List CrateCode → MainContract {0, 0} → Type 0
-ProgramIsCorrect = IsCorrectWith known_linux_loader.launcher
-
-abbrev pub IsCorrectOn : Chip → List CrateCode → MainContract {0, 0} → Type 0
 IsCorrectOn chip = IsCorrectWith (loader_for chip).launcher (test_host chip)
-
-abbrev pub empty_launch : Launch
-empty_launch = launch_of known_linux_loader no_inputs
-
--- The program, started with no arguments or environment.
-abbrev pub link_alone : Host → List CrateCode → Program
+known_test_host chip = record {
+known_usual_linux = known_linux usual_limits
 link_alone host crates =
-    with_inputs no_inputs (link host.target host.limits host.system_calls crates)
-
--- The equation is `refl`.
+loader_for _ = known_linux_loader
+loader_for little32 = no_loader
+mod Hosts {𝓁} where
+only_functions height functions = record {
+ProgramIsCorrect = IsCorrectWith known_linux_loader.launcher
 pub without_inputs :
-    {host : Host} {crates : List CrateCode} {main : MainContract {0, 0}} {first : State}
-    → ProgramIsCorrect host crates main
-    → let alone = link_alone host crates in
-      start (main_call main.id) (first_memory alone (no_scripts alone)) ≡ some first
-      → IsCorrect alone main.id (claim_of main empty_launch.started)
+ranked rank proved = with_rank rank 0 proved
+test_host chip = record {
+usual_linux = linux_host usual_limits
 without_inputs {host} {crates} {first} it started =
-    let alone = link_alone host crates in
-    it.correct.given no_inputs
-      (record { is_given = refl; starts = (first, (placement alone (no_scripts alone), started)) })
+}
+}
+}

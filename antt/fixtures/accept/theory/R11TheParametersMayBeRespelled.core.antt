@@ -1,17 +1,17 @@
--- expect: accept
--- theory: R11
+
+
+
+  suc : ℕ → ℕ
+  vcons : (n : ℕ) → A → Vec A n → Vec A (suc n)
+  vnil : Vec A zero
+  zero : ℕ
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 -- docs/kernel/theory-data.md, row R11: an fcoe's parameters must not MOVE along its line, up to
 -- equality. They may be respelled.
-
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
+-- expect: accept
+-- SPDX-License-Identifier: Apache-2.0
+-- theory: R11
 data Vec (A : Type 0) : ℕ → Type 0 where
-  vnil : Vec A zero
-  vcons : (n : ℕ) → A → Vec A n → Vec A (suc n)
-
+data ℕ : Type 0 where
 row : (A : Type 0) (r s : 𝕀) (n : 𝕀 → ℕ) (v : Vec A (n r)) → Vec A (n s)
 row = λ A (r s : 𝕀) n v. fcoe r s (z. Vec ((the (ℕ → Type 0) (λ _. A)) (n z)) (n z)) v

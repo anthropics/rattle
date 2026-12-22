@@ -1,20 +1,21 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Compiles one crate, by running the passes as the engine's queries.
-//!
-//! A [`Session`] holds a crate's source and everything computed from it. After an edit, asking for an
-//! output again reruns only the queries that the edit reaches. [`Key`] lists them.
-//!
-//! Most queries handle a batch of one file's items (`batch.rt`). The resolved items lie outside the
-//! engine, so the session itself marks the batches that a change to them affects (`scope.rt`).
-//!
-//! Lowering *makes up* some items that the source doesn't name, such as tuples and a future's frame.
 
+
+
+#![never_panics]
 #![targets("x86_64-linux")]
 #![total(derives)]
-#![never_panics]
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//!
+//!
+//!
+//! A [`Session`] holds a crate's source and everything computed from it. After an edit, asking for an
+//! Compiles one crate, by running the passes as the engine's queries.
+//! engine, so the session itself marks the batches that a change to them affects (`scope.rt`).
+//! Lowering *makes up* some items that the source doesn't name, such as tuples and a future's frame.
+//! Most queries handle a batch of one file's items (`batch.rt`). The resolved items lie outside the
+//! output again reruns only the queries that the edit reaches. [`Key`] lists them.
 mod back;
 mod batch;
 mod bodies;
@@ -38,7 +39,6 @@ mod scope;
 mod scratch;
 mod session;
 mod testing;
-
 pub use bodies::{Edited, KeptBodies, add_crossings};
 pub use codegen_interface::without_signatures;
 pub use error::{Diagnostic, Error, LackingField, Rule, Stop};

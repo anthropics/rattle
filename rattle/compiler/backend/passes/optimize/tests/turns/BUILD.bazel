@@ -1,13 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//compiler/test-harness:defs.bzl", "printing_test")
 
-printing_test(
-    name = "optimizer_turns",
-    const_eval = True,
-    proved = False,
-    deps = [
         "//compiler/backend/bodies:mir_library",
         "//compiler/backend/passes/optimize/tests/rewritten",
         "//compiler/backend/passes/optimize:mir_optimizer",
@@ -17,4 +9,12 @@ printing_test(
         "//compiler/pool",
         "//library/std",
     ],
+    const_eval = True,
+    deps = [
+    name = "optimizer_turns",
+    proved = False,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//compiler/test-harness:defs.bzl", "printing_test")
+printing_test(

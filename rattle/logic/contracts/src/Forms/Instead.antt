@@ -1,8 +1,81 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
+
+
+
+
+                      begin [ "after", "alive", "thread", "post" ]
+                      finish [ "alive", "thread", "post" ] itself)))))
+                      update [ "after", "alive", "post" ] [ "alive", "post" ] (resuming _)
+                    by do
+                picking _ v
+                ⨾ putting_off _ _ (
+              for_all λ v.
+              λ v. putting_off _ _ (entailed (comm _ _ ⨾ assoc _ _ _ ⨾ mono itself (post v))))))
+            for_all
+            mono itself (
+          (alive τ ∗ mean (weaker.post g v))
+          choosing _ substitute (
+          → alive τ ∗ mean (d.pre g) ⇛ exists λ i. calls_instead (c i) d g τ t)
+          → d.Suits g t
+          → τ.lifetime ⊑ d.during g
+        (stronger.parameters, stronger.result, stronger.arguments picked)
+        (weaker.parameters, weaker.result, weaker.arguments g)
+        choosing _ i (
+        pre
+        step_to (world emp) (alive u.token ∗ mean (stronger.post u.picked v))
+        ⨾ mono itself (
+      (stronger weaker : Contract) → weaker.Ghost → Token → Thread → Assertion
+      alive u.token
+      claims_less = u.claims_less;
+      lasts = u.lasts;
+      mono itself (
+      picked = caller;
+      picked = u.picked;
+      same_call = λ k. ((u.same_call k).0, (u.same_call k).1, z.thread.id);
+      suits = u.suits;
+      thread = z.thread;
+      token = u.token;
+      → ((g : d.Ghost) (τ : Token) (t : Thread)
+      → ((v : Value) → mean (c.post u.picked v) ∗ F ⊢ mean (d.post g v))
+      → alive u.token ∗ mean (d.pre g) ⊢ calls_instead c d g u.token t
+      → Implies Index (λ i. row_of (c i)) (row_of d)
+      → mean (d.pre g) ⊢ mean (c.pre u.picked) ∗ F
+      ∗ for_any λ v.
+      ∗ mean (stronger.pre u.picked)
+      ◌≡◌ {A = List Concrete × Concrete × List Value}
+    begin [ "pre" ]
+    finish [ "pre", "after" ] (
+    have [ "alive", "thread", "pre" ] [ "pre" ] (give (sym same_arguments ∙ is_call))
+    have [ "call" ] [ "alive", "pre", "after" ] itself
+    have [ "pre" ] [ "alive", "thread", "pre" ] itself
+    i ← obtain "call" itself
+    is_call ← obtain "pre" itself
+    let caller : Caller (c i) = record {
+    let same_arguments : d.arguments z.picked ≡ (c i).arguments u.picked = λ k. (u.same_call k).2
+    let substitute : Substitute (row_of (c i)) (row_of d) z = record {
+    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
+    u ← obtain "call" itself
+    update [ "alive", "pre" ] [ "call" ] (step z.picked z.token z.thread z.lasts z.suits)
+    }
+    }
+  -- Ghost steps may come before and after the call, and may begin a lifetime for it.
+  -- The usual case: a frame F, and an entailment each way.
+  abbrev pub calls_instead :
+  by_framing u F pre post = choosing _ u (
+  by_ghost_steps Index c d step z arguments = by do
+  calls_instead stronger weaker g τ t = exists λ (u : Instead stronger weaker g t).
+  pub by_framing : {c d : Contract} {g : d.Ghost} {t : Thread} (u : Instead c d g t) (F : Assertion)
+  pub by_ghost_steps : (Index : Type 0) (c : Index → Contract) (d : Contract)
+  pub claims_less : ClaimsLess (weaker.fold g) (stronger.fold picked)
+  pub lasts : token.lifetime ⊑ stronger.during picked
+  pub picked : stronger.Ghost
+  pub same_call :
+  pub suits : stronger.Suits picked t
+  pub token : Token
+-- Copyright 2026 Anthropic PBC
 -- Proving a weakening between contracts.
-mod Instead {κ (𝓁 ≥ κ)} where
+-- SPDX-License-Identifier: Apache-2.0
+-- The same for two contracts, on the thread t.
 from RattleAssertions.Assertion {𝓁} use Assertion, Resources, emp, ◌∗◌, ◌⊢◌
 from RattleAssertions.Derived {𝓁} use step_to
 from RattleAssertions.Quantifiers use exists, for_any
@@ -12,7 +85,6 @@ from RattleOwnership.Alive {𝓁} use alive
 from RattleOwnership.Lifetime use ◌⊑◌
 from RattleOwnership.Meaning {𝓁} use mean
 from RattleOwnership.Setting {𝓁} use
-    Setting, the_base, the_declarations, the_lifetimes, the_machine, the_notes
 from RattleOwnership.Stored.World {𝓁} use world, ◌⇛◌
 from RattleOwnership.Tokens use Token
 from RattleSep.Script {𝓁} use putting_off, resuming
@@ -26,78 +98,6 @@ from RattleSpecs.Proofs.SepScript {𝓁} use begin, by, entailed, finish, have, 
 from RattleSpecs.Weakening {𝓁} use ClaimsLess, Implies, Substitute
 from std.List use List, [], ◌∷◌
 from std.Path use sym, ◌∙◌, ◌≡◌
-
--- The same for two contracts, on the thread t.
-pub record Instead (stronger weaker : Contract) (g : weaker.Ghost) (t : Thread) : Type κ where
-  pub picked : stronger.Ghost
-  pub token : Token
-  pub same_call :
-      ◌≡◌ {A = List Concrete × Concrete × List Value}
-        (weaker.parameters, weaker.result, weaker.arguments g)
-        (stronger.parameters, stronger.result, stronger.arguments picked)
-  pub lasts : token.lifetime ⊑ stronger.during picked
-  pub suits : stronger.Suits picked t
-  pub claims_less : ClaimsLess (weaker.fold g) (stronger.fold picked)
-
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
-  abbrev pub calls_instead :
-      (stronger weaker : Contract) → weaker.Ghost → Token → Thread → Assertion
-  calls_instead stronger weaker g τ t = exists λ (u : Instead stronger weaker g t).
-      alive u.token
-      ∗ mean (stronger.pre u.picked)
-      ∗ for_any λ v.
-        step_to (world emp) (alive u.token ∗ mean (stronger.post u.picked v))
-          (alive τ ∗ mean (weaker.post g v))
-
-  -- Ghost steps may come before and after the call, and may begin a lifetime for it.
-  pub by_ghost_steps : (Index : Type 0) (c : Index → Contract) (d : Contract)
-      → ((g : d.Ghost) (τ : Token) (t : Thread)
-          → τ.lifetime ⊑ d.during g
-          → d.Suits g t
-          → alive τ ∗ mean (d.pre g) ⇛ exists λ i. calls_instead (c i) d g τ t)
-      → Implies Index (λ i. row_of (c i)) (row_of d)
-  by_ghost_steps Index c d step z arguments = by do
-    begin [ "pre" ]
-    is_call ← obtain "pre" itself
-    have [ "pre" ] [ "alive", "thread", "pre" ] itself
-    update [ "alive", "pre" ] [ "call" ] (step z.picked z.token z.thread z.lasts z.suits)
-    i ← obtain "call" itself
-    u ← obtain "call" itself
-    let caller : Caller (c i) = record {
-      picked = u.picked;
-      token = u.token;
-      thread = z.thread;
-      lasts = u.lasts;
-      suits = u.suits;
-    }
-    let substitute : Substitute (row_of (c i)) (row_of d) z = record {
-      picked = caller;
-      same_call = λ k. ((u.same_call k).0, (u.same_call k).1, z.thread.id);
-      claims_less = u.claims_less;
-    }
-    let same_arguments : d.arguments z.picked ≡ (c i).arguments u.picked = λ k. (u.same_call k).2
-    have [ "call" ] [ "alive", "pre", "after" ] itself
-    have [ "alive", "thread", "pre" ] [ "pre" ] (give (sym same_arguments ∙ is_call))
-    finish [ "pre", "after" ] (
-        choosing _ i (
-          choosing _ substitute (
-            mono itself (
-              for_all λ v.
-                picking _ v
-                ⨾ putting_off _ _ (
-                    by do
-                      begin [ "after", "alive", "thread", "post" ]
-                      update [ "after", "alive", "post" ] [ "alive", "post" ] (resuming _)
-                      finish [ "alive", "thread", "post" ] itself)))))
-
-  -- The usual case: a frame F, and an entailment each way.
-  pub by_framing : {c d : Contract} {g : d.Ghost} {t : Thread} (u : Instead c d g t) (F : Assertion)
-      → mean (d.pre g) ⊢ mean (c.pre u.picked) ∗ F
-      → ((v : Value) → mean (c.post u.picked v) ∗ F ⊢ mean (d.post g v))
-      → alive u.token ∗ mean (d.pre g) ⊢ calls_instead c d g u.token t
-  by_framing u F pre post = choosing _ u (
-      mono itself (
-        pre
-        ⨾ mono itself (
-            for_all
-              λ v. putting_off _ _ (entailed (comm _ _ ⨾ assoc _ _ _ ⨾ mono itself (post v))))))
+mod Instead {κ (𝓁 ≥ κ)} where
+pub record Instead (stronger weaker : Contract) (g : weaker.Ghost) (t : Thread) : Type κ where

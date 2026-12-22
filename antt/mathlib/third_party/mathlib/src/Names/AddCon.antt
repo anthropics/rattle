@@ -1,59 +1,30 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What the library has under `AddCon`.
 
-pub from mathlib.GroupTheory.Congruence.Basic.AddCon use
-    add_action, coe-vadd, comap-add_con_gen-equiv, comap-add_con_gen_of_Bijective,
-    comap_quotient_equiv_of_surj-mk, comap_quotient_equiv_of_surj_symm_mk,
-    comap_quotient_equiv_of_surj_symm_mk', congr_mk, congr_symm, ker_lift-range-eq, le_iff,
-    lift-range, mem-coe, mrange-mk', quotient_ker_equiv_of_right_inverse_apply,
-    quotient_ker_equiv_of_right_inverse_symm_apply, to_add_submonoid_inj, vadd
-unfoldable pub from mathlib.GroupTheory.Congruence.Basic.AddCon use
-    add_submonoid, comap_quotient_equiv, comap_quotient_equiv_of_surj, congr, of_add_submonoid, pi,
-    prod, quotient_ker_equiv_of_right_inverse, quotient_ker_equiv_of_surjective,
-    quotient_ker_equiv_range, quotient_quotient_equiv_quotient
-pub from mathlib.GroupTheory.Congruence.BigOperators.AddCon use
-    List-sum, Multiset-sum, coe-dfinsupp_sum, coe-dfinsupp_sum_add_hom, coe-finset_sum,
-    coe-finsupp_sum, coe-list_sum, coe-multiset_sum, dfinsupp_sum, dfinsupp_sum_add_hom, finset_sum,
-    finsupp_sum
-pub from mathlib.GroupTheory.Congruence.Defs use AddCon
-pub from mathlib.GroupTheory.Congruence.Defs.AddCon use
+
     add, add', add_comm_group, add_comm_magma, add_comm_monoid, add_comm_semigroup,
+    add_action, coe-vadd, comap-add_con_gen-equiv, comap-add_con_gen_of_Bijective,
     add_con_gen-Monotone, add_con_gen-eq, add_con_gen-le, add_con_gen_idem, add_con_gen_mono,
     add_con_gen_of_AddCon, add_group, add_monoid, add_semigroup, add_zero_class, coded, coe-add,
+    add_subgroup-quotient_add_group_con, mem-add_subgroup_iff
+    add_submonoid, comap_quotient_equiv, comap_quotient_equiv_of_surj, congr, of_add_submonoid, pi,
+    coe-finsupp_sum, coe-list_sum, coe-multiset_sum, dfinsupp_sum, dfinsupp_sum_add_hom, finset_sum,
     coe-i_inf, coe-inf, coe-s_inf, coe-zero, coe_inj, comap-Injective, comap-comp, comap-id,
+    coe-mk', comap-eq, hom_ext, hom_ext_iff, ker-coe_add_hom, ker-eq-lift_of_Injective,
     comap-rel, complete_lattice, eq, ext, ext', ext_iff, fun_like, has_add, has_le, has_membership,
+    comap_quotient_equiv_of_surj-mk, comap_quotient_equiv_of_surj_symm_mk,
+    comap_quotient_equiv_of_surj_symm_mk', congr_mk, congr_symm, ker_lift-range-eq, le_iff,
+    correspondence, ker, ker_lift, lift, map, map_gen, map_of_surjective, mk', mk_add_hom
+    finsupp_sum
     has_neg, has_sub, has_zsmul, hrec_on₂_coe, induction_on, induction_on_AddUnits, induction_on₂,
     inf_iff_and, inf_set, inhabited, le-add_con_gen, le-comap-add_con_gen, le_def, lift_on-coe,
-    lift_on_add_units-mk, map_of_add_left_rel-zero, mk, neg, nsmul, nsmul_quotient_nat,
-    partial_order, quot-mk-eq-coe, refl, rel-eq-coe, rel-mk, s_inf-to_setoid, s_sup-eq-add_con_gen,
-    s_sup_def, sub, sup-eq-add_con_gen, sup_def, symm, to_setoid-Injective, to_setoid-bot,
-    to_setoid-eq-bot, to_setoid-eq-top, to_setoid-top, to_setoid_inj, trans, zero, zsmul
-unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use
-    Quotient, comap, gi, hrec_on₂, lift_on, lift_on_add_units, lift_on₂, to_quotient
-pub from mathlib.GroupTheory.Congruence.Hom.AddCon use
-    coe-mk', comap-eq, hom_ext, hom_ext_iff, ker-coe_add_hom, ker-eq-lift_of_Injective,
     ker-mk_add_hom-eq, ker-rel, ker_apply, ker_lift-Injective, ker_lift-mk,
+    lift-range, mem-coe, mrange-mk', quotient_ker_equiv_of_right_inverse_apply,
     lift-Surjective_of_Surjective, lift-coe, lift-comp-mk', lift-mk', lift_apply_mk', lift_funext,
+    lift_on_add_units-mk, map_of_add_left_rel-zero, mk, neg, nsmul, nsmul_quotient_nat,
     lift_unique, map_apply, map_of_surjective-eq-map_gen, mk'-Surjective, mk'-ker, mk_add_hom_apply
-unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use
-    correspondence, ker, ker_lift, lift, map, map_gen, map_of_surjective, mk', mk_add_hom
-pub from mathlib.GroupTheory.Congruence.Opposite.AddCon use
-    order_iso_op_apply, order_iso_op_symm_apply
-unfoldable pub from mathlib.GroupTheory.Congruence.Opposite.AddCon use op, order_iso_op, unop
-pub from mathlib.GroupTheory.QuotientGroup.Defs.AddCon use
-    add_subgroup-quotient_add_group_con, mem-add_subgroup_iff
-unfoldable pub from mathlib.GroupTheory.QuotientGroup.Defs.AddCon use add_subgroup
-pub mod Quotient where
-  pub from mathlib.GroupTheory.Congruence.Basic.AddCon.Quotient use has_vadd
-  pub from mathlib.GroupTheory.Congruence.Defs.AddCon.Quotient use decidable_eq, inhabited
-  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon.Quotient use coded, unwrap, wrap
-
--- ── rulesets
-pub ruleset simps = (mathlib.GroupTheory.Congruence.Basic.AddCon.comap_quotient_equiv_of_surj-mk,
-    mathlib.GroupTheory.Congruence.Basic.AddCon.comap_quotient_equiv_of_surj_symm_mk,
+    List-sum, Multiset-sum, coe-dfinsupp_sum, coe-dfinsupp_sum_add_hom, coe-finset_sum,
     mathlib.GroupTheory.Congruence.Basic.AddCon.comap_quotient_equiv_of_surj_symm_mk',
+    mathlib.GroupTheory.Congruence.Basic.AddCon.comap_quotient_equiv_of_surj_symm_mk,
     mathlib.GroupTheory.Congruence.Basic.AddCon.congr_mk,
     mathlib.GroupTheory.Congruence.Basic.AddCon.congr_symm,
     mathlib.GroupTheory.Congruence.Basic.AddCon.ker_lift-range-eq,
@@ -98,3 +69,32 @@ pub ruleset simps = (mathlib.GroupTheory.Congruence.Basic.AddCon.comap_quotient_
     mathlib.GroupTheory.Congruence.Opposite.AddCon.order_iso_op_symm_apply,
     mathlib.GroupTheory.QuotientGroup.Defs.AddCon.add_subgroup-quotient_add_group_con,
     mathlib.GroupTheory.QuotientGroup.Defs.AddCon.mem-add_subgroup_iff)
+    order_iso_op_apply, order_iso_op_symm_apply
+    partial_order, quot-mk-eq-coe, refl, rel-eq-coe, rel-mk, s_inf-to_setoid, s_sup-eq-add_con_gen,
+    prod, quotient_ker_equiv_of_right_inverse, quotient_ker_equiv_of_surjective,
+    Quotient, comap, gi, hrec_on₂, lift_on, lift_on_add_units, lift_on₂, to_quotient
+    quotient_ker_equiv_of_right_inverse_symm_apply, to_add_submonoid_inj, vadd
+    quotient_ker_equiv_range, quotient_quotient_equiv_quotient
+    s_sup_def, sub, sup-eq-add_con_gen, sup_def, symm, to_setoid-Injective, to_setoid-bot,
+    to_setoid-eq-bot, to_setoid-eq-top, to_setoid-top, to_setoid_inj, trans, zero, zsmul
+  pub from mathlib.GroupTheory.Congruence.Basic.AddCon.Quotient use has_vadd
+  pub from mathlib.GroupTheory.Congruence.Defs.AddCon.Quotient use decidable_eq, inhabited
+  unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon.Quotient use coded, unwrap, wrap
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What the library has under `AddCon`.
+-- ── rulesets
+pub from mathlib.GroupTheory.Congruence.Basic.AddCon use
+pub from mathlib.GroupTheory.Congruence.BigOperators.AddCon use
+pub from mathlib.GroupTheory.Congruence.Defs use AddCon
+pub from mathlib.GroupTheory.Congruence.Defs.AddCon use
+pub from mathlib.GroupTheory.Congruence.Hom.AddCon use
+pub from mathlib.GroupTheory.Congruence.Opposite.AddCon use
+pub from mathlib.GroupTheory.QuotientGroup.Defs.AddCon use
+pub mod Quotient where
+pub ruleset simps = (mathlib.GroupTheory.Congruence.Basic.AddCon.comap_quotient_equiv_of_surj-mk,
+unfoldable pub from mathlib.GroupTheory.Congruence.Basic.AddCon use
+unfoldable pub from mathlib.GroupTheory.Congruence.Defs.AddCon use
+unfoldable pub from mathlib.GroupTheory.Congruence.Hom.AddCon use
+unfoldable pub from mathlib.GroupTheory.Congruence.Opposite.AddCon use op, order_iso_op, unop
+unfoldable pub from mathlib.GroupTheory.QuotientGroup.Defs.AddCon use add_subgroup

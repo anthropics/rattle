@@ -1,170 +1,170 @@
--- Copyright (c) 2022 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # Localization of the opposite category
---
--- If a functor `L : 𝒞 ⥤ 𝒟` is a localization functor for `W : MorphismProperty C`, it is shown in
--- this file that `Functor.op L : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` is also a localization functor.
 
-from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ
-from mathlib.CategoryTheory.Localization.Construction use
-    MorphismProperty-Localization-category, MorphismProperty-Localization-coded
-from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
-use mathlib.CategoryTheory.Opposites.Equivalence
-use mathlib.CategoryTheory.Opposites.NatIso
-from mathlib.Prelude.Base use
-    Coded, El, El-encodes, ap, in_all₄, in_eq, in_refl, Π_encodes, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌
-from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-opposite,
-    CategoryStruct-to_quiver, Functor-category, is_iso_unop, op_op_equivalence, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖˢ,
-    ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌⟶⟨◌⟩◌, ◌⥤◌
 
-pub mod CategoryTheory where
-  pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
-      StrictUniversalPropertyFixedTarget as Localization-StrictUniversalPropertyFixedTarget
 
-  pub mod Localization where
-    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
-        equivalence_from_model, inverts, q_comp_equivalence_from_model_functor_iso,
-        strict_universal_property_fixed_target_q
-    unfoldable pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
-        iso_of_hom
 
-    pub mod StrictUniversalPropertyFixedTarget where
-      pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization.StrictUniversalPropertyFixedTarget use
-          fac, uniq
 
-pub mod Functor where
-  pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
-  pub from mathlib.CategoryTheory.Opposites.Functor use
-      left_op, op, right_op, right_op-left_op-eq, unop
 
-  pub mod IsLocalization where
-    pub from mathlib.CategoryTheory.Localization.Equivalence.Functor.IsLocalization use
-        of_equivalences
-    pub from mathlib.CategoryTheory.Localization.Predicate.Functor.IsLocalization use
-        mk', of_Equivalence-target
 
-mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use ext, refl, symm
-  unfoldable pub from mathlib.CategoryTheory.Opposites.Iso use unop
 
-mod MorphismProperty where
-  pub from mathlib.CategoryTheory.Localization.Construction.MorphismProperty use Q
-  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      le-iso_closure, op, unop
-  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
-      inverse_image
 
-  pub mod IsInvertedBy where
-    pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty.IsInvertedBy use
-        fold, op, right_op, «unfold»
 
-pub mod CategoryTheory where
-  pub mod Localization where
-    pub mod StrictUniversalPropertyFixedTarget where
-      -- If `L : 𝒞 ⥤ 𝒟` satisfies the universal property of the localization
-      -- for `W : MorphismProperty C`, then `Functor.op L` also does.
-      unfoldable pub op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
-          {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
-          ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄
-          {L : 𝒞 ⥤ 𝒟} {W : MorphismProperty (𝒞 ˢᵗ)}
-          (h : Localization-StrictUniversalPropertyFixedTarget L W (ℰ ᵒᵖᶜ))
-          → Localization-StrictUniversalPropertyFixedTarget (Functor.op L) (MorphismProperty.op W) ℰ
-      op h = record {
-        inverts' = MorphismProperty.IsInvertedBy.op h.inverts';
-        lift = λ F hF.
-            Functor.left_op
+
+
+
+
+
+
+
+
+
+
+                  (CategoryTheory.Localization.inverts L W) _ _ _ hf⦄)
+                ⦃isof = MorphismProperty.IsInvertedBy.unfold
+              (CategoryTheory.Localization.q_comp_equivalence_from_model_functor_iso L W)))
+              (Functor.op L)
               (h.lift (Functor.right_op F) (MorphismProperty.IsInvertedBy.right_op hF));
-        fac' = λ F hF.
-            in_eq (ap Functor.left_op (fac h _ (MorphismProperty.IsInvertedBy.right_op hF)));
-        uniq' = λ F₁ F₂ eq.
-            let this : Functor.right_op F₁ ≡ Functor.right_op F₂ =
+              (MorphismProperty.op W)
+              is_iso_unop (L $₁ f ᵒᵖ₁)
               let eq' = ap Functor.right_op eq in
+              MorphismProperty.le-iso_closure (MorphismProperty.unop W) ⬝ _ ⬝ _ ⬝ _ ⬝ hf)
               uniq h (Functor.right_op F₁) (Functor.right_op F₂) eq' in
+              w hw)
+              ⦃locLW = Functor.IsLocalization.op L W⦄
+            (Functor.op L)
+            (in_all₄ λ x y f hf.
+            (MorphismProperty.IsInvertedBy.fold λ x y f hf.
+            (MorphismProperty.op W)
+            (MorphismProperty.unop W) (op_op_equivalence _) (op_op_equivalence _)
+            Functor.left_op
+            in_eq (ap Functor.left_op (fac h _ (MorphismProperty.IsInvertedBy.right_op hF)));
+            iso_of_hom
+            let this : Functor.right_op F₁ ≡ Functor.right_op F₂ =
             rw (← Functor.right_op-left_op-eq F₁, ← Functor.right_op-left_op-eq F₂, this) in_refl;
-      }
-
-    instance pub is_localization_op {ℓ κ} :
+            w hw).inv
+            ⦃ccsE = record { iso = Iso.refl _ _ }⦄
+            ⦃locLW = Functor.IsLocalization.op L W⦄
+          (Functor.op L) (Equivalence.op (CategoryTheory.Localization.equivalence_from_model L W))
+          (h : Localization-StrictUniversalPropertyFixedTarget L W (ℰ ᵒᵖᶜ))
+          (iso_of_hom
+          (L : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) (W : MorphismProperty (𝒞.to_category_struct ᵒᵖˢ))
+          (NatIso.op (Iso.symm
+          (StrictUniversalPropertyFixedTarget.op (strict_universal_property_fixed_target_q W _))
+          (StrictUniversalPropertyFixedTarget.op (strict_universal_property_fixed_target_q W _))
+          (λ h. unop (Functor.op L) (MorphismProperty.op W) ⦃locLW = h⦄, λ h. op L W ⦃locLW = h⦄)
+          fac, uniq
+          Iso.unop (
+          of_equivalences (Functor.op L) (MorphismProperty.op W) ⦃locL₁W₁ = op L W⦄ (Functor.unop L)
+          unfold ◌≤ᵖ◌ in
+          {C : Type ℓ₁} ⦃cC : Coded C⦄ {D : Type ℓ₂} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ₁, ℓ₃} C⦄
+          {L : 𝒞 ⥤ 𝒟} {W : MorphismProperty (𝒞 ˢᵗ)}
+          → IsLocalization (Functor.op L) (MorphismProperty.op W) ↔ IsLocalization L W
+          → IsLocalization (Functor.unop L) (MorphismProperty.unop W)
+          → Localization-StrictUniversalPropertyFixedTarget (Functor.op L) (MorphismProperty.op W) ℰ
+          ≡ (iso_of_hom L W (w ᵘⁿᵒᵖ₁) hw).inv ᵒᵖ₁
+          ≡ iso_of_hom L W (w ᵘⁿᵒᵖ₁) hw
+          ⦃locLW : IsLocalization L W⦄
+          ⦃𝒟 : Category {ℓ₂, ℓ₄} D⦄ {E : Type ℓ₅} ⦃cE : Coded E⦄ ⦃ℰ : Category {ℓ₅, ℓ₆} E⦄
+        (hw : El (MorphismProperty.op W X Y w)) where
+        equivalence_from_model, inverts, q_comp_equivalence_from_model_functor_iso,
+        fac' = λ F hF.
+        fold, op, right_op, «unfold»
+        Functor.IsLocalization.mk' (Functor.op (MorphismProperty.Q W)) (MorphismProperty.op W)
+        inverts' = MorphismProperty.IsInvertedBy.op h.inverts';
+        iso_of_hom
+        lift = λ F hF.
+        mk', of_Equivalence-target
+        of_Equivalence-target (Functor.op (MorphismProperty.Q W)) (MorphismProperty.op W)
+        of_equivalences
+        strict_universal_property_fixed_target_q
+        uniq' = λ F₁ F₂ eq.
+        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
         {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {W : MorphismProperty (𝒞 ˢᵗ)}
         → Functor.IsLocalization (Functor.op (MorphismProperty.Q W)) (MorphismProperty.op W)
-    is_localization_op {W} =
-        Functor.IsLocalization.mk' (Functor.op (MorphismProperty.Q W)) (MorphismProperty.op W)
-          (StrictUniversalPropertyFixedTarget.op (strict_universal_property_fixed_target_q W _))
-          (StrictUniversalPropertyFixedTarget.op (strict_universal_property_fixed_target_q W _))
-
-  from Localization use is_localization_op as Localization-is_localization_op
-
-pub from CategoryTheory.Localization use
-    is_localization_op as CategoryTheory-Localization-is_localization_op
-
-pub mod Functor where
-  pub mod IsLocalization where
-    pub op {ℓ κ μ ν} :
-        {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ))
-        ⦃locLW : IsLocalization L W⦄
         → IsLocalization (Functor.op L) (MorphismProperty.op W)
-    op L W =
-        of_Equivalence-target (Functor.op (MorphismProperty.Q W)) (MorphismProperty.op W)
-          (Functor.op L) (Equivalence.op (CategoryTheory.Localization.equivalence_from_model L W))
-          (NatIso.op (Iso.symm
-              (CategoryTheory.Localization.q_comp_equivalence_from_model_functor_iso L W)))
-
-    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+        ⦃locLW : Functor.IsLocalization L W⦄ {X Y : C ᵒᵖ} (w : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
+        ⦃locLW : IsLocalization L W⦄
+        ⦃𝒟 : Category {κ, ν} D⦄ (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ))
+        ⦃𝒟 : Category {κ, ν} D⦄ (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ))
         ⦃𝒟 : Category {κ, ν} D⦄ where
+      -- for `W : MorphismProperty C`, then `Functor.op L` also does.
+      -- If `L : 𝒞 ⥤ 𝒟` satisfies the universal property of the localization
+      inverse_image
+      iso_of_hom-op-inv = ap (λ e. e.inv ᵒᵖ₁) iso_of_hom-unop
+      iso_of_hom-unop = search Iso.ext
+      le-iso_closure, op, unop
+      left_op, op, right_op, right_op-left_op-eq, unop
+      op h = record {
+      op_iff L W =
+      pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization.StrictUniversalPropertyFixedTarget use
+      pub iso_of_hom-op-inv :
+      pub iso_of_hom-unop :
+      pub op_iff : (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ))
       pub unop :
-          (L : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ) (W : MorphismProperty (𝒞.to_category_struct ᵒᵖˢ))
-          ⦃locLW : IsLocalization L W⦄
-          → IsLocalization (Functor.unop L) (MorphismProperty.unop W)
+      StrictUniversalPropertyFixedTarget as Localization-StrictUniversalPropertyFixedTarget
+      unfoldable pub op {ℓ₁ ℓ₂ ℓ₃ ℓ₄ ℓ₅ ℓ₆} :
+      unfolding Iso.unop
+      unfolding iso_of_hom Iso.unop
       unfolding MorphismProperty.inverse_image
       unop L W =
-          unfold ◌≤ᵖ◌ in
-          of_equivalences (Functor.op L) (MorphismProperty.op W) ⦃locL₁W₁ = op L W⦄ (Functor.unop L)
-            (MorphismProperty.unop W) (op_op_equivalence _) (op_op_equivalence _)
-            ⦃ccsE = record { iso = Iso.refl _ _ }⦄
-            (in_all₄ λ x y f hf.
-              MorphismProperty.le-iso_closure (MorphismProperty.unop W) ⬝ _ ⬝ _ ⬝ _ ⬝ hf)
-            (MorphismProperty.IsInvertedBy.fold λ x y f hf.
-              is_iso_unop (L $₁ f ᵒᵖ₁)
-                ⦃isof = MorphismProperty.IsInvertedBy.unfold
-                  (CategoryTheory.Localization.inverts L W) _ _ _ hf⦄)
-
-      pub op_iff : (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ))
-          → IsLocalization (Functor.op L) (MorphismProperty.op W) ↔ IsLocalization L W
-      op_iff L W =
-          (λ h. unop (Functor.op L) (MorphismProperty.op W) ⦃locLW = h⦄, λ h. op L W ⦃locLW = h⦄)
-
-pub mod CategoryTheory where
-  pub mod Localization where
+      }
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-opposite,
+    CategoryStruct-to_quiver, Functor-category, is_iso_unop, op_op_equivalence, ◌$₁◌, ◌ˢᵗ, ◌ᵒᵖˢ,
+    Coded, El, El-encodes, ap, in_all₄, in_eq, in_refl, Π_encodes, ◌↔◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌
+    instance pub is_localization_op {ℓ κ} :
+    is_localization_op as CategoryTheory-Localization-is_localization_op
+    is_localization_op {W} =
     mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
-        ⦃𝒟 : Category {κ, ν} D⦄ (L : 𝒞 ⥤ 𝒟) (W : MorphismProperty (𝒞 ˢᵗ))
-        ⦃locLW : Functor.IsLocalization L W⦄ {X Y : C ᵒᵖ} (w : X ⟶⟨ 𝒞 ᵒᵖᶜ ⟩ Y)
-        (hw : El (MorphismProperty.op W X Y w)) where
-      pub iso_of_hom-unop :
-          Iso.unop (
-            iso_of_hom
-              (Functor.op L)
-              (MorphismProperty.op W)
-              ⦃locLW = Functor.IsLocalization.op L W⦄
-              w hw)
-          ≡ iso_of_hom L W (w ᵘⁿᵒᵖ₁) hw
-      unfolding iso_of_hom Iso.unop
-      iso_of_hom-unop = search Iso.ext
-
-      pub iso_of_hom-op-inv :
-          (iso_of_hom
-            (Functor.op L)
-            (MorphismProperty.op W)
-            ⦃locLW = Functor.IsLocalization.op L W⦄
-            w hw).inv
-          ≡ (iso_of_hom L W (w ᵘⁿᵒᵖ₁) hw).inv ᵒᵖ₁
-      unfolding Iso.unop
-      iso_of_hom-op-inv = ap (λ e. e.inv ᵒᵖ₁) iso_of_hom-unop
-
+    mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ {D : Type κ} ⦃cD : Coded D⦄ ⦃𝒞 : Category {ℓ, μ} C⦄
+    MorphismProperty-Localization-category, MorphismProperty-Localization-coded
+    op L W =
+    pub from mathlib.CategoryTheory.Localization.Equivalence.Functor.IsLocalization use
+    pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
+    pub from mathlib.CategoryTheory.Localization.Predicate.Functor.IsLocalization use
+    pub from mathlib.CategoryTheory.MorphismProperty.IsInvertedBy.MorphismProperty.IsInvertedBy use
+    pub mod StrictUniversalPropertyFixedTarget where
+    pub mod StrictUniversalPropertyFixedTarget where
+    pub op {ℓ κ μ ν} :
+    unfoldable pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
+    ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌ᵘⁿᵒᵖ₁, ◌⟶⟨◌⟩◌, ◌⥤◌
+  from Localization use is_localization_op as Localization-is_localization_op
+  pub from mathlib.CategoryTheory.Iso.Iso use ext, refl, symm
+  pub from mathlib.CategoryTheory.Localization.Construction.MorphismProperty use Q
+  pub from mathlib.CategoryTheory.Localization.Predicate.CategoryTheory.Localization use
+  pub from mathlib.CategoryTheory.Localization.Predicate.Functor use IsLocalization
+  pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+  pub from mathlib.CategoryTheory.Opposites.Functor use
+  pub mod IsInvertedBy where
+  pub mod IsLocalization where
+  pub mod IsLocalization where
+  pub mod Localization where
+  pub mod Localization where
+  pub mod Localization where
+  unfoldable pub from mathlib.CategoryTheory.MorphismProperty.Basic.MorphismProperty use
+  unfoldable pub from mathlib.CategoryTheory.Opposites.Iso use unop
+--
+--
+-- # Localization of the opposite category
+-- Authors: Joël Riou
+-- Copyright (c) 2022 Joël Riou. All rights reserved.
+-- If a functor `L : 𝒞 ⥤ 𝒟` is a localization functor for `W : MorphismProperty C`, it is shown in
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- this file that `Functor.op L : 𝒞 ᵒᵖᶜ ⥤ 𝒟 ᵒᵖᶜ` is also a localization functor.
 -- ── rulesets
-pub ruleset unmarked = (Functor.IsLocalization.op, Functor.IsLocalization.unop)
-
+from mathlib.Basic.Opposite use Opposite-coded, ◌ᵒᵖ
+from mathlib.CategoryTheory.Localization.Construction use
+from mathlib.CategoryTheory.MorphismProperty.Basic use MorphismProperty
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Category use
+mod Iso where
+mod MorphismProperty where
+pub from CategoryTheory.Localization use
+pub mod CategoryTheory where
+pub mod CategoryTheory where
+pub mod CategoryTheory where
+pub mod Functor where
+pub mod Functor where
 pub ruleset simps = (Functor.IsLocalization.op_iff)
+pub ruleset unmarked = (Functor.IsLocalization.op, Functor.IsLocalization.unop)
+use mathlib.CategoryTheory.Opposites.Equivalence
+use mathlib.CategoryTheory.Opposites.NatIso

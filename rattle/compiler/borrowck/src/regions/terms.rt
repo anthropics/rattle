@@ -1,268 +1,268 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    frame.resume(self, scope, &value)
+                    frame.resume(self, scope, &value)
+                    let value = self.run_deep(scope, inner);
+                    let value = self.run_inner(scope, inner);
+                relations, scope, witness, subject,
+                Step::Call(inner, frame) => {
+                Step::Call(inner, frame) => {
+                Step::Done(value) => return *value,
+                Step::Done(value) => return value,
+                Step::Tail(last) => return self.run_deep(scope, last),
+                Step::Tail(last) => return self.run_inner(scope, last),
+                }
+                }
+            ),
+            Leads scope.now (outcome relations.old.tables self.now) relations.new.tables result
+            relations: self,
+            scope,
+            step = match &step {
+            step = match step {
+            Task::Apply(application) => application.start(relations, scope),
+            Task::Bound(bound, holder) => read_bound(relations, scope, bound, holder),
+            Task::Evidence(witness) => read_witness(relations, scope, witness, IdRange::empty()),
+            Task::EvidenceAt(witness, taken) => read_witness_at(relations, scope, witness, taken),
+            Task::EvidenceFor(witness, subject) => read_witness(relations, scope, witness, subject),
+            Task::FamilyEvidence(naming) => naming.start(relations, scope),
+            Task::FillIn(it) => it.fill_in(relations, scope),
+            Task::Meet(shown, wanted) => wanted.meet(relations, scope, shown),
+            Task::MeetFixed(shown, wanted) => meet_fixed(relations, scope, shown, wanted),
+            Task::OwnBound(bound) => bound.start(relations, scope),
+            Task::PartEvidence(whole, index) => read_part(relations, scope, whole, index),
+            Task::PartRegions(part) => part.find(relations, scope),
+            Task::Promises(outer) => read_next(relations, scope, outer),
+            Task::Regions(term) => read_regions(relations, scope, term),
+            Task::RequireOutlives(bounds) => bounds.require_rest(relations, scope),
+            Task::RestOfBound(rest) => rest.read_argument(relations, scope),
+            Task::Shape(ty) => find_shape(relations, scope, ty),
+            Task::Show(witness, wanted) => wanted.show(relations, scope, witness),
+            Task::Split(split) => split.start(relations, scope),
+            Task::Value(witness, index) => read_value(relations, scope, witness, index),
+            Task::WhereClauses(clauses) => clauses.read_rest(relations, scope),
+            Task::WrittenEvidence(witness, subject) => read_written(
+            unreachable!()
+            unreachable!()
+            unreachable!()
+            unreachable!()
+            unreachable!()
+            };
+            };
+        'steps: loop {
+        'steps: loop {
+        (it, binder)
+        _ => false,
+        ensures {
+        ensures { IsMet (outcome self.old.tables task) self.new.tables result }
+        ensures { IsMet (outcome self.old.tables task) self.new.tables result }
+        ensures { IsMet (outcome self.old.tables task.now) self.new.tables result }
+        ensures { self.now ≡ types.regions-terms-Value.Bound result.0 result.1 }
+        ensures { self.now ≡ Value.Evidence result }
+        ensures { self.now ≡ Value.Instance result }
+        ensures { self.now ≡ Value.Regions result }
+        ensures { self.now ≡ Value.Shape result }
+        frame.resume(self.relations, self.scope, &value)
+        Head::Bound { binds, .. } => binds > 0,
+        Head::Part(_) => true,
+        it
+        it
+        it
+        it
+        let mut reader = Reader {
+        let mut step = task.start(self, scope);
+        let mut step = task.start(self, scope);
+        let Value::Bound(it, binder) = *self else {
+        let Value::Evidence(it) = *self else {
+        let Value::Instance(it) = *self else {
+        let Value::Regions(it) = *self else {
+        let Value::Shape(it) = *self else {
+        match *self {
+        requires { (it : _) × (binder : _) × (self.now ≡ types.regions-terms-Value.Bound it binder) }
+        requires { (it : _) × (self.now ≡ Value.Evidence it) }
+        requires { (it : _) × (self.now ≡ Value.Instance it) }
+        requires { (it : _) × (self.now ≡ Value.Regions it) }
+        requires { (it : _) × (self.now ≡ Value.Shape it) }
+        requires { Wants scope.now relations.old.tables self.now }
+        requires { Wants scope.now self.old.tables task }
+        requires { Wants scope.now self.old.tables task }
+        requires { Wants scope.now self.old.tables task.now }
+        stack::run(&mut reader, task)
+        task.start(self.relations, self.scope)
+        }
+        }
+        }
+        }
+        };
+        };
+        };
+        };
+        };
+        };
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(never)]
+    #[inline(never)]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    /// Few tasks go deep, so the two outermost levels run without the machine, which is faster.
+    /// For a witness that isn't a parameter. It neither looks up nor keeps the evidence.
+    /// Goes on from the argument at which `start_bound` stopped.
+    /// Reads the promises that are queued, and then goes back to this mode.
+    /// Reads the witness, and then meets the bound with it.
+    /// The regions of a witness's associated type.
+    /// The same, at these lifetimes of its `for<..>`, if there are any.
+    /// The same, for a bound whose `Self` has these regions.
+    Apply(Application<'a>),
+    Bound(Evidence, IdRange<key::Origin>),
+    Bound(Term<'a>, Holder),
+    Evidence(EvidenceId),
+    Evidence(Term<'a>),
+    EvidenceAt(Term<'a>, &'a [Lifetime]),
+    EvidenceFor(Term<'a>, Regions),
+    FamilyEvidence(Naming<'a>),
+    FillIn(Use<'a>),
+    fn resume(&mut self, frame: Frame<'a>, value: Value) -> Next<'a> {
+    fn run_deep<'a>(&mut self, scope: &'a Scope<'a>, task: Task<'a>) -> Value
+    fn run_inner<'a>(&mut self, scope: &'a Scope<'a>, task: &Task<'a>) -> Value
+    fn start(&mut self, task: Task<'a>) -> Next<'a> {
+    fn start(&self, relations: &mut Relations, scope: &Scope<'a>) -> Next<'a>
+    ghost contract = { of_reader };
+    ghost { from Rattle.borrowck.specs.Internal.Terms.Machine use of_reader };
+    Instance(Instance),
+    match head {
+    Meet(EvidenceId, Wanted),
+    MeetFixed(EvidenceId, ArgumentId),
+    Nothing,
+    OwnBound(OwnBound),
+    PartEvidence(EvidenceId, u32),
+    PartRegions(Part),
+    Promises(Clauses),
+    pub fn bound(&self) -> (Evidence, IdRange<key::Origin>)
+    pub fn evidence(&self) -> EvidenceId
+    pub fn instance(&self) -> Instance
+    pub fn regions(&self) -> Regions
+    pub fn run<'a>(&mut self, scope: &'a Scope<'a>, task: Task<'a>) -> Value
+    pub fn shape(&self) -> Shape
+    pub home: Home<'a>,
+    pub instance: Instance,
+    pub ty: Ty,
+    Regions(Regions),
+    Regions(Term<'a>),
+    relations: &'r mut Relations,
+    RequireOutlives(Requiring<'a>),
+    RestOfBound(Bounding<'a>),
+    scope: &'a Scope<'a>,
+    Shape(Shape),
+    Shape(Ty),
+    Show(Term<'a>, Wanted),
+    Split(Split),
+    type Frame = Frame<'a>;
+    type Value = Value;
+    Value(EvidenceId, u32),
+    WhereClauses(WhereClauses<'a>),
+    WrittenEvidence(Term<'a>, Regions),
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Drop)]
+#[inline(always)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
-//! Types name witnesses, and witnesses name types, to any depth. So the functions that read them
 //! are the steps of one machine, which keeps what is unfinished on the heap.
-
-mod frames;
-
+//! Types name witnesses, and witnesses name types, to any depth. So the functions that read them
+/// A type or a witness in an item's table, at one use of the item.
+/// The fast paths leave these to the machine, so that their rules are in one place.
 ghost { from Rattle.borrowck.specs.Internal.Terms.Machine use Leads, Wants, outcome };
 ghost { from Rattle.borrowck.specs.Internal.Terms.Outcomes use IsMet };
 ghost { from Rattle.borrowck.types use regions-terms-Value as Value };
-
+impl Relations {
+impl Value {
+impl<'a> Machine<Task<'a>> for Reader<'_, 'a> {
+impl<'a> Task<'a> {
+mod frames;
+pub enum Task<'a> {
+pub enum Value {
+pub fn is_for_machine(head: Head) -> bool {
+pub struct Term<'a> {
+pub type Next<'a> = Step<Task<'a>, Frame<'a>, Value>;
+pub use frames::{Frame, OnBound, OnDone, OnEvidence, OnInstance, OnRegions, OnShape};
+struct Reader<'r, 'a> {
 use crate::context::{Home, Scope};
-use crate::families::Clauses;
 use crate::families::applying::{Application, Naming, WhereClauses};
+use crate::families::Clauses;
 use crate::ids::{ArgumentId, EvidenceId, key};
 use crate::origins::Holder;
 use crate::range::IdRange;
 use crate::regions::compounds::read_regions;
-use crate::regions::shapes::Shape;
 use crate::regions::shapes::finding::{Part, find_shape};
+use crate::regions::shapes::Shape;
 use crate::regions::{Instance, Regions, Relations};
 use crate::signature::Requiring;
-use crate::witnesses::Evidence;
 use crate::witnesses::bounds::{Bounding, OwnBound, read_bound};
 use crate::witnesses::evidence::{read_part, read_witness, read_written};
+use crate::witnesses::Evidence;
 use crate::witnesses::general::read_witness_at;
 use crate::witnesses::instances::{Split, Use};
 use crate::witnesses::meeting::{Wanted, meet_fixed};
 use crate::witnesses::promises::read_next;
 use crate::witnesses::values::read_value;
-pub use frames::{Frame, OnBound, OnDone, OnEvidence, OnInstance, OnRegions, OnShape};
 use stack::{Machine, Step};
 use types::{Head, Lifetime, Ty};
-
-/// A type or a witness in an item's table, at one use of the item.
-#[derive(Clone, Copy)]
-pub struct Term<'a> {
-    pub home: Home<'a>,
-    pub ty: Ty,
-    pub instance: Instance,
 }
-
-#[derive(Clone, Copy)]
-pub enum Task<'a> {
-    Regions(Term<'a>),
-    PartRegions(Part),
-    Shape(Ty),
-    Evidence(Term<'a>),
-    /// The same, for a bound whose `Self` has these regions.
-    EvidenceFor(Term<'a>, Regions),
-    /// The same, at these lifetimes of its `for<..>`, if there are any.
-    EvidenceAt(Term<'a>, &'a [Lifetime]),
-    /// For a witness that isn't a parameter. It neither looks up nor keeps the evidence.
-    WrittenEvidence(Term<'a>, Regions),
-    PartEvidence(EvidenceId, u32),
-    /// The regions of a witness's associated type.
-    Value(EvidenceId, u32),
-    FamilyEvidence(Naming<'a>),
-    Apply(Application<'a>),
-    /// Reads the witness, and then meets the bound with it.
-    Show(Term<'a>, Wanted),
-    Meet(EvidenceId, Wanted),
-    MeetFixed(EvidenceId, ArgumentId),
-    Bound(Term<'a>, Holder),
-    /// Goes on from the argument at which `start_bound` stopped.
-    RestOfBound(Bounding<'a>),
-    OwnBound(OwnBound),
-    FillIn(Use<'a>),
-    Split(Split),
-    RequireOutlives(Requiring<'a>),
-    WhereClauses(WhereClauses<'a>),
-    /// Reads the promises that are queued, and then goes back to this mode.
-    Promises(Clauses),
 }
-
-#[derive(Clone, Copy)]
-pub enum Value {
-    Regions(Regions),
-    Shape(Shape),
-    Evidence(EvidenceId),
-    Bound(Evidence, IdRange<key::Origin>),
-    Instance(Instance),
-    Nothing,
 }
-
-pub type Next<'a> = Step<Task<'a>, Frame<'a>, Value>;
-
-/// The fast paths leave these to the machine, so that their rules are in one place.
-#[inline(always)]
-pub fn is_for_machine(head: Head) -> bool {
-    match head {
-        Head::Part(_) => true,
-        Head::Bound { binds, .. } => binds > 0,
-        _ => false,
-    }
 }
-
-impl Relations {
-    /// Few tasks go deep, so the two outermost levels run without the machine, which is faster.
-    #[inline(always)]
-    pub fn run<'a>(&mut self, scope: &'a Scope<'a>, task: Task<'a>) -> Value
-        requires { Wants scope.now self.old.tables task }
-        ensures { IsMet (outcome self.old.tables task) self.new.tables result }
-    {
-        let mut step = task.start(self, scope);
-        'steps: loop {
-            step = match &step {
-                Step::Done(value) => return *value,
-                Step::Tail(last) => return self.run_inner(scope, last),
-                Step::Call(inner, frame) => {
-                    let value = self.run_inner(scope, inner);
-                    frame.resume(self, scope, &value)
-                }
-            };
-        }
-    }
-
-    #[inline(never)]
-    fn run_inner<'a>(&mut self, scope: &'a Scope<'a>, task: &Task<'a>) -> Value
-        requires { Wants scope.now self.old.tables task.now }
-        ensures { IsMet (outcome self.old.tables task.now) self.new.tables result }
-    {
-        let mut step = task.start(self, scope);
-        'steps: loop {
-            step = match step {
-                Step::Done(value) => return value,
-                Step::Tail(last) => return self.run_deep(scope, last),
-                Step::Call(inner, frame) => {
-                    let value = self.run_deep(scope, inner);
-                    frame.resume(self, scope, &value)
-                }
-            };
-        }
-    }
-
-    #[inline(never)]
-    fn run_deep<'a>(&mut self, scope: &'a Scope<'a>, task: Task<'a>) -> Value
-        requires { Wants scope.now self.old.tables task }
-        ensures { IsMet (outcome self.old.tables task) self.new.tables result }
-    {
-        let mut reader = Reader {
-            relations: self,
-            scope,
-        };
-        stack::run(&mut reader, task)
-    }
 }
-
-#[derive(Drop)]
-struct Reader<'r, 'a> {
-    relations: &'r mut Relations,
-    scope: &'a Scope<'a>,
 }
-
-impl<'a> Machine<Task<'a>> for Reader<'_, 'a> {
-    ghost { from Rattle.borrowck.specs.Internal.Terms.Machine use of_reader };
-
-    type Frame = Frame<'a>;
-
-    type Value = Value;
-
-    ghost contract = { of_reader };
-
-    #[inline]
-    fn start(&mut self, task: Task<'a>) -> Next<'a> {
-        task.start(self.relations, self.scope)
-    }
-
-    #[inline]
-    fn resume(&mut self, frame: Frame<'a>, value: Value) -> Next<'a> {
-        frame.resume(self.relations, self.scope, &value)
-    }
 }
-
-impl<'a> Task<'a> {
-    #[inline(always)]
-    fn start(&self, relations: &mut Relations, scope: &Scope<'a>) -> Next<'a>
-        requires { Wants scope.now relations.old.tables self.now }
-        ensures {
-            Leads scope.now (outcome relations.old.tables self.now) relations.new.tables result
-        }
-    {
-        match *self {
-            Task::Regions(term) => read_regions(relations, scope, term),
-            Task::PartRegions(part) => part.find(relations, scope),
-            Task::Shape(ty) => find_shape(relations, scope, ty),
-            Task::Evidence(witness) => read_witness(relations, scope, witness, IdRange::empty()),
-            Task::EvidenceFor(witness, subject) => read_witness(relations, scope, witness, subject),
-            Task::EvidenceAt(witness, taken) => read_witness_at(relations, scope, witness, taken),
-            Task::WrittenEvidence(witness, subject) => read_written(
-                relations, scope, witness, subject,
-            ),
-            Task::PartEvidence(whole, index) => read_part(relations, scope, whole, index),
-            Task::Value(witness, index) => read_value(relations, scope, witness, index),
-            Task::FamilyEvidence(naming) => naming.start(relations, scope),
-            Task::Apply(application) => application.start(relations, scope),
-            Task::Show(witness, wanted) => wanted.show(relations, scope, witness),
-            Task::Meet(shown, wanted) => wanted.meet(relations, scope, shown),
-            Task::MeetFixed(shown, wanted) => meet_fixed(relations, scope, shown, wanted),
-            Task::Bound(bound, holder) => read_bound(relations, scope, bound, holder),
-            Task::RestOfBound(rest) => rest.read_argument(relations, scope),
-            Task::OwnBound(bound) => bound.start(relations, scope),
-            Task::FillIn(it) => it.fill_in(relations, scope),
-            Task::Split(split) => split.start(relations, scope),
-            Task::RequireOutlives(bounds) => bounds.require_rest(relations, scope),
-            Task::WhereClauses(clauses) => clauses.read_rest(relations, scope),
-            Task::Promises(outer) => read_next(relations, scope, outer),
-        }
-    }
 }
-
-impl Value {
-    #[inline]
-    pub fn regions(&self) -> Regions
-        requires { (it : _) × (self.now ≡ Value.Regions it) }
-        ensures { self.now ≡ Value.Regions result }
-    {
-        let Value::Regions(it) = *self else {
-            unreachable!()
-        };
-        it
-    }
-
-    #[inline]
-    pub fn shape(&self) -> Shape
-        requires { (it : _) × (self.now ≡ Value.Shape it) }
-        ensures { self.now ≡ Value.Shape result }
-    {
-        let Value::Shape(it) = *self else {
-            unreachable!()
-        };
-        it
-    }
-
-    #[inline]
-    pub fn evidence(&self) -> EvidenceId
-        requires { (it : _) × (self.now ≡ Value.Evidence it) }
-        ensures { self.now ≡ Value.Evidence result }
-    {
-        let Value::Evidence(it) = *self else {
-            unreachable!()
-        };
-        it
-    }
-
-    #[inline]
-    pub fn instance(&self) -> Instance
-        requires { (it : _) × (self.now ≡ Value.Instance it) }
-        ensures { self.now ≡ Value.Instance result }
-    {
-        let Value::Instance(it) = *self else {
-            unreachable!()
-        };
-        it
-    }
-
-    #[inline]
-    pub fn bound(&self) -> (Evidence, IdRange<key::Origin>)
-        requires { (it : _) × (binder : _) × (self.now ≡ types.regions-terms-Value.Bound it binder) }
-        ensures { self.now ≡ types.regions-terms-Value.Bound result.0 result.1 }
-    {
-        let Value::Bound(it, binder) = *self else {
-            unreachable!()
-        };
-        (it, binder)
-    }
 }

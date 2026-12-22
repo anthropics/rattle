@@ -1,179 +1,179 @@
--- Copyright (c) 2025 Joël Riou. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Joël Riou
--- Modified by Anthropic, 2026-12-13
---
--- # Guitart exact squares involving `Over` categories
---
--- Let `F : 𝒞 ⥤ 𝒟` be a functor and `X : C`. One may consider the
--- commutative square of categories where vertical functors are `Over.forget`:
--- ```
---     Over.post F
--- Over X ⥤ Over (F.obj X)
---  |          |
---  v          v
---  C     ⥤    D
---        F
--- ```
---
--- We show that this square is Guitart exact if for all `Y : C`, the binary product `X ⨯⟨ 𝒞 ⟩ Y`
--- exists and `F` commutes with it.
 
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Comma.Over.Basic use Over, Over-category
-use mathlib.CategoryTheory.Comma.Over.Basic.Over
-from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
+
+
+
+
+
+
+                        ∙ ap ((a ≫ F $₁ l) ≫◌) (prod_comparison-fst F X Z)
+                        ∙ ap ((a ≫ F $₁ l) ≫◌) (prod_comparison-snd F X Z)
+                        ∙ ap (a ≫◌) (sym (Category.id-comp (F $₁ Q.right.hom)))
+                        ∙ ap (a ≫◌) (sym (Functor.map-comp F l (prod-fst 𝒞)))
+                        ∙ ap (a ≫◌) (sym (Functor.map-comp F l (prod-snd 𝒞)))
+                        ∙ ap (λ t. a ≫ F $₁ t) p1
+                        ∙ ap (λ t. a ≫ F $₁ t) p2
+                        ∙ Category.assoc a (F $₁ l) (F $₁ prod-fst 𝒞)
+                        ∙ Category.assoc a (F $₁ l) (F $₁ prod-snd 𝒞)
+                        ∙ k
+                        ∙ Over.w (CostructuredArrow.Hom.left Q.hom)
+                        ∙ sym f1)
+                        ∙ sym s1) in
+                      (Category.assoc (a ≫ F $₁ l) cp (prod-fst 𝒟)
+                      (Category.assoc (a ≫ F $₁ l) cp (prod-snd 𝒟)
+                    Category.assoc lW iv cp
+                    CostructuredArrow.w Q.hom in
+                    prod-hom_ext
+                    ∙ ap (lW ≫◌) (IsIso.inv-hom-id cp)
+                    ∙ Category.comp-id lW in
+                  (cancel_Mono cp).0 (h' ∙ sym e))))
+                  let h' : (a ≫ F $₁ l) ≫ cp ≡ lW =
+                  let k : a ≫ 𝟙⟨ 𝒟 ⟩ (F.obj Q.right.left.left) ≫ F $₁ Q.right.hom ≡ g =
+                (TwoSquare.over_post F X)
+                let e : (lW ≫ iv) ≫ cp ≡ lW =
+                Z) ⟩
+                {R = Over.forget 𝒟 (F.obj X)} {B = F}
+              Category.assoc lW iv (F $₁ prod-fst 𝒞)
+              Over.OverMorphism-ext
+              TwoSquare.costructured_arrow_rightward {T = Over.post {X = X} F} {L = Over.forget 𝒞 X}
+              ∙ ap (lW ≫◌) (inv-prod_comparison-map-fst F)
+              ∙ f1)))
+            (TwoSquare.over_post F X)
+            ap ((lW ≫ iv) ≫◌) (Category.id-comp (F $₁ prod-snd 𝒞))
+            CostructuredArrow.hom_ext _ _ (
+            g
+            in_eq (
+            P W Z g
+            {T = Over.post {X = X} F} {L = Over.forget 𝒞 X} {R = Over.forget 𝒟 (F.obj X)} {B = F}
+            {X₂ = W}
+            {X₃ = Z}
+            ∙ ap (lW ≫◌) (inv-prod_comparison-map-snd F)
+            ∙ Category.assoc lW iv (F $₁ prod-snd 𝒞)
+            ∙ s1))
+          (in_eq (
+          (Over.hom_mk (lW ≫ iv) (
+          (Over.mk (prod-fst 𝒞 {X = X} {Y = Z}))
+          (prod-snd 𝒞)
+          (TwoSquare.over_post F X)
+          g)
+          in_eq (
+          {R = Over.forget 𝒟 (F.obj X)} {B = F} (TwoSquare.over_post F X) {X₂ = W} {X₃ = Z} g
+          {T = Over.post {X = X} F} {L = Over.forget 𝒞 X} {R = Over.forget 𝒟 (F.obj X)} {B = F}
+          {X₂ = W}
+          {X₃ = Z}
+          ⟶⟨ StructuredArrowᶜ (CostructuredArrow.mk {Y = W} {S = Over.forget 𝒟 (F.obj X)} g) (
+        (Q : TwoSquare.StructuredArrowRightward {C₂ = Over 𝒟 (F.obj X)} {C₃ = C}
+        (TwoSquare.over_post F X)
+        (W : Over 𝒟 (F.obj X)) (Z : C) (g : (Over.forget 𝒟 (F.obj X)).obj W ⟶⟨ 𝒟 ⟩ F.obj Z)
+        (𝟙ᶠ (Over.post F ⋙ Over.forget 𝒟 (F.obj X)))
+        let a = Over.Hom.left {X = F.obj X} (CostructuredArrow.Hom.left Q.hom) in
+        let cp = prod_comparison F X Z in
+        let f1 : lW ≫ prod-fst 𝒟 ≡ Over.hom W = rw limit-lift-π refl in
+        let f1 : lW ≫ prod-fst 𝒟 ≡ Over.hom W = rw limit-lift-π refl in
+        let instance hb = has_binary_product_map_of_preserves F X Z in
+        let instance hb = has_binary_product_map_of_preserves F X Z in
+        let instance hi = is_iso_prod_comparison F X Z in
+        let instance hi = is_iso_prod_comparison F X Z in
+        let iv = CategoryTheory.inv (prod_comparison F X Z) in
+        let iv = CategoryTheory.inv (prod_comparison F X Z) in
+        let l = prod-lift (Over.hom Q.right.left) Q.right.hom in
+        let lW = prod-lift (Over.hom W) g in
+        let lW = prod-lift (Over.hom W) g in
+        let p1 : l ≫ prod-fst 𝒞 ≡ Over.hom Q.right.left = rw limit-lift-π refl in
+        let p2 : l ≫ prod-snd 𝒞 ≡ Q.right.hom = rw limit-lift-π refl in
+        let s1 : lW ≫ prod-snd 𝒟 ≡ g = rw limit-lift-π refl in
+        let s1 : lW ≫ prod-snd 𝒟 ≡ g = rw limit-lift-π refl in
+        StructuredArrow.hom_mk (CostructuredArrow.hom_mk (Over.hom_mk l (in_eq p1)) (in_eq p2)) (
+        TwoSquare.StructuredArrowRightward.mk {T = Over.post {X = X} F} {L = Over.forget 𝒞 X}
+        → Q
+        → TwoSquare.StructuredArrowRightward {C₂ = Over 𝒟 (F.obj X)} {C₃ = C}
+      GuitartExact, StructuredArrowRightward, costructured_arrow_rightward
+      mk (Over.post F) (Over.forget 𝒞 X) (Over.forget 𝒟 (F.obj X)) F
+      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+      λ Q₁ Q₂. Zigzag.trans (Zigzag.of_hom (φ W Z g Q₁)) (Zigzag.of_inv (φ W Z g Q₂))
+      → TwoSquare (Over.post F) (Over.forget 𝒞 X) (Over.forget 𝒟 (F.obj X)) F
+      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) (X : C)
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Comma-coded,
+    Coded, El-encodes, ap, in_eq, refl, sym, Π_encodes, ≡_encodes, ◌∙◌, ◌≡◌
     CostructuredArrow-category, StructuredArrow-category, StructuredArrowᶜ
-use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow
-use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow
-use mathlib.CategoryTheory.Functor.Basic.Functor
-from mathlib.CategoryTheory.Functor.TwoSquare use TwoSquare
-use mathlib.CategoryTheory.IsConnected.Zigzag
-use mathlib.CategoryTheory.Iso.CategoryTheory
-use mathlib.CategoryTheory.Iso.IsIso
-from mathlib.CategoryTheory.Limits.Preserves.Shapes.BinaryProducts use
+    Discrete-coded, Functor-coded, HasLimit-encodes, PreservesLimit, Quiver-Hom-coded,
     has_binary_product_map_of_preserves, is_iso_prod_comparison
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
     HasBinaryProduct, prod-fst, prod-hom_ext, prod-lift, prod-snd
-from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.ProdComparison use
     inv-prod_comparison-map-fst, inv-prod_comparison-map-snd, prod_comparison, prod_comparison-fst,
+    P : (W : Over 𝒟 (F.obj X)) (Z : C) (g : (Over.forget 𝒟 (F.obj X)).obj W ⟶⟨ 𝒟 ⟩ F.obj Z)
+    P W Z g =
     prod_comparison-snd
+    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.GuitartExact use mk
+    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.StructuredArrowRightward use mk
+    Quiver-Hom-unwrap-cast, WalkingPair-coded, cancel_Mono, discrete_category, limit-lift-π, 𝟙ᶠ,
+    Zigzag.is_connected ⦃neJ = Nonempty.intro (P W Z g)⦄
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
+    φ :
+    φ W Z g Q =
+    → TwoSquare.GuitartExact {T = Over.post F} {R = Over.forget 𝒟 (F.obj X)} {B = F}
+    ◌$₁◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    ⦃plXF : (Y : C) → PreservesLimit (Limits.pair 𝒞 X Y) F⦄
+    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) (X : C) ⦃bpX : (Y : C) → HasBinaryProduct 𝒞 X Y⦄
+  --        F
+  --     Over.post F
+  --  C     ⥤    D
+  --  v          v
+  --  |          |
+  -- ```
+  -- ```
+  -- Given `F : 𝒞 ⥤ 𝒟` and `X : C`, this is the `2`-square
+  -- Over X ⥤ Over (F.obj X)
+  -- with `Over.forget` as vertical functors.
+  abbrev pub over_post {ℓ κ μ ν} :
+  over_post ⦃𝒞⦄ ⦃𝒟⦄ F X =
+  pub from mathlib.Base.Primitives.Nonempty use intro
+  pub from mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare use mk
+  pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare use
+  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
+  pub mod GuitartExact where
+  pub mod StructuredArrowRightward where
+  where
+--
+--
+--
+--        F
+--     Over.post F
+--  C     ⥤    D
+--  v          v
+--  |          |
+-- # Guitart exact squares involving `Over` categories
+-- ```
+-- ```
+-- Authors: Joël Riou
+-- commutative square of categories where vertical functors are `Over.forget`:
+-- Copyright (c) 2025 Joël Riou. All rights reserved.
+-- exists and `F` commutes with it.
+-- Let `F : 𝒞 ⥤ 𝒟` be a functor and `X : C`. One may consider the
+-- Modified by Anthropic, 2026-12-13
+-- Over X ⥤ Over (F.obj X)
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We show that this square is Guitart exact if for all `Y : C`, the binary product `X ⨯⟨ 𝒞 ⟩ Y`
+from mathlib.CategoryTheory.Comma.Over.Basic use Over, Over-category
+from mathlib.CategoryTheory.Comma.StructuredArrow.Basic use
+from mathlib.CategoryTheory.Functor.TwoSquare use TwoSquare
+from mathlib.CategoryTheory.Limits.Preserves.Shapes.BinaryProducts use
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.BinaryProducts use
+from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.ProdComparison use
 from mathlib.CategoryTheory.Limits.Shapes.StrongEpi use StrongMono-mono, strong_mono_of_is_iso
 from mathlib.Core.Prelude use PUnit-coded
 from mathlib.Prelude.Base use
-    Coded, El-encodes, ap, in_eq, refl, sym, Π_encodes, ≡_encodes, ◌∙◌, ◌≡◌
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id, Comma-coded,
-    Discrete-coded, Functor-coded, HasLimit-encodes, PreservesLimit, Quiver-Hom-coded,
-    Quiver-Hom-unwrap-cast, WalkingPair-coded, cancel_Mono, discrete_category, limit-lift-π, 𝟙ᶠ,
-    ◌$₁◌, ◌≫◌, ◌⋙◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-mod Limits where
-  pub from mathlib.CategoryTheory.Limits.Shapes.BinaryProducts.WalkingPair.Limits use pair
-mod Nonempty where
-  pub from mathlib.Base.Primitives.Nonempty use intro
-
-pub mod TwoSquare where
-  pub from mathlib.CategoryTheory.Functor.TwoSquare.TwoSquare use mk
-  pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare use
-      GuitartExact, StructuredArrowRightward, costructured_arrow_rightward
-
-  pub mod GuitartExact where
-    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.GuitartExact use mk
-
-  pub mod StructuredArrowRightward where
-    pub from mathlib.CategoryTheory.GuitartExact.Basic.TwoSquare.StructuredArrowRightward use mk
-
-pub mod TwoSquare where
-  -- Given `F : 𝒞 ⥤ 𝒟` and `X : C`, this is the `2`-square
-  -- ```
-  --     Over.post F
-  -- Over X ⥤ Over (F.obj X)
-  --  |          |
-  --  v          v
-  --  C     ⥤    D
-  --        F
-  -- ```
-  -- with `Over.forget` as vertical functors.
-  abbrev pub over_post {ℓ κ μ ν} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-      ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) (X : C)
-      → TwoSquare (Over.post F) (Over.forget 𝒞 X) (Over.forget 𝒟 (F.obj X)) F
-  over_post ⦃𝒞⦄ ⦃𝒟⦄ F X =
-      mk (Over.post F) (Over.forget 𝒞 X) (Over.forget 𝒟 (F.obj X)) F
-        (𝟙ᶠ (Over.post F ⋙ Over.forget 𝒟 (F.obj X)))
-
-instance pub guitart_exact_over_post {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {D : Type μ} ⦃cD : Coded D⦄
-    ⦃𝒟 : Category {μ, ν} D⦄ (F : 𝒞 ⥤ 𝒟) (X : C) ⦃bpX : (Y : C) → HasBinaryProduct 𝒞 X Y⦄
-    ⦃plXF : (Y : C) → PreservesLimit (Limits.pair 𝒞 X Y) F⦄
-    → TwoSquare.GuitartExact {T = Over.post F} {R = Over.forget 𝒟 (F.obj X)} {B = F}
-        (TwoSquare.over_post F X)
-unfolding CategoryStruct-comp CategoryStruct-id
 guitart_exact_over_post {C} ⦃𝒞⦄ ⦃𝒟⦄ F X = TwoSquare.GuitartExact.mk λ W Z g.
-    Zigzag.is_connected ⦃neJ = Nonempty.intro (P W Z g)⦄
-      λ Q₁ Q₂. Zigzag.trans (Zigzag.of_hom (φ W Z g Q₁)) (Zigzag.of_inv (φ W Z g Q₂))
-  where
-    P : (W : Over 𝒟 (F.obj X)) (Z : C) (g : (Over.forget 𝒟 (F.obj X)).obj W ⟶⟨ 𝒟 ⟩ F.obj Z)
-        → TwoSquare.StructuredArrowRightward {C₂ = Over 𝒟 (F.obj X)} {C₃ = C}
-            {T = Over.post {X = X} F} {L = Over.forget 𝒞 X} {R = Over.forget 𝒟 (F.obj X)} {B = F}
-            (TwoSquare.over_post F X)
-            {X₂ = W}
-            {X₃ = Z}
-            g
-    P W Z g =
-        let instance hb = has_binary_product_map_of_preserves F X Z in
-        let instance hi = is_iso_prod_comparison F X Z in
-        let lW = prod-lift (Over.hom W) g in
-        let iv = CategoryTheory.inv (prod_comparison F X Z) in
-        let f1 : lW ≫ prod-fst 𝒟 ≡ Over.hom W = rw limit-lift-π refl in
-        let s1 : lW ≫ prod-snd 𝒟 ≡ g = rw limit-lift-π refl in
-        TwoSquare.StructuredArrowRightward.mk {T = Over.post {X = X} F} {L = Over.forget 𝒞 X}
-          {R = Over.forget 𝒟 (F.obj X)} {B = F} (TwoSquare.over_post F X) {X₂ = W} {X₃ = Z} g
-          (Over.mk (prod-fst 𝒞 {X = X} {Y = Z}))
-          (Over.hom_mk (lW ≫ iv) (
-            in_eq (
-              Category.assoc lW iv (F $₁ prod-fst 𝒞)
-              ∙ ap (lW ≫◌) (inv-prod_comparison-map-fst F)
-              ∙ f1)))
-          (prod-snd 𝒞)
-          (in_eq (
-            ap ((lW ≫ iv) ≫◌) (Category.id-comp (F $₁ prod-snd 𝒞))
-            ∙ Category.assoc lW iv (F $₁ prod-snd 𝒞)
-            ∙ ap (lW ≫◌) (inv-prod_comparison-map-snd F)
-            ∙ s1))
-
-    φ :
-        (W : Over 𝒟 (F.obj X)) (Z : C) (g : (Over.forget 𝒟 (F.obj X)).obj W ⟶⟨ 𝒟 ⟩ F.obj Z)
-        (Q : TwoSquare.StructuredArrowRightward {C₂ = Over 𝒟 (F.obj X)} {C₃ = C}
-          {T = Over.post {X = X} F} {L = Over.forget 𝒞 X} {R = Over.forget 𝒟 (F.obj X)} {B = F}
-          (TwoSquare.over_post F X)
-          {X₂ = W}
-          {X₃ = Z}
-          g)
-        → Q
-          ⟶⟨ StructuredArrowᶜ (CostructuredArrow.mk {Y = W} {S = Over.forget 𝒟 (F.obj X)} g) (
-              TwoSquare.costructured_arrow_rightward {T = Over.post {X = X} F} {L = Over.forget 𝒞 X}
-                {R = Over.forget 𝒟 (F.obj X)} {B = F}
-                (TwoSquare.over_post F X)
-                Z) ⟩
-            P W Z g
-    φ W Z g Q =
-        let instance hb = has_binary_product_map_of_preserves F X Z in
-        let instance hi = is_iso_prod_comparison F X Z in
-        let lW = prod-lift (Over.hom W) g in
-        let iv = CategoryTheory.inv (prod_comparison F X Z) in
-        let cp = prod_comparison F X Z in
-        let l = prod-lift (Over.hom Q.right.left) Q.right.hom in
-        let a = Over.Hom.left {X = F.obj X} (CostructuredArrow.Hom.left Q.hom) in
-        let f1 : lW ≫ prod-fst 𝒟 ≡ Over.hom W = rw limit-lift-π refl in
-        let s1 : lW ≫ prod-snd 𝒟 ≡ g = rw limit-lift-π refl in
-        let p1 : l ≫ prod-fst 𝒞 ≡ Over.hom Q.right.left = rw limit-lift-π refl in
-        let p2 : l ≫ prod-snd 𝒞 ≡ Q.right.hom = rw limit-lift-π refl in
-        StructuredArrow.hom_mk (CostructuredArrow.hom_mk (Over.hom_mk l (in_eq p1)) (in_eq p2)) (
-          in_eq (
-            CostructuredArrow.hom_ext _ _ (
-              Over.OverMorphism-ext
-                let e : (lW ≫ iv) ≫ cp ≡ lW =
-                    Category.assoc lW iv cp
-                    ∙ ap (lW ≫◌) (IsIso.inv-hom-id cp)
-                    ∙ Category.comp-id lW in
-                  let k : a ≫ 𝟙⟨ 𝒟 ⟩ (F.obj Q.right.left.left) ≫ F $₁ Q.right.hom ≡ g =
-                    CostructuredArrow.w Q.hom in
-                  let h' : (a ≫ F $₁ l) ≫ cp ≡ lW =
-                    prod-hom_ext
-                      (Category.assoc (a ≫ F $₁ l) cp (prod-fst 𝒟)
-                        ∙ ap ((a ≫ F $₁ l) ≫◌) (prod_comparison-fst F X Z)
-                        ∙ Category.assoc a (F $₁ l) (F $₁ prod-fst 𝒞)
-                        ∙ ap (a ≫◌) (sym (Functor.map-comp F l (prod-fst 𝒞)))
-                        ∙ ap (λ t. a ≫ F $₁ t) p1
-                        ∙ Over.w (CostructuredArrow.Hom.left Q.hom)
-                        ∙ sym f1)
-                      (Category.assoc (a ≫ F $₁ l) cp (prod-snd 𝒟)
-                        ∙ ap ((a ≫ F $₁ l) ≫◌) (prod_comparison-snd F X Z)
-                        ∙ Category.assoc a (F $₁ l) (F $₁ prod-snd 𝒞)
-                        ∙ ap (a ≫◌) (sym (Functor.map-comp F l (prod-snd 𝒞)))
-                        ∙ ap (λ t. a ≫ F $₁ t) p2
-                        ∙ ap (a ≫◌) (sym (Category.id-comp (F $₁ Q.right.hom)))
-                        ∙ k
-                        ∙ sym s1) in
-                  (cancel_Mono cp).0 (h' ∙ sym e))))
+instance pub guitart_exact_over_post {ℓ κ μ ν} :
+mod Limits where
+mod Nonempty where
+pub mod TwoSquare where
+pub mod TwoSquare where
+unfolding CategoryStruct-comp CategoryStruct-id
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Comma.Over.Basic.Over
+use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.CostructuredArrow
+use mathlib.CategoryTheory.Comma.StructuredArrow.Basic.StructuredArrow
+use mathlib.CategoryTheory.Functor.Basic.Functor
+use mathlib.CategoryTheory.IsConnected.Zigzag
+use mathlib.CategoryTheory.Iso.CategoryTheory
+use mathlib.CategoryTheory.Iso.IsIso

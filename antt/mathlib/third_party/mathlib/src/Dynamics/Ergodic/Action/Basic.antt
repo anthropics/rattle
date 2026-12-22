@@ -1,312 +1,312 @@
--- Copyright (c) 2024 Yury Kudryashov. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Yury Kudryashov
--- Modified by Anthropic, 2026-12-13
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                (hs (IterateMulAct.mk 1))))
+                (Tendsto.smul-ae μ g ⬝ set_of (λ x. (x ∈ᵖ t) ≡ᵖ (x ∈ᵖ s)) ⬝ r) (h g))
+                (Tendsto.vadd-ae μ g ⬝ set_of (λ x. (x ∈ᵖ t) ≡ᵖ (x ∈ᵖ s)) ⬝ r) (h g))
+              (Ergodic.quasi_ergodic h).aeconst_set' s (MeasurableSet.null_measurable_set hm)
+              (Filter.EventuallyEqSet.trans {l = ae μ}
+              (Filter.EventuallyEqSet.trans {l = ae μ}
+              e)
+              e)
+              → ((g : G) → (g +ᵥ◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+              → ((g : G) → (g •◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+              → Filter.EventuallyEmptyOrUniv s (ae μ))
+              → Filter.EventuallyEmptyOrUniv s (ae μ))
+              → MeasurableSet s
+              → MeasurableSet s
+            Filter.EventuallyEqSet.trans {l = ae μ}
+            Filter.EventuallyEqSet.trans {l = ae μ}
+            h₂ s htm λ n. EventuallyEq.of_eq (dec (IsFixedPt.preimage-iterate (in_eq hs) n.val)),
+            λ s hm hs.
+          (ErgodicSMul.aeconst_of_forall_preimage-smul-ae-eq m λ g.
+          (ErgodicVAdd.aeconst_of_forall_preimage-vadd-ae-eq m λ g.
+          (s : Set α)
+          (s : Set α)
+          r
+          r
+          × ((s : Set α)
+          × ((s : Set α)
+          λ h. (h.to_measure_preserving',
+          → ((g : G) → (g +ᵥ◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+          → ((g : G) → (g •◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+          → Filter.EventuallyEmptyOrUniv s (ae μ))
+          → Filter.EventuallyEmptyOrUniv s (ae μ))
+          → MeasurableSet s
+          → MeasurableSet s
+        (aeconst_of_forall_preimage_smul_ae_eq : let instance imsα = msα in
+        (aeconst_of_forall_preimage_vadd_ae_eq : let instance imsα = msα in
+        (λ (h₁, h₂). Ergodic.of_preimage-eq h₁ λ s htm hs.
+        Filter.EventuallyEmptyOrUniv.congr
+        Filter.EventuallyEmptyOrUniv.congr
+        let r = Filter.EventuallyEqSet.symm {l = ae μ} e in
+        let r = Filter.EventuallyEqSet.symm {l = ae μ} e in
+        λ (a, b). mk ⦃to_smul_invariant_measure = a⦄ b)
+        λ (a, b). mk ⦃to_vadd_invariant_measure = a⦄ b)
+        → ErgodicSMul G α μ
+        → ErgodicVAdd G α μ
+        → Filter.EventuallyEmptyOrUniv s (ae μ))
+        → MeasurableSet s
+        → MulAction.aestabilizer G μ s ≡ ⊤
+        ↔ SMulInvariantMeasure G α μ
+        ↔ VAddInvariantMeasure G α μ
+        ⦃to_smul_invariant_measure : SMulInvariantMeasure G α μ⦄
+        ⦃to_vadd_invariant_measure : VAddInvariantMeasure G α μ⦄
+      (G : Type ℓ) ⦃cG : Coded G⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄
+      (G : Type ℓ) ⦃cG : Coded G⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄
+      (G : Type ℓ) ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄
+      (G : Type ℓ) ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ ⦃gG : Group G⦄
+      (G : Type ℓ) ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ ⦃gG : Group G⦄
+      (h : (s : Set α)
+      (hf : Measurable f)
+      (hm : NullMeasurableSet s μ) (h : (g : G) → (g +ᵥ◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+      (hm : NullMeasurableSet s μ) (h : (g : G) → (g •◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+      (hm : NullMeasurableSet s μ) (h : (g : G) → g • s =ᵐˢ⟨ μ ⟩ s)
+      (hm : NullMeasurableSet s μ) (h : aestabilizer G μ s ≡ ⊤)
+      (s : Set α)
+      (s : Set α)
+      (λ h. (h.to_smul_invariant_measure, λ s. aeconst_of_forall_preimage-smul-ae-eq ⦃i = h⦄),
+      (λ h. (h.to_vadd_invariant_measure, λ s. aeconst_of_forall_preimage-vadd-ae-eq ⦃i = h⦄),
+      aeconst_of_forall_preimage-smul-ae-eq hm λ g. rw (Set.preimage-smul g s) (h (g ⁻¹))
+      aeconst_of_forall_preimage-vadd-ae-eq hm λ g. rw (Set.preimage-vadd g s) (h (- g))
+      aeconst_of_forall_preimage_smul_ae_eq' = aeconst_of_forall_preimage_smul_ae_eq;
+      aeconst_of_forall_preimage_vadd_ae_eq' = aeconst_of_forall_preimage_vadd_ae_eq;
+      aeconst_of_forall_smul-ae-eq G hm ((Subgroup.eq-top_iff' _).0 h)
+      aeconst_of_forall_vadd-ae-eq G hm ((AddSubgroup.eq-top_iff' _).0 h)
+      dec (i.aeconst_of_forall_preimage_smul_ae_eq' s (enc h₁) λ g. enc (h₂ g))
+      dec (i.aeconst_of_forall_preimage_vadd_ae_eq' s (enc h₁) λ g. enc (h₂ g))
+      h s hm ((Subgroup.eq-top_iff' _).1 λ g. rw (← Set.preimage-smul-inv g s) (hs (g ⁻¹)))
+      let instance imsα = msα in
+      let instance imsα = msα in
+      NullMeasurableSetᵖ Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      NullMeasurableSetᵖ Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
+      obtain {P = λ t. MeasurableSet t × s =ᵐˢ⟨ μ ⟩ t} (dec hm) λ t (m, e).
+      obtain {P = λ t. MeasurableSet t × s =ᵐˢ⟨ μ ⟩ t} (dec hm) λ t (m, e).
+      preimage-smul, preimage-smul-inv, preimage-vadd
+      simp (iff, SMulInvariantMeasure.iterate_mul_act hf)
+      to_smul_invariant_measure = to_smul_invariant_measure;
+      to_vadd_invariant_measure = to_vadd_invariant_measure;
+      {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄
+      {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄
+      {s : Set α} (hm : NullMeasurableSet s μ) (h : (g : G) → g +ᵥ s =ᵐˢ⟨ μ ⟩ s)
+      {s : Set α} (hm : NullMeasurableSet s μ) (h : aestabilizer G μ s ≡ ⊤)
+      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} {f : α → α}
+      {μ : Measure⟬ msα ⟭} where
+      {μ : Measure⟬ msα ⟭} where
+      → ((g : G) → (g +ᵥ◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+      → ((g : G) → (g +ᵥ◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+      → ((g : G) → (g •◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+      → ((g : G) → (g •◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
+      → ErgodicSMul (IterateMulAct f) α μ ↔ Ergodic f μ
+      → ErgodicSMul G α μ
+      → ErgodicSMul G α μ
+      → ErgodicVAdd G α μ
+      → Filter.EventuallyEmptyOrUniv s (ae μ)
+      → Filter.EventuallyEmptyOrUniv s (ae μ)
+      → Filter.EventuallyEmptyOrUniv s (ae μ)
+      → Filter.EventuallyEmptyOrUniv s (ae μ)
+      → Filter.EventuallyEmptyOrUniv s (ae μ)
+      → Filter.EventuallyEmptyOrUniv s (ae μ)
+      → Filter.EventuallyEmptyOrUniv s (ae μ)
+      → Filter.EventuallyEmptyOrUniv s (ae μ)
+      → Filter.EventuallyEmptyOrUniv s (ae μ)
+      → Filter.EventuallyEmptyOrUniv s (ae μ)
+      → MeasurableSet s
+      → MeasurableSet s
+      → MeasurableSet s
+      → MeasurableSet s
+      ⦃actGα : MulAction G α⦄ {μ : Measure α} ⦃esmG : ErgodicSMul G α μ⦄ {s : Set α}
+      ⦃actGα : MulAction G α⦄ {μ : Measure α} ⦃smimG : SMulInvariantMeasure G α μ⦄
+      ⦃gG : AddGroup G⦄ ⦃actGα : AddAction G α⦄ {μ : Measure α} ⦃evaG : ErgodicVAdd G α μ⦄
+      ⦃gG : AddGroup G⦄ ⦃actGα : AddAction G α⦄ {μ : Measure α} ⦃evaG : ErgodicVAdd G α μ⦄
+      ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄ {μ : Measure α} ⦃esmG : ErgodicSMul G α μ⦄ {s : Set α}
+      ⦃msα : MeasurableSpace α⦄ (μ : Measure α)
+      ⦃msα : MeasurableSpace α⦄ (μ : Measure α)
+      ⦃msα : MeasurableSpace α⦄ {μ : Measure α} ⦃i : ErgodicSMul G α μ⦄ {s : Set α}
+      ⦃msα : MeasurableSpace α⦄ {μ : Measure α} ⦃i : ErgodicVAdd G α μ⦄ {s : Set α}
+      ⦃smulGα : SMul G α⦄ {μ : Measure α} ⦃esmG : ErgodicSMul G α μ⦄ {s : Set α}
+      ⦃vaddGα : VAdd G α⦄ {μ : Measure α} ⦃evaG : ErgodicVAdd G α μ⦄ {s : Set α}
+    (G : Type ℓ) (α : Type κ) ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄ {msα : MeasurableSpace α}
+    (G : Type ℓ) (α : Type κ) ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄ {msα : MeasurableSpace α}
+    (μ : Measure⟬ msα ⟭)
+    (μ : Measure⟬ msα ⟭)
+    AddAction, AddGroup, AddGroup-to_subtraction_monoid, AddSemigroupAction-to_vadd,
+    Coded, Enc, Mere, SMul, VAdd, by_prf, dec, enc, in_eq, obtain, Ω, -◌, ◌+ᵥ◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌,
+    CommMonoid-to_monoid, DivInvMonoid-to_monoid, Group, Group-to_division_monoid,
+    encodes = by_prf λ x _ _. x
+    encodes = by_prf λ x _ _. x
+    instance abbrev pub encodes : Enc (ErgodicSMul G α μ)
+    instance abbrev pub encodes : Enc (ErgodicVAdd G α μ)
+    instance pub mere : Mere (ErgodicSMul G α μ)
+    instance pub mere : Mere (ErgodicVAdd G α μ)
+    InvOneClass-to_inv, Monoid-to_semigroup, MulAction, NegZeroClass-to_neg,
+    IterateMulAct, IterateMulAct-coded, IterateMulAct-comm_monoid, IterateMulAct-mul_action
+    Measurable, MeasurableSet, MeasurableSetᵖ, MeasurableSpace, Measure, Measure-coded,
+    Measure-fun_like, Measure-outer_measure_class, ae, Measure⟬◌⟭, ◌=ᵐˢ⟨◌⟩◌
+    mere = Root.mere λ x _ _. x
+    mere = Root.mere λ x _ _. x
+    mk ⦃to_smul_invariant_measure⦄ aeconst_of_forall_preimage_smul_ae_eq = record {
+    mk ⦃to_vadd_invariant_measure⦄ aeconst_of_forall_preimage_vadd_ae_eq = record {
+    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use symm, trans
+    pub from mathlib.Order.Filter.EventuallyConst.Filter.EventuallyEmptyOrUniv use congr
+    pub mk :
+    pub mk :
+    SemigroupAction-to_smul, SubNegMonoid-to_add_monoid
+    {G : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄ ⦃msα : MeasurableSpace α⦄
+    {G : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄ ⦃msα : MeasurableSpace α⦄
+    {msα : MeasurableSpace α} (μ : Measure⟬ msα ⟭) : Type (ℓ ⊔ κ) where
+    {msα : MeasurableSpace α} (μ : Measure⟬ msα ⟭) : Type (ℓ ⊔ κ) where
+    {μ : Measure α} ⦃i : ErgodicSMul G α μ⦄
+    {μ : Measure α} ⦃i : ErgodicVAdd G α μ⦄
+    }
+    }
+    → SMulInvariantMeasure G α μ
+    → VAddInvariantMeasure G α μ
+    → Ω
+    → Ω
+    ◌∈ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟪◌⟫
+  aeconst_of_aestabilizer-eq-top G hm h =
+  aeconst_of_aestabilizer-eq-top G hm h =
+  aeconst_of_forall_preimage-smul-ae-eq {μ} {s} hm h =
+  aeconst_of_forall_preimage-smul-ae-eq ⦃i⦄ {s} h₁ h₂ =
+  aeconst_of_forall_preimage-vadd-ae-eq {μ} {s} hm h =
+  aeconst_of_forall_preimage-vadd-ae-eq ⦃i⦄ {s} h₁ h₂ =
+  aeconst_of_forall_smul-ae-eq {s} hm h =
+  aeconst_of_forall_vadd-ae-eq {s} hm h =
+  iff G α μ =
+  iff G α μ =
+  iterate_mul_act hf =
+  mod _ {ℓ κ} {G : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄ {msα : MeasurableSpace α}
+  mod _ {ℓ κ} {G : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄ {msα : MeasurableSpace α}
+  of_aestabilizer G h = mk λ s hm hs.
+  pub aeconst_of_aestabilizer-eq-top {ℓ κ} :
+  pub aeconst_of_aestabilizer-eq-top {ℓ κ} :
+  pub aeconst_of_forall_preimage-smul-ae-eq :
+  pub aeconst_of_forall_preimage-smul-ae-eq {ℓ κ} :
+  pub aeconst_of_forall_preimage-vadd-ae-eq :
+  pub aeconst_of_forall_preimage-vadd-ae-eq {ℓ κ} :
+  pub aeconst_of_forall_preimage_smul_ae_eq' :
+  pub aeconst_of_forall_preimage_vadd_ae_eq' :
+  pub aeconst_of_forall_smul-ae-eq :
+  pub aeconst_of_forall_vadd-ae-eq :
+  pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use
+  pub from mathlib.Order.Filter.EventuallyConst.Filter use EventuallyEmptyOrUniv
+  pub from mathlib.Prelude.Base use mere
+  pub iff {ℓ κ} :
+  pub iff {ℓ κ} :
+  pub iterate_mul_act {ℓ} :
+  pub mod EventuallyEmptyOrUniv where
+  pub mod EventuallyEqSet where
+  pub of_aestabilizer {ℓ κ} :
+  pub open to_smul_invariant_measure use *
+  pub open to_vadd_invariant_measure use *
+  pub to_smul_invariant_measure : SMulInvariantMeasure G α μ
+  pub to_vadd_invariant_measure : VAddInvariantMeasure G α μ
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
+  unfoldable pub from mathlib.MeasureTheory.Group.AeStabilizer.AddAction use aestabilizer
+  unfoldable pub from mathlib.MeasureTheory.Group.AeStabilizer.MulAction use aestabilizer
+  unfoldable pub from mathlib.Order.Filter.Defs.Filter use EventuallyEqSetᵖ, map
+  unfolding aestabilizer Set SetLike.coe ◌∈ᵖ◌
+  unfolding aestabilizer Set SetLike.coe ◌∈ᵖ◌
+  unfolding EventuallyEqᵖ Eventuallyᵖ Filter.EventuallyEqSetᵖ Filter.map MeasurableSetᵖ
+  unfolding EventuallyEqᵖ Eventuallyᵖ Filter.EventuallyEqSetᵖ Filter.map MeasurableSetᵖ
+  unfolding Filter.EventuallyEqSetᵖ IsFixedPtᵖ Nat.iterate Set ◌∈ᵖ◌
+  unfolding MulAction.aestabilizer Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
+--
 --
 -- # Ergodic group actions
---
 -- A group action of `G` on a space `α` with measure `μ` is called *ergodic*,
+-- A group action of `G` on a space `α` with measure `μ` is called *ergodic*,
+-- An additive group action of `G` on a space `α` with measure `μ` is called *ergodic*,
+-- Authors: Yury Kudryashov
+-- Copyright (c) 2024 Yury Kudryashov. All rights reserved.
 -- if for any (null) measurable set `s`,
+-- if for any (null) measurable set `s`,
+-- if for any (null) measurable set `s`,
+-- if it is a.e.-invariant under each scalar addition `(g +ᵥ◌)`, `g : G`,
 -- if it is a.e.-invariant under each scalar multiplication `(g •◌)`, `g : G`,
+-- if it is a.e.-invariant under each scalar multiplication `(g •◌)`, `g : G`,
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
 -- then it is either null or conull.
-
+-- then it is either null or conull.
+-- then it is either null or conull.
+abbrev pub ErgodicSMulᵖ {ℓ κ} :
+abbrev pub ErgodicVAddᵖ {ℓ κ} :
+ErgodicSMul-to_smul_invariant_measure ⦃i⦄ = i.to_smul_invariant_measure
+ErgodicSMulᵖ G α μ = ⟪ ErgodicSMul G α μ ⟫
+ErgodicVAdd-to_vadd_invariant_measure ⦃i⦄ = i.to_vadd_invariant_measure
+ErgodicVAddᵖ G α μ = ⟪ ErgodicVAdd G α μ ⟫
 from mathlib.Algebra.Group.Pointwise.Set.Scalar use Set-smul_set, Set-vadd_set
 from mathlib.Algebra.Group.Subgroup.Lattice use AddSubgroup-has_top, Subgroup-has_top
+from mathlib.Dynamics.Ergodic.Ergodic use Ergodic
+from mathlib.GroupTheory.GroupAction.IterateAct use
+from mathlib.Instances.Parts.Algebra use actions, add_actions, basics, fields
+from mathlib.MeasureTheory.Group.Defs use SMulInvariantMeasure, VAddInvariantMeasure
+from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet, NullMeasurableSetᵖ
+from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ, Tendstoᵖ
+from mathlib.Prelude.Algebra use
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use IsFixedPtᵖ, Set, Set-has_membership, set_of, ⊤, ◌⁻¹'◌
+from mathlib.Prelude.Measure use
+instance pub ErgodicSMul-to_smul_invariant_measure {ℓ κ} :
+instance pub ErgodicVAdd-to_vadd_invariant_measure {ℓ κ} :
+mod _ {ℓ κ} (G : Type ℓ) ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
+mod Filter where
+mod Root where
+mod Set where
+pub from ErgodicSMul use encodes as ErgodicSMul-encodes, mere as ErgodicSMul-mere
+pub from ErgodicVAdd use encodes as ErgodicVAdd-encodes, mere as ErgodicVAdd-mere
+pub mod AddAction where
+pub mod AddAction where
+pub mod ErgodicSMul where
+pub mod ErgodicSMul where
+pub mod ErgodicSMul where
+pub mod ErgodicVAdd where
+pub mod ErgodicVAdd where
+pub mod ErgodicVAdd where
+pub mod MulAction where
+pub mod MulAction where
+pub record ErgodicSMul {ℓ κ} (G : Type ℓ) (α : Type κ) ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄
+pub record ErgodicVAdd {ℓ κ} (G : Type ℓ) (α : Type κ) ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄
 use mathlib.Algebra.Group.Subgroup.Lattice.AddSubgroup
 use mathlib.Algebra.Group.Subgroup.Lattice.Subgroup
 use mathlib.Basic.SetLike.Basic.SetLike
-from mathlib.Dynamics.Ergodic.Ergodic use Ergodic
 use mathlib.Dynamics.Ergodic.Ergodic.Ergodic
 use mathlib.Dynamics.FixedPoints.Basic.IsFixedPt
-from mathlib.GroupTheory.GroupAction.IterateAct use
-    IterateMulAct, IterateMulAct-coded, IterateMulAct-comm_monoid, IterateMulAct-mul_action
 use mathlib.GroupTheory.GroupAction.IterateAct.IterateMulAct
-from mathlib.Instances.Parts.Algebra use actions, add_actions, basics, fields
 use mathlib.Logic.Function.Iterate.Nat
 use mathlib.MeasureTheory.Group.Action.SMulInvariantMeasure
 use mathlib.MeasureTheory.Group.Action.Tendsto
-from mathlib.MeasureTheory.Group.Defs use SMulInvariantMeasure, VAddInvariantMeasure
-from mathlib.MeasureTheory.Measure.NullMeasurable use NullMeasurableSet, NullMeasurableSetᵖ
 use mathlib.MeasureTheory.Measure.NullMeasurable.MeasurableSet
 use mathlib.Order.Filter.Basic.EventuallyEq
-from mathlib.Order.Filter.Defs use EventuallyEqᵖ, Eventuallyᵖ, Tendstoᵖ
-from mathlib.Prelude.Algebra use
-    AddAction, AddGroup, AddGroup-to_subtraction_monoid, AddSemigroupAction-to_vadd,
-    CommMonoid-to_monoid, DivInvMonoid-to_monoid, Group, Group-to_division_monoid,
-    InvOneClass-to_inv, Monoid-to_semigroup, MulAction, NegZeroClass-to_neg,
-    SemigroupAction-to_smul, SubNegMonoid-to_add_monoid
-from mathlib.Prelude.Base use
-    Coded, Enc, Mere, SMul, VAdd, by_prf, dec, enc, in_eq, obtain, Ω, -◌, ◌+ᵥ◌, ◌-◌, ◌•◌, ◌⁻¹, ◌↔◌,
-    ◌∈ᵖ◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌, ⟪◌⟫
-from mathlib.Prelude.Basic use IsFixedPtᵖ, Set, Set-has_membership, set_of, ⊤, ◌⁻¹'◌
-from mathlib.Prelude.Measure use
-    Measurable, MeasurableSet, MeasurableSetᵖ, MeasurableSpace, Measure, Measure-coded,
-    Measure-fun_like, Measure-outer_measure_class, ae, Measure⟬◌⟭, ◌=ᵐˢ⟨◌⟩◌
-pub mod AddAction where
-  unfoldable pub from mathlib.MeasureTheory.Group.AeStabilizer.AddAction use aestabilizer
-
-mod Filter where
-  pub from mathlib.Order.Filter.EventuallyConst.Filter use EventuallyEmptyOrUniv
-  unfoldable pub from mathlib.Order.Filter.Defs.Filter use EventuallyEqSetᵖ, map
-
-  pub mod EventuallyEmptyOrUniv where
-    pub from mathlib.Order.Filter.EventuallyConst.Filter.EventuallyEmptyOrUniv use congr
-
-  pub mod EventuallyEqSet where
-    pub from mathlib.Order.Filter.Basic.Filter.EventuallyEqSet use symm, trans
-
-pub mod MulAction where
-  unfoldable pub from mathlib.MeasureTheory.Group.AeStabilizer.MulAction use aestabilizer
-
-mod Set where
-  pub from mathlib.Algebra.Group.Action.Pointwise.Set.Basic.Set use
-      preimage-smul, preimage-smul-inv, preimage-vadd
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Unwrapᵖ
-
-mod Root where
-  pub from mathlib.Prelude.Base use mere
-
--- An additive group action of `G` on a space `α` with measure `μ` is called *ergodic*,
--- if for any (null) measurable set `s`,
--- if it is a.e.-invariant under each scalar addition `(g +ᵥ◌)`, `g : G`,
--- then it is either null or conull.
-pub record ErgodicVAdd {ℓ κ} (G : Type ℓ) (α : Type κ) ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄
-    {msα : MeasurableSpace α} (μ : Measure⟬ msα ⟭) : Type (ℓ ⊔ κ) where
-  pub to_vadd_invariant_measure : VAddInvariantMeasure G α μ
-  pub open to_vadd_invariant_measure use *
-  pub aeconst_of_forall_preimage_vadd_ae_eq' :
-      let instance imsα = msα in
-      (s : Set α)
-      → MeasurableSet s
-      → ((g : G) → (g +ᵥ◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
-      → Filter.EventuallyEmptyOrUniv s (ae μ)
-
-abbrev pub ErgodicVAddᵖ {ℓ κ} :
-    (G : Type ℓ) (α : Type κ) ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄ {msα : MeasurableSpace α}
-    (μ : Measure⟬ msα ⟭)
-    → Ω
-ErgodicVAddᵖ G α μ = ⟪ ErgodicVAdd G α μ ⟫
-
-pub mod ErgodicVAdd where
-  mod _ {ℓ κ} {G : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄ {msα : MeasurableSpace α}
-      {μ : Measure⟬ msα ⟭} where
-    instance abbrev pub encodes : Enc (ErgodicVAdd G α μ)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (ErgodicVAdd G α μ)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        ⦃to_vadd_invariant_measure : VAddInvariantMeasure G α μ⦄
-        (aeconst_of_forall_preimage_vadd_ae_eq : let instance imsα = msα in
-          (s : Set α)
-          → MeasurableSet s
-          → ((g : G) → (g +ᵥ◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
-          → Filter.EventuallyEmptyOrUniv s (ae μ))
-        → ErgodicVAdd G α μ
-    mk ⦃to_vadd_invariant_measure⦄ aeconst_of_forall_preimage_vadd_ae_eq = record {
-      to_vadd_invariant_measure = to_vadd_invariant_measure;
-      aeconst_of_forall_preimage_vadd_ae_eq' = aeconst_of_forall_preimage_vadd_ae_eq;
-    }
-
-pub from ErgodicVAdd use encodes as ErgodicVAdd-encodes, mere as ErgodicVAdd-mere
-
-instance pub ErgodicVAdd-to_vadd_invariant_measure {ℓ κ} :
-    {G : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄ ⦃msα : MeasurableSpace α⦄
-    {μ : Measure α} ⦃i : ErgodicVAdd G α μ⦄
-    → VAddInvariantMeasure G α μ
-ErgodicVAdd-to_vadd_invariant_measure ⦃i⦄ = i.to_vadd_invariant_measure
-
-pub mod ErgodicVAdd where
-  pub aeconst_of_forall_preimage-vadd-ae-eq {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄
-      ⦃msα : MeasurableSpace α⦄ {μ : Measure α} ⦃i : ErgodicVAdd G α μ⦄ {s : Set α}
-      → MeasurableSet s
-      → ((g : G) → (g +ᵥ◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
-      → Filter.EventuallyEmptyOrUniv s (ae μ)
-  aeconst_of_forall_preimage-vadd-ae-eq ⦃i⦄ {s} h₁ h₂ =
-      dec (i.aeconst_of_forall_preimage_vadd_ae_eq' s (enc h₁) λ g. enc (h₂ g))
-
--- A group action of `G` on a space `α` with measure `μ` is called *ergodic*,
--- if for any (null) measurable set `s`,
--- if it is a.e.-invariant under each scalar multiplication `(g •◌)`, `g : G`,
--- then it is either null or conull.
-pub record ErgodicSMul {ℓ κ} (G : Type ℓ) (α : Type κ) ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄
-    {msα : MeasurableSpace α} (μ : Measure⟬ msα ⟭) : Type (ℓ ⊔ κ) where
-  pub to_smul_invariant_measure : SMulInvariantMeasure G α μ
-  pub open to_smul_invariant_measure use *
-  pub aeconst_of_forall_preimage_smul_ae_eq' :
-      let instance imsα = msα in
-      (s : Set α)
-      → MeasurableSet s
-      → ((g : G) → (g •◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
-      → Filter.EventuallyEmptyOrUniv s (ae μ)
-
-abbrev pub ErgodicSMulᵖ {ℓ κ} :
-    (G : Type ℓ) (α : Type κ) ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄ {msα : MeasurableSpace α}
-    (μ : Measure⟬ msα ⟭)
-    → Ω
-ErgodicSMulᵖ G α μ = ⟪ ErgodicSMul G α μ ⟫
-
-pub mod ErgodicSMul where
-  mod _ {ℓ κ} {G : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄ {msα : MeasurableSpace α}
-      {μ : Measure⟬ msα ⟭} where
-    instance abbrev pub encodes : Enc (ErgodicSMul G α μ)
-    encodes = by_prf λ x _ _. x
-
-    instance pub mere : Mere (ErgodicSMul G α μ)
-    mere = Root.mere λ x _ _. x
-
-    pub mk :
-        ⦃to_smul_invariant_measure : SMulInvariantMeasure G α μ⦄
-        (aeconst_of_forall_preimage_smul_ae_eq : let instance imsα = msα in
-          (s : Set α)
-          → MeasurableSet s
-          → ((g : G) → (g •◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
-          → Filter.EventuallyEmptyOrUniv s (ae μ))
-        → ErgodicSMul G α μ
-    mk ⦃to_smul_invariant_measure⦄ aeconst_of_forall_preimage_smul_ae_eq = record {
-      to_smul_invariant_measure = to_smul_invariant_measure;
-      aeconst_of_forall_preimage_smul_ae_eq' = aeconst_of_forall_preimage_smul_ae_eq;
-    }
-
-pub from ErgodicSMul use encodes as ErgodicSMul-encodes, mere as ErgodicSMul-mere
-
-instance pub ErgodicSMul-to_smul_invariant_measure {ℓ κ} :
-    {G : Type ℓ} {α : Type κ} ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄ ⦃msα : MeasurableSpace α⦄
-    {μ : Measure α} ⦃i : ErgodicSMul G α μ⦄
-    → SMulInvariantMeasure G α μ
-ErgodicSMul-to_smul_invariant_measure ⦃i⦄ = i.to_smul_invariant_measure
-
-pub mod ErgodicSMul where
-  pub aeconst_of_forall_preimage-smul-ae-eq {ℓ κ} :
-      {G : Type ℓ} ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄
-      ⦃msα : MeasurableSpace α⦄ {μ : Measure α} ⦃i : ErgodicSMul G α μ⦄ {s : Set α}
-      → MeasurableSet s
-      → ((g : G) → (g •◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
-      → Filter.EventuallyEmptyOrUniv s (ae μ)
-  aeconst_of_forall_preimage-smul-ae-eq ⦃i⦄ {s} h₁ h₂ =
-      dec (i.aeconst_of_forall_preimage_smul_ae_eq' s (enc h₁) λ g. enc (h₂ g))
-
-  pub iff {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃smulGα : SMul G α⦄
-      ⦃msα : MeasurableSpace α⦄ (μ : Measure α)
-      → ErgodicSMul G α μ
-        ↔ SMulInvariantMeasure G α μ
-          × ((s : Set α)
-              → MeasurableSet s
-              → ((g : G) → (g •◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
-              → Filter.EventuallyEmptyOrUniv s (ae μ))
-  iff G α μ =
-      (λ h. (h.to_smul_invariant_measure, λ s. aeconst_of_forall_preimage-smul-ae-eq ⦃i = h⦄),
-        λ (a, b). mk ⦃to_smul_invariant_measure = a⦄ b)
-
-pub mod ErgodicVAdd where
-  pub iff {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ (α : Type κ) ⦃cα : Coded α⦄ ⦃vaddGα : VAdd G α⦄
-      ⦃msα : MeasurableSpace α⦄ (μ : Measure α)
-      → ErgodicVAdd G α μ
-        ↔ VAddInvariantMeasure G α μ
-          × ((s : Set α)
-              → MeasurableSet s
-              → ((g : G) → (g +ᵥ◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
-              → Filter.EventuallyEmptyOrUniv s (ae μ))
-  iff G α μ =
-      (λ h. (h.to_vadd_invariant_measure, λ s. aeconst_of_forall_preimage-vadd-ae-eq ⦃i = h⦄),
-        λ (a, b). mk ⦃to_vadd_invariant_measure = a⦄ b)
-
-mod _ {ℓ κ} (G : Type ℓ) ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ where
-  pub aeconst_of_forall_preimage-vadd-ae-eq :
-      ⦃vaddGα : VAdd G α⦄ {μ : Measure α} ⦃evaG : ErgodicVAdd G α μ⦄ {s : Set α}
-      (hm : NullMeasurableSet s μ) (h : (g : G) → (g +ᵥ◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
-      → Filter.EventuallyEmptyOrUniv s (ae μ)
-  unfolding EventuallyEqᵖ Eventuallyᵖ Filter.EventuallyEqSetᵖ Filter.map MeasurableSetᵖ
-      NullMeasurableSetᵖ Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  aeconst_of_forall_preimage-vadd-ae-eq {μ} {s} hm h =
-      obtain {P = λ t. MeasurableSet t × s =ᵐˢ⟨ μ ⟩ t} (dec hm) λ t (m, e).
-        let r = Filter.EventuallyEqSet.symm {l = ae μ} e in
-        Filter.EventuallyEmptyOrUniv.congr
-          (ErgodicVAdd.aeconst_of_forall_preimage-vadd-ae-eq m λ g.
-            Filter.EventuallyEqSet.trans {l = ae μ}
-              (Filter.EventuallyEqSet.trans {l = ae μ}
-                (Tendsto.vadd-ae μ g ⬝ set_of (λ x. (x ∈ᵖ t) ≡ᵖ (x ∈ᵖ s)) ⬝ r) (h g))
-              e)
-          r
-
-  pub aeconst_of_forall_preimage-smul-ae-eq :
-      ⦃smulGα : SMul G α⦄ {μ : Measure α} ⦃esmG : ErgodicSMul G α μ⦄ {s : Set α}
-      (hm : NullMeasurableSet s μ) (h : (g : G) → (g •◌) ⁻¹' s =ᵐˢ⟨ μ ⟩ s)
-      → Filter.EventuallyEmptyOrUniv s (ae μ)
-  unfolding EventuallyEqᵖ Eventuallyᵖ Filter.EventuallyEqSetᵖ Filter.map MeasurableSetᵖ
-      NullMeasurableSetᵖ Set Tendstoᵖ ◌∈ᵖ◌ ◌≤ᵖ◌
-  aeconst_of_forall_preimage-smul-ae-eq {μ} {s} hm h =
-      obtain {P = λ t. MeasurableSet t × s =ᵐˢ⟨ μ ⟩ t} (dec hm) λ t (m, e).
-        let r = Filter.EventuallyEqSet.symm {l = ae μ} e in
-        Filter.EventuallyEmptyOrUniv.congr
-          (ErgodicSMul.aeconst_of_forall_preimage-smul-ae-eq m λ g.
-            Filter.EventuallyEqSet.trans {l = ae μ}
-              (Filter.EventuallyEqSet.trans {l = ae μ}
-                (Tendsto.smul-ae μ g ⬝ set_of (λ x. (x ∈ᵖ t) ≡ᵖ (x ∈ᵖ s)) ⬝ r) (h g))
-              e)
-          r
-
-  pub aeconst_of_forall_vadd-ae-eq :
-      ⦃gG : AddGroup G⦄ ⦃actGα : AddAction G α⦄ {μ : Measure α} ⦃evaG : ErgodicVAdd G α μ⦄
-      {s : Set α} (hm : NullMeasurableSet s μ) (h : (g : G) → g +ᵥ s =ᵐˢ⟨ μ ⟩ s)
-      → Filter.EventuallyEmptyOrUniv s (ae μ)
-  aeconst_of_forall_vadd-ae-eq {s} hm h =
-      aeconst_of_forall_preimage-vadd-ae-eq hm λ g. rw (Set.preimage-vadd g s) (h (- g))
-
-  pub aeconst_of_forall_smul-ae-eq :
-      ⦃gG : Group G⦄ ⦃actGα : MulAction G α⦄ {μ : Measure α} ⦃esmG : ErgodicSMul G α μ⦄ {s : Set α}
-      (hm : NullMeasurableSet s μ) (h : (g : G) → g • s =ᵐˢ⟨ μ ⟩ s)
-      → Filter.EventuallyEmptyOrUniv s (ae μ)
-  aeconst_of_forall_smul-ae-eq {s} hm h =
-      aeconst_of_forall_preimage-smul-ae-eq hm λ g. rw (Set.preimage-smul g s) (h (g ⁻¹))
-
-pub mod AddAction where
-  pub aeconst_of_aestabilizer-eq-top {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄
-      ⦃gG : AddGroup G⦄ ⦃actGα : AddAction G α⦄ {μ : Measure α} ⦃evaG : ErgodicVAdd G α μ⦄
-      {s : Set α} (hm : NullMeasurableSet s μ) (h : aestabilizer G μ s ≡ ⊤)
-      → Filter.EventuallyEmptyOrUniv s (ae μ)
-  unfolding aestabilizer Set SetLike.coe ◌∈ᵖ◌
-  aeconst_of_aestabilizer-eq-top G hm h =
-      aeconst_of_forall_vadd-ae-eq G hm ((AddSubgroup.eq-top_iff' _).0 h)
-
-pub mod MulAction where
-  pub aeconst_of_aestabilizer-eq-top {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ ⦃gG : Group G⦄
-      ⦃actGα : MulAction G α⦄ {μ : Measure α} ⦃esmG : ErgodicSMul G α μ⦄ {s : Set α}
-      (hm : NullMeasurableSet s μ) (h : aestabilizer G μ s ≡ ⊤)
-      → Filter.EventuallyEmptyOrUniv s (ae μ)
-  unfolding aestabilizer Set SetLike.coe ◌∈ᵖ◌
-  aeconst_of_aestabilizer-eq-top G hm h =
-      aeconst_of_forall_smul-ae-eq G hm ((Subgroup.eq-top_iff' _).0 h)
-
-pub mod ErgodicSMul where
-  pub of_aestabilizer {ℓ κ} :
-      (G : Type ℓ) ⦃cG : Coded G⦄ {α : Type κ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ ⦃gG : Group G⦄
-      ⦃actGα : MulAction G α⦄ {μ : Measure α} ⦃smimG : SMulInvariantMeasure G α μ⦄
-      (h : (s : Set α)
-        → MeasurableSet s
-        → MulAction.aestabilizer G μ s ≡ ⊤
-        → Filter.EventuallyEmptyOrUniv s (ae μ))
-      → ErgodicSMul G α μ
-  unfolding MulAction.aestabilizer Set.Unwrapᵖ SetLike.coe ◌∈ᵖ◌
-  of_aestabilizer G h = mk λ s hm hs.
-      h s hm ((Subgroup.eq-top_iff' _).1 λ g. rw (← Set.preimage-smul-inv g s) (hs (g ⁻¹)))
-
-  pub iterate_mul_act {ℓ} :
-      {α : Type ℓ} ⦃cα : Coded α⦄ ⦃m : MeasurableSpace α⦄ {μ : Measure α} {f : α → α}
-      (hf : Measurable f)
-      → ErgodicSMul (IterateMulAct f) α μ ↔ Ergodic f μ
-  unfolding Filter.EventuallyEqSetᵖ IsFixedPtᵖ Nat.iterate Set ◌∈ᵖ◌
-  iterate_mul_act hf =
-      simp (iff, SMulInvariantMeasure.iterate_mul_act hf)
-        (λ (h₁, h₂). Ergodic.of_preimage-eq h₁ λ s htm hs.
-            h₂ s htm λ n. EventuallyEq.of_eq (dec (IsFixedPt.preimage-iterate (in_eq hs) n.val)),
-          λ h. (h.to_measure_preserving',
-            λ s hm hs.
-              (Ergodic.quasi_ergodic h).aeconst_set' s (MeasurableSet.null_measurable_set hm)
-                (hs (IterateMulAct.mk 1))))

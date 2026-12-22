@@ -1,33 +1,33 @@
+
+
+                (let said = known.if-n-n.is in grind_qf) known.requires),
+                (let said = known.if-n-n.is in grind_qf) known.requires),
+              (Follows-add known.args.w known.args.reg known.in-Copied.from known.args.b
+              (Follows-sub known.args.w known.args.reg known.in-Copied.from known.args.b
+            refl))
+            refl))
+          (rw (known.in-Copied.is, way.in-Add.is, same)
+          (rw (known.in-Copied.is, way.in-Sub.is, same)
+        simp way.value-is
+        simp way.value-is
+      bridge.but (way.value-is 0) (
+      bridge.but (way.value-is 0) (
+      let same : known.in-Copied.to.n ≡ known.args.reg.n = known.if-n-n.is in
+      let same : known.in-Copied.to.n ≡ known.args.reg.n = known.if-n-n.is in
+  | inl way ↦
+  | inr (inl way) ↦
+  | inr (inr way) ↦ grind_qf
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod OfSum {𝓁} ⦃this_target : ThisTarget⦄ where
+]
+flags-of_sum-returns known = elim known.match-op.branch [
 from Prim.Native.Nat use ◌-◌
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-use Rattle.x64_select.crate.needs {𝓁} as goal
 from Rattle.x64_select_theory.specs.Lemmas.SweepRules use Follows-add, Follows-sub
+from RattleGenerated.Prelude use ThisTarget
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
 from std.Path use refl, ◌≡◌
-
+mod OfSum {𝓁} ⦃this_target : ThisTarget⦄ where
 pub flags-of_sum-returns : goal.flags-of_sum-returns-goal
-flags-of_sum-returns known = elim known.match-op.branch [
-  | inl way ↦
-      let same : known.in-Copied.to.n ≡ known.args.reg.n = known.if-n-n.is in
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (rw (known.in-Copied.is, way.in-Add.is, same)
-              (Follows-add known.args.w known.args.reg known.in-Copied.from known.args.b
-                (let said = known.if-n-n.is in grind_qf) known.requires),
-            refl))
-  | inr (inl way) ↦
-      let same : known.in-Copied.to.n ≡ known.args.reg.n = known.if-n-n.is in
-      bridge.but (way.value-is 0) (
-        simp way.value-is
-          (rw (known.in-Copied.is, way.in-Sub.is, same)
-              (Follows-sub known.args.w known.args.reg known.in-Copied.from known.args.b
-                (let said = known.if-n-n.is in grind_qf) known.requires),
-            refl))
-  | inr (inr way) ↦ grind_qf
-]
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+use Rattle.x64_select.crate.needs {𝓁} as goal

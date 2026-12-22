@@ -1,15 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//compiler/test-harness:defs.bzl", "printing_test")
 
-# Not proved, so run it only in a sandbox. `runs` has each executable's status.
-printing_test(
-    name = "specialized_vectors",
-    const_eval = True,
-    in_source = True,
-    proved = False,
-    deps = [
         "//compiler/backend/build/specializing",
         "//compiler/backend/codegen",
         "//compiler/backend/passes/quick-specialize:specializer",
@@ -19,4 +9,14 @@ printing_test(
         "//compiler/pool",
         "//library/std",
     ],
+    const_eval = True,
+    deps = [
+    in_source = True,
+    name = "specialized_vectors",
+    proved = False,
+# Copyright 2026 Anthropic PBC
+# Not proved, so run it only in a sandbox. `runs` has each executable's status.
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//compiler/test-harness:defs.bzl", "printing_test")
+printing_test(

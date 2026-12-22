@@ -1,25 +1,311 @@
-// Modified by Anthropic, 2026-12-14
 
-//! Operators, from the loosest to the tightest.
 
-ghost { from Rattle.syntax.specs.Input use size };
-ghost {
-  from Rattle.syntax.specs.Internal.Productions use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            method_arguments(parser, start);
+            parser.close(start, Form::FieldAccess);
+            parser.later(&[Task::MethodArguments(start)]);
+            segment_arguments(parser, name, IN_VALUE);
+            Task::Binary(PREFIX, structs),
+            Task::Binary(PREFIX, structs),
+            Task::Binary(PREFIX, structs),
+            Task::Close(start, Form::Borrow),
+            Task::Close(start, Form::RawBorrow),
+            Task::Close(start, Form::Unary),
+          (after_primary_up_to limit start.stack_len lowest structs)
+          (limit * rank 3 + rank 7)
+          (operators_up_to limit start.stack_len lowest structs)
+          (rounds limit 1 parser.old)
+          parser.old parser.new
+          parser.old parser.new
+        // The `0.1` of `pair.0.1` is one token, so this takes only its first digits.
+        // This is the common case of the next two branches, which needs no look ahead.
+        ]);
+        ]);
+        ]);
+        Begins (expressions_up_to limit closer) (rounds limit 12 parser.old) parser.old parser.new
+        borrow(parser, structs);
+        borrow_access(parser);
+        const_or_mut(parser);
+        expression(parser)
+        expression(parser);
+        expression(parser);
+        expression_list(parser, CloseParen);
+        Extends start
+        Extends start
+        Extends start (after_primary start.stack_len lowest structs) (rank 10) parser.old parser.new
+        from_primary(parser, lowest, structs);
+        if parser.at(ColonColon) {
+        let name = parser.mark();
+        let start = parser.mark();
+        level
+        level + 1
+        member(parser, start);
+        operator(parser, start, structs);
+        operators(parser, start, lowest, structs, MAX_FILE_BYTES);
+        parser.absent()
+        parser.absent()
+        parser.absent();
+        parser.close(start, Form::Await);
+        parser.close(start, Form::FieldAccess);
+        parser.close(start, Form::FieldAccess);
+        parser.close(start, Form::Try);
+        parser.fail(Error::ChainedComparison);
+        parser.fail(Error::Expected(CloseParen));
+        parser.fail(Error::Expected(CloseParen));
+        parser.keep();
+        parser.keep();
+        parser.keep_word();
+        parser.later(&[
+        parser.later(&[
+        parser.later(&[
+        parser.later(&[Task::Binary(lowest, structs)])
+        parser.later(&[Task::CastEnd(start)]);
+        parser.later(&[Task::Close(start, Form::Call)]);
+        parser.later(&[Task::CloseAfter(CloseBracket, start, Form::Index)]);
+        parser.later(&[Task::MethodArguments(start)]);
+        parser.later(&[Task::MoreExpressions(closer, limit - 1)]);
+        parser.later(&[Task::Operators(start, lowest, structs, limit - 1)]);
+        parser.later(&[Task::Operators(start, lowest, structs, MAX_FILE_BYTES)]);
+        parser.later(&[Task::Suffixes(start, lowest, structs, limit - 1)]);
+        parser.later(&[Task::Suffixes(start, lowest, structs, MAX_FILE_BYTES)]);
+        parser.skip();
+        parser.skip();
+        parser.token(Identifier);
+        range(parser, start, structs);
+        return parser.fail(Error::Expected(OpenParen));
+        return range(parser, start, structs);
+        return ty(parser);
+        segment(parser, IN_VALUE);
+        suffix(parser, start);
+        unary(parser, structs);
+        || at_range(parser)
+        || parser.at(And)
+        || parser.at(AndAnd)
+        || parser.at(Bang)
+        || parser.at(CloseBrace)
+        || parser.at(CloseBracket)
+        || parser.at(CloseFragment)
+        || parser.at(CloseParen)
+        || parser.at(Comma)
+        || parser.at(End)
+        || parser.at(FatArrow)
+        || parser.at(Star)
+        }
+        } else if parser.at(OpenParen) {
+        } else {
+    // Only assignments group to the right.
     after_primary, after_primary_up_to, binary, binary_end, borrow, cast_end, condition, expression,
-    expression_list, expressions_up_to, member, method_arguments, no_suffix, operator,
-    operators_up_to, optional_operand, range, range_end, suffix, unary
-};
-ghost {
-  from Rattle.syntax.specs.Internal.State use
     Begins, Continues, Extends, IsAtSign, IsMark, Parses, passes, rounds
-};
+    binary(parser, ASSIGNMENT, NO_STRUCTS);
+    binary(parser, ASSIGNMENT, WITH_STRUCTS);
+    binary(parser, lowest, structs);
+    ensures passes { result ≡ passes (at_operator lowest) parser.now }
+    ensures passes { result ≡ passes at_range parser.now }
+    ensures text { result ≡ true → 0 < lowest → 0 < size parser.now.tokens.rest }
+    ensures text { result ≡ true → 0 < size parser.now.tokens.rest }
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures { Begins (binary lowest structs) (rank 11) parser.old parser.new }
+    ensures { Begins (borrow structs) (rank 0) parser.old parser.new }
+    ensures { Begins (expression_list closer) (rank 1) parser.old parser.new }
+    ensures { Begins (optional sign expression) (rank 11) parser.old parser.new }
+    ensures { Begins (optional_operand lowest structs) (rank 12) parser.old parser.new }
+    ensures { Begins (unary structs) (rank 0) parser.old parser.new }
+    ensures { Begins condition (rank 11) parser.old parser.new }
+    ensures { Begins expression (rank 11) parser.old parser.new }
+    ensures { Continues start (binary_end start.stack_len level) parser.old parser.new }
+    ensures { Continues start (cast_end start.stack_len) parser.old parser.new }
+    ensures { Continues start (range_end start.stack_len) parser.old parser.new }
+    ensures { Extends start (member start.stack_len) (rank 3) parser.old parser.new }
+    ensures { Extends start (method_arguments start.stack_len) (rank 2) parser.old parser.new }
+    ensures { Extends start (operator start.stack_len structs) (rank 0) parser.old parser.new }
+    ensures { Extends start (range start.stack_len structs) (rank 0) parser.old parser.new }
+    ensures { Extends start (suffix start.stack_len) (rank 2) parser.old parser.new }
+    ensures { Parses no_suffix parser.old parser.new }
+    ensures { result ≡ passes at_expression_end parser.now }
+    ensures { result ≡ passes at_prefix parser.now }
+    ensures { result ≡ passes at_suffix parser.now }
+    expression_list(parser, CloseParen);
+    expression_list, expressions_up_to, member, method_arguments, no_suffix, operator,
+    expressions(parser, closer, MAX_FILE_BYTES);
+    if !parser.at(OpenParen) {
+    if at_expression_end(parser) || (!structs && parser.at(OpenBrace)) {
+    if at_operator(parser, ASSIGNMENT) {
+    if at_prefix(parser) {
+    if at_suffix(parser) || at_operator(parser, lowest) {
+    if level == COMPARISON && parser.peek().precedence() == COMPARISON {
+    if level == RANGE {
+    if level >= CAST {
+    if parser.allows(limit) && !parser.at_list_end(closer) {
+    if parser.allows(limit) && at_operator(parser, lowest) {
+    if parser.allows(limit) && at_suffix(parser) {
+    if parser.at(Dot) || parser.at(Question) || parser.at(OpenBracket) || parser.at(OpenParen) {
+    if parser.at(Minus) || parser.at(Bang) || parser.at(Star) {
+    if parser.at_word("raw") && (parser.second_is(Const) || parser.second_is(Mut)) {
+    if parser.eat(Await) {
+    if parser.eat(Dot) {
+    if parser.eat(sign) {
+    let level = parser.peek().precedence();
+    let lowest = if level == ASSIGNMENT {
+    let start = parser.mark();
+    let start = parser.mark();
+    let start = parser.mark();
+    lowest <= parser.peek().precedence()
+    no_suffix(parser);
+    operators_up_to, optional_operand, range, range_end, suffix, unary
+    optional_operand(parser, RANGE + 1, structs);
+    parser.at(DotDot) || parser.at(DotDotEq)
+    parser.at(Minus)
+    parser.at(OpenParen) || parser.at(OpenBracket) || parser.at(Question) || parser.at(Dot)
+    parser.at(Semicolon)
+    parser.close(start, Form::Binary);
+    parser.close(start, Form::Cast);
+    parser.close(start, Form::Range);
+    parser.keep();
+    parser.keep();
+    parser.later(&[Task::BinaryEnd(start, level)]);
+    parser.later(&[Task::Close(start, Form::MethodCall)]);
+    parser.later(&[Task::CloseAfter(closer, start, Form::List)]);
+    parser.later(&[Task::RangeEnd(start)]);
+    parser.skip();
+    parser.skip_byte();
+    requires lowest { 0 < lowest }
+    requires lowest { 0 < lowest }
+    requires lowest { 0 < lowest }
+    requires mark { IsMark start parser.old }
+    requires mark { IsMark start parser.old }
+    requires mark { IsMark start parser.old }
+    requires mark { IsMark start parser.old }
+    requires mark { IsMark start parser.old }
+    requires text { 0 < size parser.old.tokens.rest }
+    requires text { 0 < size parser.old.tokens.rest }
+    requires { 0 < lowest }
+    requires { 0 < lowest }
+    requires { IsAtSign parser.old }
+    requires { IsMark start parser.old }
+    requires { IsMark start parser.old }
+    requires { IsMark start parser.old }
+    requires { IsMark start parser.old }
+    requires { IsMark start parser.old }
+    requires { IsMark start parser.old }
+    requires { passes at_prefix parser.old ≡ true }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else if parser.at(And) || parser.at(AndAnd) {
+    } else if parser.at(Identifier) {
+    } else if parser.at(Number) {
+    } else if parser.eat(OpenBracket) {
+    } else if parser.eat(Question) {
+    } else if parser.second_is(OpenParen) || parser.second_is(ColonColon) {
+    } else {
+    } else {
+    } else {
+    } else {
+    } else {
+    } else {
+    } else {
+    } else {
+    } else {
+    };
+  from Rattle.syntax.specs.Internal.Productions use
+  from Rattle.syntax.specs.Internal.State use
+  from Rattle.syntax.specs.Internal.Tests use at_expression_end, at_prefix, at_range, at_suffix
+#[inline(always)]
+// Modified by Anthropic, 2026-12-14
+//! Operators, from the loosest to the tightest.
+/// Adds a task for the suffixes and operators, if any follow.
+/// An expression whose operators have at least this precedence.
+/// Extends the expression at `start` with an operator and its right side.
+/// It starts at the opening bracket.
+/// The expression after `sign`, if that token is next.
+/// The suffixes, and then the operators.
+/// What follows a `.`.
+/// Whether a path may start a struct literal. In a condition, the `{` starts the block instead.
+fn at_expression_end(parser: &Parser<'_>) -> bool
+fn at_operator(parser: &Parser<'_>, lowest: u8) -> bool
+fn at_prefix(parser: &Parser<'_>) -> bool
+fn at_suffix(parser: &Parser<'_>) -> bool
+fn borrow(parser: &mut Parser<'_>, structs: bool)
+fn member(parser: &mut Parser<'_>, start: Mark)
+fn no_suffix(parser: &mut Parser<'_>)
+fn operator(parser: &mut Parser<'_>, start: Mark, structs: bool)
+fn range(parser: &mut Parser<'_>, start: Mark, structs: bool)
+fn suffix(parser: &mut Parser<'_>, start: Mark)
+fn unary(parser: &mut Parser<'_>, structs: bool)
+ghost {
+ghost {
+ghost {
+ghost { from Rattle.syntax.specs.Input use size };
 ghost { from Rattle.syntax.specs.Internal.Steps use optional };
 ghost { from Rattle.syntax.specs.Internal.Tasks use rank };
-ghost {
-  from Rattle.syntax.specs.Internal.Tests use at_expression_end, at_prefix, at_range, at_suffix
-};
 ghost { from Rattle.syntax.specs.Operators use at_operator };
-
+pub(super) const NO_STRUCTS: bool = false;
+pub(super) const WITH_STRUCTS: bool = true;
+pub(super) fn after_primary(parser: &mut Parser<'_>, start: Mark, lowest: u8, structs: bool)
+pub(super) fn at_range(parser: &Parser<'_>) -> bool
+pub(super) fn binary(parser: &mut Parser<'_>, lowest: u8, structs: bool)
+pub(super) fn binary_end(parser: &mut Parser<'_>, start: Mark, level: u8)
+pub(super) fn cast_end(parser: &mut Parser<'_>, start: Mark)
+pub(super) fn condition(parser: &mut Parser<'_>)
+pub(super) fn expression(parser: &mut Parser<'_>)
+pub(super) fn expression_list(parser: &mut Parser<'_>, closer: TokenKind)
+pub(super) fn expressions(parser: &mut Parser<'_>, closer: TokenKind, limit: u32)
+pub(super) fn method_arguments(parser: &mut Parser<'_>, start: Mark)
+pub(super) fn operators(parser: &mut Parser<'_>, start: Mark, lowest: u8, structs: bool, limit: u32)
+pub(super) fn optional_expression(parser: &mut Parser<'_>, sign: TokenKind)
+pub(super) fn optional_operand(parser: &mut Parser<'_>, lowest: u8, structs: bool)
+pub(super) fn range_end(parser: &mut Parser<'_>, start: Mark)
+pub(super) fn suffixes(parser: &mut Parser<'_>, start: Mark, lowest: u8, structs: bool, limit: u32)
 use crate::error::Error;
 use crate::form::Form;
 use crate::operator::{ASSIGNMENT, CAST, COMPARISON, PREFIX, RANGE};
@@ -29,344 +315,58 @@ use crate::parser::types::{IN_VALUE, borrow_access, const_or_mut, segment, segme
 use crate::parser::{Mark, Parser};
 use crate::token::TokenKind::{self, *};
 use limits::MAX_FILE_BYTES;
-
-/// Whether a path may start a struct literal. In a condition, the `{` starts the block instead.
-pub(super) const WITH_STRUCTS: bool = true;
-
-pub(super) const NO_STRUCTS: bool = false;
-
-pub(super) fn expression(parser: &mut Parser<'_>)
-    ensures { Begins expression (rank 11) parser.old parser.new }
 {
-    binary(parser, ASSIGNMENT, WITH_STRUCTS);
-}
-
-pub(super) fn condition(parser: &mut Parser<'_>)
-    ensures { Begins condition (rank 11) parser.old parser.new }
 {
-    binary(parser, ASSIGNMENT, NO_STRUCTS);
-}
-
-/// An expression whose operators have at least this precedence.
-pub(super) fn binary(parser: &mut Parser<'_>, lowest: u8, structs: bool)
-    requires { 0 < lowest }
-    ensures { Begins (binary lowest structs) (rank 11) parser.old parser.new }
 {
-    if at_prefix(parser) {
-        let start = parser.mark();
-        parser.later(&[Task::Operators(start, lowest, structs, MAX_FILE_BYTES)]);
-        unary(parser, structs);
-    } else {
-        from_primary(parser, lowest, structs);
-    }
-}
-
-pub(super) fn operators(parser: &mut Parser<'_>, start: Mark, lowest: u8, structs: bool, limit: u32)
-    requires mark { IsMark start parser.old }
-    requires lowest { 0 < lowest }
-    ensures {
-        Extends start
-          (operators_up_to limit start.stack_len lowest structs)
-          (rounds limit 1 parser.old)
-          parser.old parser.new
-    }
 {
-    if parser.allows(limit) && at_operator(parser, lowest) {
-        parser.later(&[Task::Operators(start, lowest, structs, limit - 1)]);
-        operator(parser, start, structs);
-    }
-}
-
-/// Extends the expression at `start` with an operator and its right side.
-fn operator(parser: &mut Parser<'_>, start: Mark, structs: bool)
-    requires mark { IsMark start parser.old }
-    requires text { 0 < size parser.old.tokens.rest }
-    ensures { Extends start (operator start.stack_len structs) (rank 0) parser.old parser.new }
 {
-    let level = parser.peek().precedence();
-    if level >= CAST {
-        parser.skip();
-        parser.later(&[Task::CastEnd(start)]);
-        return ty(parser);
-    }
-    if level == RANGE {
-        return range(parser, start, structs);
-    }
-
-    // Only assignments group to the right.
-    parser.keep();
-    let lowest = if level == ASSIGNMENT {
-        level
-    } else {
-        level + 1
-    };
-    parser.later(&[Task::BinaryEnd(start, level)]);
-    binary(parser, lowest, structs);
-}
-
-pub(super) fn cast_end(parser: &mut Parser<'_>, start: Mark)
-    requires { IsMark start parser.old }
-    ensures { Continues start (cast_end start.stack_len) parser.old parser.new }
 {
-    parser.close(start, Form::Cast);
-    no_suffix(parser);
-}
-
-pub(super) fn binary_end(parser: &mut Parser<'_>, start: Mark, level: u8)
-    requires { IsMark start parser.old }
-    ensures { Continues start (binary_end start.stack_len level) parser.old parser.new }
 {
-    parser.close(start, Form::Binary);
-    if level == COMPARISON && parser.peek().precedence() == COMPARISON {
-        parser.fail(Error::ChainedComparison);
-    }
-}
-
-#[inline(always)]
-fn at_operator(parser: &Parser<'_>, lowest: u8) -> bool
-    ensures passes { result ≡ passes (at_operator lowest) parser.now }
-    ensures text { result ≡ true → 0 < lowest → 0 < size parser.now.tokens.rest }
 {
-    lowest <= parser.peek().precedence()
-}
-
-pub(super) fn at_range(parser: &Parser<'_>) -> bool
-    ensures passes { result ≡ passes at_range parser.now }
-    ensures text { result ≡ true → 0 < size parser.now.tokens.rest }
 {
-    parser.at(DotDot) || parser.at(DotDotEq)
-}
-
-fn range(parser: &mut Parser<'_>, start: Mark, structs: bool)
-    requires mark { IsMark start parser.old }
-    requires text { 0 < size parser.old.tokens.rest }
-    ensures { Extends start (range start.stack_len structs) (rank 0) parser.old parser.new }
 {
-    parser.keep();
-    parser.later(&[Task::RangeEnd(start)]);
-    optional_operand(parser, RANGE + 1, structs);
-}
-
-pub(super) fn range_end(parser: &mut Parser<'_>, start: Mark)
-    requires { IsMark start parser.old }
-    ensures { Continues start (range_end start.stack_len) parser.old parser.new }
 {
-    parser.close(start, Form::Range);
-    if at_operator(parser, ASSIGNMENT) {
-        parser.fail(Error::Expected(CloseParen));
-    }
-}
-
-pub(super) fn optional_operand(parser: &mut Parser<'_>, lowest: u8, structs: bool)
-    requires { 0 < lowest }
-    ensures { Begins (optional_operand lowest structs) (rank 12) parser.old parser.new }
 {
-    if at_expression_end(parser) || (!structs && parser.at(OpenBrace)) {
-        parser.absent()
-    } else {
-        parser.later(&[Task::Binary(lowest, structs)])
-    }
-}
-
-/// The expression after `sign`, if that token is next.
-pub(super) fn optional_expression(parser: &mut Parser<'_>, sign: TokenKind)
-    ensures { Begins (optional sign expression) (rank 11) parser.old parser.new }
 {
-    if parser.eat(sign) {
-        expression(parser)
-    } else {
-        parser.absent()
-    }
-}
-
-fn at_expression_end(parser: &Parser<'_>) -> bool
-    ensures { result ≡ passes at_expression_end parser.now }
 {
-    parser.at(Semicolon)
-        || parser.at(Comma)
-        || parser.at(CloseParen)
-        || parser.at(CloseBracket)
-        || parser.at(CloseBrace)
-        || parser.at(CloseFragment)
-        || parser.at(FatArrow)
-        || parser.at(End)
-}
-
-fn at_prefix(parser: &Parser<'_>) -> bool
-    ensures { result ≡ passes at_prefix parser.now }
 {
-    parser.at(Minus)
-        || parser.at(Bang)
-        || parser.at(Star)
-        || parser.at(And)
-        || parser.at(AndAnd)
-        || at_range(parser)
-}
-
-fn unary(parser: &mut Parser<'_>, structs: bool)
-    requires { passes at_prefix parser.old ≡ true }
-    ensures { Begins (unary structs) (rank 0) parser.old parser.new }
 {
-    let start = parser.mark();
-    if parser.at(Minus) || parser.at(Bang) || parser.at(Star) {
-        parser.keep();
-        parser.later(&[
-            Task::Binary(PREFIX, structs),
-            Task::Close(start, Form::Unary),
-        ]);
-    } else if parser.at(And) || parser.at(AndAnd) {
-        borrow(parser, structs);
-    } else {
-        parser.absent();
-        range(parser, start, structs);
-    }
-}
-
-fn borrow(parser: &mut Parser<'_>, structs: bool)
-    requires { IsAtSign parser.old }
-    ensures { Begins (borrow structs) (rank 0) parser.old parser.new }
 {
-    let start = parser.mark();
-    parser.skip_byte();
-    if parser.at_word("raw") && (parser.second_is(Const) || parser.second_is(Mut)) {
-        parser.skip();
-        const_or_mut(parser);
-        parser.later(&[
-            Task::Binary(PREFIX, structs),
-            Task::Close(start, Form::RawBorrow),
-        ]);
-    } else {
-        borrow_access(parser);
-        parser.later(&[
-            Task::Binary(PREFIX, structs),
-            Task::Close(start, Form::Borrow),
-        ]);
-    }
-}
-
-fn at_suffix(parser: &Parser<'_>) -> bool
-    ensures { result ≡ passes at_suffix parser.now }
 {
-    parser.at(OpenParen) || parser.at(OpenBracket) || parser.at(Question) || parser.at(Dot)
-}
-
-/// Adds a task for the suffixes and operators, if any follow.
-pub(super) fn after_primary(parser: &mut Parser<'_>, start: Mark, lowest: u8, structs: bool)
-    requires mark { IsMark start parser.old }
-    requires lowest { 0 < lowest }
-    ensures {
-        Extends start (after_primary start.stack_len lowest structs) (rank 10) parser.old parser.new
-    }
 {
-    if at_suffix(parser) || at_operator(parser, lowest) {
-        parser.later(&[Task::Suffixes(start, lowest, structs, MAX_FILE_BYTES)]);
-    }
-}
-
-/// The suffixes, and then the operators.
-pub(super) fn suffixes(parser: &mut Parser<'_>, start: Mark, lowest: u8, structs: bool, limit: u32)
-    requires mark { IsMark start parser.old }
-    requires lowest { 0 < lowest }
-    ensures {
-        Extends start
-          (after_primary_up_to limit start.stack_len lowest structs)
-          (limit * rank 3 + rank 7)
-          parser.old parser.new
-    }
 {
-    if parser.allows(limit) && at_suffix(parser) {
-        parser.later(&[Task::Suffixes(start, lowest, structs, limit - 1)]);
-        suffix(parser, start);
-    } else {
-        operators(parser, start, lowest, structs, MAX_FILE_BYTES);
-    }
-}
-
-fn suffix(parser: &mut Parser<'_>, start: Mark)
-    requires { IsMark start parser.old }
-    ensures { Extends start (suffix start.stack_len) (rank 2) parser.old parser.new }
 {
-    if parser.eat(Dot) {
-        member(parser, start);
-    } else if parser.eat(Question) {
-        parser.close(start, Form::Try);
-    } else if parser.eat(OpenBracket) {
-        parser.later(&[Task::CloseAfter(CloseBracket, start, Form::Index)]);
-        expression(parser);
-    } else {
-        parser.later(&[Task::Close(start, Form::Call)]);
-        expression_list(parser, CloseParen);
-    }
-}
-
-/// What follows a `.`.
-fn member(parser: &mut Parser<'_>, start: Mark)
-    requires { IsMark start parser.old }
-    ensures { Extends start (member start.stack_len) (rank 3) parser.old parser.new }
 {
-    if parser.eat(Await) {
-        parser.close(start, Form::Await);
-    } else if parser.at(Number) {
-        // The `0.1` of `pair.0.1` is one token, so this takes only its first digits.
-        parser.keep_word();
-        parser.close(start, Form::FieldAccess);
-    } else if parser.at(Identifier) {
-        // This is the common case of the next two branches, which needs no look ahead.
-        let name = parser.mark();
-        parser.keep();
-        if parser.at(ColonColon) {
-            parser.later(&[Task::MethodArguments(start)]);
-            segment_arguments(parser, name, IN_VALUE);
-        } else if parser.at(OpenParen) {
-            method_arguments(parser, start);
-        } else {
-            parser.close(start, Form::FieldAccess);
-        }
-    } else if parser.second_is(OpenParen) || parser.second_is(ColonColon) {
-        parser.later(&[Task::MethodArguments(start)]);
-        segment(parser, IN_VALUE);
-    } else {
-        parser.token(Identifier);
-        parser.close(start, Form::FieldAccess);
-    }
-}
-
-pub(super) fn method_arguments(parser: &mut Parser<'_>, start: Mark)
-    requires { IsMark start parser.old }
-    ensures { Extends start (method_arguments start.stack_len) (rank 2) parser.old parser.new }
 {
-    if !parser.at(OpenParen) {
-        return parser.fail(Error::Expected(OpenParen));
-    }
-    parser.later(&[Task::Close(start, Form::MethodCall)]);
-    expression_list(parser, CloseParen);
-}
-
-/// It starts at the opening bracket.
-pub(super) fn expression_list(parser: &mut Parser<'_>, closer: TokenKind)
-    ensures { Begins (expression_list closer) (rank 1) parser.old parser.new }
 {
-    let start = parser.mark();
-    parser.skip();
-    parser.later(&[Task::CloseAfter(closer, start, Form::List)]);
-    expressions(parser, closer, MAX_FILE_BYTES);
-}
-
-pub(super) fn expressions(parser: &mut Parser<'_>, closer: TokenKind, limit: u32)
-    ensures {
-        Begins (expressions_up_to limit closer) (rounds limit 12 parser.old) parser.old parser.new
-    }
 {
-    if parser.allows(limit) && !parser.at_list_end(closer) {
-        parser.later(&[Task::MoreExpressions(closer, limit - 1)]);
-        expression(parser);
-    }
-}
-
-fn no_suffix(parser: &mut Parser<'_>)
-    ensures { Parses no_suffix parser.old parser.new }
 {
-    if parser.at(Dot) || parser.at(Question) || parser.at(OpenBracket) || parser.at(OpenParen) {
-        parser.fail(Error::Expected(CloseParen));
-    }
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};
+};

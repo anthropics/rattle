@@ -1,427 +1,427 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Bytes that are kept in variables.
 
-ghost {
-  from Rattle.flat.specs.Cells use
-    AreCut, AreFloats, AreListed, ClearsCells, IsAccess, IsFew, IsJoined, IsOnHalf, IsPair,
-    IsVector, JoinsCells, MayPeek, Peeks, ReadsCells, ReadsPart, ReadsVector, SplitsCells,
-    WritesCells, WritesVector, cells_of
-};
-ghost { from Rattle.flat.specs.Open use Gets };
-ghost {
-  from Rattle.flat.specs.Internal.Existing use
-    GivesExisting, IsIndexed, StaysIndexed, ValueExists, VariableExists
-};
-ghost {
-  from Rattle.flat.specs.Internal.Fine use
-    AreFine, IsPart, IsSide, IsStorable, IsWide, KeepsWords, Makes, Refines
-};
-ghost { from Rattle.flat.specs.Internal.Flow use KeepsFlow };
-ghost {
-  from Rattle.flat.specs.Internal.Pieces use
-    IsPiece, KeepsLowBytes, PutsIn, ReadsVariable, TakesPart, WritesPiece
-};
-ghost { from Rattle.flat.specs.View use program_of };
-ghost { from Rattle.limits.specs.TheConstants use MAX_FLAT_PROMOTED_BYTES };
-ghost { from RattleLemmas.Tests use IsTrue };
 
-use crate::builder::Builder;
-use crate::fold::{bytes, vectors};
-use flat_ir::*;
 
-/// Each variable has one word, or a half of one, or else each has a vector.
-#[derive(Clone, Copy)]
-pub struct Cells {
-    pub first: Variable,
-    pub size: u32,
-    /// A bit for each word that has two variables.
-    pub halved: u32,
-    pub are_vectors: bool,
-}
 
-/// The bytes of an access that one variable has.
-#[derive(Clone, Copy)]
-struct Piece {
-    variable: Variable,
-    size: u8,
-    start: u8,
-    taken: u8,
-}
 
-impl Cells {
-    /// The variable with this byte, and its width.
-    #[inline(always)]
-    pub fn find(self, offset: u32) -> (Variable, u8)
-        requires { IsFew self × (offset < self.size) }
-        ensures { result ≡ ((cells_of self).variable offset, (cells_of self).width offset) }
-    {
-        let word = offset / 8;
-        if self.halved == 0 {
-            return (self.first + word, 8);
-        }
-        let first = self.first + word + (self.halved & (bit(word) - 1)).count_ones();
-        if !has(self.halved, word) {
-            (first, 8)
-        } else {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                return whole;
             (first + offset / 4 % 2, 4)
-        }
-    }
-
-    #[inline(always)]
-    fn piece(self, offset: u32, width: u8, done: u8) -> Piece
-        requires { IsAccess self offset width × (done < width) }
-        ensures { IsPiece (cells_of self) offset width done result }
-    {
-        let (variable, size) = self.find(offset + done as u32);
-        let start = (byte(offset) + done) & (size - 1);
-        let taken = (size - start).min(width - done);
-        Piece {
-            variable,
+            (first, 8)
+            if width == 8 {
+            return (self.first + word, 8);
+            return bytes::extend(b, word, width, is_signed);
+            return bytes::extract(b, whole, it.start, width, is_signed);
+            return;
             size,
             start,
             taken,
-        }
-    }
-}
-
-#[inline(always)]
-fn read_variable(b: &mut Builder, variable: Variable, size: u8) -> Value
-    requires { IsIndexed b.old × VariableExists b.old variable }
-    ensures meaning { (cells : _) → ReadsVariable b.old b.new cells variable size result }
-    ensures fine {
-        AreFine b.old
-        → IsWide size × (variable < length b.old.variables)
-        → Makes b.old b.new false result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    let whole = b.get(variable);
-    bytes::to_word(b, whole, size)
-}
-
-/// Up to eight bytes, extended as in `extract`.
-pub fn read_cells(b: &mut Builder, cells: Cells, offset: u32, width: u8, is_signed: bool) -> Value
-    requires { IsIndexed b.old × IsAccess cells offset width × AreListed b.old cells }
-    ensures meaning { ReadsCells b.old b.new cells offset width is_signed result }
-    ensures fine {
-        AreFine b.old
-        → IsAccess cells offset width
-        → AreListed b.old cells
-        → Makes b.old b.new false result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    let (mut word, mut done) = (ANY, 0u8);
-    for _round in 0..3u32 {
-        let it = cells.piece(offset, width, done);
-        let whole = read_variable(b, it.variable, it.size);
-        if it.taken == width {
-            if width == 8 {
-                return whole;
+            variable,
             }
-            return bytes::extract(b, whole, it.start, width, is_signed);
-        }
-        let part = bytes::extract(b, whole, it.start, it.taken, false);
-        word = bytes::insert(b, word, done, it.taken, part, true);
-        done += it.taken;
-        if done == width {
-            return bytes::extend(b, word, width, is_signed);
-        }
-    }
-    unreachable!()
-}
-
-/// Whether the bit for these four bytes is set.
-#[inline(always)]
-pub fn has_place(places: u64, place: u32) -> bool {
-    places >> (place % 64) & 1 == 1
-}
-
-/// Whether it loads from one half of what is likely to be a vector.
-#[inline(always)]
-pub fn may_peek(op: Op, room: Room, offset: u32) -> bool
-    ensures { IsTrue result → Peeks op offset }
-{
-    matches!(op.kind, Kind::Load) && room.align >= 16 && offset % 8 + op.width as u32 <= 8
-}
-
-/// The same as `read_cells`, of words or of vectors.
-pub fn read_part(b: &mut Builder, cells: Cells, offset: u32, width: u8, is_signed: bool) -> Value
-    requires { IsIndexed b.old × IsAccess cells offset width × AreListed b.old cells }
-    ensures meaning { ReadsPart b.old b.new cells offset width is_signed result }
-    ensures fine {
         AreFine b.old
-        → IsAccess cells offset width × MayPeek b.old cells offset width
-        → AreListed b.old cells
-        → Makes b.old b.new false result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    if !cells.are_vectors {
-        return read_cells(b, cells, offset, width, is_signed);
-    }
-    let whole = get_vector(b, cells, offset);
-    let half = vectors::get_lane(b, 8, byte(offset / 8 % 2), whole);
-    bytes::extract(b, half, byte(offset % 8), width, is_signed)
-}
-
-#[inline(always)]
-fn get_vector(b: &mut Builder, cells: Cells, offset: u32) -> Value
-    requires { IsIndexed b.old × (IsFew cells × (offset < cells.size)) × AreListed b.old cells }
-    ensures meaning { Gets b.old b.new (cells.first + offset / 16) result false }
-    ensures fine { AreFine b.old → AreFloats b.old cells → Makes b.old b.new true result }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    b.get(cells.first.wrapping_add(offset / 16))
-}
-
-pub fn write_cells(b: &mut Builder, cells: Cells, offset: u32, width: u8, value: Value)
-    requires {
+        AreFine b.old
+        AreFine b.old
+        AreFine b.old
+        AreFine b.old
+        AreFine b.old
+        AreFine b.old
+        AreFine b.old
+        AreFine b.old
+        AreFine b.old
+        AreFine b.old → IsPair cells offset → AreListed b.old cells → Makes b.old b.new true result
+        AreFine b.old → IsSide b.old false word × IsPart done taken → Makes b.old b.new false result
+        b.set(cells.first + index, ANY, false);
+        bytes::extract(b, word, done, taken, false)
+        bytes::to_float(b, word, size)
+        done += it.taken;
+        done += it.taken;
+        ensures { IsPiece (cells_of self) offset width done result }
+        ensures { result ≡ ((cells_of self).variable offset, (cells_of self).width offset) }
+        if !has(self.halved, word) {
+        if done == width {
+        if done == width {
+        if it.taken == width {
+        if self.halved == 0 {
         IsIndexed b.old
-        × ValueExists b.old value
-        × IsAccess cells offset width
-        × AreListed b.old cells
-    }
-    ensures meaning { WritesCells b.old b.new cells offset width value }
-    ensures fine {
-        AreFine b.old
-        → IsAccess cells offset width × IsStorable b.old width value
-        → AreListed b.old cells
-        → Refines b.old b.new
-    }
-    ensures exists { StaysIndexed b.old b.new }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    let (word, mut done) = (bytes::to_word(b, value, width), 0u8);
-    for _round in 0..3u32 {
+        IsIndexed b.old × ValueExists b.old value × IsPair cells offset × AreListed b.old cells
+        IsIndexed b.old × ValueExists b.old value × IsVector cells offset × AreListed b.old cells
+        let (variable, size) = self.find(offset + done as u32);
+        let first = self.first + word + (self.halved & (bit(word) - 1)).count_ones();
         let it = cells.piece(offset, width, done);
+        let it = cells.piece(offset, width, done);
+        let low = b.at(whole.a).b;
+        let part = bytes::extract(b, whole, it.start, it.taken, false);
+        let start = (byte(offset) + done) & (size - 1);
+        let taken = (size - start).min(width - done);
+        let whole = b.at(value);
+        let whole = read_variable(b, it.variable, it.size);
+        let word = offset / 8;
+        Piece {
+        requires { IsAccess self offset width × (done < width) }
+        requires { IsFew self × (offset < self.size) }
+        return b.at(low).a;
+        return bytes::insert(b, ANY, it.start, it.taken, part, is_top);
+        return part;
+        return read_cells(b, cells, offset, width, is_signed);
+        return;
+        word
+        word
+        word = bytes::insert(b, word, done, it.taken, part, true);
+        write_cells(b, cells, offset + 8, 8, whole.b);
+        write_cells(b, cells, offset, 8, low);
         write_piece(b, cells, offset, width, done, word, it);
-        done += it.taken;
-        if done == width {
-            return;
         }
-    }
-    unreachable!()
-}
-
-#[inline(always)]
-fn write_piece(
+        }
+        }
+        }
+        }
+        }
+        } else {
+        × AreListed b.old cells
+        × IsAccess cells offset width
+        × ValueExists b.old value
+        → AreListed b.old cells
+        → AreListed b.old cells
+        → AreListed b.old cells
+        → AreListed b.old cells
+        → AreListed b.old cells × AreFloats b.old cells
+        → AreListed b.old cells × AreFloats b.old cells
+        → IsAccess cells offset width
+        → IsAccess cells offset width × IsStorable b.old width value
+        → IsAccess cells offset width × MayPeek b.old cells offset width
+        → IsPair cells offset × IsSide b.old true value
+        → IsSide b.old false part × IsPart it.start it.taken × IsWide it.size
+        → IsSide b.old false word × IsPart done it.taken × IsPart it.start it.taken × IsWide it.size
+        → IsSide b.old false word × IsWide size
+        → IsVector cells offset
+        → IsVector cells offset × IsSide b.old true value
+        → IsWide size × (variable < length b.old.variables)
+        → it.variable < length b.old.variables
+        → it.variable < length b.old.variables
+        → Makes b.old b.new ((program_of b.new).is_float variable) result
+        → Makes b.old b.new false result
+        → Makes b.old b.new false result
+        → Makes b.old b.new false result
+        → Makes b.old b.new false result
+        → Makes b.old b.new true result
+        → Refines b.old b.new
+        → Refines b.old b.new
+        → Refines b.old b.new
+        → Refines b.old b.new
+    #[inline(always)]
+    #[inline(always)]
+    /// A bit for each word that has two variables.
+    /// The variable with this byte, and its width.
+    AreCut, AreFloats, AreListed, ClearsCells, IsAccess, IsFew, IsJoined, IsOnHalf, IsPair,
+    AreFine, IsPart, IsSide, IsStorable, IsWide, KeepsWords, Makes, Refines
+    b.get(cells.first.wrapping_add(offset / 16))
+    b.get(cells.first.wrapping_add(offset / 16))
+    b.set(cells.first.wrapping_add(offset / 16), value, false);
+    b.set(it.variable, new, false);
     b: &mut Builder,
+    bytes::extract(b, half, byte(offset % 8), width, is_signed)
+    bytes::insert(b, old, it.start, it.taken, part, is_top)
+    bytes::to_word(b, whole, size)
     cells: Cells,
-    offset: u32,
-    width: u8,
     done: u8,
-    word: Value,
+    ensures exists { GivesExisting b.old b.new result }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures exists { GivesExisting b.old b.new result }
+    ensures exists { StaysIndexed b.old b.new }
+    ensures exists { StaysIndexed b.old b.new }
+    ensures exists { StaysIndexed b.old b.new }
+    ensures exists { StaysIndexed b.old b.new }
+    ensures exists { StaysIndexed b.old b.new }
+    ensures fine {
+    ensures fine {
+    ensures fine {
+    ensures fine {
+    ensures fine {
+    ensures fine {
+    ensures fine {
+    ensures fine {
+    ensures fine {
+    ensures fine {
+    ensures fine {
+    ensures fine {
+    ensures fine { AreFine b.old → AreFloats b.old cells → Makes b.old b.new true result }
+    ensures fine { AreFine b.old → IsFew cells × AreListed b.old cells → Refines b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures flows { KeepsFlow b.old b.new }
+    ensures meaning { (cells : _) → KeepsLowBytes b.old b.new cells word size result }
+    ensures meaning { (cells : _) → PutsIn b.old b.new cells it part is_top result }
+    ensures meaning { (cells : _) → ReadsVariable b.old b.new cells variable size result }
+    ensures meaning { (cells : _) → TakesPart b.old b.new cells word done taken result }
+    ensures meaning { ClearsCells b.old b.new cells }
+    ensures meaning { Gets b.old b.new (cells.first + offset / 16) result false }
+    ensures meaning { JoinsCells b.old b.new cells offset result }
+    ensures meaning { ReadsCells b.old b.new cells offset width is_signed result }
+    ensures meaning { ReadsPart b.old b.new cells offset width is_signed result }
+    ensures meaning { ReadsVector b.old b.new cells offset result }
+    ensures meaning { SplitsCells b.old b.new cells offset value }
+    ensures meaning { WritesCells b.old b.new cells offset width value }
+    ensures meaning { WritesPiece b.old b.new (cells_of cells) offset width done word it }
+    ensures meaning { WritesVector b.old b.new cells offset value }
+    ensures silent { KeepsWords b.old b.new × (b.new.is_reached ≡ b.old.is_reached) }
+    ensures { IsTrue result → (it.start + it.taken ≡ it.size) ⊎ (size ≤ end) }
+    ensures { IsTrue result → AreCut b.now low high }
+    ensures { IsTrue result → IsJoined b.now vector }
+    ensures { IsTrue result → IsOnHalf op kind half }
+    ensures { IsTrue result → Peeks op offset }
+    fn piece(self, offset: u32, width: u8, done: u8) -> Piece
+    for _round in 0..3u32 {
+    for _round in 0..3u32 {
+    for index in 0..count {
+    GivesExisting, IsIndexed, StaysIndexed, ValueExists, VariableExists
+    if !cells.are_vectors {
+    if are_cut(b, low, high) {
+    if b.known(variable).is_float {
+    if done == 0 && taken == width {
+    if is_joined(b, value) {
+    if it.taken >= it.size {
+    is_on_half(low, Kind::GetLane, 0) && is_on_half(high, Kind::GetLane, 1) && low.a == high.a
+    is_on_half(whole, Kind::SetLane, 1) && is_on_half(b.at(whole.a), Kind::SetLane, 0)
+    IsPiece, KeepsLowBytes, PutsIn, ReadsVariable, TakesPart, WritesPiece
+    IsVector, JoinsCells, MayPeek, Peeks, ReadsCells, ReadsPart, ReadsVector, SplitsCells,
+    it.start + it.taken == it.size || end >= size
     it: Piece,
-)
+    let (low, high) = (b.at(low), b.at(high));
+    let (mut word, mut done) = (ANY, 0u8);
+    let (word, mut done) = (bytes::to_word(b, value, width), 0u8);
+    let count = cells.size.div_ceil(8) + cells.halved.count_ones();
+    let end = offset + (done + it.taken) as u32;
+    let half = vectors::get_lane(b, 8, byte(offset / 8 % 2), whole);
+    let half = vectors::set_lane(b, 8, 0, ANY, low);
+    let high = read_cells(b, cells, offset + 8, 8, false);
+    let high = vectors::get_lane(b, 8, 1, value);
+    let low = read_cells(b, cells, offset, 8, false);
+    let low = vectors::get_lane(b, 8, 0, value);
+    let new = on_its_side(b, it.variable, whole, it.size);
+    let old = read_variable(b, it.variable, it.size);
+    let part = part_of(b, word, width, done, it.taken);
+    let whole = b.at(vector);
+    let whole = b.get(variable);
+    let whole = get_vector(b, cells, offset);
+    let whole = put_in(b, it, part, is_top(it, end, cells.size));
+    matches!(op.kind, Kind::Load) && room.align >= 16 && offset % 8 + op.width as u32 <= 8
+    offset: u32,
+    op.kind == kind && op.width == 8 && op.x == half
+    places >> (place % 64) & 1 == 1
+    pub are_vectors: bool,
+    pub first: Variable,
+    pub fn find(self, offset: u32) -> (Variable, u8)
+    pub halved: u32,
+    pub size: u32,
+    requires exist { IsIndexed b.old × ValueExists b.old part × VariableExists b.old it.variable }
+    requires exist { IsIndexed b.old × ValueExists b.old word }
     requires exist { IsIndexed b.old × ValueExists b.old word × VariableExists b.old it.variable }
     requires fits { (offset ≤ MAX_FLAT_PROMOTED_BYTES) × IsPart done it.taken × (it.start + it.taken ≤ 8) }
-    ensures meaning { WritesPiece b.old b.new (cells_of cells) offset width done word it }
-    ensures fine {
-        AreFine b.old
-        → IsSide b.old false word × IsPart done it.taken × IsPart it.start it.taken × IsWide it.size
-        → it.variable < length b.old.variables
-        → Refines b.old b.new
-    }
-    ensures exists { StaysIndexed b.old b.new }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    let part = part_of(b, word, width, done, it.taken);
-    let end = offset + (done + it.taken) as u32;
-    let whole = put_in(b, it, part, is_top(it, end, cells.size));
-    let new = on_its_side(b, it.variable, whole, it.size);
-    b.set(it.variable, new, false);
-}
-
-#[inline(always)]
-fn part_of(b: &mut Builder, word: Value, width: u8, done: u8, taken: u8) -> Value
-    requires exist { IsIndexed b.old × ValueExists b.old word }
     requires part { done < 8 }
-    ensures meaning { (cells : _) → TakesPart b.old b.new cells word done taken result }
-    ensures fine {
-        AreFine b.old → IsSide b.old false word × IsPart done taken → Makes b.old b.new false result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    if done == 0 && taken == width {
-        word
-    } else {
-        bytes::extract(b, word, done, taken, false)
-    }
-}
-
-/// Whether the variable has no byte of the object above the piece.
-#[inline(always)]
-fn is_top(it: Piece, end: u32, size: u32) -> bool
-    requires { it.start + it.taken ≤ 8 }
-    ensures { IsTrue result → (it.start + it.taken ≡ it.size) ⊎ (size ≤ end) }
-{
-    it.start + it.taken == it.size || end >= size
-}
-
-#[inline(always)]
-fn put_in(b: &mut Builder, it: Piece, part: Value, is_top: bool) -> Value
-    requires exist { IsIndexed b.old × ValueExists b.old part × VariableExists b.old it.variable }
     requires part { it.start + it.taken ≤ 8 }
-    ensures meaning { (cells : _) → PutsIn b.old b.new cells it part is_top result }
-    ensures fine {
-        AreFine b.old
-        → IsSide b.old false part × IsPart it.start it.taken × IsWide it.size
-        → it.variable < length b.old.variables
-        → Makes b.old b.new false result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    if it.taken >= it.size {
-        return part;
-    } else if it.start == 0 && is_top {
-        return bytes::insert(b, ANY, it.start, it.taken, part, is_top);
-    }
-    let old = read_variable(b, it.variable, it.size);
-    bytes::insert(b, old, it.start, it.taken, part, is_top)
-}
-
-#[inline(always)]
-fn on_its_side(b: &mut Builder, variable: Variable, word: Value, size: u8) -> Value
-    requires { IsIndexed b.old × ValueExists b.old word × VariableExists b.old variable }
-    ensures meaning { (cells : _) → KeepsLowBytes b.old b.new cells word size result }
-    ensures fine {
-        AreFine b.old
-        → IsSide b.old false word × IsWide size
-        → Makes b.old b.new ((program_of b.new).is_float variable) result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    if b.known(variable).is_float {
-        bytes::to_float(b, word, size)
-    } else {
-        word
-    }
-}
-
-pub fn read_vector(b: &mut Builder, cells: Cells, offset: u32) -> Value
-    requires { IsIndexed b.old × IsVector cells offset × AreListed b.old cells }
-    ensures meaning { ReadsVector b.old b.new cells offset result }
-    ensures fine {
-        AreFine b.old
-        → IsVector cells offset
-        → AreListed b.old cells × AreFloats b.old cells
-        → Makes b.old b.new true result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    b.get(cells.first.wrapping_add(offset / 16))
-}
-
-pub fn write_vector(b: &mut Builder, cells: Cells, offset: u32, value: Value)
     requires {
-        IsIndexed b.old × ValueExists b.old value × IsVector cells offset × AreListed b.old cells
-    }
-    ensures meaning { WritesVector b.old b.new cells offset value }
-    ensures fine {
-        AreFine b.old
-        → IsVector cells offset × IsSide b.old true value
-        → AreListed b.old cells × AreFloats b.old cells
-        → Refines b.old b.new
-    }
-    ensures exists { StaysIndexed b.old b.new }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    b.set(cells.first.wrapping_add(offset / 16), value, false);
-}
-
-/// A vector of bytes that are kept as words.
-pub fn join_cells(b: &mut Builder, cells: Cells, offset: u32) -> Value
+    requires {
+    requires {
+    requires { IsIndexed b.now × ValueExists b.now low × ValueExists b.now high }
+    requires { IsIndexed b.now × ValueExists b.now vector }
+    requires { IsIndexed b.old × (IsFew cells × (offset < cells.size)) × AreListed b.old cells }
+    requires { IsIndexed b.old × IsAccess cells offset width × AreListed b.old cells }
+    requires { IsIndexed b.old × IsAccess cells offset width × AreListed b.old cells }
+    requires { IsIndexed b.old × IsFew cells × AreListed b.old cells }
     requires { IsIndexed b.old × IsPair cells offset × AreListed b.old cells }
-    ensures meaning { JoinsCells b.old b.new cells offset result }
-    ensures fine {
-        AreFine b.old → IsPair cells offset → AreListed b.old cells → Makes b.old b.new true result
-    }
-    ensures exists { GivesExisting b.old b.new result }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    let low = read_cells(b, cells, offset, 8, false);
-    let high = read_cells(b, cells, offset + 8, 8, false);
-    if are_cut(b, low, high) {
-        return b.at(low).a;
-    }
-    let half = vectors::set_lane(b, 8, 0, ANY, low);
+    requires { IsIndexed b.old × IsVector cells offset × AreListed b.old cells }
+    requires { IsIndexed b.old × ValueExists b.old word × VariableExists b.old variable }
+    requires { IsIndexed b.old × VariableExists b.old variable }
+    requires { it.start + it.taken ≤ 8 }
+    size: u8,
+    start: u8,
+    taken: u8,
+    unreachable!()
+    unreachable!()
+    variable: Variable,
     vectors::set_lane(b, 8, 1, half, high)
-}
-
-pub fn split_cells(b: &mut Builder, cells: Cells, offset: u32, value: Value)
-    requires {
-        IsIndexed b.old × ValueExists b.old value × IsPair cells offset × AreListed b.old cells
-    }
-    ensures meaning { SplitsCells b.old b.new cells offset value }
-    ensures fine {
-        AreFine b.old
-        → IsPair cells offset × IsSide b.old true value
-        → AreListed b.old cells
-        → Refines b.old b.new
-    }
-    ensures exists { StaysIndexed b.old b.new }
-    ensures flows { KeepsFlow b.old b.new }
-{
-    if is_joined(b, value) {
-        let whole = b.at(value);
-        let low = b.at(whole.a).b;
-        write_cells(b, cells, offset, 8, low);
-        write_cells(b, cells, offset + 8, 8, whole.b);
-        return;
-    }
-    let low = vectors::get_lane(b, 8, 0, value);
-    let high = vectors::get_lane(b, 8, 1, value);
-    write_cells(b, cells, offset, 8, low);
+    width: u8,
+    word: Value,
     write_cells(b, cells, offset + 8, 8, high);
-}
-
+    write_cells(b, cells, offset, 8, low);
+    WritesCells, WritesVector, cells_of
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else if it.start == 0 && is_top {
+    } else {
+    } else {
+  from Rattle.flat.specs.Cells use
+  from Rattle.flat.specs.Internal.Existing use
+  from Rattle.flat.specs.Internal.Fine use
+  from Rattle.flat.specs.Internal.Pieces use
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[inline(always)]
+#[inline(always)]
+#[inline(always)]
+#[inline(always)]
+#[inline(always)]
+#[inline(always)]
+#[inline(always)]
+#[inline(always)]
+#[inline(always)]
+#[inline(always)]
+)
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Bytes that are kept in variables.
+/// A vector of bytes that are kept as words.
+/// Each variable has one word, or a half of one, or else each has a vector.
+/// Nothing is known of the bytes after this.
+/// The bytes of an access that one variable has.
+/// The same as `read_cells`, of words or of vectors.
+/// Up to eight bytes, extended as in `extract`.
+/// Whether it loads from one half of what is likely to be a vector.
+/// Whether the bit for these four bytes is set.
+/// Whether the variable has no byte of the object above the piece.
+/// Whether the vector was put together from two words.
 /// Whether the words are the halves of one vector.
 fn are_cut(b: &Builder, low: Value, high: Value) -> bool
-    requires { IsIndexed b.now × ValueExists b.now low × ValueExists b.now high }
-    ensures { IsTrue result → AreCut b.now low high }
-{
-    let (low, high) = (b.at(low), b.at(high));
-    is_on_half(low, Kind::GetLane, 0) && is_on_half(high, Kind::GetLane, 1) && low.a == high.a
-}
-
-/// Whether the vector was put together from two words.
+fn get_vector(b: &mut Builder, cells: Cells, offset: u32) -> Value
 fn is_joined(b: &Builder, vector: Value) -> bool
-    requires { IsIndexed b.now × ValueExists b.now vector }
-    ensures { IsTrue result → IsJoined b.now vector }
-{
-    let whole = b.at(vector);
-    is_on_half(whole, Kind::SetLane, 1) && is_on_half(b.at(whole.a), Kind::SetLane, 0)
-}
-
-#[inline(always)]
-pub fn is_on_half(op: Op, kind: Kind, half: u8) -> bool
-    ensures { IsTrue result → IsOnHalf op kind half }
-{
-    op.kind == kind && op.width == 8 && op.x == half
-}
-
-/// Nothing is known of the bytes after this.
+fn is_top(it: Piece, end: u32, size: u32) -> bool
+fn on_its_side(b: &mut Builder, variable: Variable, word: Value, size: u8) -> Value
+fn part_of(b: &mut Builder, word: Value, width: u8, done: u8, taken: u8) -> Value
+fn put_in(b: &mut Builder, it: Piece, part: Value, is_top: bool) -> Value
+fn read_variable(b: &mut Builder, variable: Variable, size: u8) -> Value
+fn write_piece(
+ghost {
+ghost {
+ghost {
+ghost {
+ghost { from Rattle.flat.specs.Internal.Flow use KeepsFlow };
+ghost { from Rattle.flat.specs.Open use Gets };
+ghost { from Rattle.flat.specs.View use program_of };
+ghost { from Rattle.limits.specs.TheConstants use MAX_FLAT_PROMOTED_BYTES };
+ghost { from RattleLemmas.Tests use IsTrue };
+impl Cells {
 pub fn clear_cells(b: &mut Builder, cells: Cells)
-    requires { IsIndexed b.old × IsFew cells × AreListed b.old cells }
-    ensures meaning { ClearsCells b.old b.new cells }
-    ensures fine { AreFine b.old → IsFew cells × AreListed b.old cells → Refines b.old b.new }
-    ensures silent { KeepsWords b.old b.new × (b.new.is_reached ≡ b.old.is_reached) }
-    ensures exists { StaysIndexed b.old b.new }
-    ensures flows { KeepsFlow b.old b.new }
+pub fn has_place(places: u64, place: u32) -> bool {
+pub fn is_on_half(op: Op, kind: Kind, half: u8) -> bool
+pub fn join_cells(b: &mut Builder, cells: Cells, offset: u32) -> Value
+pub fn may_peek(op: Op, room: Room, offset: u32) -> bool
+pub fn read_cells(b: &mut Builder, cells: Cells, offset: u32, width: u8, is_signed: bool) -> Value
+pub fn read_part(b: &mut Builder, cells: Cells, offset: u32, width: u8, is_signed: bool) -> Value
+pub fn read_vector(b: &mut Builder, cells: Cells, offset: u32) -> Value
+pub fn split_cells(b: &mut Builder, cells: Cells, offset: u32, value: Value)
+pub fn write_cells(b: &mut Builder, cells: Cells, offset: u32, width: u8, value: Value)
+pub fn write_vector(b: &mut Builder, cells: Cells, offset: u32, value: Value)
+pub struct Cells {
+struct Piece {
+use crate::builder::Builder;
+use crate::fold::{bytes, vectors};
+use flat_ir::*;
 {
-    let count = cells.size.div_ceil(8) + cells.halved.count_ones();
-    for index in 0..count {
-        b.set(cells.first + index, ANY, false);
-    }
+{
+{
+{
+{
+{
+{
+{
+{
+{
+{
+{
+{
+{
+{
+{
+{
+{
+{
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};
+};
+};

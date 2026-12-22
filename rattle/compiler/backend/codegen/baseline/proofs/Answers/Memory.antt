@@ -1,72 +1,72 @@
+
+
+
+
+
+
+
+
+
+
+        known.args.size known.loop-done.done in
+        known.loop-done.done in
+      copy_done known.loop-done.self.asm known.args.to known.args.from known.args.size
+      copy_step {old = known.loop-done.self.asm} {new = last.asm} known.args.to known.args.from
+    goal.memory-impl-Codegen-a-copy_unrolled-loop-done-preserved-goal
+    goal.memory-impl-Codegen-a-copy_unrolled-returns-goal
+    goal.memory-impl-Codegen-a-expect_maybe_uninit-returns-goal
+    goal.memory-impl-Codegen-a-load_address-returns-goal
+    goal.memory-impl-Codegen-a-read-returns-clause-emits-goal
+    known.loop-done.invariant _ (search (appending, rules))
+    known.loop-done.invariant last (search (appending, rules))
+    let done =
+    let step =
+    ty_of known.in_ok-maybe_uninit_at.field-0, Prim.search rules, Prim.search rules)
+  | inl way ↦ grind (usual, appending)
+  | inl way ↦ grind (usual, appending)
+  | inl way ↦ grind (usual, appending)
+  | inr (inl way) ↦ grind (usual, appending)
+  | inr (inl way) ↦ grind (usual, appending)
+  | inr (inr (inl way)) ↦ grind (usual, appending)
+  | inr (inr (inl way)) ↦ grind (usual, appending)
+  | inr (inr (inr way)) ↦ grind (usual, appending)
+  | inr (inr (inr way)) ↦ grind (usual, appending)
+  | inr way ↦ grind (usual, appending)
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod Memory {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Routines
-pub mod Repeat
-pub mod Loans
-pub mod Bulk
+]
+]
+]
 from Prim.Native.Nat use ◌-◌
 from Rattle.assembler.specs.Lemmas.Appends use appending
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 from Rattle.mir.specs.Meaning use ty_of
-use Rattle.x64_backend.crate.needs {𝓁} as goal
 from Rattle.x64_backend.specs.Lemmas.Places use copy_done, copy_step
+from RattleGenerated.Prelude use ThisTarget
 from RattleLemmas.Proofs.Rules use bounds as rules
 from std.List use [], ◌∷◌
 from std.Logic use inl, inr
-
-pub memory-impl-Codegen-a-copy_fixed-returns : goal.memory-impl-Codegen-a-copy_fixed-returns-goal
 memory-impl-Codegen-a-copy_fixed-returns known = search (rules, appending)
-
-pub memory-impl-Codegen-a-copy_open-returns : goal.memory-impl-Codegen-a-copy_open-returns-goal
 memory-impl-Codegen-a-copy_open-returns known = grind (usual, appending)
-
-pub memory-impl-Codegen-a-copy_unrolled-loop-done-preserved :
-    goal.memory-impl-Codegen-a-copy_unrolled-loop-done-preserved-goal
 memory-impl-Codegen-a-copy_unrolled-loop-done-preserved known = λ last later.
-    let step =
-      copy_step {old = known.loop-done.self.asm} {new = last.asm} known.args.to known.args.from
-        known.args.size known.loop-done.done in
-    known.loop-done.invariant last (search (appending, rules))
-
-pub memory-impl-Codegen-a-copy_unrolled-returns :
-    goal.memory-impl-Codegen-a-copy_unrolled-returns-goal
 memory-impl-Codegen-a-copy_unrolled-returns known =
-    let done =
-      copy_done known.loop-done.self.asm known.args.to known.args.from known.args.size
-        known.loop-done.done in
-    known.loop-done.invariant _ (search (appending, rules))
-
-pub memory-impl-Codegen-a-expect_maybe_uninit-returns :
-    goal.memory-impl-Codegen-a-expect_maybe_uninit-returns-goal
 memory-impl-Codegen-a-expect_maybe_uninit-returns known = λ plan agrees. (known.in-Some.field-0,
-    ty_of known.in_ok-maybe_uninit_at.field-0, Prim.search rules, Prim.search rules)
-
-pub memory-impl-Codegen-a-load_address-returns :
-    goal.memory-impl-Codegen-a-load_address-returns-goal
 memory-impl-Codegen-a-load_address-returns known = grind (usual, appending)
-
-pub memory-impl-Codegen-a-read-returns-clause-emits :
-    goal.memory-impl-Codegen-a-read-returns-clause-emits-goal
 memory-impl-Codegen-a-read-returns-clause-emits known = elim known.match-repr.branch [
-  | inl way ↦ grind (usual, appending)
-  | inr (inl way) ↦ grind (usual, appending)
-  | inr (inr (inl way)) ↦ grind (usual, appending)
-  | inr (inr (inr way)) ↦ grind (usual, appending)
-]
-
-pub memory-impl-Codegen-a-write-returns : goal.memory-impl-Codegen-a-write-returns-goal
 memory-impl-Codegen-a-write-returns known = elim known.match-operand_repr.branch [
-  | inl way ↦ grind (usual, appending)
-  | inr (inl way) ↦ grind (usual, appending)
-  | inr (inr (inl way)) ↦ grind (usual, appending)
-  | inr (inr (inr way)) ↦ grind (usual, appending)
-]
-
-pub memory-impl-Codegen-a-write_open-returns : goal.memory-impl-Codegen-a-write_open-returns-goal
 memory-impl-Codegen-a-write_open-returns known = elim known.match-operand.branch [
-  | inl way ↦ grind (usual, appending)
-  | inr way ↦ grind (usual, appending)
-]
+mod Memory {𝓁} ⦃this_target : ThisTarget⦄ where
+pub memory-impl-Codegen-a-copy_fixed-returns : goal.memory-impl-Codegen-a-copy_fixed-returns-goal
+pub memory-impl-Codegen-a-copy_open-returns : goal.memory-impl-Codegen-a-copy_open-returns-goal
+pub memory-impl-Codegen-a-copy_unrolled-loop-done-preserved :
+pub memory-impl-Codegen-a-copy_unrolled-returns :
+pub memory-impl-Codegen-a-expect_maybe_uninit-returns :
+pub memory-impl-Codegen-a-load_address-returns :
+pub memory-impl-Codegen-a-read-returns-clause-emits :
+pub memory-impl-Codegen-a-write-returns : goal.memory-impl-Codegen-a-write-returns-goal
+pub memory-impl-Codegen-a-write_open-returns : goal.memory-impl-Codegen-a-write_open-returns-goal
+pub mod Bulk
+pub mod Loans
+pub mod Repeat
+pub mod Routines
+use Rattle.x64_backend.crate.needs {𝓁} as goal

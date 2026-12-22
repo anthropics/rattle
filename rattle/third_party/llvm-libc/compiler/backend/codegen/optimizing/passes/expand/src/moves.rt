@@ -1,27 +1,421 @@
-//===-- Memmove implementation for x86_64 -----------------------*- C++ -*-===//
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            (Between g.work (move_of m) out.old.nregs last g.piece after.id)
+            (Moves (move_of m) out.old.nregs bytes (2 * bytes) next.id)
+            (MovesBy g.work (move_of m) out.old.nregs bytes g.most next.id)
+            (MovesBy g.work (move_of m) out.old.nregs g.piece (2 ^ 64) next.id)
+            (MovesBy g.work (move_of m) out.old.nregs g.piece g.most next.id)
+            (MovesBy g.work (move_of m) out.old.nregs least g.most next.id)
+            (MovesBy within.work (move_of m) out.old.nregs within.least within.most next.id)
+            return two(out, block, m, bytes, next);
+        apart: false,
+        block = more;
+        block,
+        branch(out, block, covered, few, more);
+        build::start(out, few);
+        build::start(out, more);
+        bytes *= 2;
+        done,
+        down: 32,
+        dst,
+        dst: past(m.to, done, 0),
+        Expands out.old out.new block.id result.id (plain (Inst.Bulk m.to m.from m.len within))
+        few,
+        id: out.nregs as u32,
+        if g.most <= 2 * bytes as u64 {
+        len: g.piece,
+        let covered = test(Cond::Ule, m.len, imm(2 * bytes as u64));
+        let few = build::label(out);
+        let more = build::label(out);
+        lhs,
+        more,
+        most,
+        narrow(out, block, m, next);
+        op: BinOp::Sub,
+        out,
+        piece: 64,
+        return in_vector(out, block, m, least, next);
+        return long_within(out, block, m, g, next);
+        return two(out, block, m, g.piece, next);
+        return wide(out, block, m, 2 * VECTOR, g, next);
+        return wide(out, block, m, VECTOR, g, next);
+        rhs: reg(by),
+        s: Size::S64,
+        short(out, block, m, next);
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.new
+        Sized out.old
+        Sized out.old
+        src: past(m.from, done, 0),
+        step: reg(step),
+        test(Cond::Ule, m.len, imm(most as u64)),
+        two(out, few, m, bytes, next);
+        up: 32,
+        VECTOR
+        VECTOR - 1
+        work,
+        Work::Down => start_down(out, m, last, g),
+        Work::Move => start_either(out, m, last, g),
+        Work::Up => start_up(out, m, last, g),
+        }
+        × (16 ≤ bytes)
+        × (block.id < BLOCKS)
+        × (block.id < BLOCKS)
+        × (bytes < g.piece)
+        × (bytes ≤ 128)
+        × (e.head.id ≤ REGS)
+        × (e.tail.id ≤ REGS)
+        × (result.head.id ≤ REGS)
+        × (result.tail.id ≤ REGS)
+        × Begun out.old block.id
+        × Begun out.old block.id
+        × Closing out.old out.new block.id
+        × Closing out.old out.new block.id
+        × Closing out.old out.new block.id
+        × Closing out.old out.new block.id
+        × Closing out.old out.new block.id
+        × Closing out.old out.new block.id
+        × Closing out.old out.new block.id
+        × Closing out.old out.new block.id (Moves (move_of m) out.old.nregs 0 16 next.id)
+        × Closing out.old out.new block.id (Moves (move_of m) out.old.nregs 0 3 next.id)
+        × Closing out.old out.new block.id (Moves (move_of m) out.old.nregs 4 16 next.id)
+        × Closing out.old out.new block.id (Moves (move_of m) out.old.nregs least 16 next.id)
+        × Closing out.old out.new block.id (Putting (move_of m) (ends_of e) bytes next.id)
+        × Fair g
+        × Holding out.old out.new (move_of m) (ends_of result) bytes
+        × Into out.old out.new (Inst.Bin BinOp.Sub Size.S64 result lhs (Operand.Reg by)) result
+        × Starting g.work out.old out.new (move_of m) last g.piece result.done result.step
+        × Starting Work.Down out.old out.new (move_of m) last g.piece result.done result.step
+        × Starting Work.Move out.old out.new (move_of m) last g.piece result.done result.step
+        × Starting Work.Up out.old out.new (move_of m) last g.piece result.done result.step
+    'sizes: while bytes < g.piece {
+    );
+    any(out, block, m, least, g, next);
+    between(out, rest, m, e.last, g, after);
+    Between, Holding, Moves, MovesBy, Putting, Starting
+    bin_to(out, BinOp::Add, Size::S64, done, done, step);
+    branch(
+    branch(out, block, gapped, rest, after);
+    branch(out, block, test(Cond::Ule, m.len, imm(0)), none, some);
+    branch(out, block, test(Cond::Ule, m.len, imm(3)), few, more);
+    branch(out, block, test(Cond::Ule, m.len, imm(7)), four, eight);
+    branch(out, some, test(Cond::Ule, m.len, imm(1)), one, pairs);
+    branch(out, top, test(Cond::Ult, done, reg(last)), top, after);
+    build::end(out, block, Term::Jump { to: next });
+    build::end(out, block, Term::Jump { to: top });
+    build::end(out, none, Term::Jump { to: next });
+    build::push(out, copy);
+    build::push(out, Inst::Select { test, dst, yes, no });
+    build::push(out, line);
+    build::start(out, after);
+    build::start(out, eight);
+    build::start(out, few);
+    build::start(out, few);
+    build::start(out, four);
+    build::start(out, more);
+    build::start(out, more);
+    build::start(out, next);
+    build::start(out, none);
+    build::start(out, one);
+    build::start(out, pairs);
+    build::start(out, rest);
+    build::start(out, some);
+    build::start(out, top);
+    done: Reg,
+    down: u64,
+    dst
+    dst
+    Ends { last, head, tail }
+    ensures expands {
+    ensures sized_begun { Sized out.new × (result.id < BLOCKS) × Begun out.new result.id }
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures { Fair result × (result.work ≡ work) × (result.most ≡ most) }
+    ensures { result.id ≡ out.now.nregs }
+    ensures { Sized out.new × Into out.old out.new (Inst.Select test result yes no) result }
+    from_least(out, block, m, within, next);
+    Gait {
+    head: Reg,
+    if g.most <= 2 * g.piece as u64 {
+    if g.most <= most as u64 {
+    if least < NARROWEST {
+    if least >= 2 * VECTOR {
+    if least >= g.piece {
+    if least >= VECTOR {
+    in_vector(out, few, m, least, next);
+    last: Reg,
+    let after = build::label(out);
+    let aligned = bin(out, BinOp::Sub, Size::S64, last, reg(past_down));
+    let aligned = bin(out, BinOp::Sub, Size::S64, last, reg(past_down));
+    let copy = Inst::Copy {
+    let done = bin(out, BinOp::Sub, Size::S64, aligned, imm(g.down));
+    let done = less(out, step, past_up);
+    let done = pick(out, rises, reg(up), reg(down));
+    let down = bin(out, BinOp::Sub, Size::S64, aligned, imm(g.down));
+    let dst = build::fresh(out, Class::Int);
+    let dst = build::fresh(out, Class::Int);
+    let e = hold(out, m, bytes);
+    let e = hold(out, m, g.piece);
+    let eight = build::label(out);
+    let few = build::label(out);
+    let few = build::label(out);
+    let four = build::label(out);
+    let g = gait_for(within.work, within.most);
+    let gap = bin(out, BinOp::Sub, Size::S64, m.to, reg(m.from));
+    let gapped = test(Cond::Ugt, m.len, imm(2 * g.piece as u64));
+    let head = next_reg(out);
+    let last = bin(out, BinOp::Sub, Size::S64, m.len, imm(bytes as u64));
+    let least = within.least;
+    let line = Inst::Bin {
+    let more = build::label(out);
+    let more = build::label(out);
+    let most = if least < NARROWEST {
+    let next = build::label(out);
+    let none = build::label(out);
+    let one = build::label(out);
+    let pairs = build::label(out);
+    let past_down = bin(out, BinOp::And, Size::S64, to_last, imm(g.down - 1));
+    let past_down = bin(out, BinOp::And, Size::S64, to_last, imm(g.down - 1));
+    let past_up = bin(out, BinOp::And, Size::S64, m.to, imm(g.up - 1));
+    let past_up = bin(out, BinOp::And, Size::S64, m.to, imm(g.up - 1));
+    let piece = imm(g.piece as u64);
+    let rest = build::label(out);
+    let rises = test(Cond::Uge, gap, reg(m.len));
+    let some = build::label(out);
+    let Start { done, step } = start_of(out, m, last, g);
+    let step = imm(g.piece as u64);
+    let step = imm(word::neg(g.piece as u64));
+    let step = pick(out, rises, piece, imm(word::neg(g.piece as u64)));
+    let tail = next_reg(out);
+    let to_last = bin(out, BinOp::Add, Size::S64, m.to, reg(last));
+    let to_last = bin(out, BinOp::Add, Size::S64, m.to, reg(last));
+    let top = build::label(out);
+    let up = less(out, piece, past_up);
+    load_pieces(out, at(m.from), bytes, bytes >= VECTOR);
+    load_pieces(out, past(m.from, last, 0), bytes, bytes >= VECTOR);
+    long(out, block, m, g, next);
+    long_within(out, block, m, g, next);
+    match g.work {
+    most: u64,
+    narrow(out, more, m, next);
+    next
+    piece: u32,
+    pub from: Reg,
+    pub len: Reg,
+    pub to: Reg,
+    put(out, after, m, e, g.piece, next);
+    put(out, block, m, e, bytes, next);
+    Reg {
+    requires {
+    requires {
+    requires { Sized out.now }
+    requires { Sized out.old }
+    requires { Sized out.old }
+    requires { Sized out.old × (block.id < BLOCKS) × (bytes ≤ 128) × Begun out.old block.id }
+    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
+    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
+    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
+    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
+    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
+    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
+    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id × Fair g }
+    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id × Fair g }
+    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id × Fair g }
+    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id × Fair g }
+    requires { Sized out.old × (bytes ≤ 128) }
+    requires { Sized out.old × Fair g }
+    requires { Sized out.old × Fair g }
+    requires { Sized out.old × Fair g }
+    requires { Sized out.old × Fair g }
+    Start {
+    Start { done, step }
+    Start { done, step }
+    step: Operand,
+    store_pieces(out, at(m.to), bytes, e.head);
+    store_pieces(out, past(m.to, e.last, 0), bytes, e.tail);
+    tail: Reg,
+    tiny(out, few, m, next);
+    two(out, eight, m, 2 * NARROWEST, next);
+    two(out, four, m, NARROWEST, next);
+    two(out, one, m, 1, next);
+    two(out, pairs, m, 2, next);
+    up: u64,
+    wide(out, more, m, VECTOR, g, next);
+    work: Work,
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+    } else {
+    };
+    };
+    };
+  from Rattle.expand_theory.specs.Lemmas.Moves.Stated use
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
+#[derive(Clone, Copy)]
 //
+//
+// Modified by Anthropic, 2026-12-14
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-//
-//===----------------------------------------------------------------------===//
-// Modified by Anthropic, 2026-12-14
-
 //! A copy whose length is in a register, and whose ranges may meet. It loads a piece at each end,
 //! and stores both last. Where they leave a gap, one loop moves the rest in between.
-
-ghost { from Rattle.expand.specs.View use Walks as Fair, ends_of, move_of };
+/// `down`. The copy moves `most` bytes at most.
+/// `last` to the end.
+/// A turn moves 64 bytes, and going up starts at a multiple of the widest vector.
+/// Ends `block` with a copy of 4 to 16 bytes.
+/// Ends `block` with a copy of `bytes` bytes or more, where that is a vector or more.
+/// Ends `block` with a copy of `least` bytes or more, where that is under 16.
+/// Ends `block` with a copy of `least` to 16 bytes.
+/// Ends `block` with a copy of a piece or more, and without the loop where `g.most` needs none.
+/// Ends `block` with a copy of a piece or more.
+/// Ends `block` with a copy of at most 16 bytes.
+/// Ends `block` with a copy of at most 3 bytes: none, or two pieces of 1 or of 2.
+/// Ends `block` with a copy that two pieces of `bytes` bytes cover.
+/// Ends `block` with the loop, whose pieces reach from the first piece of the copy to `last`.
+/// Ends `block` with the stores of both ends.
+/// Ends `block` with the ways that a copy of `within.least` bytes or more can take.
+/// Ends `block`, and returns the open block in which the code after the copy continues.
+/// How the loop goes. A turn moves `piece` bytes, up or down as `work` says or a test finds. Going
+/// Loads `bytes` bytes at each end.
+/// The bytes that a vector register holds.
+/// The loop goes up, unless the destination starts within the source.
+/// The pieces of a copy have at least this many bytes, where it is that long.
+/// The registers from `head` on hold the first bytes, and those from `tail` on the bytes from
+/// up, the pieces start at a multiple of `up` in the destination, and going down at a multiple of
+/// Where the bytes go, where they come from, and how many they are.
+/// Where the first piece starts, and how far the next one lies from it.
+//===-- Memmove implementation for x86_64 -----------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
+fn any(out: &mut Func, block: Label, m: Move, least: u32, g: Gait, next: Label)
+fn between(out: &mut Func, block: Label, m: Move, last: Reg, g: Gait, after: Label)
+fn from_least(out: &mut Func, block: Label, m: Move, within: Lengths, next: Label)
+fn gait_for(work: Work, most: u64) -> Gait
+fn hold(out: &mut Func, m: Move, bytes: u32) -> Ends
+fn in_vector(out: &mut Func, block: Label, m: Move, least: u32, next: Label)
+fn long(out: &mut Func, block: Label, m: Move, g: Gait, next: Label)
+fn long_within(out: &mut Func, block: Label, m: Move, g: Gait, next: Label)
+fn narrow(out: &mut Func, block: Label, m: Move, next: Label)
+fn next_reg(out: &Func) -> Reg
+fn pick(out: &mut Func, test: Test, yes: Operand, no: Operand) -> Reg
+fn put(out: &mut Func, block: Label, m: Move, e: Ends, bytes: u32, next: Label)
+fn short(out: &mut Func, block: Label, m: Move, next: Label)
+fn start_down(out: &mut Func, m: Move, last: Reg, g: Gait) -> Start
+fn start_either(out: &mut Func, m: Move, last: Reg, g: Gait) -> Start
+fn start_of(out: &mut Func, m: Move, last: Reg, g: Gait) -> Start
+fn start_up(out: &mut Func, m: Move, last: Reg, g: Gait) -> Start
+fn tiny(out: &mut Func, block: Label, m: Move, next: Label)
+fn two(out: &mut Func, block: Label, m: Move, bytes: u32, next: Label)
+fn wide(out: &mut Func, mut block: Label, m: Move, mut bytes: u32, g: Gait, next: Label)
 ghost {
-  from Rattle.expand_theory.specs.Lemmas.Moves.Stated use
-    Between, Holding, Moves, MovesBy, Putting, Starting
-};
+ghost { from Rattle.expand.specs.View use Walks as Fair, ends_of, move_of };
 ghost { from Rattle.expand_theory.specs.Running use Begun, Closing, Expands, Into };
 ghost { from Rattle.machine.types use Size };
 ghost { from Rattle.mid.specs.Graph use plain };
 ghost { from Rattle.mid.specs.Grown use Sized };
 ghost { from Rattle.mid.specs.TheConstants use BLOCKS, REGS };
 ghost { from Rattle.mid.types use BinOp, Inst, Operand, Work };
-
+pub const NARROWEST: u32 = 4;
+pub const VECTOR: u32 = 16;
+pub fn less(out: &mut Func, lhs: Operand, by: Reg) -> Reg
+pub fn spell(out: &mut Func, block: Label, m: Move, within: Lengths) -> Label
+pub struct Move {
+struct Ends {
+struct Gait {
+struct Start {
 use crate::bulk::{at, past};
 use crate::emit::{bin, bin_to, branch, test};
 use crate::parted::{load_pieces, store_pieces};
@@ -31,446 +425,52 @@ use mid::{BinOp, Cond, Func, Inst, Lengths, Operand, Reg, Term, Test, Work};
 use mid_func::build;
 use mid_func::operand::{imm, reg};
 use support::word;
-
-/// The bytes that a vector register holds.
-pub const VECTOR: u32 = 16;
-
-/// The pieces of a copy have at least this many bytes, where it is that long.
-pub const NARROWEST: u32 = 4;
-
-/// Where the bytes go, where they come from, and how many they are.
-#[derive(Clone, Copy)]
-pub struct Move {
-    pub to: Reg,
-    pub from: Reg,
-    pub len: Reg,
-}
-
-/// The registers from `head` on hold the first bytes, and those from `tail` on the bytes from
-/// `last` to the end.
-#[derive(Clone, Copy)]
-struct Ends {
-    last: Reg,
-    head: Reg,
-    tail: Reg,
-}
-
-/// How the loop goes. A turn moves `piece` bytes, up or down as `work` says or a test finds. Going
-/// up, the pieces start at a multiple of `up` in the destination, and going down at a multiple of
-/// `down`. The copy moves `most` bytes at most.
-#[derive(Clone, Copy)]
-struct Gait {
-    piece: u32,
-    up: u64,
-    down: u64,
-    work: Work,
-    most: u64,
-}
-
-/// A turn moves 64 bytes, and going up starts at a multiple of the widest vector.
-fn gait_for(work: Work, most: u64) -> Gait
-    ensures { Fair result × (result.work ≡ work) × (result.most ≡ most) }
 {
-    Gait {
-        piece: 64,
-        up: 32,
-        down: 32,
-        work,
-        most,
-    }
-}
-
-fn next_reg(out: &Func) -> Reg
-    requires { Sized out.now }
-    ensures { result.id ≡ out.now.nregs }
 {
-    Reg {
-        id: out.nregs as u32,
-    }
-}
-
-/// Loads `bytes` bytes at each end.
-fn hold(out: &mut Func, m: Move, bytes: u32) -> Ends
-    requires { Sized out.old × (bytes ≤ 128) }
-    ensures {
-        Sized out.new
-        × (result.head.id ≤ REGS)
-        × (result.tail.id ≤ REGS)
-        × Holding out.old out.new (move_of m) (ends_of result) bytes
-    }
 {
-    let last = bin(out, BinOp::Sub, Size::S64, m.len, imm(bytes as u64));
-    let head = next_reg(out);
-    load_pieces(out, at(m.from), bytes, bytes >= VECTOR);
-    let tail = next_reg(out);
-    load_pieces(out, past(m.from, last, 0), bytes, bytes >= VECTOR);
-    Ends { last, head, tail }
-}
-
-/// Ends `block` with the stores of both ends.
-fn put(out: &mut Func, block: Label, m: Move, e: Ends, bytes: u32, next: Label)
-    requires {
-        Sized out.old
-        × (block.id < BLOCKS)
-        × (bytes ≤ 128)
-        × (e.head.id ≤ REGS)
-        × (e.tail.id ≤ REGS)
-        × Begun out.old block.id
-    }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id (Putting (move_of m) (ends_of e) bytes next.id)
-    }
 {
-    store_pieces(out, at(m.to), bytes, e.head);
-    store_pieces(out, past(m.to, e.last, 0), bytes, e.tail);
-    build::end(out, block, Term::Jump { to: next });
-}
-
-/// Ends `block` with a copy that two pieces of `bytes` bytes cover.
-fn two(out: &mut Func, block: Label, m: Move, bytes: u32, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × (bytes ≤ 128) × Begun out.old block.id }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (Moves (move_of m) out.old.nregs bytes (2 * bytes) next.id)
-    }
 {
-    let e = hold(out, m, bytes);
-    put(out, block, m, e, bytes, next);
-}
-
-pub fn less(out: &mut Func, lhs: Operand, by: Reg) -> Reg
-    requires { Sized out.old }
-    ensures {
-        Sized out.new
-        × Into out.old out.new (Inst.Bin BinOp.Sub Size.S64 result lhs (Operand.Reg by)) result
-    }
 {
-    let dst = build::fresh(out, Class::Int);
-    let line = Inst::Bin {
-        op: BinOp::Sub,
-        s: Size::S64,
-        dst,
-        lhs,
-        rhs: reg(by),
-    };
-    build::push(out, line);
-    dst
-}
-
-fn pick(out: &mut Func, test: Test, yes: Operand, no: Operand) -> Reg
-    requires { Sized out.old }
-    ensures { Sized out.new × Into out.old out.new (Inst.Select test result yes no) result }
 {
-    let dst = build::fresh(out, Class::Int);
-    build::push(out, Inst::Select { test, dst, yes, no });
-    dst
-}
-
-/// Where the first piece starts, and how far the next one lies from it.
-#[derive(Clone, Copy)]
-struct Start {
-    done: Reg,
-    step: Operand,
-}
-
-fn start_up(out: &mut Func, m: Move, last: Reg, g: Gait) -> Start
-    requires { Sized out.old × Fair g }
-    ensures {
-        Sized out.new
-        × Starting Work.Up out.old out.new (move_of m) last g.piece result.done result.step
-    }
 {
-    let step = imm(g.piece as u64);
-    let past_up = bin(out, BinOp::And, Size::S64, m.to, imm(g.up - 1));
-    let done = less(out, step, past_up);
-    Start { done, step }
-}
-
-fn start_down(out: &mut Func, m: Move, last: Reg, g: Gait) -> Start
-    requires { Sized out.old × Fair g }
-    ensures {
-        Sized out.new
-        × Starting Work.Down out.old out.new (move_of m) last g.piece result.done result.step
-    }
 {
-    let to_last = bin(out, BinOp::Add, Size::S64, m.to, reg(last));
-    let past_down = bin(out, BinOp::And, Size::S64, to_last, imm(g.down - 1));
-    let aligned = bin(out, BinOp::Sub, Size::S64, last, reg(past_down));
-    let done = bin(out, BinOp::Sub, Size::S64, aligned, imm(g.down));
-    let step = imm(word::neg(g.piece as u64));
-    Start { done, step }
-}
-
-fn start_of(out: &mut Func, m: Move, last: Reg, g: Gait) -> Start
-    requires { Sized out.old × Fair g }
-    ensures {
-        Sized out.new
-        × Starting g.work out.old out.new (move_of m) last g.piece result.done result.step
-    }
 {
-    match g.work {
-        Work::Up => start_up(out, m, last, g),
-        Work::Down => start_down(out, m, last, g),
-        Work::Move => start_either(out, m, last, g),
-    }
-}
-
-/// The loop goes up, unless the destination starts within the source.
-fn start_either(out: &mut Func, m: Move, last: Reg, g: Gait) -> Start
-    requires { Sized out.old × Fair g }
-    ensures {
-        Sized out.new
-        × Starting Work.Move out.old out.new (move_of m) last g.piece result.done result.step
-    }
 {
-    let piece = imm(g.piece as u64);
-    let past_up = bin(out, BinOp::And, Size::S64, m.to, imm(g.up - 1));
-    let up = less(out, piece, past_up);
-    let to_last = bin(out, BinOp::Add, Size::S64, m.to, reg(last));
-    let past_down = bin(out, BinOp::And, Size::S64, to_last, imm(g.down - 1));
-    let aligned = bin(out, BinOp::Sub, Size::S64, last, reg(past_down));
-    let down = bin(out, BinOp::Sub, Size::S64, aligned, imm(g.down));
-    let gap = bin(out, BinOp::Sub, Size::S64, m.to, reg(m.from));
-    let rises = test(Cond::Uge, gap, reg(m.len));
-    let done = pick(out, rises, reg(up), reg(down));
-    let step = pick(out, rises, piece, imm(word::neg(g.piece as u64)));
-    Start {
-        done,
-        step: reg(step),
-    }
-}
-
-/// Ends `block` with the loop, whose pieces reach from the first piece of the copy to `last`.
-fn between(out: &mut Func, block: Label, m: Move, last: Reg, g: Gait, after: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id × Fair g }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (Between g.work (move_of m) out.old.nregs last g.piece after.id)
-    }
 {
-    let Start { done, step } = start_of(out, m, last, g);
-    let top = build::label(out);
-    build::end(out, block, Term::Jump { to: top });
-    build::start(out, top);
-    let copy = Inst::Copy {
-        dst: past(m.to, done, 0),
-        src: past(m.from, done, 0),
-        len: g.piece,
-        apart: false,
-    };
-    build::push(out, copy);
-    bin_to(out, BinOp::Add, Size::S64, done, done, step);
-    branch(out, top, test(Cond::Ult, done, reg(last)), top, after);
-}
-
-/// Ends `block` with a copy of a piece or more.
-fn long(out: &mut Func, block: Label, m: Move, g: Gait, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id × Fair g }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (MovesBy g.work (move_of m) out.old.nregs g.piece (2 ^ 64) next.id)
-    }
 {
-    let e = hold(out, m, g.piece);
-    let after = build::label(out);
-    let rest = build::label(out);
-    let gapped = test(Cond::Ugt, m.len, imm(2 * g.piece as u64));
-    branch(out, block, gapped, rest, after);
-    build::start(out, rest);
-    between(out, rest, m, e.last, g, after);
-    build::start(out, after);
-    put(out, after, m, e, g.piece, next);
-}
-
-/// Ends `block` with a copy of a piece or more, and without the loop where `g.most` needs none.
-fn long_within(out: &mut Func, block: Label, m: Move, g: Gait, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id × Fair g }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (MovesBy g.work (move_of m) out.old.nregs g.piece g.most next.id)
-    }
 {
-    if g.most <= 2 * g.piece as u64 {
-        return two(out, block, m, g.piece, next);
-    }
-    long(out, block, m, g, next);
-}
-
-/// Ends `block` with a copy of `bytes` bytes or more, where that is a vector or more.
-fn wide(out: &mut Func, mut block: Label, m: Move, mut bytes: u32, g: Gait, next: Label)
-    requires {
-        Sized out.old
-        × (block.id < BLOCKS)
-        × Begun out.old block.id
-        × Fair g
-        × (16 ≤ bytes)
-        × (bytes < g.piece)
-    }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (MovesBy g.work (move_of m) out.old.nregs bytes g.most next.id)
-    }
 {
-    'sizes: while bytes < g.piece {
-        if g.most <= 2 * bytes as u64 {
-            return two(out, block, m, bytes, next);
-        }
-        let more = build::label(out);
-        let few = build::label(out);
-        let covered = test(Cond::Ule, m.len, imm(2 * bytes as u64));
-        branch(out, block, covered, few, more);
-        build::start(out, few);
-        two(out, few, m, bytes, next);
-        build::start(out, more);
-        block = more;
-        bytes *= 2;
-    }
-    long_within(out, block, m, g, next);
-}
-
-/// Ends `block` with a copy of 4 to 16 bytes.
-fn narrow(out: &mut Func, block: Label, m: Move, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id (Moves (move_of m) out.old.nregs 4 16 next.id)
-    }
 {
-    let eight = build::label(out);
-    let four = build::label(out);
-    branch(out, block, test(Cond::Ule, m.len, imm(7)), four, eight);
-    build::start(out, four);
-    two(out, four, m, NARROWEST, next);
-    build::start(out, eight);
-    two(out, eight, m, 2 * NARROWEST, next);
-}
-
-/// Ends `block` with a copy of at most 3 bytes: none, or two pieces of 1 or of 2.
-fn tiny(out: &mut Func, block: Label, m: Move, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id (Moves (move_of m) out.old.nregs 0 3 next.id)
-    }
 {
-    let some = build::label(out);
-    let none = build::label(out);
-    branch(out, block, test(Cond::Ule, m.len, imm(0)), none, some);
-    build::start(out, none);
-    build::end(out, none, Term::Jump { to: next });
-    build::start(out, some);
-    let pairs = build::label(out);
-    let one = build::label(out);
-    branch(out, some, test(Cond::Ule, m.len, imm(1)), one, pairs);
-    build::start(out, one);
-    two(out, one, m, 1, next);
-    build::start(out, pairs);
-    two(out, pairs, m, 2, next);
-}
-
-/// Ends `block` with a copy of at most 16 bytes.
-fn short(out: &mut Func, block: Label, m: Move, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id (Moves (move_of m) out.old.nregs 0 16 next.id)
-    }
 {
-    let more = build::label(out);
-    let few = build::label(out);
-    branch(out, block, test(Cond::Ule, m.len, imm(3)), few, more);
-    build::start(out, few);
-    tiny(out, few, m, next);
-    build::start(out, more);
-    narrow(out, more, m, next);
-}
-
-/// Ends `block` with a copy of `least` to 16 bytes.
-fn in_vector(out: &mut Func, block: Label, m: Move, least: u32, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id (Moves (move_of m) out.old.nregs least 16 next.id)
-    }
 {
-    if least < NARROWEST {
-        short(out, block, m, next);
-    } else {
-        narrow(out, block, m, next);
-    }
-}
-
-/// Ends `block` with a copy of `least` bytes or more, where that is under 16.
-fn any(out: &mut Func, block: Label, m: Move, least: u32, g: Gait, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id × Fair g }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (MovesBy g.work (move_of m) out.old.nregs least g.most next.id)
-    }
 {
-    let most = if least < NARROWEST {
-        VECTOR
-    } else {
-        VECTOR - 1
-    };
-    if g.most <= most as u64 {
-        return in_vector(out, block, m, least, next);
-    }
-    let more = build::label(out);
-    let few = build::label(out);
-    branch(
-        out,
-        block,
-        test(Cond::Ule, m.len, imm(most as u64)),
-        few,
-        more,
-    );
-    build::start(out, few);
-    in_vector(out, few, m, least, next);
-    build::start(out, more);
-    wide(out, more, m, VECTOR, g, next);
-}
-
-/// Ends `block` with the ways that a copy of `within.least` bytes or more can take.
-fn from_least(out: &mut Func, block: Label, m: Move, within: Lengths, next: Label)
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
-    ensures {
-        Sized out.new
-        × Closing out.old out.new block.id
-            (MovesBy within.work (move_of m) out.old.nregs within.least within.most next.id)
-    }
 {
-    let g = gait_for(within.work, within.most);
-    let least = within.least;
-    if least >= g.piece {
-        return long_within(out, block, m, g, next);
-    }
-    if least >= 2 * VECTOR {
-        return wide(out, block, m, 2 * VECTOR, g, next);
-    }
-    if least >= VECTOR {
-        return wide(out, block, m, VECTOR, g, next);
-    }
-    any(out, block, m, least, g, next);
-}
-
-/// Ends `block`, and returns the open block in which the code after the copy continues.
-pub fn spell(out: &mut Func, block: Label, m: Move, within: Lengths) -> Label
-    requires { Sized out.old × (block.id < BLOCKS) × Begun out.old block.id }
-    ensures sized_begun { Sized out.new × (result.id < BLOCKS) × Begun out.new result.id }
-    ensures expands {
-        Expands out.old out.new block.id result.id (plain (Inst.Bulk m.to m.from m.len within))
-    }
 {
-    let next = build::label(out);
-    from_least(out, block, m, within, next);
-    build::start(out, next);
-    next
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};

@@ -1,38 +1,38 @@
--- expect: accept-with-axioms
+
+
+
+
+
+
+
+  end : Chain
+  here : Carrier
+  link : Carrier → Chain → Chain
+  rest : Chain
+  suc : ℕ → ℕ
+  zero : ℕ
+-- `length` matches on `Chain` and names no axiom itself. A projection from a record value computes as ever,
+-- A `data` and a `record` whose fields lie in an axiom's type rest on the axiom, and so does what is defined over them:
+-- and stops at the axiom: `first` holds by `refl`.
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- message: point -> Carrier
+-- expect: accept-with-axioms
 -- message: Chain -> Carrier
--- message: Pointed -> Carrier
+-- message: first -> point
 -- message: length -> Carrier
 -- message: one -> Carrier
 -- message: one -> point
--- message: first -> point
--- A `data` and a `record` whose fields lie in an axiom's type rest on the axiom, and so does what is defined over them:
--- `length` matches on `Chain` and names no axiom itself. A projection from a record value computes as ever,
--- and stops at the axiom: `first` holds by `refl`.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
-
-axiom Carrier : Type 0
-
-axiom point : Carrier
-
-data Chain : Type 0 where
-  end : Chain
-  link : Carrier → Chain → Chain
-
-record Pointed : Type 0 where
-  here : Carrier
-  rest : Chain
-
-abbrev length : Chain → ℕ
-length end = zero
-length (link c cs) = suc (length cs)
-
-abbrev one : Pointed
-one = record { here = point ; rest = link point end }
-
+-- message: point -> Carrier
+-- message: Pointed -> Carrier
+-- SPDX-License-Identifier: Apache-2.0
 abbrev first : Id Carrier one.here point
+abbrev length : Chain → ℕ
+abbrev one : Pointed
+axiom Carrier : Type 0
+axiom point : Carrier
+data Chain : Type 0 where
+data ℕ : Type 0 where
 first = refl
+length (link c cs) = suc (length cs)
+length end = zero
+one = record { here = point ; rest = link point end }
+record Pointed : Type 0 where

@@ -1,642 +1,642 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Functions and constructors as values. One that is used as a closure becomes `|a, b| path(a, b)`.
 
-ghost {
-  from Rattle.typeck.specs.Ids use
-    Builds, Column, Grows, HasAnyTy, HasCallee, HasExpr, HasRun, HasTy, HasTys, Makes
-};
-ghost { from RattleLemmas.Options use IfSome };
-ghost { from RattleLemmas.Quantifiers use All };
 
-use super::is_unsafe;
-use crate::checker::Checker;
-use crate::tree::count;
-use crate::{Callee, Closure, Error, Expr, ExprKind, Run, reads_variant};
-use base::{ItemId, SmallVec, Span};
-use limits::TUPLE_WIDTH;
-use types::location::takes_location;
-use types::{Access, Head, Item, LangItem, Lifetime, Ty};
 
-impl Checker<'_> {
-    /// `Some`, where it isn't called.
-    pub(crate) fn constructor_as_closure(&mut self, span: Span, ty: Ty, index: u32) -> Expr
-        requires { HasTy self.old.cx ty }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let Some((item, variant)) = self.variant(ty, index) else {
-            return self.reject(span, Error::Internal);
-        };
-        if variant.has_hidden_fields() {
-            return self.reject(span, Error::PrivateField);
-        }
 
-        let (mut indices, mut types) = (SmallVec::new(), SmallVec::new());
-        for position in 0..variant.fields().len() {
-            let (field, field_ty) = self.field_at(span, item, variant, position, ty);
-            indices.push(field);
-            types.push(field_ty);
-        }
-        let (parameters, values) = self.unnamed_parameters(span, types.as_slice());
 
-        let mut fields = SmallVec::new();
-        for position in 0..values.len() {
-            fields.push((indices.as_slice()[position], values.as_slice()[position]));
-        }
-        let body = self.construct_as_written(span, ty, index, fields.as_slice());
 
-        let signature = self.function_of(0, types.as_slice(), ty);
-        self.unwritten_closure(signature, parameters, body, false)
-    }
 
-    /// A function's name that is passed for an `Fn` bound. As a closure it takes no space, and needs no
-    /// pointer's contract.
-    pub(crate) fn function_as_closure(&mut self, name: Expr, expected: Ty) -> Option<Expr>
-        requires { HasExpr self.old.cx name × HasTy self.old.cx expected }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        if let Some(closure) = self.closure_of_long_name(name) {
-            self.solve();
-            self.expectation(Some(expected))?;
-            return Some(closure);
-        }
-        let ExprKind::Function(id, instance) = self.cx.kind(name) else {
-            return None;
-        };
-        let (span, pointer) = (self.cx.span(name), self.cx.ty(name));
-        if !self.can_forward_to(name) {
-            return None;
-        }
 
-        self.solve();
-        let bound = self.expectation(Some(expected))?;
 
-        // The closure has the bound's lifetimes, which may be less general than the function's.
-        let types = self.cx.tuple_fields(bound.parameters);
-        let result = bound.result?;
-        let signature = self.function_of(bound.binds, types.as_slice(), result);
-        if !self.cx.may_unify(signature, pointer) {
-            return self.dyn_method_as_closure(name, Callee::Item(id, instance), signature);
-        }
 
-        // The pointer's type binds lifetimes, which an unknown mustn't get.
-        let (whole, _) = self.called_type(span, id, instance);
-        let called = self.written_signature(self.cx.item(id), whole);
-        self.expect(span, called, signature);
-        Some(self.closure_calling(name, Callee::Item(id, instance), signature, false))
-    }
 
-    /// A pointer takes its arguments by value, and those past `TUPLE_WIDTH` in a tuple. So the name of a
-    /// function that doesn't becomes a pointer to a closure that calls it. So does `discriminant`'s.
-    pub(crate) fn through_closure(&mut self, name: Expr) -> Option<Expr>
-        requires { HasExpr self.old.cx name }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let (span, general) = (self.cx.span(name), self.cx.ty(name));
-        let (head, parts) = self.cx.node(general);
-        let (ExprKind::Function(id, instance), Head::Function { binds, .. }) = (
-            self.cx.kind(name),
-            head,
-        ) else {
-            return None;
-        };
-        if parts.len() <= TUPLE_WIDTH + 1
-            && !self.takes_in_place(general)
-            && !self.is_expanded(id)
-        {
-            return None;
-        }
 
-        let types = self.by_value(parts);
-        let safe = Head::Function {
-            binds,
-            is_unsafe: false,
-        };
-        let signature = self.cx.make(safe, &[], types.as_slice());
-        let closure = self.closure_calling(name, Callee::Item(id, instance), signature, false);
-        let pointee = self.cx.make(head, &[], types.as_slice());
-        let ty = self.cx.pointer_to(pointee);
-        let pointer = self.cx.add(ExprKind::Cast(closure), ty, span);
-        self.long_names.push(pointer);
-        Some(pointer)
-    }
 
-    fn is_expanded(&self, id: ItemId) -> bool {
-        let is_enum = self.cx.lang(LangItem::IsEnum);
-        matches!(self.cx.items().find(id), Some(item) if reads_variant(item, is_enum))
-    }
 
-    /// A function's type, without any parameter for its caller's location. An `unsafe` one has none.
-    #[inline]
-    pub(crate) fn written_signature(&mut self, function: &Item, whole: Ty) -> Ty
-        requires { HasTy self.old.cx whole }
-        ensures { Makes self.old.cx self.new.cx result }
-    {
-        let (head, parts) = self.cx.node(whole);
-        let Head::Function { binds, .. } = head else {
-            return whole;
-        };
-        if !takes_location(function) {
-            return whole;
-        }
-        let all = SmallVec::from_slice(parts);
-        self.without_last_parameter(binds, all.as_slice())
-    }
 
-    /// A call through a pointer passes no location. So if a function that takes one is needed as a
-    /// pointer, that points to a closure that calls it.
-    pub(crate) fn without_location(&mut self, name: Expr) -> Option<Expr>
-        requires { HasExpr self.old.cx name }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let (span, general) = (self.cx.span(name), self.cx.ty(name));
-        let ExprKind::Function(id, instance) = self.cx.kind(name) else {
-            return None;
-        };
-        if !takes_location(self.cx.signature(id).0) {
-            return None;
-        }
 
-        let closure = self.closure_calling(name, Callee::Item(id, instance), general, false);
-        let ty = self.cx.pointer_to(general);
-        let pointer = self.cx.add(ExprKind::Cast(closure), ty, span);
-        self.long_names.push(pointer);
-        Some(pointer)
-    }
 
-    fn without_last_parameter(&mut self, binds: u32, parts: &[Ty]) -> Ty
-        requires { HasTys self.old.cx parts.now × (1 ≤ length parts.now) }
-        ensures { Makes self.old.cx self.new.cx result }
-    {
-        let mut types = self.parameters_in(parts);
-        types.pop();
-        self.function_of(binds, types.as_slice(), parts[0])
-    }
 
-    /// Only for a safe function, since anyone may call a closure.
-    fn closure_of_long_name(&self, name: Expr) -> Option<Expr>
-        requires { HasExpr self.now.cx name }
-        ensures { IfSome result (HasExpr self.now.cx) }
-    {
-        if let ExprKind::Cast(closure) = self.cx.kind(name)
-            && self.long_names.contains(&name)
-            && !is_unsafe(self.cx.head(self.cx.ty(name)))
-        {
-            return Some(closure);
-        }
-        None
-    }
 
-    /// Whether this names a function that a closure can call as it is.
-    #[inline]
-    pub(crate) fn can_forward_to(&self, name: Expr) -> bool
-        requires { HasExpr self.now.cx name }
-    {
-        let ExprKind::Function(id, _) = self.cx.kind(name) else {
-            return false;
-        };
-        !self.cx.signature(id).1.is_async() && !is_unsafe(self.cx.head(self.cx.ty(name)))
-    }
 
-    /// The closure whose type is that of a function's name.
-    pub(crate) fn forwarder(&mut self, name: Expr) -> Expr
-        requires { HasExpr self.old.cx name }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let ExprKind::Function(id, instance) = self.cx.kind(name) else {
-            return name;
-        };
-        self.closure_calling(name, Callee::Item(id, instance), self.cx.ty(name), true)
-    }
 
-    fn takes_in_place(&self, signature: Ty) -> bool
-        requires { HasTy self.now.cx signature }
-    {
-        for &ty in self.cx.children(signature) {
-            if self.owned_by(ty).is_some() {
-                return true;
-            }
-        }
-        false
-    }
 
-    /// No value may be an owning reference, since forgetting one would skip a pinned value's drop.
-    fn by_value(&self, types: &[Ty]) -> SmallVec<Ty>
-        requires { HasTys self.now.cx types.now }
-        ensures { HasTys self.now.cx result × (length result ≡ length types.now) }
-    {
-        let mut values = SmallVec::new();
-        for &ty in types {
-            values.push(self.owned_by(ty).unwrap_or(ty));
-        }
-        values
-    }
 
-    /// The operands that pass these variables to a function of this type.
-    fn operands_for(&mut self, function: Ty, variables: &[Expr]) -> Run
-        requires { HasTy self.old.cx function × All (HasExpr self.old.cx) variables.now }
-        ensures { Grows self.old.cx self.new.cx × HasRun self.new.cx Column.exprs result }
-    {
-        let mut operands = SmallVec::new();
-        for index in 0..variables.len() {
-            let parameter = self.cx.child(function, index + 1);
-            operands.push(self.operand_for(parameter, variables[index]));
-        }
-        self.cx.add_exprs(operands.as_slice())
-    }
 
-    fn operand_for(&mut self, parameter: Ty, variable: Expr) -> Expr
-        requires { HasTy self.old.cx parameter × HasExpr self.old.cx variable }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        match self.cx.head(parameter) {
-            Head::Reference(access @ (Access::Owning | Access::OwningPinned)) => {
-                self.borrow(access, variable)
-            }
-            _ => variable,
-        }
-    }
 
-    fn closure_calling(
-        &mut self,
-        name: Expr,
-        function: Callee,
-        signature: Ty,
-        is_name: bool,
-    ) -> Expr
-        requires {
-            HasExpr self.old.cx name × HasCallee self.old.cx function × HasTy self.old.cx signature
-        }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let span = self.cx.span(name);
-        let types = SmallVec::from_slice(self.cx.children_from(signature, 1));
-        let (parameters, values) = self.unnamed_parameters(span, types.as_slice());
-        let operands = self.operands_for(self.cx.ty(name), values.as_slice());
-        let call = ExprKind::Call(function, operands);
-        let body = self.cx.add(call, self.cx.child(signature, 0), span);
-        let written = self.cx.written_instance(name);
-        self.cx.set_written_instance(body, written);
-        self.unwritten_closure(signature, parameters, body, is_name)
-    }
 
-    /// Like `function_as_closure` for `Trait::method`, where the bound's first parameter is a pointer to a `dyn`.
-    fn dyn_method_as_closure(&mut self, name: Expr, method: Callee, signature: Ty) -> Option<Expr>
-        requires {
-            HasExpr self.old.cx name × HasCallee self.old.cx method × HasTy self.old.cx signature
-        }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let (span, parts) = (
-            self.cx.span(name),
-            SmallVec::from_slice(self.cx.children(signature)),
-        );
-        let &[result, given] = parts.as_slice() else {
-            return None;
-        };
-        if self.cx.children(self.cx.ty(name)).len() != 2 {
-            return None;
-        }
-        let Some((callee, receiver)) = self.path_through_dyn(span, method, given) else {
-            return self.to_string_as_closure(span, method, signature, given, result);
-        };
-        self.expect(span, given, receiver);
-        if let Callee::Dyn(id, instance) = callee {
-            let (_, returned) = self.called_type(span, id, instance);
-            self.expect(span, returned, result);
-        }
 
-        let (parameters, values) = self.unnamed_parameters(span, &[given]);
-        let operands = self.cx.add_exprs(values.as_slice());
-        let body = self.cx.add(ExprKind::Call(callee, operands), result, span);
-        Some(self.unwritten_closure(signature, parameters, body, false))
-    }
 
-    /// `str::to_string` or `ToString::to_string`, as `|text| (&text).to_string()`. A reference to text or to a
-    /// `dyn` is displayed as its target is, so it can be `Self`.
-    fn to_string_as_closure(
-        &mut self,
-        span: Span,
-        method: Callee,
-        signature: Ty,
-        given: Ty,
-        output: Ty,
-    ) -> Option<Expr>
-        requires {
-            HasTy self.old.cx output
-            × HasCallee self.old.cx method
-            × HasTy self.old.cx signature
-            × HasTy self.old.cx given
-        }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let Callee::Item(id, instance) = method else {
-            return None;
-        };
-        if self.cx.item(id).path().as_str() != "std::string::ToString::to_string" {
-            return None;
-        }
 
-        let self_ty = self.displayed_reference(given)?;
-        let arguments = SmallVec::from_slice(self.cx.types(instance));
-        self.expect(span, self_ty, self.cx.type_at(arguments.as_slice(), 0));
-        let (_, returned) = self.called_type(span, id, instance);
-        self.expect(span, returned, output);
-        Some(self.lending_closure(span, method, signature, given, output))
-    }
 
-    /// The same `&str` or `&dyn A`, without a lifetime that the closure may bind.
-    fn displayed_reference(&mut self, ty: Ty) -> Option<Ty>
-        requires { HasTy self.old.cx ty }
-        ensures { Grows self.old.cx self.new.cx × HasAnyTy self.new.cx result }
-    {
-        if let Some((LangItem::RefDyn, object)) = self.cx.as_wide(ty) {
-            return self.wide_type(LangItem::RefDyn, object);
-        }
-        if self.lang_of(ty)? != LangItem::RefStr {
-            return None;
-        }
-        let text = Head::Named(self.cx.lang(LangItem::RefStr)?);
-        Some(self.cx.make(text, &[Lifetime::Inferred], &[]))
-    }
 
-    /// `|value: given| function(&value)`
-    fn lending_closure(
-        &mut self,
-        span: Span,
-        function: Callee,
-        signature: Ty,
-        given: Ty,
-        output: Ty,
-    ) -> Expr
-        requires {
-            HasTy self.old.cx output
-            × HasCallee self.old.cx function
-            × HasTy self.old.cx signature
-            × HasTy self.old.cx given
-        }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let (parameters, values) = self.unnamed_parameters(span, &[given]);
-        let lent = self.borrow(Access::Shared, values.as_slice()[0]);
-        let call = ExprKind::Call(function, self.cx.add_exprs(&[lent]));
-        let body = self.cx.add(call, output, span);
-        self.unwritten_closure(signature, parameters, body, false)
-    }
 
-    /// Whether a type is a pointer to a `dyn` with a `for<..>`, behind any number of references.
-    pub(crate) fn leads_to_binder(&self, ty: Ty) -> bool
-        requires { HasTy self.now.cx ty }
-    {
-        let mut pointer = ty;
-        while let Some((_, pointee)) = self.cx.as_reference(pointer) {
-            pointer = pointee;
-        }
-        let Some(object) = self.dyn_of(pointer) else {
-            return false;
-        };
-        for &bound in self.cx.children(object) {
-            if matches!(self.cx.head(bound), Head::Bound { binds, .. } if binds > 0) {
-                return true;
-            }
-        }
-        false
-    }
 
-    /// Whether the first's `dyn` can only be called or dropped, and has all of the second's bounds.
-    pub(crate) fn is_same_closure(&mut self, first: Ty, second: Ty) -> bool
-        requires { HasTy self.old.cx first × HasTy self.old.cx second }
-        ensures { Grows self.old.cx self.new.cx }
-    {
-        let (Some(object), Some(other)) = (self.dyn_of(first), self.dyn_of(second)) else {
-            return false;
-        };
-        self.lists_only_calls(object)
-            && (self.cx.may_unify(object, other) || self.narrowed(object, other).is_some())
-    }
 
-    fn lists_only_calls(&self, object: Ty) -> bool
-        requires { HasTy self.now.cx object }
-    {
-        for &bound in self.cx.children(object) {
-            if let Head::Bound { trait_id, .. } = self.cx.head(bound)
-                && let Some(item) = self.cx.items().find(trait_id)
-                && !is_of_closures(item.lang())
-            {
-                return false;
-            }
-        }
-        true
-    }
 
-    /// The same function type, safe and with no lifetime of its own.
-    fn plain_function(&mut self, ty: Ty) -> Option<Ty>
-        requires { HasTy self.old.cx ty }
-        ensures { Grows self.old.cx self.new.cx × HasAnyTy self.new.cx result }
-    {
-        let (head, parts) = self.cx.node(ty);
-        let Head::Function { .. } = head else {
-            return None;
-        };
-        let (output, parameters) = (parts[0], self.parameters_in(parts));
-        Some(self.function_of(0, parameters.as_slice(), output))
-    }
 
-    /// Coerces a function or a closure, if a pointer to a function is wanted.
-    pub(crate) fn to_function(&mut self, value: Expr, to: Ty) -> Option<Expr>
-        requires { HasExpr self.old.cx value × HasTy self.old.cx to }
-        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
-    {
-        let from = self.cx.ty(value);
-        if !matches!(self.cx.head(from), Head::Function { .. } | Head::Closure(_)) {
-            return None;
-        }
-        let plain = self.plain_function(to)?;
-        match self.function_behind(from) {
-            Some(name) => Some(self.name_to_pointer(value, name, to, plain)),
-            None => Some(self.to_pointer(value, to, plain)),
-        }
-    }
 
-    /// A function's name or a closure is made into a pointer of the very type that is wanted. That may
-    /// be `unsafe`, or bind fewer lifetimes. Elaboration checks that a closure captures nothing.
-    pub(crate) fn to_pointer(&mut self, given: Expr, to: Ty, plain: Ty) -> Expr
-        requires { HasExpr self.old.cx given × HasTy self.old.cx to × HasTy self.old.cx plain }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let value = self.closure_of_long_name(given).unwrap_or(given);
-        let (span, found) = (self.cx.span(value), self.cx.ty(value));
-        let is_closure = matches!(self.cx.head(found), Head::Closure(_));
-        let is_name = matches!(self.cx.kind(value), ExprKind::Function(..));
 
-        let mut wanted = to;
-        if (is_closure || is_name) && !is_unsafe(self.cx.head(found)) {
-            wanted = plain;
-        }
-        let made = self.pointer_type(found);
-        if !self.cx.unify(made, wanted) {
-            return self.reject(
-                span,
-                Error::MismatchedTypes {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
                     expected: to,
                     found: self.cx.ty(given),
+                && !is_of_closures(item.lang())
+                && let Some(item) = self.cx.items().find(trait_id)
+                Error::MismatchedTypes {
+                return false;
+                return true;
+                return true;
+                self.borrow(access, variable)
+                self.pointer_type(earlier),
+                span,
                 },
-            );
-        }
-
-        if is_closure {
-            return self.cx.add(ExprKind::Cast(value), to, span);
-        }
-        let ExprKind::Function(id, instance) = self.cx.kind(value) else {
-            return value;
-        };
-        if self.has_bound_lifetime(self.cx.types(instance)) {
-            // One `T` can't be `&'a u8` for every `'a`, which the borrow checker sees in the name's own type.
-            self.expect(span, found, to);
-            return value;
-        }
-        let pointer = self.cx.add(ExprKind::Function(id, instance), to, span);
-        let written = self.cx.written_instance(value);
-        self.cx.set_written_instance(pointer, written);
-        pointer
-    }
-
-    fn has_bound_lifetime(&self, types: &[Ty]) -> bool
-        requires { HasTys self.now.cx types.now }
-    {
-        self.cx.any_part(types, |part| {
-            let mut lifetimes = self.cx.lifetimes(part).iter();
-            lifetimes.any(|it| matches!(it, Lifetime::HigherRanked { .. }))
-        })
-    }
-
-    /// Whether the closure whose body has just been checked captures nothing, where that matters.
-    pub(crate) fn becomes_pointer(&self, is_kept_as_dyn: bool, names: usize, span: Span) -> bool {
-        is_kept_as_dyn && (names == 0 || self.outer_variable_in(span).is_none())
-    }
-
-    /// A `dyn` hides a closure's type, and only a pointer can be promoted.
-    pub(crate) fn as_own_pointer(&mut self, closure: Expr) -> Expr
-        requires { HasExpr self.old.cx closure }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let pointer = self.pointer_type(self.cx.ty(closure));
-        self.cx
-            .add(ExprKind::Cast(closure), pointer, self.cx.span(closure))
-    }
-
-    /// Of a closure or a pointer.
-    fn pointer_type(&mut self, ty: Ty) -> Ty
-        requires { HasTy self.old.cx ty }
-        ensures { Makes self.old.cx self.new.cx result }
-    {
-        match self.cx.as_closure(ty) {
-            Some(signature) => self.cx.pointer_to(signature),
-            None => ty,
-        }
-    }
-
-    /// Among branches or elements, a closure becomes a pointer if another closure or a pointer follows.
-    pub(crate) fn common_pointer(&mut self, earlier: Ty, later: Ty) -> Option<Ty>
-        requires { HasTy self.old.cx earlier × HasTy self.old.cx later }
-        ensures { Grows self.old.cx self.new.cx × HasAnyTy self.new.cx result }
-    {
-        match (self.cx.head(earlier), self.cx.head(later)) {
+            && !is_unsafe(self.cx.head(self.cx.ty(name)))
+            && !self.is_expanded(id)
+            && !self.takes_in_place(general)
+            && (self.cx.may_unify(object, other) || self.narrowed(object, other).is_some())
+            && self.long_names.contains(&name)
             (Head::Closure(_), Head::Function { .. }) => Some(later),
             (Head::Closure(first), Head::Closure(second)) if first != second => Some(
-                self.pointer_type(earlier),
             ),
+            );
+            .add(ExprKind::Cast(closure), pointer, self.cx.span(closure))
+            .add(ExprKind::Closure(index), ty, self.cx.span(body))
+            .add_closure(Closure::unwritten(ty, is_name, parameters, body));
+            .cx
+            // One `T` can't be `&'a u8` for every `'a`, which the borrow checker sees in the name's own type.
             _ => None,
-        }
-    }
-
-    /// C's pointer to a function is the address of the constant `((), function)`, until the link.
-    pub(crate) fn extern_pointer(&mut self, span: Span, function: Expr) -> Expr
-        requires { HasExpr self.old.cx function }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let (Some(pointer), Some(new), Some(phantom)) = (
+            _ => variable,
+            binds,
+            fields.push((indices.as_slice()[position], values.as_slice()[position]));
+            Grows self.old.cx self.new.cx
+            HasExpr self.old.cx name × HasCallee self.old.cx function × HasTy self.old.cx signature
+            HasExpr self.old.cx name × HasCallee self.old.cx method × HasTy self.old.cx signature
+            HasTy self.old.cx output
+            HasTy self.old.cx output
+            HasTy self.old.cx signature
+            head,
+            Head::Reference(access @ (Access::Owning | Access::OwningPinned)) => {
+            if let Head::Bound { trait_id, .. } = self.cx.head(bound)
+            if matches!(self.cx.head(bound), Head::Bound { binds, .. } if binds > 0) {
+            if self.owned_by(ty).is_some() {
+            indices.push(field);
+            is_unsafe: false,
+            let (_, returned) = self.called_type(span, id, instance);
+            let (field, field_ty) = self.field_at(span, item, variant, position, ty);
+            let (pattern, value) = self.unnamed(span, ty, false);
+            let mut lifetimes = self.cx.lifetimes(part).iter();
+            let parameter = self.cx.child(function, index + 1);
+            lifetimes.any(|it| matches!(it, Lifetime::HigherRanked { .. }))
+            None => Some(self.to_pointer(value, to, plain)),
+            None => ty,
+            operands.push(self.operand_for(parameter, variables[index]));
+            patterns.push((count(values.as_slice()), pattern));
+            pointer = pointee;
+            return false;
+            return false;
+            return false;
+            return name;
+            return None;
+            return None;
+            return None;
+            return None;
+            return None;
+            return None;
+            return None;
+            return None;
+            return None;
+            return None;
+            return None;
+            return None;
+            return None;
+            return self.cx.add(ExprKind::Cast(value), to, span);
+            return self.dyn_method_as_closure(name, Callee::Item(id, instance), signature);
+            return self.reject(
+            return self.reject(span, Error::Internal);
+            return self.reject(span, Error::MissingLangItem);
+            return self.reject(span, Error::PrivateField);
+            return self.to_string_as_closure(span, method, signature, given, result);
+            return self.wide_type(LangItem::RefDyn, object);
+            return Some(closure);
+            return Some(closure);
+            return value;
+            return value;
+            return whole;
+            return whole;
+            self.cx.kind(name),
             self.cx.lang(LangItem::ExternFn),
             self.cx.lang(LangItem::ExternFnNew),
             self.cx.lang(LangItem::PhantomData),
-        ) else {
-            return self.reject(span, Error::MissingLangItem);
-        };
-        let signature = self.cx.ty(function);
-        let constant = self.constant_with(span, function);
-
-        let marker_ty = self.cx.make(Head::Named(phantom), &[], &[signature]);
-        let marker = self.construct(span, marker_ty, 0, &[]);
-
-        let ty = self.cx.make(Head::Named(pointer), &[], &[signature]);
-        let callee = Callee::Item(new, self.cx.add_types(&[signature]));
-        let operands = self.cx.add_exprs(&[constant, marker]);
-        self.cx.add(ExprKind::Call(callee, operands), ty, span)
-    }
-
-    /// `&((), value)`, promoted.
-    fn constant_with(&mut self, span: Span, value: Expr) -> Expr
-        requires { HasExpr self.old.cx value }
-        ensures { Builds self.old.cx self.new.cx result }
-    {
-        let (unit_ty, value_ty) = (self.cx.unit(), self.cx.ty(value));
-        let ty = self.tuple_type(&[unit_ty, value_ty]);
-        let unit = self.unit(span);
-        let pair = self.construct(span, ty, 0, &[(0, unit), (1, value)]);
-
-        let id = self.cx.add_promoted(self.cx.own_id(), pair);
-        let place = self.cx.add(ExprKind::Static(id), ty, span);
-        self.borrow(Access::Shared, place)
-    }
-
-    /// Their patterns, and their values.
-    pub(crate) fn unnamed_parameters(&mut self, span: Span, types: &[Ty]) -> (Run, SmallVec<Expr>)
-        requires { HasTys self.old.cx types.now }
-        ensures {
-            Grows self.old.cx self.new.cx
-            × HasRun self.new.cx Column.subpatterns result.0
-            × All (HasExpr self.new.cx) result.1
-            × (length result.1 ≡ length types.now)
-        }
-    {
-        let (mut patterns, mut values) = (SmallVec::new(), SmallVec::new());
-        for &ty in types {
-            let (pattern, value) = self.unnamed(span, ty, false);
-            patterns.push((count(values.as_slice()), pattern));
+            self.cx.span(name),
+            self.expect(span, found, to);
+            self.expect(span, returned, result);
+            self.expectation(Some(expected))?;
+            self.solve();
+            SmallVec::from_slice(self.cx.children(signature)),
+            Some(name) => Some(self.name_to_pointer(value, name, to, plain)),
+            Some(signature) => self.cx.pointer_to(signature),
+            types.push(field_ty);
+            values.push(self.owned_by(ty).unwrap_or(ty));
             values.push(value);
-        }
-        (self.cx.add_subpatterns(patterns.as_slice()), values)
-    }
-
-    pub(crate) fn unwritten_closure(
-        &mut self,
-        signature: Ty,
-        parameters: Run,
-        body: Expr,
-        is_name: bool,
-    ) -> Expr
-        requires {
-            HasTy self.old.cx signature
-            × HasRun self.old.cx Column.subpatterns parameters
+            wanted = plain;
+            {
+            }
+            }
+            }
+            }
+            × (length result.1 ≡ length types.now)
+            × All (HasExpr self.new.cx) result.1
+            × HasCallee self.old.cx function
+            × HasCallee self.old.cx method
             × HasExpr self.old.cx body
-        }
+            × HasRun self.new.cx Column.subpatterns result.0
+            × HasRun self.old.cx Column.subpatterns parameters
+            × HasTy self.old.cx given
+            × HasTy self.old.cx given
+            × HasTy self.old.cx signature
+            × HasTy self.old.cx signature
+        !self.cx.signature(id).1.is_async() && !is_unsafe(self.cx.head(self.cx.ty(name)))
+        &mut self,
+        &mut self,
+        &mut self,
+        &mut self,
+        (self.cx.add_subpatterns(patterns.as_slice()), values)
+        ) else {
+        ) else {
+        );
+        // The closure has the bound's lifetimes, which may be less general than the function's.
+        // The pointer's type binds lifetimes, which an unknown mustn't get.
+        body: Expr,
+        ensures {
         ensures { Builds self.old.cx self.new.cx result }
-    {
-        let head = Head::Closure(count(self.cx.closures()));
-        let ty = self.cx.make(head, &[], &[signature]);
-        let index = self
-            .cx
-            .add_closure(Closure::unwritten(ty, is_name, parameters, body));
-        self.cx
-            .add(ExprKind::Closure(index), ty, self.cx.span(body))
-    }
-}
-
-fn is_of_closures(lang: Option<LangItem>) -> bool {
-    use LangItem::{Drop, Fn, FnMut, FnOnce, Send, Sync, Unconditional};
-    matches!(
+        ensures { Builds self.old.cx self.new.cx result }
+        ensures { Builds self.old.cx self.new.cx result }
+        ensures { Builds self.old.cx self.new.cx result }
+        ensures { Builds self.old.cx self.new.cx result }
+        ensures { Builds self.old.cx self.new.cx result }
+        ensures { Builds self.old.cx self.new.cx result }
+        ensures { Builds self.old.cx self.new.cx result }
+        ensures { Builds self.old.cx self.new.cx result }
+        ensures { Builds self.old.cx self.new.cx result }
+        ensures { Grows self.old.cx self.new.cx }
+        ensures { Grows self.old.cx self.new.cx × HasAnyTy self.new.cx result }
+        ensures { Grows self.old.cx self.new.cx × HasAnyTy self.new.cx result }
+        ensures { Grows self.old.cx self.new.cx × HasAnyTy self.new.cx result }
+        ensures { Grows self.old.cx self.new.cx × HasRun self.new.cx Column.exprs result }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+        ensures { Grows self.old.cx self.new.cx × IfSome result (HasExpr self.new.cx) }
+        ensures { HasTys self.now.cx result × (length result ≡ length types.now) }
+        ensures { IfSome result (HasExpr self.now.cx) }
+        ensures { Makes self.old.cx self.new.cx result }
+        ensures { Makes self.old.cx self.new.cx result }
+        ensures { Makes self.old.cx self.new.cx result }
+        false
+        false
+        for &bound in self.cx.children(object) {
+        for &bound in self.cx.children(object) {
+        for &ty in self.cx.children(signature) {
+        for &ty in types {
+        for &ty in types {
+        for index in 0..variables.len() {
+        for position in 0..values.len() {
+        for position in 0..variant.fields().len() {
+        function: Callee,
+        function: Callee,
+        given: Ty,
+        given: Ty,
+        if !matches!(self.cx.head(from), Head::Function { .. } | Head::Closure(_)) {
+        if !self.can_forward_to(name) {
+        if !self.cx.may_unify(signature, pointer) {
+        if !self.cx.unify(made, wanted) {
+        if !takes_location(function) {
+        if !takes_location(self.cx.signature(id).0) {
+        if (is_closure || is_name) && !is_unsafe(self.cx.head(found)) {
+        if is_closure {
+        if let Callee::Dyn(id, instance) = callee {
+        if let ExprKind::Cast(closure) = self.cx.kind(name)
+        if let Some((LangItem::RefDyn, object)) = self.cx.as_wide(ty) {
+        if let Some(closure) = self.closure_of_long_name(name) {
+        if parts.len() <= TUPLE_WIDTH + 1
+        if self.cx.children(self.cx.ty(name)).len() != 2 {
+        if self.cx.item(id).path().as_str() != "std::string::ToString::to_string" {
+        if self.has_bound_lifetime(self.cx.types(instance)) {
+        if self.lang_of(ty)? != LangItem::RefStr {
+        if variant.has_hidden_fields() {
+        is_kept_as_dyn && (names == 0 || self.outer_variable_in(span).is_none())
+        is_name: bool,
+        is_name: bool,
         lang,
+        let &[result, given] = parts.as_slice() else {
+        let (_, returned) = self.called_type(span, id, instance);
+        let (ExprKind::Function(id, instance), Head::Function { binds, .. }) = (
+        let (head, parts) = self.cx.node(general);
+        let (head, parts) = self.cx.node(ty);
+        let (head, parts) = self.cx.node(whole);
+        let (mut indices, mut types) = (SmallVec::new(), SmallVec::new());
+        let (mut patterns, mut values) = (SmallVec::new(), SmallVec::new());
+        let (output, parameters) = (parts[0], self.parameters_in(parts));
+        let (parameters, values) = self.unnamed_parameters(span, &[given]);
+        let (parameters, values) = self.unnamed_parameters(span, &[given]);
+        let (parameters, values) = self.unnamed_parameters(span, types.as_slice());
+        let (parameters, values) = self.unnamed_parameters(span, types.as_slice());
+        let (Some(object), Some(other)) = (self.dyn_of(first), self.dyn_of(second)) else {
+        let (Some(pointer), Some(new), Some(phantom)) = (
+        let (span, found) = (self.cx.span(value), self.cx.ty(value));
+        let (span, general) = (self.cx.span(name), self.cx.ty(name));
+        let (span, general) = (self.cx.span(name), self.cx.ty(name));
+        let (span, parts) = (
+        let (span, pointer) = (self.cx.span(name), self.cx.ty(name));
+        let (unit_ty, value_ty) = (self.cx.unit(), self.cx.ty(value));
+        let (whole, _) = self.called_type(span, id, instance);
+        let all = SmallVec::from_slice(parts);
+        let arguments = SmallVec::from_slice(self.cx.types(instance));
+        let body = self.construct_as_written(span, ty, index, fields.as_slice());
+        let body = self.cx.add(call, output, span);
+        let body = self.cx.add(call, self.cx.child(signature, 0), span);
+        let body = self.cx.add(ExprKind::Call(callee, operands), result, span);
+        let bound = self.expectation(Some(expected))?;
+        let call = ExprKind::Call(function, operands);
+        let call = ExprKind::Call(function, self.cx.add_exprs(&[lent]));
+        let called = self.written_signature(self.cx.item(id), whole);
+        let callee = Callee::Item(new, self.cx.add_types(&[signature]));
+        let Callee::Item(id, instance) = method else {
+        let closure = self.closure_calling(name, Callee::Item(id, instance), general, false);
+        let closure = self.closure_calling(name, Callee::Item(id, instance), signature, false);
+        let constant = self.constant_with(span, function);
+        let ExprKind::Function(id, _) = self.cx.kind(name) else {
+        let ExprKind::Function(id, instance) = self.cx.kind(name) else {
+        let ExprKind::Function(id, instance) = self.cx.kind(name) else {
+        let ExprKind::Function(id, instance) = self.cx.kind(name) else {
+        let ExprKind::Function(id, instance) = self.cx.kind(value) else {
+        let from = self.cx.ty(value);
+        let head = Head::Closure(count(self.cx.closures()));
+        let Head::Function { .. } = head else {
+        let Head::Function { binds, .. } = head else {
+        let id = self.cx.add_promoted(self.cx.own_id(), pair);
+        let index = self
+        let is_closure = matches!(self.cx.head(found), Head::Closure(_));
+        let is_enum = self.cx.lang(LangItem::IsEnum);
+        let is_name = matches!(self.cx.kind(value), ExprKind::Function(..));
+        let lent = self.borrow(Access::Shared, values.as_slice()[0]);
+        let made = self.pointer_type(found);
+        let marker = self.construct(span, marker_ty, 0, &[]);
+        let marker_ty = self.cx.make(Head::Named(phantom), &[], &[signature]);
+        let mut fields = SmallVec::new();
+        let mut operands = SmallVec::new();
+        let mut pointer = ty;
+        let mut types = self.parameters_in(parts);
+        let mut values = SmallVec::new();
+        let mut wanted = to;
+        let operands = self.cx.add_exprs(&[constant, marker]);
+        let operands = self.cx.add_exprs(values.as_slice());
+        let operands = self.operands_for(self.cx.ty(name), values.as_slice());
+        let pair = self.construct(span, ty, 0, &[(0, unit), (1, value)]);
+        let place = self.cx.add(ExprKind::Static(id), ty, span);
+        let plain = self.plain_function(to)?;
+        let pointee = self.cx.make(head, &[], types.as_slice());
+        let pointer = self.cx.add(ExprKind::Cast(closure), ty, span);
+        let pointer = self.cx.add(ExprKind::Cast(closure), ty, span);
+        let pointer = self.cx.add(ExprKind::Function(id, instance), to, span);
+        let pointer = self.pointer_type(self.cx.ty(closure));
+        let result = bound.result?;
+        let safe = Head::Function {
+        let self_ty = self.displayed_reference(given)?;
+        let signature = self.cx.make(safe, &[], types.as_slice());
+        let signature = self.cx.ty(function);
+        let signature = self.function_of(0, types.as_slice(), ty);
+        let signature = self.function_of(bound.binds, types.as_slice(), result);
+        let Some((callee, receiver)) = self.path_through_dyn(span, method, given) else {
+        let Some((item, variant)) = self.variant(ty, index) else {
+        let Some(object) = self.dyn_of(pointer) else {
+        let span = self.cx.span(name);
+        let text = Head::Named(self.cx.lang(LangItem::RefStr)?);
+        let ty = self.cx.make(head, &[], &[signature]);
+        let ty = self.cx.make(Head::Named(pointer), &[], &[signature]);
+        let ty = self.cx.pointer_to(general);
+        let ty = self.cx.pointer_to(pointee);
+        let ty = self.tuple_type(&[unit_ty, value_ty]);
+        let types = self.by_value(parts);
+        let types = self.cx.tuple_fields(bound.parameters);
+        let types = SmallVec::from_slice(self.cx.children_from(signature, 1));
+        let unit = self.unit(span);
+        let value = self.closure_of_long_name(given).unwrap_or(given);
+        let written = self.cx.written_instance(name);
+        let written = self.cx.written_instance(value);
+        match (self.cx.head(earlier), self.cx.head(later)) {
+        match self.cx.as_closure(ty) {
+        match self.cx.head(parameter) {
+        match self.function_behind(from) {
+        matches!(self.cx.items().find(id), Some(item) if reads_variant(item, is_enum))
+        method: Callee,
+        name: Expr,
+        None
+        output: Ty,
+        output: Ty,
+        parameters: Run,
+        pointer
+        requires {
+        requires {
+        requires {
+        requires {
+        requires {
+        requires { HasExpr self.now.cx name }
+        requires { HasExpr self.now.cx name }
+        requires { HasExpr self.old.cx closure }
+        requires { HasExpr self.old.cx function }
+        requires { HasExpr self.old.cx given × HasTy self.old.cx to × HasTy self.old.cx plain }
+        requires { HasExpr self.old.cx name }
+        requires { HasExpr self.old.cx name }
+        requires { HasExpr self.old.cx name }
+        requires { HasExpr self.old.cx name × HasTy self.old.cx expected }
+        requires { HasExpr self.old.cx value }
+        requires { HasExpr self.old.cx value × HasTy self.old.cx to }
+        requires { HasTy self.now.cx object }
+        requires { HasTy self.now.cx signature }
+        requires { HasTy self.now.cx ty }
+        requires { HasTy self.old.cx earlier × HasTy self.old.cx later }
+        requires { HasTy self.old.cx first × HasTy self.old.cx second }
+        requires { HasTy self.old.cx function × All (HasExpr self.old.cx) variables.now }
+        requires { HasTy self.old.cx parameter × HasExpr self.old.cx variable }
+        requires { HasTy self.old.cx ty }
+        requires { HasTy self.old.cx ty }
+        requires { HasTy self.old.cx ty }
+        requires { HasTy self.old.cx ty }
+        requires { HasTy self.old.cx whole }
+        requires { HasTys self.now.cx types.now }
+        requires { HasTys self.now.cx types.now }
+        requires { HasTys self.old.cx parts.now × (1 ≤ length parts.now) }
+        requires { HasTys self.old.cx types.now }
+        self.borrow(Access::Shared, place)
+        self.closure_calling(name, Callee::Item(id, instance), self.cx.ty(name), true)
+        self.cx
+        self.cx
+        self.cx.add(ExprKind::Call(callee, operands), ty, span)
+        self.cx.add_exprs(operands.as_slice())
+        self.cx.any_part(types, |part| {
+        self.cx.set_written_instance(body, written);
+        self.cx.set_written_instance(pointer, written);
+        self.expect(span, called, signature);
+        self.expect(span, given, receiver);
+        self.expect(span, returned, output);
+        self.expect(span, self_ty, self.cx.type_at(arguments.as_slice(), 0));
+        self.function_of(binds, types.as_slice(), parts[0])
+        self.lists_only_calls(object)
+        self.long_names.push(pointer);
+        self.long_names.push(pointer);
+        self.solve();
+        self.unwritten_closure(signature, parameters, body, false)
+        self.unwritten_closure(signature, parameters, body, false)
+        self.unwritten_closure(signature, parameters, body, is_name)
+        self.without_last_parameter(binds, all.as_slice())
+        signature: Ty,
+        signature: Ty,
+        signature: Ty,
+        signature: Ty,
         Some(Fn | FnMut | FnOnce | Drop | Send | Sync | Unconditional)
+        Some(pointer)
+        Some(pointer)
+        Some(self.closure_calling(name, Callee::Item(id, instance), signature, false))
+        Some(self.cx.make(text, &[Lifetime::Inferred], &[]))
+        Some(self.function_of(0, parameters.as_slice(), output))
+        Some(self.lending_closure(span, method, signature, given, output))
+        Some(self.unwritten_closure(signature, parameters, body, false))
+        span: Span,
+        span: Span,
+        true
+        types.pop();
+        values
+        while let Some((_, pointee)) = self.cx.as_reference(pointer) {
+        {
+        {
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        })
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+        };
+    #[inline]
+    #[inline]
     )
+    ) -> Expr
+    ) -> Expr
+    ) -> Expr
+    ) -> Option<Expr>
+    /// `&((), value)`, promoted.
+    /// `dyn` is displayed as its target is, so it can be `Self`.
+    /// `Some`, where it isn't called.
+    /// `str::to_string` or `ToString::to_string`, as `|text| (&text).to_string()`. A reference to text or to a
+    /// `|value: given| function(&value)`
+    /// A `dyn` hides a closure's type, and only a pointer can be promoted.
+    /// A call through a pointer passes no location. So if a function that takes one is needed as a
+    /// A function's name or a closure is made into a pointer of the very type that is wanted. That may
+    /// A function's name that is passed for an `Fn` bound. As a closure it takes no space, and needs no
+    /// A function's type, without any parameter for its caller's location. An `unsafe` one has none.
+    /// A pointer takes its arguments by value, and those past `TUPLE_WIDTH` in a tuple. So the name of a
+    /// Among branches or elements, a closure becomes a pointer if another closure or a pointer follows.
+    /// be `unsafe`, or bind fewer lifetimes. Elaboration checks that a closure captures nothing.
+    /// C's pointer to a function is the address of the constant `((), function)`, until the link.
+    /// Coerces a function or a closure, if a pointer to a function is wanted.
+    /// function that doesn't becomes a pointer to a closure that calls it. So does `discriminant`'s.
+    /// Like `function_as_closure` for `Trait::method`, where the bound's first parameter is a pointer to a `dyn`.
+    /// No value may be an owning reference, since forgetting one would skip a pinned value's drop.
+    /// Of a closure or a pointer.
+    /// Only for a safe function, since anyone may call a closure.
+    /// pointer's contract.
+    /// pointer, that points to a closure that calls it.
+    /// The closure whose type is that of a function's name.
+    /// The operands that pass these variables to a function of this type.
+    /// The same `&str` or `&dyn A`, without a lifetime that the closure may bind.
+    /// The same function type, safe and with no lifetime of its own.
+    /// Their patterns, and their values.
+    /// Whether a type is a pointer to a `dyn` with a `for<..>`, behind any number of references.
+    /// Whether the closure whose body has just been checked captures nothing, where that matters.
+    /// Whether the first's `dyn` can only be called or dropped, and has all of the second's bounds.
+    /// Whether this names a function that a closure can call as it is.
+    Builds, Column, Grows, HasAnyTy, HasCallee, HasExpr, HasRun, HasTy, HasTys, Makes
+    fn by_value(&self, types: &[Ty]) -> SmallVec<Ty>
+    fn closure_calling(
+    fn closure_of_long_name(&self, name: Expr) -> Option<Expr>
+    fn constant_with(&mut self, span: Span, value: Expr) -> Expr
+    fn displayed_reference(&mut self, ty: Ty) -> Option<Ty>
+    fn dyn_method_as_closure(&mut self, name: Expr, method: Callee, signature: Ty) -> Option<Expr>
+    fn has_bound_lifetime(&self, types: &[Ty]) -> bool
+    fn is_expanded(&self, id: ItemId) -> bool {
+    fn lending_closure(
+    fn lists_only_calls(&self, object: Ty) -> bool
+    fn operand_for(&mut self, parameter: Ty, variable: Expr) -> Expr
+    fn operands_for(&mut self, function: Ty, variables: &[Expr]) -> Run
+    fn plain_function(&mut self, ty: Ty) -> Option<Ty>
+    fn pointer_type(&mut self, ty: Ty) -> Ty
+    fn takes_in_place(&self, signature: Ty) -> bool
+    fn to_string_as_closure(
+    fn without_last_parameter(&mut self, binds: u32, parts: &[Ty]) -> Ty
+    matches!(
+    pub(crate) fn as_own_pointer(&mut self, closure: Expr) -> Expr
+    pub(crate) fn becomes_pointer(&self, is_kept_as_dyn: bool, names: usize, span: Span) -> bool {
+    pub(crate) fn can_forward_to(&self, name: Expr) -> bool
+    pub(crate) fn common_pointer(&mut self, earlier: Ty, later: Ty) -> Option<Ty>
+    pub(crate) fn constructor_as_closure(&mut self, span: Span, ty: Ty, index: u32) -> Expr
+    pub(crate) fn extern_pointer(&mut self, span: Span, function: Expr) -> Expr
+    pub(crate) fn forwarder(&mut self, name: Expr) -> Expr
+    pub(crate) fn function_as_closure(&mut self, name: Expr, expected: Ty) -> Option<Expr>
+    pub(crate) fn is_same_closure(&mut self, first: Ty, second: Ty) -> bool
+    pub(crate) fn leads_to_binder(&self, ty: Ty) -> bool
+    pub(crate) fn through_closure(&mut self, name: Expr) -> Option<Expr>
+    pub(crate) fn to_function(&mut self, value: Expr, to: Ty) -> Option<Expr>
+    pub(crate) fn to_pointer(&mut self, given: Expr, to: Ty, plain: Ty) -> Expr
+    pub(crate) fn unnamed_parameters(&mut self, span: Span, types: &[Ty]) -> (Run, SmallVec<Expr>)
+    pub(crate) fn unwritten_closure(
+    pub(crate) fn without_location(&mut self, name: Expr) -> Option<Expr>
+    pub(crate) fn written_signature(&mut self, function: &Item, whole: Ty) -> Ty
+    use LangItem::{Drop, Fn, FnMut, FnOnce, Send, Sync, Unconditional};
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+  from Rattle.typeck.specs.Ids use
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Functions and constructors as values. One that is used as a closure becomes `|a, b| path(a, b)`.
+fn is_of_closures(lang: Option<LangItem>) -> bool {
+ghost {
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from RattleLemmas.Quantifiers use All };
+impl Checker<'_> {
+use base::{ItemId, SmallVec, Span};
+use crate::checker::Checker;
+use crate::tree::count;
+use crate::{Callee, Closure, Error, Expr, ExprKind, Run, reads_variant};
+use limits::TUPLE_WIDTH;
+use super::is_unsafe;
+use types::location::takes_location;
+use types::{Access, Head, Item, LangItem, Lifetime, Ty};
 }
+}
+};

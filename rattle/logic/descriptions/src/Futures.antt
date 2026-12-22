@@ -1,60 +1,60 @@
+
+
+
+
+
+
+
+
+            (future.poll-allows call self context)
+            (future.poll-total_if call self context)
+        (now : Self) → future.reaches it now pending → drop.dropped now → clauses.canceled
+        → clauses.ensures output
+        → future.finish-total_if call now × ¬ (future.finish-allows call now panic)
+        → future.reaches it now (ready output)
+        → future.reaches it now result
+        → future.reaches it self.old pending
+        → Keeps clauses call
+        → Keeps clauses call (drop.drop-total_if call now) (drop.drop-allows call now)
+    (clauses : AsyncClauses Output) where
+    (clauses.total_if call → IsTotal) × DoesNoMore does (clauses.allows call)
+    pub can_poll : future.reaches it it pending
+    pub canceled :
+    pub drops : (call : ThisCall) (now : Self) (result : Poll)
+    pub ensures : (now : Self) (output : Output)
+    pub finishes : (call : ThisCall) (now : Self)
+    pub polls : (call : ThisCall) (self : MutValue Self) (context : Context)
+    {Output : Type 0} → AsyncClauses Output → ThisCall → (IsTotal : Type 𝓁) → Effects → Type 𝓁
+  -- A caller learns this too, unless the future is linear.
+  -- Polling can take it from `start` to `now`, with this as its latest result.
+  -- These two are about each poll and the drop. The call itself runs none of the body.
+  pub allows : ThisCall → Effects
+  pub canceled : Type 𝓁
+  pub drop-allows : ThisCall → Self → Effects
+  pub drop-total_if : ThisCall → Self → Type 𝓁
+  pub dropped : Self → Type 𝓁
+  pub ensures : Output → Type 𝓁
+  pub finish-allows : ThisCall → Self → Effects
+  pub finish-total_if : ThisCall → Self → Type 𝓁
+  pub poll-allows : ThisCall → MutValue Self → Context → Effects
+  pub poll-total_if : ThisCall → MutValue Self → Context → Type 𝓁
+  pub reaches : (start now : Self) → Poll → Type 𝓁
+  pub record Cancels (drop : Drop Self) (it : Self) : Type 𝓁 where
+  pub record Promises (ready : Output → Poll) (it : Self) : Type 𝓁 where
+  pub total_if : ThisCall → Type 𝓁
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
--- What a caller of an `async fn` learns. Its result is an opaque type, so this has to hold whatever that
+-- The function's clauses, at one call's arguments.
+-- The members of core's `Future` that a promise is about.
 -- type and its ghost members are.
-
-mod Futures {𝓁} where
+-- What a caller of an `async fn` learns. Its result is an opaque type, so this has to hold whatever that
+abbrev pub Keeps :
 from RattleDescriptions.Calls use ThisCall, panic
 from RattleDescriptions.Mode {𝓁} use DoesNoMore, Effects
 from RattleOwnership.References use MutValue
-
--- The members of core's `Future` that a promise is about.
-pub record Future (Self Context Poll : Type 0) : Type (𝓁 + 1) where
-  -- Polling can take it from `start` to `now`, with this as its latest result.
-  pub reaches : (start now : Self) → Poll → Type 𝓁
-  pub poll-total_if : ThisCall → MutValue Self → Context → Type 𝓁
-  pub poll-allows : ThisCall → MutValue Self → Context → Effects
-  pub finish-total_if : ThisCall → Self → Type 𝓁
-  pub finish-allows : ThisCall → Self → Effects
-
-pub record Drop (Self : Type 0) : Type (𝓁 + 1) where
-  pub dropped : Self → Type 𝓁
-  pub drop-total_if : ThisCall → Self → Type 𝓁
-  pub drop-allows : ThisCall → Self → Effects
-
--- The function's clauses, at one call's arguments.
-pub record AsyncClauses (Output : Type 0) : Type (𝓁 + 1) where
-  pub ensures : Output → Type 𝓁
-  pub canceled : Type 𝓁
-  -- These two are about each poll and the drop. The call itself runs none of the body.
-  pub total_if : ThisCall → Type 𝓁
-  pub allows : ThisCall → Effects
-
-abbrev pub Keeps :
-    {Output : Type 0} → AsyncClauses Output → ThisCall → (IsTotal : Type 𝓁) → Effects → Type 𝓁
 Keeps clauses call IsTotal does =
-    (clauses.total_if call → IsTotal) × DoesNoMore does (clauses.allows call)
-
 mod _ {Self Context Poll Output : Type 0} (pending : Poll) (future : Future Self Context Poll)
-    (clauses : AsyncClauses Output) where
-  pub record Promises (ready : Output → Poll) (it : Self) : Type 𝓁 where
-    pub can_poll : future.reaches it it pending
-    pub ensures : (now : Self) (output : Output)
-        → future.reaches it now (ready output)
-        → clauses.ensures output
-    pub polls : (call : ThisCall) (self : MutValue Self) (context : Context)
-        → future.reaches it self.old pending
-        → Keeps clauses call
-            (future.poll-total_if call self context)
-            (future.poll-allows call self context)
-    pub finishes : (call : ThisCall) (now : Self)
-        → future.finish-total_if call now × ¬ (future.finish-allows call now panic)
-
-  -- A caller learns this too, unless the future is linear.
-  pub record Cancels (drop : Drop Self) (it : Self) : Type 𝓁 where
-    pub canceled :
-        (now : Self) → future.reaches it now pending → drop.dropped now → clauses.canceled
-    pub drops : (call : ThisCall) (now : Self) (result : Poll)
-        → future.reaches it now result
-        → Keeps clauses call (drop.drop-total_if call now) (drop.drop-allows call now)
+mod Futures {𝓁} where
+pub record AsyncClauses (Output : Type 0) : Type (𝓁 + 1) where
+pub record Drop (Self : Type 0) : Type (𝓁 + 1) where
+pub record Future (Self Context Poll : Type 0) : Type (𝓁 + 1) where

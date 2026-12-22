@@ -1,297 +1,297 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                && self.details.interface == other.details.interface)
+              definitions = flat_map (λ batch. batch) batches;
+              imports = imports;
+            && self.details.interface == other.details.interface
+            && self.details.name == other.details.name
+            && self.symbol == Symbol::Function(foreign_id(self.name().as_str()))
+            contents,
+            contents: self.contents.clone(),
+            declaration,
+            declaration: self.declaration.clone(),
+            details: Arc::new(Details { name, interface }),
+            details: self.details.clone(),
+            details: self.details.clone(),
+            IsTrue result
+            Name::new(name),
+            result ≡ record {
+            symbol,
+            symbol,
+            symbol: self.symbol,
+            Symbol::Function(foreign_id(name)),
+            Vec::new(),
+            || (self.details.name == other.details.name
+            }
+            → (self.now.name ≡ other.now.name) × (self.now.interface ≡ other.now.interface)
+          definitions = flat_map (λ batch. batch) batches;
+          imports = imports;
+          interface = details.interface;
+          name = details.name;
+          symbol = symbol;
+        &self.batches
+        &self.contents
+        &self.declaration
+        &self.details.interface
+        &self.details.name
+        &self.imports
+        )
+        Arc::ptr_eq(&self.details, &other.details)
+        batches
+        batches.push(Batch::new(definitions));
+        Declaration {
+        Declaration {
+        Declaration {
+        Declaration::new(
+        Definition {
+        Definition {
+        ensures {
+        ensures {
+        ensures { flat_map (λ batch. batch) result.now ≡ self.now.definitions }
+        ensures { IsTrue result ↔ (self.now ≡ other.now) }
+        ensures { result ≡ record self.now { symbol = symbol } }
+        ensures { result ≡ record { declaration = declaration; contents = contents } }
+        ensures { result ≡ record { definitions = definitions; imports = imports } }
+        ensures { result ≡ record { symbol = symbol; name = name; interface = interface } }
+        ensures { result ≡ self.now.symbol }
+        ensures { result ≡ spec.symbol_of self.now }
+        ensures { result.now ≡ self.now.contents }
+        ensures { result.now ≡ self.now.declaration }
+        ensures { result.now ≡ self.now.imports }
+        ensures { result.now ≡ self.now.interface }
+        ensures { result.now ≡ self.now.name }
+        let contents = Contents::decode(input)?;
+        let declaration = Declaration::decode(input)?;
+        let interface = input.read_bytes()?.to_vec();
+        let mut batches = Vec::new();
+        let name = Name::decode(input)?;
+        let Object { batches, .. } = self;
+        let symbol = Symbol::decode(input)?;
+        Object { batches, imports }
+        Object { batches, imports }
+        Ok(Declaration::new(symbol, name, interface))
+        Ok(Definition::new(declaration, contents))
+        out.write_bytes(self.interface());
+        self.contents().encode(out);
+        self.declaration().encode(out);
+        self.declaration.symbol()
+        self.interface().is_empty()
+        self.name().encode(out);
+        self.symbol
+        self.symbol().encode(out);
+        self.symbol.key() == other.symbol.key()
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        λ batches imports. record {
+        λ declaration contents. record { declaration = declaration; contents = contents }
+        λ symbol details. record {
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    #[inline]
+    /// `imports` must have each item of another crate that the object refers to or was compiled
+    /// `interface` encodes all that another crate may have compiled in, such as a function's
+    /// A foreign function, by the name that the system's linker knows.
+    /// against. The linker notices a missing function or static, but not a missing type.
+    /// Another symbol of the same item, such as a function's thunk.
+    /// signature or a struct's fields. The linker only compares it.
+    /// Whether only their symbols can differ.
+    batches: Vec<Batch>,
+    contents: Contents,
+    declaration: Declaration,
+    details: Arc<Details>,
+    ensures { result ≡ child_id (item_id [ codes "extern" ]) name.now }
+    fn clone(&self) -> Self {
+    fn clone(&self) -> Self {
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
+    fn encode(&self, out: &mut Encoder) {
+    fn encode(&self, out: &mut Encoder) {
+    ghost Declaration = {
+    ghost Definition = {
+    ghost exact = { always };
+    ghost exact = { always };
+    ghost format = { format_of_Declaration };
+    ghost format = { format_of_Definition };
+    ghost is_clone = { λ original clone. clone ≡ original };
+    ghost is_clone = { λ original clone. clone ≡ original };
+    ghost Object = {
+    ghost Value = { spec.Declaration };
+    ghost Value = { spec.Definition };
+    ghost Value = { spec.Object };
+    ghost { from Rattle.core.specs.Traits.Clone use always };
+    ghost { from Rattle.core.specs.Traits.Clone use always };
+    imports: Vec<Declaration>,
+    interface: Vec<u8>,
+    ItemId::root("extern").child(name)
+    name: Name,
+    pub fn batches(&self) -> &[Batch]
+    pub fn contents(&self) -> &Contents
+    pub fn declaration(&self) -> &Declaration
+    pub fn foreign(name: &str) -> Self {
+    pub fn from_batches(batches: Vec<Batch>, imports: Vec<Declaration>) -> Self
+    pub fn imports(&self) -> &[Declaration]
+    pub fn interface(&self) -> &[u8]
+    pub fn into_batches(self) -> Vec<Batch> {
+    pub fn is_foreign(&self) -> bool {
+    pub fn matches(&self, other: &Self) -> bool
+    pub fn name(&self) -> &Name
+    pub fn new(declaration: Declaration, contents: Contents) -> Self
+    pub fn new(definitions: Vec<Definition>, imports: Vec<Declaration>) -> Self
+    pub fn new(symbol: Symbol, name: Name, interface: Vec<u8>) -> Self
+    pub fn symbol(&self) -> Symbol
+    pub fn symbol(&self) -> Symbol
+    pub fn with_symbol(&self, symbol: Symbol) -> Self
+    pub(crate) fn has_details_of(&self, other: &Self) -> bool
+    symbol: Symbol,
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+    };
+    };
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
+#[derive(Drop)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Objects, and the items that they define and import.
-
+/// A compiled crate.
+/// A compiled function, static or recipe.
+/// All that one object knows of an item in another. Cloning it allocates nothing.
+/// Foreign functions are the items of a crate `extern`. That is a keyword, so no path leads there.
 ghost { from Rattle.base.specs.Item use child_id, item_id };
 ghost { from Rattle.encoding.specs.Format use ◌>>=◌ };
 ghost { from Rattle.object.specs.Formats.ItemDeclaration use format as format_of_Declaration };
 ghost { from Rattle.object.specs.Formats.ItemDefinition use format as format_of_Definition };
-ghost { use Rattle.object.specs.Object as spec };
 ghost { from RattleLemmas.Lists use flat_map };
 ghost { from RattleLemmas.Tests use IsTrue };
 ghost { from RattleLemmas.Text use codes };
-
-use crate::{Batch, Contents, Symbol};
+ghost { use Rattle.object.specs.Object as spec };
+impl Clone for Declaration {
+impl Clone for Definition {
+impl Declaration {
+impl Definition {
+impl Encode for Declaration {
+impl Encode for Definition {
+impl Model for Declaration {
+impl Model for Definition {
+impl Model for Object {
+impl Object {
+pub fn foreign_id(name: &str) -> ItemId
+pub struct Declaration {
+pub struct Definition {
+pub struct Object {
+struct Details {
 use base::{ItemId, Name};
+use crate::{Batch, Contents, Symbol};
 use encoding::{DecodeError, Decoder, Encode, Encoder};
 use std::marker::Model;
 use std::sync::Arc;
-
-/// All that one object knows of an item in another. Cloning it allocates nothing.
-#[derive(Drop)]
-pub struct Declaration {
-    symbol: Symbol,
-    details: Arc<Details>,
-}
-
-#[derive(Drop)]
-struct Details {
-    name: Name,
-    interface: Vec<u8>,
-}
-
-impl Model for Declaration {
-    ghost Value = { spec.Declaration };
-
-    ghost Declaration = {
-        λ symbol details. record {
-          symbol = symbol;
-          name = details.name;
-          interface = details.interface;
-        }
-    };
-}
-
-impl Declaration {
-    /// `interface` encodes all that another crate may have compiled in, such as a function's
-    /// signature or a struct's fields. The linker only compares it.
-    pub fn new(symbol: Symbol, name: Name, interface: Vec<u8>) -> Self
-        ensures { result ≡ record { symbol = symbol; name = name; interface = interface } }
-    {
-        Declaration {
-            symbol,
-            details: Arc::new(Details { name, interface }),
-        }
-    }
-
-    /// A foreign function, by the name that the system's linker knows.
-    pub fn foreign(name: &str) -> Self {
-        Declaration::new(
-            Symbol::Function(foreign_id(name)),
-            Name::new(name),
-            Vec::new(),
-        )
-    }
-
-    pub fn is_foreign(&self) -> bool {
-        self.interface().is_empty()
-            && self.symbol == Symbol::Function(foreign_id(self.name().as_str()))
-    }
-
-    /// Another symbol of the same item, such as a function's thunk.
-    pub fn with_symbol(&self, symbol: Symbol) -> Self
-        ensures { result ≡ record self.now { symbol = symbol } }
-    {
-        Declaration {
-            symbol,
-            details: self.details.clone(),
-        }
-    }
-
-    #[inline]
-    pub fn symbol(&self) -> Symbol
-        ensures { result ≡ self.now.symbol }
-    {
-        self.symbol
-    }
-
-    #[inline]
-    pub fn name(&self) -> &Name
-        ensures { result.now ≡ self.now.name }
-    {
-        &self.details.name
-    }
-
-    #[inline]
-    pub fn interface(&self) -> &[u8]
-        ensures { result.now ≡ self.now.interface }
-    {
-        &self.details.interface
-    }
-
-    pub fn matches(&self, other: &Self) -> bool
-        ensures { IsTrue result ↔ (self.now ≡ other.now) }
-    {
-        self.symbol.key() == other.symbol.key()
-            && self.details.name == other.details.name
-            && self.details.interface == other.details.interface
-    }
-
-    /// Whether only their symbols can differ.
-    #[inline]
-    pub(crate) fn has_details_of(&self, other: &Self) -> bool
-        ensures {
-            IsTrue result
-            → (self.now.name ≡ other.now.name) × (self.now.interface ≡ other.now.interface)
-        }
-    {
-        Arc::ptr_eq(&self.details, &other.details)
-            || (self.details.name == other.details.name
-                && self.details.interface == other.details.interface)
-    }
-}
-
-impl Clone for Declaration {
-    ghost { from Rattle.core.specs.Traits.Clone use always };
-
-    ghost is_clone = { λ original clone. clone ≡ original };
-    ghost exact = { always };
-
-    fn clone(&self) -> Self {
-        Declaration {
-            symbol: self.symbol,
-            details: self.details.clone(),
-        }
-    }
-}
-
-impl Encode for Declaration {
-    ghost format = { format_of_Declaration };
-
-    fn encode(&self, out: &mut Encoder) {
-        self.symbol().encode(out);
-        self.name().encode(out);
-        out.write_bytes(self.interface());
-    }
-
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let symbol = Symbol::decode(input)?;
-        let name = Name::decode(input)?;
-        let interface = input.read_bytes()?.to_vec();
-        Ok(Declaration::new(symbol, name, interface))
-    }
-}
-
-/// Foreign functions are the items of a crate `extern`. That is a keyword, so no path leads there.
-pub fn foreign_id(name: &str) -> ItemId
-    ensures { result ≡ child_id (item_id [ codes "extern" ]) name.now }
 {
-    ItemId::root("extern").child(name)
 }
-
-/// A compiled function, static or recipe.
-#[derive(Drop)]
-pub struct Definition {
-    declaration: Declaration,
-    contents: Contents,
 }
-
-impl Model for Definition {
-    ghost Value = { spec.Definition };
-
-    ghost Definition = {
-        λ declaration contents. record { declaration = declaration; contents = contents }
-    };
 }
-
-impl Definition {
-    pub fn new(declaration: Declaration, contents: Contents) -> Self
-        ensures { result ≡ record { declaration = declaration; contents = contents } }
-    {
-        Definition {
-            declaration,
-            contents,
-        }
-    }
-
-    #[inline]
-    pub fn declaration(&self) -> &Declaration
-        ensures { result.now ≡ self.now.declaration }
-    {
-        &self.declaration
-    }
-
-    #[inline]
-    pub fn symbol(&self) -> Symbol
-        ensures { result ≡ spec.symbol_of self.now }
-    {
-        self.declaration.symbol()
-    }
-
-    #[inline]
-    pub fn contents(&self) -> &Contents
-        ensures { result.now ≡ self.now.contents }
-    {
-        &self.contents
-    }
 }
-
-impl Clone for Definition {
-    ghost { from Rattle.core.specs.Traits.Clone use always };
-
-    ghost is_clone = { λ original clone. clone ≡ original };
-    ghost exact = { always };
-
-    fn clone(&self) -> Self {
-        Definition {
-            declaration: self.declaration.clone(),
-            contents: self.contents.clone(),
-        }
-    }
 }
-
-impl Encode for Definition {
-    ghost format = { format_of_Definition };
-
-    fn encode(&self, out: &mut Encoder) {
-        self.declaration().encode(out);
-        self.contents().encode(out);
-    }
-
-    fn decode(input: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        let declaration = Declaration::decode(input)?;
-        let contents = Contents::decode(input)?;
-        Ok(Definition::new(declaration, contents))
-    }
 }
-
-/// A compiled crate.
-#[derive(Drop)]
-pub struct Object {
-    batches: Vec<Batch>,
-    imports: Vec<Declaration>,
 }
-
-impl Model for Object {
-    ghost Value = { spec.Object };
-
-    ghost Object = {
-        λ batches imports. record {
-          definitions = flat_map (λ batch. batch) batches;
-          imports = imports;
-        }
-    };
 }
-
-impl Object {
-    /// `imports` must have each item of another crate that the object refers to or was compiled
-    /// against. The linker notices a missing function or static, but not a missing type.
-    pub fn new(definitions: Vec<Definition>, imports: Vec<Declaration>) -> Self
-        ensures { result ≡ record { definitions = definitions; imports = imports } }
-    {
-        let mut batches = Vec::new();
-        batches.push(Batch::new(definitions));
-        Object { batches, imports }
-    }
-
-    pub fn from_batches(batches: Vec<Batch>, imports: Vec<Declaration>) -> Self
-        ensures {
-            result ≡ record {
-              definitions = flat_map (λ batch. batch) batches;
-              imports = imports;
-            }
-        }
-    {
-        Object { batches, imports }
-    }
-
-    pub fn into_batches(self) -> Vec<Batch> {
-        let Object { batches, .. } = self;
-        batches
-    }
-
-    #[inline]
-    pub fn batches(&self) -> &[Batch]
-        ensures { flat_map (λ batch. batch) result.now ≡ self.now.definitions }
-    {
-        &self.batches
-    }
-
-    #[inline]
-    pub fn imports(&self) -> &[Declaration]
-        ensures { result.now ≡ self.now.imports }
-    {
-        &self.imports
-    }
+}
+}
+}
+}
+}
+}
 }

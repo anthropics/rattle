@@ -1,62 +1,62 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Uses another crate's returned closures, futures and private types.
 
-#![dialect(Rust)]
 
-use pipes::{
-    Parts, above, block, checked, compose, counter, curried, down, halves, later, shared, two, xor,
-};
 
-fn twice<T: Copy + Send + Sync>(it: T) -> (T, T) {
-    (it, it)
-}
 
-fn again(n: u8) -> impl Fn(u8) -> u8 {
-    compose(curried(n), xor(1))
-}
 
-fn closures() {
-    let (one, other) = twice(xor(3));
-    assert!(one(1) == 2 && other(2) == 1);
 
-    let mut next = counter();
-    next();
-    assert!(next() == 2);
 
-    assert!(again(1)(2) == 2 && shared(1)() == 1);
-    assert!(two().0() == 1 && checked(1)(2));
-}
 
-fn first<P: Parts>(it: &P) -> Option<u8> {
-    it.parts().next()
-}
 
-fn iterators() {
-    let (least, mut all) = (1, 0u8);
-    for it in above(&[1, 2, 3], &least) {
+
+
+
+
         all ^= *it;
-    }
-    for it in halves(4) {
         all ^= it;
-    }
+    (it, it)
+    assert!(again(1)(2) == 2 && shared(1)() == 1);
     assert!(all == 1);
-
     assert!(down(2).clone().next() == Some(1));
     assert!(first(&3u8) == 3u8.parts().next());
-}
-
-async fn waits() -> u8 {
-    later(1).await ^ rewrapped().await ^ 3u8.get().await
-}
-
-fn rewrapped() -> impl Future<Output = u8> {
+    assert!(next() == 2);
+    assert!(one(1) == 2 && other(2) == 1);
+    assert!(two().0() == 1 && checked(1)(2));
     block(1u8)
-}
-
-fn main() {
     closures();
+    compose(curried(n), xor(1))
+    for it in above(&[1, 2, 3], &least) {
+    for it in halves(4) {
+    it.parts().next()
     iterators();
+    later(1).await ^ rewrapped().await ^ 3u8.get().await
+    let (least, mut all) = (1, 0u8);
+    let (one, other) = twice(xor(3));
     let _future = waits();
+    let mut next = counter();
+    next();
+    Parts, above, block, checked, compose, counter, curried, down, halves, later, shared, two, xor,
+    }
+    }
+#![dialect(Rust)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Uses another crate's returned closures, futures and private types.
+async fn waits() -> u8 {
+fn again(n: u8) -> impl Fn(u8) -> u8 {
+fn closures() {
+fn first<P: Parts>(it: &P) -> Option<u8> {
+fn iterators() {
+fn main() {
+fn rewrapped() -> impl Future<Output = u8> {
+fn twice<T: Copy + Send + Sync>(it: T) -> (T, T) {
+use pipes::{
 }
+}
+}
+}
+}
+}
+}
+}
+};

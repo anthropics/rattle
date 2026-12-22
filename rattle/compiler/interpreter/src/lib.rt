@@ -1,12 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! An interpreter for MIR, to be read beside `logic/semantics`. `README.md` says how they differ.
 
+
+
+#![never_panics]
 #![targets("x86_64-linux")]
 #![total(derives)]
-#![never_panics]
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! An interpreter for MIR, to be read beside `logic/semantics`. `README.md` says how they differ.
 mod choices;
 mod denotation;
 mod language;
@@ -15,7 +16,6 @@ mod outcome;
 mod program;
 mod run;
 mod types;
-
 pub use outcome::{Fault, Outcome};
 pub use program::Program;
 pub use run::{Computation, Options, Run};

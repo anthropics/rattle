@@ -1,199 +1,199 @@
--- Copyright (c) 2025 Jacob Reinhold. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jacob Reinhold
--- Modified by Anthropic, 2026-12-13
---
--- # The category of commutative comonoids in a braided monoidal category.
---
--- We define the category of commutative comonoid objects in a braided monoidal category `C`.
---
--- ## Main definitions
---
--- * `CommComon C` - The bundled structure of commutative comonoid objects
---
--- ## Tags
---
--- comonoid, commutative, braided
 
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.InducedCategory use
-    InducedCategory, InducedCategory-Hom-coded, InducedCategory-coded, induced_functor'
-use mathlib.CategoryTheory.InducedCategory.InducedCategory
-use mathlib.CategoryTheory.Iso.Iso
-from mathlib.CategoryTheory.Monoidal.Braided.Basic use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                (Category.assoc (⇓ f).hom (⇓ g).hom (⇓ h).hom));
+              ap (λ k. ⇑ (InducedCategory.Hom.mk k))
+            in_eq (
+          Category.comp-id))
+          Hom = λ a a'. ⟨ InducedCategory.Hom' Comon.category {F = to_comon} a a' ⟩;
+          IsCommComonObj.comul_comm))))
+          unfold CategoryStruct-comp CategoryStruct-id in
+          unfold CategoryStruct-comp CategoryStruct-id in
+          unfold CategoryStruct-comp in
+          λ _ _ _ _ f g h.
+          λ _ _ f. in_eq (ap (λ k. ⇑ (InducedCategory.Hom.mk k)) (Category.comp-id (⇓ f).hom));
+          λ _ _ f. in_eq (ap (λ k. ⇑ (InducedCategory.Hom.mk k)) (Category.id-comp (⇓ f).hom));
+        (h : (⇓ (⇓ f).hom).hom ≡ (⇓ (⇓ g).hom).hom)
+        (λ t. record { X = t.0; comon = t.1.0; comm = t.1.1 }) (λ _. Id.refl)
+        comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
+        id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙⟨ Comon.category ⟩ (to_comon X)));
+        rw (braiding-tensor_unit_right, ← MonoidalCategory.unitors_equal, Iso.hom-inv-id,
+        rw (MonoidalCategory.tensor_hom-comp-tensor_hom_assoc, IsCommComonObj.comul_comm A,
+        to_quiver = record {
+        {A B : CommComon 𝒞} (f g : A ⟶⟨ CommComonᶜ 𝒞 ⟩ B)
+        {X Y : InducedCategory (Comon 𝒞) to_comon} (f : X ⟶⟨ InducedCategory.category ⟩ Y)
+        };
+        → (⇓ (⇓ (f ≫ g)).hom).hom ≡ (⇓ (⇓ f).hom).hom ≫ (⇓ (⇓ g).hom).hom
+        → f ≡ g
+        → f ≡ g ↔ (⇓ (⇓ f).hom).hom ≡ (⇓ (⇓ g).hom).hom
+        → forget₂_comon 𝒞 $₁ f ≡ (⇓ f).hom
+        → forget₂_comon 𝒞 $₁ InducedCategory.hom_mk' {X = X.out} {Y = Y.out} f.out.hom ≡ (⇓ f).hom
+        ⦃c = Σ_coded ⦃b = λ _. Σ_coded ⦃b = λ comon. IsCommComonObj.coded ⦃coX = comon⦄⦄⦄⦄
+      (A : CommComon 𝒞)
+      (in_eq (
+      assoc' =
+      by_fields (_ × (_ × _)) (λ s. (s.X, (s.comon, s.comm)))
+      comp_id' =
+      id_comp' =
+      tensor_hom-comp-tensor_hom_assoc
+      to_category_struct = record {
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
+      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃monC : MonoidalCategory 𝒞⦄
+      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ ⦃braC : BraidedCategory 𝒞⦄
+      };
+      → Coded (CommComon 𝒞)
+      → CommComon 𝒞
+      → CommComonᶜ 𝒞 ⥤ Comonᶜ 𝒞
+      → Comon 𝒞
+      ⦃braC : BraidedCategory 𝒞⦄
+      ⦃braC : BraidedCategory 𝒞⦄
+      ⦃braC : BraidedCategory 𝒞⦄
+      ⦃braC : BraidedCategory 𝒞⦄ where
+      ⦃braC : BraidedCategory 𝒞⦄ where
+      ⦃braC : BraidedCategory 𝒞⦄ where
+      ⦃braC : BraidedCategory 𝒞⦄ where
+      ⦃braC : BraidedCategory 𝒞⦄ where
+    -- `forget₂_comon-map` for `category'`.
+    -- The trivial comonoid on the unit object is commutative.
     BraidedCategory, SymmetricCategory, SymmetricCategory-to_braided_category,
     braiding-tensor_unit_right
-use mathlib.CategoryTheory.Monoidal.Braided.Basic.SymmetricCategory
+    category = record {
+    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
+    coded as CommComon-coded, comm_comon_obj_unit as CommComon-comm_comon_obj_unit,
+    comm = comm_comon_obj_unit ⦃𝒞 = 𝒞⦄;
+    comm_comon_obj_unit = IsCommComonObj.intro ⦃coX = _⦄ (
+    comon = ComonObj.tensor_unit 𝒞;
+    Comon, Comon-category, Comon-coded, ComonObj, ComonObj-coded, Comonᶜ, IsCommComonObj, Δᶜ⟨◌，◌⟩,
+    comp-hom f g = refl
+    forget₂_comon-map f = refl
+    forget₂_comon-map' f = refl
+    forget₂_comon-obj-comon A = refl
+    forget₂_comon-obj-X A = refl
+    hom_ext f g h = InducedCategory.hom_ext' (ap ⇑ (Comon.Hom.ext h))
+    hom_ext_iff {f} {g} = (λ h. rw h, hom_ext f g)
+    id-hom A = refl
+    InducedCategory, InducedCategory-Hom-coded, InducedCategory-coded, induced_functor'
+    inhabited = record { default = trivial 𝒞 }
+    inhabited as CommComon-inhabited, category as CommComon-category
+    instance abbrev pub category : Category {ℓ ⊔ κ, κ} (CommComon 𝒞)
+    instance abbrev pub inhabited : Inhabited (CommComon 𝒞)
+    instance pub comm_comon_obj_unit : IsCommComonObj 𝒞 (𝟙ᵗ monC) ⦃coX = ComonObj.tensor_unit 𝒞⦄
+    pub comp-hom : {R S T : CommComon 𝒞} (f : R ⟶⟨ CommComonᶜ 𝒞 ⟩ S) (g : S ⟶⟨ CommComonᶜ 𝒞 ⟩ T)
+    pub forget₂_comon-map :
+    pub forget₂_comon-map' : {X Y : CommComon 𝒞} (f : X ⟶⟨ InducedCategory.category' ⟩ Y)
+    pub forget₂_comon-obj-comon : (A : CommComon 𝒞) → ((forget₂_comon 𝒞).obj A).comon ≡ A.comon
+    pub forget₂_comon-obj-X : (A : CommComon 𝒞) → ((forget₂_comon 𝒞).obj A).X ≡ A.X
+    pub hom_ext :
+    pub hom_ext_iff : {A B : CommComon 𝒞} {f g : A ⟶⟨ CommComonᶜ 𝒞 ⟩ B}
+    pub id-hom : (A : CommComon 𝒞) → (⇓ (⇓ (𝟙⟨ CommComonᶜ 𝒞 ⟩ A)).hom).hom ≡ 𝟙⟨ 𝒞 ⟩ A.X
+    pub to_comon-X : (A : CommComon 𝒞) → (to_comon A).X ≡ A.X
+    pub trivial-comon-comul : Δᶜ⟨ 𝒞 ， 𝟙ᵗ monC ⟩ ⦃coX = (trivial 𝒞).comon⦄ ≡ (λ_ monC (𝟙ᵗ monC)).inv
+    pub trivial-comon-counit : ε⟨ 𝒞 ， 𝟙ᵗ monC ⟩ ⦃coX = (trivial 𝒞).comon⦄ ≡ 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ monC)
+    pub trivial-X : (trivial 𝒞).X ≡ 𝟙ᵗ monC
+    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
+    rw (Comon.tensor_obj-comul, Category.assoc, SymmetricCategory.tensor_μ_braid_swap)
+    to_comon-X A = refl
+    trivial-comon-comul = refl
+    trivial-comon-counit = refl
+    trivial-X = refl
+    unfolding CategoryStruct-comp Comon.comp
+    unfolding CategoryStruct-id Comon.id
+    X = 𝟙ᵗ monC;
+    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+    }
+    ε⟨◌，◌⟩
+    → Category {ℓ ⊔ κ, κ} (CommComon 𝒞)
+    → IsCommComonObj 𝒞 (A ⊗ᶜ⟨ monC ⟩ B) ⦃coX = Comon.comon_obj_tensor_obj A B⦄
+    ⦃braC : BraidedCategory 𝒞⦄
+    ⦃braC : BraidedCategory 𝒞⦄ : Type (ℓ ⊔ κ) where
+    ⦃ccoA : IsCommComonObj 𝒞 A⦄ ⦃ccoB : IsCommComonObj 𝒞 B⦄
+    ⦃symC : SymmetricCategory 𝒞⦄ (A B : C) ⦃coA : ComonObj 𝒞 A⦄ ⦃coB : ComonObj 𝒞 B⦄
+  -- A commutative comonoid object is a comonoid object.
+  -- The forgetful functor from commutative comonoid objects to comonoid objects.
+  -- The trivial commutative comonoid object. We later show this is initial in `CommComon C`.
+  -- The underlying object in the ambient monoidal category
+  abbrev pub forget₂_comon {ℓ κ} :
+  abbrev pub to_comon {ℓ κ} :
+  abbrev pub trivial {ℓ κ} :
+  coded =
+  forget₂_comon 𝒞 = induced_functor' (Comonᶜ 𝒞) (to_comon ⦃𝒞 = 𝒞⦄)
+  instance abbrev pub coded {ℓ κ} :
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
+  pub comm : let instance i = comon in IsCommComonObj 𝒞 X
+  pub comon : ComonObj 𝒞 X
+  pub from mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory use
+  pub from mathlib.CategoryTheory.Monoidal.CoherenceLemmas.MonoidalCategory use unitors_equal
+  pub X : C
+  to_comon A = record { X = A.X; comon = A.comon }
+  trivial 𝒞 ⦃monC⦄ = record {
+  }
+--
+--
+--
+--
+--
+--
+-- # The category of commutative comonoids in a braided monoidal category.
+-- ## Main definitions
+-- ## Tags
+-- * `CommComon C` - The bundled structure of commutative comonoid objects
+-- A commutative comonoid object internal to a monoidal category.
+-- Authors: Jacob Reinhold
+-- comonoid, commutative, braided
+-- Copyright (c) 2025 Jacob Reinhold. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We define the category of commutative comonoid objects in a braided monoidal category `C`.
+-- ── rulesets
+abbrev pub CommComonᶜ {ℓ κ} :
+CommComonᶜ 𝒞 = CommComon.category ⦃𝒞 = 𝒞⦄
+from mathlib.CategoryTheory.InducedCategory use
+from mathlib.CategoryTheory.Monoidal.Braided.Basic use
 from mathlib.CategoryTheory.Monoidal.Category use MonoidalCategory, λ_, 𝟙ᵗ, ◌⊗ᶜ⟨◌⟩◌
 from mathlib.CategoryTheory.Monoidal.Comon use
-    Comon, Comon-category, Comon-coded, ComonObj, ComonObj-coded, Comonᶜ, IsCommComonObj, Δᶜ⟨◌，◌⟩,
-    ε⟨◌，◌⟩
-use mathlib.CategoryTheory.Monoidal.Comon.Comon
-use mathlib.CategoryTheory.Monoidal.Comon.ComonObj
-use mathlib.CategoryTheory.Monoidal.Comon.IsCommComonObj
 from mathlib.Core.Prelude use Inhabited
 from mathlib.Prelude.Base use Coded, ap, by_fields, in_eq, refl, Σ_coded, ⇑, ⇓, ◌↔◌, ◌≡◌, ⟨◌⟩
 from mathlib.Prelude.Category use
-    Category, Category-to_category_struct, CategoryStruct-comp, CategoryStruct-id,
-    Quiver-Hom-unwrap-cast, Quiver-Hom-wrap-cast, ◌$₁◌, ◌≫◌, ◌⟶⟨◌⟩◌, ◌⥤◌, 𝟙⟨◌⟩
-mod MonoidalCategory where
-  pub from mathlib.CategoryTheory.Monoidal.Category.MonoidalCategory use
-      tensor_hom-comp-tensor_hom_assoc
-  pub from mathlib.CategoryTheory.Monoidal.CoherenceLemmas.MonoidalCategory use unitors_equal
-
--- A commutative comonoid object internal to a monoidal category.
-pub record CommComon {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
-    ⦃braC : BraidedCategory 𝒞⦄ : Type (ℓ ⊔ κ) where
-  -- The underlying object in the ambient monoidal category
-  pub X : C
-  pub comon : ComonObj 𝒞 X
-  pub comm : let instance i = comon in IsCommComonObj 𝒞 X
-
-pub mod CommComon where
-  instance abbrev pub coded {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ {𝒞 : Category {ℓ, κ} C} ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄
-      → Coded (CommComon 𝒞)
-  coded =
-      by_fields (_ × (_ × _)) (λ s. (s.X, (s.comon, s.comm)))
-        (λ t. record { X = t.0; comon = t.1.0; comm = t.1.1 }) (λ _. Id.refl)
-        ⦃c = Σ_coded ⦃b = λ _. Σ_coded ⦃b = λ comon. IsCommComonObj.coded ⦃coX = comon⦄⦄⦄⦄
-
-  -- A commutative comonoid object is a comonoid object.
-  abbrev pub to_comon {ℓ κ} :
-      {C : Type ℓ} ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄ ⦃braC : BraidedCategory 𝒞⦄
-      (A : CommComon 𝒞)
-      → Comon 𝒞
-  to_comon A = record { X = A.X; comon = A.comon }
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄ where
-    pub to_comon-X : (A : CommComon 𝒞) → (to_comon A).X ≡ A.X
-    to_comon-X A = refl
-
-    -- The trivial comonoid on the unit object is commutative.
-    instance pub comm_comon_obj_unit : IsCommComonObj 𝒞 (𝟙ᵗ monC) ⦃coX = ComonObj.tensor_unit 𝒞⦄
-    comm_comon_obj_unit = IsCommComonObj.intro ⦃coX = _⦄ (
-        rw (braiding-tensor_unit_right, ← MonoidalCategory.unitors_equal, Iso.hom-inv-id,
-          Category.comp-id))
-
-  -- The trivial commutative comonoid object. We later show this is initial in `CommComon C`.
-  abbrev pub trivial {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄
-      → CommComon 𝒞
-  trivial 𝒞 ⦃monC⦄ = record {
-    X = 𝟙ᵗ monC;
-    comon = ComonObj.tensor_unit 𝒞;
-    comm = comm_comon_obj_unit ⦃𝒞 = 𝒞⦄;
-  }
-
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄ where
-    pub trivial-X : (trivial 𝒞).X ≡ 𝟙ᵗ monC
-    trivial-X = refl
-
-    pub trivial-comon-comul : Δᶜ⟨ 𝒞 ， 𝟙ᵗ monC ⟩ ⦃coX = (trivial 𝒞).comon⦄ ≡ (λ_ monC (𝟙ᵗ monC)).inv
-    trivial-comon-comul = refl
-
-    pub trivial-comon-counit : ε⟨ 𝒞 ， 𝟙ᵗ monC ⟩ ⦃coX = (trivial 𝒞).comon⦄ ≡ 𝟙⟨ 𝒞 ⟩ (𝟙ᵗ monC)
-    trivial-comon-counit = refl
-
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄ where
-    instance abbrev pub inhabited : Inhabited (CommComon 𝒞)
-    inhabited = record { default = trivial 𝒞 }
-
-    instance abbrev pub category : Category {ℓ ⊔ κ, κ} (CommComon 𝒞)
-    category = record {
-      to_category_struct = record {
-        to_quiver = record {
-          Hom = λ a a'. ⟨ InducedCategory.Hom' Comon.category {F = to_comon} a a' ⟩;
-        };
-        id = λ X. ⇑ (InducedCategory.Hom.mk (𝟙⟨ Comon.category ⟩ (to_comon X)));
-        comp = λ _ _ _ f g. ⇑ (InducedCategory.Hom.mk ((⇓ f).hom ≫ (⇓ g).hom));
-      };
-      id_comp' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          λ _ _ f. in_eq (ap (λ k. ⇑ (InducedCategory.Hom.mk k)) (Category.id-comp (⇓ f).hom));
-      comp_id' =
-          unfold CategoryStruct-comp CategoryStruct-id in
-          λ _ _ f. in_eq (ap (λ k. ⇑ (InducedCategory.Hom.mk k)) (Category.comp-id (⇓ f).hom));
-      assoc' =
-          unfold CategoryStruct-comp in
-          λ _ _ _ _ f g h.
-            in_eq (
-              ap (λ k. ⇑ (InducedCategory.Hom.mk k))
-                (Category.assoc (⇓ f).hom (⇓ g).hom (⇓ h).hom));
-    }
-
-pub from CommComon use
-    coded as CommComon-coded, comm_comon_obj_unit as CommComon-comm_comon_obj_unit,
-    inhabited as CommComon-inhabited, category as CommComon-category
-
-abbrev pub CommComonᶜ {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
-    ⦃braC : BraidedCategory 𝒞⦄
-    → Category {ℓ ⊔ κ, κ} (CommComon 𝒞)
-CommComonᶜ 𝒞 = CommComon.category ⦃𝒞 = 𝒞⦄
-
-pub mod CommComon where
-  mod _ {ℓ κ} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄ where
-    pub id-hom : (A : CommComon 𝒞) → (⇓ (⇓ (𝟙⟨ CommComonᶜ 𝒞 ⟩ A)).hom).hom ≡ 𝟙⟨ 𝒞 ⟩ A.X
-    unfolding CategoryStruct-id Comon.id
-    id-hom A = refl
-
-    pub comp-hom : {R S T : CommComon 𝒞} (f : R ⟶⟨ CommComonᶜ 𝒞 ⟩ S) (g : S ⟶⟨ CommComonᶜ 𝒞 ⟩ T)
-        → (⇓ (⇓ (f ≫ g)).hom).hom ≡ (⇓ (⇓ f).hom).hom ≫ (⇓ (⇓ g).hom).hom
-    unfolding CategoryStruct-comp Comon.comp
-    comp-hom f g = refl
-
-    pub hom_ext :
-        {A B : CommComon 𝒞} (f g : A ⟶⟨ CommComonᶜ 𝒞 ⟩ B)
-        (h : (⇓ (⇓ f).hom).hom ≡ (⇓ (⇓ g).hom).hom)
-        → f ≡ g
-    hom_ext f g h = InducedCategory.hom_ext' (ap ⇑ (Comon.Hom.ext h))
-
-    pub hom_ext_iff : {A B : CommComon 𝒞} {f g : A ⟶⟨ CommComonᶜ 𝒞 ⟩ B}
-        → f ≡ g ↔ (⇓ (⇓ f).hom).hom ≡ (⇓ (⇓ g).hom).hom
-    hom_ext_iff {f} {g} = (λ h. rw h, hom_ext f g)
-
-  -- The forgetful functor from commutative comonoid objects to comonoid objects.
-  abbrev pub forget₂_comon {ℓ κ} :
-      {C : Type ℓ} ⦃cC : Coded C⦄ (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄
-      → CommComonᶜ 𝒞 ⥤ Comonᶜ 𝒞
-  forget₂_comon 𝒞 = induced_functor' (Comonᶜ 𝒞) (to_comon ⦃𝒞 = 𝒞⦄)
-
-  mod _ {ℓ κ} (C : Type ℓ) ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-      ⦃braC : BraidedCategory 𝒞⦄ where
-    pub forget₂_comon-obj-X : (A : CommComon 𝒞) → ((forget₂_comon 𝒞).obj A).X ≡ A.X
-    forget₂_comon-obj-X A = refl
-
-    pub forget₂_comon-map :
-        {X Y : InducedCategory (Comon 𝒞) to_comon} (f : X ⟶⟨ InducedCategory.category ⟩ Y)
-        → forget₂_comon 𝒞 $₁ InducedCategory.hom_mk' {X = X.out} {Y = Y.out} f.out.hom ≡ (⇓ f).hom
-    forget₂_comon-map f = refl
-
-    -- `forget₂_comon-map` for `category'`.
-    pub forget₂_comon-map' : {X Y : CommComon 𝒞} (f : X ⟶⟨ InducedCategory.category' ⟩ Y)
-        → forget₂_comon 𝒞 $₁ f ≡ (⇓ f).hom
-    forget₂_comon-map' f = refl
-
-    pub forget₂_comon-obj-comon : (A : CommComon 𝒞) → ((forget₂_comon 𝒞).obj A).comon ≡ A.comon
-    forget₂_comon-obj-comon A = refl
-
 instance pub is_comm_comon_obj_tensor_obj {ℓ κ} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ ⦃monC : MonoidalCategory 𝒞⦄
-    ⦃symC : SymmetricCategory 𝒞⦄ (A B : C) ⦃coA : ComonObj 𝒞 A⦄ ⦃coB : ComonObj 𝒞 B⦄
-    ⦃ccoA : IsCommComonObj 𝒞 A⦄ ⦃ccoB : IsCommComonObj 𝒞 B⦄
-    → IsCommComonObj 𝒞 (A ⊗ᶜ⟨ monC ⟩ B) ⦃coX = Comon.comon_obj_tensor_obj A B⦄
 is_comm_comon_obj_tensor_obj A B = IsCommComonObj.mk ⦃coX = _⦄ (
-    rw (Comon.tensor_obj-comul, Category.assoc, SymmetricCategory.tensor_μ_braid_swap)
-      (in_eq (
-        rw (MonoidalCategory.tensor_hom-comp-tensor_hom_assoc, IsCommComonObj.comul_comm A,
-          IsCommComonObj.comul_comm))))
-
--- ── rulesets
+mod MonoidalCategory where
+pub from CommComon use
+pub mod CommComon where
+pub mod CommComon where
+pub record CommComon {ℓ κ} {C : Type ℓ} (𝒞 : Category {ℓ, κ} C) ⦃monC : MonoidalCategory 𝒞⦄
 pub ruleset simps = (CommComon.comp-hom, CommComon.id-hom)
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.InducedCategory.InducedCategory
+use mathlib.CategoryTheory.Iso.Iso
+use mathlib.CategoryTheory.Monoidal.Braided.Basic.SymmetricCategory
+use mathlib.CategoryTheory.Monoidal.Comon.Comon
+use mathlib.CategoryTheory.Monoidal.Comon.ComonObj
+use mathlib.CategoryTheory.Monoidal.Comon.IsCommComonObj

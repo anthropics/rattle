@@ -1,14 +1,14 @@
+
+
+
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
--- Two constructors with no field: `f` is negation.
 -- FAULTS: m2t m2
--- WATCH: f
+-- SPDX-License-Identifier: Apache-2.0
 -- TRUE: ok
-
+-- Two constructors with no field: `f` is negation.
+-- WATCH: f
 abbrev f : Bool → Bool
-f true = false
 f false = true
-
+f true = false
 ok : Id Bool (f true) false
 ok = refl

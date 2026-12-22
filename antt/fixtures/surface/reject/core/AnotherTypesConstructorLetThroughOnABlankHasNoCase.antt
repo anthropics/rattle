@@ -1,30 +1,30 @@
--- expect: reject [Unsolved] t
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- As `AnotherTypesConstructorLetThroughOnABlankMeetsAnEliminator`, with `Three`'s THIRD constructor, for which `Bool`'s
--- eliminator has no case at all.
-data Bool : Type 0 where
-  true false : Bool
 
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Three : Type 0 where
+
+
+
+
+
   a b c : Three
-
-abbrev not : Bool → Bool
-not true = false
-not false = true
-
-abbrev app : (F : ℕ → Type 0) → F zero → F zero
-app F x = x
-
-data Q : Bool → Type 0 where
   mk : (x : Bool) → Q x
-
+  suc : ℕ → ℕ
+  true false : Bool
+  zero : ℕ
+-- As `AnotherTypesConstructorLetThroughOnABlankMeetsAnEliminator`, with `Three`'s THIRD constructor, for which `Bool`'s
+-- Copyright 2026 Anthropic PBC
+-- eliminator has no case at all.
+-- expect: reject [Unsolved] t
+-- SPDX-License-Identifier: Apache-2.0
+abbrev app : (F : ℕ → Type 0) → F zero → F zero
 abbrev g : (x : Bool) → Q x → ℕ
-g x q = zero
-
+abbrev not : Bool → Bool
 abbrev t : ℕ
+app F x = x
+data Bool : Type 0 where
+data Q : Bool → Type 0 where
+data Three : Type 0 where
+data ℕ : Type 0 where
+g x q = zero
+not false = true
+not true = false
 t = g (not (app _ c)) (mk true)

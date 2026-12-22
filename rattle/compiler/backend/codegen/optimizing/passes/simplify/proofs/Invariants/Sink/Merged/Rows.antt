@@ -1,53 +1,53 @@
+
+
+
+
+        (λ at. now._round-initial ≤ now._round-end → at ≤ now._round-end) now._round
+        (λ at. now._round-initial ≤ now._round-end → at ≤ now._round-end) now._round
+        now.back λ back-at. Room now.list.old;
+        now.back λ back-at. Room now.list.old;
+        λ _round-2-at. Room now.list.old;
+        λ _round-at. Room now.list.old;
+        λ b-at. Room now.list.old;
+        λ g-2-at. Unit;
+        λ g-at. Unit;
+        λ k-at. Unit;
+        λ r-at. Unit;
+      loops.Ranged now._round-initial
+      loops.Ranged now._round-initial
+      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
+      loops.Ranged now.back-initial (λ at. now.back-initial ≤ now.back-end → at ≤ now.back-end)
+      loops.Ranged now.back-initial (λ at. now.back-initial ≤ now.back-end → at ≤ now.back-end)
+      loops.Ranged now.g-initial (λ at. now.g-initial ≤ now.g-end → at ≤ now.g-end) now.g
+      loops.Ranged now.g-initial (λ at. now.g-initial ≤ now.g-end → at ≤ now.g-end) now.g
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
+    goal.sink-merged-rows-impl-Tables-keep_lone-given {0}
+    goal.sink-merged-rows-impl-Tables-keep_sources-given {0}
+    goal.sink-merged-rows-impl-Tables-note_readers-given {0}
+  loop-_round = λ now.
+  loop-_round-2 = λ now.
+  loop-b = λ now.
+  loop-back = λ now.
+  loop-back = λ now.
+  loop-g = λ now.
+  loop-g-2 = λ now.
+  loop-k = λ now.
+  loop-r = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub sink-merged-rows-impl-Tables-keep_lone :
+abbrev pub sink-merged-rows-impl-Tables-keep_sources :
+abbrev pub sink-merged-rows-impl-Tables-note_readers :
+from Prim.Native.Nat use ◌≤◌
+from Rattle.mid_func.specs.Filled use Room
 from RattleGenerated.Prelude use ThisTarget
 mod Rows {𝓁} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌≤◌
-use Rattle.goal_lemmas.specs.Loops as loops
-from Rattle.mid_func.specs.Filled use Room
-use Rattle.simplify.crate.given {𝓁} as goal
-
-abbrev pub sink-merged-rows-impl-Tables-keep_lone :
-    goal.sink-merged-rows-impl-Tables-keep_lone-given {0}
 sink-merged-rows-impl-Tables-keep_lone = record {
-  loop-r = λ now.
-      loops.Ranged now.r-initial (λ at. now.r-initial ≤ now.r-end → at ≤ now.r-end) now.r
-        λ r-at. Unit;
-  loop-_round = λ now.
-      loops.Ranged now._round-initial
-        (λ at. now._round-initial ≤ now._round-end → at ≤ now._round-end) now._round
-        λ _round-at. Room now.list.old;
-  loop-b = λ now.
-      loops.Ranged now.b-initial (λ at. now.b-initial ≤ now.b-end → at ≤ now.b-end) now.b
-        λ b-at. Room now.list.old;
-  loop-g = λ now.
-      loops.Ranged now.g-initial (λ at. now.g-initial ≤ now.g-end → at ≤ now.g-end) now.g
-        λ g-at. Unit;
-  loop-g-2 = λ now.
-      loops.Ranged now.g-initial (λ at. now.g-initial ≤ now.g-end → at ≤ now.g-end) now.g
-        λ g-2-at. Unit;
-  loop-k = λ now.
-      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
-        λ k-at. Unit;
-  loop-_round-2 = λ now.
-      loops.Ranged now._round-initial
-        (λ at. now._round-initial ≤ now._round-end → at ≤ now._round-end) now._round
-        λ _round-2-at. Room now.list.old;
-}
-
-abbrev pub sink-merged-rows-impl-Tables-keep_sources :
-    goal.sink-merged-rows-impl-Tables-keep_sources-given {0}
 sink-merged-rows-impl-Tables-keep_sources = record {
-  loop-back = λ now.
-      loops.Ranged now.back-initial (λ at. now.back-initial ≤ now.back-end → at ≤ now.back-end)
-        now.back λ back-at. Room now.list.old;
-}
-
-abbrev pub sink-merged-rows-impl-Tables-note_readers :
-    goal.sink-merged-rows-impl-Tables-note_readers-given {0}
 sink-merged-rows-impl-Tables-note_readers = record {
-  loop-back = λ now.
-      loops.Ranged now.back-initial (λ at. now.back-initial ≤ now.back-end → at ≤ now.back-end)
-        now.back λ back-at. Room now.list.old;
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.simplify.crate.given {𝓁} as goal
+}
+}
 }

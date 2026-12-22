@@ -1,34 +1,34 @@
+
+
+
+          HasFirst index-at now.slots.now now.larger
+          index_of now.slots.now now.id
+          × (filled now.larger ≤ filled (take index-at now.slots.now));
+          × (length now.larger ≡ length now.larger-initial)
+          ≡ search_from now.slots.now now.id attempt-at (length now.slots.now - attempt-at);
+        (λ at. now.attempt-initial ≤ now.attempt-end → at ≤ now.attempt-end) now.attempt
+        now.index
+        λ attempt-at.
+        λ index-at.
+      loops.Ranged now.attempt-initial
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+  loop-attempt = λ now.
+  loop-index = λ now.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-from RattleGenerated.Prelude use ThisTarget
-mod ItemIndex {𝓁} ⦃this_target : ThisTarget⦄ where
-pub mod Fixed
+abbrev pub item_index-resized : goal.item_index-resized-given {0}
+abbrev pub item_index-search : goal.item_index-search-given {0}
+from native.List use length, take
 from Prim.Native.Nat use ◌-◌, ◌≤◌
-use Rattle.base.crate.given {𝓁} as goal
 from Rattle.base.specs.Lemmas.Slots use HasFirst
 from Rattle.base.specs.Slots use filled, index_of, search_from
-use Rattle.goal_lemmas.specs.Loops as loops
-from native.List use length, take
+from RattleGenerated.Prelude use ThisTarget
 from std.Path use ◌≡◌
-
-abbrev pub item_index-resized : goal.item_index-resized-given {0}
 item_index-resized = record {
-  loop-index = λ now.
-      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
-        now.index
-        λ index-at.
-          HasFirst index-at now.slots.now now.larger
-          × (length now.larger ≡ length now.larger-initial)
-          × (filled now.larger ≤ filled (take index-at now.slots.now));
-}
-
-abbrev pub item_index-search : goal.item_index-search-given {0}
 item_index-search = record {
-  loop-attempt = λ now.
-      loops.Ranged now.attempt-initial
-        (λ at. now.attempt-initial ≤ now.attempt-end → at ≤ now.attempt-end) now.attempt
-        λ attempt-at.
-          index_of now.slots.now now.id
-          ≡ search_from now.slots.now now.id attempt-at (length now.slots.now - attempt-at);
+mod ItemIndex {𝓁} ⦃this_target : ThisTarget⦄ where
+pub mod Fixed
+use Rattle.base.crate.given {𝓁} as goal
+use Rattle.goal_lemmas.specs.Loops as loops
+}
 }

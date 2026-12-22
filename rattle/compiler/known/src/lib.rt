@@ -1,18 +1,18 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! What the passes after elaboration may read with no way to fail, once it has been tested.
 
+
+
+    Admission, Admitted, Body, BuiltIns, Coroutine, Declared, Described, Function, Hidden, InView,
+    in_range, view_of_crate, view_with,
+    Known, Listing, Marks, Source, admit, admit_all, admit_item, admit_unproved, are_in_range,
+#![never_panics]
 #![targets("x86_64-linux")]
 #![total(derives)]
-#![never_panics]
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! What the passes after elaboration may read with no way to fail, once it has been tested.
 mod items;
 mod scope;
-
 pub use items::{
-    Admission, Admitted, Body, BuiltIns, Coroutine, Declared, Described, Function, Hidden, InView,
-    Known, Listing, Marks, Source, admit, admit_all, admit_item, admit_unproved, are_in_range,
-    in_range, view_of_crate, view_with,
-};
 pub use scope::{Home, Scope};
+};

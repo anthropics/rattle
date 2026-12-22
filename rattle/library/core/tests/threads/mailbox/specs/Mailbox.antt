@@ -1,11 +1,29 @@
+
+
+
+
+
+
+
+
+      fgiven (IsPlace (concrete_of AtomicU32) flag) (shared_under (mailbox data_at name) [] flag)
+      let AtomicU32 = core_types.sync-atomic-plain-Atomic-name (Scalar (Ty.int u32)) in
+  abbrev pub is_mailbox : Formula
+  abbrev pub may_receive : Formula
+  abbrev pub may_send : Formula
+  is_mailbox =
+  may_receive = is_mailbox ⋆ receipt name
+  may_send = is_mailbox ⋆ fatom (has_room (int_type u8) data_at)
+-- A flag that is set has the data, until the receiver leaves its receipt instead.
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
-mod Mailbox {𝓁} where
+abbrev pub in_transit : Pointer → (name n : ℕ) → Formula
+abbrev pub mailbox : Pointer → (name : ℕ) → AtomicInvariant {𝓁}
+abbrev pub payload : Pointer → Formula
+abbrev pub receipt : ℕ → Formula
 from Prim.Native.Nat use suc, zero, ℕ
 from Rattle.core.specs.Threads.Atomic use shared_under
 from Rattle.core.specs.Threads.AtomicWord use AtomicInvariant, u32_kind
-use Rattle.core.types {𝓁} as core_types
 from RattleAssertions.Shares use whole
 from RattleIntegers.Integer use pos
 from RattleLanguage.Syntax use Ty, u32, u8
@@ -20,29 +38,11 @@ from RattleOwnership.Name {𝓁} use concrete_of
 from RattleOwnership.Values use IsPlace, int_type
 from std.List use []
 from std.Option use none
-
-abbrev pub payload : Pointer → Formula
-payload data_at = fpoints (int_type u8) whole data_at (int u8 (pos 42))
-
-abbrev pub receipt : ℕ → Formula
-receipt name = fvariable name whole nil
-
--- A flag that is set has the data, until the receiver leaves its receipt instead.
-abbrev pub in_transit : Pointer → (name n : ℕ) → Formula
 in_transit _ _ zero = ftrue
 in_transit data_at name (suc _) = feither (payload data_at) (receipt name)
-
-abbrev pub mailbox : Pointer → (name : ℕ) → AtomicInvariant {𝓁}
 mailbox data_at name = record { each = in_transit data_at name; latest = none }
-
 mod _ ⦃D : Declarations⦄ (flag data_at : Pointer) (name : ℕ) where
-  abbrev pub is_mailbox : Formula
-  is_mailbox =
-      let AtomicU32 = core_types.sync-atomic-plain-Atomic-name (Scalar (Ty.int u32)) in
-      fgiven (IsPlace (concrete_of AtomicU32) flag) (shared_under (mailbox data_at name) [] flag)
-
-  abbrev pub may_send : Formula
-  may_send = is_mailbox ⋆ fatom (has_room (int_type u8) data_at)
-
-  abbrev pub may_receive : Formula
-  may_receive = is_mailbox ⋆ receipt name
+mod Mailbox {𝓁} where
+payload data_at = fpoints (int_type u8) whole data_at (int u8 (pos 42))
+receipt name = fvariable name whole nil
+use Rattle.core.types {𝓁} as core_types

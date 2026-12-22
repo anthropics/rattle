@@ -1,12 +1,13 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Replaces a load of a read-only scalar static by the static's value.
 
+
+
+#![never_panics]
 #![targets("x86_64-linux")]
 #![total(derives)]
-#![never_panics]
-
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Replaces a load of a read-only scalar static by the static's value.
 mod bodies;
 mod parts;
 mod pointers;
@@ -15,6 +16,5 @@ mod scalars;
 mod steady;
 mod types;
 mod whole;
-
 pub use program::{fold_loads, fold_loads_before, fold_loads_beside};
 pub use scalars::{Scalar, is_same_scalar, scalar_in};

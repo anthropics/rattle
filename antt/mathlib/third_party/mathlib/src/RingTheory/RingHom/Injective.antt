@@ -1,40 +1,40 @@
--- Copyright (c) 2024 Andrew Yang, Qi Ge, Christian Merten. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Andrew Yang, Qi Ge, Christian Merten
--- Modified by Anthropic, 2026-12-13
---
--- # Meta properties of injective ring homomorphisms
 
-use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
-use mathlib.Algebra.Ring.Equiv.RingEquiv
-from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
-from mathlib.Base.Notation use ⟦◌⟧
-use mathlib.Basic.FunLike.Basic.DFunLike
-from mathlib.Core.Data.Function use Injectiveᵖ
-use mathlib.Core.Data.Function.Injective
-use mathlib.Logic.Function.Basic.Bijective
 
-pub mod RingHom where
-  pub from mathlib.RingTheory.RingHomProperties.RingHom use RespectsIso, StableUnderComposition
 
-  pub mod StableUnderComposition where
-    pub from mathlib.RingTheory.RingHomProperties.RingHom.StableUnderComposition use
-        fold, respects_iso
 
-pub mod RingHom where
-  pub Injective-StableUnderComposition {ℓ} :
-      StableUnderComposition {ℓ} λ _ _ _ _ f. Injectiveᵖ ⟦ f ⟧
-  unfolding DFunLike.coe
-  Injective-StableUnderComposition =
-      StableUnderComposition.fold
-        λ R S T i j k f g hf hg. Injective.comp ⦃cα = R.coded⦄ ⦃cβ = S.coded⦄ ⦃cγ = T.coded⦄ hg hf
 
-  pub Injective-RespectsIso {ℓ} : RespectsIso {ℓ} λ _ _ _ _ f. Injectiveᵖ ⟦ f ⟧
-  unfolding DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
-  Injective-RespectsIso =
-      StableUnderComposition.respects_iso (Injective-StableUnderComposition) λ R.
-        let instance cR = R.coded in
-        λ S.
+            Bijective.injective (RingEquiv.bijective ⦃mulR = _⦄ ⦃mulS = _⦄ ⦃addR = _⦄ ⦃addS = _⦄ e)
           let instance cS = S.coded in
           λ _ _ e.
-            Bijective.injective (RingEquiv.bijective ⦃mulR = _⦄ ⦃mulS = _⦄ ⦃addR = _⦄ ⦃addS = _⦄ e)
+        fold, respects_iso
+        let instance cR = R.coded in
+        λ R S T i j k f g hf hg. Injective.comp ⦃cα = R.coded⦄ ⦃cβ = S.coded⦄ ⦃cγ = T.coded⦄ hg hf
+        λ S.
+      StableUnderComposition {ℓ} λ _ _ _ _ f. Injectiveᵖ ⟦ f ⟧
+      StableUnderComposition.fold
+      StableUnderComposition.respects_iso (Injective-StableUnderComposition) λ R.
+    pub from mathlib.RingTheory.RingHomProperties.RingHom.StableUnderComposition use
+  Injective-RespectsIso =
+  Injective-StableUnderComposition =
+  pub from mathlib.RingTheory.RingHomProperties.RingHom use RespectsIso, StableUnderComposition
+  pub Injective-RespectsIso {ℓ} : RespectsIso {ℓ} λ _ _ _ _ f. Injectiveᵖ ⟦ f ⟧
+  pub Injective-StableUnderComposition {ℓ} :
+  pub mod StableUnderComposition where
+  unfolding DFunLike.coe
+  unfolding DFunLike.coe MulEquiv.to_monoid_hom RingEquiv.to_ring_hom
+--
+-- # Meta properties of injective ring homomorphisms
+-- Authors: Andrew Yang, Qi Ge, Christian Merten
+-- Copyright (c) 2024 Andrew Yang, Qi Ge, Christian Merten. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Released under Apache 2.0 license as described in the file LICENSE.
+from mathlib.Algebra.Ring.Hom.Defs use RingHom-fun_like-coe
+from mathlib.Base.Notation use ⟦◌⟧
+from mathlib.Core.Data.Function use Injectiveᵖ
+pub mod RingHom where
+pub mod RingHom where
+use mathlib.Algebra.Group.Equiv.Defs.MulEquiv
+use mathlib.Algebra.Ring.Equiv.RingEquiv
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.Core.Data.Function.Injective
+use mathlib.Logic.Function.Basic.Bijective

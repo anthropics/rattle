@@ -1,85 +1,85 @@
--- expect: accept
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- A function that matches through index equations comes to its clause's right side in one layer of unfolding, as a plain match does. So a clause's own equation, and a
--- lemma that is proved by the same cases, hold by `refl` without running `big`. crates/antt/tests/a_match_comes_to_its_clause_in_one_layer_cost.rs holds the steps.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-data Fin : ℕ → Type 0 where
-  fz : (n : ℕ) → Fin (suc n)
-  fs : (n : ℕ) → Fin n → Fin (suc n)
 
-data Vec : ℕ → Type 0 where
-  vnil : Vec zero
-  vcons : (n : ℕ) → ℕ → Vec n → Vec (suc n)
 
-data Three : Type 0 where
-  three : ℕ → ℕ → ℕ → Three
 
-data AtThree : Three → Type 0 where
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   at : (a b c : ℕ) → AtThree (three a b c)
-
-data Below : Type 0 where
-  below : (n : ℕ) → Fin n → Below
-
-data AtBelow : Below → Type 0 where
   at-below : (n : ℕ) → (i : Fin n) → AtBelow (below n i)
-
-abbrev dbl : ℕ → ℕ
-dbl zero = zero
-dbl (suc n) = suc (suc (dbl n))
-
-abbrev count : ℕ → ℕ → ℕ
-count zero acc = acc
-count (suc n) acc = count n (suc acc)
-
+  below : (n : ℕ) → Fin n → Below
+  fs : (n : ℕ) → Fin n → Fin (suc n)
+  fz : (n : ℕ) → Fin (suc n)
+  suc : ℕ → ℕ
+  three : ℕ → ℕ → ℕ → Three
+  vcons : (n : ℕ) → ℕ → Vec n → Vec (suc n)
+  vnil : Vec zero
+  zero : ℕ
+-- A function that matches through index equations comes to its clause's right side in one layer of unfolding, as a plain match does. So a clause's own equation, and a
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- lemma that is proved by the same cases, hold by `refl` without running `big`. crates/antt/tests/a_match_comes_to_its_clause_in_one_layer_cost.rs holds the steps.
+-- SPDX-License-Identifier: Apache-2.0
 abbrev big : ℕ
-big = count (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))) zero
-
-abbrev on-refl : (x : ℕ) → Id ℕ zero x → ℕ
-on-refl _ refl = big
-
-abbrev on-fin : Fin (suc (suc zero)) → ℕ
-on-fin (fz _) = big
-on-fin (fs _ (fz _)) = big
-on-fin (fs _ (fs _ x)) = elim x [ ]
-
-abbrev on-vec : (n : ℕ) → Vec (suc n) → ℕ
-on-vec n (vcons _ x xs) = big
-
-abbrev on-three : AtThree (three zero zero zero) → ℕ
-on-three (at _ _ _) = big
-
+abbrev count : ℕ → ℕ → ℕ
+abbrev dbl : ℕ → ℕ
 abbrev on-below : AtBelow (below (suc zero) (fz zero)) → ℕ
-on-below (at-below _ _) = big
-
-clause-refl : Id ℕ (on-refl zero refl) big
-clause-refl = refl
-
-clause-fin : Id ℕ (on-fin (fs (suc zero) (fz zero))) big
-clause-fin = refl
-
-clause-three : Id ℕ (on-three (at zero zero zero)) big
-clause-three = refl
-
-clause-below : Id ℕ (on-below (at-below (suc zero) (fz zero))) big
-clause-below = refl
-
+abbrev on-fin : Fin (suc (suc zero)) → ℕ
+abbrev on-refl : (x : ℕ) → Id ℕ zero x → ℕ
+abbrev on-three : AtThree (three zero zero zero) → ℕ
+abbrev on-vec : (n : ℕ) → Vec (suc n) → ℕ
+big = count (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (dbl (suc zero))))))))))))))) zero
+cases-below (at-below _ _) = refl
+cases-below : (i : AtBelow (below (suc zero) (fz zero))) → Id ℕ (on-below i) big
+cases-fin (fs _ (fs _ x)) = elim x [ ]
+cases-fin (fs _ (fz _)) = refl
+cases-fin (fz _) = refl
+cases-fin : (i : Fin (suc (suc zero))) → Id ℕ (on-fin i) big
 cases-refl : (x : ℕ) → (e : Id ℕ zero x) → Id ℕ (on-refl x e) big
 cases-refl _ refl = refl
-
-cases-fin : (i : Fin (suc (suc zero))) → Id ℕ (on-fin i) big
-cases-fin (fz _) = refl
-cases-fin (fs _ (fz _)) = refl
-cases-fin (fs _ (fs _ x)) = elim x [ ]
-
+cases-three (at _ _ _) = refl
+cases-three : (i : AtThree (three zero zero zero)) → Id ℕ (on-three i) big
 cases-vec : (n : ℕ) → (v : Vec (suc n)) → Id ℕ (on-vec n v) big
 cases-vec n (vcons _ x xs) = refl
-
-cases-three : (i : AtThree (three zero zero zero)) → Id ℕ (on-three i) big
-cases-three (at _ _ _) = refl
-
-cases-below : (i : AtBelow (below (suc zero) (fz zero))) → Id ℕ (on-below i) big
-cases-below (at-below _ _) = refl
+clause-below : Id ℕ (on-below (at-below (suc zero) (fz zero))) big
+clause-below = refl
+clause-fin : Id ℕ (on-fin (fs (suc zero) (fz zero))) big
+clause-fin = refl
+clause-refl : Id ℕ (on-refl zero refl) big
+clause-refl = refl
+clause-three : Id ℕ (on-three (at zero zero zero)) big
+clause-three = refl
+count (suc n) acc = count n (suc acc)
+count zero acc = acc
+data AtBelow : Below → Type 0 where
+data AtThree : Three → Type 0 where
+data Below : Type 0 where
+data Fin : ℕ → Type 0 where
+data Three : Type 0 where
+data Vec : ℕ → Type 0 where
+data ℕ : Type 0 where
+dbl (suc n) = suc (suc (dbl n))
+dbl zero = zero
+on-below (at-below _ _) = big
+on-fin (fs _ (fs _ x)) = elim x [ ]
+on-fin (fs _ (fz _)) = big
+on-fin (fz _) = big
+on-refl _ refl = big
+on-three (at _ _ _) = big
+on-vec n (vcons _ x xs) = big

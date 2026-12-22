@@ -1,23 +1,313 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                id: made.first.id + q,
+            e.line(each(op), sum.w, made.word(q), sum.word(q), less.of.word(q));
+            e.put(Inst::Move { dst, src });
+            id: made.first.id + q,
+            id: to.first.id + q,
+            let dst = Reg {
+            let general = in_general(e, whole);
+            let src = sum.word(q);
+            reg(spread(e, general, w))
+            };
+          Takes ρ ρ' op (first_of_ result (words_by op)) (first_of_ sum (words_by op)) part)
+        _ => WORDS,
+        Added e.old e.new []
+        BinOp::Add | BinOp::Or | BinOp::Xor => ADDED_WORDS,
+        BinOp::Mul => MULTIPLIED_WORDS,
+        build::fresh(e.out, Class::Float);
+        build::push(e.out, Inst::Move { dst, src });
+        dst,
+        dst: low,
+        dst: made.first,
+        e.line(each(op), a.of.w, made.of.word(q), a.of.word(q), upper);
+        e.line(op, at, made.of.word(q), a.of.word(q), b.word(q));
+        e.line(op, at, made.of.word(q), a.of.word(q), imm(by));
+        e.put(Inst::Move { dst, src });
+        from: w,
+        halved(e, BinOp::Add, wide)
+        if q < less.len {
+        InWords e.new (first_of_ result (words_by op))
+        InWords e.new result
+        InWords e.new result
+        InWords e.new result
+        InWords e.new result
+        InWords e.new result
+        InWords e.new result
+        InWords e.new result
+        InWords e.new result
+        less = halved(e, op, less);
+        less = halved(e, op, less);
+        let dst = Reg {
+        let dst = Reg {
+        let of = e.with(vector(VectorOp::MulAdd), a, 1).at(Width::W32);
+        let of = e.with(vector(VectorOp::SumAbs), a, 0).at(to);
+        let src = a.word(from + q);
+        let src = from.word(q);
+        let upper = a.of.word(q + made.len);
+        lhs: reg(low),
+        now = doubled(e, now);
+        op: BinOp::Mul,
+        Operand::Imm { .. } => of,
+        Operand::Reg { reg: whole } => {
+        return made;
+        return widened(e, Words { of, len }, to);
+        return Words { of, len };
+        rhs: imm(lanes::units(w)),
+        s: Size::S64,
+        src,
+        src,
+        Steady e.old e.new
+        Steady e.old e.new
+        Steady e.old e.new
+        wide
+        }
+        }
+        } else {
+        };
+        };
+        × (e.new.ok ≡ true → result.of.w ≡ to)
+        × (e.new.ok ≡ true → result.of.w ≡ to)
+        × (result.len ≡ 1)
+        × (result.len ≡ a.len / 2)
+        × (result.len ≡ a.len)
+        × (result.len ≡ a.len)
+        × (result.len ≡ a.len)
+        × (result.len ≡ len)
+        × (result.of.w ≡ a.of.w)
+        × (result.of.w ≡ a.of.w)
+        × (result.of.w ≡ to)
+        × (result.of.w ≡ twiceAs a.of.w)
+        × (result.of.w ≡ twiceAs a.of.w)
+        × (result.of.w ≡ w)
+        × (result.step ≡ 0)
+        × (result.w ≡ sum.w)
+        × (Whole (out_of e.new) → regs_of e.old ≤ result.first.id)
+        × (Whole (out_of e.new) → regs_of e.old ≤ result.first.id)
+        × Gives (out_of e.old) (out_of e.new) (λ area ρ ρ'. ρ' result.first.id ≡ unit_of w ρ of)
+        × Gives (out_of e.old) (out_of e.new) (λ area ρ ρ'. ρ' result.id ≡ splat_of w (ρ src.id))
+        × Gives (out_of e.old) (out_of e.new) (λ area ρ ρ'. ρ' result.id ≡ ρ src.id)
+        × InWords e.new result
+        × Made e.old e.new result
+        × Sound result
+        × Wrote e.old e.new (λ φ ρ ρ'.
+        × Wrote e.old e.new (λ φ ρ ρ'. Across φ ρ ρ' op at result a (first_of_ b a.len))
+        × Wrote e.old e.new (λ φ ρ ρ'. Adds e.old.turns ρ ρ' result a most)
+        × Wrote e.old e.new (λ φ ρ ρ'. Halved φ ρ ρ' op result a)
+        × Wrote e.old e.new (λ φ ρ ρ'. Kept ρ ρ' op result a)
+        × Wrote e.old e.new (λ φ ρ ρ'. Paired φ ρ ρ' result a)
+        × Wrote e.old e.new (λ φ ρ ρ'. SameSum ρ ρ' result a)
+        × Wrote e.old e.new (λ φ ρ ρ'. SameSum ρ ρ' result a)
+        × Wrote e.old e.new (λ φ ρ ρ'. Shifted φ ρ ρ' shift at result a by)
+    across(e, each(BinOp::Add), to, to, low, high.of)
+    Across, Adds, Halved, Kept, Made, Paired, SameSum, Shifted, Takes, Within as InWords,
+    Added, Held, LastWords, Ready as IsReady, Sound, Steady, Wrote, out_of, regs_of, splat_of,
+    dst
+    dst
+    e.must_fill(a.w);
+    e.must_fill(a.w);
+    e.need(!is_wider(to, a.w) || most <= word::mask(a.w));
+    e.need(a.len % 2 == 0);
+    e.need(len >= WORDS);
+    e.need(less.of.w == sum.w);
+    e.need(now.of.w == to);
+    e.put(Inst::Bin {
+    e.put(Inst::Move {
+    e.put(Inst::Move { dst, src: reg(src) });
+    e.put(Inst::Zext {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures {
+    ensures { Added e.old e.new (up_to len (move_line to from)) × (regs_of e.new ≡ regs_of e.old) }
+    ensures { LastWords e.old e.new a result }
+    ensures { result ≡ words_by op }
+    first_of as first_of_, move_line, unit_of, words_by
+    for counter in 1..len {
+    for q in 0..a.len {
+    for q in 0..a.len {
+    for q in 0..len {
+    for q in 0..len {
+    for q in 0..made.len {
+    for q in 0..WORDS {
+    if a.w == Width::W16 && is_wider(to, a.w) && most <= 0x7fff {
+    if a.w == Width::W8 && to == Width::W64 {
+    if len < WORDS {
+    if wide.len > ADDED_WORDS {
+    less
+    let dst = e.spare();
+    let dst = e.spare();
+    let first = build::fresh(e.out, Class::Float);
+    let from = len - WORDS;
+    let high = shifted(e, VectorOp::Shr, to, a, word::bits(w) as u64);
+    let len = e.words(a.w);
+    let len = e.words(a.w);
+    let len = words_by(op);
+    let low = across(e, each(BinOp::And), to, to, a, mask);
+    let low = e.spare();
+    let made = e.fresh(w, 0);
+    let made = fresh(e, a.of.w, a.len / 2);
+    let made = fresh(e, a.w, WORDS).of;
+    let made = fresh(e, at, a.len);
+    let made = fresh(e, sum.w, len).of;
+    let made = fresh(e, to, a.len);
+    let mask = e.splat(imm(word::mask(w)), to);
+    let mut less = a;
+    let mut less = part;
+    let mut now = a;
+    let of = Group { first, step: 1, w };
+    let op = vector(shift);
+    let src = match of {
+    let to = lanes::twice(w);
+    let w = a.of.w;
+    let wide = pairs(e, a);
+    made
+    made
+    made
+    made
+    made
+    made
+    match op {
+    now
+    pub len: u32,
+    pub of: Group,
+    requires { IsReady e.old }
+    requires { IsReady e.old }
+    requires { IsReady e.old }
+    requires { IsReady e.old × (1 ≤ len) × (len ≤ 1024) }
+    requires { IsReady e.old × Held e.old a }
+    requires { IsReady e.old × Held e.old a × (e.old.turns ≤ 64) }
+    requires { IsReady e.old × InWords e.old (first_of_ sum (words_by op)) × InWords e.old part }
+    requires { IsReady e.old × InWords e.old a }
+    requires { IsReady e.old × InWords e.old a }
+    requires { IsReady e.old × InWords e.old a }
+    requires { IsReady e.old × InWords e.old a × (2 ≤ a.len) }
+    requires { IsReady e.old × InWords e.old a × InWords e.old (first_of_ b a.len) }
+    requires { IsReady e.old × InWords e.old a × ¬ (a.of.w ≡ Width.W64) }
+    requires { IsReady e.old × InWords e.old a × ¬ (a.of.w ≡ Width.W64) }
+    requires { IsReady e.old × Sound to × Sound from × (len ≤ 1024) }
+    twice_of as twiceAs
+    while is_wider(to, now.of.w) {
+    while less.len > 1 {
+    while less.len > len {
+    widened(e, Words { of: a, len }, to)
+    Words { of, len }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+    });
+    });
+    });
+    };
+  from Rattle.vector.specs.Groups use
+  from Rattle.vector.specs.Lanes.Totals use
+#[derive(Clone, Copy)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Words of which only the total of the lanes counts.
-
+/// `to`.
+/// A product waits long for the one before, so it takes four such registers.
+/// A sum by `Add`, `Or` or `Xor` takes this many, the widest register.
+/// A sum takes this many words, one vector register, whatever the count of turns.
+/// Each lane of the width `at`, shifted.
+/// halved.
+/// Joins the upper half of the words to the lower.
+/// Lanes of the width `to` whose sum is that of the group's lanes, which are at most `most`.
+/// Lanes of the width `to` with the same sum.
+/// Lanes of twice the width with the same sum. Four lanes' sum fits one, so the words may be
+/// may not read.
+/// Moves the first `len` words of `from` to `to`.
+/// One word for all: the number as it is, or the register's low bits in each lane.
+/// One word with the total of all.
+/// The first `len` words of a group.
+/// The lanes added two by two, at twice the width.
+/// The last words of the group, as many as a sum takes.
+/// The operation at the width `at` on each word of `a` and that word of `b`, as lanes of the width
+/// The register in a general register: it may be of another class, which the lines of `spread`
+/// The sum's words with the part taken in.
+/// The words of a sum by the operation.
+const ADDED_WORDS: u32 = 4;
+const MULTIPLIED_WORDS: u32 = 16;
+fn across(e: &mut Emitter, op: LaneOp, at: Width, to: Width, a: Words, b: Group) -> Words
+fn doubled(e: &mut Emitter, a: Words) -> Words
+fn halved(e: &mut Emitter, op: BinOp, a: Words) -> Words
+fn in_general(e: &mut Emitter, src: Reg) -> Reg
+fn pairs(e: &mut Emitter, a: Words) -> Words
+fn spread(e: &mut Emitter, src: Reg, w: Width) -> Reg
+ghost {
+ghost {
 ghost { from Rattle.lower_build.specs.Emits use Whole };
 ghost { from Rattle.machine.types use Width };
-ghost {
-  from Rattle.vector.specs.Groups use
-    Added, Held, LastWords, Ready as IsReady, Sound, Steady, Wrote, out_of, regs_of, splat_of,
-    twice_of as twiceAs
-};
-ghost {
-  from Rattle.vector.specs.Lanes.Totals use
-    Across, Adds, Halved, Kept, Made, Paired, SameSum, Shifted, Takes, Within as InWords,
-    first_of as first_of_, move_line, unit_of, words_by
-};
 ghost { from Rattle.vector_theory.specs.Guards use Gives };
 ghost { from Rattle.vector_theory.specs.Lemmas.Across use up_to };
-
+pub const WORDS: u32 = 2;
+pub fn added(e: &mut Emitter, a: Group, most: u64, to: Width) -> Words
+pub fn assign(e: &mut Emitter, to: Group, from: Group, len: u32)
+pub fn fresh(e: &mut Emitter, w: Width, len: u32) -> Words
+pub fn last(e: &mut Emitter, a: Group) -> Group
+pub fn shifted(e: &mut Emitter, shift: VectorOp, at: Width, a: Words, by: u64) -> Words
+pub fn single(e: &mut Emitter, op: BinOp, a: Words) -> Words
+pub fn taken(e: &mut Emitter, sum: Group, op: BinOp, part: Words) -> Group
+pub fn unit(e: &mut Emitter, of: Operand, w: Width) -> Group
+pub fn widened(e: &mut Emitter, a: Words, to: Width) -> Words
+pub fn words_by(op: BinOp) -> u32
+pub struct Words {
 use crate::groups::{Emitter, Group, each, is_wider, vector};
 use ids::Class;
 use machine::{Size, Width};
@@ -25,328 +315,38 @@ use mid::{BinOp, Inst, LaneOp, Operand, Reg, VectorOp};
 use mid_func::operand::{imm, reg};
 use mid_func::{build, lanes};
 use support::word;
-
-/// A sum takes this many words, one vector register, whatever the count of turns.
-pub const WORDS: u32 = 2;
-
-/// A sum by `Add`, `Or` or `Xor` takes this many, the widest register.
-const ADDED_WORDS: u32 = 4;
-
-/// A product waits long for the one before, so it takes four such registers.
-const MULTIPLIED_WORDS: u32 = 16;
-
-/// The words of a sum by the operation.
-pub fn words_by(op: BinOp) -> u32
-    ensures { result ≡ words_by op }
 {
-    match op {
-        BinOp::Add | BinOp::Or | BinOp::Xor => ADDED_WORDS,
-        BinOp::Mul => MULTIPLIED_WORDS,
-        _ => WORDS,
-    }
-}
-
-/// The first `len` words of a group.
-#[derive(Clone, Copy)]
-pub struct Words {
-    pub of: Group,
-    pub len: u32,
-}
-
-pub fn fresh(e: &mut Emitter, w: Width, len: u32) -> Words
-    requires { IsReady e.old × (1 ≤ len) × (len ≤ 1024) }
-    ensures {
-        Added e.old e.new []
-        × InWords e.new result
-        × (result.of.w ≡ w)
-        × (result.len ≡ len)
-        × Made e.old e.new result
-    }
 {
-    let first = build::fresh(e.out, Class::Float);
-    for counter in 1..len {
-        build::fresh(e.out, Class::Float);
-    }
-    let of = Group { first, step: 1, w };
-    Words { of, len }
-}
-
-/// Joins the upper half of the words to the lower.
-fn halved(e: &mut Emitter, op: BinOp, a: Words) -> Words
-    requires { IsReady e.old × InWords e.old a × (2 ≤ a.len) }
-    ensures {
-        InWords e.new result
-        × (result.of.w ≡ a.of.w)
-        × (result.len ≡ a.len / 2)
-        × Wrote e.old e.new (λ φ ρ ρ'. Halved φ ρ ρ' op result a)
-    }
 {
-    let made = fresh(e, a.of.w, a.len / 2);
-    e.need(a.len % 2 == 0);
-    for q in 0..made.len {
-        let upper = a.of.word(q + made.len);
-        e.line(each(op), a.of.w, made.of.word(q), a.of.word(q), upper);
-    }
-    made
-}
-
-/// One word with the total of all.
-pub fn single(e: &mut Emitter, op: BinOp, a: Words) -> Words
-    requires { IsReady e.old × InWords e.old a }
-    ensures {
-        InWords e.new result
-        × (result.of.w ≡ a.of.w)
-        × (result.len ≡ 1)
-        × Wrote e.old e.new (λ φ ρ ρ'. Kept ρ ρ' op result a)
-    }
 {
-    let mut less = a;
-    while less.len > 1 {
-        less = halved(e, op, less);
-    }
-    less
-}
-
-/// The operation at the width `at` on each word of `a` and that word of `b`, as lanes of the width
-/// `to`.
-fn across(e: &mut Emitter, op: LaneOp, at: Width, to: Width, a: Words, b: Group) -> Words
-    requires { IsReady e.old × InWords e.old a × InWords e.old (first_of_ b a.len) }
-    ensures {
-        InWords e.new result
-        × (result.of.w ≡ to)
-        × (result.len ≡ a.len)
-        × Wrote e.old e.new (λ φ ρ ρ'. Across φ ρ ρ' op at result a (first_of_ b a.len))
-    }
 {
-    let made = fresh(e, to, a.len);
-    for q in 0..a.len {
-        e.line(op, at, made.of.word(q), a.of.word(q), b.word(q));
-    }
-    made
-}
-
-/// Each lane of the width `at`, shifted.
-pub fn shifted(e: &mut Emitter, shift: VectorOp, at: Width, a: Words, by: u64) -> Words
-    requires { IsReady e.old × InWords e.old a }
-    ensures {
-        InWords e.new result
-        × (result.len ≡ a.len)
-        × Wrote e.old e.new (λ φ ρ ρ'. Shifted φ ρ ρ' shift at result a by)
-    }
 {
-    let made = fresh(e, at, a.len);
-    let op = vector(shift);
-    for q in 0..a.len {
-        e.line(op, at, made.of.word(q), a.of.word(q), imm(by));
-    }
-    made
-}
-
-/// The lanes added two by two, at twice the width.
-fn pairs(e: &mut Emitter, a: Words) -> Words
-    requires { IsReady e.old × InWords e.old a × ¬ (a.of.w ≡ Width.W64) }
-    ensures {
-        InWords e.new result
-        × (result.of.w ≡ twiceAs a.of.w)
-        × (result.len ≡ a.len)
-        × Wrote e.old e.new (λ φ ρ ρ'. Paired φ ρ ρ' result a)
-    }
 {
-    let w = a.of.w;
-    let to = lanes::twice(w);
-    let mask = e.splat(imm(word::mask(w)), to);
-    let low = across(e, each(BinOp::And), to, to, a, mask);
-    let high = shifted(e, VectorOp::Shr, to, a, word::bits(w) as u64);
-    across(e, each(BinOp::Add), to, to, low, high.of)
-}
-
-/// Lanes of twice the width with the same sum. Four lanes' sum fits one, so the words may be
-/// halved.
-fn doubled(e: &mut Emitter, a: Words) -> Words
-    requires { IsReady e.old × InWords e.old a × ¬ (a.of.w ≡ Width.W64) }
-    ensures {
-        InWords e.new result
-        × (result.of.w ≡ twiceAs a.of.w)
-        × Wrote e.old e.new (λ φ ρ ρ'. SameSum ρ ρ' result a)
-    }
 {
-    let wide = pairs(e, a);
-    if wide.len > ADDED_WORDS {
-        halved(e, BinOp::Add, wide)
-    } else {
-        wide
-    }
-}
-
-/// Lanes of the width `to` with the same sum.
-pub fn widened(e: &mut Emitter, a: Words, to: Width) -> Words
-    requires { IsReady e.old × InWords e.old a }
-    ensures {
-        InWords e.new result
-        × (e.new.ok ≡ true → result.of.w ≡ to)
-        × Wrote e.old e.new (λ φ ρ ρ'. SameSum ρ ρ' result a)
-    }
 {
-    let mut now = a;
-    while is_wider(to, now.of.w) {
-        now = doubled(e, now);
-    }
-    e.need(now.of.w == to);
-    now
-}
-
-/// Lanes of the width `to` whose sum is that of the group's lanes, which are at most `most`.
-pub fn added(e: &mut Emitter, a: Group, most: u64, to: Width) -> Words
-    requires { IsReady e.old × Held e.old a × (e.old.turns ≤ 64) }
-    ensures {
-        InWords e.new result
-        × (e.new.ok ≡ true → result.of.w ≡ to)
-        × Wrote e.old e.new (λ φ ρ ρ'. Adds e.old.turns ρ ρ' result a most)
-    }
 {
-    let len = e.words(a.w);
-    e.must_fill(a.w);
-    e.need(!is_wider(to, a.w) || most <= word::mask(a.w));
-    if a.w == Width::W8 && to == Width::W64 {
-        let of = e.with(vector(VectorOp::SumAbs), a, 0).at(to);
-        return Words { of, len };
-    }
-    if a.w == Width::W16 && is_wider(to, a.w) && most <= 0x7fff {
-        let of = e.with(vector(VectorOp::MulAdd), a, 1).at(Width::W32);
-        return widened(e, Words { of, len }, to);
-    }
-    widened(e, Words { of: a, len }, to)
-}
-
-/// The sum's words with the part taken in.
-pub fn taken(e: &mut Emitter, sum: Group, op: BinOp, part: Words) -> Group
-    requires { IsReady e.old × InWords e.old (first_of_ sum (words_by op)) × InWords e.old part }
-    ensures {
-        InWords e.new (first_of_ result (words_by op))
-        × (result.w ≡ sum.w)
-        × Wrote e.old e.new (λ φ ρ ρ'.
-          Takes ρ ρ' op (first_of_ result (words_by op)) (first_of_ sum (words_by op)) part)
-        × (Whole (out_of e.new) → regs_of e.old ≤ result.first.id)
-    }
 {
-    let len = words_by(op);
-    let mut less = part;
-    while less.len > len {
-        less = halved(e, op, less);
-    }
-    e.need(less.of.w == sum.w);
-    let made = fresh(e, sum.w, len).of;
-    for q in 0..len {
-        if q < less.len {
-            e.line(each(op), sum.w, made.word(q), sum.word(q), less.of.word(q));
-        } else {
-            let dst = Reg {
-                id: made.first.id + q,
-            };
-            let src = sum.word(q);
-            e.put(Inst::Move { dst, src });
-        }
-    }
-    made
-}
-
-/// One word for all: the number as it is, or the register's low bits in each lane.
-pub fn unit(e: &mut Emitter, of: Operand, w: Width) -> Group
-    requires { IsReady e.old }
-    ensures {
-        Steady e.old e.new
-        × Sound result
-        × (result.step ≡ 0)
-        × (Whole (out_of e.new) → regs_of e.old ≤ result.first.id)
-        × Gives (out_of e.old) (out_of e.new) (λ area ρ ρ'. ρ' result.first.id ≡ unit_of w ρ of)
-    }
 {
-    let src = match of {
-        Operand::Imm { .. } => of,
-        Operand::Reg { reg: whole } => {
-            let general = in_general(e, whole);
-            reg(spread(e, general, w))
-        }
-    };
-    let made = e.fresh(w, 0);
-    e.put(Inst::Move {
-        dst: made.first,
-        src,
-    });
-    made
-}
-
-fn spread(e: &mut Emitter, src: Reg, w: Width) -> Reg
-    requires { IsReady e.old }
-    ensures {
-        Steady e.old e.new
-        × Gives (out_of e.old) (out_of e.new) (λ area ρ ρ'. ρ' result.id ≡ splat_of w (ρ src.id))
-    }
 {
-    let low = e.spare();
-    e.put(Inst::Zext {
-        from: w,
-        dst: low,
-        src,
-    });
-    let dst = e.spare();
-    e.put(Inst::Bin {
-        op: BinOp::Mul,
-        s: Size::S64,
-        dst,
-        lhs: reg(low),
-        rhs: imm(lanes::units(w)),
-    });
-    dst
-}
-
-/// The register in a general register: it may be of another class, which the lines of `spread`
-/// may not read.
-fn in_general(e: &mut Emitter, src: Reg) -> Reg
-    requires { IsReady e.old }
-    ensures {
-        Steady e.old e.new
-        × Gives (out_of e.old) (out_of e.new) (λ area ρ ρ'. ρ' result.id ≡ ρ src.id)
-    }
 {
-    let dst = e.spare();
-    e.put(Inst::Move { dst, src: reg(src) });
-    dst
-}
-
-/// The last words of the group, as many as a sum takes.
-pub fn last(e: &mut Emitter, a: Group) -> Group
-    requires { IsReady e.old × Held e.old a }
-    ensures { LastWords e.old e.new a result }
 {
-    let len = e.words(a.w);
-    e.must_fill(a.w);
-    e.need(len >= WORDS);
-    let made = fresh(e, a.w, WORDS).of;
-    if len < WORDS {
-        return made;
-    }
-    let from = len - WORDS;
-    for q in 0..WORDS {
-        let dst = Reg {
-            id: made.first.id + q,
-        };
-        let src = a.word(from + q);
-        e.put(Inst::Move { dst, src });
-    }
-    made
-}
-
-/// Moves the first `len` words of `from` to `to`.
-pub fn assign(e: &mut Emitter, to: Group, from: Group, len: u32)
-    requires { IsReady e.old × Sound to × Sound from × (len ≤ 1024) }
-    ensures { Added e.old e.new (up_to len (move_line to from)) × (regs_of e.new ≡ regs_of e.old) }
 {
-    for q in 0..len {
-        let dst = Reg {
-            id: to.first.id + q,
-        };
-        let src = from.word(q);
-        build::push(e.out, Inst::Move { dst, src });
-    }
 }
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+};
+};

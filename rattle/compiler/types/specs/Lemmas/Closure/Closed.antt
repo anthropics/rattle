@@ -1,15 +1,153 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            there.2)
+          (All-found (λ it. All P (arc_value {X = Library} it).items) _ number there.0 shared
+          (map arc_value (get_elem? items.libraries number))
+          (rw there.2 at found)
+          (subst (λ it. item_at items it ≡ Some item) (sym (has_its_id items id item found)) found),
+          (λ (it : Library). get_elem? it.items index)
+        (closed, closed.0 id item found, rw (same, found), rw (same, found), rw (same, found)))
+        (with_id-found id (and_then (at_position items) (position_of items id)) item found).0
+        All-found P _ (position - length items.shared) item added (grind_qf only (found, past.1))
+        All-found P _ index item
+        each_item items (KnowsIfCurrent items) shared added id item found
+        head))
+        known))
+        | None ↦ λ found. absurd cc
+        | Some position ↦ at_any position item
+        ≡ Some item
+      (All-from_zip P R xs rest zip.1 means (All-tail IsTrue first rest all))
+      (each k (omega (length-map table.entries (node_of table.children table.lifetimes))))
+      (elim (position_of items id) as (λ it. and_then (at_position items) it ≡ Some item → P item) [
+      (subst (λ it. item_at items it ≡ Some item) (sym (has_its_id items id item found)) found)
+      ])
+      All-push (λ (it : Node). KnowsNode items it.head (length it.children)) (nodes old) node known
+      All-take (λ (it : Node). KnowsNode items it.head (length it.children)) count (nodes old)
+      AreBelow-from_all limit rest (All-tail IsBelow first rest all))
+      langs)
+      λ closed.
+      → and_then
+      → P item
+    (added : All P items.added) where
+    (items : Items) (id : ℕ) (item : Header) → item_at items id ≡ Some item → item.path.id ≡ id
+    (items : Items) (table : Table) (ty : Ty) → Knows items table → KnowsEntry items table ty
+    (limit : ℕ) (types : List Ty) → All (λ (ty : Ty). ty.index < limit) types → AreBelow limit types
+    (limit : ℕ) (types : List Ty) → AreBelow limit types → All (λ (ty : Ty). ty.index < limit) types
+    (same,
+    (shared : All (λ it. All P (arc_value {X = Library} it).items) items.libraries)
+    (with_id-found id (and_then (at_position items) (position_of items id)) item found).1
+    (λ id item found.
+    All-cons (λ (ty : Ty). ty.index < limit) first rest grind (All-from_below limit rest grind_qf)
+    All-cons P x xs (means x first zip.0 (All-head IsTrue first rest all))
+    each_item items (HasTraitsIfCurrent items) shared added id item found
+    grind (All-head IsBelow first rest all,
+    HasTraits, IsClosed, Knows, KnowsEntry, KnowsHead, KnowsIfCurrent, KnowsLang, KnowsLangs,
+    if eqb (the_tag first) (the_tag lang) then 0 else place_of lang rest + 1
+    KnowsNode, parameters_at, sort_at
+    let IsBelow = λ (ty : Ty). ty.index < limit in
+    let same = has_its_id items id item found in
+    NoneLacksChildren, least_made, parameters_below, parameters_in, parameters_needed
+    rw (get_elem?-eq-get_or (nodes table) default {n = k} within) at
+    rw cut (
+    rw empty (All-nil λ (it : Node). KnowsNode items it.head (length it.children))
+    subst P (or_is xs k x {a = x} found) (all k x (is_below xs k {a = x} found))
+    {X : Type 0} (P : X → Type 0) (R : X → Bool → Type 0) (xs : List X) (outcomes : List Bool)
+    | inl there ↦
+    | inl there ↦ in_library there.0.0 there.0.1 item (grind_qf only (found, there.2))
+    | inr past ↦
+    | inr past ↦ absurd (grind_qf only (found, past.1))
+    λ head. rw pushed (
+    → ((k : ℕ) → k < length table.entries → KnowsEntry items table (record { index = k }))
+    → ((lang : LangItem) → KnowsLang items lang)
+    → ((x : X) (outcome : Bool) → R x outcome → IsTrue outcome → P x)
+    → (item.path.id ≡ id) × (IsClosed items → IsIn items item)
+    → (lang : LangItem) → get_elem? all (place_of lang all) ≡ Some lang
+    → (listed ≡ Some item) × (item.path.id ≡ id)
+    → All (HasTraitsIfCurrent items) items.added
+    → All (KnowsIfCurrent items) items.added
+    → All (λ it. All (HasTraitsIfCurrent items) (arc_value {X = Library} it).items) items.libraries
+    → All (λ it. All (KnowsIfCurrent items) (arc_value {X = Library} it).items) items.libraries
+    → All IsTrue outcomes
+    → All P xs
+    → All P xs
+    → AllZip R xs outcomes
+    → and_then (with_id id) listed ≡ Some item
+    → get_elem? xs k ≡ Some x
+    → HasTraits items
+    → IsClosed items
+    → item_at items id ≡ Some item
+    → k < entries
+    → Knows items table
+    → Knows items table
+    → KnowsHead items (node_at table ty).head
+    → KnowsLang items lang
+    → KnowsLangs items all
+    → least_made (node_at table ty).head ≤ length (node_at table ty).children
+    → nodes new ≡ nodes old ++ [ node ]
+    → nodes new ≡ take count (nodes old)
+    → NoneLacksChildren table
+    → P x
+    → parameters_needed (node_at table (record { index = k })).head ≤ parameters_below table entries
+    → parameters_needed (node_at table ty).head ≤ parameters_in table
+    → ty.index < length table.entries
+    → WhereKnown old λ items. Knows items new
+    → WhereKnown old λ items. KnowsNode items node.head (length node.children) → Knows items new
+  ]
+  ]
+  at_any : (position : ℕ) (item : Header) → at_position items position ≡ Some item → P item
+  at_any position item found = elim (get_elem?_cases items.shared position).1 [
+  each_item id item found =
+  in_library : (number index : ℕ) (item : Header)
+  in_library number index item found = elim (get_elem?_cases items.libraries number).1 [
+  pub each_item : (id : ℕ) (item : Header) → item_at items id ≡ Some item → P item
+  unfolding item_at
+  | inl same ↦ rw same omega
+  | inr other ↦ omega (needed_below table last k omega)
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- Lemmas for checking that items are closed, and for following what they mention.
-
+-- SPDX-License-Identifier: Apache-2.0
+]
+abbrev pub place_of : LangItem → List LangItem → ℕ
+AddsHead-push old new node pushed items known = (known,
+AddsNothing-take old new count cut items known = (known,
+All-found P xs k x all found =
+All-from_below limit (first ∷ rest) below =
+All-from_below limit [] _ = All-nil λ (ty : Ty). ty.index < limit
+All-from_zip P R (_ ∷ _) [] zip _ _ = absurd zip
+All-from_zip P R (x ∷ xs) (first ∷ rest) zip means all =
+All-from_zip P R [] _ _ _ _ = All-nil P
+AreBelow-from_all limit (first ∷ rest) all =
+AreBelow-from_all limit [] _ = refl
+each_lang items all known lang = All-found (KnowsLang items) all (place_of lang all) lang known.each
+from native.Bool use eqb
+from native.List use get_elem?, get_elem?-eq-get_or, length, length-map, take
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
 from Rattle.std_lemmas.specs.Owners use arc_value
 from Rattle.types.specs.Arity use
-    NoneLacksChildren, least_made, parameters_below, parameters_in, parameters_needed
 from Rattle.types.specs.Closure.Closed use
-    HasTraits, IsClosed, Knows, KnowsEntry, KnowsHead, KnowsIfCurrent, KnowsLang, KnowsLangs,
-    KnowsNode, parameters_at, sort_at
 from Rattle.types.specs.Internal.Needs use HasTraitsIfCurrent
 from Rattle.types.specs.Known use IsIn, WhereKnown, table_at
 from Rattle.types.specs.Layout.Lookup use Items, at_position, item_at, position_of, with_id
@@ -26,193 +164,55 @@ from RattleLemmas.Proofs.Quantifiers use All-cons, All-head, All-nil, All-push, 
 from RattleLemmas.Quantifiers use All, AllZip
 from RattleLemmas.Tests use IsTrue, if◌then◌else◌
 from RattleLists.Elements use is_below, or_is
-from native.Bool use eqb
-from native.List use get_elem?, get_elem?-eq-get_or, length, length-map, take
 from std.Bool use Bool
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Option use Option, map, none as None, some as Some
 from std.Path use refl, subst, sym, ◌≡◌
-
-pub knows_entry :
-    (items : Items) (table : Table) (ty : Ty) → Knows items table → KnowsEntry items table ty
-unfolding Knows node_at
-knows_entry items table ty known = grind (get_elem?_cases (nodes table) ty.index)
-
-pub KnowsHead-node_at : (items : Items) (table : Table) (ty : Ty)
-    → Knows items table
-    → KnowsHead items (node_at table ty).head
-KnowsHead-node_at items table ty known = (knows_entry items table ty known).0
-
-pub least_made-node_at : (table : Table) (ty : Ty)
-    → NoneLacksChildren table
-    → least_made (node_at table ty).head ≤ length (node_at table ty).children
-unfolding node_at
-least_made-node_at table ty each = grind (get_elem?_cases (nodes table) ty.index)
-
-pub All-from_below :
-    (limit : ℕ) (types : List Ty) → AreBelow limit types → All (λ (ty : Ty). ty.index < limit) types
-All-from_below limit [] _ = All-nil λ (ty : Ty). ty.index < limit
-All-from_below limit (first ∷ rest) below =
-    All-cons (λ (ty : Ty). ty.index < limit) first rest grind (All-from_below limit rest grind_qf)
-
-pub Knows-from_each : (items : Items) (table : Table)
-    → ((k : ℕ) → k < length table.entries → KnowsEntry items table (record { index = k }))
-    → Knows items table
-unfolding Knows node_at
-Knows-from_each items table each k default within =
-    rw (get_elem?-eq-get_or (nodes table) default {n = k} within) at
-      (each k (omega (length-map table.entries (node_of table.children table.lifetimes))))
-
-pub All-found : {X : Type 0} (P : X → Type 0) (xs : List X) (k : ℕ) (x : X)
-    → All P xs
-    → get_elem? xs k ≡ Some x
-    → P x
-All-found P xs k x all found =
-    subst P (or_is xs k x {a = x} found) (all k x (is_below xs k {a = x} found))
-
-pub with_id-found : (id : ℕ) (listed : Option Header) (item : Header)
-    → and_then (with_id id) listed ≡ Some item
-    → (listed ≡ Some item) × (item.path.id ≡ id)
-with_id-found id None item found = absurd cc
-with_id-found id (Some it) item found = grind
-
-pub has_its_id :
-    (items : Items) (id : ℕ) (item : Header) → item_at items id ≡ Some item → item.path.id ≡ id
-unfolding item_at
 has_its_id items id item found =
-    (with_id-found id (and_then (at_position items) (position_of items id)) item found).1
-
-mod _ (items : Items) (P : Header → Type 0)
-    (shared : All (λ it. All P (arc_value {X = Library} it).items) items.libraries)
-    (added : All P items.added) where
-  in_library : (number index : ℕ) (item : Header)
-      → and_then
-          (λ (it : Library). get_elem? it.items index)
-          (map arc_value (get_elem? items.libraries number))
-        ≡ Some item
-      → P item
-  in_library number index item found = elim (get_elem?_cases items.libraries number).1 [
-    | inl there ↦
-        All-found P _ index item
-          (All-found (λ it. All P (arc_value {X = Library} it).items) _ number there.0 shared
-            there.2)
-          (rw there.2 at found)
-    | inr past ↦ absurd (grind_qf only (found, past.1))
-  ]
-
-  at_any : (position : ℕ) (item : Header) → at_position items position ≡ Some item → P item
-  at_any position item found = elim (get_elem?_cases items.shared position).1 [
-    | inl there ↦ in_library there.0.0 there.0.1 item (grind_qf only (found, there.2))
-    | inr past ↦
-        All-found P _ (position - length items.shared) item added (grind_qf only (found, past.1))
-  ]
-
-  pub each_item : (id : ℕ) (item : Header) → item_at items id ≡ Some item → P item
-  unfolding item_at
-  each_item id item found =
-      (elim (position_of items id) as (λ it. and_then (at_position items) it ≡ Some item → P item) [
-        | Some position ↦ at_any position item
-        | None ↦ λ found. absurd cc
-      ])
-        (with_id-found id (and_then (at_position items) (position_of items id)) item found).0
-
-pub HasTraits-from_lists : (items : Items)
-    → All (λ it. All (HasTraitsIfCurrent items) (arc_value {X = Library} it).items) items.libraries
-    → All (HasTraitsIfCurrent items) items.added
-    → HasTraits items
-unfolding HasTraits HasTraitsIfCurrent
 HasTraits-from_lists items shared added id item found =
-    each_item items (HasTraitsIfCurrent items) shared added id item found
-      (subst (λ it. item_at items it ≡ Some item) (sym (has_its_id items id item found)) found)
-
-pub IsClosed-from_lists : (items : Items)
-    → All (λ it. All (KnowsIfCurrent items) (arc_value {X = Library} it).items) items.libraries
-    → All (KnowsIfCurrent items) items.added
-    → ((lang : LangItem) → KnowsLang items lang)
-    → IsClosed items
-unfolding IsClosed KnowsIfCurrent
-IsClosed-from_lists items shared added langs =
-    (λ id item found.
-        each_item items (KnowsIfCurrent items) shared added id item found
-          (subst (λ it. item_at items it ≡ Some item) (sym (has_its_id items id item found)) found),
-      langs)
-
-abbrev pub place_of : LangItem → List LangItem → ℕ
-place_of lang [] = 0
-place_of lang (first ∷ rest) =
-    if eqb (the_tag first) (the_tag lang) then 0 else place_of lang rest + 1
-
-pub each_lang : (items : Items) (all : List LangItem)
-    → KnowsLangs items all
-    → (lang : LangItem) → get_elem? all (place_of lang all) ≡ Some lang
-    → KnowsLang items lang
-each_lang items all known lang = All-found (KnowsLang items) all (place_of lang all) lang known.each
-
-pub AreBelow-from_all :
-    (limit : ℕ) (types : List Ty) → All (λ (ty : Ty). ty.index < limit) types → AreBelow limit types
-AreBelow-from_all limit [] _ = refl
-AreBelow-from_all limit (first ∷ rest) all =
-    let IsBelow = λ (ty : Ty). ty.index < limit in
-    grind (All-head IsBelow first rest all,
-      AreBelow-from_all limit rest (All-tail IsBelow first rest all))
-
-pub Knows-empty : (table : Table) → nodes table ≡ [] → (items : Items) → Knows items table
-unfolding Knows
-Knows-empty table empty items =
-    rw empty (All-nil λ (it : Node). KnowsNode items it.head (length it.children))
-
-pub AddsHead-push : (old new : Table) (node : Node)
-    → nodes new ≡ nodes old ++ [ node ]
-    → WhereKnown old λ items. KnowsNode items node.head (length node.children) → Knows items new
-unfolding Knows
-AddsHead-push old new node pushed items known = (known,
-    λ head. rw pushed (
-      All-push (λ (it : Node). KnowsNode items it.head (length it.children)) (nodes old) node known
-        head))
-
-pub AddsNothing-take : (old new : Table) (count : ℕ)
-    → nodes new ≡ take count (nodes old)
-    → WhereKnown old λ items. Knows items new
-unfolding Knows
-AddsNothing-take old new count cut items known = (known,
-    rw cut (
-      All-take (λ (it : Node). KnowsNode items it.head (length it.children)) count (nodes old)
-        known))
-
-pub IsIn-found : (items : Items) (id : ℕ) (item : Header)
-    → item_at items id ≡ Some item
-    → (item.path.id ≡ id) × (IsClosed items → IsIn items item)
-unfolding IsClosed parameters_at sort_at table_at
-IsIn-found items id item found =
-    let same = has_its_id items id item found in
-    (same,
-      λ closed.
-        (closed, closed.0 id item found, rw (same, found), rw (same, found), rw (same, found)))
-
-pub All-from_zip :
-    {X : Type 0} (P : X → Type 0) (R : X → Bool → Type 0) (xs : List X) (outcomes : List Bool)
-    → AllZip R xs outcomes
-    → ((x : X) (outcome : Bool) → R x outcome → IsTrue outcome → P x)
-    → All IsTrue outcomes
-    → All P xs
-All-from_zip P R [] _ _ _ _ = All-nil P
-All-from_zip P R (_ ∷ _) [] zip _ _ = absurd zip
-All-from_zip P R (x ∷ xs) (first ∷ rest) zip means all =
-    All-cons P x xs (means x first zip.0 (All-head IsTrue first rest all))
-      (All-from_zip P R xs rest zip.1 means (All-tail IsTrue first rest all))
-
-needed_below : (table : Table) (entries k : ℕ)
-    → k < entries
-    → parameters_needed (node_at table (record { index = k })).head ≤ parameters_below table entries
-needed_below table zero k below = absurd omega
-needed_below table (suc last) k below = elim (same_or_not k last) [
-  | inl same ↦ rw same omega
-  | inr other ↦ omega (needed_below table last k omega)
-]
-
-pub is_among_parameters : (table : Table) (ty : Ty)
-    → ty.index < length table.entries
-    → parameters_needed (node_at table ty).head ≤ parameters_in table
-unfolding parameters_in
 is_among_parameters table ty = needed_below table _ ty.index
+IsClosed-from_lists items shared added langs =
+IsIn-found items id item found =
+Knows-empty table empty items =
+Knows-from_each items table each k default within =
+knows_entry items table ty known = grind (get_elem?_cases (nodes table) ty.index)
+KnowsHead-node_at items table ty known = (knows_entry items table ty known).0
+least_made-node_at table ty each = grind (get_elem?_cases (nodes table) ty.index)
+mod _ (items : Items) (P : Header → Type 0)
+needed_below : (table : Table) (entries k : ℕ)
+needed_below table (suc last) k below = elim (same_or_not k last) [
+needed_below table zero k below = absurd omega
+place_of lang (first ∷ rest) =
+place_of lang [] = 0
+pub AddsHead-push : (old new : Table) (node : Node)
+pub AddsNothing-take : (old new : Table) (count : ℕ)
+pub All-found : {X : Type 0} (P : X → Type 0) (xs : List X) (k : ℕ) (x : X)
+pub All-from_below :
+pub All-from_zip :
+pub AreBelow-from_all :
+pub each_lang : (items : Items) (all : List LangItem)
+pub has_its_id :
+pub HasTraits-from_lists : (items : Items)
+pub is_among_parameters : (table : Table) (ty : Ty)
+pub IsClosed-from_lists : (items : Items)
+pub IsIn-found : (items : Items) (id : ℕ) (item : Header)
+pub Knows-empty : (table : Table) → nodes table ≡ [] → (items : Items) → Knows items table
+pub Knows-from_each : (items : Items) (table : Table)
+pub knows_entry :
+pub KnowsHead-node_at : (items : Items) (table : Table) (ty : Ty)
+pub least_made-node_at : (table : Table) (ty : Ty)
+pub with_id-found : (id : ℕ) (listed : Option Header) (item : Header)
+unfolding HasTraits HasTraitsIfCurrent
+unfolding IsClosed KnowsIfCurrent
+unfolding IsClosed parameters_at sort_at table_at
+unfolding item_at
+unfolding Knows
+unfolding Knows
+unfolding Knows
+unfolding Knows node_at
+unfolding Knows node_at
+unfolding node_at
+unfolding parameters_in
+with_id-found id (Some it) item found = grind
+with_id-found id None item found = absurd cc

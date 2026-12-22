@@ -1,184 +1,184 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                capacity: 0,
+                len: 0,
+                mask,
+                memory: Headed::none(),
+            (block : _) → result ≡ Ok block
+            .1
+            .copy_from_slice(self.memory.bytes(size));
+            .parts_mut(size)
+            bytes = memory.bytes;
+            capacity = cond (eqb (length memory.bytes) 0) 0 memory.header.capacity;
+            capacity: 0,
+            Counts {
+            free(mem::replace(&mut self.memory, Headed::none()), self.mask);
+            len = cond (eqb (length memory.bytes) 0) 0 memory.header.len;
+            len: 0,
+            mask = mask;
+            mask: 0,
+            memory: Headed::none(),
+            out_of_memory();
+            return Block {
+            return Err(AllocError);
+            return Err(AllocError);
+            self.new ≡ record self.old { len = result.0.new.len; capacity = result.0.new.capacity; bytes = result.1.new }
+            size_for(mask),
+            },
+            };
+            → block ≡ record { mask = mask; len = 0; capacity = 0; bytes = specs.vec.replicate (specs.window.size_for mask) 0 }
+        );
+        *counts = Counts {
+        Block {
+        Block { memory, mask }
+        ensures bytes { result.1.old ≡ self.old.bytes }
+        ensures counts { (result.0.old.len ≡ self.old.len) × (result.0.old.capacity ≡ self.old.capacity) }
+        ensures fits { 4 * result < 2 ^ usize_bits }
+        ensures writes_back {
+        ensures {
+        ensures { (result.now.len ≡ self.now.len) × (result.now.capacity ≡ self.now.capacity) }
+        ensures { result ≡ eqb (length self.now.bytes) 0 }
+        ensures { result ≡ self.now.mask }
+        ensures { result ≡ specs.table.no_table }
+        ensures { result.now ≡ self.now.bytes }
+        ensures { self.new ≡ record self.old { len = 0; capacity = 0; bytes = specs.vec.replicate (length self.old.bytes) 0 } }
+        fill_bytes(bytes, 0);
+        if !self.memory.is_none() {
+        if mask > !0 >> 2 {
+        if memory.is_none() {
+        if memory.is_none() {
+        if self.memory.is_none() {
+        let (counts, bytes) = self.parts_mut();
+        let (mask, size) = (self.mask, size_for(self.mask));
+        let memory = Headed::zeroed(
+        let mut memory = Headed::zeroed(*self.memory.header(), size);
+        memory
+        Ok(Block { memory, mask })
+        requires { specs.table.HasBlock self.now }
+        requires { specs.table.HasBlock self.old }
+        requires { specs.table.HasBlock self.old }
+        requires { specs.window.IsMask mask }
+        self.mask
+        self.memory.bytes(size_for(self.mask))
+        self.memory.header()
+        self.memory.is_none()
+        self.memory.parts_mut(size_for(self.mask))
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        };
+        λ memory mask. record {
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(always)]
+    #[inline(never)]
+    #[inline]
+    // ---- For a block that isn't none
+    // A small table has no count. With a longer formula, a dev build wouldn't inline `bytes` into a search.
+    /// It is none if the table has no slots.
+    /// The last home, which is one less than a power of two. It gives the memory's size.
+    ensures { result ≡ specs.window.size_for mask }
+    fn clone(&self) -> Block {
+    fn drop(&mut self) {
+    ghost Block = {
+    ghost exact = { specs.clone.always };
+    ghost fits: { 4 * mask < 2 ^ usize_bits × specs.window.IsMask mask },
+    ghost is_clone = { specs.clone.Equal };
+    ghost is_sized: { (memory.bytes ≡ []) ⊎ (length memory.bytes ≡ specs.window.size_for mask) },
+    ghost Value = { specs.table.Table };
+    mask + WINDOW + (mask & 8) + (mask + 1 >> 3)
+    mask: usize,
+    memory.free(size_for(mask));
+    memory: Headed<Counts>,
+    pub(super) capacity: usize,
+    pub(super) const fn none() -> Block
+    pub(super) fn bytes(&self) -> &[u8]
+    pub(super) fn counts(&self) -> &Counts
+    pub(super) fn is_none(&self) -> bool
+    pub(super) fn mask(&self) -> usize
+    pub(super) fn parts_mut(&mut self) -> (&mut Counts, &mut [u8])
+    pub(super) fn try_zeroed(mask: usize) -> Result<Block, AllocError>
+    pub(super) fn zero(&mut self)
+    pub(super) len: usize,
+    requires is_sized { length memory.bytes ≡ specs.window.size_for mask }
+    requires { 4 * mask < 2 ^ usize_bits × specs.window.IsMask mask }
+    requires { 4 * mask < 2 ^ usize_bits × specs.window.IsMask mask }
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    };
+#[derive(Clone, Copy)]
+#[inline(always)]
+#[inline(never)]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! A table's memory: two counts, and then its bytes.
-
-use super::WINDOW;
-use super::headed::Headed;
-use crate::alloc::{AllocError, out_of_memory};
+/// How many bytes the windows, the count of marks and the marks take.
+fn free(memory: Headed<Counts>, mask: usize)
+fn size_for(mask: usize) -> usize
+impl Block {
+impl Clone for Block {
+impl Drop for Block {
+impl Model for Block {
+pub(super) struct Block {
+pub(super) struct Counts {
 use core::marker::Model;
 use core::mem;
 use core::slice::fill_bytes;
-
-#[derive(Clone, Copy)]
-pub(super) struct Counts {
-    pub(super) len: usize,
-    pub(super) capacity: usize,
-}
-
-pub(super) struct Block {
-    /// It is none if the table has no slots.
-    memory: Headed<Counts>,
-    /// The last home, which is one less than a power of two. It gives the memory's size.
-    mask: usize,
-
-    ghost is_sized: { (memory.bytes ≡ []) ⊎ (length memory.bytes ≡ specs.window.size_for mask) },
-    ghost fits: { 4 * mask < 2 ^ usize_bits × specs.window.IsMask mask },
-}
-
-impl Model for Block {
-    ghost Value = { specs.table.Table };
-    ghost Block = {
-        λ memory mask. record {
-            mask = mask;
-            len = cond (eqb (length memory.bytes) 0) 0 memory.header.len;
-            capacity = cond (eqb (length memory.bytes) 0) 0 memory.header.capacity;
-            bytes = memory.bytes;
-        }
-    };
-}
-
-/// How many bytes the windows, the count of marks and the marks take.
-#[inline(always)]
-fn size_for(mask: usize) -> usize
-    requires { 4 * mask < 2 ^ usize_bits × specs.window.IsMask mask }
-    ensures { result ≡ specs.window.size_for mask }
+use crate::alloc::{AllocError, out_of_memory};
+use super::headed::Headed;
+use super::WINDOW;
 {
-    // A small table has no count. With a longer formula, a dev build wouldn't inline `bytes` into a search.
-    mask + WINDOW + (mask & 8) + (mask + 1 >> 3)
-}
-
-impl Drop for Block {
-    #[inline]
-    fn drop(&mut self) {
-        if !self.memory.is_none() {
-            free(mem::replace(&mut self.memory, Headed::none()), self.mask);
-        }
-    }
-}
-
-#[inline(never)]
-fn free(memory: Headed<Counts>, mask: usize)
-    requires { 4 * mask < 2 ^ usize_bits × specs.window.IsMask mask }
-    requires is_sized { length memory.bytes ≡ specs.window.size_for mask }
 {
-    memory.free(size_for(mask));
 }
-
-impl Clone for Block {
-    ghost is_clone = { specs.clone.Equal };
-    ghost exact = { specs.clone.always };
-
-    #[inline(never)]
-    fn clone(&self) -> Block {
-        let (mask, size) = (self.mask, size_for(self.mask));
-        if self.memory.is_none() {
-            return Block {
-                memory: Headed::none(),
-                mask,
-            };
-        }
-        let mut memory = Headed::zeroed(*self.memory.header(), size);
-        if memory.is_none() {
-            out_of_memory();
-        }
-        memory
-            .parts_mut(size)
-            .1
-            .copy_from_slice(self.memory.bytes(size));
-        Block { memory, mask }
-    }
 }
-
-impl Block {
-    #[inline(always)]
-    pub(super) const fn none() -> Block
-        ensures { result ≡ specs.table.no_table }
-    {
-        Block {
-            memory: Headed::none(),
-            mask: 0,
-        }
-    }
-
-    #[inline(always)]
-    pub(super) fn try_zeroed(mask: usize) -> Result<Block, AllocError>
-        requires { specs.window.IsMask mask }
-        ensures {
-            (block : _) → result ≡ Ok block
-            → block ≡ record { mask = mask; len = 0; capacity = 0; bytes = specs.vec.replicate (specs.window.size_for mask) 0 }
-        }
-    {
-        if mask > !0 >> 2 {
-            return Err(AllocError);
-        }
-        let memory = Headed::zeroed(
-            Counts {
-                len: 0,
-                capacity: 0,
-            },
-            size_for(mask),
-        );
-        if memory.is_none() {
-            return Err(AllocError);
-        }
-        Ok(Block { memory, mask })
-    }
-
-    #[inline(always)]
-    pub(super) fn is_none(&self) -> bool
-        ensures { result ≡ eqb (length self.now.bytes) 0 }
-    {
-        self.memory.is_none()
-    }
-
-    #[inline(always)]
-    pub(super) fn bytes(&self) -> &[u8]
-        ensures { result.now ≡ self.now.bytes }
-    {
-        self.memory.bytes(size_for(self.mask))
-    }
-
-    #[inline(always)]
-    pub(super) fn mask(&self) -> usize
-        ensures { result ≡ self.now.mask }
-        ensures fits { 4 * result < 2 ^ usize_bits }
-    {
-        self.mask
-    }
-
-    // ---- For a block that isn't none
-
-    #[inline(always)]
-    pub(super) fn zero(&mut self)
-        requires { specs.table.HasBlock self.old }
-        ensures { self.new ≡ record self.old { len = 0; capacity = 0; bytes = specs.vec.replicate (length self.old.bytes) 0 } }
-    {
-        let (counts, bytes) = self.parts_mut();
-        *counts = Counts {
-            len: 0,
-            capacity: 0,
-        };
-        fill_bytes(bytes, 0);
-    }
-
-    #[inline(always)]
-    pub(super) fn counts(&self) -> &Counts
-        requires { specs.table.HasBlock self.now }
-        ensures { (result.now.len ≡ self.now.len) × (result.now.capacity ≡ self.now.capacity) }
-    {
-        self.memory.header()
-    }
-
-    #[inline(always)]
-    pub(super) fn parts_mut(&mut self) -> (&mut Counts, &mut [u8])
-        requires { specs.table.HasBlock self.old }
-        ensures counts { (result.0.old.len ≡ self.old.len) × (result.0.old.capacity ≡ self.old.capacity) }
-        ensures bytes { result.1.old ≡ self.old.bytes }
-        ensures writes_back {
-            self.new ≡ record self.old { len = result.0.new.len; capacity = result.0.new.capacity; bytes = result.1.new }
-        }
-    {
-        self.memory.parts_mut(size_for(self.mask))
-    }
+}
+}
+}
+}
+}
 }

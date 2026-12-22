@@ -1,67 +1,67 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The bottom crate. `best` calls back into crates that don't exist yet.
 
-use core::marker::Model;
 
-pub trait Score {
-    ghost value: { Self → ℕ };
 
-    fn score(&self) -> u8
+
+
+
+
+
+
+
+
+        ensures { result ≡ count }
+        ensures { result ≡ self.now }
         ensures { result ≡ value self.now };
-}
-
-pub fn best<T: Score>(x: &T, y: &T) -> u8
+        self.count
+        Tally { count }
+    #[total]
+    #[total]
+    count: u8,
     ensures { result ≡ specs.larger (T-Score.value x.now) (T-Score.value y.now) }
-    total_if { T-Score.score-total_if this-call x × T-Score.score-total_if this-call y }
-    panics_only_if { T-Score.score-allows this-call x panic ⊎ T-Score.score-allows this-call y panic }
-{
+    ensures { result ≡ specs.larger x y }
+    ensures { result ≡ x }
+    fn score(&self) -> u8
+    ghost Tally = { λ count. count };
+    ghost Value = { ℕ };
+    ghost value: { Self → ℕ };
+    if x < y { y } else { x }
     max(x.score(), y.score())
-}
-
+    panics_only_if { T-Score.score-allows this-call x panic ⊎ T-Score.score-allows this-call y panic }
+    pause().await;
+    pub fn count(&self) -> u8
+    pub fn new(count: u8) -> Tally
+    total_if { T-Score.score-total_if this-call x × T-Score.score-total_if this-call y }
+    x
+    {
+    {
+    }
+    }
+#[derive(Drop)]
 #[inline]
 #[total]
-pub fn max(x: u8, y: u8) -> u8
-    ensures { result ≡ specs.larger x y }
-{
-    if x < y { y } else { x }
-}
-
-#[derive(Drop)]
 #[total]
-pub struct Tally {
-    count: u8,
-}
-
-impl Model for Tally {
-    ghost Value = { ℕ };
-    ghost Tally = { λ count. count };
-}
-
-impl Tally {
-    #[total]
-    pub fn new(count: u8) -> Tally
-        ensures { result ≡ count }
-    {
-        Tally { count }
-    }
-
-    #[total]
-    pub fn count(&self) -> u8
-        ensures { result ≡ self.now }
-    {
-        self.count
-    }
-}
-
 #[total]
-pub async fn ready(x: u8) -> u8
-    ensures { result ≡ x }
-{
-    pause().await;
-    x
-}
-
 #[total]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The bottom crate. `best` calls back into crates that don't exist yet.
 async fn pause() {}
+impl Model for Tally {
+impl Tally {
+pub async fn ready(x: u8) -> u8
+pub fn best<T: Score>(x: &T, y: &T) -> u8
+pub fn max(x: u8, y: u8) -> u8
+pub struct Tally {
+pub trait Score {
+use core::marker::Model;
+{
+{
+{
+}
+}
+}
+}
+}
+}
+}

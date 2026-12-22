@@ -1,44 +1,44 @@
--- expect: accept
--- nf: three
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
--- `?g ≡ idfun ?g` met at a Π type in Rigid mode (as constructor arguments under a neutral
--- family), ?g fixed afterward by `h`: unfolded, the right-hand side is `λ a. ?g … a` — an
--- η-instance of ?g, for conversion's η and then congruence to decide — which the occurs check,
--- reading it off the FOLDED `idfun`, called ?g occurring in its own solution ("TypeMismatch:
--- expected type `Q (wrap (idfun … (?0 …)))`, but this has type `Q (wrap (?0 …))`"). Guards
--- against that refusal (unify.rs flex_rigid); `control` is the same
--- program with the function given.
-data ℕ : Type 0 where
-  zero : ℕ
-  suc : ℕ → ℕ
 
-infix 4 ◌≡◌
 
-abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
-Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
 
-abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
-◌≡◌ {A = A} a b = Path A a b
 
-abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
-refl {a = a} = λ _. a
 
-abbrev three : ℕ
-three = suc (suc (suc zero))
 
-data Wrap {ℓ} (T : Type ℓ) : Type ℓ where
-  wrap : T → Wrap T
 
-abbrev idfun {ℓ} : {A B : Type ℓ} → (A → B) → (A → B)
-idfun f = λ a. f a
 
-abbrev K {ℓ} : {A B : Type ℓ} (Q : Wrap (A → B) → Type ℓ) {f : A → B}
+
+
     → Q (wrap f) → Q (wrap (idfun f)) → (g : A → B) → g ≡ f → ℕ
-K Q x y g r = zero
-
+  suc : ℕ → ℕ
+  wrap : T → Wrap T
+  zero : ℕ
+-- `?g ≡ idfun ?g` met at a Π type in Rigid mode (as constructor arguments under a neutral
+-- against that refusal (unify.rs flex_rigid); `control` is the same
+-- Copyright 2026 Anthropic PBC
+-- expect: accept
+-- expected type `Q (wrap (idfun … (?0 …)))`, but this has type `Q (wrap (?0 …))`"). Guards
+-- family), ?g fixed afterward by `h`: unfolded, the right-hand side is `λ a. ?g … a` — an
+-- nf: three
+-- program with the function given.
+-- reading it off the FOLDED `idfun`, called ?g occurring in its own solution ("TypeMismatch:
+-- SPDX-License-Identifier: Apache-2.0
+-- η-instance of ?g, for conversion's η and then congruence to decide — which the occurs check,
 abbrev control {ℓ} : {A B : Type ℓ} (Q : Wrap (A → B) → Type ℓ) (h : A → B) (mk : (f : A → B) → Q (wrap f)) → ℕ
-control Q h mk = let x = mk h in K Q x x h refl
-
+abbrev idfun {ℓ} : {A B : Type ℓ} → (A → B) → (A → B)
+abbrev K {ℓ} : {A B : Type ℓ} (Q : Wrap (A → B) → Type ℓ) {f : A → B}
+abbrev Path {ℓ} : (A : Type ℓ) → A → A → Type ℓ
+abbrev refl {ℓ} : {A : Type ℓ} {a : A} → a ≡ a
+abbrev three : ℕ
 abbrev «use» {ℓ} : {A B : Type ℓ} (Q : Wrap (A → B) → Type ℓ) (h : A → B) (mk : (f : A → B) → Q (wrap f)) → ℕ
+abbrev ◌≡◌ {ℓ} : {A : Type ℓ} → A → A → Type ℓ
+control Q h mk = let x = mk h in K Q x x h refl
+data Wrap {ℓ} (T : Type ℓ) : Type ℓ where
+data ℕ : Type 0 where
+idfun f = λ a. f a
+infix 4 ◌≡◌
+K Q x y g r = zero
+Path A a b = (i : 𝕀) → A [ i = 0 ↦ a | i = 1 ↦ b ]
+refl {a = a} = λ _. a
+three = suc (suc (suc zero))
 «use» Q h mk = let x = mk _ in K Q x x h refl
+◌≡◌ {A = A} a b = Path A a b

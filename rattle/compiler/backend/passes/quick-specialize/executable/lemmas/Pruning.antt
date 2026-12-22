@@ -1,8 +1,34 @@
+
+
+
+
+          is_tame = is_tame;
+          keeps = λ id is_reached. is_same_if_kept source new keeps id (reached id is_reached);
+        (declaring (running config (with_functions source (only_kept keeps new)) main) declared)
+        (declaring (running config (with_functions source new) main) declared)
+        (items_of (with_functions source (only_kept keeps new)))
+        (items_of (with_functions source (only_kept keeps new)))
+        (items_of (with_functions source new))
+        (record {
+        id
+        }) in
+      declared_scene (with_functions source new) declared main
+    (config : RuntimeConfig) (source : Program) (new : Functions) (declared : Instances) (main : ℕ)
+    (keeps : ℕ → Bool)
+    let scene =
+    pruning_stands_in scene (scalar (Ty.int u8)) config
+    → IsSameAt
+    → IsTame source.foreign
+    → keeps id ≡ true
+    → KeepsDeclared source new declared main keeps
+    → MayStandIn
+  function = rw is_kept;
+  impl = refl;
+  thread_local = refl;
+  type = refl;
 -- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
-
 -- Only what `main`, the statics and the declared copies reach has to be compiled.
-
+-- SPDX-License-Identifier: Apache-2.0
 from Prim.Native.Nat use ℕ
 from Rattle.specialized.specs.Specializes use KeepsDeclared, only_kept, running
 from RattleBehavior.Budget use RuntimeConfig
@@ -19,34 +45,8 @@ from RattlePruning.Proofs.Theorem use pruning_stands_in
 from RattlePruning.Pruned use IsSameAt, items_of
 from std.Bool use Bool, true
 from std.Path use refl, ◌≡◌
-
 is_same_if_kept : (source : Program) (new : Functions) (keeps : ℕ → Bool) (id : ℕ)
-    → keeps id ≡ true
-    → IsSameAt
-        (items_of (with_functions source (only_kept keeps new)))
-        (items_of (with_functions source new))
-        id
 is_same_if_kept _ _ _ _ is_kept = record {
-  function = rw is_kept;
-  type = refl;
-  impl = refl;
-  thread_local = refl;
-}
-
-pub kept_stands_in :
-    (config : RuntimeConfig) (source : Program) (new : Functions) (declared : Instances) (main : ℕ)
-    (keeps : ℕ → Bool)
-    → IsTame source.foreign
-    → KeepsDeclared source new declared main keeps
-    → MayStandIn
-        (declaring (running config (with_functions source (only_kept keeps new)) main) declared)
-        (declaring (running config (with_functions source new) main) declared)
 kept_stands_in config source new declared main keeps is_tame reached =
-    let scene =
-      declared_scene (with_functions source new) declared main
-        (items_of (with_functions source (only_kept keeps new)))
-        (record {
-          is_tame = is_tame;
-          keeps = λ id is_reached. is_same_if_kept source new keeps id (reached id is_reached);
-        }) in
-    pruning_stands_in scene (scalar (Ty.int u8)) config
+pub kept_stands_in :
+}

@@ -1,84 +1,84 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use ThisTarget
-mod ImplLowererRoomIn {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
-from Prim.Native.Nat use ◌-◌
-use Rattle.flat.crate.needs {𝓁} as goal
-from Rattle.flat.specs.Lemmas.Readers.Lowering.Rooms use adds_room
-use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
-from std.List use [], ◌∷◌
-from std.Logic use inl, inr
-from std.Path use refl, ◌≡◌
 
-pub data-impl-Lowerer-room_in-object-start-requires :
-    goal.data-impl-Lowerer-room_in-object-start-requires-goal
-data-impl-Lowerer-room_in-object-start-requires known = grind_qf
 
-pub data-impl-Lowerer-room_in-returns-clause-makes :
-    goal.data-impl-Lowerer-room_in-returns-clause-makes-goal
-data-impl-Lowerer-room_in-returns-clause-makes known = elim known.if-outer-ne4294967294.branch [
-  | inl way ↦
-      let (held, place, _) = known.requires in
-      let differs = way.if-outer-ne4294967294.is in
-      let same : known.args.outer ≡ known.args.self.old.inner = elim place [
+
+                              known.replace-scope.ensures.unnamed-2)).0)
+                            (bridge.beside known.args.self.new
+                            known.object-start.ensures.meaning)).0))
+                            known.object-start.ensures.meaning.is_small)).0,
+                            known.replace-scope.ensures.unnamed-2)).0)
+                          (bridge.beside known.args.self.new
+                          (bridge.beside known.args.self.new
+                          (bridge.beside known.args.self.new
+                          (simp (known.end-self, way.self-inner-is) at
+                          known.object-start.ensures.meaning.is_small)).0,
+                        ((simp (known.end-self, way.self-inner-is) at
+                        (bridge.beside known.args.self.new
+                        (bridge.beside known.args.self.new known.object-start.ensures.meaning)).0))
+                        (simp (known.end-self, way.self-inner-is) at
+                        at
+                        few)
+                      ((simp (known.end-self, way.self-inner-is) at
+                      ((simp (known.end-self, way.self-inner-is) at
+                      (inr (differs, same, known.replace-made.ensures.value, rw same exists))
+                      (rw (known.padded.ensures.value,
+                      at
+                      few)
+                      fit.1;
+                      known.args.size known.object-start.result
+                    ((simp (known.end-self, way.self-inner-is) at
+                    (inl (way.if-outer-ne4294967294.is, refl))
+                    (rw (known.padded.ensures.value,
+                    adds_room known.args.self.old known.borrow-object.new known.args.outer _
+                    fit.1;
+                    known.args.size known.object-start.result
+                  (bridge.beside known.args.self.new known.replace-scope.ensures.value)).0)
+                  adds_room known.args.self.old known.borrow-object.new known.args.outer _
+                (bridge.beside known.args.self.new known.replace-scope.ensures.value)).0)
+                (simp (known.end-self, way.self-inner-is) at
+                claim = λ _ fit few.
+                was_supported = λ is_so. is_so;
+              (record {
+              (simp (known.end-self, way.self-inner-is) at
+              claim = λ _ fit few.
+              was_supported = λ is_so. is_so;
+              }),
+            (record {
+            refl))
+            }),
+          (rw (known.replace-made.ensures.unnamed-2,
+          refl))
+        (rw (known.replace-made.ensures.unnamed-2,
+        simp (known.end-self, way.self-inner-is)
         | inl lasts ↦ absurd (differs lasts)
         | inr is ↦ is
       ] in
-      let (_, _, _, _, _, exists) = held.1 in
       bridge.but known.args.self.new (
-        simp (known.end-self, way.self-inner-is)
-          (rw (known.replace-made.ensures.unnamed-2,
-                (simp (known.end-self, way.self-inner-is) at
-                  (bridge.beside known.args.self.new known.replace-scope.ensures.value)).0)
-              (record {
-                was_supported = λ is_so. is_so;
-                claim = λ _ fit few.
-                    adds_room known.args.self.old known.borrow-object.new known.args.outer _
-                      known.args.size known.object-start.result
-                      (rw (known.padded.ensures.value,
-                          (simp (known.end-self, way.self-inner-is) at
-                            (bridge.beside known.args.self.new
-                              known.replace-scope.ensures.unnamed-2)).0)
-                        at
-                        ((simp (known.end-self, way.self-inner-is) at
-                          (bridge.beside known.args.self.new
-                            known.object-start.ensures.meaning)).0))
-                      (inr (differs, same, known.replace-made.ensures.value, rw same exists))
-                      ((simp (known.end-self, way.self-inner-is) at
-                          (bridge.beside known.args.self.new
-                            known.object-start.ensures.meaning.is_small)).0,
-                        few)
-                      fit.1;
-              }),
-            refl))
-  | inr way ↦ bridge.but known.args.self.new (
+      let (_, _, _, _, _, exists) = held.1 in
+      let (held, place, _) = known.requires in
+      let differs = way.if-outer-ne4294967294.is in
+      let same : known.args.outer ≡ known.args.self.old.inner = elim place [
       simp (known.end-self, way.self-inner-is)
-        (rw (known.replace-made.ensures.unnamed-2,
-              (simp (known.end-self, way.self-inner-is) at
-                (bridge.beside known.args.self.new known.replace-scope.ensures.value)).0)
-            (record {
-              was_supported = λ is_so. is_so;
-              claim = λ _ fit few.
-                  adds_room known.args.self.old known.borrow-object.new known.args.outer _
-                    known.args.size known.object-start.result
-                    (rw (known.padded.ensures.value,
-                        (simp (known.end-self, way.self-inner-is) at
-                          (bridge.beside known.args.self.new
-                            known.replace-scope.ensures.unnamed-2)).0)
-                      at
-                      ((simp (known.end-self, way.self-inner-is) at
-                        (bridge.beside known.args.self.new known.object-start.ensures.meaning)).0))
-                    (inl (way.if-outer-ne4294967294.is, refl))
-                    ((simp (known.end-self, way.self-inner-is) at
-                        (bridge.beside known.args.self.new
-                          known.object-start.ensures.meaning.is_small)).0,
-                      few)
-                    fit.1;
-            }),
-          refl))
-]
-
-pub data-impl-Lowerer-room_in-returns-clause-exists :
+    goal.data-impl-Lowerer-room_in-object-start-requires-goal
     goal.data-impl-Lowerer-room_in-returns-clause-exists-goal
+    goal.data-impl-Lowerer-room_in-returns-clause-makes-goal
+  | inl way ↦
+  | inr way ↦ bridge.but known.args.self.new (
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+]
+data-impl-Lowerer-room_in-object-start-requires known = grind_qf
 data-impl-Lowerer-room_in-returns-clause-exists known = grind_qf
+data-impl-Lowerer-room_in-returns-clause-makes known = elim known.if-outer-ne4294967294.branch [
+from Prim.Native.Nat use ◌-◌
+from Rattle.flat.specs.Lemmas.Readers.Lowering.Rooms use adds_room
+from RattleGenerated.Prelude use ThisTarget
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, ◌≡◌
+mod ImplLowererRoomIn {𝓁 ≥ 1} ⦃this_target : ThisTarget⦄ where
+pub data-impl-Lowerer-room_in-object-start-requires :
+pub data-impl-Lowerer-room_in-returns-clause-exists :
+pub data-impl-Lowerer-room_in-returns-clause-makes :
+use Rattle.flat.crate.needs {𝓁} as goal
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge

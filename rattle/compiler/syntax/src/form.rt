@@ -1,242 +1,242 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! The forms of a tree's nodes.
 
-/// A variant's comment lists its children in source order. A child marked `?` may be `Absent`, and
-/// one in the plural is a `List`, or `Absent` if it is left out.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Form {
-    /// One token, or antt text or a body with its braces.
-    Token,
-    /// A part that the text leaves out.
-    Absent,
-    /// Any number of children.
-    List,
 
-    /// `Qualifier`?, segments... A path that is one plain name is just its token.
-    Path,
-    /// type, trait?
-    Qualifier,
-    /// name, arguments
-    Segment,
-    /// name, types, result?
-    FnSegment,
-    /// name, levels, inputs, output?
-    LevelFnSegment,
-    /// name, type
-    AssociatedType,
-    /// type, type
-    GenericAssociatedType,
-    /// type, bounds
-    AssociatedBound,
-    /// expression
-    ConstArgument,
 
-    /// lifetime?, `pin`?, `mut`?, type
-    ReferenceType,
-    /// `mut`?, type
-    PointerType,
-    /// type
-    SliceType,
-    /// type, length
-    ArrayType,
-    /// types...
-    TupleType,
-    /// lifetimes, `unsafe`?, ABI?, levels, types, result?
-    FnType,
-    /// bounds
-    DynType,
-    /// bounds
-    ImplType,
-    /// `?`?, lifetimes, path
-    TraitBound,
-    /// any number of lifetimes and names
-    UseBound,
 
-    /// `ref`?, `pin`?, `mut`?, name
-    Binding,
-    /// binding, pattern
-    AtPattern,
+
+
+
+
+    /// `!`?, name, value?, arguments
     /// `-`?, literal
-    LiteralPattern,
-    /// pattern?, operator, pattern?
-    RangePattern,
-    /// `mut`?, pattern
-    ReferencePattern,
-    /// patterns...
-    TuplePattern,
-    /// patterns...
-    SlicePattern,
-    /// patterns...
-    OrPattern,
-    /// path, patterns
-    VariantPattern,
-    /// path, fields, `..`?
-    StructPattern,
-    /// name, pattern
-    FieldPattern,
-
-    /// operator, operand
-    Unary,
-    /// `pin`?, `mut`?, operand
-    Borrow,
-    /// `mut`?, operand
-    RawBorrow,
-    /// left, operator, right
-    Binary,
-    /// start?, operator, end?
-    Range,
-    /// operand, type
-    Cast,
-    /// callee, arguments
-    Call,
-    /// receiver, segment, arguments
-    MethodCall,
-    /// operand, name
-    FieldAccess,
-    /// operand, index
-    Index,
-    /// operand
-    Try,
-    /// operand
-    Await,
-    /// path, fields, base?
-    StructLiteral,
-    /// name, value
-    FieldValue,
-    /// expressions...
-    Tuple,
-    /// expressions...
-    Array,
-    /// value, count
-    Repeat,
+    /// `?`?, lifetimes, path
+    /// `move`?, clauses, block
     /// `move`?, parameters, result?, clauses, body
-    Closure,
+    /// `mut`?, name, type, value?
+    /// `mut`?, operand
+    /// `mut`?, pattern
+    /// `mut`?, type
+    /// `pin`?, `mut`?, operand
+    /// `pub`, path
+    /// `Qualifier`?, segments... A path that is one plain name is just its token.
+    /// `ref`?, `pin`?, `mut`?, name
+    /// A part that the text leaves out.
+    /// ABI, items
+    /// ABI?, name, generics, parameters, result?, predicates, clauses, body?
+    /// An expression that ends in `;`.
+    /// An item with a syntax error.
+    /// Any number of children.
+    /// any number of lifetimes and names
+    /// attributes, name
+    /// attributes, name, bounds
+    /// attributes, name, bounds, default?
+    /// attributes, name, fields?, discriminant?
+    /// attributes, name, type, default?
+    /// attributes, visibility?, `final`?, `const`?, `async`?, `unsafe`?, (`safe` or `asm`)?, and a form below
+    /// attributes, visibility?, `pin`?, name?, type
+    /// attributes, visibility?, name, antt text
+    /// binding, pattern
+    /// block
+    /// block
+    /// block, block
+    /// bounds
+    /// bounds
+    /// callee, arguments
+    /// closure
+    /// condition, block, otherwise?
+    /// expression
+    /// expressions...
+    /// expressions...
+    /// fields...
+    /// fields...
+    /// generics, `!` or `?`?, type, type?, name?, predicates, items
+    /// import
+    /// imports...
+    /// keyword, `*`?, name?, antt text
+    /// label?
+    /// label?, block
+    /// label?, block
+    /// label?, condition, block
+    /// label?, pattern, iterator, block
+    /// label?, value?
+    /// left, operator, right
+    /// lifetime?, `pin`?, `mut`?, `self`
+    /// lifetime?, `pin`?, `mut`?, type
+    /// lifetimes, `unsafe`?, ABI?, levels, types, result?
+    /// lifetimes, subject, bounds
+    /// module's names, items?, alias?
+    /// name
+    /// name, alias
+    /// name, alias?
+    /// name, and the rules as one token
+    /// name, arguments
+    /// name, generics, bounds, predicates, items
+    /// name, generics, bounds, predicates, type?, predicates
+    /// name, generics, fields, predicates
+    /// name, generics, predicates, fields?
+    /// name, generics, predicates, variants
+    /// name, import
+    /// name, items?
+    /// name, levels, inputs, output?
+    /// name, number
+    /// name, pattern
+    /// name, type
+    /// name, type, value?
+    /// name, type?, value?
+    /// name, types, result?
+    /// name, value
+    /// One token, or antt text or a body with its braces.
+    /// operand
+    /// operand
+    /// operand, index
+    /// operand, name
+    /// operand, type
+    /// operator, operand
     /// path, and the arguments as one token
+    /// path, antt text
+    /// path, fields, `..`?
+    /// path, fields, base?
+    /// path, patterns
+    /// pattern, guard?, body
+    /// pattern, type?
+    /// pattern, type?, value?, block?
+    /// pattern, value
+    /// pattern?, operator, pattern?
+    /// patterns...
+    /// patterns...
+    /// patterns...
+    /// receiver, segment, arguments
+    /// scrutinee, arms
+    /// start?, operator, end?
+    /// statements...
+    /// text
+    /// type
+    /// type, bounds
+    /// type, length
+    /// type, trait?
+    /// type, type
+    /// types...
+    /// value, count
+    /// value?
+    Absent,
+    Arm,
+    Array,
+    ArrayType,
+    AssociatedBound,
+    AssociatedType,
+    Async,
+    AsyncClosure,
+    AtPattern,
+    Attribute,
+    Await,
+    Binary,
+    Binding,
+    Block,
+    Borrow,
+    Break,
+    Broken,
+    Call,
+    Cast,
+    Clause,
+    Closure,
+    Const,
+    ConstArgument,
+    ConstBlock,
+    ConstParameter,
+    Continue,
+    DoFinally,
+    DynType,
+    Enum,
+    Extern,
+    ExternCrate,
+    Field,
+    FieldAccess,
+    FieldPattern,
+    FieldValue,
+    FnSegment,
+    FnType,
+    For,
+    Function,
+    GenericAssociatedType,
+    Ghost,
+    GhostField,
+    GhostMacro,
+    GhostUse,
+    If,
+    Impl,
+    ImplType,
+    ImportAs,
+    ImportGroup,
+    ImportPath,
+    Index,
+    Item,
+    ItemStatement,
+    Labeled,
+    Let,
+    LetStatement,
+    LevelBound,
+    LevelFnSegment,
+    LevelParameter,
+    LifetimeParameter,
+    List,
+    LiteralPattern,
+    Logic,
+    Loop,
     Macro,
     MacroItem,
     MacroPattern,
-    MacroType,
-    /// path, antt text
-    GhostMacro,
-    /// pattern, value
-    Let,
-    /// value?
-    Return,
-    /// label?, value?
-    Break,
-    /// label?
-    Continue,
-
-    /// statements...
-    Block,
-    /// label?, block
-    Labeled,
-    /// block
-    Unsafe,
-    /// block
-    ConstBlock,
-    /// `move`?, clauses, block
-    Async,
-    /// closure
-    AsyncClosure,
-    /// block, block
-    DoFinally,
-    /// condition, block, otherwise?
-    If,
-    /// scrutinee, arms
-    Match,
-    /// pattern, guard?, body
-    Arm,
-    /// label?, block
-    Loop,
-    /// label?, condition, block
-    While,
-    /// label?, pattern, iterator, block
-    For,
-    /// pattern, type?, value?, block?
-    LetStatement,
-    /// text
-    ItemStatement,
-    /// An expression that ends in `;`.
-    Statement,
-
-    /// attributes, name, bounds
-    LifetimeParameter,
-    /// attributes, name, bounds, default?
-    TypeParameter,
-    /// attributes, name, type, default?
-    ConstParameter,
-    /// attributes, name
-    LevelParameter,
-    /// lifetimes, subject, bounds
-    Predicate,
-    /// name, number
-    LevelBound,
-    /// name
-    Logic,
-    /// pattern, type?
-    Parameter,
-    /// lifetime?, `pin`?, `mut`?, `self`
-    Receiver,
-    /// keyword, `*`?, name?, antt text
-    Clause,
-
-    /// attributes, visibility?, `final`?, `const`?, `async`?, `unsafe`?, (`safe` or `asm`)?, and a form below
-    Item,
-    /// An item with a syntax error.
-    Broken,
-    /// `!`?, name, value?, arguments
-    Attribute,
-    /// `pub`, path
-    Restricted,
-    /// ABI?, name, generics, parameters, result?, predicates, clauses, body?
-    Function,
-    /// name, generics, predicates, fields?
-    Struct,
-    /// name, generics, fields, predicates
-    TupleStruct,
-    /// fields...
-    TupleFields,
-    /// fields...
-    NamedFields,
-    /// attributes, visibility?, `pin`?, name?, type
-    Field,
-    /// attributes, visibility?, name, antt text
-    GhostField,
-    /// name, generics, predicates, variants
-    Enum,
-    /// attributes, name, fields?, discriminant?
-    Variant,
-    /// name, generics, bounds, predicates, items
-    Trait,
-    /// generics, `!` or `?`?, type, type?, name?, predicates, items
-    Impl,
-    /// name, generics, bounds, predicates, type?, predicates
-    TypeAlias,
-    /// name, type, value?
-    Const,
-    /// `mut`?, name, type, value?
-    Static,
-    /// name, items?
-    Module,
-    /// ABI, items
-    Extern,
-    /// name, alias?
-    ExternCrate,
-    /// name, type?, value?
-    Ghost,
-    /// module's names, items?, alias?
-    GhostUse,
-    /// name, and the rules as one token
     MacroRules,
-    /// import
+    MacroType,
+    Match,
+    MethodCall,
+    Module,
+    NamedFields,
+    OrPattern,
+    Parameter,
+    Path,
+    PointerType,
+    Predicate,
+    Qualifier,
+    Range,
+    RangePattern,
+    RawBorrow,
+    Receiver,
+    ReferencePattern,
+    ReferenceType,
+    Repeat,
+    Restricted,
+    Return,
+    Segment,
+    SlicePattern,
+    SliceType,
+    Statement,
+    Static,
+    Struct,
+    StructLiteral,
+    StructPattern,
+    Token,
+    Trait,
+    TraitBound,
+    Try,
+    Tuple,
+    TupleFields,
+    TuplePattern,
+    TupleStruct,
+    TupleType,
+    TypeAlias,
+    TypeParameter,
+    Unary,
+    Unsafe,
     Use,
-    /// name, import
-    ImportPath,
-    /// name, alias
-    ImportAs,
-    /// imports...
-    ImportGroup,
+    UseBound,
+    Variant,
+    VariantPattern,
+    While,
+#[derive(Clone, Copy, PartialEq, Eq)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! The forms of a tree's nodes.
+/// A variant's comment lists its children in source order. A child marked `?` may be `Absent`, and
+/// one in the plural is a `List`, or `Absent` if it is left out.
+pub enum Form {
 }

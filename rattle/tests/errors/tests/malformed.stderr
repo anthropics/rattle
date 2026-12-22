@@ -1,25 +1,25 @@
-error: this condition is malformed
- --> malformed.rs:4:1
-  |
-4 | #[cfg(unix, windows)]
-  | ^^^^^^^^^^^^^^^^^^^^^
 
-error: this condition is malformed
- --> malformed.rs:7:1
-  |
-7 | #[cfg(not())]
-  | ^^^^^^^^^^^^^
 
-error: this condition is malformed
-  --> malformed.rs:10:1
+
+
    |
-10 | #[cfg(some(unix))]
+   |
    | ^^^^^^^^^^^^^^^^^^
-
-error: this condition is malformed
-  --> malformed.rs:13:1
-   |
-13 | #[cfg(target_pointer_width = 64)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
+  --> malformed.rs:10:1
+  --> malformed.rs:13:1
+  |
+  |
+  | ^^^^^^^^^^^^^
+  | ^^^^^^^^^^^^^^^^^^^^^
+ --> malformed.rs:4:1
+ --> malformed.rs:7:1
+10 | #[cfg(some(unix))]
+13 | #[cfg(target_pointer_width = 64)]
+4 | #[cfg(unix, windows)]
+7 | #[cfg(not())]
+error: this condition is malformed
+error: this condition is malformed
+error: this condition is malformed
+error: this condition is malformed
 found 4 errors

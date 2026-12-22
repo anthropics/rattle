@@ -1,6 +1,31 @@
+
+
+    const_types = const_types;
+    defaults = defaults;
+    imported = imported;
+    inherited = inherited;
+    levels = levels;
+    lifetimes = lifetimes;
+    maybe_sized = maybe_sized;
+    outlives = outlives;
+    parameters = parameters;
+    unwritten = unwritten;
+  const_types ← format_of_IdVec {K = Unit {0}} (format_of_Pair format_of_u32 format_of_Scalar)
+  defaults ← format_of_IdVec {K = Unit {0}} (format_of_Pair format_of_u32 format_of_Ty)
+  imported ← format_of_IdVec {K = Unit {0}} format_of_ItemId
+  inherited ← compact w32
+  levels ← format_of_LevelParameters
+  lifetimes ← format_of_IdVec {K = Unit {0}} format_of_Name
+  maybe_sized ← format_of_IdVec {K = Unit {0}} format_of_u32
+  outlives ← format_of_IdVec {K = Unit {0}} format_of_Outlives
+  parameters ← format_of_IdVec {K = Unit {0}} format_of_Parameter
+  return (record {
+  unwritten ← format_of_IdVec {K = Unit {0}} format_of_u32
+  })
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
-
+abbrev pub format : Format Of-Generics
+format = do
 from Rattle.encoding.specs.Format use Format, return, ◌>>=◌
 from Rattle.encoding.specs.Formats.IdIdVec use format as format_of_IdVec
 from Rattle.encoding.specs.Formats.ItemItemId use format as format_of_ItemId
@@ -16,28 +41,3 @@ from Rattle.types.specs.Formats.TableTy use format as format_of_Ty
 from Rattle.types.types use item-Generics as Of-Generics
 from RattleLemmas.Widths use w32
 from std.List use [], ◌∷◌
-
-abbrev pub format : Format Of-Generics
-format = do
-  lifetimes ← format_of_IdVec {K = Unit {0}} format_of_Name
-  parameters ← format_of_IdVec {K = Unit {0}} format_of_Parameter
-  outlives ← format_of_IdVec {K = Unit {0}} format_of_Outlives
-  defaults ← format_of_IdVec {K = Unit {0}} (format_of_Pair format_of_u32 format_of_Ty)
-  inherited ← compact w32
-  imported ← format_of_IdVec {K = Unit {0}} format_of_ItemId
-  unwritten ← format_of_IdVec {K = Unit {0}} format_of_u32
-  levels ← format_of_LevelParameters
-  const_types ← format_of_IdVec {K = Unit {0}} (format_of_Pair format_of_u32 format_of_Scalar)
-  maybe_sized ← format_of_IdVec {K = Unit {0}} format_of_u32
-  return (record {
-    lifetimes = lifetimes;
-    parameters = parameters;
-    outlives = outlives;
-    defaults = defaults;
-    inherited = inherited;
-    imported = imported;
-    unwritten = unwritten;
-    levels = levels;
-    const_types = const_types;
-    maybe_sized = maybe_sized;
-  })

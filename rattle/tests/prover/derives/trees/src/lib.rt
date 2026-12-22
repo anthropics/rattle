@@ -1,47 +1,47 @@
-// Copyright 2026 Anthropic PBC
-// SPDX-License-Identifier: Apache-2.0
 
-//! Derives on types that recur through a `Box`, a `Vec`, an `Option` or a pair.
 
-#[derive(Clone, Drop, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Node {
-    pub value: u32,
-    pub children: Vec<Node>,
-}
 
-#[derive(Clone, Drop, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Link<T> {
-    item: T,
-    next: Option<Box<Link<T>>>,
-}
 
-#[derive(Clone, Drop, PartialEq, PartialOrd)]
-pub enum Json {
-    Null,
-    Number(f64),
-    Text(String),
+
+
+
+        inside: (0, Vec::new()),
+        size: 0,
+    Add(Box<Expr<T>>, i8, Box<Expr<T>>),
     Array(Vec<Json>),
-    Object(Vec<(String, Json)>),
-    Tagged { tag: u8, inner: Box<Json> },
-}
-
-#[derive(Clone, Drop, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Expr<T> {
+    Folder {
+    inside: (u8, Vec<Folder>),
+    item: T,
     Leaf(T),
     Negate(Box<Expr<T>>),
-    Add(Box<Expr<T>>, i8, Box<Expr<T>>),
-}
-
-/// Other crates can't see that this recurs.
-#[derive(Drop, PartialEq)]
-pub struct Folder {
+    next: Option<Box<Link<T>>>,
+    Null,
+    Number(f64),
+    Object(Vec<(String, Json)>),
+    pub children: Vec<Node>,
     pub size: u32,
-    inside: (u8, Vec<Folder>),
-}
-
-pub fn empty_folder() -> Folder {
-    Folder {
-        size: 0,
-        inside: (0, Vec::new()),
+    pub value: u32,
+    Tagged { tag: u8, inner: Box<Json> },
+    Text(String),
     }
+#[derive(Clone, Drop, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Drop, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Drop, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Drop, PartialEq, PartialOrd)]
+#[derive(Drop, PartialEq)]
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+//! Derives on types that recur through a `Box`, a `Vec`, an `Option` or a pair.
+/// Other crates can't see that this recurs.
+pub enum Expr<T> {
+pub enum Json {
+pub fn empty_folder() -> Folder {
+pub struct Folder {
+pub struct Link<T> {
+pub struct Node {
+}
+}
+}
+}
+}
 }

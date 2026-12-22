@@ -1,643 +1,643 @@
--- Copyright (c) 2024 Christian Merten. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Christian Merten
--- Modified by Anthropic, 2026-12-13
---
--- # Ind- and pro- (co)yoneda lemmas
---
--- We define limit versions of the yoneda and coyoneda lemmas.
---
--- ## Main results
---
--- Notation: categories `C`, `I` and functors `D : ℐ ᵒᵖᶜ ⥤ 𝒞`, `F : 𝒞 ⥤ Type`.
---
--- - `colimit_coyoneda_hom_iso_limit`: pro-coyoneda lemma: morphisms from colimit of coyoneda
---   of diagram `D` to `F` is limit of `F` evaluated at `D`.
--- - `colimit_coyoneda_hom_iso_limit'`: a variant of `colimit_coyoneda_hom_iso_limit` for a
---   covariant diagram.
 
-use mathlib.Basic.FunLike.Basic.DFunLike
-use mathlib.CategoryTheory.Category.Basic.Category
-from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use
-    limit_obj_iso_limit_comp_evaluation, limit_obj_iso_limit_comp_evaluation-hom-π
-use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
-from mathlib.CategoryTheory.Limits.Opposites use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                    i)
+                  (limit-π (Functor.right_op s ⋙ (yoneda (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)).obj F) ⦃limitF = L⦄
+                  (𝟙⟨ 𝒞 ⟩ (D.obj (i ᵒᵖ₀)))))
+                  (𝟙⟨ 𝒞 ⟩ (D.obj (i ᵒᵖ₀)).unop)))
+                  (𝟙⟨ 𝒞 ⟩ (D.obj i))))
+                  (𝟙⟨ 𝒞 ⟩ (D.obj i).unop)))
+                  (𝟙⟨ 𝒞 ⟩ (D.obj i).unop)))
+                  (𝟙⟨ 𝒞 ⟩ (D.obj i.unop))))
+                  t)
+                (coyoneda_lemma 𝒞)))
+                (D ⋙ CategoryTheory.Prod.sect_l (𝒞 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) F) (yoneda_lemma 𝒞)))
+                (yoneda_lemma 𝒞)))
+                (⟦ (⇓ (colimit-ι (D ⋙ coyoneda 𝒞) i)).app (D.obj i).unop ⟧ (𝟙⟨ 𝒞 ⟩ (D.obj i).unop)))
+                (𝟙⟨ 𝒞 ⟩ (D.obj (i ᵒᵖ₀)))))
+                Category.assoc h
+                ⟦ (⇓ (colimit-ι (D ⋙ coyoneda 𝒞) (i ᵒᵖ₀))).app (D.obj (i ᵒᵖ₀)).unop ⟧
+                ⟦ (⇓ (colimit-ι (D ⋙ yoneda 𝒞) (i ᵒᵖ₀))).app ((D.obj (i ᵒᵖ₀)) ᵒᵖ₀) ⟧
+                ⟦ (⇓ (colimit-ι (D ⋙ yoneda 𝒞) i.unop)).app (D.obj i.unop ᵒᵖ₀) ⟧
+                ⟦ (⇓ (colimit-ι (Functor.left_op D ⋙ yoneda 𝒞) (i ᵒᵖ₀))).app (D.obj i) ⟧
+                ⟦ (⇓ (colimit-ι (Functor.op D ⋙ coyoneda 𝒞) (i ᵒᵖ₀))).app (D.obj i) ⟧
+                ⟦ (⇓ (colimit-ι (Functor.unop D ⋙ yoneda 𝒞) i.unop)).app (D.obj i) ⟧
+              (colimit_hom_iso_limit_yoneda'-hom-comp-π (Functor.op D ⋙ coyoneda 𝒞) F i) in
+              (colimit_hom_iso_limit_yoneda-hom-comp-π (Functor.unop D ⋙ yoneda 𝒞) F i.unop) in
+              (limit-π (Functor.op F) (i ᵒᵖ₀)))
+              (limit-π (Functor.right_op F) i))
+              Functor.iso_whisker_left ⦃𝒟 = _⦄
+              Functor.iso_whisker_left ⦃𝒟 = _⦄ (D ⋙ CategoryTheory.Prod.sect_l _ _ F)
+              Functor.iso_whisker_left ⦃𝒟 = _⦄ (D ⋙ CategoryTheory.Prod.sect_l 𝒞 (𝒞 ⥤ᶜ ⌜ U ⌝) F)
+              ⟦ (⇓ (colimit-ι (Functor.right_op D ⋙ coyoneda 𝒞) i)).app (D.obj (i ᵒᵖ₀)) ⟧
+              ⟦ (⇓ f).app ((D.obj (i ᵒᵖ₀)) ᵒᵖ₀) ⟧ (
+              ⟦ (⇓ f).app (D.obj (i ᵒᵖ₀)).unop ⟧ (
+              ⟦ (⇓ f).app (D.obj i) ⟧ (
+              ⟦ (⇓ f).app (D.obj i) ⟧ (
+              ⟦ (⇓ f).app (D.obj i) ⟧ (
+              ⟦ (⇓ f).app (D.obj i).unop ⟧
+              ⟦ (⇓ f).app (D.obj i.unop ᵒᵖ₀) ⟧ (
+              ⦃plKF = yoneda_preserves_limit (Functor.op (Functor.unop D ⋙ yoneda 𝒞)) F⦄⦄
+              ⦃plKF = yoneda_preserves_limit (Functor.right_op (Functor.op D ⋙ coyoneda 𝒞)) F⦄⦄
+              ⦃plKF = yoneda_preserves_limit (Functor.right_op K) F⦄⦄
+            (colimit_coyoneda_hom_iso_limit'-cast {a = D} (
+            (colimit_hom_iso_limit_yoneda-hom-comp-π (Functor.right_op D ⋙ coyoneda 𝒞) F i) in
+            (colimit_yoneda_hom_iso_limit'-cast ⦃catα₁ = 𝒞⦄ (
+            (colimit_yoneda_hom_iso_limit-cast {a = D} (
+            (coyoneda_lemma 𝒞)) in
+            (coyoneda_lemma 𝒞)))
+            (coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π F i) refl)
+            (coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π F i) refl)
+            (D ⋙ CategoryTheory.Prod.sect_l (𝒞 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) F) (yoneda_lemma 𝒞)) in
+            (Functor.op F ⋙ (yoneda 𝒞).obj A)
+            (Functor.op F ⋙ coyoneda 𝒞)
+            (Functor.right_op F ⋙ (yoneda 𝒞).obj A)
+            (Functor.right_op F ⋙ coyoneda 𝒞)
+            (limit-π (D ⋙ F ⋙ ulift_functor {κ, ℓ}) i)
+            (preserves_limit_iso-hom-π (coyoneda 𝒞) (Functor.op F) (i ᵒᵖ₀))
+            (preserves_limit_iso-hom-π (coyoneda 𝒞) (Functor.right_op F) i)
+            (yoneda_lemma 𝒞) in
+            (⟦ colimit_coyoneda_hom_iso_limit_left_op.hom ⟧ f)
+            (⟦ colimit_coyoneda_hom_iso_limit_unop.hom ⟧ f)
+            (⟦ colimit_yoneda_hom_iso_limit_op.hom ⟧ f)
+            (⟦ colimit_yoneda_hom_iso_limit_right_op.hom ⟧ f)
+            Functor.map-comp (coyoneda 𝒞) (limit_op_iso_op_colimit F).inv
+            Functor.map-comp (coyoneda 𝒞) (limit_right_op_iso_op_colimit F).inv
+            limit_op_iso_op_colimit-inv-comp-π F (i ᵒᵖ₀) in
+            limit_right_op_iso_op_colimit-inv-comp-π F i in
+            ∙ ap (◌≫ t) (colimit_hom_iso_limit_yoneda'-hom-comp-π s F i))
+            ∙ ap (◌≫◌ {Z = G.obj i} h) (HasLimit.iso_of_nat_iso-hom-π ⦃limitF = L⦄ w i)
+            ∙ sym (
+            ≡ (yoneda 𝒞).obj A $₁ colimit-ι F (i ᵒᵖ₀) ᵒᵖ₁)
+            ≡ (yoneda 𝒞).obj A $₁ colimit-ι F i ᵒᵖ₁)
+            ≫ h
+            ≫ h
+            ≫ limit-π (Functor.op F ⋙ coyoneda 𝒞) (i ᵒᵖ₀)
+            ≫ limit-π (Functor.right_op F ⋙ coyoneda 𝒞) i
+            ◌≫◌ ((⇓ (coyoneda_op_colimit_iso_limit_coyoneda F).hom).app A) x
+            ◌≫◌ ((⇓ (coyoneda_op_colimit_iso_limit_coyoneda' F).hom).app A) x
+            ⟦ (⇓ f).app (D.obj (i ᵒᵖ₀)) ⟧ (
+            ⦃limitF = colimit_hom_iso_limit_yoneda'-has_limit F A⦄
+            ⦃limitF = colimit_hom_iso_limit_yoneda-has_limit F A⦄
+            ⦃limitF = coyoneda_op_colimit_iso_limit_coyoneda'-has_limit⦄
+            ⦃limitF = coyoneda_op_colimit_iso_limit_coyoneda-has_limit⦄
+            ⦃limitF = has_limit_comp_of_preserves_limit
+            ⦃limitF = has_limit_comp_of_preserves_limit
+            ⦃limitF = has_limit_comp_of_preserves_limit
+          (Category.assoc h g (limit-π G i)
+          (coyoneda_lemma 𝒞)) in
+          (limit-π (D ⋙ F ⋙ ulift_functor {κ, ℓ}) (i ᵒᵖ₀))
+          (limit-π (Functor.op F ⋙ coyoneda 𝒞) (i ᵒᵖ₀))
+          (limit-π (Functor.right_op F ⋙ coyoneda 𝒞) i)
+          (limit_obj_iso_limit_comp_evaluation-hom-π (Functor.op F ⋙ coyoneda 𝒞) (i ᵒᵖ₀) A)
+          (limit_obj_iso_limit_comp_evaluation-hom-π (Functor.right_op F ⋙ coyoneda 𝒞) i A)
+          (preserves_limit_iso (coyoneda 𝒞) (Functor.op F)).hom
+          (preserves_limit_iso (coyoneda 𝒞) (Functor.right_op F)).hom
+          (subst⁻¹ (λ x. (⇓ x).app A ≡ (yoneda 𝒞).obj A $₁ colimit-ι F (i ᵒᵖ₀) ᵒᵖ₁)
+          (subst⁻¹ (λ x. (⇓ x).app A ≡ (yoneda 𝒞).obj A $₁ colimit-ι F i ᵒᵖ₁)
+          (λ x.
+          (λ x.
+          (⟦ (colimit_coyoneda_hom_iso_limit D F).hom ⟧ f)
+          Category.assoc A.hom (HasLimit.iso_of_nat_iso w).hom
+          Category.assoc A.hom (HasLimit.iso_of_nat_iso w).hom (limit-π (D ⋙ F ⋙ ulift_functor) i)
+          colimit_hom_iso_limit_yoneda'.hom ≫ limit-π (Functor.right_op F ⋙ (yoneda 𝒞).obj A) i
+          colimit_hom_iso_limit_yoneda'.inv ≫ ↾ (colimit-ι F (i ᵒᵖ₀) ≫◌)
+          colimit_hom_iso_limit_yoneda.hom ≫ limit-π (Functor.op F ⋙ (yoneda 𝒞).obj A) (i ᵒᵖ₀)
+          colimit_hom_iso_limit_yoneda.inv ≫ ↾ (colimit-ι F i ≫◌)
+          coyoneda_op_colimit_iso_limit_coyoneda'.hom
+          coyoneda_op_colimit_iso_limit_coyoneda'.hom ≫ limit-π (Functor.right_op F ⋙ coyoneda 𝒞) i
+          coyoneda_op_colimit_iso_limit_coyoneda'.inv ≫ coyoneda 𝒞 $₁ (colimit-ι F (i ᵒᵖ₀)) ᵒᵖ₁
+          coyoneda_op_colimit_iso_limit_coyoneda'.inv ≫ coyoneda 𝒞 $₁ (colimit-ι F (i ᵒᵖ₀)) ᵒᵖ₁ ≫ h
+          coyoneda_op_colimit_iso_limit_coyoneda.hom
+          coyoneda_op_colimit_iso_limit_coyoneda.hom ≫ limit-π (Functor.op F ⋙ coyoneda 𝒞) (i ᵒᵖ₀)
+          coyoneda_op_colimit_iso_limit_coyoneda.inv ≫ coyoneda 𝒞 $₁ (colimit-ι F i) ᵒᵖ₁
+          coyoneda_op_colimit_iso_limit_coyoneda.inv ≫ coyoneda 𝒞 $₁ (colimit-ι F i) ᵒᵖ₁ ≫ h
+          f
+          Functor.iso_whisker_left (D ⋙ CategoryTheory.Prod.sect_l (𝒞 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) F)
+          Functor.iso_whisker_left ⦃𝒟 = _⦄
+          Functor.iso_whisker_left ⦃𝒟 = _⦄ (D ⋙ CategoryTheory.Prod.sect_l 𝒞 (𝒞 ⥤ᶜ ⌜ U ⌝) F)
+          Functor.iso_whisker_left ⦃𝒟 = _⦄ (D ⋙ CategoryTheory.Prod.sect_l 𝒞 (𝒞 ⥤ᶜ ⌜ U ⌝) F)
+          Iso.inv-hom-id coyoneda_op_colimit_iso_limit_coyoneda, Category.id-comp)
+          Iso.inv-hom-id, Category.id-comp)
+          simp e
+          simp e
+          {F = (yoneda 𝒞).obj A}
+          {F = (yoneda 𝒞).obj A}
+          {F = coyoneda 𝒞}
+          ∙ ap (A.hom ≫◌) (HasLimit.iso_of_nat_iso-hom-π w i)
+          ∙ ap (A.hom ≫◌) (HasLimit.iso_of_nat_iso-hom-π w i)
+          ∙ ap (◌≫ (⇓ w.hom).app i)
+          ∙ ap (◌≫ (⇓ w.hom).app i)
+          ∙ sym (Category.assoc A.hom (limit-π K i) ((⇓ w.hom).app i))
+          ∙ sym (Category.assoc A.hom (limit-π K i) ((⇓ w.hom).app i))
+          ≡ (yoneda 𝒞).obj A $₁ (colimit-ι F (i ᵒᵖ₀)) ᵒᵖ₁
+          ≡ (yoneda 𝒞).obj A $₁ (colimit-ι F (i ᵒᵖ₀)) ᵒᵖ₁ ≫ h
+          ≡ (yoneda 𝒞).obj A $₁ (colimit-ι F i) ᵒᵖ₁
+          ≡ (yoneda 𝒞).obj A $₁ (colimit-ι F i) ᵒᵖ₁ ≫ h
+          ≡ coyoneda 𝒞 $₁ (colimit-ι F (i ᵒᵖ₀)) ᵒᵖ₁
+          ≡ coyoneda 𝒞 $₁ (colimit-ι F (i ᵒᵖ₀)) ᵒᵖ₁ ≫ h
+          ≡ coyoneda 𝒞 $₁ (colimit-ι F i) ᵒᵖ₁
+          ≡ coyoneda 𝒞 $₁ (colimit-ι F i) ᵒᵖ₁ ≫ h
+          ≡ limit-π (Functor.op F ⋙ (yoneda 𝒞).obj A) (i ᵒᵖ₀)
+          ≡ limit-π (Functor.op F ⋙ (yoneda 𝒞).obj A) (i ᵒᵖ₀) ≫ h
+          ≡ limit-π (Functor.op F ⋙ coyoneda 𝒞) (i ᵒᵖ₀)
+          ≡ limit-π (Functor.op F ⋙ coyoneda 𝒞) (i ᵒᵖ₀) ≫ h
+          ≡ limit-π (Functor.right_op F ⋙ (yoneda 𝒞).obj A) i
+          ≡ limit-π (Functor.right_op F ⋙ (yoneda 𝒞).obj A) i ≫ h
+          ≡ limit-π (Functor.right_op F ⋙ coyoneda 𝒞) i
+          ≡ limit-π (Functor.right_op F ⋙ coyoneda 𝒞) i ≫ h
+          ≡ ULift.up (
+          ≡ ULift.up (
+          ≡ ULift.up (
+          ≡ ULift.up (
+          ≡ ULift.up (
+          ≡ ULift.up (
+          ≡ ULift.up (
+          ⦃plKF = yoneda_preserves_limit (Functor.op (Functor.right_op D ⋙ coyoneda 𝒞)) F⦄⦄
+        (A : C) → HasLimit (Functor.op F ⋙ (yoneda 𝒞).obj A)
+        (A : C) → HasLimit (Functor.right_op F ⋙ (yoneda 𝒞).obj A)
+        (colimit_coyoneda_hom_iso_limit-cast {a = D} (
+        (coyoneda 𝒞).obj ((colimit F) ᵒᵖ₀)
+        (coyoneda 𝒞).obj ((colimit F) ᵒᵖ₀)
+        (f : colimit (Functor.left_op D ⋙ yoneda 𝒞) ⟹ F) (i : I)
+        (f : colimit (Functor.op D ⋙ coyoneda 𝒞) ⟹ F) (i : I)
+        (f : colimit (Functor.unop D ⋙ yoneda 𝒞) ⟹ F) (i : I ᵒᵖ)
+        (h : ((yoneda 𝒞).obj A).obj ((Functor.op F).obj (i ᵒᵖ₀)) ⟶ ⟨ Z ⟩)
+        (h : ((yoneda 𝒞).obj A).obj ((Functor.right_op F).obj i) ⟶ ⟨ Z ⟩)
+        (i : I) {Z : Type κ} ⦃cZ : Coded Z⦄
+        (i : I) {Z : Type κ} ⦃cZ : Coded Z⦄
+        (i : I) {Z : Type κ} ⦃cZ : Coded Z⦄ (h : ⟨ F.obj (i ᵒᵖ₀) ⟶⟨ 𝒞 ⟩ A ⟩ ⟶ ⟨ Z ⟩)
+        (i : I) {Z : Type κ} ⦃cZ : Coded Z⦄ (h : ⟨ F.obj i ⟶⟨ 𝒞 ⟩ A ⟩ ⟶ ⟨ Z ⟩)
+        (i : I) {Z : 𝒞 ⥤ ⌜ U {κ} ⌝} (h : (coyoneda 𝒞).obj ((F.obj (i ᵒᵖ₀)) ᵒᵖ₀) ⟹ Z)
+        (i : I) {Z : 𝒞 ⥤ ⌜ U {κ} ⌝} (h : (coyoneda 𝒞).obj ((Functor.op F).obj (i ᵒᵖ₀)) ⟹ Z)
+        (i : I) {Z : 𝒞 ⥤ ⌜ U {κ} ⌝} (h : (coyoneda 𝒞).obj ((Functor.right_op F).obj i) ⟹ Z)
+        (i : I) {Z : 𝒞 ⥤ ⌜ U {κ} ⌝} (h : (coyoneda 𝒞).obj (F.obj i ᵒᵖ₀) ⟹ Z)
+        ap (λ g. ⟦ g ⟧ f) e
+        ap (λ g. ⟦ g ⟧ f) e
+        Category.assoc (coyoneda 𝒞 $₁ (limit_op_iso_op_colimit F).inv)
+        Category.assoc (coyoneda 𝒞 $₁ (limit_right_op_iso_op_colimit F).inv)
+        Category.assoc A.hom (HasLimit.iso_of_nat_iso w).hom
+        colimit_coyoneda_hom_iso_limit'-π_apply (Functor.unop D) F f i
+        colimit_coyoneda_hom_iso_limit-π_apply (Functor.left_op D) F f i
+        colimit_hom_iso_limit_yoneda (Functor.unop D ⋙ yoneda 𝒞) F
+        colimit_hom_iso_limit_yoneda' (Functor.op D ⋙ coyoneda 𝒞) F
+        colimit_hom_iso_limit_yoneda' K F
+        colimit_yoneda_hom_iso_limit'-π_apply (Functor.right_op D) F f i
+        colimit_yoneda_hom_iso_limit-π_apply (Functor.op D) F f i
+        Equiv.ulift colimit_coyoneda_hom_iso_limit' coyoneda_lemma
+        Equiv.ulift colimit_yoneda_hom_iso_limit yoneda_lemma
+        Equiv.ulift colimit_yoneda_hom_iso_limit' yoneda_lemma
+        Functor.iso_whisker_left ⦃𝒟 = _⦄ (D ⋙ CategoryTheory.Prod.sect_l 𝒞 (𝒞 ⥤ᶜ ⌜ U {κ} ⌝) F)
+        Functor.map_iso (coyoneda 𝒞) (Iso.symm (limit_op_iso_op_colimit F))
+        Functor.map_iso (coyoneda 𝒞) (Iso.symm (limit_right_op_iso_op_colimit F))
+        has_limit_comp_of_preserves_limit ⦃limitK = has_limit_op_of_has_colimit F⦄
+        has_limit_comp_of_preserves_limit ⦃limitK = has_limit_op_of_has_colimit F⦄ {F = coyoneda 𝒞}
+        has_limit_comp_of_preserves_limit ⦃limitK = has_limit_right_op_of_has_colimit F⦄
+        has_limit_comp_of_preserves_limit ⦃limitK = has_limit_right_op_of_has_colimit F⦄
+        HasLimit (Functor.right_op F ⋙ coyoneda 𝒞)
+        Iso.app (coyoneda_op_colimit_iso_limit_coyoneda F) A
+        Iso.app (coyoneda_op_colimit_iso_limit_coyoneda' F) A
+        let A = colimit_hom_iso_limit_yoneda (Functor.unop D ⋙ yoneda 𝒞) F in
+        let A = colimit_hom_iso_limit_yoneda' (Functor.op D ⋙ coyoneda 𝒞) F in
+        let e =
+        let e =
+        let g = (HasLimit.iso_of_nat_iso ⦃limitF = L⦄ w).hom in
+        let G = D ⋙ F ⋙ ulift_functor {κ, ℓ} in
+        let h = (colimit_hom_iso_limit_yoneda' s F).hom in
+        let instance a = has_limit_right_op_of_has_colimit (Functor.left_op D ⋙ yoneda 𝒞) in
+        let instance b = 𝒞 ᵒᵖᶜ ×ᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) in
+        let instance i = has_limit_right_op_of_has_colimit K in
+        let instance icolD = has_limit_op_of_has_colimit (Functor.unop D ⋙ yoneda 𝒞) in
+        let instance icolD = has_limit_right_op_of_has_colimit (Functor.op D ⋙ coyoneda 𝒞) in
+        let instance icolF = has_limit_op_of_has_colimit F in
+        let instance icolF = has_limit_op_of_has_colimit F in
+        let instance icolF = has_limit_right_op_of_has_colimit F in
+        let instance icolF = has_limit_right_op_of_has_colimit F in
+        let instance icolF' = coyoneda_op_colimit_iso_limit_coyoneda'-has_limit in
+        let instance icolF' = coyoneda_op_colimit_iso_limit_coyoneda-has_limit in
+        let K = Functor.left_op D ⋙ yoneda 𝒞 in
+        let K = Functor.op (Functor.unop D ⋙ yoneda 𝒞) ⋙ (yoneda (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)).obj F in
+        let K = Functor.right_op (Functor.op D ⋙ coyoneda 𝒞) ⋙ (yoneda (𝒞 ⥤ᶜ ⌜ U ⌝)).obj F in
+        let L = has_limit_comp_of_preserves_limit ⦃plKF = p⦄ in
+        let p = yoneda_preserves_limit (Functor.right_op s) F in
+        let s = Functor.left_op D ⋙ yoneda 𝒞 in
+        let t = (⇓ w.hom).app i in
+        let w =
+        let w = colimit_coyoneda_hom_iso_limit'-cast (
+        let w = colimit_yoneda_hom_iso_limit-cast ⦃catα₁ = 𝒞⦄ ⦃catα₂ = ℐ⦄ {a = D} {b = F} (
+        rw (← coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π i, ← Category.assoc,
+        rw (← coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π i, ← Category.assoc,
+        subst⁻¹
+        subst⁻¹
+        sym (Category.assoc _ _ h)
+        sym (Category.assoc _ _ h)
+        sym (Category.assoc _ _ h)
+        sym (Category.assoc _ _ h)
+        sym (Category.assoc _ _ h)
+        sym (Category.assoc _ _ h)
+        sym (Category.assoc _ _ h)
+        sym (Category.assoc _ _ h)
+        types_congr_hom ⦃cY = (G.obj i).coded⦄
+        ← Category.assoc, Iso.inv-hom-id, Category.id-comp)
+        ← Category.assoc, Iso.inv-hom-id, Category.id-comp)
+        → colimit_hom_iso_limit_yoneda'.hom ≫ limit-π (Functor.right_op F ⋙ (yoneda 𝒞).obj A) i ≫ h
+        → colimit_hom_iso_limit_yoneda'.inv ≫ ↾ (colimit-ι F (i ᵒᵖ₀) ≫◌) ≫ h
+        → colimit_hom_iso_limit_yoneda.hom ≫ limit-π (Functor.op F ⋙ (yoneda 𝒞).obj A) (i ᵒᵖ₀) ≫ h
+        → colimit_hom_iso_limit_yoneda.inv ≫ ↾ (colimit-ι F i ≫◌) ≫ h
+        → let instance iA = colimit_hom_iso_limit_yoneda'-has_limit F A in
+        → let instance iA = colimit_hom_iso_limit_yoneda'-has_limit F A in
+        → let instance iA = colimit_hom_iso_limit_yoneda-has_limit F A in
+        → let instance iA = colimit_hom_iso_limit_yoneda-has_limit F A in
+        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda'-has_limit in
+        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda'-has_limit in
+        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda'-has_limit in
+        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda'-has_limit in
+        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda-has_limit in
+        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda-has_limit in
+        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda-has_limit in
+        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda-has_limit in
+        → ⟦ limit-π (D ⋙ F ⋙ ulift_functor {κ, ℓ}) i ⟧ (⟦ colimit_coyoneda_hom_iso_limit'.hom ⟧ f)
+        → ⟦ limit-π (D ⋙ F ⋙ ulift_functor {κ, ℓ}) i ⟧ (⟦ colimit_yoneda_hom_iso_limit'.hom ⟧ f)
+        → ⟦ limit-π (D ⋙ F ⋙ ulift_functor {κ, ℓ}) i ⟧ (⟦ colimit_yoneda_hom_iso_limit.hom ⟧ f)
+        → ⟦ limit-π (Functor.left_op D ⋙ F ⋙ ulift_functor {κ, ℓ}) (i ᵒᵖ₀) ⟧
+        → ⟦ limit-π (Functor.op D ⋙ F ⋙ ulift_functor {κ, ℓ}) i ⟧
+        → ⟦ limit-π (Functor.right_op D ⋙ F ⋙ ulift_functor {κ, ℓ}) i ⟧
+        → ⟦ limit-π (Functor.unop D ⋙ F ⋙ ulift_functor {κ, ℓ}) i ⟧
+        ∙ ap (A.hom ≫◌) (HasLimit.iso_of_nat_iso-hom-π w (i ᵒᵖ₀))
+        ∙ ap (◌≫ (⇓ w.hom).app (i ᵒᵖ₀))
+        ∙ ap (◌≫◌ (coyoneda 𝒞 $₁ (limit_op_iso_op_colimit F).inv))
+        ∙ ap (◌≫◌ (coyoneda 𝒞 $₁ (limit_right_op_iso_op_colimit F).inv))
+        ∙ let e : (limit_op_iso_op_colimit F).inv ≫ limit-π (Functor.op F) (i ᵒᵖ₀) ≡ _ =
+        ∙ let e : (limit_right_op_iso_op_colimit F).inv ≫ limit-π (Functor.right_op F) i ≡ _ =
+        ∙ Reassoc.eq-whisker' (colimit_hom_iso_limit_yoneda'-hom-comp-π i) h
+        ∙ Reassoc.eq-whisker' (colimit_hom_iso_limit_yoneda'-inv-comp-π i) h
+        ∙ Reassoc.eq-whisker' (colimit_hom_iso_limit_yoneda-hom-comp-π i) h
+        ∙ Reassoc.eq-whisker' (colimit_hom_iso_limit_yoneda-inv-comp-π i) h
+        ∙ Reassoc.eq-whisker' (coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π i) h
+        ∙ Reassoc.eq-whisker' (coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π i) h
+        ∙ Reassoc.eq-whisker' (coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π i) h
+        ∙ Reassoc.eq-whisker' (coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π i) h
+        ∙ sym (
+        ∙ sym (
+        ∙ sym (Category.assoc A.hom (limit-π K (i ᵒᵖ₀)) ((⇓ w.hom).app (i ᵒᵖ₀)))
+        ≅ limit
+        ≅ limit
+        ≅ᶠ limit
+        ≅ᶠ limit
+        ≅⟨ types ⟩ limit (D ⋙ F ⋙ ulift_functor {κ, ℓ})
+        ≅⟨ types ⟩ limit (Functor.left_op D ⋙ F ⋙ ulift_functor {κ, ℓ})
+        ≅⟨ types ⟩ limit (Functor.right_op D ⋙ F ⋙ ulift_functor {κ, ℓ})
+        ≅⟨ types ⟩ limit (Functor.unop D ⋙ F ⋙ ulift_functor {κ, ℓ})
+        ≡ ULift.up (
+        ≪≫ HasLimit.iso_of_nat_iso
+        ≪≫ HasLimit.iso_of_nat_iso
+        ≪≫ HasLimit.iso_of_nat_iso
+        ≪≫ limit_obj_iso_limit_comp_evaluation (Functor.op F ⋙ coyoneda 𝒞) A
+        ≪≫ limit_obj_iso_limit_comp_evaluation (Functor.right_op F ⋙ coyoneda 𝒞) A
+        ≪≫ preserves_limit_iso (coyoneda 𝒞) (Functor.op F)
+        ≪≫ preserves_limit_iso (coyoneda 𝒞) (Functor.right_op F)
+        ⋙ yoneda_evaluation catα₁)
+        ⋙ yoneda_evaluation catα₁)
+        ⋙ yoneda_pairing catα₁
+        ⋙ yoneda_pairing catα₁
+        ⟨ colimit (D ⋙ coyoneda 𝒞) ⟹ F ⟩
+        ⟨ colimit (D ⋙ coyoneda 𝒞) ⟹ F ⟩
+        ⟨ colimit (D ⋙ yoneda 𝒞) ⟹ F ⟩
+        ⟨ colimit (D ⋙ yoneda 𝒞) ⟹ F ⟩ ≅⟨ types ⟩ limit (Functor.op D ⋙ F ⋙ ulift_functor {κ, ℓ})
+        ⟨ colimit (Functor.left_op D ⋙ yoneda 𝒞) ⟹ F ⟩
+        ⟨ colimit (Functor.op D ⋙ coyoneda 𝒞) ⟹ F ⟩ ≅⟨ types ⟩ limit (D ⋙ F ⋙ ulift_functor {κ, ℓ})
+        ⟨ colimit (Functor.unop D ⋙ yoneda 𝒞) ⟹ F ⟩ ≅⟨ types ⟩ limit (D ⋙ F ⋙ ulift_functor {κ, ℓ})
+        ⟨ colimit F ⟶⟨ 𝒞 ⟩ A ⟩
+        ⟨ colimit F ⟶⟨ 𝒞 ⟩ A ⟩
+        ⦃limitF = has_limit_comp_of_preserves_limit
+      (D : ℐ ᵒᵖᶜ ⥤ 𝒞) (F : 𝒞 ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape (ℐ ᵒᵖᶜ) (types {ℓ ⊔ κ})⦄
+      (f : colimit (Functor.right_op D ⋙ coyoneda 𝒞) ⟹ F) (i : I)
+      ap (λ g. ⟦ g ⟧ f) e
+      colimit_coyoneda_hom_iso_limit coyoneda_lemma
+      let A = colimit_hom_iso_limit_yoneda (Functor.right_op D ⋙ coyoneda 𝒞) F in
+      let e =
+      let K = Functor.op (Functor.right_op D ⋙ coyoneda 𝒞) ⋙ (yoneda (𝒞 ⥤ᶜ ⌜ U {κ} ⌝)).obj F in
+      let w = colimit_coyoneda_hom_iso_limit-cast ⦃catα₂ = ℐ⦄ {a = D} {b = F} (
+      → ⟦ limit-π (D ⋙ F ⋙ ulift_functor {κ, ℓ}) (i ᵒᵖ₀) ⟧
+      ≅ᶠ (a ⋙ CategoryTheory.Prod.sect_l (catα₁ ᵒᵖᶜ) (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) b)
+      ≅ᶠ (a ⋙ CategoryTheory.Prod.sect_l (catα₁ ᵒᵖᶜ) (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) b)
+      ≅ᶠ (a ⋙ CategoryTheory.Prod.sect_l catα₁ (catα₁ ⥤ᶜ ⌜ U {κ} ⌝) b) ⋙ coyoneda_evaluation catα₁)
+      ≅ᶠ (a ⋙ CategoryTheory.Prod.sect_l catα₁ (catα₁ ⥤ᶜ ⌜ U {κ} ⌝) b) ⋙ coyoneda_evaluation catα₁)
+      ≅ᶠ a ⋙ b ⋙ ulift_functor {κ, ℓ}
+      ≅ᶠ a ⋙ b ⋙ ulift_functor {κ, ℓ}
+      ≅ᶠ a ⋙ b ⋙ ulift_functor {κ, ℓ}
+      ≅ᶠ a ⋙ b ⋙ ulift_functor {κ, ℓ}
+      ≅⟨ types ⟩ limit (D ⋙ F ⋙ ulift_functor {κ, ℓ})
+      ⦃colD : HasColimit (D ⋙ coyoneda 𝒞)⦄ where
+      ⦃colD : HasColimit (D ⋙ coyoneda 𝒞)⦄ where
+      ⦃colD : HasColimit (D ⋙ yoneda 𝒞)⦄ where
+      ⦃colD : HasColimit (D ⋙ yoneda 𝒞)⦄ where
+      ⦃colD : HasColimit (Functor.left_op D ⋙ yoneda 𝒞)⦄ where
+      ⦃colD : HasColimit (Functor.op D ⋙ coyoneda 𝒞)⦄ where
+      ⦃colD : HasColimit (Functor.right_op D ⋙ coyoneda 𝒞)⦄
+      ⦃colD : HasColimit (Functor.unop D ⋙ yoneda 𝒞)⦄ where
+      ⦃losI : HasLimitsOfShape (ℐ ᵒᵖᶜ) (types {ℓ ⊔ κ})⦄
+    (x : (a ⋙ CategoryTheory.Prod.sect_l (catα₁ ᵒᵖᶜ) (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) b)
+    (x : (a ⋙ CategoryTheory.Prod.sect_l (catα₁ ᵒᵖᶜ) (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) b)
+    (x : (a ⋙ CategoryTheory.Prod.sect_l catα₁ (catα₁ ⥤ᶜ ⌜ U {κ} ⌝) b) ⋙ coyoneda_pairing catα₁
+    (x : (a ⋙ CategoryTheory.Prod.sect_l catα₁ (catα₁ ⥤ᶜ ⌜ U {κ} ⌝) b) ⋙ coyoneda_pairing catα₁
+    -- `colimit_coyoneda_hom_iso_limit'` for a covariant version.
+    -- `colimit_coyoneda_hom_iso_limit` for a contravariant version.
+    -- `colimit_coyoneda_hom_iso_limit` for a contravariant version.
+    -- `colimit_yoneda_hom_iso_limit` for a covariant version.
+    -- `colimit_yoneda_hom_iso_limit` for a covariant version.
+    -- evaluated at `D`. This variant is for covariant diagrams, see
+    -- evaluated at `D`. This variant is for covariant diagrams, see
+    -- evaluated at `D`. This version is for contravariant diagrams, see
+    -- evaluated at `D`. This version is for contravariant diagrams, see
+    -- evaluated at `D`. This version is for covariant diagrams, see `colimit_yoneda_hom_iso_limit'`
+    -- evaluated at `D`. This version is for covariant diagrams, see `colimit_yoneda_hom_iso_limit'`
+    -- for a contravariant version.
+    -- for a contravariant version.
+    -- Hom is cocontinuous: homomorphisms from a colimit is the limit over yoneda of the diagram.
+    -- Hom is functorially cocontinuous: coyoneda of a colimit is the limit
+    -- Ind-Yoneda lemma: morphisms from colimit of yoneda of diagram `D` to `F` is limit of `F`
+    -- Ind-Yoneda lemma: morphisms from colimit of yoneda of diagram `D` to `F` is limit of `F`
+    -- Ind-Yoneda lemma: morphisms from colimit of yoneda of diagram `D` to `F` is limit of `F`
+    -- Ind-Yoneda lemma: morphisms from colimit of yoneda of diagram `D` to `F` is limit of `F`
+    -- of `F` evaluated at `D`. This variant is for contravariant diagrams, see
+    -- over coyoneda of the diagram.
+    -- Pro-Coyoneda lemma: morphisms from colimit of coyoneda of diagram `D` to `F` is limit
+    -- Pro-Coyoneda lemma: morphisms from colimit of coyoneda of diagram `D` to `F` is limit of `F`
+    -- Pro-Coyoneda lemma: morphisms from colimit of coyoneda of diagram `D` to `F` is limit of `F`
+    -- the corepresentable functors, for contravariant `F`.
+    -- Variant of `colimit_hom_iso_limit_yoneda` for contravariant `F`.
+    -- Variant of the isomorphism between the corepresentable functor of a colimit and the limit of
+    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
+    CategoryStruct-id, Functor-category, Functor-coded, HasColimit, HasLimit, HasLimitsOfShape,
+    colimit_coyoneda_hom_iso_limit' =
+    colimit_coyoneda_hom_iso_limit'-π_apply f i =
+    colimit_coyoneda_hom_iso_limit'-π_apply, colimit_hom_iso_limit_yoneda'-inv-comp-π,
+    colimit_coyoneda_hom_iso_limit-π_apply, colimit_coyoneda_hom_iso_limit_left_op-π_apply,
+    colimit_coyoneda_hom_iso_limit_left_op = colimit_coyoneda_hom_iso_limit (Functor.left_op D) F
+    colimit_coyoneda_hom_iso_limit_left_op-π_apply f i =
+    colimit_coyoneda_hom_iso_limit_unop = colimit_coyoneda_hom_iso_limit' (Functor.unop D) F
+    colimit_coyoneda_hom_iso_limit_unop-π_apply f i =
+    colimit_coyoneda_hom_iso_limit_unop-π_apply,
+    colimit_hom_iso_limit_yoneda (Functor.right_op D ⋙ coyoneda 𝒞) F
+    colimit_hom_iso_limit_yoneda =
+    colimit_hom_iso_limit_yoneda' =
+    colimit_hom_iso_limit_yoneda'-has_limit A =
+    colimit_hom_iso_limit_yoneda'-hom-comp-π i =
+    colimit_hom_iso_limit_yoneda'-hom-comp-π_assoc i h =
+    colimit_hom_iso_limit_yoneda'-hom-comp-π_assoc, colimit_hom_iso_limit_yoneda-inv-comp-π,
+    colimit_hom_iso_limit_yoneda'-inv-comp-π i = rw (← colimit_hom_iso_limit_yoneda'-hom-comp-π i,
+    colimit_hom_iso_limit_yoneda'-inv-comp-π_assoc i h =
+    colimit_hom_iso_limit_yoneda'-inv-comp-π_assoc, colimit_hom_iso_limit_yoneda-inv-comp-π_assoc,
+    colimit_hom_iso_limit_yoneda-has_limit A =
+    colimit_hom_iso_limit_yoneda-hom-comp-π i =
+    colimit_hom_iso_limit_yoneda-hom-comp-π_assoc i h =
+    colimit_hom_iso_limit_yoneda-hom-comp-π_assoc, colimit_yoneda_hom_iso_limit_op-π_apply,
+    colimit_hom_iso_limit_yoneda-inv-comp-π i = rw (← colimit_hom_iso_limit_yoneda-hom-comp-π i,
+    colimit_hom_iso_limit_yoneda-inv-comp-π_assoc i h =
+    colimit_yoneda_hom_iso_limit =
+    colimit_yoneda_hom_iso_limit' =
+    colimit_yoneda_hom_iso_limit'-π_apply f i =
+    colimit_yoneda_hom_iso_limit-π_apply f i =
+    colimit_yoneda_hom_iso_limit-π_apply, colimit_hom_iso_limit_yoneda'-hom-comp-π,
+    colimit_yoneda_hom_iso_limit_op = colimit_yoneda_hom_iso_limit (Functor.op D) F
+    colimit_yoneda_hom_iso_limit_op-π_apply f i =
+    colimit_yoneda_hom_iso_limit_right_op = colimit_yoneda_hom_iso_limit' (Functor.right_op D) F
+    colimit_yoneda_hom_iso_limit_right_op-π_apply f i =
+    colimit_yoneda_hom_iso_limit_right_op-π_apply,
+    coyoneda, coyoneda_evaluation, coyoneda_lemma, coyoneda_pairing, yoneda, yoneda_evaluation,
+    coyoneda_functor_preserves_limits, yoneda_preserves_limit
+    coyoneda_op_colimit_iso_limit_coyoneda =
+    coyoneda_op_colimit_iso_limit_coyoneda' =
+    coyoneda_op_colimit_iso_limit_coyoneda'-has_limit =
+    coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π i =
+    coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π_assoc i h =
+    coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π_assoc,
+    coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π i =
+    coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π,
+    coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π_assoc i h =
+    coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π_assoc,
+    coyoneda_op_colimit_iso_limit_coyoneda-has_limit =
+    coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π i =
+    coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π, colimit_hom_iso_limit_yoneda-hom-comp-π,
+    coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π_assoc i h =
+    coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π_assoc,
+    coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π i =
+    coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π, colimit_yoneda_hom_iso_limit'-π_apply,
+    coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π_assoc i h =
+    coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π_assoc)
+    has_limit_comp_of_preserves_limit, has_limit_of_has_limits_of_shape, limit, limit-π, types,
     has_limit_op_of_has_colimit, has_limit_right_op_of_has_colimit, limit_op_iso_op_colimit,
+    let instance icolD = has_limit_op_of_has_colimit (Functor.right_op D ⋙ coyoneda 𝒞) in
+    limit_obj_iso_limit_comp_evaluation, limit_obj_iso_limit_comp_evaluation-hom-π
     limit_op_iso_op_colimit-inv-comp-π, limit_right_op_iso_op_colimit,
     limit_right_op_iso_op_colimit-inv-comp-π
-from mathlib.CategoryTheory.Limits.Preserves.Limits use
     preserves_limit_iso, preserves_limit_iso-hom-π
+    PreservesLimitsOfShape-preserves_limit, PreservesLimitsOfSize-preserves_limits_of_shape,
+    pub colimit_coyoneda_hom_iso_limit'-π_apply :
+    pub colimit_coyoneda_hom_iso_limit_left_op-π_apply : (f : colimit (D ⋙ coyoneda 𝒞) ⟹ F) (i : I)
+    pub colimit_coyoneda_hom_iso_limit_unop-π_apply : (f : colimit (D ⋙ coyoneda 𝒞) ⟹ F) (i : I)
+    pub colimit_hom_iso_limit_yoneda'-has_limit :
+    pub colimit_hom_iso_limit_yoneda'-hom-comp-π : (i : I)
+    pub colimit_hom_iso_limit_yoneda'-hom-comp-π_assoc :
+    pub colimit_hom_iso_limit_yoneda'-inv-comp-π : (i : I)
+    pub colimit_hom_iso_limit_yoneda'-inv-comp-π_assoc :
+    pub colimit_hom_iso_limit_yoneda-has_limit :
+    pub colimit_hom_iso_limit_yoneda-hom-comp-π : (i : I)
+    pub colimit_hom_iso_limit_yoneda-hom-comp-π_assoc :
+    pub colimit_hom_iso_limit_yoneda-inv-comp-π : (i : I)
+    pub colimit_hom_iso_limit_yoneda-inv-comp-π_assoc :
+    pub colimit_yoneda_hom_iso_limit'-π_apply :
+    pub colimit_yoneda_hom_iso_limit-π_apply :
+    pub colimit_yoneda_hom_iso_limit_op-π_apply : (f : colimit (D ⋙ yoneda 𝒞) ⟹ F) (i : I ᵒᵖ)
+    pub colimit_yoneda_hom_iso_limit_right_op-π_apply : (f : colimit (D ⋙ yoneda 𝒞) ⟹ F) (i : I)
+    pub coyoneda_op_colimit_iso_limit_coyoneda'-has_limit :
+    pub coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π : (i : I)
+    pub coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π_assoc :
+    pub coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π : (i : I)
+    pub coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π_assoc :
+    pub coyoneda_op_colimit_iso_limit_coyoneda-has_limit : HasLimit (Functor.op F ⋙ coyoneda 𝒞)
+    pub coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π : (i : I)
+    pub coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π_assoc :
+    pub coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π : (i : I)
+    pub coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π_assoc :
+    pub from mathlib.CategoryTheory.Products.Basic.CategoryTheory.Prod use sect_l
+    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category-coe, colimit, colimit-ι,
+    types_congr_hom, ulift_functor, ↾◌, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≅ᶠ◌, ◌≅◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⋙◌,
+    unfoldable pub colimit_coyoneda_hom_iso_limit' :
+    unfoldable pub colimit_coyoneda_hom_iso_limit_left_op :
+    unfoldable pub colimit_coyoneda_hom_iso_limit_unop :
+    unfoldable pub colimit_hom_iso_limit_yoneda :
+    unfoldable pub colimit_hom_iso_limit_yoneda' :
+    unfoldable pub colimit_yoneda_hom_iso_limit :
+    unfoldable pub colimit_yoneda_hom_iso_limit' :
+    unfoldable pub colimit_yoneda_hom_iso_limit_op :
+    unfoldable pub colimit_yoneda_hom_iso_limit_right_op :
+    unfoldable pub coyoneda_op_colimit_iso_limit_coyoneda :
+    unfoldable pub coyoneda_op_colimit_iso_limit_coyoneda' :
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.to_iso Equiv.trans
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.to_iso Equiv.trans
+    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.to_iso Equiv.trans
+    unfolding CategoryStruct-comp colimit_hom_iso_limit_yoneda
+    unfolding CategoryStruct-comp colimit_hom_iso_limit_yoneda'
+    unfolding colimit_coyoneda_hom_iso_limit_left_op
+    unfolding colimit_coyoneda_hom_iso_limit_unop
+    unfolding colimit_yoneda_hom_iso_limit_op
+    unfolding colimit_yoneda_hom_iso_limit_right_op
+    unfolding coyoneda_op_colimit_iso_limit_coyoneda
+    unfolding coyoneda_op_colimit_iso_limit_coyoneda'
+    yoneda_lemma, yoneda_pairing
+    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
+    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
+    → Functor.op (Functor.right_op a ⋙ coyoneda catα₁) ⋙ (yoneda (catα₁ ⥤ᶜ ⌜ U {κ} ⌝)).obj b
+    → Functor.op (Functor.unop a ⋙ yoneda catα₁) ⋙ (yoneda (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)).obj b
+    → Functor.right_op (Functor.left_op a ⋙ yoneda catα₁) ⋙ (yoneda (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)).obj b
+    → Functor.right_op (Functor.op a ⋙ coyoneda catα₁) ⋙ (yoneda (catα₁ ⥤ᶜ ⌜ U {κ} ⌝)).obj b
+    → ⟨ colimit (Functor.right_op D ⋙ coyoneda 𝒞) ⟹ F ⟩
+    ≪≫ HasLimit.iso_of_nat_iso
+    ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
+    ⦃catα₂ : Category {μ, ν} α₂⦄ {a : catα₂ ᵒᵖᶜ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝}
+    ⦃catα₂ : Category {μ, ν} α₂⦄ {a : catα₂ ᵒᵖᶜ ⥤ catα₁} {b : catα₁ ⥤ ⌜ U {κ} ⌝}
+    ⦃catα₂ : Category {μ, ν} α₂⦄ {a : catα₂ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝}
+    ⦃catα₂ : Category {μ, ν} α₂⦄ {a : catα₂ ⥤ catα₁} {b : catα₁ ⥤ ⌜ U {κ} ⌝}
+    ⦃colD : HasColimit (Functor.right_op D ⋙ coyoneda 𝒞)⦄
+    ⦃losI : HasLimitsOfShape (ℐ ᵒᵖᶜ) (types {ℓ ⊔ κ})⦄
+    ⦃ℐ : Category {μ, ν} I⦄ (D : ℐ ᵒᵖᶜ ⥤ 𝒞) (F : 𝒞 ⥤ ⌜ U {κ} ⌝)
+    ⦃ℐ : Category {μ, ν} I⦄ where
+    ⦃ℐ : Category {μ, ν} I⦄ where
+    ⦃ℐ : Category {μ, ν} I⦄ where
+    ⦃ℐ : Category {μ, ν} I⦄ where
+    ⦃ℐ : Category {μ, ν} I⦄ where
+  colimit_coyoneda_hom_iso_limit-π_apply D F f i =
+  mod _ (D : ℐ ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝)
+  mod _ (D : ℐ ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ) (F : 𝒞 ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape ℐ (types {ℓ ⊔ κ})⦄
+  mod _ (D : ℐ ᵒᵖᶜ ⥤ 𝒞) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape ℐ (types {ℓ ⊔ κ})⦄
+  mod _ (D : ℐ ⥤ 𝒞 ᵒᵖᶜ) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape ℐ (types {ℓ ⊔ κ})⦄
+  mod _ (D : ℐ ⥤ 𝒞 ᵒᵖᶜ) (F : 𝒞 ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape (ℐ ᵒᵖᶜ) (types {ℓ ⊔ κ})⦄
+  mod _ (D : ℐ ⥤ 𝒞) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape (ℐ ᵒᵖᶜ) (types {ℓ ⊔ κ})⦄
+  mod _ (D : ℐ ⥤ 𝒞) (F : 𝒞 ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape ℐ (types {ℓ ⊔ κ})⦄
+  mod _ (F : ℐ ᵒᵖᶜ ⥤ 𝒞) ⦃colF : HasColimit F⦄ where
+  mod _ (F : ℐ ᵒᵖᶜ ⥤ 𝒞) ⦃losI : HasLimitsOfShape ℐ ⌜ U {κ} ⌝⦄ ⦃colF : HasColimit F⦄ (A : C) where
+  mod _ (F : ℐ ⥤ 𝒞) ⦃colF : HasColimit F⦄ where
+  mod _ (F : ℐ ⥤ 𝒞) ⦃losI : HasLimitsOfShape (ℐ ᵒᵖᶜ) ⌜ U {κ} ⌝⦄ ⦃colF : HasColimit F⦄ (A : C) where
+  pub colimit_coyoneda_hom_iso_limit-π_apply :
+  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
+  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
+  pub from mathlib.CategoryTheory.Iso.Iso use inv-hom-id, symm
+  pub from mathlib.CategoryTheory.NatIso.Iso use app
+  pub from mathlib.CategoryTheory.Opposites.Functor use left_op, op, right_op, unop
+  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left
+  pub mod Prod where
+  unfoldable pub from mathlib.CategoryTheory.Types.Basic.Equiv use to_iso
+  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans, ulift
+  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.to_iso Equiv.trans Equiv.ulift
+--
+--
+--
+--
+--
+--   covariant diagram.
+--   of diagram `D` to `F` is limit of `F` evaluated at `D`.
+-- # Ind- and pro- (co)yoneda lemmas
+-- ## Main results
+-- - `colimit_coyoneda_hom_iso_limit'`: a variant of `colimit_coyoneda_hom_iso_limit` for a
+-- - `colimit_coyoneda_hom_iso_limit`: pro-coyoneda lemma: morphisms from colimit of coyoneda
+-- `colimit_coyoneda_hom_iso_limit'` for a covariant version.
+-- Authors: Christian Merten
+-- Copyright (c) 2024 Christian Merten. All rights reserved.
+-- Modified by Anthropic, 2026-12-13
+-- Notation: categories `C`, `I` and functors `D : ℐ ᵒᵖᶜ ⥤ 𝒞`, `F : 𝒞 ⥤ Type`.
+-- of `F` evaluated at `D`. This variant is for contravariant diagrams, see
+-- Pro-Coyoneda lemma: morphisms from colimit of coyoneda of diagram `D` to `F` is limit
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- We define limit versions of the yoneda and coyoneda lemmas.
+-- ── rulesets
+colimit_coyoneda_hom_iso_limit ⦃𝒞⦄ ⦃ℐ⦄ D F =
+colimit_coyoneda_hom_iso_limit'-cast x = x
+colimit_coyoneda_hom_iso_limit-cast x = x
+colimit_yoneda_hom_iso_limit'-cast x = x
+colimit_yoneda_hom_iso_limit-cast x = x
+from mathlib.CategoryTheory.Limits.FunctorCategory.Basic use
+from mathlib.CategoryTheory.Limits.Opposites use
+from mathlib.CategoryTheory.Limits.Preserves.Limits use
 from mathlib.CategoryTheory.Limits.Yoneda use
-    coyoneda_functor_preserves_limits, yoneda_preserves_limit
 from mathlib.CategoryTheory.Products.Basic use ◌×ᶜ◌
 from mathlib.CategoryTheory.Yoneda use
-    coyoneda, coyoneda_evaluation, coyoneda_lemma, coyoneda_pairing, yoneda, yoneda_evaluation,
-    yoneda_lemma, yoneda_pairing
-use mathlib.Core.Prelude.ULift
 from mathlib.Instances.Parts.Base use basics
 from mathlib.Prelude.Base use Coded, U, ap, refl, subst⁻¹, sym, ⇓, ◌∙◌, ◌≡◌, ⟦◌⟧, ⟨◌⟩
 from mathlib.Prelude.Basic use Opposite-coded, ◌ᵒᵖ, ◌ᵒᵖ₀
 from mathlib.Prelude.Category use
-    Category, Category-opposite, Category-to_category_struct, CategoryStruct-comp,
-    CategoryStruct-id, Functor-category, Functor-coded, HasColimit, HasLimit, HasLimitsOfShape,
-    PreservesLimitsOfShape-preserves_limit, PreservesLimitsOfSize-preserves_limits_of_shape,
-    Quiver-Hom-coded, Quiver-Hom-unwrap-cast, TypeCat-Fun-concrete_category-coe, colimit, colimit-ι,
-    has_limit_comp_of_preserves_limit, has_limit_of_has_limits_of_shape, limit, limit-π, types,
-    types_congr_hom, ulift_functor, ↾◌, ⌜◌⌝, ◌$₁◌, ◌ᵒᵖᶜ, ◌ᵒᵖ₁, ◌≅ᶠ◌, ◌≅◌, ◌≅⟨◌⟩◌, ◌≪≫◌, ◌≫◌, ◌⋙◌,
-    ◌⟶◌, ◌⟶⟨◌⟩◌, ◌⟹◌, ◌⥤ᶜ◌, ◌⥤◌, 𝟙⟨◌⟩
-use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc
-
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
+mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
 mod CategoryTheory where
-  pub mod Prod where
-    pub from mathlib.CategoryTheory.Products.Basic.CategoryTheory.Prod use sect_l
-
 mod Equiv where
-  unfoldable pub from mathlib.CategoryTheory.Types.Basic.Equiv use to_iso
-  unfoldable pub from mathlib.Logic.Equiv.Defs.Equiv use trans, ulift
-
 mod Functor where
-  pub from mathlib.CategoryTheory.Functor.Basic.Functor use map-comp
-  pub from mathlib.CategoryTheory.Iso.Functor use map_iso
-  pub from mathlib.CategoryTheory.Opposites.Functor use left_op, op, right_op, unop
-  pub from mathlib.CategoryTheory.Whiskering.Functor use iso_whisker_left
-
 mod Iso where
-  pub from mathlib.CategoryTheory.Iso.Iso use inv-hom-id, symm
-  pub from mathlib.CategoryTheory.NatIso.Iso use app
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
-    ⦃ℐ : Category {μ, ν} I⦄ where
-  mod _ (F : ℐ ⥤ 𝒞) ⦃colF : HasColimit F⦄ where
-    pub coyoneda_op_colimit_iso_limit_coyoneda-has_limit : HasLimit (Functor.op F ⋙ coyoneda 𝒞)
-    coyoneda_op_colimit_iso_limit_coyoneda-has_limit =
-        has_limit_comp_of_preserves_limit ⦃limitK = has_limit_op_of_has_colimit F⦄ {F = coyoneda 𝒞}
-
-    -- Hom is functorially cocontinuous: coyoneda of a colimit is the limit
-    -- over coyoneda of the diagram.
-    unfoldable pub coyoneda_op_colimit_iso_limit_coyoneda :
-        (coyoneda 𝒞).obj ((colimit F) ᵒᵖ₀)
-        ≅ᶠ limit
-            (Functor.op F ⋙ coyoneda 𝒞)
-            ⦃limitF = coyoneda_op_colimit_iso_limit_coyoneda-has_limit⦄
-    coyoneda_op_colimit_iso_limit_coyoneda =
-        let instance icolF = has_limit_op_of_has_colimit F in
-        Functor.map_iso (coyoneda 𝒞) (Iso.symm (limit_op_iso_op_colimit F))
-        ≪≫ preserves_limit_iso (coyoneda 𝒞) (Functor.op F)
-
-    pub coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π : (i : I)
-        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda-has_limit in
-          coyoneda_op_colimit_iso_limit_coyoneda.hom ≫ limit-π (Functor.op F ⋙ coyoneda 𝒞) (i ᵒᵖ₀)
-          ≡ coyoneda 𝒞 $₁ (colimit-ι F i) ᵒᵖ₁
-    unfolding coyoneda_op_colimit_iso_limit_coyoneda
-    coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π i =
-        let instance icolF = has_limit_op_of_has_colimit F in
-        let instance icolF' = coyoneda_op_colimit_iso_limit_coyoneda-has_limit in
-        Category.assoc (coyoneda 𝒞 $₁ (limit_op_iso_op_colimit F).inv)
-          (preserves_limit_iso (coyoneda 𝒞) (Functor.op F)).hom
-          (limit-π (Functor.op F ⋙ coyoneda 𝒞) (i ᵒᵖ₀))
-        ∙ ap (◌≫◌ (coyoneda 𝒞 $₁ (limit_op_iso_op_colimit F).inv))
-            (preserves_limit_iso-hom-π (coyoneda 𝒞) (Functor.op F) (i ᵒᵖ₀))
-        ∙ sym (
-            Functor.map-comp (coyoneda 𝒞) (limit_op_iso_op_colimit F).inv
-              (limit-π (Functor.op F) (i ᵒᵖ₀)))
-        ∙ let e : (limit_op_iso_op_colimit F).inv ≫ limit-π (Functor.op F) (i ᵒᵖ₀) ≡ _ =
-            limit_op_iso_op_colimit-inv-comp-π F (i ᵒᵖ₀) in
-          simp e
-
-    pub coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π_assoc :
-        (i : I) {Z : 𝒞 ⥤ ⌜ U {κ} ⌝} (h : (coyoneda 𝒞).obj ((Functor.op F).obj (i ᵒᵖ₀)) ⟹ Z)
-        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda-has_limit in
-          coyoneda_op_colimit_iso_limit_coyoneda.hom
-            ≫ limit-π (Functor.op F ⋙ coyoneda 𝒞) (i ᵒᵖ₀)
-            ≫ h
-          ≡ coyoneda 𝒞 $₁ (colimit-ι F i) ᵒᵖ₁ ≫ h
-    coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π_assoc i h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π i) h
-
-    pub coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π : (i : I)
-        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda-has_limit in
-          coyoneda_op_colimit_iso_limit_coyoneda.inv ≫ coyoneda 𝒞 $₁ (colimit-ι F i) ᵒᵖ₁
-          ≡ limit-π (Functor.op F ⋙ coyoneda 𝒞) (i ᵒᵖ₀)
-    coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π i =
-        rw (← coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π i, ← Category.assoc,
-          Iso.inv-hom-id coyoneda_op_colimit_iso_limit_coyoneda, Category.id-comp)
-
-    pub coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π_assoc :
-        (i : I) {Z : 𝒞 ⥤ ⌜ U {κ} ⌝} (h : (coyoneda 𝒞).obj (F.obj i ᵒᵖ₀) ⟹ Z)
-        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda-has_limit in
-          coyoneda_op_colimit_iso_limit_coyoneda.inv ≫ coyoneda 𝒞 $₁ (colimit-ι F i) ᵒᵖ₁ ≫ h
-          ≡ limit-π (Functor.op F ⋙ coyoneda 𝒞) (i ᵒᵖ₀) ≫ h
-    coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π_assoc i h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π i) h
-
-    pub colimit_hom_iso_limit_yoneda-has_limit :
-        (A : C) → HasLimit (Functor.op F ⋙ (yoneda 𝒞).obj A)
-    colimit_hom_iso_limit_yoneda-has_limit A =
-        has_limit_comp_of_preserves_limit ⦃limitK = has_limit_op_of_has_colimit F⦄
-          {F = (yoneda 𝒞).obj A}
-
-  mod _ (F : ℐ ⥤ 𝒞) ⦃losI : HasLimitsOfShape (ℐ ᵒᵖᶜ) ⌜ U {κ} ⌝⦄ ⦃colF : HasColimit F⦄ (A : C) where
-    -- Hom is cocontinuous: homomorphisms from a colimit is the limit over yoneda of the diagram.
-    unfoldable pub colimit_hom_iso_limit_yoneda :
-        ⟨ colimit F ⟶⟨ 𝒞 ⟩ A ⟩
-        ≅ limit
-            (Functor.op F ⋙ (yoneda 𝒞).obj A)
-            ⦃limitF = colimit_hom_iso_limit_yoneda-has_limit F A⦄
-    colimit_hom_iso_limit_yoneda =
-        Iso.app (coyoneda_op_colimit_iso_limit_coyoneda F) A
-        ≪≫ limit_obj_iso_limit_comp_evaluation (Functor.op F ⋙ coyoneda 𝒞) A
-
-    pub colimit_hom_iso_limit_yoneda-hom-comp-π : (i : I)
-        → let instance iA = colimit_hom_iso_limit_yoneda-has_limit F A in
-          colimit_hom_iso_limit_yoneda.hom ≫ limit-π (Functor.op F ⋙ (yoneda 𝒞).obj A) (i ᵒᵖ₀)
-          ≡ (yoneda 𝒞).obj A $₁ (colimit-ι F i) ᵒᵖ₁
-    unfolding CategoryStruct-comp colimit_hom_iso_limit_yoneda
-    colimit_hom_iso_limit_yoneda-hom-comp-π i =
-        subst⁻¹
-          (λ x.
-            ◌≫◌ ((⇓ (coyoneda_op_colimit_iso_limit_coyoneda F).hom).app A) x
-            ≡ (yoneda 𝒞).obj A $₁ colimit-ι F i ᵒᵖ₁)
-          (limit_obj_iso_limit_comp_evaluation-hom-π (Functor.op F ⋙ coyoneda 𝒞) (i ᵒᵖ₀) A)
-          (subst⁻¹ (λ x. (⇓ x).app A ≡ (yoneda 𝒞).obj A $₁ colimit-ι F i ᵒᵖ₁)
-            (coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π F i) refl)
-
-    pub colimit_hom_iso_limit_yoneda-hom-comp-π_assoc :
-        (i : I) {Z : Type κ} ⦃cZ : Coded Z⦄
-        (h : ((yoneda 𝒞).obj A).obj ((Functor.op F).obj (i ᵒᵖ₀)) ⟶ ⟨ Z ⟩)
-        → colimit_hom_iso_limit_yoneda.hom ≫ limit-π (Functor.op F ⋙ (yoneda 𝒞).obj A) (i ᵒᵖ₀) ≫ h
-          ≡ (yoneda 𝒞).obj A $₁ (colimit-ι F i) ᵒᵖ₁ ≫ h
-    colimit_hom_iso_limit_yoneda-hom-comp-π_assoc i h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (colimit_hom_iso_limit_yoneda-hom-comp-π i) h
-
-    pub colimit_hom_iso_limit_yoneda-inv-comp-π : (i : I)
-        → let instance iA = colimit_hom_iso_limit_yoneda-has_limit F A in
-          colimit_hom_iso_limit_yoneda.inv ≫ ↾ (colimit-ι F i ≫◌)
-          ≡ limit-π (Functor.op F ⋙ (yoneda 𝒞).obj A) (i ᵒᵖ₀)
-    colimit_hom_iso_limit_yoneda-inv-comp-π i = rw (← colimit_hom_iso_limit_yoneda-hom-comp-π i,
-        ← Category.assoc, Iso.inv-hom-id, Category.id-comp)
-
-    pub colimit_hom_iso_limit_yoneda-inv-comp-π_assoc :
-        (i : I) {Z : Type κ} ⦃cZ : Coded Z⦄ (h : ⟨ F.obj i ⟶⟨ 𝒞 ⟩ A ⟩ ⟶ ⟨ Z ⟩)
-        → colimit_hom_iso_limit_yoneda.inv ≫ ↾ (colimit-ι F i ≫◌) ≫ h
-          ≡ limit-π (Functor.op F ⋙ (yoneda 𝒞).obj A) (i ᵒᵖ₀) ≫ h
-    colimit_hom_iso_limit_yoneda-inv-comp-π_assoc i h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (colimit_hom_iso_limit_yoneda-inv-comp-π i) h
-
-  mod _ (F : ℐ ᵒᵖᶜ ⥤ 𝒞) ⦃colF : HasColimit F⦄ where
-    pub coyoneda_op_colimit_iso_limit_coyoneda'-has_limit :
-        HasLimit (Functor.right_op F ⋙ coyoneda 𝒞)
-    coyoneda_op_colimit_iso_limit_coyoneda'-has_limit =
-        has_limit_comp_of_preserves_limit ⦃limitK = has_limit_right_op_of_has_colimit F⦄
-          {F = coyoneda 𝒞}
-
-    -- Variant of the isomorphism between the corepresentable functor of a colimit and the limit of
-    -- the corepresentable functors, for contravariant `F`.
-    unfoldable pub coyoneda_op_colimit_iso_limit_coyoneda' :
-        (coyoneda 𝒞).obj ((colimit F) ᵒᵖ₀)
-        ≅ᶠ limit
-            (Functor.right_op F ⋙ coyoneda 𝒞)
-            ⦃limitF = coyoneda_op_colimit_iso_limit_coyoneda'-has_limit⦄
-    coyoneda_op_colimit_iso_limit_coyoneda' =
-        let instance icolF = has_limit_right_op_of_has_colimit F in
-        Functor.map_iso (coyoneda 𝒞) (Iso.symm (limit_right_op_iso_op_colimit F))
-        ≪≫ preserves_limit_iso (coyoneda 𝒞) (Functor.right_op F)
-
-    pub coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π : (i : I)
-        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda'-has_limit in
-          coyoneda_op_colimit_iso_limit_coyoneda'.hom ≫ limit-π (Functor.right_op F ⋙ coyoneda 𝒞) i
-          ≡ coyoneda 𝒞 $₁ (colimit-ι F (i ᵒᵖ₀)) ᵒᵖ₁
-    unfolding coyoneda_op_colimit_iso_limit_coyoneda'
-    coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π i =
-        let instance icolF = has_limit_right_op_of_has_colimit F in
-        let instance icolF' = coyoneda_op_colimit_iso_limit_coyoneda'-has_limit in
-        Category.assoc (coyoneda 𝒞 $₁ (limit_right_op_iso_op_colimit F).inv)
-          (preserves_limit_iso (coyoneda 𝒞) (Functor.right_op F)).hom
-          (limit-π (Functor.right_op F ⋙ coyoneda 𝒞) i)
-        ∙ ap (◌≫◌ (coyoneda 𝒞 $₁ (limit_right_op_iso_op_colimit F).inv))
-            (preserves_limit_iso-hom-π (coyoneda 𝒞) (Functor.right_op F) i)
-        ∙ sym (
-            Functor.map-comp (coyoneda 𝒞) (limit_right_op_iso_op_colimit F).inv
-              (limit-π (Functor.right_op F) i))
-        ∙ let e : (limit_right_op_iso_op_colimit F).inv ≫ limit-π (Functor.right_op F) i ≡ _ =
-            limit_right_op_iso_op_colimit-inv-comp-π F i in
-          simp e
-
-    pub coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π_assoc :
-        (i : I) {Z : 𝒞 ⥤ ⌜ U {κ} ⌝} (h : (coyoneda 𝒞).obj ((Functor.right_op F).obj i) ⟹ Z)
-        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda'-has_limit in
-          coyoneda_op_colimit_iso_limit_coyoneda'.hom
-            ≫ limit-π (Functor.right_op F ⋙ coyoneda 𝒞) i
-            ≫ h
-          ≡ coyoneda 𝒞 $₁ (colimit-ι F (i ᵒᵖ₀)) ᵒᵖ₁ ≫ h
-    coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π_assoc i h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π i) h
-
-    pub coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π : (i : I)
-        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda'-has_limit in
-          coyoneda_op_colimit_iso_limit_coyoneda'.inv ≫ coyoneda 𝒞 $₁ (colimit-ι F (i ᵒᵖ₀)) ᵒᵖ₁
-          ≡ limit-π (Functor.right_op F ⋙ coyoneda 𝒞) i
-    coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π i =
-        rw (← coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π i, ← Category.assoc,
-          Iso.inv-hom-id, Category.id-comp)
-
-    pub coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π_assoc :
-        (i : I) {Z : 𝒞 ⥤ ⌜ U {κ} ⌝} (h : (coyoneda 𝒞).obj ((F.obj (i ᵒᵖ₀)) ᵒᵖ₀) ⟹ Z)
-        → let instance j = coyoneda_op_colimit_iso_limit_coyoneda'-has_limit in
-          coyoneda_op_colimit_iso_limit_coyoneda'.inv ≫ coyoneda 𝒞 $₁ (colimit-ι F (i ᵒᵖ₀)) ᵒᵖ₁ ≫ h
-          ≡ limit-π (Functor.right_op F ⋙ coyoneda 𝒞) i ≫ h
-    coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π_assoc i h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π i) h
-
-    pub colimit_hom_iso_limit_yoneda'-has_limit :
-        (A : C) → HasLimit (Functor.right_op F ⋙ (yoneda 𝒞).obj A)
-    colimit_hom_iso_limit_yoneda'-has_limit A =
-        has_limit_comp_of_preserves_limit ⦃limitK = has_limit_right_op_of_has_colimit F⦄
-          {F = (yoneda 𝒞).obj A}
-
-  mod _ (F : ℐ ᵒᵖᶜ ⥤ 𝒞) ⦃losI : HasLimitsOfShape ℐ ⌜ U {κ} ⌝⦄ ⦃colF : HasColimit F⦄ (A : C) where
-    -- Variant of `colimit_hom_iso_limit_yoneda` for contravariant `F`.
-    unfoldable pub colimit_hom_iso_limit_yoneda' :
-        ⟨ colimit F ⟶⟨ 𝒞 ⟩ A ⟩
-        ≅ limit
-            (Functor.right_op F ⋙ (yoneda 𝒞).obj A)
-            ⦃limitF = colimit_hom_iso_limit_yoneda'-has_limit F A⦄
-    colimit_hom_iso_limit_yoneda' =
-        Iso.app (coyoneda_op_colimit_iso_limit_coyoneda' F) A
-        ≪≫ limit_obj_iso_limit_comp_evaluation (Functor.right_op F ⋙ coyoneda 𝒞) A
-
-    pub colimit_hom_iso_limit_yoneda'-hom-comp-π : (i : I)
-        → let instance iA = colimit_hom_iso_limit_yoneda'-has_limit F A in
-          colimit_hom_iso_limit_yoneda'.hom ≫ limit-π (Functor.right_op F ⋙ (yoneda 𝒞).obj A) i
-          ≡ (yoneda 𝒞).obj A $₁ (colimit-ι F (i ᵒᵖ₀)) ᵒᵖ₁
-    unfolding CategoryStruct-comp colimit_hom_iso_limit_yoneda'
-    colimit_hom_iso_limit_yoneda'-hom-comp-π i =
-        subst⁻¹
-          (λ x.
-            ◌≫◌ ((⇓ (coyoneda_op_colimit_iso_limit_coyoneda' F).hom).app A) x
-            ≡ (yoneda 𝒞).obj A $₁ colimit-ι F (i ᵒᵖ₀) ᵒᵖ₁)
-          (limit_obj_iso_limit_comp_evaluation-hom-π (Functor.right_op F ⋙ coyoneda 𝒞) i A)
-          (subst⁻¹ (λ x. (⇓ x).app A ≡ (yoneda 𝒞).obj A $₁ colimit-ι F (i ᵒᵖ₀) ᵒᵖ₁)
-            (coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π F i) refl)
-
-    pub colimit_hom_iso_limit_yoneda'-hom-comp-π_assoc :
-        (i : I) {Z : Type κ} ⦃cZ : Coded Z⦄
-        (h : ((yoneda 𝒞).obj A).obj ((Functor.right_op F).obj i) ⟶ ⟨ Z ⟩)
-        → colimit_hom_iso_limit_yoneda'.hom ≫ limit-π (Functor.right_op F ⋙ (yoneda 𝒞).obj A) i ≫ h
-          ≡ (yoneda 𝒞).obj A $₁ (colimit-ι F (i ᵒᵖ₀)) ᵒᵖ₁ ≫ h
-    colimit_hom_iso_limit_yoneda'-hom-comp-π_assoc i h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (colimit_hom_iso_limit_yoneda'-hom-comp-π i) h
-
-    pub colimit_hom_iso_limit_yoneda'-inv-comp-π : (i : I)
-        → let instance iA = colimit_hom_iso_limit_yoneda'-has_limit F A in
-          colimit_hom_iso_limit_yoneda'.inv ≫ ↾ (colimit-ι F (i ᵒᵖ₀) ≫◌)
-          ≡ limit-π (Functor.right_op F ⋙ (yoneda 𝒞).obj A) i
-    colimit_hom_iso_limit_yoneda'-inv-comp-π i = rw (← colimit_hom_iso_limit_yoneda'-hom-comp-π i,
-        ← Category.assoc, Iso.inv-hom-id, Category.id-comp)
-
-    pub colimit_hom_iso_limit_yoneda'-inv-comp-π_assoc :
-        (i : I) {Z : Type κ} ⦃cZ : Coded Z⦄ (h : ⟨ F.obj (i ᵒᵖ₀) ⟶⟨ 𝒞 ⟩ A ⟩ ⟶ ⟨ Z ⟩)
-        → colimit_hom_iso_limit_yoneda'.inv ≫ ↾ (colimit-ι F (i ᵒᵖ₀) ≫◌) ≫ h
-          ≡ limit-π (Functor.right_op F ⋙ (yoneda 𝒞).obj A) i ≫ h
-    colimit_hom_iso_limit_yoneda'-inv-comp-π_assoc i h =
-        sym (Category.assoc _ _ h)
-        ∙ Reassoc.eq-whisker' (colimit_hom_iso_limit_yoneda'-inv-comp-π i) h
-
-unfoldable abbrev pub colimit_coyoneda_hom_iso_limit-cast {ℓ κ μ ν} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {μ, ν} α₂⦄ {a : catα₂ ᵒᵖᶜ ⥤ catα₁} {b : catα₁ ⥤ ⌜ U {κ} ⌝}
-    (x : (a ⋙ CategoryTheory.Prod.sect_l catα₁ (catα₁ ⥤ᶜ ⌜ U {κ} ⌝) b) ⋙ coyoneda_pairing catα₁
-      ≅ᶠ (a ⋙ CategoryTheory.Prod.sect_l catα₁ (catα₁ ⥤ᶜ ⌜ U {κ} ⌝) b) ⋙ coyoneda_evaluation catα₁)
-    → Functor.op (Functor.right_op a ⋙ coyoneda catα₁) ⋙ (yoneda (catα₁ ⥤ᶜ ⌜ U {κ} ⌝)).obj b
-      ≅ᶠ a ⋙ b ⋙ ulift_functor {κ, ℓ}
-unfolding CategoryStruct-comp CategoryStruct-id
-colimit_coyoneda_hom_iso_limit-cast x = x
-
--- Pro-Coyoneda lemma: morphisms from colimit of coyoneda of diagram `D` to `F` is limit
--- of `F` evaluated at `D`. This variant is for contravariant diagrams, see
--- `colimit_coyoneda_hom_iso_limit'` for a covariant version.
-unfoldable pub colimit_coyoneda_hom_iso_limit {ℓ κ μ ν} :
-    {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
-    ⦃ℐ : Category {μ, ν} I⦄ (D : ℐ ᵒᵖᶜ ⥤ 𝒞) (F : 𝒞 ⥤ ⌜ U {κ} ⌝)
-    ⦃losI : HasLimitsOfShape (ℐ ᵒᵖᶜ) (types {ℓ ⊔ κ})⦄
-    ⦃colD : HasColimit (Functor.right_op D ⋙ coyoneda 𝒞)⦄
-    → ⟨ colimit (Functor.right_op D ⋙ coyoneda 𝒞) ⟹ F ⟩
-      ≅⟨ types ⟩ limit (D ⋙ F ⋙ ulift_functor {κ, ℓ})
-colimit_coyoneda_hom_iso_limit ⦃𝒞⦄ ⦃ℐ⦄ D F =
-    let instance icolD = has_limit_op_of_has_colimit (Functor.right_op D ⋙ coyoneda 𝒞) in
-    colimit_hom_iso_limit_yoneda (Functor.right_op D ⋙ coyoneda 𝒞) F
-    ≪≫ HasLimit.iso_of_nat_iso
-        ⦃limitF = has_limit_comp_of_preserves_limit
-          ⦃plKF = yoneda_preserves_limit (Functor.op (Functor.right_op D ⋙ coyoneda 𝒞)) F⦄⦄
-        (colimit_coyoneda_hom_iso_limit-cast {a = D} (
-          Functor.iso_whisker_left ⦃𝒟 = _⦄ (D ⋙ CategoryTheory.Prod.sect_l 𝒞 (𝒞 ⥤ᶜ ⌜ U ⌝) F)
-            (coyoneda_lemma 𝒞)))
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
-    ⦃ℐ : Category {μ, ν} I⦄ where
-  pub colimit_coyoneda_hom_iso_limit-π_apply :
-      (D : ℐ ᵒᵖᶜ ⥤ 𝒞) (F : 𝒞 ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape (ℐ ᵒᵖᶜ) (types {ℓ ⊔ κ})⦄
-      ⦃colD : HasColimit (Functor.right_op D ⋙ coyoneda 𝒞)⦄
-      (f : colimit (Functor.right_op D ⋙ coyoneda 𝒞) ⟹ F) (i : I)
-      → ⟦ limit-π (D ⋙ F ⋙ ulift_functor {κ, ℓ}) (i ᵒᵖ₀) ⟧
-          (⟦ (colimit_coyoneda_hom_iso_limit D F).hom ⟧ f)
-        ≡ ULift.up (
-            ⟦ (⇓ f).app (D.obj (i ᵒᵖ₀)) ⟧ (
-              ⟦ (⇓ (colimit-ι (Functor.right_op D ⋙ coyoneda 𝒞) i)).app (D.obj (i ᵒᵖ₀)) ⟧
-                (𝟙⟨ 𝒞 ⟩ (D.obj (i ᵒᵖ₀)))))
-  unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.to_iso Equiv.trans Equiv.ulift
-      colimit_coyoneda_hom_iso_limit coyoneda_lemma
-  colimit_coyoneda_hom_iso_limit-π_apply D F f i =
-      let A = colimit_hom_iso_limit_yoneda (Functor.right_op D ⋙ coyoneda 𝒞) F in
-      let w = colimit_coyoneda_hom_iso_limit-cast ⦃catα₂ = ℐ⦄ {a = D} {b = F} (
-        Functor.iso_whisker_left ⦃𝒟 = _⦄ (D ⋙ CategoryTheory.Prod.sect_l 𝒞 (𝒞 ⥤ᶜ ⌜ U {κ} ⌝) F)
-          (coyoneda_lemma 𝒞)) in
-      let K = Functor.op (Functor.right_op D ⋙ coyoneda 𝒞) ⋙ (yoneda (𝒞 ⥤ᶜ ⌜ U {κ} ⌝)).obj F in
-      let e =
-        Category.assoc A.hom (HasLimit.iso_of_nat_iso w).hom
-          (limit-π (D ⋙ F ⋙ ulift_functor {κ, ℓ}) (i ᵒᵖ₀))
-        ∙ ap (A.hom ≫◌) (HasLimit.iso_of_nat_iso-hom-π w (i ᵒᵖ₀))
-        ∙ sym (Category.assoc A.hom (limit-π K (i ᵒᵖ₀)) ((⇓ w.hom).app (i ᵒᵖ₀)))
-        ∙ ap (◌≫ (⇓ w.hom).app (i ᵒᵖ₀))
-            (colimit_hom_iso_limit_yoneda-hom-comp-π (Functor.right_op D ⋙ coyoneda 𝒞) F i) in
-      ap (λ g. ⟦ g ⟧ f) e
-
-  mod _ (D : ℐ ⥤ 𝒞 ᵒᵖᶜ) (F : 𝒞 ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape (ℐ ᵒᵖᶜ) (types {ℓ ⊔ κ})⦄
-      ⦃colD : HasColimit (D ⋙ coyoneda 𝒞)⦄ where
-    -- Pro-Coyoneda lemma: morphisms from colimit of coyoneda of diagram `D` to `F` is limit
-    -- of `F` evaluated at `D`. This variant is for contravariant diagrams, see
-    -- `colimit_coyoneda_hom_iso_limit'` for a covariant version.
-    unfoldable pub colimit_coyoneda_hom_iso_limit_left_op :
-        ⟨ colimit (D ⋙ coyoneda 𝒞) ⟹ F ⟩
-        ≅⟨ types ⟩ limit (Functor.left_op D ⋙ F ⋙ ulift_functor {κ, ℓ})
-    colimit_coyoneda_hom_iso_limit_left_op = colimit_coyoneda_hom_iso_limit (Functor.left_op D) F
-
-    pub colimit_coyoneda_hom_iso_limit_left_op-π_apply : (f : colimit (D ⋙ coyoneda 𝒞) ⟹ F) (i : I)
-        → ⟦ limit-π (Functor.left_op D ⋙ F ⋙ ulift_functor {κ, ℓ}) (i ᵒᵖ₀) ⟧
-            (⟦ colimit_coyoneda_hom_iso_limit_left_op.hom ⟧ f)
-          ≡ ULift.up (
-              ⟦ (⇓ f).app (D.obj i).unop ⟧
-                (⟦ (⇓ (colimit-ι (D ⋙ coyoneda 𝒞) i)).app (D.obj i).unop ⟧ (𝟙⟨ 𝒞 ⟩ (D.obj i).unop)))
-    unfolding colimit_coyoneda_hom_iso_limit_left_op
-    colimit_coyoneda_hom_iso_limit_left_op-π_apply f i =
-        colimit_coyoneda_hom_iso_limit-π_apply (Functor.left_op D) F f i
-
-unfoldable abbrev pub colimit_yoneda_hom_iso_limit-cast {ℓ κ μ ν} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {μ, ν} α₂⦄ {a : catα₂ ᵒᵖᶜ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝}
-    (x : (a ⋙ CategoryTheory.Prod.sect_l (catα₁ ᵒᵖᶜ) (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) b)
-        ⋙ yoneda_pairing catα₁
-      ≅ᶠ (a ⋙ CategoryTheory.Prod.sect_l (catα₁ ᵒᵖᶜ) (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) b)
-        ⋙ yoneda_evaluation catα₁)
-    → Functor.op (Functor.unop a ⋙ yoneda catα₁) ⋙ (yoneda (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)).obj b
-      ≅ᶠ a ⋙ b ⋙ ulift_functor {κ, ℓ}
-unfolding CategoryStruct-comp CategoryStruct-id
-colimit_yoneda_hom_iso_limit-cast x = x
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
-    ⦃ℐ : Category {μ, ν} I⦄ where
-  mod _ (D : ℐ ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝)
-      ⦃losI : HasLimitsOfShape (ℐ ᵒᵖᶜ) (types {ℓ ⊔ κ})⦄
-      ⦃colD : HasColimit (Functor.unop D ⋙ yoneda 𝒞)⦄ where
-    -- Ind-Yoneda lemma: morphisms from colimit of yoneda of diagram `D` to `F` is limit of `F`
-    -- evaluated at `D`. This version is for covariant diagrams, see `colimit_yoneda_hom_iso_limit'`
-    -- for a contravariant version.
-    unfoldable pub colimit_yoneda_hom_iso_limit :
-        ⟨ colimit (Functor.unop D ⋙ yoneda 𝒞) ⟹ F ⟩ ≅⟨ types ⟩ limit (D ⋙ F ⋙ ulift_functor {κ, ℓ})
-    colimit_yoneda_hom_iso_limit =
-        let instance icolD = has_limit_op_of_has_colimit (Functor.unop D ⋙ yoneda 𝒞) in
-        colimit_hom_iso_limit_yoneda (Functor.unop D ⋙ yoneda 𝒞) F
-        ≪≫ HasLimit.iso_of_nat_iso
-            ⦃limitF = has_limit_comp_of_preserves_limit
-              ⦃plKF = yoneda_preserves_limit (Functor.op (Functor.unop D ⋙ yoneda 𝒞)) F⦄⦄
-            (colimit_yoneda_hom_iso_limit-cast {a = D} (
-              Functor.iso_whisker_left ⦃𝒟 = _⦄
-                (D ⋙ CategoryTheory.Prod.sect_l (𝒞 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U ⌝) F) (yoneda_lemma 𝒞)))
-
-    pub colimit_yoneda_hom_iso_limit-π_apply :
-        (f : colimit (Functor.unop D ⋙ yoneda 𝒞) ⟹ F) (i : I ᵒᵖ)
-        → ⟦ limit-π (D ⋙ F ⋙ ulift_functor {κ, ℓ}) i ⟧ (⟦ colimit_yoneda_hom_iso_limit.hom ⟧ f)
-          ≡ ULift.up (
-              ⟦ (⇓ f).app (D.obj i) ⟧ (
-                ⟦ (⇓ (colimit-ι (Functor.unop D ⋙ yoneda 𝒞) i.unop)).app (D.obj i) ⟧
-                  (𝟙⟨ 𝒞 ⟩ (D.obj i).unop)))
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.to_iso Equiv.trans
-        Equiv.ulift colimit_yoneda_hom_iso_limit yoneda_lemma
-    colimit_yoneda_hom_iso_limit-π_apply f i =
-        let A = colimit_hom_iso_limit_yoneda (Functor.unop D ⋙ yoneda 𝒞) F in
-        let w = colimit_yoneda_hom_iso_limit-cast ⦃catα₁ = 𝒞⦄ ⦃catα₂ = ℐ⦄ {a = D} {b = F} (
-          Functor.iso_whisker_left ⦃𝒟 = _⦄
-            (D ⋙ CategoryTheory.Prod.sect_l (𝒞 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) F) (yoneda_lemma 𝒞)) in
-        let K = Functor.op (Functor.unop D ⋙ yoneda 𝒞) ⋙ (yoneda (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)).obj F in
-        let e =
-          Category.assoc A.hom (HasLimit.iso_of_nat_iso w).hom
-            (limit-π (D ⋙ F ⋙ ulift_functor {κ, ℓ}) i)
-          ∙ ap (A.hom ≫◌) (HasLimit.iso_of_nat_iso-hom-π w i)
-          ∙ sym (Category.assoc A.hom (limit-π K i) ((⇓ w.hom).app i))
-          ∙ ap (◌≫ (⇓ w.hom).app i)
-              (colimit_hom_iso_limit_yoneda-hom-comp-π (Functor.unop D ⋙ yoneda 𝒞) F i.unop) in
-        ap (λ g. ⟦ g ⟧ f) e
-
-  mod _ (D : ℐ ⥤ 𝒞) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape (ℐ ᵒᵖᶜ) (types {ℓ ⊔ κ})⦄
-      ⦃colD : HasColimit (D ⋙ yoneda 𝒞)⦄ where
-    -- Ind-Yoneda lemma: morphisms from colimit of yoneda of diagram `D` to `F` is limit of `F`
-    -- evaluated at `D`. This version is for covariant diagrams, see `colimit_yoneda_hom_iso_limit'`
-    -- for a contravariant version.
-    unfoldable pub colimit_yoneda_hom_iso_limit_op :
-        ⟨ colimit (D ⋙ yoneda 𝒞) ⟹ F ⟩ ≅⟨ types ⟩ limit (Functor.op D ⋙ F ⋙ ulift_functor {κ, ℓ})
-    colimit_yoneda_hom_iso_limit_op = colimit_yoneda_hom_iso_limit (Functor.op D) F
-
-    pub colimit_yoneda_hom_iso_limit_op-π_apply : (f : colimit (D ⋙ yoneda 𝒞) ⟹ F) (i : I ᵒᵖ)
-        → ⟦ limit-π (Functor.op D ⋙ F ⋙ ulift_functor {κ, ℓ}) i ⟧
-            (⟦ colimit_yoneda_hom_iso_limit_op.hom ⟧ f)
-          ≡ ULift.up (
-              ⟦ (⇓ f).app (D.obj i.unop ᵒᵖ₀) ⟧ (
-                ⟦ (⇓ (colimit-ι (D ⋙ yoneda 𝒞) i.unop)).app (D.obj i.unop ᵒᵖ₀) ⟧
-                  (𝟙⟨ 𝒞 ⟩ (D.obj i.unop))))
-    unfolding colimit_yoneda_hom_iso_limit_op
-    colimit_yoneda_hom_iso_limit_op-π_apply f i =
-        colimit_yoneda_hom_iso_limit-π_apply (Functor.op D) F f i
-
-unfoldable abbrev pub colimit_coyoneda_hom_iso_limit'-cast {ℓ κ μ ν} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {μ, ν} α₂⦄ {a : catα₂ ⥤ catα₁} {b : catα₁ ⥤ ⌜ U {κ} ⌝}
-    (x : (a ⋙ CategoryTheory.Prod.sect_l catα₁ (catα₁ ⥤ᶜ ⌜ U {κ} ⌝) b) ⋙ coyoneda_pairing catα₁
-      ≅ᶠ (a ⋙ CategoryTheory.Prod.sect_l catα₁ (catα₁ ⥤ᶜ ⌜ U {κ} ⌝) b) ⋙ coyoneda_evaluation catα₁)
-    → Functor.right_op (Functor.op a ⋙ coyoneda catα₁) ⋙ (yoneda (catα₁ ⥤ᶜ ⌜ U {κ} ⌝)).obj b
-      ≅ᶠ a ⋙ b ⋙ ulift_functor {κ, ℓ}
-unfolding CategoryStruct-comp CategoryStruct-id
-colimit_coyoneda_hom_iso_limit'-cast x = x
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
-    ⦃ℐ : Category {μ, ν} I⦄ where
-  mod _ (D : ℐ ⥤ 𝒞) (F : 𝒞 ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape ℐ (types {ℓ ⊔ κ})⦄
-      ⦃colD : HasColimit (Functor.op D ⋙ coyoneda 𝒞)⦄ where
-    -- Pro-Coyoneda lemma: morphisms from colimit of coyoneda of diagram `D` to `F` is limit of `F`
-    -- evaluated at `D`. This variant is for covariant diagrams, see
-    -- `colimit_coyoneda_hom_iso_limit` for a contravariant version.
-    unfoldable pub colimit_coyoneda_hom_iso_limit' :
-        ⟨ colimit (Functor.op D ⋙ coyoneda 𝒞) ⟹ F ⟩ ≅⟨ types ⟩ limit (D ⋙ F ⋙ ulift_functor {κ, ℓ})
-    colimit_coyoneda_hom_iso_limit' =
-        let instance icolD = has_limit_right_op_of_has_colimit (Functor.op D ⋙ coyoneda 𝒞) in
-        colimit_hom_iso_limit_yoneda' (Functor.op D ⋙ coyoneda 𝒞) F
-        ≪≫ HasLimit.iso_of_nat_iso
-            ⦃limitF = has_limit_comp_of_preserves_limit
-              ⦃plKF = yoneda_preserves_limit (Functor.right_op (Functor.op D ⋙ coyoneda 𝒞)) F⦄⦄
-            (colimit_coyoneda_hom_iso_limit'-cast {a = D} (
-              Functor.iso_whisker_left ⦃𝒟 = _⦄ (D ⋙ CategoryTheory.Prod.sect_l 𝒞 (𝒞 ⥤ᶜ ⌜ U ⌝) F)
-                (coyoneda_lemma 𝒞)))
-
-    pub colimit_coyoneda_hom_iso_limit'-π_apply :
-        (f : colimit (Functor.op D ⋙ coyoneda 𝒞) ⟹ F) (i : I)
-        → ⟦ limit-π (D ⋙ F ⋙ ulift_functor {κ, ℓ}) i ⟧ (⟦ colimit_coyoneda_hom_iso_limit'.hom ⟧ f)
-          ≡ ULift.up (
-              ⟦ (⇓ f).app (D.obj i) ⟧ (
-                ⟦ (⇓ (colimit-ι (Functor.op D ⋙ coyoneda 𝒞) (i ᵒᵖ₀))).app (D.obj i) ⟧
-                  (𝟙⟨ 𝒞 ⟩ (D.obj i))))
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.to_iso Equiv.trans
-        Equiv.ulift colimit_coyoneda_hom_iso_limit' coyoneda_lemma
-    colimit_coyoneda_hom_iso_limit'-π_apply f i =
-        let A = colimit_hom_iso_limit_yoneda' (Functor.op D ⋙ coyoneda 𝒞) F in
-        let w = colimit_coyoneda_hom_iso_limit'-cast (
-          Functor.iso_whisker_left ⦃𝒟 = _⦄ (D ⋙ CategoryTheory.Prod.sect_l 𝒞 (𝒞 ⥤ᶜ ⌜ U ⌝) F)
-            (coyoneda_lemma 𝒞)) in
-        let K = Functor.right_op (Functor.op D ⋙ coyoneda 𝒞) ⋙ (yoneda (𝒞 ⥤ᶜ ⌜ U ⌝)).obj F in
-        let e =
-          Category.assoc A.hom (HasLimit.iso_of_nat_iso w).hom (limit-π (D ⋙ F ⋙ ulift_functor) i)
-          ∙ ap (A.hom ≫◌) (HasLimit.iso_of_nat_iso-hom-π w i)
-          ∙ sym (Category.assoc A.hom (limit-π K i) ((⇓ w.hom).app i))
-          ∙ ap (◌≫ (⇓ w.hom).app i)
-              (colimit_hom_iso_limit_yoneda'-hom-comp-π (Functor.op D ⋙ coyoneda 𝒞) F i) in
-        ap (λ g. ⟦ g ⟧ f) e
-
-  mod _ (D : ℐ ᵒᵖᶜ ⥤ 𝒞 ᵒᵖᶜ) (F : 𝒞 ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape ℐ (types {ℓ ⊔ κ})⦄
-      ⦃colD : HasColimit (D ⋙ coyoneda 𝒞)⦄ where
-    -- Pro-Coyoneda lemma: morphisms from colimit of coyoneda of diagram `D` to `F` is limit of `F`
-    -- evaluated at `D`. This variant is for covariant diagrams, see
-    -- `colimit_coyoneda_hom_iso_limit` for a contravariant version.
-    unfoldable pub colimit_coyoneda_hom_iso_limit_unop :
-        ⟨ colimit (D ⋙ coyoneda 𝒞) ⟹ F ⟩
-        ≅⟨ types ⟩ limit (Functor.unop D ⋙ F ⋙ ulift_functor {κ, ℓ})
-    colimit_coyoneda_hom_iso_limit_unop = colimit_coyoneda_hom_iso_limit' (Functor.unop D) F
-
-    pub colimit_coyoneda_hom_iso_limit_unop-π_apply : (f : colimit (D ⋙ coyoneda 𝒞) ⟹ F) (i : I)
-        → ⟦ limit-π (Functor.unop D ⋙ F ⋙ ulift_functor {κ, ℓ}) i ⟧
-            (⟦ colimit_coyoneda_hom_iso_limit_unop.hom ⟧ f)
-          ≡ ULift.up (
-              ⟦ (⇓ f).app (D.obj (i ᵒᵖ₀)).unop ⟧ (
-                ⟦ (⇓ (colimit-ι (D ⋙ coyoneda 𝒞) (i ᵒᵖ₀))).app (D.obj (i ᵒᵖ₀)).unop ⟧
-                  (𝟙⟨ 𝒞 ⟩ (D.obj (i ᵒᵖ₀)).unop)))
-    unfolding colimit_coyoneda_hom_iso_limit_unop
-    colimit_coyoneda_hom_iso_limit_unop-π_apply f i =
-        colimit_coyoneda_hom_iso_limit'-π_apply (Functor.unop D) F f i
-
-unfoldable abbrev pub colimit_yoneda_hom_iso_limit'-cast {ℓ κ μ ν} :
-    {α₁ : Type ℓ} ⦃cα₁ : Coded α₁⦄ ⦃catα₁ : Category {ℓ, κ} α₁⦄ {α₂ : Type μ} ⦃cα₂ : Coded α₂⦄
-    ⦃catα₂ : Category {μ, ν} α₂⦄ {a : catα₂ ⥤ catα₁ ᵒᵖᶜ} {b : catα₁ ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝}
-    (x : (a ⋙ CategoryTheory.Prod.sect_l (catα₁ ᵒᵖᶜ) (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) b)
-        ⋙ yoneda_pairing catα₁
-      ≅ᶠ (a ⋙ CategoryTheory.Prod.sect_l (catα₁ ᵒᵖᶜ) (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) b)
-        ⋙ yoneda_evaluation catα₁)
-    → Functor.right_op (Functor.left_op a ⋙ yoneda catα₁) ⋙ (yoneda (catα₁ ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)).obj b
-      ≅ᶠ a ⋙ b ⋙ ulift_functor {κ, ℓ}
-unfolding CategoryStruct-comp CategoryStruct-id
-colimit_yoneda_hom_iso_limit'-cast x = x
-
-mod _ {ℓ κ μ ν} {C : Type ℓ} ⦃cC : Coded C⦄ ⦃𝒞 : Category {ℓ, κ} C⦄ {I : Type μ} ⦃cI : Coded I⦄
-    ⦃ℐ : Category {μ, ν} I⦄ where
-  mod _ (D : ℐ ⥤ 𝒞 ᵒᵖᶜ) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape ℐ (types {ℓ ⊔ κ})⦄
-      ⦃colD : HasColimit (Functor.left_op D ⋙ yoneda 𝒞)⦄ where
-    -- Ind-Yoneda lemma: morphisms from colimit of yoneda of diagram `D` to `F` is limit of `F`
-    -- evaluated at `D`. This version is for contravariant diagrams, see
-    -- `colimit_yoneda_hom_iso_limit` for a covariant version.
-    unfoldable pub colimit_yoneda_hom_iso_limit' :
-        ⟨ colimit (Functor.left_op D ⋙ yoneda 𝒞) ⟹ F ⟩
-        ≅⟨ types ⟩ limit (D ⋙ F ⋙ ulift_functor {κ, ℓ})
-    colimit_yoneda_hom_iso_limit' =
-        let K = Functor.left_op D ⋙ yoneda 𝒞 in
-        let instance i = has_limit_right_op_of_has_colimit K in
-        colimit_hom_iso_limit_yoneda' K F
-        ≪≫ HasLimit.iso_of_nat_iso
-            ⦃limitF = has_limit_comp_of_preserves_limit
-              ⦃plKF = yoneda_preserves_limit (Functor.right_op K) F⦄⦄
-            (colimit_yoneda_hom_iso_limit'-cast ⦃catα₁ = 𝒞⦄ (
-              Functor.iso_whisker_left ⦃𝒟 = _⦄ (D ⋙ CategoryTheory.Prod.sect_l _ _ F)
-                (yoneda_lemma 𝒞)))
-
-    pub colimit_yoneda_hom_iso_limit'-π_apply :
-        (f : colimit (Functor.left_op D ⋙ yoneda 𝒞) ⟹ F) (i : I)
-        → ⟦ limit-π (D ⋙ F ⋙ ulift_functor {κ, ℓ}) i ⟧ (⟦ colimit_yoneda_hom_iso_limit'.hom ⟧ f)
-          ≡ ULift.up (
-              ⟦ (⇓ f).app (D.obj i) ⟧ (
-                ⟦ (⇓ (colimit-ι (Functor.left_op D ⋙ yoneda 𝒞) (i ᵒᵖ₀))).app (D.obj i) ⟧
-                  (𝟙⟨ 𝒞 ⟩ (D.obj i).unop)))
-    unfolding CategoryStruct-comp CategoryStruct-id DFunLike.coe Equiv.to_iso Equiv.trans
-        Equiv.ulift colimit_yoneda_hom_iso_limit' yoneda_lemma
-    colimit_yoneda_hom_iso_limit'-π_apply f i =
-        let instance a = has_limit_right_op_of_has_colimit (Functor.left_op D ⋙ yoneda 𝒞) in
-        let instance b = 𝒞 ᵒᵖᶜ ×ᶜ (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) in
-        let s = Functor.left_op D ⋙ yoneda 𝒞 in
-        let h = (colimit_hom_iso_limit_yoneda' s F).hom in
-        let p = yoneda_preserves_limit (Functor.right_op s) F in
-        let w =
-          Functor.iso_whisker_left (D ⋙ CategoryTheory.Prod.sect_l (𝒞 ᵒᵖᶜ) (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝) F)
-            (yoneda_lemma 𝒞) in
-        let t = (⇓ w.hom).app i in
-        let L = has_limit_comp_of_preserves_limit ⦃plKF = p⦄ in
-        let G = D ⋙ F ⋙ ulift_functor {κ, ℓ} in
-        let g = (HasLimit.iso_of_nat_iso ⦃limitF = L⦄ w).hom in
-        types_congr_hom ⦃cY = (G.obj i).coded⦄
-          (Category.assoc h g (limit-π G i)
-            ∙ ap (◌≫◌ {Z = G.obj i} h) (HasLimit.iso_of_nat_iso-hom-π ⦃limitF = L⦄ w i)
-            ∙ sym (
-                Category.assoc h
-                  (limit-π (Functor.right_op s ⋙ (yoneda (𝒞 ᵒᵖᶜ ⥤ᶜ ⌜ U {κ} ⌝)).obj F) ⦃limitF = L⦄
-                    i)
-                  t)
-            ∙ ap (◌≫ t) (colimit_hom_iso_limit_yoneda'-hom-comp-π s F i))
-          f
-
-  mod _ (D : ℐ ᵒᵖᶜ ⥤ 𝒞) (F : 𝒞 ᵒᵖᶜ ⥤ ⌜ U {κ} ⌝) ⦃losI : HasLimitsOfShape ℐ (types {ℓ ⊔ κ})⦄
-      ⦃colD : HasColimit (D ⋙ yoneda 𝒞)⦄ where
-    -- Ind-Yoneda lemma: morphisms from colimit of yoneda of diagram `D` to `F` is limit of `F`
-    -- evaluated at `D`. This version is for contravariant diagrams, see
-    -- `colimit_yoneda_hom_iso_limit` for a covariant version.
-    unfoldable pub colimit_yoneda_hom_iso_limit_right_op :
-        ⟨ colimit (D ⋙ yoneda 𝒞) ⟹ F ⟩
-        ≅⟨ types ⟩ limit (Functor.right_op D ⋙ F ⋙ ulift_functor {κ, ℓ})
-    colimit_yoneda_hom_iso_limit_right_op = colimit_yoneda_hom_iso_limit' (Functor.right_op D) F
-
-    pub colimit_yoneda_hom_iso_limit_right_op-π_apply : (f : colimit (D ⋙ yoneda 𝒞) ⟹ F) (i : I)
-        → ⟦ limit-π (Functor.right_op D ⋙ F ⋙ ulift_functor {κ, ℓ}) i ⟧
-            (⟦ colimit_yoneda_hom_iso_limit_right_op.hom ⟧ f)
-          ≡ ULift.up (
-              ⟦ (⇓ f).app ((D.obj (i ᵒᵖ₀)) ᵒᵖ₀) ⟧ (
-                ⟦ (⇓ (colimit-ι (D ⋙ yoneda 𝒞) (i ᵒᵖ₀))).app ((D.obj (i ᵒᵖ₀)) ᵒᵖ₀) ⟧
-                  (𝟙⟨ 𝒞 ⟩ (D.obj (i ᵒᵖ₀)))))
-    unfolding colimit_yoneda_hom_iso_limit_right_op
-    colimit_yoneda_hom_iso_limit_right_op-π_apply f i =
-        colimit_yoneda_hom_iso_limit'-π_apply (Functor.right_op D) F f i
-
--- ── rulesets
 pub ruleset simps = (coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π,
-    coyoneda_op_colimit_iso_limit_coyoneda'-hom-comp-π_assoc,
-    coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π, colimit_hom_iso_limit_yoneda-hom-comp-π,
-    colimit_coyoneda_hom_iso_limit-π_apply, colimit_coyoneda_hom_iso_limit_left_op-π_apply,
-    colimit_yoneda_hom_iso_limit-π_apply, colimit_hom_iso_limit_yoneda'-hom-comp-π,
-    colimit_coyoneda_hom_iso_limit'-π_apply, colimit_hom_iso_limit_yoneda'-inv-comp-π,
-    coyoneda_op_colimit_iso_limit_coyoneda-hom-comp-π_assoc,
-    coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π, colimit_yoneda_hom_iso_limit'-π_apply,
-    colimit_yoneda_hom_iso_limit_right_op-π_apply,
-    coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π,
-    coyoneda_op_colimit_iso_limit_coyoneda'-inv-comp-π_assoc,
-    colimit_hom_iso_limit_yoneda'-hom-comp-π_assoc, colimit_hom_iso_limit_yoneda-inv-comp-π,
-    colimit_hom_iso_limit_yoneda'-inv-comp-π_assoc, colimit_hom_iso_limit_yoneda-inv-comp-π_assoc,
-    colimit_hom_iso_limit_yoneda-hom-comp-π_assoc, colimit_yoneda_hom_iso_limit_op-π_apply,
-    colimit_coyoneda_hom_iso_limit_unop-π_apply,
-    coyoneda_op_colimit_iso_limit_coyoneda-inv-comp-π_assoc)
+unfoldable abbrev pub colimit_coyoneda_hom_iso_limit'-cast {ℓ κ μ ν} :
+unfoldable abbrev pub colimit_coyoneda_hom_iso_limit-cast {ℓ κ μ ν} :
+unfoldable abbrev pub colimit_yoneda_hom_iso_limit'-cast {ℓ κ μ ν} :
+unfoldable abbrev pub colimit_yoneda_hom_iso_limit-cast {ℓ κ μ ν} :
+unfoldable pub colimit_coyoneda_hom_iso_limit {ℓ κ μ ν} :
+unfolding CategoryStruct-comp CategoryStruct-id
+unfolding CategoryStruct-comp CategoryStruct-id
+unfolding CategoryStruct-comp CategoryStruct-id
+unfolding CategoryStruct-comp CategoryStruct-id
+use mathlib.Basic.FunLike.Basic.DFunLike
+use mathlib.CategoryTheory.Category.Basic.Category
+use mathlib.CategoryTheory.Limits.HasLimits.HasLimit
+use mathlib.Core.Prelude.ULift
+use mathlib.Tactic.CategoryTheory.Reassoc.Reassoc

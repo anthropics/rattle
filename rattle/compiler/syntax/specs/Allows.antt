@@ -1,15 +1,6 @@
--- Copyright 2026 Anthropic PBC
--- SPDX-License-Identifier: Apache-2.0
 
--- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 
-mod Allows {𝓁} where
-from Prim.Native.String use String
-from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
-from std.List use List, [], ◌∷◌
 
-abbrev pub allowances : List (String × Allowance)
-allowances = [
   ("", allocations),
   ("antt_text::Mode::impl-Clone::clone", no_more),
   ("error::Error::impl-Clone::clone", no_more),
@@ -25,47 +16,40 @@ allowances = [
   ("input::Front::impl-Clone::clone", no_more),
   ("input::Input::impl-Clone::clone", no_more),
   ("input::Next::impl-Clone::clone", no_more),
-  ("input::TokenBuf::impl-Drop::drop", fallible_allocations),
   ("input::pieces::Pieces::impl-Drop::drop", no_more),
+  ("input::TokenBuf::impl-Drop::drop", fallible_allocations),
   ("lexer::Lexer::impl-Drop::drop", no_more),
   ("literal::Literal::impl-Clone::clone", no_more),
   ("literal::LiteralError::impl-Clone::clone", no_more),
   ("literal::LiteralError::impl-PartialEq::eq", no_more),
   ("operator", no_more),
-  ("operator::impl-TokenKind", allocations),
   ("operator::impl-crate-fmt-Debug-for-ArithmeticOp::fmt", allocations),
   ("operator::impl-crate-fmt-Debug-for-BinaryOp::fmt", allocations),
   ("operator::impl-crate-fmt-Debug-for-CompareOp::fmt", allocations),
   ("operator::impl-crate-fmt-Debug-for-UnaryOp::fmt", allocations),
-  ("parser::Mark::impl-Clone::clone", no_more),
-  ("parser::Parser::impl-Drop::drop", fallible_allocations),
+  ("operator::impl-TokenKind", allocations),
   ("parser::item_text::Part::impl-Clone::clone", no_more),
   ("parser::items::ItemTask::impl-Drop::drop", no_more),
+  ("parser::Mark::impl-Clone::clone", no_more),
+  ("parser::Parser::impl-Drop::drop", fallible_allocations),
   ("parser::tasks::Task::impl-Clone::clone", no_more),
   ("pending::Pending::impl-Drop::drop", fallible_allocations),
   ("skip::Stop::impl-Clone::clone", no_more),
   ("token::TokenKind::impl-Clone::clone", no_more),
   ("token::TokenKind::impl-PartialEq::eq", no_more),
   ("tokens", no_more),
-  ("tokens::Token::impl-Drop::drop", fallible_allocations),
   ("tokens::impl-Clone-for-Token::clone", allocations),
   ("tokens::impl-Facts::seen", allocations),
   ("tokens::impl-Origin::mark", allocations),
   ("tokens::impl-Token", allocations),
   ("tokens::is_taken", allocations),
+  ("tokens::Token::impl-Drop::drop", fallible_allocations),
   ("tree::Builder::impl-Drop::drop", fallible_allocations),
   ("tree::Node::impl-Clone::clone", no_more),
   ("tree::Scratch::impl-Drop::drop", fallible_allocations),
-  ("view::Body::impl-Drop::drop", fallible_allocations),
-  ("view::File::impl-Drop::drop", fallible_allocations),
-  ("view::Ident::impl-Clone::clone", no_more),
-  ("view::ParsedFile::impl-Drop::drop", fallible_allocations),
-  ("view::Subtree::impl-Clone::clone", no_more),
-  ("view::Term::impl-Clone::clone", no_more),
-  ("view::TreeText::impl-Drop::drop", fallible_allocations),
-  ("view::TreeTokens::impl-Drop::drop", fallible_allocations),
   ("view::any::AnyNode::impl-Clone::clone", no_more),
   ("view::blocks::InnerItem::impl-Clone::clone", no_more),
+  ("view::Body::impl-Drop::drop", fallible_allocations),
   ("view::expressions::Arm::impl-Clone::clone", no_more),
   ("view::expressions::Block::impl-Clone::clone", no_more),
   ("view::expressions::Closure::impl-Clone::clone", no_more),
@@ -75,6 +59,8 @@ allowances = [
   ("view::expressions::LiteralToken::impl-Clone::clone", no_more),
   ("view::expressions::Statement::impl-Clone::clone", no_more),
   ("view::expressions::StatementKind::impl-Clone::clone", no_more),
+  ("view::File::impl-Drop::drop", fallible_allocations),
+  ("view::Ident::impl-Clone::clone", no_more),
   ("view::impl-Clone-for-List-T::clone", no_more),
   ("view::imports::Import::impl-Clone::clone", no_more),
   ("view::imports::ImportKind::impl-Clone::clone", no_more),
@@ -85,22 +71,23 @@ allowances = [
   ("view::items::FieldKind::impl-Clone::clone", no_more),
   ("view::items::Fields::impl-Clone::clone", no_more),
   ("view::items::Function::impl-Clone::clone", no_more),
+  ("view::items::handle::ItemHandle::impl-Clone::clone", no_more),
+  ("view::items::handle::ItemHandle::impl-PartialEq::eq", no_more),
   ("view::items::Impl::impl-Clone::clone", no_more),
   ("view::items::Item::impl-Clone::clone", no_more),
   ("view::items::ItemKind::impl-Clone::clone", no_more),
+  ("view::items::kept::ItemIn::impl-Clone::clone", no_more),
   ("view::items::Polarity::impl-Clone::clone", no_more),
   ("view::items::Polarity::impl-PartialEq::eq", no_more),
   ("view::items::Struct::impl-Clone::clone", no_more),
   ("view::items::Trait::impl-Clone::clone", no_more),
   ("view::items::Variant::impl-Clone::clone", no_more),
   ("view::items::Visibility::impl-Clone::clone", no_more),
-  ("view::items::handle::ItemHandle::impl-Clone::clone", no_more),
-  ("view::items::handle::ItemHandle::impl-PartialEq::eq", no_more),
-  ("view::items::kept::ItemIn::impl-Clone::clone", no_more),
   ("view::macros::Call::impl-Clone::clone", no_more),
   ("view::macros::Nonterminal::impl-Clone::clone", no_more),
   ("view::macros::Nonterminal::impl-PartialEq::eq", no_more),
   ("view::macros::Piece::impl-Drop::drop", fallible_allocations),
+  ("view::ParsedFile::impl-Drop::drop", fallible_allocations),
   ("view::patterns::FieldPattern::impl-Clone::clone", no_more),
   ("view::patterns::Pattern::impl-Clone::clone", no_more),
   ("view::patterns::PatternKind::impl-Clone::clone", no_more),
@@ -114,7 +101,11 @@ allowances = [
   ("view::signatures::GenericKind::impl-Clone::clone", no_more),
   ("view::signatures::Parameter::impl-Clone::clone", no_more),
   ("view::signatures::Predicate::impl-Clone::clone", no_more),
+  ("view::Subtree::impl-Clone::clone", no_more),
+  ("view::Term::impl-Clone::clone", no_more),
   ("view::tree::Tree::impl-Drop::drop", fallible_allocations),
+  ("view::TreeText::impl-Drop::drop", fallible_allocations),
+  ("view::TreeTokens::impl-Drop::drop", fallible_allocations),
   ("view::types::Access::impl-Clone::clone", no_more),
   ("view::types::Access::impl-PartialEq::eq", no_more),
   ("view::types::Bound::impl-Clone::clone", no_more),
@@ -127,4 +118,13 @@ allowances = [
   ("view::types::TypeKind::impl-Clone::clone", no_more),
   ("view::walk::impl-Drop-for-Level-a-T-C::drop", no_more),
   ("view::walk::impl-Drop-for-Walk-a-T-C::drop", fallible_allocations),
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- What each function may do beyond its bounds' methods. The longest path that it is in decides.
 ]
+abbrev pub allowances : List (String × Allowance)
+allowances = [
+from Prim.Native.String use String
+from RattleDescriptions.Mode {𝓁} use Allowance, allocations, fallible_allocations, no_more
+from std.List use List, [], ◌∷◌
+mod Allows {𝓁} where

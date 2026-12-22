@@ -1,246 +1,246 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            "not imported"
+        "dyn and Send"
+        "in scope"
+        "plain dyn"
+        "trait for Sync"
+        "trait for the subtrait"
+        "trait"
+        (it.clone(), it)
+        1
+        2
+        4
+        <dyn Any>::downcast_ref(self.as_any())
+        [self.label(), (&1u8).label()]
+        Box::new(Plain(start))
+        fn label(&self) -> &'static str {
+        if other.get() > Self::get(self) { other } else { self }
+        let it = self.held();
+        Rc::strong_count(self)
+        self
+        self
+        self.0
+        self.0
+        self.0 += amount;
+        self.0 as u8
+        self.add(Self::STEP);
+        self.as_any().is::<T>()
+        self.get()
+        self.get()
+        self.get()
+        self.get() * 2
+        self.view().len()
+        }
+    boxed.step();
+    const STEP: u32 = 2;
+    fn add(&mut self, amount: u32) {
+    fn add(&mut self, amount: u32);
+    fn as_any(&self) -> &dyn Any {
+    fn as_any(&self) -> &dyn Any;
+    fn boxed(start: u32) -> Box<Self> {
+    fn doubled(&self) -> u32 {
+    fn downcast_ref<T: Any>(&self) -> Option<&T> {
+    fn get(&self) -> u32 {
+    fn get(&self) -> u32;
+    fn held(&self) -> T;
+    fn held(&self) -> u8 {
+    fn into_count(self: Box<Self>) -> u32 {
+    fn is<T: Any>(&self) -> bool {
+    fn label(&self) -> &'static str {
+    fn labels(&self) -> [&'static str; 2] {
+    fn larger<'a>(&'a self, other: &'a Self) -> &'a Self {
+    fn len(&self) -> usize {
+    fn name(&self) -> &'static str {
+    fn name(&self) -> &'static str {
+    fn name(&self) -> &'static str {
+    fn name(&self) -> &'static str {
+    fn name(&self) -> &'static str {
+    fn name(&self) -> &'static str;
+    fn owners(self: &Rc<Self>) -> usize {
+    fn pinned_count(self: Pin<&mut Self>) -> u32 {
+    fn read(&mut self) -> u8 {
+    fn read(&self) -> u8 {
+    fn read(&self) -> u8;
+    fn shared_count(self: Arc<Self>) -> u32 {
+    fn sides(&self) -> u32 {
+    fn step(&mut self) -> &mut Self {
+    fn twice(&self) -> (T, T) {
+    fn view(&self) -> &str {
+    fn view(&self) -> &str;
+    impl Labeled for u8 {}
+    let (own, send): (&dyn Counter, &(dyn Counter + Send)) = (&plain, &plain);
+    let (sync, wider): (&(dyn Counter + Sync), &dyn Wider) = (&plain, &plain);
+    let again = counted.clone();
+    let counted: Rc<dyn Counter> = Rc::new(Plain(3));
+    let first = reads.read();
+    let holds: &dyn Holds<u8> = &plain;
+    let labeled: &dyn hidden::Labeled = &1u8;
+    let lent: &dyn Views = &Lent(&text);
+    let mut boxed = <dyn Counter>::boxed(10);
+    let mut pinned: Pin<Box<dyn Counter>> = Box::pin(Plain(5));
+    let mut plain = Plain(1);
+    let reads: &dyn Reads = reads;
+    let reads: &mut dyn Reads = &mut Plain(0);
+    let shape: &dyn shapes::Shape = &Square;
+    let shared: Arc<dyn Counter> = Arc::new(Plain(4));
+    let text = String::from("borrowed");
+    let unique: &mut dyn Counter = &mut plain;
+    let value: Box<dyn Value> = Box::new(Plain(6));
+    println!("{:?}", holds.twice());
+    println!("{:?}", labeled.labels());
+    println!("{:?}", value.downcast_ref::<Plain>().map(|it| it.0));
+    println!("{first} {}", reads.read());
+    println!("{} {}", boxed.doubled(), <dyn Counter>::doubled(&*boxed));
+    println!("{} {}", counted.owners(), again.doubled());
+    println!("{} {}", shared.doubled(), shared.shared_count());
+    println!("{} {}", unique.step().step().doubled(), unique.get());
+    println!("{} {}", value.is::<Plain>(), value.is::<u8>());
+    println!("{}", boxed.into_count());
+    println!("{}", boxed.larger(&plain).get());
+    println!("{}", lent.len());
+    println!("{}", pinned.as_mut().pinned_count());
+    println!("{}", shape.is_closed());
+    println!("{}, {}, {}, {}", own.name(), send.name(), sync.name(), wider.name());
+    pub trait Labeled {
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
 // Modified by Anthropic, 2026-12-14
 // See NOTICE for its origin and license.
-
 //! Methods of a `dyn` itself.
-
+fn main() {
+impl Counter for Plain {
+impl dyn Counter + Send {
+impl dyn Counter {
+impl dyn hidden::Labeled {
+impl dyn Reads {
+impl dyn Value {
+impl dyn Views + '_ {
+impl Holds<u8> for Plain {
+impl Named for &(dyn Counter + 'static) {
+impl Named for &(dyn Counter + Sync) {
+impl Named for &dyn Wider {
+impl Reads for Plain {
+impl shapes::Shape for Square {
+impl Tagged for &u8 {}
+impl Value for Plain {
+impl Views for Lent<'_> {
+impl Wider for Plain {}
+impl<T: Clone> dyn Holds<T> {
+mod hidden {
+struct Lent<'a>(&'a str);
+struct Plain(u32);
+struct Square;
+trait Counter {
+trait Holds<T> {
+trait Named {
+trait Reads {
+trait Tagged {
+trait Value: Any {
+trait Views {
+trait Wider: Counter {}
 use std::any::Any;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::Arc;
-
-trait Counter {
-    fn get(&self) -> u32;
-    fn add(&mut self, amount: u32);
 }
-
-struct Plain(u32);
-
-impl Counter for Plain {
-    fn get(&self) -> u32 {
-        self.0
-    }
-
-    fn add(&mut self, amount: u32) {
-        self.0 += amount;
-    }
 }
-
-impl dyn Counter {
-    const STEP: u32 = 2;
-
-    fn doubled(&self) -> u32 {
-        self.get() * 2
-    }
-
-    fn step(&mut self) -> &mut Self {
-        self.add(Self::STEP);
-        self
-    }
-
-    fn larger<'a>(&'a self, other: &'a Self) -> &'a Self {
-        if other.get() > Self::get(self) { other } else { self }
-    }
-
-    fn boxed(start: u32) -> Box<Self> {
-        Box::new(Plain(start))
-    }
-
-    fn into_count(self: Box<Self>) -> u32 {
-        self.get()
-    }
-
-    fn owners(self: &Rc<Self>) -> usize {
-        Rc::strong_count(self)
-    }
-
-    fn shared_count(self: Arc<Self>) -> u32 {
-        self.get()
-    }
-
-    fn pinned_count(self: Pin<&mut Self>) -> u32 {
-        self.get()
-    }
-
-    fn name(&self) -> &'static str {
-        "plain dyn"
-    }
 }
-
-trait Reads {
-    fn read(&self) -> u8;
 }
-
-impl Reads for Plain {
-    fn read(&self) -> u8 {
-        1
-    }
 }
-
-impl dyn Reads {
-    fn read(&mut self) -> u8 {
-        2
-    }
 }
-
-impl dyn Counter + Send {
-    fn name(&self) -> &'static str {
-        "dyn and Send"
-    }
 }
-
-trait Named {
-    fn name(&self) -> &'static str;
 }
-
-impl Named for &(dyn Counter + Sync) {
-    fn name(&self) -> &'static str {
-        "trait for Sync"
-    }
 }
-
-impl Named for &(dyn Counter + 'static) {
-    fn name(&self) -> &'static str {
-        "trait"
-    }
 }
-
-trait Wider: Counter {}
-
-impl Wider for Plain {}
-
-impl Named for &dyn Wider {
-    fn name(&self) -> &'static str {
-        "trait for the subtrait"
-    }
 }
-
-trait Views {
-    fn view(&self) -> &str;
 }
-
-struct Lent<'a>(&'a str);
-
-impl Views for Lent<'_> {
-    fn view(&self) -> &str {
-        self.0
-    }
 }
-
-impl dyn Views + '_ {
-    fn len(&self) -> usize {
-        self.view().len()
-    }
 }
-
-trait Holds<T> {
-    fn held(&self) -> T;
 }
-
-impl Holds<u8> for Plain {
-    fn held(&self) -> u8 {
-        self.0 as u8
-    }
 }
-
-impl<T: Clone> dyn Holds<T> {
-    fn twice(&self) -> (T, T) {
-        let it = self.held();
-        (it.clone(), it)
-    }
 }
-
-trait Value: Any {
-    fn as_any(&self) -> &dyn Any;
 }
-
-impl Value for Plain {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
 }
-
-impl dyn Value {
-    fn is<T: Any>(&self) -> bool {
-        self.as_any().is::<T>()
-    }
-
-    fn downcast_ref<T: Any>(&self) -> Option<&T> {
-        <dyn Any>::downcast_ref(self.as_any())
-    }
 }
-
-struct Square;
-
-impl shapes::Shape for Square {
-    fn sides(&self) -> u32 {
-        4
-    }
 }
-
-mod hidden {
-    pub trait Labeled {
-        fn label(&self) -> &'static str {
-            "not imported"
-        }
-    }
-
-    impl Labeled for u8 {}
 }
-
-trait Tagged {
-    fn label(&self) -> &'static str {
-        "in scope"
-    }
 }
-
-impl Tagged for &u8 {}
-
-impl dyn hidden::Labeled {
-    fn labels(&self) -> [&'static str; 2] {
-        [self.label(), (&1u8).label()]
-    }
 }
-
-fn main() {
-    let mut plain = Plain(1);
-    let unique: &mut dyn Counter = &mut plain;
-    println!("{} {}", unique.step().step().doubled(), unique.get());
-
-    let mut boxed = <dyn Counter>::boxed(10);
-    boxed.step();
-    println!("{} {}", boxed.doubled(), <dyn Counter>::doubled(&*boxed));
-    println!("{}", boxed.larger(&plain).get());
-    println!("{}", boxed.into_count());
-
-    let counted: Rc<dyn Counter> = Rc::new(Plain(3));
-    let again = counted.clone();
-    println!("{} {}", counted.owners(), again.doubled());
-    let shared: Arc<dyn Counter> = Arc::new(Plain(4));
-    println!("{} {}", shared.doubled(), shared.shared_count());
-    let mut pinned: Pin<Box<dyn Counter>> = Box::pin(Plain(5));
-    println!("{}", pinned.as_mut().pinned_count());
-
-    let (own, send): (&dyn Counter, &(dyn Counter + Send)) = (&plain, &plain);
-    let (sync, wider): (&(dyn Counter + Sync), &dyn Wider) = (&plain, &plain);
-    println!("{}, {}, {}, {}", own.name(), send.name(), sync.name(), wider.name());
-
-    let reads: &mut dyn Reads = &mut Plain(0);
-    let first = reads.read();
-    let reads: &dyn Reads = reads;
-    println!("{first} {}", reads.read());
-
-    let text = String::from("borrowed");
-    let lent: &dyn Views = &Lent(&text);
-    println!("{}", lent.len());
-    let holds: &dyn Holds<u8> = &plain;
-    println!("{:?}", holds.twice());
-
-    let value: Box<dyn Value> = Box::new(Plain(6));
-    println!("{} {}", value.is::<Plain>(), value.is::<u8>());
-    println!("{:?}", value.downcast_ref::<Plain>().map(|it| it.0));
-
-    let shape: &dyn shapes::Shape = &Square;
-    println!("{}", shape.is_closed());
-    let labeled: &dyn hidden::Labeled = &1u8;
-    println!("{:?}", labeled.labels());
 }

@@ -1,14 +1,5 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
 
-# Not proved, so run it only in a sandbox. It reads library/core.
-rattle_library(
-    name = "o3_sources",
-    const_eval = True,
-    proved = False,
-    deps = [
         "//compiler/backend/bodies:mir_library",
         "//compiler/backend/build/tests/executables/corpus:program_corpus",
         "//compiler/backend/build:backend",
@@ -26,4 +17,13 @@ rattle_library(
         "//compiler/resolve",
         "//library/std",
     ],
+    const_eval = True,
+    deps = [
+    name = "o3_sources",
+    proved = False,
+# Copyright 2026 Anthropic PBC
+# Not proved, so run it only in a sandbox. It reads library/core.
+# SPDX-License-Identifier: Apache-2.0
 )
+load("//bazel:rules.bzl", "rattle_library")
+rattle_library(

@@ -1,702 +1,702 @@
--- Copyright (c) 2019 Johan Commelin. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Johan Commelin, Floris van Doorn, Yaël Dillies
--- Modified by Anthropic, 2026-12-13
---
--- # Pointwise scalar operations of sets
---
--- This file defines pointwise scalar-flavored algebraic operations on sets.
---
--- ## Main declarations
---
--- For sets `s` and `t` and scalar `a`:
---
--- * `s • t`: Scalar multiplication, set of all `x • y` where `x ∈ s` and `y ∈ t`.
--- * `s /ₛ t`: Scalar division, set of all `x /ₛ y` where `x ∈ s` and `y ∈ t`. Available in
---   multiplicative torsors.
--- * `s +ᵥ t`: Scalar addition, set of all `x +ᵥ y` where `x ∈ s` and `y ∈ t`.
--- * `s -ᵥ t`: Scalar subtraction, set of all `x -ᵥ y` where `x ∈ s` and `y ∈ t`.
--- * `a • s`: Scaling, set of all `a • x` where `x ∈ s`.
--- * `a +ᵥ s`: Translation, set of all `a +ᵥ x` where `x ∈ s`.
---
--- For `α` a semigroup/monoid, `Set α` is a semigroup/monoid. As an unfortunate side effect, this
--- means that `n • s`, where `n : ℕ`, is ambiguous between pointwise scaling and repeated pointwise
--- addition; for the natural number 2, the former has 2 • {1, 2} = {2, 4}, while the latter has 2 •
--- {1, 2} = {2, 3, 4}.
---
--- Appropriate definitions and results are also transported to the additive theory.
---
--- ## Tags
---
--- set multiplication, set addition, pointwise addition, pointwise multiplication,
--- pointwise subtraction
 
-from mathlib.Algebra.Notation.Defs use SDiv, VSub, ◌-ᵥ◌, ◌-ᵥ⟨◌⟩◌, ◌/ₛ◌, ◌/ₛ⟨◌⟩◌
-from mathlib.Algebra.Notation.Pi.Defs use Pi-has_smul, Pi-has_vadd
-from mathlib.Algebra.Opposites use AddOpposite-coded, MulOpposite-coded, ◌<•◌, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
-use mathlib.Algebra.Opposites.AddOpposite
-from mathlib.Basic.Logic.Basic use exists_exists_and-eq-and
-from mathlib.Core.Data.Function use Surjective
-from mathlib.Core.Prelude use ◌⊆ᵖ◌, ◌⊆◌
-from mathlib.Data.Set.Defs use
-    Set, Set-has_empty_collection, Set-has_insert, Set-has_inter, Set-has_le, Set-has_membership,
-    Set-has_union, ◌''◌, ｛◌｝ˢ
-from mathlib.Data.Set.Operations use ◌×ˢ◌
-from mathlib.Instances.Parts.Base use basics
-use mathlib.Logic.Function.Defs.Pi
-from mathlib.Prelude.Base use
-    Coded, El, SMul, VAdd, enc, eqv, insert, obtain, refl, subst, sym, ∀ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_congr,
-    ◌+ᵥ◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌
-use std.Logic.Iff
 
-pub mod Set where
-  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
-  pub from mathlib.Data.Set.Image.Set use
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                  sym (h a b c) ∙ subst (λ z. z +ᵥ c ≡ x) (sym hb.1) hc.1)) ∣₁)) ∣₁),
+                ∣ (a +ᵥ c, ((mem-vadd-Set {α = α}).1 (∣ (c, (hc.0, refl)) ∣₁),
+                ∣ (c, (hc.0, h a b c ∙ subst (λ w'. b +ᵥ w' ≡ x) (sym hc.1) p.1)) ∣₁)) ∣₁))
+              ∣ (AddOpposite.op a +ᵥ b, ((mem-vadd-Set {α = α ᵃᵒᵖ}).1 (∣ (b, (q.0, refl)) ∣₁),
+              ∣ (b, (hb.0,
+            obtain ((mem-vadd-Set {α = α}).0 p.0) λ c hc. mem-vadd.1 (
+            obtain p.1 λ c hc. mem-vadd.1 (
+            λ y hy. obtain ((mem-image (λ x. a +ᵥ x) s y).0 hy) λ x hx. rw (← hx.1) (h x hx.0) in
+            λ y hy. obtain ((mem-image (λ x. a • x) s y).0 hy) λ x hx. rw (← hx.1) (h x hx.0) in
+          enc g)
+          enc g)
+          let g : (y : β) → El (y ∈ᵖ ((λ x. a +ᵥ x) '' s)) → El (y ∈ᵖ t) =
+          let g : (y : β) → El (y ∈ᵖ ((λ x. a • x) '' s)) → El (y ∈ᵖ t) =
+          λ m. obtain (mem-vadd.0 m) λ b q. obtain q.1 λ z p.
+          ⦃sdαβ : SDiv α β⦄ {s t : Set β} → Nonempty s → Nonempty t → Nonempty (s /ₛ⟨ Set α ⟩ t)
+          ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → Nonempty (s • t) → Nonempty t
+          ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → Nonempty s → Nonempty t → Nonempty (s • t)
+          ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → Nonempty (s +ᵥ t) → Nonempty s
+          ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → Nonempty (s +ᵥ t) → Nonempty t
+          ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → Nonempty s → Nonempty t → Nonempty (s +ᵥ t)
+          ⦃vsαβ : VSub α β⦄ {s t : Set β} → Nonempty s → Nonempty t → Nonempty (s -ᵥ⟨ Set α ⟩ t)
+        (h : (a : α) (b : β) (c : γ) → (AddOpposite.op a +ᵥ b) +ᵥ c ≡ b +ᵥ a +ᵥ c)
+        (h : (a : α) (b : β) (c : γ) → (b <• a) • c ≡ b • a • c)
+        (hsurj : (i : ι) → i ∉ I → Surjective λ (x : π i). c +ᵥ x)
+        (hsurj : (i : ι) → i ∉ I → Surjective λ (x : π i). c • x)
+        (s : Set β)
+        (s : Set β)
+        (λ m. obtain (mem-vadd.0 m) λ y p. obtain ((mem-vadd-Set {α = α ᵃᵒᵖ}).0 p.0) λ b hb.
+        ext λ _. simp (mem-smul, mem-smul-Set, exists_exists_and-eq-and, h, ∥∥₁_congr) Iff.rfl
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃smulαβ : SMul (α ᵐᵒᵖ) β⦄ ⦃smulβγ : SMul β γ⦄
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃smulαβ : SMul α β⦄ ⦃smulαγ : SMul α γ⦄ (f : β → γ) (a : α)
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃vaddαβ : VAdd (α ᵃᵒᵖ) β⦄ ⦃vaddβγ : VAdd β γ⦄
+        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃vaddαβ : VAdd α β⦄ ⦃vaddαγ : VAdd α γ⦄ (f : β → γ) (a : α)
+        λ h.
+        λ h.
+        → ((b : β) → f (a +ᵥ b) ≡ a +ᵥ f b)
+        → ((b : β) → f (a • b) ≡ a • f b)
+        → (AddOpposite.op a +ᵥ s) +ᵥ t ≡ s +ᵥ a +ᵥ t
+        → (s <• a) • t ≡ s • a • t
+        → (s₁ ∩ s₂) • (t₁ ∪ t₂) ⊆ s₁ • t₁ ∪ s₂ • t₂
+        → (s₁ ∪ s₂) +ᵥ t₁ ∩ t₂ ⊆ (s₁ +ᵥ t₁) ∪ (s₂ +ᵥ t₂)
+        → (s₁ ∪ s₂) • (t₁ ∩ t₂) ⊆ s₁ • t₁ ∪ s₂ • t₂
+        → a +ᵥ b ∈ s +ᵥ t
+        → a +ᵥ range f ≡ range λ (i : ι). a +ᵥ f i
+        → a • range f ≡ range λ (i : ι). a • f i
+        → a ∈ s
+        → a ∈ s -ᵥ⟨ Set α ⟩ t ↔ ∃ λ (x : β). x ∈ s × ∃ λ (y : β). y ∈ t × x -ᵥ y ≡ a
+        → a ∈ s /ₛ⟨ Set α ⟩ t ↔ ∃ λ (x : β). x ∈ s × ∃ λ (y : β). y ∈ t × x /ₛ y ≡ a
+        → b -ᵥ⟨ α ⟩ c ∈ s -ᵥ⟨ Set α ⟩ t
+        → b /ₛ⟨ α ⟩ c ∈ s /ₛ⟨ Set α ⟩ t
+        → b ∈ s +ᵥ t ↔ ∃ λ (x : α). x ∈ s × ∃ λ (y : β). y ∈ t × x +ᵥ y ≡ b
+        → b ∈ s • t ↔ ∃ λ (x : α). x ∈ s × ∃ λ (y : β). y ∈ t × x • y ≡ b
+        → b ∈ t
+        → c +ᵥ pi I s ≡ pi I (c +ᵥ s)
+        → c +ᵥ pi univ s ≡ pi univ (c +ᵥ s)
+        → c • pi I s ≡ pi I (c • s)
+        → c • pi univ s ≡ pi univ (c • s)
+        → f '' (a +ᵥ s) ≡ a +ᵥ f '' s
+        → f '' (a • s) ≡ a • f '' s
+        → range (λ (i : ι). a +ᵥ f i) ≡ a +ᵥ range f
+        → range (λ (i : ι). a • f i) ≡ a • range f
+        → range b +ᵥ range c ≡ range λ (p : ι × κ). b p.0 +ᵥ c p.1
+        → range b • range c ≡ range λ (p : ι × κ). b p.0 • c p.1
+        → s +ᵥ t ⊆ u ↔ ((a : α) → a ∈ s → (b : β) → b ∈ t → a +ᵥ b ∈ u)
+        → s -ᵥ t ⊆ u ↔ ((x : β) → x ∈ s → (y : β) → y ∈ t → x -ᵥ⟨ α ⟩ y ∈ u)
+        → s /ₛ t ⊆ u ↔ ((x : β) → x ∈ s → (y : β) → y ∈ t → x /ₛ⟨ α ⟩ y ∈ u)
+        → s • t ⊆ u ↔ ((a : α) → a ∈ s → (b : β) → b ∈ t → a • b ∈ u)
+        → s₁ +ᵥ t₁ ⊆ s₂ +ᵥ t₂
+        → s₁ ∩ s₂ +ᵥ (t₁ ∪ t₂) ⊆ (s₁ +ᵥ t₁) ∪ (s₂ +ᵥ t₂)
+        → s₁ ∩ s₂ -ᵥ⟨ Set α ⟩ (t₁ ∪ t₂) ⊆ s₁ -ᵥ t₁ ∪ (s₂ -ᵥ t₂)
+        → s₁ ∩ s₂ /ₛ⟨ Set α ⟩ (t₁ ∪ t₂) ⊆ s₁ /ₛ t₁ ∪ (s₂ /ₛ t₂)
+        → s₁ ∪ s₂ -ᵥ⟨ Set α ⟩ t₁ ∩ t₂ ⊆ s₁ -ᵥ t₁ ∪ (s₂ -ᵥ t₂)
+        → s₁ ∪ s₂ /ₛ⟨ Set α ⟩ t₁ ∩ t₂ ⊆ s₁ /ₛ t₁ ∪ (s₂ /ₛ t₂)
+        → s₁ ⊆ s₂
+        → t₁ ⊆ t₂
+        → x ∈ a +ᵥ t ↔ ∃ λ (y : β). y ∈ t × a +ᵥ y ≡ x
+        → x ∈ᵖ a +ᵥ t ≡ ∃ᵖ λ (y : β). y ∈ᵖ t ∧ᵖ a +ᵥ y ≡ᵖ x
+        ⦃sdαβ : SDiv α β⦄ {b c : β} → ｛ b ｝ˢ /ₛ⟨ Set α ⟩ ｛ c ｝ˢ ≡ ｛ b /ₛ c ｝ˢ
+        ⦃sdαβ : SDiv α β⦄ {s t : Set β} → (λ x. x.0 /ₛ x.1) '' s ×ˢ t ≡ s /ₛ⟨ Set α ⟩ t
+        ⦃sdαβ : SDiv α β⦄ {s t : Set β} → Nonempty (s /ₛ⟨ Set α ⟩ t) ↔ Nonempty s × Nonempty t
+        ⦃sdαβ : SDiv α β⦄ {s t₁ t₂ : Set β} → s /ₛ⟨ Set α ⟩ (t₁ ∪ t₂) ≡ s /ₛ t₁ ∪ (s /ₛ t₂)
+        ⦃sdαβ : SDiv α β⦄ {s t₁ t₂ : Set β} → s /ₛ⟨ Set α ⟩ t₁ ∩ t₂ ⊆ (s /ₛ t₁) ∩ (s /ₛ t₂)
+        ⦃sdαβ : SDiv α β⦄ {s t₁ t₂ : Set β} → t₁ ⊆ t₂ → s /ₛ⟨ Set α ⟩ t₁ ⊆ s /ₛ t₂
+        ⦃sdαβ : SDiv α β⦄ {s₁ s₂ t : Set β} → s₁ ∩ s₂ /ₛ⟨ Set α ⟩ t ⊆ (s₁ /ₛ t) ∩ (s₂ /ₛ t)
+        ⦃sdαβ : SDiv α β⦄ {s₁ s₂ t : Set β} → s₁ ∪ s₂ /ₛ⟨ Set α ⟩ t ≡ s₁ /ₛ t ∪ (s₂ /ₛ t)
+        ⦃sdαβ : SDiv α β⦄ {s₁ s₂ t : Set β} → s₁ ⊆ s₂ → s₁ /ₛ⟨ Set α ⟩ t ⊆ s₂ /ₛ t
+        ⦃sdαβ : SDiv α β⦄ {s₁ s₂ t₁ t₂ : Set β} → s₁ ⊆ s₂ → t₁ ⊆ t₂ → s₁ /ₛ⟨ Set α ⟩ t₁ ⊆ s₂ /ₛ t₂
+        ⦃smulMπ : (i : ι) → SMul M (π i)⦄ (c : M) (I : Set ι) (s : (i : ι) → Set (π i))
+        ⦃smulαβ : SMul α β⦄ (a : α) (b : β) (s : Set β) → a • insert b s ≡ insert (a • b) (a • s)
+        ⦃smulαβ : SMul α β⦄ {a : α} {b : β} → ｛ a ｝ˢ • ｛ b ｝ˢ ≡ ｛ a • b ｝ˢ
+        ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} {a : α} {b : β} → a ∈ s → b ∈ t → a • b ∈ s • t
+        ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → (λ x. x.0 • x.1) '' s ×ˢ t ≡ s • t
+        ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → Nonempty (s • t) ↔ Nonempty s × Nonempty t
+        ⦃smulαβ : SMul α β⦄ {s : Set α} {t₁ t₂ : Set β} → s • (t₁ ∩ t₂) ⊆ s • t₁ ∩ s • t₂
+        ⦃smulαβ : SMul α β⦄ {s : Set α} {t₁ t₂ : Set β} → s • (t₁ ∪ t₂) ≡ s • t₁ ∪ s • t₂
+        ⦃smulαβ : SMul α β⦄ {s : Set α} {t₁ t₂ : Set β} → t₁ ⊆ t₂ → s • t₁ ⊆ s • t₂
+        ⦃smulαβ : SMul α β⦄ {s t : Set β} {a : α} → a • s ⊆ t ↔ ((b : β) → b ∈ s → a • b ∈ t)
+        ⦃smulαβ : SMul α β⦄ {s t : Set β} {a : α} → a • s ⊆ᵖ t ≡ ∀ᵖ λ (b : β). b ∈ᵖ s →ᵖ a • b ∈ᵖ t
+        ⦃smulαβ : SMul α β⦄ {s₁ s₂ : Set α} {t : Set β} → (s₁ ∩ s₂) • t ⊆ s₁ • t ∩ s₂ • t
+        ⦃smulαβ : SMul α β⦄ {s₁ s₂ : Set α} {t : Set β} → (s₁ ∪ s₂) • t ≡ s₁ • t ∪ s₂ • t
+        ⦃smulαβ : SMul α β⦄ {s₁ s₂ : Set α} {t : Set β} → s₁ ⊆ s₂ → s₁ • t ⊆ s₂ • t
+        ⦃smulαβ : SMul α β⦄ {s₁ s₂ : Set α} {t₁ t₂ : Set β} → s₁ ⊆ s₂ → t₁ ⊆ t₂ → s₁ • t₁ ⊆ s₂ • t₂
+        ⦃smulαβ : SMul α β⦄ {t : Set β} {a : α} {s : Set α} → a ∈ s → a • t ⊆ s • t
+        ⦃smulαβ : SMul α β⦄ {t : Set β} {a : α} {x : β} → x ∈ a • t ↔ ∃ λ (y : β). y ∈ t × a • y ≡ x
+        ⦃smulαβ : SMul α β⦄ {t₁ t₂ : Set β} {a : α} → a • (t₁ ∩ t₂) ⊆ a • t₁ ∩ a • t₂
+        ⦃smulαβ : SMul α β⦄ {t₁ t₂ : Set β} {a : α} → a • (t₁ ∪ t₂) ≡ a • t₁ ∪ a • t₂
+        ⦃smulαγ : SMul α γ⦄ (a : α) (s : Set β) (t : Set γ)
+        ⦃vaddMπ : (i : ι) → VAdd M (π i)⦄ (c : M) (I : Set ι) (s : (i : ι) → Set (π i))
+        ⦃vaddαβ : VAdd α β⦄ (a : α) (b : β) (s : Set β) → a +ᵥ insert b s ≡ insert (a +ᵥ b) (a +ᵥ s)
+        ⦃vaddαβ : VAdd α β⦄ {a : α} {b : β} → ｛ a ｝ˢ +ᵥ ｛ b ｝ˢ ≡ ｛ a +ᵥ b ｝ˢ
+        ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → (λ x. x.0 +ᵥ x.1) '' s ×ˢ t ≡ s +ᵥ t
+        ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → Nonempty (s +ᵥ t) ↔ Nonempty s × Nonempty t
+        ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t₁ t₂ : Set β} → s +ᵥ (t₁ ∪ t₂) ≡ (s +ᵥ t₁) ∪ (s +ᵥ t₂)
+        ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t₁ t₂ : Set β} → s +ᵥ t₁ ∩ t₂ ⊆ (s +ᵥ t₁) ∩ (s +ᵥ t₂)
+        ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t₁ t₂ : Set β} → t₁ ⊆ t₂ → s +ᵥ t₁ ⊆ s +ᵥ t₂
+        ⦃vaddαβ : VAdd α β⦄ {s : Set β} {a : α} {b : β} → b ∈ s → a +ᵥ b ∈ a +ᵥ s
+        ⦃vaddαβ : VAdd α β⦄ {s t : Set β} {a : α} → a +ᵥ s ⊆ t ↔ ((b : β) → b ∈ s → a +ᵥ b ∈ t)
+        ⦃vaddαβ : VAdd α β⦄ {s₁ s₂ : Set α} {t : Set β} → (s₁ ∪ s₂) +ᵥ t ≡ (s₁ +ᵥ t) ∪ (s₂ +ᵥ t)
+        ⦃vaddαβ : VAdd α β⦄ {s₁ s₂ : Set α} {t : Set β} → s₁ ∩ s₂ +ᵥ t ⊆ (s₁ +ᵥ t) ∩ (s₂ +ᵥ t)
+        ⦃vaddαβ : VAdd α β⦄ {s₁ s₂ : Set α} {t : Set β} → s₁ ⊆ s₂ → s₁ +ᵥ t ⊆ s₂ +ᵥ t
+        ⦃vaddαβ : VAdd α β⦄ {t : Set β} {a : α} {s : Set α} → a ∈ s → a +ᵥ t ⊆ s +ᵥ t
+        ⦃vaddαβ : VAdd α β⦄ {t₁ t₂ : Set β} {a : α} → a +ᵥ (t₁ ∪ t₂) ≡ (a +ᵥ t₁) ∪ (a +ᵥ t₂)
+        ⦃vaddαβ : VAdd α β⦄ {t₁ t₂ : Set β} {a : α} → a +ᵥ t₁ ∩ t₂ ⊆ (a +ᵥ t₁) ∩ (a +ᵥ t₂)
+        ⦃vaddαγ : VAdd α γ⦄ (a : α) (s : Set β) (t : Set γ)
+        ⦃vsαβ : VSub α β⦄ {b c : β} → ｛ b ｝ˢ -ᵥ⟨ Set α ⟩ ｛ c ｝ˢ ≡ ｛ b -ᵥ c ｝ˢ
+        ⦃vsαβ : VSub α β⦄ {s t : Set β} → (λ x. x.0 -ᵥ x.1) '' s ×ˢ t ≡ s -ᵥ⟨ Set α ⟩ t
+        ⦃vsαβ : VSub α β⦄ {s t : Set β} → Nonempty (s -ᵥ⟨ Set α ⟩ t) ↔ Nonempty s × Nonempty t
+        ⦃vsαβ : VSub α β⦄ {s t₁ t₂ : Set β} → s -ᵥ⟨ Set α ⟩ (t₁ ∪ t₂) ≡ s -ᵥ t₁ ∪ (s -ᵥ t₂)
+        ⦃vsαβ : VSub α β⦄ {s t₁ t₂ : Set β} → s -ᵥ⟨ Set α ⟩ t₁ ∩ t₂ ⊆ (s -ᵥ t₁) ∩ (s -ᵥ t₂)
+        ⦃vsαβ : VSub α β⦄ {s t₁ t₂ : Set β} → t₁ ⊆ t₂ → s -ᵥ⟨ Set α ⟩ t₁ ⊆ s -ᵥ t₂
+        ⦃vsαβ : VSub α β⦄ {s₁ s₂ t : Set β} → s₁ ∩ s₂ -ᵥ⟨ Set α ⟩ t ⊆ (s₁ -ᵥ t) ∩ (s₂ -ᵥ t)
+        ⦃vsαβ : VSub α β⦄ {s₁ s₂ t : Set β} → s₁ ∪ s₂ -ᵥ⟨ Set α ⟩ t ≡ s₁ -ᵥ t ∪ (s₂ -ᵥ t)
+        ⦃vsαβ : VSub α β⦄ {s₁ s₂ t : Set β} → s₁ ⊆ s₂ → s₁ -ᵥ⟨ Set α ⟩ t ⊆ s₂ -ᵥ t
+        ⦃vsαβ : VSub α β⦄ {s₁ s₂ t₁ t₂ : Set β} → s₁ ⊆ s₂ → t₁ ⊆ t₂ → s₁ -ᵥ⟨ Set α ⟩ t₁ ⊆ s₂ -ᵥ t₂
       image-Nonempty, image-empty, image-eq-empty, image-insert-eq, image-inter-subset,
-      image-singleton, image-union, image_comm, image_mono, range-comp
-  pub from mathlib.Data.Set.NAry.Set use
       image-prod, image-subset-image2_right, image2-Nonempty_iff, image2-empty_left,
+      image-singleton, image-union, image_comm, image_mono, range-comp
+      image2, mem-image, mem-image2, mem-image2_of_mem, mem-image_of_mem, range
       image2-empty_right, image2-eq-empty_iff, image2-inter-subset_left, image2-inter-subset_right,
       image2-inter-union-subset-union, image2-range, image2-singleton, image2-singleton_left,
       image2-singleton_right, image2-subset, image2-subset_iff, image2-subset_left,
       image2-subset_right, image2-union-inter-subset-union, image2-union_left, image2-union_right
-  pub from mathlib.Data.Set.Operations.Set use
-      image2, mem-image, mem-image2, mem-image2_of_mem, mem-image_of_mem, range
-  pub from mathlib.Data.Set.Prod.Set use pi_map-image-pi, pi_map-image-univ-pi
-  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, univ
-  unfoldable pub from mathlib.Data.Set.Operations.Set use pi
-
-  pub mod Nonempty where
+      of_sdiv_left h = search of_image2_left
+      of_sdiv_right h = search of_image2_right
+      of_smul_left h = search of_image2_left
+      of_smul_right h = search of_image2_right
+      of_vadd_left h = search of_image2_left
+      of_vadd_right h = search of_image2_right
+      of_vsub_left h = search of_image2_left
+      of_vsub_right h = search of_image2_right
+      pub of_sdiv_left : ⦃sdαβ : SDiv α β⦄ {s t : Set β} → Nonempty (s /ₛ⟨ Set α ⟩ t) → Nonempty s
+      pub of_sdiv_right : ⦃sdαβ : SDiv α β⦄ {s t : Set β} → Nonempty (s /ₛ⟨ Set α ⟩ t) → Nonempty t
+      pub of_smul_left : ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → Nonempty (s • t) → Nonempty s
+      pub of_smul_right :
+      pub of_vadd_left :
+      pub of_vadd_right :
+      pub of_vsub_left : ⦃vsαβ : VSub α β⦄ {s t : Set β} → Nonempty (s -ᵥ⟨ Set α ⟩ t) → Nonempty s
+      pub of_vsub_right : ⦃vsαβ : VSub α β⦄ {s t : Set β} → Nonempty (s -ᵥ⟨ Set α ⟩ t) → Nonempty t
+      pub sdiv :
+      pub smul :
+      pub smul-Set : ⦃smulαβ : SMul α β⦄ {s : Set β} {a : α} → Nonempty s → Nonempty (a • s)
+      pub vadd :
+      pub vadd-Set : ⦃vaddαβ : VAdd α β⦄ {s : Set β} {a : α} → Nonempty s → Nonempty (a +ᵥ s)
+      pub vsub :
+      sdiv h₁ h₂ = search image2
+      smul h₁ h₂ = search image2
+      smul-Set h = search image
+      vadd h₁ h₂ = search image2
+      vadd-Set h = search image
+      vsub h₁ h₂ = search image2
+      {α : Type ℓ} {β : Type κ} ⦃sdαβ : SDiv α β⦄ → SDiv (Set α) (Set β)
+      {α : Type ℓ} {β : Type κ} ⦃vsαβ : VSub α β⦄ → VSub (Set α) (Set β)
+      ⦃cι : Coded ι⦄ {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ where
+      ⦃cπ : (a : ι) → Coded (π a)⦄ where
+    (Set.vadd-subset-vadd, Set.smul-subset-smul, Set.smul-Set_mono, Set.vadd-Set_mono)
+    -- ### Translation/scaling of sets
+    -- The dilation of set `x • s` is defined as {x • y | y ∈ s}.
+    -- The pointwise scalar addition of sets `s +ᵥ t` is defined as {x +ᵥ y | x ∈ s, y ∈ t}.
+    -- The pointwise scalar multiplication of sets `s • t` is defined as {x • y | x ∈ s, y ∈ t}.
+    -- The translation of set `x +ᵥ s` is defined as {x +ᵥ y | y ∈ s}.
+    -- This instance is in no set of instances: bring it in by name.
+    Coded, El, SMul, VAdd, enc, eqv, insert, obtain, refl, subst, sym, ∀ᵖ, ∃, ∃ᵖ, ∅, ∥∥₁_congr,
+    empty-sdiv t = image2-empty_left
+    empty-smul = image2-empty_left
+    empty-vadd = image2-empty_left
+    empty-vsub t = image2-empty_left
+    image-sdiv-prod = image-prod _
+    image-smul = refl
+    image-smul-prod = image-prod _
+    image-smul_comm f a s h = search image_comm
+    image-vadd = refl
+    image-vadd_comm f a s h = search image_comm
+    image-vsub-prod = image-prod _
+    image2-sdiv = refl
+    image2-smul = refl
+    image2-vadd = refl
+    image2-vsub = refl
+    instance abbrev pub smul : ⦃smulαβ : SMul α β⦄ → SMul (Set α) (Set β)
+    instance abbrev pub smul_set : ⦃smulαβ : SMul α β⦄ → SMul α (Set β)
+    instance abbrev pub vadd : ⦃vaddαβ : VAdd α β⦄ → VAdd (Set α) (Set β)
+    instance abbrev pub vadd_set : ⦃vaddαβ : VAdd α β⦄ → VAdd α (Set β)
+    inter-sdiv-subset = image2-inter-subset_left
+    inter-sdiv-union-subset-union = image2-inter-union-subset-union
+    inter-smul-subset = image2-inter-subset_left
+    inter-smul-union-subset-union = image2-inter-union-subset-union
+    inter-vadd-subset = image2-inter-subset_left
+    inter-vadd-union-subset-union = image2-inter-union-subset-union
+    inter-vsub-subset = image2-inter-subset_left
+    inter-vsub-union-subset-union = image2-inter-union-subset-union
+    mem-sdiv = mem-image2
+    mem-smul = mem-image2
+    mem-smul-Set {t} {a} {x} = mem-image (λ y. a • y) t x
+    mem-vadd = mem-image2
+    mem-vadd-Set {t} {a} {x} = mem-image (λ y. a +ᵥ y) t x
+    mem-vadd-Setᵖ {t} {a} {x} = eqv (mem-vadd-Set {t = t} {a = a} {x = x})
+    mem-vsub = mem-image2
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+    op-smul-Set-smul-eq-smul-smul-Set a s t h =
+    op-vadd-Set-vadd-eq-vadd-vadd-Set a s t h = ext λ x.
+    pub empty-sdiv : ⦃sdαβ : SDiv α β⦄ (t : Set β) → ∅ /ₛ⟨ Set α ⟩ t ≡ ∅
+    pub empty-smul : ⦃smulαβ : SMul α β⦄ {t : Set β} → ∅ {α = Set α} • t ≡ ∅
+    pub empty-vadd : ⦃vaddαβ : VAdd α β⦄ {t : Set β} → ∅ {α = Set α} +ᵥ t ≡ ∅
+    pub empty-vsub : ⦃vsαβ : VSub α β⦄ (t : Set β) → ∅ -ᵥ⟨ Set α ⟩ t ≡ ∅
     pub from mathlib.Data.Set.Image.Set.Nonempty use image
     pub from mathlib.Data.Set.NAry.Set.Nonempty use image2, of_image2_left, of_image2_right
-
-pub mod Set where
-  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} where
-    -- ### Translation/scaling of sets
-
-    -- The dilation of set `x • s` is defined as {x • y | y ∈ s}.
-    instance abbrev pub smul_set : ⦃smulαβ : SMul α β⦄ → SMul α (Set β)
-    smul_set = record { smul = λ a. (a •◌) ''◌ }
-
-    -- The translation of set `x +ᵥ s` is defined as {x +ᵥ y | y ∈ s}.
-    instance abbrev pub vadd_set : ⦃vaddαβ : VAdd α β⦄ → VAdd α (Set β)
-    vadd_set = record { vadd = λ a. (a +ᵥ◌) ''◌ }
-
-    -- The pointwise scalar multiplication of sets `s • t` is defined as {x • y | x ∈ s, y ∈ t}.
-    instance abbrev pub smul : ⦃smulαβ : SMul α β⦄ → SMul (Set α) (Set β)
-    smul = record { smul = image2 ◌•◌ }
-
-    -- The pointwise scalar addition of sets `s +ᵥ t` is defined as {x +ᵥ y | x ∈ s, y ∈ t}.
-    -- This instance is in no set of instances: bring it in by name.
-    instance abbrev pub vadd : ⦃vaddαβ : VAdd α β⦄ → VAdd (Set α) (Set β)
-    vadd = record { vadd = image2 ◌+ᵥ◌ }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub image2-vadd : ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → image2 ◌+ᵥ◌ s t ≡ s +ᵥ t
-    image2-vadd = refl
-
-    pub image2-smul : ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → image2 ◌•◌ s t ≡ s • t
-    image2-smul = refl
-
-    pub vadd-image-prod :
-        ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → (λ x. x.0 +ᵥ x.1) '' s ×ˢ t ≡ s +ᵥ t
-    vadd-image-prod = image-prod _
-
-    pub image-smul-prod :
-        ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → (λ x. x.0 • x.1) '' s ×ˢ t ≡ s • t
-    image-smul-prod = image-prod _
-
-    pub mem-smul : ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} {b : β}
-        → b ∈ s • t ↔ ∃ λ (x : α). x ∈ s × ∃ λ (y : β). y ∈ t × x • y ≡ b
-    mem-smul = mem-image2
-
-    pub mem-vadd : ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} {b : β}
-        → b ∈ s +ᵥ t ↔ ∃ λ (x : α). x ∈ s × ∃ λ (y : β). y ∈ t × x +ᵥ y ≡ b
-    mem-vadd = mem-image2
-
-    pub smul-mem-smul :
-        ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} {a : α} {b : β} → a ∈ s → b ∈ t → a • b ∈ s • t
-    smul-mem-smul h₁ h₂ = search mem-image2_of_mem
-
-    pub vadd-mem-vadd : ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} {a : α} {b : β}
-        → a ∈ s
-        → b ∈ t
-        → a +ᵥ b ∈ s +ᵥ t
-    vadd-mem-vadd h₁ h₂ = search mem-image2_of_mem
-
-    pub empty-smul : ⦃smulαβ : SMul α β⦄ {t : Set β} → ∅ {α = Set α} • t ≡ ∅
-    empty-smul = image2-empty_left
-
-    pub empty-vadd : ⦃vaddαβ : VAdd α β⦄ {t : Set β} → ∅ {α = Set α} +ᵥ t ≡ ∅
-    empty-vadd = image2-empty_left
-
-    pub smul-empty : ⦃smulαβ : SMul α β⦄ {s : Set α} → s • ∅ {α = Set β} ≡ ∅
-    smul-empty = image2-empty_right
-
-    pub vadd-empty : ⦃vaddαβ : VAdd α β⦄ {s : Set α} → s +ᵥ ∅ {α = Set β} ≡ ∅
-    vadd-empty = image2-empty_right
-
-    pub vadd-eq-empty : ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → s +ᵥ t ≡ ∅ ↔ s ≡ ∅ ∨₁ t ≡ ∅
-    vadd-eq-empty = image2-eq-empty_iff
-
-    pub smul-eq-empty : ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → s • t ≡ ∅ ↔ s ≡ ∅ ∨₁ t ≡ ∅
-    smul-eq-empty = image2-eq-empty_iff
-
-    pub vadd-Nonempty :
-        ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → Nonempty (s +ᵥ t) ↔ Nonempty s × Nonempty t
-    vadd-Nonempty = image2-Nonempty_iff
-
-    pub smul-Nonempty :
-        ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → Nonempty (s • t) ↔ Nonempty s × Nonempty t
-    smul-Nonempty = image2-Nonempty_iff
-
-  pub mod Nonempty where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub vadd :
-          ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → Nonempty s → Nonempty t → Nonempty (s +ᵥ t)
-      vadd h₁ h₂ = search image2
-
-      pub smul :
-          ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → Nonempty s → Nonempty t → Nonempty (s • t)
-      smul h₁ h₂ = search image2
-
-      pub of_smul_left : ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → Nonempty (s • t) → Nonempty s
-      of_smul_left h = search of_image2_left
-
-      pub of_vadd_left :
-          ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → Nonempty (s +ᵥ t) → Nonempty s
-      of_vadd_left h = search of_image2_left
-
-      pub of_vadd_right :
-          ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → Nonempty (s +ᵥ t) → Nonempty t
-      of_vadd_right h = search of_image2_right
-
-      pub of_smul_right :
-          ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → Nonempty (s • t) → Nonempty t
-      of_smul_right h = search of_image2_right
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub smul-singleton : ⦃smulαβ : SMul α β⦄ {s : Set α} {b : β} → s • ｛ b ｝ˢ ≡ (◌• b) '' s
-    smul-singleton = image2-singleton_right
-
-    pub vadd-singleton : ⦃vaddαβ : VAdd α β⦄ {s : Set α} {b : β} → s +ᵥ ｛ b ｝ˢ ≡ (◌+ᵥ b) '' s
-    vadd-singleton = image2-singleton_right
-
-    pub singleton-vadd : ⦃vaddαβ : VAdd α β⦄ {t : Set β} {a : α} → ｛ a ｝ˢ +ᵥ t ≡ a +ᵥ t
-    singleton-vadd = image2-singleton_left
-
-    pub singleton-smul : ⦃smulαβ : SMul α β⦄ {t : Set β} {a : α} → ｛ a ｝ˢ • t ≡ a • t
-    singleton-smul = image2-singleton_left
-
-    pub singleton-smul-singleton :
-        ⦃smulαβ : SMul α β⦄ {a : α} {b : β} → ｛ a ｝ˢ • ｛ b ｝ˢ ≡ ｛ a • b ｝ˢ
-    singleton-smul-singleton = image2-singleton
-
-    pub singleton-vadd-singleton :
-        ⦃vaddαβ : VAdd α β⦄ {a : α} {b : β} → ｛ a ｝ˢ +ᵥ ｛ b ｝ˢ ≡ ｛ a +ᵥ b ｝ˢ
-    singleton-vadd-singleton = image2-singleton
-
-    pub vadd-subset-vadd : ⦃vaddαβ : VAdd α β⦄ {s₁ s₂ : Set α} {t₁ t₂ : Set β}
-        → s₁ ⊆ s₂
-        → t₁ ⊆ t₂
-        → s₁ +ᵥ t₁ ⊆ s₂ +ᵥ t₂
-    vadd-subset-vadd h₁ h₂ = image2-subset h₁ h₂
-
-    pub smul-subset-smul :
-        ⦃smulαβ : SMul α β⦄ {s₁ s₂ : Set α} {t₁ t₂ : Set β} → s₁ ⊆ s₂ → t₁ ⊆ t₂ → s₁ • t₁ ⊆ s₂ • t₂
-    smul-subset-smul h₁ h₂ = search image2-subset
-
-    pub vadd-subset-vadd_left :
-        ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t₁ t₂ : Set β} → t₁ ⊆ t₂ → s +ᵥ t₁ ⊆ s +ᵥ t₂
-    vadd-subset-vadd_left h = search image2-subset_left
-
-    pub smul-subset-smul_left :
-        ⦃smulαβ : SMul α β⦄ {s : Set α} {t₁ t₂ : Set β} → t₁ ⊆ t₂ → s • t₁ ⊆ s • t₂
-    smul-subset-smul_left h = search image2-subset_left
-
-    pub smul-subset-smul_right :
-        ⦃smulαβ : SMul α β⦄ {s₁ s₂ : Set α} {t : Set β} → s₁ ⊆ s₂ → s₁ • t ⊆ s₂ • t
-    smul-subset-smul_right h = search image2-subset_right
-
-    pub vadd-subset-vadd_right :
-        ⦃vaddαβ : VAdd α β⦄ {s₁ s₂ : Set α} {t : Set β} → s₁ ⊆ s₂ → s₁ +ᵥ t ⊆ s₂ +ᵥ t
-    vadd-subset-vadd_right h = search image2-subset_right
-
-    pub smul-subset_iff : ⦃smulαβ : SMul α β⦄ {s : Set α} {t u : Set β}
-        → s • t ⊆ u ↔ ((a : α) → a ∈ s → (b : β) → b ∈ t → a • b ∈ u)
-    smul-subset_iff = image2-subset_iff
-
-    pub vadd-subset_iff : ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t u : Set β}
-        → s +ᵥ t ⊆ u ↔ ((a : α) → a ∈ s → (b : β) → b ∈ t → a +ᵥ b ∈ u)
-    vadd-subset_iff = image2-subset_iff
-
-    pub union-smul :
-        ⦃smulαβ : SMul α β⦄ {s₁ s₂ : Set α} {t : Set β} → (s₁ ∪ s₂) • t ≡ s₁ • t ∪ s₂ • t
-    union-smul = image2-union_left
-
-    pub union-vadd :
-        ⦃vaddαβ : VAdd α β⦄ {s₁ s₂ : Set α} {t : Set β} → (s₁ ∪ s₂) +ᵥ t ≡ (s₁ +ᵥ t) ∪ (s₂ +ᵥ t)
-    union-vadd = image2-union_left
-
-    pub smul-union :
-        ⦃smulαβ : SMul α β⦄ {s : Set α} {t₁ t₂ : Set β} → s • (t₁ ∪ t₂) ≡ s • t₁ ∪ s • t₂
-    smul-union = image2-union_right
-
-    pub vadd-union :
-        ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t₁ t₂ : Set β} → s +ᵥ (t₁ ∪ t₂) ≡ (s +ᵥ t₁) ∪ (s +ᵥ t₂)
-    vadd-union = image2-union_right
-
-    pub inter-vadd-subset :
-        ⦃vaddαβ : VAdd α β⦄ {s₁ s₂ : Set α} {t : Set β} → s₁ ∩ s₂ +ᵥ t ⊆ (s₁ +ᵥ t) ∩ (s₂ +ᵥ t)
-    inter-vadd-subset = image2-inter-subset_left
-
-    pub inter-smul-subset :
-        ⦃smulαβ : SMul α β⦄ {s₁ s₂ : Set α} {t : Set β} → (s₁ ∩ s₂) • t ⊆ s₁ • t ∩ s₂ • t
-    inter-smul-subset = image2-inter-subset_left
-
-    pub vadd-inter-subset :
-        ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t₁ t₂ : Set β} → s +ᵥ t₁ ∩ t₂ ⊆ (s +ᵥ t₁) ∩ (s +ᵥ t₂)
-    vadd-inter-subset = image2-inter-subset_right
-
-    pub smul-inter-subset :
-        ⦃smulαβ : SMul α β⦄ {s : Set α} {t₁ t₂ : Set β} → s • (t₁ ∩ t₂) ⊆ s • t₁ ∩ s • t₂
-    smul-inter-subset = image2-inter-subset_right
-
-    pub inter-vadd-union-subset-union : ⦃vaddαβ : VAdd α β⦄ {s₁ s₂ : Set α} {t₁ t₂ : Set β}
-        → s₁ ∩ s₂ +ᵥ (t₁ ∪ t₂) ⊆ (s₁ +ᵥ t₁) ∪ (s₂ +ᵥ t₂)
-    inter-vadd-union-subset-union = image2-inter-union-subset-union
-
-    pub inter-smul-union-subset-union : ⦃smulαβ : SMul α β⦄ {s₁ s₂ : Set α} {t₁ t₂ : Set β}
-        → (s₁ ∩ s₂) • (t₁ ∪ t₂) ⊆ s₁ • t₁ ∪ s₂ • t₂
-    inter-smul-union-subset-union = image2-inter-union-subset-union
-
-    pub union-vadd-inter-subset-union : ⦃vaddαβ : VAdd α β⦄ {s₁ s₂ : Set α} {t₁ t₂ : Set β}
-        → (s₁ ∪ s₂) +ᵥ t₁ ∩ t₂ ⊆ (s₁ +ᵥ t₁) ∪ (s₂ +ᵥ t₂)
-    union-vadd-inter-subset-union = image2-union-inter-subset-union
-
-    pub union-smul-inter-subset-union : ⦃smulαβ : SMul α β⦄ {s₁ s₂ : Set α} {t₁ t₂ : Set β}
-        → (s₁ ∪ s₂) • (t₁ ∩ t₂) ⊆ s₁ • t₁ ∪ s₂ • t₂
-    union-smul-inter-subset-union = image2-union-inter-subset-union
-
-    pub vadd-Set-subset-vadd :
-        ⦃vaddαβ : VAdd α β⦄ {t : Set β} {a : α} {s : Set α} → a ∈ s → a +ᵥ t ⊆ s +ᵥ t
-    vadd-Set-subset-vadd h = grind image-subset-image2_right
-
-    pub smul-Set-subset-smul :
-        ⦃smulαβ : SMul α β⦄ {t : Set β} {a : α} {s : Set α} → a ∈ s → a • t ⊆ s • t
-    smul-Set-subset-smul h = grind image-subset-image2_right
-
-    pub image-smul : ⦃smulαβ : SMul α β⦄ {t : Set β} {a : α} → (a •◌) '' t ≡ a • t
-    image-smul = refl
-
-    pub image-vadd : ⦃vaddαβ : VAdd α β⦄ {t : Set β} {a : α} → (a +ᵥ◌) '' t ≡ a +ᵥ t
-    image-vadd = refl
-
-    pub mem-vadd-Set : ⦃vaddαβ : VAdd α β⦄ {t : Set β} {a : α} {x : β}
-        → x ∈ a +ᵥ t ↔ ∃ λ (y : β). y ∈ t × a +ᵥ y ≡ x
-    mem-vadd-Set {t} {a} {x} = mem-image (λ y. a +ᵥ y) t x
-
-    pub mem-smul-Set :
-        ⦃smulαβ : SMul α β⦄ {t : Set β} {a : α} {x : β} → x ∈ a • t ↔ ∃ λ (y : β). y ∈ t × a • y ≡ x
-    mem-smul-Set {t} {a} {x} = mem-image (λ y. a • y) t x
-
-    pub smul-mem-smul-Set : ⦃smulαβ : SMul α β⦄ {s : Set β} {a : α} {b : β} → b ∈ s → a • b ∈ a • s
-    smul-mem-smul-Set h = search mem-image_of_mem
-
-    pub vadd-mem-vadd-Set :
-        ⦃vaddαβ : VAdd α β⦄ {s : Set β} {a : α} {b : β} → b ∈ s → a +ᵥ b ∈ a +ᵥ s
-    vadd-mem-vadd-Set h = search mem-image_of_mem
-
-    pub vadd-Set-empty : ⦃vaddαβ : VAdd α β⦄ {a : α} → a +ᵥ ∅ {α = Set β} ≡ ∅
-    vadd-Set-empty = image-empty _
-
-    pub smul-Set-empty : ⦃smulαβ : SMul α β⦄ {a : α} → a • ∅ {α = Set β} ≡ ∅
-    smul-Set-empty = image-empty _
-
-    pub vadd-Set-eq-empty : ⦃vaddαβ : VAdd α β⦄ {s : Set β} {a : α} → a +ᵥ s ≡ ∅ ↔ s ≡ ∅
-    vadd-Set-eq-empty = image-eq-empty
-
-    pub smul-Set-eq-empty : ⦃smulαβ : SMul α β⦄ {s : Set β} {a : α} → a • s ≡ ∅ ↔ s ≡ ∅
-    smul-Set-eq-empty = image-eq-empty
-
-    pub vadd-Set-Nonempty : ⦃vaddαβ : VAdd α β⦄ {s : Set β} {a : α} → Nonempty (a +ᵥ s) ↔ Nonempty s
-    vadd-Set-Nonempty = image-Nonempty
-
-    pub smul-Set-Nonempty : ⦃smulαβ : SMul α β⦄ {s : Set β} {a : α} → Nonempty (a • s) ↔ Nonempty s
-    smul-Set-Nonempty = image-Nonempty
-
-    pub smul-Set-singleton : ⦃smulαβ : SMul α β⦄ {a : α} {b : β} → a • ｛ b ｝ˢ ≡ ｛ a • b ｝ˢ
-    smul-Set-singleton = image-singleton
-
-    pub vadd-Set-singleton : ⦃vaddαβ : VAdd α β⦄ {a : α} {b : β} → a +ᵥ ｛ b ｝ˢ ≡ ｛ a +ᵥ b ｝ˢ
-    vadd-Set-singleton = image-singleton
-
-    pub smul-Set_mono : ⦃smulαβ : SMul α β⦄ {s t : Set β} {a : α} → s ⊆ t → a • s ⊆ a • t
-    smul-Set_mono h = search image_mono
-
-    pub vadd-Set_mono : ⦃vaddαβ : VAdd α β⦄ {s t : Set β} {a : α} → s ⊆ t → a +ᵥ s ⊆ a +ᵥ t
-    vadd-Set_mono h = search image_mono
-
-    pub smul-Set-subset_iff :
-        ⦃smulαβ : SMul α β⦄ {s t : Set β} {a : α} → a • s ⊆ t ↔ ((b : β) → b ∈ s → a • b ∈ t)
-    unfolding Subsetᵖ ◌≤ᵖ◌
-    smul-Set-subset_iff {s} {t} {a} = (λ h b hb. h ⬝ (a • b) ⬝ mem-image_of_mem (λ x. a • x) hb,
-        λ h.
-          let g : (y : β) → El (y ∈ᵖ ((λ x. a • x) '' s)) → El (y ∈ᵖ t) =
-            λ y hy. obtain ((mem-image (λ x. a • x) s y).0 hy) λ x hx. rw (← hx.1) (h x hx.0) in
-          enc g)
-
-    pub smul-Set-subset_iffᵖ :
-        ⦃smulαβ : SMul α β⦄ {s t : Set β} {a : α} → a • s ⊆ᵖ t ≡ ∀ᵖ λ (b : β). b ∈ᵖ s →ᵖ a • b ∈ᵖ t
-    smul-Set-subset_iffᵖ {s} {t} {a} = eqv (smul-Set-subset_iff {s = s} {t = t} {a = a})
-
-    pub vadd-Set-subset_iff :
-        ⦃vaddαβ : VAdd α β⦄ {s t : Set β} {a : α} → a +ᵥ s ⊆ t ↔ ((b : β) → b ∈ s → a +ᵥ b ∈ t)
-    unfolding Subsetᵖ ◌≤ᵖ◌
-    vadd-Set-subset_iff {s} {t} {a} = (λ h b hb. h ⬝ (a +ᵥ b) ⬝ mem-image_of_mem (λ x. a +ᵥ x) hb,
-        λ h.
-          let g : (y : β) → El (y ∈ᵖ ((λ x. a +ᵥ x) '' s)) → El (y ∈ᵖ t) =
-            λ y hy. obtain ((mem-image (λ x. a +ᵥ x) s y).0 hy) λ x hx. rw (← hx.1) (h x hx.0) in
-          enc g)
-
-    pub vadd-Set-union :
-        ⦃vaddαβ : VAdd α β⦄ {t₁ t₂ : Set β} {a : α} → a +ᵥ (t₁ ∪ t₂) ≡ (a +ᵥ t₁) ∪ (a +ᵥ t₂)
-    vadd-Set-union = image-union _ _ _
-
-    pub smul-Set-union :
-        ⦃smulαβ : SMul α β⦄ {t₁ t₂ : Set β} {a : α} → a • (t₁ ∪ t₂) ≡ a • t₁ ∪ a • t₂
-    smul-Set-union = image-union _ _ _
-
-    pub smul-Set-insert :
-        ⦃smulαβ : SMul α β⦄ (a : α) (b : β) (s : Set β) → a • insert b s ≡ insert (a • b) (a • s)
-    smul-Set-insert a b s = image-insert-eq
-
-    pub vadd-Set-insert :
-        ⦃vaddαβ : VAdd α β⦄ (a : α) (b : β) (s : Set β) → a +ᵥ insert b s ≡ insert (a +ᵥ b) (a +ᵥ s)
-    vadd-Set-insert a b s = image-insert-eq
-
-    pub vadd-Set-inter-subset :
-        ⦃vaddαβ : VAdd α β⦄ {t₁ t₂ : Set β} {a : α} → a +ᵥ t₁ ∩ t₂ ⊆ (a +ᵥ t₁) ∩ (a +ᵥ t₂)
-    vadd-Set-inter-subset = image-inter-subset _ _ _
-
-    pub smul-Set-inter-subset :
-        ⦃smulαβ : SMul α β⦄ {t₁ t₂ : Set β} {a : α} → a • (t₁ ∩ t₂) ⊆ a • t₁ ∩ a • t₂
-    smul-Set-inter-subset = image-inter-subset _ _ _
-
-  pub mod Nonempty where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub smul-Set : ⦃smulαβ : SMul α β⦄ {s : Set β} {a : α} → Nonempty s → Nonempty (a • s)
-      smul-Set h = search image
-
-      pub vadd-Set : ⦃vaddαβ : VAdd α β⦄ {s : Set β} {a : α} → Nonempty s → Nonempty (a +ᵥ s)
-      vadd-Set h = search image
-
-  mod _ {ℓ κ μ} {M : Type ℓ} ⦃cM : Coded M⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {π : ι → Type μ}
-      ⦃cπ : (a : ι) → Coded (π a)⦄ where
-    pub vadd-Set-pi_of_Surjective :
-        ⦃vaddMπ : (i : ι) → VAdd M (π i)⦄ (c : M) (I : Set ι) (s : (i : ι) → Set (π i))
-        (hsurj : (i : ι) → i ∉ I → Surjective λ (x : π i). c +ᵥ x)
-        → c +ᵥ pi I s ≡ pi I (c +ᵥ s)
-    unfolding Pi.map
-    vadd-Set-pi_of_Surjective c I s hsurj = pi_map-image-pi hsurj s
-
-    pub smul-Set-pi_of_Surjective :
-        ⦃smulMπ : (i : ι) → SMul M (π i)⦄ (c : M) (I : Set ι) (s : (i : ι) → Set (π i))
-        (hsurj : (i : ι) → i ∉ I → Surjective λ (x : π i). c • x)
-        → c • pi I s ≡ pi I (c • s)
-    unfolding Pi.map
-    smul-Set-pi_of_Surjective c I s hsurj = pi_map-image-pi hsurj s
-
-    pub vadd-Set-univ-pi : ⦃vaddMπ : (i : ι) → VAdd M (π i)⦄ (c : M) (s : (i : ι) → Set (π i))
-        → c +ᵥ pi univ s ≡ pi univ (c +ᵥ s)
-    unfolding Pi.map image pi univ ◌≡ᵖ◌
-    vadd-Set-univ-pi c s = pi_map-image-univ-pi _ s
-
-    pub smul-Set-univ-pi : ⦃smulMπ : (i : ι) → SMul M (π i)⦄ (c : M) (s : (i : ι) → Set (π i))
-        → c • pi univ s ≡ pi univ (c • s)
-    unfolding Pi.map image pi univ ◌≡ᵖ◌
-    smul-Set-univ-pi c s = pi_map-image-univ-pi _ s
-
-  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {ι : Type ℓ₃}
-      ⦃cι : Coded ι⦄ {κ : Type ℓ₄} ⦃cκ : Coded κ⦄ where
-    pub range-vadd-range : ⦃vaddαβ : VAdd α β⦄ (b : ι → α) (c : κ → β)
-        → range b +ᵥ range c ≡ range λ (p : ι × κ). b p.0 +ᵥ c p.1
-    range-vadd-range b c = image2-range _ _ _
-
-    pub range-smul-range : ⦃smulαβ : SMul α β⦄ (b : ι → α) (c : κ → β)
-        → range b • range c ≡ range λ (p : ι × κ). b p.0 • c p.1
-    range-smul-range b c = image2-range _ _ _
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub smul-Set-range {μ} : ⦃smulαβ : SMul α β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (a : α) (f : ι → β)
-        → a • range f ≡ range λ (i : ι). a • f i
-    smul-Set-range a f = grind range-comp
-
-    pub vadd-Set-range {μ} : ⦃vaddαβ : VAdd α β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (a : α) (f : ι → β)
-        → a +ᵥ range f ≡ range λ (i : ι). a +ᵥ f i
-    vadd-Set-range a f = grind range-comp
-
-    pub range-smul {μ} : ⦃smulαβ : SMul α β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (a : α) (f : ι → β)
-        → range (λ (i : ι). a • f i) ≡ a • range f
-    range-smul a f = simp smul-Set-range
-
-    pub range-vadd {μ} : ⦃vaddαβ : VAdd α β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (a : α) (f : ι → β)
-        → range (λ (i : ι). a +ᵥ f i) ≡ a +ᵥ range f
-    range-vadd a f = simp vadd-Set-range
-
-  instance abbrev pub sdiv {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃sdαβ : SDiv α β⦄ → SDiv (Set α) (Set β)
-  sdiv = record { sdiv = image2 ◌/ₛ◌ }
-
-  instance abbrev pub vsub {ℓ κ} :
-      {α : Type ℓ} {β : Type κ} ⦃vsαβ : VSub α β⦄ → VSub (Set α) (Set β)
-  vsub = record { vsub = image2 ◌-ᵥ◌ }
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub image2-vsub : ⦃vsαβ : VSub α β⦄ {s t : Set β} → image2 ◌-ᵥ◌ s t ≡ s -ᵥ⟨ Set α ⟩ t
-    image2-vsub = refl
-
-    pub image2-sdiv : ⦃sdαβ : SDiv α β⦄ {s t : Set β} → image2 ◌/ₛ◌ s t ≡ s /ₛ⟨ Set α ⟩ t
-    image2-sdiv = refl
-
-    pub image-vsub-prod :
-        ⦃vsαβ : VSub α β⦄ {s t : Set β} → (λ x. x.0 -ᵥ x.1) '' s ×ˢ t ≡ s -ᵥ⟨ Set α ⟩ t
-    image-vsub-prod = image-prod _
-
     pub image-sdiv-prod :
-        ⦃sdαβ : SDiv α β⦄ {s t : Set β} → (λ x. x.0 /ₛ x.1) '' s ×ˢ t ≡ s /ₛ⟨ Set α ⟩ t
-    image-sdiv-prod = image-prod _
-
-    pub mem-vsub : ⦃vsαβ : VSub α β⦄ {s t : Set β} {a : α}
-        → a ∈ s -ᵥ⟨ Set α ⟩ t ↔ ∃ λ (x : β). x ∈ s × ∃ λ (y : β). y ∈ t × x -ᵥ y ≡ a
-    mem-vsub = mem-image2
-
-    pub mem-sdiv : ⦃sdαβ : SDiv α β⦄ {s t : Set β} {a : α}
-        → a ∈ s /ₛ⟨ Set α ⟩ t ↔ ∃ λ (x : β). x ∈ s × ∃ λ (y : β). y ∈ t × x /ₛ y ≡ a
-    mem-sdiv = mem-image2
-
-    pub vsub-mem-vsub : ⦃vsαβ : VSub α β⦄ {s t : Set β} {b c : β} (hb : b ∈ s) (hc : c ∈ t)
-        → b -ᵥ⟨ α ⟩ c ∈ s -ᵥ⟨ Set α ⟩ t
-    vsub-mem-vsub hb hc = search mem-image2_of_mem
-
-    pub sdiv-mem-sdiv : ⦃sdαβ : SDiv α β⦄ {s t : Set β} {b c : β} (hb : b ∈ s) (hc : c ∈ t)
-        → b /ₛ⟨ α ⟩ c ∈ s /ₛ⟨ Set α ⟩ t
-    sdiv-mem-sdiv hb hc = search mem-image2_of_mem
-
-    pub empty-vsub : ⦃vsαβ : VSub α β⦄ (t : Set β) → ∅ -ᵥ⟨ Set α ⟩ t ≡ ∅
-    empty-vsub t = image2-empty_left
-
-    pub empty-sdiv : ⦃sdαβ : SDiv α β⦄ (t : Set β) → ∅ /ₛ⟨ Set α ⟩ t ≡ ∅
-    empty-sdiv t = image2-empty_left
-
-    pub sdiv-empty : ⦃sdαβ : SDiv α β⦄ (s : Set β) → s /ₛ⟨ Set α ⟩ ∅ ≡ ∅
-    sdiv-empty s = image2-empty_right
-
-    pub vsub-empty : ⦃vsαβ : VSub α β⦄ (s : Set β) → s -ᵥ⟨ Set α ⟩ ∅ ≡ ∅
-    vsub-empty s = image2-empty_right
-
-    pub sdiv-eq-empty : ⦃sdαβ : SDiv α β⦄ {s t : Set β} → s /ₛ⟨ Set α ⟩ t ≡ ∅ ↔ s ≡ ∅ ∨₁ t ≡ ∅
-    sdiv-eq-empty = image2-eq-empty_iff
-
-    pub vsub-eq-empty : ⦃vsαβ : VSub α β⦄ {s t : Set β} → s -ᵥ⟨ Set α ⟩ t ≡ ∅ ↔ s ≡ ∅ ∨₁ t ≡ ∅
-    vsub-eq-empty = image2-eq-empty_iff
-
-    pub sdiv-Nonempty :
-        ⦃sdαβ : SDiv α β⦄ {s t : Set β} → Nonempty (s /ₛ⟨ Set α ⟩ t) ↔ Nonempty s × Nonempty t
-    sdiv-Nonempty = image2-Nonempty_iff
-
-    pub vsub-Nonempty :
-        ⦃vsαβ : VSub α β⦄ {s t : Set β} → Nonempty (s -ᵥ⟨ Set α ⟩ t) ↔ Nonempty s × Nonempty t
-    vsub-Nonempty = image2-Nonempty_iff
-
-  pub mod Nonempty where
-    mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-      pub vsub :
-          ⦃vsαβ : VSub α β⦄ {s t : Set β} → Nonempty s → Nonempty t → Nonempty (s -ᵥ⟨ Set α ⟩ t)
-      vsub h₁ h₂ = search image2
-
-      pub sdiv :
-          ⦃sdαβ : SDiv α β⦄ {s t : Set β} → Nonempty s → Nonempty t → Nonempty (s /ₛ⟨ Set α ⟩ t)
-      sdiv h₁ h₂ = search image2
-
-      pub of_sdiv_left : ⦃sdαβ : SDiv α β⦄ {s t : Set β} → Nonempty (s /ₛ⟨ Set α ⟩ t) → Nonempty s
-      of_sdiv_left h = search of_image2_left
-
-      pub of_vsub_left : ⦃vsαβ : VSub α β⦄ {s t : Set β} → Nonempty (s -ᵥ⟨ Set α ⟩ t) → Nonempty s
-      of_vsub_left h = search of_image2_left
-
-      pub of_vsub_right : ⦃vsαβ : VSub α β⦄ {s t : Set β} → Nonempty (s -ᵥ⟨ Set α ⟩ t) → Nonempty t
-      of_vsub_right h = search of_image2_right
-
-      pub of_sdiv_right : ⦃sdαβ : SDiv α β⦄ {s t : Set β} → Nonempty (s /ₛ⟨ Set α ⟩ t) → Nonempty t
-      of_sdiv_right h = search of_image2_right
-
-  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
-    pub vsub-singleton : ⦃vsαβ : VSub α β⦄ (s : Set β) (b : β) → s -ᵥ⟨ Set α ⟩ ｛ b ｝ˢ ≡ (◌-ᵥ b) '' s
-    vsub-singleton s b = image2-singleton_right
-
-    pub sdiv-singleton : ⦃sdαβ : SDiv α β⦄ (s : Set β) (b : β) → s /ₛ⟨ Set α ⟩ ｛ b ｝ˢ ≡ (◌/ₛ b) '' s
-    sdiv-singleton s b = image2-singleton_right
-
-    pub singleton-sdiv : ⦃sdαβ : SDiv α β⦄ (t : Set β) (b : β) → ｛ b ｝ˢ /ₛ⟨ Set α ⟩ t ≡ (b /ₛ◌) '' t
-    singleton-sdiv t b = image2-singleton_left
-
-    pub singleton-vsub : ⦃vsαβ : VSub α β⦄ (t : Set β) (b : β) → ｛ b ｝ˢ -ᵥ⟨ Set α ⟩ t ≡ (b -ᵥ◌) '' t
-    singleton-vsub t b = image2-singleton_left
-
-    pub singleton-vsub-singleton :
-        ⦃vsαβ : VSub α β⦄ {b c : β} → ｛ b ｝ˢ -ᵥ⟨ Set α ⟩ ｛ c ｝ˢ ≡ ｛ b -ᵥ c ｝ˢ
-    singleton-vsub-singleton = image2-singleton
-
-    pub singleton-sdiv-singleton :
-        ⦃sdαβ : SDiv α β⦄ {b c : β} → ｛ b ｝ˢ /ₛ⟨ Set α ⟩ ｛ c ｝ˢ ≡ ｛ b /ₛ c ｝ˢ
-    singleton-sdiv-singleton = image2-singleton
-
-    pub vsub-subset-vsub :
-        ⦃vsαβ : VSub α β⦄ {s₁ s₂ t₁ t₂ : Set β} → s₁ ⊆ s₂ → t₁ ⊆ t₂ → s₁ -ᵥ⟨ Set α ⟩ t₁ ⊆ s₂ -ᵥ t₂
-    vsub-subset-vsub h₁ h₂ = search image2-subset
-
-    pub sdiv-subset-sdiv :
-        ⦃sdαβ : SDiv α β⦄ {s₁ s₂ t₁ t₂ : Set β} → s₁ ⊆ s₂ → t₁ ⊆ t₂ → s₁ /ₛ⟨ Set α ⟩ t₁ ⊆ s₂ /ₛ t₂
-    sdiv-subset-sdiv h₁ h₂ = search image2-subset
-
-    pub sdiv-subset-sdiv_left :
-        ⦃sdαβ : SDiv α β⦄ {s t₁ t₂ : Set β} → t₁ ⊆ t₂ → s /ₛ⟨ Set α ⟩ t₁ ⊆ s /ₛ t₂
-    sdiv-subset-sdiv_left h = search image2-subset_left
-
-    pub vsub-subset-vsub_left :
-        ⦃vsαβ : VSub α β⦄ {s t₁ t₂ : Set β} → t₁ ⊆ t₂ → s -ᵥ⟨ Set α ⟩ t₁ ⊆ s -ᵥ t₂
-    vsub-subset-vsub_left h = search image2-subset_left
-
-    pub vsub-subset-vsub_right :
-        ⦃vsαβ : VSub α β⦄ {s₁ s₂ t : Set β} → s₁ ⊆ s₂ → s₁ -ᵥ⟨ Set α ⟩ t ⊆ s₂ -ᵥ t
-    vsub-subset-vsub_right h = search image2-subset_right
-
-    pub sdiv-subset-sdiv_right :
-        ⦃sdαβ : SDiv α β⦄ {s₁ s₂ t : Set β} → s₁ ⊆ s₂ → s₁ /ₛ⟨ Set α ⟩ t ⊆ s₂ /ₛ t
-    sdiv-subset-sdiv_right h = search image2-subset_right
-
-    pub sdiv-subset_iff : ⦃sdαβ : SDiv α β⦄ {s t : Set β} {u : Set α}
-        → s /ₛ t ⊆ u ↔ ((x : β) → x ∈ s → (y : β) → y ∈ t → x /ₛ⟨ α ⟩ y ∈ u)
-    sdiv-subset_iff = image2-subset_iff
-
-    pub vsub-subset_iff : ⦃vsαβ : VSub α β⦄ {s t : Set β} {u : Set α}
-        → s -ᵥ t ⊆ u ↔ ((x : β) → x ∈ s → (y : β) → y ∈ t → x -ᵥ⟨ α ⟩ y ∈ u)
-    vsub-subset_iff = image2-subset_iff
-
-    pub vsub_self_mono : ⦃vsαβ : VSub α β⦄ {s t : Set β} (h : s ⊆ t) → s -ᵥ⟨ Set α ⟩ s ⊆ t -ᵥ t
-    vsub_self_mono h = search vsub-subset-vsub
-
-    pub sdiv_self_mono : ⦃sdαβ : SDiv α β⦄ {s t : Set β} (h : s ⊆ t) → s /ₛ⟨ Set α ⟩ s ⊆ t /ₛ t
-    sdiv_self_mono h = search sdiv-subset-sdiv
-
-    pub union-vsub :
-        ⦃vsαβ : VSub α β⦄ {s₁ s₂ t : Set β} → s₁ ∪ s₂ -ᵥ⟨ Set α ⟩ t ≡ s₁ -ᵥ t ∪ (s₂ -ᵥ t)
-    union-vsub = image2-union_left
-
-    pub union-sdiv :
-        ⦃sdαβ : SDiv α β⦄ {s₁ s₂ t : Set β} → s₁ ∪ s₂ /ₛ⟨ Set α ⟩ t ≡ s₁ /ₛ t ∪ (s₂ /ₛ t)
-    union-sdiv = image2-union_left
-
-    pub sdiv-union :
-        ⦃sdαβ : SDiv α β⦄ {s t₁ t₂ : Set β} → s /ₛ⟨ Set α ⟩ (t₁ ∪ t₂) ≡ s /ₛ t₁ ∪ (s /ₛ t₂)
-    sdiv-union = image2-union_right
-
-    pub vsub-union :
-        ⦃vsαβ : VSub α β⦄ {s t₁ t₂ : Set β} → s -ᵥ⟨ Set α ⟩ (t₁ ∪ t₂) ≡ s -ᵥ t₁ ∪ (s -ᵥ t₂)
-    vsub-union = image2-union_right
-
-    pub inter-vsub-subset :
-        ⦃vsαβ : VSub α β⦄ {s₁ s₂ t : Set β} → s₁ ∩ s₂ -ᵥ⟨ Set α ⟩ t ⊆ (s₁ -ᵥ t) ∩ (s₂ -ᵥ t)
-    inter-vsub-subset = image2-inter-subset_left
-
-    pub inter-sdiv-subset :
-        ⦃sdαβ : SDiv α β⦄ {s₁ s₂ t : Set β} → s₁ ∩ s₂ /ₛ⟨ Set α ⟩ t ⊆ (s₁ /ₛ t) ∩ (s₂ /ₛ t)
-    inter-sdiv-subset = image2-inter-subset_left
-
-    pub sdiv-inter-subset :
-        ⦃sdαβ : SDiv α β⦄ {s t₁ t₂ : Set β} → s /ₛ⟨ Set α ⟩ t₁ ∩ t₂ ⊆ (s /ₛ t₁) ∩ (s /ₛ t₂)
-    sdiv-inter-subset = image2-inter-subset_right
-
-    pub vsub-inter-subset :
-        ⦃vsαβ : VSub α β⦄ {s t₁ t₂ : Set β} → s -ᵥ⟨ Set α ⟩ t₁ ∩ t₂ ⊆ (s -ᵥ t₁) ∩ (s -ᵥ t₂)
-    vsub-inter-subset = image2-inter-subset_right
-
-    pub inter-vsub-union-subset-union : ⦃vsαβ : VSub α β⦄ {s₁ s₂ t₁ t₂ : Set β}
-        → s₁ ∩ s₂ -ᵥ⟨ Set α ⟩ (t₁ ∪ t₂) ⊆ s₁ -ᵥ t₁ ∪ (s₂ -ᵥ t₂)
-    inter-vsub-union-subset-union = image2-inter-union-subset-union
-
-    pub inter-sdiv-union-subset-union : ⦃sdαβ : SDiv α β⦄ {s₁ s₂ t₁ t₂ : Set β}
-        → s₁ ∩ s₂ /ₛ⟨ Set α ⟩ (t₁ ∪ t₂) ⊆ s₁ /ₛ t₁ ∪ (s₂ /ₛ t₂)
-    inter-sdiv-union-subset-union = image2-inter-union-subset-union
-
-    pub union-vsub-inter-subset-union : ⦃vsαβ : VSub α β⦄ {s₁ s₂ t₁ t₂ : Set β}
-        → s₁ ∪ s₂ -ᵥ⟨ Set α ⟩ t₁ ∩ t₂ ⊆ s₁ -ᵥ t₁ ∪ (s₂ -ᵥ t₂)
-    union-vsub-inter-subset-union = image2-union-inter-subset-union
-
-    pub union-sdiv-inter-subset-union : ⦃sdαβ : SDiv α β⦄ {s₁ s₂ t₁ t₂ : Set β}
-        → s₁ ∪ s₂ /ₛ⟨ Set α ⟩ t₁ ∩ t₂ ⊆ s₁ /ₛ t₁ ∪ (s₂ /ₛ t₂)
-    union-sdiv-inter-subset-union = image2-union-inter-subset-union
-
+    pub image-smul : ⦃smulαβ : SMul α β⦄ {t : Set β} {a : α} → (a •◌) '' t ≡ a • t
+    pub image-smul-prod :
     pub image-smul_comm {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃smulαβ : SMul α β⦄ ⦃smulαγ : SMul α γ⦄ (f : β → γ) (a : α)
-        (s : Set β)
-        → ((b : β) → f (a • b) ≡ a • f b)
-        → f '' (a • s) ≡ a • f '' s
-    image-smul_comm f a s h = search image_comm
-
+    pub image-vadd : ⦃vaddαβ : VAdd α β⦄ {t : Set β} {a : α} → (a +ᵥ◌) '' t ≡ a +ᵥ t
     pub image-vadd_comm {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃vaddαβ : VAdd α β⦄ ⦃vaddαγ : VAdd α γ⦄ (f : β → γ) (a : α)
-        (s : Set β)
-        → ((b : β) → f (a +ᵥ b) ≡ a +ᵥ f b)
-        → f '' (a +ᵥ s) ≡ a +ᵥ f '' s
-    image-vadd_comm f a s h = search image_comm
-
-    pub op-smul-Set-smul-eq-smul-smul-Set {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃smulαβ : SMul (α ᵐᵒᵖ) β⦄ ⦃smulβγ : SMul β γ⦄
-        ⦃smulαγ : SMul α γ⦄ (a : α) (s : Set β) (t : Set γ)
-        (h : (a : α) (b : β) (c : γ) → (b <• a) • c ≡ b • a • c)
-        → (s <• a) • t ≡ s • a • t
-    op-smul-Set-smul-eq-smul-smul-Set a s t h =
-        ext λ _. simp (mem-smul, mem-smul-Set, exists_exists_and-eq-and, h, ∥∥₁_congr) Iff.rfl
-
+    pub image-vsub-prod :
+    pub image2-sdiv : ⦃sdαβ : SDiv α β⦄ {s t : Set β} → image2 ◌/ₛ◌ s t ≡ s /ₛ⟨ Set α ⟩ t
+    pub image2-smul : ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → image2 ◌•◌ s t ≡ s • t
+    pub image2-vadd : ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → image2 ◌+ᵥ◌ s t ≡ s +ᵥ t
+    pub image2-vsub : ⦃vsαβ : VSub α β⦄ {s t : Set β} → image2 ◌-ᵥ◌ s t ≡ s -ᵥ⟨ Set α ⟩ t
+    pub inter-sdiv-subset :
+    pub inter-sdiv-union-subset-union : ⦃sdαβ : SDiv α β⦄ {s₁ s₂ t₁ t₂ : Set β}
+    pub inter-smul-subset :
+    pub inter-smul-union-subset-union : ⦃smulαβ : SMul α β⦄ {s₁ s₂ : Set α} {t₁ t₂ : Set β}
+    pub inter-vadd-subset :
+    pub inter-vadd-union-subset-union : ⦃vaddαβ : VAdd α β⦄ {s₁ s₂ : Set α} {t₁ t₂ : Set β}
+    pub inter-vsub-subset :
+    pub inter-vsub-union-subset-union : ⦃vsαβ : VSub α β⦄ {s₁ s₂ t₁ t₂ : Set β}
+    pub mem-sdiv : ⦃sdαβ : SDiv α β⦄ {s t : Set β} {a : α}
+    pub mem-smul : ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} {b : β}
+    pub mem-smul-Set :
+    pub mem-vadd : ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} {b : β}
+    pub mem-vadd-Set : ⦃vaddαβ : VAdd α β⦄ {t : Set β} {a : α} {x : β}
     pub mem-vadd-Setᵖ : ⦃vaddαβ : VAdd α β⦄ {t : Set β} {a : α} {x : β}
-        → x ∈ᵖ a +ᵥ t ≡ ∃ᵖ λ (y : β). y ∈ᵖ t ∧ᵖ a +ᵥ y ≡ᵖ x
-    mem-vadd-Setᵖ {t} {a} {x} = eqv (mem-vadd-Set {t = t} {a = a} {x = x})
-
+    pub mem-vsub : ⦃vsαβ : VSub α β⦄ {s t : Set β} {a : α}
+    pub op-smul-Set-smul-eq-smul-smul-Set {μ} :
     pub op-vadd-Set-vadd-eq-vadd-vadd-Set {μ} :
-        {γ : Type μ} ⦃cγ : Coded γ⦄ ⦃vaddαβ : VAdd (α ᵃᵒᵖ) β⦄ ⦃vaddβγ : VAdd β γ⦄
-        ⦃vaddαγ : VAdd α γ⦄ (a : α) (s : Set β) (t : Set γ)
-        (h : (a : α) (b : β) (c : γ) → (AddOpposite.op a +ᵥ b) +ᵥ c ≡ b +ᵥ a +ᵥ c)
-        → (AddOpposite.op a +ᵥ s) +ᵥ t ≡ s +ᵥ a +ᵥ t
-    op-vadd-Set-vadd-eq-vadd-vadd-Set a s t h = ext λ x.
-        (λ m. obtain (mem-vadd.0 m) λ y p. obtain ((mem-vadd-Set {α = α ᵃᵒᵖ}).0 p.0) λ b hb.
-            obtain p.1 λ c hc. mem-vadd.1 (
-              ∣ (b, (hb.0,
-                ∣ (a +ᵥ c, ((mem-vadd-Set {α = α}).1 (∣ (c, (hc.0, refl)) ∣₁),
-                  sym (h a b c) ∙ subst (λ z. z +ᵥ c ≡ x) (sym hb.1) hc.1)) ∣₁)) ∣₁),
-          λ m. obtain (mem-vadd.0 m) λ b q. obtain q.1 λ z p.
-            obtain ((mem-vadd-Set {α = α}).0 p.0) λ c hc. mem-vadd.1 (
-              ∣ (AddOpposite.op a +ᵥ b, ((mem-vadd-Set {α = α ᵃᵒᵖ}).1 (∣ (b, (q.0, refl)) ∣₁),
-                ∣ (c, (hc.0, h a b c ∙ subst (λ w'. b +ᵥ w' ≡ x) (sym hc.1) p.1)) ∣₁)) ∣₁))
-
-pub from Set use
-    smul_set as Set-smul_set, vadd_set as Set-vadd_set, smul as Set-smul, vadd as Set-vadd,
+    pub range-smul {μ} : ⦃smulαβ : SMul α β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (a : α) (f : ι → β)
+    pub range-smul-range : ⦃smulαβ : SMul α β⦄ (b : ι → α) (c : κ → β)
+    pub range-vadd {μ} : ⦃vaddαβ : VAdd α β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (a : α) (f : ι → β)
+    pub range-vadd-range : ⦃vaddαβ : VAdd α β⦄ (b : ι → α) (c : κ → β)
+    pub sdiv-empty : ⦃sdαβ : SDiv α β⦄ (s : Set β) → s /ₛ⟨ Set α ⟩ ∅ ≡ ∅
+    pub sdiv-eq-empty : ⦃sdαβ : SDiv α β⦄ {s t : Set β} → s /ₛ⟨ Set α ⟩ t ≡ ∅ ↔ s ≡ ∅ ∨₁ t ≡ ∅
+    pub sdiv-inter-subset :
+    pub sdiv-mem-sdiv : ⦃sdαβ : SDiv α β⦄ {s t : Set β} {b c : β} (hb : b ∈ s) (hc : c ∈ t)
+    pub sdiv-Nonempty :
+    pub sdiv-singleton : ⦃sdαβ : SDiv α β⦄ (s : Set β) (b : β) → s /ₛ⟨ Set α ⟩ ｛ b ｝ˢ ≡ (◌/ₛ b) '' s
+    pub sdiv-subset-sdiv :
+    pub sdiv-subset-sdiv_left :
+    pub sdiv-subset-sdiv_right :
+    pub sdiv-subset_iff : ⦃sdαβ : SDiv α β⦄ {s t : Set β} {u : Set α}
+    pub sdiv-union :
+    pub sdiv_self_mono : ⦃sdαβ : SDiv α β⦄ {s t : Set β} (h : s ⊆ t) → s /ₛ⟨ Set α ⟩ s ⊆ t /ₛ t
+    pub singleton-sdiv : ⦃sdαβ : SDiv α β⦄ (t : Set β) (b : β) → ｛ b ｝ˢ /ₛ⟨ Set α ⟩ t ≡ (b /ₛ◌) '' t
+    pub singleton-sdiv-singleton :
+    pub singleton-smul : ⦃smulαβ : SMul α β⦄ {t : Set β} {a : α} → ｛ a ｝ˢ • t ≡ a • t
+    pub singleton-smul-singleton :
+    pub singleton-vadd : ⦃vaddαβ : VAdd α β⦄ {t : Set β} {a : α} → ｛ a ｝ˢ +ᵥ t ≡ a +ᵥ t
+    pub singleton-vadd-singleton :
+    pub singleton-vsub : ⦃vsαβ : VSub α β⦄ (t : Set β) (b : β) → ｛ b ｝ˢ -ᵥ⟨ Set α ⟩ t ≡ (b -ᵥ◌) '' t
+    pub singleton-vsub-singleton :
+    pub smul-empty : ⦃smulαβ : SMul α β⦄ {s : Set α} → s • ∅ {α = Set β} ≡ ∅
+    pub smul-eq-empty : ⦃smulαβ : SMul α β⦄ {s : Set α} {t : Set β} → s • t ≡ ∅ ↔ s ≡ ∅ ∨₁ t ≡ ∅
+    pub smul-inter-subset :
+    pub smul-mem-smul :
+    pub smul-mem-smul-Set : ⦃smulαβ : SMul α β⦄ {s : Set β} {a : α} {b : β} → b ∈ s → a • b ∈ a • s
+    pub smul-Nonempty :
+    pub smul-Set-empty : ⦃smulαβ : SMul α β⦄ {a : α} → a • ∅ {α = Set β} ≡ ∅
+    pub smul-Set-eq-empty : ⦃smulαβ : SMul α β⦄ {s : Set β} {a : α} → a • s ≡ ∅ ↔ s ≡ ∅
+    pub smul-Set-insert :
+    pub smul-Set-inter-subset :
+    pub smul-Set-Nonempty : ⦃smulαβ : SMul α β⦄ {s : Set β} {a : α} → Nonempty (a • s) ↔ Nonempty s
+    pub smul-Set-pi_of_Surjective :
+    pub smul-Set-range {μ} : ⦃smulαβ : SMul α β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (a : α) (f : ι → β)
+    pub smul-Set-singleton : ⦃smulαβ : SMul α β⦄ {a : α} {b : β} → a • ｛ b ｝ˢ ≡ ｛ a • b ｝ˢ
+    pub smul-Set-subset-smul :
+    pub smul-Set-subset_iff :
+    pub smul-Set-subset_iffᵖ :
+    pub smul-Set-union :
+    pub smul-Set-univ-pi : ⦃smulMπ : (i : ι) → SMul M (π i)⦄ (c : M) (s : (i : ι) → Set (π i))
+    pub smul-Set_mono : ⦃smulαβ : SMul α β⦄ {s t : Set β} {a : α} → s ⊆ t → a • s ⊆ a • t
+    pub smul-singleton : ⦃smulαβ : SMul α β⦄ {s : Set α} {b : β} → s • ｛ b ｝ˢ ≡ (◌• b) '' s
+    pub smul-subset-smul :
+    pub smul-subset-smul_left :
+    pub smul-subset-smul_right :
+    pub smul-subset_iff : ⦃smulαβ : SMul α β⦄ {s : Set α} {t u : Set β}
+    pub smul-union :
+    pub union-sdiv :
+    pub union-sdiv-inter-subset-union : ⦃sdαβ : SDiv α β⦄ {s₁ s₂ t₁ t₂ : Set β}
+    pub union-smul :
+    pub union-smul-inter-subset-union : ⦃smulαβ : SMul α β⦄ {s₁ s₂ : Set α} {t₁ t₂ : Set β}
+    pub union-vadd :
+    pub union-vadd-inter-subset-union : ⦃vaddαβ : VAdd α β⦄ {s₁ s₂ : Set α} {t₁ t₂ : Set β}
+    pub union-vsub :
+    pub union-vsub-inter-subset-union : ⦃vsαβ : VSub α β⦄ {s₁ s₂ t₁ t₂ : Set β}
+    pub vadd-empty : ⦃vaddαβ : VAdd α β⦄ {s : Set α} → s +ᵥ ∅ {α = Set β} ≡ ∅
+    pub vadd-eq-empty : ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} → s +ᵥ t ≡ ∅ ↔ s ≡ ∅ ∨₁ t ≡ ∅
+    pub vadd-image-prod :
+    pub vadd-inter-subset :
+    pub vadd-mem-vadd : ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t : Set β} {a : α} {b : β}
+    pub vadd-mem-vadd-Set :
+    pub vadd-Nonempty :
+    pub vadd-Set-empty : ⦃vaddαβ : VAdd α β⦄ {a : α} → a +ᵥ ∅ {α = Set β} ≡ ∅
+    pub vadd-Set-eq-empty : ⦃vaddαβ : VAdd α β⦄ {s : Set β} {a : α} → a +ᵥ s ≡ ∅ ↔ s ≡ ∅
+    pub vadd-Set-insert :
+    pub vadd-Set-inter-subset :
+    pub vadd-Set-Nonempty : ⦃vaddαβ : VAdd α β⦄ {s : Set β} {a : α} → Nonempty (a +ᵥ s) ↔ Nonempty s
+    pub vadd-Set-pi_of_Surjective :
+    pub vadd-Set-range {μ} : ⦃vaddαβ : VAdd α β⦄ {ι : Type μ} ⦃cι : Coded ι⦄ (a : α) (f : ι → β)
+    pub vadd-Set-singleton : ⦃vaddαβ : VAdd α β⦄ {a : α} {b : β} → a +ᵥ ｛ b ｝ˢ ≡ ｛ a +ᵥ b ｝ˢ
+    pub vadd-Set-subset-vadd :
+    pub vadd-Set-subset_iff :
+    pub vadd-Set-union :
+    pub vadd-Set-univ-pi : ⦃vaddMπ : (i : ι) → VAdd M (π i)⦄ (c : M) (s : (i : ι) → Set (π i))
+    pub vadd-Set_mono : ⦃vaddαβ : VAdd α β⦄ {s t : Set β} {a : α} → s ⊆ t → a +ᵥ s ⊆ a +ᵥ t
+    pub vadd-singleton : ⦃vaddαβ : VAdd α β⦄ {s : Set α} {b : β} → s +ᵥ ｛ b ｝ˢ ≡ (◌+ᵥ b) '' s
+    pub vadd-subset-vadd : ⦃vaddαβ : VAdd α β⦄ {s₁ s₂ : Set α} {t₁ t₂ : Set β}
+    pub vadd-subset-vadd_left :
+    pub vadd-subset-vadd_right :
+    pub vadd-subset_iff : ⦃vaddαβ : VAdd α β⦄ {s : Set α} {t u : Set β}
+    pub vadd-union :
+    pub vsub-empty : ⦃vsαβ : VSub α β⦄ (s : Set β) → s -ᵥ⟨ Set α ⟩ ∅ ≡ ∅
+    pub vsub-eq-empty : ⦃vsαβ : VSub α β⦄ {s t : Set β} → s -ᵥ⟨ Set α ⟩ t ≡ ∅ ↔ s ≡ ∅ ∨₁ t ≡ ∅
+    pub vsub-inter-subset :
+    pub vsub-mem-vsub : ⦃vsαβ : VSub α β⦄ {s t : Set β} {b c : β} (hb : b ∈ s) (hc : c ∈ t)
+    pub vsub-Nonempty :
+    pub vsub-singleton : ⦃vsαβ : VSub α β⦄ (s : Set β) (b : β) → s -ᵥ⟨ Set α ⟩ ｛ b ｝ˢ ≡ (◌-ᵥ b) '' s
+    pub vsub-subset-vsub :
+    pub vsub-subset-vsub_left :
+    pub vsub-subset-vsub_right :
+    pub vsub-subset_iff : ⦃vsαβ : VSub α β⦄ {s t : Set β} {u : Set α}
+    pub vsub-union :
+    pub vsub_self_mono : ⦃vsαβ : VSub α β⦄ {s t : Set β} (h : s ⊆ t) → s -ᵥ⟨ Set α ⟩ s ⊆ t -ᵥ t
+    range-smul a f = simp smul-Set-range
+    range-smul-range b c = image2-range _ _ _
+    range-vadd a f = simp vadd-Set-range
+    range-vadd-range b c = image2-range _ _ _
     sdiv as Set-sdiv, vsub as Set-vsub
-
--- ── rulesets
-pub ruleset simps = (Set.sdiv-Nonempty, Set.vadd-Nonempty, Set.smul-singleton, Set.vsub-singleton,
+    sdiv-empty s = image2-empty_right
+    sdiv-eq-empty = image2-eq-empty_iff
+    sdiv-inter-subset = image2-inter-subset_right
+    sdiv-mem-sdiv hb hc = search mem-image2_of_mem
+    sdiv-Nonempty = image2-Nonempty_iff
+    sdiv-singleton s b = image2-singleton_right
+    sdiv-subset-sdiv h₁ h₂ = search image2-subset
+    sdiv-subset-sdiv_left h = search image2-subset_left
+    sdiv-subset-sdiv_right h = search image2-subset_right
+    sdiv-subset_iff = image2-subset_iff
+    sdiv-union = image2-union_right
+    sdiv_self_mono h = search sdiv-subset-sdiv
+    Set, Set-has_empty_collection, Set-has_insert, Set-has_inter, Set-has_le, Set-has_membership,
+    Set-has_union, ◌''◌, ｛◌｝ˢ
+    Set.sdiv-subset-sdiv, Set.smul-Set_mono, Set.vadd-Set_mono)
+    Set.smul-empty, Set.empty-sdiv, Set.sdiv-singleton, Set.vadd-empty, Set.singleton-smul,
+    Set.smul-Nonempty, Set.vadd-Set-eq-empty, Set.singleton-smul-singleton, Set.singleton-sdiv,
+    Set.smul-Set-Nonempty, Set.smul-Set-eq-empty, Set.smul-eq-empty, Set.singleton-vsub,
     Set.smul-Set-singleton, Set.vadd-Set-singleton, Set.empty-smul, Set.empty-vsub,
     Set.vadd-Set-empty, Set.smul-Set-empty, Set.sdiv-eq-empty, Set.singleton-vsub-singleton,
-    Set.vsub-Nonempty, Set.singleton-vadd, Set.vadd-Set-Nonempty, Set.vadd-eq-empty,
-    Set.smul-Nonempty, Set.vadd-Set-eq-empty, Set.singleton-smul-singleton, Set.singleton-sdiv,
-    Set.vsub-eq-empty, Set.vadd-singleton, Set.sdiv-empty, Set.singleton-sdiv-singleton,
-    Set.smul-Set-Nonempty, Set.smul-Set-eq-empty, Set.smul-eq-empty, Set.singleton-vsub,
-    Set.smul-empty, Set.empty-sdiv, Set.sdiv-singleton, Set.vadd-empty, Set.singleton-smul,
     Set.vsub-empty, Set.empty-vadd, Set.singleton-vadd-singleton)
-
+    Set.vsub-eq-empty, Set.vadd-singleton, Set.sdiv-empty, Set.singleton-sdiv-singleton,
+    Set.vsub-Nonempty, Set.singleton-vadd, Set.vadd-Set-Nonempty, Set.vadd-eq-empty,
+    singleton-sdiv t b = image2-singleton_left
+    singleton-sdiv-singleton = image2-singleton
+    singleton-smul = image2-singleton_left
+    singleton-smul-singleton = image2-singleton
+    singleton-vadd = image2-singleton_left
+    singleton-vadd-singleton = image2-singleton
+    singleton-vsub t b = image2-singleton_left
+    singleton-vsub-singleton = image2-singleton
+    smul = record { smul = image2 ◌•◌ }
+    smul-empty = image2-empty_right
+    smul-eq-empty = image2-eq-empty_iff
+    smul-inter-subset = image2-inter-subset_right
+    smul-mem-smul h₁ h₂ = search mem-image2_of_mem
+    smul-mem-smul-Set h = search mem-image_of_mem
+    smul-Nonempty = image2-Nonempty_iff
+    smul-Set-empty = image-empty _
+    smul-Set-eq-empty = image-eq-empty
+    smul-Set-insert a b s = image-insert-eq
+    smul-Set-inter-subset = image-inter-subset _ _ _
+    smul-Set-Nonempty = image-Nonempty
+    smul-Set-pi_of_Surjective c I s hsurj = pi_map-image-pi hsurj s
+    smul-Set-range a f = grind range-comp
+    smul-Set-singleton = image-singleton
+    smul-Set-subset-smul h = grind image-subset-image2_right
+    smul-Set-subset_iff {s} {t} {a} = (λ h b hb. h ⬝ (a • b) ⬝ mem-image_of_mem (λ x. a • x) hb,
+    smul-Set-subset_iffᵖ {s} {t} {a} = eqv (smul-Set-subset_iff {s = s} {t = t} {a = a})
+    smul-Set-union = image-union _ _ _
+    smul-Set-univ-pi c s = pi_map-image-univ-pi _ s
+    smul-Set_mono h = search image_mono
+    smul-singleton = image2-singleton_right
+    smul-subset-smul h₁ h₂ = search image2-subset
+    smul-subset-smul_left h = search image2-subset_left
+    smul-subset-smul_right h = search image2-subset_right
+    smul-subset_iff = image2-subset_iff
+    smul-union = image2-union_right
+    smul_set = record { smul = λ a. (a •◌) ''◌ }
+    smul_set as Set-smul_set, vadd_set as Set-vadd_set, smul as Set-smul, vadd as Set-vadd,
+    unfolding Pi.map
+    unfolding Pi.map
+    unfolding Pi.map image pi univ ◌≡ᵖ◌
+    unfolding Pi.map image pi univ ◌≡ᵖ◌
+    unfolding Subsetᵖ ◌≤ᵖ◌
+    unfolding Subsetᵖ ◌≤ᵖ◌
+    union-sdiv = image2-union_left
+    union-sdiv-inter-subset-union = image2-union-inter-subset-union
+    union-smul = image2-union_left
+    union-smul-inter-subset-union = image2-union-inter-subset-union
+    union-vadd = image2-union_left
+    union-vadd-inter-subset-union = image2-union-inter-subset-union
+    union-vsub = image2-union_left
+    union-vsub-inter-subset-union = image2-union-inter-subset-union
+    vadd = record { vadd = image2 ◌+ᵥ◌ }
+    vadd-empty = image2-empty_right
+    vadd-eq-empty = image2-eq-empty_iff
+    vadd-image-prod = image-prod _
+    vadd-inter-subset = image2-inter-subset_right
+    vadd-mem-vadd h₁ h₂ = search mem-image2_of_mem
+    vadd-mem-vadd-Set h = search mem-image_of_mem
+    vadd-Nonempty = image2-Nonempty_iff
+    vadd-Set-empty = image-empty _
+    vadd-Set-eq-empty = image-eq-empty
+    vadd-Set-insert a b s = image-insert-eq
+    vadd-Set-inter-subset = image-inter-subset _ _ _
+    vadd-Set-Nonempty = image-Nonempty
+    vadd-Set-pi_of_Surjective c I s hsurj = pi_map-image-pi hsurj s
+    vadd-Set-range a f = grind range-comp
+    vadd-Set-singleton = image-singleton
+    vadd-Set-subset-vadd h = grind image-subset-image2_right
+    vadd-Set-subset_iff {s} {t} {a} = (λ h b hb. h ⬝ (a +ᵥ b) ⬝ mem-image_of_mem (λ x. a +ᵥ x) hb,
+    vadd-Set-union = image-union _ _ _
+    vadd-Set-univ-pi c s = pi_map-image-univ-pi _ s
+    vadd-Set_mono h = search image_mono
+    vadd-singleton = image2-singleton_right
+    vadd-subset-vadd h₁ h₂ = image2-subset h₁ h₂
+    vadd-subset-vadd_left h = search image2-subset_left
+    vadd-subset-vadd_right h = search image2-subset_right
+    vadd-subset_iff = image2-subset_iff
+    vadd-union = image2-union_right
+    vadd_set = record { vadd = λ a. (a +ᵥ◌) ''◌ }
+    vsub-empty s = image2-empty_right
+    vsub-eq-empty = image2-eq-empty_iff
+    vsub-inter-subset = image2-inter-subset_right
+    vsub-mem-vsub hb hc = search mem-image2_of_mem
+    vsub-Nonempty = image2-Nonempty_iff
+    vsub-singleton s b = image2-singleton_right
+    vsub-subset-vsub h₁ h₂ = search image2-subset
+    vsub-subset-vsub_left h = search image2-subset_left
+    vsub-subset-vsub_right h = search image2-subset_right
+    vsub-subset_iff = image2-subset_iff
+    vsub-union = image2-union_right
+    vsub_self_mono h = search vsub-subset-vsub
+    ◌+ᵥ◌, ◌•◌, ◌→ᵖ◌, ◌↔◌, ◌∈ᵖ◌, ◌∈◌, ◌∉◌, ◌∙◌, ◌∧ᵖ◌, ◌∨₁◌, ◌∩◌, ◌∪◌, ◌≡ᵖ◌, ◌≡◌, ◌≤ᵖ◌, ◌⬝◌
+  instance abbrev pub sdiv {ℓ κ} :
+  instance abbrev pub vsub {ℓ κ} :
+  mod _ {ℓ κ μ} {M : Type ℓ} ⦃cM : Coded M⦄ {ι : Type κ} ⦃cι : Coded ι⦄ {π : ι → Type μ}
+  mod _ {ℓ κ} {α : Type ℓ} {β : Type κ} where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ κ} {α : Type ℓ} ⦃cα : Coded α⦄ {β : Type κ} ⦃cβ : Coded β⦄ where
+  mod _ {ℓ₁ ℓ₂ ℓ₃ ℓ₄} {α : Type ℓ₁} ⦃cα : Coded α⦄ {β : Type ℓ₂} ⦃cβ : Coded β⦄ {ι : Type ℓ₃}
+  pub from mathlib.Data.Set.Defs.Set use Nonempty, ext
+  pub from mathlib.Data.Set.Image.Set use
+  pub from mathlib.Data.Set.NAry.Set use
+  pub from mathlib.Data.Set.Operations.Set use
+  pub from mathlib.Data.Set.Prod.Set use pi_map-image-pi, pi_map-image-univ-pi
+  pub mod Nonempty where
+  pub mod Nonempty where
+  pub mod Nonempty where
+  pub mod Nonempty where
+  sdiv = record { sdiv = image2 ◌/ₛ◌ }
+  unfoldable pub from mathlib.Data.Set.Defs.Set use Subsetᵖ, image, univ
+  unfoldable pub from mathlib.Data.Set.Operations.Set use pi
+  vsub = record { vsub = image2 ◌-ᵥ◌ }
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   multiplicative torsors.
+-- # Pointwise scalar operations of sets
+-- ## Main declarations
+-- ## Tags
+-- * `a +ᵥ s`: Translation, set of all `a +ᵥ x` where `x ∈ s`.
+-- * `a • s`: Scaling, set of all `a • x` where `x ∈ s`.
+-- * `s +ᵥ t`: Scalar addition, set of all `x +ᵥ y` where `x ∈ s` and `y ∈ t`.
+-- * `s -ᵥ t`: Scalar subtraction, set of all `x -ᵥ y` where `x ∈ s` and `y ∈ t`.
+-- * `s /ₛ t`: Scalar division, set of all `x /ₛ y` where `x ∈ s` and `y ∈ t`. Available in
+-- * `s • t`: Scalar multiplication, set of all `x • y` where `x ∈ s` and `y ∈ t`.
+-- addition; for the natural number 2, the former has 2 • {1, 2} = {2, 4}, while the latter has 2 •
+-- Appropriate definitions and results are also transported to the additive theory.
+-- Authors: Johan Commelin, Floris van Doorn, Yaël Dillies
+-- Copyright (c) 2019 Johan Commelin. All rights reserved.
+-- For `α` a semigroup/monoid, `Set α` is a semigroup/monoid. As an unfortunate side effect, this
+-- For sets `s` and `t` and scalar `a`:
+-- means that `n • s`, where `n : ℕ`, is ambiguous between pointwise scaling and repeated pointwise
+-- Modified by Anthropic, 2026-12-13
+-- pointwise subtraction
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- set multiplication, set addition, pointwise addition, pointwise multiplication,
+-- This file defines pointwise scalar-flavored algebraic operations on sets.
+-- {1, 2} = {2, 3, 4}.
+-- ── rulesets
+from mathlib.Algebra.Notation.Defs use SDiv, VSub, ◌-ᵥ◌, ◌-ᵥ⟨◌⟩◌, ◌/ₛ◌, ◌/ₛ⟨◌⟩◌
+from mathlib.Algebra.Notation.Pi.Defs use Pi-has_smul, Pi-has_vadd
+from mathlib.Algebra.Opposites use AddOpposite-coded, MulOpposite-coded, ◌<•◌, ◌ᵃᵒᵖ, ◌ᵐᵒᵖ
+from mathlib.Basic.Logic.Basic use exists_exists_and-eq-and
+from mathlib.Core.Data.Function use Surjective
+from mathlib.Core.Prelude use ◌⊆ᵖ◌, ◌⊆◌
+from mathlib.Data.Set.Defs use
+from mathlib.Data.Set.Operations use ◌×ˢ◌
+from mathlib.Instances.Parts.Base use basics
+from mathlib.Prelude.Base use
+pub from Set use
+pub mod Set where
+pub mod Set where
 pub ruleset gcongr = (Set.vadd-subset-vadd, Set.vsub-subset-vsub, Set.smul-subset-smul,
-    Set.sdiv-subset-sdiv, Set.smul-Set_mono, Set.vadd-Set_mono)
-
 pub ruleset grw_rules =
-    (Set.vadd-subset-vadd, Set.smul-subset-smul, Set.smul-Set_mono, Set.vadd-Set_mono)
+pub ruleset simps = (Set.sdiv-Nonempty, Set.vadd-Nonempty, Set.smul-singleton, Set.vsub-singleton,
+use mathlib.Algebra.Opposites.AddOpposite
+use mathlib.Logic.Function.Defs.Pi
+use std.Logic.Iff

@@ -1,16 +1,6 @@
-# Copyright 2026 Anthropic PBC
-# SPDX-License-Identifier: Apache-2.0
 
-load("//bazel:rules.bzl", "rattle_library")
-load("//tests:defs.bzl", "theorem_test")
 
-rattle_library(
-    name = "x64_double_theory",
-    proves_on_build = False,
-    const_eval = True,
-    logic = "//compiler:backend_logic",
-    threads = 6,
-    deps = [
+
         "//compiler/backend/codegen/optimizing/ir/equation",
         "//compiler/backend/codegen/optimizing/ir/ids",
         "//compiler/backend/codegen/optimizing/ir/low:wide_low",
@@ -24,11 +14,21 @@ rattle_library(
         "//compiler/backend/x86/theory/laws:x64_theory",
         "//library/std",
     ],
-)
-
-theorem_test(
-    name = "x64_double_theory_test",
-    tags = ["manual"],
-    size = "small",
+    const_eval = True,
     crate = ":x64_double_theory",
+    deps = [
+    logic = "//compiler:backend_logic",
+    name = "x64_double_theory",
+    name = "x64_double_theory_test",
+    proves_on_build = False,
+    size = "small",
+    tags = ["manual"],
+    threads = 6,
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
 )
+)
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+rattle_library(
+theorem_test(

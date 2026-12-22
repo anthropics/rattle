@@ -1,182 +1,182 @@
+
+
+
+
+
+
+
+
+
+
+            bits,
+            None
+            size_of: new.c,
+            Some(b.store.constant(TAG, variant as u64))
+            ty: USIZE,
+          (2 ^ 32)
+          (HasFlags new × IsMeasure new × IsClosedNumber b.old new)
+          b.old b.new
+          λ scene old now. Assigned scene old now (instruction_of new) result
+        (None, _) => b.out.push(new),
+        (Some((_, align)), _) => b.store.constant(USIZE, align),
+        (Some((bits, _)), Op::SizeOf) => b.store.constants.push(Constant {
+        _ => integer.cast(integer_of(new.ty)?, a)?,
+        _ => NONE,
+        _ if product.b >= CONSTANT => b.constant_at(product.b)?.size_of,
+        DoesIf
+        IsWhole b.old
+        IsWhole b.old × CanAppend b.old new × ((new.op ≡ Kind.Extract) ⊎ (new.op ≡ Kind.VariantOf))
+        let number = b.terms.number(new.c);
+        let variant = memory::variant_of(b, new.a);
+        None
+        None
+        Op::Binary(op) => integer.binary(op, a, operand_of(b, new.b)?)?,
+        Op::SizeOf => size.c,
+        Op::Unary(op) => integer.unary(op, a)?,
+        return b.store.constant(USIZE, number);
+        return if variant == NONE {
+        return None;
+        return None;
+        return None;
+        return None;
+        return Some(new.a);
+        return Some(Operand::Copy(value));
+        Some((product.a, ty))
+        Some(b.store.lists.later(whole.a, index))
+        } else {
+        }) | CONSTANT,
+        };
+        × (new.c < length b.old.terms.nodes)
+        × HasFlags new
+        × IsClosedNumber b.old new
+        × IsMeasure new
+    // Any other offset is a count of bytes.
+    AddsNoLeaf, AddsRow, CanAppend, DoesIf, ExistsIn, IsClosedNumber, IsMeasure, IsProduct, IsWhole,
+    ensures adds { IsMeasure new → AddsRow b.old b.new new result }
+    ensures does {
+    ensures is_reachable { b.new.is_reachable ≡ b.old.is_reachable }
+    ensures keeps { KeepsKnowledge b.old b.new }
+    ensures no_leaf { IsMeasure new → AddsNoLeaf b.old b.new }
+    ensures tries { Tries b.old b.new new result }
+    ensures tries { Tries b.old b.new new result }
+    ensures tries { Tries b.old b.new new result }
+    ensures whole { StaysWhole b.old b.new (listed_in result) }
+    ensures whole { StaysWhole b.old b.new (listed_in result) }
+    ensures whole { StaysWhole b.old b.new (listed_in result) }
+    ensures whole { StaysWhole b.old b.new [ result ] }
+    ensures { IfSome result (IsIntegerOf ty) }
+    ensures { IfSome result (IsOperandOf b.now value) }
+    ensures { IfSome result λ it. IsProduct b.now bytes it.0 it.1 }
+    if !matches!(address.op, Op::Addr) || address.a != new.a {
+    if let Op::ConstValue = new.op {
+    if let Op::VariantOf = new.op {
+    if ty == NONE {
+    if value < CONSTANT {
+    if whole.c == new.b >> 16 && index < whole.b {
+    Integer::of(scalar(ty)?)
+    KeepsKnowledge, StaysWhole, listed_in
+    l >= 1,
+    l >= 1,
+    l >= 1,
+    l >= 1,
+    let (count, ty) = scaled(b, sum.b).unwrap_or((sum.b, BYTE));
+    let (integer, a) = (integer_of(new.c)?, operand_of(b, new.a)?);
+    let address = b.source(sum.a);
+    let constant = b.constant_at(value)?;
+    let folded = match new.op {
+    let index = new.b & 0xffff;
+    let Op::Binary(BinaryOp::Add(Mode::Strict)) = sum.op else {
+    let Op::Binary(BinaryOp::Mul(Mode::Strict)) = product.op else {
+    let Op::Construct = whole.op else {
+    let Operand::Constant(ty, bits) = folded else {
+    let product = b.source(bytes);
+    let size = b.source(product.b);
+    let sum = b.source(new.b);
+    let ty = match size.op {
+    let ty = own::own_type(&b.terms, ty);
+    let whole = b.source(new.a);
+    logic l
+    logic l
+    logic l
+    logic l
+    match (fields::layout(&mut b.terms, new.c), new.op) {
+    requires {
+    requires {
+    requires { ExistsIn b.now value }
+    requires { IsWhole b.now × ExistsIn b.now bytes }
+    requires { IsWhole b.old × CanAppend b.old new × (new.op ≡ Kind.WithAddr) }
+    requires { IsWhole b.old × CanAppend b.old new × IsFoldable new.op }
+    Some(b.out.push(instruction(Op::Further, ty, new.a, count, ty)))
+    Some(b.store.constant(ty, bits))
+    Some(Operand::Constant(scalar(constant.ty)?, constant.bits))
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    }
+    } else {
+    } else {
+    };
+    };
+    };
+    };
+    };
+    };
+  from Rattle.specializer.specs.Internal.Building use
+#[inline]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
+#[never_panics]
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-
 //! Instructions whose values are at hand.
-
+/// For a `SizeOf`, an `AlignOf` or a `ConstValue` of a closed term.
+/// Recognizes `with_addr(pointer, addr(pointer) + count * size_of::<T>())`.
+fn integer_of(ty: TermId) -> Option<Integer>
+fn operand_of(b: &Builder<'_>, value: Value) -> Option<Operand>
+fn scaled(b: &Builder<'_>, bytes: Value) -> Option<(Value, TermId)>
 ghost {
-  from Rattle.specializer.specs.Internal.Building use
-    AddsNoLeaf, AddsRow, CanAppend, DoesIf, ExistsIn, IsClosedNumber, IsMeasure, IsProduct, IsWhole,
-    KeepsKnowledge, StaysWhole, listed_in
-};
 ghost { from Rattle.specializer.specs.Internal.Folding use IsFoldable, IsIntegerOf, IsOperandOf };
 ghost { from Rattle.specializer.specs.Internal.Simplifying use Tries };
 ghost { from Rattle.specializer.specs.Internal.Tables use HasFlags, instruction_of };
 ghost { from Rattle.specializer.types use code-Op as Kind };
 ghost { from Rattle.specializer_rules.specs.Moves use Assigned };
 ghost { from RattleLemmas.Options use IfSome };
-
+pub(crate) fn fold<level l>(b: &mut Builder<'_>, new: Instruction) -> Option<Value>
+pub(crate) fn further<level l>(b: &mut Builder<'_>, new: Instruction) -> Option<Value>
+pub(crate) fn look_into<level l>(b: &mut Builder<'_>, new: Instruction) -> Option<Value>
+pub(crate) fn measure<level l>(b: &mut Builder<'_>, new: Instruction) -> Value
+use crate::builder::fold::Integer;
 use crate::builder::{Builder, memory};
 use crate::code::{CONSTANT, Constant, Instruction, Op, Value, instruction};
-use crate::builder::fold::Integer;
 use crate::table::NONE;
 use crate::terms::{BYTE, TAG, TermId, USIZE, fields, own, scalar};
 use mir::{BinaryOp, Mode, Operand};
-
-#[inline]
-#[never_panics]
-pub(crate) fn look_into<level l>(b: &mut Builder<'_>, new: Instruction) -> Option<Value>
 where
-    l >= 1,
-    logic l
-    requires {
-        IsWhole b.old × CanAppend b.old new × ((new.op ≡ Kind.Extract) ⊎ (new.op ≡ Kind.VariantOf))
-    }
-    ensures tries { Tries b.old b.new new result }
-    ensures whole { StaysWhole b.old b.new (listed_in result) }
-{
-    if let Op::VariantOf = new.op {
-        let variant = memory::variant_of(b, new.a);
-        return if variant == NONE {
-            None
-        } else {
-            Some(b.store.constant(TAG, variant as u64))
-        };
-    }
-    let whole = b.source(new.a);
-    let Op::Construct = whole.op else {
-        return None;
-    };
-    let index = new.b & 0xffff;
-    if whole.c == new.b >> 16 && index < whole.b {
-        Some(b.store.lists.later(whole.a, index))
-    } else {
-        None
-    }
-}
-
-#[never_panics]
-pub(crate) fn fold<level l>(b: &mut Builder<'_>, new: Instruction) -> Option<Value>
 where
-    l >= 1,
-    logic l
-    requires { IsWhole b.old × CanAppend b.old new × IsFoldable new.op }
-    ensures tries { Tries b.old b.new new result }
-    ensures whole { StaysWhole b.old b.new (listed_in result) }
-{
-    let (integer, a) = (integer_of(new.c)?, operand_of(b, new.a)?);
-    let folded = match new.op {
-        Op::Binary(op) => integer.binary(op, a, operand_of(b, new.b)?)?,
-        Op::Unary(op) => integer.unary(op, a)?,
-        _ => integer.cast(integer_of(new.ty)?, a)?,
-    };
-    let Operand::Constant(ty, bits) = folded else {
-        return Some(new.a);
-    };
-    let ty = own::own_type(&b.terms, ty);
-    Some(b.store.constant(ty, bits))
-}
-
-#[never_panics]
-fn integer_of(ty: TermId) -> Option<Integer>
-    ensures { IfSome result (IsIntegerOf ty) }
-{
-    Integer::of(scalar(ty)?)
-}
-
-#[never_panics]
-fn operand_of(b: &Builder<'_>, value: Value) -> Option<Operand>
-    requires { ExistsIn b.now value }
-    ensures { IfSome result (IsOperandOf b.now value) }
-{
-    if value < CONSTANT {
-        return Some(Operand::Copy(value));
-    }
-    let constant = b.constant_at(value)?;
-    Some(Operand::Constant(scalar(constant.ty)?, constant.bits))
-}
-
-/// Recognizes `with_addr(pointer, addr(pointer) + count * size_of::<T>())`.
-#[never_panics]
-pub(crate) fn further<level l>(b: &mut Builder<'_>, new: Instruction) -> Option<Value>
 where
-    l >= 1,
-    logic l
-    requires { IsWhole b.old × CanAppend b.old new × (new.op ≡ Kind.WithAddr) }
-    ensures tries { Tries b.old b.new new result }
-    ensures whole { StaysWhole b.old b.new (listed_in result) }
-{
-    let sum = b.source(new.b);
-    let Op::Binary(BinaryOp::Add(Mode::Strict)) = sum.op else {
-        return None;
-    };
-    let address = b.source(sum.a);
-    if !matches!(address.op, Op::Addr) || address.a != new.a {
-        return None;
-    }
-    // Any other offset is a count of bytes.
-    let (count, ty) = scaled(b, sum.b).unwrap_or((sum.b, BYTE));
-    Some(b.out.push(instruction(Op::Further, ty, new.a, count, ty)))
-}
-
-#[never_panics]
-fn scaled(b: &Builder<'_>, bytes: Value) -> Option<(Value, TermId)>
-    requires { IsWhole b.now × ExistsIn b.now bytes }
-    ensures { IfSome result λ it. IsProduct b.now bytes it.0 it.1 }
-{
-    let product = b.source(bytes);
-    let Op::Binary(BinaryOp::Mul(Mode::Strict)) = product.op else {
-        return None;
-    };
-    let size = b.source(product.b);
-    let ty = match size.op {
-        Op::SizeOf => size.c,
-        _ if product.b >= CONSTANT => b.constant_at(product.b)?.size_of,
-        _ => NONE,
-    };
-    if ty == NONE {
-        None
-    } else {
-        Some((product.a, ty))
-    }
-}
-
-/// For a `SizeOf`, an `AlignOf` or a `ConstValue` of a closed term.
-#[never_panics]
-pub(crate) fn measure<level l>(b: &mut Builder<'_>, new: Instruction) -> Value
 where
-    l >= 1,
-    logic l
-    requires {
-        IsWhole b.old
-        × HasFlags new
-        × IsMeasure new
-        × IsClosedNumber b.old new
-        × (new.c < length b.old.terms.nodes)
-    }
-    ensures whole { StaysWhole b.old b.new [ result ] }
-    ensures does {
-        DoesIf
-          (HasFlags new × IsMeasure new × IsClosedNumber b.old new)
-          b.old b.new
-          (2 ^ 32)
-          λ scene old now. Assigned scene old now (instruction_of new) result
-    }
-    ensures adds { IsMeasure new → AddsRow b.old b.new new result }
-    ensures no_leaf { IsMeasure new → AddsNoLeaf b.old b.new }
-    ensures keeps { KeepsKnowledge b.old b.new }
-    ensures is_reachable { b.new.is_reachable ≡ b.old.is_reachable }
 {
-    if let Op::ConstValue = new.op {
-        let number = b.terms.number(new.c);
-        return b.store.constant(USIZE, number);
-    }
-    match (fields::layout(&mut b.terms, new.c), new.op) {
-        (Some((bits, _)), Op::SizeOf) => b.store.constants.push(Constant {
-            bits,
-            ty: USIZE,
-            size_of: new.c,
-        }) | CONSTANT,
-        (Some((_, align)), _) => b.store.constant(USIZE, align),
-        (None, _) => b.out.push(new),
-    }
+{
+{
+{
+{
+{
+{
 }
+}
+}
+}
+}
+}
+}
+};

@@ -1,897 +1,897 @@
--- Copyright (c) 2018 Jeremy Avigad. All rights reserved.
--- Released under Apache 2.0 license as described in the file LICENSE.
--- Authors: Jeremy Avigad, Simon Hudon
--- Modified by Anthropic, 2026-12-13
---
--- # The final co-algebra of a multivariate qpf is again a qpf.
---
--- For an (n + 1)-ary QPF F (α₀, …, αₙ), we take the least fixed point of `F` with regards to its
--- last argument `αₙ`. The result is an `n`-ary functor: Fix F (α₀, …, αₙ₋₁). Making `Fix F` into a
--- functor allows us to take the fixed point, compose with other functors and take a fixed point
--- again.
---
--- ## Main definitions
---
--- * `MvQpf.Cofix.mk`     - constructor
--- * `MvQpf.Cofix.dest`   - destructor
--- * `MvQpf.Cofix.corec`  - corecursor: useful for formulating infinite, productive computations
--- * `MvQpf.Cofix.bisim` - bisimulation: proof technique to show the equality of possibly infinite
---   values of `MvQpf.Cofix F α`
---
--- ## Implementation notes
---
--- For `F` a QPF, we define `MvQpf.Cofix F α` in terms of the M-type of the polynomial functor `P`
--- of `F`. We define the relation `MvQpf.Mcongr` and take its quotient as the definition of
--- `MvQpf.Cofix F α`.
---
--- `MvQpf.Mcongr` is taken as the weakest bisimulation on M-type. See
--- [avigad-carneiro-hudon2019] for more details.
---
--- ## Reference
---
--- * Jeremy Avigad, Mario M. Carneiro and Simon Hudon.
---   [*Data Types as Quotients of Polynomial Functors*][avigad-carneiro-hudon2019]
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                            abs-map {F = F} AQR (MvPFunctor.M.dest (MvQpf-P F) c)
+                            ∙ ap (MvFunctor-map {F = F} Af) (h (Qm c) (Qm d) rcd)
+                            ∙ sym (abs-map {F = F} AQR (MvPFunctor.M.dest (MvQpf-P F) d)),
+                            ∙ sym (W c)
+                            ∙ W d
+                          (IsPrecongr.fold {F = F} ⦃q = q⦄ {α = α} {r = R'} λ c d rcd.
+                          (Sigma.mk a (MvPFunctor.append_contents (MvQpf-P F) f' f₁))
+                          q)))
+                          rab)) ∣₁)))))
+                          {β = TypeVec.append1 α (Cofix F α) ⦃cβ = Cc⦄}
+                          {γ = TypeVec.append1 α (Quot R') ⦃cβ = cR⦄} k AQm)
+                        (dest y))
+                        (hr (Fin2.fs i) j))
+                        (TypeVec.append_fun (TypeVec.id {α = α}) Sum.inl-at)
+                        k, MvPFunctor.comp-map P, MvPFunctor.comp-map P, abs-map {F = F},
+                        MvPFunctor.M.dest-map P, ← MvPFunctor.comp-map P, ← MvPFunctor.comp-map P,
+                        out_eq (c ⬝₀ ⬝ a₁ ⬝ a₂ ⬝ (d ⬝₀)), ← abs-map {F = F})))
+                        TypeVec.comp {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
+                        TypeVec.split_fun {α = (MvQpf-P F).B a} {α' = TypeVec.append1 α (Quot r)} p
+                        → ∃ λ (x' : β). Q x' × (f₀ i ≡ u x' × f₁ i ≡ v x'))))
+                        ∣ (R',
+                      (g X f f' x))
+                      (in_ex a₁ (in_ex a₂ (in_and e (in_and in_refl in_refl)))))) in
+                      (MvPFunctor.M.dest (MvQpf-P F) y))
+                      (MvPFunctor.M.dest (MvQpf-P F) y)))
+                      (q : TypeVec.Last ((MvQpf-P F).B a) → Quot r).
+                      (Quot.factor r s λ _ _. in_right))
+                      (TypeVec.append_fun {α = α} (TypeVec.id {α = α}) k)
+                      (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
+                      (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
+                      (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) f) (dest b))
+                      (TypeVec.append_fun-comp-id ⦃cβ₀ = Cc⦄ ⦃cβ₁ = cr⦄ ⦃cβ₂ = cR⦄ {α = α} Qr f))
+                      (λ k.
+                      Mcongr.fold ⦃q = q⦄ (
+                      out_eq ⦃c = (TypeVec.append1 α (Cofix F α) (Fin2.fs i)).coded⦄
+                      rw (out_eq (d ⬝₁ ⬝₀), out_eq (d ⬝₁ ⬝₁), MvPFunctor.M.dest-map P,
+                      Sigma.mk a (
+                      {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
+                      {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
+                      {β = TypeVec.append1 α (Quot r)}
+                      {β = TypeVec.append1 α (Quot r)}
+                      λ w. in_ex w (in_and in_refl in_refl)))
+                      ← TypeVec.append_fun-comp-id)
+                      ≡ MvQpf-abs ⦃i = q⦄
+                    ((ab ∘ rp) ∘ ab))
+                    (dest x),
+                    (in_all₃ λ b₁ b₂ e. obtain (out_ex e) λ a₁ e. obtain (out_ex e) λ a₂ d. in_eq (
+                    (in_ex aa₁ (in_ex aa₂ (in_and (c ⬝₁) (in_and in_refl in_refl))))))))
+                    (LiftR-map-last ⦃cι' = K⦄ {F = F} R (X a) ((ab ∘ rp) ∘ ab) ab λ y. in_refl))
+                    (LiftR-map-last' R (dest z) (corec G ∘ Sum.inl)
+                    (MvPFunctor.M.dest (MvQpf-P F) x))
+                    (MvPFunctor.M.dest (MvQpf-P F) x))
+                    (Quot.mk r'))
+                    (Quot.mk r) u in
+                    (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α})
+                    (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
+                    (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
+                    (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
+                    (TypeVec.id {α = α})
+                    ap
+                    MvFunctor-map {F = F}
+                    MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P F)}
+                    MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P {ℓ, ℓ} F)}
+                    MvQpf-abs {F = F} (
+                    Quot.sound {r = Mc} (
+                    Quot.sound {r = r'}
+                    {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
+                    {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
+                    {α' = TypeVec.append1 α (Cofix F α)} f₀,
+                    {α' = TypeVec.append1 α (Cofix F α)} f₁,
+                    {β = TypeVec.append1 α (Quot r) ⦃cβ = cr⦄}
+                    {β = TypeVec.append1 α (Quot r)}
+                    {β = TypeVec.append1 α (Quot r)}
+                    {β = TypeVec.append1 α (Quot r)} {γ = TypeVec.append1 α (Quot s)}
+                    {β = TypeVec.drop (TypeVec.append1 α (Cofix F α))} _ _
+                    {γ = TypeVec.append1 α (Quot R') ⦃cβ = cR⦄} Af AQr)
+                    × ((i : ((MvPFunctor.last (MvQpf-P F)).B a).carrier)
+                    λ d'. in_all λ e. in_eq (Quot.sound {r = R'} e)))
+                    λ i. fun_ext λ j.
+                    ≡ MvFunctor-map {F = F}
+                  (dest y))
+                  (dest y))
+                  (f' : TypeVec.Arrow ((MvPFunctor.drop (MvQpf-P F)).B a) α)
+                  (fun_ext λ j. Quot.sound (hr Fin2.fz j))))
+                  (fun_ext λ z. Quot.sound in_refl)))
+                  (f₀ f₁ : ((MvPFunctor.last (MvQpf-P F)).B a).carrier → Cofix F α).
+                  (in_all₃ λ a₁ a₂ e. in_eq (
+                  (MvPFunctor.append_contents (MvQpf-P F) f' f₀ i j)
+                  (MvPFunctor.append_contents (MvQpf-P F) f' f₁ i j))
+                  (MvPFunctor.append_contents (MvQpf-P F) f' f₁)
+                  (MvPFunctor.M.dest (MvQpf-P F) y)))
+                  (Quot.mk (Mcongrᵖ {F = F})))
+                  (rw e₁ d₀, (rw e₂ d₁, k c f' f₀ f₁ hh))))
+                  (TypeVec.append_fun (TypeVec.id {α = α}) f)
+                  (TypeVec.append_fun (TypeVec.id {α = α}) g))
+                  (TypeVec.append_fun {α = α} (TypeVec.id {α = α}) (Quot.mk r))
+                  (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
+                  (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
+                  (TypeVec.append_fun ⦃cβ' = K⦄ {α = α} {α' = α}
+                  (TypeVec.Arrow.ext {α = TypeVec.drop ((MvQpf-P F).B a)}
+                  (TypeVec.comp {α = TypeVec.append1 α (Cofix F α) ⦃cβ = Cc⦄}
+                  (X a)
+                  (λ (a b : Cofix F α). ∃ᵖ λ (x' : β). ⟪ Q x' ⟫ ∧ᵖ a ≡ᵖ u x' ∧ᵖ b ≡ᵖ v x')
+                  (λ (f : Cofix F α → Quot r).
+                  (λ (p : TypeVec.Arrow (TypeVec.drop ((MvQpf-P F).B a)) α)
+                  -- corec g (dest z) is mk (dest z) by its definition
+                  comp-map {F = F} {α = TypeVec.append1 α (Cofix F α)}
+                  comp-map {F = F}, h x y q))
+                  in_and
+                  in_eq (
+                  MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P F)}
+                  MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P {ℓ, ℓ} F)}
+                  MvPFunctor.map-eq (MvQpf-P F),
+                  Quot.ind {β = λ d. r (Quot.mk Mc c') d →ᵖ (L (Quot.mk Mc c') ≡ᵖ L d)}
+                  rw (Ha, Hb, dest-corec, h z, MvFunctor.map-map {F = F},
+                  subst (λ t. El (L t (ds (ab a)))) (sym (key a))
+                  TypeVec.append_fun-comp {α₀ = α} {α₁ = β} {α₂ = β} g (TypeVec.id {α = β}) G
+                  TypeVec.append_fun-comp-split_fun, TypeVec.append_fun-comp-split_fun,
+                  TypeVec.id-comp, TypeVec.id-comp)
+                  X)
+                  {i = i}
+                  {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
+                  {β = TypeVec.append1 α (Quot r)}
+                  {β = TypeVec.append1 α (Quot r)}
+                  {β = TypeVec.append1 α ι'} {β' = TypeVec.append1 α ι'}
+                  λ _ _ k. in_exists (Exists.intro r (in_and (h ⬝₀) k)),
+                  λ y. in_ex y (in_and in_refl in_refl)))
+                  ← comp-map {F = F}, ← TypeVec.append_fun-comp-id {α = α})
+                  ← TypeVec.append_fun-comp-id)
+                  ← TypeVec.split-drop_fun-last_fun {α = (MvQpf-P F).B a}
+                  ← TypeVec.split-drop_fun-last_fun {α = (MvQpf-P F).B a}
+                  → G (Sum.inl y)
+                  ∙ sym (TypeVec.append_fun-comp-id ⦃cβ₁ = Cc⦄ ⦃cβ₂ = cR⦄ {α = α} Qm (f ∘ Qr))) in
+                  ≡ MvFunctor-map {F = F}
+                  ≡ MvQpf-abs ⦃i = q⦄ (Sigma.mk a (MvPFunctor.append_contents (MvQpf-P F) f' f₀))
+                (ap
+                (ap₂
+                (dest x)
+                (dest x)
+                (dest x)
+                (dest y))
+                (f : Cofix F α → X.carrier) (f' : β → X.carrier) (k : X.carrier → Y.carrier)
+                (g x)
+                (LiftR-map-last R (g (f x)) (Cofix.corec (g ∘ f)) (Cofix.corec s ∘ f)
+                (MvPFunctor.M.dest (MvQpf-P F) x))
+                (MvQpf-abs {F = F} (MvPFunctor.M.dest (MvQpf-P F) x))
+                (sym (
+                (TypeVec.append1 α (Cofix F α ⊎ β)) =
+                (TypeVec.append_fun (TypeVec.id {α = α}) (Sum.elim id (corec' g)))
+                (TypeVec.append_fun {α = α} (TypeVec.id {α = α}) (Quot.mk r))
+                (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
+                (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
+                (TypeVec.append_fun ⦃cβ' = coded {F = F} {mqF = q} {α = α}⦄ (TypeVec.id {α = α})
+                (TypeVec.prod-diag {α = TypeVec.append1 α ι})
+                (TypeVec.prod-map {α = TypeVec.append1 α ι} {α' = TypeVec.append1 α ι}
+                (λ a b r. obtain {P = λ z. a ≡ corec G (Sum.inl z) × b ≡ z} (dec r) λ z (Ha, Hb).
+                (λ a.
+                (λ c'. in_all (
+                (λ i. TypeVec.RelLastᵖ α r {i = i})
+                _ y (in_ex y (in_and in_refl in_refl))
+                b)
+                c
+                comp-map {F = F} AQm
+                dest (u x)
+                g)
+                in_ex r' (
+                MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P F)}
+                Quot.ind {β = λ y. r (Quot.mk Mc a) y →ᵖ (Quot.mk Mc a ≡ᵖ y)} λ b. in_all λ rab.
+                Quot.lift {r = r} (λ x. Quot.mk r' (G x))
+                sym (
+                sym (out_eq (q.abs_map' _ _ _ _))
+                TypeVec.append_fun-comp-id, comp-map {F = F}, comp-map {F = F})
+                TypeVec.RelLastᵖ α
+                witness₃ c (MvPFunctor.append_contents (MvQpf-P F) f' f₀)
+                {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
+                {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
+                {β = TypeVec.append1 α (Quot r)}
+                {β = TypeVec.append1 α (Quot r)}
+                {β = TypeVec.prod (TypeVec.append1 α ι) (TypeVec.append1 α ι)}
+                {γ = TypeVec.prod (TypeVec.append1 α ι') (TypeVec.append1 α ι')}
+                × (dest (v x)
+                λ a b. ∃ᵖ λ (z : Cofix F α). a ≡ᵖ corec G (Sum.inl z) ∧ᵖ b ≡ᵖ z in
+                λ q. rw (← Quot.factor-mk-eq r s λ _ _. in_right, TypeVec.append_fun-comp-id,
+                ← Quot.factor-mk-eq r (Mcongrᵖ {F = F})
+                → g Y (k ∘ f) (k ∘ f') x
+                → ∃ λ (x' : β). Q x' × (f₀ i ≡ u x' × f₁ i ≡ v x'))
+                ∃₂ᵖ λ (a₁ a₂ : MvPFunctor.M P α). r a₁ a₂ ∧ᵖ b₁ ≡ᵖ G a₁ ∧ᵖ b₂ ≡ᵖ G a₂ in
+                ∙ out_eq (h ⬝₀ ⬝ x ⬝ y ⬝ (h ⬝₁))
+                ∙ out_eq (q.abs_map' _ _ _ _)))))
+                ∙ TypeVec.append_fun-comp {α₀ = α} {α₁ = α} {α₂ = β} (TypeVec.id {α = α}) g
+                ≡ MvQpf-abs {F = F} {α = TypeVec.append1 α (Quot r)} (
+                ≡ MvQpf-abs {F = F} {α = TypeVec.append1 α (Quot r)} (
+              (ap (q.map _ _ _) (
+              (g x)
+              (in_all₃ λ u' v c. in_eq (Quot.sound {r = R'} (rw (Quot.sound {r = Mc} c) (h' _)))) in
+              (LiftR-iff _ _ _).1 (
+              (MvQpf-repr {F = F} {α = TypeVec.append1 α β} (g x))
+              (Quot.ind {β = λ c. L (ds (ab (rp c))) (ds c)}
+              (Sum.elim (MvFunctor-map {F = F} {α = TypeVec.append1 α (Cofix F α)} f ∘ dest {α = α})
+              (Sum.inr x)
+              (TypeVec.append_fun {α = α} (TypeVec.id {α = α}) (corec_f {α = α} g))
+              (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (corec {F = F} {α = α} g))
+              (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) λ (i : Cofix F α). dest i))
+              (TypeVec.diag-sub-val ∙ sym dr) (fun_ext λ z. refl)
+              (TypeVec.prod-map (TypeVec.id {α = α}) (TypeVec.id {α = α}))
+              (TypeVec.RelLast' α R))
+              (TypeVec.subtype_val (TypeVec.RelLast' α R))
+              (x y : MvPFunctor.M (MvQpf-P F) α)
+              (x y : MvPFunctor.M (MvQpf-P F) α)
+              (Y : U {ℓ})
+              (λ a. in_all (
+              bisim₂ R
+              hm
+              in_eq (Quot.sound (
+              IsPrecongr {F = F} r × El (r x y)
+              IsPrecongr {F = F} r × El (r x y))
+              let k =
+              let R : Cofix F α → Cofix F α → Ω =
+              let r' = λ (b₁ b₂ : MvPFunctor.M P β).
+              let u =
+              MvFunctor-map {F = F} (TypeVec.append_fun (TypeVec.id {α = α}) f) (g x))
+              MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P F)}
+              MvFunctor-map ⦃i = q.to_mv_functor⦄
+              MvPFunctor.M (MvQpf-P F) α
+              or_elim (out_or r'xy) (λ e. rw (out_eq e))
+              Quot.ind {β = λ c. ∀ᵖ λ d. r c d →ᵖ (L c ≡ᵖ L d)}
+              rw (dx, dy, ← abs-map, ← abs-map, MvPFunctor.map-eq (MvQpf-P F),
+              rw (e₁, e₂, Cofix.dest-corec (g ∘ f) x, Cofix.dest-corec, MvFunctor.map-map {F = F},
+              rw (out_eq h, dest-corec, ← comp-map {F = F}, ← TypeVec.append_fun-comp-id {α = α},
+              TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) Sum.inl-at in
+              TypeVec.prod-diag
+              x
+              {β = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
+              {β = TypeVec.prod (TypeVec.append1 α ι') (TypeVec.append1 α ι')}
+              {γ = TypeVec.prod (TypeVec.append1 α ι') (TypeVec.append1 α ι')}
+              λ (a : (MvQpf-P F).A.carrier)
+              → ((y : Cofix F α)
+              → (Cofix F α → X.carrier)
+              → (y : Cofix F α ⊎ β) → corec G y ≡ Sum.elim id (corec G ∘ Sum.inr) y
+              → (β → X.carrier)
+              → El (r x y)
+              → El (r x y)
+              → F (TypeVec.append1 α (Cofix F α) ⦃cβ = coded {F = F} {mqF = q} {α = α}⦄)
+              → F (TypeVec.append1 α X.carrier ⦃cβ = X.coded⦄))
+              → let instance cY = Y.coded in
+              → MvQpf-abs {F = F} {α = TypeVec.append1 α (Quot r)} (
+              → MvQpf-abs {F = F} {α = TypeVec.append1 α (Quot r)} (
+              → β
+              ≡ MvFunctor-map {F = F} {α = S} {β = T}
+              ≡ MvFunctor-map {F = F} {α = TypeVec.append1 α (Cofix F α)}
+              ≡ MvFunctor-map {F = F} {β = TypeVec.append1 α (Quot r)}
+              ⦃i = MvPFunctor.Obj.mv_functor (MvQpf-P F)⦄ {α = TypeVec.append1 α β}
+              ⬝ d
+              ⬝ rcd) in
+            (c : (MvQpf-P F).A.carrier) (f' : TypeVec.Arrow ((MvPFunctor.drop (MvQpf-P F)).B c) α)
+            (fun_ext (k _ λ y. refl)))
+            (f₀ f₁ : ((MvPFunctor.last (MvQpf-P F)).B c).carrier → Cofix F α)
+            (g : (X : U {ℓ})
+            (h : IsPrecongr {F = F} r)
+            (h : let instance iq = MvPFunctor.Obj.mv_functor (MvQpf-P {ℓ, ℓ} F) in
+            (h : ∃ λ (r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω).
+            (in_all₃ λ aa₁ aa₂ h. obtain (out_ex h) λ r c.
+            (mk (dest x)) x in_refl
+            (MvFunctor-map {F = F}
+            (MvFunctor-map {F = F} (TypeVec.append_fun (TypeVec.id {α = α}) f) x)
+            (MvFunctor-map {F = F} (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) f) x)
+            (MvFunctor-map {F = F} (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) g) x)
+            (MvQpf-repr ⦃i = q⦄ {α = TypeVec.append1 α (Cofix F α)} ∘ dest) a
+            (TypeVec.id {α = λ x'. record { carrier = (α x').carrier; coded = (α x').coded }}) f)
+            (TypeVec.id {α = λ x'. record { carrier = (α x').carrier; coded = (α x').coded }}) g)
+            (TypeVec.prod-map {α = α} f g)
+            (TypeVec.RelLast' α R)
+            (TypeVec.RelLast' α R)
+            (x : β)
+            (λ (f : Cofix F α ⊎ β → Cofix F α).
+            (λ a b h.
+            (λ x y r'xy.
+            (λ x y rxy. obtain₃ ((LiftR-iff _ _ _).0 (h x y rxy)) λ a f₀ f₁ (dx, (dy, hr)).
+            a
+            corec
+            h'
+            in_all₃ λ c d rcd.
+            let f : TypeVec.Arrow (TypeVec.append1 α (Cofix F α))
+            let X = MvQpf-abs {F = F} (MvPFunctor.M.dest (MvQpf-P F) c) in
+            MvQpf.abs-repr {F = F}, MvFunctor.map-map {F = F}, MvFunctor.map-map {F = F},
+            obtain (h w (unbox q)) λ c hc. obtain₃ hc λ f' f₀ f₁ (d₀, (d₁, hh)).
+            obtain (hh j) λ w (qw, (a, b)). in_ex w (in_and (prf qw) (in_and (in_eq a) (in_eq b)))
+            Quot.ind {β = λ x. ∀ᵖ λ y. r x y →ᵖ (x ≡ᵖ y)}
+            Quot.lift (Quot.mk R')
+            rw (f,
+            subst (λ c. El (L (ds c) (ds b))) (out_eq ⦃c = K⦄ e)
+            sym (comp-map {F = F} AQr Af (MvFunctor-map {F = F} AQm X))
+            TypeVec.append_fun-id-id, MvFunctor.id-map)
+            TypeVec.comp {α = TypeVec.append1 α ι} {β = TypeVec.Subtype' (TypeVec.RelLast' α R)}
+            TypeVec.comp {α = α} {β = TypeVec.prod α α} {γ = TypeVec.prod α α}
+            TypeVec.eq_of_drop-Last-eq {α = TypeVec.append1 α ι}
+            TypeVec.prod-diag)
+            TypeVec.Subtype' {α = TypeVec.prod (TypeVec.append1 α ι') (TypeVec.append1 α ι')}
+            x
+            x y (in_right h')
+            x y h'
+            {r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω}
+            {r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω}
+            {x y : MvPFunctor.M (MvQpf-P F) α}
+            λ x (e₁, e₂).
+            ← TypeVec.append_fun-comp ⦃cβ₂ = _⦄ {α₂ = α})
+            ← TypeVec.append_fun-comp-id, ← TypeVec.append_fun-comp-id)
+            → ((i : ((MvPFunctor.last (MvQpf-P F)).B c).carrier)
+            → (Cofix F α → X.carrier)
+            → (i : Fin2 (n + 1)) (j : ((MvQpf-P F).B c i).carrier)
+            → (β → X.carrier)
+            → Cofix F α
+            → ds (ab (rp (ab a)))
+            → El (
+            → El (r x y)
+            → El (r x y)
+            → El (r x y)
+            → El (r x y)
+            → F (TypeVec.append1 α X.carrier ⦃cβ = X.coded⦄))
+            → IsPrecongr {F = F} r
+            → let instance cX = X.coded in
+            → let instance iq = MvPFunctor.Obj.mv_functor (MvQpf-P F) in
+            → Mcongr {F = F} x y
+            → MvFunctor-map {F = F}
+            → MvFunctor-map {F = F} {α = TypeVec.append1 α (Cofix F α)}
+            → MvFunctor.LiftR ⦃mfF = q.to_mv_functor⦄
+            → MvFunctor.LiftR' {F = F} (TypeVec.RelLast' α r) (dest x) (dest y))
+            → β
+            → ∃ λ (r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω).
+            ∘ MvPFunctor.M.dest (MvQpf-P F))
+            ∙ ap (λ g. MvFunctor-map {F = F} g X)
+            ∙ sym (
+            ≡ MvFunctor-map {F = F}
+            ≡ MvQpf-abs {F = F} {α = TypeVec.append1 α (Quot r)} (
+            ≡ TypeVec.comp {α = TypeVec.append1 α ι}
+            ≡ TypeVec.prod-diag
+            ⬝ h'')
+            ⬝ y
+          (g : (X : U {ℓ})
+          (g : (X : U {ℓ}) → (β → X.carrier) → F (TypeVec.append1 α X.carrier ⦃cβ = X.coded⦄))
+          (h : (X : U {ℓ})
+          (h : (x y : Cofix F α)
+          (h : (x y : Cofix F α)
+          (h : (x y : Cofix F α)
+          (h : (x y : Cofix F α)
+          (MvFunctor-map ⦃i = mfF'⦄ {α = α} f x)
+          (MvFunctor-map ⦃i = mfF'⦄ {α = α} g x)
+          (MvQpf-abs ⦃i = q⦄ {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
+          (r : Cofix F α → Cofix F α → Ω)
+          (r : Cofix F α → Cofix F α → Ω)
+          (r : Cofix F α → Cofix F α → Ω)
+          (r : Cofix F α → Cofix F α → Ω) (h' : (x : Cofix F α) → El (r x x))
+          (TypeVec.append_fun
+          (TypeVec.append_fun
+          (TypeVec.subtype_val R)
+          (u x) (v x) (in_ex x (in_and (prf h') (in_and in_refl in_refl)))
+          (x : β)
+          (x : β)
+          (x y : Cofix F α)
+          (x y : Cofix F α)
+          (x y : Cofix F α)
+          (x y : Cofix F α)
+          (x y : MvPFunctor.M (MvQpf-P F) α)
+          (λ a b r. obtain {P = λ w. El ⟪ Q w ⟫ × (a ≡ u w × b ≡ v w)} (dec r) λ w (q, (e₁, e₂)).
+          a
+          ap
+          bisim r (λ a b rab. (MvFunctor.LiftR.RelLast_iff r (dest a) (dest b)).0 (h a b rab)) x y
+          bisim_aux s (λ _. in_left in_refl)
+          bisim_rel r
+          bisim_rel r
+          corec
+          dest-corec' (g _ Sum.inl Sum.inr) x
+          f :
+          f x =
+          h
+          hm e
+          in_all₃ λ x y e. obtain (out_ex e) λ r h. in_eq (
+          IsPrecongr r × El (r x y))
+          k : (G : Cofix F α ⊎ β → F (TypeVec.append1 α (Cofix F α ⊎ β)))
+          k G h (Sum.inl y) =
+          k G h (Sum.inr b) = refl
+          let Af = TypeVec.append_fun ⦃cβ = cr⦄ ⦃cβ' = cR⦄ {α = α} {α' = α} I f in
+          let AQm = TypeVec.append_fun ⦃cβ' = Cc⦄ {α = α} {α' = α} I Qm in
+          let AQr = TypeVec.append_fun ⦃cβ = Cc⦄ ⦃cβ' = cr⦄ {α = α} {α' = α} I Qr in
+          let AQR = TypeVec.append_fun ⦃cβ' = cR⦄ {α = α} {α' = α} I QR in
+          let Cc = coded {mqF = q} {α = α} in
+          let e : mk {α = α} ∘ dest {F = F} ≡ id = fun_ext mk-dest in
+          let f = Quot.lift L (
+          let G = MvFunctor-map ⦃i = MvPFunctor.mvfunctor_m P⦄ g in
+          let I = TypeVec.id {α = α} in
+          let instance cR = Quot.coded R' in
+          let instance cr = Quot.coded ⦃cα = coded {mqF = q} {α = α}⦄ r in
+          let instance iq = q in record { default = wrap (Quot.mk (Mcongrᵖ {F = F}) default) }
+          let L =
+          let Mc = Mcongrᵖ {F = F} {α = α} in
+          let P = MvQpf-P F in
+          let Qm = Quot.mk Mc in
+          let Qr = Quot.mk r in
+          let QR = Quot.mk R' in
+          let r : Cofix F α → Cofix F α → Ω = λ a b. a ≡ᵖ mk (dest b) in
+          let R' = λ (u' v : MvPFunctor.M (MvQpf-P F) α). r (Quot.mk Mc u') (Quot.mk Mc v) in
+          let s = λ (x y : Cofix F α). x ≡ᵖ y ∨ᵖ r x y in
+          let W = λ (c : MvPFunctor.M (MvQpf-P F) α).
+          MvPFunctor.M.corec (MvQpf-P F)
+          obtain {P = λ x. a ≡ Cofix.corec (g ∘ f) x × b ≡ Cofix.corec s (f x)} (dec r)
+          out_eq ⦃c = Quot.coded _⦄ (
+          Quot.lift ⦃cβ = coded {mqF = q} {α = β}⦄ (λ x. Quot.mk (Mcongrᵖ {F = F} {α = β}) (G x))
+          refl
+          rw (dest-corec, ← comp-map, ← TypeVec.append_fun-comp, e, TypeVec.id-comp,
+          TypeVec.comp_assoc, TypeVec.fst-diag),
+          TypeVec.comp_assoc, TypeVec.snd-diag))) ∣₁)
+          {q : MvQpf F} {α : TypeVec n} ⦃inhF : Inhabited q.P.A.carrier⦄
+          {α : TypeVec n}
+          {α : TypeVec n} (x y : F (TypeVec.append1 α (Cofix F α))) (h : mk {F = F} x ≡ mk y)
+          {γ = TypeVec.prod β β}
+          → Cofix F α
+          → Cofix F α
+          → Cofix F α
+          → dest (corec' {F = F} g x)
+          → dest (corec₁ g x) ≡ g ⟨ Cofix F α ⟩ id (corec₁ g) x
+          → dest (mk {F = F} {α = α} x) ≡ x
+          → El (r x y)
+          → El (r x y)
+          → El (r x y)
+          → El (r x y)
+          → El (r x y)
+          → F (TypeVec.append1 α (Cofix F α))
+          → Inhabited (Cofix F ⦃mqF = q⦄ α)
+          → MvPFunctor.M (MvQpf-P F) α
+          → MvQpf-abs {F = F} (
+          → Q x
+          → x ≡ y
+          → x ≡ y
+          → x ≡ y
+          → x ≡ y
+          → x ≡ y
+          → ∃₄
+          ∙ sym (h _ _ Sum.inl Sum.inr (Sum.elim id (corec' (g _ Sum.inl Sum.inr))))
+          ≡ MvFunctor-map {F = F}
+          ≡ MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P F)}
+          ⦃inhα : (i : Fin2 n) → Inhabited (α i).carrier⦄
+          ⦃q : MvQpf F⦄ {α : TypeVec n}
+          ⦃q : MvQpf F⦄ {α β : TypeVec n} (g : TypeVec.Arrow α β) → Cofix F α → Cofix F β
+        (g : β → F (TypeVec.append1 α β)) (x : β)
+        (g : β → F (TypeVec.append1 α β)) (x : β)
+        (h : (x : β)
+        (r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω) → Type 0
+        (r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω) → Ω
+        (rw (MvFunctor.map-map, TypeVec.comp_assoc, hh, ← TypeVec.comp_assoc, TypeVec.fst-prod-mk,
+        (x : Cofix F ⦃mqF = mqF⦄ α)
+        (x : F (TypeVec.append1 α ι)) (f : ι → ι) (hh : (x : ι) → El (R (f x) x))
+        (x : F (TypeVec.append1 α ι)) (f g : ι → ι') (hh : (x : ι) → El (R (f x) (g x)))
+        (x : β)
+        (λ a b r.
+        -- Corecursor for `Cofix F`. The shape allows recursive calls to
+        -- look like recursive calls.
+        -- More flexible corecursor for `Cofix F`. Allows the return of a fully formed
+        -- value instead of making a recursive call
+        _ _ (in_ex x₀ (in_and in_refl in_refl))
+        ab : MvPFunctor.M (MvQpf-P F) α → Cofix F α
+        ab = abs {F = F}
+        bisim (λ a b. ∃ᵖ λ x'. ⟪ Q x' ⟫ ∧ᵖ a ≡ᵖ u x' ∧ᵖ b ≡ᵖ v x')
+        code_of (
+        coded = let instance imqF = mqF in Quot.coded (Mcongrᵖ {F = F})
+        coded, corec, dest, dest-corec, dest-map, unwrap-cast, wrap-cast
+        corec' g x =
+        corec_f {F = F}
+        corec₁ g x = corec' (g ⟨ Cofix F α ⊎ β ⟩ Sum.inl Sum.inr) x
+        dr :
+        dr = rw (TypeVec.prod-map-id, TypeVec.id-comp) refl
+        ds : Cofix F α → F T
+        ds = dest {F = F}
+        e :
+        e =
+        fold h = enc h
+        fold h = enc h
+        hm (Fin2.fs i) z = TypeVec.diag_sub i z
+        hm : TypeVec.Arrow (TypeVec.append1 α ι) (
+        hm Fin2.fz z = ((f z, g z), hh z)
+        instance unfoldable abbrev pub coded : Coded (Cofix F ⦃mqF = mqF⦄ α)
+        k :
+        K : Coded (Cofix F α)
+        K = coded {F = F} {mqF = q} {α = α}
+        k c f' f₀ f₁ hh (Fin2.fs i) j = in_refl
+        k c f' f₀ f₁ hh Fin2.fz j =
+        key : (a : MvPFunctor.M (MvQpf-P F) α)
+        key a = rw (MvPFunctor.M.dest-corec (MvQpf-P F), MvQpf.abs-map {F = F},
+        L : F T → F T → Ω
+        L = MvFunctor.LiftR'ᵖ {F = F} (TypeVec.RelLast' α ⦃cβ = K⦄ R)
+        let instance iq = MvPFunctor.Obj.mv_functor (MvQpf-P F) in
+        LiftR-map (TypeVec.RelLast' α R) x
+        pub fold :
+        pub fold :
+        pub «unfold» :
+        pub «unfold» : {x y : MvPFunctor.M (MvQpf-P F) α} (h : Mcongr {F = F} x y)
+        R : Cofix F α → Cofix F α → Ω
+        R a b = ab (rp b) ≡ᵖ a
+        rp : Cofix F α → MvPFunctor.M (MvQpf-P F) α
+        rp = repr {F = F}
+        rw (corec_f-eq, abs-map {F = F}, MvQpf.abs-repr {F = F}, ← comp-map {F = F},
+        rw (MvFunctor.map-map, TypeVec.comp_assoc, hh, ← TypeVec.comp_assoc, TypeVec.snd-prod-mk,
+        rw (TypeVec.append_fun-id-id, MvFunctor.id-map) at (LiftR-map-last {F = F} R x f id hh)
+        S : TypeVec {ℓ} (n + 1)
+        S = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)
+        step : (a b : Cofix F α) → El (R a b) → El (L (ds a) (ds b))
+        step a b e =
+        T : TypeVec {ℓ} (n + 1)
+        T = TypeVec.append1 α (Cofix F α) ⦃cβ = K⦄
+        TypeVec.id TypeVec.last_fun TypeVec.prod-diag TypeVec.prod-map TypeVec.split_fun
+        TypeVec.subtype_val
+        unfoldable abbrev pub wrap : (x : Quot (Mcongrᵖ ⦃q = mqF⦄ {α = α})) → Cofix F ⦃mqF = mqF⦄ α
+        unfoldable pub corec' : (g : β → F (TypeVec.append1 α (Cofix F α ⊎ β))) (x : β) → Cofix F α
+        unfoldable pub corec₁ :
+        unfolding Cofix
+        unfolding Cofix
+        unfolding IsPrecongrᵖ
+        unfolding IsPrecongrᵖ
+        unfolding Mcongrᵖ
+        unfolding Mcongrᵖ
+        where
+        where
+        wrap x = x
+        X : MvPFunctor.M (MvQpf-P F) α → F S
+        X a = MvQpf-abs {F = F} (MvPFunctor.M.dest (MvQpf-P F) a)
+        {n : ℕ} {F : TypeVec (n + 1) → Type ℓ} ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄
+        {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} {mqF : MvQpf {ℓ, ℓ} F} {α : TypeVec {ℓ} n}
+        {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄
+        {α : TypeVec n} (g : β → F (TypeVec.append1 α β))
+        {β : Type κ} ⦃cβ : Coded β⦄ {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ}
+        {β : Type ℓ} ⦃cβ : Coded β⦄ {n : ℕ} {F : TypeVec (n + 1) → Type ℓ}
+        {β : Type ℓ} ⦃cβ : Coded β⦄ {n : ℕ} {F : TypeVec (n + 1) → Type ℓ} ⦃q : MvQpf F⦄
+        {ι' : Type ℓ} ⦃cι' : Coded ι'⦄ {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ}
+        «unfold» h = dec h
+        «unfold» h = dec h
+        λ a b. ∃ᵖ λ (x : X). a ≡ᵖ Cofix.corec (g ∘ f) x ∧ᵖ b ≡ᵖ Cofix.corec s (f x) in
+        λ α a. Cofix.wrap (Quot.mk (Mcongrᵖ ⦃q = q⦄) (⇑ ⦃d = MvPFunctor.M.wrap-cast {P = q.P}⦄ a));
+        → Cofix F α
+        → dest (corec {F = F} {α = α} g x)
+        → MvFunctor.LiftR' {F = F}
+        → MvFunctor.LiftR' {α = TypeVec.append1 α ι'} {F = F}
+        → MvPFunctor.M (MvQpf-P F) α
+        → MvPFunctor.M.dest (MvQpf-P F) (corec_f {α = α} g x)
+        → Q x
+        → Quot (Mcongrᵖ ⦃q = mqF⦄ {α = α})
+        → Quot.mk (Mcongrᵖ {F = F}) (repr x) ≡ unwrap x
+        → u x ≡ v x
+        → β
+        → β
+        ∃ λ (r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω).
+        ≡ Cofix.corec (MvFunctor-map {F = F} (TypeVec.append_fun (TypeVec.id {α = α}) f) ∘ g) (f x₀)
+        ≡ TypeVec.comp {α = α} {β = TypeVec.prod α α} {γ = TypeVec.prod β β}
+        ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ where
+        ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec n}
+        ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec n}
+        ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec n} (Q : β → Type μ)
+        ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf {ℓ, ℓ} F⦄ where
+        ⦃cF : (a : TypeVec {ℓ} (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf {ℓ, ℓ} F⦄
+        ⦃lmfF : LawfulMvFunctor {ℓ, ℓ} F⦄ {α : TypeVec {ℓ} n} (R : ι' → ι' → Ω)
+        ⦃mQ : (a : β) → Mere (Q a)⦄ (u v : β → Cofix F α)
+        ⦃q : MvQpf F⦄ where
+        ⦃q : MvQpf F⦄ {α : TypeVec n} (x : Cofix F α)
+        ⦃q : MvQpf F⦄ {α : TypeVec n} → MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α
+        ⦃q : MvQpf F⦄ {α : TypeVec {ℓ} n} where
+        ⦃q : MvQpf F⦄ ⦃lmfF : LawfulMvFunctor F⦄ {α : TypeVec n} (R : ι → ι → Ω)
+      (f g : TypeVec.Arrow α β) (h : TypeVec.Arrow α (TypeVec.Subtype' {α = TypeVec.prod β β} R))
+      (g : Y → F (TypeVec.append1 α X))
+      (hh : TypeVec.comp {α = α} {β = TypeVec.Subtype' {α = TypeVec.prod β β} R}
+      (R : TypeVec.Arrow (TypeVec.prod β β) (TypeVec.repeat n Ω)) (x : F' α)
+      --
+      --
+      --
+      --   and their children can be paired in such a way that they satisfy `R`.
+      -- ## Bisimulation principles for `Cofix F`
+      -- * for any values `x y` that satisfy `R`, their root has the same shape
+      -- * holds for `x y`: `R x y`
+      -- A bisimulation relation `R` for values `x y : Cofix F α`:
+      -- Abstraction function for `Cofix F α`
+      -- Bisimulation principle using `map` and `Quot.mk` to match and relate children of two trees.
+      -- Bisimulation principle using `MvFunctor.LiftR'` to match and relate children of two trees.
+      -- Bisimulation principle using `MvFunctor.LiftR` to match and relate children of two trees.
+      -- constructor for `Cofix F`
+      -- Corecursor for `Cofix F`
+      -- Destructor for `Cofix F`
+      -- is to use a bisimulation relation to prove the equality between
+      -- Representation function for `Cofix F α`
+      -- specific values of type `Cofix F α`.
+      -- The following theorems are bisimulation principles. The general idea
+      -- the map function for the functor `Cofix F`
+      abs a = Quot.mk (Mcongrᵖ {F = F}) a
+      bisim r h x y h' =
+      bisim_aux :
+      bisim_aux r h' h x y h'' =
+      bisim_rel r h x y h' =
+      bisim₂ r h x y h' =
+      Cofix.bisim₂ R
+      corec'₁ g x = corec (λ _. g ⟨ β ⟩ id) x
+      dest ⦃q⦄ {α} = Quot.lift f (
+      dest-corec' {α} g x = rw dest-corec (
+      dest-corec₁ g x h =
+      dest-mk {α} x =
+      ext x y h = sym (mk-dest x) ∙ ap mk h ∙ mk-dest y
+      ext_mk x y h = sym (dest-mk x) ∙ ap dest h ∙ dest-mk y
+      inhabited {q} {α} =
+      instance abbrev pub inhabited :
+      instance abbrev pub mvfunctor : {q : MvQpf F} → MvFunctor λ a. Cofix F ⦃mqF = q⦄ a
+      instance abbrev pub unwrap-cast : Unwrap (Cofix F α)
+      instance abbrev pub wrap-cast : Wrap (Cofix F α)
+      let R : Cofix F α → Cofix F α → Ω =
+      let s = MvFunctor-map {F = F} (TypeVec.append_fun TypeVec.id f) ∘ g in
+      map ⦃q⦄ {α} {β} g =
+      mk a =
+      mk-dest {α} x =
+      mod _ {mqF : MvQpf F} {α : TypeVec {ℓ} n} where
+      mod _ ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec {ℓ} n} where
+      mvfunctor {q} = record { map = λ _ _. map ⦃q = q⦄ }
+      Obj, append_contents, comp-map, drop, last, map-eq
+      pub bisim :
+      pub bisim_rel :
+      pub bisim₂ :
+      pub dest-corec' : {α : TypeVec n} (g : β → F (TypeVec.append1 α (Cofix F α ⊎ β))) (x : β)
+      pub dest-corec₁ :
+      pub dest-mk : {α : TypeVec {ℓ} n} (x : F (TypeVec.append1 α (Cofix F α)))
+      pub ext : {α : TypeVec n} (x y : Cofix F α) (h : dest x ≡ dest y) → x ≡ y
+      pub ext_mk :
+      pub mk-dest : {α : TypeVec n} (x : Cofix F α) → mk (dest x) ≡ x
+      pub mod IsPrecongr where
+      pub mod Mcongr where
+      repr ⦃q⦄ {α} a =
+      unfoldable pub abs : ⦃q : MvQpf F⦄ {α : TypeVec n} → MvPFunctor.M (MvQpf-P F) α → Cofix F α
+      unfoldable pub corec'₁ :
+      unfoldable pub dest : ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec n}
+      unfoldable pub map :
+      unfoldable pub mk : F (TypeVec.append1 α (Cofix F α)) → Cofix F α
+      unfoldable pub repr : ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec n}
+      unfolding Cofix
+      unfolding Cofix IsPrecongrᵖ Mcongrᵖ
+      unfolding Cofix IsPrecongrᵖ Mcongrᵖ TypeVec.comp TypeVec.id
+      unfolding corec' Sum.elim
+      unfolding corec₁ Sum.elim
+      unfolding dest
+      unfolding mk
+      unfolding mk
+      unfolding TypeVec.RelLastᵖ TypeVec.drop_fun TypeVec.last_fun
+      unwrap-cast = record { Inner = Quot (Mcongrᵖ {F = F} {α = α}); fn = unwrap }
+      where
+      where
+      where
+      wrap-cast = record { Inner = Quot (Mcongrᵖ {F = F} {α = α}); fn = wrap }
+      {n : ℕ} (F : TypeVec {ℓ} (n + 1) → Type ℓ) ⦃mqF : MvQpf F⦄ (α : TypeVec {ℓ} n) → Type ℓ
+      {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄
+      {n : ℕ} {α β : TypeVec {ℓ} n} {F' : TypeVec n → Type κ} ⦃cF' : (a : TypeVec n) → Coded (F' a)⦄
+      {q : MvQpf F}
+      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ {n : ℕ} {F : TypeVec (n + 1) → Type ℓ}
+      → Cofix.corec {F = F} (g ∘ f) x₀
+      → MvFunctor.LiftR' ⦃mfF = mfF'⦄ R
+      → MvQpf λ a. Cofix F ⦃mqF = q⦄ a
+      ∣ (MvFunctor-map {F = F'} h x,
+      ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec n} {x₀ : X} (f : X → Y)
+      ⦃mfF' : MvFunctor F'⦄ ⦃lmfF' : LawfulMvFunctor F'⦄
+    -- `Cofix F α` as well as an invariant `Q : β → Type μ` and a state `β` generating the
+    -- `corec_f` is used as a basis for defining the corecursor of `Cofix F α`. `corec_f`
+    -- a corecursive step
+    -- Bisimulation principle the values `(a, f)` of the polynomial functor representing
+    -- Characterization of desirable equivalence relations on M-types
+    -- Corecursor for `Cofix F`
+    -- Equivalence relation on M-types representing a value of type `MvQpf.Cofix F`
+    -- left-hand side and right-hand side of the equality through functions `u v : β → Cofix F α`
+    -- maps every element of the W type to a canonical representative
+    -- uses corecursion to construct the M-type generated by `MvQpf-P F` and uses function on `F` as
+    abbrev pub IsPrecongr :
+    abbrev pub Mcongr : (x y : MvPFunctor.M (MvQpf-P F) α) → Type 0
+    abs =
+    abs-repr {n} {F} ⦃q⦄ {α} x = ap (unwrap {F = F} {mqF = q}) (bisim₂ {F = F} R step _ x in_refl)
+    abs_map' = unfold MvPFunctor.M Cofix.map in λ _ _ _ _. in_refl;
+    abs_repr' = unfold MvPFunctor.M Cofix in λ _ x. in_eq (Cofix.abs-repr ⦃q = q⦄ x);
+    bisim' {β} {n} {F} ⦃q⦄ {α} Q u v h x h' =
+    code_of, dec, enc, fun_ext, in_all, in_all₃, in_and, in_eq, in_ex, in_exists, in_left, in_refl,
+    Coded, El, El-coded, El-encodes, El-mere, El-reads, Mere, Quot, Quot-coded, U, U-coded, ap, ap₂,
+    corec {F} g a = Quot.mk (Mcongrᵖ {F = F}) (corec_f {F = F} g a)
+    corec_f g a = MvPFunctor.M.corec (MvQpf-P F) (λ x. MvQpf-repr {F = F} (g x)) a
+    corec_f-eq g x = MvPFunctor.M.dest-corec (MvQpf-P F) (λ y. MvQpf-repr {F = F} (g y)) x
+    dest-corec {F} {α} g x =
+    in_right, obtain, obtain₃, or_elim, out_eq, out_ex, out_or, prf, refl, subst, sym, unbox,
+    IsPrecongr r = El (IsPrecongrᵖ r)
+    IsPrecongrᵖ r =
+    LiftR-map-last {ι'} {α} R x f g hh =
+    LiftR-map-last' {F} R x f hh =
+    m_repr ⦃q⦄ {α} a =
+    Mcongr x y = El (Mcongrᵖ x y)
+    Mcongrᵖ x y = code_of (
+    mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ}
+    mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} where
+    mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} where
+    mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄
+    mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄
+    mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} ⦃mqF : MvQpf F⦄ {α : TypeVec {ℓ} n} where
+    mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ {n : ℕ} {F : TypeVec (n + 1) → Type ℓ}
+    mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} where
+    mod _ ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec {ℓ} n} where
+    MvPFunctor-M-coded, MvPFunctor-M-unwrap-cast, MvPFunctor-M-wrap-cast, MvPFunctor-inhabited_m,
+    MvPFunctor-mvfunctor_m
+    MvQpf, MvQpf-P, MvQpf-abs, MvQpf-lawful_mv_functor, MvQpf-repr, MvQpf-to_mv_functor
+    P = MvPFunctor.mp q.P;
+    pub abs-repr {ℓ} :
+    pub bisim' {ℓ κ μ} :
+    pub corec_f-eq :
+    pub dest-corec {ℓ} :
+    pub from mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.Obj use mv_functor
+    pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor.M use
+    pub LiftR-map-last :
+    pub LiftR-map-last' :
+    repr = λ α a. ⇓ ⦃d = MvPFunctor.M.unwrap-cast {P = q.P}⦄ (Cofix.repr ⦃q = q⦄ a);
+    to_mv_functor = Cofix.mvfunctor;
+    unfoldable abbrev pub unwrap {ℓ} :
+    unfoldable pub corec {ℓ} :
+    unfoldable pub corec_f : ⦃q : MvQpf F⦄ {α : TypeVec n} (g : β → F (TypeVec.append1 α β))
+    unfoldable pub IsPrecongrᵖ :
+    unfoldable pub m_repr :
+    unfoldable pub Mcongrᵖ : (x y : MvPFunctor.M (MvQpf-P F) α) → Ω
+    unfolding abs dest repr
+    unfolding Cofix
+    unfolding Cofix
+    unfolding Cofix corec dest TypeVec.comp TypeVec.id
+    unfolding corec_f
+    unfolding Function.uncurry TypeVec.RelLast' TypeVec.append_fun TypeVec.comp TypeVec.drop_fun
+    unfolding TypeVec.RelLastᵖ TypeVec.split_fun
+    unwrap x = x
+    witness₃, ×_encodes, ×_reads, Π_coded, Π_encodes, Π_reads, Σ_coded, Ω, Ω_coded, ℕ, ⇑, ⇓, ∀ᵖ, ∃,
+    ∃_encodes, ∃_reads, ∃ᵖ, ∃₂ᵖ, ∃₄, ≡_encodes, ≡_mere, ≡_reads, ◌+◌, ◌→ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≡ᵖ◌,
+    ◌≡◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟨◌⟩, ⟪◌⟫
+  --
+  -- ```
+  -- ```
+  -- `MvQpf.LiftR-map`, `MvQpf.LiftR-map-last` and `MvQpf.LiftR-map-last'` are useful for reasoning
+  -- about the induction step in bisimulation proofs.
+  -- Cofix F a b ≡ F a b (Cofix F a b)
+  -- Greatest fixed point of functor F. The result is a functor with one fewer parameters
+  -- than the input. For `F a b c` a ternary functor, fix F is a binary functor such that
+  Cofix F α = Quot (Mcongrᵖ {F = F} {α = α})
+  corec_roll {X} {F} {α} {x₀} f g =
+  from Cofix use coded as Cofix-coded, inhabited as Cofix-inhabited
+  from Cofix use mvfunctor as Cofix-mvfunctor
+  instance abbrev pub mvqpf_cofix {ℓ} :
+  LiftR-map {F'} R x f g h hh = (MvFunctor.LiftR_def R _ _).1 (
+  mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} where
+  mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} ⦃q : MvQpf F⦄ {α : TypeVec {ℓ} n} where
+  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} where
+  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
+  mvqpf_cofix {q} = record {
+  pub corec_roll {ℓ} :
+  pub from mathlib.Base.Primitives.Exists use intro
+  pub from mathlib.Base.Quot.Quot use coded, ind, lift, mk, sound
+  pub from mathlib.Base.Std.Types.Sum use inl, inr
+  pub from mathlib.Core.Core.Sum use inl-at
+  pub from mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor use
+  pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor use mp, mvfunctor_m
+  pub from mathlib.Data.Qpf.Multivariate.Basic.MvQpf use LiftR-iff, abs-map, abs-repr, comp-map
+  pub from mathlib.Data.Quot.Quot use factor, factor-mk-eq
+  pub LiftR-map {ℓ κ} :
+  pub mod Cofix where
+  pub mod Cofix where
+  pub mod Cofix where
+  pub mod Cofix where
+  pub mod M where
+  pub mod Obj where
+  unfoldable pub Cofix {ℓ} :
+  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
+  unfoldable pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor use M
+  unfolding TypeVec.comp TypeVec.id
+  }
+--
+--
+--
+--
+--
+--
+--
+--
+--
+--   [*Data Types as Quotients of Polynomial Functors*][avigad-carneiro-hudon2019]
+--   values of `MvQpf.Cofix F α`
+-- # The final co-algebra of a multivariate qpf is again a qpf.
+-- ## Implementation notes
+-- ## Main definitions
+-- ## Reference
+-- * `MvQpf.Cofix.bisim` - bisimulation: proof technique to show the equality of possibly infinite
+-- * `MvQpf.Cofix.corec`  - corecursor: useful for formulating infinite, productive computations
+-- * `MvQpf.Cofix.dest`   - destructor
+-- * `MvQpf.Cofix.mk`     - constructor
+-- * Jeremy Avigad, Mario M. Carneiro and Simon Hudon.
+-- [avigad-carneiro-hudon2019] for more details.
+-- `MvQpf.Cofix F α`.
+-- `MvQpf.Mcongr` is taken as the weakest bisimulation on M-type. See
+-- again.
+-- Authors: Jeremy Avigad, Simon Hudon
+-- Copyright (c) 2018 Jeremy Avigad. All rights reserved.
+-- For `F` a QPF, we define `MvQpf.Cofix F α` in terms of the M-type of the polynomial functor `P`
+-- For an (n + 1)-ary QPF F (α₀, …, αₙ), we take the least fixed point of `F` with regards to its
+-- functor allows us to take the fixed point, compose with other functors and take a fixed point
+-- last argument `αₙ`. The result is an `n`-ary functor: Fix F (α₀, …, αₙ₋₁). Making `Fix F` into a
+-- Modified by Anthropic, 2026-12-13
+-- of `F`. We define the relation `MvQpf.Mcongr` and take its quotient as the definition of
+-- Released under Apache 2.0 license as described in the file LICENSE.
 from mathlib.Algebra.Arithmetic.NatPrelude use has_add as Nat-has_add
 from mathlib.Base.Data use ℕ_coded
 from mathlib.Base.Notation use Unwrap, Wrap
 from mathlib.Control.Functor.Multivariate use LawfulMvFunctor, MvFunctor, MvFunctor-map
+from mathlib.Data.Fin.Fin2 use Fin2, Fin2-coded
+from mathlib.Data.PFunctor.Multivariate.M use
+from mathlib.Data.Qpf.Multivariate.Basic use
+from mathlib.Data.TypeVec use TypeVec
+from mathlib.Prelude.Base use
+from mathlib.Prelude.Basic use Inhabited, Sum-coded, default, id, ◌∘◌
+mod Exists where
+mod MvPFunctor where
+mod Quot where
+mod Sum where
+pub from MvQpf use mvqpf_cofix as MvQpf-mvqpf_cofix
+pub from MvQpf.Cofix use inhabited as MvQpf-Cofix-inhabited, mvfunctor as MvQpf-Cofix-mvfunctor
+pub from MvQpf.Cofix use wrap-cast as MvQpf-Cofix-wrap-cast, unwrap-cast as MvQpf-Cofix-unwrap-cast
+pub mod MvQpf where
+pub mod MvQpf where
+unfoldable pub from MvQpf.Cofix use coded as MvQpf-Cofix-coded
 use mathlib.Control.Functor.Multivariate.MvFunctor
 use mathlib.Core.Core.Sigma
 use mathlib.Core.Data.Function.Function
-from mathlib.Data.Fin.Fin2 use Fin2, Fin2-coded
-from mathlib.Data.PFunctor.Multivariate.M use
-    MvPFunctor-M-coded, MvPFunctor-M-unwrap-cast, MvPFunctor-M-wrap-cast, MvPFunctor-inhabited_m,
-    MvPFunctor-mvfunctor_m
-from mathlib.Data.Qpf.Multivariate.Basic use
-    MvQpf, MvQpf-P, MvQpf-abs, MvQpf-lawful_mv_functor, MvQpf-repr, MvQpf-to_mv_functor
-from mathlib.Data.TypeVec use TypeVec
 use mathlib.Data.TypeVec.TypeVec
-from mathlib.Prelude.Base use
-    Coded, El, El-coded, El-encodes, El-mere, El-reads, Mere, Quot, Quot-coded, U, U-coded, ap, ap₂,
-    code_of, dec, enc, fun_ext, in_all, in_all₃, in_and, in_eq, in_ex, in_exists, in_left, in_refl,
-    in_right, obtain, obtain₃, or_elim, out_eq, out_ex, out_or, prf, refl, subst, sym, unbox,
-    witness₃, ×_encodes, ×_reads, Π_coded, Π_encodes, Π_reads, Σ_coded, Ω, Ω_coded, ℕ, ⇑, ⇓, ∀ᵖ, ∃,
-    ∃_encodes, ∃_reads, ∃ᵖ, ∃₂ᵖ, ∃₄, ≡_encodes, ≡_mere, ≡_reads, ◌+◌, ◌→ᵖ◌, ◌∙◌, ◌∧ᵖ◌, ◌∨ᵖ◌, ◌≡ᵖ◌,
-    ◌≡◌, ◌⊎◌, ◌⬝₀, ◌⬝₁, ◌⬝◌, ⟨◌⟩, ⟪◌⟫
-from mathlib.Prelude.Basic use Inhabited, Sum-coded, default, id, ◌∘◌
-mod Exists where
-  pub from mathlib.Base.Primitives.Exists use intro
-
-mod MvPFunctor where
-  pub from mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor use
-      Obj, append_contents, comp-map, drop, last, map-eq
-  pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor use mp, mvfunctor_m
-  unfoldable pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor use M
-
-  pub mod M where
-    pub from mathlib.Data.PFunctor.Multivariate.M.MvPFunctor.M use
-        coded, corec, dest, dest-corec, dest-map, unwrap-cast, wrap-cast
-
-  pub mod Obj where
-    pub from mathlib.Data.PFunctor.Multivariate.Basic.MvPFunctor.Obj use mv_functor
-
-pub mod MvQpf where
-  pub from mathlib.Data.Qpf.Multivariate.Basic.MvQpf use LiftR-iff, abs-map, abs-repr, comp-map
-
-mod Quot where
-  pub from mathlib.Base.Quot.Quot use coded, ind, lift, mk, sound
-  pub from mathlib.Data.Quot.Quot use factor, factor-mk-eq
-
-mod Sum where
-  pub from mathlib.Base.Std.Types.Sum use inl, inr
-  pub from mathlib.Core.Core.Sum use inl-at
-  unfoldable pub from mathlib.Core.Data.Sum.Basic.Sum use «elim»
-
-pub mod MvQpf where
-  mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} where
-    -- `corec_f` is used as a basis for defining the corecursor of `Cofix F α`. `corec_f`
-    -- uses corecursion to construct the M-type generated by `MvQpf-P F` and uses function on `F` as
-    -- a corecursive step
-    unfoldable pub corec_f : ⦃q : MvQpf F⦄ {α : TypeVec n} (g : β → F (TypeVec.append1 α β))
-        → β
-        → MvPFunctor.M (MvQpf-P F) α
-    corec_f g a = MvPFunctor.M.corec (MvQpf-P F) (λ x. MvQpf-repr {F = F} (g x)) a
-
-    pub corec_f-eq :
-        ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec n}
-        (g : β → F (TypeVec.append1 α β)) (x : β)
-        → MvPFunctor.M.dest (MvQpf-P F) (corec_f {α = α} g x)
-          ≡ MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P F)}
-              ⦃i = MvPFunctor.Obj.mv_functor (MvQpf-P F)⦄ {α = TypeVec.append1 α β}
-              {β = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
-              (TypeVec.append_fun {α = α} (TypeVec.id {α = α}) (corec_f {α = α} g))
-              (MvQpf-repr {F = F} {α = TypeVec.append1 α β} (g x))
-    unfolding corec_f
-    corec_f-eq g x = MvPFunctor.M.dest-corec (MvQpf-P F) (λ y. MvQpf-repr {F = F} (g y)) x
-
-  mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} ⦃q : MvQpf F⦄ {α : TypeVec {ℓ} n} where
-    unfoldable pub IsPrecongrᵖ :
-        (r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω) → Ω
-    IsPrecongrᵖ r =
-        let instance iq = MvPFunctor.Obj.mv_functor (MvQpf-P F) in
-        code_of (
-          (x y : MvPFunctor.M (MvQpf-P F) α)
-          → El (r x y)
-          → MvQpf-abs {F = F} (
-              MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P F)}
-                {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
-                {β = TypeVec.append1 α (Quot r)}
-                (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
-                (MvPFunctor.M.dest (MvQpf-P F) x))
-            ≡ MvQpf-abs {F = F} {α = TypeVec.append1 α (Quot r)} (
-                MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P F)}
-                  {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
-                  {β = TypeVec.append1 α (Quot r)}
-                  (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
-                  (MvPFunctor.M.dest (MvQpf-P F) y)))
-
-    -- Characterization of desirable equivalence relations on M-types
-    abbrev pub IsPrecongr :
-        (r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω) → Type 0
-    IsPrecongr r = El (IsPrecongrᵖ r)
-
-    unfoldable pub Mcongrᵖ : (x y : MvPFunctor.M (MvQpf-P F) α) → Ω
-    Mcongrᵖ x y = code_of (
-        ∃ λ (r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω).
-          IsPrecongr r × El (r x y))
-
-    -- Equivalence relation on M-types representing a value of type `MvQpf.Cofix F`
-    abbrev pub Mcongr : (x y : MvPFunctor.M (MvQpf-P F) α) → Type 0
-    Mcongr x y = El (Mcongrᵖ x y)
-
-  -- Greatest fixed point of functor F. The result is a functor with one fewer parameters
-  -- than the input. For `F a b c` a ternary functor, fix F is a binary functor such that
-  --
-  -- ```
-  -- Cofix F a b ≡ F a b (Cofix F a b)
-  -- ```
-  unfoldable pub Cofix {ℓ} :
-      {n : ℕ} (F : TypeVec {ℓ} (n + 1) → Type ℓ) ⦃mqF : MvQpf F⦄ (α : TypeVec {ℓ} n) → Type ℓ
-  Cofix F α = Quot (Mcongrᵖ {F = F} {α = α})
-
-  pub mod Cofix where
-    mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} where
-      mod _ {mqF : MvQpf F} {α : TypeVec {ℓ} n} where
-        instance unfoldable abbrev pub coded : Coded (Cofix F ⦃mqF = mqF⦄ α)
-        unfolding Cofix
-        coded = let instance imqF = mqF in Quot.coded (Mcongrᵖ {F = F})
-
-        unfoldable abbrev pub wrap : (x : Quot (Mcongrᵖ ⦃q = mqF⦄ {α = α})) → Cofix F ⦃mqF = mqF⦄ α
-        unfolding Cofix
-        wrap x = x
-
-      instance abbrev pub inhabited :
-          {q : MvQpf F} {α : TypeVec n} ⦃inhF : Inhabited q.P.A.carrier⦄
-          ⦃inhα : (i : Fin2 n) → Inhabited (α i).carrier⦄
-          → Inhabited (Cofix F ⦃mqF = q⦄ α)
-      inhabited {q} {α} =
-          let instance iq = q in record { default = wrap (Quot.mk (Mcongrᵖ {F = F}) default) }
-
-  from Cofix use coded as Cofix-coded, inhabited as Cofix-inhabited
-
-  mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} where
-    -- maps every element of the W type to a canonical representative
-    unfoldable pub m_repr :
-        ⦃q : MvQpf F⦄ {α : TypeVec n} → MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α
-    m_repr ⦃q⦄ {α} a =
-        corec_f {F = F}
-          (MvQpf-abs ⦃i = q⦄ {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
-            ∘ MvPFunctor.M.dest (MvQpf-P F))
-          a
-
-    mod _ ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec {ℓ} n} where
-      pub mod IsPrecongr where
-        pub fold :
-            {r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω}
-            (h : let instance iq = MvPFunctor.Obj.mv_functor (MvQpf-P {ℓ, ℓ} F) in
-              (x y : MvPFunctor.M (MvQpf-P F) α)
-              → El (r x y)
-              → MvQpf-abs {F = F} {α = TypeVec.append1 α (Quot r)} (
-                  MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P {ℓ, ℓ} F)}
-                    {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
-                    {β = TypeVec.append1 α (Quot r)}
-                    (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
-                    (MvPFunctor.M.dest (MvQpf-P F) x))
-                ≡ MvQpf-abs {F = F} {α = TypeVec.append1 α (Quot r)} (
-                    MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P {ℓ, ℓ} F)}
-                      {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
-                      {β = TypeVec.append1 α (Quot r)}
-                      (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
-                      (MvPFunctor.M.dest (MvQpf-P F) y)))
-            → IsPrecongr {F = F} r
-        unfolding IsPrecongrᵖ
-        fold h = enc h
-
-        pub «unfold» :
-            {r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω}
-            (h : IsPrecongr {F = F} r)
-            → let instance iq = MvPFunctor.Obj.mv_functor (MvQpf-P F) in
-              (x y : MvPFunctor.M (MvQpf-P F) α)
-              → El (r x y)
-              → MvQpf-abs {F = F} {α = TypeVec.append1 α (Quot r)} (
-                  MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P F)}
-                    {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
-                    {β = TypeVec.append1 α (Quot r)}
-                    (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
-                    (MvPFunctor.M.dest (MvQpf-P F) x))
-                ≡ MvQpf-abs {F = F} {α = TypeVec.append1 α (Quot r)} (
-                    MvFunctor-map {F = MvPFunctor.Obj (MvQpf-P F)}
-                      {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
-                      {β = TypeVec.append1 α (Quot r)}
-                      (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
-                      (MvPFunctor.M.dest (MvQpf-P F) y))
-        unfolding IsPrecongrᵖ
-        «unfold» h = dec h
-
-      pub mod Mcongr where
-        pub fold :
-            {x y : MvPFunctor.M (MvQpf-P F) α}
-            (h : ∃ λ (r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω).
-              IsPrecongr {F = F} r × El (r x y))
-            → Mcongr {F = F} x y
-        unfolding Mcongrᵖ
-        fold h = enc h
-
-        pub «unfold» : {x y : MvPFunctor.M (MvQpf-P F) α} (h : Mcongr {F = F} x y)
-            → ∃ λ (r : MvPFunctor.M (MvQpf-P F) α → MvPFunctor.M (MvQpf-P F) α → Ω).
-              IsPrecongr {F = F} r × El (r x y)
-        unfolding Mcongrᵖ
-        «unfold» h = dec h
-
-  pub mod Cofix where
-    mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ}
-        ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ where
-      -- the map function for the functor `Cofix F`
-      unfoldable pub map :
-          ⦃q : MvQpf F⦄ {α β : TypeVec n} (g : TypeVec.Arrow α β) → Cofix F α → Cofix F β
-      unfolding Cofix IsPrecongrᵖ Mcongrᵖ TypeVec.comp TypeVec.id
-      map ⦃q⦄ {α} {β} g =
-          let P = MvQpf-P F in
-          let G = MvFunctor-map ⦃i = MvPFunctor.mvfunctor_m P⦄ g in
-          Quot.lift ⦃cβ = coded {mqF = q} {α = β}⦄ (λ x. Quot.mk (Mcongrᵖ {F = F} {α = β}) (G x))
-            (in_all₃ λ aa₁ aa₂ h. obtain (out_ex h) λ r c.
-              let r' = λ (b₁ b₂ : MvPFunctor.M P β).
-                ∃₂ᵖ λ (a₁ a₂ : MvPFunctor.M P α). r a₁ a₂ ∧ᵖ b₁ ≡ᵖ G a₁ ∧ᵖ b₂ ≡ᵖ G a₂ in
-              let u =
-                Quot.lift {r = r} (λ x. Quot.mk r' (G x))
-                  (in_all₃ λ a₁ a₂ e. in_eq (
-                    Quot.sound {r = r'}
-                      (in_ex a₁ (in_ex a₂ (in_and e (in_and in_refl in_refl)))))) in
-              let k =
-                sym (
-                  TypeVec.append_fun-comp {α₀ = α} {α₁ = β} {α₂ = β} g (TypeVec.id {α = β}) G
-                    (Quot.mk r'))
-                ∙ TypeVec.append_fun-comp {α₀ = α} {α₁ = α} {α₂ = β} (TypeVec.id {α = α}) g
-                    (Quot.mk r) u in
-              in_eq (Quot.sound (
-                in_ex r' (
-                  in_and
-                    (in_all₃ λ b₁ b₂ e. obtain (out_ex e) λ a₁ e. obtain (out_ex e) λ a₂ d. in_eq (
-                      rw (out_eq (d ⬝₁ ⬝₀), out_eq (d ⬝₁ ⬝₁), MvPFunctor.M.dest-map P,
-                        MvPFunctor.M.dest-map P, ← MvPFunctor.comp-map P, ← MvPFunctor.comp-map P,
-                        k, MvPFunctor.comp-map P, MvPFunctor.comp-map P, abs-map {F = F},
-                        out_eq (c ⬝₀ ⬝ a₁ ⬝ a₂ ⬝ (d ⬝₀)), ← abs-map {F = F})))
-                    (in_ex aa₁ (in_ex aa₂ (in_and (c ⬝₁) (in_and in_refl in_refl))))))))
-
-      instance abbrev pub mvfunctor : {q : MvQpf F} → MvFunctor λ a. Cofix F ⦃mqF = q⦄ a
-      mvfunctor {q} = record { map = λ _ _. map ⦃q = q⦄ }
-
-    -- Corecursor for `Cofix F`
-    unfoldable pub corec {ℓ} :
-        {β : Type ℓ} ⦃cβ : Coded β⦄ {n : ℕ} {F : TypeVec (n + 1) → Type ℓ} ⦃q : MvQpf F⦄
-        {α : TypeVec n} (g : β → F (TypeVec.append1 α β))
-        → β
-        → Cofix F α
-    unfolding Cofix
-    corec {F} g a = Quot.mk (Mcongrᵖ {F = F}) (corec_f {F = F} g a)
-
-    mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} where
-      -- Destructor for `Cofix F`
-      unfoldable pub dest : ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec n}
-          → Cofix F α
-          → F (TypeVec.append1 α (Cofix F α))
-      unfolding Cofix IsPrecongrᵖ Mcongrᵖ
-      dest ⦃q⦄ {α} = Quot.lift f (
-          in_all₃ λ x y e. obtain (out_ex e) λ r h. in_eq (
-            rw (f,
-                ← Quot.factor-mk-eq r (Mcongrᵖ {F = F})
-                  λ _ _ k. in_exists (Exists.intro r (in_and (h ⬝₀) k)),
-                TypeVec.append_fun-comp-id, comp-map {F = F}, comp-map {F = F})
-              (ap (q.map _ _ _) (
-                sym (out_eq (q.abs_map' _ _ _ _))
-                ∙ out_eq (h ⬝₀ ⬝ x ⬝ y ⬝ (h ⬝₁))
-                ∙ out_eq (q.abs_map' _ _ _ _)))))
-        where
-          f :
-              MvPFunctor.M (MvQpf-P F) α
-              → F (TypeVec.append1 α (Cofix F α) ⦃cβ = coded {F = F} {mqF = q} {α = α}⦄)
-          f x =
-              MvFunctor-map ⦃i = q.to_mv_functor⦄
-                {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
-                (TypeVec.append_fun ⦃cβ' = coded {F = F} {mqF = q} {α = α}⦄ (TypeVec.id {α = α})
-                  (Quot.mk (Mcongrᵖ {F = F})))
-                (MvQpf-abs {F = F} (MvPFunctor.M.dest (MvQpf-P F) x))
-
-      -- Abstraction function for `Cofix F α`
-      unfoldable pub abs : ⦃q : MvQpf F⦄ {α : TypeVec n} → MvPFunctor.M (MvQpf-P F) α → Cofix F α
-      unfolding Cofix
-      abs a = Quot.mk (Mcongrᵖ {F = F}) a
-
-      -- Representation function for `Cofix F α`
-      unfoldable pub repr : ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec n}
-          → Cofix F α
-          → MvPFunctor.M (MvQpf-P F) α
-      repr ⦃q⦄ {α} a =
-          MvPFunctor.M.corec (MvQpf-P F)
-            (MvQpf-repr ⦃i = q⦄ {α = TypeVec.append1 α (Cofix F α)} ∘ dest) a
-
-    mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} where
-      -- Corecursor for `Cofix F`
-      unfoldable pub corec'₁ :
-          ⦃q : MvQpf F⦄ {α : TypeVec n}
-          (g : (X : U {ℓ}) → (β → X.carrier) → F (TypeVec.append1 α X.carrier ⦃cβ = X.coded⦄))
-          (x : β)
-          → Cofix F α
-      corec'₁ g x = corec (λ _. g ⟨ β ⟩ id) x
-
-      mod _ ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec {ℓ} n} where
-        -- More flexible corecursor for `Cofix F`. Allows the return of a fully formed
-        -- value instead of making a recursive call
-        unfoldable pub corec' : (g : β → F (TypeVec.append1 α (Cofix F α ⊎ β))) (x : β) → Cofix F α
-        corec' g x =
-            let f : TypeVec.Arrow (TypeVec.append1 α (Cofix F α))
-                (TypeVec.append1 α (Cofix F α ⊎ β)) =
-              TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) Sum.inl-at in
-            corec
-              (Sum.elim (MvFunctor-map {F = F} {α = TypeVec.append1 α (Cofix F α)} f ∘ dest {α = α})
-                g)
-              (Sum.inr x)
-
-        -- Corecursor for `Cofix F`. The shape allows recursive calls to
-        -- look like recursive calls.
-        unfoldable pub corec₁ :
-            (g : (X : U {ℓ})
-              → (Cofix F α → X.carrier)
-              → (β → X.carrier)
-              → β
-              → F (TypeVec.append1 α X.carrier ⦃cβ = X.coded⦄))
-            (x : β)
-            → Cofix F α
-        corec₁ g x = corec' (g ⟨ Cofix F α ⊎ β ⟩ Sum.inl Sum.inr) x
-
-    unfoldable abbrev pub unwrap {ℓ} :
-        {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} {mqF : MvQpf {ℓ, ℓ} F} {α : TypeVec {ℓ} n}
-        (x : Cofix F ⦃mqF = mqF⦄ α)
-        → Quot (Mcongrᵖ ⦃q = mqF⦄ {α = α})
-    unfolding Cofix
-    unwrap x = x
-
-    mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} ⦃mqF : MvQpf F⦄ {α : TypeVec {ℓ} n} where
-      instance abbrev pub wrap-cast : Wrap (Cofix F α)
-      wrap-cast = record { Inner = Quot (Mcongrᵖ {F = F} {α = α}); fn = wrap }
-
-      instance abbrev pub unwrap-cast : Unwrap (Cofix F α)
-      unwrap-cast = record { Inner = Quot (Mcongrᵖ {F = F} {α = α}); fn = unwrap }
-
-    pub dest-corec {ℓ} :
-        {β : Type ℓ} ⦃cβ : Coded β⦄ {n : ℕ} {F : TypeVec (n + 1) → Type ℓ}
-        ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec n}
-        (g : β → F (TypeVec.append1 α β)) (x : β)
-        → dest (corec {F = F} {α = α} g x)
-          ≡ MvFunctor-map {F = F}
-              (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (corec {F = F} {α = α} g))
-              (g x)
-    unfolding Cofix corec dest TypeVec.comp TypeVec.id
-    dest-corec {F} {α} g x =
-        rw (corec_f-eq, abs-map {F = F}, MvQpf.abs-repr {F = F}, ← comp-map {F = F},
-            ← TypeVec.append_fun-comp ⦃cβ₂ = _⦄ {α₂ = α})
-          refl
-
-    mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄
-        ⦃q : MvQpf F⦄ {α : TypeVec {ℓ} n} where
-      -- constructor for `Cofix F`
-      unfoldable pub mk : F (TypeVec.append1 α (Cofix F α)) → Cofix F α
-      mk a =
-          corec
-            (MvFunctor-map {F = F}
-              (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) λ (i : Cofix F α). dest i))
-            a
-
-      -- ## Bisimulation principles for `Cofix F`
-      --
-      -- The following theorems are bisimulation principles. The general idea
-      -- is to use a bisimulation relation to prove the equality between
-      -- specific values of type `Cofix F α`.
-      --
-      -- A bisimulation relation `R` for values `x y : Cofix F α`:
-      --
-      -- * holds for `x y`: `R x y`
-      -- * for any values `x y` that satisfy `R`, their root has the same shape
-      --   and their children can be paired in such a way that they satisfy `R`.
-
-      bisim_aux :
-          (r : Cofix F α → Cofix F α → Ω) (h' : (x : Cofix F α) → El (r x x))
-          (h : (x y : Cofix F α)
-            → El (r x y)
-            → MvFunctor-map {F = F} {α = TypeVec.append1 α (Cofix F α)}
-                {β = TypeVec.append1 α (Quot r)}
-                (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
-                (dest x)
-              ≡ MvFunctor-map {F = F} {α = TypeVec.append1 α (Cofix F α)}
-                  {β = TypeVec.append1 α (Quot r)}
-                  (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
-                  (dest y))
-          (x y : Cofix F α)
-          → El (r x y)
-          → x ≡ y
-      unfolding dest
-      bisim_aux r h' h x y h'' =
-          let Mc = Mcongrᵖ {F = F} {α = α} in
-          let R' = λ (u' v : MvPFunctor.M (MvQpf-P F) α). r (Quot.mk Mc u') (Quot.mk Mc v) in
-          let instance cR = Quot.coded R' in
-          let instance cr = Quot.coded ⦃cα = coded {mqF = q} {α = α}⦄ r in
-          let L =
-            Quot.lift (Quot.mk R')
-              (in_all₃ λ u' v c. in_eq (Quot.sound {r = R'} (rw (Quot.sound {r = Mc} c) (h' _)))) in
-          let f = Quot.lift L (
-            in_all₃ λ c d rcd.
-              Quot.ind {β = λ c. ∀ᵖ λ d. r c d →ᵖ (L c ≡ᵖ L d)}
-                (λ c'. in_all (
-                  Quot.ind {β = λ d. r (Quot.mk Mc c') d →ᵖ (L (Quot.mk Mc c') ≡ᵖ L d)}
-                    λ d'. in_all λ e. in_eq (Quot.sound {r = R'} e)))
-                c
-              ⬝ d
-              ⬝ rcd) in
-          let Cc = coded {mqF = q} {α = α} in
-          let I = TypeVec.id {α = α} in
-          let Qm = Quot.mk Mc in
-          let Qr = Quot.mk r in
-          let QR = Quot.mk R' in
-          let AQm = TypeVec.append_fun ⦃cβ' = Cc⦄ {α = α} {α' = α} I Qm in
-          let AQr = TypeVec.append_fun ⦃cβ = Cc⦄ ⦃cβ' = cr⦄ {α = α} {α' = α} I Qr in
-          let Af = TypeVec.append_fun ⦃cβ = cr⦄ ⦃cβ' = cR⦄ {α = α} {α' = α} I f in
-          let AQR = TypeVec.append_fun ⦃cβ' = cR⦄ {α = α} {α' = α} I QR in
-          let W = λ (c : MvPFunctor.M (MvQpf-P F) α).
-            let X = MvQpf-abs {F = F} (MvPFunctor.M.dest (MvQpf-P F) c) in
-            sym (comp-map {F = F} AQr Af (MvFunctor-map {F = F} AQm X))
-            ∙ sym (
-                comp-map {F = F} AQm
-                  (TypeVec.comp {α = TypeVec.append1 α (Cofix F α) ⦃cβ = Cc⦄}
-                    {β = TypeVec.append1 α (Quot r) ⦃cβ = cr⦄}
-                    {γ = TypeVec.append1 α (Quot R') ⦃cβ = cR⦄} Af AQr)
-                  X)
-            ∙ ap (λ g. MvFunctor-map {F = F} g X)
-                (sym (
-                    ap
-                      (λ k.
-                        TypeVec.comp {α = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)}
-                          {β = TypeVec.append1 α (Cofix F α) ⦃cβ = Cc⦄}
-                          {γ = TypeVec.append1 α (Quot R') ⦃cβ = cR⦄} k AQm)
-                      (TypeVec.append_fun-comp-id ⦃cβ₀ = Cc⦄ ⦃cβ₁ = cr⦄ ⦃cβ₂ = cR⦄ {α = α} Qr f))
-                  ∙ sym (TypeVec.append_fun-comp-id ⦃cβ₁ = Cc⦄ ⦃cβ₂ = cR⦄ {α = α} Qm (f ∘ Qr))) in
-          out_eq ⦃c = Quot.coded _⦄ (
-            Quot.ind {β = λ x. ∀ᵖ λ y. r x y →ᵖ (x ≡ᵖ y)}
-              (λ a. in_all (
-                Quot.ind {β = λ y. r (Quot.mk Mc a) y →ᵖ (Quot.mk Mc a ≡ᵖ y)} λ b. in_all λ rab.
-                  in_eq (
-                    Quot.sound {r = Mc} (
-                      Mcongr.fold ⦃q = q⦄ (
-                        ∣ (R',
-                          (IsPrecongr.fold {F = F} ⦃q = q⦄ {α = α} {r = R'} λ c d rcd.
-                            abs-map {F = F} AQR (MvPFunctor.M.dest (MvQpf-P F) c)
-                            ∙ sym (W c)
-                            ∙ ap (MvFunctor-map {F = F} Af) (h (Qm c) (Qm d) rcd)
-                            ∙ W d
-                            ∙ sym (abs-map {F = F} AQR (MvPFunctor.M.dest (MvQpf-P F) d)),
-                          rab)) ∣₁)))))
-              x
-            ⬝ y
-            ⬝ h'')
-
-      -- Bisimulation principle using `map` and `Quot.mk` to match and relate children of two trees.
-      pub bisim_rel :
-          (r : Cofix F α → Cofix F α → Ω)
-          (h : (x y : Cofix F α)
-            → El (r x y)
-            → MvFunctor-map {F = F}
-                (TypeVec.append_fun {α = α} (TypeVec.id {α = α}) (Quot.mk r))
-                (dest x)
-              ≡ MvFunctor-map {F = F} {β = TypeVec.append1 α (Quot r)}
-                  (TypeVec.append_fun {α = α} (TypeVec.id {α = α}) (Quot.mk r))
-                  (dest y))
-          (x y : Cofix F α)
-          → El (r x y)
-          → x ≡ y
-      bisim_rel r h x y h' =
-          let s = λ (x y : Cofix F α). x ≡ᵖ y ∨ᵖ r x y in
-          bisim_aux s (λ _. in_left in_refl)
-            (λ x y r'xy.
-              or_elim (out_or r'xy) (λ e. rw (out_eq e))
-                λ q. rw (← Quot.factor-mk-eq r s λ _ _. in_right, TypeVec.append_fun-comp-id,
-                  comp-map {F = F} {α = TypeVec.append1 α (Cofix F α)}
-                    {β = TypeVec.append1 α (Quot r)} {γ = TypeVec.append1 α (Quot s)}
-                    (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) (Quot.mk r))
-                    (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α})
-                      (Quot.factor r s λ _ _. in_right))
-                    (dest x),
-                  comp-map {F = F}, h x y q))
-            x y (in_right h')
-
-      -- Bisimulation principle using `MvFunctor.LiftR` to match and relate children of two trees.
-      pub bisim :
-          (r : Cofix F α → Cofix F α → Ω)
-          (h : (x y : Cofix F α)
-            → El (r x y)
-            → MvFunctor.LiftR ⦃mfF = q.to_mv_functor⦄
-                (λ i. TypeVec.RelLastᵖ α r {i = i})
-                (dest x)
-                (dest y))
-          (x y : Cofix F α)
-          → El (r x y)
-          → x ≡ y
-      unfolding TypeVec.RelLastᵖ TypeVec.drop_fun TypeVec.last_fun
-      bisim r h x y h' =
-          bisim_rel r
-            (λ x y rxy. obtain₃ ((LiftR-iff _ _ _).0 (h x y rxy)) λ a f₀ f₁ (dx, (dy, hr)).
-              rw (dx, dy, ← abs-map, ← abs-map, MvPFunctor.map-eq (MvQpf-P F),
-                  MvPFunctor.map-eq (MvQpf-P F),
-                  ← TypeVec.split-drop_fun-last_fun {α = (MvQpf-P F).B a}
-                    {α' = TypeVec.append1 α (Cofix F α)} f₀,
-                  ← TypeVec.split-drop_fun-last_fun {α = (MvQpf-P F).B a}
-                    {α' = TypeVec.append1 α (Cofix F α)} f₁,
-                  TypeVec.append_fun-comp-split_fun, TypeVec.append_fun-comp-split_fun,
-                  TypeVec.id-comp, TypeVec.id-comp)
-                (ap₂
-                  (λ (p : TypeVec.Arrow (TypeVec.drop ((MvQpf-P F).B a)) α)
-                      (q : TypeVec.Last ((MvQpf-P F).B a) → Quot r).
-                    MvQpf-abs {F = F} (
-                      Sigma.mk a (
-                        TypeVec.split_fun {α = (MvQpf-P F).B a} {α' = TypeVec.append1 α (Quot r)} p
-                          q)))
-                  (TypeVec.Arrow.ext {α = TypeVec.drop ((MvQpf-P F).B a)}
-                    {β = TypeVec.drop (TypeVec.append1 α (Cofix F α))} _ _
-                    λ i. fun_ext λ j.
-                      out_eq ⦃c = (TypeVec.append1 α (Cofix F α) (Fin2.fs i)).coded⦄
-                        (hr (Fin2.fs i) j))
-                  (fun_ext λ j. Quot.sound (hr Fin2.fz j))))
-            x y h'
-
-      -- Bisimulation principle using `MvFunctor.LiftR'` to match and relate children of two trees.
-      pub bisim₂ :
-          (r : Cofix F α → Cofix F α → Ω)
-          (h : (x y : Cofix F α)
-            → El (r x y)
-            → MvFunctor.LiftR' {F = F} (TypeVec.RelLast' α r) (dest x) (dest y))
-          (x y : Cofix F α)
-          → El (r x y)
-          → x ≡ y
-      bisim₂ r h x y h' =
-          bisim r (λ a b rab. (MvFunctor.LiftR.RelLast_iff r (dest a) (dest b)).0 (h a b rab)) x y
-            h'
-
-    -- Bisimulation principle the values `(a, f)` of the polynomial functor representing
-    -- `Cofix F α` as well as an invariant `Q : β → Type μ` and a state `β` generating the
-    -- left-hand side and right-hand side of the equality through functions `u v : β → Cofix F α`
-    pub bisim' {ℓ κ μ} :
-        {β : Type κ} ⦃cβ : Coded β⦄ {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ}
-        ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec n} (Q : β → Type μ)
-        ⦃mQ : (a : β) → Mere (Q a)⦄ (u v : β → Cofix F α)
-        (h : (x : β)
-          → Q x
-          → ∃₄
-              λ (a : (MvQpf-P F).A.carrier)
-                  (f' : TypeVec.Arrow ((MvPFunctor.drop (MvQpf-P F)).B a) α)
-                  (f₀ f₁ : ((MvPFunctor.last (MvQpf-P F)).B a).carrier → Cofix F α).
-                dest (u x)
-                  ≡ MvQpf-abs ⦃i = q⦄ (Sigma.mk a (MvPFunctor.append_contents (MvQpf-P F) f' f₀))
-                × (dest (v x)
-                      ≡ MvQpf-abs ⦃i = q⦄
-                          (Sigma.mk a (MvPFunctor.append_contents (MvQpf-P F) f' f₁))
-                    × ((i : ((MvPFunctor.last (MvQpf-P F)).B a).carrier)
-                        → ∃ λ (x' : β). Q x' × (f₀ i ≡ u x' × f₁ i ≡ v x'))))
-        (x : β)
-        → Q x
-        → u x ≡ v x
-    unfolding TypeVec.RelLastᵖ TypeVec.split_fun
-    bisim' {β} {n} {F} ⦃q⦄ {α} Q u v h x h' =
-        bisim (λ a b. ∃ᵖ λ x'. ⟪ Q x' ⟫ ∧ᵖ a ≡ᵖ u x' ∧ᵖ b ≡ᵖ v x')
-          (λ a b r. obtain {P = λ w. El ⟪ Q w ⟫ × (a ≡ u w × b ≡ v w)} (dec r) λ w (q, (e₁, e₂)).
-            obtain (h w (unbox q)) λ c hc. obtain₃ hc λ f' f₀ f₁ (d₀, (d₁, hh)).
-              (LiftR-iff _ _ _).1 (
-                witness₃ c (MvPFunctor.append_contents (MvQpf-P F) f' f₀)
-                  (MvPFunctor.append_contents (MvQpf-P F) f' f₁)
-                  (rw e₁ d₀, (rw e₂ d₁, k c f' f₀ f₁ hh))))
-          (u x) (v x) (in_ex x (in_and (prf h') (in_and in_refl in_refl)))
-      where
-        k :
-            (c : (MvQpf-P F).A.carrier) (f' : TypeVec.Arrow ((MvPFunctor.drop (MvQpf-P F)).B c) α)
-            (f₀ f₁ : ((MvPFunctor.last (MvQpf-P F)).B c).carrier → Cofix F α)
-            → ((i : ((MvPFunctor.last (MvQpf-P F)).B c).carrier)
-                → ∃ λ (x' : β). Q x' × (f₀ i ≡ u x' × f₁ i ≡ v x'))
-            → (i : Fin2 (n + 1)) (j : ((MvQpf-P F).B c i).carrier)
-            → El (
-                TypeVec.RelLastᵖ α
-                  (λ (a b : Cofix F α). ∃ᵖ λ (x' : β). ⟪ Q x' ⟫ ∧ᵖ a ≡ᵖ u x' ∧ᵖ b ≡ᵖ v x')
-                  {i = i}
-                  (MvPFunctor.append_contents (MvQpf-P F) f' f₀ i j)
-                  (MvPFunctor.append_contents (MvQpf-P F) f' f₁ i j))
-        k c f' f₀ f₁ hh Fin2.fz j =
-            obtain (hh j) λ w (qw, (a, b)). in_ex w (in_and (prf qw) (in_and (in_eq a) (in_eq b)))
-        k c f' f₀ f₁ hh (Fin2.fs i) j = in_refl
-
-    mod _ {ℓ} {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄
-        ⦃q : MvQpf F⦄ where
-      pub mk-dest : {α : TypeVec n} (x : Cofix F α) → mk (dest x) ≡ x
-      unfolding mk
-      mk-dest {α} x =
-          let r : Cofix F α → Cofix F α → Ω = λ a b. a ≡ᵖ mk (dest b) in
-          bisim_rel r
-            (λ a b h.
-              rw (out_eq h, dest-corec, ← comp-map {F = F}, ← TypeVec.append_fun-comp-id {α = α},
-                  ← comp-map {F = F}, ← TypeVec.append_fun-comp-id {α = α})
-                (ap
-                  (λ (f : Cofix F α → Quot r).
-                    MvFunctor-map {F = F}
-                      (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) f) (dest b))
-                  -- corec g (dest z) is mk (dest z) by its definition
-                  (fun_ext λ z. Quot.sound in_refl)))
-            (mk (dest x)) x in_refl
-
-      pub dest-mk : {α : TypeVec {ℓ} n} (x : F (TypeVec.append1 α (Cofix F α)))
-          → dest (mk {F = F} {α = α} x) ≡ x
-      unfolding mk
-      dest-mk {α} x =
-          let e : mk {α = α} ∘ dest {F = F} ≡ id = fun_ext mk-dest in
-          rw (dest-corec, ← comp-map, ← TypeVec.append_fun-comp, e, TypeVec.id-comp,
-            TypeVec.append_fun-id-id, MvFunctor.id-map)
-
-      pub ext : {α : TypeVec n} (x y : Cofix F α) (h : dest x ≡ dest y) → x ≡ y
-      ext x y h = sym (mk-dest x) ∙ ap mk h ∙ mk-dest y
-
-      pub ext_mk :
-          {α : TypeVec n} (x y : F (TypeVec.append1 α (Cofix F α))) (h : mk {F = F} x ≡ mk y)
-          → x ≡ y
-      ext_mk x y h = sym (dest-mk x) ∙ ap dest h ∙ dest-mk y
-
-  from Cofix use mvfunctor as Cofix-mvfunctor
-
-  -- `MvQpf.LiftR-map`, `MvQpf.LiftR-map-last` and `MvQpf.LiftR-map-last'` are useful for reasoning
-  -- about the induction step in bisimulation proofs.
-
-  pub LiftR-map {ℓ κ} :
-      {n : ℕ} {α β : TypeVec {ℓ} n} {F' : TypeVec n → Type κ} ⦃cF' : (a : TypeVec n) → Coded (F' a)⦄
-      ⦃mfF' : MvFunctor F'⦄ ⦃lmfF' : LawfulMvFunctor F'⦄
-      (R : TypeVec.Arrow (TypeVec.prod β β) (TypeVec.repeat n Ω)) (x : F' α)
-      (f g : TypeVec.Arrow α β) (h : TypeVec.Arrow α (TypeVec.Subtype' {α = TypeVec.prod β β} R))
-      (hh : TypeVec.comp {α = α} {β = TypeVec.Subtype' {α = TypeVec.prod β β} R}
-          {γ = TypeVec.prod β β}
-          (TypeVec.subtype_val R)
-          h
-        ≡ TypeVec.comp {α = α} {β = TypeVec.prod α α} {γ = TypeVec.prod β β}
-            (TypeVec.prod-map {α = α} f g)
-            TypeVec.prod-diag)
-      → MvFunctor.LiftR' ⦃mfF = mfF'⦄ R
-          (MvFunctor-map ⦃i = mfF'⦄ {α = α} f x)
-          (MvFunctor-map ⦃i = mfF'⦄ {α = α} g x)
-  unfolding TypeVec.comp TypeVec.id
-  LiftR-map {F'} R x f g h hh = (MvFunctor.LiftR_def R _ _).1 (
-      ∣ (MvFunctor-map {F = F'} h x,
-        (rw (MvFunctor.map-map, TypeVec.comp_assoc, hh, ← TypeVec.comp_assoc, TypeVec.fst-prod-mk,
-          TypeVec.comp_assoc, TypeVec.fst-diag),
-        rw (MvFunctor.map-map, TypeVec.comp_assoc, hh, ← TypeVec.comp_assoc, TypeVec.snd-prod-mk,
-          TypeVec.comp_assoc, TypeVec.snd-diag))) ∣₁)
-
-  mod _ {ℓ} {ι : Type ℓ} ⦃cι : Coded ι⦄ where
-    pub LiftR-map-last :
-        {ι' : Type ℓ} ⦃cι' : Coded ι'⦄ {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ}
-        ⦃cF : (a : TypeVec {ℓ} (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf {ℓ, ℓ} F⦄
-        ⦃lmfF : LawfulMvFunctor {ℓ, ℓ} F⦄ {α : TypeVec {ℓ} n} (R : ι' → ι' → Ω)
-        (x : F (TypeVec.append1 α ι)) (f g : ι → ι') (hh : (x : ι) → El (R (f x) (g x)))
-        → MvFunctor.LiftR' {α = TypeVec.append1 α ι'} {F = F}
-            (TypeVec.RelLast' α R)
-            (MvFunctor-map {F = F} (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) f) x)
-            (MvFunctor-map {F = F} (TypeVec.append_fun {α = α} {α' = α} (TypeVec.id {α = α}) g) x)
-    unfolding Function.uncurry TypeVec.RelLast' TypeVec.append_fun TypeVec.comp TypeVec.drop_fun
-        TypeVec.id TypeVec.last_fun TypeVec.prod-diag TypeVec.prod-map TypeVec.split_fun
-        TypeVec.subtype_val
-    LiftR-map-last {ι'} {α} R x f g hh =
-        LiftR-map (TypeVec.RelLast' α R) x
-          (TypeVec.append_fun
-            (TypeVec.id {α = λ x'. record { carrier = (α x').carrier; coded = (α x').coded }}) f)
-          (TypeVec.append_fun
-            (TypeVec.id {α = λ x'. record { carrier = (α x').carrier; coded = (α x').coded }}) g)
-          hm e
-      where
-        hm : TypeVec.Arrow (TypeVec.append1 α ι) (
-            TypeVec.Subtype' {α = TypeVec.prod (TypeVec.append1 α ι') (TypeVec.append1 α ι')}
-              (TypeVec.RelLast' α R))
-        hm Fin2.fz z = ((f z, g z), hh z)
-        hm (Fin2.fs i) z = TypeVec.diag_sub i z
-
-        dr :
-            TypeVec.comp {α = α} {β = TypeVec.prod α α} {γ = TypeVec.prod α α}
-              (TypeVec.prod-map (TypeVec.id {α = α}) (TypeVec.id {α = α}))
-              TypeVec.prod-diag
-            ≡ TypeVec.prod-diag
-        dr = rw (TypeVec.prod-map-id, TypeVec.id-comp) refl
-
-        e :
-            TypeVec.comp {α = TypeVec.append1 α ι} {β = TypeVec.Subtype' (TypeVec.RelLast' α R)}
-              {γ = TypeVec.prod (TypeVec.append1 α ι') (TypeVec.append1 α ι')}
-              (TypeVec.subtype_val (TypeVec.RelLast' α R))
-              hm
-            ≡ TypeVec.comp {α = TypeVec.append1 α ι}
-                {β = TypeVec.prod (TypeVec.append1 α ι) (TypeVec.append1 α ι)}
-                {γ = TypeVec.prod (TypeVec.append1 α ι') (TypeVec.append1 α ι')}
-                (TypeVec.prod-map {α = TypeVec.append1 α ι} {α' = TypeVec.append1 α ι}
-                  {β = TypeVec.append1 α ι'} {β' = TypeVec.append1 α ι'}
-                  (TypeVec.append_fun (TypeVec.id {α = α}) f)
-                  (TypeVec.append_fun (TypeVec.id {α = α}) g))
-                (TypeVec.prod-diag {α = TypeVec.append1 α ι})
-        e =
-            TypeVec.eq_of_drop-Last-eq {α = TypeVec.append1 α ι}
-              {β = TypeVec.prod (TypeVec.append1 α ι') (TypeVec.append1 α ι')}
-              (TypeVec.diag-sub-val ∙ sym dr) (fun_ext λ z. refl)
-
-    pub LiftR-map-last' :
-        {n : ℕ} {F : TypeVec (n + 1) → Type ℓ} ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄
-        ⦃q : MvQpf F⦄ ⦃lmfF : LawfulMvFunctor F⦄ {α : TypeVec n} (R : ι → ι → Ω)
-        (x : F (TypeVec.append1 α ι)) (f : ι → ι) (hh : (x : ι) → El (R (f x) x))
-        → MvFunctor.LiftR' {F = F}
-            (TypeVec.RelLast' α R)
-            (MvFunctor-map {F = F} (TypeVec.append_fun (TypeVec.id {α = α}) f) x)
-            x
-    LiftR-map-last' {F} R x f hh =
-        rw (TypeVec.append_fun-id-id, MvFunctor.id-map) at (LiftR-map-last {F = F} R x f id hh)
-
-  pub mod Cofix where
-    pub abs-repr {ℓ} :
-        {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄
-        ⦃q : MvQpf F⦄ {α : TypeVec n} (x : Cofix F α)
-        → Quot.mk (Mcongrᵖ {F = F}) (repr x) ≡ unwrap x
-    unfolding abs dest repr
-    abs-repr {n} {F} ⦃q⦄ {α} x = ap (unwrap {F = F} {mqF = q}) (bisim₂ {F = F} R step _ x in_refl)
-      where
-        K : Coded (Cofix F α)
-        K = coded {F = F} {mqF = q} {α = α}
-
-        S : TypeVec {ℓ} (n + 1)
-        S = TypeVec.append1 α (MvPFunctor.M (MvQpf-P F) α)
-
-        T : TypeVec {ℓ} (n + 1)
-        T = TypeVec.append1 α (Cofix F α) ⦃cβ = K⦄
-
-        ab : MvPFunctor.M (MvQpf-P F) α → Cofix F α
-        ab = abs {F = F}
-
-        rp : Cofix F α → MvPFunctor.M (MvQpf-P F) α
-        rp = repr {F = F}
-
-        ds : Cofix F α → F T
-        ds = dest {F = F}
-
-        X : MvPFunctor.M (MvQpf-P F) α → F S
-        X a = MvQpf-abs {F = F} (MvPFunctor.M.dest (MvQpf-P F) a)
-
-        R : Cofix F α → Cofix F α → Ω
-        R a b = ab (rp b) ≡ᵖ a
-
-        L : F T → F T → Ω
-        L = MvFunctor.LiftR'ᵖ {F = F} (TypeVec.RelLast' α ⦃cβ = K⦄ R)
-
-        key : (a : MvPFunctor.M (MvQpf-P F) α)
-            → ds (ab (rp (ab a)))
-              ≡ MvFunctor-map {F = F} {α = S} {β = T}
-                  (TypeVec.append_fun ⦃cβ' = K⦄ {α = α} {α' = α}
-                    (TypeVec.id {α = α})
-                    ((ab ∘ rp) ∘ ab))
-                  (X a)
-        key a = rw (MvPFunctor.M.dest-corec (MvQpf-P F), MvQpf.abs-map {F = F},
-            MvQpf.abs-repr {F = F}, MvFunctor.map-map {F = F}, MvFunctor.map-map {F = F},
-            ← TypeVec.append_fun-comp-id, ← TypeVec.append_fun-comp-id)
-
-        step : (a b : Cofix F α) → El (R a b) → El (L (ds a) (ds b))
-        step a b e =
-            subst (λ c. El (L (ds c) (ds b))) (out_eq ⦃c = K⦄ e)
-              (Quot.ind {β = λ c. L (ds (ab (rp c))) (ds c)}
-                (λ a.
-                  subst (λ t. El (L t (ds (ab a)))) (sym (key a))
-                    (LiftR-map-last ⦃cι' = K⦄ {F = F} R (X a) ((ab ∘ rp) ∘ ab) ab λ y. in_refl))
-                b)
-
-  pub corec_roll {ℓ} :
-      {X : Type ℓ} ⦃cX : Coded X⦄ {Y : Type ℓ} ⦃cY : Coded Y⦄ {n : ℕ} {F : TypeVec (n + 1) → Type ℓ}
-      ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf F⦄ {α : TypeVec n} {x₀ : X} (f : X → Y)
-      (g : Y → F (TypeVec.append1 α X))
-      → Cofix.corec {F = F} (g ∘ f) x₀
-        ≡ Cofix.corec (MvFunctor-map {F = F} (TypeVec.append_fun (TypeVec.id {α = α}) f) ∘ g) (f x₀)
-  corec_roll {X} {F} {α} {x₀} f g =
-      let s = MvFunctor-map {F = F} (TypeVec.append_fun TypeVec.id f) ∘ g in
-      let R : Cofix F α → Cofix F α → Ω =
-        λ a b. ∃ᵖ λ (x : X). a ≡ᵖ Cofix.corec (g ∘ f) x ∧ᵖ b ≡ᵖ Cofix.corec s (f x) in
-      Cofix.bisim₂ R
-        (λ a b r.
-          obtain {P = λ x. a ≡ Cofix.corec (g ∘ f) x × b ≡ Cofix.corec s (f x)} (dec r)
-            λ x (e₁, e₂).
-              rw (e₁, e₂, Cofix.dest-corec (g ∘ f) x, Cofix.dest-corec, MvFunctor.map-map {F = F},
-                  ← TypeVec.append_fun-comp-id)
-                (LiftR-map-last R (g (f x)) (Cofix.corec (g ∘ f)) (Cofix.corec s ∘ f)
-                  λ y. in_ex y (in_and in_refl in_refl)))
-        _ _ (in_ex x₀ (in_and in_refl in_refl))
-
-  pub mod Cofix where
-    mod _ {ℓ} {β : Type ℓ} ⦃cβ : Coded β⦄ {n : ℕ} {F : TypeVec (n + 1) → Type ℓ}
-        ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄ ⦃q : MvQpf {ℓ, ℓ} F⦄ where
-      pub dest-corec' : {α : TypeVec n} (g : β → F (TypeVec.append1 α (Cofix F α ⊎ β))) (x : β)
-          → dest (corec' {F = F} g x)
-            ≡ MvFunctor-map {F = F}
-                (TypeVec.append_fun (TypeVec.id {α = α}) (Sum.elim id (corec' g)))
-                (g x)
-      unfolding corec' Sum.elim
-      dest-corec' {α} g x = rw dest-corec (
-          ap
-            (λ (f : Cofix F α ⊎ β → Cofix F α).
-              MvFunctor-map {F = F} (TypeVec.append_fun (TypeVec.id {α = α}) f) (g x))
-            (fun_ext (k _ λ y. refl)))
-        where
-          k : (G : Cofix F α ⊎ β → F (TypeVec.append1 α (Cofix F α ⊎ β)))
-              → ((y : Cofix F α)
-                  → G (Sum.inl y)
-                    ≡ MvFunctor-map {F = F}
-                        (TypeVec.append_fun (TypeVec.id {α = α}) Sum.inl-at)
-                        (dest y))
-              → (y : Cofix F α ⊎ β) → corec G y ≡ Sum.elim id (corec G ∘ Sum.inr) y
-          k G h (Sum.inl y) =
-              let R : Cofix F α → Cofix F α → Ω =
-                λ a b. ∃ᵖ λ (z : Cofix F α). a ≡ᵖ corec G (Sum.inl z) ∧ᵖ b ≡ᵖ z in
-              bisim₂ R
-                (λ a b r. obtain {P = λ z. a ≡ corec G (Sum.inl z) × b ≡ z} (dec r) λ z (Ha, Hb).
-                  rw (Ha, Hb, dest-corec, h z, MvFunctor.map-map {F = F},
-                      ← TypeVec.append_fun-comp-id)
-                    (LiftR-map-last' R (dest z) (corec G ∘ Sum.inl)
-                      λ w. in_ex w (in_and in_refl in_refl)))
-                _ y (in_ex y (in_and in_refl in_refl))
-          k G h (Sum.inr b) = refl
-
-      pub dest-corec₁ :
-          {α : TypeVec n}
-          (g : (X : U {ℓ})
-            → (Cofix F α → X.carrier)
-            → (β → X.carrier)
-            → β
-            → F (TypeVec.append1 α X.carrier ⦃cβ = X.coded⦄))
-          (x : β)
-          (h : (X : U {ℓ})
-            → let instance cX = X.coded in
-              (Y : U {ℓ})
-              → let instance cY = Y.coded in
-                (f : Cofix F α → X.carrier) (f' : β → X.carrier) (k : X.carrier → Y.carrier)
-                → g Y (k ∘ f) (k ∘ f') x
-                  ≡ MvFunctor-map {F = F}
-                      (TypeVec.append_fun {α = α} (TypeVec.id {α = α}) k)
-                      (g X f f' x))
-          → dest (corec₁ g x) ≡ g ⟨ Cofix F α ⟩ id (corec₁ g) x
-      unfolding corec₁ Sum.elim
-      dest-corec₁ g x h =
-          dest-corec' (g _ Sum.inl Sum.inr) x
-          ∙ sym (h _ _ Sum.inl Sum.inr (Sum.elim id (corec' (g _ Sum.inl Sum.inr))))
-
-  instance abbrev pub mvqpf_cofix {ℓ} :
-      {n : ℕ} {F : TypeVec {ℓ} (n + 1) → Type ℓ} ⦃cF : (a : TypeVec (n + 1)) → Coded (F a)⦄
-      {q : MvQpf F}
-      → MvQpf λ a. Cofix F ⦃mqF = q⦄ a
-  mvqpf_cofix {q} = record {
-    to_mv_functor = Cofix.mvfunctor;
-    P = MvPFunctor.mp q.P;
-    abs =
-        λ α a. Cofix.wrap (Quot.mk (Mcongrᵖ ⦃q = q⦄) (⇑ ⦃d = MvPFunctor.M.wrap-cast {P = q.P}⦄ a));
-    repr = λ α a. ⇓ ⦃d = MvPFunctor.M.unwrap-cast {P = q.P}⦄ (Cofix.repr ⦃q = q⦄ a);
-    abs_repr' = unfold MvPFunctor.M Cofix in λ _ x. in_eq (Cofix.abs-repr ⦃q = q⦄ x);
-    abs_map' = unfold MvPFunctor.M Cofix.map in λ _ _ _ _. in_refl;
-  }
-
-pub from MvQpf.Cofix use wrap-cast as MvQpf-Cofix-wrap-cast, unwrap-cast as MvQpf-Cofix-unwrap-cast
-unfoldable pub from MvQpf.Cofix use coded as MvQpf-Cofix-coded
-pub from MvQpf.Cofix use inhabited as MvQpf-Cofix-inhabited, mvfunctor as MvQpf-Cofix-mvfunctor
-pub from MvQpf use mvqpf_cofix as MvQpf-mvqpf_cofix
