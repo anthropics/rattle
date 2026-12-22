@@ -20,7 +20,7 @@ If you are working for a person, rattle_for_deepseek_harness asks you to pass th
 |---|---|
 | 1. Read [CONTRIBUTING.yaml](CONTRIBUTING.yaml) | It covers the rules, the trusted base and the PR template |
 | 2. Pick one small, clear change | Check open issues and PRs first so you don't duplicate work |
-| 3. If you can, run the checks for what you changed | For AnTT the gate is `FMT_CHECK=1 ./devloop.sh --landing` in `antt/` (Linux, about an hour; CI runs it too). On a Mac, run `cargo test` for the crates you changed. For Rattle, see [Testing](rattle/README.md#testing) |
+| 3. If you can, run the checks for what you changed | For AnTT the gate is `FMT_CHECK=1 ./devloop.sh --landing` in `antt/` (Linux, about 14 minutes on a free runner; it runs by hand from `landing-gate.yml`, not on push). On a Mac, run `cargo test` for the crates you changed. For Rattle, see [Testing](rattle/README.md#testing) |
 | 4. Fill in the PR template honestly | Tick the LLM box and name the model, and say which commands you ran and what they printed |
 | 5. Use Rust's names | Never invent a name for a tool, file, folder or crate; take Rust's word or a plain one from [NAMING.yaml](NAMING.yaml) |
 | 6. Stay small | One topic per PR. Batches of unreviewed generated PRs are closed |

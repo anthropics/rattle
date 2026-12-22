@@ -62,7 +62,7 @@ CHECKS = [
         "id": "antt-landing-gate",
         "label": "devloop --landing builds antt and runs every crate's tests and the fixture suites",
         "owners": ["antt-crate-*", "antt-kernels", "antt-lib", "antt-mathlib", "antt-port", "patched-vendored"],
-        "entry": "antt/devloop.sh --landing (CI job: devloop --landing (Linux x86-64))",
+        "entry": "antt/devloop.sh --landing, run by hand (workflow landing-gate.yml, job devloop --landing (Linux x86-64)); it does not run on push or pull_request",
         "environment": "linux_host",
         "control": "not yet: no mutation has been run against the landing gate",
     },

@@ -94,7 +94,6 @@ files:
   - {"path": "antt/docs/debug-only-checks.md", "change": "edited", "why": "The `reserve.rs` row follows the release into the per-OS `sys` module"}
   - {"path": "antt/crates/antt/tests/cli_cache_on_trust.rs", "change": "edited", "why": "Skip the `/dev/full` case off Linux"}
   - {"path": "antt/crates/antt/tests/cli_streams_that_cannot_be_written.rs", "change": "edited", "why": "Skip the `/dev/full` and `ulimit -v` cases on macOS; Windows: leave out the case that needs a shell, and write an editor's URI (#289)"}
-  - {"path": "antt/devloop.sh", "change": "edited", "why": "`DEVLOOP_SERIAL=1`, so the landing gate fits a 16 GB free runner"}
   - {"path": "antt/docs/README.md", "change": "edited", "why": "Index rows for the macOS build page, the first-proof tutorial and the Windows build id"}
   - {"path": "antt/devloop.sh", "change": "edited", "why": "`DEVLOOP_SERIAL=1`, so the landing gate fits a 16 GB free runner; a Miri record as `miri.sh` writes it in this tree is taken"}
   - {"path": "antt/docs/README.md", "change": "edited", "why": "Index rows for the macOS build page and the first-proof tutorial"}
@@ -102,6 +101,7 @@ files:
   - {"path": "antt/tools/paste-back/paste_back.py", "change": "edited", "why": "Same as above"}
   - {"path": "antt/tools/sketch-sweep/sweep.py", "change": "edited", "why": "Its self-test passes on macOS"}
   - {"path": "antt/tools/par-tests/par_tests.py", "change": "edited", "why": "Reject empty paths for `--ignored` and `--without` before running tests (#146)"}
+  - {"path": "antt/tools/par-tests/slow-first.txt", "change": "edited", "why": "`antt:time_follows_steps` runs early: it takes 266 s and was not in the list"}
   - {"path": "x86-model/x86-examples/nginx/run.sh", "change": "edited", "why": "Stop the server only if the pid that the guest wrote is a process of this run (#97)"}
   - {"path": "x86-model/x86-examples/doom/run.sh", "change": "edited", "why": "Keep the guest's frame names whole and out of `mv`'s options, and replace its links rather than follow them (#97)"}
   - {"path": "x86-model/x86-run/host.c", "change": "edited", "why": "A forked runner drops the timers it copied, and `signal` is atomic, since `watch` reads it while the runner sets it (#136)"}
@@ -200,6 +200,7 @@ files:
   - {"path": "antt/crates/antt-elab/src/tests/matter_matches.rs", "change": "edited", "why": "Mutual blocks cut by call components (#488)"}
   - {"path": "antt/crates/antt-elab/src/tests/matter_session.rs", "change": "edited", "why": "Mutual blocks cut by call components (#488); Windows: put a file under its folders part by part (#16)"}
   - {"path": "antt/crates/antt-elab/src/tests/tickets.rs", "change": "edited", "why": "Mutual blocks cut by call components (#488)"}
+  - {"path": "antt/crates/antt-elab/src/tests/qualified_operators.rs", "change": "edited", "why": "The timing test takes the best of three runs, so a busy runner does not fail it"}
   - {"path": "antt/crates/antt-matches/src/rec/fixtures.rs", "change": "edited", "why": "Mutual blocks cut by call components (#488)"}
   - {"path": "antt/crates/antt-matches/src/rec/tests.rs", "change": "edited", "why": "Mutual blocks cut by call components (#488); test remapping `barred_by` after member splitting"}
   - {"path": "antt/crates/antt-matches/src/rec/together.rs", "change": "edited", "why": "Mutual blocks cut by call components (#488)"}
@@ -334,7 +335,7 @@ files:
   - {"path": "rattle/compiler/cli/src/lib.rt", "change": "edited", "why": "Declare the modules `host`, `paths` and `windows_link`, which spell a source root for a Windows program (#291) and link one (#291); it lists `x86_64-windows` beside `x86_64-linux` (#291)"}
   - {"path": "rattle/compiler/cli/rattle/src/main.rt", "change": "edited", "why": "Spell the source roots of the command line for a Windows program before parsing it (#291); it lists `x86_64-windows` beside `x86_64-linux` (#291)"}
   - {"path": "rattle/compiler/driver/tests/BUILD.bazel", "change": "edited", "why": "The driver's tests depend on `//compiler/cli`, to test the spelling of source roots (#291)"}
-  - {"path": "antt/tools/recursion-audit/allowed.txt", "change": "edited", "why": "Excuse `antt_matches::rec::together::one_part`, whose recursion through `together` is three levels at most: a part of a cut `mutual` block is not cut again"}
+  - {"path": "antt/tools/recursion-audit/allowed.txt", "change": "edited", "why": "Excuses: `antt_matches::rec::together::one_part`, whose recursion through `together` is three levels at most (a part of a cut `mutual` block is not cut again); `<grind::Search>::later_for_into` and `<grind::witness::RecordInto>::outer_st`, which walk the `RecordInto` parent chain, built only by `fill_record_into`, whose first statement is `descend()`: it unwinds at 256 MiB of stack, so the chain is that deep at most"}
   - {"path": "rattle/NOTICE", "change": "edited", "why": "Name what is ported from or follows Rust's standard library for Windows: the four twins of `std::path`, the command-line parser, and the splitting and joining of path lists in `std::env` (#294)"}
   - {"path": "rattle/library/std/generate-linux.sh", "change": "edited", "why": "After it writes `src/os/linux.rt`, run the seam generator, so that the Windows twins `os/linux.windows.rt` and `intrinsics.windows.rt` are written in the same step (#294)"}
   - {"path": "rattle/compiler/backend/codegen/src/lib.rt", "change": "edited", "why": "Modules `fills`, `program` and `system_calls` are public, for `compiler/backend/windows` (#294); it lists `x86_64-windows` beside `x86_64-linux` (#291)"}

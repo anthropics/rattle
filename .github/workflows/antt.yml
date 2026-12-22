@@ -77,43 +77,11 @@ jobs:
             files=$(git diff --name-only "$BASE" "$tree")
           fi
           {
-            echo "antt=$(touches '^(antt/|\.github/workflows/antt\.yml$)')"
+            # landing-gate.yml is the gate itself: a change to it is a change
+            # to how antt is checked, so the antt jobs run.
+            echo "antt=$(touches '^(antt/|\.github/workflows/antt\.yml$|\.github/workflows/landing-gate\.yml$)')"
             echo "stack=$(touches '^(stack/|\.github/workflows/antt\.yml$)')"
           } >> "$GITHUB_OUTPUT"
-
-  landing:
-    name: devloop --landing (Linux x86-64)
-    needs: changes
-    if: needs.changes.outputs.antt == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
-    defaults:
-      run:
-        working-directory: antt
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The gate checks its table of invisible characters against Python's
-      # Unicode data, which must be 15.1.0: CPython 3.13 has it, the runner's
-      # own 3.14 has 16.0.0 (antt/tools/invisible-characters/README.md).
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-      - name: Install the pinned toolchain
-        run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          # devloop builds in DEVLOOP_TARGET_DIR, not in antt/target. Only the
-          # foreground's target/ is cached: the whole directory is 32 GB (22 GB
-          # of test-program builds, 7.8 GB of recursion audit, 2.1 GB of lanes),
-          # which is over the 10 GB a GitHub cache may hold.
-          workspaces: antt -> target/devloop/target
-      - name: Gate
-        env:
-          FMT_CHECK: "1"
-          DEVLOOP_TARGET_DIR: target/devloop
-          # One lane at a time: all at once peaked at 38 GB; the runner has 16.
-          DEVLOOP_SERIAL: "1"
-        run: ./devloop.sh --landing
 
   macos:
     name: release build (macOS arm64)
@@ -263,8 +231,9 @@ jobs:
   # job here makes it required without touching the protection settings.
   # Never require the jobs one by one again: a required job that skips itself
   # reads as passed, and one that is renamed stops being required.
-  # The landing gate joins `needs` once it has passed three times in a row
-  # (#5); until then it runs and reports but cannot block a merge.
+  # The landing gate is not a job here: it takes about 14 minutes, so it runs
+  # by hand from landing-gate.yml. It joins `needs` once it has passed three
+  # times in a row (#5).
   ci-ok:
     name: ci-ok
     if: always()
