@@ -94,6 +94,7 @@ function lead(ours, other) {
   }
   const logs = Object.values(sources).map(leads => Math.log(geometricMean(leads)));
   const mean = sum(logs) / logs.length;
+  if (logs.length == 1) return Math.exp(mean).toFixed(2);
   const error = Math.sqrt(sum(logs.map(it => (it - mean) ** 2)) / (logs.length - 1) / logs.length);
   const [middle, low, high] = [mean, mean - 2 * error, mean + 2 * error].map(it => Math.exp(it).toFixed(2));
   return `${middle} (${low}–${high})`;
@@ -112,8 +113,8 @@ let report = `# Results on ${processor}
 Speeds are in MiB/s of uncompressed data. Each is the geometric mean over inputs of the median over repeats, and the
 range is that of single repeats. "Total" adds up all bytes and all time instead. Where a codec has more builds, a row
 has the fastest. "Beaten" counts the inputs on which another codec is faster, with an output at most 1% longer. A lead
-is our speed over another's at the same level, whatever the sizes, within two standard errors. It counts
-the files of one download as one.
+is our speed over another's at the same level, whatever the sizes. It counts the files of one download as one
+and shows a range of two standard errors when there is more than one download.
 `;
 const line = cells => (report += `| ${cells.join(" | ")} |\n`);
 const heading = cells => (report += `\n| ${cells.join(" | ")} |\n${"|---".repeat(cells.length)}|\n`);
