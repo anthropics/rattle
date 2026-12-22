@@ -6,7 +6,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
 $win = (Resolve-Path "$PSScriptRoot/..").Path
 $root = [IO.Directory]::CreateDirectory("$win/build/stage0/llvm tests $([guid]::NewGuid())").FullName
-function Test-Program([string]$Name, [string]$Source, [string]$Reject) {
+function Test-Program([string]$Name, [string]$Source, [string]$Reject, [switch]$Runtime) {
     $file = "$win/examples/$Name.rt"
     if ($Source) {
         $file = "$root/$Name.rt"
@@ -14,7 +14,7 @@ function Test-Program([string]$Name, [string]$Source, [string]$Reject) {
     }
     $dir = "$root/$Name"
     try {
-        $built = & "$win/Stage0.ps1" -Backend LLVM -Source $file -Run -Directory $dir -Checker $Checker
+        $built = & "$win/Stage0.ps1" -Backend LLVM -Runtime:$Runtime -Source $file -Run -Directory $dir -Checker $Checker
     } catch {
         if (!$Reject -or $_.Exception.Message -notlike $Reject) { throw }
         if (Get-ChildItem -LiteralPath $dir -Filter *.exe) { throw "Published failed program $Name." }
@@ -88,6 +88,44 @@ fn main() -> u8 { pick(&[1u16, 40, 2]) }
 Test-Program pastEnd @'
 fn bad(a: &[u8]) -> u8 { a.split_at(3).0[0] }
 fn main() -> u8 { bad(&[42u8, 41]) }
+'@ 'LLVM runtime fault.'
+Test-Program closure @'
+#[derive(Drop)]
+struct Data { n: u8 }
+fn main() -> u8 {
+    let n: u8 = 42;
+    let mut slot = None;
+    let _ = slot.get_or_insert_with(|| { Data { n } });
+    slot.get_or_insert_with(|| { Data { n: 1 } }).n
+}
+'@
+Test-Program vector -Runtime -Source @'
+fn main() -> u8 {
+    let mut v: Vec<u16> = vec![40; 4];
+    v[1] = 42;
+    let (a, b) = v.as_mut_slice().split_at_mut(2);
+    b.copy_from_slice(a);
+    v.as_mut_slice().split_at_mut(2).0.fill(0);
+    let mut empty = vec![0u8; 0];
+    empty.as_mut_slice().copy_from_slice(&[]);
+    (v[0] + v[3]) as u8
+}
+'@
+Test-Program vecBounds -Runtime -Source 'fn main() -> u8 { let a = vec![42u8; 1]; a[1] }' -Reject 'LLVM runtime fault.'
+Test-Program badCopy @'
+fn main() -> u8 {
+    let mut data = [1u8, 2];
+    let slice: &mut [u8] = &mut data;
+    slice.copy_from_slice(&[42u8]);
+    data[0]
+}
+'@ 'LLVM runtime fault.'
+Test-Program badSplit @'
+fn main() -> u8 {
+    let mut data = [42u8, 1];
+    let slice: &mut [u8] = &mut data;
+    slice.split_at_mut(3).0[0]
+}
 '@ 'LLVM runtime fault.'
 Test-Program signed @'
 fn calc(x: i32) -> i32 { ((x / 2) >> 1) + (x % 3) }

@@ -16,3 +16,26 @@ pub fn load64(source: &[u8], at: usize) -> u64 {
     }
     word
 }
+
+pub fn store64(target: &mut [u8], at: usize, word: u64) {
+    let mut i: usize = 0;
+    while i < 8 {
+        target[at + i] = ((word >> (8 * i)) & 255) as u8;
+        i += 1;
+    }
+}
+
+pub fn store16(target: &mut [u8], at: usize, word: u16) {
+    put(target, at, &word.to_le_bytes());
+}
+
+// A match can overlap its source. Capture the old bytes before writing.
+pub fn copy32(window: &mut [u8], from: usize, to: usize) {
+    let mut block = [0u8; 32];
+    let mut i: usize = 0;
+    while i < 32 {
+        block[i] = window[from + i];
+        i += 1;
+    }
+    put(window, to, &block);
+}

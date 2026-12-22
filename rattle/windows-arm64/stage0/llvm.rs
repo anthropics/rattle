@@ -16,12 +16,20 @@ mod statics;
 #[derive(Clone, Copy, Debug)]
 struct Op<'a>(&'a str, usize, usize);
 
-fn decode(input: &str) -> Result<Vec<Op<'_>>> {
+fn decode(input: &str) -> Result<(Vec<Op<'_>>, usize)> {
     let list = input
         .trim()
         .strip_suffix(" ∷ []")
         .ok_or("missing end of selection")?;
-    list.split(" ∷ ")
+    // Nested closure and method IDs are arbitrary naturals. Give every
+    // declaration and reference a compact ID without truncating its digits.
+    let mut ids = BTreeMap::new();
+    let mut id = |digits| {
+        let next = ids.len();
+        *ids.entry(digits).or_insert(next)
+    };
+    let ops = list
+        .split(" ∷ ")
         .map(|s| {
             let (tag, args) = s
                 .strip_prefix("(\"")
@@ -30,13 +38,26 @@ fn decode(input: &str) -> Result<Vec<Op<'_>>> {
                 .ok_or("invalid selection record")?;
             let (a, b) = args.split_once(", ").ok_or("missing arguments")?;
             require!(!tag.starts_with("bad_"), "unsupported MIR: {s}");
-            Ok(Op(
-                tag,
-                a.parse().map_err(|_| format!("invalid argument in {s}"))?,
-                b.parse().map_err(|_| format!("invalid argument in {s}"))?,
-            ))
+            let number = |x: &str| x.parse().map_err(|_| format!("invalid argument in {s}"));
+            require!(
+                [a, b]
+                    .iter()
+                    .all(|x| !x.is_empty() && x.bytes().all(|d| d.is_ascii_digit())),
+                "invalid MIR arguments"
+            );
+            let first = match tag {
+                "entry" | "runtime" | "fn" | "struct" | "static" | "impl" | "named" | "apply"
+                | "witness" | "static_pointer" | "slot" | "target" => id(a),
+                _ => number(a)?,
+            };
+            let second = match tag {
+                "call" | "impl" => id(b),
+                _ => number(b)?,
+            };
+            Ok(Op(tag, first, second))
         })
-        .collect()
+        .collect::<Result<_>>()?;
+    Ok((ops, ids.len()))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -192,7 +213,7 @@ impl Module {
 }
 
 fn lower(input: &str) -> Result<String> {
-    let ops = decode(input)?;
+    let (ops, id_count) = decode(input)?;
     let Some((&Op("entry", main, 0), defs)) = ops.split_first() else {
         return Err("missing entry".into());
     };
@@ -202,7 +223,7 @@ fn lower(input: &str) -> Result<String> {
         module.import(id, slot)?;
         rest = tail;
     }
-    let bodies = instances::collect(rest, &mut module)?;
+    let bodies = instances::collect(rest, &mut module, id_count)?;
     let entry = module.signatures.get(&main).ok_or("unknown main")?;
     require!(
         entry.params == 0 && entry.result == Int(8, false),

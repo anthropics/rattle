@@ -12,6 +12,8 @@ Set-Location rattle/windows-arm64
 ./Stage0.ps1 -Source examples/stage0.rt -Run
 ./Stage0.ps1 -Source examples/aggregate.rt -Backend LLVM -Run
 ./stage0/TestCodes.ps1
+./stage0/Inflate.ps1
+./stage0/TestInflate.ps1
 ./zlib/LLVM.ps1 -Verify
 ./zlib/Test.ps1 -LLVM
 ./Stage0.ps1 examples/store -Library examples/checksum -Backend LLVM -Runtime
@@ -47,14 +49,24 @@ runs native code without an ARM64 model check, borrow checking or a fuel
 limit. Only run trusted, well-defined programs. A runtime check failure
 returns 256 and causes `-Run` to fail.
 
-LLVM builds include a small core with slices, Option and byte memory
+LLVM builds include a small core with slices, Option, Result and byte memory
 operations. The backend supports tuples and static lookup tables.
 `./stage0/TestCodes.ps1` compiles the original zlib modules `codes.rt`,
 `code.rt`, `bits.rt` and `tables.rt` with a small byte library. It checks
 15 Huffman alphabets, every 15-bit prefix of each complete tree and
 individual fixed DEFLATE blocks at two optimization levels. The test
-sets a 3 GiB AnTT memory limit. The full compression and decompression
-filters still use the separate zlib driver.
+sets a 3 GiB AnTT memory limit.
+
+`./stage0/Inflate.ps1` compiles the original inflate crate via reference
+MIR with a small common crate and scalar byte operations. The resulting
+`build/stage0/inflater/inflater.exe` reads one raw DEFLATE stream from
+stdin and writes the bytes to stdout. It handles stored, fixed and dynamic
+blocks. The input limit is 8,192 bytes and the output limit is 32,768.
+Exit codes 1, 2 and 3 indicate invalid or trailing data, output overflow
+and input overflow respectively. Run `./stage0/TestInflate.ps1` to build
+and test both optimization levels. The default AnTT limit is 4 GiB.
+For zlib headers and checksums, use the separate zlib driver.
+
 The LLVM backend uses a private enum layout. Avoid programs that depend
 on the byte representation of enums or pass them across ABI boundaries.
 
@@ -63,7 +75,9 @@ order. A directory name is its crate name. Module paths follow filenames,
 so `mod blocks;` resolves to blocks.rt in the same source tree.
 `-Backend LLVM -Runtime` adds a small Windows std crate. It exposes the
 process heap and binary standard input and output. Use valid buffers and
-release each allocation once. The store example uses a 32 KiB heap buffer
+release each allocation once. The runtime also supplies fixed-length
+`Vec<T>` buffers for copyable values via `vec![value; length]`. These
+buffers release their storage on drop. The store example uses a 32 KiB heap buffer
 and a separate checksum library to emit zlib streams with uncompressed
 blocks. Run the generated executable directly in binary pipelines. Use
 `build/llvm/compress.exe` for compression with level selection.

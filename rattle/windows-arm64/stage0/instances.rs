@@ -41,6 +41,9 @@ impl Instances {
         Ok(Named(id))
     }
     fn request(&mut self, key: Key) -> Result<usize> {
+        if key.1.is_empty() {
+            return Ok(key.0);
+        }
         if let Some(id) = self.ids.get(&key) {
             return Ok(*id);
         }
@@ -95,9 +98,10 @@ impl Reader<'_> {
                     self.next()?;
                     Term::Number(n)
                 }
-                Some(Op("witness", id, 0)) => {
+                Some(Op("witness", id, n)) => {
                     self.next()?;
-                    Term::Witness(id)
+                    let args = self.arguments(n)?;
+                    Term::Witness(instances.request((id, args))?)
                 }
                 Some(Op("tuple", n, _)) => {
                     self.next()?;
@@ -124,6 +128,7 @@ impl Reader<'_> {
 pub(super) fn collect<'a>(
     mut rest: &'a [Op<'a>],
     module: &mut Module,
+    id_count: usize,
 ) -> Result<Vec<(usize, Reader<'a>)>> {
     let mut defs = BTreeMap::new();
     let mut roots = vec![];
@@ -142,21 +147,6 @@ pub(super) fn collect<'a>(
             !module.imports.contains_key(&id) && defs.insert(id, (kind, n, ops)).is_none(),
             "duplicate definition {id}"
         );
-        // A concrete method resolves to an ordinary function. Never discard
-        // a destructor call or guess a target for a generic implementation.
-        if kind == "impl" {
-            let Some((&Op("methods", count, 0), targets)) = ops.split_first() else {
-                return Err("unsupported generic implementation".into());
-            };
-            require!(targets.len() == count, "invalid method count");
-            for (slot, &op) in targets.iter().enumerate() {
-                let Op("target", callee, 0) = op else {
-                    return Err("unsupported method arguments".into());
-                };
-                module.instances.methods.insert((id, n, slot), callee);
-            }
-            continue;
-        }
         let Some(Op("terms", _, params)) = ops.first() else {
             return Err("missing term table".into());
         };
@@ -165,14 +155,9 @@ pub(super) fn collect<'a>(
         }
     }
     let instances = &mut module.instances;
-    instances.next = defs
-        .keys()
-        .chain(module.imports.keys())
-        .copied()
-        .max()
-        .unwrap_or(0)
-        .checked_add(1)
-        .ok_or("item ID overflow")?;
+    // Reserve all interned IDs, including unresolved references, so they
+    // can never alias a specialization or a tuple.
+    instances.next = id_count;
     let mut bodies = vec![];
     let mut statics = vec![];
     while let Some((source, args)) = roots.pop().or_else(|| instances.pending.pop()) {
@@ -182,7 +167,20 @@ pub(super) fn collect<'a>(
             .ok_or_else(|| format!("unknown definition {source}"))?;
         let mut r = Reader { ops, terms: args };
         r.generics(instances)?;
-        if kind == "static" {
+        if kind == "impl" {
+            // The witness carries the implementation's type arguments.
+            // Each slot selects its own list of terms for the target function.
+            let count = r.expect("methods")?;
+            for slot in 0..count {
+                let Op("target", callee, arity) = r.next()? else {
+                    return Err("missing method target".into());
+                };
+                let args = r.arguments(arity)?;
+                let target = instances.request((callee, args))?;
+                instances.methods.insert((id, n, slot), target);
+            }
+            require!(r.ops.is_empty(), "extra method targets");
+        } else if kind == "static" {
             require!(n <= 1, "invalid static flags");
             module.statics.insert(id, r.ty()?);
             statics.push((id, n == 1, r));

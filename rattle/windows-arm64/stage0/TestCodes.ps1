@@ -13,7 +13,7 @@ $build = "$root/output"
 $common = [IO.Directory]::CreateDirectory("$root/common").FullName
 # Keep the original modules byte for byte, including their contracts.
 Copy-Item -LiteralPath "$PSScriptRoot/huffman/common/lib.rt" -Destination $common
-foreach ($file in 'code.rt','bits.rt','tables.rt') {
+foreach ($file in 'code.rt','bits.rt','tables.rt','output.rt') {
     Copy-Item -LiteralPath "$win/../examples/zlib/common/src/$file" -Destination $common
 }
 Copy-Item -LiteralPath "$win/../examples/zlib/blocks/src/codes.rt","$PSScriptRoot/huffman/main.rt" -Destination $app

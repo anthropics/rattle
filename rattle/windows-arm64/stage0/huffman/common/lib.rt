@@ -1,7 +1,26 @@
+// Decoder subset of common. The writer's Target and formatting are omitted.
 pub mod tables;
 mod bits;
 pub use bits::Bits;
 mod code;
 
-pub use tables::reversed_byte;
+pub use tables::{fixed_distances, fixed_lengths, reversed_byte};
 pub use code::Code;
+
+mod output;
+pub use output::{SLACK, copy, copy_exact, copy_short};
+
+#[derive(Clone, Copy)]
+pub enum Error { Invalid, TooSmall }
+
+// Align to the next byte and check LEN and NLEN before touching the window.
+pub fn stored(input: &[u8], bits: Bits, window: &mut [u8], end: usize) -> Result<(Bits, usize), Error> {
+    let at = bits.byte();
+    if input.len() - at < 4 { return Err(Error::Invalid); }
+    let len = input[at] as usize + 256 * input[at + 1] as usize;
+    let inverse = input[at + 2] as usize + 256 * input[at + 3] as usize;
+    if len + inverse != 65535 || input.len() - at - 4 < len { return Err(Error::Invalid); }
+    if window.len() - end < len { return Err(Error::TooSmall); }
+    bytes::put(window, end, input.split_at(at + 4).1.split_at(len).0);
+    Ok((Bits { word: 0, count: 0, next: at + 4 + len }, end + len))
+}

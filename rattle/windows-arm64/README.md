@@ -13,7 +13,8 @@ The [Windows runtime example](#windows-runtime-and-streaming-zlib) reads
 binary input, updates an Adler-32 checksum and writes a zlib stream using
 stored blocks. The [Huffman test](#upstream-huffman-encoding-and-decoding)
 compiles upstream DEFLATE code assignment, lookup tables, prefix decoding
-and bit reading through reference MIR.
+and bit reading through reference MIR. The [raw inflater](#raw-deflate-through-reference-mir)
+compiles the upstream inflate crate and decodes mixed streams.
 
 For a larger **unverified** dialect, see [compiling zlib](zlib/README.md).
 The [independent backend](zlib/LLVM.ps1) reads the original encoder, decoder
@@ -236,7 +237,8 @@ remainder, integer casts, direct calls and recursion, branches, blocks
 and loops. It supports fixed and repeated arrays, tuples, structs,
 enum constructors and matches, stack storage, references and raw pointer
 loads and stores. The [LLVM core](stage0/core.rt) provides `Option`,
-shared and mutable slices, shared slice length and splitting, and byte operations.
+`Result`, shared and mutable slices, splitting, filling, copying and byte
+operations. `copy_from_slice` requires equal lengths and copyable elements.
 Slice indexing uses the bounds checks emitted by the reference front end.
 
 [Static data](stage0/statics.rs) can contain scalar values, arrays,
@@ -250,9 +252,12 @@ returned by functions and stored in tables.
 and const arguments. It emits one function or aggregate per distinct
 application. The compiler reserves the instance ID before following calls
 so that recursion can reuse the same instance. A limit of 4,096 instances
-bounds specialization. A known, concrete trait implementation can call
-a method with no generic arguments. This includes the destructor generated
-for the upstream `Code` type. The minimal core declares `Clone` as a marker
+bounds specialization. Methods on generic implementations use their
+implementation's type arguments. This handles vector indexing, destructors
+and the captured closures that initialize the decoder tables. The emitter
+interns full decimal MIR IDs because closure IDs can exceed 64 bits.
+Methods with their own type parameters remain unsupported.
+The minimal core declares `Clone` as a marker
 for derives only. Dynamic dispatch, general trait witnesses,
 custom representations, general foreign calls and the full standard
 library remain unsupported.
@@ -292,7 +297,7 @@ The test copies [codes.rt](../examples/zlib/blocks/src/codes.rt),
 [bits.rt](../examples/zlib/common/src/bits.rt) and
 [tables.rt](../examples/zlib/common/src/tables.rt) unchanged into temporary
 crates. A [small bytes library](stage0/huffman/bytes/lib.rt) provides
-`put` and little-endian `load64` in place of the SIMD library.
+copy, load and store operations in place of the SIMD library.
 
 The [alphabet driver](stage0/huffman/main.rt) reads 288 code lengths.
 For each complete tree it builds the upstream decoder and checks all
@@ -314,8 +319,44 @@ Both drivers run at `-O0` and `-O2`. The script defaults to a 3 GiB AnTT
 memory limit and prints both output directories. Rebuild AnTT if an older
 Windows checker stops at a 64 MiB heap. These tests exercise native code
 without verifying the source contracts or the generated instructions.
-Dynamic trees in a stream, multiple blocks and zlib framing still require
-the [separate codec driver](zlib/LLVM.ps1).
+
+### Raw DEFLATE through reference MIR
+
+Run these commands from the repository root with PowerShell 7.4 or newer.
+
+```powershell
+./rattle/windows-arm64/stage0/Inflate.ps1
+./rattle/windows-arm64/stage0/TestInflate.ps1
+```
+
+[Inflate.ps1](stage0/Inflate.ps1) compiles all five files of the original
+[inflate crate](../examples/zlib/inflate/src) unchanged. It uses the original
+`bits.rt`, `code.rt`, `output.rt` and `tables.rt` from common. A [small
+crate root](stage0/huffman/common/lib.rt) supplies the error enum and
+stored-block reader, and [bytes](stage0/huffman/bytes/lib.rt) supplies
+scalar byte operations. The default AnTT memory limit is 4 GiB.
+
+The [filter](stage0/huffman/inflater/main.rt) builds as
+`rattle/windows-arm64/build/stage0/inflater/inflater.exe`. It reads one
+raw DEFLATE stream from stdin through EOF and writes the output only on
+success. Stored, fixed and dynamic blocks can occur in the same stream.
+The filter accepts at most 8,192 compressed bytes and 32,768 decoded bytes.
+Exit code 1 means invalid or trailing data, 2 means insufficient output
+space and 3 means oversized input. Use the [separate codec driver](zlib/LLVM.ps1)
+for zlib framing, checksums and compression.
+
+The Windows runtime provides fixed-length `Vec<T>` storage for copyable
+values with `vec![value; length]`, indexing, `len`, `as_slice` and
+`as_mut_slice`. The table builder copies entries between disjoint slices
+of the same allocation. `Option::get_or_insert_with` supports the shared
+closures used here. The vectors release their Windows heap buffers on drop.
+
+[TestInflate.ps1](stage0/TestInflate.ps1) tests the generated code at
+`-O0` and `-O2` with .NET DeflateStream data, cross-block references,
+reused dynamic tables, malformed data and input and output limits.
+The unoptimized build counts live allocations on success and error paths.
+These are native execution tests. The LLVM path does not verify the
+source contracts or check the generated code against the ARM64 model.
 
 ### Windows runtime and streaming zlib
 

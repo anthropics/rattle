@@ -42,7 +42,7 @@ term (M.named_term id args) =
     else ("apply", id, length args) ∷ flat_map index args
 term (M.const_term n) = [ ("number", n, 0) ]
 term (M.array_term t n) = [ ("array_term", t, n) ]
-term (M.impl_term id []) = [ ("witness", id, 0) ]
+term (M.impl_term id args) = ("witness", id, length args) ∷ flat_map index args
 term _ = [ ("bad_term", 0, 0) ]
 
 abbrev terms : M.Generics → Code
@@ -138,6 +138,7 @@ abbrev mutual
   body (M.seq (M.loop inner) rest) = [ ("loop", 0, 0) ] ++ body inner ++ body rest
   body (M.seq (M.exit depth) rest) = ("exit", depth, 0) ∷ body rest
   body (M.seq (M.return x) rest) = [ ("return", 0, 0) ] ++ operand x ++ body rest
+  body (M.seq (M.abort M.user_abort) rest) = ("trap", 0, 0) ∷ body rest
   body (M.seq M.unreachable rest) = ("trap", 0, 0) ∷ body rest
   body (M.seq _ rest) = ("bad_statement", 0, 0) ∷ body rest
 
@@ -174,10 +175,10 @@ select (of_static s) =
     [ ("static", s.id, if s.writable then 1 else 0), ("terms", length s.terms, 0) ] ++
     flat_map term s.terms ++ ty s.type ++ initial s.initial
 select (of_type id d) = structure id d.generics d.variants d.repr
--- Concrete implementations can name methods that take no type arguments.
+-- Method targets select arguments from the instantiated implementation.
 select (of_impl id (record { trait = t; generics = g; parts = _; constants = []; methods = methods })) =
-    [ ("impl", id, t), ("methods", length methods, g.parameter_count) ] ++
-    flat_map (λ it. [ ("target", it.0, length it.1) ]) methods
+    [ ("impl", id, t) ] ++ terms g ++ [ ("methods", length methods, 0) ] ++
+    flat_map (λ it. ("target", it.0, length it.1) ∷ flat_map index it.1) methods
 select _ = [ ("bad_definition", 0, 0) ]
 
 abbrev pub selected : Platform → List Definition → Code

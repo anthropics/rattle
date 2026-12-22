@@ -26,17 +26,88 @@ impl<'a, T> RefSlice<'a, T> {
     }
 }
 
+#[lang = "deref_slice"]
+pub trait DerefSlice {
+    type Elem;
+    fn deref(&self) -> &[Self::Elem];
+}
+
+#[lang = "deref_slice_mut"]
+pub trait DerefSliceMut: DerefSlice {
+    fn deref_mut(&mut self) -> &mut [Self::Elem];
+}
+
+// The caller owns a buffer of len elements for the lifetime of the slice.
+pub unsafe fn slice<'a, T>(start: *const T, len: usize) -> &'a [T] {
+    RefSlice { start, len }
+}
+
+pub unsafe fn slice_mut<'a, T>(start: *mut T, len: usize) -> &'a mut [T] {
+    MutSlice { start, len }
+}
+
+impl<'a, T> MutSlice<'a, T> {
+    pub fn len(&self) -> usize { self.len }
+
+    pub fn split_at_mut(self, middle: usize) -> (&'a mut [T], &'a mut [T]) {
+        let MutSlice { start, len } = self;
+        let tail = len - middle;
+        let address = ptr::addr(start) + middle * ptr::size_of::<T>();
+        (
+            MutSlice { start, len: middle },
+            MutSlice { start: ptr::with_addr(start, address), len: tail },
+        )
+    }
+}
+
+#[intrinsic = "abort"]
+pub fn abort() -> !;
+
+impl<'a, T: Copy> MutSlice<'a, T> {
+    pub fn fill(self, value: T) {
+        let mut i: usize = 0;
+        while i < self.len {
+            self[i] = value;
+            i += 1;
+        }
+    }
+
+    pub fn copy_from_slice(self, source: &[T]) {
+        if self.len != source.len { abort(); }
+        let bytes = self.len * ptr::size_of::<T>();
+        if bytes != 0 {
+            unsafe { ptr::copy_nonoverlapping(self.start, source.start, bytes); }
+        }
+    }
+}
+
 impl usize {
+    pub fn saturating_sub(self, other: usize) -> usize {
+        if self < other { 0 } else { self - other }
+    }
+
     pub fn min(self, other: usize) -> usize {
         if self < other { self } else { other }
     }
 }
 
+impl u16 {
+    pub fn to_le_bytes(self) -> [u8; 2] {
+        [(self & 255) as u8, (self >> 8) as u8]
+    }
+}
+
+#[lang = "result"]
+pub enum Result<T, E> { Ok(T), Err(E) }
+
 #[lang = "option"]
+#[derive(Drop)]
 pub enum Option<T> { None, Some(T) }
 
 #[lang = "prelude"]
 pub mod prelude {
+    pub use crate::Result;
+    pub use crate::Result::{Ok, Err};
     pub use crate::Option;
     pub use crate::Option::{None, Some};
 }
@@ -59,4 +130,32 @@ pub mod ptr {
 
     #[intrinsic = "fill_bytes"]
     pub unsafe fn fill_bytes<T>(target: *mut T, byte: u8, bytes: usize);
+}
+
+#[lang = "fn_once"]
+pub trait FnOnce<level m, A> {
+    type Output;
+    fn call_once(self, args: A) -> Self::Output;
+}
+
+#[lang = "fn_mut"]
+pub trait FnMut<level m, A> {
+    type Output;
+    fn call_mut(&mut self, args: A) -> Self::Output;
+}
+
+#[lang = "fn"]
+pub trait Fn<level m, A> {
+    type Output;
+    fn call(&self, args: A) -> Self::Output;
+}
+
+impl<T: Drop> Option<T> {
+    pub fn get_or_insert_with<F: Fn() -> T>(&mut self, f: F) -> &mut T {
+        if let None = self { *self = Some(f()); }
+        match self {
+            Some(value) => value,
+            None => abort(),
+        }
+    }
 }

@@ -19,3 +19,59 @@ pub mod io {
         pub fn write(buffer: *const u8, length: u32) -> u32;
     }
 }
+
+// The DEFLATE tables allocate once, then fill disjoint parts of the buffer.
+pub struct Vec<T> {
+    data: *mut T,
+    len: usize,
+}
+
+impl<T> Vec<T> {
+    pub fn len(&self) -> usize { self.len }
+
+    pub fn as_slice(&self) -> &[T] {
+        unsafe { core::slice(self.data, self.len) }
+    }
+
+    pub fn as_mut_slice(&mut self) -> &mut [T] {
+        unsafe { core::slice_mut(self.data, self.len) }
+    }
+}
+
+impl<T> core::DerefSlice for Vec<T> {
+    type Elem = T;
+    fn deref(&self) -> &[T] { self.as_slice() }
+}
+
+impl<T> core::DerefSliceMut for Vec<T> {
+    fn deref_mut(&mut self) -> &mut [T] { self.as_mut_slice() }
+}
+
+impl<T> core::Drop for Vec<T> {
+    fn drop(&mut self) {
+        unsafe { let _ = crate::heap::release(self.data as *mut u8); }
+    }
+}
+
+pub fn from_elem<T: core::Copy>(value: T, len: usize) -> Vec<T> {
+    let bytes = len * core::ptr::size_of::<T>();
+    let data = crate::heap::allocate(bytes) as *mut T;
+    let mut result = Vec { data, len };
+    let mut i: usize = 0;
+    while i < len {
+        result.as_mut_slice()[i] = value;
+        i += 1;
+    }
+    result
+}
+
+mod macros {
+    #[macro_export]
+    macro_rules! vec {
+        ($value:expr; $len:expr) => { $crate::from_elem($value, $len) };
+    }
+}
+
+pub mod prelude {
+    pub use crate::{Vec, vec};
+}
